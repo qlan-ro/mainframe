@@ -5,7 +5,7 @@ import { persistDraftConfig } from '../components/chat/composer/config-api';
 import { buildProviders, newSessionSettings } from '../components/chat/composer/config-data';
 import { useAdaptersStore } from '../store/adapters';
 import { useChatsStore } from '../store/chats';
-import { keepUploads, sendAs } from '../store/composer-drafts';
+import { isSentAgain, keepUploads, sendAs } from '../store/composer-drafts';
 import { useDraftSessionStore, type FirstSession } from '../store/draft-session';
 import { useProviderSettingsStore } from '../store/provider-settings';
 import { getActiveServerEpoch, useServersStore } from '../store/servers';
@@ -16,6 +16,7 @@ interface OpenedSession {
   readonly serverId: string;
   readonly chat: Chat;
   readonly assertActiveServer: () => void;
+  readonly isActiveServer: () => boolean;
 }
 
 const opening = new Map<string, Promise<OpenedSession>>();
@@ -24,10 +25,11 @@ function activeServerGuard() {
   const serverId = useServersStore.getState().activeId;
   if (!serverId) throw new Error('Pairing required');
   const epoch = getActiveServerEpoch();
+  const isActiveServer = () => getActiveServerEpoch() === epoch;
   const assertActiveServer = () => {
-    if (getActiveServerEpoch() !== epoch) throw new Error('Active server changed');
+    if (!isActiveServer()) throw new Error('Active server changed');
   };
-  return { serverId, assertActiveServer };
+  return { serverId, assertActiveServer, isActiveServer };
 }
 
 /** The settings on screen, read before anything is awaited. */
@@ -39,21 +41,28 @@ function shownSettings() {
 
 type Target = Omit<FirstSession, 'chatId'>;
 
-/** The session an earlier try left for this draft, unless it is for something else now or no longer exists. */
+/** The daemon titles a chat as it takes the first message. */
+const hasStarted = ({ title, claudeSessionId, processState }: Chat) =>
+  Boolean(title || claudeSessionId || processState);
+
+/** The session an earlier try left for this draft: for the same message, or for another one while nothing is in it. */
 async function earlierSession(draftKey: string, target: Target, assertActiveServer: () => void) {
   const session = useDraftSessionStore.getState().sessions[draftKey];
   if (!session) return undefined;
   const { serverId, projectId, adapterId } = session;
   if (serverId !== target.serverId || projectId !== target.projectId || adapterId !== target.adapterId)
     return undefined;
-  return findSession(session.chatId, assertActiveServer);
+  const chat = await findSession(session.chatId, assertActiveServer);
+  if (!chat || isSentAgain(draftKey, chat.id)) return chat;
+  return hasStarted(chat) || chat.status === 'archived' ? undefined : chat;
 }
 
 async function open(draftKey: string): Promise<OpenedSession> {
   const { projectId } = useDraftSessionStore.getState();
   const settings = shownSettings();
   if (!projectId) throw new Error('Choose a project before sending');
-  const { serverId, assertActiveServer } = activeServerGuard();
+  const guard = activeServerGuard();
+  const { serverId, assertActiveServer } = guard;
   const adapterId = settings.adapterId ?? 'claude';
   const target = { serverId, projectId, adapterId };
   const chat =
@@ -64,7 +73,7 @@ async function open(draftKey: string): Promise<OpenedSession> {
   useChatsStore.getState().addChat(chat);
   await persistDraftConfig(chat, settings, assertActiveServer);
   assertActiveServer();
-  return { serverId, chat, assertActiveServer };
+  return { ...guard, chat };
 }
 
 /** Creates the session with the settings on screen, or finds the one an earlier try made. Two sends at once share it. */
@@ -76,8 +85,13 @@ export function openFirstSession(draftKey: string): Promise<OpenedSession> {
   return started;
 }
 
-export async function sendFirstMessage(draftKey: string, text: string, images: SelectedImage[]): Promise<Chat> {
-  const { serverId, chat, assertActiveServer } = await openFirstSession(draftKey);
+/** Gives the session to show, unless the worker in use changed while the message went in. */
+export async function sendFirstMessage(
+  draftKey: string,
+  text: string,
+  images: SelectedImage[],
+): Promise<Chat | undefined> {
+  const { serverId, chat, assertActiveServer, isActiveServer } = await openFirstSession(draftKey);
   // A retry of the same message keeps its key and uploads: a first prompt that did arrive goes in once.
   const { key, attachmentIds } = sendAs(draftKey, text, chat.id);
   await sendDraftPrompt(serverId, assertActiveServer, chat, text, images, {
@@ -85,7 +99,6 @@ export async function sendFirstMessage(draftKey: string, text: string, images: S
     attachmentIds,
     onUploaded: (ids) => keepUploads(draftKey, key, ids),
   });
-  assertActiveServer();
   useDraftSessionStore.getState().forget(draftKey);
-  return chat;
+  return isActiveServer() ? chat : undefined;
 }

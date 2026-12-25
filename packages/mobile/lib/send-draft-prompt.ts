@@ -42,7 +42,6 @@ export async function sendDraftPrompt(
   } finally {
     client.disconnect();
   }
-  assertActiveServer();
   for (const mention of extractMentions(text)) {
     void addMention(
       chat.id,

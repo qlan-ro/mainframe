@@ -46,7 +46,7 @@ async function restart(before = () => {}) {
 beforeEach(() => useComposerDrafts.setState(useComposerDrafts.getInitialState(), true));
 
 const ENDS = [
-  { end: 'fails', over: async () => failSend(KEY, true), notice: undefined },
+  { end: 'fails', over: async () => failSend(KEY), notice: undefined },
   { end: 'ends with the app', over: () => restart(), notice: { unconfirmed: true } },
 ];
 const MEANWHILE = [
@@ -54,6 +54,7 @@ const MEANWHILE = [
   { name: 'cleared', edits: [''], text: 'yes', sameKey: true },
   { name: 'cleared and written again', edits: ['', 'yes'], text: 'yes', sameKey: false },
   { name: 'changed', edits: ['Water them too'], text: 'yes\n\nWater them too', sameKey: false },
+  { name: 'written on', edits: ['yes, and water them'], text: 'yes, and water them', sameKey: false },
 ];
 it.each(ENDS.flatMap((end) => MEANWHILE.map((row) => ({ ...end, ...row }))))(
   'a send that $end is back once, its composer $name',
@@ -81,7 +82,7 @@ it('gives an earlier message back only after the send its composer has out, in t
   expect(store().copies).toEqual({});
 
   out();
-  failSend(KEY, true);
+  failSend(KEY);
   expect(draft()).toEqual({ text: 'First\n\nSecond', images: [photo] });
 });
 
@@ -103,12 +104,29 @@ it.each([
   expect(store().notices[KEY]).toEqual(notice);
 });
 
-it('has a sent quote back after a restart, though its composer held no text', async () => {
-  startSend(KEY, { text: '', images: [] }, '> The frost came early');
-  const key = keyFor('> The frost came early');
+const NAMED = 'Referenced session @session[Beds]: /t/beds.jsonl\n\nSee @session[Beds]';
+it.each([
+  { name: 'a quote alone', text: '', content: '> The frost came early' },
+  { name: 'a quote and text', text: 'Why? ', content: '> The frost came early\n\nWhy?' },
+  { name: 'text that names a session', text: 'See @Beds', content: NAMED },
+])('has all of $name back after a failed send and a restart, as the same message', async ({ text, content }) => {
+  write(text);
+  startSend(KEY, { text, images: [] }, content);
+  const key = keyFor(content);
+  failSend(KEY);
   await restart();
-  expect(draft()?.text).toBe('> The frost came early');
-  expect(keyFor('> The frost came early')).toBe(key);
+  expect(draft()?.text.trim()).toBe(content);
+  expect(keyFor(content)).toBe(key);
+});
+
+it.each([
+  { name: 'a quote', content: '> Frost\n\nSee @Beds', back: '> Frost\n\nSee @Beds and the pots' },
+  { name: 'a named session', content: NAMED, back: `${NAMED}\n\nand the pots` },
+])('keeps $name of a failed message that was written on meanwhile', ({ content, back }) => {
+  startSend(KEY, { text: 'See @Beds', images: [photo] }, content);
+  write('See @Beds and the pots');
+  failSend(KEY);
+  expect(draft()).toEqual({ text: back, images: [photo] });
 });
 
 it('joins what was written before storage was read to the stored draft, as a new message', async () => {

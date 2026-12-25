@@ -26,6 +26,8 @@ export const claudeWorker = {
   dropNextPrompt: false,
   /** Takes the next prompt, and closes the connection before it is answered. */
   loseNextAnswer: false,
+  /** Runs as a prompt is taken, before its answer. */
+  onPrompt: () => {},
   keys: new Map<string, string>(),
   sessions: new Map<string, string>(),
   plans: new Map<string, boolean>(),
@@ -34,6 +36,7 @@ export const claudeWorker = {
   reset() {
     Object.assign(this, { defaultMode: 'default', defaultPlanMode: 'false', dropNextPrompt: false, ran: [] });
     this.loseNextAnswer = false;
+    this.onPrompt = () => {};
     this.forgetSessions();
     this.plans.clear();
   },
@@ -59,8 +62,11 @@ export const claudeWorker = {
           capabilities: { planMode: true },
         },
       ]);
-    const mode = this.sessions.get(path.split('/').pop()!);
-    if (path.startsWith('/api/chats/') && mode) return ok(chatRecord(path.split('/').pop()!, mode));
+    const id = path.split('/').pop()!;
+    const mode = this.sessions.get(id);
+    const started = this.ran.some(({ sessionId }) => sessionId === id);
+    if (path.startsWith('/api/chats/') && mode)
+      return ok({ ...chatRecord(id, mode), ...(started && { title: 'Remove the old logs' }) });
     if (path === '/api/chats' || path === '/api/commands' || /\/(skills|agents)$/.test(path)) return ok([]);
     return { status: 404, body: { success: false, error: 'Not found' } };
   },
@@ -107,6 +113,7 @@ export const claudeWorker = {
       this.ran.push({ sessionId, mode: this.sessions.get(sessionId)!, plan: this.plans.get(sessionId)! });
       this.keys.set(key, `message-${this.ran.length}`);
     }
+    this.onPrompt();
     if (this.loseNextAnswer) {
       this.loseNextAnswer = false;
       return undefined;

@@ -59,7 +59,8 @@ export function DraftChat() {
         onSend={async (text, images) => {
           // What voice cannot take, it gives back to this draft.
           if (!images.length && voice.send(text)) return;
-          show(await voice.around(text, () => sendFirstMessage(draftKey, text, images)));
+          const chat = await voice.around(text, () => sendFirstMessage(draftKey, text, images));
+          if (chat) show(chat);
         }}
       />
     </View>

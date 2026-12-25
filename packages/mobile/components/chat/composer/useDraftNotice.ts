@@ -2,12 +2,12 @@ import { useEffect } from 'react';
 import { Alert } from 'react-native';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import { noticeSeen, useDraftNotice as useStoredNotice } from '../../../store/composer-drafts';
-import type { Notice } from '../../../store/send-copies';
+import type { DraftNotice } from '../../../store/send-copies';
 
-function wording({ unconfirmed, photosLost }: Notice): [title: string, message: string] {
+function wording({ unconfirmed, photosLost }: DraftNotice): [title: string, message: string] {
   if (!photosLost) return ['Not confirmed', new UnconfirmedSend().message];
   if (!unconfirmed) {
-    return ['Not delivered', 'A message was not delivered, and its photos are gone. Attach them and send again.'];
+    return ['Photos are gone', 'The photos of this message are gone. Attach them again before you send it.'];
   }
   const gone = 'Delivery could not be confirmed, and the photos are gone.';
   return ['Not confirmed', `${gone} Check the conversation before you attach them and send again.`];

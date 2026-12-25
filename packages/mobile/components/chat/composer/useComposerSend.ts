@@ -17,29 +17,20 @@ interface Options {
   onEndEdit?: () => void;
   /** The text as it goes out, with the sessions it names. */
   expand: (text: string) => string;
+  /** Gives what drops the sessions named so far, once the message that names them is over. */
+  markReferences: () => () => void;
   onSend: (text: string, images: SelectedImage[], steer?: boolean) => void | Promise<void>;
 }
 
 const quoteNow = () => useComposerQuoteStore.getState().quote;
 
-/** A pending quote belongs to the transcript it was picked from, and is part of the message: another one makes a new message. */
+/** A pending quote belongs to the transcript it was picked from. One that is picked makes a new message. */
 function useDraftQuote(chatId: string, draftKey: string, isEditing: boolean) {
   const quote = useComposerQuoteStore((s) => s.quote);
-  const last = useRef(quote);
-  // Declared after the draft's own effects: the quote a queued edit had covered is back by now.
   useEffect(() => {
-    if (isEditing || last.current === quoteNow()) return;
-    last.current = quoteNow();
-    forgetSentKey(draftKey);
+    if (quote !== null && !isEditing) forgetSentKey(draftKey);
   }, [quote, isEditing, draftKey]);
-  useEffect(
-    () => () => {
-      if (last.current !== null) forgetSentKey(draftKey);
-      last.current = null;
-      useComposerQuoteStore.getState().clearQuote();
-    },
-    [chatId, draftKey],
-  );
+  useEffect(() => () => useComposerQuoteStore.getState().clearQuote(), [chatId, draftKey]);
 }
 
 const say = (error: unknown, failed: string) =>
@@ -76,7 +67,8 @@ function useSaveEdit({ edit, onEndEdit, onSend }: Pick<Options, 'edit' | 'onEndE
 }
 
 /** Sends what the composer holds: the draft, or the queued edit laid over it. */
-export function useComposerSend({ chatId, draftKey, edit, isEditing, onEndEdit, expand, onSend }: Options) {
+export function useComposerSend(options: Options) {
+  const { chatId, draftKey, edit, isEditing, onEndEdit, expand, markReferences, onSend } = options;
   useDraftQuote(chatId, draftKey, isEditing);
   const { save, saving, isSaving } = useSaveEdit({ edit, onEndEdit, onSend });
   const open = useRef(true);
@@ -88,14 +80,21 @@ export function useComposerSend({ chatId, draftKey, edit, isEditing, onEndEdit, 
 
   const sendDraft = async (content: string, steer?: boolean) => {
     const quote = quoteNow();
+    const dropReferences = markReferences();
+    const over = () => {
+      dropReferences();
+      if (open.current && quoteNow() === quote) useComposerQuoteStore.getState().clearQuote();
+    };
     startSend(draftKey, { text, images }, content);
     try {
       if (steer) await onSend(content, images, true);
       else await onSend(content, images);
       finishSend(draftKey);
-      if (quoteNow() === quote) useComposerQuoteStore.getState().clearQuote();
+      over();
     } catch (error) {
-      failSend(draftKey, open.current && quoteNow() === quote);
+      // The text that comes back holds the quote and the references.
+      over();
+      failSend(draftKey);
       say(error, 'Send failed');
     }
   };

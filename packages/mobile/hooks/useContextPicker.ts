@@ -51,6 +51,8 @@ interface UseContextPickerResult {
   close: () => void;
   /** Draft text → wire text: chat mentions become `@session[label]` plus their transcript reference lines. */
   expandSessionReferences: (text: string) => string;
+  /** Marks the chats mentioned so far; the result drops them, and keeps those picked since. */
+  markReferences: () => () => void;
 }
 
 /** Chat results offered per query; each one costs a transcript lookup on the daemon. */
@@ -263,5 +265,10 @@ export function useContextPicker({
     return prependSessionReferences(body, paths);
   }, []);
 
-  return { isOpen, items, filterMode, triggerQuery, selectItem, close, expandSessionReferences };
+  const markReferences = useCallback(() => {
+    const labels = [...refsRef.current.keys()];
+    return () => labels.forEach((label) => refsRef.current.delete(label));
+  }, []);
+
+  return { isOpen, items, filterMode, triggerQuery, selectItem, close, expandSessionReferences, markReferences };
 }

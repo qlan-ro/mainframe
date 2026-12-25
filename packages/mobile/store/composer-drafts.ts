@@ -60,7 +60,7 @@ export function updateDraft(key: string, change: (draft: ComposerDraft) => Compo
   });
 }
 
-/** What goes out with the draft is no longer what it was, such as its quote. */
+/** Something was added to the message beside its draft, such as a quote. */
 export const forgetSentKey = (key: string) =>
   useComposerDrafts.setState(({ sentAs }) => (sentAs[key] ? { sentAs: without(sentAs, key) } : {}));
 
@@ -93,8 +93,17 @@ export function finishSend(key: string) {
   });
 }
 
-export function failSend(key: string, intact: boolean) {
-  useComposerDrafts.setState((state) => afterFailedSend(state, key, intact));
+export function failSend(key: string) {
+  useComposerDrafts.setState((state) => afterFailedSend(state, key));
+}
+
+const isAgain = (last: SentAs | undefined, content: string, chatId?: string) =>
+  last !== undefined && !last.photosLost && last.content === content && last.chatId === chatId;
+
+/** Whether the message the draft has out is the one that already went to this chat, unchanged. */
+export function isSentAgain(draftKey: string, chatId: string): boolean {
+  const out = useComposerDrafts.getState().sending[draftKey];
+  return out !== undefined && isAgain(out.sent, out.content, chatId);
 }
 
 /** What the draft's send goes out as: under the key it had, when the same message is sent again as it was. */
@@ -102,8 +111,8 @@ export function sendAs(draftKey: string, content: string, chatId?: string): Sent
   const { sentAs, sending } = useComposerDrafts.getState();
   const out = sending[draftKey];
   const last = out ? out.sent : sentAs[draftKey];
-  const again = last && !last.photosLost && last.content === content && last.chatId === chatId;
-  const sent = again ? last : { key: Crypto.randomUUID(), content, ...(chatId && { chatId }) };
+  const sent =
+    last && isAgain(last, content, chatId) ? last : { key: Crypto.randomUUID(), content, ...(chatId && { chatId }) };
   useComposerDrafts.setState(
     out ? { sending: { ...sending, [draftKey]: { ...out, sent } } } : { sentAs: { ...sentAs, [draftKey]: sent } },
   );

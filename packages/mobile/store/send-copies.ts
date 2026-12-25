@@ -39,7 +39,7 @@ export interface Outgoing {
 }
 
 /** What a composer has to say, once, about a message that came back. */
-export interface Notice {
+export interface DraftNotice {
   unconfirmed?: true;
   photosLost?: true;
 }
@@ -49,7 +49,7 @@ export interface CopyState {
   sending: Record<string, Outgoing | undefined>;
   sentAs: Record<string, SentAs>;
   copies: Record<string, SendCopy>;
-  notices: Record<string, Notice>;
+  notices: Record<string, DraftNotice>;
 }
 
 export const EMPTY: ComposerDraft = { text: '', images: [] };
@@ -72,7 +72,7 @@ export const since = (draft: ComposerDraft, sent: ComposerDraft): ComposerDraft 
 export const withDraft = (drafts: CopyState['drafts'], key: string, draft: ComposerDraft) =>
   isEmpty(draft) ? without(drafts, key) : { ...drafts, [key]: draft };
 
-export const noted = (notices: CopyState['notices'], key: string, notice: Notice) =>
+export const noted = (notices: CopyState['notices'], key: string, notice: DraftNotice) =>
   notice.unconfirmed || notice.photosLost ? { ...notices, [key]: { ...notices[key], ...notice } } : notices;
 
 const byId = (copies: SendCopy[]) => Object.fromEntries(copies.map((copy) => [copy.id, copy]));
@@ -155,19 +155,25 @@ export function withoutSending(state: CopyState, draftKey: string): CopyState {
   );
 }
 
-/**
- * The draft's send ended without the message being in: it is back once, ahead of what was written since.
- * `intact`: its composer still holds the quote and the references that went out with it.
- */
-export function afterFailedSend(state: CopyState, draftKey: string, intact: boolean): CopyState {
+/** The text that went out, with its quote and references, and what was written since: after it, or on from its end. */
+function returnedText({ draft, content }: Outgoing, now: string): string {
+  const sent = draft.text.trim();
+  const text = now.trimStart();
+  const apart = (since: string) => [content, since].filter(Boolean).join('\n\n');
+  if (!sent || !text.startsWith(sent)) return apart(now === draft.text ? '' : now);
+  const rest = text.slice(sent.length);
+  return content.endsWith(sent) ? content + rest : apart(rest.trim());
+}
+
+/** The draft's send ended without the message being in: it is back once, ahead of what was written since. */
+export function afterFailedSend(state: CopyState, draftKey: string): CopyState {
   const out = state.sending[draftKey];
   if (!out) return state;
-  const { images } = out.draft;
   const now = state.drafts[draftKey] ?? EMPTY;
   const written = since(now, out.draft);
   const same = isEmpty(written) && (!out.edited || isEmpty(now));
   const sent = out.sent && { ...out.sent, ...(out.photosLost && { photosLost: true as const }) };
-  const draft = joinDrafts(intact ? out.draft : { text: out.content, images }, written);
+  const draft = { text: returnedText(out, now.text), images: [...out.draft.images, ...written.images] };
   const sentAs = same && sent ? { ...state.sentAs, [draftKey]: sent } : without(state.sentAs, draftKey);
   return withoutSending({ ...state, drafts: withDraft(state.drafts, draftKey, draft), sentAs }, draftKey);
 }

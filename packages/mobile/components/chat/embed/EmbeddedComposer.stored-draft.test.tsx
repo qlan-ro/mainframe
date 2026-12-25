@@ -1,9 +1,11 @@
 import { attachPhoto, click, deferBridge, draftField, editRow, request, savedStorage } from './composer-fixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Alert } from 'react-native';
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { expect, it } from 'vitest';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import { useComposerQuoteStore } from '../../../store/composer-quote';
+import { useChatsStore } from '../../../store/chats';
 import { composerDraftKey, useComposerDrafts } from '../../../store/composer-drafts';
 import { useServersStore } from '../../../store/servers';
 import { EmbeddedComposer } from './EmbeddedComposer';
@@ -111,10 +113,13 @@ it('says once, in the chat it belongs to, that a restored message may have been 
   expect(Alert.alert).toHaveBeenCalledExactlyOnceWith('Not confirmed', new UnconfirmedSend().message);
 });
 
-it('says that the photos of an undelivered message are gone after a restart', () => {
+it('says that the photos of a message are gone after a restart', () => {
   useComposerDrafts.setState({ notices: { [composerDraftKey('north', 'garden')]: { photosLost: true } } });
   openChat();
-  expect(Alert.alert).toHaveBeenCalledExactlyOnceWith('Not delivered', expect.stringContaining('photos are gone'));
+  expect(Alert.alert).toHaveBeenCalledExactlyOnceWith(
+    'Photos are gone',
+    'The photos of this message are gone. Attach them again before you send it.',
+  );
 });
 
 const lost = () => {
@@ -148,21 +153,38 @@ it('puts a failed message back with its quote when its composer closed meanwhile
 });
 
 it.each([
-  { name: 'still there', change: () => {}, sameKey: true },
-  { name: 'picked again', change: () => useComposerQuoteStore.getState().clearQuote(), sameKey: false },
-])('sends a quote alone under the key it had only when it is $name', async ({ change, sameKey }) => {
+  { name: 'as it came back', again: false, sameKey: true },
+  { name: 'with another quote', again: true, sameKey: false },
+])('has a failed quote back as text, and sends it under its key only $name', async ({ again: another, sameKey }) => {
   request.mockRejectedValueOnce(new UnconfirmedSend());
   openChat();
-  const quote = () => act(() => useComposerQuoteStore.getState().setQuote('The frost came early'));
-  quote();
+  const quote = (text: string) => act(() => useComposerQuoteStore.getState().setQuote(text));
+  quote('The frost came early');
   click('Send');
   await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
-  act(change);
-  quote();
+  expect(draftField()).toHaveValue('> The frost came early');
+  expect(screen.queryByTestId('composer-quote-pill')).toBeNull();
+  if (another) quote('The beds froze');
   click('Send');
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   const [first, again] = sentKeys();
   expect(again === first).toBe(sameKey);
+});
+
+it('has a failed message back with the session it names, which a later file mention does not become', async () => {
+  const src = { id: 'src-chat', title: 'src', status: 'active', updatedAt: '', claudeSessionId: 's' } as Chat;
+  useChatsStore.setState({ chats: [src] });
+  request.mockRejectedValueOnce(new Error('Offline'));
+  openChat();
+  fireEvent.change(draftField(), { target: { value: 'See @sr' } });
+  fireEvent.click(await screen.findByTestId('context-picker-row-chat-src'));
+  click('Send');
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Send failed', 'Offline'));
+  expect(draftField()).toHaveValue('Referenced session @session[src]: /t/src-chat.jsonl\n\nSee @session[src]');
+  fireEvent.change(draftField(), { target: { value: 'Read @src/main.rs' } });
+  click('Send');
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(request).toHaveBeenLastCalledWith('garden', expect.objectContaining({ text: 'Read @src/main.rs' }));
 });
 
 it('says that a message takes five images instead of sending six', () => {

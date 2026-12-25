@@ -79,11 +79,12 @@ Mobile's draft path keeps the key and, once uploaded, the attachment ids with th
 The embedded transcript page is a web view that the phone can close at any time, and a bubble lives only in its memory. So the phone keeps its own copy of each message until the page says it is settled.
 
 - **The daemon's word decides.** A message is delivered when its prompt is answered as inserted, or when the daemon's transcript shows the message id its key derives (`keyedMessageId`). The page asks the daemon for that id when older history is not loaded. In the daemon's queue it is safe but not settled, because a steer can still be refused. Silence, a closed socket, a written frame or a closed page prove nothing.
-- **A message that is going out is kept by itself until it is answered.** Whatever the user does to the composer meanwhile, a send that fails puts the message back ahead of what was written since. A copy that comes back during a send waits for that send to end.
+- **A message that is going out is kept by itself until it is answered.** Whatever the user does to the composer meanwhile, a send that fails puts the message back ahead of what was written since. Text written on from the end of the sent text is kept once. The quote and the sessions the message names come back as part of its text. A copy that comes back during a send waits for that send to end.
 - **The copy goes only when that message is settled:** inserted, moved to the page's held rows, or removed by the user. It does not matter which chat is open.
 - **When the page goes, the message goes back to the composer,** unless the daemon had it queued. Then the copy stays, and the next page that opens the chat says what became of it.
 - **A message that is back in the composer can still turn out to be delivered.** The phone names its key to the next page. When the daemon shows the message, the unchanged draft goes away.
 - **One message keeps one idempotency key,** also when the phone sends its copy again.
+- **A new session is reused only for its own first message.** The same message, sent again unchanged, goes to the session of the first try. Any other message goes there only while that session has not started and is not archived. Once the prompt is accepted, the phone forgets the draft and its session.
 
 | What the page reports (`unsettledSends`) | When | If the page goes |
 | --- | --- | --- |
@@ -94,7 +95,7 @@ The embedded transcript page is a web view that the phone can close at any time,
 | `delivered` | The transcript shows a message that was back in the composer | Nothing to do: the draft is gone |
 | Not listed | Settled | Nothing to do: the copy is gone |
 
-The phone chooses the key of each send. A draft that comes back unchanged is sent again under its key. Any change to its text, photos or quote drops the key, and so does joining it with other text. Typing the same words again later is a new message with a new key. Keys and text survive an app restart. Photos do not, so a message that had photos comes back as a new one, and the phone says that its photos are gone.
+The phone chooses the key of each send. A draft that comes back unchanged is sent again under its key. Any change to its text or photos, or a new quote, drops the key, and so does joining it with other text. Typing the same words again later is a new message with a new key. Keys and text survive an app restart. Photos do not, so a message that had photos comes back as a new one, and the phone says that its photos are gone.
 
 The rules live in `mobile/store/send-copies.ts` and `ui/src/embed/unsettled-sends.ts`, each with a table test.
 

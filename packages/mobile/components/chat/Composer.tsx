@@ -136,6 +136,7 @@ export const Composer = memo(function Composer({
     isEditing: Boolean(isEditing),
     onEndEdit,
     expand: picker.expandSessionReferences,
+    markReferences: picker.markReferences,
     onSend,
   });
   const handleSend = (steer?: boolean) => {

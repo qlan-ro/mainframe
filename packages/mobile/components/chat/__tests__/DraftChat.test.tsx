@@ -74,7 +74,7 @@ vi.mock('../Composer', () => ({
         await onSend(text, images);
         finishSend(draftKey);
       } catch (error) {
-        failSend(draftKey, true);
+        failSend(draftKey);
         throw error;
       }
     };
@@ -215,7 +215,7 @@ it.each(['create', 'config', 'prompt'])('preserves the draft when the server cha
     expect(mocks.persistConfig).not.toHaveBeenCalled();
   }
   if (phase !== 'prompt') expect(mocks.send).not.toHaveBeenCalled();
-  expect(error).toEqual(new Error('Active server changed'));
+  expect(error).toEqual(phase === 'prompt' ? undefined : new Error('Active server changed'));
 
   mocks.createSession.mockResolvedValueOnce({ id: 'replacement-chat', projectId: 'garden', adapterId: 'codex' });
   await mocks.onSend?.('Label the seedlings', []);
@@ -250,10 +250,11 @@ it('preserves a new draft opened after switching away and back during the first 
   const error = await failure;
   expect(draft.clear).not.toHaveBeenCalled();
   expect(mocks.setParams).not.toHaveBeenCalled();
-  expect(error).toEqual(new Error('Active server changed'));
+  // It went in: only the navigation stops.
+  expect(error).toBeUndefined();
   expect(useDraftSessionStore.getState().projectId).toBe('garden');
 
   await mocks.onSend?.('Start the new draft', []);
-  expect(mocks.createSession).toHaveBeenCalledOnce();
+  expect(mocks.createSession).toHaveBeenCalledTimes(2);
   expect(new Set(sentKeys()).size).toBe(2);
 });

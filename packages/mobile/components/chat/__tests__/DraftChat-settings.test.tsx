@@ -178,7 +178,7 @@ it.each([
       write('');
       write('Remove the old logs');
     },
-    sessions: 1,
+    sessions: 2,
     ran: 2,
   },
   { name: 'after its session was deleted', change: () => daemon.forgetSessions(), sessions: 1, ran: 2 },
@@ -195,4 +195,28 @@ it.each([
   expect(daemon.sessions.size).toBe(sessions);
   expect(daemon.ran).toHaveLength(ran);
   expect(screen.getByTestId('composer-input')).toHaveValue('');
+});
+
+it('keeps the session of a first message that never went in for another message', async () => {
+  await startApp();
+  await openNewSession();
+  write('Remove the old logs');
+  daemon.dropNextPrompt = true;
+  await send();
+  write('');
+  write('Water the beds');
+  await send();
+  expect(daemon.sessions.size).toBe(1);
+  expect(daemon.ran).toHaveLength(1);
+});
+
+it('reports no failure for a first message that went in while the worker was switched', async () => {
+  await startApp();
+  await openNewSession();
+  daemon.onPrompt = () => ['attic', 'studio'].forEach((activeId) => useServersStore.setState({ activeId }));
+  write('Remove the old logs');
+  await send();
+  expect(Alert.alert).not.toHaveBeenCalled();
+  expect(screen.getByTestId('composer-input')).toHaveValue('');
+  expect(useDraftSessionStore.getState().sessions).toEqual({});
 });

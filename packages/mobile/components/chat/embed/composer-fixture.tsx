@@ -40,6 +40,8 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('../composer/pasted-images', () => ({ imagesFromPaste: async () => [] }));
 vi.mock('../../../lib/api', async () => ({
   ApiRequestError: (await import('@qlan-ro/mainframe-client-core/api/http')).ApiRequestError,
+  resolveSessionTranscripts: async (ids: string[]) =>
+    ids.map((chatId) => ({ chatId, state: 'resolved', path: `/t/${chatId}.jsonl` })),
 }));
 vi.mock('../../../store/adapters', () => ({
   useAdaptersStore: (select: (state: { adapters: [] }) => unknown) => select({ adapters: [] }),

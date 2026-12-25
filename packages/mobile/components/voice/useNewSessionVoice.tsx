@@ -8,7 +8,7 @@ import { ELSEWHERE } from './useChatVoice';
 import { VoiceButton } from './VoiceButton';
 import { VoiceSlot } from './VoiceSlot';
 
-type SendFirst = () => Promise<Chat>;
+type SendFirst = () => Promise<Chat | undefined>;
 
 const NONE = { ...ELSEWHERE, around: (_text: string, send: SendFirst) => send() };
 
