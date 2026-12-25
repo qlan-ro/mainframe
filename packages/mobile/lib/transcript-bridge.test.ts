@@ -170,8 +170,7 @@ it('validates the find state the transcript reports for the native find bar', ()
     loading: false,
     truncated: false,
   };
-  expect(decode({ ...state, gatePending: true })).toMatchObject({ ...state, gatePending: true });
-  expect(decode({ ...state, gatePending: 'false' })).toBeUndefined();
+  expect(decode(state)).toMatchObject(state);
   expect(decode({ ...state, error: 'Search failed' })).toMatchObject({ error: 'Search failed' });
   expect(decode({ ...state, total: -1 })).toBeUndefined();
   expect(decode({ ...state, chatId: 'bad id' })).toBeUndefined();

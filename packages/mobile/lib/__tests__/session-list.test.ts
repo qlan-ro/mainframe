@@ -54,11 +54,12 @@ it('keeps desktop membership, grouping and fork order for a scoped mobile list',
     { unread: new Set([parent.id]), now },
   );
   expect(groups.map(({ label, rows }) => [label, rows.map(({ id }) => id)])).toEqual([
-    ['Pinned', [parent.id, 'Draft planting map']],
+    ['Needs you', [parent.id]],
+    ['Today', ['Draft planting map']],
     ['No project', ['Scratch notes']],
   ]);
-  expect(groups[0]?.rows).toMatchObject([{ attention: true, unread: true, depth: 0 }, { depth: 1 }]);
-  expect(groups[1]?.rows[0]).toMatchObject({ working: true });
+  expect(groups[0]?.rows).toMatchObject([{ attention: true, unread: true, depth: 0 }]);
+  expect(groups[2]?.rows[0]).toMatchObject({ working: true });
 });
 
 it('marks a chat with a proposal or a suggested hand-off like one that asks for permission', () => {
@@ -117,5 +118,5 @@ it('names the project of a session whose title is used in another project too', 
   };
   const groups = mobileSessionGroups(listedMobileSessions(chats), projects, all, 'recent', '', { now });
   const named = groups.flatMap(({ rows }) => rows.map(({ id, project }) => [id, project]));
-  expect(Object.fromEntries(named)).toEqual({ one: 'Orchard', two: 'Nursery', three: undefined, four: undefined });
+  expect(Object.fromEntries(named)).toEqual({ one: 'Orchard', two: 'Nursery', three: 'Orchard', four: 'Orchard' });
 });

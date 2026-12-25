@@ -46,6 +46,8 @@ it('restores a session whose archive was refused and shows the daemon reason', a
 it('discards temporary sessions', async () => {
   useChatsStore.getState().setChats([temporary]);
   archiveSessionWithConfirm(temporary, vi.fn());
+  expect(api.discardChat).not.toHaveBeenCalled();
+  alert.mock.calls[0]![2][1].onPress();
   await Promise.resolve();
   expect(api.discardChat).toHaveBeenCalledWith(temporary.id);
   expect(api.archiveChat).not.toHaveBeenCalled();

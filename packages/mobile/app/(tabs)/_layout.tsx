@@ -1,8 +1,16 @@
+import { useChatsStore } from '../../store/chats';
+import { listedMobileSessions } from '../../lib/session-list';
+import { sessionStatus } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-status';
 import { Tabs, TabSlot, TabList, TabTrigger, useTabTrigger } from 'expo-router/ui';
 import { MessageSquare, FolderOpen, Settings } from 'lucide-react-native';
 import { TabBar } from '../../components/ui/tab-bar';
 
 function AppTabBar() {
+  const count = useChatsStore(
+    (s) =>
+      listedMobileSessions(s.chats, s.listedAutomationIds).filter(({ custom }) => sessionStatus(custom) === 'needs-you')
+        .length,
+  );
   const sessions = useTabTrigger({ name: 'sessions' });
   const projects = useTabTrigger({ name: 'projects' });
   const settings = useTabTrigger({ name: 'settings' });
@@ -14,7 +22,7 @@ function AppTabBar() {
         {
           key: 'sessions',
           icon: MessageSquare,
-          label: 'Sessions',
+          label: count ? 'Sessions · ' + count : 'Sessions',
           focused: sessions.triggerProps.isFocused,
           onPress: () => sessions.switchTab('sessions', {}),
         },

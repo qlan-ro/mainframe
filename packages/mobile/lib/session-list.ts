@@ -38,17 +38,6 @@ export interface MobileSessionGroup {
   rows: SessionRowVM[];
 }
 
-/** Every project's coordinator has the same name, and so do sessions started from one prompt. */
-function titlesInSeveralProjects(items: ReturnType<typeof listedMobileSessions>) {
-  const first = new Map<string | undefined, string>();
-  const repeated = new Set<string | undefined>();
-  for (const { title, custom } of items) {
-    if (!first.has(title)) first.set(title, custom.projectId);
-    else if (first.get(title) !== custom.projectId) repeated.add(title);
-  }
-  return repeated;
-}
-
 /** In place of the time: who has a chat that was handed over, or that a move isn't finished. */
 function whereItWent({ to }: MovedTo, members: readonly CloudMember[]): string {
   if (!to.startsWith(MEMBER_LINK)) return 'Moving';
@@ -80,15 +69,26 @@ export function mobileSessionGroups(
         value?.toLowerCase().includes(query),
       ),
   );
-  const ambiguous = titlesInSeveralProjects(visible);
-  return arrangeSessions(visible, sort, now, projects).map(({ label, items, depths }) => ({
+  const waiting = visible
+    .filter(({ custom }) => sessionStatus(custom) === 'needs-you')
+    .sort((a, b) => b.custom.updatedAt - a.custom.updatedAt);
+  const groups = arrangeSessions(
+    visible.filter(({ custom }) => sessionStatus(custom) !== 'needs-you'),
+    sort,
+    now,
+    projects,
+  );
+  if (waiting.length) groups.unshift({ label: 'Needs you', items: waiting, depths: {} });
+  return groups.map(({ label, items, depths }) => ({
     label,
     rows: items.map(({ id, title, custom }) => {
       const status = sessionStatus(custom);
       return {
         id,
         title: title ?? 'Untitled session',
-        project: ambiguous.has(title) ? names.get(custom.projectId) : undefined,
+        project: custom.noProject ? 'No project' : names.get(custom.projectId),
+        pinned: custom.pinned,
+        answerable: custom.displayStatus === 'waiting' && !custom.delegation,
         adapter: custom.adapterId,
         model: custom.model,
         time: custom.moved ? whereItWent(custom.moved, members) : formatRelativeTime(custom.updatedAt, now),
