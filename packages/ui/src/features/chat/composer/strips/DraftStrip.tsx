@@ -1,10 +1,5 @@
 'use client';
 
-/**
- * Before the first message: the project, and next to it the branch and where
- * the session will run (K3, K7). `standalone` is the same row with no card
- * under it, while the project is still unchosen.
- */
 import { useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { Timer } from 'lucide-react';
@@ -43,7 +38,7 @@ function TemporaryToggle({ localId, on }: { localId: string; on: boolean }) {
   );
 }
 
-export function DraftStrip({ standalone = false }: { standalone?: boolean }) {
+export function DraftStrip() {
   const threadId = useSideAwareThreadId();
   const draft = useDraftConfig(threadId);
   const selectProject = useSelectDraftProject();
@@ -51,10 +46,7 @@ export function DraftStrip({ standalone = false }: { standalone?: boolean }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <div
-      data-testid="composer-draft-strip"
-      className={cn(TOP_STRIP, 'gap-1', standalone && 'mx-0 mb-0 rounded-2xl px-2 py-2')}
-    >
+    <div data-testid="composer-draft-strip" className={cn(TOP_STRIP, 'gap-1')}>
       {focused && <ProjectShortcut open={() => setOpen(true)} />}
       <WelcomeProjectPicker
         projectId={draft?.projectId}

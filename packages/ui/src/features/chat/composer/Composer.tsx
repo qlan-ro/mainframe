@@ -62,7 +62,10 @@ function usePlaceholder(hasLiveQuote: boolean): string {
   return started ? 'Reply to the agent…' : 'Ask anything, @ to mention, / for actions';
 }
 
-export function Composer({ variant = 'main' }: { variant?: 'main' | 'side' } = {}) {
+export function Composer({
+  variant = 'main',
+  needsProject = false,
+}: { needsProject?: boolean; variant?: 'main' | 'side' } = {}) {
   const { editing, cancelEdit } = useComposerEdit();
   const [card, setCard] = useState<HTMLElement | null>(null);
 
@@ -73,7 +76,7 @@ export function Composer({ variant = 'main' }: { variant?: 'main' | 'side' } = {
         {editing ? (
           <ComposerEditMode key={editing.messageId} edit={editing} onDone={cancelEdit} />
         ) : (
-          <ComposerCard variant={variant} cardRef={setCard} />
+          <ComposerCard needsProject={needsProject} variant={variant} cardRef={setCard} />
         )}
       </div>
     </ComposerCardProvider>
@@ -81,9 +84,11 @@ export function Composer({ variant = 'main' }: { variant?: 'main' | 'side' } = {
 }
 
 function ComposerCard({
+  needsProject,
   variant,
   cardRef,
 }: {
+  needsProject: boolean;
   variant: 'main' | 'side';
   cardRef: (element: HTMLFormElement | null) => void;
 }) {
@@ -111,6 +116,7 @@ function ComposerCard({
   // folds it into the turn. ⌥↵ does the other of the two (C9), unless the agent only queues.
   const sendFromKeyboard = useCallback(
     (altKey: boolean) => {
+      if (needsProject) return;
       const steer = canSteer && (enterWhileRunning === 'steer') !== altKey;
       try {
         submit(isRunning ? (steer ? 'steer' : 'queue') : undefined);
@@ -118,7 +124,7 @@ function ComposerCard({
         console.warn('[composer] keyboard send failed', err);
       }
     },
-    [isRunning, submit, enterWhileRunning, canSteer],
+    [isRunning, submit, enterWhileRunning, canSteer, needsProject],
   );
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -147,7 +153,7 @@ function ComposerCard({
           // (which calls composer.send()) with ours via checkForDefaultPrevented,
           // so dropping this preventDefault double-sends every Enter.
           e.preventDefault();
-          submit();
+          if (!needsProject) submit();
         }}
         className={cn(
           'relative z-1 min-h-0 min-w-0 overflow-y-auto rounded-[16px] bg-card shadow-card transition-colors',
@@ -205,7 +211,12 @@ function ComposerCard({
                 actions={
                   <>
                     {variant !== 'side' && <ComposerVoiceButton />}
-                    <SendControls submit={submit} pending={pending} bridge={chipField} />
+                    <SendControls
+                      live={!needsProject && variant !== 'side' && <ComposerVoiceButton live />}
+                      submit={submit}
+                      pending={pending || needsProject}
+                      bridge={chipField}
+                    />
                   </>
                 }
               />

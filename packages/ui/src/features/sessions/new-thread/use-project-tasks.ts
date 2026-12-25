@@ -4,7 +4,7 @@ import type { Todo } from '@/lib/api/todos';
 import { newestFirst } from '@/features/tasks/todos-filters';
 import { projectTodosKey, useTodosStore } from '@/features/tasks/use-todos-store';
 
-const SHOWN = 3;
+const SHOWN = 5;
 
 export interface ProjectTasks {
   tasks: readonly Todo[];
