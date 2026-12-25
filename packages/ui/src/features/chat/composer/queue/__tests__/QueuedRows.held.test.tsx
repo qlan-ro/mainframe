@@ -29,9 +29,9 @@ describe('QueuedRows — held rows after a Stop', () => {
 
     expect(rowIds()).toEqual(['h1', 'h2', 'q1']);
     expect(rows()[0]).toHaveTextContent('Not sent: the session stopped.');
-    expect(rows()[1]).toHaveTextContent('Waitingtext h2');
+    expect(rows()[1]).toHaveTextContent('2text h2');
     expect(within(rows()[1]!).queryByTestId('chat-queued-send-now')).toBeNull();
-    expect(within(rows()[2]!).getByText('Queued')).toBeInTheDocument();
+    expect(within(rows()[2]!).getByText('3')).toBeInTheDocument();
 
     const sendNow = within(rows()[0]!).getByTestId('chat-queued-send-now');
     expect(sendNow).toHaveTextContent('Send both');
@@ -54,7 +54,7 @@ describe('QueuedRows — held rows after a Stop', () => {
 
     expect(rowIds()).toEqual(['held', 'queued']);
     expect(rows()[0]).toHaveTextContent('Not sent: the session stopped.');
-    expect(within(rows()[1]!).getByText('Queued')).toBeInTheDocument();
+    expect(within(rows()[1]!).getByText('2')).toBeInTheDocument();
     expect(held().map((row) => row.messageId)).toEqual(['queued', 'held']);
   });
 
@@ -87,7 +87,7 @@ describe('QueuedRows — held rows after a Stop', () => {
     expect(rows()[1]).toHaveTextContent('Sending…text h1');
     expect(rows()[1]).toHaveAttribute('data-sending');
     expect(within(rows()[1]!).getByRole('status')).toHaveTextContent('Sending…');
-    expect(rows()[2]).toHaveTextContent('Waitingtext h2');
+    expect(rows()[2]).toHaveTextContent('3text h2');
     expect([...buttonsOf(rows()[1]), ...buttonsOf(rows()[2])]).toEqual([]);
 
     act(() => vi.advanceTimersByTime(CLAIM_MS));

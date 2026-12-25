@@ -36,8 +36,8 @@ describe('QueuedRows — queued rows', () => {
 
     expect(screen.getByRole('list', { name: 'Queued messages' })).toBeInTheDocument();
     expect(rowIds()).toEqual(['m1', 'm2']);
-    expect(rows()[0]).toHaveTextContent(/^Queuedtext m1 · 1 file$/);
-    expect(rows()[1]).toHaveTextContent(/^Queuedtext m2 · 2 files$/);
+    expect(rows()[0]).toHaveTextContent(/^1text m11 file$/);
+    expect(rows()[1]).toHaveTextContent(/^2text m22 files$/);
 
     mockChat.queued = queue(steered);
     update();

@@ -72,7 +72,7 @@ function IconAction({
         data-testid={testId}
         aria-label={`${label} queued message`}
         onClick={onClick}
-        className="size-6 rounded-sm text-muted-foreground hover:bg-sidebar-accent"
+        className="opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 size-6 rounded-sm text-muted-foreground hover:bg-sidebar-accent"
       >
         {children}
       </Button>
@@ -80,7 +80,7 @@ function IconAction({
   );
 }
 
-function Row({ row }: { row: QueueRow }) {
+function Row({ row, number }: { row: QueueRow; number: number }) {
   const text = visibleMessageText(row.content);
   const files = row.attachments > 0 ? `${row.attachments} file${row.attachments === 1 ? '' : 's'}` : '';
   return (
@@ -91,7 +91,7 @@ function Row({ row }: { row: QueueRow }) {
       data-failed={row.failure ? true : undefined}
       data-sending={row.sending || undefined}
       className={cn(
-        'flex min-h-8 min-w-0 items-center gap-2 rounded-md py-0.5 pr-0.5 pl-2.5 text-body motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1',
+        'group/row flex min-h-8 min-w-0 items-center gap-2 rounded-md py-0.5 pr-0.5 pl-2.5 text-body motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1',
         row.failure ? 'bg-fail/6 ring-1 ring-fail/28 ring-inset' : 'bg-queue-well',
       )}
     >
@@ -106,16 +106,17 @@ function Row({ row }: { row: QueueRow }) {
               role={row.sending ? 'status' : undefined}
               className="shrink-0 self-center text-caption/[1.45] font-semibold text-muted-foreground"
             >
-              {row.note ?? 'Queued'}
+              {row.note ?? number}
             </span>
           )}
           <span className="min-w-0 truncate" title={text} data-testid="chat-queued-bubble">
-            {[text, files].filter(Boolean).join(' · ')}
+            {text}
           </span>
         </span>
         {row.failure && <span className="text-meta/[1.3] text-fail">{row.failure}</span>}
         {row.detail && <span className="text-meta/[1.3] text-muted-foreground">{row.detail}</span>}
       </span>
+      {files && <span className="shrink-0 text-xs text-muted-foreground">{files}</span>}
       {row.onMarkSent && (
         <Button type="button" variant="ghost" size="xs" onClick={row.onMarkSent} className="shrink-0">
           Mark as sent
@@ -223,12 +224,12 @@ function useHeldRows(): QueueRow[] {
     // On its way, or about to be: nothing to press until it is sent or comes back.
     if (row.claim) {
       const { started } = row.claim;
-      return { ...base, note: started ? 'Sending…' : 'Waiting', leaving: true, sending: started };
+      return { ...base, note: started ? 'Sending…' : undefined, leaving: true, sending: started };
     }
     return {
       ...base,
       failure: heldFailure(row, index),
-      note: 'Waiting',
+
       action:
         index === 0 && !busy
           ? {
@@ -285,8 +286,8 @@ export function QueuedRows() {
       data-testid="chat-composer-queue"
       className="mb-2 flex max-h-40 flex-col gap-1.5 overflow-y-auto"
     >
-      {rows.map((row) => (
-        <Row key={row.messageId} row={row} />
+      {rows.map((row, index) => (
+        <Row number={index + 1} key={row.messageId} row={row} />
       ))}
     </div>
   );

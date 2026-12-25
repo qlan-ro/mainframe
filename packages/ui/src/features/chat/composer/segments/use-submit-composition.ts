@@ -95,7 +95,7 @@ function keepUnsent(
   text: string,
   attachments: Parameters<typeof holdUnsent>[0]['sent'],
 ) {
-  return isDraftSessionId(threadId) && !chatControllerRegistry.get(threadId)?.hasRemoteId()
+  return isDraftSessionId(threadId) || chatControllerRegistry.get(threadId)?.hasRemoteId()
     ? holdUnsent({
         threadId,
         draft: {
@@ -143,7 +143,6 @@ export function useSubmitComposition(): SubmitComposition {
     const attachments = [...content.attachments, ...state.attachments.map(toCompleteAttachment)];
     const asked = mode === 'steer' ? withSteer(state.runConfig) : state.runConfig;
     const runConfig = chosen ? withFileReference(asked, chosen.reference) : asked;
-    // A draft's first message is kept whole; in a session only its captures need keeping.
     const unsentId = keepUnsent(threadId, composer, state.text, attachments);
     if (!unsentId) holdSentCaptures(threadId, content.captures);
     aui.thread.append({

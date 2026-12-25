@@ -1,6 +1,6 @@
 'use client';
 
-/** A first message that did not go out, above the field of every composer of its thread. */
+/** A message that did not go out, above the field of every composer of its thread. */
 import { useRef } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { CircleAlert } from 'lucide-react';
@@ -26,10 +26,12 @@ function textOf({ text, composition }: SubmittedDraft): string {
 function Notice({
   entry,
   onRestore,
+  onRetry,
   onDiscard,
 }: {
   entry: UnsentMessage;
   onRestore: () => void;
+  onRetry?: () => void;
   onDiscard: () => void;
 }) {
   const failure = entry.failure!;
@@ -46,14 +48,24 @@ function Notice({
     >
       <CircleAlert className="size-4 shrink-0 text-fail" aria-hidden />
       <span className="flex min-w-40 flex-1 flex-col">
+        {text && (
+          <span className="truncate" title={text}>
+            {text}
+          </span>
+        )}
         <span className="font-medium">{unsentTitle(failure)}</span>
         <span data-testid="composer-unsent-reason" className="text-xs wrap-anywhere text-muted-foreground">
           {failure.reason}
         </span>
       </span>
       <span className="ml-auto flex shrink-0 items-center gap-1">
+        {onRetry && (
+          <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-retry" onClick={onRetry}>
+            Send now
+          </Button>
+        )}
         <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-restore" onClick={onRestore}>
-          Restore
+          Edit
         </Button>
         {text !== '' && (
           <Button
@@ -67,7 +79,7 @@ function Notice({
           </Button>
         )}
         <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-discard" onClick={onDiscard}>
-          Discard
+          Remove
         </Button>
       </span>
     </div>
@@ -115,9 +127,27 @@ export function UnsentNotices() {
 
   return (
     <div ref={ref} className="mb-2 flex flex-col gap-1.5">
-      {entries.map((entry) => (
-        <Notice key={entry.id} entry={entry} onRestore={() => restore(entry)} onDiscard={() => settle(entry)} />
-      ))}
+      {entries.map((entry) => {
+        const failed = Object.values(extras?.state.pendingUserMessages ?? {}).find(
+          (message) => message.unsentId === entry.id && message.status === 'failed',
+        );
+        const retry =
+          extras && failed
+            ? () => {
+                if (!getUnsent(entry.id)?.failure) return;
+                void extras.retryMessage(failed.clientId).catch(() => mfToast.error('Could not send the message'));
+              }
+            : undefined;
+        return (
+          <Notice
+            onRetry={retry}
+            key={entry.id}
+            entry={entry}
+            onRestore={() => restore(entry)}
+            onDiscard={() => settle(entry)}
+          />
+        );
+      })}
     </div>
   );
 }
