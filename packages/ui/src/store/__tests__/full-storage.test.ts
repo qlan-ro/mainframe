@@ -3,6 +3,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { recordCoordinatorFork, useCoordinatorForkIndex } from '@/features/chat/messages/coordinator-fork-index';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { rememberConsults, useConsultChats } from '@/features/projects/consults/consult-chats';
+import { recordAnchor, useExchangeAnchors } from '@/features/projects/consults/exchange-anchors';
 import { useRequestToastPreferences } from '@/features/request-toasts/request-toast-preferences';
 import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 import { useVoicePrefs } from '@/features/voice/voice-prefs';
@@ -90,6 +92,18 @@ it.each<[name: string, change: () => void, read: () => unknown, expected: unknow
     () => recordCoordinatorFork('w', 'c', 'r', 'f'),
     () => useCoordinatorForkIndex.getState().workers,
     { w: { c: { r: ['f'] } } },
+  ],
+  [
+    'the sessions bots answer in',
+    () => rememberConsults({ workerId: 'w', projectId: 'p', chatId: 'c' }, [{ chatId: 'b' }] as never),
+    () => Object.values(useConsultChats.getState().asking),
+    [{ workerId: 'w', projectId: 'p', chatId: 'c' }],
+  ],
+  [
+    'the place of bot answers',
+    () => recordAnchor({ workerId: 'w', projectId: 'p', chatId: 'c' }, 'x', 'm'),
+    () => Object.values(useExchangeAnchors.getState().bySession),
+    [{ x: { messageId: 'm' } }],
   ],
   [
     'voice',
