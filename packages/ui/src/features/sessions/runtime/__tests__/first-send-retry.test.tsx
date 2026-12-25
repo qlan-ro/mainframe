@@ -76,7 +76,7 @@ it('retries the message once, with the files it uploaded, when the unsent entry 
   expect(upload).toHaveBeenCalledOnce();
 });
 
-it('retries a later message of the session once, and keeps no draft of it', async () => {
+it('keeps a later failed message until one retry from the composer succeeds', async () => {
   mount();
   await openDraft();
   await type('first');
@@ -84,8 +84,9 @@ it('retries a later message of the session once, and keeps no draft of it', asyn
   prompt.mockRejectedValueOnce(UNCONFIRMED);
   await type('second');
   await send();
+  expect(unsent()).toHaveLength(1);
+  await pressAll(notice('retry'), notice('retry'));
   expect(unsent()).toEqual([]);
-  await pressAll(bubble(), bubble());
   expect(prompts()).toEqual(['first', 'second', 'second']);
 });
 
@@ -144,7 +145,7 @@ it('in the transcript, each failure shows once above the field and once on the m
     expect(notices('chat column')).toHaveLength(1);
     expect(column.getAllByTestId('chat-user-message-send-failed')).toHaveLength(1);
     expect(column.getAllByTestId('chat-user-message-send-error')).toHaveLength(1);
-    expect(column.getAllByText('first')).toHaveLength(1);
+    expect(within(notices('chat column')[0]!).getAllByText('first')).toHaveLength(1);
   };
   expectOneOfEach();
   // Nothing was sent, so there is no turn and nothing that says it works.
