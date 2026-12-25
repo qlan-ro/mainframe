@@ -7,7 +7,7 @@ function Switch({ className, ...props }: React.ComponentProps<typeof SwitchPrimi
     <SwitchPrimitive.Root
       data-slot="switch"
       className={cn(
-        'peer inline-flex h-[1.15rem] w-8 shrink-0 items-center rounded-full border border-transparent shadow-xs transition-all outline-none focus-visible:focus-line disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-accent-fill data-[state=unchecked]:bg-input dark:data-[state=unchecked]:bg-input/80',
+        'peer inline-flex h-[1.15rem] w-8 shrink-0 items-center rounded-full border border-transparent shadow-xs transition-all outline-none focus-visible:focus-line disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-accent-fill data-[state=unchecked]:border-muted-foreground/75 data-[state=unchecked]:bg-input dark:data-[state=unchecked]:bg-input/80',
         className,
       )}
       {...props}
@@ -23,3 +23,27 @@ function Switch({ className, ...props }: React.ComponentProps<typeof SwitchPrimi
 }
 
 export { Switch };
+
+export function SwitchRow({
+  label,
+  description,
+  ...props
+}: React.ComponentProps<typeof Switch> & { label: string; description?: string }) {
+  const name = React.useId();
+  const detail = React.useId();
+  return (
+    <label className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-sidebar-accent">
+      <span className="min-w-0 wrap-anywhere">
+        <span id={name} className="block text-control font-medium">
+          {label}
+        </span>
+        {description && (
+          <span id={detail} className="block text-xs text-muted-foreground">
+            {description}
+          </span>
+        )}
+      </span>
+      <Switch aria-labelledby={name} aria-describedby={description ? detail : undefined} {...props} />
+    </label>
+  );
+}
