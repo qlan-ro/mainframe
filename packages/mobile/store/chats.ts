@@ -10,6 +10,7 @@ interface ChatsState {
   /** The last read failed and there is no earlier list to keep. */
   chatsFailed: boolean;
   unread: Set<string>;
+  seenFailures: Map<string, string>;
   listedAutomationIds: Set<string>;
   focusedChatId: string | null;
   focusChat: (id: string | null) => void;
@@ -35,6 +36,9 @@ interface ChatsState {
  * derived per event, so a snapshot without it says nothing about whether the task still exists.
  */
 const LIVE_SNAPSHOT_FIELDS = [
+  'failedAt',
+  'waitingReason',
+  'requiresFullReview',
   'agentOutbox',
   'delegatedWaiting',
   'decisionWaiting',
@@ -70,17 +74,25 @@ function without<K, V>(map: Map<K, V>, key: K): Map<K, V> {
   return next;
 }
 
+function rememberFailure(s: ChatsState, id: string | null) {
+  const chat = s.chats.find((item) => item.id === id);
+  if (!chat || !('failedAt' in chat) || typeof chat.failedAt !== 'string') return s.seenFailures;
+  return new Map(s.seenFailures).set(chat.id, chat.failedAt);
+}
+
 export const useChatsStore = create<ChatsState>((set) => ({
   limit: 100,
   chats: [],
   chatsLoaded: false,
   chatsFailed: false,
   unread: new Set<string>(),
+  seenFailures: new Map<string, string>(),
   listedAutomationIds: new Set<string>(),
   focusedChatId: null,
   focusChat: (id) =>
     set((s) => ({
       focusedChatId: id,
+      seenFailures: rememberFailure(s, id ?? s.focusedChatId),
       unread: id == null ? s.unread : setUnread(s.unread, id, false),
     })),
   markUnread: (id) =>
@@ -158,6 +170,7 @@ export function emptyChatsState() {
     chatsFailed: false,
     focusedChatId: null,
     unread: new Set<string>(),
+    seenFailures: new Map<string, string>(),
     listedAutomationIds: new Set<string>(),
     processes: new Map<string, AdapterProcess>(),
   };

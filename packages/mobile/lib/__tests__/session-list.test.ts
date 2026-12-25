@@ -62,6 +62,30 @@ it('keeps desktop membership, grouping and fork order for a scoped mobile list',
   expect(groups[2]?.rows[0]).toMatchObject({ working: true });
 });
 
+it('keeps new failures above pinned work until read and sends plans to the whole session', () => {
+  const failed = { ...chat('Tests'), failedAt: '2026-12-07T12:00:00Z' };
+  const plan = { ...chat('Plan', { displayStatus: 'waiting' }), waitingReason: 'plan' as const };
+  const filters = {
+    filterProjectIds: new Set<string>(),
+    statusFilter: 'all' as const,
+    selectedTags: new Set<string>(),
+    selectedSynthetic: new Set<never>(),
+  };
+  const list = (seen = new Map<string, string>()) =>
+    mobileSessionGroups(listedMobileSessions([failed, plan], new Set(), seen), [], filters, 'recent', '', { now });
+  expect(list()[0]).toMatchObject({
+    label: 'Needs you',
+    rows: [
+      { id: 'Tests', failed: true },
+      { id: 'Plan', reason: 'Plan', answerable: false },
+    ],
+  });
+  expect(list(new Map([[failed.id, failed.failedAt]])).map((g) => g.rows.map((r) => r.id))).toEqual([
+    ['Plan'],
+    ['Tests'],
+  ]);
+});
+
 it('marks a chat with a proposal or a suggested hand-off like one that asks for permission', () => {
   const chats = [chat('Home', { decisionWaiting: true }), chat('Asks', { displayStatus: 'waiting' }), chat('Quiet')];
   const all = {

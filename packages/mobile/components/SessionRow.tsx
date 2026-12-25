@@ -22,6 +22,8 @@ export interface SessionRowVM {
   time: string;
   working?: boolean;
   attention?: boolean;
+  reason?: string;
+  failed?: boolean;
   temporary?: boolean;
   unread?: boolean;
   /** Nesting level under a parent chat (forks); 0 = top level. */
@@ -48,7 +50,13 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
   const id = testID ?? `session-row-${session.id}`;
 
   const statusText = [
-    session.attention ? 'Needs you' : session.working ? 'Working' : null,
+    session.attention
+      ? (session.reason ?? 'Needs you')
+      : session.failed
+        ? 'Failed'
+        : session.working
+          ? 'Working'
+          : null,
     session.project ?? 'No project',
   ]
     .filter(Boolean)
@@ -57,7 +65,11 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
   const archiveLabel = session.temporary ? 'Discard session' : 'Archive session';
   // A screen reader can neither swipe the row nor hold it down, so both ways in are named actions.
   const runAction = ({ nativeEvent }: AccessibilityActionEvent) =>
-    nativeEvent.actionName === 'archive' ? onArchive(() => {}) : onLongPress(0);
+    nativeEvent.actionName === 'answer'
+      ? onAnswer?.()
+      : nativeEvent.actionName === 'archive'
+        ? onArchive(() => {})
+        : onLongPress(0);
 
   const renderRightActions = () => (
     <View className="flex-row">
@@ -104,6 +116,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
           testID={id}
           accessibilityRole="button"
           accessibilityActions={[
+            ...(session.answerable && onAnswer ? [{ name: 'answer', label: 'Answer' }] : []),
             { name: 'archive', label: archiveLabel },
             { name: 'more', label: 'More actions' },
           ]}
@@ -133,7 +146,13 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
                 style={{
                   fontSize: 13,
                   lineHeight: 18,
-                  color: session.attention ? t.amber : t.text3,
+                  color: session.attention
+                    ? t.amber
+                    : session.failed
+                      ? colorScheme === 'dark'
+                        ? '#e48aa3'
+                        : '#b04466'
+                      : t.text3,
                   fontWeight: session.attention ? '600' : '400',
                   flexShrink: 1,
                 }}

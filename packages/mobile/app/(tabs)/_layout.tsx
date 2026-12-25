@@ -1,15 +1,13 @@
 import { useChatsStore } from '../../store/chats';
-import { listedMobileSessions } from '../../lib/session-list';
-import { sessionStatus } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-status';
+import { listedMobileSessions, needsAttention } from '../../lib/session-list';
+
 import { Tabs, TabSlot, TabList, TabTrigger, useTabTrigger } from 'expo-router/ui';
 import { MessageSquare, FolderOpen, Settings } from 'lucide-react-native';
 import { TabBar } from '../../components/ui/tab-bar';
 
 function AppTabBar() {
   const count = useChatsStore(
-    (s) =>
-      listedMobileSessions(s.chats, s.listedAutomationIds).filter(({ custom }) => sessionStatus(custom) === 'needs-you')
-        .length,
+    (s) => listedMobileSessions(s.chats, s.listedAutomationIds, s.seenFailures).filter(needsAttention).length,
   );
   const sessions = useTabTrigger({ name: 'sessions' });
   const projects = useTabTrigger({ name: 'projects' });

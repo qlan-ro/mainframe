@@ -14,7 +14,17 @@ import { listedThreadItemsToSessionItems } from '@qlan-ro/mainframe-client-core/
 import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import type { SessionRowVM } from '../components/SessionRow';
 
-export function listedMobileSessions(chats: Chat[], listedAutomationIds: ReadonlySet<string> = new Set()) {
+export type PhoneChat = Chat & {
+  waitingReason?: 'permission' | 'question' | 'plan';
+  requiresFullReview?: boolean;
+  failedAt?: string;
+};
+
+export function listedMobileSessions(
+  chats: PhoneChat[],
+  listedAutomationIds: ReadonlySet<string> = new Set(),
+  seen: ReadonlyMap<string, string> = new Map(),
+) {
   return listedThreadItemsToSessionItems(
     chats
       .filter((chat) => !isSideChat(chat))
@@ -24,6 +34,10 @@ export function listedMobileSessions(chats: Chat[], listedAutomationIds: Readonl
           ...item,
           custom: {
             ...item.custom,
+            unseenFailure:
+              !!chat.failedAt && seen.get(chat.id) !== chat.failedAt && item.custom.displayStatus === 'idle',
+            reason: chat.waitingReason,
+            fullReview: chat.requiresFullReview || chat.waitingReason === 'plan',
             // A proposal or a suggested hand-off waits like a permission request.
             hasPending: item.custom.hasPending || chat.decisionWaiting === true,
             hiddenAutomationChat: chat.automationRunId != null && !listedAutomationIds.has(chat.id),
@@ -31,6 +45,17 @@ export function listedMobileSessions(chats: Chat[], listedAutomationIds: Readonl
         };
       }),
   );
+}
+
+function stateWord(reason: unknown) {
+  if (reason === 'permission') return 'Permission';
+  if (reason === 'question') return 'Question';
+  if (reason === 'plan') return 'Plan';
+  return undefined;
+}
+
+export function needsAttention({ custom }: ReturnType<typeof listedMobileSessions>[number]) {
+  return sessionStatus(custom) === 'needs-you' || ('unseenFailure' in custom && custom.unseenFailure === true);
 }
 
 export interface MobileSessionGroup {
@@ -62,18 +87,20 @@ export function mobileSessionGroups(
 ): MobileSessionGroup[] {
   const names = new Map(projects.map((project) => [project.id, project.name]));
   const query = search.trim().toLowerCase();
-  const visible = applySessionFilters(items, filters).filter(
+  const candidates = filters.statusFilter === 'needs-you' ? items.filter(needsAttention) : items;
+  const visible = applySessionFilters(
+    candidates,
+    filters.statusFilter === 'needs-you' ? { ...filters, statusFilter: 'all' } : filters,
+  ).filter(
     ({ title, custom }) =>
       !query ||
       [title, custom.adapterId, names.get(custom.projectId), custom.branchName].some((value) =>
         value?.toLowerCase().includes(query),
       ),
   );
-  const waiting = visible
-    .filter(({ custom }) => sessionStatus(custom) === 'needs-you')
-    .sort((a, b) => b.custom.updatedAt - a.custom.updatedAt);
+  const waiting = visible.filter(needsAttention).sort((a, b) => b.custom.updatedAt - a.custom.updatedAt);
   const groups = arrangeSessions(
-    visible.filter(({ custom }) => sessionStatus(custom) !== 'needs-you'),
+    visible.filter((item) => !needsAttention(item)),
     sort,
     now,
     projects,
@@ -88,7 +115,10 @@ export function mobileSessionGroups(
         title: title ?? 'Untitled session',
         project: custom.noProject ? 'No project' : names.get(custom.projectId),
         pinned: custom.pinned,
-        answerable: custom.displayStatus === 'waiting' && !custom.delegation,
+        failed: status === 'idle' && 'unseenFailure' in custom && custom.unseenFailure === true,
+        reason: 'reason' in custom ? stateWord(custom.reason) : undefined,
+        answerable:
+          custom.displayStatus === 'waiting' && !custom.delegation && !('fullReview' in custom && custom.fullReview),
         adapter: custom.adapterId,
         model: custom.model,
         time: custom.moved ? whereItWent(custom.moved, members) : formatRelativeTime(custom.updatedAt, now),

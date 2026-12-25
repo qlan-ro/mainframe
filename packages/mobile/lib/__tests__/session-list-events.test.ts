@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { emptyChatsState, useChatsStore } from '../../store/chats';
+import { useToastStore } from '../../store/toast';
 import { routeEvent } from '../event-router';
 import { archiveSessionWithConfirm } from '../archive-session';
 import { noteReconnect, refreshChatWindow } from '../chat-window';
 import { createSessionListReload } from '../session-list-reload';
 
 const api = vi.hoisted(() => ({
+  restoreChat: vi.fn(async (id: string) => ({ id, status: 'active' })),
   archiveChat: vi.fn(async () => ({ worktree: null })),
   discardChat: vi.fn(async () => {}),
   getChats: vi.fn<() => Promise<Chat[]>>(async () => []),
@@ -31,6 +33,15 @@ it('keeps the archived parent loaded during the request and its end event', () =
   routeEvent({ type: 'chat.ended', chatId: parent.id } as never);
   expect(api.archiveChat).toHaveBeenCalledWith(parent.id, false);
   expect(useChatsStore.getState().chats).toEqual([{ ...parent, status: 'archived' }]);
+});
+
+it('undo restores the archived session on its worker', async () => {
+  useChatsStore.getState().setChats([parent]);
+  archiveSessionWithConfirm(parent, vi.fn());
+  await Promise.resolve();
+  useToastStore.getState().undo?.();
+  await vi.waitFor(() => expect(useChatsStore.getState().chats).toEqual([parent]));
+  expect(api.restoreChat).toHaveBeenCalledWith(parent.id);
 });
 
 it('restores a session whose archive was refused and shows the daemon reason', async () => {

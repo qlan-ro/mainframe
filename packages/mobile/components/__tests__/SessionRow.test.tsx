@@ -78,16 +78,17 @@ describe('SessionRow', () => {
     expect(getByTestId('session-row-s1').textContent).toContain('Working');
   });
 
-  it('shows the adapter label with model when idle', () => {
+  it('names the project instead of the model when idle', () => {
     const { getByTestId } = render(
       <SessionRow
-        session={baseSession({ adapter: 'claude', model: 'Opus' })}
+        session={baseSession({ project: 'Orchard', adapter: 'claude', model: 'Opus' })}
         onPress={vi.fn()}
         onLongPress={vi.fn()}
         onArchive={vi.fn()}
       />,
     );
-    expect(getByTestId('session-row-s1').textContent).toContain('Claude · Opus');
+    expect(getByTestId('session-row-s1').textContent).toContain('Orchard');
+    expect(getByTestId('session-row-s1').textContent).not.toContain('Opus');
   });
 
   it('fires onPress when the row is pressed', () => {

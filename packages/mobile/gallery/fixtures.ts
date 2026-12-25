@@ -111,6 +111,8 @@ export const MV_PROJECTS: GalleryProject[] = [
 export const MV_SESSIONS_VM = MV_SESSIONS.map((s, i) => ({
   id: `mv-session-${i}`,
   title: s.title,
+  project: s.proj,
+  answerable: s.attention,
   adapter: s.adapter,
   model: s.model || undefined,
   time: s.time,
@@ -146,7 +148,11 @@ const galleryBot = (kind: 'assistant' | 'coordinator' | 'bot', name: string, tit
   title,
   shared: false,
 });
-const gallerySession = (title: string, minutes: number, status: 'running' | 'idle' = 'idle'): Conversation => ({
+const gallerySession = (
+  title: string,
+  minutes: number,
+  status: 'needs-you' | 'running' | 'idle' = 'idle',
+): Conversation => ({
   kind: 'session',
   chatId: `mv-${title}`,
   projectId: 'mv-project-0',
@@ -160,6 +166,7 @@ export const MV_PROJECT_GROUPS: ProjectGroup[] = [
   {
     key: 'personal',
     name: 'Personal',
+    targets: [],
     shared: [],
     hasOlder: false,
     rows: [{ worker: studio, conversation: galleryBot('assistant', 'Personal assistant') }],
@@ -167,11 +174,13 @@ export const MV_PROJECT_GROUPS: ProjectGroup[] = [
   {
     key: 'name:mainframe',
     name: 'mainframe',
+    targets: [{ worker: studio, projectId: 'mv-project-0' }],
     shared: [],
     hasOlder: false,
     rows: [
       { worker: studio, conversation: galleryBot('coordinator', 'Atlas', 'Home · Atlas') },
       { worker: laptop, conversation: galleryBot('bot', 'Iris') },
+      { worker: studio, conversation: gallerySession('Review the release notes', 1, 'needs-you') },
       { worker: studio, conversation: gallerySession('Fix flaky retry test in daemon client', 4, 'running') },
       { worker: laptop, conversation: gallerySession('Refactor event router types', 60) },
     ],
