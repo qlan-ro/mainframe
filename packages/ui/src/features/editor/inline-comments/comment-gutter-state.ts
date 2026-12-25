@@ -150,9 +150,11 @@ function buildDecorationsFromAnchors(
     // active React portal mounted into it.
     const widget = existing.get(anchor.id) ?? new CommentBlockWidget(anchor.id);
     widgets.set(anchor.id, widget);
-    // The line's end: a block at its start would split the number from the code.
-    const { to } = doc.lineAt(anchor.pos);
-    builder.add(to, to, Decoration.widget({ widget, block: true, side: 1 }));
+    // Before the next line: a block that ends its own line makes CodeMirror drop the line break when someone types there.
+    const line = doc.lineAt(anchor.pos);
+    const isLast = line.number === doc.lines;
+    const at = isLast ? line.to : line.to + 1;
+    builder.add(at, at, Decoration.widget({ widget, block: true, side: isLast ? 1 : -1 }));
   }
 
   return { decorations: builder.finish(), widgets };
