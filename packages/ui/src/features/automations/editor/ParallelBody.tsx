@@ -3,15 +3,14 @@
  *
  * Unlike Repeat, a branch here is authored, not derived from an item list —
  * "Branch 1"/"Branch 2" are positional labels, not data. Removing a branch
- * that already holds steps needs a confirm: it is the one destructive click
- * in this editor that has no undo, so losing authored work to a stray
- * click is the failure mode to guard against.
+ * that already holds steps needs a confirm.
  */
 import { Plus, X } from 'lucide-react';
-import { requestConfirm } from '@/lib/confirm-bridge';
+import { onFirstClick } from '@/lib/first-click';
 import type { ActionCatalogEntry, AutomationStep, ParallelBlock } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
+import { confirmStepLoss } from './confirm-step-loss';
 import { Recipe } from './Recipe';
 
 export interface ParallelBodyProps {
@@ -45,7 +44,7 @@ function Branch({ stepId, index, branch, canRemove, onChange, onRemove, tokens, 
           <button
             type="button"
             data-testid={`automations-parallel-branch-remove-${stepId}-${index}`}
-            onClick={onRemove}
+            onClick={onFirstClick(onRemove)}
             aria-label={`Remove branch ${index + 1}`}
             className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
           >
@@ -67,19 +66,6 @@ function Branch({ stepId, index, branch, canRemove, onChange, onRemove, tokens, 
   );
 }
 
-/** Empty branches vanish silently; a branch already holding steps needs a
- * confirm — it's the one destructive, no-undo click in this editor. */
-async function confirmBranchRemoval(stepId: string, index: number, branch: AutomationStep[]): Promise<boolean> {
-  if (branch.length === 0) return true;
-  return requestConfirm({
-    title: 'Remove this branch?',
-    body: `Branch ${index + 1} has ${branch.length} step${branch.length === 1 ? '' : 's'} in it — removing the branch removes them too. This can't be undone.`,
-    confirmLabel: 'Remove branch',
-    destructive: true,
-    testid: `automations-parallel-remove-confirm-${stepId}-${index}`,
-  });
-}
-
 export function ParallelBody({ step, onChange, tokens, catalog, issues, depth }: ParallelBodyProps) {
   const branches = step.branches;
 
@@ -90,8 +76,9 @@ export function ParallelBody({ step, onChange, tokens, catalog, issues, depth }:
   }
 
   async function removeBranch(index: number) {
-    const branch = branches[index] ?? [];
-    if (await confirmBranchRemoval(step.id, index, branch)) {
+    const steps = branches[index] ?? [];
+    const testid = `automations-parallel-remove-confirm-${step.id}-${index}`;
+    if (await confirmStepLoss({ what: 'branch', name: `Branch ${index + 1}`, steps, testid })) {
       onChange({ branches: branches.filter((_, i) => i !== index) });
     }
   }

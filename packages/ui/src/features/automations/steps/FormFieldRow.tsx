@@ -7,6 +7,7 @@
  * a sibling.
  */
 import { GripVertical, X } from 'lucide-react';
+import { onFirstClick } from '@/lib/first-click';
 import { Hint } from '@/components/ui/hint';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -79,7 +80,7 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
         <button
           type="button"
           data-testid={`${testId}-remove`}
-          onClick={onRemove}
+          onClick={onFirstClick(onRemove)}
           aria-label="Remove field"
           className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
         >

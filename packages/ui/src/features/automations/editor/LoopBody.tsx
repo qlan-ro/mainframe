@@ -12,6 +12,7 @@
  */
 import { X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { onFirstClick } from '@/lib/first-click';
 import { cn } from '@/lib/utils';
 import type { ActionCatalogEntry, ConditionRow as ConditionRowModel, LoopBlock } from '../contract';
 import { comparatorsFor } from '../domain/comparators';
@@ -94,7 +95,7 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
               <button
                 type="button"
                 data-testid={`automations-condition-remove-${step.id}-${i}`}
-                onClick={() => onChange({ conditions: conditions.filter((_, index) => index !== i) })}
+                onClick={onFirstClick(() => onChange({ conditions: conditions.filter((_, index) => index !== i) }))}
                 aria-label="Remove condition"
                 className="flex size-[22px] items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
               >

@@ -16,6 +16,9 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { removalText } from '@/features/credentials/problems';
 import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
+import { requestConfirm } from '@/lib/confirm-bridge';
+import { workerInSentence } from '@/lib/daemon/local-target';
+import { onFirstClick } from '@/lib/first-click';
 import { mfToast } from '@/lib/toast';
 import { useAutomationsStore } from '../data/use-automations-store';
 import { GithubCredentialConnect } from './GithubCredentialConnect';
@@ -26,15 +29,25 @@ export interface CredentialConnectProps {
   /** The credential's storage label. */
   service: string;
   displayName?: string;
+  /** Only this step uses the credential. */
+  ownToStep?: boolean;
   /** False while the step does not name the credential, so a run would not send it. */
   inUse?: boolean;
   onChange: (label: string | undefined) => void;
   testId: string;
 }
 
+function whatStops(service: string, displayName: string, ownToStep: boolean): string {
+  if (ownToStep) return 'This step stops working until you connect it again.';
+  const users =
+    service === 'github' ? 'Every automation that uses it, and GitHub task sync,' : 'Every automation that uses it';
+  return `${users} will stop working there until you connect ${displayName} again.`;
+}
+
 export function CredentialConnect({
   service,
   displayName = providerDisplayName(service),
+  ownToStep = false,
   inUse = true,
   onChange,
   testId,
@@ -48,6 +61,14 @@ export function CredentialConnect({
 
   async function disconnect() {
     if (busy) return;
+    const confirmed = await requestConfirm({
+      title: `Disconnect ${displayName}?`,
+      body: `This deletes the saved login from ${workerInSentence(worker)}. ${whatStops(service, displayName, ownToStep)}`,
+      confirmLabel: 'Disconnect',
+      destructive: true,
+      testid: `${testId}-disconnect-confirm`,
+    });
+    if (!confirmed) return;
     setBusy(true);
     try {
       await gateway.deleteCredential(service);
@@ -73,7 +94,7 @@ export function CredentialConnect({
         <button
           type="button"
           data-testid={`${testId}-disconnect`}
-          onClick={() => void disconnect()}
+          onClick={onFirstClick(() => void disconnect())}
           disabled={busy}
           aria-label={`Disconnect ${displayName}`}
           className="flex size-[18px] shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-black/10 dark:hover:bg-white/10"

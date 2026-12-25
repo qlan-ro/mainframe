@@ -7,6 +7,7 @@
  * direction (blocks get none at all).
  */
 import { GripVertical, Trash2 } from 'lucide-react';
+import { onFirstClick } from '@/lib/first-click';
 import { cn } from '@/lib/utils';
 import type {
   ActionCatalogEntry,
@@ -19,6 +20,7 @@ import type {
 } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
+import { confirmBlockRemoval } from './confirm-step-loss';
 import { IfBody } from './IfBody';
 import { ISSUE_CARD, stepKey, useIssueFocus } from './issue-focus';
 import { hasError, IssueStrip } from './IssueStrip';
@@ -52,6 +54,10 @@ export function BlockCard({ step, onChange, tokens, catalog, issues, depth, onDr
     onChange({ ...step, ...p } as AutomationStep);
   }
 
+  async function remove() {
+    if (await confirmBlockRemoval(step, meta.label)) onChange(null);
+  }
+
   return (
     <div
       ref={ref}
@@ -82,7 +88,7 @@ export function BlockCard({ step, onChange, tokens, catalog, issues, depth, onDr
         <button
           type="button"
           data-testid={`automations-step-delete-${step.id}`}
-          onClick={() => onChange(null)}
+          onClick={onFirstClick(() => void remove())}
           aria-label="Remove step"
           className="flex size-[28px] shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
         >
