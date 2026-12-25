@@ -34,17 +34,6 @@ impl Bypass {
 }
 
 impl ClaudeSession {
-    /// Without these reports every safety check goes to the person.
-    pub(super) fn record_reports_user_asks(&self, reports: bool, mode: Option<ExecutionMode>) {
-        self.reports_user_asks.store(reports, Ordering::SeqCst);
-        if !reports && mode == Some(ExecutionMode::Yolo) {
-            tracing::warn!(
-                session_id = %self.id,
-                "Claude's safety checks will still ask in Unattended. Its version is unknown or older than 2.1.345"
-            );
-        }
-    }
-
     /// Reads the mode of an `init` or `status` event. Only a `status` may leave it out.
     pub(crate) fn note_reported_bypass(&self, event: &Value) {
         let mode = event.get("permissionMode");
@@ -59,12 +48,10 @@ impl ClaudeSession {
 
     /// Whether the request was answered here. When it was not, the person has to.
     pub(crate) fn answer_safety_check(&self, details: &Value, request: &ControlRequest) -> bool {
-        if !self.reports_user_asks.load(Ordering::SeqCst)
-            || matches!(
-                request.tool_name.as_str(),
-                "" | "AskUserQuestion" | "ExitPlanMode"
-            )
-            || !is_only_a_safety_check(details)
+        if matches!(
+            request.tool_name.as_str(),
+            "" | "AskUserQuestion" | "ExitPlanMode"
+        ) || !is_only_a_safety_check(details)
             || !self.allow_once_if_unattended(request)
         {
             return false;
@@ -85,6 +72,13 @@ impl ClaudeSession {
         let base = self.base_permission_mode.lock_recover();
         let bypass = self.permission_report.lock_recover().bypass;
         if *base != "bypassPermissions" || bypass != Bypass::Confirmed {
+            return false;
+        }
+        if !self.reports_user_asks.load(Ordering::SeqCst) {
+            tracing::warn!(
+                session_id = %self.id,
+                "Claude's safety checks still ask in Unattended. Its version is unknown or older than 2.1.345"
+            );
             return false;
         }
         let allow = json!({

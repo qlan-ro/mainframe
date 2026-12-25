@@ -293,9 +293,10 @@ notice a queued answer that later fails to reach the CLI.
 
 Two gaps remain:
 
-- A chained command with a dangerous removal has the type `subcommandResults`.
-  That type can hide the person's ask rule without `matched_ask_rule`, so
-  Mainframe still asks.
+- A chained command with a dangerous removal can have the type
+  `subcommandResults`, for example after a `cd` or in a pipe. That type can hide
+  the person's ask rule without `matched_ask_rule`, so Mainframe still asks.
+  `echo hi && rm -rf /x` arrives as `safetyCheck`.
 - Mainframe can't tell when a plugin's `tool.check` hook asked on top of a safety
   check, so it allows that request.
 
@@ -336,7 +337,7 @@ The fields below were checked live on 2.1.345 and 2.1.354:
 | Field | Meaning |
 |-------|---------|
 | `decision_reason_type` | Why the CLI asks. 2.1.354 knows `rule`, `mode`, `subcommandResults`, `permissionPromptTool`, `hook`, `asyncAgent`, `sandboxOverride`, `classifier`, `workingDir`, `safetyCheck` and `other` |
-| `decision_reason_code` | Narrows the type. `wide_removal` is the CLI's own check. It comes with `safetyCheck`, or with `subcommandResults` for a chained command such as `cd /tmp && rm -rf /x`. `outside_reads_blocked` is a restriction the person set, and `org_ask_ceiling` one their organisation set |
+| `decision_reason_code` | Narrows the type. `wide_removal` is the CLI's own check. It comes with `safetyCheck`, or with `subcommandResults` for some chained commands, such as `cd /tmp && rm -rf /x`. `outside_reads_blocked` is a restriction the person set, and `org_ask_ceiling` one their organisation set |
 | `matched_ask_rule` | An ask rule the person wrote matched too. The type is still `safetyCheck` when both match, so the type alone hides the rule |
 | `hook_asked` | The person's PreToolUse hook asked too. The type is still `safetyCheck` here as well. According to the CLI's own text for the field, a plugin's `tool.check` hook that asks on top of a safety check is not marked |
 | `requires_user_interaction` | The tool needs the person, whatever the mode |

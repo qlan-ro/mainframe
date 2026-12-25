@@ -78,11 +78,11 @@ async fn an_answered_safety_check_is_logged_without_the_command() {
         assert_eq!(log_capture::value(&answers[0], name), Some(value));
     }
     assert!(log_capture::value(&answers[0], "session_id").is_some());
-    assert_eq!(logged("Claude's safety checks will still ask").len(), 0);
+    assert_eq!(logged("Claude's safety checks still ask").len(), 0);
 
     raise_safety_check("2.1.344 (Claude Code)").await;
     assert_eq!(logged("allowed a safety check").len(), 1);
-    assert_eq!(logged("Claude's safety checks will still ask").len(), 1);
+    assert_eq!(logged("Claude's safety checks still ask").len(), 1);
 
     let events = fields.lock().unwrap();
     let mut values = events.iter().flatten().map(|(_, value)| value);

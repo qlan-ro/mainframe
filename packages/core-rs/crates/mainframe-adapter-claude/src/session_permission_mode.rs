@@ -173,13 +173,14 @@ impl ClaudeSession {
         let stdin = self
             .stdin_clone()
             .ok_or_else(|| AdapterError::NotSpawned(self.id.clone()))?;
+        // Held over the send, so the CLI's report can't be read before the send is recorded.
+        let mut report = self.permission_report.lock_recover();
         self.control
             .send(
                 Some(&stdin),
                 &json!({ "subtype": "set_permission_mode", "mode": cli_mode }),
             )
             .map_err(|error| self.not_written(error))?;
-        let mut report = self.permission_report.lock_recover();
         report.bypass.sent(cli_mode == "bypassPermissions");
         Ok(())
     }
