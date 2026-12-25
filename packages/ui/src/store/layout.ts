@@ -26,8 +26,14 @@ import {
 } from './run-pane-file-tabs';
 import { killAndDisposeCachedTerminals } from './terminal-cleanup';
 import { releaseUrlTunnels } from './url-tunnel-cleanup';
-import { isDraftSessionId, layoutPersistOptions, prunePersistedSessions } from './layout-persist';
-import { adoptSessionEntry, dropSessionEntry } from './layout-sessions';
+import { isDraftSessionId, layoutPersistOptions } from './layout-persist';
+import {
+  adoptSessionEntry,
+  claimSessionEntries,
+  dropSessionEntry,
+  endSessionEntries,
+  openedEntry,
+} from './layout-sessions';
 import {
   isSurfaceFloor,
   isSurfaceLit,
@@ -46,6 +52,10 @@ export { isSurfaceFloor, isSurfaceLit } from './layout-placement';
 export interface SessionWorkspace {
   layout: WorkspaceLayout;
   run: RunState | null;
+  /** The database its session is in (`workerDatabase`), once that worker has said it. */
+  worker?: string;
+  /** The session was archived or deleted. No longer saved, but kept for this run: its terminals may still work. */
+  ended?: true;
 }
 
 // ── store ─────────────────────────────────────────────────────────────────
@@ -92,8 +102,10 @@ export interface LayoutStore {
   closePane: (paneId: string) => void;
   /** Release a launch scope: dispose its terminals and drop its workspace tabs. An unsent session keeps its folder's. */
   releaseRunScope: (scopeKey: string) => void;
-  /** GC: remove persisted entries for sessions no longer in the thread list. */
-  pruneSessions: (validIds: Set<string>) => void;
+  /** Stop saving the workspaces of sessions the active worker archived or deleted. Kills nothing. */
+  endSessions: (sessionIds: readonly string[]) => void;
+  /** Note the worker of saved sessions it just said it has. */
+  claimSessions: (sessionIds: readonly string[], database: string) => void;
   /** Drop a session's workspace (kill-before-remove); re-seeds chat-only if it was active. */
   dropSession: (sessionId: string) => void;
   /** Move a session's workspace onto a new key (draft → real chat handoff); never disposes. */
@@ -110,7 +122,8 @@ export const useLayoutStore = create<LayoutStore>()(
         return;
       }
       const nextSessions = new Map(sessions);
-      nextSessions.set(activeSessionId, next);
+      const worker = sessions.get(activeSessionId)?.worker;
+      nextSessions.set(activeSessionId, { ...next, ...(worker && { worker }) });
       set({ layout: next.layout, run: next.run, sessions: nextSessions });
     }
 
@@ -124,8 +137,8 @@ export const useLayoutStore = create<LayoutStore>()(
         const { sessions } = get();
         const existing = sessions.get(sessionId);
         // structuredClone so per-session seeds don't share nested topFlex refs.
-        const ws: SessionWorkspace = existing ?? { layout: structuredClone(INITIAL_LAYOUT), run: null };
-        const nextSessions = existing ? sessions : new Map(sessions).set(sessionId, ws);
+        const ws = openedEntry(existing ?? { layout: structuredClone(INITIAL_LAYOUT), run: null });
+        const nextSessions = ws === existing ? sessions : new Map(sessions).set(sessionId, ws);
         set({ activeSessionId: sessionId, layout: ws.layout, run: ws.run, sessions: nextSessions });
       },
 
@@ -189,7 +202,11 @@ export const useLayoutStore = create<LayoutStore>()(
         const entry = sessions.get(sessionId) ?? { layout: structuredClone(INITIAL_LAYOUT), run: null };
         const run = addRunTabReducer(entry.run, tab);
         set({
-          sessions: new Map(sessions).set(sessionId, { layout: placeInLayout(entry.layout, 'workspace'), run }),
+          sessions: new Map(sessions).set(sessionId, {
+            ...entry,
+            layout: placeInLayout(entry.layout, 'workspace'),
+            run,
+          }),
         });
       },
 
@@ -248,9 +265,15 @@ export const useLayoutStore = create<LayoutStore>()(
         writeWorkspace({ layout: !collapse ? layout : removeSurface(layout, 'workspace'), run: nextRun });
       },
 
-      pruneSessions(validIds) {
-        const { sessions, activeSessionId } = get();
-        const next = prunePersistedSessions(sessions, validIds, activeSessionId);
+      endSessions(sessionIds) {
+        const { sessions } = get();
+        const next = endSessionEntries(sessions, sessionIds);
+        if (next !== sessions) set({ sessions: next });
+      },
+
+      claimSessions(sessionIds, database) {
+        const { sessions } = get();
+        const next = claimSessionEntries(sessions, sessionIds, database);
         if (next !== sessions) set({ sessions: next });
       },
 
