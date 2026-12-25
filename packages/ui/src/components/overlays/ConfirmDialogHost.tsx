@@ -18,11 +18,11 @@ export function ConfirmDialogHost() {
       <ConfirmDialog
         open={pending != null}
         title={pending?.title ?? ''}
-        body={pending?.body}
-        confirmLabel={pending?.confirmLabel}
-        cancelLabel={pending?.cancelLabel}
-        destructive={pending?.destructive}
-        onConfirm={() => resolve(true)}
+        {...pending}
+        request={pending}
+        onConfirm={() => {
+          if (pending === useConfirmBridge.getState().pending) resolve(true);
+        }}
         onCancel={() => resolve(false)}
         testid={pending?.testid ?? 'confirm-dialog'}
       />

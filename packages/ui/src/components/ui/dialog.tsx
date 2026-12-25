@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { FocusReturnScope, useFocusReturn, useFocusTrigger, useHeldFocus } from '@/components/ui/dialog-focus';
 import { Button } from '@/components/ui/button';
 import { useDialogResize } from '@/components/ui/dialog-resize';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { XIcon } from 'lucide-react';
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return (
@@ -117,13 +118,26 @@ function DialogFooter({
     </div>
   );
 }
-function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+function DialogTitle({
+  className,
+  children,
+  fade = false,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Title> & { fade?: boolean }) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('font-heading text-title font-semibold', className)}
+      className={cn('font-heading text-title font-semibold', fade && 'min-w-0', className)}
       {...props}
-    />
+    >
+      {fade ? (
+        <FadeLabel className="block" tooltipDelay={400}>
+          {children}
+        </FadeLabel>
+      ) : (
+        children
+      )}
+    </DialogPrimitive.Title>
   );
 }
 function DialogDescription({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Description>) {

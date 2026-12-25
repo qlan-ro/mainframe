@@ -13,7 +13,11 @@ import { create } from 'zustand';
 
 export interface ConfirmRequest {
   title: string;
+  name?: string;
   body?: string;
+  anchor?: HTMLElement | null;
+  pendingLabel?: string;
+  action?: () => Promise<unknown>;
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
@@ -35,7 +39,7 @@ export const useConfirmBridge = create<ConfirmBridgeState>((set, get) => ({
     new Promise<boolean>((res) => {
       const displaced = resolver;
       resolver = res;
-      set({ pending: opts });
+      set({ pending: { ...opts } });
       displaced?.(false);
     }),
   resolve: (ok) => {
