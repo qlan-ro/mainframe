@@ -67,6 +67,7 @@ fn build_args(
         },
         super::spawn::append_system_prompt_text(options),
         false,
+        crate::session::plan_guard::LaunchBypass::Harmless,
     )
 }
 

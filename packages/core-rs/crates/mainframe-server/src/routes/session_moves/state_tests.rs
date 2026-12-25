@@ -2,7 +2,9 @@
 //! here starts new chats Unattended, planning and on another model.
 use super::bot_exchanges::{ask, history, said, source};
 use super::*;
+use crate::chat_test_support::StubHistory;
 use mainframe_types::adapter::{DetectedPr, DetectedPrSource};
+use mainframe_types::settings::PermissionMode;
 
 async fn unattended(pair: &Pair, provider: &str) -> std::sync::Arc<StubAdapter> {
     let adapter = StubAdapter::live(provider);
@@ -99,6 +101,40 @@ async fn settings_changed_after_the_review_stop_the_move() {
     let reason = refusal["error"].as_str().unwrap();
     assert!(reason.contains("permissions changed"), "{reason}");
     source.data(&config, json!({"permissionMode":"yolo"})).await;
+    assert_eq!(source.data(&commit, body).await, pair.link());
+}
+
+#[tokio::test]
+async fn an_auto_the_source_turned_down_moves_as_interactive() {
+    use PermissionMode::{AcceptEdits, Auto, Default};
+    let mut pair = Pair::start().await;
+    let config = format!("PATCH /api/chats/{}/config", pair.id);
+    let auto = json!({"permissionMode":"auto"});
+    pair.source.data(&config, auto).await;
+    let source = source(&pair, vec![]).await;
+    let mut adapter = StubAdapter::live("claude");
+    let pages = StubHistory::new(vec![conversation()]);
+    std::sync::Arc::get_mut(&mut adapter).unwrap().pager = Some(pages.into());
+    let live = adapter.live.clone().unwrap();
+    source.ctx.core.adapter_registry.register(adapter);
+    source.ctx.chat.chat_manager.start_chat(&pair.id).await;
+
+    let read = format!("GET {}/conversation", pair.origin);
+    for (runs, moves) in [
+        (None, "auto"),
+        (Some(Auto), "auto"),
+        (Some(AcceptEdits), "default"),
+        (Some(Default), "default"),
+    ] {
+        *live.effective.lock().unwrap() = runs;
+        let settings = &source.data(&read, "").await["state"]["settings"];
+        assert_eq!(settings["permissionMode"], moves, "runs {runs:?}");
+    }
+
+    staged(&mut pair, &source, "claude").await;
+    let settings = &pair.staged["state"]["settings"];
+    let commit = format!("POST {}/commit", pair.origin);
+    let body = json!({"check":pair.check,"link":pair.link(),"settings":settings});
     assert_eq!(source.data(&commit, body).await, pair.link());
 }
 

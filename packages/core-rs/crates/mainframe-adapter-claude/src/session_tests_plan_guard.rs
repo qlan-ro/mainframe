@@ -193,9 +193,6 @@ async fn a_chat_that_auto_refused_keeps_asking_while_it_plans() {
     let mut rx = spawned_with_stdin(&s);
     assert!(switch_to_auto(&s, &mut rx, "error").await.is_empty());
     assert_eq!(switch_to_auto(&s, &mut rx, "success").await, [LIFT]);
-
-    let (s, mut rx) = unattended(LaunchBypass::Harmless);
-    assert_eq!(switch_to_auto(&s, &mut rx, "error").await, [GUARD]);
 }
 
 #[tokio::test]
@@ -266,14 +263,27 @@ async fn an_older_cli_refuses_what_it_cannot_keep_asking_for() {
     s.set_plan_mode(true).await.unwrap();
     assert_eq!(written(&mut rx), ["plan"]);
 
-    let (s, mut rx) = unattended(LaunchBypass::of(Some(Yolo), old));
-    s.set_plan_mode(true).await.unwrap();
-    s.set_permission_mode(Interactive).await.unwrap();
-    written(&mut rx);
-    let refused = s.set_plan_mode(true).await.unwrap_err();
-    assert!(refused.to_string().contains("Start the session again"));
-    assert!(written(&mut rx).is_empty());
-    s.set_permission_mode(Yolo).await.unwrap();
-    s.set_plan_mode(true).await.unwrap();
-    assert_eq!(written(&mut rx), ["bypassPermissions", LIFT, "plan"]);
+    for (tightened, back) in [
+        (Interactive, vec!["bypassPermissions", LIFT, "plan"]),
+        (Auto, vec!["bypassPermissions", "plan"]),
+    ] {
+        let (s, mut rx) = unattended(LaunchBypass::of(Some(Yolo), old));
+        s.set_plan_mode(true).await.unwrap();
+        written(&mut rx);
+        if tightened == Auto {
+            switch_to_auto(&s, &mut rx, "success").await;
+        } else {
+            s.set_permission_mode(tightened).await.unwrap();
+        }
+        written(&mut rx);
+        let refused = s.set_plan_mode(true).await.expect_err("plan refused");
+        assert!(refused.to_string().contains("Start the session again"));
+        assert!(written(&mut rx).is_empty(), "{tightened:?}");
+        s.set_permission_mode(Yolo).await.unwrap();
+        s.set_plan_mode(true).await.unwrap();
+        assert_eq!(written(&mut rx), back, "{tightened:?}");
+    }
 }
+
+#[path = "session_tests_plan_guard_tests_refused.rs"]
+mod refused;

@@ -11,10 +11,9 @@ use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, Messag
 use mainframe_types::model_choice::{find_model, inherits_model};
 use mainframe_types::moved_state::{MovedBookmark, MovedSettings, MovedState, MovedTag};
 use mainframe_types::private_fork::MAX_FORK_BODY_BYTES;
-use mainframe_types::settings::ExecutionMode;
+use mainframe_types::settings::{ExecutionMode, PermissionMode};
 
 const MAX_ID_CHARS: usize = 200;
-const MAX_EXCERPT_CHARS: usize = 180;
 
 /// The state of `chat`, whose `messages` went along as the rows in `copied`.
 pub(super) async fn read(
@@ -91,6 +90,17 @@ fn leads_turn(message: &ChatMessage) -> bool {
         && message.content.iter().all(marks)
 }
 
+/// An Auto the source's provider turned down runs as a mode that asks.
+pub(super) fn as_it_runs(settings: &mut MovedSettings, effective: Option<PermissionMode>) {
+    let asks = matches!(
+        effective,
+        Some(PermissionMode::Default | PermissionMode::AcceptEdits)
+    );
+    if settings.permission_mode == ExecutionMode::Auto && asks {
+        settings.permission_mode = ExecutionMode::Default;
+    }
+}
+
 /// Refuses to move a chat that got other settings since `staged` was read: a
 /// change of settings leaves the chat's `updated_at` alone.
 pub(super) fn unchanged(
@@ -98,7 +108,13 @@ pub(super) fn unchanged(
     chat: &str,
     staged: Option<&MovedSettings>,
 ) -> Result<(), DbError> {
-    let now = db.chats.get(chat)?.map(|chat| MovedSettings::of(&chat));
+    let mut now = db.chats.get(chat)?.map(|chat| MovedSettings::of(&chat));
+    if let Some((now, staged)) = now.as_mut().zip(staged)
+        && staged.permission_mode == ExecutionMode::Default
+    {
+        // `as_it_runs` staged a stored Auto this way.
+        as_it_runs(now, Some(PermissionMode::Default));
+    }
     if staged.is_some() && staged != now.as_ref() {
         return Err(DbError::Invalid(
             "The chat’s model or permissions changed. Review it again.".into(),
@@ -128,8 +144,9 @@ pub(super) fn check(state: &MovedState, rows: usize) -> Result<(), ApiError> {
     if !state.pull_requests.iter().all(|pr| link(&pr.url)) {
         return Err(invalid("Check the pull requests of this chat."));
     }
-    let marks =
-        |mark: &MovedBookmark| mark.row < rows && mark.excerpt.chars().count() <= MAX_EXCERPT_CHARS;
+    let marks = |mark: &MovedBookmark| {
+        mark.row < rows && mark.excerpt.chars().count() <= turn_bookmarks::MAX_EXCERPT_CHARS
+    };
     if !state.bookmarks.iter().all(marks) {
         return Err(invalid("Check the bookmarks of this chat."));
     }
@@ -178,9 +195,8 @@ fn fit(
     is: AdapterCapabilities,
     models: &[AdapterModel],
 ) -> MovedSettings {
-    if settings.permission_mode == ExecutionMode::Auto && !(was.auto_mode && is.auto_mode) {
-        settings.permission_mode = ExecutionMode::Default;
-    }
+    let ran = was.mode_or_interactive(settings.permission_mode);
+    settings.permission_mode = is.mode_or_interactive(ran);
     settings.plan_mode &= is.plan_mode;
     settings.model = settings.model.and_then(|id| {
         if inherits_model(Some(&id)) || models.is_empty() {

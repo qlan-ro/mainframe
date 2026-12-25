@@ -32,7 +32,7 @@ async fn set(
     };
     if bookmark.message_id.is_empty()
         || bookmark.message_id.len() > 1024
-        || bookmark.excerpt.chars().count() > 180
+        || bookmark.excerpt.chars().count() > turn_bookmarks::MAX_EXCERPT_CHARS
     {
         return Err(ApiError::BadRequest("Invalid bookmark".into()));
     }

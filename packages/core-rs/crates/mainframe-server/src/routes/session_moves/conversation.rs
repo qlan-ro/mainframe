@@ -45,11 +45,13 @@ pub(super) async fn load(ctx: &AppCtx, id: &str) -> Result<Conversation, ApiErro
     let title = chat.title.as_deref().map(str::trim).unwrap_or_default();
     let title = if title.is_empty() { "Session" } else { title };
     let (rows, copied) = completed(&messages, &exchanges)?;
+    let mut state = state::read(ctx, id, &messages, &copied).await?;
+    state::as_it_runs(&mut state.settings, chat.effective_permission_mode);
     Ok(Conversation {
         title: title.chars().take(MAX_TITLE_CHARS).collect(),
         adapter_id: chat.adapter_id,
         updated_at: chat.updated_at,
-        state: state::read(ctx, id, &messages, &copied).await?,
+        state,
         rows,
     })
 }

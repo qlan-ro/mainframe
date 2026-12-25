@@ -18,7 +18,7 @@ use mainframe_types::adapter::{
 };
 use mainframe_types::chat::{ChatMessage, ResolvedTuning};
 use mainframe_types::context::SkillFileEntry;
-use mainframe_types::settings::ExecutionMode;
+use mainframe_types::settings::{ExecutionMode, PermissionMode};
 use mainframe_types::transcript::TranscriptLocation;
 
 mod adapter;
@@ -125,6 +125,9 @@ impl AdapterSession for StubSession {
     }
     fn project_path(&self) -> &str {
         &self.project_path
+    }
+    fn effective_permission_mode(&self) -> Option<PermissionMode> {
+        *self.live.as_ref()?.effective.lock().unwrap()
     }
     fn is_spawned(&self) -> bool {
         self.spawned.load(Ordering::SeqCst)

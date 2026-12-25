@@ -243,7 +243,13 @@ Mainframe sends `false` while the chat's own mode is Interactive or Auto-Edits,
 and lifts it for Auto and Unattended. For the second, a CLI older than 2.1.300
 gets the flag only in an Unattended chat. Such a session refuses a live switch
 to Unattended when it started without the flag, and refuses plan mode when it
-started with it and has since been tightened.
+started with it and has since moved to any other mode, Auto included.
+
+If the CLI rejects the `false`, Mainframe sends it back to the chat's own mode,
+or to `default`, and refuses plan mode until a later mode change gets the
+setting accepted. If the CLI refuses Auto while it runs in `bypassPermissions`,
+Mainframe sends `default`, then `plan` again when it was planning and plans
+there still ask.
 
 ## The Headless Contract (stream-json)
 

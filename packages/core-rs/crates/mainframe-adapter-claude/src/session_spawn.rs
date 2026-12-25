@@ -86,7 +86,8 @@ impl ClaudeSession {
 
         *self.executable.lock_recover() = executable.clone();
         let capabilities = cli_capabilities(&executable, self.resolved_path.as_str()).await;
-        self.reset_plan_guard(LaunchBypass::of(options.permission_mode, capabilities));
+        let bypass = LaunchBypass::of(options.permission_mode, capabilities);
+        self.reset_plan_guard(bypass);
         let target = self.resume_target().await;
         let resume = persistent_target(options, &target);
         if let Some(ResumeTarget::Own(id)) = resume {
@@ -108,12 +109,12 @@ impl ClaudeSession {
             );
         }
         let addition = append_system_prompt_text(options);
-        let bypass = self
+        let fresh = self
             .caches
             .prompt_snapshot
             .prepare(resume, addition.as_deref())
             && capabilities.prompt_snapshot;
-        let (args, base_mode) = build_args(options, resume, capabilities, addition, bypass);
+        let (args, base_mode) = build_args(options, resume, capabilities, addition, fresh, bypass);
         Ok((executable, args, base_mode))
     }
     /// A new process reports task calls as changes to the list the earlier ones built.
@@ -219,7 +220,8 @@ pub(super) fn build_args(
     resume: Option<&ResumeTarget>,
     capabilities: CliCapabilities,
     addition: Option<String>,
-    bypass: bool,
+    fresh: bool,
+    bypass: LaunchBypass,
 ) -> (Vec<String>, String) {
     let mut args: Vec<String> = [
         "--output-format",
@@ -241,7 +243,7 @@ pub(super) fn build_args(
     if let Some(text) = addition {
         args.extend(["--append-system-prompt".into(), text]);
     }
-    append_resume_args(&mut args, resume, bypass);
+    append_resume_args(&mut args, resume, fresh);
     if let Some(m) = options.model.as_ref().filter(|m| m.as_str() != "default") {
         args.push("--model".to_string());
         args.push(m.clone());
@@ -258,7 +260,7 @@ pub(super) fn build_args(
     };
     args.push("--permission-mode".to_string());
     args.push(cli_mode);
-    if LaunchBypass::of(options.permission_mode, capabilities) != LaunchBypass::Missing {
+    if bypass != LaunchBypass::Missing {
         args.push("--allow-dangerously-skip-permissions".to_string());
     }
     args.extend(crate::orchestration_args::orchestration_args(
@@ -279,7 +281,7 @@ pub(super) fn append_system_prompt_text(options: &SessionSpawnOptions) -> Option
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
-fn append_resume_args(args: &mut Vec<String>, resume: Option<&ResumeTarget>, bypass: bool) {
+fn append_resume_args(args: &mut Vec<String>, resume: Option<&ResumeTarget>, fresh: bool) {
     match resume {
         None => args.push("--no-session-persistence".into()),
         Some(ResumeTarget::Fresh) => {}
@@ -288,7 +290,7 @@ fn append_resume_args(args: &mut Vec<String>, resume: Option<&ResumeTarget>, byp
             args.extend(["--resume".into(), path.clone(), "--fork-session".into()])
         }
     }
-    if bypass {
+    if fresh {
         args.extend(["--system-prompt-snapshot".into(), "off".into()]);
     }
 }

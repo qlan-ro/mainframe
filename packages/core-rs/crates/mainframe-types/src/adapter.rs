@@ -2,11 +2,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::settings::ExecutionMode;
+mod capabilities;
 mod context_usage;
 mod control_update;
 mod interrupt_outcome;
 mod message_metadata;
 mod session_options;
+pub use capabilities::AdapterCapabilities;
 pub use context_usage::{ContextBreakdown, ContextCategory, ContextCategoryKind, ContextUsage};
 pub use control_update::{ControlDestination, ControlRule, ControlUpdate, RuleBehavior};
 pub use interrupt_outcome::InterruptOutcome;
@@ -208,25 +210,6 @@ pub struct DetectedPr {
 pub enum CatalogSource {
     Probed,
     Fallback,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AdapterCapabilities {
-    pub plan_mode: bool,
-    /// Whether this adapter supports the CLI's native `auto` permission mode.
-    pub auto_mode: bool,
-    /// Can run a session without writing a vendor transcript (Claude
-    /// `--no-session-persistence`, Codex `thread/start.ephemeral`).
-    #[serde(default)]
-    pub no_persistence: bool,
-    /// Whether this adapter can branch a chat's conversation into a new chat.
-    /// Absent on the wire (older daemon) deserializes to `false`.
-    #[serde(default)]
-    pub fork: bool,
-    /// Can fold a message into a running turn (`AdapterSession::steer`).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub steer: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

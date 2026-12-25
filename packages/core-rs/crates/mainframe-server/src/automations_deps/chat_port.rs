@@ -5,14 +5,13 @@ use std::sync::Arc;
 
 use mainframe_acp::commands::{CommandSources, CommandTarget, effective_catalog, resolve};
 use mainframe_acp::prompt::SlashInvocation;
-use mainframe_adapter_api::{AdapterError, AdapterRegistry};
+use mainframe_adapter_api::AdapterRegistry;
 use mainframe_chat::chat_manager::{ChatManager, SendError};
 use mainframe_chat::config_manager::ConfigError;
 use mainframe_chat::lifecycle_manager::LifecycleError;
 use mainframe_orchestration::last_assistant_text;
 use mainframe_types::BoxFuture;
-use mainframe_types::chat::{Chat, NewChat};
-use mainframe_types::settings::ExecutionMode;
+use mainframe_types::chat::NewChat;
 use mainframe_types::skill::SkillInvocation;
 
 pub trait AgentChatPort: Send + Sync {
@@ -59,20 +58,6 @@ pub struct ChatManagerPort {
 impl ChatManagerPort {
     pub fn new(chats: Arc<ChatManager>, adapters: Arc<AdapterRegistry>) -> Self {
         Self { chats, adapters }
-    }
-
-    /// A provider without Auto may run it with fewer questions, so the chat asks instead.
-    async fn leave_unsupported_auto(&self, chat: &Chat) -> Result<(), LifecycleError> {
-        let adapter = self.adapters.get(&chat.adapter_id);
-        if chat.permission_mode != Some(ExecutionMode::Auto)
-            || adapter.is_some_and(|adapter| adapter.capabilities().auto_mode)
-        {
-            return Ok(());
-        }
-        self.chats
-            .update_chat_config(&chat.id, None, None, Some(ExecutionMode::Default), None)
-            .await
-            .map_err(|error| AdapterError::Message(error.to_string()).into())
     }
 
     /// The skill a leading `/name` picks, for a runtime that does not read it from the text.
@@ -137,7 +122,6 @@ impl AgentChatPort for ChatManagerPort {
                     branch_name,
                 )
                 .await?;
-            self.leave_unsupported_auto(&chat).await?;
             Ok(chat.id)
         })
     }

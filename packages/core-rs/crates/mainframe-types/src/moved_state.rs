@@ -82,15 +82,21 @@ impl MovedSettings {
     }
 
     pub fn of(chat: &Chat) -> Self {
+        let SessionTuning {
+            effort,
+            fast,
+            ultracode,
+            adaptive_thinking,
+        } = chat.tuning;
         Self {
+            adapter_id: chat.adapter_id.clone(),
             permission_mode: chat.permission_mode.unwrap_or(ExecutionMode::Default),
             plan_mode: chat.plan_mode.unwrap_or(false),
             model: chat.model.clone(),
-            effort: chat.tuning.effort.flatten(),
-            fast: chat.tuning.fast.flatten(),
-            ultracode: chat.tuning.ultracode.flatten(),
-            adaptive_thinking: chat.tuning.adaptive_thinking.flatten(),
-            ..Self::asking(&chat.adapter_id)
+            effort: effort.flatten(),
+            fast: fast.flatten(),
+            ultracode: ultracode.flatten(),
+            adaptive_thinking: adaptive_thinking.flatten(),
         }
     }
 

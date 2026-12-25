@@ -1,6 +1,7 @@
 use super::*;
 use mainframe_services::settings::{normalize_saved_default_model, read_setting};
 use mainframe_types::private_fork::{NewPrivateFork, PrivateForkOutcome};
+use mainframe_types::settings::ExecutionMode;
 use tracing::info;
 impl ChatLifecycleManager {
     pub async fn create_chat(
@@ -101,8 +102,9 @@ impl ChatLifecycleManager {
         Ok(())
     }
 
-    /// Fills unset model and mode from the provider's saved defaults; the
-    /// flag says whether new chats start in plan mode.
+    /// Fills unset model and mode from the provider's saved defaults, and
+    /// replaces an Auto the provider lacks. The flag says whether new chats
+    /// start in plan mode.
     async fn with_defaults(&self, mut new_chat: NewChat) -> (NewChat, bool) {
         let adapter_id = new_chat.adapter_id.clone();
         let mut effective_plan_mode = false;
@@ -125,6 +127,11 @@ impl ChatLifecycleManager {
             if default_plan_mode.as_deref() == Some("true") {
                 effective_plan_mode = true;
             }
+        }
+        if new_chat.permission_mode.as_deref() == Some(ExecutionMode::Auto.as_str()) {
+            let able = self.shared.deps.adapter_capabilities(&adapter_id);
+            let mode = able.mode_or_interactive(ExecutionMode::Auto);
+            new_chat.permission_mode = Some(mode.as_str().to_owned());
         }
 
         (new_chat, effective_plan_mode)

@@ -2,12 +2,13 @@
 //! plans under auto-mode rules unless `useAutoModeDuringPlan` is off. An older CLI also
 //! skips approvals in plan mode whenever bypass was made available at launch.
 
-use super::controls::is_control_error;
+use super::controls::{control_failure, is_control_error};
 use super::*;
 use crate::partial_stream::CliCapabilities;
 
 const UNATTENDED_REFUSED: &str = "This version of Claude Code can't switch a running session to Unattended safely. Update Claude Code and start the session again, or start a new session in Unattended.";
 const PLAN_REFUSED: &str = "This session started in Unattended, so this version of Claude Code would run commands without asking while it plans. Start the session again before you turn on plan mode, or update Claude Code.";
+const GUARD_REFUSED: &str = "Claude Code wouldn't keep asking for approval while it plans, so plan mode is off in this session. Update Claude Code and start the session again.";
 
 /// What `--allow-dangerously-skip-permissions` means for a process, fixed when it starts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -35,6 +36,8 @@ impl LaunchBypass {
 #[derive(Default)]
 pub(crate) struct PlanGuard {
     on: bool,
+    /// The CLI rejected it for a chat that asks.
+    refused: bool,
     bypass: LaunchBypass,
 }
 
@@ -60,7 +63,10 @@ pub(super) fn grants_asking_mode(response: &ControlResponse) -> bool {
 
 impl ClaudeSession {
     pub(super) fn reset_plan_guard(&self, bypass: LaunchBypass) {
-        *self.plan_guard.lock_recover() = PlanGuard { on: false, bypass };
+        *self.plan_guard.lock_recover() = PlanGuard {
+            bypass,
+            ..PlanGuard::default()
+        };
     }
 
     /// The first line a new process reads. An error means the spawn must not go on.
@@ -74,6 +80,7 @@ impl ClaudeSession {
 
     pub(super) fn set_plan_guard(&self, on: bool) -> Result<(), AdapterError> {
         let mut guard = self.plan_guard.lock_recover();
+        guard.refused &= on;
         if guard.on == on {
             return Ok(());
         }
@@ -90,15 +97,62 @@ impl ClaudeSession {
                     "settings": { "useAutoModeDuringPlan": during_plan },
                 }),
                 Box::new(is_terminal_ctrl),
-                Box::new(move |raw| {
-                    if is_control_error(raw) {
-                        tracing::error!(on, "Claude refused the plan approval setting");
-                    }
-                }),
+                self.guard_answer_recorder(on),
             )
             .map_err(|error| self.not_written(error))?;
         guard.on = on;
+        guard.refused = false;
         Ok(())
+    }
+
+    fn guard_answer_recorder(&self, on: bool) -> crate::session_control::ResponseCallback {
+        let weak = self.weak_self.get().cloned();
+        Box::new(move |raw| {
+            if !is_control_error(raw) {
+                return;
+            }
+            let error = control_failure(raw.as_ref(), "apply_flag_settings");
+            let Some(session) = weak.and_then(|weak| weak.upgrade()) else {
+                return;
+            };
+            tracing::error!(session_id = %session.id, %error, on, "Claude refused the plan approval setting");
+            session.record_guard_refusal(on);
+        })
+    }
+
+    fn record_guard_refusal(&self, on: bool) {
+        let mut guard = self.plan_guard.lock_recover();
+        if guard.on != on {
+            return;
+        }
+        guard.on = !on;
+        guard.refused = on;
+        drop(guard);
+        if !on {
+            return;
+        }
+        let report = self.permission_report.lock_recover();
+        let sink = report.sink.as_ref().and_then(Weak::upgrade);
+        drop(report);
+        self.leave_unguarded_plan(sink.as_deref().unwrap_or(&NullSink));
+    }
+
+    /// Takes the CLI out of a plan that would run commands without asking.
+    pub(super) fn leave_unguarded_plan(&self, sink: &dyn SessionSink) {
+        let Some(refusal) = self.plan_refusal() else {
+            return;
+        };
+        let base = self.base_permission_mode.lock_recover();
+        let mode = if asks_first(&base) {
+            base.as_str()
+        } else {
+            "default"
+        };
+        if let Err(error) = self.write_cli_permission_mode(mode) {
+            tracing::error!(session_id = %self.id, %error, mode, "Claude may plan without asking");
+        }
+        drop(base);
+        sink.on_cli_message(&refusal.to_string());
     }
 
     /// A chat set to Auto is guarded while the CLI runs it in a mode that asks.
@@ -124,8 +178,14 @@ impl ClaudeSession {
     }
 
     pub(super) fn plan_refusal(&self) -> Option<AdapterError> {
+        let unattended = *self.base_permission_mode.lock_recover() == "bypassPermissions";
         let guard = self.plan_guard.lock_recover();
-        (guard.on && guard.bypass == LaunchBypass::SkipsPlanApprovals)
-            .then_some(AdapterError::Unavailable(PLAN_REFUSED))
+        let skips = guard.bypass == LaunchBypass::SkipsPlanApprovals;
+        if skips && (guard.on || !unattended) {
+            return Some(AdapterError::Unavailable(PLAN_REFUSED));
+        }
+        guard
+            .refused
+            .then_some(AdapterError::Unavailable(GUARD_REFUSED))
     }
 }

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use mainframe_adapter_api::SessionSink;
 use mainframe_types::adapter::ControlResponse;
-use mainframe_types::settings::ExecutionMode;
+use mainframe_types::settings::{ExecutionMode, PermissionMode};
 use tokio::sync::Notify;
 
 /// What a live stub's sessions share with the test driving them.
@@ -17,6 +17,8 @@ pub(crate) struct LiveStub {
     pub(super) sent: Mutex<Vec<(String, String)>>,
     /// The permission mode each session was started with, as `(chat, mode)`.
     pub(super) modes: Mutex<Vec<(String, Option<ExecutionMode>)>>,
+    /// The mode the sessions report they run in.
+    pub(crate) effective: Mutex<Option<PermissionMode>>,
     /// Every steer a session took, as `(chat, text, uuid)`.
     pub(super) steered: Mutex<Vec<(String, String, Option<String>)>>,
     /// Sessions acknowledge queued input by replaying its uuid, as Claude.
