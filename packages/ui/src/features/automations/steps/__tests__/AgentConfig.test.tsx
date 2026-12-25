@@ -6,10 +6,11 @@ import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AdapterInfo } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { EXECUTION_MODES, type AskAgentStep } from '../../contract';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { resetAdapters, seedAdapters } from '@/store/adapters';
+import { useSettingsStore } from '@/store/settings';
 import { AgentConfig } from '../AgentConfig';
 
 vi.mock('@/lib/api/git', () => ({
@@ -17,7 +18,9 @@ vi.mock('@/lib/api/git', () => ({
 }));
 vi.mock('@/lib/api/projects', () => ({ getProjects: vi.fn(async () => [{ id: 'proj-1', path: '/proj' }]) }));
 vi.mock('@/lib/api/skills', () => ({ getSkills: vi.fn(async () => []) }));
+vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn() }));
 
+import { getProviderSettings } from '@/lib/api/settings';
 import { getSkills } from '@/lib/api/skills';
 
 const ADAPTERS: AdapterInfo[] = [
@@ -42,6 +45,8 @@ const ADAPTERS: AdapterInfo[] = [
     capabilities: { planMode: false },
   },
 ];
+/** The daemon lists every provider, with or without saved defaults. */
+const saved = (defaults: Record<string, ProviderConfig> = {}) => ({ claude: {}, codex: {}, ...defaults });
 const WORKTREE = { baseBranch: 'main', branchName: [] };
 
 function renderCard(overrides: Partial<AskAgentStep> = {}) {
@@ -70,6 +75,7 @@ beforeEach(() => {
   useAutomationsStore.setState({ scopeProjectId: 'proj-1' });
   resetAdapters();
   seedAdapters(ADAPTERS);
+  useSettingsStore.getState().loadProviders(saved());
 });
 
 it("writes the prompt, offers the step's own agent's skills, and has no Send button", async () => {
@@ -103,6 +109,70 @@ it.each<[string, string, Partial<AskAgentStep>, string, string]>([
   expect(chip).toHaveClass(tint);
 });
 
+it.each<[string, Record<string, ProviderConfig>, Partial<AskAgentStep>, string, string]>([
+  ['the saved mode', { claude: { defaultMode: 'yolo' } }, {}, 'permission', 'Permission: Unattended'],
+  [
+    "its own provider's saved mode",
+    { claude: { defaultMode: 'yolo' }, codex: { defaultMode: 'acceptEdits' } },
+    { adapterId: 'codex' },
+    'permission',
+    'Permission: Auto-Edits',
+  ],
+  [
+    'the mode picked in the step over the saved one',
+    { claude: { defaultMode: 'yolo' } },
+    { permissionMode: 'default' },
+    'permission',
+    'Permission: Interactive',
+  ],
+  ['the saved model', { claude: { defaultModel: 'opus-4' } }, {}, 'model', 'Model: Claude · Opus 4'],
+  [
+    'the model picked in the step over the saved one',
+    { claude: { defaultModel: 'opus-4' } },
+    { adapterId: 'claude', model: 'sonnet-5' },
+    'model',
+    'Model: Claude · Sonnet 5',
+  ],
+  [
+    "the catalogue's default for a saved 'default'",
+    { claude: { defaultModel: 'default' } },
+    {},
+    'model',
+    'Model: Claude · Sonnet 5',
+  ],
+  [
+    'a saved model the catalogue does not list',
+    { claude: { defaultModel: 'custom-opus' } },
+    {},
+    'model',
+    'Model: Claude · custom-opus',
+  ],
+])('a chip names what the run uses: %s', async (_case, defaults, overrides, chipId, label) => {
+  useSettingsStore.getState().loadProviders({});
+  vi.mocked(getProviderSettings).mockResolvedValue(saved(defaults));
+  renderCard(overrides);
+  await waitFor(() => expect(screen.getByTestId(`cfg-${chipId}`)).toHaveAttribute('aria-label', label));
+});
+
+it.each<[string, () => Promise<never>]>([
+  ['are loading', () => new Promise(() => {})],
+  ['failed to load', () => Promise.reject(new Error('offline'))],
+])('claims no mode or model while the saved defaults %s, and still takes a pick', async (_case, load) => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  useSettingsStore.getState().loadProviders({});
+  vi.mocked(getProviderSettings).mockImplementation(load);
+  const user = userEvent.setup();
+  const { step, onChange } = renderCard();
+  await act(async () => {});
+  expect(screen.getByTestId('cfg-model')).toHaveTextContent('Model unknown');
+  expect(screen.getByTestId('cfg-permission')).toHaveTextContent('Permission unknown');
+
+  await user.click(screen.getByTestId('cfg-permission'));
+  await user.click(screen.getByTestId('cfg-permission-option-default'));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...step, permissionMode: 'default' });
+  expect(screen.getByTestId('cfg-permission')).toHaveTextContent('Interactive');
+});
+
 it('disables the model chip when no agent is installed', () => {
   resetAdapters();
   renderCard();
@@ -120,6 +190,20 @@ it('the model menu groups models by provider, and a pick sets both provider and 
   await user.click(screen.getByTestId('cfg-model'));
   await user.click(screen.getByTestId('cfg-model-option-claude-opus-4'));
   expect(onChange).toHaveBeenLastCalledWith({ ...step, adapterId: 'claude', model: 'opus-4' });
+});
+
+it.each<[string, string, string, string | undefined, string | undefined]>([
+  ['turns Auto into Interactive', 'codex', 'gpt-5', 'auto', 'default'],
+  ['keeps Auto where the provider has it', 'claude', 'opus-4', 'auto', 'auto'],
+  ['keeps Auto-Edits', 'codex', 'gpt-5', 'acceptEdits', 'acceptEdits'],
+  ['keeps Unattended', 'codex', 'gpt-5', 'yolo', 'yolo'],
+  ['leaves an unset mode unset', 'codex', 'gpt-5', undefined, undefined],
+])('a model pick %s (%s)', async (_case, adapterId, model, before, after) => {
+  const user = userEvent.setup();
+  const { step, onChange } = renderCard({ adapterId: 'claude', permissionMode: before });
+  await user.click(screen.getByTestId('cfg-model'));
+  await user.click(screen.getByTestId(`cfg-model-option-${adapterId}-${model}`));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...step, adapterId, model, permissionMode: after });
 });
 
 it.each([

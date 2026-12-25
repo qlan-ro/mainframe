@@ -5,11 +5,13 @@
  * whose adapter advertises `capabilities.autoMode` (todo #325). The active
  * mode is still resolved against the whole list, so a step carrying a mode
  * its provider cannot offer reads as that mode rather than silently
- * relabelling itself.
+ * relabelling itself. An unset mode reads as the provider's saved default,
+ * which is what the run gets.
  *
  * Names and help come from the composer's list.
  */
 import { Shield } from 'lucide-react';
+import type { ProviderConfig } from '@qlan-ro/mainframe-types';
 import { PERMISSION_MODES, permissionLabel } from '@/features/chat/composer/config-toolbar/permission-modes';
 import {
   DropdownMenu,
@@ -26,33 +28,42 @@ import { resolveStepAdapter } from './resolve-step-adapter';
 export interface PermissionMenuProps {
   /** The step's provider — which modes it can offer. Unset resolves the same way the model chip does. */
   adapterId: string | undefined;
-  /** `AskAgentStep.permissionMode` is a bare wire `string`; anything off the mode list falls back to the first. */
+  /** `AskAgentStep.permissionMode` is a bare wire `string`; a set value off the mode list falls back to the first. */
   value: string | undefined;
+  /** The provider's saved defaults; undefined while they are unknown. */
+  saved: ProviderConfig | undefined;
   onChange: (patch: Pick<AskAgentStep, 'permissionMode'>) => void;
   testId: string;
 }
 
-export function PermissionMenu({ adapterId, value, onChange, testId }: PermissionMenuProps) {
+function resolveMode(value: string | undefined, saved: ProviderConfig | undefined) {
+  if (value == null && !saved) return undefined;
+  const requested = value ?? saved?.defaultMode;
+  return PERMISSION_MODES.find(({ id }) => id === requested)?.id ?? 'default';
+}
+
+export function PermissionMenu({ adapterId, value, saved, onChange, testId }: PermissionMenuProps) {
   const adapters = useAdapters();
   const autoAllowed = resolveStepAdapter(adapters, adapterId)?.capabilities.autoMode === true;
   const offered = PERMISSION_MODES.filter(({ id }) => id !== 'auto' || autoAllowed);
-  const active = PERMISSION_MODES.find(({ id }) => id === value)?.id ?? 'default';
-  const label = permissionLabel(active);
+  const active = resolveMode(value, saved);
+  const text = active ? permissionLabel(active) : 'Permission unknown';
+  const label = active ? `Permission: ${text}` : text;
 
   return (
     <DropdownMenu>
       {/* Hint WRAPS the trigger — inside it, TooltipTrigger's asChild would
           swallow the menu's own ref and onClick. */}
-      <Hint label={`Permission: ${label}`}>
+      <Hint label={label}>
         <DropdownMenuTrigger asChild>
           <ChipButton
             icon={Shield}
-            label={`Permission: ${label}`}
+            label={label}
             testId={`${testId}-permission`}
             destructive={active === 'yolo'}
             caution={active === 'auto'}
           >
-            {label}
+            {text}
           </ChipButton>
         </DropdownMenuTrigger>
       </Hint>
