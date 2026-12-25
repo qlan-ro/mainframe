@@ -1,3 +1,4 @@
+import { SortMenu } from '../sort-menu';
 import { expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -78,4 +79,22 @@ it('keeps eight options directly available and explains choices only in the open
   await userEvent.click(trigger);
   expect(screen.queryByRole('searchbox')).toBeNull();
   expect(screen.getByRole('option', { name: 'Mode 0' })).toHaveAccessibleDescription('Only when asked');
+});
+
+it('picks the named order in one press and never reverses it on a second press', async () => {
+  const change = vi.fn();
+  const options = [
+    { key: 'created', dir: 'desc', label: 'Newest first' },
+    { key: 'created', dir: 'asc', label: 'Oldest first' },
+  ] as const;
+  render(<SortMenu sort={options[0]} options={options} testId="sort" onChange={change} />);
+  const trigger = screen.getByRole('combobox');
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole('option', { name: 'Newest first' }));
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole('option', { name: 'Oldest first' }));
+  expect(change).toHaveBeenCalledExactlyOnceWith({ key: 'created', dir: 'asc' });
+  expect(screen.queryByRole('listbox')).toBeNull();
 });
