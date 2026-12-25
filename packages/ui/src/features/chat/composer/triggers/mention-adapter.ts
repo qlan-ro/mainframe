@@ -19,6 +19,7 @@
  * Directory items keep the `@dir/` token OPEN for drill-down (see
  * `mentionDirectiveFormatter`); files/agents close it.
  */
+import { closestNames } from './command-trigger-wiring';
 import type { AgentConfig } from '@qlan-ro/mainframe-types';
 import type { FileResult, FileTreeEntry } from '@/lib/api/files';
 import type { TriggerAdapter, TriggerItem } from '@/components/trigger-engine/types';
@@ -202,7 +203,7 @@ export function buildMentionTriggerAdapter(
     const q = c.query.toLowerCase();
     const matched = agents.filter((a) => !q || a.name.toLowerCase().includes(q)).map(agentItem);
     const matchedSessions = sessions.filter((s) => !q || s.label.toLowerCase().includes(q));
-    return [...matched, ...matchedSessions, ...cached];
+    return closestNames([...cached, ...matchedSessions, ...matched], q);
   };
   return {
     categories: () => [],

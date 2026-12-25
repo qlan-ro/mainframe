@@ -25,10 +25,10 @@ import { useFileReferencePicker } from '../../file-reference/use-file-reference-
  * programmatic write fires no DOM event, so the trigger engine's tracked
  * cursor never moves and detection finds nothing.
  */
-function useOpenMention(textareaRef: RefObject<HTMLTextAreaElement | null>): () => void {
+function useOpenMention(textareaRef: RefObject<HTMLTextAreaElement | null>): (marker?: string) => void {
   const aui = useAui();
-  return () => {
-    const next = mentionDraft(readLiveComposerState(aui.composer).text);
+  return (marker) => {
+    const next = mentionDraft(readLiveComposerState(aui.composer).text, marker);
     const el = textareaRef.current;
     if (el) writeComposerDraft(el, next);
     else aui.composer.setText(next);
@@ -41,7 +41,7 @@ export function ComposerAddMenu({
 }: {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   /** The chip field opens the menu through its editor instead (`lexical-bridge.ts`). */
-  onOpenMention?: () => void;
+  onOpenMention?: (marker?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const openTextareaMention = useOpenMention(textareaRef);
@@ -117,6 +117,15 @@ export function ComposerAddMenu({
             <AtSignIcon />
             Mention a file or agent…
             <DropdownMenuShortcut>@</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            data-testid="composer-add-command"
+            onSelect={() => {
+              afterClose.current = () => openMention('/');
+            }}
+          >
+            Commands and skills…
+            <DropdownMenuShortcut>/</DropdownMenuShortcut>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

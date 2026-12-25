@@ -8,6 +8,7 @@
  * still uses on its own: an automation step invokes a skill, never a chat
  * command.
  */
+import { closestNames } from './command-trigger-wiring';
 import type { CustomCommand, Skill } from '@qlan-ro/mainframe-types';
 import type { TriggerAdapter, TriggerItem } from '@/components/trigger-engine/types';
 import { buildSkillsTriggerAdapter } from './skills-trigger-adapter';
@@ -30,7 +31,7 @@ export function buildSlashTriggerAdapter(skills: Skill[], commands: CustomComman
     search: (q) => {
       const needle = q.toLowerCase();
       const matched = commands.filter((c) => `${c.name} ${c.description}`.toLowerCase().includes(needle));
-      return [...matched.map(toItem), ...(skillsAdapter.search?.(q) ?? [])];
+      return closestNames([...matched.map(toItem), ...(skillsAdapter.search?.(q) ?? [])], needle);
     },
   };
 }

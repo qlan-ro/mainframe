@@ -32,7 +32,7 @@ import { useSessionMentionSource } from '../sessions/use-session-mention-source'
 import { createSessionInsertion } from '../sessions/session-trigger-wiring';
 import { searchFiles, getFileTree, browseFilesystem } from '@/lib/api/files';
 import { buildSlashTriggerAdapter } from './slash-trigger-adapter';
-import { commandItemGlyph, commandItemTestId } from './command-trigger-wiring';
+import { commandItemTestId } from './command-trigger-wiring';
 import { mentionItemGlyph, mentionItemTestId, useMentionItems } from './bot-mention-wiring';
 import { createMentionCache } from './mention-adapter';
 import { useMentionTriggerAdapter } from './use-mention-trigger-adapter';
@@ -107,7 +107,6 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
         formatter: literalDirectiveFormatter('/'),
         itemTestIdPrefix: 'composer-skill-item',
         itemTestId: commandItemTestId,
-        itemGlyph: commandItemGlyph,
       },
       {
         char: '@',
