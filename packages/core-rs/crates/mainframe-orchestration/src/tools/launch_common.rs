@@ -185,15 +185,20 @@ fn clamp_inherited_mode(
 }
 
 pub(super) fn inherited_workspace(caller: &ChatView) -> LaunchWorkspace {
-    match (&caller.worktree_path, &caller.scratch_path) {
-        (Some(path), _) => LaunchWorkspace::Shared {
-            worktree_path: Some(path.clone()),
-            branch_name: caller.branch_name.clone(),
-        },
-        (None, Some(path)) => LaunchWorkspace::SharedScratch {
+    if caller.worktree_path.is_none()
+        && let Some(path) = &caller.scratch_path
+    {
+        return LaunchWorkspace::SharedScratch {
             scratch_path: path.clone(),
-        },
-        (None, None) => LaunchWorkspace::ProjectRoot,
+        };
+    }
+    if caller.worktree_path.is_none() && caller.folders.is_none() {
+        return LaunchWorkspace::ProjectRoot;
+    }
+    LaunchWorkspace::Shared {
+        worktree_path: caller.worktree_path.clone(),
+        branch_name: caller.branch_name.clone(),
+        folders: caller.folders.clone(),
     }
 }
 
@@ -205,9 +210,11 @@ pub(super) fn resolve_workspace(
 ) -> Result<LaunchWorkspace, ToolError> {
     let mode = input.map_or(default, |w| w.mode);
     let invalid = |msg: &str| ToolError::new(ErrorCode::WorkspaceInvalid, msg);
+    let same_project = project_id == caller.project_id;
+    let folders = caller.folders.clone().filter(|_| same_project);
     Ok(match mode {
         WorkspaceMode::ProjectRoot => LaunchWorkspace::ProjectRoot,
-        WorkspaceMode::Inherit if project_id != caller.project_id => {
+        WorkspaceMode::Inherit if !same_project => {
             return Err(invalid(
                 "inherit is only allowed within the caller's project",
             ));
@@ -221,6 +228,7 @@ pub(super) fn resolve_workspace(
             LaunchWorkspace::NewWorktree {
                 base_branch: base_branch.clone(),
                 branch_name: branch_name.clone(),
+                folders,
             }
         }
         WorkspaceMode::ExistingWorktree => {
@@ -229,6 +237,7 @@ pub(super) fn resolve_workspace(
                 .ok_or_else(|| invalid("existing_worktree needs worktreePath"))?;
             LaunchWorkspace::ExistingWorktree {
                 worktree_path: path,
+                folders,
             }
         }
     })

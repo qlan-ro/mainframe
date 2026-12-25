@@ -16,6 +16,7 @@ mod catalog;
 mod credentials;
 mod drafts;
 mod handoffs;
+mod launch;
 mod move_requests;
 mod previews;
 
@@ -31,6 +32,7 @@ pub use drafts::{
 };
 pub(crate) use handoffs::NoHandoffs;
 pub use handoffs::{HandoffProposals, HandoffRequest, ProposedHandoff};
+pub use launch::{ChatFolders, LaunchRequest, LaunchWorkspace};
 pub use mainframe_types::BoxFuture;
 pub(crate) use move_requests::NoMoveRequests;
 pub use move_requests::{BotKind, MoveRequests};
@@ -73,6 +75,8 @@ pub struct ChatView {
     pub worktree_path: Option<String>,
     pub branch_name: Option<String>,
     pub scratch_path: Option<String>,
+    /// `None` until the chat is bound to a folder of its project.
+    pub folders: Option<ChatFolders>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -97,44 +101,6 @@ impl ChatView {
     pub fn is_agent_addressable(&self) -> bool {
         !self.temporary && !self.automation
     }
-}
-
-/// Where a new chat runs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LaunchWorkspace {
-    ProjectRoot,
-    /// Share an existing directory (the caller's worktree, or its root).
-    Shared {
-        worktree_path: Option<String>,
-        branch_name: Option<String>,
-    },
-    /// Share the directory of a caller that has no project.
-    SharedScratch {
-        scratch_path: String,
-    },
-    NewWorktree {
-        base_branch: String,
-        branch_name: String,
-    },
-    ExistingWorktree {
-        worktree_path: String,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct LaunchRequest {
-    pub project_id: String,
-    pub adapter_id: String,
-    pub model: Option<String>,
-    pub effort: Option<EffortLevel>,
-    pub fast: Option<bool>,
-    pub permission_mode: ExecutionMode,
-    pub plan_mode: bool,
-    pub title: Option<String>,
-    pub workspace: LaunchWorkspace,
-    pub created_by_chat_id: String,
-    /// `Some` for a delegated child: the parent it nests under.
-    pub parent_chat_id: Option<String>,
 }
 
 /// Persistence for `delegated_tasks`. Every failure is internal: the tools
@@ -220,7 +186,7 @@ pub trait OrchestrationPort: Send + Sync {
     fn adapters(&self) -> BoxFuture<'_, Vec<AdapterView>>;
     fn launch_defaults<'a>(&'a self, adapter_id: &'a str) -> BoxFuture<'a, LaunchDefaults>;
     /// What the adapter's CLI runs at in `workspace`, which is validated first;
-    /// `None` when it cannot tell. A new worktree reads as its project's root.
+    /// `None` when it cannot tell. A new worktree reads as the folder it branches from.
     fn cli_defaults<'a>(
         &'a self,
         adapter_id: &'a str,

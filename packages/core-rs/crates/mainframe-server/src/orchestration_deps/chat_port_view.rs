@@ -1,7 +1,7 @@
 //! Mapping a `Chat` onto the orchestration tools' view of it.
 
 use mainframe_orchestration::errors::cap_chars;
-use mainframe_orchestration::ports::{ChatView, PendingPermissionView};
+use mainframe_orchestration::ports::{ChatFolders, ChatView, PendingPermissionView};
 use mainframe_types::adapter::ControlRequest;
 use mainframe_types::chat::{Chat, ProcessState};
 use mainframe_types::computer::input_for_others;
@@ -49,6 +49,10 @@ pub(super) fn chat_view(
         worktree_path: chat.worktree_path,
         branch_name: chat.branch_name,
         scratch_path: chat.scratch_path,
+        folders: chat.bound_project_path.map(|primary| ChatFolders {
+            primary,
+            inputs: chat.input_folders.unwrap_or_default(),
+        }),
         created_at: chat.created_at,
         updated_at: chat.updated_at,
     }
