@@ -84,6 +84,7 @@ it.each([
   expect(aui.switchToThread).not.toHaveBeenCalled();
   useLayoutStore.getState().setActiveSession(askedIn);
   expect(tabs().map((tab) => tab.chatId)).toEqual(opened);
+  expect(tabs().every((tab) => tab.suppressComposerAutofocus)).toBe(true);
 });
 
 it('opens through native navigation, without a tab', async () => {

@@ -13,11 +13,12 @@ import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { openSideChat } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
+import { watchTurn } from '@/features/sessions/navigation-turn';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useLayoutStore } from '@/store/layout';
 import { registerSideChat } from './side-chat-ids';
 import { claimFirstOpen } from './side-chat-tab-store';
-import { openSideChatTab } from './use-side-chat-tab';
+import { openAutomaticSideChatTab, openSideChatTab } from './use-side-chat-tab';
 
 /** `activateParent` false opens it in the session on screen, whoever the parent is. */
 export type OpenSideChatFn = (parentChatId: string, activateParent?: boolean) => Promise<void>;
@@ -31,12 +32,14 @@ export function useOpenSideChat(): OpenSideChatFn {
       const { mainThreadId } = aui.threads.getState();
       if (activateParent && mainThreadId !== parentChatId) aui.threads.switchToThread(parentChatId);
       const sessionId = activateParent ? parentChatId : useLayoutStore.getState().activeSessionId;
+      const nothingPicked = watchTurn();
       try {
         const sideChat = await openSideChat(port, parentChatId);
         registerSideChat(sideChat.id, parentChatId);
         // Opened by hand: never opened for the user again.
         if (sessionId != null) claimFirstOpen(sessionId, sideChat.id, parentChatId);
-        openSideChatTab(sideChat.id, sessionId);
+        if (sessionId == null || nothingPicked()) openSideChatTab(sideChat.id, sessionId);
+        else openAutomaticSideChatTab(sideChat.id, sessionId);
       } catch (err) {
         mfToast.error(err instanceof Error ? err.message : 'Could not open side chat');
       }

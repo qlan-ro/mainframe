@@ -34,7 +34,8 @@ export function openSideChatTab(sideChatId: string, sessionId?: string | null): 
   openChatTab({ chatId: sideChatId, role: 'side', title: 'Side chat' }, sessionId ?? undefined);
 }
 
-function openAutomaticSideChatTab(sideChatId: string, sessionId: string): void {
+/** The same, leaving the keyboard where it is: the person did not just ask for this tab. */
+export function openAutomaticSideChatTab(sideChatId: string, sessionId: string): void {
   openChatTab({ chatId: sideChatId, role: 'side', title: 'Side chat' }, sessionId, { suppressComposerAutofocus: true });
 }
 

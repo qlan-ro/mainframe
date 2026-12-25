@@ -53,8 +53,11 @@ export function useForkChat(): ForkChatFn {
           openNative(chat.id, 'fork');
           return;
         }
-        if (beside) openChatTab({ chatId: chat.id, role: 'fork', title: chat.title ?? 'Fork' }, sessionId);
-        else if (aui.threads.getState().mainThreadId === mainThreadId) aui.threads.switchToThread(chat.id);
+        if (beside) {
+          const left = sessionId !== useLayoutStore.getState().activeSessionId;
+          const fork = { chatId: chat.id, role: 'fork' as const, title: chat.title ?? 'Fork' };
+          openChatTab(fork, sessionId, left ? { suppressComposerAutofocus: true } : undefined);
+        } else if (aui.threads.getState().mainThreadId === mainThreadId) aui.threads.switchToThread(chat.id);
         void refreshChats(aui.threads, [chat.id]);
       } catch (err) {
         mfToast.error(err instanceof Error ? err.message : 'Fork failed');

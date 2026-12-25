@@ -17,8 +17,9 @@ import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-
 import { restoreConversations } from '@/store/conversation-tabs-persist';
 import { useLayoutStore } from '@/store/layout';
 import { openSideChatTab } from '@/features/side-chat/use-side-chat-tab';
-import type { RunTab } from '@/store/run-pane';
+import type { ChatTabRole, RunTab } from '@/store/run-pane';
 import { ConversationTabBody } from '../ConversationTabBody';
+import { openChatTab } from '../conversation-tabs';
 
 const mode = vi.hoisted(() => ({ current: 'textarea' as FieldMode }));
 const editorLoad = vi.hoisted(() => ({ pending: null as Promise<void> | null }));
@@ -183,3 +184,38 @@ it.each(FIELD_MODES)('focuses the restored side %s composer on explicit reveal',
     useLayoutStore.setState(previous);
   }
 });
+
+it.each(FIELD_MODES.flatMap((fieldMode) => (['side', 'session'] as const).map((role) => [fieldMode, role] as const)))(
+  'gives the %s composer of a %s tab the keyboard when it is opened or picked, not when its session is shown again',
+  async (fieldMode, role: ChatTabRole) => {
+    mode.current = fieldMode;
+    const previous = useLayoutStore.getState();
+    useLayoutStore.setState({ activeSessionId: 'parent', run: null, sessions: new Map() });
+    const show = (sessionId: string) => act(async () => useLayoutStore.getState().setActiveSession(sessionId));
+    const composer = () => within(screen.getByTestId('workspace-conversation-chat-beside'));
+    try {
+      const view = render(<Workspace />);
+      await act(async () => void openChatTab({ chatId: 'beside', role, title: 'Beside' }));
+      await waitFor(() => expect(composer().getByTestId('chat-composer-input')).toHaveFocus());
+
+      await show('another');
+      expect(document.body).toHaveFocus();
+      await show('parent');
+      await composer().findByTestId('chat-composer-input');
+      expect(document.body).toHaveFocus();
+
+      const pane = useLayoutStore.getState().run!.panes[0]!;
+      await act(async () => useLayoutStore.getState().activateRunTab(pane.id, 'chat-beside'));
+      expect(composer().getByTestId('chat-composer-input')).toHaveFocus();
+
+      // Settings takes the workspace off the page without a session switch.
+      view.rerender(<></>);
+      await act(async () => view.rerender(<Workspace />));
+      await composer().findByTestId('chat-composer-input');
+      expect(document.body).toHaveFocus();
+    } finally {
+      cleanup();
+      useLayoutStore.setState(previous);
+    }
+  },
+);

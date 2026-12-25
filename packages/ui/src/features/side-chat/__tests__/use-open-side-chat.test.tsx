@@ -11,6 +11,7 @@ vi.mock('@/lib/api/chats', () => ({ openSideChat: mocks.openSideChat }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: mocks.error } }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 
+import { takeTurn } from '@/features/sessions/navigation-turn';
 import { useLayoutStore } from '@/store/layout';
 import { __resetSideChatRegistryForTests, isRegisteredSideChatId } from '../side-chat-ids';
 import { claimFirstOpen } from '../side-chat-tab-store';
@@ -21,6 +22,7 @@ function showing(sessionId: string) {
   useLayoutStore.setState({ activeSessionId: sessionId });
 }
 const onScreen = () => useLayoutStore.getState().run?.panes.flatMap((pane) => pane.tabs.map((tab) => tab.chatId)) ?? [];
+const takesKeyboard = () => !useLayoutStore.getState().run!.panes[0]!.tabs[0]!.suppressComposerAutofocus;
 const open = (...args: [string, boolean?]) => {
   const { result } = renderHook(() => useOpenSideChat());
   return act(() => result.current(...args));
@@ -54,6 +56,7 @@ it('activates a parent that is off screen first, and opens the tab in that paren
   expect(onScreen()).toEqual([]);
   useLayoutStore.getState().setActiveSession('parent');
   expect(onScreen()).toEqual(['side']);
+  expect(takesKeyboard()).toBe(true);
 });
 
 it('opens the side chat of a workspace tab beside it, without switching the conversation', async () => {
@@ -70,6 +73,7 @@ it('stays with the session it was asked for in when the user leaves before it is
   mocks.openSideChat.mockReturnValue(new Promise((resolve) => (answer = resolve)));
   const { result } = renderHook(() => useOpenSideChat());
   const opening = result.current('parent', false);
+  takeTurn();
   useLayoutStore.getState().setActiveSession('third');
   await act(async () => {
     answer({ id: 'side' });
@@ -78,6 +82,7 @@ it('stays with the session it was asked for in when the user leaves before it is
   expect(onScreen()).toEqual([]);
   useLayoutStore.getState().setActiveSession('other');
   expect(onScreen()).toEqual(['side']);
+  expect(takesKeyboard()).toBe(false);
 });
 
 it.each([
