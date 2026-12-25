@@ -15,7 +15,7 @@ import { mfToast } from '@/lib/toast';
 import { forgetSentCaptures } from '../composer/draft-content/draft-content-store';
 import { useHeldQueue, type HeldMessage } from '../composer/queue/held-queue-store';
 import { reportUnsent } from '../composer/unsent/report-unsent';
-import { dropUnsent, failUnsent } from '../composer/unsent/unsent-store';
+import { dropUnsent, failUnsent, getUnsent } from '../composer/unsent/unsent-store';
 import type { ChatActionHost } from './chat-actions';
 import { StoppedBeforeWrite, type SendAttempt } from './send-attempt';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
@@ -85,7 +85,12 @@ function withdraw(host: ChatActionHost, sent: SentMessage, outcome: Extract<Prom
   const { reason, draft } = outcome;
   const intended = INTENDED.has(reason);
   // A draft's first message goes back to the draft, through the failure its composer offers to restore.
-  if (!intended && pending.unsentId && (draft === undefined || draft.content === pending.text)) {
+  if (
+    !intended &&
+    pending.unsentId &&
+    !getUnsent(pending.unsentId)?.existingSession &&
+    (draft === undefined || draft.content === pending.text)
+  ) {
     return fail(host, pending, outcome.error);
   }
   host.dispatch({ type: 'local.message.reconciled', clientId: pending.clientId });

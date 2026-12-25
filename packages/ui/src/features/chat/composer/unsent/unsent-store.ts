@@ -1,5 +1,5 @@
 /**
- * The first message of a draft, kept until the daemon has accepted it: what was
+ * A submitted message, kept until the daemon has accepted it: what was
  * submitted, for the user to restore when creating the session or sending its
  * first prompt fails. In memory only: a reload loses it, like the composer.
  *
@@ -31,6 +31,7 @@ export interface UnsentMessage {
   readonly draft: SubmittedDraft;
   /** The draft's setup when it was submitted: where its captures and annotations belong. */
   readonly setup?: DraftCfg;
+  readonly existingSession?: boolean;
   /** What went with the prompt, for a Retry to send again. */
   readonly sent: readonly CompleteAttachment[];
   /** The prompt was handed to the connection: without a refusal, the agent may have it. */
@@ -58,7 +59,9 @@ function keep(test: (entry: UnsentMessage) => boolean): void {
   useUnsentMessages.setState((s) => (s.entries.every(test) ? s : { entries: s.entries.filter(test) }));
 }
 
-export function holdUnsent(entry: Pick<UnsentMessage, 'threadId' | 'draft' | 'setup' | 'sent'>): string {
+export function holdUnsent(
+  entry: Pick<UnsentMessage, 'threadId' | 'draft' | 'setup' | 'sent' | 'existingSession'>,
+): string {
   const id = crypto.randomUUID();
   useUnsentMessages.setState((s) => ({
     entries: [...s.entries, { ...entry, id, daemonId: getActiveDaemon().id, prompted: false }],

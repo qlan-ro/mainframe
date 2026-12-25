@@ -54,12 +54,16 @@ it.each<[string, PromptOutcome, object | null]>([
   ['the user removed after an edit elsewhere goes for good', withdrawn('removed', edited('q-7', 'reworded')), null],
 ])('a send %s', async (_name, outcome, back) => {
   const rig = makeHost({ running: true });
-  await sendChatMessage(rig.host, makeMsg('later', [makeCompleteAttachment('a.png')]));
+  const draft = { text: 'later', items: [], attachments: [], references: {} };
+  const id = holdUnsent({ threadId: CHAT, draft, sent: [], existingSession: true });
+  const message = { ...makeMsg('later', [makeCompleteAttachment('a.png')]), metadata: unsentMetadata(id) };
+  await sendChatMessage(rig.host, message as unknown as AppendMessage);
   vi.setSystemTime(new Date('2026-11-24T10:00:09.000Z'));
 
   await rig.settle(0, outcome);
 
   expect(rig.pending()).toBeUndefined();
+  expect(getUnsent(id)).toBeUndefined();
   expect(held()).toMatchObject(back ? [back] : []);
 });
 

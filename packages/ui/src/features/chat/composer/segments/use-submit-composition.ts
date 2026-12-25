@@ -95,9 +95,11 @@ function keepUnsent(
   text: string,
   attachments: Parameters<typeof holdUnsent>[0]['sent'],
 ) {
-  return isDraftSessionId(threadId) || chatControllerRegistry.get(threadId)?.hasRemoteId()
+  const existingSession = chatControllerRegistry.get(threadId)?.hasRemoteId() === true;
+  return isDraftSessionId(threadId) || existingSession
     ? holdUnsent({
         threadId,
+        existingSession,
         draft: {
           text,
           composition: useComposerSegments.getState().byThread[threadId],
