@@ -13,34 +13,57 @@
  */
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
-import type { Project } from '@qlan-ro/mainframe-types';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
 import { removeProject } from '@/lib/api/projects';
 import { requestConfirm } from '@/lib/confirm-bridge';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { mfToast } from '@/lib/toast';
-import { useProjectsStore, removeProjectFromList } from '@/store/projects';
+import { removeProjectFromList } from '@/store/projects';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useDaemonPort } from './runtime/daemon-port-context';
+import type { SidebarProject } from './sidebar/sidebar-projects';
 import { projectChatIds } from './view-model/chat-to-thread-custom';
 
-function whatRemains(project: Project): string {
+function whatRemains(project: SidebarProject): string {
   return project.kind === 'named'
     ? 'Its tasks are lost too, and its automations no longer start on their own.'
     : 'Its tasks come back and its automations start again if you add the same folder again.';
 }
 
+/** The computer whose copy goes, when the sidebar row stands for copies on several. */
+function copyOn({ places }: SidebarProject): string | undefined {
+  return places && places.length > 1 ? workerInSentence(getActiveDaemon().label) : undefined;
+}
+
+function question(project: SidebarProject, computer: string | undefined) {
+  const { name, cloud } = project;
+  return {
+    title: computer ? `Remove "${name}" from ${computer}?` : `Remove "${name}"?`,
+    body: [
+      'Its sessions are stopped and deleted, along with its artifact drafts, its own bots and its instructions.',
+      'This cannot be undone. Files on disk are not affected.',
+      whatRemains(project),
+      cloud && 'What it shares through Mainframe Cloud stays.',
+      computer && 'Its copies on other computers stay.',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  };
+}
+
 export function useRemoveProject(
   removeProjectFromList: (projectId: string) => void,
   chatIdsOf: (projectId: string) => readonly string[],
-): (project: Project) => Promise<void> {
+): (project: SidebarProject) => Promise<void> {
   const port = useDaemonPort();
 
   return useCallback(
-    async (project: Project) => {
+    async (project: SidebarProject) => {
+      const computer = copyOn(project);
       const confirmed = await requestConfirm({
-        title: `Remove "${project.name}"?`,
-        body: `Its sessions are stopped and deleted. This cannot be undone. Files on disk are not affected. ${whatRemains(project)}`,
+        ...question(project, computer),
         confirmLabel: 'Remove',
         destructive: true,
         testid: 'sessions-remove-project-dialog',
@@ -56,7 +79,9 @@ export function useRemoveProject(
         for (const chatId of chatIds) dropUnsentOf(chatId);
         removeProjectFromList(project.id);
         useSidebarPrefs.getState().forgetProject(project.id);
-        mfToast.success('Project removed', { description: project.name });
+        mfToast.success(computer ? `Project removed from ${computer}` : 'Project removed', {
+          description: computer ? `${project.name}. Its copies on other computers stay.` : project.name,
+        });
       } catch (error) {
         console.warn('[sessions] remove project failed', error);
         mfToast.error('Failed to remove project', {
@@ -68,13 +93,10 @@ export function useRemoveProject(
   );
 }
 
-/** The same removal for a listed project, named by its id. */
-export function useProjectRemoval(): (projectId: string) => void {
+/** The same removal for a project in the sidebar. */
+export function useProjectRemoval(): (project: SidebarProject) => void {
   const { threads } = useAui();
   const chatIdsOf = useCallback((id: string) => projectChatIds(threads.getState().threadItems, id), [threads]);
   const remove = useRemoveProject(removeProjectFromList, chatIdsOf);
-  return (projectId) => {
-    const project = useProjectsStore.getState().projects.find((p) => p.id === projectId);
-    if (project) void remove(project);
-  };
+  return (project) => void remove(project);
 }
