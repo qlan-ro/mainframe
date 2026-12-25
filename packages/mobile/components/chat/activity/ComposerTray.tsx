@@ -75,7 +75,7 @@ export function TrayHeader({
   accessibilityLabel,
 }: TrayHeaderProps) {
   const t = useTrayTheme();
-  if (useContext(ActivityOpen) !== undefined && toggleTestID !== 'chat-queue-toggle') return null;
+  if (useContext(ActivityOpen) !== undefined) return null;
   const Chevron = expanded ? ChevronUp : ChevronDown;
   return (
     <Pressable

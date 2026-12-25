@@ -1,15 +1,14 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Bot, CircleAlert, X } from 'lucide-react-native';
 import { Text } from '../ui/text';
 import { ApiRequestError, cancelAgentOutboxEntry, retryAgentOutboxEntry } from '../../lib/api';
-import { showToast, useToastStore } from '../../store/toast';
+import { showToast } from '../../store/toast';
 import { useChatsStore } from '../../store/chats';
 import { outboxHeadline } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
 import type { AgentOutboxEntry } from '@qlan-ro/mainframe-types';
-import { HiddenResults } from './activity/ComposerTray';
-import { useContext } from 'react';
 import {
+  HiddenResults,
   ActivityOpen,
   TRAY_ROW_HEIGHT,
   TrayCard,
@@ -213,7 +212,7 @@ export function AgentOutboxChip({ chatId }: { chatId: string }) {
   const { hidden, setHidden } = useContext(HiddenResults) ?? { hidden: local, setHidden: setLocal };
   function hide(id: string) {
     setHidden((prev) => new Set(prev).add(id));
-    useToastStore.getState().show('Result hidden', () =>
+    showToast('Result hidden', () =>
       setHidden((prev) => {
         const next = new Set(prev);
         next.delete(id);

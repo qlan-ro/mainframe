@@ -16,6 +16,6 @@ export const useToastStore = create<ToastState>((set) => ({
   hide: () => set({ message: null, undo: undefined }),
 }));
 
-export function showToast(message: string): void {
-  useToastStore.getState().show(message);
+export function showToast(message: string, undo?: () => void): void {
+  useToastStore.getState().show(message, undo);
 }
