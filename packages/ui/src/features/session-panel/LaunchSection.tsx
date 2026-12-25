@@ -7,8 +7,8 @@
  * the selection (bold). There is deliberately no select-without-starting —
  * selection follows the run.
  *
- * Rows act once the session has a chat. Before that they only list what the
- * picked folder has.
+ * This panel's own rule: its rows act once the session has a chat. Before that
+ * they only list what the picked folder has.
  */
 import { useRef } from 'react';
 import { Eye, LoaderCircle, Terminal } from 'lucide-react';

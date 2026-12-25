@@ -12,6 +12,7 @@ import type { SessionDraft } from '@qlan-ro/mainframe-client-core/sessions/sessi
 
 const fake = vi.hoisted(() => ({
   chats: [] as Chat[],
+  created: 0,
   handlers: new Set<(event: DaemonEvent) => void>(),
   watched: vi.fn(),
 }));
@@ -19,7 +20,7 @@ vi.mock('@/lib/daemon/acp-sessions', () => ({
   createAcpSession: vi.fn(async (_port: number, adapterId: string, draft: SessionDraft) => {
     const { projectId, boundProjectPath, worktree } = draft;
     const where = { projectId, boundProjectPath, worktreePath: worktree?.path, branchName: worktree?.branchName };
-    const chat = { id: 'chat-new', adapterId, ...where, title: 'New one', status: 'active' } as Chat;
+    const chat = { id: `chat-${(fake.created += 1)}`, adapterId, ...where, title: 'New one', status: 'active' } as Chat;
     fake.chats = [chat, ...fake.chats];
     return chat;
   }),
@@ -32,6 +33,10 @@ vi.mock('@/lib/api/chats', () => ({
   getChatWorkflowRuns: vi.fn(async () => []),
   resumeChat: vi.fn(async () => undefined),
   chatExists: vi.fn(async () => true),
+  archiveChat: vi.fn(async (_port: number, id: string) => {
+    fake.chats = fake.chats.filter((chat) => chat.id !== id);
+    return { worktree: null };
+  }),
 }));
 vi.mock('@/lib/daemon/acp-clients', () => {
   const listen = vi.fn(() => () => {});
@@ -46,7 +51,7 @@ vi.mock('@/lib/daemon/acp-clients', () => {
   };
   return { getAcpFacadeClient: () => client, resetAcpFacadeClients: vi.fn() };
 });
-vi.mock('@/lib/lsp', () => ({ getLspLanguage: () => null, lspClientManager: {} }));
+vi.mock('@/lib/lsp', () => ({ getLspLanguage: () => null, lspClientManager: { inFolder: () => ({}) } }));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
 vi.mock('@/lib/daemon/ws-client', () => {
   const call = vi.fn();
@@ -74,17 +79,24 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { environmentPatch } from '@/features/chat/composer/strips/draft-environment';
 import { DraftFolderPicker } from '@/features/chat/composer/strips/DraftFolderPicker';
 import { WorkspaceFilesPanel } from '@/features/files/WorkspaceFilesPanel';
+import { applySetup } from '@/features/sessions/new-thread/move-draft';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
-import { patchDraftConfig, setDraftConfig, useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
+import {
+  getDraftConfig,
+  patchDraftConfig,
+  setDraftConfig,
+  useDraftConfigStore,
+} from '@/features/sessions/runtime/draft-config';
+import { createForLocal } from '@/features/sessions/runtime/new-thread-coordinator';
 import { useSessionsThreadList } from '@/features/sessions/runtime/use-sessions-thread-list';
 import { useActiveDraftConfig } from '@/features/sessions/use-active-draft-config';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
+import { useSyncActiveBases } from '@/features/sessions/use-sync-active-bases';
 import { useSessionListRouter } from '@/features/sessions/ws/use-session-list-router';
 import { EditorTabBody } from '@/layout/surfaces/EditorTabBody';
 import { useScopedRun } from '@/layout/surfaces/use-scoped-run';
+import { applySetupConfig } from '@/lib/daemon/acp-session-config';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { activeLaunchScope } from '@/lib/launch-scope';
-import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useEditorStore } from '@/store/editor';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { useLayoutStore } from '@/store/layout';
@@ -161,21 +173,11 @@ async function daemon(input: string, init: RequestInit = {}): Promise<Response> 
 
 let client: AssistantClient;
 
-/** What `ShellRuntime` in AppShell.tsx hands to the code outside React. */
-function useActiveBases() {
-  const { worktreePath, projectPath, projectId, chatId, draftFolder } = useActiveIdentity();
-  const setActiveBases = useActiveBasesStore((s) => s.setActiveBases);
-  useEffect(() => {
-    const scope = activeLaunchScope(projectId, worktreePath, projectPath);
-    const tree = projectId ? { projectId, chatId, draftFolder, daemonId: LOCAL.id, port: PORT } : null;
-    setActiveBases({ worktreePath, projectPath }, scope, tree);
-  }, [projectId, chatId, draftFolder, worktreePath, projectPath, setActiveBases]);
-}
 function Body() {
   const aui = useAui();
   useEffect(() => void (client = aui), [aui]);
   useSessionListRouter();
-  useActiveBases();
+  useSyncActiveBases(PORT, useActiveIdentity());
   const draft = useActiveDraftConfig();
   const tab = activeFileTab(useScopedRun().run);
   return (
@@ -230,10 +232,23 @@ export async function pickWorktree() {
   act(() => patchDraftConfig(main(), environmentPatch({ kind: 'worktree', path: WORKTREE, branch: 'feature' })));
   await flush();
 }
+/** What Undo does after a pick (`moveDraft`). */
+export async function pickThenUndo() {
+  const before = getDraftConfig(main())!;
+  await pickSecondFolder();
+  await failFirstMessage();
+  act(() => applySetup(main(), before));
+  await flush();
+}
+/** The chat is created, then its setup fails, which keeps it for a retry. */
+export async function failFirstMessage() {
+  vi.mocked(applySetupConfig).mockRejectedValueOnce(new Error('setup failed'));
+  await act(async () => expect(createForLocal(main(), PORT)).rejects.toThrow('setup failed'));
+}
 /** The first send creates the chat, and the daemon announces it. */
 export async function sendFirstMessage() {
   await act(async () => void (await client.threadListItem.initialize()));
-  const chat = fake.chats.find(({ id }) => id === 'chat-new')!;
+  const chat = fake.chats[0]!;
   act(() => fake.handlers.forEach((send) => send({ type: 'chat.created', chat } as DaemonEvent)));
   await flush();
 }

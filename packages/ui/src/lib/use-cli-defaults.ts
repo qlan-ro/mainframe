@@ -6,8 +6,8 @@ import { getCliDefaults } from './api/adapters';
 interface Place {
   projectId?: string;
   chatId?: string;
+  draftFolder: string | undefined;
   worktreePath?: string;
-  draftFolder?: string;
 }
 
 interface Answer {

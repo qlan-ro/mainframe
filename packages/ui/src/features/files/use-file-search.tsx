@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FileIcon } from 'lucide-react';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { searchFiles, type FileResult } from '@/lib/api/files';
+import { placeKey } from '@/lib/place-key';
 export { useListNavigation } from '@/lib/ui/use-list-navigation';
 
 /** Returns the directory portion of a relative path, or '.' for root-level files. */
@@ -50,12 +51,14 @@ export function FileRow({
 }
 
 interface Answer {
+  /** Where these results are. */
+  place: string | null;
   /** The query these results are for. */
   query: string | null;
   results: FileResult[];
   failed: boolean;
 }
-const NO_ANSWER: Answer = { query: null, results: [], failed: false };
+const NO_ANSWER: Answer = { place: null, query: null, results: [], failed: false };
 
 /**
  * Debounced project file search. Returns [] for queries shorter than `minLength`
@@ -65,12 +68,13 @@ export function useFileSearch(
   port: number,
   projectId: string | undefined,
   chatId: string | undefined,
+  draftFolder: string | undefined,
   query = '',
   minLength = 2,
-  draftFolder?: string,
 ) {
   const debounced = useDebounce(query, 300);
-  const [answer, setAnswer] = useState<Answer>(NO_ANSWER);
+  const place = placeKey(port, projectId, chatId, draftFolder);
+  const [latest, setAnswer] = useState<Answer>(NO_ANSWER);
   const reqIdRef = useRef(0);
   useEffect(() => {
     // Bumped before the length check too, so a late response cannot land.
@@ -81,15 +85,16 @@ export function useFileSearch(
     }
     searchFiles(port, projectId, debounced, folderScope(chatId, draftFolder))
       .then((results) => {
-        if (reqId === reqIdRef.current) setAnswer({ query: debounced, results, failed: false });
+        if (reqId === reqIdRef.current) setAnswer({ place, query: debounced, results, failed: false });
       })
       .catch((err) => {
         if (reqId !== reqIdRef.current) return;
         console.warn('[use-file-search] searchFiles failed', err);
-        setAnswer({ query: debounced, results: [], failed: true });
+        setAnswer({ place, query: debounced, results: [], failed: true });
       });
-  }, [port, projectId, chatId, draftFolder, debounced, minLength]);
+  }, [place, port, projectId, chatId, draftFolder, debounced, minLength]);
   const wanted = Boolean(projectId) && query.trim().length >= minLength;
+  const answer = latest.place === place ? latest : NO_ANSWER;
   const { results, failed } = answer;
   return { results, failed, searched: answer.query !== null, loading: wanted && answer.query !== query };
 }

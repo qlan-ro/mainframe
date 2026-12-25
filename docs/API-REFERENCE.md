@@ -585,7 +585,7 @@ is never trusted as the source of truth for what to run.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/projects/{id}/launch/status` | Status of every configured launch process, plus buffered output and any preview tunnel URLs | `?chatId=` or `?folder=` (worktree-aware) | `{ statuses, tunnelUrls, effectivePath, outputBuffer }` |
+| `GET /api/projects/{id}/launch/status` | Status of every configured launch process, plus buffered output and any preview tunnel URLs | `?chatId=` or `?folder=` (worktree-aware; a removed folder still answers if something was launched there) | `{ statuses, tunnelUrls, effectivePath, outputBuffer }` |
 | `GET /api/projects/{id}/launch/configs` | The parsed `launch.json` configurations | `?chatId=` or `?folder=` | Configuration list, `[]` if no `launch.json` |
 | `POST /api/projects/{id}/launch/{name}/start` | Start a named configuration | `?chatId=` or `?folder=`, or `?unsentSession=true` with an optional `?folder=` from a session with no saved chat yet, whose server then outlives the folder's last saved chat | `ok_empty`; 409 when something already listens on the configuration's port, and nothing is started |
 | `POST /api/projects/{id}/launch/{name}/stop` | Stop a named configuration | `?chatId=` or `?folder=` | `ok_empty` |
@@ -1433,7 +1433,11 @@ result previews and windowed history when the daemon advertises them.
 
 `GET /lsp/{project_id}/{language}` (upgrade) — a separate, self-authenticating
 upgrade route that bridges the socket directly to a spawned language-server
-child process (raw LSP JSON-RPC frames, not `ClientEvent`/`DaemonEvent`). A
+child process (raw LSP JSON-RPC frames, not `ClientEvent`/`DaemonEvent`). The
+server runs in the project's folder, in the session's with `?chatId=`, or, for
+a session not sent yet, in the linked folder or worktree given as `?folder=`.
+Each folder gets its own server. `chatId` with `folder`, or a folder that is not
+part of the project, is refused with 400. A
 reconnect replays the cached `initialize` response from the first connection.
 **Known gap:** if a client reconnects after the *first* bridge already
 consumed the child process's stdout/stderr, the reattach can't re-proxy those

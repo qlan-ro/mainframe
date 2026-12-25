@@ -9,7 +9,12 @@ function isCurrent(reveal: VerifiedFileReveal): boolean {
   return useActiveBasesStore.getState().tree === reveal.tree && getActiveDaemon().id === reveal.tree.daemonId;
 }
 
-export function useFileTreeReveal(port: number, projectId: string, chatId?: string, draftFolder?: string) {
+export function useFileTreeReveal(
+  port: number,
+  projectId: string,
+  chatId: string | undefined,
+  draftFolder: string | undefined,
+) {
   const activeTree = useActiveBasesStore((s) => s.tree);
   const revealTarget = useFilesStore((s) => s.revealTarget);
   const verifiedReveal = useFilesStore((s) => s.verifiedReveal);

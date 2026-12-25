@@ -10,8 +10,11 @@
  * `handleSave` runs the whole step tree through this right before saving,
  * overwriting any stale value.
  */
-import type { AutomationStep } from '../contract';
+import type { AutomationStep, ChipText } from '../contract';
+import { isTokenPart } from '../domain/chip-parts';
 import { childBodies } from '../domain/validate';
+
+const FILE_ACTIONS = new Set(['files.read', 'files.write', 'files.append']);
 
 export function stampAgentProjectId(steps: AutomationStep[], projectId: string): AutomationStep[] {
   return steps.map((step) => {
@@ -42,5 +45,21 @@ export function stepsNeedProject(steps: AutomationStep[]): boolean {
       step.kind === 'ask_agent' ||
       (step.kind === 'run_action' && step.actionId === 'run_command') ||
       childBodies(step).some(stepsNeedProject),
+  );
+}
+
+/** Whether a path is sure to be relative. One that starts with an earlier step's value may turn out absolute. */
+function startsInProject(path: ChipText = []): boolean {
+  const first = path.find((part) => part !== '');
+  if (first === undefined || isTokenPart(first) || first.trim() === '') return false;
+  return first !== '~' && !first.startsWith('/') && !first.startsWith('~/');
+}
+
+/** Whether any file step in the tree has a path that only a project can complete. Takes `{token}` parts, not `$name` text. */
+export function filePathsNeedProject(steps: AutomationStep[]): boolean {
+  return steps.some(
+    (step) =>
+      (step.kind === 'run_action' && FILE_ACTIONS.has(step.actionId) && startsInProject(step.params.path)) ||
+      childBodies(step).some(filePathsNeedProject),
   );
 }

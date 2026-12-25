@@ -1,4 +1,4 @@
-//! Project/chat/folder target resolution for Git, worktree, file, search and launch routes.
+//! Project/chat/folder target resolution for Git, worktree, file, search, launch and LSP routes.
 //!
 //! When `folder` is given (pre-send draft selection), it is validated against
 //! the project's current registered folders and their linked worktrees, with no
@@ -54,11 +54,20 @@ async fn linked_worktree(
     Ok(None)
 }
 
-async fn resolve_folder_scope(
+/// The `folder` picked for a session not sent yet, which therefore has no chat.
+pub(crate) async fn resolve_folder_scope(
     ctx: &AppCtx,
     project_id: &str,
+    chat_id: Option<&str>,
     requested: &str,
 ) -> Result<ResolvedGitScope, ApiError> {
+    if chat_id.is_some() {
+        ctx.require_project(project_id).await?;
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "chatId and folder cannot be combined",
+        ));
+    }
     if requested.is_empty() {
         ctx.require_project(project_id).await?;
         return Err(ApiError::new(
@@ -91,15 +100,8 @@ async fn resolve_git_scope(
     folder: Option<&str>,
     allow_missing_worktree_root: bool,
 ) -> Result<ResolvedGitScope, ApiError> {
-    if chat_id.is_some() && folder.is_some() {
-        ctx.require_project(project_id).await?;
-        return Err(ApiError::new(
-            StatusCode::BAD_REQUEST,
-            "chatId and folder cannot be combined",
-        ));
-    }
     if let Some(requested) = folder {
-        return resolve_folder_scope(ctx, project_id, requested).await;
+        return resolve_folder_scope(ctx, project_id, chat_id, requested).await;
     }
     match ctx.resolve_scope(project_id, chat_id).await {
         Ok(scope) => Ok(ResolvedGitScope {
@@ -119,7 +121,7 @@ async fn resolve_git_scope(
     }
 }
 
-/// Where a file, search or launch route works: the `folder` picked for a session
+/// Where a file, search or LSP route works: the `folder` picked for a session
 /// not sent yet, else the chat's own, else the project's.
 pub(crate) async fn resolve_work_scope(
     ctx: &AppCtx,
@@ -127,8 +129,8 @@ pub(crate) async fn resolve_work_scope(
     chat_id: Option<&str>,
     folder: Option<&str>,
 ) -> Result<ResolvedGitScope, ApiError> {
-    if folder.is_some() {
-        return resolve_git_scope(ctx, project_id, chat_id, folder, false).await;
+    if let Some(requested) = folder {
+        return resolve_folder_scope(ctx, project_id, chat_id, requested).await;
     }
     let scope = ctx.resolve_scope(project_id, chat_id).await?;
     Ok(ResolvedGitScope {

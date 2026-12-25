@@ -36,17 +36,6 @@ struct FsEntry {
     path: String,
 }
 
-pub(crate) async fn resolve_base(
-    ctx: &AppCtx,
-    project_id: &str,
-    chat_id: Option<&str>,
-) -> Result<String, crate::respond::ApiError> {
-    ctx.resolve_scope(project_id, chat_id)
-        .await
-        .map(|scope| scope.path)
-        .map_err(Into::into)
-}
-
 fn qget<'a>(q: &'a HashMap<String, String>, key: &str) -> Option<&'a str> {
     q.get(key).map(String::as_str)
 }

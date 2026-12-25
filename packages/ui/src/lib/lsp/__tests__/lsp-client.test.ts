@@ -134,13 +134,25 @@ it('works in the chat’s worktree: its files, its folders, and each document op
   });
 });
 
-it('reads the files of the folder picked before the first message', async () => {
+it('works in the folder picked before the first message, and connects anew for the next one', async () => {
   resolvesTo('/src/api');
   const { manager, server } = await connect({ folder: '/src/api' });
   expect(resolvePath).toHaveBeenLastCalledWith(31415, 'proj-1', '.', { folder: '/src/api' });
   expect(server.received[0]).toMatchObject({ params: { rootUri: 'file:///src/api' } });
-  manager.preloadDocument('proj-1', 'typescript', 'src/lib.ts');
+  manager.preloadDocument('proj-1', 'typescript', 'src/lib.ts', '/src/api');
   expect(fetched.mock.calls.map(([url]) => new URL(url).searchParams.get('folder'))).toEqual(['/src/api', '/src/api']);
+
+  resolvesTo('/src/my docs');
+  const ready = manager.ensureClient('proj-1', 'typescript', PROJECT, { folder: '/src/my docs' });
+  const next = FakeServer.last;
+  next.onopen?.();
+  await ready;
+  const folders = [server, next].map(({ url }) => new URL(url).searchParams.get('folder'));
+  expect(folders).toEqual(['/src/api', '/src/my docs']);
+  void manager.inFolder('/src/my docs').getDefinition('proj-1', 'typescript', CURSOR);
+  const textDocument = { uri: 'file:///src/my%20docs/src/app.ts' };
+  expect(next.received.pop()).toMatchObject({ method: 'textDocument/definition', params: { textDocument } });
+  expect(manager.hasClient('proj-1', 'typescript')).toBe(false);
 });
 
 it('asks for a definition and returns plain locations, or none when the server knows none', async () => {

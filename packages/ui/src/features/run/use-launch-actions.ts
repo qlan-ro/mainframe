@@ -52,7 +52,7 @@ export function useLaunchActions(
   port: number,
   projectId: string | undefined,
   chatId: string | undefined,
-  draftFolder?: string,
+  draftFolder: string | undefined,
 ): UseLaunchActionsResult {
   const read = useLaunchConfigs(port, projectId, chatId, draftFolder);
   const { configs, configsState, isLastChats, statusData, refetch } = read;

@@ -5,6 +5,7 @@ import { useFileSearch, dirOf } from '@/features/files/use-file-search';
 import { getGitStatus, type GitStatusFile } from '@/lib/api/git';
 import { gitStatusKind, KIND_LABEL } from '@/lib/git-status-kind';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { placeKey } from '@/lib/place-key';
 import { symbolKindLabel } from '@/lib/lsp/symbol-kind';
 import { botChatIds, destinationRows, openChatLast, type Destinations } from './destination-rows';
 import type { ParsedQuery } from './palette-modes';
@@ -32,7 +33,7 @@ interface Args {
   projectId?: string;
   projectPath?: string;
   chatId?: string;
-  draftFolder?: string;
+  draftFolder: string | undefined;
   sessions: SessionItem[];
   /** Project id → name, for a session row's `sub`. Absent entries (a no-project chat's scratch id) render no sub via `sessionProjectLabel`. */
   projectNames?: ReadonlyMap<string, string>;
@@ -50,23 +51,25 @@ function useGitChanges(
   draftFolder: string | undefined,
   enabled: boolean,
 ): { files: GitStatusFile[]; loading: boolean; failed: boolean } {
-  const [files, setFiles] = useState<GitStatusFile[] | 'failed' | null>(null);
+  const place = placeKey(port, projectId, chatId, draftFolder);
+  const [answer, setAnswer] = useState<{ place: string; files: GitStatusFile[] | 'failed' } | null>(null);
   useEffect(() => {
-    setFiles(null);
+    setAnswer(null);
     if (!enabled || !projectId) return;
     let cancelled = false;
     getGitStatus(port, projectId, folderScope(chatId, draftFolder))
       .then((f) => {
-        if (!cancelled) setFiles(f);
+        if (!cancelled) setAnswer({ place, files: f });
       })
       .catch((err) => {
         console.warn('[use-spotlight-results] getGitStatus failed', err);
-        if (!cancelled) setFiles('failed');
+        if (!cancelled) setAnswer({ place, files: 'failed' });
       });
     return () => {
       cancelled = true;
     };
-  }, [enabled, port, projectId, chatId, draftFolder]);
+  }, [place, enabled, port, projectId, chatId, draftFolder]);
+  const files = answer?.place === place ? answer.files : null;
   const failed = files === 'failed';
   return {
     files: failed || files === null ? NO_FILES : files,
@@ -177,7 +180,7 @@ export function useSpotlightResults({
   const { mode, term } = parsed;
 
   // All data hooks are called unconditionally; fetching is gated by mode/enabled.
-  const fileSearch = useFileSearch(port, projectId, chatId, mode === 'file' ? term : '', 2, draftFolder);
+  const fileSearch = useFileSearch(port, projectId, chatId, draftFolder, mode === 'file' ? term : '');
   const symbolSearch = useWorkspaceSymbols({
     port,
     projectId,

@@ -1,6 +1,7 @@
 /** The ⌘K palette end to end: what each mode lists, and what picking a row does. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { StoreApi } from 'zustand';
 import { useOverlaysStore } from '@/store/overlays';
 
 const { getGitStatus, listChats, searchFiles, emit, switchToThread, openBot, lsp } = vi.hoisted(() => ({
@@ -25,9 +26,10 @@ vi.mock('@/lib/lsp', () => ({
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: emit, onSurfaceIntent: () => () => {} }));
 vi.mock('@/features/shortcuts/platform', () => ({ isMacPlatform: () => true }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 1 }));
-vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectId: 'p', chatId: 'c1', projectPath: '/p' }),
-}));
+vi.mock('@/features/sessions/use-active-identity', async () => {
+  const { create } = await import('zustand');
+  return { useActiveIdentity: create(() => ({})) };
+});
 vi.mock('@/features/projects/bot-directory', async (original) => ({
   ...(await original<typeof import('@/features/projects/bot-directory')>()),
   useOpenBot: () => openBot,
@@ -54,7 +56,10 @@ vi.mock('@assistant-ui/react', async (original) => ({
 
 const { useDirectory } = await import('@/features/projects/bot-listings');
 const { useUiPrefs } = await import('@/store/ui-prefs');
+const { useActiveIdentity } = await import('@/features/sessions/use-active-identity');
 const { SpotlightPalette } = await import('../SpotlightPalette');
+const workIn = (place: { chatId?: string; draftFolder?: string }) =>
+  (useActiveIdentity as unknown as StoreApi<object>).setState({ projectId: 'p', projectPath: '/p', ...place }, true);
 
 const get = (name: string) => screen.getByTestId(`search-palette-${name}`);
 const type = (value: string) => fireEvent.change(get('input'), { target: { value } });
@@ -64,6 +69,7 @@ const open = () => act(() => useOverlaysStore.getState().setPaletteOpen(true));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  workIn({ chatId: 'c1' });
   listChats.mockResolvedValue(threadItems.map(({ id, title }) => ({ id, title, projectId: 'p', status: 'active' })));
   getGitStatus.mockResolvedValue([
     { path: 'src/a.ts', status: 'M' },
@@ -146,6 +152,18 @@ it.each<[string, string, () => void]>([
   expect(rows()).toEqual([]);
 });
 
+it.each([
+  ['zzz', 'file-row-src/z.ts', searchFiles],
+  ['@Foo', 'symbol-row-src/Foo.ts:4', lsp.getWorkspaceSymbols],
+])('typing "%s" hides what the folder picked before has as soon as another is picked', async (query, row, read) => {
+  act(() => workIn({ draftFolder: '/src/web' }));
+  type(query);
+  await screen.findByTestId(`search-palette-${row}`);
+  read.mockReturnValue(new Promise(() => {}));
+  act(() => workIn({ draftFolder: '/src/api' }));
+  expect(rows()).toEqual([]);
+});
+
 it('draws every command icon as an outline', () => {
   type('>');
   const icons = screen.getAllByTestId(/^search-palette-command-row-/).map((row) => row.querySelector('svg')!);
@@ -157,7 +175,9 @@ it('asks the TypeScript server for symbols once one is named', async () => {
   await act(() => new Promise((resolve) => setTimeout(resolve, 260)));
   expect(lsp.getWorkspaceSymbols).not.toHaveBeenCalled();
   type('@Foo');
-  await waitFor(() => expect(lsp.getWorkspaceSymbols).toHaveBeenCalledExactlyOnceWith('p', 'typescript', 'Foo'));
+  await waitFor(() =>
+    expect(lsp.getWorkspaceSymbols).toHaveBeenCalledExactlyOnceWith('p', 'typescript', 'Foo', undefined),
+  );
 });
 
 it('finds an older chat outside the initial list only when searching sessions', async () => {

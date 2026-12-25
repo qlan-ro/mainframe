@@ -15,7 +15,7 @@ const settle = () => act(async () => {});
 
 it('reads the project’s model, then retries a chat whose CLI is still starting', async () => {
   vi.mocked(getEffectiveModel).mockResolvedValueOnce('gpt-private');
-  const { result, rerender } = renderHook(({ chatId }) => useCliModel(31415, 'codex', 'project', chatId), {
+  const { result, rerender } = renderHook(({ chatId }) => useCliModel(31415, 'codex', 'project', chatId, undefined), {
     initialProps: { chatId: undefined as string | undefined },
   });
   await settle();
@@ -38,7 +38,7 @@ it.each([
   vi.mocked(getEffectiveModel)
     .mockReturnValueOnce(new Promise((resolve) => (resolveOld = resolve)))
     .mockResolvedValueOnce('claude-opus-5');
-  const { result, rerender } = renderHook((at) => useCliModel(31415, 'claude', 'project', at.chat, '', at.folder), {
+  const { result, rerender } = renderHook((at) => useCliModel(31415, 'claude', 'project', at.chat, at.folder), {
     initialProps: { chat, folder },
   });
   rerender({ chat: nextChat, folder: nextFolder });

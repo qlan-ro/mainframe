@@ -65,7 +65,8 @@ export function useTuningDefaults(port: number | null, chat: Chat | null): Inher
     {
       projectId: chat?.projectId,
       worktreePath: chat?.worktreePath,
-      ...(draft ? { draftFolder: pickedFolder(chat!) } : { chatId: chat?.id }),
+      chatId: draft ? undefined : chat?.id,
+      draftFolder: draft ? pickedFolder(chat!) : undefined,
     },
     model || null,
     JSON.stringify([chat?.model, chat?.processState, chat?.sessionEffort]),

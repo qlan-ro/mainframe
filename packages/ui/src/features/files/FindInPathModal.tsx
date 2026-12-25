@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label';
 import { useOverlaysStore } from '@/store/overlays';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { searchContent } from '@/lib/api/files';
+import { placeKey } from '@/lib/place-key';
 import { useDebounce } from '@/features/files/use-file-search';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -35,6 +36,16 @@ function groupByFile(results: SearchContentResult[]): FileGroup[] {
 
 const searchKey = (query: string, includeIgnored: boolean) => JSON.stringify([query, includeIgnored]);
 
+interface Answer {
+  /** Where these results are. */
+  place: string | null;
+  /** The search they are for. */
+  key: string | null;
+  results: SearchContentResult[];
+  failed: boolean;
+}
+const NO_ANSWER: Answer = { place: null, key: null, results: [], failed: false };
+
 export function FindInPathModal() {
   const scope = useOverlaysStore((s) => s.findInPath);
   const setFindInPath = useOverlaysStore((s) => s.setFindInPath);
@@ -44,11 +55,10 @@ export function FindInPathModal() {
 
   const [query, setQuery] = useState('');
   const [includeIgnored, setIncludeIgnored] = useState(false);
-  const [results, setResults] = useState<SearchContentResult[]>([]);
   const [selected, setSelected] = useState('');
-  const [failed, setFailed] = useState(false);
-  /** The search the results are for. */
-  const [answered, setAnswered] = useState<string | null>(null);
+  const place = placeKey(port, projectId, chatId, draftFolder);
+  const [latest, setAnswer] = useState<Answer>(NO_ANSWER);
+  const { key: answered, results, failed } = latest.place === place ? latest : NO_ANSWER;
   const debounced = useDebounce(query, 300);
 
   const reqIdRef = useRef(0);
@@ -59,9 +69,7 @@ export function FindInPathModal() {
     if (scope == null) {
       reqIdRef.current++;
       setQuery('');
-      setResults([]);
-      setFailed(false);
-      setAnswered(null);
+      setAnswer(NO_ANSWER);
     }
   }, [scope]);
 
@@ -70,11 +78,10 @@ export function FindInPathModal() {
     if (scope == null || !projectId || debounced.trim().length < 2) {
       // Invalidate any in-flight request so a late response cannot land.
       reqIdRef.current++;
-      setResults([]);
-      setFailed(false);
-      setAnswered(null);
+      setAnswer(NO_ANSWER);
       return;
     }
+    const key = searchKey(debounced, includeIgnored);
     const reqId = ++reqIdRef.current;
     searchContent(port, projectId, debounced, scope.scopePath, {
       includeIgnored: scope.scopeType === 'directory' ? includeIgnored : undefined,
@@ -82,21 +89,15 @@ export function FindInPathModal() {
       folder: draftFolder,
     })
       .then((r) => {
-        if (reqId === reqIdRef.current) {
-          setResults(r);
-          setFailed(false);
-          setAnswered(searchKey(debounced, includeIgnored));
-        }
+        if (reqId === reqIdRef.current) setAnswer({ place, key, results: r, failed: false });
       })
       .catch((err) => {
         if (reqId === reqIdRef.current) {
           console.warn('[find-in-path] searchContent failed', err);
-          setResults([]);
-          setFailed(true);
-          setAnswered(searchKey(debounced, includeIgnored));
+          setAnswer({ place, key, results: [], failed: true });
         }
       });
-  }, [port, projectId, chatId, draftFolder, debounced, scope, includeIgnored]);
+  }, [place, port, projectId, chatId, draftFolder, debounced, scope, includeIgnored]);
 
   function handleSelect(result: SearchContentResult) {
     // result.line/result.column are 1-based (daemon search.ts). The

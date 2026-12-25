@@ -99,7 +99,7 @@ interface LaunchConfigRowProps {
 function FileRows() {
   const { projectId, chatId, draftFolder } = useActiveIdentity();
   const port = useDaemonPort();
-  const recent = useRecentFiles(port, projectId, chatId, 3, draftFolder);
+  const recent = useRecentFiles(port, projectId, chatId, draftFolder, 3);
   return (
     <>
       <PickerRow

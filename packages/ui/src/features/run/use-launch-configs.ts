@@ -185,7 +185,7 @@ export function useLaunchConfigs(
   port: number,
   projectId: string | undefined,
   chatId: string | undefined,
-  draftFolder?: string,
+  draftFolder: string | undefined,
 ): UseLaunchConfigsResult {
   const place = JSON.stringify([port, projectId]);
   const key = JSON.stringify([place, chatId, draftFolder]);

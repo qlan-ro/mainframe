@@ -41,7 +41,7 @@ interface UseFileWatchReloadOptions {
   port: number;
   projectId: string | undefined;
   chatId: string | undefined;
-  draftFolder?: string;
+  draftFolder: string | undefined;
   /** Ref to the live EditorView — used to apply updates via applyValueUpdate. */
   viewRef: MutableRefObject<EditorView | null>;
   /** Callback to update the load-state value in the parent when silently reloading. */

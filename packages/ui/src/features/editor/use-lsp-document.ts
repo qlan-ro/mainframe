@@ -7,7 +7,7 @@
  *  - extraExtensions useMemo (CM6 LSP extensions)
  */
 import { useEffect, useMemo } from 'react';
-import { lspClientManager, getLspLanguage } from '@/lib/lsp';
+import { lspClientManager, getLspLanguage, type LspProviders } from '@/lib/lsp';
 import { createLspExtensions } from './lsp/cm-lsp-extensions';
 import { useLspConnection } from './use-lsp-connection';
 
@@ -16,12 +16,13 @@ interface UseLspDocumentParams {
   projectId: string | undefined;
   projectPath: string | undefined;
   chatId: string | undefined;
-  draftFolder?: string;
+  draftFolder: string | undefined;
   loadedValue: string | null;
 }
 
 interface UseLspDocumentResult {
   lspReady: boolean;
+  providers: LspProviders;
   extraExtensions: ReturnType<typeof createLspExtensions> | undefined;
 }
 
@@ -42,24 +43,25 @@ export function useLspDocument({
   // the file content. ensureDocumentOpen dedups per URI, so re-runs are no-ops.
   useEffect(() => {
     if (!lspReady || !projectId || !lspLanguage || loadedValue == null) return;
-    lspClientManager.ensureDocumentOpen(projectId, lspLanguage, {
-      filePath: path,
-      languageId: lspLanguage,
-      version: 1,
-      text: loadedValue,
-    });
-  }, [lspReady, projectId, lspLanguage, path, loadedValue]);
+    const doc = { filePath: path, languageId: lspLanguage, version: 1, text: loadedValue };
+    lspClientManager.ensureDocumentOpen(projectId, lspLanguage, doc, draftFolder);
+  }, [lspReady, projectId, lspLanguage, path, loadedValue, draftFolder]);
+
+  const providers = useMemo<LspProviders>(
+    () => (draftFolder ? lspClientManager.inFolder(draftFolder) : lspClientManager),
+    [draftFolder],
+  );
 
   // Build LSP CM6 extensions when a project + supported language is present.
   const extraExtensions = useMemo(() => {
     if (!projectId || !lspLanguage) return undefined;
-    return createLspExtensions(lspClientManager, {
+    return createLspExtensions(providers, {
       projectId,
       language: lspLanguage,
       filePath: path,
       lspReady,
     });
-  }, [projectId, lspLanguage, path, lspReady]);
+  }, [projectId, lspLanguage, path, lspReady, providers]);
 
-  return { lspReady, extraExtensions };
+  return { lspReady, providers, extraExtensions };
 }

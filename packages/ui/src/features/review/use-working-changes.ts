@@ -57,7 +57,7 @@ export interface UseWorkingChangesOptions {
   projectId: string | null | undefined;
   chatId?: string;
   /** Where an unsent session will run: it has no chat to find its checkout by. */
-  draftFolder?: string;
+  draftFolder: string | undefined;
   /** Defaults to `uncommitted` — the scope every existing consumer wanted. */
   scope?: ChangeScope;
   /** Defaults to true; the review modal only fetches while it is open. */

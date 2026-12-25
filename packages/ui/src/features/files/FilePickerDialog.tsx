@@ -40,7 +40,7 @@ function PickerBody({
   const [query, setQuery] = useState('');
 
   // minLength=1: the picker searches on any non-empty keystroke (original behaviour).
-  const { results, searched, loading, failed } = useFileSearch(port, projectId, chatId, query, 1, draftFolder);
+  const { results, searched, loading, failed } = useFileSearch(port, projectId, chatId, draftFolder, query, 1);
 
   // Controlled selection: results land ASYNC (debounced fetch), after cmdk's
   // own select-first-on-search tick — without this, a replaced result set

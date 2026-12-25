@@ -33,6 +33,7 @@ import { FileTreeNode } from './FileTreeNode';
 import { useFileTreeReveal } from './use-file-tree-reveal';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
 import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
+import { placeKey } from '@/lib/place-key';
 import { useFileTreeMemory } from '@/store/file-tree-memory';
 import { FileTreeMemoryRoot, usePruneFileTreeListing } from './use-file-tree-memory';
 import { FileTreeScrollContent } from './FileTreeScrollContent';
@@ -45,14 +46,14 @@ interface FileTreeProps {
   port: number;
   projectId: string;
   chatId?: string;
-  draftFolder?: string;
+  draftFolder: string | undefined;
   /** Renders the panel-close control next to Refresh — the tree's
    *  project-name row IS the docked Files sidebar's header (no separate row). */
   onCollapse?: () => void;
 }
 
 const placeOf = ({ port, projectId, chatId, draftFolder }: FileTreeProps) =>
-  JSON.stringify([port, projectId, chatId, draftFolder]);
+  placeKey(port, projectId, chatId, draftFolder);
 
 export function FileTree(props: FileTreeProps) {
   const place = placeOf(props);

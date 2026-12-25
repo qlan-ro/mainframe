@@ -34,7 +34,7 @@ const status = (over: object = {}) => ({ statuses: {}, tunnelUrls: {}, effective
 const tabs = () => (useLayoutStore.getState().run?.panes ?? []).flatMap((pane) => pane.tabs);
 
 async function launch() {
-  const hook = renderHook(() => useLaunchActions(31415, 'proj-B', 'chat-1'));
+  const hook = renderHook(() => useLaunchActions(31415, 'proj-B', 'chat-1', undefined));
   await act(async () => {});
   return hook.result;
 }

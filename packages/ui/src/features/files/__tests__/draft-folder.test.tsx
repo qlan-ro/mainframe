@@ -3,10 +3,12 @@ import { expect, it } from 'vitest';
 import {
   API,
   changed,
+  failFirstMessage,
   NOTES,
   openFile,
   panel,
   pickSecondFolder,
+  pickThenUndo,
   pickWorktree,
   REPORT,
   save,
@@ -54,6 +56,15 @@ it.each(PLACES.flatMap((place) => [NOTES, REPORT].map((file) => [file, ...place]
     expect(changed()).toEqual({ [path]: `two one ${textOf(path)}` });
   },
 );
+
+it.each([
+  ['the folder picked since', 'api', () => failFirstMessage().then(pickSecondFolder)],
+  ['the folder Undo went back to', 'web', pickThenUndo],
+])('starts the session in %s when the first try failed in another', async (_place, name, failThenMove) => {
+  await failThenMove();
+  await sendFirstMessage();
+  expect(panel()).toEqual({ names: name, lists: [NOTES, `only-in-${name}.txt`] });
+});
 
 it('never saves an edit into the folder picked after it', async () => {
   const [inApi, inWorktree] = [`${API}/${NOTES}`, `${WORKTREE}/${NOTES}`];

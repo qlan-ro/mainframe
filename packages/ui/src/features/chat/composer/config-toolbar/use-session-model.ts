@@ -27,6 +27,7 @@ export function useSessionModel(
     draft && (!inherited || draft.cliModel) ? undefined : catalog?.id,
     chat?.projectId,
     draft ? undefined : chat?.id,
+    draft && chat ? pickedFolder(chat) : undefined,
     JSON.stringify([
       selectedId,
       chat?.claudeSessionId,
@@ -35,7 +36,6 @@ export function useSessionModel(
       state?.runState?.type,
       state?.loadState?.type,
     ]),
-    draft && chat ? pickedFolder(chat) : undefined,
   );
   // Codex reads what its live session holds for the next turn; a CLI without that read reports it.
   const held = live ? (configured !== undefined ? configured : reported) : null;

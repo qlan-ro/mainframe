@@ -13,8 +13,8 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::ctx::AppCtx;
-use crate::respond::{fail, ok, ok_empty};
-use crate::routes::git_scope::resolve_git_path;
+use crate::respond::{ApiError, fail, ok, ok_empty};
+use crate::routes::git_scope::resolve_folder_scope;
 
 /// A launch route names its chat, or the folder picked for a session not sent
 /// yet. A start also says that such a session asks for it.
@@ -32,10 +32,21 @@ async fn resolve_launch_path(
     project_id: &str,
     query: &LaunchQuery,
     allow_missing: bool,
-) -> Result<String, crate::respond::ApiError> {
+) -> Result<String, ApiError> {
     let chat_id = query.chat_id.as_deref();
-    if query.folder.is_some() {
-        return resolve_git_path(ctx, project_id, chat_id, query.folder.as_deref()).await;
+    if let Some(folder) = query.folder.as_deref() {
+        let launches = &ctx.infra.launch_registry;
+        return match resolve_folder_scope(ctx, project_id, chat_id, folder).await {
+            Ok(scope) => Ok(scope.path),
+            Err(ApiError::BadRequest(_))
+                if allow_missing
+                    && chat_id.is_none()
+                    && launches.get(project_id, folder).is_some() =>
+            {
+                Ok(folder.to_owned())
+            }
+            Err(error) => Err(error),
+        };
     }
     match ctx.resolve_scope(project_id, chat_id).await {
         Ok(scope) => Ok(scope.path),

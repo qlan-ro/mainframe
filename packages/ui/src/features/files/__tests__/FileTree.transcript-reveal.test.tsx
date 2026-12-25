@@ -60,7 +60,7 @@ function TreePanel() {
   const visible = useWorkspaceFilesPanel((s) => isWorkspaceFilesPanelOpen(s.openByScope, scopeKey));
   return (
     <div hidden={!visible} data-testid="files-panel">
-      <FileTree port={1} projectId="p1" chatId="parent" />
+      <FileTree port={1} projectId="p1" chatId="parent" draftFolder={undefined} />
     </div>
   );
 }
@@ -84,7 +84,7 @@ beforeEach(() => {
   useLayoutStore.setState({ layout: { top: ['chat'], topFlex: {} }, run: null });
   useWorkspaceFilesPanel.setState({ openByScope: {} });
   useFileTreeMemory.setState({ roots: [] });
-  const tree = { projectId: 'p1', chatId: 'parent', daemonId: daemon.id, port: 1 };
+  const tree = { projectId: 'p1', chatId: 'parent', draftFolder: undefined, daemonId: daemon.id, port: 1 };
   const bases = { worktreePath: '/wt/current', projectPath: '/repo' };
   useActiveBasesStore.getState().setActiveBases(bases, scopeKey, tree);
   list([file]);

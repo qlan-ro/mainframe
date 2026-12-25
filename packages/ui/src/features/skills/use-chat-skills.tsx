@@ -92,13 +92,17 @@ function useFolderLists(
   const painted = useAfterFirstPaint();
 
   useEffect(() => {
-    if (!painted || port == null || !adapterId || !projectId) return;
+    if (!painted) return;
 
     let cancelled = false;
     // Clear stale skills and agents from a previous adapter/project/folder so consumers
     // never see another folder's during the in-flight refetch when chat config changes.
     setSkills([]);
     setAgents([]);
+    if (port == null || !adapterId || !projectId) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
 
     void (async () => {

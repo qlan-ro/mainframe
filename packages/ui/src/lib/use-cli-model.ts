@@ -9,10 +9,10 @@ const pending = new Map<string, Promise<string | null>>();
 export function useCliModel(
   port: number | null,
   adapterId: string | undefined,
-  projectId?: string,
-  chatId?: string,
+  projectId: string | undefined,
+  chatId: string | undefined,
+  draftFolder: string | undefined,
   refresh = '',
-  draftFolder?: string,
 ): string | null {
   const painted = useAfterFirstPaint();
   const key = JSON.stringify([port, adapterId, projectId, chatId, draftFolder, refresh]);

@@ -25,9 +25,7 @@ import { useSessionListRouter } from '../features/sessions/ws/use-session-list-r
 import { useOffloadRelease } from '../features/sessions/runtime/use-offload-release';
 import { useStartNewSession } from '../features/sessions/new-thread/use-start-new-session';
 import { useActiveIdentity } from '../features/sessions/use-active-identity';
-import { useActiveBasesStore } from '../store/active-bases-store';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { activeLaunchScope } from '../lib/launch-scope';
+import { useSyncActiveBases } from '../features/sessions/use-sync-active-bases';
 import { useUiPrefs, type SidebarView } from '../store/ui-prefs';
 import { AppSidebar } from '../layout/AppSidebar';
 import { ContentCard } from '../layout/ContentCard';
@@ -172,20 +170,9 @@ function ShellRuntime({ port }: { port: number }) {
   // active session's project → none) and opens the draft there.
   useAppShortcutActions({ onNewSession: useStartNewSession() });
 
-  const { worktreePath, projectPath, projectId, chatId, draftFolder } = useActiveIdentity();
-  const daemonId = getActiveDaemon().id;
-  useOnScreenProjects(projectId);
-
-  // Sync the active bases into the store so the intent subscriber (outside React)
-  // can normalize open-file path flavors to a canonical relative key (F1 fix).
-  const setActiveBases = useActiveBasesStore((s) => s.setActiveBases);
-  useEffect(() => {
-    setActiveBases(
-      { worktreePath, projectPath },
-      activeLaunchScope(projectId, worktreePath, projectPath),
-      projectId ? { projectId, chatId, draftFolder, daemonId, port } : null,
-    );
-  }, [projectId, chatId, draftFolder, daemonId, port, worktreePath, projectPath, setActiveBases]);
+  const identity = useActiveIdentity();
+  useOnScreenProjects(identity.projectId);
+  useSyncActiveBases(port, identity);
 
   return null;
 }

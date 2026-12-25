@@ -22,7 +22,7 @@ export interface ActiveFileTree {
   projectId: string;
   chatId?: string;
   /** Where a session without a chat works (`ActiveIdentity.draftFolder`). */
-  draftFolder?: string;
+  draftFolder: string | undefined;
   port: number;
 }
 

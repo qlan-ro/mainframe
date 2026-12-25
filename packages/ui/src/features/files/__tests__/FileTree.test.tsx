@@ -34,7 +34,7 @@ const item = (name: string) => screen.queryByTestId(`file-tree-${name}`);
 
 function show(listings: Record<string, FileTreeEntry[]> = { '.': [file('src/a.ts'), dir('src')] }) {
   getFileTree.mockImplementation(async (_port, _project, path: string) => listings[path] ?? []);
-  render(<FileTree port={1} projectId="p1" />);
+  render(<FileTree port={1} projectId="p1" draftFolder={undefined} />);
 }
 
 beforeEach(() => {

@@ -35,6 +35,12 @@ const COMMAND: AutomationStep = {
   actionId: 'run_command',
   params: { script: ['pnpm test'], runIn: ['project root'] },
 };
+const read = (path: string): AutomationStep => ({
+  id: 'f1',
+  kind: 'run_action',
+  actionId: 'files.read',
+  params: { path: [path] },
+});
 const inBranches = (then: AutomationStep[], otherwise: AutomationStep[] = []): AutomationStep => ({
   id: 'if1',
   kind: 'if',
@@ -51,6 +57,7 @@ const repeatOverList = (...steps: AutomationStep[]): AutomationStep[] => [
 const CATALOG = [
   { ...action('list_items', 'List items'), outputs: [{ name: 'items', type: 'list' as const }] },
   action('run_command', 'Run command'),
+  action('files.read', 'Read a file'),
 ];
 
 /** Opens the editor on `steps` already saved in project Beta, or on a blank automation when given none. */
@@ -158,18 +165,32 @@ it.each([
   expect(sent).toMatchObject([target]);
 });
 
+const AGENT_OR_COMMAND = 'An agent or command step needs a project';
 it.each([
-  ['an agent step', [agent('a1')]],
-  ['an agent step in an If branch', [inBranches([agent('a1')])]],
-  ['an agent step in a Repeat', repeatOverList(agent('a1'))],
-  ['a command step', [COMMAND]],
-  ['a command step in a Retry', [{ id: 'r1', kind: 'retry', maxAttempts: 2, steps: [COMMAND] }]],
-] satisfies [string, AutomationStep[]][])('%s cannot be saved without a project', async (_name, steps) => {
-  open(steps);
+  ['an agent step', AGENT_OR_COMMAND, [agent('a1')]],
+  ['an agent step in an If branch', AGENT_OR_COMMAND, [inBranches([agent('a1')])]],
+  ['an agent step in a Repeat', AGENT_OR_COMMAND, repeatOverList(agent('a1'))],
+  ['a command step', AGENT_OR_COMMAND, [COMMAND]],
+  ['a command step in a Retry', AGENT_OR_COMMAND, [{ id: 'r1', kind: 'retry', maxAttempts: 2, steps: [COMMAND] }]],
+  [
+    'a file step with a short path in an If branch',
+    'A file step with a short path needs a project',
+    [inBranches([read('notes/log.md')])],
+  ],
+] satisfies [string, string, AutomationStep[]][])(
+  '%s cannot be saved without a project',
+  async (_name, issue, steps) => {
+    open(steps);
+    expect(save()).toBeEnabled();
+    await click('automations-editor-project-all');
+    expect(issues()).toHaveTextContent(issue);
+    expect(save()).toBeDisabled();
+  },
+);
+
+it.each(['/srv/log.md', '~/log.md', '$today/log.md'])('a file step at %s can be saved without a project', (path) => {
+  open([read(path)], { projectId: null });
   expect(save()).toBeEnabled();
-  await click('automations-editor-project-all');
-  expect(issues()).toHaveTextContent('An agent or command step needs a project');
-  expect(save()).toBeDisabled();
 });
 
 it('a global automation with a command step can be moved into the only project there is', async () => {

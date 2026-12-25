@@ -10,7 +10,7 @@ import { inferLanguage } from '@/lib/editor/file-types';
 import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import { ViewerRouter } from '@/features/viewers/viewer-router';
-import { lspClientManager, getLspLanguage } from '@/lib/lsp';
+import { getLspLanguage } from '@/lib/lsp';
 import type { EditorHistory } from './CmEditor';
 import { EditorContextMenu } from './context-menu/EditorContextMenu';
 import { DeletedOnDiskBanner, DiskConflictBanner, ReadOnlyBanner, SaveErrorBanner } from './editor-banners';
@@ -130,7 +130,7 @@ function useFileEditor(props: EditorFileProps) {
     viewRef,
     onSilentReload: reload,
   });
-  const { lspReady, extraExtensions } = useLspDocument({
+  const lsp = useLspDocument({
     path: writePath,
     projectId: scoped,
     projectPath,
@@ -139,7 +139,7 @@ function useFileEditor(props: EditorFileProps) {
     loadedValue: state.status === 'ready' ? state.value : null,
   });
   const language = scoped ? getLspLanguage(path) : null;
-  const lspConfig = scoped && language ? { projectId: scoped, language, lspReady } : undefined;
+  const lspConfig = scoped && language ? { projectId: scoped, language, lspReady: lsp.lspReady } : undefined;
   const { saveError, ...edits } = useFileEdits(
     { ...props, path: writePath, bufferKey },
     !!props.readOnly || external,
@@ -147,7 +147,7 @@ function useFileEditor(props: EditorFileProps) {
   );
   const documentKey = isHtmlFile(path) ? bufferKey : undefined;
   const historyRef = edits.readOnly ? undefined : props.historyRef;
-  return { state, buffer, historyRef, documentKey, viewRef, watch, lspConfig, extraExtensions, edits, saveError };
+  return { state, buffer, historyRef, documentKey, viewRef, watch, lspConfig, lsp, edits, saveError };
 }
 
 function EditorFile(props: EditorFileProps) {
@@ -186,7 +186,7 @@ interface SourceProps {
 }
 
 function SourceEditor({ path, value, outsideProject, editor }: SourceProps) {
-  const { buffer, edits, viewRef, lspConfig, extraExtensions } = editor;
+  const { buffer, edits, viewRef, lspConfig, lsp } = editor;
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const language = inferLanguage(path);
   const dirty = !edits.readOnly && (buffer?.dirty ?? false);
@@ -205,7 +205,7 @@ function SourceEditor({ path, value, outsideProject, editor }: SourceProps) {
       <EditorContextMenu
         filePath={path}
         viewRef={viewRef}
-        providers={lspConfig ? lspClientManager : undefined}
+        providers={lspConfig ? lsp.providers : undefined}
         lspConfig={lspConfig}
       >
         <CmEditorWithComments
@@ -217,7 +217,7 @@ function SourceEditor({ path, value, outsideProject, editor }: SourceProps) {
           onCursorChange={(line, col) => setCursor({ line, col })}
           path={path}
           filePath={path}
-          extraExtensions={extraExtensions}
+          extraExtensions={lsp.extraExtensions}
           onViewReady={(v) => {
             viewRef.current = v;
           }}

@@ -1,6 +1,7 @@
-//! File, search and launch routes in the folder picked for a session that is not
+//! File, search, launch and language server routes in the folder picked for a session that is not
 //! sent yet: a linked folder of the project, or a worktree of one.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -35,6 +36,11 @@ fn furnish(folder: &Path, name: &str) {
         "runtimeArgs": ["-c", "touch started; exec sleep 100"]
     }]});
     std::fs::write(folder.join(".mainframe/launch.json"), config.to_string()).unwrap();
+    let bin = folder.join("node_modules/.bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let server = bin.join("typescript-language-server");
+    std::fs::write(&server, "#!/bin/sh\ntouch served\nexec cat\n").unwrap();
+    std::fs::set_permissions(server, PermissionsExt::from_mode(0o755)).unwrap();
 }
 
 impl Shop {
@@ -107,6 +113,27 @@ impl Shop {
         let holds = |folder: &&String| PathBuf::from(folder).join(file).exists();
         let holding = folders.into_iter().filter(holds);
         holding.map(String::as_str).collect()
+    }
+
+    /// Waits until a process has left `file` behind.
+    async fn left(&self, file: &str) -> Vec<&str> {
+        let left = async || !self.holding(file).is_empty();
+        let (wait, step) = (Duration::from_secs(5), Duration::from_millis(10));
+        let left = mainframe_runtime::test_support::poll_until(wait, step, left);
+        left.await.unwrap();
+        self.holding(file)
+    }
+
+    async fn open_language_server(&self, query: &[(&str, &str)]) -> u16 {
+        let path = format!("/lsp/{}/typescript", self.id);
+        let url = reqwest::Url::parse_with_params(&self.server.http_url(&path), query).unwrap();
+        let request = reqwest::Client::new()
+            .get(url)
+            .header("connection", "upgrade")
+            .header("upgrade", "websocket")
+            .header("sec-websocket-version", "13")
+            .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==");
+        request.send().await.unwrap().status().as_u16()
     }
 
     fn launch_status(&self, folder: &str, name: &str) -> Option<LaunchProcessStatus> {
@@ -182,12 +209,16 @@ async fn a_launch_of_an_unsent_session_runs_in_the_picked_folder_only() {
         let unsent = [picked[0], ("unsentSession", "true")];
         let (status, body) = shop.call(Method::POST, &start, &unsent).await;
         assert_eq!(status, 200, "{body}");
-        let started = async || !shop.holding("started").is_empty();
-        let (wait, step) = (Duration::from_secs(5), Duration::from_millis(10));
-        let started = mainframe_runtime::test_support::poll_until(wait, step, started);
-        started.await.unwrap();
-        assert_eq!(shop.holding("started"), [folder]);
+        assert_eq!(shop.left("started").await, [folder]);
+        std::fs::remove_file(Path::new(folder).join("started")).unwrap();
 
+        // A server outlives its worktree, and can still be seen and stopped.
+        if folder == &shop.worktree {
+            let remove = ["worktree", "remove", "--force", folder];
+            run_git(Path::new(&shop.print), &remove);
+            assert_eq!(shop.get("launch/configs", &picked).await.0, 400);
+            assert_eq!(shop.call(Method::POST, &start, &unsent).await.0, 400);
+        }
         let (_, status) = shop.get("launch/status", &picked).await;
         assert_eq!(status["data"]["statuses"][name], "running");
         // The client compares this path with its own as text.
@@ -197,8 +228,25 @@ async fn a_launch_of_an_unsent_session_runs_in_the_picked_folder_only() {
         assert_eq!(shop.call(Method::POST, &stop, &picked).await.0, 200);
         let stopped = Some(LaunchProcessStatus::Stopped);
         assert_eq!(shop.launch_status(folder, name), stopped);
-        std::fs::remove_file(Path::new(folder).join("started")).unwrap();
     }
+}
+
+#[tokio::test]
+async fn each_picked_folder_gets_its_own_language_server() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "each_picked_folder_gets_its_own_language_server",
+    ) {
+        return;
+    }
+    let shop = Shop::open().await;
+    for folder in [&shop.print, &shop.worktree] {
+        let picked = [("folder", folder.as_str())];
+        assert_eq!(shop.open_language_server(&picked).await, 101);
+        assert_eq!(shop.left("served").await, [folder]);
+        std::fs::remove_file(Path::new(folder).join("served")).unwrap();
+    }
+    shop.server.ctx.infra.lsp_manager.shutdown_all().await;
 }
 
 #[tokio::test]
@@ -236,9 +284,11 @@ async fn a_folder_outside_the_project_is_refused_before_anything_happens() {
             .map(|(key, value)| ((*key).to_owned(), json!(value)))
             .collect();
         assert_eq!(shop.save(Value::Object(body)).await, 400);
+        assert_eq!(shop.open_language_server(&scope).await, 400);
     }
     assert_eq!(shop.save(json!({ "folder": 5 })).await, 400);
     assert!(shop.holding("saved.txt").is_empty());
     assert!(shop.holding("started").is_empty());
+    assert!(shop.holding("served").is_empty());
     assert_eq!(shop.launch_status(outside, "outside"), None);
 }

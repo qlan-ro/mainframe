@@ -42,6 +42,7 @@ function scope(worktreePath?: string, projectId = 'p', projectPath = '/repo') {
     ...bases,
     projectId,
     chatId: worktreePath ? 'topic' : 'main',
+    draftFolder: undefined,
     daemonId: getActiveDaemon().id,
     port: 4321,
   };

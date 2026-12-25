@@ -23,7 +23,7 @@ vi.mock('@/lib/daemon/ws-client', () => ({
   },
 }));
 
-const options = { port: 31415, projectId: 'proj-1', chatId: 'chat-1' };
+const options = { port: 31415, projectId: 'proj-1', chatId: 'chat-1', draftFolder: undefined };
 /** Renders the hook and lets its reads settle. */
 async function load(over: Partial<UseWorkingChangesOptions> = {}) {
   const hook = renderHook((props: UseWorkingChangesOptions) => useWorkingChanges(props), {

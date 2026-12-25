@@ -24,7 +24,7 @@ interface FileRequest {
   path: string;
   projectId?: string;
   chatId?: string;
-  draftFolder?: string;
+  draftFolder: string | undefined;
   port: number;
 }
 
