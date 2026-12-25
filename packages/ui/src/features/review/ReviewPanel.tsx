@@ -48,8 +48,7 @@ export function ReviewPanel() {
   const setReviewOpen = useOverlaysStore((s) => s.setReviewOpen);
 
   const port = useDaemonPort();
-  const { projectId, chatId, worktreePath, projectPath, noProject } = useActiveIdentity();
-  const draftFolder = chatId ? undefined : (worktreePath ?? projectPath);
+  const { projectId, chatId, draftFolder, noProject } = useActiveIdentity();
   const notesSession = reviewSessionKey(useActiveThreadId(), projectId);
 
   const [scope, setScope] = useState<ChangeScope>(DEFAULT_SCOPE);

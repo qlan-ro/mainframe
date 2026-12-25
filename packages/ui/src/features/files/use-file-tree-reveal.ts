@@ -9,7 +9,7 @@ function isCurrent(reveal: VerifiedFileReveal): boolean {
   return useActiveBasesStore.getState().tree === reveal.tree && getActiveDaemon().id === reveal.tree.daemonId;
 }
 
-export function useFileTreeReveal(port: number, projectId: string, chatId?: string) {
+export function useFileTreeReveal(port: number, projectId: string, chatId?: string, draftFolder?: string) {
   const activeTree = useActiveBasesStore((s) => s.tree);
   const revealTarget = useFilesStore((s) => s.revealTarget);
   const verifiedReveal = useFilesStore((s) => s.verifiedReveal);
@@ -25,15 +25,15 @@ export function useFileTreeReveal(port: number, projectId: string, chatId?: stri
   useEffect(() => {
     if (!verifiedReveal) return;
     const { tree } = verifiedReveal;
-    if (!isCurrent(verifiedReveal) || tree.port !== port || tree.projectId !== projectId || tree.chatId !== chatId)
-      return;
+    if (!isCurrent(verifiedReveal) || tree.port !== port || tree.projectId !== projectId) return;
+    if (tree.chatId !== chatId || tree.draftFolder !== draftFolder) return;
     useFilesStore.setState({ verifiedReveal: null });
     setCached((previous) => ({
       ...verifiedReveal,
       listings: new Map([...(previous?.tree === tree ? previous.listings : []), ...verifiedReveal.listings]),
     }));
     setSelection(verifiedReveal);
-  }, [verifiedReveal, port, projectId, chatId]);
+  }, [verifiedReveal, port, projectId, chatId, draftFolder]);
 
   const scoped = typeof selection === 'object' && selection?.tree === activeTree ? selection : null;
   const openAndScroll = useCallback(

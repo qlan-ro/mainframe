@@ -5,6 +5,7 @@
  * keep). Empty until loaded / no project.
  */
 import { useEffect, useState } from 'react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { getGitStatus, type GitStatusFile } from '@/lib/api/git';
 
 export function useRecentFiles(
@@ -12,6 +13,7 @@ export function useRecentFiles(
   projectId: string | null | undefined,
   chatId: string | undefined,
   limit: number,
+  draftFolder?: string,
 ): GitStatusFile[] {
   const [files, setFiles] = useState<GitStatusFile[]>([]);
 
@@ -21,7 +23,7 @@ export function useRecentFiles(
       return;
     }
     let cancelled = false;
-    getGitStatus(port, projectId, chatId)
+    getGitStatus(port, projectId, folderScope(chatId, draftFolder))
       .then((all) => {
         if (!cancelled) setFiles(all.slice(0, limit));
       })
@@ -31,7 +33,7 @@ export function useRecentFiles(
     return () => {
       cancelled = true;
     };
-  }, [port, projectId, chatId, limit]);
+  }, [port, projectId, chatId, draftFolder, limit]);
 
   return files;
 }

@@ -97,9 +97,9 @@ interface LaunchConfigRowProps {
 
 /** Open-a-file rows + the recently-changed files of the active session. */
 function FileRows() {
-  const { projectId, chatId } = useActiveIdentity();
+  const { projectId, chatId, draftFolder } = useActiveIdentity();
   const port = useDaemonPort();
-  const recent = useRecentFiles(port, projectId ?? undefined, chatId ?? undefined, 3);
+  const recent = useRecentFiles(port, projectId, chatId, 3, draftFolder);
   return (
     <>
       <PickerRow
@@ -158,11 +158,12 @@ function LaunchConfigRow({ config, status, onActivate, onStop }: LaunchConfigRow
 const NOTICE = 'px-2 py-2 text-xs text-muted-foreground';
 
 function LaunchRows() {
-  const { projectId, chatId } = useActiveIdentity();
+  const { projectId, chatId, draftFolder } = useActiveIdentity();
   const { configs, configsState, scopeStatuses, handleActivate, handleStop, refetch } = useLaunchActions(
     useDaemonPort(),
     projectId,
     chatId,
+    draftFolder,
   );
   const setUp = useSetUpLaunchConfigs();
   if (projectId == null) return <div className={NOTICE}>{NO_PROJECT_LAUNCH_LABEL}</div>;

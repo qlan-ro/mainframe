@@ -12,8 +12,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('runs a stopped config, and stops or restarts a running one', async () => {
-  const call = [31415, 'proj', 'web', 'chat-1'];
+it.each([
+  ['a chat', { chatId: 'chat-1' }, 'chat-1'],
+  ['the folder picked before the first message', { draftFolder: '/wt' }, { folder: '/wt' }],
+])('runs a stopped config, and stops or restarts a running one, in %s', async (_place, place, scope) => {
+  mocks.place = place;
+  const call = [31415, 'proj', 'web', scope];
   renderPreview();
   expect(query('run-stop')).not.toBeInTheDocument();
   fireEvent.click(get('run-start'));

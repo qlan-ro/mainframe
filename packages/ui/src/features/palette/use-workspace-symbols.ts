@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { lspClientManager, initLspPort, getLspLanguage, type LspSymbol } from '@/lib/lsp';
 import { useLayoutStore } from '@/store/layout';
 import { activeFileTab } from '@/store/run-pane-file-tabs';
@@ -15,6 +16,7 @@ interface Args {
   projectId?: string;
   projectPath?: string;
   chatId?: string;
+  draftFolder?: string;
   term: string;
   enabled: boolean;
 }
@@ -27,7 +29,7 @@ interface Answer {
 }
 const NO_ANSWER: Answer = { term: null, symbols: [], failed: false };
 
-export function useWorkspaceSymbols({ port, projectId, projectPath, chatId, term, enabled }: Args): {
+export function useWorkspaceSymbols({ port, projectId, projectPath, chatId, draftFolder, term, enabled }: Args): {
   symbols: LspSymbol[];
   loading: boolean;
   failed: boolean;
@@ -47,7 +49,8 @@ export function useWorkspaceSymbols({ port, projectId, projectPath, chatId, term
       try {
         await initLspPort();
         if (!lspClientManager.hasClient(projectId, language)) {
-          await lspClientManager.ensureClient(projectId, language, projectPath ?? '', chatId);
+          const scope = folderScope(chatId, draftFolder);
+          await lspClientManager.ensureClient(projectId, language, projectPath ?? '', scope);
         }
         const symbols = await lspClientManager.getWorkspaceSymbols(projectId, language, debounced.trim());
         if (reqId === reqIdRef.current) setAnswer({ term: debounced, symbols, failed: false });
@@ -56,7 +59,7 @@ export function useWorkspaceSymbols({ port, projectId, projectPath, chatId, term
         if (reqId === reqIdRef.current) setAnswer({ term: debounced, symbols: [], failed: true });
       }
     })();
-  }, [enabled, port, projectId, projectPath, chatId, debounced]);
+  }, [enabled, port, projectId, projectPath, chatId, draftFolder, debounced]);
 
   const wanted = enabled && Boolean(projectId) && term.trim().length > 0;
   return { symbols: answer.symbols, failed: answer.failed, loading: wanted && answer.term !== term };

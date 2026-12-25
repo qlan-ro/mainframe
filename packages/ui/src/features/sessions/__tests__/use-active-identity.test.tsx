@@ -77,7 +77,12 @@ it.each<[string, () => void, Record<string, unknown>, typeof inSideChat?]>([
     },
     { ...NOTHING, noProject: true, adapterId: 'claude', chatId: 'chat-9' },
   ],
-  ['a draft', () => openDraft({ projectId: 'proj-b', adapterId: 'codex' }), BETA],
+  ['a draft', () => openDraft({ projectId: 'proj-b', adapterId: 'codex' }), { ...BETA, draftFolder: '/repos/beta' }],
+  [
+    'a draft in a linked folder',
+    () => openDraft({ boundProjectPath: '/repos/docs' }),
+    { ...ALPHA, projectPath: '/repos/docs', draftFolder: '/repos/docs' },
+  ],
   [
     'a draft set to "No project"',
     () => openDraft({ projectId: null }),
@@ -87,12 +92,12 @@ it.each<[string, () => void, Record<string, unknown>, typeof inSideChat?]>([
   [
     'a draft in a worktree',
     () => openDraft({ worktreePath: '/wt/feat', branchName: 'feat/x' }),
-    { ...ALPHA, worktreePath: '/wt/feat', branchName: 'feat/x', isWorktree: true },
+    { ...ALPHA, worktreePath: '/wt/feat', draftFolder: '/wt/feat', branchName: 'feat/x', isWorktree: true },
   ],
   [
     'a draft that will create a worktree',
     () => openDraft({ pendingWorktree: { baseBranch: 'main', branchName: 'feat/pending' } }),
-    { ...ALPHA, branchName: 'feat/pending', isWorktree: true },
+    { ...ALPHA, draftFolder: '/repos/alpha', branchName: 'feat/pending', isWorktree: true },
   ],
 ])('resolves %s', (_session, open, identity, wrapper) => {
   open();

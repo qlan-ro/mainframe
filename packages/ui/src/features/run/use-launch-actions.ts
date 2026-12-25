@@ -11,6 +11,7 @@
  */
 import { useCallback } from 'react';
 import { mfToast } from '@/lib/toast';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { startLaunchConfig, stopLaunchConfig } from '@/lib/api/launch';
 import { buildLaunchScope } from '@/lib/launch-scope';
@@ -51,8 +52,10 @@ export function useLaunchActions(
   port: number,
   projectId: string | undefined,
   chatId: string | undefined,
+  draftFolder?: string,
 ): UseLaunchActionsResult {
-  const { configs, configsState, isLastChats, statusData, refetch } = useLaunchConfigs(port, projectId, chatId);
+  const read = useLaunchConfigs(port, projectId, chatId, draftFolder);
+  const { configs, configsState, isLastChats, statusData, refetch } = read;
   const processStatuses = useSandboxStore((s) => s.processStatuses);
   const selectedConfigByScope = useSandboxStore((s) => s.selectedConfigByScope);
   const setSelectedConfig = useSandboxStore((s) => s.setSelectedConfig);
@@ -82,7 +85,7 @@ export function useLaunchActions(
       // a chat that doesn't resolve to this scope.
       addRunTab(runTabForConfig(config, scopeKey));
       try {
-        await startLaunchConfig(port, projectId, config.name, chatId ?? undefined);
+        await startLaunchConfig(port, projectId, config.name, folderScope(chatId, draftFolder));
       } catch (err) {
         mfToast.error(`Failed to start "${config.name}": ${err instanceof Error ? err.message : String(err)}`);
         console.warn('[launch] start failed', err);
@@ -98,14 +101,14 @@ export function useLaunchActions(
         refetch();
       }
     },
-    [port, projectId, chatId, isLastChats, scopeKey, addRunTab, setSelectedConfig, refetch],
+    [port, projectId, chatId, draftFolder, isLastChats, scopeKey, addRunTab, setSelectedConfig, refetch],
   );
 
   const handleStop = useCallback(
     async (config: LaunchConfiguration) => {
       if (!projectId || isLastChats) return;
       try {
-        await stopLaunchConfig(port, projectId, config.name, chatId ?? undefined);
+        await stopLaunchConfig(port, projectId, config.name, folderScope(chatId, draftFolder));
       } catch (err) {
         mfToast.error(`Failed to stop "${config.name}"`);
         console.warn('[launch] stop failed', err);
@@ -119,7 +122,7 @@ export function useLaunchActions(
         refetch();
       }
     },
-    [port, projectId, chatId, isLastChats, refetch],
+    [port, projectId, chatId, draftFolder, isLastChats, refetch],
   );
 
   const handleActivate = (config: LaunchConfiguration) => {

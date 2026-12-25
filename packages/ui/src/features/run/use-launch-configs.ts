@@ -1,13 +1,14 @@
 /**
  * use-launch-configs — fetch and refresh launch configs + statuses.
  *
- * Takes the active {port, projectId, chatId} explicitly so it works both inside
+ * Takes the active {port, projectId, chatId, draftFolder} explicitly so it works both inside
  * the workspace surface (context-derived) and in the shell MainToolbar (prop-derived).
  * Fetches both configs and the current process statuses in a single effect, again
  * after the chat worked or the daemon came back, and exposes a `refetch` callback
  * for manual refresh.
  */
 import { useEffect, useCallback, useRef, useState } from 'react';
+import { folderScope, type GitScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import {
   fetchLaunchConfigs,
@@ -126,7 +127,7 @@ function syncLaunchStores(
   useSandboxStore.getState().seedTunnelUrls(scope, statuses.tunnelUrls);
 }
 
-/** What was read for one project and chat, whose worktree can have configurations of its own. */
+/** What was read for one project and chat or picked folder, which can have configurations of its own. */
 interface LaunchAnswer {
   key: string;
   /** The worker and project. */
@@ -169,14 +170,14 @@ function statusesBeforeFetch(): Record<string, Record<string, LaunchProcessStatu
 }
 
 /** Reads both. A part that failed is undefined: a deleted worktree has statuses still, and no configurations. */
-function readLaunch(port: number, projectId: string, chatId: string | undefined) {
+function readLaunch(port: number, projectId: string, scope: string | GitScope | undefined) {
   const failed = (err: unknown): undefined => {
     console.warn('[launch] configs/statuses fetch failed', err);
     return undefined;
   };
   return Promise.all([
-    fetchLaunchConfigs(port, projectId, chatId).catch(failed),
-    fetchLaunchStatuses(port, projectId, chatId).catch(failed),
+    fetchLaunchConfigs(port, projectId, scope).catch(failed),
+    fetchLaunchStatuses(port, projectId, scope).catch(failed),
   ]);
 }
 
@@ -184,9 +185,10 @@ export function useLaunchConfigs(
   port: number,
   projectId: string | undefined,
   chatId: string | undefined,
+  draftFolder?: string,
 ): UseLaunchConfigsResult {
   const place = JSON.stringify([port, projectId]);
-  const key = JSON.stringify([place, chatId]);
+  const key = JSON.stringify([place, chatId, draftFolder]);
   const [answer, setAnswer] = useState<LaunchAnswer>();
   const [tick, setTick] = useState(0);
   // The key whose tabs and output were brought back: a reread nobody asked for leaves what was closed or cleared since.
@@ -206,7 +208,7 @@ export function useLaunchConfigs(
     let cancelled = false;
     const preFetchStatuses = statusesBeforeFetch();
 
-    void readLaunch(port, projectId, chatId).then(([configs, statusData]) => {
+    void readLaunch(port, projectId, folderScope(chatId, draftFolder)).then(([configs, statusData]) => {
       if (cancelled) return;
       setAnswer((last) => {
         const kept = last?.key === key ? last : NOTHING_READ;
@@ -223,7 +225,7 @@ export function useLaunchConfigs(
     return () => {
       cancelled = true;
     };
-  }, [port, projectId, chatId, key, place, tick]);
+  }, [port, projectId, chatId, draftFolder, key, place, tick]);
 
   const { configs, state, statusData, isLastChats } = useShownAnswer(answer, key, place);
   return { configs, configsState: state, isLastChats, statusData, refetch };

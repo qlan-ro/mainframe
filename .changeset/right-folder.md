@@ -1,8 +1,8 @@
 ---
-"@qlan-ro/mainframe-app-tauri": minor
-"@qlan-ro/mainframe-ui": minor
-"@qlan-ro/mainframe-client-core": minor
-"@qlan-ro/mainframe-types": minor
+"@qlan-ro/mainframe-app-tauri": patch
+"@qlan-ro/mainframe-ui": patch
+"@qlan-ro/mainframe-client-core": patch
+"@qlan-ro/mainframe-types": patch
 ---
 
 Work now happens in the folder you chose, or fails with a message, instead of quietly using another one.

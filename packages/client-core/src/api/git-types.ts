@@ -43,11 +43,20 @@ export function normalizeGitScope(scope?: string | GitScope): GitScope {
   return typeof scope === 'string' ? { chatId: scope } : (scope ?? {});
 }
 
-export function gitScopeQuery(createQuery: CreateQuery, scope?: string | GitScope): string {
+/** Where a session works: its chat's own folder, or the one picked before it has a chat. The daemon takes one of the two. */
+export function folderScope(chatId?: string | null, draftFolder?: string): string | GitScope | undefined {
+  return chatId || (draftFolder ? { folder: draftFolder } : undefined);
+}
+
+export function setScope(qs: ReturnType<CreateQuery>, scope?: string | GitScope): void {
   const { chatId, folder } = normalizeGitScope(scope);
-  const qs = createQuery();
   if (chatId) qs.set('chatId', chatId);
   if (folder !== undefined) qs.set('folder', folder);
+}
+
+export function gitScopeQuery(createQuery: CreateQuery, scope?: string | GitScope): string {
+  const qs = createQuery();
+  setScope(qs, scope);
   const encoded = qs.toString();
   return encoded ? `?${encoded}` : '';
 }

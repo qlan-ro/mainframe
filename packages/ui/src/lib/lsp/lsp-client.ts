@@ -29,6 +29,7 @@
  *              client-supplied projectPath prop.
  */
 
+import { normalizeGitScope, setScope, type GitScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { resolvePath } from '../api/files';
 import { apiBase } from '../api/http';
 import { getActiveDaemon } from '../daemon/active-daemon';
@@ -129,8 +130,8 @@ interface LspClientEntry {
   ws: WebSocket;
   /** Worktree-or-project absolute base resolved via daemon's paths/resolve endpoint. */
   resolvedBase: string;
-  /** Optional chatId — carried in HTTP calls for worktree-scoped content. */
-  chatId: string | undefined;
+  /** The chat or the folder picked before it — carried in HTTP calls for its content. */
+  scope: GitScope;
   requestId: number;
   pending: Map<
     number,
@@ -151,11 +152,11 @@ function makeKey(projectId: string, language: string): string {
 async function discoverWorkspaceFolders(
   projectId: string,
   resolvedBase: string,
-  chatId: string | undefined,
+  scope: GitScope,
 ): Promise<{ uri: string; name: string }[]> {
   const base = apiBase();
   const qs = new URLSearchParams({ q: 'tsconfig.json', limit: '20' });
-  if (chatId) qs.set('chatId', chatId);
+  setScope(qs, scope);
   const { token } = getActiveDaemon();
   const authHeader: Record<string, string> = token !== null ? { Authorization: `Bearer ${token}` } : {};
   try {
@@ -209,14 +210,19 @@ export class LspClientManager implements LspProviders {
     return this.clients.get(makeKey(projectId, language))?.closed;
   }
 
-  async ensureClient(projectId: string, language: string, projectPath: string, chatId?: string): Promise<void> {
+  async ensureClient(
+    projectId: string,
+    language: string,
+    projectPath: string,
+    scope?: string | GitScope,
+  ): Promise<void> {
     const key = makeKey(projectId, language);
     if (this.clients.has(key)) return;
 
     const inflight = this.connecting.get(key);
     if (inflight) return inflight;
 
-    const promise = this.startClient(key, language, projectId, projectPath, chatId);
+    const promise = this.startClient(key, language, projectId, projectPath, normalizeGitScope(scope));
     this.connecting.set(key, promise);
     try {
       await promise;
@@ -230,9 +236,10 @@ export class LspClientManager implements LspProviders {
     language: string,
     projectId: string,
     projectPath: string,
-    chatId?: string,
+    scope: GitScope,
   ): Promise<void> {
     if (this.clients.has(key)) return;
+    const { chatId } = scope;
 
     const t = getActiveDaemon();
     const wsBase = t.baseUrl.replace(/^http/, 'ws');
@@ -273,7 +280,7 @@ export class LspClientManager implements LspProviders {
     // network hiccup doesn't prevent LSP from starting at all.
     let resolvedBase = projectPath;
     try {
-      const resolved = await resolvePath(this.port, projectId, '.', chatId);
+      const resolved = await resolvePath(this.port, projectId, '.', scope);
       resolvedBase = resolved.absolute;
     } catch (err) {
       console.warn('[lsp] resolvePath failed, falling back to projectPath', err);
@@ -286,7 +293,7 @@ export class LspClientManager implements LspProviders {
     const entry: LspClientEntry = {
       ws,
       resolvedBase,
-      chatId,
+      scope,
       requestId: 1,
       pending: new Map(),
       ready: false,
@@ -301,7 +308,7 @@ export class LspClientManager implements LspProviders {
     ws.onclose = () => this.dropEntry(key, entry);
     ws.onerror = () => this.dropEntry(key, entry);
 
-    const workspaceFolders = await discoverWorkspaceFolders(projectId, resolvedBase, chatId);
+    const workspaceFolders = await discoverWorkspaceFolders(projectId, resolvedBase, scope);
 
     try {
       await this.sendRequest(entry, 'initialize', {
@@ -441,7 +448,7 @@ export class LspClientManager implements LspProviders {
   /**
    * Eagerly open a document by fetching its content from the daemon.
    * This primes tsserver before the user tries Go To Definition.
-   * The URI base and chatId are taken from the entry (set at connect time) so
+   * The URI base and scope are taken from the entry (set at connect time) so
    * this call is worktree-aware without extra parameters.
    */
   preloadDocument(projectId: string, language: string, filePath: string): void {
@@ -454,7 +461,7 @@ export class LspClientManager implements LspProviders {
 
     const base = apiBase();
     const qs = new URLSearchParams({ path: filePath });
-    if (entry.chatId) qs.set('chatId', entry.chatId);
+    setScope(qs, entry.scope);
     const { token } = getActiveDaemon();
     const authHeader: Record<string, string> = token !== null ? { Authorization: `Bearer ${token}` } : {};
     fetch(`${base}/api/projects/${projectId}/files?${qs}`, { headers: authHeader })

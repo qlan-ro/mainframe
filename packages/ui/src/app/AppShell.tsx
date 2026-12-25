@@ -172,7 +172,7 @@ function ShellRuntime({ port }: { port: number }) {
   // active session's project → none) and opens the draft there.
   useAppShortcutActions({ onNewSession: useStartNewSession() });
 
-  const { worktreePath, projectPath, projectId, chatId } = useActiveIdentity();
+  const { worktreePath, projectPath, projectId, chatId, draftFolder } = useActiveIdentity();
   const daemonId = getActiveDaemon().id;
   useOnScreenProjects(projectId);
 
@@ -183,9 +183,9 @@ function ShellRuntime({ port }: { port: number }) {
     setActiveBases(
       { worktreePath, projectPath },
       activeLaunchScope(projectId, worktreePath, projectPath),
-      projectId ? { projectId, chatId, daemonId, port } : null,
+      projectId ? { projectId, chatId, draftFolder, daemonId, port } : null,
     );
-  }, [projectId, chatId, daemonId, port, worktreePath, projectPath, setActiveBases]);
+  }, [projectId, chatId, draftFolder, daemonId, port, worktreePath, projectPath, setActiveBases]);
 
   return null;
 }

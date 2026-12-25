@@ -1,4 +1,5 @@
 import type { AdapterInfo, AdapterModel, Chat } from '@qlan-ro/mainframe-types';
+import { pickedFolder } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { resolveModel, selectedModel, withCliModel } from '@/lib/cli-model';
 import { useCliModel } from '@/lib/use-cli-model';
@@ -34,6 +35,7 @@ export function useSessionModel(
       state?.runState?.type,
       state?.loadState?.type,
     ]),
+    draft && chat ? pickedFolder(chat) : undefined,
   );
   // Codex reads what its live session holds for the next turn; a CLI without that read reports it.
   const held = live ? (configured !== undefined ? configured : reported) : null;

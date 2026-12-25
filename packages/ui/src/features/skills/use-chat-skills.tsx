@@ -3,8 +3,8 @@
 /**
  * Per-chat skills + agents provider and hooks.
  *
- * Preloads the skills and agents available for the current chat's adapter +
- * project once on mount (when port/adapterId/projectId are known). Holds plain
+ * Preloads the skills and agents available for the current chat's adapter and
+ * working folder (when port/adapterId/projectId are known). Holds plain
  * React state — same pattern as `useAdapters` in `use-composer-tuning.ts`.
  *
  * Usage:
@@ -72,63 +72,38 @@ async function loadList<T>(label: string, fetch: () => Promise<T[]>, apply: (ite
   }
 }
 
-export function SkillsProvider({ children }: { children: ReactNode }) {
-  // Field selectors, not the whole extras: a run-state or usage move must not
-  // re-render the provider and, through its value, every picker below it.
-  const port = useChatExtrasSelector((extras) => extras?.port ?? null);
-  const chatId = useChatExtrasSelector((extras) => extras?.state.chatId ?? null);
-  const chatConfig = useChatExtrasSelector((extras) => extras?.state.chatConfig ?? null);
-  // Draft-aware: a brand-new __LOCALID_* thread has no daemon chatConfig yet, so
-  // fall back to the in-memory draft's project + adapter (see resolveDraftChatContext)
-  // so the `/` skills and `@` agents pickers populate before the first send.
-  const draft = useDraftConfig(chatId != null && chatConfig == null ? chatId : null);
-  const { adapterId, projectId } = resolveDraftChatContext(chatId, chatConfig, draft);
+async function projectPath(port: number, projectId: string): Promise<string | undefined> {
+  const { listed, projects } = useProjectsStore.getState();
+  const cached = listed ? projects.find((p) => p.id === projectId)?.path : undefined;
+  return cached ?? (await getProjects(port)).find((p) => p.id === projectId)?.path;
+}
 
+/** The skills and agents of `folder`, or of the project's first folder without one. */
+function useFolderLists(
+  port: number | null,
+  adapterId: string | null,
+  projectId: string | null,
+  folder: string | undefined,
+) {
   const [skills, setSkills] = useState<Skill[]>([]);
   const [agents, setAgents] = useState<AgentConfig[]>([]);
-  const [commands, setCommands] = useState<CustomCommand[]>([]);
   const [loading, setLoading] = useState(false);
   const nonce = useSkillsNonce();
-
   const painted = useAfterFirstPaint();
-
-  // Commands need only the port — the registry behind `/api/commands` is static
-  // and takes no project. Kept off the skills effect so the `/` picker offers
-  // them on a fresh draft, before an adapter or project has been chosen.
-  // Published to the module registry as well: the send path matches an
-  // invocation from there, outside React (see command-registry).
-  useEffect(() => {
-    if (!painted || port == null) return;
-    let cancelled = false;
-    void loadList(
-      'commands',
-      () => getCommands(port),
-      (items) => {
-        if (cancelled) return;
-        setCommands(items);
-        publishCommands(items);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [painted, port]);
 
   useEffect(() => {
     if (!painted || port == null || !adapterId || !projectId) return;
 
     let cancelled = false;
-    // Clear stale skills and agents from a previous adapter/project so consumers
-    // never see wrong-project data during the in-flight refetch when chat config changes.
+    // Clear stale skills and agents from a previous adapter/project/folder so consumers
+    // never see another folder's during the in-flight refetch when chat config changes.
     setSkills([]);
     setAgents([]);
     setLoading(true);
 
     void (async () => {
       try {
-        const stored = useProjectsStore.getState();
-        const cachedPath = stored.listed ? stored.projects.find((p) => p.id === projectId)?.path : undefined;
-        const path = cachedPath ?? (await getProjects(port)).find((p) => p.id === projectId)?.path;
+        const path = folder ?? (await projectPath(port, projectId));
         if (!path) {
           if (!cancelled) {
             setSkills([]);
@@ -166,7 +141,49 @@ export function SkillsProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [painted, port, adapterId, projectId, nonce]);
+  }, [painted, port, adapterId, projectId, folder, nonce]);
+
+  return { skills, agents, loading };
+}
+
+export function SkillsProvider({ children }: { children: ReactNode }) {
+  // Field selectors, not the whole extras: a run-state or usage move must not
+  // re-render the provider and, through its value, every picker below it.
+  const port = useChatExtrasSelector((extras) => extras?.port ?? null);
+  const chatId = useChatExtrasSelector((extras) => extras?.state.chatId ?? null);
+  const chatConfig = useChatExtrasSelector((extras) => extras?.state.chatConfig ?? null);
+  // Draft-aware: a brand-new __LOCALID_* thread has no daemon chatConfig yet, so
+  // fall back to the in-memory draft's project + adapter (see resolveDraftChatContext)
+  // so the `/` skills and `@` agents pickers populate before the first send.
+  const draft = useDraftConfig(chatId != null && chatConfig == null ? chatId : null);
+  const { adapterId, projectId, folder } = resolveDraftChatContext(chatId, chatConfig, draft);
+
+  const { skills, agents, loading } = useFolderLists(port, adapterId, projectId, folder);
+  const [commands, setCommands] = useState<CustomCommand[]>([]);
+
+  const painted = useAfterFirstPaint();
+
+  // Commands need only the port — the registry behind `/api/commands` is static
+  // and takes no project. Kept off the skills effect so the `/` picker offers
+  // them on a fresh draft, before an adapter or project has been chosen.
+  // Published to the module registry as well: the send path matches an
+  // invocation from there, outside React (see command-registry).
+  useEffect(() => {
+    if (!painted || port == null) return;
+    let cancelled = false;
+    void loadList(
+      'commands',
+      () => getCommands(port),
+      (items) => {
+        if (cancelled) return;
+        setCommands(items);
+        publishCommands(items);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [painted, port]);
 
   const sessionCommands = useSessionCommands(adapterId, chatConfig ? chatId : null);
   const slash = useMemo(

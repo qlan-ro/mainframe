@@ -14,29 +14,29 @@ use serde_json::json;
 
 use crate::ctx::AppCtx;
 use crate::respond::{fail, ok, ok_empty};
+use crate::routes::git_scope::resolve_git_path;
 
-/// `?chatId=` — the worktree-scoping selector shared by every launch route.
+/// A launch route names its chat, or the folder picked for a session not sent
+/// yet. A start also says that such a session asks for it.
 #[derive(Debug, Deserialize)]
-struct ChatQuery {
-    #[serde(rename = "chatId")]
+#[serde(rename_all = "camelCase")]
+struct LaunchQuery {
     chat_id: Option<String>,
-}
-
-/// A start names its chat, or says a session not sent yet asks for it.
-#[derive(Debug, Deserialize)]
-struct StartQuery {
-    #[serde(rename = "chatId")]
-    chat_id: Option<String>,
-    #[serde(rename = "unsentSession", default)]
+    folder: Option<String>,
+    #[serde(default)]
     unsent_session: bool,
 }
 
 async fn resolve_launch_path(
     ctx: &Arc<AppCtx>,
     project_id: &str,
-    chat_id: Option<&str>,
+    query: &LaunchQuery,
     allow_missing: bool,
 ) -> Result<String, crate::respond::ApiError> {
+    let chat_id = query.chat_id.as_deref();
+    if query.folder.is_some() {
+        return resolve_git_path(ctx, project_id, chat_id, query.folder.as_deref()).await;
+    }
     match ctx.resolve_scope(project_id, chat_id).await {
         Ok(scope) => Ok(scope.path),
         Err(mainframe_services::workspace::ScopeError::WorktreeMissing(scope)) if allow_missing => {
@@ -88,9 +88,9 @@ async fn load_project_env(project_path: &str) -> HashMap<String, String> {
 async fn get_status(
     State(ctx): State<Arc<AppCtx>>,
     Path(project_id): Path<String>,
-    Query(q): Query<ChatQuery>,
+    Query(q): Query<LaunchQuery>,
 ) -> Response {
-    let path = match resolve_launch_path(&ctx, &project_id, q.chat_id.as_deref(), true).await {
+    let path = match resolve_launch_path(&ctx, &project_id, &q, true).await {
         Ok(path) => path,
         Err(error) => return error.into_response(),
     };
@@ -133,9 +133,9 @@ async fn get_status(
 async fn get_configs(
     State(ctx): State<Arc<AppCtx>>,
     Path(project_id): Path<String>,
-    Query(q): Query<ChatQuery>,
+    Query(q): Query<LaunchQuery>,
 ) -> Response {
-    let path = match resolve_launch_path(&ctx, &project_id, q.chat_id.as_deref(), false).await {
+    let path = match resolve_launch_path(&ctx, &project_id, &q, false).await {
         Ok(path) => path,
         Err(error) => return error.into_response(),
     };
@@ -164,9 +164,9 @@ async fn get_configs(
 async fn start(
     State(ctx): State<Arc<AppCtx>>,
     Path((project_id, name)): Path<(String, String)>,
-    Query(q): Query<StartQuery>,
+    Query(q): Query<LaunchQuery>,
 ) -> Response {
-    let path = match resolve_launch_path(&ctx, &project_id, q.chat_id.as_deref(), false).await {
+    let path = match resolve_launch_path(&ctx, &project_id, &q, false).await {
         Ok(path) => path,
         Err(error) => return error.into_response(),
     };
@@ -215,9 +215,9 @@ async fn start(
 async fn stop(
     State(ctx): State<Arc<AppCtx>>,
     Path((project_id, name)): Path<(String, String)>,
-    Query(q): Query<ChatQuery>,
+    Query(q): Query<LaunchQuery>,
 ) -> Response {
-    let path = match resolve_launch_path(&ctx, &project_id, q.chat_id.as_deref(), true).await {
+    let path = match resolve_launch_path(&ctx, &project_id, &q, true).await {
         Ok(path) => path,
         Err(error) => return error.into_response(),
     };

@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useMemo } from 'react';
+import { pickedFolder } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
 import type { Chat, ProviderConfig } from '@qlan-ro/mainframe-types';
 import type { TuningDefaults } from '@/lib/model-tuning';
 import { useCliDefaults } from '@/lib/use-cli-defaults';
@@ -61,7 +62,11 @@ export function useTuningDefaults(port: number | null, chat: Chat | null): Inher
   const cli = useCliDefaults(
     port,
     inheritsModel || inheritsEffort,
-    { projectId: chat?.projectId, chatId: draft ? undefined : chat?.id, worktreePath: chat?.worktreePath },
+    {
+      projectId: chat?.projectId,
+      worktreePath: chat?.worktreePath,
+      ...(draft ? { draftFolder: pickedFolder(chat!) } : { chatId: chat?.id }),
+    },
     model || null,
     JSON.stringify([chat?.model, chat?.processState, chat?.sessionEffort]),
   );

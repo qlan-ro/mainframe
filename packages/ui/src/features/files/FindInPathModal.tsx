@@ -40,7 +40,7 @@ export function FindInPathModal() {
   const setFindInPath = useOverlaysStore((s) => s.setFindInPath);
 
   const port = useDaemonPort();
-  const { projectId, chatId } = useActiveIdentity();
+  const { projectId, chatId, draftFolder } = useActiveIdentity();
 
   const [query, setQuery] = useState('');
   const [includeIgnored, setIncludeIgnored] = useState(false);
@@ -79,6 +79,7 @@ export function FindInPathModal() {
     searchContent(port, projectId, debounced, scope.scopePath, {
       includeIgnored: scope.scopeType === 'directory' ? includeIgnored : undefined,
       chatId,
+      folder: draftFolder,
     })
       .then((r) => {
         if (reqId === reqIdRef.current) {
@@ -95,7 +96,7 @@ export function FindInPathModal() {
           setAnswered(searchKey(debounced, includeIgnored));
         }
       });
-  }, [port, projectId, chatId, debounced, scope, includeIgnored]);
+  }, [port, projectId, chatId, draftFolder, debounced, scope, includeIgnored]);
 
   function handleSelect(result: SearchContentResult) {
     // result.line/result.column are 1-based (daemon search.ts). The

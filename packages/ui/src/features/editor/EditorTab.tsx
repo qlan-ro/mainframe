@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { saveProjectFile } from '@/lib/api/files';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -71,7 +72,7 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
   const setBuffer = useEditorStore((s) => s.setBuffer);
   const promoteTab = useLayoutStore((s) => s.promoteFileTab);
   const port = useDaemonPort();
-  const { projectId, chatId } = identity;
+  const { projectId, chatId, draftFolder } = identity;
   const onChange = useCallback(
     (value: string) => {
       if (readOnly) return;
@@ -87,7 +88,7 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
       const store = useEditorStore.getState();
       const saving = store.getBuffer(bufferKey);
       try {
-        await saveProjectFile(port, projectId, path, value, chatId);
+        await saveProjectFile(port, projectId, path, value, folderScope(chatId, draftFolder));
         onSaved();
         if (!saving || store.getBuffer(bufferKey) !== saving) {
           store.rebaseBuffer(bufferKey, value);
@@ -99,18 +100,18 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
         setSaveError(error instanceof Error ? error.message : String(error));
       }
     },
-    [bufferKey, port, projectId, path, chatId, setBuffer, readOnly, onSaved],
+    [bufferKey, port, projectId, path, chatId, draftFolder, setBuffer, readOnly, onSaved],
   );
   return { saveError, onChange, onSave, readOnly };
 }
 
 function useFileEditor(props: EditorFileProps) {
   const { path, openRequest, identity, tabId } = props;
-  const { projectId, chatId, projectPath } = identity;
+  const { projectId, chatId, draftFolder, projectPath } = identity;
   const port = useDaemonPort();
   const base = identity.worktreePath ?? projectPath;
   const { state, reload, bufferKey, writePath } = useEditorSource(
-    { path, projectId, chatId, port, tabId, base },
+    { path, projectId, chatId, draftFolder, port, tabId, base },
     props.bufferKey,
     openRequest,
   );
@@ -125,6 +126,7 @@ function useFileEditor(props: EditorFileProps) {
     port,
     projectId,
     chatId,
+    draftFolder,
     viewRef,
     onSilentReload: reload,
   });
@@ -133,6 +135,7 @@ function useFileEditor(props: EditorFileProps) {
     projectId: scoped,
     projectPath,
     chatId,
+    draftFolder,
     loadedValue: state.status === 'ready' ? state.value : null,
   });
   const language = scoped ? getLspLanguage(path) : null;

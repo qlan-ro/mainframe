@@ -6,8 +6,10 @@ import type { LaunchConfiguration } from '@qlan-ro/mainframe-types';
 import { fetchLaunchConfigs, fetchLaunchStatuses, startLaunchConfig, stopLaunchConfig } from '@/lib/api/launch';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { mfToast } from '@/lib/toast';
+import { activeLaunchScope } from '@/lib/launch-scope';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
+import { filterRunByScope } from '@/store/run-scope-filter';
 import { useSandboxStore } from '@/store/sandbox';
 import { useLaunchActions } from '../use-launch-actions';
 
@@ -38,6 +40,7 @@ async function launch() {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   useSandboxStore.setState(useSandboxStore.getInitialState(), true);
   useLayoutStore.setState({ layout: { top: ['chat'], topFlex: {} }, run: null });
   vi.mocked(fetchLaunchConfigs).mockResolvedValue([dev, api, web]);
@@ -114,6 +117,36 @@ it('selects the config last started in this scope, and reads the daemon again af
   expect(fetchLaunchStatuses).toHaveBeenCalledTimes(2);
   await act(async () => result.current.handleStop(api));
   expect(fetchLaunchStatuses).toHaveBeenCalledTimes(3);
+});
+
+it('runs, shows and stops a config in the folder picked before the first message', async () => {
+  const folder = '/ws/b';
+  const { result } = renderHook(() => useLaunchActions(31415, 'proj-B', undefined, folder));
+  await act(async () => {});
+  expect(fetchLaunchConfigs).toHaveBeenCalledExactlyOnceWith(31415, 'proj-B', { folder });
+  expect(fetchLaunchStatuses).toHaveBeenCalledExactlyOnceWith(31415, 'proj-B', { folder });
+
+  await act(async () => result.current.handleLaunch(dev));
+  expect(startLaunchConfig).toHaveBeenCalledExactlyOnceWith(31415, 'proj-B', 'dev', { folder });
+  const shown = filterRunByScope(useLayoutStore.getState().run, activeLaunchScope('proj-B', folder, '/ws/first'));
+  expect(shown?.panes.flatMap((pane) => pane.tabs)).toMatchObject([{ kind: 'preview', config: 'dev' }]);
+
+  await act(async () => result.current.handleStop(dev));
+  expect(stopLaunchConfig).toHaveBeenCalledExactlyOnceWith(31415, 'proj-B', 'dev', { folder });
+});
+
+it('ignores a late answer for the folder picked before', async () => {
+  let answerOld!: (configs: LaunchConfiguration[]) => void;
+  vi.mocked(fetchLaunchConfigs)
+    .mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)))
+    .mockResolvedValueOnce([web]);
+  const { result, rerender } = renderHook(({ folder }) => useLaunchActions(31415, 'proj-B', undefined, folder), {
+    initialProps: { folder: '/ws/a' },
+  });
+  rerender({ folder: '/ws/b' });
+  await act(async () => {});
+  await act(async () => answerOld([dev]));
+  expect(result.current.configs).toEqual([web]);
 });
 
 /** Makes the chat work, and waits for the reread that follows. */

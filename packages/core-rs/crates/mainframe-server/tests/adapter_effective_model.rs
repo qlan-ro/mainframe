@@ -204,3 +204,45 @@ async fn cli_defaults_tell_an_unset_effort_from_an_unreadable_configuration() {
     assert_eq!(get("projectId=missing".into()).await.0, 404);
     assert_eq!(get(format!("{loose}&projectId={project}")).await.0, 400);
 }
+
+#[tokio::test]
+async fn a_picked_folder_is_where_the_cli_reads_its_configuration() {
+    let server = spawn_test_server(None).await;
+    let dir = tempfile::tempdir().unwrap();
+    place_codex(&server, dir.path()).await;
+    let [first, second, outside] = ["first", "second", "outside"].map(|name| {
+        let folder = dir.path().join(name);
+        std::fs::create_dir(&folder).unwrap();
+        let config = json!({ "model": name, "model_reasoning_effort": "high" });
+        std::fs::write(folder.join("config.json"), config.to_string()).unwrap();
+        folder.to_string_lossy().into_owned()
+    });
+    let named = reqwest::Client::new()
+        .post(server.http_url("/api/projects/named"))
+        .json(&json!({ "name": "Two", "folders": [first, second] }));
+    let named: Value = named.send().await.unwrap().json().await.unwrap();
+    let project = format!("projectId={}", named["data"]["id"].as_str().unwrap());
+    for (query, status, model) in [
+        (project.clone(), 200, json!("first")),
+        (format!("{project}&folder={second}"), 200, json!("second")),
+        (format!("{project}&folder={outside}"), 400, Value::Null),
+        (format!("folder={second}"), 400, Value::Null),
+        (
+            format!("{project}&folder={second}&chatId=c"),
+            400,
+            Value::Null,
+        ),
+    ] {
+        for (route, field) in [
+            ("cli-defaults", "/data/model"),
+            ("effective-model", "/data"),
+        ] {
+            let url = server.http_url(&format!("/api/adapters/codex/{route}?{query}"));
+            let response = reqwest::get(url).await.unwrap();
+            assert_eq!(response.status().as_u16(), status, "{route}?{query}");
+            let body: Value = response.json().await.unwrap();
+            let answered = body.pointer(field).unwrap_or(&Value::Null);
+            assert_eq!(answered, &model, "{route}?{query}");
+        }
+    }
+}

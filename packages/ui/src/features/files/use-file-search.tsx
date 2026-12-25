@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileIcon } from 'lucide-react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { searchFiles, type FileResult } from '@/lib/api/files';
 export { useListNavigation } from '@/lib/ui/use-list-navigation';
 
@@ -66,6 +67,7 @@ export function useFileSearch(
   chatId: string | undefined,
   query = '',
   minLength = 2,
+  draftFolder?: string,
 ) {
   const debounced = useDebounce(query, 300);
   const [answer, setAnswer] = useState<Answer>(NO_ANSWER);
@@ -77,7 +79,7 @@ export function useFileSearch(
       setAnswer(NO_ANSWER);
       return;
     }
-    searchFiles(port, projectId, debounced, chatId)
+    searchFiles(port, projectId, debounced, folderScope(chatId, draftFolder))
       .then((results) => {
         if (reqId === reqIdRef.current) setAnswer({ query: debounced, results, failed: false });
       })
@@ -86,7 +88,7 @@ export function useFileSearch(
         console.warn('[use-file-search] searchFiles failed', err);
         setAnswer({ query: debounced, results: [], failed: true });
       });
-  }, [port, projectId, chatId, debounced, minLength]);
+  }, [port, projectId, chatId, draftFolder, debounced, minLength]);
   const wanted = Boolean(projectId) && query.trim().length >= minLength;
   const { results, failed } = answer;
   return { results, failed, searched: answer.query !== null, loading: wanted && answer.query !== query };

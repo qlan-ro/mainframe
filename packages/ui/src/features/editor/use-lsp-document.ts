@@ -16,6 +16,7 @@ interface UseLspDocumentParams {
   projectId: string | undefined;
   projectPath: string | undefined;
   chatId: string | undefined;
+  draftFolder?: string;
   loadedValue: string | null;
 }
 
@@ -29,11 +30,12 @@ export function useLspDocument({
   projectId,
   projectPath,
   chatId,
+  draftFolder,
   loadedValue,
 }: UseLspDocumentParams): UseLspDocumentResult {
   // Derive the LSP language from the file path. Null when not supported.
   const lspLanguage = projectId ? getLspLanguage(path) : null;
-  const lspReady = useLspConnection({ projectId, language: lspLanguage, projectPath, chatId });
+  const lspReady = useLspConnection({ projectId, language: lspLanguage, projectPath, chatId, draftFolder });
 
   // Open the document on the LSP server once the client is ready. Hover /
   // go-to-def return empty results until the server has seen a didOpen with
