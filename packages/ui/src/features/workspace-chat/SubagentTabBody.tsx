@@ -1,3 +1,4 @@
+import { ConversationMenu } from './ConversationMenu';
 import { ProseBlock, TextBlock } from './SubagentTextBlocks';
 import { ConversationExportButton } from './ConversationExportButton';
 import { useCallback, useMemo, useRef, type ReactNode } from 'react';
@@ -5,7 +6,7 @@ import type {
   TranscriptMessage,
   TranscriptToolCallPart,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
-import { Bot } from 'lucide-react';
+
 import { TranscriptScopeProvider } from '@/features/chat/messages/turn/transcript-scope';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { useControllerState } from '@/features/chat/runtime/use-chat-thread-runtime';
@@ -37,7 +38,7 @@ import {
   sessionRuns,
   stoppableTask,
 } from './agent-status';
-import { AgentStatusLabel, ConversationHeader, StopButton } from './ConversationHeader';
+import { AgentStatusLabel, ConversationFooter, StopButton } from './ConversationFooter';
 import type { SubagentCall } from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 import { useHoldConversation } from './mounted-conversations';
 import { OwnFiles } from './OwnFiles';
@@ -162,7 +163,6 @@ function kindLine(call: SubagentCall | null): string {
 }
 
 export interface SubagentTabBodyProps {
-  /** The workspace tab, so a focused pill counts as the tab. */
   tabId: string;
   chatId: string;
   toolCallId: string;
@@ -238,20 +238,21 @@ export function SubagentTabBody({
       data-testid={`workspace-agent-${toolCallId}`}
       className="flex h-full min-h-0 flex-col text-foreground"
     >
-      <ConversationHeader
-        testId={`workspace-agent-header-${toolCallId}`}
-        glyph={<Bot aria-hidden />}
+      <ConversationFooter
+        testId={`workspace-agent-footer-${toolCallId}`}
         title={shownTitle}
         kind={kindLine(call)}
       >
         {shown != null && <AgentStatusLabel {...shown} testId={`workspace-agent-status-${toolCallId}`} />}
         {nativeAgentId !== null && historical && place?.work.outcome !== 'going' && (
-          <ConversationExportButton
-            label="Export sub-agent as Markdown"
-            testId="workspace-agent-export"
-            load={() => controller.subagentHistory.export(nativeAgentId ?? toolCallId)}
-            name="sub-agent"
-          />
+          <ConversationMenu tabId={tabId}>
+            <ConversationExportButton
+              label="Export sub-agent as Markdown"
+              testId="workspace-agent-export"
+              load={() => controller.subagentHistory.export(nativeAgentId ?? toolCallId)}
+              name="sub-agent"
+            />
+          </ConversationMenu>
         )}
         {onStop && (
           <StopButton
@@ -261,7 +262,7 @@ export function SubagentTabBody({
             testId={`workspace-agent-stop-${toolCallId}`}
           />
         )}
-      </ConversationHeader>
+      </ConversationFooter>
       <SubagentScroller label={shownTitle}>
         {call == null || place == null ? (
           <p role="status" className="text-sm text-muted-foreground">

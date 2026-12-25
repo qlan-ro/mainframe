@@ -6,7 +6,7 @@
  *
  * Testid reference:
  *   side-chat-toggle-<parentId>         — the chat header's side-chat button
- *   side-chat-header-<sideId> / side-chat-discard-<sideId> / side-chat-discard-dialog
+ *   workspace-actions-chat-<sideId> / side-chat-discard-<sideId> / side-chat-discard-dialog
  *   workspace-tab-chat-<chatId>         — a chat's tab pill (role=tab)
  *   workspace-tab-close-chat-<chatId>   — its close button
  *   workspace-conversation-chat-<chatId> — its body
@@ -59,7 +59,7 @@ test.describe('§workspace-chats', () => {
     const tab = page.locator(CHAT_TABS);
     await expect(tab).toHaveCount(1);
     const sideId = (await tab.getAttribute('data-testid'))!.replace('workspace-tab-chat-', '');
-    await expect(chatBody(page, sideId).getByTestId(`side-chat-header-${sideId}`)).toContainText('Side chat');
+    await expect(tab).toContainText('Side chat');
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     // The chat column holds one conversation: the side chat is nowhere in it.
     await expect(conversation(page).getByTestId('chat-thread')).toHaveCount(1);
@@ -106,10 +106,12 @@ test.describe('§workspace-chats', () => {
     const toggle = page.getByTestId(`side-chat-toggle-${chatA}`);
     await toggle.click();
     const discard = page.locator('[data-testid^="side-chat-discard-"]').first();
+    await page.locator('[data-testid^="workspace-actions-chat-"]').click();
     await discard.click();
     await page.getByTestId('side-chat-discard-dialog').getByRole('button', { name: 'Cancel' }).click();
     await expect(page.locator(BODIES)).toHaveCount(1);
 
+    await page.locator('[data-testid^="workspace-actions-chat-"]').click();
     await discard.click();
     await page.getByTestId('side-chat-discard-dialog').getByRole('button', { name: 'Discard' }).click();
     await expect(page.locator(BODIES)).toHaveCount(0);
@@ -202,8 +204,10 @@ test.describe('§workspace-chats — agent tab (W8)', () => {
     const open = page.locator('[data-testid^="chat-task-open-"]');
     await open.click();
     const agent = page.locator('[data-testid^="workspace-conversation-agent-"]');
-    await expect(agent.locator('[data-testid^="workspace-agent-header-"]')).toContainText('Find the greeting export');
-    await expect(agent.locator('[data-testid^="workspace-agent-header-"]')).toContainText('general-purpose');
+    await expect(agent.locator('[data-testid^="workspace-agent-footer-"]')).toHaveAccessibleName(
+      /Find the greeting export/,
+    );
+    await expect(agent.locator('[data-testid^="workspace-agent-footer-"]')).toContainText('general-purpose');
     await expect(agent.locator('[data-testid^="workspace-agent-brief-"]')).toContainText('Search the project');
     await workRows(agent).click();
     await expect(toolRow(agent, 'Bash')).toBeVisible();

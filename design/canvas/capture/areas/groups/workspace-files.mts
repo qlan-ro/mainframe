@@ -27,7 +27,7 @@ export const groups: CaptureArea['groups'] = [
           '**Side chat, in its tab.** The header’s side-chat button opens it, and takes the tab away again while it is in front.',
         setup: async ({ page, vars }) => {
           await page.getByTestId(`side-chat-toggle-${vars['chat']}`).click();
-          await page.locator('[data-testid^="side-chat-header-"]').waitFor();
+          await page.locator('[data-testid^="workspace-actions-chat-"]').waitFor();
           await parkPointer(page);
         },
         wait: 900,
@@ -37,6 +37,7 @@ export const groups: CaptureArea['groups'] = [
         id: 'side-chat-discard',
         caption: '**Discard asks first.** It is the only action that deletes the side chat.',
         setup: async ({ page }) => {
+          await page.locator('[data-testid^="workspace-actions-chat-"]').click();
           await page.locator('[data-testid^="side-chat-discard-"]').click();
           await page.getByTestId('side-chat-discard-dialog').waitFor();
         },

@@ -6,6 +6,7 @@ import { useLaunchActions } from '@/features/run/use-launch-actions';
 import { keepFocusOnTabPress, onTabListKeyDown } from './tab-shape';
 import { WorkspaceAddMenu } from './WorkspaceAddMenu';
 import { WorkspaceTabPill } from './WorkspaceTabPill';
+import { ConversationMenuSlot } from '@/features/workspace-chat/ConversationMenu';
 import type { RunPane } from '@/store/run-pane';
 
 /** Closing the last tab collapses the workspace and its `+`; the toggle that reopens it stays. */
@@ -67,6 +68,7 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
         ))}
       </div>
       <WorkspaceMoreTabs tabs={hidden} paneId={pane.id} statuses={scopeStatuses} />
+      {pane.active && <ConversationMenuSlot tabId={pane.active} />}
       <WorkspaceAddMenu
         projectId={projectId}
         paneId={pane?.id}

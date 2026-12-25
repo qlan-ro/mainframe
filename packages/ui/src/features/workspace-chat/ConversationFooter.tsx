@@ -1,11 +1,6 @@
-/**
- * ConversationHeader — the row on top of a chat or agent tab (W8): what it is,
- * its title and kind, its status, and what can be done to it. The same for a
- * sub-agent and a delegated task; only the glyph and the kind line differ.
- */
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { FadeLabel } from '@/components/ui/fade-label';
+import { LoaderCircle } from 'lucide-react';
 
 /** A sub-agent's tab uses four of these (`agent-status`); a delegated task's record has them all. */
 export type AgentStatus = 'running' | 'needs-you' | 'queued' | 'completed' | 'failed' | 'stopped' | 'cancelled';
@@ -31,6 +26,7 @@ export function AgentStatusLabel({ status, label, testId }: AgentStatusLabelProp
   const { label: word, className } = STATUS[status];
   return (
     <span data-testid={testId} data-status={status} className={`shrink-0 text-meta/[1.45] ${className}`}>
+      {status === 'running' && <LoaderCircle aria-hidden className="mr-1 inline size-3 animate-spin" />}
       {label ?? word}
     </span>
   );
@@ -60,27 +56,22 @@ interface StopButtonProps {
   testId: string;
 }
 
-interface ConversationHeaderProps {
+interface ConversationFooterProps {
   testId: string;
-  glyph: ReactNode;
   title: string;
   kind: ReactNode;
   children?: ReactNode;
 }
 
-export function ConversationHeader({ testId, glyph, title, kind, children }: ConversationHeaderProps) {
+export function ConversationFooter({ testId, title, kind, children }: ConversationFooterProps) {
   return (
     <div
+      role="group"
+      aria-label={title}
       data-testid={testId}
-      className="flex shrink-0 items-center gap-2.5 border-b border-border px-4 py-3 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
+      className="order-last flex shrink-0 items-center gap-2 border-t border-border px-3 py-1.5 text-xs text-muted-foreground"
     >
-      {glyph}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <FadeLabel className="text-body font-semibold" title={title}>
-          {title}
-        </FadeLabel>
-        <FadeLabel className="text-meta/[1.45] text-muted-foreground">{kind}</FadeLabel>
-      </span>
+      <span className="min-w-0 flex-1 truncate">{kind}</span>
       {children}
     </div>
   );

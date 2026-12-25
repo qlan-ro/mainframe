@@ -106,7 +106,8 @@ test.describe('§fork-from-message (fork-capable mock)', () => {
     await page.getByTestId('sessions-ctx-open-workspace').click();
     await expect(forkTab(page).getByTestId('chat-composer-input')).toHaveValue(unsent);
 
-    await forkTab(page).getByTestId(`workspace-chat-promote-${forkId}`).click();
+    await page.getByTestId(`workspace-actions-chat-${forkId}`).click();
+    await page.getByTestId(`workspace-chat-promote-${forkId}`).click();
     await expect(conversation(page).getByTestId('chat-composer-input')).toHaveValue(unsent);
     await expect(forkTab(page)).toHaveCount(0);
 

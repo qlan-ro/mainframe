@@ -58,9 +58,9 @@ function useSelectionOverscan(viewport: HTMLElement | null) {
   return overscan;
 }
 
-function useVirtualMessageState() {
+function useVirtualMessageState(hiddenPrefix: number) {
   const serialized = useThreadMessagesSelector((messages) => messages.map((message) => message.id).join('\0'));
-  const ids = useMemo(() => (serialized ? serialized.split('\0') : []), [serialized]);
+  const ids = useMemo(() => (serialized ? serialized.split('\0').slice(hiddenPrefix) : []), [serialized, hiddenPrefix]);
   const userCount = useThreadMessagesSelector(
     (messages) => messages.filter((message) => message.role === 'user').length,
   );
@@ -121,8 +121,14 @@ function VirtualMessage({ id, components }: { id: string; components: MessageCom
   );
 }
 
-export function VirtualMessages({ components }: { components: MessageComponents }) {
-  const { ids, userCount, scroll, viewport, list, range, overscan } = useVirtualMessageState();
+export function VirtualMessages({
+  components,
+  hiddenPrefix = 0,
+}: {
+  components: MessageComponents;
+  hiddenPrefix?: number;
+}) {
+  const { ids, userCount, scroll, viewport, list, range, overscan } = useVirtualMessageState(hiddenPrefix);
   const scrollSeek = useScrollSeek(scroll, viewport);
   const [ready, setReady] = useState(-1);
   const legacyFind = useFindInChatStore((s) => s.isOpen && !s.daemon);
@@ -134,7 +140,7 @@ export function VirtualMessages({ components }: { components: MessageComponents 
     <DisclosureStateProvider>
       <div
         data-testid="chat-message-list"
-        data-loaded-count={ids.length}
+        data-loaded-count={ids.length + hiddenPrefix}
         data-loaded-user-count={userCount}
         data-virtualized={Boolean(viewport)}
         style={viewport && ready !== range.generation ? { visibility: 'hidden' } : undefined}

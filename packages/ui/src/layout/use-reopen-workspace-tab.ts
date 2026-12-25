@@ -1,6 +1,6 @@
 import { useLastClosed } from '@/store/closed-workspace-tabs';
 import { useLayoutStore } from '@/store/layout';
-import { genId } from '@/store/run-pane';
+import { openChatTab } from '@/features/workspace-chat/conversation-tabs';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 
 export function useReopenWorkspaceTab(paneId?: string) {
@@ -11,7 +11,8 @@ export function useReopenWorkspaceTab(paneId?: string) {
     label: 'Reopen ' + tab.title,
     run: () => {
       if (useLayoutStore.getState().activeSessionId !== session) return;
-      if (tab.kind === 'chat') useLayoutStore.getState().addRunTab({ ...tab, id: genId('chat') }, paneId);
+      if (tab.kind === 'chat' && tab.chatId)
+        openChatTab({ chatId: tab.chatId, role: tab.role ?? 'session', title: tab.title });
       else if (tab.kind === 'url') emitSurfaceIntent({ type: 'open-url-tab', url: tab.url, paneId });
       else if (tab.path) {
         if (tab.kind === 'diff')

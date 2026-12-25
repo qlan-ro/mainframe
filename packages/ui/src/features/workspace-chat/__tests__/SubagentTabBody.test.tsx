@@ -48,9 +48,9 @@ it.each([
     const result = '**Bold** <b>tag</b>\n\n- one\n- two';
     const view = await show({ args: ARGS, result, messages: [step('s-1', 't-1'), step('s-2', 't-2')] });
 
-    const header = screen.getByTestId('workspace-agent-header-call-1');
-    expect(header).toHaveTextContent('Review the diff');
-    expect(header).toHaveTextContent('Sub-agent · code-reviewer · sonnet');
+    const footer = screen.getByTestId('workspace-agent-footer-call-1');
+    expect(footer).toHaveAccessibleName('Review the diff');
+    expect(footer).toHaveTextContent('Sub-agent · code-reviewer · sonnet');
     const region = screen.getByRole('region', { name: 'Review the diff' });
     expect(region).toHaveAttribute('data-conversation-scroller');
     act(() => region.focus());

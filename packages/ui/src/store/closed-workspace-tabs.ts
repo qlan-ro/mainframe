@@ -8,7 +8,8 @@ const keyFor = (session: string | null, scope: string | null) => JSON.stringify(
 const useClosed = create<Map<string, RunTab>>(() => new Map());
 
 export function rememberClosed(session: string | null, tab: RunTab) {
-  if (!session || !(isFileTab(tab) || tab.kind === 'chat' || (tab.kind === 'url' && tab.url))) return;
+  if (!session || tab.role === 'side' || !(isFileTab(tab) || tab.kind === 'chat' || (tab.kind === 'url' && tab.url)))
+    return;
   const scope = useActiveBasesStore.getState().scopeKey;
   if (tab.kind !== 'chat' && (tab.scopeKey ?? null) !== scope) return;
   const key = keyFor(session, scope);
