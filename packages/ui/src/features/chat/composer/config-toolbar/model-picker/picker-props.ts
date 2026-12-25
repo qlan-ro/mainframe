@@ -6,6 +6,7 @@ import type { ProviderSwitchRequest } from '../use-provider-switch';
 
 /** The permission mode as asked for and as reported, and how to change it. */
 export interface PermissionControl {
+  adapterId?: string;
   requested: ExecutionMode;
   requestedPlanning: boolean;
   /** What the session reports running as. */

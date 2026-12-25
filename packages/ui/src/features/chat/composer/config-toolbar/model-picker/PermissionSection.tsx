@@ -6,7 +6,7 @@
  * a name and a sentence carry each mode; amber only adds to them. Unattended asks first: the
  * outline marks the request until the question is answered.
  */
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { ExecutionMode } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import { PERMISSION_MODES, permissionLabel } from '../permission-modes';
@@ -17,6 +17,15 @@ const description = (mode: ExecutionMode) =>
   PERMISSION_MODES.find((m) => m.id === mode)?.description ?? permissionLabel(mode);
 
 export function PermissionSection({ control, className }: { control: PermissionControl; className?: string }) {
+  const [hover, setHover] = useState<string | null>(null);
+  const [asked, setAsked] = useState<string | null>(null);
+  const preview = (asked ?? hover) as ExecutionMode | null;
+  const describe = (mode: ExecutionMode) =>
+    mode === 'acceptEdits' && control.adapterId === 'codex'
+      ? 'Edits in the workspace run without asking. Network access still asks'
+      : mode === 'acceptEdits' && control.adapterId === 'claude'
+        ? 'Edits and some safe commands run without asking'
+        : description(mode);
   const hintId = useId();
   const stops: SliderStop[] = PERMISSION_MODES.filter((m) => m.id !== 'auto' || control.autoAllowed).map((m) => ({
     id: m.id,
@@ -25,11 +34,13 @@ export function PermissionSection({ control, className }: { control: PermissionC
     tone: m.tone ? 'warning' : undefined,
   }));
   const differs = control.mode !== control.requested || control.planning !== control.requestedPlanning;
-  const line = control.requestedPlanning
-    ? `${description(control.requested)}, after the plan.`
-    : differs
-      ? `This session is running as ${permissionLabel(control.mode)}.`
-      : `${description(control.requested)}.`;
+  const line = preview
+    ? describe(preview) + '.'
+    : control.requestedPlanning
+      ? `${describe(control.requested)}, after the plan.`
+      : differs
+        ? `This session is running as ${permissionLabel(control.mode)}.`
+        : `${describe(control.requested)}.`;
   return (
     <div data-testid="composer-permission-section" className={cn('px-3 py-2.5', className)}>
       <div className="mb-[7px] flex h-5 items-center gap-2 text-meta text-picker-sub">
@@ -44,6 +55,8 @@ export function PermissionSection({ control, className }: { control: PermissionC
         value={control.requested}
         pending={control.asking ? 'yolo' : null}
         resendsSame={control.resendsSame}
+        onAsk={setAsked}
+        onHover={setHover}
         describedBy={hintId}
         onCommit={(id) => control.onSelect(id as ExecutionMode)}
       />

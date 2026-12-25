@@ -127,6 +127,7 @@ function permissionControl({ tuning, chat, unattended, choosePermission }: MenuI
     planning,
     requested,
     requestedPlanning,
+    adapterId: tuning.adapter?.id,
     autoAllowed: tuning.adapter?.capabilities.autoMode === true,
     asking: unattended.open,
     resendsSame: tuning.draftMode,
