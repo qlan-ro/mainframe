@@ -1,4 +1,3 @@
-/** Where a new session runs (K7): the branch, a worktree, or a temporary session. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -13,6 +12,8 @@ const { git, checkout, patch, abandon, branchActionsArgs, popoverFolder } = vi.h
   branchActionsArgs: vi.fn(),
   popoverFolder: vi.fn(),
 }));
+const sessions = vi.hoisted(() => vi.fn(() => [] as unknown[]));
+vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: sessions }));
 vi.mock('@/lib/api/git', () => git);
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig: (...a: unknown[]) => patch(...a) }));
@@ -126,7 +127,6 @@ it.each<[string, Partial<DraftCfg>, string[]]>([
   expect(rows('[data-checked="true"]')).toEqual(checked.map((option) => `composer-${option}`));
 });
 
-// Code notes belong to the checkout: they go when the session moves out of it.
 it.each<[string, Partial<DraftCfg>, Partial<DraftCfg>, number]>([
   ['branch-new-worktree', {}, { pendingWorktree: { baseBranch: 'main', branchName: 'session-1' } }, 0],
   ['branch-worktree-feat/old', {}, ATTACHED, 0],
@@ -283,4 +283,17 @@ it('offers a checked-out branch only as a worktree unless choosing a base', asyn
   expect(screen.getByTestId('composer-branch-worktree-feat/old')).toBeVisible();
   app.rerender(picker(PENDING));
   expect(screen.getByTestId('composer-branch-option-feat/old')).toBeVisible();
+});
+
+it('leaves a busy folder on its current branch when the person cancels', async () => {
+  const { useConfirmBridge } = await import('@/lib/confirm-bridge');
+  sessions.mockReturnValue([
+    { id: 'busy', status: 'regular', title: 'Build', custom: { projectId: 'p1', displayStatus: 'working' } },
+  ]);
+  await openPicker();
+  pick('branch-option-feat/x');
+  expect(useConfirmBridge.getState().pending?.body).toContain('Build');
+  await act(async () => useConfirmBridge.getState().resolve(false));
+  expect(checkout).not.toHaveBeenCalled();
+  expect(trigger()).toHaveTextContent('main');
 });

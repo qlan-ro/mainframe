@@ -26,6 +26,8 @@ import { draftEnvironment, environmentPatch, suggestBranchName, type DraftEnviro
 import { TriggerLabel } from './draft-branch-labels';
 import { DraftBranchMenu } from './DraftBranchMenu';
 import { useProjectBranch } from './project-branches';
+import { requestGitConfirm } from '@/features/git/git-confirm';
+import { useFolderSessions } from './use-folder-sessions';
 import { useBranchData } from './use-branch-data';
 
 const ENV_ICON = { local: BranchIcon, temporary: Timer, 'new-worktree': FolderPlus, worktree: FolderGit2 } as const;
@@ -43,6 +45,7 @@ export function DraftBranchPicker({
   const projectPath = useProjectsStore((s) => s.projects.find((candidate) => candidate.id === projectId)?.path);
   const selectedFolder = draft.boundProjectPath;
   const actualFolder = selectedFolder ?? projectPath;
+  const busy = useFolderSessions(projectId, projectPath)(actualFolder);
   const [open, setOpen] = useState(false);
   const [managing, setManaging] = useState(false);
   const data = useBranchData(port, projectId, selectedFolder, actualFolder, open);
@@ -68,9 +71,19 @@ export function DraftBranchPicker({
   );
   const checked = env.kind === 'new-worktree' ? env.base : env.kind === 'local' ? current : null;
 
-  const pickBranch = (name: string) => {
+  const pickBranch = async (name: string) => {
     if (env.kind === 'new-worktree') set({ ...env, base: name });
     else {
+      if (
+        name !== current &&
+        busy.length &&
+        !(await requestGitConfirm({
+          title: 'Switch branches while an agent is working?',
+          body: `Switching to ${name} changes the files used by ${busy.map((item) => item.title || 'an active session').join(', ')}.`,
+          confirmLabel: 'Switch branch',
+        }))
+      )
+        return;
       if (env.kind === 'worktree') set({ kind: 'local' });
       if (name !== current) void handleCheckout(name).then(reload);
     }

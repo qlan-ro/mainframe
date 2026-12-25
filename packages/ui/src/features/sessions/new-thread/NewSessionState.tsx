@@ -8,6 +8,7 @@ import type { Todo } from '@/lib/api/todos';
 import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
 import { readLiveComposerState } from '@/features/chat/composer/read-live-composer-state';
 import { draftEnvironment } from '@/features/chat/composer/strips/draft-environment';
+import { useFolderSessions } from '@/features/chat/composer/strips/use-folder-sessions';
 import { useProjectBranch } from '@/features/chat/composer/strips/project-branches';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useDaemonPort } from '../runtime/daemon-port-context';
@@ -186,12 +187,19 @@ function ProjectState({ projectId, draft }: { projectId: string; draft: DraftCfg
   const project = projects.find((p) => p.id === projectId);
   const selectedFolder = draft.boundProjectPath;
   const actualFolder = selectedFolder ?? project?.path;
+  const inFolder = useFolderSessions(projectId, project?.path);
+  const busy = draft.pendingWorktree ? [] : inFolder(draft.worktreePath ?? actualFolder);
   const { branch } = useProjectBranch(useDaemonPort(), projectId, actualFolder, selectedFolder);
   return (
     <>
       <Head project={project?.name}>
         <Where draft={draft} branch={branch} />
       </Head>
+      {busy.length > 0 && (
+        <p role="status" className="text-sm text-muted-foreground wrap-anywhere">
+          Also working in this folder — {busy.map((item) => item.title || 'Untitled session').join(', ')}
+        </p>
+      )}
       {!inProjectWorkspace() && <StartFromTask projectId={projectId} />}
     </>
   );
