@@ -224,3 +224,18 @@ it('starts empty for another question under the same request id', () => {
   next(asking({ ...FORMAT, question: 'Pick another format' }));
   expect(byId('chat-question-other-input-0')).toHaveValue('');
 });
+
+it('ignores a number as soon as the composer has text, including a space', () => {
+  ask([FORMAT]);
+  const footer = byId('chat-thread');
+  footer.setAttribute('data-chat-footer', '');
+  const input = document.createElement('textarea');
+  input.setAttribute('data-mf-composer-input', '');
+  footer.append(input);
+  const choice = screen.getByRole('radio', { name: 'MP4' });
+  choice.focus();
+  input.value = ' ';
+  fireEvent.keyDown(choice, { key: '2' });
+  expect(screen.getByRole('radio', { name: 'GIF' })).not.toBeChecked();
+  expect(reply).not.toHaveBeenCalled();
+});

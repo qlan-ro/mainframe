@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { QuestionnaireItemStatus } from '@shadcn/react/questionnaire';
 import { Button } from '@/components/ui/button';
 import {
@@ -119,6 +119,18 @@ function GateActions({
   );
 }
 
+function guardNumber(event: KeyboardEvent<HTMLDivElement>) {
+  if (!/^[0-9]$/.test(event.key) || (event.target instanceof HTMLInputElement && event.target.type === 'text')) return;
+  const footer = event.currentTarget.closest('[data-chat-footer]');
+  const fields = footer?.querySelectorAll<HTMLElement>(
+    '[data-mf-composer-input],[data-testid="composer-segment-input"]',
+  );
+  const writing = Array.from(fields ?? []).some((el) =>
+    el instanceof HTMLTextAreaElement ? el.value : el.textContent,
+  );
+  if (writing || event.repeat || event.nativeEvent.isComposing) event.stopPropagation();
+}
+
 export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
   const { entry, reply, context } = props;
   const questions = (entry.request.input.questions as AskQuestion[] | undefined) ?? EMPTY_QUESTIONS;
@@ -137,7 +149,13 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
   };
 
   return (
-    <div data-testid="chat-question-gate" role="group" aria-label="Question from the agent">
+    <div
+      onKeyDownCapture={guardNumber}
+      className="[&:not(:focus-within)_[data-slot=questionnaire-choice-shortcut]]:hidden!"
+      data-testid="chat-question-gate"
+      role="group"
+      aria-label="Question from the agent"
+    >
       <GateCardShell className="relative">
         <Questionnaire
           ref={form}

@@ -139,12 +139,6 @@ const ANSWERS = {
 };
 it.each<[string, ToolPart, Partial<TranscriptScope>, string]>([
   ['in a running turn', call(undefined), { live: true }, 'Waiting for your answer'],
-  [
-    'with its request pending',
-    call(undefined),
-    { live: false, pendingToolIds: new Set(['q']) },
-    'Waiting for your answer',
-  ],
   ['in a turn that ended without a result', call(undefined), { live: false }, 'Not answered'],
   ['in a turn that was cancelled', call(undefined), { live: false, cancelled: true }, 'Stopped, not answered'],
   ['the viewer skipped', call('User skipped the question'), {}, 'Skipped'],
@@ -257,4 +251,11 @@ it.each([
   goBack();
   goBack();
   at('Export · answered', 'Format?', 1);
+});
+
+it('leaves a pending question to the gate and records the result when it closes', () => {
+  const { rerender } = render(inScope({ live: false, pendingToolIds: new Set(['q']) }, call(undefined)));
+  expect(screen.queryByTestId('chat-ask-card')).toBeNull();
+  rerender(inScope({ live: false }, call('User skipped the question')));
+  expect(screen.getByTestId('chat-ask-card')).toHaveTextContent('Skipped');
 });
