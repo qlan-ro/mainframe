@@ -1,5 +1,5 @@
 import type { ComposerAdapter } from '../../../store/adapters';
-import type { EffortLevel, ExecutionMode } from '@qlan-ro/mainframe-types';
+import type { Chat, EffortLevel, ExecutionMode, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { MV_ADAPTERS, MV_DARK } from '../../../theme/tokens';
 import { matchCatalogModel } from '../../../lib/model-catalog';
 
@@ -77,6 +77,29 @@ export function resolveModel(
     models.find((m) => m.isDefault) ??
     models[0];
   return { provider, model };
+}
+
+/** No model of its own: the provider decides. */
+export const inheritsModel = (model: string | undefined) => !model || model === 'default';
+
+/**
+ * What the composer shows for a session that does not exist yet, and so what its first message runs with.
+ * Effort and features stay unset until chosen: the daemon resolves those per run.
+ */
+export function newSessionSettings(
+  draft: Partial<Chat>,
+  providers: CatalogProvider[],
+  saved: ProviderConfig | undefined,
+): Partial<Chat> {
+  const shown = resolveModel(providers, draft.adapterId, draft.model, saved?.defaultModel)?.model?.id;
+  // Codex reads an inherited model from its own configuration, which `default` stands for.
+  const byCli = draft.adapterId === 'codex' && inheritsModel(draft.model || saved?.defaultModel);
+  return {
+    ...draft,
+    model: shown && byCli ? 'default' : (shown ?? draft.model),
+    permissionMode: draft.permissionMode ?? saved?.defaultMode ?? 'default',
+    planMode: draft.planMode ?? saved?.defaultPlanMode === 'true',
+  };
 }
 
 export const EFFORT_LABELS: Record<EffortLevel, string> = {

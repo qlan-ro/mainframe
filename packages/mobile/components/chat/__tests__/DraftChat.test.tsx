@@ -10,6 +10,7 @@ const draft = vi.hoisted(() => ({
   projectId: 'garden',
   config: { adapterId: 'codex' },
   clear: vi.fn(),
+  forgetChosen: vi.fn(),
 }));
 const setActiveServer = (activeId: string) => useServersStore.setState({ activeId });
 const mocks = vi.hoisted(() => ({
@@ -53,6 +54,7 @@ vi.mock('../../../store/draft-session', () => ({
   }),
 }));
 vi.mock('../composer/config-api', () => ({ persistDraftConfig: mocks.persistConfig }));
+vi.mock('../../../lib/switch-server', () => ({ refreshSettings: () => {} }));
 vi.mock('../ChatHeader', () => ({ ChatHeader: () => null }));
 vi.mock('../../voice/useNewSessionVoice', () => ({
   useNewSessionVoice: () => ({ send: () => false, around: (_text: string, send: () => unknown) => send() }),
@@ -159,7 +161,7 @@ it.each([
   expect(mocks.createSession).toHaveBeenNthCalledWith(2, 'original', projectId, adapterId, expect.any(Function));
   expect(mocks.persistConfig).toHaveBeenLastCalledWith(
     { id: 'retry', projectId, adapterId },
-    { adapterId },
+    { adapterId, permissionMode: 'default', planMode: false },
     expect.any(Function),
   );
   expect(mocks.setParams).toHaveBeenLastCalledWith({ chatId: 'retry' });

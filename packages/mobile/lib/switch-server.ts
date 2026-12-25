@@ -2,15 +2,37 @@ import { daemonClient } from './daemon-client';
 import { refreshChatWindow } from './chat-window';
 import { removePairedServer } from './auth';
 import { getProjects, getAdapters, getGeneralSettings, getProviderSettings } from './api';
-import { activeServer, isDisconnected, useServersStore } from '../store/servers';
+import { activeServer, getActiveServerEpoch, isDisconnected, useServersStore } from '../store/servers';
 import { workerIdentity } from './worker-projects';
 import { useProjectsStore } from '../store/projects';
 import { useChatsStore, emptyChatsState } from '../store/chats';
-import { useAdaptersStore } from '../store/adapters';
+import { newSessionAdapterId, useAdaptersStore } from '../store/adapters';
+import { useDraftSessionStore } from '../store/draft-session';
 import { useProviderSettingsStore } from '../store/provider-settings';
 import { loadProviderInfo, resetProviderInfo } from './provider-info';
 
 const listFailed = () => useChatsStore.setState((s) => ({ chatsLoaded: true, chatsFailed: s.chats.length === 0 }));
+
+/** Reads the settings new sessions start with. The worker does not announce a change to them. */
+export function refreshSettings(): void {
+  if (isDisconnected(useServersStore.getState().activeId)) return;
+  const epoch = getActiveServerEpoch();
+  const stillActive = () => getActiveServerEpoch() === epoch;
+
+  getGeneralSettings()
+    .then(({ defaultAdapterId }) => {
+      if (!stillActive()) return;
+      useAdaptersStore.setState({ defaultId: defaultAdapterId });
+      useDraftSessionStore.getState().followDefault(newSessionAdapterId());
+    })
+    .catch((err) => console.warn('[refreshSettings] general settings failed:', err));
+
+  getProviderSettings()
+    .then((settings) => {
+      if (stillActive()) useProviderSettingsStore.getState().setSettings(settings);
+    })
+    .catch((err) => console.warn('[refreshSettings] provider settings failed:', err));
+}
 
 /** Load projects, chats, and adapters for the active server. A chat's open gate shows through `displayStatus`. */
 export function loadInitialData(): void {
@@ -42,14 +64,7 @@ export function loadInitialData(): void {
     .then((adapters) => useAdaptersStore.getState().setAdapters(adapters))
     .catch((err) => console.warn('[loadInitialData] adapters failed:', err));
 
-  getGeneralSettings()
-    .then(({ defaultAdapterId }) => useAdaptersStore.setState({ defaultId: defaultAdapterId }))
-    .catch((err) => console.warn('[loadInitialData] general settings failed:', err));
-
-  getProviderSettings()
-    .then((settings) => useProviderSettingsStore.getState().setSettings(settings))
-    .catch((err) => console.warn('[loadInitialData] provider settings failed:', err));
-
+  refreshSettings();
   loadProviderInfo();
 }
 

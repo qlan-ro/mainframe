@@ -3,6 +3,7 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 import { sendFirstMessage } from '../../lib/first-message';
+import { refreshSettings } from '../../lib/switch-server';
 import { composerDraftKey } from '../../store/composer-drafts';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
 import { useServersStore } from '../../store/servers';
@@ -22,6 +23,7 @@ export function DraftChat() {
     composerDraftKey(useServersStore.getState().activeId, DRAFT_CHAT_ID, projectId ?? ''),
   );
   const bots = useProjectBots(projectId);
+  useEffect(refreshSettings, []);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;

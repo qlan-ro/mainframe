@@ -71,6 +71,7 @@ const { useVoicePrefs } = await import('../../../lib/voice/voice-prefs');
 const { composerDraftKey, updateDraft, useComposerDrafts } = await import('../../../store/composer-drafts');
 const { useDraftSessionStore } = await import('../../../store/draft-session');
 const { useProjectsStore } = await import('../../../store/projects');
+const { useProviderSettingsStore } = await import('../../../store/provider-settings');
 const { useServersStore } = await import('../../../store/servers');
 
 const draftKey = composerDraftKey('studio', 'new', 'garden');
@@ -117,13 +118,14 @@ const say = async (text: string) => {
 };
 
 it('creates the session with the first spoken prompt, and moves there with voice and the typed text', async () => {
+  useProviderSettingsStore.setState({ settings: { codex: { defaultMode: 'yolo' } } });
   await talk();
   expect(screen.getByTestId('voice-state')).toHaveTextContent('Listening');
   expect(phone.created).not.toHaveBeenCalled();
 
   await say('Label the seedlings');
   expect(phone.created).toHaveBeenCalledExactlyOnceWith('studio', 'garden', 'codex', expect.any(Function));
-  expect(phone.configured.mock.calls[0]![1]).toMatchObject({ model: 'big' });
+  expect(phone.configured.mock.calls[0]![1]).toMatchObject({ model: 'big', permissionMode: 'yolo', planMode: false });
   expect(worker.prompts).toMatchObject([{ sessionId: 'seedlings', prompt: [{ text: 'Label the seedlings' }] }]);
   expect(phone.shown).toHaveBeenCalledExactlyOnceWith({ chatId: 'seedlings' });
   expect([written(draftKey), written(chatKey)]).toEqual([undefined, 'Half a thought']);

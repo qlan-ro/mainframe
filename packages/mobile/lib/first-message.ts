@@ -3,30 +3,19 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import * as Crypto from 'expo-crypto';
 import type { SelectedImage } from '../components/chat/Composer';
 import { persistDraftConfig } from '../components/chat/composer/config-api';
+import { buildProviders, newSessionSettings } from '../components/chat/composer/config-data';
+import { useAdaptersStore } from '../store/adapters';
 import { useChatsStore } from '../store/chats';
 import { useDraftSessionStore } from '../store/draft-session';
+import { useProviderSettingsStore } from '../store/provider-settings';
 import { getActiveServerEpoch, useServersStore } from '../store/servers';
 import { createSession } from './acp-session';
-import { sendDraftPrompt, type DraftSubmission } from './send-draft-prompt';
-
-interface Opened {
-  readonly serverId: string;
-  readonly chat: Chat;
-  readonly assertActiveServer: () => void;
-}
-
-type Attempt = {
-  opening?: Promise<Opened>;
-  created?: { serverEpoch: number; chat: Chat };
-  submission?: DraftSubmission & { identity: string };
-};
-
-/** Kept with the stored draft: reopening it and sending again must not start a second session. */
-const attempts = new Map<string, Attempt>();
+import { firstSessionAttempts, type Attempt, type OpenedSession } from './first-session-attempts';
+import { sendDraftPrompt } from './send-draft-prompt';
 
 function attemptFor(draftKey: string): Attempt {
-  const attempt = attempts.get(draftKey) ?? {};
-  attempts.set(draftKey, attempt);
+  const attempt = firstSessionAttempts.get(draftKey) ?? {};
+  firstSessionAttempts.set(draftKey, attempt);
   return attempt;
 }
 
@@ -40,11 +29,19 @@ function activeServerGuard() {
   return { serverId, serverEpoch, assertActiveServer };
 }
 
-async function open(attempt: Attempt): Promise<Opened> {
-  const { projectId, config } = useDraftSessionStore.getState();
+/** The settings on screen, read before anything is awaited. */
+function shownSettings() {
+  const { config } = useDraftSessionStore.getState();
+  const saved = config.adapterId ? useProviderSettingsStore.getState().settings[config.adapterId] : undefined;
+  return newSessionSettings(config, buildProviders(useAdaptersStore.getState().adapters), saved);
+}
+
+async function open(attempt: Attempt): Promise<OpenedSession> {
+  const { projectId } = useDraftSessionStore.getState();
+  const settings = shownSettings();
   if (!projectId) throw new Error('Choose a project before sending');
   const { serverId, serverEpoch, assertActiveServer } = activeServerGuard();
-  const adapter = config.adapterId ?? 'claude';
+  const adapter = settings.adapterId ?? 'claude';
   const previous = attempt.created;
   const chat =
     previous?.serverEpoch === serverEpoch &&
@@ -55,19 +52,22 @@ async function open(attempt: Attempt): Promise<Opened> {
   assertActiveServer();
   attempt.created = { serverEpoch, chat };
   useChatsStore.getState().addChat(chat);
-  await persistDraftConfig(chat, config, assertActiveServer);
+  await persistDraftConfig(chat, settings, assertActiveServer);
   assertActiveServer();
   return { serverId, chat, assertActiveServer };
 }
 
-/** Creates the session with the draft's choices, or finds the one an earlier try made. Two sends at once share it. */
-export function openFirstSession(draftKey: string): Promise<Opened> {
+/** Creates the session with the settings on screen, or finds the one an earlier try made. Two sends at once share it. */
+export function openFirstSession(draftKey: string): Promise<OpenedSession> {
   const attempt = attemptFor(draftKey);
   return (attempt.opening ??= open(attempt).finally(() => (attempt.opening = undefined)));
 }
 
 /** The session has its first message: the next one from this draft starts another. */
-export const forgetFirstSession = (draftKey: string) => void attempts.delete(draftKey);
+export function forgetFirstSession(draftKey: string) {
+  firstSessionAttempts.delete(draftKey);
+  useDraftSessionStore.getState().forgetChosen(draftKey);
+}
 
 export async function sendFirstMessage(draftKey: string, text: string, images: SelectedImage[]): Promise<Chat> {
   const attempt = attemptFor(draftKey);

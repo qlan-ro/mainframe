@@ -1,11 +1,68 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 0, left: 0, right: 0 }),
 }));
 
+import { sheetMotion } from '../../../vitest.gorhom-mock';
 import { Sheet } from '../sheet';
+
+describe('a sheet that is still sliding in', () => {
+  const onClose = vi.fn();
+  const pressed = vi.fn();
+  const PARTS = ['header', 'row', 'overlay'];
+  const button = (part: string) => <button data-testid={part} onClick={() => pressed(part)} />;
+  const sheet = (visible: boolean, scroll: boolean) => (
+    <Sheet visible={visible} onClose={onClose} scroll={scroll} header={button('header')} overlay={button('overlay')}>
+      {button('row')}
+    </Sheet>
+  );
+  const touchAll = () => [...PARTS, 'bottomsheet-backdrop'].forEach((id) => fireEvent.click(screen.getByTestId(id)));
+  const expectDead = () => {
+    touchAll();
+    expect(pressed).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  };
+  const expectLive = () => {
+    touchAll();
+    expect(pressed.mock.calls.flat()).toEqual(PARTS);
+    expect(onClose).toHaveBeenCalledOnce();
+    vi.clearAllMocks();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    sheetMotion.held = true;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    sheetMotion.held = false;
+    sheetMotion.moving.clear();
+  });
+
+  it.each([
+    ['a scrolling', true],
+    ['a plain', false],
+  ])('%s sheet ignores touches until it comes to rest, on every opening', (_name, scroll) => {
+    const { rerender } = render(sheet(true, scroll));
+    for (let opening = 1; opening <= 2; opening += 1) {
+      expectDead();
+      act(() => sheetMotion.arrive());
+      expectLive();
+      rerender(sheet(false, scroll));
+      rerender(sheet(true, scroll));
+    }
+  });
+
+  it('takes touches after a short time when it never reports its arrival', () => {
+    render(sheet(true, true));
+    expectDead();
+    act(() => void vi.advanceTimersByTime(500));
+    expectLive();
+  });
+});
 
 describe('Sheet', () => {
   it('presents nothing while closed', () => {

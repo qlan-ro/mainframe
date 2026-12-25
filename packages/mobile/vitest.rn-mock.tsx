@@ -1,4 +1,5 @@
 import React from 'react';
+import { touchGate } from './vitest.touch-gate';
 
 type BaseProps = {
   children?: React.ReactNode;
@@ -76,7 +77,7 @@ export const View = ({
     data-accessibility-role={accessibilityRole as string | undefined}
     data-accessibility-busy={(accessibilityState as { busy?: boolean } | undefined)?.busy}
     data-important-for-accessibility={importantForAccessibility as string | undefined}
-    data-pointer-events={pointerEvents as string | undefined}
+    {...touchGate(pointerEvents)}
   >
     {children}
   </div>
