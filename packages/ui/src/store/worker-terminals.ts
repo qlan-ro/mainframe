@@ -1,87 +1,80 @@
 /**
  * Terminals run on this Mac whichever worker their session is on, so a worker switch leaves them
- * alone: they wait in their session's workspace. Two kinds need help to stay in reach: those of an
+ * alone: they stay in their session's workspace. Two kinds need help to stay in reach: those of an
  * unsent session, whose id is new after each switch, and those of a worker the person can no longer reach.
+ *
+ * An unsent session's terminals wait here, each for the worker and launch scope it was opened in,
+ * until an unsent session in that place is on screen (`use-waiting-terminals.ts`).
  */
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useLayoutStore } from './layout';
 import { isDraftSessionId } from './layout-persist';
-import { placeInLayout } from './layout-placement';
-import { addRunTab, closeRunTab, type RunState } from './run-pane';
+import { closeRunTab, type RunState, type RunTab } from './run-pane';
 import { killAndDisposeCachedTerminals } from './terminal-cleanup';
 
-const waitingId = () => `__LOCALID_waiting:${getActiveDaemon().id}`;
+let waiting: RunTab[] = [];
 
-/** Leaves an unsent session's workspace waiting. One that waits already takes in the terminals and stays. */
-function park(draftId: string): void {
-  const { sessions, activeSessionId, adoptSession } = useLayoutStore.getState();
-  const terminals = (sessions.get(draftId)?.run?.panes ?? []).flatMap((pane) =>
-    pane.tabs.filter((tab) => tab.kind === 'terminal'),
-  );
-  if (terminals.length === 0) return;
-  const id = waitingId();
-  const waiting = sessions.get(id);
-  if (!waiting) return adoptSession(draftId, id);
-  const run = terminals.reduce<RunState | null>((into, tab) => addRunTab(into, tab), waiting.run);
-  const merged = { ...waiting, layout: placeInLayout(waiting.layout, 'workspace'), run };
-  const next = new Map(sessions).set(id, merged);
-  next.delete(draftId);
-  const onScreen = activeSessionId === draftId || activeSessionId === id;
+const terminalsIn = (run: RunState | null | undefined): RunTab[] =>
+  (run?.panes ?? []).flatMap((pane) => pane.tabs.filter((tab) => tab.kind === 'terminal'));
+
+/** Takes tabs out of every workspace without ending what runs in them. */
+function detach(tabs: readonly RunTab[]): void {
+  const ids = new Set(tabs.map(({ id }) => id));
+  const without = (run: RunState | null) =>
+    (run?.panes ?? []).reduce<RunState | null>(
+      (rest, pane) =>
+        pane.tabs
+          .filter(({ id }) => ids.has(id))
+          .reduce((left, tab) => left && closeRunTab(left, pane.id, tab.id), rest),
+      run,
+    );
+  const { run, sessions } = useLayoutStore.getState();
   useLayoutStore.setState({
-    sessions: next,
-    ...(onScreen && { activeSessionId: id, layout: merged.layout, run }),
+    run: without(run),
+    sessions: new Map([...sessions].map(([id, ws]) => [id, { ...ws, run: without(ws.run) }])),
   });
 }
 
-/** Before a switch: an unsent session's workspace waits for the person to be back on this worker. */
-export function parkDraftTerminals(): void {
-  for (const id of useLayoutStore.getState().sessions.keys()) {
-    if (isDraftSessionId(id) && !id.startsWith('__LOCALID_waiting:')) park(id);
-  }
+function park(draftIds: readonly string[]): void {
+  const { sessions } = useLayoutStore.getState();
+  const tabs = draftIds.flatMap((id) => terminalsIn(sessions.get(id)?.run));
+  if (tabs.length === 0) return;
+  waiting = [...waiting, ...tabs];
+  detach(tabs);
 }
 
-/** Before New clears the unsent session: terminals it holds out of sight wait for the one New opens. */
+/** Before a worker switch, which ends every unsent session's id. */
+export const parkDraftTerminals = (): void =>
+  park([...useLayoutStore.getState().sessions.keys()].filter(isDraftSessionId));
+
+/** Before New clears the unsent session, when that one is not on screen. */
 export function parkHiddenDraftTerminals(draftId: string): void {
-  if (useLayoutStore.getState().activeSessionId !== draftId) park(draftId);
+  if (useLayoutStore.getState().activeSessionId !== draftId) park([draftId]);
 }
 
-/** Gives a new unsent session the workspace that waits on this worker. */
-export function takeBackDraftTerminals(draftId: string): void {
-  const { sessions, adoptSession } = useLayoutStore.getState();
-  if (!sessions.has(draftId)) adoptSession(waitingId(), draftId);
+/** Gives the session on screen the terminals that wait for its place on the active worker. */
+export function takeBackTerminals(scopeKey: string | null): void {
+  const { id: daemonId } = getActiveDaemon();
+  const here = waiting.filter((tab) => tab.daemonId === daemonId && (tab.scopeKey ?? null) === scopeKey);
+  waiting = waiting.filter((tab) => !here.includes(tab));
+  for (const tab of here) useLayoutStore.getState().addRunTab(tab);
 }
 
 type Gone = (workerId: string) => boolean;
 
-const terminalsOf = (run: RunState | null, gone: Gone) =>
-  (run?.panes ?? []).flatMap((pane) =>
-    pane.tabs
-      .filter((tab) => tab.kind === 'terminal' && tab.daemonId !== undefined && gone(tab.daemonId))
-      .map((tab) => ({ paneId: pane.id, tabId: tab.id })),
-  );
-
-const withoutTerminalsOf = (run: RunState | null, gone: Gone) =>
-  terminalsOf(run, gone).reduce<RunState | null>(
-    (rest, { paneId, tabId }) => rest && closeRunTab(rest, paneId, tabId),
-    run,
-  );
-
-function terminalIdsOf(gone: Gone): string[] {
+function terminalsOf(gone: Gone): RunTab[] {
   const { run, sessions } = useLayoutStore.getState();
-  const runs = [run, ...[...sessions.values()].map((ws) => ws.run)];
-  return [...new Set(runs.flatMap((each) => terminalsOf(each, gone).map(({ tabId }) => tabId)))];
+  const shown = [run, ...[...sessions.values()].map((ws) => ws.run)].flatMap(terminalsIn);
+  return [...waiting, ...shown].filter(({ daemonId }) => daemonId !== undefined && gone(daemonId));
 }
 
-export const hasTerminalsOf = (gone: Gone): boolean => terminalIdsOf(gone).length > 0;
+export const hasTerminalsOf = (gone: Gone): boolean => terminalsOf(gone).length > 0;
 
 /** Closes the terminals of these workers' sessions, with `forgetWorkers`: no tab leads to them any more. */
 export function closeTerminalsOf(gone: Gone): void {
-  const ids = terminalIdsOf(gone);
-  if (ids.length === 0) return;
-  killAndDisposeCachedTerminals(ids);
-  const { run, sessions } = useLayoutStore.getState();
-  useLayoutStore.setState({
-    run: withoutTerminalsOf(run, gone),
-    sessions: new Map([...sessions].map(([id, ws]) => [id, { ...ws, run: withoutTerminalsOf(ws.run, gone) }])),
-  });
+  const tabs = terminalsOf(gone);
+  if (tabs.length === 0) return;
+  killAndDisposeCachedTerminals([...new Set(tabs.map(({ id }) => id))]);
+  waiting = waiting.filter((tab) => !tabs.includes(tab));
+  detach(tabs);
 }
