@@ -1,16 +1,4 @@
-/**
- * The AskUserQuestion gate (and Codex's `requestUserInput`, which the daemon
- * hands over as the same request) on shadcn Questionnaire: one item per
- * question, shown one at a time, native radios and checkboxes, number
- * shortcuts, arrow keys, Enter to continue and ⌘/Ctrl+Enter from anywhere.
- *
- * One addition sits beside the kit's own parts, as the owner decided (#472):
- * the whole-request Skip is a plain button next to the per-question
- * `QuestionnaireSkip`. There is no note field: the owner writes notes in
- * "Other". Next and Submit wait for an answer or a skip, as the docs'
- * Navigation State example does.
- */
-import { useCallback, useLayoutEffect, useRef, useState, type SubmitEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { QuestionnaireItemStatus } from '@shadcn/react/questionnaire';
 import { Button } from '@/components/ui/button';
 import {
@@ -92,8 +80,19 @@ function GateProgress() {
   );
 }
 
-/** The kit's Back and Skip, Skip all (the owner's addition, #472), then its Next or Submit on the right. */
-function GateActions({ several, waiting, onSkipAll }: { several: boolean; waiting: boolean; onSkipAll: () => void }) {
+function GateActions({
+  answered,
+  last,
+  several,
+  waiting,
+  onSkipAll,
+}: {
+  answered: number;
+  last: boolean;
+  several: boolean;
+  waiting: boolean;
+  onSkipAll: () => void;
+}) {
   return (
     <QuestionnaireActions className={cn('pr-4 pb-3', GATE_BODY_INSET)}>
       <QuestionnairePrevious className={OUTLINE} data-testid="chat-question-back">
@@ -104,15 +103,17 @@ function GateActions({ several, waiting, onSkipAll }: { several: boolean; waitin
           Skip question
         </QuestionnaireSkip>
       )}
-      <Button variant="outline" size="sm" className={OUTLINE} data-testid="chat-question-skip" onClick={onSkipAll}>
-        {several ? 'Skip all' : 'Skip'}
-      </Button>
+      {(!several || !last) && (
+        <Button variant="outline" size="sm" className={OUTLINE} data-testid="chat-question-skip" onClick={onSkipAll}>
+          {!several ? 'Skip' : answered ? 'Skip the rest' : 'Skip all'}
+        </Button>
+      )}
       <div data-gate-action-spacer className="flex-1" />
       <QuestionnaireNext className={PRIMARY} data-testid="chat-question-next" disabled={waiting}>
         Next
       </QuestionnaireNext>
       <QuestionnaireSubmit className={PRIMARY} data-testid="chat-question-submit" disabled={waiting}>
-        Submit
+        {answered ? `Send ${answered} answer${answered === 1 ? '' : 's'}` : 'Send answers'}
       </QuestionnaireSubmit>
     </QuestionnaireActions>
   );
@@ -127,9 +128,8 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
   const several = questions.length > 1;
   const asker = visibleLine(askerParts(context, true).join(' · '));
 
-  const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const picks = readPicks(event.currentTarget, questions.length);
+  const sendAnswers = (element: HTMLFormElement) => {
+    const picks = readPicks(element, questions.length);
     const { answers, structured } = assembleAnswers(questions, picks);
     // Every question skipped one by one is the whole request skipped.
     const none = Object.keys(answers).length === 0;
@@ -139,7 +139,16 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
   return (
     <div data-testid="chat-question-gate" role="group" aria-label="Question from the agent">
       <GateCardShell className="relative">
-        <Questionnaire ref={form} item={item} onItemChange={setItem} shortcuts="numbers" onSubmit={submit}>
+        <Questionnaire
+          ref={form}
+          item={item}
+          onItemChange={setItem}
+          shortcuts="numbers"
+          onSubmit={(event) => {
+            event.preventDefault();
+            sendAnswers(event.currentTarget);
+          }}
+        >
           {several && <GateProgress />}
           {questions.map((question, index) => (
             <AskQuestionStep
@@ -155,7 +164,11 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
           <GateActions
             several={several}
             waiting={waiting}
-            onSkipAll={() => void reply(buildAskUserQuestionResponse(entry, undefined))}
+            last={item === questionField(questions.length - 1)}
+            answered={Object.values(statuses).filter((s) => s === 'answered').length}
+            onSkipAll={() => {
+              if (form.current) sendAnswers(form.current);
+            }}
           />
         </Questionnaire>
       </GateCardShell>

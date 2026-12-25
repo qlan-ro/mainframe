@@ -121,8 +121,7 @@ it('asks several questions one at a time, and keys the answers by Codex’s ids'
   expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
     'Back',
     'Skip question',
-    'Skip all',
-    'Submit',
+    'Send 1 answer',
   ]);
   expect(byId('chat-question-option-0-Prod')).not.toBeVisible();
   expect(byId('chat-question-option-1-Prod')).toBeVisible();
@@ -158,7 +157,7 @@ it('leaves out a question skipped on its own', () => {
 
 it.each([
   ['Skip', [FORMAT], ['chat-question-skip']],
-  ['Skip all, whatever was chosen', [TAGS, FORMAT], ['chat-question-option-0-a', 'chat-question-skip']],
+  ['Skip all before choosing', [TAGS, FORMAT], ['chat-question-skip']],
   ['every question skipped on its own', [TAGS, FORMAT], ['chat-question-skip-one', 'chat-question-skip-one']],
 ])('%s refuses the request', async (_how, questions, clicks) => {
   ask(questions);
@@ -166,6 +165,16 @@ it.each([
   clicks.forEach(click);
 
   await vi.waitFor(() => expect(reply.mock.calls).toStrictEqual([[{ ...ids, behavior: 'deny' }]]));
+});
+
+it('keeps the selected tags when skipping the rest', () => {
+  ask([TAGS, FORMAT]);
+  click('chat-question-option-0-a');
+  expect(byId('chat-question-skip')).toHaveTextContent('Skip the rest');
+  click('chat-question-skip');
+  expect(reply.mock.calls).toStrictEqual(
+    answered([TAGS, FORMAT], { 'Pick tags': ['a'] }, { 'Pick tags': { options: ['a'] } }),
+  );
 });
 
 it('a number key picks the option with that shortcut', () => {
