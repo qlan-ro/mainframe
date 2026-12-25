@@ -51,12 +51,12 @@ export function ConversationRow({
   const params = { workerId: worker.server.id, origin: worker.origin, chatId, project: group };
   return (
     <ListRow
-      testID={`conversation-${worker.server.id}-${chatId}`}
-      title={summary ? title + ' · ' + group : title}
+      testID={`${summary ? 'waiting' : 'conversation'}-${worker.server.id}-${chatId}`}
+      title={title}
       running={worker.state === 'connected' && conversation.status === 'running'}
       context={group}
-      detail={summary ? '' : detailOf(row, showWorker, now)}
-      warning={warningOf(row)}
+      detail={summary ? group : detailOf(row, showWorker, now)}
+      warning={summary ? undefined : warningOf(row)}
       onPress={() => openScreen({ pathname: '/conversation', params })}
     />
   );

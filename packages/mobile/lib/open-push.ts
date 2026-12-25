@@ -66,7 +66,7 @@ let latest = 0;
 async function openOn(server: Server, chatId: string) {
   const { activeId, disconnected } = useServersStore.getState();
   if (disconnected.includes(server.id))
-    return refuse(`It is on ${server.label}, which is disconnected from this phone. Connect it in Projects first.`);
+    return refuse(`It is on ${server.label}, which is disconnected from this phone. Connect it in Settings first.`);
   const tap = latest;
   if (server.id !== activeId) {
     const switched = await switchServer(server.id).then(

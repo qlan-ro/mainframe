@@ -102,6 +102,7 @@ export async function signIn() {
   fireEvent.click(await screen.findByText('Sign in to Mainframe Cloud'));
   expect(await screen.findByText('WXYZ-1234')).toBeVisible();
   await screen.findByText('Signed in as', undefined, { timeout: 3000 });
+  fireEvent.click(await screen.findByText('Garden'));
   return view;
 }
 
