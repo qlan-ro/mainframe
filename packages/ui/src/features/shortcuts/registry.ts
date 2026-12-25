@@ -34,7 +34,7 @@ export const SHORTCUTS = [
   {
     id: 'sessions.tab-next',
     chord: { code: 'Tab', ctrl: true },
-    label: 'Previous chat (also ⌘W in the desktop app)',
+    label: 'Previous chat (also ⌘W while in chat)',
     group: 'Sessions',
     modalYielding: true,
   },
@@ -112,6 +112,13 @@ export const SHORTCUTS = [
     chord: { code: 'KeyW', mod: true, shift: true },
     label: 'Toggle Workspace surface',
     group: 'Workspace',
+  },
+  {
+    id: 'workspace.search-files',
+    chord: { code: 'KeyP', mod: true },
+    label: 'Search project files',
+    group: 'Workspace',
+    modalYielding: true,
   },
   {
     id: 'workspace.new-terminal',

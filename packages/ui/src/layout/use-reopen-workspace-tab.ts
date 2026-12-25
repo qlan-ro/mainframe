@@ -1,0 +1,30 @@
+import { useLastClosed } from '@/store/closed-workspace-tabs';
+import { useLayoutStore } from '@/store/layout';
+import { genId } from '@/store/run-pane';
+import { emitSurfaceIntent } from '@/store/surface-intents';
+
+export function useReopenWorkspaceTab(paneId?: string) {
+  const session = useLayoutStore((s) => s.activeSessionId);
+  const { tab, clear } = useLastClosed(session);
+  if (!tab) return null;
+  return {
+    label: 'Reopen ' + tab.title,
+    run: () => {
+      if (useLayoutStore.getState().activeSessionId !== session) return;
+      if (tab.kind === 'chat') useLayoutStore.getState().addRunTab({ ...tab, id: genId('chat') }, paneId);
+      else if (tab.kind === 'url') emitSurfaceIntent({ type: 'open-url-tab', url: tab.url, paneId });
+      else if (tab.path) {
+        if (tab.kind === 'diff')
+          emitSurfaceIntent({
+            type: 'open-diff',
+            path: tab.path,
+            mode: 'permanent',
+            original: tab.original,
+            modified: tab.modified,
+          });
+        else emitSurfaceIntent({ type: 'open-file', path: tab.path, resolved: true, mode: 'permanent' });
+      }
+      clear();
+    },
+  };
+}

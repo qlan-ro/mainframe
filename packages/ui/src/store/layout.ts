@@ -1,3 +1,4 @@
+import { rememberClosed } from './closed-workspace-tabs';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-history-store';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
@@ -176,7 +177,6 @@ export const useLayoutStore = create<LayoutStore>()(
       addRunTab(tab, paneId) {
         const { layout, run } = get();
         const nextRun = addRunTabReducer(run, tab, paneId);
-        // null = explicit paneId gone; false tells the subscriber to dispose the orphan.
         if (nextRun === null) return false;
         writeWorkspace({ layout: placeInLayout(layout, 'workspace'), run: nextRun });
         return true;
@@ -223,13 +223,13 @@ export const useLayoutStore = create<LayoutStore>()(
         const { layout, run } = get();
         if (!run) return;
         const tab = run.panes.find((p) => p.id === paneId)?.tabs.find((t) => t.id === tabId);
+        if (tab) rememberClosed(get().activeSessionId, tab);
         if (tab?.kind === 'terminal') killAndDisposeCachedTerminals([tabId]);
         if (tab?.kind === 'url') releaseUrlTunnels([tabId]);
         if (tab?.kind === 'chat' && tab.chatId) {
           disclosureStore.clearAutomaticChat(tab.chatId);
           releaseSubagentHistory(tab.chatId);
         }
-        // Preview destruction: PreviewInstance's own unmount cleanup, once removed.
         const visible = filterRunByScope(run, useActiveBasesStore.getState().scopeKey);
         const nextRun = closeRunTabReducer(
           run,
@@ -246,7 +246,6 @@ export const useLayoutStore = create<LayoutStore>()(
         if (!run) return;
         killAndDisposeCachedTerminals(tabIdsInPane(run, paneId, 'terminal'));
         releaseUrlTunnels(tabIdsInPane(run, paneId, 'url'));
-        // Preview destruction: PreviewInstance's own unmount cleanup, once removed.
         const closed = run.panes.find((p) => p.id === paneId)?.tabs[0];
         const nextRun = closePaneReducer(run, paneId);
         const collapse = nothingVisible(nextRun, closed);

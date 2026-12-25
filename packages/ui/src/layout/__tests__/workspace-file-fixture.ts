@@ -57,7 +57,7 @@ function palette(value: string) {
 }
 
 async function select(path: string, from: 'empty' | 'menu' | 'palette' = 'menu') {
-  if (from === 'menu') {
+  if (from === 'menu' && screen.queryByRole('button', { name: 'Open in workspace' })) {
     menu();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Open file…' }));
   } else if (from === 'palette') {

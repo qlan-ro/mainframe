@@ -6,7 +6,6 @@ import { useLaunchActions } from '@/features/run/use-launch-actions';
 import { keepFocusOnTabPress, onTabListKeyDown } from './tab-shape';
 import { WorkspaceAddMenu } from './WorkspaceAddMenu';
 import { WorkspaceTabPill } from './WorkspaceTabPill';
-import { WorkspaceUrlEntry } from './WorkspaceUrlEntry';
 import type { RunPane } from '@/store/run-pane';
 
 /** Closing the last tab collapses the workspace and its `+`; the toggle that reopens it stays. */
@@ -33,7 +32,6 @@ function useFittingTabs(pane: RunPane | null) {
 }
 
 export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
-  const [urlEntryOpen, setUrlEntryOpen] = useState(false);
   const { projectId, chatId, draftFolder } = useActiveIdentity();
   const port = useDaemonPort();
   const { configs, configsState, scopeStatuses, handleActivate, handleStop } = useLaunchActions(
@@ -45,7 +43,6 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
 
   const { rowRef, shown, hidden } = useFittingTabs(pane);
   if (!pane) return null;
-  if (urlEntryOpen) return <WorkspaceUrlEntry paneId={pane.id} onDone={() => setUrlEntryOpen(false)} />;
   return (
     <div ref={rowRef} data-workspace-pane={pane.id} className="flex h-full min-w-0 flex-1 items-center">
       <div
@@ -77,7 +74,6 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
         configsState={configsState}
         scopeStatuses={scopeStatuses}
         onLaunch={handleActivate}
-        onOpenUrl={() => setUrlEntryOpen(true)}
       />
     </div>
   );

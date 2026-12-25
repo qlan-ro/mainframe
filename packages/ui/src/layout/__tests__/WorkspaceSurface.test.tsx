@@ -151,26 +151,13 @@ it.each([
   },
 );
 
-it.each<[string, open: () => void]>([
-  [
-    'the + menu',
-    () => {
-      fireEvent.pointerDown(screen.getByRole('button', { name: 'Open in workspace' }), { button: 0 });
-      fireEvent.click(screen.getByRole('menuitem', { name: /URL/ }));
-    },
-  ],
-  ['the empty workspace', () => fireEvent.click(screen.getByTestId('workspace-picker-open-url'))],
-])('leaves an address half-typed in %s behind when another session without tabs is shown', (_name, open) => {
-  useLayoutStore.setState({ run: null, activeSessionId: 'chat-1' });
-  rtlRender(
-    <>
-      <TitleBarWorkspace />
-      <WorkspaceSurface />
-    </>,
-    { wrapper: TooltipProvider },
-  );
-  open();
-  fireEvent.change(screen.getByTestId('workspace-url-entry-input'), { target: { value: 'localhost:3000/a' } });
+it('can reopen a closed page only in the session that closed it', () => {
+  useLayoutStore.setState({ activeSessionId: 'chat-1' });
+  useActiveBasesStore.getState().setActiveBases({ worktreePath: PATH }, SCOPE);
+  openPanes([{ id: 'web', kind: 'url', title: 'Docs', url: 'https://example.org/', scopeKey: SCOPE }]);
+  useLayoutStore.getState().closeRunTab('pane-1', 'web');
+  render();
+  expect(screen.getByTestId('workspace-picker-reopen')).toHaveTextContent('Reopen Docs');
   act(() => useLayoutStore.getState().setActiveSession('chat-2'));
-  expect(screen.queryByTestId('workspace-url-entry-input')).toBeNull();
+  expect(screen.queryByTestId('workspace-picker-reopen')).toBeNull();
 });

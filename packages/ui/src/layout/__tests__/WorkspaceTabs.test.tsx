@@ -101,16 +101,16 @@ it('selects a tab on click, keeps a preview on double-click, and closes a backgr
   expect(pane().active).toBe('peek');
 });
 
-it('opens a launch config, a terminal or a typed URL from the +, in its own pane', () => {
+it('opens a launch config, a terminal or a blank URL tab from the +, in its own pane', () => {
   const receive = vi.fn();
   const unsubscribe = onSurfaceIntent(receive);
   launch.configs = [config('Web', true), config('Sleeper')];
-  launch.scopeStatuses = { Sleeper: 'running' };
+  launch.scopeStatuses = { Web: 'failed', Sleeper: 'running' };
   openTabs(SHELL);
   render();
 
   openMenu();
-  expect(screen.getByTestId('workspace-pane-launch-Web-pane-1')).toHaveTextContent('Webpreview');
+  expect(screen.getByTestId('workspace-pane-launch-Web-pane-1')).toHaveTextContent('WebFailed');
   expect(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1')).toHaveTextContent('Sleeperrunning');
   fireEvent.click(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1'));
   expect(launch.handleActivate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sleeper' }));
@@ -121,11 +121,7 @@ it('opens a launch config, a terminal or a typed URL from the +, in its own pane
 
   openMenu();
   fireEvent.click(screen.getByTestId('workspace-pane-open-url-pane-1'));
-  expect(screen.queryByTestId('workspace-tab-shell')).toBeNull();
-  const input = screen.getByTestId('workspace-url-entry-input');
-  fireEvent.change(input, { target: { value: 'localhost:5173' } });
-  fireEvent.keyDown(input, { key: 'Enter' });
-  expect(receive).toHaveBeenLastCalledWith({ type: 'open-url-tab', url: 'http://localhost:5173/', paneId: 'pane-1' });
+  expect(receive).toHaveBeenLastCalledWith({ type: 'open-url-tab', paneId: 'pane-1' });
   expect(pill('shell')).toBeInTheDocument();
   unsubscribe();
 });

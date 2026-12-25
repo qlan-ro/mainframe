@@ -135,7 +135,6 @@ const EXEMPT: Record<string, Exemption> = {
   },
   'features/tasks/sidebar/LabelAutocomplete.tsx': { count: 1, shownBy: 'the field’s `focus-within` line' },
   'features/viewers/CsvViewer.tsx': { count: 1, shownBy: 'the filter chip’s line' },
-  'layout/WorkspaceUrlEntry.tsx': { count: 1, shownBy: 'the address field’s line' },
 };
 
 /** Class lists as written: one string literal each. Counts the ones that drop the outline and bring nothing. */

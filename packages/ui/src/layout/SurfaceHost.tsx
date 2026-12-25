@@ -67,6 +67,7 @@ function useSurfaceIntents(select: (surface: SurfaceId) => void) {
   // Goes through the intent rather than calling the terminal store: the
   // subscriber resolves the cwd, spawns the PTY and lights the surface, so the
   // chord and the picker row can never diverge.
+  useShortcutAction('workspace.search-files', () => emitSurfaceIntent({ type: 'open-file-picker' }));
   useShortcutAction('workspace.new-terminal', () => emitSurfaceIntent({ type: 'new-terminal' }));
   useShortcutAction('workspace.new-url-tab', () => emitSurfaceIntent({ type: 'open-url-tab' }));
 }
