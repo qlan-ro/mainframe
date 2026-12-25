@@ -51,21 +51,19 @@ pub struct SendAwaitingOpts {
     pub is_terminal: Option<TerminalPred>,
 }
 
-type PendingMap = Arc<Mutex<HashMap<String, Pending>>>;
-
 pub struct ControlRequestChannel {
-    pending: PendingMap,
+    pending: Arc<Mutex<HashMap<String, Pending>>>,
     session_id: String,
 }
 
-struct PendingRequest {
-    pending: PendingMap,
+struct PendingRequest<'a> {
+    channel: &'a ControlRequestChannel,
     id: String,
 }
 
-impl Drop for PendingRequest {
+impl Drop for PendingRequest<'_> {
     fn drop(&mut self) {
-        let entry = self.pending.lock_recover().remove(&self.id);
+        let entry = self.channel.pending.lock_recover().remove(&self.id);
         drop(entry);
     }
 }
@@ -145,15 +143,14 @@ impl ControlRequestChannel {
         }
     }
 
-    /// Queues the request before it returns. `Err` when it never reached the CLI. The
-    /// future resolves to `None` when the answer is unknown.
-    pub(crate) fn send_observed(
-        &self,
+    /// Queues the request at once. The future resolves to `None` when the answer is unknown.
+    pub(crate) fn send_observed<'a>(
+        &'a self,
         stdin: Option<&StdinTx>,
         request: &Value,
         opts: SendAwaitingOpts,
         on_response: Option<ResponseCallback>,
-    ) -> Result<impl Future<Output = Raw> + Send + use<>, StdinWriteError> {
+    ) -> Result<impl Future<Output = Raw> + Send + use<'a>, StdinWriteError> {
         let request_id = nanoid!();
         let (tx, rx) = oneshot::channel();
         self.pending.lock_recover().insert(
@@ -165,7 +162,7 @@ impl ControlRequestChannel {
             },
         );
         let pending = PendingRequest {
-            pending: Arc::clone(&self.pending),
+            channel: self,
             id: request_id,
         };
         if let Err(error) = Self::write(stdin, request, &pending.id) {
@@ -182,19 +179,18 @@ impl ControlRequestChannel {
         let timeout = opts
             .timeout_ms
             .map_or_else(|| default_timeout(request), Duration::from_millis);
-        let (session_id, label) = (self.session_id.clone(), opts.label);
         Ok(async move {
-            let request_id = &pending.id;
-            match tokio::time::timeout(timeout, rx).await {
-                Ok(answer) => answer.ok().flatten(),
-                Err(_) => {
-                    tracing::warn!(
-                        %session_id, %request_id, %label,
-                        "{label} control_response timed out"
-                    );
-                    None
-                }
-            }
+            let Ok(answer) = tokio::time::timeout(timeout, rx).await else {
+                tracing::warn!(
+                    session_id = %self.session_id,
+                    request_id = %pending.id,
+                    label = %opts.label,
+                    "{} control_response timed out",
+                    opts.label
+                );
+                return None;
+            };
+            answer.ok().flatten()
         })
     }
 

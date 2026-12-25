@@ -273,14 +273,31 @@ The person is still asked unless all of these hold:
 - The CLI is 2.1.345 or later, the oldest version checked that sends
   `matched_ask_rule` and `hook_asked`. An older one could hide the person's own
   rule.
-- `bypassPermissions` is in force: it is the chat's own mode, the last mode
-  Mainframe sent, and the mode the CLI last reported. The report arrives after a
-  switch, plan mode leaves the chat's own mode as it was, and a failed switch to
-  Auto leaves the CLI in `default`, so no single one is enough.
+- `bypassPermissions` is the chat's own mode, and the CLI has confirmed it.
+
+The confirmation is the `permissionMode` of an `init` or `status` event that
+arrives after Mainframe sent `bypassPermissions`, at launch or live. Sending the
+mode again while it is in force keeps the confirmation, because the CLI may not
+report a mode that didn't change. Three things end it until the CLI reports
+`bypassPermissions` again:
+
+- Mainframe sends another mode, or an answer to a prompt sets one. Mainframe
+  then has to send `bypassPermissions` again first.
+- The CLI reports any other mode, including one Mainframe doesn't know.
+- An `init` names no mode. A `status` without one changes nothing.
 
 An answer and a mode switch can't overlap. A request that Mainframe reads after
-it sent the switch goes to the person, even if the CLI sent it before. If the
-answer can't be written, the person is asked too.
+it sent the switch goes to the person, even if the CLI sent it before. If
+Mainframe can't queue the answer for the CLI, it asks the person. It doesn't
+notice a queued answer that later fails to reach the CLI.
+
+Two gaps remain:
+
+- A chained command with a dangerous removal has the type `subcommandResults`.
+  That type can hide the person's ask rule without `matched_ask_rule`, so
+  Mainframe still asks.
+- Mainframe can't tell when a plugin's `tool.check` hook asked on top of a safety
+  check, so it allows that request.
 
 ## The Headless Contract (stream-json)
 
@@ -319,9 +336,9 @@ The fields below were checked live on 2.1.345 and 2.1.354:
 | Field | Meaning |
 |-------|---------|
 | `decision_reason_type` | Why the CLI asks. 2.1.354 knows `rule`, `mode`, `subcommandResults`, `permissionPromptTool`, `hook`, `asyncAgent`, `sandboxOverride`, `classifier`, `workingDir`, `safetyCheck` and `other` |
-| `decision_reason_code` | Narrows the type. `wide_removal` is the CLI's own check. `outside_reads_blocked` is a restriction the person set, and `org_ask_ceiling` one their organisation set |
+| `decision_reason_code` | Narrows the type. `wide_removal` is the CLI's own check. It comes with `safetyCheck`, or with `subcommandResults` for a chained command such as `cd /tmp && rm -rf /x`. `outside_reads_blocked` is a restriction the person set, and `org_ask_ceiling` one their organisation set |
 | `matched_ask_rule` | An ask rule the person wrote matched too. The type is still `safetyCheck` when both match, so the type alone hides the rule |
-| `hook_asked` | The person's PreToolUse hook asked too. The type is still `safetyCheck` here as well |
+| `hook_asked` | The person's PreToolUse hook asked too. The type is still `safetyCheck` here as well. According to the CLI's own text for the field, a plugin's `tool.check` hook that asks on top of a safety check is not marked |
 | `requires_user_interaction` | The tool needs the person, whatever the mode |
 
 `decision_reason` and `description` can quote the command, secrets included.

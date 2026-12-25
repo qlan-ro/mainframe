@@ -45,30 +45,6 @@ pub(super) fn asks_first(cli_mode: &str) -> bool {
     matches!(cli_mode, "default" | "acceptEdits")
 }
 
-/// Whether the answer moves the CLI into a mode that asks.
-pub(super) fn grants_asking_mode(response: &ControlResponse) -> bool {
-    use mainframe_types::adapter::ControlUpdate::SetMode;
-    let mut updates = response.updated_permissions.iter().flatten();
-    response.behavior == ControlBehavior::Allow
-        && updates.any(|update| {
-            matches!(
-                update,
-                SetMode {
-                    mode: PermissionMode::Default | PermissionMode::AcceptEdits,
-                    ..
-                }
-            )
-        })
-}
-
-/// Whether the answer moves the CLI into another mode. It can't grant `bypassPermissions`.
-pub(super) fn grants_mode(response: &ControlResponse) -> bool {
-    use mainframe_types::adapter::ControlUpdate::SetMode;
-    let mut updates = response.updated_permissions.iter().flatten();
-    response.behavior == ControlBehavior::Allow
-        && updates.any(|update| matches!(update, SetMode { .. }) && update.grantable())
-}
-
 impl ClaudeSession {
     pub(super) fn reset_plan_guard(&self, bypass: LaunchBypass) {
         *self.plan_guard.lock_recover() = PlanGuard {
@@ -157,7 +133,7 @@ impl ClaudeSession {
         } else {
             "default"
         };
-        if let Err(error) = self.write_cli_permission_mode(mode) {
+        if let Err(error) = self.write_cli_permission_mode(&base, mode) {
             tracing::error!(session_id = %self.id, %error, mode, "Claude may plan without asking");
         }
         drop(base);

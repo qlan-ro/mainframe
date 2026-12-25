@@ -56,7 +56,7 @@ async fn a_failed_probe_is_repeated_and_a_successful_one_is_kept() {
         partial_messages: true,
         prompt_snapshot: true,
         plan_ignores_bypass: true,
-        marks_own_asks: true,
+        reports_user_asks: true,
     };
 
     assert_eq!(probe().await, CliCapabilities::default());

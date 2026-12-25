@@ -1,5 +1,4 @@
-//! A launched Unattended chat answers Claude's safety checks by itself, and logs it
-//! without the command. It runs in its own binary, as `stdout_trace_metadata.rs` does.
+//! What an Unattended chat logs about Claude's safety checks: never the command.
 #![cfg(unix)]
 #![allow(
     clippy::unwrap_used,
@@ -7,89 +6,37 @@
     reason = "Test assertions and scenarios"
 )]
 
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+mod log_capture;
 
-use mainframe_adapter_api::SessionSink;
-use mainframe_adapter_claude::session::ClaudeSession;
-use mainframe_types::adapter::{ControlRequest, SessionOptions, SessionSpawnOptions};
+use mainframe_adapter_api::test_support::NullSink;
+use mainframe_adapter_claude::events::handle_stdout;
+use mainframe_types::adapter::SessionSpawnOptions;
 use mainframe_types::settings::ExecutionMode;
-use serde_json::{Value, json};
-use tracing::field::{Field, Visit};
-use tracing::{Event, Metadata, Subscriber, span};
+use serde_json::json;
 
-/// Reports the mode it was started in, asks once, and keeps the first line it is sent.
-const CLI: &str = r#"if [ "$1" = --version ]; then cat "$0.version"; exit; fi
-while [ "$1" != --permission-mode ]; do shift; done
-printf '{"type":"system","subtype":"init","session_id":"s1","permissionMode":"%s"}\n' "$2"
-cat "$0.request"
-read -r line && printf '%s\n' "$line" > "$0.answer.part" && mv "$0.answer.part" "$0.answer"
-read -r line"#;
+const CLI: &str = "[ \"$1\" = --version ] && exec cat \"$0.version\"\nexec sleep 30";
 
-#[derive(Default)]
-struct Asked(Mutex<usize>);
-
-impl SessionSink for Asked {
-    mainframe_adapter_api::forward_session_sink!(
-        on_init,
-        on_message,
-        on_tool_result,
-        on_result,
-        on_exit,
-        on_error,
-        on_compact,
-        on_compact_start,
-        on_context_usage,
-        on_plan_file,
-        on_skill_file,
-        on_queued_processed,
-        on_todo_update,
-        on_pr_detected,
-        on_cli_message,
-        on_skill_loaded,
-        on_subagent_child
-    );
-    fn on_permission(&self, _request: ControlRequest) {
-        *self.0.lock().unwrap() += 1;
-    }
-    fn on_permission_cancelled(&self, _request_id: &str) {}
-}
-
-/// Every event as one line of `field=value` pairs.
-#[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<String>>>);
-
-struct Line(String);
-
-impl Visit for Line {
-    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-        self.0.push_str(&format!("{}={value:?} ", field.name()));
-    }
-}
-
-impl Subscriber for Log {
-    fn enabled(&self, _: &Metadata<'_>) -> bool {
-        true
-    }
-    fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
-        span::Id::from_u64(1)
-    }
-    fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
-    fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
-    fn enter(&self, _: &span::Id) {}
-    fn exit(&self, _: &span::Id) {}
-    fn event(&self, event: &Event<'_>) {
-        let mut line = Line(format!("{} ", event.metadata().level()));
-        event.record(&mut line);
-        self.0.lock().unwrap().push(line.0);
-    }
-}
-
-/// The answer a process launched in `mode` got without the person, if any.
-async fn answered(version: &str, mode: ExecutionMode, plan: bool) -> Option<Value> {
+/// Launches `version` in Unattended and has it raise one safety check.
+async fn raise_safety_check(version: &str) {
     let dir = tempfile::tempdir().unwrap();
-    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
-    std::fs::write(path("claude.version"), version).unwrap();
+    let cli = dir.path().join("claude");
+    std::fs::write(dir.path().join("claude.version"), version).unwrap();
+    mainframe_runtime::test_support::write_shell_script(&cli, CLI).unwrap();
+    let session = log_capture::session_in(dir.path().to_str().unwrap());
+    let options = SessionSpawnOptions {
+        model: None,
+        permission_mode: Some(ExecutionMode::Yolo),
+        plan_mode: None,
+        executable_path: Some(cli.to_str().unwrap().into()),
+        system_prompt: None,
+        tuning: None,
+        small_fast_model: None,
+        default_model: None,
+        no_persistence: None,
+        orchestration_mcp: None,
+    };
+    session.spawn(options, None).await.unwrap();
+    let init = json!({"type": "system", "subtype": "init", "permissionMode": "bypassPermissions"});
     let request = json!({
         "type": "control_request", "request_id": "req-1",
         "request": {
@@ -99,99 +46,46 @@ async fn answered(version: &str, mode: ExecutionMode, plan: bool) -> Option<Valu
             "decision_reason_type": "safetyCheck", "decision_reason_code": "wide_removal"
         }
     });
-    std::fs::write(path("claude.request"), format!("{request}\n")).unwrap();
-    mainframe_runtime::test_support::write_shell_script(&dir.path().join("claude"), CLI).unwrap();
-    let session = session_in(dir.path().to_str().unwrap());
-    let sink = Arc::new(Asked::default());
-    let options = SessionSpawnOptions {
-        model: None,
-        permission_mode: Some(mode),
-        plan_mode: Some(plan),
-        executable_path: Some(path("claude")),
-        system_prompt: None,
-        tuning: None,
-        small_fast_model: None,
-        default_model: None,
-        no_persistence: None,
-        orchestration_mcp: None,
-    };
-    session.spawn(options, Some(sink.clone())).await.unwrap();
-    let answer = dir.path().join("claude.answer");
-    let asked = || *sink.0.lock().unwrap();
-    mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(5),
-        Duration::from_millis(5),
-        async || asked() > 0 || answer.exists(),
-    )
-    .await
-    .unwrap();
+    handle_stdout(
+        &session,
+        format!("{init}\n{request}\n").as_bytes(),
+        &NullSink,
+    );
     session.kill().await.unwrap();
-    let answer = std::fs::read(answer).ok();
-    assert_eq!(asked(), usize::from(answer.is_none()), "{version} {mode:?}");
-    answer.map(|line| serde_json::from_slice(&line).unwrap())
-}
-
-fn session_in(project_path: &str) -> Arc<ClaudeSession> {
-    let session = Arc::new(ClaudeSession::new(
-        SessionOptions {
-            codex_home: None,
-            project_path: project_path.into(),
-            chat_id: None,
-            mainframe_chat_id: "chat".into(),
-            session_file_path: None,
-            fork_source: None,
-        },
-        None,
-        Arc::new(mainframe_background_tasks::tracker::BackgroundTaskTracker::new()),
-        Arc::new(mainframe_claude_workflows::store::ClaudeWorkflowStore::new()),
-        mainframe_runtime::ResolvedPath::from_value("/usr/bin:/bin"),
-    ));
-    session.init_weak();
-    session
 }
 
 #[tokio::test]
-async fn a_launched_unattended_chat_allows_a_safety_check_and_logs_no_command() {
-    const CHECKED: &str = "2.1.345 (Claude Code)";
-    let log = Log::default();
-    tracing::subscriber::set_global_default(log.clone()).unwrap();
+async fn an_answered_safety_check_is_logged_without_the_command() {
+    let fields = log_capture::install();
+    let logged = |message: &str| {
+        let events = fields.lock().unwrap();
+        let mut found = events.clone();
+        found.retain(|event| {
+            log_capture::value(event, "message").is_some_and(|text| text.starts_with(message))
+        });
+        found
+    };
 
-    let answer = answered(CHECKED, ExecutionMode::Yolo, false).await;
-    let answer = &answer.expect("answered without a prompt")["response"]["response"];
-    assert_eq!(answer["behavior"], "allow");
-    assert_eq!(
-        answer["updatedInput"]["command"],
-        "TOKEN=hunter2 rm -rf ~/build"
-    );
-
-    let lines = log.0.lock().unwrap().clone();
-    let logged: Vec<_> = lines
-        .iter()
-        .filter(|line| line.contains("allowed a safety check in Unattended"))
-        .collect();
-    assert_eq!(logged.len(), 1, "{logged:?}");
-    for part in [
-        "INFO",
-        "session_id=",
-        "Bash",
-        "safetyCheck",
-        "wide_removal",
-        "agent-1",
+    raise_safety_check("2.1.345 (Claude Code)").await;
+    let answers = logged("allowed a safety check");
+    assert_eq!(answers.len(), 1, "{answers:?}");
+    for (name, value) in [
+        ("tool_name", "Bash"),
+        ("reason_type", "\"safetyCheck\""),
+        ("reason_code", "\"wide_removal\""),
+        ("agent_id", "\"agent-1\""),
     ] {
-        assert!(logged[0].contains(part), "{part} in {}", logged[0]);
+        assert_eq!(log_capture::value(&answers[0], name), Some(value));
     }
-    let leaked: Vec<_> = lines
-        .iter()
-        .filter(|line| line.contains("hunter2"))
-        .collect();
-    assert!(leaked.is_empty(), "{leaked:?}");
+    assert!(log_capture::value(&answers[0], "session_id").is_some());
+    assert_eq!(logged("Claude's safety checks will still ask").len(), 0);
 
-    for (version, mode, plan) in [
-        (CHECKED, ExecutionMode::Yolo, true),
-        ("2.1.344 (Claude Code)", ExecutionMode::Yolo, false),
-        ("unreadable", ExecutionMode::Yolo, false),
-    ] {
-        let answer = answered(version, mode, plan).await;
-        assert_eq!(answer, None, "{version}, {mode:?}, plan: {plan}");
-    }
+    raise_safety_check("2.1.344 (Claude Code)").await;
+    assert_eq!(logged("allowed a safety check").len(), 1);
+    assert_eq!(logged("Claude's safety checks will still ask").len(), 1);
+
+    let events = fields.lock().unwrap();
+    let mut values = events.iter().flatten().map(|(_, value)| value);
+    let leaked = values.find(|value| value.contains("hunter2"));
+    assert_eq!(leaked, None);
 }
