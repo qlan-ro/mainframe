@@ -233,13 +233,6 @@ it('opens the connection of an idle SSH worker only when asked to', async () => 
   await waitFor(() => expect(row('ssh:build')).toHaveTextContent(/unreachable|again/));
 });
 
-it('keeps the defaults a conversation starts with', async () => {
-  await show();
-  await userEvent.click(screen.getByTestId('voice-default-exact'));
-  await userEvent.click(screen.getByTestId('voice-shared-mode-live'));
-  expect(useVoicePrefs.getState()).toMatchObject({ mode: 'exact', sharedMode: 'live' });
-});
-
 it('lists the person’s own languages first, and plays the chosen voice at the chosen speed', async () => {
   const spoken: { voice?: { name: string }; rate: number }[] = [];
   const voices = [

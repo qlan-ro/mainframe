@@ -43,16 +43,17 @@ export function ComposerVoicePanel() {
 }
 
 /** Beside Send: starts voice in this chat. The panel replaces it. */
-export function ComposerVoiceButton() {
+export function ComposerVoiceButton({ live = false }: { live?: boolean }) {
   const aui = useAui();
   const { controller, name, botName, here } = useVoiceChat();
   if (!controller || here) return null;
   const create = () => aui.threadListItem.initialize();
   return (
     <VoiceButton
+      dictate={!live}
       name={botName ?? 'the agent'}
-      testId="chat-composer-voice"
-      start={() => void askForVoice(chatSubject(controller, name, create))}
+      testId={live ? 'chat-composer-live' : 'chat-composer-voice'}
+      start={() => void askForVoice({ ...chatSubject(controller, name, create), dictate: !live })}
     />
   );
 }

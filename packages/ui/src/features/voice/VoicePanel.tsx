@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { VoiceMode } from '@qlan-ro/mainframe-types';
+
 import type { CaptionPiece } from '@qlan-ro/mainframe-client-core/voice/captions';
 import { Button } from '@/components/ui/button';
-import { Segmented, type SegmentedOption } from '@/components/ui/segmented';
+
 import { applyFix, FIX_LABELS, retryVoice } from './voice-actions';
-import { startVoice, useVoiceSnapshot, useVoiceUi, voiceEngine } from './voice-session';
+import { useVoiceSnapshot, useVoiceUi, voiceEngine } from './voice-session';
 import { UnconfirmedWords } from './UnconfirmedWords';
 import { useVoiceView } from './use-voice-view';
 import { VoiceControls } from './VoiceControls';
@@ -71,19 +71,6 @@ function VoiceUsage() {
   );
 }
 
-const MODES: SegmentedOption<VoiceMode>[] = [
-  { id: 'live', label: 'Live', testId: 'voice-mode-live' },
-  { id: 'exact', label: 'Exact', testId: 'voice-mode-exact' },
-];
-
-function VoiceModeSwitch({ mode }: { mode: VoiceMode | null }) {
-  const change = (next: VoiceMode) => {
-    const { subject } = useVoiceUi.getState();
-    if (subject) void startVoice(subject, next);
-  };
-  return <Segmented size="sm" label="Voice mode" options={MODES} value={mode} onChange={change} />;
-}
-
 function VoiceRemedies({ view }: { view: VoiceView }) {
   const { fix, retry } = view;
   if (!fix && !retry) return null;
@@ -135,7 +122,7 @@ export function VoicePanel({ name }: { name: string }) {
       aria-label={`Voice with ${name}`}
       data-testid="voice-panel"
       data-phase={snapshot.phase}
-      className="mb-2 flex flex-col gap-1.5 rounded-lg bg-muted/60 px-2.5 py-2 text-meta text-muted-foreground focus-visible:focus-line-inset"
+      className="mb-2 flex flex-col gap-1.5 py-1 text-meta text-muted-foreground focus-visible:focus-line-inset"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <VoiceStateIcon phase={snapshot.phase} tone={view.tone} />
@@ -143,7 +130,6 @@ export function VoicePanel({ name }: { name: string }) {
           {view.label}
         </span>
         <div className="flex shrink-0 items-center gap-1 @max-[400px]/composer:ml-auto">
-          <VoiceModeSwitch mode={snapshot.mode} />
           <VoiceControls snapshot={snapshot} />
         </div>
       </div>

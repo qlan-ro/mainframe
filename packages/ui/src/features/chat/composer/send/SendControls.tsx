@@ -53,10 +53,12 @@ function DeliverButton({ submit, ready }: { submit: SubmitComposition; ready: bo
 }
 
 export function SendControls({
+  live,
   submit,
   pending = false,
   bridge = null,
 }: {
+  live?: React.ReactNode;
   submit: SubmitComposition;
   pending?: boolean;
   bridge?: LexicalComposerBridge | null;
@@ -92,6 +94,8 @@ export function SendControls({
       ) : stop.stopping || (stop.available && !hasDraft) ? (
         // Stopping shows until the turn ends, draft or not; Stop itself needs an empty draft.
         <StopButton stop={stop} />
+      ) : !hasDraft && live ? (
+        live
       ) : isRunning && !hasBotMention ? (
         <DeliverButton submit={submit} ready={canSubmit && !pending} />
       ) : (
