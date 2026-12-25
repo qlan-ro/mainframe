@@ -33,6 +33,7 @@ export interface ModelMenuProps {
   permissionMode: string | undefined;
   /** The provider's saved defaults; undefined while they are unknown. */
   saved: ProviderConfig | undefined;
+  onOpen: () => void;
   onChange: (patch: Pick<AskAgentStep, 'adapterId' | 'model' | 'permissionMode'>) => void;
   testId: string;
 }
@@ -56,13 +57,13 @@ function pickModel(adapter: AdapterInfo, model: string, permissionMode: string |
   return { adapterId: adapter.id, model, ...(losesAuto && { permissionMode: 'default' }) };
 }
 
-export function ModelMenu({ adapterId, model, permissionMode, saved, onChange, testId }: ModelMenuProps) {
+export function ModelMenu({ adapterId, model, permissionMode, saved, onOpen, onChange, testId }: ModelMenuProps) {
   const adapters = useAdapters();
   const activeAdapter = resolveStepAdapter(adapters, adapterId);
-  const activeModel = activeAdapter && runModel(activeAdapter, model, saved);
+  const activeModel = activeAdapter ? runModel(activeAdapter, model, saved) : UNKNOWN_MODEL;
 
   // A disabled button swallows pointer events, so the hint wraps the chip rather than triggering on it.
-  if (!activeAdapter || !activeModel) {
+  if (adapters.length === 0 || !activeModel) {
     return (
       <Hint label="No agent providers installed">
         <span className="inline-flex shrink-0">
@@ -74,10 +75,10 @@ export function ModelMenu({ adapterId, model, permissionMode, saved, onChange, t
     );
   }
 
-  const label = `Model: ${activeAdapter.name} · ${activeModel.label}`;
+  const label = activeAdapter ? `Model: ${activeAdapter.name} · ${activeModel.label}` : activeModel.label;
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => open && onOpen()}>
       {/* Hint WRAPS the trigger — inside it, TooltipTrigger's asChild would
           swallow the menu's own ref and onClick. */}
       <Hint label={label}>
@@ -109,7 +110,9 @@ export function ModelMenu({ adapterId, model, permissionMode, saved, onChange, t
                 key={m.id}
                 data-testid={`${testId}-model-option-${a.id}-${m.id}`}
                 onSelect={() => onChange(pickModel(a, m.id, permissionMode))}
-                className={a.id === activeAdapter.id && m.id === activeModel.id ? 'bg-chrome-selected font-medium' : ''}
+                className={
+                  a.id === activeAdapter?.id && m.id === activeModel.id ? 'bg-chrome-selected font-medium' : ''
+                }
               >
                 <span className="min-w-0 truncate" title={m.label}>
                   {m.label}

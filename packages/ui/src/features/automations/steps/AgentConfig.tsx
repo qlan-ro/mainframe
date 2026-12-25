@@ -34,7 +34,7 @@ export interface AgentConfigProps {
 
 export function AgentConfig({ step, onChange, tokens, testId }: AgentConfigProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const saved = useSavedProvider(resolveStepAdapter(useAdapters(), step.adapterId)?.id);
+  const { saved, reload } = useSavedProvider(resolveStepAdapter(useAdapters(), step.adapterId)?.id);
   const patch = (next: Partial<AskAgentStep>) => onChange({ ...step, ...next });
 
   return (
@@ -64,6 +64,7 @@ export function AgentConfig({ step, onChange, tokens, testId }: AgentConfigProps
             model={step.model}
             permissionMode={step.permissionMode}
             saved={saved}
+            onOpen={reload}
             onChange={patch}
             testId={testId}
           />
@@ -71,6 +72,7 @@ export function AgentConfig({ step, onChange, tokens, testId }: AgentConfigProps
             adapterId={step.adapterId}
             value={step.permissionMode}
             saved={saved}
+            onOpen={reload}
             onChange={patch}
             testId={testId}
           />
