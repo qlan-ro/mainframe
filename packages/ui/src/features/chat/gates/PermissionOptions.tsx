@@ -130,11 +130,13 @@ function PermissionAnswer({
         if (!blocked) onSelect(option);
       }}
     >
-      {{
-        'accept:Accept': 'Allow once',
-        'acceptForSession:Accept for session': 'Allow for this session',
-        'decline:Decline': 'Reject',
-      }[`${option.optionId}:${option.name}`] ?? option.name}
+      {(
+        {
+          'accept:Accept': 'Allow once',
+          'acceptForSession:Accept for session': 'Allow for this session',
+          'decline:Decline': 'Reject',
+        } as Record<string, string>
+      )[`${option.optionId}:${option.name}`] ?? option.name}
       {option.kind === 'allow_always' && <SavedBadge grants={grants} />}
     </Button>
   );

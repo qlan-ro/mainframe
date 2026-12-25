@@ -7,7 +7,7 @@ import { FILLED, ROUND } from './SendButton';
 import type { ComposerStop } from './use-stop';
 import { useStopShortcut } from './use-stop-shortcut';
 
-type Stop = Omit<ComposerStop, 'available'>;
+type Stop = Omit<ComposerStop, 'available' | 'count'> & { count?: number };
 
 export function StopButton({ stop, testId = 'chat-composer-cancel' }: { stop: Stop; testId?: string }) {
   const label = stop.stopping ? 'Stopping' : `Stop ${stop.target}`;
@@ -23,13 +23,13 @@ export function StopButton({ stop, testId = 'chat-composer-cancel' }: { stop: St
         onClick={(event) => stop.stop(event.currentTarget)}
         className={cn(
           ROUND,
-          stop.count > 1 && !stop.stopping && 'w-auto px-3 text-xs',
+          (stop.count ?? 1) > 1 && !stop.stopping && 'w-auto px-3 text-xs',
           stop.stopping ? 'border-input text-muted-foreground' : FILLED,
         )}
       >
         {stop.stopping ? (
           <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" />
-        ) : stop.count > 1 ? (
+        ) : (stop.count ?? 1) > 1 ? (
           `Stop all ${stop.count}`
         ) : (
           <svg viewBox="0 0 16 16" className="size-4" fill="currentColor" aria-hidden>
