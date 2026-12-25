@@ -5,7 +5,8 @@
  *
  * The list on screen is only its latest part, so it is not asked. The store holds the workspaces of
  * every worker, so a session the worker does not know is gone only when its workspace carries the id of
- * that worker's own database. Any request that fails leaves everything as it was.
+ * that worker's own database. Any request that fails, or that a connection change overtakes, leaves
+ * everything as it was.
  */
 import { useEffect } from 'react';
 import { chatExists, listChats } from '@/lib/api/chats';
@@ -14,7 +15,6 @@ import { nameWorkerDatabase } from '@/lib/daemon/worker-database';
 import { useLayoutStore } from '@/store/layout';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { daemonWs } from '../../../lib/daemon/ws-client';
-import { sessionListEpoch } from '../runtime/list-load-state';
 
 /** The ids travel in the URL, which has a length limit. */
 const IDS_PER_REQUEST = 50;
@@ -36,23 +36,21 @@ async function goneAmong(ids: readonly string[]): Promise<string[]> {
   return gone;
 }
 
-async function forgetEndedWorkspaces(port: number): Promise<void> {
-  const epoch = sessionListEpoch();
-  const switched = () => epoch !== sessionListEpoch();
+async function forgetEndedWorkspaces(port: number, overtaken: () => boolean): Promise<void> {
   nameWorkerDatabase(null);
   try {
     const database = await readWorkerId(port);
-    if (switched()) return;
+    if (overtaken()) return;
     nameWorkerDatabase(database);
     const saved = [...useLayoutStore.getState().sessions].filter(([id, ws]) => !isDraftSessionId(id) && !ws.ended);
     const statuses = await readStatuses(
       port,
       saved.map(([id]) => id),
     );
-    if (switched()) return;
+    if (overtaken()) return;
     const missing = saved.filter(([id, ws]) => ws.worker === database && !statuses.has(id)).map(([id]) => id);
     const gone = await goneAmong(missing);
-    if (switched()) return;
+    if (overtaken()) return;
     const known = [...statuses.keys()];
     const { endSessions, claimSessions } = useLayoutStore.getState();
     endSessions([...known.filter((id) => statuses.get(id) === 'archived'), ...gone]);
@@ -64,10 +62,16 @@ async function forgetEndedWorkspaces(port: number): Promise<void> {
 
 export function useSavedWorkspacePrune(port: number): void {
   useEffect(() => {
+    let run = 0;
     const check = () => {
-      if (daemonWs.connected) void forgetEndedWorkspaces(port);
+      const mine = ++run;
+      if (daemonWs.connected) void forgetEndedWorkspaces(port, () => mine !== run);
     };
     check();
-    return daemonWs.subscribeConnection(check);
+    const unsubscribe = daemonWs.subscribeConnection(check);
+    return () => {
+      run += 1;
+      unsubscribe();
+    };
   }, [port]);
 }

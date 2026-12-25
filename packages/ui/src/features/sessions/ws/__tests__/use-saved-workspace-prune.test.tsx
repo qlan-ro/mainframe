@@ -21,9 +21,8 @@ vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: ws }));
 vi.stubGlobal('fetch', network);
 
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { nameWorkerDatabase } from '@/lib/daemon/worker-database';
+import { nameWorkerDatabase, workerDatabase } from '@/lib/daemon/worker-database';
 import { useLayoutStore } from '@/store/layout';
-import { resetSessionListLoadState } from '../../runtime/list-load-state';
 import { useSavedWorkspacePrune } from '../use-saved-workspace-prune';
 
 const MAC = 'a'.repeat(32);
@@ -64,6 +63,10 @@ function openOn(target: DaemonTarget, database: string | null, ...ids: string[])
 }
 const saved = (worker = 'local') =>
   Object.keys(JSON.parse(localStorage.getItem(`mf:session-layout::${worker}`)!).state.sessions);
+function setConnected(connected: boolean) {
+  ws.connected = connected;
+  ws.listeners.forEach((listener) => listener());
+}
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 async function connect() {
   cleanup();
@@ -74,7 +77,6 @@ async function connect() {
 beforeEach(() => {
   localStorage.clear();
   ws.connected = true;
-  resetSessionListLoadState();
   useLayoutStore.setState({ sessions: new Map(), activeSessionId: null });
   workers = {
     '127.0.0.1': { database: MAC, chats: { here: 'active', archived: 'archived' }, side: ['side'] },
@@ -94,14 +96,38 @@ it('does so again on a later connect', async () => {
   openOn(local, MAC, 'here');
   await connect();
   workers['127.0.0.1']!.chats = {};
-  ws.connected = false;
-  ws.listeners.forEach((listener) => listener());
+  setConnected(false);
   await settle();
   expect(saved()).toEqual(['here']);
-  ws.connected = true;
-  ws.listeners.forEach((listener) => listener());
+  setConnected(true);
   await settle();
   expect(saved()).toEqual([]);
+});
+
+it.each<[late: string, path: string]>([
+  ['the name of the database', 'continuation-worker-id'],
+  ['the statuses', 'ids='],
+  ['that a session is missing', '/api/chats/here'],
+])('ignores a late answer with %s once another daemon has taken the port', async (_late, path) => {
+  openOn(local, MAC, 'here');
+  const chats: Worker['chats'] = path === 'ids=' ? { here: 'archived' } : {};
+  workers['127.0.0.1'] = { database: MAC, chats, side: [] };
+  let deliver: (() => void) | undefined;
+  network.mockImplementation(async (url) => {
+    const answered = answer(url);
+    if (!deliver && url.includes(path)) await new Promise<void>((resolve) => (deliver = resolve));
+    return answered;
+  });
+  await connect();
+  expect(deliver).toBeDefined();
+  setConnected(false);
+  workers['127.0.0.1'] = { database: STUDIO, chats: { here: 'active' }, side: [] };
+  setConnected(true);
+  await settle();
+  deliver!();
+  await settle();
+  expect(workerDatabase()).toBe(STUDIO);
+  expect(saved()).toEqual(['here']);
 });
 
 it('keeps an unknown session saved before its worker was noted, and learns the worker of the known ones', async () => {
@@ -140,9 +166,9 @@ it.each<[why: string, path: string, fail: () => Promise<Response>]>([
   ['the worker does not say which it is', 'continuation-worker-id', async () => Response.json({}, { status: 404 })],
   ['the last look at a missing session fails', '/api/chats/deleted', async () => Response.json({}, { status: 500 })],
   [
-    'the worker was switched before the answer',
+    'the connection was lost before the answer',
     'ids=',
-    async () => (resetSessionListLoadState(), Response.json({ success: true, data: [] })),
+    async () => (setConnected(false), Response.json({ success: true, data: [] })),
   ],
 ])('deletes nothing when %s', async (_why, path, fail) => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
