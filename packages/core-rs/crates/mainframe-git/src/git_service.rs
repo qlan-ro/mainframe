@@ -157,7 +157,13 @@ impl<E: GitExec> GitService<E> {
         if all {
             args.push("-a".to_string());
         }
-        Ok(parse_branch_list(&self.git(args).await?))
+        let mut list = parse_branch_list(&self.git(args).await?);
+        if list.head_moved {
+            let head = self.git(argv!["rev-parse", "--short", "HEAD"]).await?;
+            list.current = head.trim().to_string();
+            list.all.insert(0, list.current.clone());
+        }
+        Ok(list)
     }
 
     pub async fn current_branch(&self) -> Result<String, GitServiceError> {
