@@ -3,7 +3,7 @@
  * toolbar, and the address bar that stays live when nothing is mounted (#281).
  */
 import { fireEvent, screen } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { daemonSays, handle, mount, renderTab } from './url-tab-tunnel-harness';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { useLayoutStore } from '@/store/layout';
@@ -115,4 +115,25 @@ it('gives the address bar of a tab opened blank the keyboard once, and a restore
   expect(box).toHaveFocus();
   box.remove();
   unsubscribe();
+});
+
+it.each<[string, leave: (pane: string) => void]>([
+  ['another tab', (pane) => useLayoutStore.getState().activateRunTab(pane, 'before')],
+  ['another session', () => useLayoutStore.getState().setActiveSession('chat-2')],
+])('takes no keyboard for a blank tab that shows only after %s was picked', (_name, leave) => {
+  onTestFinished(subscribeToUrlTabIntents());
+  const before = { id: 'before', kind: 'terminal', title: 'zsh' } as const;
+  const pane = { id: 'pane-1', active: 'before', tabs: [before] };
+  useLayoutStore.setState({
+    activeSessionId: 'chat-1',
+    sessions: new Map(),
+    run: { dir: 'v', flex: [1], panes: [pane] },
+  });
+  emitSurfaceIntent({ type: 'open-url-tab' });
+  const { id } = useLayoutStore.getState().run!.panes[0]!.tabs[1]!;
+  leave('pane-1');
+  useLayoutStore.getState().setActiveSession('chat-1');
+  useLayoutStore.getState().activateRunTab('pane-1', id);
+  renderTab('', { tabId: id });
+  expect(document.body).toHaveFocus();
 });

@@ -1,11 +1,13 @@
 /** Opening a side chat by hand: which session it lands in, and what a daemon failure shows. */
-import { act, renderHook } from '@testing-library/react';
+import { act, fireEvent, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ switchToThread: vi.fn(), openSideChat: vi.fn(), error: vi.fn() }));
 let mainThreadId = 'parent';
 vi.mock('@assistant-ui/react', () => ({
-  useAui: () => ({ threads: { switchToThread: mocks.switchToThread, getState: () => ({ mainThreadId }) } }),
+  useAui: () => ({
+    threads: { switchToThread: mocks.switchToThread, getState: () => ({ mainThreadId, threadItems: [] }) },
+  }),
 }));
 vi.mock('@/lib/api/chats', () => ({ openSideChat: mocks.openSideChat }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: mocks.error } }));
@@ -50,6 +52,7 @@ it('opens it beside a parent already on screen, registers it, and never opens it
 
 it('activates a parent that is off screen first, and opens the tab in that parent’s workspace', async () => {
   showing('other');
+  mocks.switchToThread.mockImplementation(async (id: string) => void (mainThreadId = id));
   await open('parent');
   expect(mocks.switchToThread).toHaveBeenCalledWith('parent');
   expect(mocks.switchToThread).toHaveBeenCalledBefore(mocks.openSideChat);
@@ -81,6 +84,23 @@ it('stays with the session it was asked for in when the user leaves before it is
   });
   expect(onScreen()).toEqual([]);
   useLayoutStore.getState().setActiveSession('other');
+  expect(onScreen()).toEqual(['side']);
+  expect(takesKeyboard()).toBe(false);
+});
+
+it('leaves the keyboard to someone who types on in the parent while it opens', async () => {
+  const box = document.body.appendChild(document.createElement('textarea'));
+  box.focus();
+  let answer!: (chat: { id: string }) => void;
+  mocks.openSideChat.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  const { result } = renderHook(() => useOpenSideChat());
+  const opening = result.current('parent');
+  fireEvent.keyDown(box, { key: 'a' });
+  await act(async () => {
+    answer({ id: 'side' });
+    await opening;
+  });
+  box.remove();
   expect(onScreen()).toEqual(['side']);
   expect(takesKeyboard()).toBe(false);
 });

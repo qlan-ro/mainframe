@@ -13,7 +13,7 @@ import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { openSideChat } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
-import { watchTurn } from '@/features/sessions/navigation-turn';
+import { openLateChat } from '@/features/workspace-chat/late-chat';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useLayoutStore } from '@/store/layout';
 import { registerSideChat } from './side-chat-ids';
@@ -30,15 +30,19 @@ export function useOpenSideChat(): OpenSideChatFn {
   return useCallback(
     async (parentChatId: string, activateParent = true) => {
       const { mainThreadId } = aui.threads.getState();
-      if (activateParent && mainThreadId !== parentChatId) aui.threads.switchToThread(parentChatId);
+      const switching = activateParent && mainThreadId !== parentChatId;
+      const switched = switching ? aui.threads.switchToThread(parentChatId) : undefined;
       const sessionId = activateParent ? parentChatId : useLayoutStore.getState().activeSessionId;
-      const nothingPicked = watchTurn();
       try {
-        const sideChat = await openSideChat(port, parentChatId);
+        // A failed switch shows its own error, and the side chat still opens in its parent's workspace.
+        const arrived = Promise.resolve(switched).catch(() => undefined);
+        const request = openSideChat(port, parentChatId).then(async (opened) => (await arrived, opened));
+        const beside = activateParent ? parentChatId : mainThreadId;
+        const { chat: sideChat, takesFocus } = await openLateChat(aui.threads, beside, request);
         registerSideChat(sideChat.id, parentChatId);
         // Opened by hand: never opened for the user again.
         if (sessionId != null) claimFirstOpen(sessionId, sideChat.id, parentChatId);
-        if (sessionId == null || nothingPicked()) openSideChatTab(sideChat.id, sessionId);
+        if (sessionId == null || takesFocus) openSideChatTab(sideChat.id, sessionId);
         else openAutomaticSideChatTab(sideChat.id, sessionId);
       } catch (err) {
         mfToast.error(err instanceof Error ? err.message : 'Could not open side chat');

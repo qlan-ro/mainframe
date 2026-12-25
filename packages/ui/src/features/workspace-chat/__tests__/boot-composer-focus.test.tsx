@@ -23,15 +23,23 @@ import { openChatTab } from '../conversation-tabs';
 
 const mode = vi.hoisted(() => ({ current: 'textarea' as FieldMode }));
 const editorLoad = vi.hoisted(() => ({ pending: null as Promise<void> | null }));
+type EditorField = typeof import('@/features/chat/composer/lexical/ComposerLexicalField').ComposerLexicalField;
 vi.mock('@/features/chat/composer/lexical/lazy-fields', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/features/chat/composer/lexical/lazy-fields')>();
-  const { use } = await import('react');
+  const { lazy } = await import('react');
   const { ComposerLexicalField } = await import('@/features/chat/composer/lexical/ComposerLexicalField');
+  const held = new WeakMap<Promise<void>, EditorField>();
+  const heldUntil = (loaded: Promise<void>) => {
+    const field = lazy(() => loaded.then(() => ({ default: ComposerLexicalField })));
+    held.set(loaded, field as unknown as EditorField);
+    return held.get(loaded)!;
+  };
   return {
     ...original,
-    LazyComposerLexicalField: (props: React.ComponentProps<typeof ComposerLexicalField>) => {
-      if (editorLoad.pending) use(editorLoad.pending);
-      return <ComposerLexicalField {...props} />;
+    LazyComposerLexicalField: (props: React.ComponentProps<EditorField>) => {
+      const { pending } = editorLoad;
+      const EditorField = pending ? (held.get(pending) ?? heldUntil(pending)) : ComposerLexicalField;
+      return <EditorField {...props} />;
     },
   };
 });
@@ -219,3 +227,34 @@ it.each(FIELD_MODES.flatMap((fieldMode) => (['side', 'session'] as const).map((r
     }
   },
 );
+
+it.each([
+  ['stays in the main composer of someone who types there', true],
+  ['goes to the tab of someone who waits for it', false],
+])('the keyboard %s while the composer of a tab they opened loads', async (_name, types) => {
+  mode.current = 'chips';
+  let release!: () => void;
+  editorLoad.pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const previous = useLayoutStore.getState();
+  useLayoutStore.setState({ activeSessionId: 'parent', run: null, sessions: new Map() });
+  try {
+    render(
+      <>
+        <Field fieldMode="textarea" />
+        <Workspace />
+      </>,
+    );
+    const main = screen.getByTestId('chat-composer-input');
+    await act(async () => void openChatTab({ chatId: 'beside', role: 'fork', title: 'Beside' }));
+    if (types) fireEvent.keyDown(main, { key: 'a' });
+    await act(async () => release());
+    const beside = within(screen.getByTestId('workspace-conversation-chat-beside'));
+    const composer = await beside.findByTestId('chat-composer-input');
+    await waitFor(() => expect(types ? main : composer).toHaveFocus());
+  } finally {
+    cleanup();
+    useLayoutStore.setState(previous);
+  }
+});
