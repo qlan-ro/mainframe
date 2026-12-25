@@ -1,3 +1,4 @@
+import { workspaceKey } from '@/store/workspace-tab-actions';
 import { useEffect, useEffectEvent } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { findByChatId } from '@/features/chat/orchestration/use-session-items';
@@ -35,15 +36,25 @@ function useStep(): (direction: 1 | -1) => void {
 /** ⌘W is the native menu's Previous Chat item, so it arrives as an event and not as a key. */
 function useCloseMenu(onClose: () => void): void {
   const close = useEffectEvent(() => {
-    if (!isModalOpen()) onClose();
+    if (!isModalOpen() && !workspaceKey('close')) onClose();
   });
   useEffect(() => {
     let disposed = false;
+    function switchTab(event: KeyboardEvent) {
+      if (!event.metaKey || !event.shiftKey || event.altKey || event.ctrlKey || isModalOpen()) return;
+      if (event.code !== 'BracketLeft' && event.code !== 'BracketRight') return;
+      if (workspaceKey(event.code === 'BracketLeft' ? 'previous' : 'next')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+    window.addEventListener('keydown', switchTab, true);
     const subscription = onCloseTabMenu(() => {
       if (!disposed) close();
     }).catch((error: unknown) => log('warn', 'recent-chats', 'Could not listen for ⌘W', String(error)));
     return () => {
       disposed = true;
+      window.removeEventListener('keydown', switchTab, true);
       void subscription.then((unlisten) => unlisten?.());
     };
   }, []);

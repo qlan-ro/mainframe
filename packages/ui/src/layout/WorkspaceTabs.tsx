@@ -1,19 +1,5 @@
-/**
- * WorkspaceTabs — one workspace pane's tab pills and its `+`. The primary pane's
- * live in the title bar (W2); a second pane keeps them on its own strip.
- *
- * With no pane (nothing open in this scope) only the `+` renders. The inline URL
- * entry replaces the pill row rather than floating over the tab body: the native
- * child webview composites above the DOM and would swallow it.
- *
- * Both the pills and the add menu read the ACTIVE session's launch scope: the
- * surface renders only tabs matching it, so the active identity is the right
- * scope for start/stop (launch stop MUST pass chatId).
- *
- * data-testid: workspace-tab-strip-<paneId> on the pill row; the pills and the
- * add menu document their own.
- */
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { WorkspaceMoreTabs } from './WorkspaceMoreTabs';
+import { useEffect, useRef, useState } from 'react';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useLaunchActions } from '@/features/run/use-launch-actions';
@@ -26,29 +12,24 @@ import type { RunPane } from '@/store/run-pane';
 /** Closing the last tab collapses the workspace and its `+`; the toggle that reopens it stays. */
 const workspaceToggle = () => document.querySelector<HTMLElement>('[data-tut="workspace"]');
 
-/** How far the row's edge fades reach (`--scroll-fade-size`). */
-const FADE_SIZE = 20;
-
-/**
- * Scrolls the selected tab into view when it changes and whenever the row is
- * resized. A tab that fills the row (`data-filled`) has no room between the edge
- * fades, so they go: they would dissolve its close button.
- */
-function useSelectedTabInView(rowRef: RefObject<HTMLDivElement | null>, selected: string | null | undefined): void {
+function useFittingTabs(pane: RunPane | null) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(Infinity);
   useEffect(() => {
     const row = rowRef.current;
-    if (row == null || selected == null) return undefined;
-    const reveal = () => {
-      const tab = row.querySelector<HTMLElement>('[aria-selected="true"]');
-      if (tab == null) return;
-      row.toggleAttribute('data-filled', tab.offsetWidth > row.clientWidth - 2 * FADE_SIZE);
-      tab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    };
-    const observer = new ResizeObserver(reveal);
+    if (!row) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry?.contentRect.width) setWidth(entry.contentRect.width);
+    });
     observer.observe(row);
-    reveal();
     return () => observer.disconnect();
-  }, [rowRef, selected]);
+  }, [pane?.id]);
+  const tabs = pane?.tabs ?? [];
+  const count = tabs.length * 126 <= width ? tabs.length : Math.max(1, Math.floor((width - 108) / 126));
+  const shown = tabs.slice(0, count);
+  const active = tabs.find((t) => t.id === pane?.active);
+  if (active && !shown.includes(active)) shown[count - 1] = active;
+  return { rowRef, shown, hidden: tabs.filter((t) => !shown.includes(t)) };
 }
 
 export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
@@ -62,43 +43,33 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
     draftFolder,
   );
 
-  const rowRef = useRef<HTMLDivElement>(null);
-  useSelectedTabInView(rowRef, urlEntryOpen ? null : pane?.active);
-
-  if (urlEntryOpen) {
-    return (
-      <div data-no-drag className="flex min-w-0 flex-1 items-center">
-        <WorkspaceUrlEntry paneId={pane?.id} onDone={() => setUrlEntryOpen(false)} />
-      </div>
-    );
-  }
-
+  const { rowRef, shown, hidden } = useFittingTabs(pane);
+  if (!pane) return null;
+  if (urlEntryOpen) return <WorkspaceUrlEntry paneId={pane.id} onDone={() => setUrlEntryOpen(false)} />;
   return (
-    <>
-      {pane && (
-        <div
-          ref={rowRef}
-          data-testid={`workspace-tab-strip-${pane.id}`}
-          data-no-drag
-          data-scrollbar="none"
-          role="tablist"
-          aria-label="Workspace tabs"
-          onMouseDown={keepFocusOnTabPress}
-          onKeyDown={(event) => onTabListKeyDown(event, workspaceToggle)}
-          className="group/tabs flex h-full min-w-0 flex-initial items-center gap-1 overflow-x-auto scroll-fade-x data-filled:[--scroll-fade-size:0px]"
-        >
-          {pane.tabs.map((t) => (
-            <WorkspaceTabPill
-              key={t.id}
-              pane={pane}
-              tab={t}
-              configs={configs}
-              scopeStatuses={scopeStatuses}
-              onStop={handleStop}
-            />
-          ))}
-        </div>
-      )}
+    <div ref={rowRef} data-workspace-pane={pane.id} className="flex h-full min-w-0 flex-1 items-center">
+      <div
+        data-testid={`workspace-tab-strip-${pane.id}`}
+        data-no-drag
+        data-scrollbar="none"
+        role="tablist"
+        aria-label="Workspace tabs"
+        onMouseDown={keepFocusOnTabPress}
+        onKeyDown={(event) => onTabListKeyDown(event, workspaceToggle)}
+        className="group/tabs flex h-full min-w-0 flex-initial items-center gap-1 overflow-hidden"
+      >
+        {shown.map((t) => (
+          <WorkspaceTabPill
+            key={t.id}
+            pane={pane}
+            tab={t}
+            configs={configs}
+            scopeStatuses={scopeStatuses}
+            onStop={handleStop}
+          />
+        ))}
+      </div>
+      <WorkspaceMoreTabs tabs={hidden} paneId={pane.id} statuses={scopeStatuses} />
       <WorkspaceAddMenu
         projectId={projectId}
         paneId={pane?.id}
@@ -108,6 +79,6 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
         onLaunch={handleActivate}
         onOpenUrl={() => setUrlEntryOpen(true)}
       />
-    </>
+    </div>
   );
 }

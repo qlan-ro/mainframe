@@ -8,7 +8,6 @@ import {
   activateRunTab as activateRunTabReducer,
   closePane as closePaneReducer,
   closeRunTab as closeRunTabReducer,
-  isConversationTab,
   releaseRunScope as releaseRunScopeReducer,
   retargetUrlTab as retargetUrlTabReducer,
   tabIdsForScope,
@@ -44,7 +43,7 @@ import {
   type WorkspaceLayout,
 } from './layout-placement';
 import { useActiveBasesStore } from './active-bases-store';
-import { filterRunByScope } from './run-scope-filter';
+import { filterRunByScope, nothingVisible } from './run-scope-filter';
 
 export type { SurfaceId, WorkspaceLayout } from './layout-placement';
 export { isSurfaceFloor, isSurfaceLit } from './layout-placement';
@@ -59,20 +58,7 @@ export interface SessionWorkspace {
   ended?: true;
 }
 
-// ── store ─────────────────────────────────────────────────────────────────
-
 const INITIAL_LAYOUT: WorkspaceLayout = { top: ['chat'], topFlex: {} };
-
-/**
- * True once nothing the user can see is left in the workspace. Tabs of another
- * launch scope stay in the panes unseen, so an empty `run` alone is too late:
- * the last VISIBLE tab is the one whose close collapses the panel (W5).
- */
-function nothingVisible(run: RunState | null, closed: RunTab | undefined): boolean {
-  const scope =
-    closed == null || isConversationTab(closed) ? useActiveBasesStore.getState().scopeKey : (closed.scopeKey ?? null);
-  return filterRunByScope(run, scope) == null;
-}
 
 export interface LayoutStore {
   layout: WorkspaceLayout;
@@ -244,7 +230,13 @@ export const useLayoutStore = create<LayoutStore>()(
           releaseSubagentHistory(tab.chatId);
         }
         // Preview destruction: PreviewInstance's own unmount cleanup, once removed.
-        const nextRun = closeRunTabReducer(run, paneId, tabId);
+        const visible = filterRunByScope(run, useActiveBasesStore.getState().scopeKey);
+        const nextRun = closeRunTabReducer(
+          run,
+          paneId,
+          tabId,
+          visible?.panes.find((p) => p.id === paneId),
+        );
         const collapse = nothingVisible(nextRun, tab);
         writeWorkspace({ layout: collapse ? removeSurface(layout, 'workspace') : layout, run: nextRun });
       },

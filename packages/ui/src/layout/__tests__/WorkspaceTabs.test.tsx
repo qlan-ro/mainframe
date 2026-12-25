@@ -130,11 +130,13 @@ it('opens a launch config, a terminal or a typed URL from the +, in its own pane
   unsubscribe();
 });
 
-it('offers the + alone with nothing open, and to set up launch configs when the project has none', async () => {
+it('offers the + with the first tab and a setup action when the project has no launches', async () => {
   render();
   expect(screen.queryByRole('tablist')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Open in workspace' })).toBeNull();
+  act(() => openTabs(SHELL));
   openMenu();
-  expect(screen.getByTestId('workspace-add-menu-empty')).toHaveAccessibleName('New tab');
+  expect(screen.getByTestId('workspace-add-menu-pane-1')).toHaveAccessibleName('New tab');
   fireEvent.click(screen.getByRole('menuitem', { name: 'Set up launch configurations' }));
   await waitFor(() => expect(setUp).toHaveBeenCalledOnce());
 });
@@ -212,14 +214,13 @@ it.each<[string, KeyboardEventInit, boolean]>([
   expect(tabIds()).toEqual(['shell', 'web']);
 });
 
-it('scrolls to the selected tab, and to the next one when the selection moves', () => {
-  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
-  const scrolled = () => scroll.mock.contexts.map((tab) => (tab as HTMLElement).dataset.testid);
-  openTabs(SHELL, WEB);
+it('shows the shortest distinct folder for each matching file name', () => {
+  openTabs(
+    ...['one/src', 'two/src'].map((id): RunTab => ({ id, kind: 'code', title: 'index.ts', path: id + '/index.ts' })),
+  );
   render();
-  expect(scrolled()).toEqual(['workspace-tab-shell']);
-  act(() => useLayoutStore.getState().activateRunTab('pane-1', 'web'));
-  expect(scrolled()).toEqual(['workspace-tab-shell', 'workspace-tab-web']);
+  expect(title('one/src')).toHaveTextContent('one/src/index.ts');
+  expect(title('two/src')).toHaveTextContent('two/src/index.ts');
 });
 
 it('marks a file tab with unsaved edits until they are saved, an HTML file by where the daemon found it', () => {

@@ -180,12 +180,15 @@ export function activateRunTab(
  * Remove a tab from a pane; drop any pane left empty. Returns `null` when the
  * whole workspace is now empty (caller closes the workspace surface).
  */
-export function closeRunTab(run: RunState, paneId: string, tabId: string): RunState | null {
+export function closeRunTab(run: RunState, paneId: string, tabId: string, visible?: RunPane): RunState | null {
   const panes = run.panes
     .map((p) => {
       if (p.id !== paneId) return p;
       const tabs = p.tabs.filter((t) => t.id !== tabId);
-      const active = p.active === tabId ? (tabs[tabs.length - 1]?.id ?? null) : p.active;
+      const shown = visible ?? p;
+      const index = shown.tabs.findIndex((t) => t.id === tabId);
+      const neighbour = shown.tabs[index + 1] ?? shown.tabs[index - 1];
+      const active = shown.active === tabId ? (neighbour?.id ?? tabs[0]?.id ?? null) : p.active;
       return { ...p, tabs, active };
     })
     .filter((p) => p.tabs.length > 0);

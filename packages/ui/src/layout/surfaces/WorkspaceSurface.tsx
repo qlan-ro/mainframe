@@ -117,7 +117,12 @@ function WorkspaceFileBody({ tab, active }: Pick<TabBodyProps, 'tab' | 'active'>
 
 function WorkspacePaneView({ pane, primary, visible, scopeKey, projectId }: WorkspacePaneViewProps) {
   return (
-    <div data-testid={`workspace-pane-${pane.id}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      tabIndex={-1}
+      data-workspace-pane={pane.id}
+      data-testid={`workspace-pane-${pane.id}`}
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+    >
       {!primary && <WorkspaceTabStrip pane={pane} />}
       <div className="relative min-h-0 flex-1">
         {pane.tabs.map((t) => (
