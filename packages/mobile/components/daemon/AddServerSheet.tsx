@@ -23,18 +23,19 @@ type Step = 'url' | 'code';
 interface AddServerSheetProps {
   visible: boolean;
   onClose: () => void;
+  scan?: { address: string; code: string } | null;
   testID?: string;
 }
 
 /** URL-verify step feeding into the pairing-code step; on success registers the server and switches to it. */
-export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }: AddServerSheetProps) {
+export function AddServerSheet({ visible, onClose, scan, testID = 'add-server-sheet' }: AddServerSheetProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
-  const [step, setStep] = useState<Step>('url');
-  const [url, setUrl] = useState('');
-  const [code, setCode] = useState('');
-  const [error, setError] = useState('');
+  const [step, setStep] = useState<Step>(scan ? 'code' : 'url');
+  const [url, setUrl] = useState(scan?.address ?? '');
+  const [code, setCode] = useState(scan?.code ?? '');
+  const [error, setError] = useState(scan === null ? 'Invalid pairing link. Scan a new code or type the address.' : '');
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
 
@@ -120,6 +121,9 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
 
       {step === 'url' ? (
         <View className="flex-1 px-5">
+          <Text className="mb-3 text-mv-14 text-mv-text-2">
+            Scan the code in Remote access with your phone’s Camera app, or enter the address below.
+          </Text>
           <Text style={{ letterSpacing: 0.03 * 13 }} className="px-1 pb-[7px] text-[13px] uppercase text-mv-text-3">
             Worker URL
           </Text>
@@ -171,13 +175,16 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
       ) : (
         <View className="flex-1 items-center px-7">
           <Text className="mb-4 max-w-[260px] text-center text-[15px] leading-[21px] text-mv-text-2">
-            Enter the pairing code shown on the worker
+            {scan
+              ? 'Check this address against the one on your computer before pairing.'
+              : 'Enter the pairing code shown on the worker'}
           </Text>
+          {scan && <Text className="mb-3 text-mv-14 text-mv-text">{url}</Text>}
           <PairCodeInput
             InputComponent={BottomSheetTextInput}
             value={code}
             onChange={setCode}
-            onComplete={handlePair}
+            onComplete={scan ? undefined : handlePair}
           />
           {error ? (
             <Text

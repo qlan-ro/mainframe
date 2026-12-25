@@ -23,6 +23,9 @@ export function UrlStep({ url, onChangeUrl, error, loading, onConnect, onInvitat
       contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 28 }}
     >
       <BrandMark />
+      <Text className="mb-4 text-center text-mv-15 text-mv-text-2">
+        Scan the code in Remote access with your phone’s Camera app, or enter the address below.
+      </Text>
       <View className="w-full">
         <Text className="px-4 pb-[7px] text-mv-13 uppercase text-mv-text-3" style={{ letterSpacing: 0.03 * 13 }}>
           Worker URL
