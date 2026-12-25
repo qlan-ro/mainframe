@@ -103,6 +103,28 @@ it('closes a connection that was still being made when the session left its fold
   expect(open()).toEqual([DOCS]);
 });
 
+it('closes a connection that was still being made when the app moved to another daemon', async () => {
+  const session = editor({ folder: API });
+  await settle();
+  answering = false;
+  session.rerender({ folder: DOCS });
+  await settle();
+  await act(rebindLspToActiveDaemon);
+  session.unmount();
+  await settle();
+  act(() => sockets[1]!.onopen?.());
+  await settle();
+  expect(open()).toEqual([]);
+});
+
+it('closes a connection that takes too long, even if it opens later', async () => {
+  answering = false;
+  const session = editor({ folder: API });
+  await settle(15_100);
+  expect(open()).toEqual([]);
+  session.unmount();
+});
+
 it('keeps a folder another editor still shows, without connecting again', async () => {
   const [first, second] = [editor({ folder: API }), editor({ folder: API })];
   await settle();
@@ -130,15 +152,18 @@ it('leaves the connection of the project’s chats alone', async () => {
   expect(open()).toEqual(['chat-1']);
 });
 
-it('closes the connection a symbol search made, unless an editor uses it', async () => {
+it('closes the connection a symbol search made', async () => {
   const search = symbolSearch(API);
   await settle(300);
   expect(open()).toEqual([API]);
   search.rerender({ enabled: false });
   await settle();
   expect(open()).toEqual([]);
+});
 
+it('leaves the connection a symbol search shared with an editor', async () => {
   const session = editor({ folder: DOCS });
+  await settle();
   const other = symbolSearch(DOCS);
   await settle(300);
   other.unmount();
