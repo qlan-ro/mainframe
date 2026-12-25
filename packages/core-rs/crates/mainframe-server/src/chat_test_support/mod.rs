@@ -131,13 +131,18 @@ impl AdapterSession for StubSession {
     }
     fn spawn(
         &self,
-        _options: Option<SessionSpawnOptions>,
+        options: Option<SessionSpawnOptions>,
         sink: Option<Arc<dyn mainframe_adapter_api::SessionSink>>,
     ) -> BoxFuture<'_, Result<AdapterProcess, AdapterError>> {
         Box::pin(async move {
             if let Some(sink) = sink {
                 sink.on_init(&self.id);
                 if let Some(live) = &self.live {
+                    let mode = options.and_then(|options| options.permission_mode);
+                    live.modes
+                        .lock()
+                        .unwrap()
+                        .push((self.chat_id.clone(), mode));
                     live.sinks
                         .lock()
                         .unwrap()

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
-import type { MoveLink, MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import type {
+  MoveConversation,
+  MoveLink,
+  MoveReview,
+  MovedState,
+} from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { Chat, PrivateForkRow } from '@qlan-ro/mainframe-types';
 import { planMove, recoverMove, runMove, MoveRefused, type RunMove } from '../move-flow';
 import type { MoveRecord } from '../recovery';
@@ -28,7 +33,14 @@ const review: MoveReview = {
   },
 };
 const advert = { objectFormat: 'sha1', tips: [] };
-const conversation = { title: 'T', adapterId: 'claude', updatedAt: 't1', rows };
+const state: MovedState = {
+  settings: { adapterId: 'claude', model: 'opus', permissionMode: 'default', planMode: false, effort: 'high' },
+  pinned: true,
+  tags: [{ name: 'release', color: 'teal' }],
+  pullRequests: [],
+  bookmarks: [{ row: 0, excerpt: 'Start', turnTime: 7 }],
+};
+const conversation: MoveConversation = { title: 'T', adapterId: 'claude', updatedAt: 't1', rows, state };
 const bundle = new TextEncoder().encode('bundle').buffer as ArrayBuffer;
 const chat = { id: 'dest-chat' } as Chat;
 const target = {
@@ -45,7 +57,7 @@ function ports() {
     status: vi.fn(async () => links.get('c1') ?? null),
     review: vi.fn(async () => review),
     conversation: vi.fn(async () => conversation),
-    commit: vi.fn(async (_: string, link: MoveLink) => (links.set('c1', link), link)),
+    commit: vi.fn(async (_: string, link: MoveLink, ..._reviewed: unknown[]) => (links.set('c1', link), link)),
   };
   const destination = {
     advertise: vi.fn(async () => advert),
@@ -72,18 +84,28 @@ async function run(p: ReturnType<typeof ports>, over: Partial<RunMove> = {}) {
 }
 
 describe('runMove', () => {
-  it('streams the files, stages the reviewed rows, commits once and activates with only the receipt', async () => {
+  it('streams the files, stages the reviewed rows and state, commits once and activates with only the receipt', async () => {
     const p = ports();
     const outcome = await run(p);
     expect(outcome).toMatchObject({ kind: 'moved', chat });
     const staged = p.destination.stage.mock.calls[0]![1] as { rows: PrivateForkRow[]; moveId: string };
-    expect(staged).toMatchObject({ rows, title: 'T', manifest });
+    expect(staged).toMatchObject({ rows, title: 'T', manifest, state });
     expect(staged).not.toHaveProperty('bundle');
     expect(p.transfer.uploadBundle).toHaveBeenCalledWith('p9', staged.moveId, bundle);
     expect(p.source.review).toHaveBeenCalledWith('c1', advert);
+    const link = { moveId: staged.moveId, workerId: 'studio', projectId: 'p9', fingerprint: 'fp-1' };
+    const check = { advert, fingerprint: 'fp-1', updatedAt: 't1' };
+    expect(p.source.commit.mock.calls).toEqual([['c1', link, check, state.settings]]);
     expect(p.destination.activate).toHaveBeenCalledWith('p9', { moveId: staged.moveId, fingerprint: 'fp-1' });
     expect(p.destination.discard).not.toHaveBeenCalled();
     expect(p.saved.size).toBe(0);
+  });
+
+  it('moves a chat from an older worker, which sends no state', async () => {
+    const p = ports();
+    p.source.conversation.mockResolvedValue({ ...conversation, state: undefined });
+    expect(await run(p)).toMatchObject({ kind: 'moved', chat });
+    expect(p.destination.stage).toHaveBeenCalledWith('p9', expect.objectContaining({ state: undefined }));
   });
 
   it.each([

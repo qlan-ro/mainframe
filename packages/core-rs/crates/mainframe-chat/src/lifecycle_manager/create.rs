@@ -64,8 +64,9 @@ impl ChatLifecycleManager {
         Ok(chat)
     }
 
-    /// A private fork under the provider's defaults. Its history is the
-    /// imported snapshot, so its message cache is left to load it.
+    /// A private fork under the provider's defaults, except where a moved chat
+    /// brings its own settings. Its history is the imported snapshot, so its
+    /// message cache is left to load it.
     pub async fn create_private_fork(
         &self,
         new_chat: NewChat,
@@ -77,7 +78,9 @@ impl ChatLifecycleManager {
             .deps
             .chats_create_private_fork(&new_chat, fork)?;
         if outcome.created {
-            if plan_mode {
+            let moved = fork.continuation.as_ref();
+            let brings_settings = moved.is_some_and(|to| to.state.is_some());
+            if plan_mode && !brings_settings {
                 self.start_in_plan_mode(&mut outcome.chat)?;
             }
             info!(chat_id = outcome.chat.id, "private fork created");

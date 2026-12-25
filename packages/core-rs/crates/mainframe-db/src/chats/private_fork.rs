@@ -97,6 +97,9 @@ impl ChatsRepository {
         )?;
         if let Some(checkout) = &fork.continuation {
             crate::continuations::activate(&tx, &new_chat.project_id, &id, checkout)?;
+            if let Some(state) = &checkout.state {
+                self.keep_state(&tx, &id, &import_id, state)?;
+            }
         }
         let chat = self.get_inserted(&id)?;
         tx.commit()?;

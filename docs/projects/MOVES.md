@@ -52,6 +52,23 @@ A copied message keeps the time it was said. One whose time the source doesn’t
 
 A copied tool step has only its tool’s name and output. The transcript shows it as an `imported_step`, which no client or provider acts on. Messages carry no sender, so the copy can’t name who wrote each one.
 
+## What the chat keeps
+
+`GET /move/conversation` returns `state`: how the chat runs, its pin, its tags with their colours, its pull requests and its bookmarks. The desktop passes it to staging, which checks it and refuses other values on a retry. Activation writes it in the transaction that creates the chat, before the next step goes out.
+
+The moved chat never asks less than it did on the source:
+
+- It keeps the chat’s permission mode and plan mode, whatever new chats start with on the destination.
+- Another provider follows the rules of a provider switch. Auto becomes Interactive where the provider has no Auto, and plan mode ends where it has none.
+- A worker that sends no `state` leaves a chat on Interactive, without plan mode.
+- `POST /move/commit` takes the staged `settings` and refuses once the chat has others. A change of settings doesn’t change the chat’s `updatedAt`, so the review’s check alone would miss it.
+
+The model, effort and other tuning belong to the provider. With another provider the destination’s defaults for it apply. They also apply to what the chat left open and to a model the destination’s catalogue doesn’t list.
+
+A tag the destination already has keeps its colour there. A bookmark names its copied row by position, because the copied messages get new IDs. It lands on the prompt of the turn it marks. A turn the agent began by itself is copied as part of the prompt’s turn before it, so its bookmark lands there. A bookmark whose turn didn’t travel is dropped.
+
+A chat handed to another person keeps none of this and starts under the recipient’s own defaults.
+
 ## Next step
 
 Activation sends the move’s next step as the chat’s first message. The destination clears the stored step before it sends, so neither a retry nor a restart sends it twice. If the worker stops between the two, the step is lost and the member types it. A step that certainly never reached the agent is stored again and goes out on the next activation. Leave `nextStep` out when the session goes to another person.
