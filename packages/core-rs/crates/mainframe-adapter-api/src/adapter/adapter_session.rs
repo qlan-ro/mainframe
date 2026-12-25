@@ -52,6 +52,10 @@ pub trait AdapterSession: Send + Sync {
     fn effective_permission_mode(&self) -> Option<mainframe_types::settings::PermissionMode> {
         None
     }
+    /// The session is set to Auto, but its provider runs it in a mode that asks, or plans from one.
+    fn auto_turned_down(&self) -> bool {
+        false
+    }
     /// A shutdown was requested, and the adapter still owns the departing session.
     fn is_closing(&self) -> bool {
         false
@@ -198,8 +202,7 @@ pub trait AdapterSession: Send + Sync {
     /// cannot page this session, or cannot do it faithfully: the caller reads
     /// the whole history instead. A window is for the first resume reply only;
     /// nothing may treat it as the complete history.
-    fn load_history_window<'a>(&'a self, req: WindowRequest<'a>) -> HistoryPageFuture<'a> {
-        let _ = req;
+    fn load_history_window<'a>(&'a self, _req: WindowRequest<'a>) -> HistoryPageFuture<'a> {
         Box::pin(async { Ok(None) })
     }
     /// Whether [`load_history_window`](Self::load_history_window) is expected
@@ -278,15 +281,12 @@ pub trait AdapterSession: Send + Sync {
 
     /// Stop a running background task by id. An adapter whose CLI cannot stop
     /// one task keeps the default refusal.
-    fn stop_background_task(&self, task_id: String) -> BoxFuture<'_, Result<(), AdapterError>> {
-        let _ = task_id;
+    fn stop_background_task(&self, _task_id: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(async { Err(AdapterError::Unsupported("stop a background task")) })
     }
 
-    /// Apply a fully-resolved tuning to a live session. Optional; the default is
-    /// a no-op.
-    fn apply_tuning(&self, tuning: ResolvedTuning) -> BoxFuture<'_, Result<(), AdapterError>> {
-        let _ = tuning;
+    /// Apply a fully-resolved tuning to a live session. The default is a no-op.
+    fn apply_tuning(&self, _tuning: ResolvedTuning) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(async { Ok(()) })
     }
     /// Asks for a new `on_context_usage` report, where the provider gives one on request.

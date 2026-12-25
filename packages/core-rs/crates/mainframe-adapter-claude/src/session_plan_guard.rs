@@ -36,7 +36,7 @@ impl LaunchBypass {
 #[derive(Default)]
 pub(crate) struct PlanGuard {
     on: bool,
-    /// The CLI rejected it for a chat that asks.
+    /// The CLI rejected it for a chat that asks, and has not accepted it since.
     refused: bool,
     bypass: LaunchBypass,
 }
@@ -101,20 +101,21 @@ impl ClaudeSession {
             )
             .map_err(|error| self.not_written(error))?;
         guard.on = on;
-        guard.refused = false;
         Ok(())
     }
 
     fn guard_answer_recorder(&self, on: bool) -> crate::session_control::ResponseCallback {
         let weak = self.weak_self.get().cloned();
         Box::new(move |raw| {
-            if !is_control_error(raw) {
-                return;
-            }
-            let error = control_failure(raw.as_ref(), "apply_flag_settings");
             let Some(session) = weak.and_then(|weak| weak.upgrade()) else {
                 return;
             };
+            if !is_control_error(raw) {
+                let mut guard = session.plan_guard.lock_recover();
+                guard.refused &= guard.on != on;
+                return;
+            }
+            let error = control_failure(raw.as_ref(), "apply_flag_settings");
             tracing::error!(session_id = %session.id, %error, on, "Claude refused the plan approval setting");
             session.record_guard_refusal(on);
         })
@@ -169,6 +170,12 @@ impl ClaudeSession {
         {
             tracing::error!(%error, on, "plan approval setting not written");
         }
+    }
+
+    pub(super) fn auto_is_turned_down(&self) -> bool {
+        let auto = *self.base_permission_mode.lock_recover() == "auto";
+        let guard = self.plan_guard.lock_recover();
+        auto && (guard.on || guard.refused)
     }
 
     pub(super) fn mode_refusal(&self, mode: ExecutionMode) -> Option<AdapterError> {

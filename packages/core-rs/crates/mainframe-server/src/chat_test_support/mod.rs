@@ -129,6 +129,10 @@ impl AdapterSession for StubSession {
     fn effective_permission_mode(&self) -> Option<PermissionMode> {
         *self.live.as_ref()?.effective.lock().unwrap()
     }
+    fn auto_turned_down(&self) -> bool {
+        let live = self.live.as_ref();
+        live.is_some_and(|live| live.auto_turned_down.load(Ordering::SeqCst))
+    }
     fn is_spawned(&self) -> bool {
         self.spawned.load(Ordering::SeqCst)
     }

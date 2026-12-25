@@ -59,7 +59,7 @@ A copied tool step has only its tool’s name and output. The transcript shows i
 The moved chat never asks less than it did on the source:
 
 - It keeps the chat’s permission mode and plan mode, whatever new chats start with on the destination.
-- An Auto that the source’s provider turned down moves as Interactive, because the chat was asking.
+- An Auto that the source’s provider turned down moves as Interactive, also while the chat plans, because the chat was asking.
 - Another provider follows the rules of a provider switch. Auto becomes Interactive where the provider has no Auto, and plan mode ends where it has none.
 - A worker that sends no `state` leaves a chat on Interactive, without plan mode.
 - `POST /move/commit` takes the staged `settings` and refuses once the chat has others. A change of settings doesn’t change the chat’s `updatedAt`, so the review’s check alone would miss it.

@@ -11,7 +11,7 @@ use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, Messag
 use mainframe_types::model_choice::{find_model, inherits_model};
 use mainframe_types::moved_state::{MovedBookmark, MovedSettings, MovedState, MovedTag};
 use mainframe_types::private_fork::MAX_FORK_BODY_BYTES;
-use mainframe_types::settings::{ExecutionMode, PermissionMode};
+use mainframe_types::settings::ExecutionMode;
 
 const MAX_ID_CHARS: usize = 200;
 
@@ -91,12 +91,8 @@ fn leads_turn(message: &ChatMessage) -> bool {
 }
 
 /// An Auto the source's provider turned down runs as a mode that asks.
-pub(super) fn as_it_runs(settings: &mut MovedSettings, effective: Option<PermissionMode>) {
-    let asks = matches!(
-        effective,
-        Some(PermissionMode::Default | PermissionMode::AcceptEdits)
-    );
-    if settings.permission_mode == ExecutionMode::Auto && asks {
+pub(super) fn as_it_runs(settings: &mut MovedSettings, auto_turned_down: bool) {
+    if settings.permission_mode == ExecutionMode::Auto && auto_turned_down {
         settings.permission_mode = ExecutionMode::Default;
     }
 }
@@ -113,7 +109,7 @@ pub(super) fn unchanged(
         && staged.permission_mode == ExecutionMode::Default
     {
         // `as_it_runs` staged a stored Auto this way.
-        as_it_runs(now, Some(PermissionMode::Default));
+        as_it_runs(now, true);
     }
     if staged.is_some() && staged != now.as_ref() {
         return Err(DbError::Invalid(

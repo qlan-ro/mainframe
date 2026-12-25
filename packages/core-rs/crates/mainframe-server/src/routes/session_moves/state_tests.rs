@@ -106,10 +106,10 @@ async fn settings_changed_after_the_review_stop_the_move() {
 
 #[tokio::test]
 async fn an_auto_the_source_turned_down_moves_as_interactive() {
-    use PermissionMode::{AcceptEdits, Auto, Default};
+    use PermissionMode::{Auto, Default, Plan};
     let mut pair = Pair::start().await;
     let config = format!("PATCH /api/chats/{}/config", pair.id);
-    let auto = json!({"permissionMode":"auto"});
+    let auto = json!({"permissionMode":"auto","planMode":true});
     pair.source.data(&config, auto).await;
     let source = source(&pair, vec![]).await;
     let mut adapter = StubAdapter::live("claude");
@@ -120,15 +120,18 @@ async fn an_auto_the_source_turned_down_moves_as_interactive() {
     source.ctx.chat.chat_manager.start_chat(&pair.id).await;
 
     let read = format!("GET {}/conversation", pair.origin);
-    for (runs, moves) in [
-        (None, "auto"),
-        (Some(Auto), "auto"),
-        (Some(AcceptEdits), "default"),
-        (Some(Default), "default"),
+    for (runs, turned_down, moves) in [
+        (None, false, "auto"),
+        (Some(Auto), false, "auto"),
+        (Some(Plan), false, "auto"),
+        (Some(Default), true, "default"),
+        (Some(Plan), true, "default"),
     ] {
         *live.effective.lock().unwrap() = runs;
+        let turned = &live.auto_turned_down;
+        turned.store(turned_down, std::sync::atomic::Ordering::SeqCst);
         let settings = &source.data(&read, "").await["state"]["settings"];
-        assert_eq!(settings["permissionMode"], moves, "runs {runs:?}");
+        assert_eq!(settings["permissionMode"], moves, "{runs:?}, {turned_down}");
     }
 
     staged(&mut pair, &source, "claude").await;

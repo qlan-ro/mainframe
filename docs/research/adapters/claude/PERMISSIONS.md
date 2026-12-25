@@ -246,10 +246,13 @@ to Unattended when it started without the flag, and refuses plan mode when it
 started with it and has since moved to any other mode, Auto included.
 
 If the CLI rejects the `false`, Mainframe sends it back to the chat's own mode,
-or to `default`, and refuses plan mode until a later mode change gets the
-setting accepted. If the CLI refuses Auto while it runs in `bypassPermissions`,
-Mainframe sends `default`, then `plan` again when it was planning and plans
-there still ask.
+or to `default`, and refuses plan mode until the CLI accepts the setting after a
+later mode change, or the chat moves to Auto or Unattended.
+
+A process that may run in `bypassPermissions` gets the `false` and `default`
+before the request for `auto`. Commands then need approval when the CLI refuses
+Auto, answers late or never answers. A switch to Auto ends a plan, as every other mode
+change does.
 
 ## The Headless Contract (stream-json)
 

@@ -49,12 +49,9 @@ impl ClaudeSession {
             *base_mode = cli_mode;
             return Ok(());
         }
-        let previous = std::mem::replace(
-            &mut *self.base_permission_mode.lock_recover(),
-            cli_mode.clone(),
-        );
+        let previous = self.enter_auto()?;
         let fallback = crate::events::reported_permission_mode(&json!(previous))
-            .filter(|mode| *mode != PermissionMode::Auto)
+            .filter(|mode| !matches!(mode, PermissionMode::Auto | PermissionMode::Yolo))
             .unwrap_or(PermissionMode::Default);
         self.request_live_auto(fallback)
             .await
@@ -73,6 +70,16 @@ impl ClaudeSession {
         }
         Ok(())
     }
+    /// Claude can refuse Auto or never answer, so a process that runs everything asks first.
+    fn enter_auto(&self) -> Result<String, AdapterError> {
+        let mut base = self.base_permission_mode.lock_recover();
+        let effective = self.permission_report.lock_recover().effective;
+        if *base == "bypassPermissions" || effective == Some(PermissionMode::Yolo) {
+            self.write_base_mode("default")?;
+            self.permission_report.lock_recover().spawn_auto_pending = false;
+        }
+        Ok(std::mem::replace(&mut *base, "auto".into()))
+    }
     async fn request_live_auto(&self, fallback: PermissionMode) -> Result<(), AdapterError> {
         let stdin = self
             .stdin_clone()
@@ -87,7 +94,7 @@ impl ClaudeSession {
                     timeout_ms: None,
                     is_terminal: None,
                 },
-                Some(self.auto_answer_recorder(fallback)),
+                Some(self.auto_answer_recorder()),
             )
             .await
             .map_err(|error| self.not_written(error))?;
@@ -99,25 +106,7 @@ impl ClaudeSession {
         }
         Ok(())
     }
-    /// After a refused Auto: the CLI still runs everything, while the chat shows that it asks.
-    fn leave_bypass(&self) {
-        let effective = self.permission_report.lock_recover().effective;
-        let plans = effective == Some(PermissionMode::Plan) && self.plan_refusal().is_none();
-        let base = self.base_permission_mode.lock_recover();
-        if *base != "auto" {
-            return;
-        }
-        // Planning again from `default` keeps the CLI from returning to bypass after the plan.
-        for mode in ["default"].into_iter().chain(plans.then_some("plan")) {
-            if let Err(error) = self.write_cli_permission_mode(mode) {
-                tracing::error!(session_id = %self.id, %error, mode, "Claude may still run everything");
-            }
-        }
-    }
-    fn auto_answer_recorder(
-        &self,
-        fallback: PermissionMode,
-    ) -> crate::session_control::ResponseCallback {
+    fn auto_answer_recorder(&self) -> crate::session_control::ResponseCallback {
         let weak = self.weak_self.get().cloned();
         let sink = self.permission_report.lock_recover().sink.clone();
         Box::new(move |response| {
@@ -136,10 +125,6 @@ impl ClaudeSession {
                 ),
                 Some("error") => {
                     session.guard_auto_fallback(None, true);
-                    let effective = session.permission_report.lock_recover().effective;
-                    if [Some(fallback), effective].contains(&Some(PermissionMode::Yolo)) {
-                        session.leave_bypass();
-                    }
                     if let Some(sink) = sink {
                         sink.on_effective_permission_mode(true);
                     }
@@ -161,6 +146,7 @@ impl ClaudeSession {
         }
         let mode = self.base_permission_mode.lock_recover().clone();
         if mode == "auto" {
+            self.enter_auto()?;
             return self.request_live_auto(PermissionMode::Plan).await;
         }
         self.write_base_mode(&mode)

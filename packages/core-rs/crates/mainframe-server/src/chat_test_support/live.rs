@@ -19,6 +19,8 @@ pub(crate) struct LiveStub {
     pub(super) modes: Mutex<Vec<(String, Option<ExecutionMode>)>>,
     /// The mode the sessions report they run in.
     pub(crate) effective: Mutex<Option<PermissionMode>>,
+    /// The sessions' provider turned their Auto down.
+    pub(crate) auto_turned_down: AtomicBool,
     /// Every steer a session took, as `(chat, text, uuid)`.
     pub(super) steered: Mutex<Vec<(String, String, Option<String>)>>,
     /// Sessions acknowledge queued input by replaying its uuid, as Claude.

@@ -46,7 +46,9 @@ pub(super) async fn load(ctx: &AppCtx, id: &str) -> Result<Conversation, ApiErro
     let title = if title.is_empty() { "Session" } else { title };
     let (rows, copied) = completed(&messages, &exchanges)?;
     let mut state = state::read(ctx, id, &messages, &copied).await?;
-    state::as_it_runs(&mut state.settings, chat.effective_permission_mode);
+    let session = manager.get_session_for_chat(id);
+    let turned_down = session.is_some_and(|session| session.auto_turned_down());
+    state::as_it_runs(&mut state.settings, turned_down);
     Ok(Conversation {
         title: title.chars().take(MAX_TITLE_CHARS).collect(),
         adapter_id: chat.adapter_id,

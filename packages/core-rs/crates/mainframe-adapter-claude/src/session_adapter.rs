@@ -44,6 +44,9 @@ impl AdapterSession for ClaudeSession {
     fn effective_permission_mode(&self) -> Option<PermissionMode> {
         self.permission_report.lock_recover().effective
     }
+    fn auto_turned_down(&self) -> bool {
+        self.auto_is_turned_down()
+    }
     fn is_spawned(&self) -> bool {
         ClaudeSession::is_spawned(self)
     }

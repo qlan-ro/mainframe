@@ -157,7 +157,11 @@ async fn a_mode_change_the_cli_never_got_is_not_kept() {
         s.set_stdin_for_test(Some(tx));
         rx
     };
-    for (room, mode) in [(0, Interactive), (1, Interactive), (0, Auto)] {
+    for (room, mode) in [0, 1]
+        .map(|room| (room, Interactive))
+        .into_iter()
+        .chain([0, 1, 2].map(|room| (room, Auto)))
+    {
         s.reset_plan_guard(LaunchBypass::Harmless);
         let _held = full(room);
         let result = s.set_permission_mode(mode).await;
@@ -169,48 +173,49 @@ async fn a_mode_change_the_cli_never_got_is_not_kept() {
     }
 }
 
-/// Answers the pending switch to Auto and returns what follows it on stdin.
+/// Switches to Auto and returns all that was sent. `None` never answers the request.
 async fn switch_to_auto(
     s: &Arc<ClaudeSession>,
     rx: &mut mpsc::Receiver<Vec<u8>>,
-    answer: &str,
+    answer: Option<&str>,
 ) -> Vec<String> {
     let session = s.clone();
     let switch = tokio::spawn(async move { session.set_permission_mode(Auto).await });
-    let line = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await;
-    let request: Value = serde_json::from_slice(&line.unwrap().unwrap()).unwrap();
-    assert_eq!(request["request"]["mode"], "auto");
+    let mut sent = Vec::new();
+    let mut last = Vec::new();
+    while sent.last().is_none_or(|line| line != "auto") {
+        let line = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await;
+        last = line.unwrap().unwrap();
+        sent.push(short(&last));
+    }
+    if sent.contains(&"default".into()) {
+        let sink = s.permission_report.lock_recover().sink.clone();
+        let sink = sink.and_then(|sink| sink.upgrade());
+        report(s, "init", "default", sink.as_deref().unwrap_or(&NullSink));
+    }
     assert!(written(rx).is_empty(), "nothing changes before the answer");
+    let request: Value = serde_json::from_slice(&last).unwrap();
     let id = request["request_id"].as_str().unwrap();
-    s.control.resolve(id, Some(json!({ "subtype": answer })));
+    if let Some(answer) = answer {
+        s.control.resolve(id, Some(json!({ "subtype": answer })));
+    }
     switch.await.unwrap().unwrap();
-    written(rx)
+    sent.extend(written(rx));
+    sent
+}
+
+fn report(s: &ClaudeSession, subtype: &str, mode: &str, sink: &dyn SessionSink) {
+    let event = json!({"type": "system", "subtype": subtype, "permissionMode": mode});
+    crate::events::handle_stdout(s, format!("{event}\n").as_bytes(), sink);
 }
 
 #[tokio::test]
 async fn a_chat_that_auto_refused_keeps_asking_while_it_plans() {
     let s = session();
     let mut rx = spawned_with_stdin(&s);
-    assert!(switch_to_auto(&s, &mut rx, "error").await.is_empty());
-    assert_eq!(switch_to_auto(&s, &mut rx, "success").await, [LIFT]);
-}
-
-#[tokio::test]
-async fn a_chat_set_to_auto_is_guarded_while_the_cli_reports_a_mode_that_asks() {
-    let (s, mut rx) = unattended(LaunchBypass::Harmless);
-    *s.base_permission_mode.lock_recover() = "auto".into();
-    s.reset_permission_report("auto", false);
-    for (subtype, mode, sent) in [
-        ("init", "default", vec![GUARD]),
-        ("status", "plan", vec![]),
-        ("status", "auto", vec![LIFT]),
-        ("status", "plan", vec![]),
-        ("status", "acceptEdits", vec![GUARD]),
-    ] {
-        let event = json!({"type": "system", "subtype": subtype, "permissionMode": mode});
-        crate::events::handle_stdout(&s, format!("{event}\n").as_bytes(), &NullSink);
-        assert_eq!(written(&mut rx), sent, "{subtype} {mode}");
-    }
+    assert_eq!(switch_to_auto(&s, &mut rx, Some("error")).await, ["auto"]);
+    let taken = switch_to_auto(&s, &mut rx, Some("success")).await;
+    assert_eq!(taken, ["auto", LIFT]);
 }
 
 #[tokio::test]
@@ -271,7 +276,7 @@ async fn an_older_cli_refuses_what_it_cannot_keep_asking_for() {
         s.set_plan_mode(true).await.unwrap();
         written(&mut rx);
         if tightened == Auto {
-            switch_to_auto(&s, &mut rx, "success").await;
+            switch_to_auto(&s, &mut rx, Some("success")).await;
         } else {
             s.set_permission_mode(tightened).await.unwrap();
         }
