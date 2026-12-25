@@ -19,7 +19,7 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 interface WorkspaceUrlEntryProps {
   /** Target pane; omitted from the empty-state picker, which has no pane yet. */
   paneId?: string;
-  /** Called once the entry is finished with — on commit, Escape, or blur. */
+  /** Called once the entry is finished with — on commit, Escape, or a blur inside the window. */
   onDone: () => void;
 }
 
@@ -47,6 +47,11 @@ export function WorkspaceUrlEntry({ paneId, onDone }: WorkspaceUrlEntryProps) {
     }
   }
 
+  // The window itself lost the focus, as when switching apps: the field has it again on the way back.
+  const handleBlur = () => {
+    if (document.hasFocus()) onDone();
+  };
+
   return (
     <div
       data-testid="workspace-url-entry"
@@ -67,7 +72,7 @@ export function WorkspaceUrlEntry({ paneId, onDone }: WorkspaceUrlEntryProps) {
           setInvalid(false);
         }}
         onKeyDown={handleKeyDown}
-        onBlur={onDone}
+        onBlur={handleBlur}
         className={cn(
           'min-w-0 flex-1 bg-transparent px-1 font-mono text-xs outline-none placeholder:text-muted-foreground',
           invalid ? 'rounded-sm text-fail ring-1 ring-fail' : 'text-foreground',

@@ -104,10 +104,22 @@ function holdFocus(content: HTMLElement): () => void {
   };
 }
 
-/** A dialog content's `ref`. Keeps the focus in the dialog while its control is off, and gives it back after. */
+/** Radix's focus trap starts after React's `autoFocus`, so it has no control to go back to until it hears of one. */
+function announceFocus(content: HTMLElement) {
+  const active = document.activeElement;
+  if (active && active !== content && content.contains(active)) {
+    active.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  }
+}
+
+/** A dialog content's `ref`. Keeps the focus in the dialog, also while its control is off, and gives it back after. */
 export function useHeldFocus(own?: React.Ref<HTMLDivElement | null>): React.RefCallback<HTMLDivElement> {
   const [content, setContent] = React.useState<HTMLDivElement | null>(null);
   React.useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(own, () => content, [content]);
-  React.useEffect(() => (content ? holdFocus(content) : undefined), [content]);
+  React.useEffect(() => {
+    if (!content) return;
+    announceFocus(content);
+    return holdFocus(content);
+  }, [content]);
   return setContent;
 }

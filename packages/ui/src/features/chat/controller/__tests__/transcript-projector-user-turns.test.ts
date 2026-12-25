@@ -5,6 +5,7 @@
 import { expect, it } from 'vitest';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import {
   createChatThreadState,
   reduceChatThreadState,
@@ -103,18 +104,47 @@ it('shows a pending send’s files from the composer’s bytes, until it fails: 
   expect(turn!.content).toEqual([{ type: 'text', text: 'text p1' }, IMAGE_PART]);
   expect(turn!.attachments).toEqual([
     {
-      ...{ id: 'notes.md', type: 'file', name: 'notes.md', contentType: 'text/markdown' },
+      ...{ id: '0:notes.md', type: 'file', name: 'notes.md', contentType: 'text/markdown' },
       content: [],
       status: { type: 'complete' },
     },
   ]);
   expect(turn!.metadata.custom.mainframe).toMatchObject({
-    attachmentPreviews: [{ name: 'notes.md', kind: 'file', sizeBytes: 11, mediaType: 'text/markdown' }],
+    attachmentPreviews: [
+      { id: '0:notes.md', name: 'notes.md', kind: 'file', sizeBytes: 11, mediaType: 'text/markdown' },
+    ],
   });
 
   const [afterFailure] = project(pending, failed('p1', new Error('boom')));
   expect(afterFailure!.content).toEqual([{ type: 'text', text: 'text p1' }]);
   expect(afterFailure!.attachments).toEqual([]);
+});
+
+it.each<[string, ChatStateEvent[]]>([
+  ['a pending send', [sending('p1', 1, { attachments: [FILE, { ...FILE, data: 'aGVsbG8=' }] })]],
+  [
+    'a steer',
+    [
+      { type: 'local.attachments.queued', previews: { 'att-1': FILE, 'att-2': { ...FILE, data: 'aGVsbG8=' } } },
+      queue(steer('m1', 1, { attachmentIds: ['att-1', 'att-2'] })),
+    ],
+  ],
+])('tells two files with one name apart in %s, each with its own size', (_turn, events) => {
+  const read = () => {
+    const [turn] = project(...events);
+    const { attachmentPreviews } = turn!.metadata.custom.mainframe as MainframeMessageMeta;
+    return turn!.attachments!.map(({ id, name }) => {
+      const preview = attachmentPreviews!.find((candidate) => candidate.id === id);
+      return { id, name, size: preview?.sizeBytes };
+    });
+  };
+  const files = read();
+  expect(files).toMatchObject([
+    { name: 'notes.md', size: 11 },
+    { name: 'notes.md', size: 5 },
+  ]);
+  expect(new Set(files.map(({ id }) => id)).size).toBe(2);
+  expect(read()).toEqual(files);
 });
 
 it('shows an image the daemon keeps as a file as a file from the start', () => {

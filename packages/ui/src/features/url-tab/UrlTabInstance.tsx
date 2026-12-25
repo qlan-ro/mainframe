@@ -13,6 +13,7 @@ import { usePreviewCapture } from '@/features/preview/use-preview-capture';
 import { CaptureAnnotationPopover } from '@/features/preview/CaptureAnnotationPopover';
 import { useLayoutStore } from '@/store/layout';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
+import { useAddressFocus } from './address-focus';
 import { UrlTabToolbar } from './UrlTabToolbar';
 import { UrlTabBodyState } from './UrlTabBodyState';
 import { UrlTabDnsNotice } from './UrlTabDnsNotice';
@@ -32,6 +33,7 @@ interface UrlTabInstanceProps {
 export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanceProps) {
   const anchorRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const addressRef = useAddressFocus(tabId, visible);
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const identity = useActiveIdentity();
   const effectiveProjectId = projectId ?? identity.projectId;
@@ -90,6 +92,7 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
     >
       <UrlTabToolbar
         url={url}
+        addressRef={addressRef}
         handle={handle}
         device={device}
         onDeviceChange={setDevice}
