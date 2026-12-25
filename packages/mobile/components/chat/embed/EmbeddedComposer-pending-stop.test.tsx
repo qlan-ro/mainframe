@@ -83,6 +83,7 @@ async function pendingImageSend() {
   fireEvent.click(view.getByRole('button', { name: 'Queue message' }));
   expect(request).toHaveBeenCalledExactlyOnceWith('chat-1', {
     type: 'send',
+    key: expect.any(String),
     text: 'Look at this',
     steer: undefined,
     images: [{ name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' }],

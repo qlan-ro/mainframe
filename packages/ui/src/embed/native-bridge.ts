@@ -8,9 +8,8 @@ import {
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { ApiRequestError } from '@/lib/api/http';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { settled, useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { inTranscript, shownHeld } from '@/features/chat/composer/queue/held-batch';
-import { withSteer } from '@/features/chat/controller/steer';
+import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { withSendKey, withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
 import type {
@@ -19,7 +18,10 @@ import type {
   embedConfig,
   embedPreferences,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { heldRows, isHeld } from './held-rows';
 import type { RulesAnswer } from './host-rules';
+import { answeredSends, type Result } from './send-answers';
+import { SendFollower, type EarlierSend } from './unsettled-sends';
 import { sessionCommandsFeed, sessionConfigFeed } from './session-list-feeds';
 
 declare global {
@@ -34,31 +36,10 @@ export function post(event: EventPayload): void {
   window.ReactNativeWebView?.postMessage(JSON.stringify({ ...event, version: EMBED_VERSION }));
 }
 
-type Result = Pick<Extract<EmbedEvent, { type: 'result' }>, 'ok' | 'code' | 'failedId'>;
-
 type Controller = Pick<
   AcpChatController,
   'getState' | 'subscribeState' | 'cancel' | 'sendMessage' | 'editQueued' | 'cancelQueued' | 'sendHeld'
 >;
-type ChatState = ReturnType<Controller['getState']>;
-
-const queuedIds = (state: ChatState) => new Set(Object.values(state.interactions.queued).map((row) => row.messageId));
-
-/** What this window holds for the chat and can send again: not on its way, nor queued or sent after all. */
-function heldRows(state: ChatState) {
-  const shown = inTranscript(state);
-  const now = Date.now();
-  return (useHeldQueue.getState().byChat[state.chatId] ?? [])
-    .map((row) => settled(row, now))
-    .filter((row) => !row.claim && !shown.has(row.messageId))
-    .map(shownHeld);
-}
-
-/** A held row is this window's own: its edits and removal stay here. A queued one is the daemon's. */
-const isHeld = (state: ChatState, messageId: string) =>
-  !queuedIds(state).has(messageId) &&
-  (useHeldQueue.getState().byChat[state.chatId] ?? []).some((row) => row.messageId === messageId);
-
 function canSend({ chatConfig, loadState }: ReturnType<Controller['getState']>): boolean {
   return (
     loadState.type === 'ready' &&
@@ -92,7 +73,6 @@ function observe(controller: Controller): () => void {
           heldByWork,
         })),
       heldRows: heldRows(state),
-      pendingSends: Object.keys(state.pendingUserMessages),
       gatePending: Object.keys(state.interactions.permissions).length > 0,
       canSend: canSend(state),
     };
@@ -147,7 +127,6 @@ function actOnHeld(chatId: string, command: Extract<EmbedComposerCommand, { type
 }
 
 async function submit(controller: Controller, command: Extract<EmbedComposerCommand, { type: 'send' }>) {
-  const previous = controller.getState().pendingUserMessages;
   try {
     await controller.sendMessage(
       {
@@ -165,17 +144,14 @@ async function submit(controller: Controller, command: Extract<EmbedComposerComm
         metadata: { custom: {} },
         parentId: null,
         sourceId: null,
-        runConfig: command.steer ? withSteer(undefined) : undefined,
+        runConfig: withSendKey(command.steer ? withSteer(undefined) : undefined, command.key),
       },
       true,
     );
     return true;
   } catch (error) {
-    const failed = Object.values(controller.getState().pendingUserMessages).find(
-      (pending) => pending.status === 'failed' && pending.error === error && pending !== previous[pending.clientId],
-    );
-    if (!failed) throw error;
-    return { failedId: failed.clientId };
+    if (controller.getState().pendingUserMessages[command.key]?.status !== 'failed') throw error;
+    return 'send_failed' as const;
   }
 }
 
@@ -190,8 +166,9 @@ type FindHandler = (command: z.output<typeof embedFindCommand>) => void;
 
 type Session = {
   controller: () => Controller | undefined;
-  start: (config: z.output<typeof embedConfig>) => void;
-  open: (chatId: string) => void;
+  start: (config: z.output<typeof embedConfig>, earlier?: EarlierSend[]) => void;
+  open: (chatId: string, earlier?: EarlierSend[]) => void;
+  removed: (messageId: string) => void;
   rules?: (answer: RulesAnswer) => void;
   showBot?: (chat: z.output<typeof embedBotChat>, display: z.output<typeof embedBotDisplay>) => void;
 };
@@ -213,22 +190,31 @@ export function installBridge({
 }) {
   let controller: Controller | undefined;
   let unsubscribe: (() => void) | undefined;
-  const attach = (next: Controller) => {
+  let sends: SendFollower | undefined;
+  const followers = new WeakMap<Controller, SendFollower>();
+  const attach = (next: Controller, earlier?: EarlierSend[]) => {
     unsubscribe?.();
+    sends?.hide();
     controller = next;
     unsubscribe = observe(next);
+    sends = followers.get(next) ?? followSends(next);
+    followers.set(next, sends);
+    sends.show(earlier);
   };
   const session: Session = {
     controller: () => controller,
-    start: (config) => {
+    removed: (messageId) => sends?.removed(messageId),
+    start: (config, earlier) => {
       applyPreferences(config);
-      attach(init(config));
+      // The page is the only window of its storage: a claim it finds belongs to a page that is gone.
+      useHeldQueue.getState().releaseAllClaims();
+      attach(init(config), earlier);
     },
-    open: (chatId) => attach(openChat(chatId)),
+    open: (chatId, earlier) => attach(openChat(chatId), earlier),
     rules,
     showBot,
   };
-  let lastSend: { id: string; result: Promise<Result> } | undefined;
+  const sendOnce = answeredSends((command) => ({ result: execute(session, command), sends }), post);
   window.mainframeTranscriptReceive = async (input) => {
     if (routeFind(input, controller, find)) return;
     const id = embedRequestId.safeParse(
@@ -238,14 +224,16 @@ export function installBridge({
     const parsed = embedCommand.safeParse(input);
     const command = parsed.success ? parsed.data : undefined;
     if (command?.type === 'send') {
-      if (lastSend?.id !== id.data) lastSend = { id: id.data, result: execute(session, command) };
-      post({ type: 'result', requestId: id.data, ...(await lastSend.result) });
+      await sendOnce(id.data, command);
       return;
     }
     post({ type: 'result', requestId: id.data, ...(await execute(session, command)) });
   };
   if (initialConfig) session.start(initialConfig);
 }
+
+const followSends = (controller: Controller) =>
+  new SendFollower(controller, (sends) => post({ type: 'sends', chatId: controller.getState().chatId, sends }));
 
 /**
  * The host's choice replaces the page's stored one, and still applies when the page cannot store it.
@@ -259,7 +247,9 @@ function applyPreferences({ showRunningSteps, showMentionedFiles }: z.output<typ
   }
 }
 
-async function execute(session: Session, command: z.output<typeof embedCommand> | undefined): Promise<Result> {
+type Command = z.output<typeof embedCommand> | Extract<EmbedComposerCommand, { type: 'send' }>;
+
+async function execute(session: Session, command: Command | undefined): Promise<Result> {
   const controller = session.controller();
   let ok = false;
   try {
@@ -276,15 +266,15 @@ async function execute(session: Session, command: z.output<typeof embedCommand> 
         session.showBot(command.chat, command.display);
         ok = true;
       } else if (command.type === 'init' && !controller) {
-        session.start(command.config);
+        session.start(command.config, command.sends);
         ok = true;
       } else if (command.type === 'open-chat' && controller) {
-        session.open(command.chatId);
+        session.open(command.chatId, command.sends);
         ok = true;
       } else if (controller && command.type !== 'init' && command.type !== 'open-chat') {
         const outcome = await act(controller, command);
-        if (outcome === 'held_changed') return { ok: false, code: outcome };
-        if (typeof outcome === 'object') return { ok: false, code: 'send_failed', ...outcome };
+        if (typeof outcome === 'string') return { ok: false, code: outcome };
+        if (outcome && command.type === 'remove-queued') session.removed(command.messageId);
         ok = outcome;
       }
     }

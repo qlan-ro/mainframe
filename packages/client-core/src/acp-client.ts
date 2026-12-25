@@ -30,7 +30,7 @@ import { AcpInboundRequests, type InboundMethod } from './acp-inbound-requests';
 import { RpcConnection } from './acp-rpc-connection';
 import { SessionCommandStore } from './sessions/session-commands';
 import { clearSessionLists, forgetSessionLists } from './sessions/session-list-store';
-import { ReconnectBackoff } from './acp-reconnect-backoff';
+import { ReconnectBackoff, connectedInTime } from './acp-reconnect-backoff';
 import { AcpPrompts } from './acp-prompt-client';
 import { AcpWork } from './acp-work-stop';
 export type { ReplayCursor };
@@ -50,6 +50,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
   private readonly capabilities = new AcpCapabilityState();
   private connectAttempt = 0;
   private connectPromise: Promise<InitializeResponse> | null = null;
+  private reconnecting: Promise<void> | null = null;
   private manuallyClosed = false;
   private generation = 0;
   private readonly router: AcpNotificationRouter;
@@ -277,11 +278,23 @@ export class AcpFacadeClient extends AcpHistoryRequests {
     if (this.manuallyClosed) return;
     this.scheduleReconnect();
   }
+  /** Connects now, not after the pending wait. Rejects with `NotSentError` when closed on purpose or not connected in time. */
+  async connectNow(): Promise<void> {
+    if (this.connection) return;
+    if (this.manuallyClosed) throw new NotSentError('[acp-client] the connection is closed');
+    this.backoff.cancel();
+    await connectedInTime(this.runtime, this.reconnect());
+  }
+  private reconnect(): Promise<void> {
+    return (this.reconnecting ??= this.ensureConnected()
+      .then(() => this.notifyGap())
+      .catch((error: unknown) => {
+        if (!this.manuallyClosed) this.scheduleReconnect();
+        throw error;
+      })
+      .finally(() => (this.reconnecting = null)));
+  }
   private scheduleReconnect(): void {
-    this.backoff.schedule(() => {
-      this.ensureConnected()
-        .then(() => this.notifyGap())
-        .catch(() => this.scheduleReconnect());
-    });
+    this.backoff.schedule(() => void this.reconnect().catch(() => {}));
   }
 }

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SessionConfigOptionsSchema } from '@qlan-ro/mainframe-types';
 import { SHOW_RUNNING_STEPS_DEFAULT } from '../transcript/running-steps';
+import { embedEarlierSends, embedSendKey, embedUnsettledSend, type EmbedUnsettledSend } from './unsettled-send';
 
 export const EMBED_VERSION = 1;
 const version = z.literal(EMBED_VERSION);
@@ -73,10 +74,19 @@ const image = z.object({
     .min(1)
     .regex(/^[A-Za-z0-9+/]+={0,2}$/),
 });
+/** Every unsettled send of a chat, open or left behind another. One it no longer lists is settled. */
+export const embedSends = z.object({
+  version,
+  type: z.literal('sends'),
+  chatId,
+  sends: z.array(embedUnsettledSend),
+});
+
 const send = z.object({
   version,
   requestId,
   type: z.literal('send'),
+  key: embedSendKey,
   chatId: chatId.optional(),
   text: z.string(),
   images: z.array(image).max(5).optional(),
@@ -111,8 +121,8 @@ export const embedCommand = z
     z.object({ version, requestId, type: z.literal('edit-queued'), chatId, messageId: z.string(), text: z.string() }),
     z.object({ version, requestId, type: z.literal('remove-queued'), chatId, messageId: z.string() }),
     z.object({ version, requestId, type: z.literal('send-held'), chatId, rows: embedHeldRows.min(1) }),
-    z.object({ version, requestId, type: z.literal('init'), config: embedConfig }),
-    z.object({ version, requestId, type: z.literal('open-chat'), chatId }),
+    z.object({ version, requestId, type: z.literal('init'), config: embedConfig, sends: embedEarlierSends }),
+    z.object({ version, requestId, type: z.literal('open-chat'), chatId, sends: embedEarlierSends }),
     z.object({
       version,
       requestId,
@@ -249,6 +259,7 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedOpenSession>
   | z.output<typeof embedRulesRequest>
   | z.output<typeof embedFindState>
+  | z.output<typeof embedSends>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
   | {
@@ -256,8 +267,8 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
       requestId: string;
       ok: boolean;
       code?: EmbedResultCode;
-      /** With `send_failed`: the message the transcript now shows as failed, as `pendingSends` lists it. */
-      failedId?: string;
+      /** A send's message, while it is not settled: the phone keeps its own copy until `sends` stops listing it. */
+      unsettled?: EmbedUnsettledSend;
     }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
@@ -271,8 +282,6 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
       contextPercent?: number;
       queueRows?: z.output<typeof embedQueueRows>;
       heldRows?: z.output<typeof embedHeldRows>;
-      /** The sends only the page has: on their way, or failed with a Retry. */
-      pendingSends?: string[];
       gatePending: boolean;
       canSend: boolean;
     }

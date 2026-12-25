@@ -73,7 +73,7 @@ it('validates commands before and after init, reports the run state and follows 
   const init = vi.fn(() => first);
   installBridge({ init, openChat: () => second });
 
-  expect(await command({ type: 'send', text: 'fixture' })).toEqual({ ok: false });
+  expect(await command({ type: 'send', key: 'k1', text: 'fixture' })).toEqual({ ok: false });
   expect(await command({ type: 'init', config: { ...config, endpoint: 'file:///index.html' } })).toEqual({ ok: false });
   expect(init).not.toHaveBeenCalled();
   expect(await command({ type: 'init', config })).toEqual({ ok: true });
@@ -89,7 +89,7 @@ it('validates commands before and after init, reports the run state and follows 
   expect(await command({ type: 'stop' })).toEqual({ ok: true });
   expect(first.cancel).toHaveBeenCalledOnce();
   // A repeated id gets the answer of the first send, so this one needs its own to reach the chat.
-  expect(await command({ requestId: 'not-ready', type: 'send', text: 'fixture' })).toEqual({ ok: false });
+  expect(await command({ requestId: 'not-ready', type: 'send', key: 'k1', text: 'fixture' })).toEqual({ ok: false });
   expect(first.sendMessage).not.toHaveBeenCalled();
 
   expect(await command({ type: 'open-chat', chatId: 'second' })).toEqual({ ok: true });
@@ -100,7 +100,16 @@ it('validates commands before and after init, reports the run state and follows 
 it('sends a repeated request once, with its images and steer', async () => {
   const { sendMessage } = await openReadyChat();
   const image = { name: 'fixture.png', mediaType: 'image/png', base64: 'AAAA' };
-  const send = { version: 1, requestId: 'send', type: 'send', chatId: 'first', text: '', steer: true, images: [image] };
+  const send = {
+    version: 1,
+    requestId: 'send',
+    type: 'send',
+    key: 'k1',
+    chatId: 'first',
+    text: '',
+    steer: true,
+    images: [image],
+  };
   await Promise.all([receive(send), receive(send)]);
   await receive(send);
   expect(sendMessage.mock.calls).toEqual([
@@ -112,13 +121,16 @@ it('sends a repeated request once, with its images and steer', async () => {
             content: [{ type: 'image', image: 'data:image/png;base64,AAAA' }],
           }),
         ],
-        runConfig: { custom: { mainframeSteer: true } },
+        runConfig: { custom: { mainframeSteer: true, mainframeSendKey: 'k1' } },
       }),
       true,
     ],
   ]);
   await command({ ...send, requestId: 'queue', text: 'Follow up', steer: false, images: [] });
-  expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ runConfig: undefined }), true);
+  expect(sendMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ runConfig: { custom: { mainframeSendKey: 'k1' } } }),
+    true,
+  );
 });
 
 it('edits and removes a queued message of the open chat only, and says when it is gone', async () => {
@@ -140,27 +152,10 @@ it('edits and removes a queued message of the open chat only, and says when it i
   expect(await command({ ...edit, chatId: 'first' })).toEqual({ ok: false, code: 'queued_message_gone' });
 });
 
-it('names the failed message a refused send left in the transcript, and lists it for as long as it is there', async () => {
-  const { state, sendMessage, subscribeState } = await openReadyChat();
-  const changed = subscribeState.mock.calls[0]![0];
-  const error = new Error('Thread archived');
-  const send = { type: 'send', chatId: 'first', text: 'Check the rain plan' };
-  sendMessage.mockImplementationOnce(async () => {
-    state.pendingUserMessages = { local: { clientId: 'local', status: 'failed', error } };
-    throw error;
-  });
-  expect(await command({ ...send, requestId: 'send' })).toEqual({
-    ok: false,
-    code: 'send_failed',
-    failedId: 'local',
-  });
-  changed();
-  expect(publish.mock.lastCall![0]).toMatchObject({ type: 'chat-state', pendingSends: ['local'] });
-  state.pendingUserMessages = {};
-  changed();
-  expect(publish.mock.lastCall![0]).toMatchObject({ type: 'chat-state', pendingSends: [] });
-  sendMessage.mockRejectedValueOnce(error);
-  expect(await command({ ...send, requestId: 'other' })).toEqual({ ok: false });
+it('says no when a send fails without leaving a message in the transcript', async () => {
+  const { sendMessage } = await openReadyChat();
+  sendMessage.mockRejectedValueOnce(new Error('Thread archived'));
+  expect(await command({ type: 'send', key: 'k1', chatId: 'first', text: 'Go on' })).toEqual({ ok: false });
 });
 
 it('shows what a Stop or a lost reply gave back, keeps its edits and removal here, and sends it again on request', async () => {
@@ -170,9 +165,9 @@ it('shows what a Stop or a lost reply gave back, keeps its edits and removal her
   held.hold('first', row('back', 1));
   held.hold('first', row('in-after-all', 2));
   held.hold('first', row('on-its-way', 3));
+  const controller = await openReadyChat();
   held.claimFrom('first', 'on-its-way', 'press');
   held.hold('first', row('maybe-in', 4), { unconfirmed: true });
-  const controller = await openReadyChat();
   controller.state.messages = [{ id: 'in-after-all' }];
   held.edit('first', 'back', 'back, reworded');
 

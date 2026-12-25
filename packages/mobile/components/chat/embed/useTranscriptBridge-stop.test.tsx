@@ -26,8 +26,8 @@ async function openPage() {
 
 it('writes a Stop past a send held by its upload, and settles each on its own acknowledgement', async () => {
   const page = await openPage();
-  const send = page.request({ type: 'send', text: 'Look at this', images: [image] });
-  const next = page.request({ type: 'send', text: 'Then this' });
+  const send = page.request({ type: 'send', key: 'k1', text: 'Look at this', images: [image] });
+  const next = page.request({ type: 'send', key: 'k1', text: 'Then this' });
   await act(async () => undefined);
 
   const stop = page.request({ type: 'stop' });
@@ -53,7 +53,7 @@ it('writes a Stop past a send held by its upload, and settles each on its own ac
 
 it('times a Stop out on its own while the send it overtook still waits for its reply', async () => {
   const page = await openPage();
-  const send = page.request({ type: 'send', text: 'Look at this', images: [image] });
+  const send = page.request({ type: 'send', key: 'k1', text: 'Look at this', images: [image] });
   await act(async () => undefined);
   const stop = page.request({ type: 'stop' });
 
@@ -66,9 +66,9 @@ it('times a Stop out on its own while the send it overtook still waits for its r
 
 it('settles every wait when the page resets and writes nothing queued into the replacement page', async () => {
   const page = await openPage();
-  const send = page.request({ type: 'send', text: 'Look at this', images: [image] });
+  const send = page.request({ type: 'send', key: 'k1', text: 'Look at this', images: [image] });
   const unconfirmed = expect(send).rejects.toBeInstanceOf(UnconfirmedSend);
-  const queued = page.request({ type: 'send', text: 'Then this' });
+  const queued = page.request({ type: 'send', key: 'k1', text: 'Then this' });
   await act(async () => undefined);
   const stop = page.request({ type: 'stop' });
   await act(async () => undefined);
@@ -89,30 +89,49 @@ it('settles every wait when the page resets and writes nothing queued into the r
   ).toEqual(['init']);
 });
 
-it('sends a Stop only to the chat the page still has open while a send holds a switch back', async () => {
+it('opens another chat past a send held by its upload, and sends and stops only there', async () => {
   const page = await openPage();
-  const send = page.request({ type: 'send', text: 'Look at this', images: [image] });
+  const upload = page.request({ type: 'send', key: 'k1', text: 'Look at this', images: [image] });
   await act(async () => undefined);
   await page.change({ chatId: 'second' });
+  expect(page.types()).toEqual(['init', 'send', 'open-chat']);
+  await page.ack('open-chat');
+  await page.emit(chatState({ chatId: 'second', hasMessages: true }));
+  expect(page.result.current.state).toMatchObject({ chatId: 'second', hasMessages: true });
 
-  const stop = page.request({ type: 'stop' });
+  expect(await page.request({ type: 'stop' })).toBe(false);
+  const other = page.request({ type: 'send', key: 'k1', text: 'Meanwhile' }, 'second');
   await act(async () => undefined);
-  expect(page.types()).toEqual(['init', 'send', 'stop']);
-  await page.ack('stop');
-  expect(await stop).toBe(true);
+  expect(page.types()).toEqual(['init', 'send', 'open-chat', 'send']);
+  await page.ack('send');
+  expect(await other).toBe(true);
+  expect(upload.settled.value).toBeUndefined();
+
+  await page.change({ chatId: 'first' });
+  expect(page.written().at(-1)).toMatchObject({ type: 'open-chat', chatId: 'first' });
+  await page.emit({ type: 'result', requestId: page.written()[1].requestId, ok: true });
+  expect(await upload).toBe(true);
+});
+
+it('keeps a chat open for the queue edit that waits behind its upload', async () => {
+  const page = await openPage();
+  const upload = page.request({ type: 'send', key: 'k1', text: 'Look at this', images: [image] });
+  const edit = page.request({ type: 'edit-queued', chatId: 'first', messageId: 'q1', text: 'Reworded' });
+  await page.change({ chatId: 'second' });
+  expect(page.types()).toEqual(['init', 'send']);
 
   await page.ack('send');
-  expect(await send).toBe(true);
-  expect(page.types()).toEqual(['init', 'send', 'stop', 'open-chat']);
-  await page.ack('open-chat');
-  expect(await page.request({ type: 'stop' })).toBe(false);
-  expect(page.types()).toEqual(['init', 'send', 'stop', 'open-chat']);
+  expect(await upload).toBe(true);
+  expect(page.types()).toEqual(['init', 'send', 'edit-queued']);
+  await page.ack('edit-queued');
+  expect(await edit).toBe(true);
+  expect(page.types()).toEqual(['init', 'send', 'edit-queued', 'open-chat']);
 });
 
 it('drops a held Send a Stop overtook behind an uploading image, and writes a later one', async () => {
   const page = await openPage();
   const rows = [{ messageId: 'a', content: 'Held A' }];
-  const image_b = page.request({ type: 'send', text: 'Image B', images: [image] });
+  const image_b = page.request({ type: 'send', key: 'k1', text: 'Image B', images: [image] });
   const stale = page.request({ type: 'send-held', chatId: 'first', rows });
   await act(async () => undefined);
   const stop = page.request({ type: 'stop' });

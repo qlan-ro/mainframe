@@ -61,7 +61,7 @@ it('opens a recovered page with the choice made while it loaded, and writes noth
 
 it('gives a changed choice to the open page while a send still waits for its reply', async () => {
   const view = await page(false);
-  const send = view.request({ type: 'send', text: 'Look at this', images: [image] });
+  const send = view.request({ type: 'send', key: 'k1', text: 'Look at this', images: [image] });
   await act(async () => undefined);
   await view.choose(true);
   expect(view.types()).toEqual(['init', 'send', 'preferences']);

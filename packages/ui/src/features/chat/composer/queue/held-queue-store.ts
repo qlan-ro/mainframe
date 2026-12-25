@@ -92,6 +92,8 @@ interface HeldQueueState {
   releasePress: (chatId: string, press: string) => void;
   /** Gives this window's claims back, in every chat. */
   releaseClaims: () => void;
+  /** Gives every claim back. Only for a page that is the sole window of its storage: the claims it finds are a dead page's. */
+  releaseAllClaims: () => void;
   clearChat: (chatId: string) => void;
   clearProject: (projectId: string, knownChats: readonly string[]) => void;
 }
@@ -243,6 +245,11 @@ export const useHeldQueue = create<HeldQueueState>()(
           for (const chatId of Object.keys(get().byChat)) {
             if (!get().byChat[chatId]?.some(mine)) continue;
             update(chatId, (rows) => rows.map((row) => (mine(row) ? released(row) : row)));
+          }
+        },
+        releaseAllClaims: () => {
+          for (const [chatId, rows] of Object.entries(get().byChat)) {
+            if (rows.some((row) => row.claim)) update(chatId, (all) => all.map(released));
           }
         },
         clearProject: (projectId, knownChats) => {

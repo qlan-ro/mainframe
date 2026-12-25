@@ -11,10 +11,13 @@ import type { ProjectContext } from '@qlan-ro/mainframe-types';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import { commandDiagnostic, HeldBatchChanged, type CommandOutcome } from '../../../lib/transcript-bridge';
 
+/** A send of an earlier page the daemon had queued, for the page to report on. */
+type EarlierSend = { id: string; key: string };
+
 export type BridgeCommand =
   | EmbedComposerCommand
-  | { type: 'init'; config: object }
-  | { type: 'open-chat'; chatId: string }
+  | { type: 'init'; config: object; sends?: EarlierSend[] }
+  | { type: 'open-chat'; chatId: string; sends?: EarlierSend[] }
   | {
       type: 'show-bot-chat';
       chat: ReturnType<typeof embedBotChat.parse>;
@@ -28,26 +31,29 @@ type Pending = Map<string, { command: BridgeCommand; settle: (outcome: CommandOu
 const ACK_TIMEOUT = 35000;
 const OVERTAKING = new Set<BridgeCommand['type']>(['stop', 'preferences', 'project-rules']);
 
+/** A switch to another chat waits for `leavable`: the page finishes a send behind another chat, nothing else. */
+type Lane = { settled: Promise<CommandOutcome>; leavable: Promise<unknown> };
+
 /**
  * Commands to the transcript page, one acknowledgement each. Every command but those in `OVERTAKING` waits
- * for the one before it, so sends go out one at a time and in order. Stop and preferences overtake them: a
- * send held by its upload would otherwise keep them back until the prompt was written. The project's rules
- * overtake them too: the send ahead is what waits for the rules. A held Send still
- * waiting when a Stop overtakes it is dropped: the Stop may change the held rows it was bound to, so the
- * user reviews them first.
+ * for the one before it in its chat, so a chat's sends go out one at a time and in order. Stop and
+ * preferences overtake them: a send held by its upload would otherwise keep them back until the prompt was
+ * written. The project's rules overtake them too: the send ahead is what waits for the rules. A held Send
+ * still waiting when a Stop overtakes it is dropped: the Stop may change the held rows it was bound to, so
+ * the user reviews them first.
  */
 export function useBridgeRequests(document: string, generation: string) {
   const web = useRef<WebView<unknown>>(null);
   const sequence = useRef(0);
   const page = useRef(0);
   const pending = useRef<Pending>(new Map());
-  const lane = useRef<Promise<CommandOutcome> | null>(null);
+  const lanes = useRef(new Map<string, Lane>());
   const stops = useRef(0);
 
   useEffect(
     () => () => {
       page.current += 1;
-      lane.current = null;
+      lanes.current.clear();
       const reset = [...pending.current.values()];
       pending.current.clear();
       for (const { settle } of reset) settle('page-reset');
@@ -74,8 +80,7 @@ export function useBridgeRequests(document: string, generation: string) {
         overtaken()
           ? Promise.resolve('held_changed')
           : deliver({ web, document, command, open, current, id: String(++sequence.current), pending });
-      const overtakes = OVERTAKING.has(command.type);
-      const outcome = await (overtakes ? transmit() : inLane(lane, transmit));
+      const outcome = await schedule(lanes.current, command, transmit);
       if (outcome === 'queued_message_gone') throw new ApiRequestError('Conflict', [], 409, outcome);
       if (outcome === 'held_changed') throw new HeldBatchChanged();
       if (outcome === 'page-reset' && command.type === 'send') throw new UnconfirmedSend();
@@ -87,14 +92,21 @@ export function useBridgeRequests(document: string, generation: string) {
   return { web, request, acknowledge };
 }
 
-/** Starts `transmit` once every command before it in `lane` is settled; at once when none is. */
-function inLane(lane: { current: Promise<CommandOutcome> | null }, transmit: () => Promise<CommandOutcome>) {
-  const delivery = lane.current ? lane.current.then(transmit) : transmit();
-  lane.current = delivery;
-  void delivery.then(() => {
-    if (lane.current === delivery) lane.current = null;
+/** Starts `transmit` once every command that `command` waits for is settled; at once when there is none. */
+function schedule(lanes: Map<string, Lane>, command: BridgeCommand, transmit: () => Promise<CommandOutcome>) {
+  if (OVERTAKING.has(command.type)) return transmit();
+  if (command.type === 'open-chat') {
+    return Promise.all(Array.from(lanes.values(), ({ leavable }) => leavable)).then(transmit);
+  }
+  const chat = ('chatId' in command && command.chatId) || '';
+  const ahead = lanes.get(chat)?.settled;
+  const settled = ahead ? ahead.then(transmit) : transmit();
+  const lane: Lane = { settled, leavable: command.type === 'send' ? Promise.resolve(ahead) : settled };
+  lanes.set(chat, lane);
+  void settled.then(() => {
+    if (lanes.get(chat) === lane) lanes.delete(chat);
   });
-  return delivery;
+  return settled;
 }
 
 type Delivery = {

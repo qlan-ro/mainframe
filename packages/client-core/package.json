@@ -5,7 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./embed/bridge": "./src/embed/bridge.ts",
+    "./embed/*": "./src/embed/*.ts",
     "./computer/*": "./src/computer/*.ts",
     "./controller/*": "./src/controller/*.ts",
     "./transcript/*": "./src/transcript/*.ts",

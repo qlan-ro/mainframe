@@ -15,7 +15,7 @@ import { parseSendInput, type SendInput } from './parse-send-input';
 import { buildPendingMessage } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
 import { keyedMessageId } from './keyed-message-id';
-import { sendMetaOf } from './steer';
+import { sendIdentity, sendMetaOf } from './steer';
 import { restoreSentCapture } from '../composer/draft-content/draft-content-store';
 import { toUploadItems } from '../composer/attachment-adapter';
 import { failUnsent, getUnsent, markPrompted, markRetrying, unsentIdOf } from '../composer/unsent/unsent-store';
@@ -72,7 +72,7 @@ function newPending(host: ChatActionHost, message: AppendMessage, { text, upload
   const unsentId = unsentIdOf(message);
   return {
     ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),
-    idempotencyKey: crypto.randomUUID(),
+    ...sendIdentity(message),
     ...(running && !steer && host.showsQueue() ? { queueing: true } : {}),
     ...(unsentId ? { unsentId } : {}),
   };

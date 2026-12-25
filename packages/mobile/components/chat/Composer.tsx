@@ -139,7 +139,7 @@ export const Composer = memo(function Composer({
   const handleSend = async (steer?: boolean) => {
     if (!hasContent || sendDisabled || savingEdit.current || isDraftSending(draftKey)) return;
     const pending = (out: boolean) => {
-      if (!isEditing) return setDraftSending(draftKey, out);
+      if (!isEditing) return setDraftSending(draftKey, out ? { text, images } : undefined);
       savingEdit.current = out;
       setSaving(out);
     };

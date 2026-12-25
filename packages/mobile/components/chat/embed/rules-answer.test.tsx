@@ -8,10 +8,17 @@ vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/auth', () => ({
   getActiveDaemonTarget: async () => ({ baseUrl: 'https://worker.example/', token: 'token', label: 'Studio' }),
 }));
-vi.mock('../../../store/servers', () => ({ activeServer: () => ({ id: 'north' }) }));
+vi.mock('../../../store/servers', () => ({
+  activeServer: () => ({ id: 'north' }),
+  useServersStore: { getState: () => ({ activeId: 'north' }) },
+}));
 vi.mock('./useNativeMessageActions', () => ({ useNativeMessageActions: () => vi.fn() }));
 vi.mock('./session-lists', () => ({ receiveSessionLists: vi.fn() }));
-vi.mock('./useFailedSends', () => ({ useFailedSends: () => vi.fn() }));
+vi.mock('../../../store/composer-drafts', () => ({
+  composerDraftKey: () => 'draft',
+  queuedCopies: () => [],
+  giveBackSends: vi.fn(),
+}));
 vi.mock('../../../store/composer-quote', () => ({ setComposerQuote: vi.fn() }));
 
 beforeEach(() => vi.clearAllMocks());
@@ -21,7 +28,7 @@ async function sending() {
   await page.emit({ type: 'ready' });
   await vi.waitFor(() => expect(page.types()).toContain('init'));
   await page.ack('init');
-  void page.request({ type: 'send', text: 'Go on' });
+  void page.request({ type: 'send', key: 'k1', text: 'Go on' });
   await vi.waitFor(() => expect(page.types()).toContain('send'));
   return page;
 }

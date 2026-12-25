@@ -28,7 +28,7 @@ vi.mock('expo-image-picker', () => ({
     assets: [{ uri: 'file:///fern.jpg', base64: 'ZmVybg==', mimeType: 'image/jpeg', fileName: 'fern.jpg' }],
   }),
 }));
-vi.mock('expo-crypto', () => ({}));
+vi.mock('expo-crypto', () => ({ randomUUID: () => crypto.randomUUID() }));
 vi.mock('expo-secure-store', () => ({ deleteItemAsync: async () => {} }));
 const disk = vi.hoisted(() => new Map<string, string>());
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -81,7 +81,7 @@ vi.mock('./TranscriptHost', () => ({
 beforeEach(() => {
   request.mockReset().mockResolvedValue(true);
   useComposerQuoteStore.setState({ quote: null });
-  useComposerDrafts.setState({ drafts: {}, sending: {} });
+  useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
   useServersStore.setState({ servers: ['north', 'south'].map(worker), activeId: 'north' });
   vi.spyOn(Alert, 'alert').mockReset();
 });

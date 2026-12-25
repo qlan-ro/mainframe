@@ -1,7 +1,9 @@
 import { attachPhoto, click, deferBridge, draftField, editRow, request, savedStorage } from './composer-fixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Alert } from 'react-native';
 import { expect, it } from 'vitest';
-import { useComposerDrafts } from '../../../store/composer-drafts';
+import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
+import { composerDraftKey, useComposerDrafts } from '../../../store/composer-drafts';
 import { useServersStore } from '../../../store/servers';
 import { EmbeddedComposer } from './EmbeddedComposer';
 
@@ -78,4 +80,32 @@ it('restores text after a restart, and forgets it when its worker is removed', a
   act(() => useServersStore.getState().removeServer('north'));
   openChat();
   expect(draftField()).toHaveValue('');
+});
+
+const sentKeys = () => request.mock.calls.map(([, command]) => (command as { key: string }).key);
+
+it('sends an unanswered message again under its key, and one typed anew under a new key', async () => {
+  request.mockRejectedValueOnce(new UnconfirmedSend());
+  openChat();
+  fireEvent.change(draftField(), { target: { value: 'yes' } });
+  click('Send');
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Not confirmed', expect.any(String)));
+  click('Send');
+  await waitFor(() => expect(draftField()).toHaveValue(''));
+  fireEvent.change(draftField(), { target: { value: 'yes' } });
+  click('Send');
+  await waitFor(() => expect(draftField()).toHaveValue(''));
+  const [first, again, anew] = sentKeys();
+  expect(again).toBe(first);
+  expect(anew).not.toBe(first);
+});
+
+it('says once, in the chat it belongs to, that a restored message may have been delivered', () => {
+  const key = composerDraftKey('north', 'garden');
+  useComposerDrafts.setState({ unconfirmed: { [key]: true } });
+  openChat('orchard').unmount();
+  expect(Alert.alert).not.toHaveBeenCalled();
+  openChat().unmount();
+  openChat();
+  expect(Alert.alert).toHaveBeenCalledExactlyOnceWith('Not confirmed', new UnconfirmedSend().message);
 });
