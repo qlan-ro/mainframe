@@ -4,7 +4,7 @@
 
 use super::controls::{control_failure, is_control_error};
 use super::*;
-use crate::partial_stream::CliCapabilities;
+use crate::cli_capabilities::CliCapabilities;
 
 const UNATTENDED_REFUSED: &str = "This version of Claude Code can't switch a running session to Unattended safely. Update Claude Code and start the session again, or start a new session in Unattended.";
 const PLAN_REFUSED: &str = "This session started in Unattended, so this version of Claude Code would run commands without asking while it plans. Start the session again before you turn on plan mode, or update Claude Code.";
@@ -43,22 +43,6 @@ pub(crate) struct PlanGuard {
 
 pub(super) fn asks_first(cli_mode: &str) -> bool {
     matches!(cli_mode, "default" | "acceptEdits")
-}
-
-/// Whether the answer moves the CLI into a mode that asks.
-pub(super) fn grants_asking_mode(response: &ControlResponse) -> bool {
-    use mainframe_types::adapter::ControlUpdate::SetMode;
-    let mut updates = response.updated_permissions.iter().flatten();
-    response.behavior == ControlBehavior::Allow
-        && updates.any(|update| {
-            matches!(
-                update,
-                SetMode {
-                    mode: PermissionMode::Default | PermissionMode::AcceptEdits,
-                    ..
-                }
-            )
-        })
 }
 
 impl ClaudeSession {
@@ -149,7 +133,7 @@ impl ClaudeSession {
         } else {
             "default"
         };
-        if let Err(error) = self.write_cli_permission_mode(mode) {
+        if let Err(error) = self.write_cli_permission_mode(&base, mode) {
             tracing::error!(session_id = %self.id, %error, mode, "Claude may plan without asking");
         }
         drop(base);

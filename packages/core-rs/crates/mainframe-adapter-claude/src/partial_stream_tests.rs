@@ -17,10 +17,6 @@ use mainframe_types::content::LeafContent;
 
 use super::*;
 
-// The probe tests (a_failed_probe_logs_its_downgrade,
-// concurrent_callers_for_the_same_executable_share_one_probe) live in the
-// sibling `probe_tests.rs`.
-
 #[derive(Default)]
 struct PartialRec {
     calls: Mutex<Vec<(String, Vec<MessageContent>)>>,
@@ -260,17 +256,4 @@ fn emit_due_is_a_pure_window_check() {
     assert!(!emit_due(Some(100), 50, 120));
     assert!(emit_due(Some(100), 50, 150));
     assert!(emit_due(Some(100), 0, 100));
-}
-
-#[test]
-fn version_at_least_parses_triples() {
-    assert!(version_at_least("1.0.109", PARTIAL_MESSAGES_MIN_VERSION));
-    assert!(version_at_least("2.1.224", PARTIAL_MESSAGES_MIN_VERSION));
-    assert!(!version_at_least("1.0.108", PARTIAL_MESSAGES_MIN_VERSION));
-    assert!(!version_at_least("0.2.75", PARTIAL_MESSAGES_MIN_VERSION));
-    assert!(!version_at_least("garbage", PARTIAL_MESSAGES_MIN_VERSION));
-    assert!(!version_at_least(
-        "1.0.109-beta",
-        PARTIAL_MESSAGES_MIN_VERSION
-    ));
 }

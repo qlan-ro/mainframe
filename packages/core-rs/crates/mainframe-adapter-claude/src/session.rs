@@ -49,6 +49,7 @@ pub struct ClaudeSession {
     pub control: Arc<ControlRequestChannel>,
     pub(crate) base_permission_mode: Mutex<String>,
     pub(crate) permission_report: Mutex<PermissionReport>,
+    reports_user_asks: AtomicBool,
     plan_guard: Mutex<plan_guard::PlanGuard>,
     executable: Mutex<String>,
     /// The model Mainframe chose; `None` leaves it to the CLI.
@@ -109,6 +110,7 @@ impl ClaudeSession {
             control,
             base_permission_mode: Mutex::new("default".to_string()),
             permission_report: Mutex::new(PermissionReport::default()),
+            reports_user_asks: AtomicBool::new(false),
             plan_guard: Mutex::default(),
             executable: Mutex::new("claude".to_string()),
             chosen_model: Mutex::default(),
@@ -236,6 +238,8 @@ mod prompt;
 mod spawn;
 #[path = "session_state.rs"]
 mod state;
+#[path = "session_unattended.rs"]
+mod unattended;
 use controls::{execution_mode_cli, has_cancelled_flag, is_terminal_ctrl};
 pub use process::{ChildHandle, NullSink, Signal};
 #[cfg(test)]
@@ -247,6 +251,7 @@ pub(crate) use state::{child_call, emit_child};
 #[derive(Default)]
 pub(crate) struct PermissionReport {
     pub(crate) effective: Option<PermissionMode>,
+    bypass: unattended::Bypass,
     pub(crate) spawn_auto_pending: bool,
     sink: Option<Weak<dyn SessionSink>>,
 }
