@@ -40,28 +40,36 @@ export function NoteTile({ preview, testId, lead, subject, detail, where, note, 
 
   return (
     <Popover open={editing} onOpenChange={setEditing}>
-      <DraftTile
-        testId={testId}
-        lead={lead}
-        title={
-          shown || (
+      {!shown ? (
+        <PopoverAnchor asChild>
+          <div
+            data-testid={testId}
+            className="group/tile relative flex w-full min-w-0 items-center gap-1 border-l-2 border-hairline-strong pl-2"
+          >
             <button
-              ref={control}
               type="button"
+              ref={control}
               data-testid="composer-note-add"
               aria-label={`Add a note on ${subject}`}
               onClick={open}
-              className="relative w-fit rounded-sm text-left text-small/tight font-normal text-accent-ink before:absolute before:-inset-x-1 before:top-1/2 before:h-6 before:-translate-y-1/2 hover:underline focus-visible:focus-line"
+              title={where}
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left text-sm text-muted-foreground hover:text-foreground focus-visible:focus-line"
             >
-              Add a note
+              <span className="truncate">{detail}</span>
+              <span className="sr-only">Add a note</span>
             </button>
-          )
-        }
-        detail={detail}
-        monoDetail
-        full={[note.trim(), where].filter(Boolean).join(' · ')}
-        actions={
-          shown ? (
+            <RemoveTileButton data-testid="composer-draft-item-remove" label={`Remove ${subject}`} onClick={remove} />
+          </div>
+        </PopoverAnchor>
+      ) : (
+        <DraftTile
+          testId={testId}
+          lead={lead}
+          title={shown}
+          detail={detail}
+          monoDetail
+          full={[note.trim(), where].filter(Boolean).join(' · ')}
+          actions={
             // Lies over the end of the text until it is wanted, so it takes no room from it.
             <AttachmentAction
               ref={control}
@@ -75,16 +83,16 @@ export function NoteTile({ preview, testId, lead, subject, detail, where, note, 
             >
               <PencilIcon className="size-4" />
             </AttachmentAction>
-          ) : null
-        }
-        remove={
-          <RemoveTileButton data-testid="composer-draft-item-remove" label={`Remove ${subject}`} onClick={remove} />
-        }
-      >
-        <PopoverAnchor asChild>
-          <span aria-hidden className="pointer-events-none absolute inset-0" />
-        </PopoverAnchor>
-      </DraftTile>
+          }
+          remove={
+            <RemoveTileButton data-testid="composer-draft-item-remove" label={`Remove ${subject}`} onClick={remove} />
+          }
+        >
+          <PopoverAnchor asChild>
+            <span aria-hidden className="pointer-events-none absolute inset-0" />
+          </PopoverAnchor>
+        </DraftTile>
+      )}
       <PopoverContent
         align="start"
         side="top"
