@@ -15,6 +15,7 @@ Build one automation from When and Do, top to bottom. The sidebar list is the on
 - An automation saved with empty steps keeps running. In the editor those steps are amber until the person changes them, then red. A step that is added empty is red.
 - The editor and the daemon follow the same rules, in the same words. A complaint from the daemon shows on the card it is about.
 - A choice an action needs starts with a saved option. A choice nobody made shows "Choose", never an option that is not saved.
+- An agent step shows the model and permission mode its run will use. Where the step names none, that is the provider's default from Settings, and "unknown" until the settings have loaded. Moving a step from Auto to a provider without Auto sets Interactive.
 - Create opens a new webhook automation on its own page and connects it there. Show the address and the secret, each with Copy. Saving a webhook added to an existing automation does the same.
 - If connecting fails, the automation stays. Its page and its editor say the webhook isn’t connected yet, give the reason and offer Try again. If the daemon cannot say whether it is connected, show a load error with Retry instead.
 - The secret shows after connecting and after Show secret. Leaving the page hides it. Keep it out of messages, stores and the saved automation.
