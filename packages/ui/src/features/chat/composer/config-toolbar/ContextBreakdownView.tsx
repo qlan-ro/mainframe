@@ -10,6 +10,8 @@
  * auto-compact buffer sits hatched at the right end, and free space is the
  * track between them.
  */
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
 import type { ContextBreakdown, ContextCategory } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import { formatTokenCount } from '@/features/session-panel/context-tokens';
@@ -47,9 +49,17 @@ function slices(categories: ContextCategory[]): Slice[] {
 type Props = { breakdown: ContextBreakdown; percent: number; tone: string };
 
 export function ContextBreakdownView({ breakdown, percent, tone }: Props) {
+  const [expanded, setExpanded] = useState(false);
   const all = slices(breakdown.categories);
   const width = (tokens: number) => `${Math.min(100, (tokens / breakdown.maxTokens) * 100)}%`;
   const used = all.filter((s) => s.category.kind === 'used');
+  const overhead = used.filter((s) => s.category.id !== 'messages');
+  const total = overhead.reduce((sum, s) => sum + s.category.tokens, 0);
+  const rows = [
+    ...used.filter((s) => s.category.id === 'messages'),
+    ...(expanded ? overhead : []),
+    ...all.filter((s) => s.category.kind !== 'used'),
+  ];
   const buffer = all.filter((s) => s.category.kind === 'buffer');
   return (
     <>
@@ -79,14 +89,38 @@ export function ContextBreakdownView({ breakdown, percent, tone }: Props) {
         ))}
       </div>
       <ul aria-label="Context breakdown" className={cn('flex flex-col gap-1 text-meta', tone)}>
-        {all.map(({ category, className }) => (
+        {overhead.length > 0 && (
+          <li className="order-1">
+            <Button
+              type="button"
+              variant="ghost"
+              data-testid="composer-context-overhead"
+              aria-expanded={expanded}
+              className="h-auto w-full gap-2 p-0 text-xs"
+              onClick={() => setExpanded(!expanded)}
+            >
+              <span className="flex-1 text-left">Instructions and tools</span>
+              {formatTokenCount(total)}
+              <span className="w-11 text-right">{windowShare(total, breakdown.maxTokens)}</span>
+            </Button>
+          </li>
+        )}
+        {rows.map(({ category, className }) => (
           <li
             key={category.id}
             data-testid={`composer-context-category-${category.id}`}
-            className="flex items-center gap-2"
+            className={cn('flex items-center gap-2', category.id !== 'messages' && 'order-2')}
           >
             <span aria-hidden className={cn('size-2 shrink-0 rounded-[2px]', className)} />
-            <span className="min-w-0 flex-1 truncate text-foreground">{category.label}</span>
+            <span className="min-w-0 flex-1 truncate text-foreground">
+              {category.id === 'messages'
+                ? 'Conversation'
+                : category.kind === 'buffer'
+                  ? 'Kept free for compacting'
+                  : category.kind === 'free'
+                    ? 'Free'
+                    : category.label}
+            </span>
             <span className="text-muted-foreground tabular-nums">{formatTokenCount(category.tokens)}</span>
             <span className="w-11 text-right text-muted-foreground tabular-nums">
               {windowShare(category.tokens, breakdown.maxTokens)}
