@@ -22,7 +22,7 @@ function useTakeDraft(controller: ReturnType<typeof useVoiceChat>['controller'])
   const aui = useAui();
   const drafts = useVoiceUi((s) => s.drafts);
   useEffect(() => {
-    if (!controller) return;
+    if (!controller || drafts !== useVoiceUi.getState().drafts) return;
     const ids = [...new Set([controller.getThreadId(), controller.getDaemonId()])].filter((id) => drafts[id]);
     if (ids.length === 0) return;
     const composer = aui.composer;
