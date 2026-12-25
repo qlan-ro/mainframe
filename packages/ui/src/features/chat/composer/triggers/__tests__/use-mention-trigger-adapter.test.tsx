@@ -87,7 +87,7 @@ it('waits for the first answer only, even when that found nothing', async () => 
   expect(cache.isSearching('foo')).toBe(false);
 });
 
-it('replaces a search that never answered, without waiting again, and ignores its late answer', async () => {
+it('replaces a search that has not answered, without waiting again, and keeps the newer answer', async () => {
   const { cache, answers, listed } = heldSearches();
   cache.request('foo');
   cache.request('foo');
@@ -99,5 +99,21 @@ it('replaces a search that never answered, without waiting again, and ignores it
   expect(cache.isSearching('foo')).toBe(false);
   await answers[1]!('new.ts');
   await answers[0]!('late.ts');
+  expect(listed()).toEqual(['new.ts']);
+});
+
+it('shows the late answer of a replaced search while the newer one still runs', async () => {
+  const { cache, answers, listed } = heldSearches();
+  cache.request('foo');
+  vi.advanceTimersByTime(6000);
+  cache.request('foo');
+  await answers[0]!('late.ts');
+  expect(listed()).toEqual(['late.ts']);
+
+  // The newer one is still under way, so nothing asks a third time.
+  vi.advanceTimersByTime(3000);
+  cache.request('foo');
+  expect(answers).toHaveLength(2);
+  await answers[1]!('new.ts');
   expect(listed()).toEqual(['new.ts']);
 });

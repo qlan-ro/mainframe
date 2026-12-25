@@ -105,6 +105,8 @@ interface Fetch {
 
 interface CachedItems {
   items: TriggerItem[];
+  /** When the request that found them started. */
+  startedAt: number;
   loadedAt: number;
 }
 
@@ -130,19 +132,22 @@ export function createMentionCache(deps: MentionCacheDeps): MentionCache {
       if (held && Date.now() - held.loadedAt < FRESH_MS) return;
       const current: Fetch = { startedAt: Date.now(), retry: running !== undefined };
       inflight.set(plan.key, current);
-      const replaced = () => inflight.get(plan.key) !== current;
+      const settle = () => {
+        if (inflight.get(plan.key) === current) inflight.delete(plan.key);
+      };
       plan.run().then(
         (items) => {
-          if (replaced()) return;
-          const unchanged = held && sameItems(held.items, items) ? held.items : undefined;
-          cache.set(plan.key, { items: unchanged ?? items, loadedAt: Date.now() });
-          inflight.delete(plan.key);
+          settle();
+          const last = cache.get(plan.key);
+          if (last && last.startedAt > current.startedAt) return;
+          const unchanged = last && sameItems(last.items, items) ? last.items : undefined;
+          cache.set(plan.key, { items: unchanged ?? items, startedAt: current.startedAt, loadedAt: Date.now() });
           // The same files in another order would only shuffle the rows.
           if (!unchanged) emit();
         },
         (err: unknown) => {
           console.warn('[mention] fetch failed', err);
-          if (!replaced()) inflight.delete(plan.key);
+          settle();
         },
       );
     },
