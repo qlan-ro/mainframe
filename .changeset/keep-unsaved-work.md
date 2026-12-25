@@ -5,9 +5,11 @@
 
 Typing in a line that has a comment no longer joins the lines below it.
 
-The app keeps working when its local storage is full. Saved tabs and drafts of archived and deleted sessions are cleaned up.
+The app keeps working when its local storage is full. Saved tabs of archived and deleted sessions are cleaned up.
 
 Opening a session on another worker no longer ends the commands running in your terminals.
+
+Removing a worker or signing out says when it closes terminals.
 
 Moving a chat to a worktree or deleting a worktree asks first when files there have unsaved edits, and names them.
 
