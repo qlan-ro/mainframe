@@ -53,11 +53,33 @@ it('says nothing was sent when the daemon refuses the connection, and tries agai
   expect(gap).toHaveBeenCalledOnce();
 });
 
-it('stops waiting for a connection that hangs', async () => {
-  const { client } = await dropped();
-  const hung = expect(client.connectNow()).rejects.toBeInstanceOf(NotSentError);
+it.each([
+  { name: 'the next call', again: true },
+  { name: 'the next try', again: false },
+])('stops waiting for a connection that hangs, and $name opens another', async ({ again }) => {
+  const { client, sockets, answer, gap } = await dropped();
+  const hung = expect(client.connectNow()).rejects.toEqual(new NotSentError('acp connection timed out'));
+  // A real socket says late that it closed.
+  const dead = sockets[1]!;
+  dead.close = () => void (dead.closed = true);
   await vi.advanceTimersByTimeAsync(15_000);
   await hung;
+  expect(dead.closed).toBe(true);
+
+  const connected = again ? client.connectNow() : vi.advanceTimersByTimeAsync(15_000);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sockets).toHaveLength(3);
+  await answer();
+  await connected;
+  expect(gap).toHaveBeenCalledOnce();
+
+  dead.onopen?.();
+  dead.onclose?.();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(dead.sent).toEqual([]);
+  expect(client.connected).toBe(true);
+  expect(sockets).toHaveLength(3);
+  expect(gap).toHaveBeenCalledOnce();
 });
 
 it.each([

@@ -46,6 +46,7 @@ export interface AcpFacadeClientDeps {
 }
 export class AcpFacadeClient extends AcpHistoryRequests {
   private connection: RpcConnection | null = null;
+  private dialing: RpcConnection | null = null;
   private watchdog: HeartbeatWatchdog | null = null;
   private readonly capabilities = new AcpCapabilityState();
   private connectAttempt = 0;
@@ -117,8 +118,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
   }
   async connect(): Promise<InitializeResponse> {
     const attempt = ++this.connectAttempt;
-    const url = this.deps.url();
-    const connection = new RpcConnection(url, this.deps.createSocket, this.runtime);
+    const connection = new RpcConnection(this.deps.url(), this.deps.createSocket, this.runtime);
     connection.onNotification((n) => {
       if (this.connection === connection) this.router.handleNotification(n);
     });
@@ -126,6 +126,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
       if (this.connection === connection) this.router.handleRequest(r);
     });
     connection.onClose(() => this.handleClose(connection));
+    this.dialing = connection;
     try {
       await connection.open();
       const request = initializeRequest(this.deps.clientInfo, {
@@ -154,8 +155,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
     this.forgetConnection();
   }
   cancel(sessionId: string): void {
-    const notification: CancelSessionNotification = { sessionId };
-    this.requireConnection().sendNotification('session/cancel', notification);
+    this.requireConnection().sendNotification('session/cancel', { sessionId } satisfies CancelSessionNotification);
   }
   /** Best effort after disconnect, since dropping the socket already detached its streams. */
   detach(sessionId: string): void {
@@ -283,7 +283,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
     if (this.connection) return;
     if (this.manuallyClosed) throw new NotSentError('[acp-client] the connection is closed');
     this.backoff.cancel();
-    await connectedInTime(this.runtime, this.reconnect());
+    await connectedInTime(this.runtime, this.reconnect(), () => this.dialing?.close('acp connection timed out'));
   }
   private reconnect(): Promise<void> {
     return (this.reconnecting ??= this.ensureConnected()

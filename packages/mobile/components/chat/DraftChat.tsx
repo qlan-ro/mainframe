@@ -11,6 +11,7 @@ import { useProjectsStore } from '../../store/projects';
 import { ChatHeader } from './ChatHeader';
 import { Composer } from './Composer';
 import { ComposerNotes } from './composer/ComposerNotes';
+import { useDraftNotice } from './composer/useDraftNotice';
 import { useProjectBots } from '../../hooks/useProjectBots';
 import { useNewSessionVoice } from '../voice/useNewSessionVoice';
 
@@ -23,6 +24,7 @@ export function DraftChat() {
     composerDraftKey(useServersStore.getState().activeId, DRAFT_CHAT_ID, projectId ?? ''),
   );
   const bots = useProjectBots(projectId);
+  useDraftNotice(draftKey);
   useEffect(refreshSettings, []);
   const open = useRef(true);
   useEffect(() => {

@@ -1,9 +1,8 @@
 import { useReplyPlaceholder } from '../conversations/OpenedConversation';
 import { useComposerImages } from './composer/useComposerImages';
-import { ApiRequestError } from '../../lib/api';
-import { UnconfirmedSend } from '../../lib/unconfirmed-send';
-import { memo, useState, useRef, useCallback, useEffect, type ReactNode } from 'react';
-import { Alert, View, Keyboard } from 'react-native';
+import { useComposerSend } from './composer/useComposerSend';
+import { memo, useState, useRef, useCallback, type ReactNode } from 'react';
+import { View, Keyboard } from 'react-native';
 import { TextInput, type TextInputHandle } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
@@ -24,9 +23,8 @@ import { useComposerConfig } from './composer/useComposerConfig';
 import { PasteInputWrapper } from './composer/PasteInputWrapper';
 import { useContextPicker } from '../../hooks/useContextPicker';
 import type { PickerItem } from '../../hooks/useContextPicker';
-import { clearSentDraft, isDraftSending, setDraftSending, useDraftSending } from '../../store/composer-drafts';
+import { useDraftSending } from '../../store/composer-drafts';
 import { useComposerQuoteStore } from '../../store/composer-quote';
-import { formatQuotedMessage } from '../../lib/message-text';
 
 export interface SelectedImage {
   uri: string;
@@ -101,8 +99,6 @@ export const Composer = memo(function Composer({
   const [sheetVisible, setSheetVisible] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [activeSheet, setActiveSheet] = useState<ComposerSheetView | null>(null);
-  const savingEdit = useRef(false);
-  const [saving, setSaving] = useState(false);
   const sending = useDraftSending(draftKey);
   const inputRef = useRef<TextInputHandle>(null);
   const insets = useSafeAreaInsets();
@@ -127,54 +123,23 @@ export const Composer = memo(function Composer({
   const quote = useComposerQuoteStore((s) => s.quote);
   const clearQuote = useComposerQuoteStore((s) => s.clearQuote);
 
-  // A pending quote belongs to the transcript it was picked from.
-  useEffect(() => () => clearQuote(), [chatId, clearQuote]);
-
   const hasContent = text.trim().length > 0 || images.length > 0 || quote !== null;
 
   const picker = useContextPicker({ text, chatId, projectId, projectPath, adapterId });
 
   const handleSelectItem = useCallback((item: PickerItem) => setText(picker.selectItem(item)), [picker, setText]);
 
-  const handleSend = async (steer?: boolean) => {
-    if (!hasContent || sendDisabled || savingEdit.current || isDraftSending(draftKey)) return;
-    const pending = (out: boolean) => {
-      if (!isEditing) return setDraftSending(draftKey, out ? { text, images } : undefined);
-      savingEdit.current = out;
-      setSaving(out);
-    };
-    pending(true);
-    const trimmed = text.trim();
-    const mark = edit.mark();
-
-    try {
-      const content = picker.expandSessionReferences(formatQuotedMessage(quote, trimmed));
-      if (steer) await onSend(content, images, true);
-      else await onSend(content, images);
-      if (isEditing && !edit.isUntouched(mark)) return;
-      if (isEditing) onEndEdit?.();
-      else clearSentDraft(draftKey, { text, images });
-      if (useComposerQuoteStore.getState().quote === quote) clearQuote();
-    } catch (error) {
-      if (
-        isEditing &&
-        error instanceof ApiRequestError &&
-        error.status === 409 &&
-        error.code === 'queued_message_gone'
-      ) {
-        if (!edit.isOpen(mark)) return void Alert.alert('This message was already sent.');
-        edit.keepEdit();
-        onEndEdit?.();
-        Alert.alert('This message was already sent. Your edit is still in the composer.');
-        return;
-      }
-      Alert.alert(
-        error instanceof UnconfirmedSend ? 'Not confirmed' : isEditing ? 'Queued edit failed' : 'Send failed',
-        error instanceof Error ? error.message : 'Try again.',
-      );
-    } finally {
-      pending(false);
-    }
+  const { send, saving } = useComposerSend({
+    chatId,
+    draftKey,
+    edit,
+    isEditing: Boolean(isEditing),
+    onEndEdit,
+    expand: picker.expandSessionReferences,
+    onSend,
+  });
+  const handleSend = (steer?: boolean) => {
+    if (hasContent && !sendDisabled) void send(steer);
   };
 
   const openConfigSheet = useCallback((view: ComposerSheetView) => {
@@ -256,8 +221,8 @@ export const Composer = memo(function Composer({
                 setSheetVisible(true);
               }}
               onOpenSheet={openConfigSheet}
-              onSend={() => void handleSend()}
-              onSteer={canSteer ? () => void handleSend(true) : undefined}
+              onSend={() => handleSend()}
+              onSteer={canSteer ? () => handleSend(true) : undefined}
               sendDisabled={sendDisabled}
               contextPercent={contextPercent}
               isWorking={isWorking}

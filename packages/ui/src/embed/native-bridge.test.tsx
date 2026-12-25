@@ -38,6 +38,7 @@ function fixture(chatId: string, ready: boolean) {
     editQueued: vi.fn(),
     cancelQueued: vi.fn().mockResolvedValue(true),
     sendHeld: vi.fn(),
+    subagentHistory: { around: vi.fn() },
   };
 }
 

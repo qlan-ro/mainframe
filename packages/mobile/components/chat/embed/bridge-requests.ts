@@ -7,17 +7,15 @@ import type {
   embedBotDisplay,
   embedPreferences,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import type { EmbedEarlierSend } from '@qlan-ro/mainframe-client-core/embed/unsettled-send';
 import type { ProjectContext } from '@qlan-ro/mainframe-types';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import { commandDiagnostic, HeldBatchChanged, type CommandOutcome } from '../../../lib/transcript-bridge';
 
-/** A send of an earlier page the daemon had queued, for the page to report on. */
-type EarlierSend = { id: string; key: string };
-
 export type BridgeCommand =
   | EmbedComposerCommand
-  | { type: 'init'; config: object; sends?: EarlierSend[] }
-  | { type: 'open-chat'; chatId: string; sends?: EarlierSend[] }
+  | { type: 'init'; config: object; sends?: EmbedEarlierSend[] }
+  | { type: 'open-chat'; chatId: string; sends?: EmbedEarlierSend[] }
   | {
       type: 'show-bot-chat';
       chat: ReturnType<typeof embedBotChat.parse>;

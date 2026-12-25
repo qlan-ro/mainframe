@@ -93,6 +93,8 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+const SUBMISSION = { key: 'key-1', onUploaded: () => {} };
+
 it('creates a draft’s chat at its project root on the adapter’s socket, then reads its record', async () => {
   const chat = await createSession('server-a', 'garden', 'codex', active);
 
@@ -122,7 +124,7 @@ it.each<[string, Partial<Chat>, string]>([
   ],
 ])('makes the chat active with a state-only resume in %s before the first prompt', async (_name, home, cwd) => {
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false, ...home } as Chat;
-  await sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], { key: 'key-1' });
+  await sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], SUBMISSION);
 
   expect(methods()).toEqual(['connect', 'session/resume', 'session/prompt', 'disconnect']);
   expect(facade.calls[1]).toEqual(['session/resume', { sessionId: 'seedlings', cwd }]);
@@ -134,7 +136,7 @@ it.each<[string, Partial<Chat>, string]>([
 
 it('sends the first message with the project’s shared rules, and not without them', async () => {
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
-  const send = () => sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], { key: 'key-1' });
+  const send = () => sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], SUBMISSION);
   context.read.mockRejectedValueOnce(new Error('Couldn’t load the project instructions.'));
   await expect(send()).rejects.toThrow('Couldn’t load the project instructions.');
   expect(methods()).not.toContain('session/prompt');
@@ -152,9 +154,7 @@ it('sends no prompt when the daemon refuses to make the chat active', async () =
   };
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
 
-  await expect(
-    sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], { key: 'key-1' }),
-  ).rejects.toMatchObject({
+  await expect(sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], SUBMISSION)).rejects.toMatchObject({
     code: -32602,
   });
   expect(methods()).toEqual(['connect', 'session/resume', 'disconnect']);
@@ -169,8 +169,9 @@ it('retries a first message whose reply was lost as the same prompt, with the fi
   };
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
   const image = { uri: 'file:///row.png', name: 'row.png', mediaType: 'image/png', base64: 'AAAA' };
-  const submission = { key: 'key-1' };
-  const send = () => sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [image], submission);
+  let attachmentIds: string[] | undefined;
+  const submission = () => ({ key: 'key-1', attachmentIds, onUploaded: (ids: string[]) => (attachmentIds = ids) });
+  const send = () => sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [image], submission());
 
   await expect(send()).rejects.toBeInstanceOf(UnconfirmedSend);
   facade.behaviour.prompt = async () => ({ messageId: 'm-1' });

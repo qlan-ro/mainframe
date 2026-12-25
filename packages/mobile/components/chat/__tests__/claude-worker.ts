@@ -24,14 +24,23 @@ export const claudeWorker = {
   defaultPlanMode: 'false',
   /** Closes the connection on the next prompt instead of taking it. */
   dropNextPrompt: false,
+  /** Takes the next prompt, and closes the connection before it is answered. */
+  loseNextAnswer: false,
+  keys: new Map<string, string>(),
   sessions: new Map<string, string>(),
   plans: new Map<string, boolean>(),
   ran: [] as { sessionId: string; mode: string; plan: boolean }[],
 
   reset() {
     Object.assign(this, { defaultMode: 'default', defaultPlanMode: 'false', dropNextPrompt: false, ran: [] });
-    this.sessions.clear();
+    this.loseNextAnswer = false;
+    this.forgetSessions();
     this.plans.clear();
+  },
+
+  forgetSessions() {
+    this.sessions.clear();
+    this.keys.clear();
   },
 
   rest(path: string) {
@@ -93,8 +102,16 @@ export const claudeWorker = {
       this.dropNextPrompt = false;
       return undefined;
     }
-    this.ran.push({ sessionId, mode: this.sessions.get(sessionId)!, plan: this.plans.get(sessionId)! });
-    return { messageId: `message-${this.ran.length}` };
+    const key = `${sessionId} ${params.idempotencyKey as string}`;
+    if (!this.keys.has(key)) {
+      this.ran.push({ sessionId, mode: this.sessions.get(sessionId)!, plan: this.plans.get(sessionId)! });
+      this.keys.set(key, `message-${this.ran.length}`);
+    }
+    if (this.loseNextAnswer) {
+      this.loseNextAnswer = false;
+      return undefined;
+    }
+    return { messageId: this.keys.get(key)! };
   },
 };
 

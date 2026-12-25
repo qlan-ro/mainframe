@@ -1,0 +1,121 @@
+/** A message that is out survives on its own, whatever its composer, its page or the app does meanwhile. */
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { SelectedImage } from '../../components/chat/Composer';
+import {
+  composerDraftKey,
+  failSend,
+  finishSend,
+  giveBackSends,
+  sendAs,
+  startSend,
+  updateDraft,
+  useComposerDrafts,
+} from '../composer-drafts';
+
+const disk = vi.hoisted(() => new Map<string, string>());
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: async (key: string) => disk.get(key) ?? null,
+    setItem: async (key: string, value: string) => void disk.set(key, value),
+  },
+}));
+
+const KEY = composerDraftKey('north', 'garden');
+const photo: SelectedImage = { uri: 'file:///fern.png', base64: 'ZmVybg==', mediaType: 'image/png', name: 'fern.png' };
+const store = () => useComposerDrafts.getState();
+const draft = () => store().drafts[KEY];
+const write = (text: string, images: SelectedImage[] = []) => updateDraft(KEY, () => ({ text, images }));
+const keyFor = (text: string) => sendAs(KEY, text).key;
+
+function send(text: string, images: SelectedImage[] = []) {
+  write(text, images);
+  startSend(KEY, { text, images }, text);
+  return keyFor(text);
+}
+
+/** Ends the app and starts it again with what it had stored; `before` happens ahead of storage being read. */
+async function restart(before = () => {}) {
+  await new Promise((resolve) => setTimeout(resolve));
+  const saved = disk.get('composer-drafts')!;
+  useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
+  before();
+  disk.set('composer-drafts', saved);
+  await useComposerDrafts.persist.rehydrate();
+}
+
+beforeEach(() => useComposerDrafts.setState(useComposerDrafts.getInitialState(), true));
+
+const ENDS = [
+  { end: 'fails', over: async () => failSend(KEY, true), notice: undefined },
+  { end: 'ends with the app', over: () => restart(), notice: { unconfirmed: true } },
+];
+const MEANWHILE = [
+  { name: 'unchanged', edits: [], text: 'yes', sameKey: true },
+  { name: 'cleared', edits: [''], text: 'yes', sameKey: true },
+  { name: 'cleared and written again', edits: ['', 'yes'], text: 'yes', sameKey: false },
+  { name: 'changed', edits: ['Water them too'], text: 'yes\n\nWater them too', sameKey: false },
+];
+it.each(ENDS.flatMap((end) => MEANWHILE.map((row) => ({ ...end, ...row }))))(
+  'a send that $end is back once, its composer $name',
+  async ({ over, notice, edits, text, sameKey }) => {
+    const key = send('yes');
+    for (const edit of edits) write(edit);
+    await over();
+    expect(draft()).toEqual({ text, images: [] });
+    expect(store().notices[KEY]).toEqual(notice);
+    expect(keyFor('yes') === key).toBe(sameKey);
+  },
+);
+
+it('gives an earlier message back only after the send its composer has out, in the order they were sent', () => {
+  const copy = { id: 'first', key: 'first', state: 'refused' as const, draftKey: KEY };
+  const out = () => {
+    useComposerDrafts.setState({ copies: { first: { ...copy, draft: { text: 'First', images: [photo] } } } });
+    send('Second');
+    giveBackSends();
+    expect(draft()?.text).toBe('Second');
+  };
+  out();
+  finishSend(KEY);
+  expect(draft()).toEqual({ text: 'First', images: [photo] });
+  expect(store().copies).toEqual({});
+
+  out();
+  failSend(KEY, true);
+  expect(draft()).toEqual({ text: 'First\n\nSecond', images: [photo] });
+});
+
+it.each([
+  { name: 'a send', leave: () => void send('', [photo]), notice: { unconfirmed: true, photosLost: true } },
+  { name: 'a draft', leave: () => write('', [photo]), notice: { photosLost: true } },
+  {
+    name: 'a refused message',
+    leave: () => {
+      const refused = { id: 'a', key: 'a', state: 'refused' as const, draftKey: KEY };
+      useComposerDrafts.setState({ copies: { a: { ...refused, draft: { text: '', images: [photo] } } } });
+    },
+    notice: { photosLost: true },
+  },
+])('says after a restart that the photos of $name are gone', async ({ leave, notice }) => {
+  leave();
+  await restart();
+  expect(draft()).toBeUndefined();
+  expect(store().notices[KEY]).toEqual(notice);
+});
+
+it('has a sent quote back after a restart, though its composer held no text', async () => {
+  startSend(KEY, { text: '', images: [] }, '> The frost came early');
+  const key = keyFor('> The frost came early');
+  await restart();
+  expect(draft()?.text).toBe('> The frost came early');
+  expect(keyFor('> The frost came early')).toBe(key);
+});
+
+it('joins what was written before storage was read to the stored draft, as a new message', async () => {
+  write('yes');
+  const key = keyFor('yes');
+  await restart(() => write('and water them'));
+  expect(draft()?.text).toBe('yes\n\nand water them');
+  expect(store().sentAs[KEY]).toBeUndefined();
+  expect(keyFor('yes')).not.toBe(key);
+});

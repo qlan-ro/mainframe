@@ -4,7 +4,7 @@ import type { BotDirectory, Chat } from '@qlan-ro/mainframe-types';
 import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { adapterCanSteer } from '@qlan-ro/mainframe-client-core/controller/can-steer';
 import { useAdaptersStore } from '../../../store/adapters';
-import { composerDraftKey, isDraftSending, sendKey, useDraftSending } from '../../../store/composer-drafts';
+import { composerDraftKey, isDraftSending, sendAs, useDraftSending } from '../../../store/composer-drafts';
 import { useProjectsStore } from '../../../store/projects';
 import { useServersStore } from '../../../store/servers';
 import { QueueTray } from '../composer/QueueTray';
@@ -12,8 +12,8 @@ import { useCopiedDrafts } from '../composer/useCopiedDrafts';
 import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 import { Composer } from '../Composer';
 import { ComposerNotes } from '../composer/ComposerNotes';
+import { useDraftNotice } from '../composer/useDraftNotice';
 import { useTranscriptHost } from './TranscriptHost';
-import { useUnconfirmedNotice } from './useUnconfirmedNotice';
 import { useChatVoice } from '../../voice/useChatVoice';
 
 interface Props {
@@ -35,7 +35,7 @@ export function EmbeddedComposer({ chatId, chat, bots, notice, onWrote }: Props)
   const draftKey = composerDraftKey(serverId, chatId);
   // An ordinary send is out: an edit would cover its draft and uncover it once the send is done.
   const sendPending = useDraftSending(draftKey);
-  useUnconfirmedNotice(draftKey);
+  useDraftNotice(draftKey);
   const copies = useCopiedDrafts(chatId, sendPending || editing !== null);
   const current = state.chatId === chatId && !failure;
   const voice = useChatVoice(chat);
@@ -113,7 +113,7 @@ export function EmbeddedComposer({ chatId, chat, bots, notice, onWrote }: Props)
           voice.expect(text);
           await issue({
             type: 'send',
-            key: sendKey(draftKey, text),
+            key: sendAs(draftKey, text).key,
             text,
             steer,
             images: images.map(({ name, mediaType, base64 }) => ({ name, mediaType, base64 })),

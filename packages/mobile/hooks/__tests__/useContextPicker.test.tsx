@@ -207,9 +207,10 @@ describe('chat mentions', () => {
 
     const draft = result.current.selectItem(result.current.items.find((i) => i.type === 'chat')!);
     expect(draft).toBe('compare with @Fix login bug ');
-    expect(result.current.expandSessionReferences(draft.trim())).toBe(
-      'Referenced session @session[Fix login bug]: /t/a.jsonl\n\ncompare with @session[Fix login bug]',
-    );
+    const wire = 'Referenced session @session[Fix login bug]: /t/a.jsonl\n\ncompare with @session[Fix login bug]';
+    expect(result.current.expandSessionReferences(draft.trim())).toBe(wire);
+    // The same again when that send failed.
+    expect(result.current.expandSessionReferences(draft.trim())).toBe(wire);
   });
 
   it('leaves text without chat mentions untouched', () => {

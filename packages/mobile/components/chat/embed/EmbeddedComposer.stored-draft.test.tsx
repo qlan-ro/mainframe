@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Alert } from 'react-native';
 import { expect, it } from 'vitest';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
+import { useComposerQuoteStore } from '../../../store/composer-quote';
 import { composerDraftKey, useComposerDrafts } from '../../../store/composer-drafts';
 import { useServersStore } from '../../../store/servers';
 import { EmbeddedComposer } from './EmbeddedComposer';
@@ -102,10 +103,80 @@ it('sends an unanswered message again under its key, and one typed anew under a 
 
 it('says once, in the chat it belongs to, that a restored message may have been delivered', () => {
   const key = composerDraftKey('north', 'garden');
-  useComposerDrafts.setState({ unconfirmed: { [key]: true } });
+  useComposerDrafts.setState({ notices: { [key]: { unconfirmed: true } } });
   openChat('orchard').unmount();
   expect(Alert.alert).not.toHaveBeenCalled();
   openChat().unmount();
   openChat();
   expect(Alert.alert).toHaveBeenCalledExactlyOnceWith('Not confirmed', new UnconfirmedSend().message);
+});
+
+it('says that the photos of an undelivered message are gone after a restart', () => {
+  useComposerDrafts.setState({ notices: { [composerDraftKey('north', 'garden')]: { photosLost: true } } });
+  openChat();
+  expect(Alert.alert).toHaveBeenCalledExactlyOnceWith('Not delivered', expect.stringContaining('photos are gone'));
+});
+
+const lost = () => {
+  throw new UnconfirmedSend();
+};
+
+it('puts a failed message back ahead of what was written meanwhile', async () => {
+  const settle = deferBridge();
+  openChat();
+  fireEvent.change(draftField(), { target: { value: 'Save the seeds' } });
+  await attachPhoto();
+  click('Send');
+  fireEvent.change(draftField(), { target: { value: 'And water them' } });
+  await settle(lost);
+  expect(draftField()).toHaveValue('Save the seeds\n\nAnd water them');
+  expect(screen.getAllByTestId(/^composer-thumbs-item-/)).toHaveLength(1);
+});
+
+it('puts a failed message back with its quote when its composer closed meanwhile', async () => {
+  const settle = deferBridge();
+  const first = openChat();
+  act(() => useComposerQuoteStore.getState().setQuote('The frost came early'));
+  click('Send');
+  first.unmount();
+  openChat();
+  await settle(lost);
+  expect(draftField()).toHaveValue('> The frost came early');
+  click('Send');
+  await waitFor(() => expect(draftField()).toHaveValue(''));
+  expect(new Set(sentKeys()).size).toBe(1);
+});
+
+it.each([
+  { name: 'still there', change: () => {}, sameKey: true },
+  { name: 'picked again', change: () => useComposerQuoteStore.getState().clearQuote(), sameKey: false },
+])('sends a quote alone under the key it had only when it is $name', async ({ change, sameKey }) => {
+  request.mockRejectedValueOnce(new UnconfirmedSend());
+  openChat();
+  const quote = () => act(() => useComposerQuoteStore.getState().setQuote('The frost came early'));
+  quote();
+  click('Send');
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+  act(change);
+  quote();
+  click('Send');
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  const [first, again] = sentKeys();
+  expect(again === first).toBe(sameKey);
+});
+
+it('says that a message takes five images instead of sending six', () => {
+  const images = Array.from({ length: 6 }, (_, n) => ({
+    uri: `file:///${n}.png`,
+    base64: 'AA==',
+    mediaType: 'image/png',
+    name: `${n}.png`,
+  }));
+  const text = 'Two messages, joined';
+  useComposerDrafts.setState({ drafts: { [composerDraftKey('north', 'garden')]: { text, images } } });
+  openChat();
+  click('Send');
+  expect(request).not.toHaveBeenCalled();
+  expect(Alert.alert).toHaveBeenCalledExactlyOnceWith('A message takes up to 5 images', expect.any(String));
+  expect(draftField()).toHaveValue(text);
 });

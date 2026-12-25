@@ -31,6 +31,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('../../../lib/acp-session', async (original) => ({
   ...(await original<typeof import('../../../lib/acp-session')>()),
   createSession: phone.created,
+  findSession: async (id: string) => ({ id, adapterId: 'codex', worktreePath: '/garden' }),
 }));
 vi.mock('../composer/config-api', () => ({ persistDraftConfig: phone.configured }));
 vi.mock('../../../lib/send-draft-prompt', () => ({ sendDraftPrompt: phone.ordinary }));
@@ -101,7 +102,8 @@ beforeEach(async () => {
     activeId: 'studio',
   });
   useDraftSessionStore.setState({ projectId: 'garden', config: { adapterId: 'codex', model: 'big' } as Partial<Chat> });
-  useComposerDrafts.setState({ drafts: {}, sending: {} });
+  useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
+  useDraftSessionStore.setState({ sessions: {} });
   updateDraft(draftKey, () => ({ text: 'Half a thought', images: [] }));
 });
 

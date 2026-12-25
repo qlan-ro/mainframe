@@ -36,22 +36,25 @@ beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] 
 afterEach(() => void vi.useRealTimers());
 
 /** A page opening a chat whose message an earlier page left with the daemon. */
-async function reopened() {
+async function reopened({ returned, hasMore = false }: { returned?: true; hasMore?: boolean } = {}) {
   const messageId = await keyedMessageId('chat', 'key');
-  let state = { ...chat({}), chatId: 'chat', loadState: { type: 'loading' } };
+  let state = { ...chat({}), chatId: 'chat', loadState: { type: 'loading' }, historyWindow: { hasMore } };
+  const around = vi.fn();
   let changed = () => {};
   const report = vi.fn();
   const controller = {
     getState: () => state,
     subscribeState: (listener: () => void) => ((changed = listener), () => {}),
+    subagentHistory: { around },
   } as unknown as AcpChatController;
   const follower = new SendFollower(controller, report);
-  follower.show([{ id: 'send', key: 'key' }]);
+  follower.show([{ id: 'send', key: 'key', ...(returned && { returned }) }]);
   await vi.waitFor(() => expect(report).toHaveBeenCalled());
   await keyedMessageId('chat', 'key');
   return {
     messageId,
     follower,
+    around,
     latest: () => report.mock.lastCall![0],
     daemonShows: (place: Parameters<typeof chat>[0]) => {
       state = { ...state, ...chat(place), loadState: { type: 'ready' } };
@@ -80,6 +83,43 @@ it('gives an earlier page’s message back once the daemon shows it nowhere', as
   page.daemonShows({});
   vi.advanceTimersByTime(MOVE_MS);
   expect(page.latest()).toEqual([{ ...QUEUED[0], state: 'unknown' }]);
+});
+
+const PENDING_ANSWER = new Promise<never>(() => {});
+it.each([
+  ['has it', () => Promise.resolve({ stale: false }), []],
+  ['does not have it', () => Promise.resolve({ stale: true }), [{ ...QUEUED[0], state: 'unknown' }]],
+  ['does not say', () => PENDING_ANSWER, QUEUED],
+  ['cannot look', () => Promise.resolve(null), QUEUED],
+  ['fails to look', () => Promise.reject(new Error('offline')), QUEUED],
+])(
+  'asks for an earlier page’s message in history it has not loaded: the daemon %s',
+  async (_name, answer, expected) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const page = await reopened({ hasMore: true });
+    page.around.mockImplementation(answer);
+    page.daemonShows({ shown: ['a later turn'] });
+    await vi.advanceTimersByTimeAsync(MOVE_MS);
+    expect(page.around).toHaveBeenCalledWith(page.messageId);
+    expect(page.latest()).toEqual(expected);
+  },
+);
+
+const DELIVERED = [{ id: 'send', key: 'key', state: 'delivered' }];
+it.each<[string, Parameters<typeof chat>[0], object | undefined, object[]]>([
+  ['in the transcript', { shown: ['m'] }, undefined, DELIVERED],
+  ['in older history', {}, { stale: false }, DELIVERED],
+  ['in the queue', { queue: ['m'] }, undefined, QUEUED],
+  ['nowhere', {}, { stale: true }, []],
+])('says of a message that is back in the phone’s composer when the daemon has it: %s', async (...row) => {
+  const [, place, older, expected] = row;
+  const page = await reopened({ returned: true, hasMore: older !== undefined });
+  page.around.mockResolvedValue(older);
+  expect(page.latest()).toEqual([]);
+  const at = (ids?: string[]) => ids?.map(() => page.messageId);
+  page.daemonShows({ queue: at(place.queue), shown: at(place.shown) });
+  await vi.advanceTimersByTimeAsync(MOVE_MS);
+  expect(page.latest()).toEqual(expected);
 });
 
 it('concludes nothing about it behind another chat, and settles it when the user removes it', async () => {

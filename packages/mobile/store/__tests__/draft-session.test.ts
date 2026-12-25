@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { firstSessionAttempts } from '../../lib/first-session-attempts';
 import { composerDraftKey, updateDraft, useComposerDrafts } from '../composer-drafts';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../draft-session';
 import { useServersStore, type Server } from '../servers';
@@ -14,10 +13,9 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 
 const server = (id: string): Server => ({ id, label: id, host: '', pairedAt: 0 });
 const reset = () => {
-  firstSessionAttempts.clear();
   useServersStore.setState({ servers: [server('studio'), server('attic')], activeId: 'studio' });
   useComposerDrafts.setState({ drafts: {}, sending: {} });
-  useDraftSessionStore.setState({ projectId: null, draftKey: null, config: {}, chosen: {} });
+  useDraftSessionStore.setState({ projectId: null, draftKey: null, config: {}, chosen: {}, sessions: {} });
 };
 
 beforeEach(reset);
@@ -80,6 +78,7 @@ describe('draft session store', () => {
 describe('the settings of a draft that is opened again', () => {
   const garden = composerDraftKey('studio', DRAFT_CHAT_ID, 'garden');
   const chosen = { adapterId: 'codex', model: 'big', planMode: true };
+  const session = { serverId: 'studio', projectId: 'garden', adapterId: 'codex', chatId: 'seedlings' };
   const store = () => useDraftSessionStore.getState();
   const open = (projectId: string) => {
     store().init(projectId, 'claude');
@@ -103,7 +102,7 @@ describe('the settings of a draft that is opened again', () => {
 
   it('come back without text while a failed first send left its session', () => {
     write('');
-    firstSessionAttempts.set(garden, { created: { serverEpoch: 0, chat: {} as never } });
+    store().keepSession(garden, session);
     expect(open('garden')).toEqual(chosen);
   });
 
@@ -115,17 +114,30 @@ describe('the settings of a draft that is opened again', () => {
   });
 
   it('are gone once the message is sent', () => {
-    store().forgetChosen(garden);
+    store().forget(garden);
     expect(open('garden')).toEqual({ adapterId: 'claude' });
   });
 
-  it('go with their worker when it is removed', () => {
-    useServersStore.setState({ servers: [server('attic')] });
-    expect(store().chosen).toEqual({});
+  it('keep the provider of a session that waits for its first message, though nothing was chosen', () => {
+    store().forget(garden);
+    store().keepSession(garden, session);
+    expect(open('garden')).toEqual({ adapterId: 'codex' });
+    store().followDefault('claude');
+    expect(store().config).toEqual({ adapterId: 'codex' });
+    store().forget(garden);
+    store().followDefault('claude');
+    expect(store().config).toEqual({ adapterId: 'claude' });
   });
 
-  it('survive an app restart', async () => {
-    await vi.waitFor(() => expect(disk.get('draft-session')).toContain('big'));
+  it('go with their worker when it is removed', () => {
+    store().keepSession(garden, session);
+    useServersStore.setState({ servers: [server('attic')] });
+    expect([store().chosen, store().sessions]).toEqual([{}, {}]);
+  });
+
+  it('survive an app restart, with the session of a first message that is not known to be in', async () => {
+    store().keepSession(garden, session);
+    await vi.waitFor(() => expect(disk.get('draft-session')).toContain('seedlings'));
     vi.resetModules();
     const { useDraftSessionStore: restarted } = await import('../draft-session');
     const drafts = await import('../composer-drafts');
@@ -134,5 +146,6 @@ describe('the settings of a draft that is opened again', () => {
     servers.useServersStore.setState({ activeId: 'studio' });
     restarted.getState().init('garden', 'claude');
     expect(restarted.getState().config).toEqual(chosen);
+    expect(restarted.getState().sessions[garden]).toEqual(session);
   });
 });

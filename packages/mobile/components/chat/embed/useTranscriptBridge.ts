@@ -1,7 +1,7 @@
 import { useNativeMessageActions } from './useNativeMessageActions';
 import { setComposerQuote } from '../../../store/composer-quote';
 import { receiveSessionLists } from './session-lists';
-import { composerDraftKey, queuedCopies } from '../../../store/composer-drafts';
+import { composerDraftKey, earlierSends } from '../../../store/composer-drafts';
 import { useServersStore } from '../../../store/servers';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from 'expo-router';
@@ -219,8 +219,8 @@ async function selectChat(selected: Selected, active: () => boolean) {
   if (!active()) return;
   if (config) endpoint.current = config.endpoint;
   const display = selected.display.current;
-  const queued = queuedCopies(composerDraftKey(useServersStore.getState().activeId, chatId));
-  const sends = queued.length ? { sends: queued } : {};
+  const earlier = earlierSends(composerDraftKey(useServersStore.getState().activeId, chatId));
+  const sends = earlier.length ? { sends: earlier } : {};
   const outcome = await request(
     config
       ? { type: 'init', config: { version: 1, ...config, chatId, ...display }, ...sends }

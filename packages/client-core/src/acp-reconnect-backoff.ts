@@ -33,11 +33,14 @@ export class ReconnectBackoff {
   }
 }
 
-/** The connection attempt, with a limit: however it fails, whatever waited for it was not written. */
-export function connectedInTime(clock: AcpClock, attempt: Promise<void>): Promise<void> {
+/**
+ * The connection attempt, with a limit: however it fails, whatever waited for it was not written.
+ * `giveUp` must end the attempt, so the next caller does not wait for the same dead socket.
+ */
+export function connectedInTime(clock: AcpClock, attempt: Promise<void>, giveUp: () => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const fail = (message: string) => reject(new NotSentError(message));
-    const cancel = clock.schedule(() => fail('acp connection timed out'), CONNECT_WAIT_MS);
+    const cancel = clock.schedule(giveUp, CONNECT_WAIT_MS);
     attempt
       .then(resolve, (error: unknown) => fail(error instanceof Error ? error.message : String(error)))
       .finally(cancel);

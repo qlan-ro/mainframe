@@ -54,7 +54,7 @@ A session takes prompts only while it is active on the connection. The desktop's
 - A subscribed session that is still live goes ahead at once.
 - After a reconnect it waits for the catch-up resume, or starts one if the gap has not been seen yet.
 - A session that was never attached gets a state-only resume.
-- While the connection waits for its next try, a prompt or a Stop connects at once (`AcpFacadeClient.connectNow`). It waits up to 15 seconds for that connection. After that it fails with `NotSentError`, and nothing is written later.
+- While the connection waits for its next try, a prompt or a Stop connects at once (`AcpFacadeClient.connectNow`). It waits up to 15 seconds for that connection. After that it closes that attempt and fails with `NotSentError`. Nothing is written later, and the next call opens a new connection.
 
 Mobile opens a short-lived connection for each send, so `sendDraftPrompt` always sends a state-only resume (`activateSession`) before `session/prompt`. If that resume fails, no prompt goes out.
 
@@ -72,15 +72,17 @@ Retry sends the same prompt under the same key, down to the uploaded attachment 
 
 A held row stores the key its prompt went out under, so sending it again after a lost reply or a reload carries the same key. Editing its text drops the key. A Stop is written before any send made while it is on its way.
 
-Mobile's draft path keeps one `DraftSubmission` per message, holding its key and, once uploaded, its attachment ids. A lost reply there shows a "Not confirmed" alert and keeps the message in the composer.
+Mobile's draft path keeps the key and, once uploaded, the attachment ids with the draft (`sendAs` in `mobile/store/composer-drafts.ts`). A lost reply there shows a "Not confirmed" alert and keeps the message in the composer. The draft also remembers the session it opened, by worker, across an app restart. Sending again uses that session, unless the worker no longer has it.
 
 ### When a sent message is settled on the phone
 
 The embedded transcript page is a web view that the phone can close at any time, and a bubble lives only in its memory. So the phone keeps its own copy of each message until the page says it is settled.
 
-- **The daemon's word decides.** A message is delivered when its prompt is answered as inserted, or when the daemon's transcript shows the message id its key derives (`keyedMessageId`). In the daemon's queue it is safe but not settled, because a steer can still be refused. Silence, a closed socket, a written frame or a closed page prove nothing.
+- **The daemon's word decides.** A message is delivered when its prompt is answered as inserted, or when the daemon's transcript shows the message id its key derives (`keyedMessageId`). The page asks the daemon for that id when older history is not loaded. In the daemon's queue it is safe but not settled, because a steer can still be refused. Silence, a closed socket, a written frame or a closed page prove nothing.
+- **A message that is going out is kept by itself until it is answered.** Whatever the user does to the composer meanwhile, a send that fails puts the message back ahead of what was written since. A copy that comes back during a send waits for that send to end.
 - **The copy goes only when that message is settled:** inserted, moved to the page's held rows, or removed by the user. It does not matter which chat is open.
 - **When the page goes, the message goes back to the composer,** unless the daemon had it queued. Then the copy stays, and the next page that opens the chat says what became of it.
+- **A message that is back in the composer can still turn out to be delivered.** The phone names its key to the next page. When the daemon shows the message, the unchanged draft goes away.
 - **One message keeps one idempotency key,** also when the phone sends its copy again.
 
 | What the page reports (`unsettledSends`) | When | If the page goes |
@@ -89,9 +91,10 @@ The embedded transcript page is a web view that the phone can close at any time,
 | `unknown` | Failed, and the agent may have it | Back in the composer, "Not confirmed" |
 | `refused` | Failed, and the agent did not get it | Back in the composer |
 | `queued` | The daemon's queue shows it | The copy waits for the next page |
+| `delivered` | The transcript shows a message that was back in the composer | Nothing to do: the draft is gone |
 | Not listed | Settled | Nothing to do: the copy is gone |
 
-The phone chooses the key of each send. A draft that comes back unchanged is sent again under its key. Any change to its text or photos drops the key, and so does joining it with other text. Typing the same words again later is a new message with a new key. Keys and text survive an app restart. Photos do not, so a message that had photos comes back as a new one.
+The phone chooses the key of each send. A draft that comes back unchanged is sent again under its key. Any change to its text, photos or quote drops the key, and so does joining it with other text. Typing the same words again later is a new message with a new key. Keys and text survive an app restart. Photos do not, so a message that had photos comes back as a new one, and the phone says that its photos are gone.
 
 The rules live in `mobile/store/send-copies.ts` and `ui/src/embed/unsettled-sends.ts`, each with a table test.
 

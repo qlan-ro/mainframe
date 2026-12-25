@@ -4,8 +4,9 @@ import { act } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   composerDraftKey,
-  sendKey,
-  setDraftSending,
+  finishSend,
+  sendAs,
+  startSend,
   updateDraft,
   useComposerDrafts,
 } from '../../../store/composer-drafts';
@@ -44,13 +45,13 @@ async function pageWithSend(state: State, images = [image], ok = true) {
   await page.ack('init');
   const sent = { text: TEXT, images: images.map((item) => ({ ...item, uri: 'file:///a.png' })) };
   updateDraft(KEY, () => sent);
-  setDraftSending(KEY, sent);
-  const key = sendKey(KEY, TEXT);
+  startSend(KEY, sent, TEXT);
+  const key = sendAs(KEY, TEXT).key;
   const send = page.request({ type: 'send', key, text: TEXT, images });
   await act(async () => undefined);
   await page.ack('send', { ok, ...(!ok && { code: 'send_failed' }), unsettled: { id: key, key, state } });
   expect(await send).toBe(true);
-  setDraftSending(KEY);
+  finishSend(KEY);
   expect(draft()).toBeUndefined();
   expect(copies()).toEqual([key]);
   return { page, key };
@@ -76,11 +77,11 @@ it.each<{ state: State; ok?: boolean; back: boolean; notice: boolean }>([
   async (row) => {
     const { page, key } = await pageWithSend(row.state, [image], row.ok);
     await page.change({ generation: 'next' });
-    expect(store().unconfirmed[KEY] === true).toBe(row.notice);
+    expect(store().notices[KEY]?.unconfirmed === true).toBe(row.notice);
     expect(copies()).toEqual(row.back ? [] : [key]);
     if (!row.back) return expect(draft()).toBeUndefined();
     expect(draft()).toMatchObject({ text: TEXT, images: [image] });
-    expect(sendKey(KEY, TEXT)).toBe(key);
+    expect(sendAs(KEY, TEXT).key).toBe(key);
   },
 );
 
@@ -90,7 +91,7 @@ it('puts a message back under its own worker, ahead of what was written since, a
   useServersStore.setState({ activeId: 'south' });
   await page.change({ generation: 'south' });
   expect(draft()).toMatchObject({ text: `${TEXT}\n\nWritten since`, images: [image] });
-  expect(sendKey(KEY, `${TEXT}\n\nWritten since`)).not.toBe(key);
+  expect(sendAs(KEY, `${TEXT}\n\nWritten since`).key).not.toBe(key);
   await page.change({ generation: 'again' });
   expect(draft()?.text).toBe(`${TEXT}\n\nWritten since`);
 });
@@ -106,14 +107,14 @@ it('forgets a copy once the page no longer lists it, also with another chat open
   await report(page, []);
   await page.change({ generation: 'next' });
   expect(draft()).toBeUndefined();
-  expect(store().unconfirmed).toEqual({});
+  expect(store().notices).toEqual({});
 });
 
 it('follows a refused steer to the key it was queued under', async () => {
   const { page, key } = await pageWithSend('sending', []);
   await report(page, [{ id: key, key: 'queued-instead', state: 'unknown' }]);
   await page.change({ generation: 'next' });
-  expect(sendKey(KEY, TEXT)).toBe('queued-instead');
+  expect(sendAs(KEY, TEXT).key).toBe('queued-instead');
 });
 
 it.each([
@@ -132,24 +133,35 @@ it.each([
 });
 
 it.each([
+  { name: 'arrived', state: 'delivered', edit: undefined, text: undefined, kept: 0 },
+  { name: 'waits in the queue', state: 'queued', edit: undefined, text: undefined, kept: 1 },
+  { name: 'arrived, and its draft was changed since', state: 'delivered', edit: 'More', text: 'More', kept: 0 },
+])('asks the next page about a message that is back in the composer: it $name', async ({ state, edit, text, kept }) => {
+  const { page, key } = await pageWithSend('unknown');
+  await page.change({ generation: 'next' });
+  await page.emit({ type: 'ready' });
+  expect(page.written().at(-1)).toMatchObject({ type: 'init', sends: [{ id: key, key, returned: true }] });
+  await page.ack('init');
+  await report(page, []);
+  expect(draft()?.text).toBe(TEXT);
+  if (edit) updateDraft(KEY, () => ({ text: edit, images: [] }));
+  await report(page, [{ id: key, key, state }]);
+  expect(draft()?.text).toBe(text);
+  expect(copies()).toHaveLength(kept);
+  if (!edit) expect(store().notices).toEqual({});
+  if (kept) await report(page, [{ id: key, key, state: 'unknown' }]);
+  if (kept) expect(draft()).toMatchObject({ text: TEXT, images: [image] });
+});
+
+it.each([
   { name: 'text, with its key', images: [], sameKey: true },
   { name: 'text whose photo is gone, as a new message', images: [image], sameKey: false },
 ])('after the app restarts, has $name', async ({ images, sameKey }) => {
   const { key } = await pageWithSend('unknown', images);
   await restart();
   expect(draft()).toEqual({ text: TEXT, images: [] });
-  expect(store().unconfirmed[KEY]).toBe(true);
-  expect(sendKey(KEY, TEXT) === key).toBe(sameKey);
-});
-
-it('after the app restarts under an unanswered send, has its draft, its key and the notice', async () => {
-  updateDraft(KEY, () => ({ text: 'yes', images: [] }));
-  setDraftSending(KEY, { text: 'yes', images: [] });
-  const key = sendKey(KEY, 'yes');
-  await restart();
-  expect(draft()?.text).toBe('yes');
-  expect(store().unconfirmed[KEY]).toBe(true);
-  expect(sendKey(KEY, 'yes')).toBe(key);
+  expect(store().notices[KEY]?.unconfirmed).toBe(true);
+  expect(sendAs(KEY, TEXT).key === key).toBe(sameKey);
 });
 
 it.each([
@@ -157,8 +169,8 @@ it.each([
   { name: 'changed and changed back', edits: ['yes, both', 'yes'] },
 ])('a restored draft $name is a new message', async ({ edits }) => {
   updateDraft(KEY, () => ({ text: 'yes', images: [] }));
-  const key = sendKey(KEY, 'yes');
-  expect(sendKey(KEY, 'yes')).toBe(key);
+  const key = sendAs(KEY, 'yes').key;
+  expect(sendAs(KEY, 'yes').key).toBe(key);
   for (const text of edits) updateDraft(KEY, (current) => ({ ...current, text }));
-  expect(sendKey(KEY, 'yes')).not.toBe(key);
+  expect(sendAs(KEY, 'yes').key).not.toBe(key);
 });

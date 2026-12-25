@@ -6,6 +6,7 @@ import {
   type EmbedEvent,
   type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import type { EmbedEarlierSend } from '@qlan-ro/mainframe-client-core/embed/unsettled-send';
 import { ApiRequestError } from '@/lib/api/http';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
@@ -21,7 +22,7 @@ import type {
 import { heldRows, isHeld } from './held-rows';
 import type { RulesAnswer } from './host-rules';
 import { answeredSends, type Result } from './send-answers';
-import { SendFollower, type EarlierSend } from './unsettled-sends';
+import { SendFollower, type FollowedController } from './unsettled-sends';
 import { sessionCommandsFeed, sessionConfigFeed } from './session-list-feeds';
 
 declare global {
@@ -36,10 +37,8 @@ export function post(event: EventPayload): void {
   window.ReactNativeWebView?.postMessage(JSON.stringify({ ...event, version: EMBED_VERSION }));
 }
 
-type Controller = Pick<
-  AcpChatController,
-  'getState' | 'subscribeState' | 'cancel' | 'sendMessage' | 'editQueued' | 'cancelQueued' | 'sendHeld'
->;
+type Controller = FollowedController &
+  Pick<AcpChatController, 'cancel' | 'sendMessage' | 'editQueued' | 'cancelQueued' | 'sendHeld'>;
 function canSend({ chatConfig, loadState }: ReturnType<Controller['getState']>): boolean {
   return (
     loadState.type === 'ready' &&
@@ -166,8 +165,8 @@ type FindHandler = (command: z.output<typeof embedFindCommand>) => void;
 
 type Session = {
   controller: () => Controller | undefined;
-  start: (config: z.output<typeof embedConfig>, earlier?: EarlierSend[]) => void;
-  open: (chatId: string, earlier?: EarlierSend[]) => void;
+  start: (config: z.output<typeof embedConfig>, earlier?: EmbedEarlierSend[]) => void;
+  open: (chatId: string, earlier?: EmbedEarlierSend[]) => void;
   removed: (messageId: string) => void;
   rules?: (answer: RulesAnswer) => void;
   showBot?: (chat: z.output<typeof embedBotChat>, display: z.output<typeof embedBotDisplay>) => void;
@@ -192,7 +191,7 @@ export function installBridge({
   let unsubscribe: (() => void) | undefined;
   let sends: SendFollower | undefined;
   const followers = new WeakMap<Controller, SendFollower>();
-  const attach = (next: Controller, earlier?: EarlierSend[]) => {
+  const attach = (next: Controller, earlier?: EmbedEarlierSend[]) => {
     unsubscribe?.();
     sends?.hide();
     controller = next;

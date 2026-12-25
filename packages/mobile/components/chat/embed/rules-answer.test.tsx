@@ -16,7 +16,7 @@ vi.mock('./useNativeMessageActions', () => ({ useNativeMessageActions: () => vi.
 vi.mock('./session-lists', () => ({ receiveSessionLists: vi.fn() }));
 vi.mock('../../../store/composer-drafts', () => ({
   composerDraftKey: () => 'draft',
-  queuedCopies: () => [],
+  earlierSends: () => [],
   giveBackSends: vi.fn(),
 }));
 vi.mock('../../../store/composer-quote', () => ({ setComposerQuote: vi.fn() }));

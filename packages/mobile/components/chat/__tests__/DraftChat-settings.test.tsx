@@ -54,7 +54,8 @@ beforeEach(() => {
     servers: [{ id: 'studio', label: 'Studio', host: 'https://studio.example', pairedAt: 0 }],
     activeId: 'studio',
   });
-  useComposerDrafts.setState({ drafts: {}, sending: {} });
+  useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
+  useDraftSessionStore.setState({ sessions: {} });
 });
 afterEach(() => {
   cleanup();
@@ -167,4 +168,31 @@ it.each([
   write('Plan the beds');
   await send();
   expect(daemon.ran).toMatchObject([{ plan: !switchedOff }]);
+});
+
+it.each([
+  { name: 'as it was, also after another worker', change: () => {}, sessions: 1, ran: 1 },
+  {
+    name: 'typed anew',
+    change: () => {
+      write('');
+      write('Remove the old logs');
+    },
+    sessions: 1,
+    ran: 2,
+  },
+  { name: 'after its session was deleted', change: () => daemon.forgetSessions(), sessions: 1, ran: 2 },
+])('sends a first message whose answer was lost again $name', async ({ change, sessions, ran }) => {
+  await startApp();
+  await openNewSession();
+  write('Remove the old logs');
+  daemon.loseNextAnswer = true;
+  await send();
+  expect(Alert.alert).toHaveBeenCalledExactlyOnceWith('Not confirmed', expect.any(String));
+  for (const activeId of ['attic', 'studio']) await act(async () => useServersStore.setState({ activeId }));
+  change();
+  await send();
+  expect(daemon.sessions.size).toBe(sessions);
+  expect(daemon.ran).toHaveLength(ran);
+  expect(screen.getByTestId('composer-input')).toHaveValue('');
 });

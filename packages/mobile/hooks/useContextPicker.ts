@@ -260,7 +260,6 @@ export function useContextPicker({
     const used = [...refs.keys()].filter((label) => draft.includes(`@${label}`));
     const body = expandSessionMentions(draft, used);
     const paths = new Map(used.map((label) => [label, refs.get(label)!]));
-    refs.clear();
     return prependSessionReferences(body, paths);
   }, []);
 

@@ -3,7 +3,7 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import { carryDraft, composerDraftKey } from '../../store/composer-drafts';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
 import { useServersStore, type Server } from '../../store/servers';
-import { forgetFirstSession, openFirstSession } from '../first-message';
+import { openFirstSession } from '../first-message';
 import { addToComposer, chatSubject, openChat } from './chat-subject';
 import { NewSessionTarget } from './new-session-target';
 import { moveVoice, type VoiceSubject } from './voice-session';
@@ -35,7 +35,7 @@ export function newSessionVoice({ draftKey, projectId, server, show }: NewSessio
       const { chat, subject } = made;
       moveVoice(draftKey, subject);
       carryDraft(draftKey, composerDraftKey(server.id, chat.id));
-      forgetFirstSession(draftKey);
+      useDraftSessionStore.getState().forget(draftKey);
       if (isActive()) show(chat);
     },
   });
