@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { Spinner } from '@/components/ui/spinner';
 import { useDialogAnchor } from '@/components/ui/use-dialog-anchor';
 import type { ConfirmRequest } from '@/lib/confirm-bridge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -106,11 +105,10 @@ function QuestionActions(
         data-testid={`${testid}-confirm`}
         size="sm"
         variant={destructive ? 'destructive' : 'default'}
-        disabled={busy}
+        busy={busy}
         onClick={onFirstClick(run)}
         aria-live="polite"
       >
-        {busy && <Spinner aria-hidden />}
         {busy ? pendingLabel : error ? 'Try again' : confirmLabel}
       </Button>
     </div>
