@@ -21,7 +21,7 @@ external permission mode. See [Drift](#drift-leak--21220).
 - **Only `ask` outcomes ever reach Mainframe.** Every allow and every deny is
   finalized in-process (`structuredIO.ts:554-559`). A `can_use_tool`
   control_request means the CLI decided "ask". Mainframe shows it to the person,
-  except for the CLI's own safety checks in an Unattended chat, which it allows
+  except for most of the CLI's own safety checks in an Unattended chat, which it allows
   (see [Safety checks in Unattended](#safety-checks-in-unattended)).
 - Precedence is **by behavior, not source**: deny > ask > allow. Source order
   only breaks ties within a behavior.
@@ -209,7 +209,7 @@ rather than degrading to a prompt.
 | `default` | Full pipeline; residual → ask |
 | `acceptEdits` | Auto-approves edits inside working directories + a fixed Bash list (`mkdir touch rm rmdir mv cp sed`, per sub-command; `modeValidation.ts:7-50`). Not MCP, not general Bash |
 | `plan` | Enforced by prompt, not the permission engine. By default commands run without a `can_use_tool` request; see [Approvals while planning](#approvals-while-planning) |
-| `bypassPermissions` | Step-2a allow. Still stopped by: deny rules, tool denies, content-specific ask rules (1f), safetyCheck asks (1g), which [Mainframe allows](#safety-checks-in-unattended) |
+| `bypassPermissions` | Step-2a allow. Still stopped by: deny rules, tool denies, content-specific ask rules (1f), safetyCheck asks (1g), most of which [Mainframe allows](#safety-checks-in-unattended) |
 | `dontAsk` | Every ask becomes a deny before the protocol — **no `can_use_tool` is ever emitted** |
 | `auto` | Leak: internal-only (ant `TRANSCRIPT_CLASSIFIER` builds). **2.1.220: present in `EXTERNAL_PERMISSION_MODES`** (binary: `["acceptEdits","auto","bypassPermissions","default","dontAsk","plan"]`), so `--permission-mode auto` and `setMode: auto` validate. **Classifier confirmed live on 2.1.224** (headless `-p` probe, 2026-08-14, one turn per mode): a file write was allowed with no prompt (vs. refused under `default`), a network `curl` was allowed with no prompt (vs. refused under `acceptEdits`), and `rm -rf <file>` ran with no prompt. Mainframe requires **CLI ≥ 2.1.220**, the version where `auto` entered `EXTERNAL_PERMISSION_MODES`, and now exposes the mode through the `autoMode` adapter capability |
 
@@ -261,12 +261,15 @@ change does.
 answers them for a chat in Unattended: `allow` with the original input and no
 `updatedPermissions`, so the answer covers that one call. The chat gets no
 prompt and never shows as waiting. Subagent requests are included. Each answer
-is logged with the tool, the reason type and code, and the agent id.
+is logged with the tool, the reason type and the agent id. A delete that
+Claude Code flags because it could reach the home folder or a top-level folder
+still asks.
 
 The person is still asked unless all of these hold:
 
-- `decision_reason_type` is `safetyCheck`, and `decision_reason_code` is absent
-  or `wide_removal`.
+- `decision_reason_type` is `safetyCheck`, and `decision_reason_code` is absent.
+- For a shell command, `decision_reason` starts with "Claude Code can't be sure
+  it read this command" (see [Wide deletes](#wide-deletes)).
 - `matched_ask_rule`, `hook_asked` and `requires_user_interaction` are not set.
   A value of an unexpected type counts as set.
 - The tool isn't `AskUserQuestion` or `ExitPlanMode`.
@@ -291,14 +294,43 @@ it sent the switch goes to the person, even if the CLI sent it before. If
 Mainframe can't queue the answer for the CLI, it asks the person. It doesn't
 notice a queued answer that later fails to reach the CLI.
 
-Two gaps remain:
+One gap remains: Mainframe can't tell when a plugin's `tool.check` hook asked on
+top of a safety check, so it allows that request.
 
-- A chained command with a dangerous removal can have the type
-  `subcommandResults`, for example after a `cd` or in a pipe. That type can hide
-  the person's ask rule without `matched_ask_rule`, so Mainframe still asks.
-  `echo hi && rm -rf /x` arrives as `safetyCheck`.
-- Mainframe can't tell when a plugin's `tool.check` hook asked on top of a safety
-  check, so it allows that request.
+#### Wide deletes
+
+`wide_removal` marks most deletes of the home folder or a top-level folder, but
+not all of them, so its absence proves nothing. The wording of `decision_reason`
+is the only other sign. In `bypassPermissions`, 2.1.354 sent these for a shell
+command, all with the type `safetyCheck`. 2.1.345 was checked for `rm -rf /x`,
+`rm -rf .`, `rm -rf $(cmd)`, an `rm` in a command it can't parse and the last
+row, and sent the same:
+
+| `decision_reason` starts with | Example | Code | Mainframe |
+|---|---|---|---|
+| `Dangerous rm operation on critical path` (or `rmdir`) | `rm -rf ~`, `rm -rf /x`, `rmdir /x` | `wide_removal` | asks |
+| the same | `rm -rf /tmp` | none | asks |
+| `Dangerous rm operation on possibly-empty variable path` | `rm -rf "$X"/*` | `wide_removal` | asks |
+| `Dangerous rm operation on working directory or its ancestor` | `rm -rf .` | none | asks: `rm -rf . && rm -rf /x` sends the same reason and hides the second path |
+| `Dangerous rm operation on statically-unresolvable target` | `rm -rf $(cmd)` | none | asks |
+| `Dangerous rm operation on '.'` | `cd ~ && rm -rf .` beside a part the CLI can't read | none | asks |
+| `Dangerous rm operation not ruled out` | `rm` in a command the CLI can't parse reliably | none | asks |
+| `Claude Code can't be sure it read this command` | `echo ${(M)FILES:#*.ts*}` | none | allows |
+
+The last reason has no code of its own. In every mixed command checked, an `rm`
+in the same command replaced it with one of the reasons above. Any other wording
+asks, so a reworded check in a later release stops the chat instead of allowing
+a delete.
+
+After a `cd` or in a pipe the type can be `subcommandResults`, with or without
+the code. That type can also hide the person's ask rule without
+`matched_ask_rule`, so Mainframe asks.
+
+The CLI doesn't raise a check for every wide delete. In `bypassPermissions`,
+`find /x -delete`, `eval 'rm -rf /x'`, `sudo rm -rf /x` and a loop over `/x` ran
+without a `can_use_tool` request, so Mainframe never sees them. When such a
+command also has a part the CLI can't read, the request carries the last reason
+in the table and Mainframe allows it, as with `echo ${(M)F:#x}; find /x -delete`.
 
 ## The Headless Contract (stream-json)
 
@@ -337,7 +369,7 @@ The fields below were checked live on 2.1.345 and 2.1.354:
 | Field | Meaning |
 |-------|---------|
 | `decision_reason_type` | Why the CLI asks. 2.1.354 knows `rule`, `mode`, `subcommandResults`, `permissionPromptTool`, `hook`, `asyncAgent`, `sandboxOverride`, `classifier`, `workingDir`, `safetyCheck` and `other` |
-| `decision_reason_code` | Narrows the type. `wide_removal` is the CLI's own check. It comes with `safetyCheck`, or with `subcommandResults` for some chained commands, such as `cd /tmp && rm -rf /x`. `outside_reads_blocked` is a restriction the person set, and `org_ask_ceiling` one their organisation set |
+| `decision_reason_code` | Narrows the type. `wide_removal` is the CLI's own check for [wide deletes](#wide-deletes), and some arrive without it. It comes with `safetyCheck`, or with `subcommandResults` for some chained commands, such as `cd /tmp && rm -rf /x`. `outside_reads_blocked` is a restriction the person set, and `org_ask_ceiling` one their organisation set |
 | `matched_ask_rule` | An ask rule the person wrote matched too. The type is still `safetyCheck` when both match, so the type alone hides the rule |
 | `hook_asked` | The person's PreToolUse hook asked too. The type is still `safetyCheck` here as well. According to the CLI's own text for the field, a plugin's `tool.check` hook that asks on top of a safety check is not marked |
 | `requires_user_interaction` | The tool needs the person, whatever the mode |
