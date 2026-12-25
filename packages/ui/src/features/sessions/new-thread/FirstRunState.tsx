@@ -1,56 +1,47 @@
-import { useState } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { cloudConfigured } from '@/features/cloud/account';
 import { JoinProject } from '@/features/cloud/JoinProject';
 import { CreateProjectDialog } from '@/features/projects/CreateProjectDialog';
 import { Button } from '@/components/ui/button';
-import { FolderGit2, FolderPlus, SquareDashedBottom } from 'lucide-react';
+import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
+import { useDraftConfig } from '../runtime/draft-config';
 import { useSelectDraftProject } from './use-select-draft-project';
 
 export function FirstRunState() {
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
   const selectProject = useSelectDraftProject();
+  const draft = useDraftConfig(useSideAwareThreadId());
+  const started = useRef(false);
+  useEffect(() => {
+    if (draft || started.current) return;
+    started.current = true;
+    void selectProject(null);
+  }, [draft, selectProject]);
   return (
-    <div
-      data-testid="sessions-firstrun"
-      className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-4 py-12 text-center"
-    >
-      <span
-        aria-hidden
-        className="flex size-[44px] items-center justify-center rounded-[12px]"
-        style={{ color: 'var(--primary)', background: 'color-mix(in srgb, var(--primary) 7%, transparent)' }}
+    <div data-testid="sessions-firstrun" className="flex min-h-full flex-col justify-end gap-2 pb-3">
+      <h1 className="px-2 text-lg font-semibold">What’s next?</h1>
+      <p className="px-2 text-sm text-muted-foreground">Without a project, the agent has no repository.</p>
+      <Button
+        variant="ghost"
+        data-testid="sessions-firstrun-add-project"
+        onClick={() => setCreating(true)}
+        aria-label="Create project…"
+        className="h-auto flex-col items-start"
       >
-        <FolderGit2 size={22} />
-      </span>
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-lg font-semibold text-foreground">Welcome to Mainframe</h1>
-        <p className="text-sm text-muted-foreground">
-          Create a project for your sessions and bots, or start a conversation without one.
-        </p>
-      </div>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          data-testid="sessions-firstrun-add-project"
-          onClick={() => setCreating(true)}
-          className="inline-flex h-[30px] items-center gap-1.5 rounded-[8px] bg-accent-fill px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:brightness-95"
-        >
-          <FolderPlus size={14} />
-          Create project…
-        </button>
-        <button
-          type="button"
-          data-testid="sessions-firstrun-no-project"
-          onClick={() => void selectProject(null)}
-          className="inline-flex h-[30px] items-center gap-1.5 rounded-[8px] border border-border px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
-        >
-          <SquareDashedBottom size={14} />
-          Start with no project
-        </button>
-      </div>
+        Create project…
+        <span className="text-xs text-muted-foreground">Work with your code and keep related sessions together.</span>
+      </Button>
       {cloudConfigured() && (
-        <Button variant="link" size="sm" data-testid="sessions-firstrun-join" onClick={() => setJoining(true)}>
+        <Button
+          variant="ghost"
+          data-testid="sessions-firstrun-join"
+          onClick={() => setJoining(true)}
+          aria-label="Join with a link…"
+          className="h-auto flex-col items-start"
+        >
           Join with a link…
+          <span className="text-xs text-muted-foreground">Open a project someone shared with you.</span>
         </Button>
       )}
       {creating && <CreateProjectDialog close={() => setCreating(false)} />}

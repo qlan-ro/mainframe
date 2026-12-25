@@ -124,7 +124,14 @@ it.each<[string, string[], () => void]>([
   ['a draft whose project nothing has chosen', NEW_SESSION, () => unseeded()],
   ['a draft still initializing', INITIALIZING, () => initialization({ status: 'initializing' })],
   ['a draft that failed to', ['Couldn’t initialize session'], () => initialization({ status: 'error' })],
-  ['no projects', ['first-run'], () => (fake.projects = [])],
+  [
+    'no projects',
+    ['thread', 'first-run', 'panel'],
+    () => {
+      unseeded();
+      fake.projects = [];
+    },
+  ],
   [
     'no projects here, but one on another worker',
     NEW_SESSION,
@@ -136,7 +143,7 @@ it.each<[string, string[], () => void]>([
   ],
   [
     'no projects, and a draft set to "No project"',
-    NEW_SESSION,
+    ['thread', 'first-run', 'panel'],
     () => {
       fake.projects = [];
       setDraftConfig(DRAFT, { projectId: null, adapterId: 'claude' });
