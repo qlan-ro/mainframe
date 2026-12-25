@@ -46,10 +46,10 @@ export class NewSessionTarget implements VoiceTarget {
   }
 
   /** Runs a first message that goes the ordinary way, once voice follows the session it goes to. */
-  async around<T>(send: () => Promise<T>): Promise<T> {
+  async around<T>(send: (chatId: string) => Promise<T>): Promise<T> {
     return this.during(async (opened) => {
-      await opened;
-      const sent = await send();
+      const { id } = await opened;
+      const sent = await send(id);
       this.begin();
       return sent;
     });

@@ -8,7 +8,8 @@ import { useComposerDrafts } from '../../../store/composer-drafts';
 import { useComposerQuoteStore } from '../../../store/composer-quote';
 import { useServersStore } from '../../../store/servers';
 
-const { request, rows } = vi.hoisted(() => ({
+const { request, rows, voice } = vi.hoisted(() => ({
+  voice: { send: vi.fn((_text: string) => false), expect: vi.fn() },
   request: vi.fn(),
   rows: [
     { messageId: 'queued-1', content: 'Water the ferns' },
@@ -17,7 +18,7 @@ const { request, rows } = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../lib/shared-bots/directory', () => ({ useSharedDirectory: () => undefined }));
-vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => ({ send: () => false, expect() {} }) }));
+vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => voice }));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),
@@ -82,6 +83,8 @@ vi.mock('./TranscriptHost', () => ({
 
 beforeEach(() => {
   request.mockReset().mockResolvedValue(true);
+  voice.send.mockReset().mockReturnValue(false);
+  voice.expect.mockReset();
   useComposerQuoteStore.setState({ quote: null });
   useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
   useServersStore.setState({ servers: ['north', 'south'].map(worker), activeId: 'north' });
@@ -90,7 +93,7 @@ beforeEach(() => {
 
 const worker = (id: string) => ({ id, label: id, host: `https://${id}.example`, pairedAt: 1 });
 
-export { request };
+export { request, voice };
 export const savedStorage = disk;
 export const draftField = () => screen.getByTestId('composer-input');
 export const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));

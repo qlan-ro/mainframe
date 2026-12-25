@@ -45,19 +45,19 @@ type Target = Omit<FirstSession, 'chatId'>;
 const hasStarted = ({ title, claudeSessionId, processState }: Chat) =>
   Boolean(title || claudeSessionId || processState);
 
-/** The session an earlier try left for this draft: for the same message, or for another one while nothing is in it. */
-async function earlierSession(draftKey: string, target: Target, assertActiveServer: () => void) {
+/** The session an earlier try left for this draft: for the same message, or for another one while nothing is in it or voice follows it. */
+async function earlierSession(draftKey: string, target: Target, assertActiveServer: () => void, voiceChat?: string) {
   const session = useDraftSessionStore.getState().sessions[draftKey];
   if (!session) return undefined;
   const { serverId, projectId, adapterId } = session;
   if (serverId !== target.serverId || projectId !== target.projectId || adapterId !== target.adapterId)
     return undefined;
   const chat = await findSession(session.chatId, assertActiveServer);
-  if (!chat || isSentAgain(draftKey, chat.id)) return chat;
+  if (!chat || chat.id === voiceChat || isSentAgain(draftKey, chat.id)) return chat;
   return hasStarted(chat) || chat.status === 'archived' ? undefined : chat;
 }
 
-async function open(draftKey: string): Promise<OpenedSession> {
+async function open(draftKey: string, voiceChat?: string): Promise<OpenedSession> {
   const { projectId } = useDraftSessionStore.getState();
   const settings = shownSettings();
   if (!projectId) throw new Error('Choose a project before sending');
@@ -66,7 +66,7 @@ async function open(draftKey: string): Promise<OpenedSession> {
   const adapterId = settings.adapterId ?? 'claude';
   const target = { serverId, projectId, adapterId };
   const chat =
-    (await earlierSession(draftKey, target, assertActiveServer)) ??
+    (await earlierSession(draftKey, target, assertActiveServer, voiceChat)) ??
     (await createSession(serverId, projectId, adapterId, assertActiveServer));
   assertActiveServer();
   useDraftSessionStore.getState().keepSession(draftKey, { ...target, chatId: chat.id });
@@ -77,10 +77,10 @@ async function open(draftKey: string): Promise<OpenedSession> {
 }
 
 /** Creates the session with the settings on screen, or finds the one an earlier try made. Two sends at once share it. */
-export function openFirstSession(draftKey: string): Promise<OpenedSession> {
+export function openFirstSession(draftKey: string, voiceChat?: string): Promise<OpenedSession> {
   const running = opening.get(draftKey);
   if (running) return running;
-  const started = open(draftKey).finally(() => opening.delete(draftKey));
+  const started = open(draftKey, voiceChat).finally(() => opening.delete(draftKey));
   opening.set(draftKey, started);
   return started;
 }
@@ -90,8 +90,9 @@ export async function sendFirstMessage(
   draftKey: string,
   text: string,
   images: SelectedImage[],
+  voiceChat?: string,
 ): Promise<Chat | undefined> {
-  const { serverId, chat, assertActiveServer, isActiveServer } = await openFirstSession(draftKey);
+  const { serverId, chat, assertActiveServer, isActiveServer } = await openFirstSession(draftKey, voiceChat);
   // A retry of the same message keeps its key and uploads: a first prompt that did arrive goes in once.
   const { key, attachmentIds } = sendAs(draftKey, text, chat.id);
   await sendDraftPrompt(serverId, assertActiveServer, chat, text, images, {

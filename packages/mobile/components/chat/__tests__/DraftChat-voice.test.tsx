@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { createHarness } from '@qlan-ro/mainframe-client-core/test/voice-fakes';
 import { agent, answerCallsWith, FakeSocket, FakeWorker, state } from '../../../lib/voice/__tests__/fake-worker';
+import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import type { Composer } from '../Composer';
 
 const phone = vi.hoisted(() => ({
@@ -12,6 +13,7 @@ const phone = vi.hoisted(() => ({
   configured: vi.fn(),
   shown: vi.fn(),
   ordinary: vi.fn(),
+  found: {} as object,
 }));
 const far = () => phone.far as ReturnType<typeof createHarness>;
 
@@ -31,7 +33,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('../../../lib/acp-session', async (original) => ({
   ...(await original<typeof import('../../../lib/acp-session')>()),
   createSession: phone.created,
-  findSession: async (id: string) => ({ id, adapterId: 'codex', worktreePath: '/garden' }),
+  findSession: async (id: string) => ({ id, adapterId: 'codex', worktreePath: '/garden', ...phone.found }),
 }));
 vi.mock('../composer/config-api', () => ({ persistDraftConfig: phone.configured }));
 vi.mock('../../../lib/send-draft-prompt', () => ({ sendDraftPrompt: phone.ordinary }));
@@ -54,13 +56,22 @@ vi.mock('../../../lib/voice/voice-platform', () => {
 });
 vi.mock('../ChatHeader', () => ({ ChatHeader: () => null }));
 vi.mock('../Composer', () => ({
-  Composer: ({ onSend, voice }: ComponentProps<typeof Composer>) => {
+  Composer: ({ draftKey, onSend, voice }: ComponentProps<typeof Composer>) => {
+    const sendTyped = async () => {
+      const draft = useComposerDrafts.getState().drafts[draftKey]!;
+      startSend(draftKey, draft, draft.text);
+      await Promise.resolve(onSend(draft.text, [])).then(
+        () => finishSend(draftKey),
+        () => failSend(draftKey),
+      );
+    };
     const photo = { uri: 'fern', base64: 'QQ==', mediaType: 'image/png', name: 'fern.png' };
     return (
       <>
         {voice?.panel}
         {voice?.button}
         <button onClick={() => void onSend('Name this plant', [photo])}>Send photo</button>
+        <button onClick={() => void sendTyped()}>Send typed</button>
       </>
     );
   },
@@ -69,7 +80,8 @@ vi.mock('../Composer', () => ({
 const { DraftChat } = await import('../DraftChat');
 const { useVoiceUi, voiceEngine } = await import('../../../lib/voice/voice-session');
 const { useVoicePrefs } = await import('../../../lib/voice/voice-prefs');
-const { composerDraftKey, updateDraft, useComposerDrafts } = await import('../../../store/composer-drafts');
+const { composerDraftKey, failSend, finishSend, startSend, updateDraft, useComposerDrafts } =
+  await import('../../../store/composer-drafts');
 const { useDraftSessionStore } = await import('../../../store/draft-session');
 const { useProjectsStore } = await import('../../../store/projects');
 const { useProviderSettingsStore } = await import('../../../store/provider-settings');
@@ -89,6 +101,8 @@ beforeEach(async () => {
   worker = new FakeWorker('seedlings');
   answerCallsWith(worker);
   phone.far = createHarness() as never;
+  phone.found = {};
+  phone.ordinary.mockReset();
   phone.created.mockImplementation(async (_server, projectId, adapterId) => ({
     id: 'seedlings',
     projectId,
@@ -107,8 +121,11 @@ beforeEach(async () => {
   updateDraft(draftKey, () => ({ text: 'Half a thought', images: [] }));
 });
 
-async function talk() {
+/** Turns voice on, after a tap on `first` if one is given. */
+async function talk(first?: string) {
   const view = render(<DraftChat />);
+  if (first) fireEvent.click(screen.getByText(first));
+  await pass();
   await act(async () => fireEvent.click(screen.getByTestId('composer-voice')));
   await pass();
   return view;
@@ -196,4 +213,36 @@ it('takes voice along with a first message that has a photo, and reads its answe
   expect(phone.shown).toHaveBeenCalledExactlyOnceWith({ chatId: 'seedlings' });
   act(() => worker.emit(agent('a1', 'A fern.'), state('idle')));
   expect(heard()).toEqual(['A fern.']);
+});
+
+it.each([
+  { name: 'unchanged, past voice and under its key', edit: undefined, aloud: [] },
+  { name: 'edited, through voice', edit: 'A whole thought', aloud: ['A whole thought'] },
+])('sends an unanswered first message again while voice is on: $name', async ({ edit, aloud }) => {
+  phone.ordinary.mockRejectedValueOnce(new UnconfirmedSend());
+  await talk('Send typed');
+  if (edit) updateDraft(draftKey, () => ({ text: edit, images: [] }));
+  phone.ordinary.mockImplementation(async (_server, _guard, _chat, text) => void worker.typed(text));
+  fireEvent.click(screen.getByText('Send typed'));
+  await pass();
+  expect(worker.prompts.map(({ prompt }) => (prompt as { text: string }[])[0]!.text)).toEqual(aloud);
+  expect(phone.ordinary).toHaveBeenCalledTimes(edit ? 1 : 2);
+  expect(new Set(phone.ordinary.mock.calls.map((call) => call[5].key)).size).toBe(1);
+  act(() => worker.emit(agent('a1', 'Noted.'), state('idle')));
+  expect(heard()).toEqual(['Noted.']);
+});
+
+it('sends a photo to the session of a spoken first message whose answer was lost', async () => {
+  await talk();
+  worker.busy = true;
+  await say('Label the seedlings');
+  await act(async () => worker.hangUp());
+  await pass();
+  expect(worker.prompts).toHaveLength(1);
+  expect(phone.shown).not.toHaveBeenCalled();
+  phone.found = { title: 'Label the seedlings' };
+  fireEvent.click(screen.getByText('Send photo'));
+  await pass();
+  expect(phone.ordinary).toHaveBeenCalledOnce();
+  expect(phone.created).toHaveBeenCalledOnce();
 });

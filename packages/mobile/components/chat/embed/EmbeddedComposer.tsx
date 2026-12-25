@@ -4,7 +4,7 @@ import type { BotDirectory, Chat } from '@qlan-ro/mainframe-types';
 import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { adapterCanSteer } from '@qlan-ro/mainframe-client-core/controller/can-steer';
 import { useAdaptersStore } from '../../../store/adapters';
-import { composerDraftKey, isDraftSending, sendAs, useDraftSending } from '../../../store/composer-drafts';
+import { composerDraftKey, isDraftSending, isSentAgain, sendAs, useDraftSending } from '../../../store/composer-drafts';
 import { useProjectsStore } from '../../../store/projects';
 import { useServersStore } from '../../../store/servers';
 import { QueueTray } from '../composer/QueueTray';
@@ -109,7 +109,7 @@ export function EmbeddedComposer({ chatId, chat, bots, notice, onWrote }: Props)
           }
           onWrote?.();
           // What voice cannot take, it gives back to this chat's draft.
-          if (!images.length && !steer && voice.send(text)) return;
+          if (!images.length && !steer && !isSentAgain(draftKey) && voice.send(text)) return;
           voice.expect(text);
           await issue({
             type: 'send',

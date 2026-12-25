@@ -1,4 +1,4 @@
-import { attachPhoto, click, deferBridge, draftField, editRow, request, savedStorage } from './composer-fixture';
+import { attachPhoto, click, deferBridge, draftField, editRow, request, savedStorage, voice } from './composer-fixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Alert } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
@@ -101,6 +101,25 @@ it('sends an unanswered message again under its key, and one typed anew under a 
   const [first, again, anew] = sentKeys();
   expect(again).toBe(first);
   expect(anew).not.toBe(first);
+});
+
+it.each([
+  { name: 'unchanged, past voice and under its key', edit: undefined, aloud: [] },
+  { name: 'edited, through voice', edit: 'yes, both', aloud: [['yes, both']] },
+])('sends an unanswered message again while voice is on: $name', async ({ edit, aloud }) => {
+  request.mockRejectedValueOnce(new UnconfirmedSend());
+  openChat();
+  fireEvent.change(draftField(), { target: { value: 'yes' } });
+  click('Send');
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Not confirmed', expect.any(String)));
+  voice.send.mockClear().mockReturnValue(true);
+  if (edit) fireEvent.change(draftField(), { target: { value: edit } });
+  click('Send');
+  await waitFor(() => expect(draftField()).toHaveValue(''));
+  expect(voice.send.mock.calls).toEqual(aloud);
+  expect(request).toHaveBeenCalledTimes(edit ? 1 : 2);
+  expect(new Set(sentKeys()).size).toBe(1);
+  if (!edit) expect(voice.expect).toHaveBeenLastCalledWith('yes');
 });
 
 it('says once, in the chat it belongs to, that a restored message may have been delivered', () => {

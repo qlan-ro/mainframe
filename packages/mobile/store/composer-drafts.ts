@@ -100,10 +100,10 @@ export function failSend(key: string) {
 const isAgain = (last: SentAs | undefined, content: string, chatId?: string) =>
   last !== undefined && !last.photosLost && last.content === content && last.chatId === chatId;
 
-/** Whether the message the draft has out is the one that already went to this chat, unchanged. */
-export function isSentAgain(draftKey: string, chatId: string): boolean {
+/** Whether the message the draft has out already went out, to this chat if one is given, and is unchanged: it keeps its key. */
+export function isSentAgain(draftKey: string, chatId?: string): boolean {
   const out = useComposerDrafts.getState().sending[draftKey];
-  return out !== undefined && isAgain(out.sent, out.content, chatId);
+  return out !== undefined && isAgain(out.sent, out.content, chatId ?? out.sent?.chatId);
 }
 
 /** What the draft's send goes out as: under the key it had, when the same message is sent again as it was. */
