@@ -2,11 +2,13 @@
 
 use super::plan_guard::asks_first;
 use super::*;
+use crate::session_control::Raw;
 
 impl ClaudeSession {
     pub(crate) fn reset_permission_report(&self, base_mode: &str, planning: bool) {
         *self.permission_report.lock_recover() = PermissionReport {
             effective: None,
+            sent_bypass: base_mode == "bypassPermissions" && !planning,
             spawn_auto_pending: base_mode == "auto" && !planning,
             ..Default::default()
         };
@@ -49,13 +51,12 @@ impl ClaudeSession {
             *base_mode = cli_mode;
             return Ok(());
         }
-        let previous = self.enter_auto()?;
+        let (previous, answer) = self.enter_auto()?;
         let fallback = crate::events::reported_permission_mode(&json!(previous))
             .filter(|mode| !matches!(mode, PermissionMode::Auto | PermissionMode::Yolo))
             .unwrap_or(PermissionMode::Default);
-        self.request_live_auto(fallback)
-            .await
-            .inspect_err(|_| *self.base_permission_mode.lock_recover() = previous)
+        self.settle_auto(&answer.await, fallback);
+        Ok(())
     }
     /// A chat that asks is guarded before its mode changes, any other is freed after.
     fn write_base_mode(&self, cli_mode: &str) -> Result<(), AdapterError> {
@@ -71,20 +72,19 @@ impl ClaudeSession {
         Ok(())
     }
     /// Claude can refuse Auto or never answer, so a process that runs everything asks first.
-    fn enter_auto(&self) -> Result<String, AdapterError> {
+    fn enter_auto(
+        &self,
+    ) -> Result<(String, impl Future<Output = Raw> + Send + use<>), AdapterError> {
         let mut base = self.base_permission_mode.lock_recover();
         let effective = self.permission_report.lock_recover().effective;
         if *base == "bypassPermissions" || effective == Some(PermissionMode::Yolo) {
             self.write_base_mode("default")?;
             self.permission_report.lock_recover().spawn_auto_pending = false;
         }
-        Ok(std::mem::replace(&mut *base, "auto".into()))
-    }
-    async fn request_live_auto(&self, fallback: PermissionMode) -> Result<(), AdapterError> {
         let stdin = self
             .stdin_clone()
             .ok_or_else(|| AdapterError::NotSpawned(self.id.clone()))?;
-        let response = self
+        let answer = self
             .control
             .send_observed(
                 Some(&stdin),
@@ -96,15 +96,17 @@ impl ClaudeSession {
                 },
                 Some(self.auto_answer_recorder()),
             )
-            .await
             .map_err(|error| self.not_written(error))?;
-        if !is_terminal_ctrl(&response) {
+        self.permission_report.lock_recover().sent_bypass = false;
+        Ok((std::mem::replace(&mut *base, "auto".into()), answer))
+    }
+    fn settle_auto(&self, answer: &Raw, fallback: PermissionMode) {
+        if !is_terminal_ctrl(answer) {
             self.permission_report
                 .lock_recover()
                 .effective
                 .get_or_insert(fallback);
         }
-        Ok(())
     }
     fn auto_answer_recorder(&self) -> crate::session_control::ResponseCallback {
         let weak = self.weak_self.get().cloned();
@@ -141,16 +143,23 @@ impl ClaudeSession {
         if on {
             return match self.plan_refusal() {
                 Some(refusal) => Err(refusal),
-                None => self.write_cli_permission_mode("plan"),
+                None => {
+                    let _base = self.base_permission_mode.lock_recover();
+                    self.write_cli_permission_mode("plan")
+                }
             };
         }
-        let mode = self.base_permission_mode.lock_recover().clone();
-        if mode == "auto" {
-            self.enter_auto()?;
-            return self.request_live_auto(PermissionMode::Plan).await;
+        {
+            let base = self.base_permission_mode.lock_recover();
+            if *base != "auto" {
+                return self.write_base_mode(&base);
+            }
         }
-        self.write_base_mode(&mode)
+        let (_, answer) = self.enter_auto()?;
+        self.settle_auto(&answer.await, PermissionMode::Plan);
+        Ok(())
     }
+    /// The caller holds `base_permission_mode`, so no automatic answer follows a switch.
     pub(super) fn write_cli_permission_mode(&self, cli_mode: &str) -> Result<(), AdapterError> {
         let stdin = self
             .stdin_clone()
@@ -161,6 +170,7 @@ impl ClaudeSession {
                 &json!({ "subtype": "set_permission_mode", "mode": cli_mode }),
             )
             .map_err(|error| self.not_written(error))?;
+        self.permission_report.lock_recover().sent_bypass = cli_mode == "bypassPermissions";
         Ok(())
     }
 }

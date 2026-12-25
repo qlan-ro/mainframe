@@ -86,6 +86,8 @@ impl ClaudeSession {
 
         *self.executable.lock_recover() = executable.clone();
         let capabilities = cli_capabilities(&executable, self.resolved_path.as_str()).await;
+        self.marks_own_asks
+            .store(capabilities.marks_own_asks, Ordering::SeqCst);
         let bypass = LaunchBypass::of(options.permission_mode, capabilities);
         self.reset_plan_guard(bypass);
         let target = self.resume_target().await;

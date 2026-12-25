@@ -61,6 +61,14 @@ pub(super) fn grants_asking_mode(response: &ControlResponse) -> bool {
         })
 }
 
+/// Whether the answer moves the CLI into another mode. It can't grant `bypassPermissions`.
+pub(super) fn grants_mode(response: &ControlResponse) -> bool {
+    use mainframe_types::adapter::ControlUpdate::SetMode;
+    let mut updates = response.updated_permissions.iter().flatten();
+    response.behavior == ControlBehavior::Allow
+        && updates.any(|update| matches!(update, SetMode { .. }) && update.grantable())
+}
+
 impl ClaudeSession {
     pub(super) fn reset_plan_guard(&self, bypass: LaunchBypass) {
         *self.plan_guard.lock_recover() = PlanGuard {

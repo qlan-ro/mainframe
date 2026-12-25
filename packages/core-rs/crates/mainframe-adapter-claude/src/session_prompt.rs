@@ -22,7 +22,7 @@ impl ClaudeSession {
         }
         Ok(())
     }
-    fn queue_stdin(&self, tx: &StdinTx, bytes: Vec<u8>) -> Result<(), AdapterError> {
+    pub(super) fn queue_stdin(&self, tx: &StdinTx, bytes: Vec<u8>) -> Result<(), AdapterError> {
         match tx.try_write(bytes) {
             Ok(()) => Ok(()),
             Err(StdinWriteError::Closed) => Err(AdapterError::NotSpawned(self.id.clone())),
@@ -115,20 +115,34 @@ impl ClaudeSession {
             behavior = %behavior_str,
             "writing permission response to stdin"
         );
+        let changes_mode = super::plan_guard::grants_mode(&response);
         let Some(answers) = crate::question_answers::take(&mut response) else {
-            return self.queue_stdin(&tx, bytes);
+            return self.queue_answer(&tx, bytes, changes_mode);
         };
         // Claude can emit the result while the sidecar is still being written.
         let _pending = crate::question_answers::PendingAnswer::new(
             response.tool_use_id.clone(),
             answers.clone(),
         );
-        self.queue_stdin(&tx, bytes)?;
+        self.queue_answer(&tx, bytes, changes_mode)?;
         if crate::question_answers::save(response.tool_use_id, answers)
             .await
             .is_err()
         {
             tracing::warn!("could not save structured question answers");
+        }
+        Ok(())
+    }
+    fn queue_answer(
+        &self,
+        tx: &StdinTx,
+        bytes: Vec<u8>,
+        changes_mode: bool,
+    ) -> Result<(), AdapterError> {
+        let _base = self.base_permission_mode.lock_recover();
+        self.queue_stdin(tx, bytes)?;
+        if changes_mode {
+            self.permission_report.lock_recover().sent_bypass = false;
         }
         Ok(())
     }
@@ -196,7 +210,7 @@ impl ClaudeSession {
     }
 }
 
-fn permission_line(response: &ControlResponse, behavior_str: &str) -> Vec<u8> {
+pub(super) fn permission_line(response: &ControlResponse, behavior_str: &str) -> Vec<u8> {
     let payload = json!({
         "type": "control_response",
         "response": {

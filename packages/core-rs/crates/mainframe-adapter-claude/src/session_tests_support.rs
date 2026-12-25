@@ -140,6 +140,9 @@ mod controls;
 #[path = "session_tests_plan_guard.rs"]
 mod plan_guard;
 
+#[path = "session_tests_unattended.rs"]
+mod unattended;
+
 #[path = "session_tests_lifecycle.rs"]
 mod lifecycle;
 

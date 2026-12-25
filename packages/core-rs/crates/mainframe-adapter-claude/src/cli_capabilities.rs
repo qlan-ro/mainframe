@@ -12,6 +12,8 @@ const PARTIAL_MESSAGES_MIN_VERSION: (u64, u64, u64) = (1, 0, 109);
 const PROMPT_SNAPSHOT_MIN_VERSION: (u64, u64, u64) = (2, 1, 267);
 // The oldest version checked; 2.1.220 still skips approvals in plan mode.
 const PLAN_IGNORES_BYPASS_MIN_VERSION: (u64, u64, u64) = (2, 1, 300);
+// The oldest version checked.
+const MARKS_OWN_ASKS_MIN_VERSION: (u64, u64, u64) = (2, 1, 345);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct CliCapabilities {
@@ -19,6 +21,8 @@ pub(crate) struct CliCapabilities {
     pub prompt_snapshot: bool,
     /// Plan mode still asks when bypass was made available at launch.
     pub plan_ignores_bypass: bool,
+    /// A safety check says when the person's own ask rule or hook matched too.
+    pub marks_own_asks: bool,
 }
 
 type CapabilityCache = Mutex<HashMap<String, Arc<OnceCell<Option<CliCapabilities>>>>>;
@@ -83,6 +87,7 @@ async fn probe_and_log(executable: &str, resolved_path: &str) -> Option<CliCapab
                 partial_messages: true,
                 prompt_snapshot,
                 plan_ignores_bypass: version_at_least(&version, PLAN_IGNORES_BYPASS_MIN_VERSION),
+                marks_own_asks: version_at_least(&version, MARKS_OWN_ASKS_MIN_VERSION),
             })
         }
     }

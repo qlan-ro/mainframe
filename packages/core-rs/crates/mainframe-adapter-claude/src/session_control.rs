@@ -51,19 +51,21 @@ pub struct SendAwaitingOpts {
     pub is_terminal: Option<TerminalPred>,
 }
 
+type PendingMap = Arc<Mutex<HashMap<String, Pending>>>;
+
 pub struct ControlRequestChannel {
-    pending: Arc<Mutex<HashMap<String, Pending>>>,
+    pending: PendingMap,
     session_id: String,
 }
 
-struct PendingRequest<'a> {
-    channel: &'a ControlRequestChannel,
-    id: &'a str,
+struct PendingRequest {
+    pending: PendingMap,
+    id: String,
 }
 
-impl Drop for PendingRequest<'_> {
+impl Drop for PendingRequest {
     fn drop(&mut self) {
-        let entry = self.channel.pending.lock_recover().remove(self.id);
+        let entry = self.pending.lock_recover().remove(&self.id);
         drop(entry);
     }
 }
@@ -137,19 +139,21 @@ impl ControlRequestChannel {
         request: &Value,
         opts: SendAwaitingOpts,
     ) -> Raw {
-        self.send_observed(stdin, request, opts, None)
-            .await
-            .unwrap_or_default()
+        match self.send_observed(stdin, request, opts, None) {
+            Ok(answer) => answer.await,
+            Err(_) => None,
+        }
     }
 
-    /// `Err` when the request never reached the CLI; `Ok(None)` when its answer is unknown.
-    pub(crate) async fn send_observed(
+    /// Queues the request before it returns. `Err` when it never reached the CLI. The
+    /// future resolves to `None` when the answer is unknown.
+    pub(crate) fn send_observed(
         &self,
         stdin: Option<&StdinTx>,
         request: &Value,
         opts: SendAwaitingOpts,
         on_response: Option<ResponseCallback>,
-    ) -> Result<Raw, StdinWriteError> {
+    ) -> Result<impl Future<Output = Raw> + Send + use<>, StdinWriteError> {
         let request_id = nanoid!();
         let (tx, rx) = oneshot::channel();
         self.pending.lock_recover().insert(
@@ -160,11 +164,11 @@ impl ControlRequestChannel {
                 on_response,
             },
         );
-        let _pending = PendingRequest {
-            channel: self,
-            id: &request_id,
+        let pending = PendingRequest {
+            pending: Arc::clone(&self.pending),
+            id: request_id,
         };
-        if let Err(error) = Self::write(stdin, request, &request_id) {
+        if let Err(error) = Self::write(stdin, request, &pending.id) {
             tracing::warn!(
                 session_id = %self.session_id,
                 label = %opts.label,
@@ -178,18 +182,18 @@ impl ControlRequestChannel {
         let timeout = opts
             .timeout_ms
             .map_or_else(|| default_timeout(request), Duration::from_millis);
-        Ok(match tokio::time::timeout(timeout, rx).await {
-            Ok(Ok(raw)) => raw,
-            Ok(Err(_)) => None,
-            Err(_) => {
-                tracing::warn!(
-                    session_id = %self.session_id,
-                    request_id = %request_id,
-                    label = %opts.label,
-                    "{} control_response timed out",
-                    opts.label
-                );
-                None
+        let (session_id, label) = (self.session_id.clone(), opts.label);
+        Ok(async move {
+            let request_id = &pending.id;
+            match tokio::time::timeout(timeout, rx).await {
+                Ok(answer) => answer.ok().flatten(),
+                Err(_) => {
+                    tracing::warn!(
+                        %session_id, %request_id, %label,
+                        "{label} control_response timed out"
+                    );
+                    None
+                }
             }
         })
     }
