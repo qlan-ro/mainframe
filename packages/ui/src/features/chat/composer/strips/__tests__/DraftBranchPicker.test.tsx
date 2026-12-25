@@ -275,3 +275,12 @@ it('uses the selected linked folder for branch reads, branch actions and worktre
   expect(popoverFolder).toHaveBeenLastCalledWith('/src/layout-print');
   expect(useProjectBranches.getState().byProject[projectBranchKey('p1', '/src/layout-print')]).toBe('layout-print');
 });
+
+it('offers a checked-out branch only as a worktree unless choosing a base', async () => {
+  git.getGitBranches.mockResolvedValue(branches('main', 'main', 'feat/old'));
+  const app = await openPicker();
+  expect(screen.queryByTestId('composer-branch-option-feat/old')).toBeNull();
+  expect(screen.getByTestId('composer-branch-worktree-feat/old')).toBeVisible();
+  app.rerender(picker(PENDING));
+  expect(screen.getByTestId('composer-branch-option-feat/old')).toBeVisible();
+});

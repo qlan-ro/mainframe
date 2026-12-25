@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import { FolderGit2, FolderPlus, Loader2, Settings2, Timer } from 'lucide-react';
 import { Command, CommandGroup, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
-import { BranchIcon } from '@/components/ui/glyphs';
+
 import { MENU_DETAIL, MENU_ITEM, MENU_SEPARATOR } from '@/components/ui/menu-item';
 import { MenuSearch } from '@/components/ui/menu-search';
 import { cn } from '@/lib/utils';
@@ -87,6 +87,14 @@ function NewWorktreeRows({ data, env, canUseGit, suggested, onToggleNewWorktree,
   );
 }
 
+function BranchDate({ time }: { time?: number | null }) {
+  return time ? (
+    <span className="text-xs text-muted-foreground">
+      {new Date(time * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+    </span>
+  ) : null;
+}
+
 function BranchRows({ data, env, checked, onPickBranch, query }: Searched) {
   const all = data.branches?.local ?? [];
   const names = listedBranches(all, query, checked ?? null);
@@ -107,8 +115,8 @@ function BranchRows({ data, env, checked, onPickBranch, query }: Searched) {
           data-checked={name === checked}
           onSelect={() => onPickBranch(name)}
         >
-          <BranchIcon className="text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate">{name}</span>
+          <BranchDate time={all.find((branch) => branch.name === name)?.lastCommitAt} />
         </CommandItem>
       ))}
       {more > 0 && (
@@ -207,10 +215,16 @@ function useSelectedRow({ data, checked }: DraftBranchMenuProps, query: string) 
 
 export function DraftBranchMenu(props: DraftBranchMenuProps) {
   const [query, setQuery] = useState('');
-  const { branches, error } = props.data;
+  const occupied = new Set(props.worktrees.map((tree) => worktreeNames(tree).name));
+  const local = props.data.branches;
+  const branches =
+    local && props.env.kind !== 'new-worktree'
+      ? { ...local, local: local.local.filter((row) => !occupied.has(row.name)) }
+      : local;
+  const { error } = props.data;
   const searching = query.trim() !== '';
-  const rows = { ...props, query: query.trim() };
-  const selection = useSelectedRow(props, rows.query);
+  const rows = { ...props, data: { ...props.data, branches }, query: query.trim() };
+  const selection = useSelectedRow(rows, rows.query);
   return (
     <Command shouldFilter={false} {...selection} className="rounded-none bg-transparent p-0">
       <MenuSearch
