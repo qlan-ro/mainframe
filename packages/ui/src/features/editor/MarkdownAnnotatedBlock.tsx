@@ -89,12 +89,11 @@ export function MarkdownAnnotatedBlock({ node, children }: MarkdownAnnotatedBloc
               lineContent={note.lineContent}
               onTextChange={(text) => ctx.model.setDraft(note.id, text)}
               onSave={() => {
-                ctx.model.editNote(note.id, ctx.model.drafts[note.id] ?? note.text);
+                if (ctx.model.editNote(note.id, ctx.model.drafts[note.id] ?? note.text) === false) return;
                 ctx.openNote(NO_OPEN_NOTE);
               }}
               onClose={() => ctx.openNote(NO_OPEN_NOTE)}
               onDelete={() => ctx.model.deleteNote(note.id)}
-              onSend={() => void ctx.handleSendOne(note.id)}
             />
           </div>
         ))}

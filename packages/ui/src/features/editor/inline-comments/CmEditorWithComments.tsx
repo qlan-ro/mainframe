@@ -41,6 +41,7 @@ export function CmEditorWithComments({
   ...editorProps
 }: CmEditorWithCommentsProps) {
   const { commentExtensions, handleViewReady, submitBar, portals } = useCommentGutter({
+    source: editorProps.value,
     enableComments,
     extraExtensions,
     onViewReady,
@@ -50,9 +51,9 @@ export function CmEditorWithComments({
 
   return (
     <>
-      {submitBar}
       <CmEditor {...editorProps} extraExtensions={commentExtensions} onViewReady={handleViewReady} />
       {portals}
+      {submitBar}
     </>
   );
 }

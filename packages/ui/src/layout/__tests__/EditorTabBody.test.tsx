@@ -26,7 +26,7 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
     return { ...bases, projectId: 'p', chatId: bases.worktreePath === '/a' ? 'chat-a' : 'chat-b' };
   },
 }));
-vi.mock('@/features/editor/inline-comments/use-send-review', () => ({ useSendReview: () => vi.fn() }));
+vi.mock('@assistant-ui/react', async (orig) => ({ ...(await orig<object>()), useAuiState: () => undefined }));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
 
 let diskChange: () => void;

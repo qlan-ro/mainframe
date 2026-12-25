@@ -33,13 +33,13 @@ it('keeps an unfinished source review across preview and discards it on source c
   expect(screen.queryByTestId('editor-code')).toBeNull();
   source();
   await editor();
-  expect(screen.getByTestId('editor-submit-review-btn')).toBeEnabled();
+  expect(screen.getByText('Check heading')).toBeEnabled();
   fireEvent.click(document.querySelector('.cm-comment-gutter-marker')!);
   expect(screen.getByTestId('editor-comment-widget-input')).toHaveValue('Check heading');
   act(() => useLayoutStore.getState().closeRunTab(pane().id, pane().active!));
   source();
   await editor();
-  expect(screen.queryByTestId('editor-submit-review-btn')).toBeNull();
+  expect(screen.queryByText('Check heading')).toBeNull();
   expect(document.querySelector('.cm-comment-gutter-marker')).toBeNull();
 });
 
@@ -116,7 +116,7 @@ it.each([
   const replacement = await editor();
   expect(replacement.state.doc.toString()).toBe(content);
   expect(undo(replacement)).toBe(false);
-  expect(screen.queryByTestId('editor-submit-review-btn')).toBeNull();
+  expect(screen.queryByText('Check heading')).toBeNull();
   jump(absolute);
   expect((await editor()).state.doc.toString()).toBe('Draft' + markup);
 });

@@ -1,3 +1,4 @@
+import { useMessageNotes } from '../editor/inline-comments/message-notes';
 /** Review's notes on one file, as the model the Diff tab's gutter takes. */
 import { useMemo } from 'react';
 import type { UseFileNotesResult } from '@/features/editor/inline-comments/use-file-notes';
@@ -20,7 +21,7 @@ interface FileNotesOptions {
 
 export function useReviewFileNotes({ session, file, text, sayChanged }: FileNotesOptions): UseFileNotesResult {
   const all = useSessionReviewNotes(session);
-  return useMemo(() => {
+  const model = useMemo<UseFileNotesResult>(() => {
     const { add, setText, remove } = useReviewNotesStore.getState();
     const notes = all
       .filter((note) => note.filePath === file)
@@ -45,4 +46,5 @@ export function useReviewFileNotes({ session, file, text, sayChanged }: FileNote
       hasNoteOnLine: (line) => onLine(line).length > 0,
     };
   }, [all, session, file, text, sayChanged]);
+  return useMessageNotes(model, file, text);
 }

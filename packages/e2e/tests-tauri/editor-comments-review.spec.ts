@@ -172,7 +172,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await closeTauriApp(app);
   });
 
-  test('clicking an empty gutter line opens the comment widget with the line snippet and an empty input', async () => {
+  test('clicking an empty gutter line opens the comment widget with an empty input', async () => {
     const { page } = app;
     const editorCode = page.getByTestId('editor-code');
     // Line 2 ("  return a + b;") — index 1, 0-based, matching document order.
@@ -180,11 +180,11 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
 
     const widget = widgetLocator(page);
     await expect(widget).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByTestId('editor-comment-widget-snippet')).toContainText('return a + b;');
+    await expect(page.getByTestId('editor-comment-widget-snippet')).toHaveCount(0);
     await expect(page.getByTestId('editor-comment-widget-input')).toHaveValue('');
   });
 
-  test('typing text and clicking "Add comment" saves the comment and closes the widget, leaving the ● marker', async () => {
+  test('typing text and clicking "Add to message" saves the comment and closes the widget, leaving the ● marker', async () => {
     const { page } = app;
     await page.getByTestId('editor-comment-widget-input').fill('Should this handle negative numbers?');
     await page.getByTestId('editor-comment-widget-save').click();
@@ -204,7 +204,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(page.getByTestId('editor-comment-widget-input')).toHaveValue('Should this handle negative numbers?');
 
     // Close without editing (header X) — leaves the saved comment untouched.
-    await page.getByTestId('editor-comment-widget-close').click();
+    await page.getByTestId('editor-comment-widget-input').press('Escape');
     await expect(widget).toHaveCount(0);
   });
 
@@ -227,7 +227,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(widget).toBeVisible({ timeout: 5_000 });
 
     await page.getByTestId('editor-comment-widget-input').fill('temp draft — should not be saved');
-    await page.getByTestId('editor-comment-widget-cancel').click();
+    await page.getByTestId('editor-comment-widget-input').press('Escape');
     await expect(widget).toHaveCount(0);
 
     // Two markers now exist (line 2, line 3); the line-3 marker is the second.
@@ -235,7 +235,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await editorCode.locator('.cm-comment-gutter-marker').nth(1).click();
     await expect(widget).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('editor-comment-widget-input')).toHaveValue('temp draft — should not be saved');
-    await page.getByTestId('editor-comment-widget-close').click();
+    await page.getByTestId('editor-comment-widget-input').press('Escape');
     await expect(widget).toHaveCount(0);
   });
 
@@ -258,23 +258,14 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(page.getByTestId('editor-comment-widget-input')).toHaveValue(
       'temp escape draft — should not be saved',
     );
-    await page.getByTestId('editor-comment-widget-close').click();
+    await page.getByTestId('editor-comment-widget-input').press('Escape');
     await expect(widget).toHaveCount(0);
   });
 
-  test('the submit-review bar shows the total comment count and enables submit once any comment has text', async () => {
-    const { page } = app;
-    // 3 comments total, all with text (the two "cancelled" drafts above kept
-    // their typed text — see the correction note on the Cancel/Escape tests).
-    // "Submit review (N)" always shows the TOTAL count (use-comment-gutter.tsx
-    // `count={comments.length}`), not the filled count — `filledCount` only
-    // gates the enabled/disabled state.
-    const bar = page.getByTestId('editor-submit-review');
-    await expect(bar).toBeVisible();
-    await expect(bar).toContainText('3 comments');
-    const submitBtn = page.getByTestId('editor-submit-review-btn');
-    await expect(submitBtn).toHaveText('Submit review (3)');
-    await expect(submitBtn).toBeEnabled();
+  test('only added notes count toward the message', async () => {
+    await expect(app.page.getByTestId('message-comments')).toContainText('1 comment in 1 file');
+    await app.page.getByTestId('message-comments').click();
+    await app.page.locator('[data-testid^="comment-remove-"]').first().click();
   });
 
   test('right-click → Copy copies the selected line text to the clipboard', async () => {
@@ -442,13 +433,9 @@ test.describe('§editor-comments-review — submit review to chat', () => {
     await page.getByTestId('editor-comment-widget-input').fill('Should this handle negative numbers?');
     await page.getByTestId('editor-comment-widget-save').click();
 
-    const submitBtn = page.getByTestId('editor-submit-review-btn');
-    await expect(submitBtn).toHaveText('Submit review (1)');
-    await submitBtn.click();
-
-    // handleSubmitReview removes every comment (whether it had text or not) —
-    // the bar and the gutter marker both disappear.
-    await expect(page.getByTestId('editor-submit-review')).toHaveCount(0);
+    await expect(page.getByTestId('message-comments')).toContainText('1 comment');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByTestId('message-comments')).toHaveCount(0);
     await expect(editorCode.locator('.cm-comment-gutter-marker')).toHaveCount(0);
 
     const card = page.getByTestId('chat-user-review-comment');

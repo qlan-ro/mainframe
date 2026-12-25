@@ -1,3 +1,4 @@
+import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 /** Notes in Review, over the real diff editor: on their lines, across files and openings, sent together. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -29,7 +30,11 @@ vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftCo
 vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
   chatControllerRegistry: { getOrCreate: () => ({ sendMessage, getState: () => ({}) }) },
 }));
-vi.mock('@assistant-ui/react', async (orig) => ({ ...(await orig<object>()), useAui: () => ({}) }));
+vi.mock('@assistant-ui/react', async (orig) => ({
+  ...(await orig<object>()),
+  useAui: () => ({}),
+  useAuiState: () => false,
+}));
 
 const disk: Record<string, string> = {};
 const setOpen = (open: boolean) => act(async () => useOverlaysStore.getState().setReviewOpen(open));
@@ -37,8 +42,6 @@ const byId = (id: string) => screen.getByTestId(id);
 const click = (id: string) => act(async () => void fireEvent.click(byId(id)));
 const typeInNote = (text: string) => fireEvent.change(byId('editor-comment-widget-input'), { target: { value: text } });
 const dots = () => document.querySelectorAll('.cm-comment-gutter-marker');
-const sentText = () => sendMessage.mock.calls[0]![0].content[0].text as string;
-
 /** Selects a file and opens (or adds) the note on a 1-based line of its new side. */
 async function openLine(file: string, line: number) {
   await click(`review-file-row-${file}`);
@@ -59,6 +62,7 @@ async function reopen() {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  useDraftContent.setState({ byThread: {} });
   act(() => useOverlaysStore.getState().setReviewOpen(false));
   useReviewNotesStore.setState({ bySession: {} });
   active.thread = 'chat-1';
@@ -78,29 +82,24 @@ beforeEach(async () => {
   await screen.findByTestId('editor-diff');
 });
 
-it('keeps notes on their lines, and sends those of every file in one message', async () => {
+it('keeps notes on their lines, and adds every file to the draft', async () => {
   expect(byId('review-notes-hint')).toBeInTheDocument();
   await addNote('a.ts', 2, 'rename this');
   await addNote('b.ts', 1, 'and this');
   expect(sendMessage).not.toHaveBeenCalled();
-  expect(byId('editor-submit-review')).toHaveTextContent('2 comments in 2 files');
+  expect(byId('message-comments')).toHaveTextContent('2 comments in 2 files');
 
   await openLine('a.ts', 2);
   expect(byId('editor-comment-widget-input')).toHaveValue('rename this');
   expect(screen.queryByTestId('editor-comment-widget-send')).toBeNull();
   typeInNote('rename it');
-  await click('editor-submit-review-btn');
-
-  expect(sendMessage).toHaveBeenCalledTimes(1);
-  expect(sentText()).toBe(
-    '**Code annotations**\n\nFile: `a.ts`\n\nAt line 2:\n```\na two\n```\nrename it\n\n' +
-      'File: `b.ts`\n\nAt line 1:\n```\nb one\n```\nand this',
-  );
-  expect(dots()).toHaveLength(0);
-  expect(screen.queryByTestId('editor-submit-review')).toBeNull();
-  expect(toast.success).toHaveBeenCalledExactlyOnceWith('Sent to the agent');
+  await click('editor-comment-widget-save');
+  expect(draftItemsOf(active.thread)).toMatchObject([
+    { filePath: 'a.ts', note: 'rename it' },
+    { filePath: 'b.ts', note: 'and this' },
+  ]);
+  expect(sendMessage).not.toHaveBeenCalled();
 });
-
 it('comments from the keyboard: Enter takes the cursor’s line or the selected ones, and opens a note there', async () => {
   const view = EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-merge-b')!)!;
   const enterOn = (anchorLine: number, headLine = anchorLine) => {
@@ -120,9 +119,11 @@ it('comments from the keyboard: Enter takes the cursor’s line or the selected 
   await click('editor-comment-widget-save');
   enterOn(1, 3);
   expect(byId('editor-comment-widget-input')).toHaveValue('on one and two');
-  await click('editor-submit-review-btn');
-  expect(sentText()).toContain('At line 3:\n```\na three\n```\non three');
-  expect(sentText()).toContain('```\na one\na two\n```\non one and two');
+  await click('editor-comment-widget-save');
+  expect(draftItemsOf(active.thread)).toMatchObject([
+    { startLine: 3, lineContent: 'a three' },
+    { startLine: 1, endLine: 2, lineContent: 'a one\na two' },
+  ]);
   expect(document.querySelector('.cm-comment-gutter-add:not([tabindex="-1"])')).toBeNull();
 });
 
@@ -131,7 +132,7 @@ it('removes a note from its card', async () => {
   await openLine('a.ts', 2);
   await click('editor-comment-widget-remove');
   expect(dots()).toHaveLength(0);
-  expect(screen.queryByTestId('editor-submit-review')).toBeNull();
+  expect(screen.queryByTestId('message-comments')).toBeNull();
 });
 
 it('keeps notes, a half-written one too, while Review is closed, and only in their own session', async () => {
@@ -150,33 +151,13 @@ it('keeps notes, a half-written one too, while Review is closed, and only in the
   expect(dots()).toHaveLength(0);
 });
 
-it('keeps every note when sending fails, and sends them on another try', async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  await addNote('a.ts', 2, 'rename this');
-  sendMessage.mockRejectedValueOnce(new Error('offline'));
-  await click('editor-submit-review-btn');
-  expect(toast.error).toHaveBeenCalledWith('Failed to send review', { description: 'offline' });
-  expect(toast.success).not.toHaveBeenCalled();
-  expect(dots()).toHaveLength(1);
-  await click('editor-submit-review-btn');
-  expect(sendMessage).toHaveBeenCalledTimes(2);
-  expect(dots()).toHaveLength(0);
-});
-
-it('sends once, and keeps what was edited or added while it was going out', async () => {
+it('lists all files and removes a note from the message', async () => {
   await addNote('a.ts', 1, 'first');
-  await addNote('a.ts', 2, 'second');
-  let arrive!: () => void;
-  sendMessage.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)));
-  await click('editor-submit-review-btn');
-  expect(byId('editor-submit-review-btn')).toBeDisabled();
-  await openLine('a.ts', 2);
-  typeInNote('second, but better');
-  await act(async () => arrive());
-  expect(byId('editor-submit-review')).toHaveTextContent('1 comment');
-  expect(byId('editor-comment-widget-input')).toHaveValue('second, but better');
+  await addNote('b.ts', 1, 'second');
+  await click('message-comments');
+  await click('comment-remove-' + draftItemsOf(active.thread)[0]!.id);
+  expect(draftItemsOf(active.thread)).toMatchObject([{ note: 'second' }]);
 });
-
 it('moves a note with its line, and says when its line has changed or is gone', async () => {
   await addNote('a.ts', 1, 'on one');
   await addNote('a.ts', 2, 'on two');
@@ -196,13 +177,7 @@ it('moves a note with its line, and says when its line has changed or is gone', 
   await openLine('a.ts', 2);
   expect(byId('editor-comment-widget-input')).toHaveValue('on one');
   expect(screen.queryByTestId('editor-comment-widget-notice')).toBeNull();
-
-  await click('editor-submit-review-btn');
-  expect(sentText()).toContain('At line 2:\n```\na one\n```\non one\n\n---');
-  expect(sentText()).toContain('```\na two\n```\non two\n\n(This code has changed since the comment was written.');
-  expect(sentText()).toMatch(/on b$/);
 });
-
 it('keeps the editor, and a note on its line, when the file changes around it', async () => {
   await addNote('a.ts', 2, 'on two');
   const editor = byId('editor-diff');
@@ -234,16 +209,23 @@ it('lets a note be edited or removed when its line, or its file, is gone', async
   typeInNote('put it back');
   await click('editor-comment-widget-save');
   fireEvent.click(within(apart).getAllByText('Remove')[1]!);
-  await click('editor-submit-review-btn');
-  expect(sentText()).toBe(
-    'File: `a.ts`\n\nAt line 3:\n```\na three\n```\nput it back\n\n(This code is no longer in the file.)',
-  );
+  expect(draftItemsOf(active.thread)).toMatchObject([{ note: 'put it back', lineContent: 'a three' }]);
 });
-
 it('closes the note, not the review, on Escape in a note', async () => {
   await openLine('a.ts', 1);
   typeInNote('text');
   fireEvent.keyDown(byId('editor-comment-widget-input'), { key: 'Escape' });
   expect(screen.queryByTestId('editor-comment-widget-input')).toBeNull();
   expect(byId('review-modal')).toBeInTheDocument();
+});
+
+it('folds distant unchanged lines and opens them with Enter', async () => {
+  const unchanged = Array.from({ length: 35 }, (_, i) => 'context ' + i).join('\n');
+  disk['b.ts'] = unchanged + '\nnew';
+  git.getWorkingDiff.mockResolvedValue({ original: unchanged + '\nold', modified: disk['b.ts'] });
+  await click('review-file-row-b.ts');
+  const buttons = await screen.findAllByRole('button', { name: /unchanged lines/ });
+  expect(screen.queryByText('context 1')).toBeNull();
+  fireEvent.keyDown(buttons[0]!, { key: 'Enter' });
+  expect(screen.getAllByText('context 1')).toHaveLength(2);
 });

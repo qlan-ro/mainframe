@@ -68,7 +68,6 @@ export function ReviewPanel() {
   } = useWorkingChanges({ port, projectId, chatId, draftFolder, scope, enabled: reviewOpen, noProject });
 
   const notes = useReviewNotes({
-    session: notesSession,
     port,
     projectId,
     chatId,
@@ -207,7 +206,14 @@ export function ReviewPanel() {
           )}
         </div>
 
-        <ReviewNotesBar session={notesSession} files={fileCount === null ? null : files} {...notes} />
+        <ReviewNotesBar
+          onJump={(note) => {
+            handleClose();
+            emitSurfaceIntent({ type: 'open-file', path: note.filePath, line: note.startLine });
+          }}
+          files={fileCount === null ? null : files}
+          {...notes}
+        />
       </DialogContent>
     </Dialog>
   );

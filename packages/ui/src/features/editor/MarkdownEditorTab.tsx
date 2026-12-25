@@ -67,7 +67,7 @@ export function MarkdownEditorTab({
   // Markdown opens rendered (Preview) by default — like the other special viewers
   // (svg/csv/image/pdf). Switch to Source to edit.
   const [mode, setMode] = useState<Mode>('preview');
-  const { model, submitBar, openNote, openNoteId, handleSendOne } = useFileTabNotes({ filePath: path });
+  const { model, submitBar, openNote, openNoteId } = useFileTabNotes({ filePath: path, source: value });
 
   const { left: status, right: statusRight } = splitMarkdownStatus(countWords(value), countLines(value));
 
@@ -93,7 +93,7 @@ export function MarkdownEditorTab({
               model={model}
             />
           ) : (
-            <MarkdownPreview value={value} path={path} notes={{ model, openNoteId, openNote, handleSendOne }} />
+            <MarkdownPreview value={value} path={path} notes={{ model, openNoteId, openNote }} />
           )}
         </div>
       </div>

@@ -198,7 +198,7 @@ it.each([
   ['the folder', { projectPath: '/repos/docs' }, '/repos/docs'],
   ['the worktree', { projectPath: '/repos/docs', worktreePath: '/wt/docs' }, '/wt/docs'],
 ])('reads and commits in %s chosen for an unsent session', async (_place, chosen, folder) => {
-  session.identity = { projectId: 'proj-1', noProject: false, ...chosen };
+  session.identity = { projectId: 'proj-1', noProject: false, draftFolder: folder, ...chosen };
   git.getBranchDiffs.mockResolvedValue({ branch: 'feat/x', baseBranch: null, mergeBase: null, files: [] });
   git.gitCommit.mockResolvedValue({ commit: 'abc' });
   await openReview();

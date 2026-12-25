@@ -1,19 +1,6 @@
-/**
- * useFileNotes — the liftable per-tab note model (markdown/CSV/SVG hosts).
- *
- * Wraps useInlineComments (the single canonical note store) and adds a
- * separate draft-text map on top, so a mode toggle (Preview<->Source, table
- * <->Source) can keep in-progress text that the saved note doesn't have yet.
- *
- * useFileTabNotes composes the model with the submit bar and the review
- * actions, giving markdown/CSV/SVG file tabs one hook to own everything above
- * their mode toggle.
- */
 import { createContext, createElement, useCallback, useState, type ReactNode } from 'react';
 import { useInlineComments, type CommentEntry, type AddCommentParams } from './use-inline-comments';
-import { useReviewActions } from './use-review-actions';
-import { NotesSubmitBar } from './NotesSubmitBar';
-
+import { MessageNotesBar, useMessageNotes } from './message-notes';
 export type FileNote = CommentEntry;
 export type AddNoteParams = AddCommentParams;
 
@@ -21,7 +8,7 @@ export interface UseFileNotesResult {
   notes: FileNote[];
   drafts: Record<string, string>;
   addNote: (params: AddNoteParams) => string;
-  editNote: (id: string, text: string) => void;
+  editNote: (id: string, text: string) => void | boolean;
   deleteNote: (id: string) => void;
   setDraft: (id: string, text: string) => void;
   setNoteRange: (id: string, startLine: number, endLine: number) => void;
@@ -88,6 +75,7 @@ export function useFileNotes(): UseFileNotesResult {
 // ── useFileTabNotes ──────────────────────────────────────────────────────────
 
 export interface UseFileTabNotesOptions {
+  source?: string;
   /** File path for the review send; when absent, submit is a no-op with a warning. */
   filePath: string | undefined;
 }
@@ -105,36 +93,15 @@ export interface UseFileTabNotesResult {
   openNote: (id: string) => void;
   /** The note id a non-CM surface should currently render its widget for, if any. */
   openNoteId: string | null;
-  /** Sends a single note's review comment and removes it from every surface. */
-  handleSendOne: (noteId: string) => Promise<void>;
   /** Deletes a note without sending it. */
   removeComment: (noteId: string) => void;
 }
 
-/**
- * One hook for the three lifted hosts (MarkdownEditorTab, CsvViewer,
- * SvgViewer) so they share no source file with one another. `openNoteId` is
- * an addition beyond the plan's named return shape: a Preview block or a CSV
- * row has no CM6 widget to open/close, so something has to carry which note's
- * card is currently visible — this hook is the natural owner since it already
- * owns the note set.
- */
-export function useFileTabNotes({ filePath }: UseFileTabNotesOptions): UseFileTabNotesResult {
-  const model = useFileNotes();
-  const { handleSubmitReview, handleSendOne, removeComment } = useReviewActions({ filePath, model });
+export function useFileTabNotes({ filePath, source }: UseFileTabNotesOptions): UseFileTabNotesResult {
+  const model = useMessageNotes(useFileNotes(), filePath, source);
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
 
-  const filledCount = model.notes.filter((note) => {
-    const draft = model.drafts[note.id];
-    const text = draft !== undefined ? draft : note.text;
-    return text.trim().length > 0;
-  }).length;
-
-  const submitBar =
-    model.notes.length > 0
-      ? createElement(NotesSubmitBar, { total: model.notes.length, filled: filledCount, onSubmit: handleSubmitReview })
-      : null;
-
+  const submitBar = createElement(MessageNotesBar);
   const noteCountForLines = useCallback(
     (startLine: number, endLine: number) =>
       model.notes.filter((note) => note.startLine <= endLine && note.endLine >= startLine).length,
@@ -150,7 +117,6 @@ export function useFileTabNotes({ filePath }: UseFileTabNotesOptions): UseFileTa
     noteCountForLines,
     openNote,
     openNoteId,
-    handleSendOne,
-    removeComment,
+    removeComment: model.deleteNote,
   };
 }

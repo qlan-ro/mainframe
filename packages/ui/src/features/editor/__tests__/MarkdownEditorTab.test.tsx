@@ -1,7 +1,7 @@
 // CmEditor is not mocked: Source assertions need a real gutter to click and a document to edit.
 import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render as rtlRender, screen, fireEvent, act } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MarkdownEditorTab } from '../MarkdownEditorTab';
 
@@ -12,12 +12,11 @@ vi.mock('@/store/surface-intents', () => ({
   emitSurfaceIntent: vi.fn(),
 }));
 
-const mockSendReview = vi.fn<(reviews: { items: unknown[] }[]) => Promise<'sent' | 'no-session'>>();
-
-vi.mock('../inline-comments/use-send-review', () => ({
-  useSendReview: () => mockSendReview,
+import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
+vi.mock('@assistant-ui/react', async (orig) => ({
+  ...(await orig<object>()),
+  useAuiState: (select: (state: unknown) => unknown) => select({ threadListItem: { id: 'test' } }),
 }));
-
 const render = (ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) =>
   rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
@@ -58,10 +57,8 @@ function typeDraft(text: string) {
 }
 
 beforeEach(() => {
-  mockSendReview.mockReset();
-  mockSendReview.mockResolvedValue('sent');
+  useDraftContent.setState({ byThread: {} });
 });
-
 describe('MarkdownEditorTab — modes', () => {
   it.each([
     { readOnly: undefined, expected: false },
@@ -80,7 +77,7 @@ describe('MarkdownEditorTab — modes', () => {
 });
 
 describe('MarkdownEditorTab — cross-surface notes', () => {
-  it('notes and drafts cross Preview and Source, then submit as one message ascending by line', async () => {
+  it('notes and drafts cross Preview and Source, and only added notes join the message', async () => {
     render(<Harness initialValue={MD} />);
 
     // Created first but at the HIGHEST line — the submit order must not be insertion order.
@@ -97,36 +94,9 @@ describe('MarkdownEditorTab — cross-surface notes', () => {
     fireEvent.click(screen.getByTestId('md-note-marker-5-5'));
     expect(screen.getByTestId('editor-comment-widget-input')).toHaveValue('preview note');
 
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('editor-submit-review-btn'));
-    });
-
-    expect(mockSendReview).toHaveBeenCalledTimes(1);
-    const [{ items }] = mockSendReview.mock.calls[0]![0] as [{ items: unknown[] }];
-    expect(items).toEqual([
-      expect.objectContaining({ startLine: 1, endLine: 1, comment: 'source note' }),
-      expect.objectContaining({ startLine: 5, endLine: 5, comment: 'preview note' }),
-    ]);
+    fireEvent.click(screen.getByTestId('editor-comment-widget-save'));
+    expect(draftItemsOf('test')).toMatchObject([{ note: 'preview note', startLine: 5 }]);
   });
-
-  it('with no active session, submit is a no-op and every note and draft survives', async () => {
-    mockSendReview.mockResolvedValue('no-session');
-    render(<Harness initialValue={MD} />);
-
-    fireEvent.click(screen.getByTestId('md-note-add-3-3'));
-    expect(screen.getByTestId('editor-submit-review-btn')).toBeDisabled();
-    typeDraft('keep me');
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('editor-submit-review-btn'));
-    });
-
-    expect(mockSendReview).toHaveBeenCalledTimes(1);
-    // The note is still present and its draft intact.
-    fireEvent.click(screen.getByTestId('md-note-marker-3-3'));
-    expect(screen.getByTestId('editor-comment-widget-input')).toHaveValue('keep me');
-  });
-
   it('inserting two lines above a note in Source moves its marker and submitted line, quote unchanged', async () => {
     render(<Harness initialValue={MD} />);
 
@@ -142,23 +112,12 @@ describe('MarkdownEditorTab — cross-surface notes', () => {
     expect(screen.getByTestId('md-note-marker-5-5')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('md-note-marker-5-5'));
-    expect(screen.getByTestId('editor-comment-widget-snippet').textContent).toContain('First paragraph.');
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('editor-submit-review-btn'));
-    });
-    const [{ items }] = mockSendReview.mock.calls[0]![0] as [{ items: unknown[] }];
-    expect(items).toEqual([
-      expect.objectContaining({
-        startLine: 5,
-        endLine: 5,
-        lineContent: 'First paragraph.',
-        comment: 'about this paragraph',
-      }),
+    fireEvent.click(screen.getByTestId('editor-comment-widget-save'));
+    expect(draftItemsOf('test')).toMatchObject([
+      { note: 'about this paragraph', lineContent: 'First paragraph.', startLine: 5 },
     ]);
   });
 });
-
 it('shows a chip only while the file has unsaved edits', () => {
   const tab = (dirty: boolean) => <MarkdownEditorTab value={MD} path="/notes.md" onChange={vi.fn()} dirty={dirty} />;
   const { rerender } = render(tab(false));

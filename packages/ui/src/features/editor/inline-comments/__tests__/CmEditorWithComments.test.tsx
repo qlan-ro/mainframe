@@ -4,16 +4,18 @@ import type { EditorView } from '@codemirror/view';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getCommentsFromState } from '../comment-gutter';
 
-const mockSendReview = vi.fn();
-vi.mock('../use-send-review', () => ({ useSendReview: () => mockSendReview }));
-
+import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
+vi.mock('@assistant-ui/react', async (orig) => ({
+  ...(await orig<object>()),
+  useAuiState: (select: (state: unknown) => unknown) => select({ threadListItem: { id: 'test' } }),
+}));
 import { CmEditorWithComments } from '../CmEditorWithComments';
 import { CmDiffEditorWithComments } from '../CmDiffEditorWithComments';
 
 const DOC = 'line one\nline two\nline three\n';
 
 function renderEditor(onViewReady?: (view: EditorView) => void) {
-  rtlRender(
+  return rtlRender(
     <CmEditorWithComments
       value={DOC}
       path="src/foo.ts"
@@ -38,63 +40,43 @@ function typeNote(line: number, text: string, save = false) {
 }
 
 beforeEach(() => {
-  mockSendReview.mockReset();
-  mockSendReview.mockResolvedValue('sent');
+  useDraftContent.setState({ byThread: {} });
 });
-
 describe('CmEditorWithComments', () => {
-  it('submits every non-empty note, an open draft winning over saved text', async () => {
-    renderEditor();
+  it('keeps saved notes in the message across tabs, edits in place and clears on send', () => {
+    const first = renderEditor();
     typeNote(1, 'saved one', true);
     typeNote(3, 'note three', true);
-    typeNote(1, 'draft one');
-    openNote(2);
-    expect(document.querySelectorAll('.cm-comment-gutter-marker')).toHaveLength(3);
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('editor-submit-review-btn'));
-    });
-    expect(mockSendReview).toHaveBeenCalledExactlyOnceWith([
-      {
-        filePath: 'src/foo.ts',
-        items: [
-          { startLine: 1, endLine: 1, lineContent: 'line one', comment: 'draft one' },
-          { startLine: 3, endLine: 3, lineContent: 'line three', comment: 'note three' },
-        ],
-      },
-    ]);
-  });
-
-  it('per-comment Send sends ONLY that note and removes only it', async () => {
+    first.unmount();
     renderEditor();
-    typeNote(1, 'keep me', true);
-    typeNote(3, 'send me');
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('editor-comment-widget-send'));
-    });
-    expect(mockSendReview).toHaveBeenCalledExactlyOnceWith([
-      { filePath: 'src/foo.ts', items: [{ startLine: 3, endLine: 3, lineContent: 'line three', comment: 'send me' }] },
+    fireEvent.click(screen.getByText('saved one'));
+    fireEvent.change(screen.getByTestId('editor-comment-widget-input'), { target: { value: 'edited' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to message' }));
+    expect(draftItemsOf('test')).toMatchObject([
+      { filePath: 'src/foo.ts', startLine: 1, lineContent: 'line one', note: 'edited' },
+      { startLine: 3, note: 'note three' },
     ]);
-    expect(document.querySelectorAll('.cm-comment-gutter-marker')).toHaveLength(1);
+    act(() => useDraftContent.getState().clear('test'));
+    expect(screen.queryByText('edited')).toBeNull();
   });
-
   it('Remove takes a note off its line, and closing a blank one leaves nothing behind', () => {
     renderEditor();
     typeNote(1, 'wrong', true);
     openNote(1);
     fireEvent.click(screen.getByTestId('editor-comment-widget-remove'));
     openNote(2);
-    fireEvent.click(screen.getByTestId('editor-comment-widget-cancel'));
+    fireEvent.keyDown(screen.getByTestId('editor-comment-widget-input'), { key: 'Escape' });
     expect(document.querySelectorAll('.cm-comment-gutter-marker')).toHaveLength(0);
     expect(screen.queryByTestId('editor-submit-review')).toBeNull();
   });
 
-  it('a gutter add over a multi-line selection anchors the note at both its first and last line', () => {
+  it('a gutter press ignores a previous selection', () => {
     let view: EditorView | undefined;
     renderEditor((v) => (view = v));
     act(() => view!.dispatch({ selection: { anchor: 0, head: 'line one\nline two'.length } }));
     openNote(2);
-    expect(getCommentsFromState(view!.state)).toEqual([expect.objectContaining({ startLine: 1, endLine: 2 })]);
-    expect(screen.getByTestId('editor-comment-widget-snippet')).toHaveTextContent('line two');
+    expect(getCommentsFromState(view!.state)).toEqual([expect.objectContaining({ startLine: 2, endLine: 2 })]);
+    expect(screen.queryByTestId('editor-comment-widget-snippet')).toBeNull();
   });
 
   it('installs exactly one annotation gutter in the diff viewer, on the modified pane', () => {

@@ -1,15 +1,8 @@
-/**
- * All of a session's Review notes: which have lost their line, and one send
- * for the lot. Lines are checked against the working tree, which is what the
- * agent will read, whatever scope is on screen.
- */
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { noteToItem, useTrySendReview } from '@/features/editor/inline-comments/use-review-actions';
+import { useCallback, useEffect, useState } from 'react';
+import { useMessageComments } from '../editor/inline-comments/message-notes';
 import { getWorkingDiff } from '@/lib/api/git';
-import type { FileReview } from '@/lib/editor/format-line-comment';
-import { mfToast } from '@/lib/toast';
 import { locateNote, type NoteLocation } from './locate-note';
-import { reviewNotesOf, useReviewNotesStore, useSessionReviewNotes, type ReviewNote } from './review-notes-store';
+import { type ReviewNote } from './review-notes-store';
 import type { WorkingChangeFile } from './use-working-changes';
 
 type Texts = ReadonlyMap<string, string>;
@@ -24,28 +17,7 @@ function locate(note: ReviewNote, texts: Texts): LocatedNote {
   return { ...note, location: locateNote(note, text) };
 }
 
-const TOLD: Record<NoteLocation['state'], string> = {
-  here: '',
-  changed: '\n\n(This code has changed since the comment was written. The quote is the old code.)',
-  gone: '\n\n(This code is no longer in the file.)',
-};
-
-function toReviews(notes: readonly LocatedNote[]): FileReview[] {
-  return pathsOf(notes)
-    .map((filePath) => ({
-      filePath,
-      items: notes
-        .filter((note) => note.filePath === filePath)
-        .flatMap(({ location: { state, startLine, endLine }, ...note }) => {
-          const item = noteToItem({ ...note, startLine, endLine });
-          return item ? [{ ...item, comment: item.comment + TOLD[state] }] : [];
-        }),
-    }))
-    .filter(({ items }) => items.length > 0);
-}
-
 interface ReviewNotesOptions {
-  session: string;
   port: number;
   projectId: string | undefined;
   chatId: string | undefined;
@@ -57,24 +29,12 @@ interface ReviewNotesOptions {
 
 export interface ReviewNotes {
   notes: readonly LocatedNote[];
-  sending: boolean;
-  send: () => Promise<void>;
 }
 
-export function useReviewNotes({
-  session,
-  port,
-  projectId,
-  chatId,
-  draftFolder,
-  files,
-  open,
-}: ReviewNotesOptions): ReviewNotes {
-  const written = useSessionReviewNotes(session);
-  const trySend = useTrySendReview();
+export function useReviewNotes({ port, projectId, chatId, draftFolder, files, open }: ReviewNotesOptions): ReviewNotes {
+  const { comments } = useMessageComments();
+  const written = comments.map((c) => ({ ...c, ...c.anchor, source: c.anchor?.source ?? '', text: c.note }));
   const [texts, setTexts] = useState<Texts>(new Map());
-  const [sending, setSending] = useState(false);
-
   const readTexts = useCallback(
     async (paths: readonly string[]): Promise<Texts> => {
       if (!projectId) return new Map();
@@ -107,19 +67,11 @@ export function useReviewNotes({
     };
   }, [open, paths, files, readTexts]);
 
-  const send = useCallback(async () => {
-    const sent = reviewNotesOf(session);
-    setSending(true);
-    try {
-      const current = await readTexts(pathsOf(sent));
-      if (!(await trySend(toReviews(sent.map((note) => locate(note, current)))))) return;
-      useReviewNotesStore.getState().removeSent(session, sent);
-      mfToast.success('Sent to the agent');
-    } finally {
-      setSending(false);
-    }
-  }, [session, readTexts, trySend]);
-
-  const notes = useMemo(() => written.map((note) => locate(note, texts)), [written, texts]);
-  return { notes, sending, send };
+  return {
+    notes: written.map((note) =>
+      note.anchor
+        ? locate(note, texts)
+        : { ...note, location: { state: 'here', startLine: note.startLine, endLine: note.endLine } },
+    ),
+  };
 }

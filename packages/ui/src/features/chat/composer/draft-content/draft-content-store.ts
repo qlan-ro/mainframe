@@ -23,6 +23,7 @@ export interface DraftCapture extends ItemBase {
 }
 
 export interface DraftCodeNote extends ItemBase {
+  anchor?: { source: string; startLine: number; endLine: number };
   kind: 'code';
   filePath: string;
   startLine: number;

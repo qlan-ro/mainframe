@@ -59,7 +59,7 @@ function NotedDiff({ session, file, diff, fromGit }: NotedDiffProps) {
       filePath={file}
       readOnly
       model={model}
-      canSendOne={false}
+      reviewLines={model.notes.flatMap((note) => [note.startLine, note.endLine])}
     />
   );
 }

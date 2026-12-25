@@ -19,7 +19,6 @@ export interface MarkdownNotesContextValue {
   openNoteId: string | null;
   openNote: (id: string) => void;
   /** Sends a single note's review comment and removes it from every surface. */
-  handleSendOne: (noteId: string) => Promise<void>;
 }
 
 const MarkdownNotesContext = createContext<MarkdownNotesContextValue | null>(null);

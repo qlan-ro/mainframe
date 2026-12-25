@@ -1,10 +1,3 @@
-/**
- * The notes written in Review and not sent yet, in memory.
- *
- * They live here and not in the panel, so they outlast it. Keyed by worker,
- * session and project: a note goes to the session it was written in, about the
- * files it was written on.
- */
 import { create } from 'zustand';
 import type { AddNoteParams, FileNote } from '@/features/editor/inline-comments/use-file-notes';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -20,8 +13,6 @@ interface ReviewNotesState {
   add: (session: string, note: AddNoteParams & Pick<ReviewNote, 'filePath' | 'source'>) => string;
   setText: (session: string, id: string, text: string) => void;
   remove: (session: string, id: string) => void;
-  /** Takes out what was sent. A note edited since then stays. */
-  removeSent: (session: string, sent: readonly ReviewNote[]) => void;
 }
 
 const NO_NOTES: readonly ReviewNote[] = [];
@@ -43,13 +34,8 @@ export const useReviewNotesStore = create<ReviewNotesState>((set) => {
     setText: (session, id, text) =>
       update(session, (notes) => notes.map((note) => (note.id === id ? { ...note, text } : note))),
     remove: (session, id) => update(session, (notes) => notes.filter((note) => note.id !== id)),
-    removeSent: (session, sent) =>
-      update(session, (notes) => notes.filter(({ id, text }) => !sent.some((s) => s.id === id && s.text === text))),
   };
 });
-
-export const reviewNotesOf = (session: string): readonly ReviewNote[] =>
-  useReviewNotesStore.getState().bySession[session] ?? NO_NOTES;
 
 export const useSessionReviewNotes = (session: string): readonly ReviewNote[] =>
   useReviewNotesStore((s) => s.bySession[session] ?? NO_NOTES);

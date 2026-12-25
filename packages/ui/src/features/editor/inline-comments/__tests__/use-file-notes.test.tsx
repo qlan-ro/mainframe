@@ -5,10 +5,10 @@ import { useCommentGutter } from '../use-comment-gutter';
 import { useFileNotes, useFileTabNotes, type UseFileNotesResult } from '../use-file-notes';
 import { useInlineComments } from '../use-inline-comments';
 
-vi.mock('../use-send-review', () => ({
-  useSendReview: () => vi.fn().mockResolvedValue('sent'),
+vi.mock('@assistant-ui/react', async (orig) => ({
+  ...(await orig<object>()),
+  useAuiState: (select: (state: unknown) => unknown) => select({ threadListItem: { id: 'test' } }),
 }));
-
 describe('file notes model', () => {
   it('useInlineComments adds comments with unique ids, then edits and deletes the matching one', () => {
     const { result } = renderHook(() => useInlineComments());
@@ -30,9 +30,9 @@ describe('file notes model', () => {
     expect(result.current.comments.map((c) => c.id)).toEqual([second!.id]);
   });
 
-  it('shows the submit bar with the first note and counts notes overlapping a range', () => {
+  it('counts notes overlapping a range', () => {
     const { result } = renderHook(() => useFileTabNotes({ filePath: 'a.md' }));
-    expect(result.current.submitBar).toBeNull();
+
     act(() => {
       result.current.model.addNote({ startLine: 3, endLine: 5, lineContent: 'block' });
     });

@@ -27,7 +27,6 @@ type CmDiffEditorWithCommentsProps = Omit<CmDiffEditorProps, 'extraExtensions' |
   filePath?: string;
   /** A note set owned above this diff, which then renders its own submit bar; see useCommentGutter. */
   model?: UseFileNotesResult;
-  canSendOne?: boolean;
 };
 
 export function CmDiffEditorWithComments({
@@ -36,23 +35,23 @@ export function CmDiffEditorWithComments({
   onViewReady,
   filePath,
   model,
-  canSendOne,
+
   ...diffProps
 }: CmDiffEditorWithCommentsProps) {
   const { commentExtensions, handleViewReady, submitBar, portals } = useCommentGutter({
+    source: diffProps.modified,
     enableComments,
     extraExtensions,
     onViewReady,
     filePath,
     model,
-    canSendOne,
   });
 
   return (
     <>
-      {submitBar}
       <CmDiffEditor {...diffProps} extraExtensions={commentExtensions} onViewReady={handleViewReady} />
       {portals}
+      {submitBar}
     </>
   );
 }

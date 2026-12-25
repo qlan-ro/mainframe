@@ -1,19 +1,4 @@
-/**
- * useCommentGutter — editor-agnostic inline-comment orchestration.
- *
- * Owns the whole comment concern independent of WHICH CodeMirror view hosts it:
- *   1. useInlineComments — comment data model (add/edit/delete/query)
- *   2. buildCommentGutter — CM6 gutter extension with click-to-add / click-to-open
- *   3. Per-comment portal — rendered into stable host <div>s that CM6 block
- *      widget decorations inject below each commented line.
- *
- * The consumer wires the returned `commentExtensions` into a view (the code
- * editor's compartment, or the diff editor's modified pane) and forwards
- * `handleViewReady` so the gutter callbacks can resolve the live EditorView. It
- * then renders `submitBar` above the view and `portals` alongside it. This lets
- * both CmEditorWithComments and CmDiffEditorWithComments share one implementation.
- */
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { EditorView } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
@@ -21,13 +6,10 @@ import { addCommentEffect, buildCommentGutter, commentField } from './comment-gu
 import { SourceTabNotes, useFileNotes, type UseFileNotesResult } from './use-file-notes';
 import { InlineCommentWidget } from './InlineCommentWidget';
 import { resolveCommentRange } from './resolve-comment-range';
-import { useReviewActions } from './use-review-actions';
+import { useMessageNotes, MessageNotesBar } from './message-notes';
+import { Button } from '@/components/ui/button';
 import { useCommentPortals } from './use-comment-portals';
 import { useCommentViewSync } from './use-comment-view-sync';
-import { SubmitReviewBar } from './SubmitReviewBar';
-
-// ── Types ────────────────────────────────────────────────────────────────────
-
 export interface UseCommentGutterOptions {
   /** When false, no gutter is installed and no submit bar renders. Default true. */
   enableComments?: boolean;
@@ -44,8 +26,7 @@ export interface UseCommentGutterOptions {
    * own NotesSubmitBar once for the whole file tab.
    */
   model?: UseFileNotesResult;
-  /** Offer Send on each note. Off where the notes only go together. Default true. */
-  canSendOne?: boolean;
+  source?: string;
 }
 
 export interface UseCommentGutterResult {
@@ -67,49 +48,26 @@ export function useCommentGutter({
   onViewReady,
   filePath,
   model: injectedModel,
-  canSendOne = true,
+  source,
 }: UseCommentGutterOptions): UseCommentGutterResult {
   const { viewRef, view, handleViewReady } = useGutterView(onViewReady);
   const tabModel = useContext(SourceTabNotes);
   const ownModel = useFileNotes();
-  const model = injectedModel ?? tabModel ?? ownModel;
-  const { notes: comments, addNote: addComment, drafts: draftTexts } = model;
-
+  const local = useMessageNotes(tabModel ?? ownModel, filePath, source);
+  const model = injectedModel ?? local;
+  const addRef = useRef(model.addNote);
+  addRef.current = model.addNote;
+  const addComment = useCallback<UseFileNotesResult['addNote']>((params) => addRef.current(params), []);
   const { portalEntries, openPortalForWidget, closePortal } = useCommentPortals();
-  const { writeBackExtension } = useCommentViewSync({ view, model: injectedModel ?? tabModel });
-
-  const { handleSubmitReview, handleSendOne, removeComment } = useReviewActions({
-    filePath,
-    model,
-    viewRef,
-    closePortal,
-  });
-
+  const { writeBackExtension } = useCommentViewSync({ view, model: enableComments ? model : undefined });
   const { onAddComment, onOpenComment } = useGutterActions(viewRef, addComment, openPortalForWidget);
   const commentExtensions = useMemo<Extension[]>(() => {
     const gutter = enableComments ? [buildCommentGutter({ onAddComment, onOpenComment })] : [];
     return [...(extraExtensions ?? []), ...gutter, writeBackExtension];
   }, [enableComments, extraExtensions, onAddComment, onOpenComment, writeBackExtension]);
 
-  const filledCount = comments.filter((c) => {
-    const draft = draftTexts[c.id];
-    const text = draft !== undefined ? draft : c.text;
-    return text.trim().length > 0;
-  }).length;
-
-  const showSubmitBar = !injectedModel && enableComments && comments.length > 0;
-
-  const submitBar = showSubmitBar ? (
-    <SubmitReviewBar count={comments.length} filledCount={filledCount} onSubmit={handleSubmitReview} />
-  ) : null;
-
-  const portals = commentPortals(
-    model,
-    portalEntries,
-    closePortal,
-    removeComment,
-    canSendOne ? handleSendOne : undefined,
-  );
+  const submitBar = !injectedModel && enableComments ? <MessageNotesBar /> : null;
+  const portals = useNoteRows(view, model, portalEntries, closePortal, onOpenComment);
   return { commentExtensions, handleViewReady, submitBar, portals };
 }
 
@@ -129,16 +87,53 @@ function useGutterView(onViewReady: UseCommentGutterOptions['onViewReady']) {
   return { view, viewRef, handleViewReady };
 }
 
-function commentPortals(
+function useNoteRows(
+  view: EditorView | null,
   model: UseFileNotesResult,
   entries: ReturnType<typeof useCommentPortals>['portalEntries'],
   close: (id: string) => void,
-  remove: (id: string) => void,
-  send: ((id: string) => Promise<void>) | undefined,
+  open: (id: string) => void,
 ) {
-  return entries.map(({ commentId: id, hostElement }) => {
-    const comment = model.notes.find((c) => c.id === id);
-    const text = model.drafts[id] ?? comment?.text ?? '';
+  const [, refresh] = useState(0);
+  const ids = JSON.stringify(model.notes.map((n) => n.id));
+  useEffect(() => {
+    if (view) refresh((n) => n + 1);
+  }, [view, ids]);
+  return model.notes.map((comment) => {
+    const { id } = comment;
+    const hostElement = view?.state.field(commentField, false)?.widgets.get(id)?.hostElement;
+    if (!hostElement) return null;
+    const text = model.drafts[id] ?? comment.text;
+    const remove = () => {
+      model.deleteNote(id);
+      close(id);
+    };
+    if (!entries.some((p) => p.commentId === id))
+      return createPortal(
+        <div className="group flex items-center bg-muted px-2 font-sans">
+          <Button
+            variant="ghost"
+            size="xs"
+            data-testid={'editor-note-' + id}
+            className="min-w-0 flex-1 justify-start"
+            onClick={() => open(id)}
+          >
+            <span className="truncate">{text || 'Continue comment'}</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            data-testid={'editor-note-remove-' + id}
+            aria-label="Remove comment"
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            onClick={remove}
+          >
+            ×
+          </Button>
+        </div>,
+        hostElement,
+        id,
+      );
     return createPortal(
       <InlineCommentWidget
         text={text}
@@ -148,12 +143,10 @@ function commentPortals(
         notice={comment?.notice}
         onTextChange={(t) => model.setDraft(id, t)}
         onSave={() => {
-          model.editNote(id, text);
-          close(id);
+          if (model.editNote(id, text) !== false) close(id);
         }}
-        onClose={() => (text.trim() ? close(id) : remove(id))}
-        onDelete={() => remove(id)}
-        onSend={send && (() => send(id))}
+        onClose={() => (text.trim() || comment.text.trim() ? close(id) : remove())}
+        onDelete={remove}
       />,
       hostElement,
       id,
@@ -175,10 +168,21 @@ function useGutterActions(
   );
 
   const onAddComment = useCallback(
-    (line: number) => {
+    (line: number, end?: number) => {
       const view = viewRef.current;
       if (!view) return;
-      const { startLine, endLine, lineContent } = resolveCommentRange(view.state, line);
+      const { state } = view;
+      const start = Math.min(line, end ?? line);
+      const last = Math.max(line, end ?? line);
+      const { startLine, endLine, lineContent } =
+        end === undefined
+          ? resolveCommentRange(state, line)
+          : {
+              startLine: start,
+              endLine: last,
+              lineContent:
+                last - start >= 50 ? '' : state.sliceDoc(state.doc.line(start).from, state.doc.line(last).to),
+            };
       const id = addComment({ startLine, endLine, lineContent });
       view.dispatch({ effects: [addCommentEffect.of({ id, line: endLine, startLine, text: '' })] });
       onOpenComment(id);
