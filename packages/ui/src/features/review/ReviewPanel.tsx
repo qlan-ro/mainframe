@@ -13,7 +13,7 @@
  * fetches and one invalidation policy. Row clicks still select into this modal's
  * own diff pane; the workspace-diff route is the pane's "Open in workspace".
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 // Fixed-width columns as in v1 — resizable panels land with the review
 // surface port.
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -31,6 +31,7 @@ import { reviewSessionKey } from './review-notes-store';
 import { DEFAULT_SCOPE } from './review-scope-view';
 import { useReviewCommit } from './use-review-commit';
 import { useReviewNotes } from './use-review-notes';
+import { useViewedFiles } from './use-viewed-files';
 import { useWorkingChanges, type ChangeScope } from './use-working-changes';
 import type { DiffSource } from './ReviewDiffView';
 
@@ -60,6 +61,7 @@ export function ReviewPanel() {
     branch,
     baseBranch,
     mergeBase,
+    treeState,
     pending,
     error: loadError,
     refetch,
@@ -76,7 +78,7 @@ export function ReviewPanel() {
   });
 
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const [viewed, setViewed] = useState<Set<string>>(new Set());
+  const { viewed, toggleViewed, clearViewed } = useViewedFiles(files);
   const [message, setMessage] = useState('');
   const { commit, committing, committed, error } = useReviewCommit({
     session: notesSession,
@@ -87,15 +89,15 @@ export function ReviewPanel() {
     draftFolder,
   });
 
-  // Reset transient state whenever the panel (re)opens. The scope is one of
-  // them by design: it is never persisted, so every open starts on Uncommitted.
+  // Reset transient state whenever the panel (re)opens or its session changes. The scope is
+  // one of them by design: it is never persisted, so every open starts on Uncommitted.
   useEffect(() => {
     if (!reviewOpen) return;
     setScope(DEFAULT_SCOPE);
     setSelectedFile(null);
-    setViewed(new Set());
+    clearViewed();
     setMessage('');
-  }, [reviewOpen]);
+  }, [reviewOpen, notesSession, clearViewed]);
 
   // Auto-select the first file once the changed-file set loads (parity with the
   // prototype, which opens on the first diff rather than an empty prompt).
@@ -103,9 +105,6 @@ export function ReviewPanel() {
     if (reviewOpen && !selectedFile && files.length > 0) setSelectedFile(files[0]!.path);
   }, [reviewOpen, files, selectedFile]);
 
-  const selected = useMemo(() => files.find((f) => f.path === selectedFile), [files, selectedFile]);
-  const viewedCount = useMemo(() => files.filter((f) => viewed.has(f.path)).length, [files, viewed]);
-  const unviewedCount = files.length - viewedCount;
   const fileCount = pending || loadError ? null : files.length;
 
   function handleClose() {
@@ -119,15 +118,6 @@ export function ReviewPanel() {
     setSelectedFile(null);
   }
 
-  const toggleViewed = useCallback((path: string) => {
-    setViewed((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
-  }, []);
-
   function openInWorkspace() {
     if (!selectedFile) return;
     emitSurfaceIntent({ type: 'open-file', path: selectedFile });
@@ -135,8 +125,8 @@ export function ReviewPanel() {
   }
 
   function handleCommit() {
-    if (!message.trim() || !fileCount) return;
-    void commit(message.trim(), { fileCount, totalLines: (totalAdditions ?? 0) + (totalDeletions ?? 0) });
+    if (!message.trim() || !fileCount || treeState === undefined) return;
+    void commit(message.trim(), treeState, { fileCount, totalLines: (totalAdditions ?? 0) + (totalDeletions ?? 0) });
   }
 
   return (
@@ -160,7 +150,7 @@ export function ReviewPanel() {
           fileCount={fileCount}
           totalAdditions={totalAdditions}
           totalDeletions={totalDeletions}
-          viewedCount={viewedCount}
+          viewedCount={viewed.size}
           onClose={handleClose}
         />
 
@@ -189,7 +179,7 @@ export function ReviewPanel() {
               additions={selected?.additions}
               deletions={selected?.deletions}
               viewed={selectedFile ? viewed.has(selectedFile) : false}
-              onToggleViewed={() => selectedFile && toggleViewed(selectedFile)}
+              onToggleViewed={() => selected && toggleViewed(selected)}
               onOpenInWorkspace={openInWorkspace}
               notesSession={notesSession}
             />
@@ -198,7 +188,7 @@ export function ReviewPanel() {
           {scope === 'uncommitted' && (
             <ReviewCommitRail
               fileCount={fileCount}
-              unviewedCount={unviewedCount}
+              unviewedCount={files.length - viewed.size}
               message={message}
               onMessageChange={setMessage}
               onCommit={handleCommit}

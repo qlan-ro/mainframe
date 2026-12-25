@@ -64,7 +64,7 @@ impl<E: GitExec> GitService<E> {
     }
 
     /// Current branch name, or `None` when HEAD is detached.
-    async fn head_branch(&self) -> Result<Option<String>, GitServiceError> {
+    pub(super) async fn head_branch(&self) -> Result<Option<String>, GitServiceError> {
         match self
             .git(argv!["symbolic-ref", "--quiet", "--short", "HEAD"])
             .await

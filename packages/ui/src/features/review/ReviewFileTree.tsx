@@ -106,6 +106,7 @@ export function ReviewFileTree({
                 key={f.path}
                 type="button"
                 data-testid={`review-file-row-${f.path}`}
+                aria-current={isSelected || undefined}
                 onClick={() => onSelectFile(f.path)}
                 className={`mb-px flex w-full items-center gap-2.5 rounded-md border-none px-2.5 py-1.5 text-left ${
                   isSelected ? 'bg-chrome-selected' : 'bg-transparent hover:bg-accent'

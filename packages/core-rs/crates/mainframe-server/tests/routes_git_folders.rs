@@ -179,7 +179,8 @@ async fn assert_worktree_as_folder(server: &TestServer, id: &str, site: &str, si
     let (_, body) = git_get(server, id, "status", &[("folder", site_wt)]).await;
     assert_eq!(body["data"]["files"][0]["path"], "wt.txt", "{body}");
 
-    let commit = json!({ "message": "from review", "folder": site_wt });
+    let tree_state = &body["data"]["treeState"];
+    let commit = json!({ "message": "from review", "folder": site_wt, "treeState": tree_state });
     let (status, body) = git_post(server, id, "commit", commit).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 

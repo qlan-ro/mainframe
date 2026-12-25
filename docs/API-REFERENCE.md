@@ -267,10 +267,10 @@ the project's folders, or a linked worktree of one.
 
 | Method & Path | Purpose | Response |
 |---|---|---|
-| `GET /api/projects/{id}/git/status` | Working-tree status | Status summary |
+| `GET /api/projects/{id}/git/status` | Changed files, the operation in progress and `treeState`, an opaque fingerprint of what a commit made now would take. A file's `version` is opaque and differs once its content may have changed | `{ files: [{ status, path, oldPath?, version }], treeState, activeOperation?: 'merge' \| 'rebase' }` |
 | `GET /api/projects/{id}/git/working-stat` | Ahead/behind + dirty-file counts | Stat summary |
 | `GET /api/projects/{id}/git/branch` | Current branch name | Branch name |
-| `GET /api/projects/{id}/git/branch-diffs` | Per-branch diff stat summary | Diff summaries |
+| `GET /api/projects/{id}/git/branch-diffs` | Files the branch changed since its base | `{ branch, baseBranch, mergeBase, files }` |
 | `GET /api/projects/{id}/git/diff` | Full diff | Diff text/structure |
 
 ### Git — Write
@@ -284,7 +284,7 @@ for the raw-error-message `500` this file uses on git failures.
 |---|---|---|
 | `GET /api/projects/{id}/git/branches` | List branches | — |
 | `POST /api/projects/{id}/git/checkout` | Checkout a branch | `{ branch }` |
-| `POST /api/projects/{id}/git/commit` | Commit staged changes | `{ message }` |
+| `POST /api/projects/{id}/git/commit` | Commit exactly the files `git/status` lists. `409` when they no longer match `treeState` | `{ message, treeState }` |
 | `POST /api/projects/{id}/git/branch` | Create a branch | `{ name, startPoint? }` |
 | `POST /api/projects/{id}/git/fetch` | Fetch from a remote | `{ remote? }` |
 | `POST /api/projects/{id}/git/pull` | Pull | `{ remote?, branch?, localBranch? }` |

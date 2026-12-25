@@ -3,7 +3,7 @@
 //! captured streams so callers can classify the failure.
 
 use crate::git_parse::without_url_credentials;
-use mainframe_runtime::process::{ExecError, run_captured};
+use mainframe_runtime::process::{ExecError, run_captured, run_captured_with_input};
 use std::time::Duration;
 
 use tokio::process::Command;
@@ -84,6 +84,16 @@ pub async fn exec_git<S: AsRef<str>>(
     cwd: &str,
     timeout: GitTimeout,
 ) -> Result<String, GitExecError> {
+    exec_git_with_input(args, cwd, timeout, None).await
+}
+
+/// [`exec_git`] with `input`, when given, as git's stdin.
+pub(crate) async fn exec_git_with_input<S: AsRef<str>>(
+    args: &[S],
+    cwd: &str,
+    timeout: GitTimeout,
+    input: Option<Vec<u8>>,
+) -> Result<String, GitExecError> {
     if tokio::fs::metadata(cwd).await.is_err() {
         return Err(GitExecError::DirectoryNotAccessible {
             cwd: cwd.to_string(),
@@ -94,14 +104,16 @@ pub async fn exec_git<S: AsRef<str>>(
     let mut cmd = Command::new("git");
     cmd.args(&args).current_dir(cwd);
     pin_environment(&mut cmd);
-    let output = run_captured(cmd, timeout.duration())
-        .await
-        .map_err(|error| match error {
-            ExecError::Timeout => GitExecError::TimedOut {
-                command: without_url_credentials(&args.join(" ")),
-            },
-            error => GitExecError::Spawn(error.to_string()),
-        })?;
+    let run = match input {
+        Some(input) => run_captured_with_input(cmd, timeout.duration(), input).await,
+        None => run_captured(cmd, timeout.duration()).await,
+    };
+    let output = run.map_err(|error| match error {
+        ExecError::Timeout => GitExecError::TimedOut {
+            command: without_url_credentials(&args.join(" ")),
+        },
+        error => GitExecError::Spawn(error.to_string()),
+    })?;
 
     if output.status.success() {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());

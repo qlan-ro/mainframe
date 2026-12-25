@@ -1,7 +1,10 @@
 use std::path::Path;
 
-use crate::git_service::GitServiceError;
-use crate::git_service::test_support::{git, init_repo, real_service};
+use crate::git_exec::{GitExecError, GitTimeout};
+use crate::git_service::test_support::{
+    commit_listed, git, init_repo, real_service, repo_with_submodule, sh,
+};
+use crate::git_service::{GitExec, GitService, GitServiceError, RealGitExec};
 
 async fn write(dir: &Path, path: &str, text: &str) {
     tokio::fs::write(dir.join(path), text).await.unwrap();
@@ -22,7 +25,7 @@ async fn commit_all_leaves_linked_worktrees_out() {
 
     write(dir, "new.ts", "x\n").await;
     write(dir, ".trees/notes.md", "y\n").await;
-    svc.commit_all("real work").await.unwrap();
+    commit_listed(&svc, "real work").await.unwrap();
     assert_eq!(committed_files(dir).await, ".trees/notes.md\nnew.ts");
 }
 
@@ -34,7 +37,7 @@ async fn commit_all_works_when_the_worktree_folder_is_ignored() {
     git(dir, &["worktree", "add", "-q", "-b", "a", ".worktrees/a"]).await;
     write(dir, ".gitignore", ".worktrees/\n").await;
 
-    real_service(dir).commit_all("ignore").await.unwrap();
+    commit_listed(&real_service(dir), "ignore").await.unwrap();
     assert_eq!(committed_files(dir).await, ".gitignore");
 }
 
@@ -47,7 +50,7 @@ async fn commit_all_in_a_linked_worktree_commits_its_own_changes() {
     let linked = dir.join(".worktrees/a");
     write(&linked, "new.ts", "x\n").await;
 
-    real_service(&linked).commit_all("work").await.unwrap();
+    commit_listed(&real_service(&linked), "work").await.unwrap();
     assert_eq!(committed_files(&linked).await, "new.ts");
 }
 
@@ -71,45 +74,34 @@ async fn commit_all_refuses_unresolved_conflicts_and_names_the_files() {
 
     svc.merge("feature").await.unwrap();
     let head = git(dir, &["rev-parse", "HEAD"]).await;
-    let err = svc.commit_all("merge").await.unwrap_err();
-    assert!(err.to_string().contains("README.md"), "{err}");
+    let err = commit_listed(&svc, "merge").await.unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "Cannot commit while files have unresolved conflicts: README.md. Resolve them and mark each one with `git add`, then commit."
+    );
     assert_eq!(git(dir, &["rev-parse", "HEAD"]).await, head);
     assert_eq!(
         git(dir, &["status", "--porcelain"]).await,
         "UU README.md",
         "the conflict stays unstaged"
     );
-    svc.abort().await.unwrap();
-
-    svc.rebase("feature").await.unwrap();
-    let err = svc.commit_all("rebase").await.unwrap_err();
-    assert!(err.to_string().contains("README.md"), "{err}");
 }
 
 #[tokio::test]
 async fn commit_all_names_submodules_whose_own_changes_are_all_there_is() {
     let tmp = tempfile::tempdir().unwrap();
-    let library = tmp.path().join("library");
-    let dir = tmp.path().join("app");
-    for repo in [&library, &dir] {
-        tokio::fs::create_dir(repo).await.unwrap();
-        init_repo(repo).await;
-    }
-    let url = library.to_string_lossy();
-    let allow = "protocol.file.allow=always";
-    git(&dir, &["-c", allow, "submodule", "add", "-q", &url, "lib"]).await;
-    git(&dir, &["commit", "-qm", "add lib"]).await;
+    let dir = repo_with_submodule(tmp.path()).await;
     let svc = real_service(&dir);
 
     write(&dir, "lib/README.md", "edited\n").await;
-    let err = svc.commit_all("work").await.unwrap_err();
+    let err = commit_listed(&svc, "work").await.unwrap_err();
     assert_eq!(
         err.to_string(),
         "Nothing to commit. Uncommitted changes inside a submodule must be committed there first: lib"
     );
 
     write(&dir, "new.ts", "x\n").await;
-    svc.commit_all("work").await.unwrap();
+    commit_listed(&svc, "work").await.unwrap();
     assert_eq!(committed_files(&dir).await, "new.ts");
 }
 
@@ -120,22 +112,89 @@ async fn commit_all_with_only_a_linked_worktree_has_nothing_to_commit() {
     init_repo(dir).await;
     git(dir, &["worktree", "add", "-q", "-b", "a", ".worktrees/a"]).await;
 
-    let err = real_service(dir).commit_all("work").await.unwrap_err();
+    let err = commit_listed(&real_service(dir), "work").await.unwrap_err();
     assert!(matches!(err, GitServiceError::NothingToCommit), "{err}");
 }
 
-/// Resolving every conflict to our side stages nothing, yet the merge still
-/// has to be concluded.
+/// Every kind of entry the status list shows, read from a subdirectory.
 #[tokio::test]
-async fn commit_all_concludes_a_merge_that_changes_nothing() {
+async fn commit_all_commits_exactly_the_listed_entries() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    conflicting_repo(dir).await;
-    let svc = real_service(dir);
-    svc.merge("feature").await.unwrap();
-    write(dir, "README.md", "main\n").await;
-    git(dir, &["add", "README.md"]).await;
+    init_repo(dir).await;
+    sh(
+        dir,
+        "mkdir src logs linked
+        for name in edited renamed gone staged-gone forced tool logs/kept linked/old; do echo $name > $name; done
+        printf 'forced\\nlogs/\\n' > .gitignore
+        git add -f . && git commit -qm files
+        echo more >> edited
+        echo more >> forced
+        echo more >> logs/kept
+        rm -r linked && ln -s src linked
+        mv renamed moved && git add -N moved
+        rm gone
+        git rm -q staged-gone
+        echo x > dropped && git add dropped && rm dropped
+        echo star > 'a*.txt'
+        echo in > src/new.ts
+        git init -q vendor-lib && cd vendor-lib && echo v > v.txt && git add v.txt
+        git -c user.name=v -c user.email=v@v -c commit.gpgsign=false commit -qm v
+        cd .. && rm tool && mkdir tool && cp -R vendor-lib tool/nested",
+    )
+    .await;
 
-    svc.commit_all("merge").await.unwrap();
-    git(dir, &["rev-parse", "--verify", "HEAD^2"]).await;
+    commit_listed(&real_service(&dir.join("src")), "work")
+        .await
+        .unwrap();
+
+    let committed = git(
+        dir,
+        &["show", "--no-renames", "--name-status", "--format=", "HEAD"],
+    )
+    .await;
+    assert_eq!(
+        committed,
+        "A\ta*.txt\nM\tedited\nM\tforced\nD\tgone\nA\tlinked\nD\tlinked/old\nM\tlogs/kept\nA\tmoved\nD\trenamed\nA\tsrc/new.ts\nD\tstaged-gone\nD\ttool"
+    );
+    assert_eq!(
+        git(dir, &["status", "--porcelain"]).await,
+        "?? tool/\n?? vendor-lib/"
+    );
+}
+
+/// Real git, with another session staging a file right after every staging command.
+struct StagedMeanwhile;
+
+impl GitExec for StagedMeanwhile {
+    async fn exec(
+        &self,
+        args: &[String],
+        cwd: &str,
+        timeout: GitTimeout,
+        input: Option<Vec<u8>>,
+    ) -> Result<String, GitExecError> {
+        let staging = args.iter().any(|arg| arg == "add" || arg == "update-index");
+        let result = RealGitExec.exec(args, cwd, timeout, input).await;
+        if staging {
+            sh(Path::new(cwd), "echo x > other.ts; git add other.ts").await;
+        }
+        result
+    }
+}
+
+#[tokio::test]
+async fn commit_all_refuses_a_file_staged_while_it_was_staging() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    init_repo(dir).await;
+    write(dir, "new.ts", "x\n").await;
+    let svc = GitService::with_exec(dir.to_string_lossy().into_owned(), StagedMeanwhile);
+    let head = git(dir, &["rev-parse", "HEAD"]).await;
+
+    let listed = svc.working_tree().await.unwrap().tree_state;
+    let err = svc.commit_all("work", &listed).await.unwrap_err();
+
+    assert!(matches!(err, GitServiceError::TreeChanged), "{err}");
+    assert_eq!(git(dir, &["rev-parse", "HEAD"]).await, head);
 }

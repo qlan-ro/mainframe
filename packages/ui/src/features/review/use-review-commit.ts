@@ -1,6 +1,7 @@
 /** Commits from Review. The result shows in the panel that asked for it, or in a toast once that panel is gone. */
 import { useEffect, useRef, useState } from 'react';
 import { gitCommit } from '@/lib/api/git';
+import { ApiRequestError } from '@/lib/api/http';
 import { mfToast } from '@/lib/toast';
 import type { CommittedChanges } from './ReviewCommitRail';
 import { announceTreeChange } from './use-tree-signals';
@@ -22,7 +23,7 @@ interface ReviewCommitOptions {
 }
 
 export interface ReviewCommit extends CommitState {
-  commit: (message: string, changes: CommittedChanges) => Promise<void>;
+  commit: (message: string, treeState: string, changes: CommittedChanges) => Promise<void>;
 }
 
 const IDLE: CommitState = { committing: false, committed: null, error: null };
@@ -42,18 +43,19 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
     };
   }, [open, session]);
 
-  async function commit(message: string, changes: CommittedChanges) {
+  async function commit(message: string, treeState: string, changes: CommittedChanges) {
     if (!projectId) return;
     const asked = visit.current;
     const subject = message.split('\n', 1)[0];
     setState({ ...IDLE, committing: true });
     try {
-      await gitCommit(port, projectId, message, draftFolder ? { folder: draftFolder } : chatId);
+      await gitCommit(port, projectId, message, treeState, draftFolder ? { folder: draftFolder } : chatId);
       if (visit.current === asked) setState({ ...IDLE, committed: changes });
       else mfToast.success(`Committed “${subject}”`);
       announceTreeChange();
     } catch (err: unknown) {
       console.warn('[review] commit failed', err);
+      if (err instanceof ApiRequestError && err.status === 409) announceTreeChange();
       const error = err instanceof Error ? err.message : 'Commit failed';
       if (visit.current === asked) setState({ ...IDLE, error });
       else mfToast.error(`Could not commit “${subject}”`, { description: error });

@@ -117,7 +117,7 @@ impl<E: GitExec> GitService<E> {
 }
 
 /// Reads the merge or rebase state git keeps under `git_dir`.
-async fn operation_in(git_dir: &Path) -> Option<ActiveOperation> {
+pub(super) async fn operation_in(git_dir: &Path) -> Option<ActiveOperation> {
     if exists(&git_dir.join("MERGE_HEAD")).await {
         return Some(ActiveOperation::Merge);
     }

@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::git_exec::{GitExecError, GitTimeout, exec_git};
+use crate::git_exec::{GitExecError, GitTimeout, exec_git_with_input};
 use crate::git_parse::{
     BranchList, DiffEntry, RemoteUrl, parse_branch_list, parse_diff_name_status_z,
     parse_remote_urls,
@@ -29,7 +29,10 @@ mod push;
 mod revs;
 mod submodule;
 mod sync;
+mod tree_state;
 mod update;
+
+pub use tree_state::{ListedFile, WorkingTree};
 
 #[cfg(test)]
 mod test_support;
@@ -72,6 +75,10 @@ pub enum GitServiceError {
         .0.join(", ")
     )]
     UnresolvedConflicts(Vec<String>),
+    #[error(
+        "The files changed after this list was loaded, so nothing was committed. Check the updated list, then try again."
+    )]
+    TreeChanged,
     #[error("Invalid remote branch name: {0}")]
     InvalidRemoteBranch(String),
     #[error("Not a branch or commit: {0}")]
@@ -85,18 +92,19 @@ pub enum GitServiceError {
     UnexpectedOutput(String),
 }
 
-/// The single subprocess seam. Production uses [`RealGitExec`] (→ [`exec_git`]);
-/// tests inject a recording fake to assert the exact git argv.
+/// The single subprocess seam. Production uses [`RealGitExec`]; tests inject a
+/// recording fake to assert the exact git argv. `input` is git's stdin.
 pub trait GitExec: Send + Sync {
     fn exec(
         &self,
         args: &[String],
         cwd: &str,
         timeout: GitTimeout,
+        input: Option<Vec<u8>>,
     ) -> impl Future<Output = Result<String, GitExecError>> + Send;
 }
 
-/// The production executor: shells out via [`exec_git`].
+/// The production executor: shells out to git.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RealGitExec;
 
@@ -106,8 +114,9 @@ impl GitExec for RealGitExec {
         args: &[String],
         cwd: &str,
         timeout: GitTimeout,
+        input: Option<Vec<u8>>,
     ) -> Result<String, GitExecError> {
-        exec_git(args, cwd, timeout).await
+        exec_git_with_input(args, cwd, timeout, input).await
     }
 }
 
@@ -133,14 +142,24 @@ impl<E: GitExec> GitService<E> {
 
     async fn git(&self, args: Vec<String>) -> Result<String, GitExecError> {
         self.exec
-            .exec(&args, &self.project_path, GitTimeout::Default)
+            .exec(&args, &self.project_path, GitTimeout::Default, None)
+            .await
+    }
+
+    async fn git_with_input(
+        &self,
+        args: Vec<String>,
+        input: Vec<u8>,
+    ) -> Result<String, GitExecError> {
+        self.exec
+            .exec(&args, &self.project_path, GitTimeout::Default, Some(input))
             .await
     }
 
     /// Runs a network operation, which may outlast the default timeout.
     async fn git_unbounded(&self, args: Vec<String>) -> Result<String, GitExecError> {
         self.exec
-            .exec(&args, &self.project_path, GitTimeout::Unbounded)
+            .exec(&args, &self.project_path, GitTimeout::Unbounded, None)
             .await
     }
 

@@ -36,7 +36,7 @@ it.each<[keyof typeof OUTCOMES, string, Panel[]]>([
   ['success', 'switching the session under it', [chat2]],
 ])('tells the %s of a commit in a toast, not in the panel, after %s', async (outcome, _after, steps) => {
   const { result, rerender } = renderHook((panel: Panel) => useReviewCommit(panel), { initialProps: chat1 });
-  act(() => void result.current.commit('fix: the page\n\nWhy it broke.', { fileCount: 2, totalLines: 25 }));
+  act(() => void result.current.commit('fix: the page\n\nWhy it broke.', 'tree-1', { fileCount: 2, totalLines: 25 }));
   expect(result.current.committing).toBe(true);
   for (const step of steps) rerender(step);
 

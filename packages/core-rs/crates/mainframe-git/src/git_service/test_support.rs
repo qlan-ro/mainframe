@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use tokio::process::Command;
 
-use super::{GitExec, GitService};
+use super::{GitExec, GitService, GitServiceError};
 use crate::git_exec::{GitExecError, GitTimeout};
 
 pub(super) type Call = (Vec<String>, GitTimeout);
@@ -26,6 +26,7 @@ impl GitExec for MockGitExec {
         args: &[String],
         _cwd: &str,
         timeout: GitTimeout,
+        _input: Option<Vec<u8>>,
     ) -> impl Future<Output = Result<String, GitExecError>> + Send {
         let idx = {
             let mut calls = self.calls.lock().unwrap();
@@ -124,4 +125,44 @@ async fn configure_identity(dir: &Path) {
 
 pub(super) fn real_service(dir: &Path) -> GitService {
     GitService::for_project(dir.to_string_lossy().into_owned())
+}
+
+/// Commits what the status list shows right now.
+pub(super) async fn commit_listed(
+    svc: &GitService,
+    message: &str,
+) -> Result<String, GitServiceError> {
+    let tree = svc.working_tree().await?;
+    svc.commit_all(message, &tree.tree_state).await
+}
+
+/// Runs `script` in `dir`, panicking when it fails.
+pub(super) async fn sh(dir: &Path, script: &str) {
+    let out = Command::new("sh")
+        .args(["-ec", script])
+        .current_dir(dir)
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{script} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// `<parent>/app` with `<parent>/library` as its committed submodule `lib`.
+pub(super) async fn repo_with_submodule(parent: &Path) -> std::path::PathBuf {
+    let library = parent.join("library");
+    let app = parent.join("app");
+    for repo in [&library, &app] {
+        tokio::fs::create_dir(repo).await.unwrap();
+        init_repo(repo).await;
+    }
+    let url = library.to_string_lossy();
+    let allow = "protocol.file.allow=always";
+    git(&app, &["-c", allow, "submodule", "add", "-q", &url, "lib"]).await;
+    git(&app, &["commit", "-qm", "add lib"]).await;
+    configure_identity(&app.join("lib")).await;
+    app
 }

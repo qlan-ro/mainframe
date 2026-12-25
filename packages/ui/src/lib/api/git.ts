@@ -5,17 +5,20 @@ export type {
   GitScope,
   WorktreeEntry,
   GitStatusFile,
+  GitWorkingTree,
   WorkingDiff,
   BranchDiffResponse,
   GitHubRemote,
 } from '@qlan-ro/mainframe-client-core/api/git';
 
 export const {
+  getGitWorkingTree,
   getGitStatus,
   getGitCheckoutStatus,
   getWorkingDiff,
   getWorkingStat,
   gitCommit,
+  gitContinueRebase,
   getGitBranch,
   getGitBranches,
   gitCheckout,
