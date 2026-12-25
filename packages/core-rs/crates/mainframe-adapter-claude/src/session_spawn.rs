@@ -1,6 +1,7 @@
+use super::plan_guard::LaunchBypass;
 use super::*;
 use crate::fork::ResumeTarget;
-use crate::partial_stream::cli_capabilities;
+use crate::partial_stream::{CliCapabilities, cli_capabilities};
 
 impl ClaudeSession {
     pub async fn spawn(
@@ -36,6 +37,7 @@ impl ClaudeSession {
 
         let pid = child.id().unwrap_or(0);
         self.start_stdin(child.stdin.take());
+        self.guard_new_process()?;
         self.apply_spawn_tuning(&options);
         let pumps = [
             self.start_output(child.stdout.take(), active_sink.clone(), handle_stdout),
@@ -84,6 +86,7 @@ impl ClaudeSession {
 
         *self.executable.lock_recover() = executable.clone();
         let capabilities = cli_capabilities(&executable, self.resolved_path.as_str()).await;
+        self.reset_plan_guard(LaunchBypass::of(options.permission_mode, capabilities));
         let target = self.resume_target().await;
         let resume = persistent_target(options, &target);
         if let Some(ResumeTarget::Own(id)) = resume {
@@ -110,13 +113,7 @@ impl ClaudeSession {
             .prompt_snapshot
             .prepare(resume, addition.as_deref())
             && capabilities.prompt_snapshot;
-        let (args, base_mode) = build_args(
-            options,
-            resume,
-            capabilities.partial_messages,
-            addition,
-            bypass,
-        );
+        let (args, base_mode) = build_args(options, resume, capabilities, addition, bypass);
         Ok((executable, args, base_mode))
     }
     /// A new process reports task calls as changes to the list the earlier ones built.
@@ -220,7 +217,7 @@ pub(super) fn persistent_target<'a>(
 pub(super) fn build_args(
     options: &SessionSpawnOptions,
     resume: Option<&ResumeTarget>,
-    include_partial_messages: bool,
+    capabilities: CliCapabilities,
     addition: Option<String>,
     bypass: bool,
 ) -> (Vec<String>, String) {
@@ -237,7 +234,7 @@ pub(super) fn build_args(
     .iter()
     .map(|s| s.to_string())
     .collect();
-    if include_partial_messages {
+    if capabilities.partial_messages {
         args.push("--include-partial-messages".to_string());
     }
 
@@ -261,7 +258,9 @@ pub(super) fn build_args(
     };
     args.push("--permission-mode".to_string());
     args.push(cli_mode);
-    args.push("--allow-dangerously-skip-permissions".to_string());
+    if LaunchBypass::of(options.permission_mode, capabilities) != LaunchBypass::Missing {
+        args.push("--allow-dangerously-skip-permissions".to_string());
+    }
     args.extend(crate::orchestration_args::orchestration_args(
         options.orchestration_mcp.as_ref(),
     ));

@@ -141,6 +141,9 @@ impl AdapterSession for ClaudeSession {
     fn set_permission_mode(&self, mode: ExecutionMode) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::set_permission_mode(self, mode)).instrument(self.span.clone()))
     }
+    fn permission_mode_refusal(&self, mode: ExecutionMode) -> Option<AdapterError> {
+        self.mode_refusal(mode)
+    }
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::set_plan_mode(self, on)).instrument(self.span.clone()))
     }

@@ -166,6 +166,10 @@ pub trait AdapterSession: Send + Sync {
     }
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>>;
     fn set_permission_mode(&self, mode: ExecutionMode) -> BoxFuture<'_, Result<(), AdapterError>>;
+    /// Why the running process can't take `mode`, known without asking it.
+    fn permission_mode_refusal(&self, _mode: ExecutionMode) -> Option<AdapterError> {
+        None
+    }
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>>;
     /// Whether the runtime runs `/name` at the start of a message's text.
     fn reads_slash_commands(&self) -> bool {
@@ -256,10 +260,8 @@ pub trait AdapterSession: Send + Sync {
     /// sources, so a fingerprint built from this list misses the moment
     /// `load_history`'s result would actually change.
     ///
-    /// Default returns an empty list, meaning "do not cache": an adapter that
-    /// cannot cheaply enumerate its own transcript files (or whose history
-    /// comes from somewhere other than a stat-able local file, e.g. a remote
-    /// protocol round trip) opts out rather than risk a false cache hit.
+    /// The default, an empty list, means "do not cache": for an adapter that
+    /// cannot cheaply list and stat its own transcript files.
     fn history_sources(&self) -> BoxFuture<'_, Vec<PathBuf>> {
         Box::pin(async { Vec::new() })
     }

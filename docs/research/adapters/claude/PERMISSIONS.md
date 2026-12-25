@@ -180,7 +180,7 @@ For one tool call: PreToolUse hooks run first (`toolExecution.ts:800`), then
 | 1e | `tool.requiresUserInteraction()` and result is ask | ask |
 | 1f | content-specific ask rule (e.g. `Bash(npm publish:*)` on ask) | ask — **survives bypassPermissions** |
 | 1g | safetyCheck ask (writes to `.git/`, `.claude/`, `.vscode/`, shell configs) | ask — **survives bypassPermissions** |
-| 2a | mode is `bypassPermissions` (or `plan` + bypass available) | allow |
+| 2a | mode is `bypassPermissions` (or, on an older CLI, `plan` + bypass available; see [Approvals while planning](#approvals-while-planning)) | allow |
 | 2b | whole-tool allow rule | allow |
 | 3 | still passthrough | **ask** |
 
@@ -207,7 +207,7 @@ rather than degrading to a prompt.
 |------|--------|
 | `default` | Full pipeline; residual → ask |
 | `acceptEdits` | Auto-approves edits inside working directories + a fixed Bash list (`mkdir touch rm rmdir mv cp sed`, per sub-command; `modeValidation.ts:7-50`). Not MCP, not general Bash |
-| `plan` | Enforced by prompt, not the permission engine; only engine effect is the step-2a bypass when `isBypassPermissionsModeAvailable` |
+| `plan` | Enforced by prompt, not the permission engine. By default commands run without a `can_use_tool` request; see [Approvals while planning](#approvals-while-planning) |
 | `bypassPermissions` | Step-2a allow. Still stopped by: deny rules, tool denies, content-specific ask rules (1f), safetyCheck asks (1g) |
 | `dontAsk` | Every ask becomes a deny before the protocol — **no `can_use_tool` is ever emitted** |
 | `auto` | Leak: internal-only (ant `TRANSCRIPT_CLASSIFIER` builds). **2.1.220: present in `EXTERNAL_PERMISSION_MODES`** (binary: `["acceptEdits","auto","bypassPermissions","default","dontAsk","plan"]`), so `--permission-mode auto` and `setMode: auto` validate. **Classifier confirmed live on 2.1.224** (headless `-p` probe, 2026-08-14, one turn per mode): a file write was allowed with no prompt (vs. refused under `default`), a network `curl` was allowed with no prompt (vs. refused under `acceptEdits`), and `rm -rf <file>` ran with no prompt. Mainframe requires **CLI ≥ 2.1.220**, the version where `auto` entered `EXTERNAL_PERMISSION_MODES`, and now exposes the mode through the `autoMode` adapter capability |
@@ -219,6 +219,31 @@ later, on the missing prompt) — Mainframe's existing spawn path is unaffected 
 The bypass killswitch (`bypassPermissionsKillswitch.ts`) can demote a running
 `bypassPermissions` session via a remote gate — a long-lived Mainframe session
 started with bypass can start emitting `can_use_tool` requests mid-run.
+
+### Approvals while planning
+
+Checked live over stream-json on 2.1.220, 2.1.300, 2.1.345 and 2.1.354, with a
+command that needs approval in `default` mode. Two things let `plan` run it
+without a `can_use_tool` request:
+
+1. Auto-mode rules apply during plan (`useAutoModeDuringPlan`, on by default).
+   Every version tested does this, with or without
+   `--allow-dangerously-skip-permissions`.
+2. On 2.1.220, `plan` also skips approvals when bypass is available: the flag
+   was passed, or the process started in `bypassPermissions`. That is fixed at
+   launch. On the other three versions the flag changes nothing once the
+   setting is off.
+
+`apply_flag_settings` with `{"useAutoModeDuringPlan": false}` closes the first,
+at spawn or live while planning. It merges with later settings and survives
+leaving and re-entering plan. `null` lifts it. A `false` in the `--settings`
+launch argument can't be lifted live.
+
+Mainframe sends `false` while the chat's own mode is Interactive or Auto-Edits,
+and lifts it for Auto and Unattended. For the second, a CLI older than 2.1.300
+gets the flag only in an Unattended chat. Such a session refuses a live switch
+to Unattended when it started without the flag, and refuses plan mode when it
+started with it and has since been tightened.
 
 ## The Headless Contract (stream-json)
 

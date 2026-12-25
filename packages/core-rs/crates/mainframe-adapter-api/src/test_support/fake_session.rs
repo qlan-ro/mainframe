@@ -43,6 +43,7 @@ pub struct FakeSession {
     pub model_gate: Option<Arc<(tokio::sync::Notify, tokio::sync::Notify)>>,
     pub set_permission_mode_ok: bool,
     pub set_plan_mode_ok: bool,
+    pub refused_mode: Option<(ExecutionMode, &'static str)>,
     /// Configurable history returned by `load_history` (empty by default).
     pub history: Vec<ChatMessage>,
     pub history_gate: Option<Arc<(tokio::sync::Notify, tokio::sync::Notify)>>,
@@ -200,6 +201,10 @@ impl AdapterSession for FakeSession {
         } else {
             err("set_permission_mode failed")
         }
+    }
+    fn permission_mode_refusal(&self, mode: ExecutionMode) -> Option<AdapterError> {
+        let (refused, reason) = self.refused_mode?;
+        (mode == refused).then_some(AdapterError::Unavailable(reason))
     }
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.set_plan_mode_calls.lock_recover().push(on);

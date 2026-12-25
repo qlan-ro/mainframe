@@ -15,10 +15,14 @@ pub(super) fn spawn_env(proxy: Option<&CliProxyEnv>) -> HashMap<String, Option<S
 }
 
 pub(super) fn session() -> Arc<ClaudeSession> {
+    session_in("/tmp")
+}
+
+pub(super) fn session_in(project_path: &str) -> Arc<ClaudeSession> {
     let s = Arc::new(ClaudeSession::new(
         SessionOptions {
             codex_home: None,
-            project_path: "/tmp".to_string(),
+            project_path: project_path.to_string(),
             chat_id: None,
             mainframe_chat_id: "test-chat-id".to_string(),
             session_file_path: None,
@@ -56,7 +60,11 @@ fn build_args(
     super::spawn::build_args(
         options,
         super::spawn::persistent_target(options, resume),
-        partial,
+        crate::partial_stream::CliCapabilities {
+            partial_messages: partial,
+            plan_ignores_bypass: true,
+            ..Default::default()
+        },
         super::spawn::append_system_prompt_text(options),
         false,
     )
@@ -75,10 +83,13 @@ pub(super) fn dummy_child() -> ChildHandle {
         exited: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     }
 }
+/// Spawned in Interactive, with the first line it was sent already read.
 pub(super) fn spawned_with_stdin(s: &ClaudeSession) -> mpsc::Receiver<Vec<u8>> {
     s.set_child_for_test(dummy_child());
-    let (tx, rx) = StdinTx::channel(64);
+    let (tx, mut rx) = StdinTx::channel(64);
     s.set_stdin_for_test(Some(tx));
+    s.guard_new_process().unwrap();
+    rx.try_recv().unwrap();
     rx
 }
 
@@ -124,6 +135,9 @@ mod spawn;
 
 #[path = "session_tests_controls.rs"]
 mod controls;
+
+#[path = "session_tests_plan_guard.rs"]
+mod plan_guard;
 
 #[path = "session_tests_lifecycle.rs"]
 mod lifecycle;
