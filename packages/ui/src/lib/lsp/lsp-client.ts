@@ -34,6 +34,7 @@ import { resolvePath } from '../api/files';
 import { apiBase } from '../api/http';
 import { getActiveDaemon } from '../daemon/active-daemon';
 import { fileUriToPath, pathToFileUri } from '@/lib/files/file-uri';
+import { FolderHolds } from './folder-holds';
 
 // ---------------------------------------------------------------------------
 // Plain LSP types (no editor dependency)
@@ -196,6 +197,8 @@ export class LspClientManager implements LspProviders {
   private readonly connecting = new Map<string, Promise<void>>();
   private readonly port: number;
   private readonly requestTimeoutMs: number;
+  /** Truly private, so the `Object.assign` that rebinds this manager to another daemon keeps them. */
+  readonly #folderHolds = new FolderHolds();
 
   constructor(port: number, opts: LspClientManagerOptions = {}) {
     this.port = port;
@@ -209,6 +212,19 @@ export class LspClientManager implements LspProviders {
   /** Settles once the connected client is gone; `undefined` while there is none. */
   whenClosed(projectId: string, language: string, folder?: string): Promise<void> | undefined {
     return this.clients.get(makeKey(projectId, language, folder))?.closed;
+  }
+
+  /** Keeps the client of a picked folder until every holder let go. A project's own client is never held. */
+  holdFolder(projectId: string, language: string, folder: string | undefined): () => void {
+    if (!folder) return () => {};
+    const key = makeKey(projectId, language, folder);
+    return this.#folderHolds.hold(key, () => void this.dropUnheld(key));
+  }
+
+  private async dropUnheld(key: string): Promise<void> {
+    // Whoever asked for the connection reports its failure.
+    await this.connecting.get(key)?.catch(() => {});
+    if (!this.#folderHolds.has(key)) this.removeEntry(key);
   }
 
   async ensureClient(

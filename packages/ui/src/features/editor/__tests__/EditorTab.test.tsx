@@ -78,6 +78,7 @@ let closeSocket = () => {};
 vi.mock('@/lib/lsp', () => ({
   lspClientManager: {
     hasClient: () => mockConnected,
+    holdFolder: () => () => {},
     ensureClient: vi.fn(async () => {
       lspCallOrder.push('ensureClient');
       mockConnected = true;

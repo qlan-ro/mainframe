@@ -49,9 +49,11 @@ export function useWorkspaceSymbols({ port, projectId, projectPath, chatId, draf
       return;
     }
     const language = pickSymbolLanguage();
+    const release = lspClientManager.holdFolder(projectId, language, draftFolder);
     void (async () => {
       try {
         await initLspPort();
+        if (reqId !== reqIdRef.current) return;
         if (!lspClientManager.hasClient(projectId, language, draftFolder)) {
           const scope = folderScope(chatId, draftFolder);
           await lspClientManager.ensureClient(projectId, language, projectPath ?? '', scope);
@@ -63,6 +65,10 @@ export function useWorkspaceSymbols({ port, projectId, projectPath, chatId, draf
         if (reqId === reqIdRef.current) setAnswer({ place, term: debounced, symbols: [], failed: true });
       }
     })();
+    return () => {
+      reqIdRef.current++;
+      release();
+    };
   }, [place, enabled, port, projectId, projectPath, chatId, draftFolder, debounced]);
 
   const answer = latest.place === place ? latest : NO_ANSWER;

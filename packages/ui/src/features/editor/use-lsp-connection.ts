@@ -68,9 +68,11 @@ export function useLspConnection({ projectId, language, projectPath, chatId, dra
   useEffect(() => {
     if (!projectId || !language || !projectPath) return;
     let current = true;
+    const release = lspClientManager.holdFolder(projectId, language, draftFolder);
     void keepConnected({ projectId, language, projectPath, chatId, draftFolder }, () => current, setReady);
     return () => {
       current = false;
+      release();
       // The next project or language never inherits this one's state.
       setReady(false);
     };

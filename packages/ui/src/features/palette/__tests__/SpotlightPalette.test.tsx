@@ -11,7 +11,7 @@ const { getGitStatus, listChats, searchFiles, emit, switchToThread, openBot, lsp
   emit: vi.fn(),
   switchToThread: vi.fn(),
   openBot: vi.fn(),
-  lsp: { hasClient: vi.fn(), ensureClient: vi.fn(), getWorkspaceSymbols: vi.fn() },
+  lsp: { hasClient: vi.fn(), ensureClient: vi.fn(), getWorkspaceSymbols: vi.fn(), holdFolder: () => () => {} },
 }));
 vi.mock('@/lib/api/chats', () => ({ listChats }));
 vi.mock('@/lib/api/files', () => ({ searchFiles }));
