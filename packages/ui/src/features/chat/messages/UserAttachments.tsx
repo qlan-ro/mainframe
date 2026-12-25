@@ -76,7 +76,9 @@ function FilePill({ name }: { name: string }) {
 
   return (
     <Attachment data-testid={`chat-user-attachment-${name}`} size="sm">
-      {preview?.id && preview.mediaType === PASTED_TEXT_MEDIA_TYPE && <SentPasteTrigger name={name} id={id} />}
+      {preview?.id && !meta.pending && preview.mediaType === PASTED_TEXT_MEDIA_TYPE && (
+        <SentPasteTrigger name={name} id={id} />
+      )}
       {/* The ext accent is decorative file-type recognition and has no token —
           globals.css defines none per extension (see file-ext-colors.ts). */}
       <AttachmentMedia style={{ background: extTint(m.color) }}>

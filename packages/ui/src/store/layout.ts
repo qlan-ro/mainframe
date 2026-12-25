@@ -24,6 +24,7 @@ import {
   type HtmlLocation,
   type OpenFileTarget,
 } from './run-pane-file-tabs';
+import { settleComposerAutofocus as settleComposerAutofocusReducer } from './run-pane-autofocus';
 import { killAndDisposeCachedTerminals } from './terminal-cleanup';
 import { releaseUrlTunnels } from './url-tunnel-cleanup';
 import { isDraftSessionId, layoutPersistOptions, prunePersistedSessions } from './layout-persist';
@@ -86,6 +87,8 @@ export interface LayoutStore {
   /** Append a tab to a session's remembered workspace and light it, whether or not it is the active one. */
   addSessionTab: (sessionId: string, tab: RunTab) => void;
   activateRunTab: (paneId: string, tabId: string) => void;
+  /** The tab had its one chance at the keyboard; opening or picking it asks again. */
+  settleComposerAutofocus: (tabId: string) => void;
   /** Point a URL tab at a newly committed URL. The tab's id — and its webview — survive. */
   setUrlTabTarget: (tabId: string, url: string, title: string) => void;
   closeRunTab: (paneId: string, tabId: string) => void;
@@ -197,6 +200,13 @@ export const useLayoutStore = create<LayoutStore>()(
         const { layout, run } = get();
         if (!run) return;
         writeWorkspace({ layout, run: activateRunTabReducer(run, paneId, tabId) });
+      },
+
+      settleComposerAutofocus(tabId) {
+        const { layout, run } = get();
+        if (!run) return;
+        const nextRun = settleComposerAutofocusReducer(run, tabId);
+        if (nextRun !== run) writeWorkspace({ layout, run: nextRun });
       },
 
       setUrlTabTarget(tabId, url, title) {
