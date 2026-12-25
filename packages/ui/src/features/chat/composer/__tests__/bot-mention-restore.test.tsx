@@ -58,6 +58,7 @@ async function selectFinchAndAsk() {
   const field = await findField();
   act(() => field.focus());
   typeInto(field, '@Finch');
+  await settle();
   pressKey(field, 'Enter');
   await screen.findByTestId('composer-chip-private-bot');
   typeInto(field, QUESTION);
@@ -135,6 +136,7 @@ it('does not turn a typed name into the specialist after the selected one was se
   let field = await findField();
   act(() => field.focus());
   typeInto(field, '@Finch');
+  await settle();
   pressKey(field, 'Enter');
   typeInto(field, QUESTION);
   pressKey(field, 'Enter');

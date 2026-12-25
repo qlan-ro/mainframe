@@ -77,6 +77,8 @@ export interface MentionCache {
   getItems(body: string): TriggerItem[];
   /** Kick off the fetch for the parsed body unless a fresh answer is held; no-op for an empty fuzzy query. */
   request(body: string): void;
+  /** Whether the first items for the parsed body are still being fetched. */
+  isSearching(body: string): boolean;
   subscribe(listener: () => void): () => void;
 }
 
@@ -92,6 +94,8 @@ function fetchPlan(deps: MentionCacheDeps, c: Classified): { key: string; run: (
 }
 
 const FRESH_MS = 2000;
+/** A search this slow may never answer, so it stops counting as one to wait for. */
+const MAX_WAIT_MS = 5000;
 
 interface CachedItems {
   items: TriggerItem[];
@@ -106,7 +110,8 @@ function sameItems(a: TriggerItem[], b: TriggerItem[]): boolean {
 
 export function createMentionCache(deps: MentionCacheDeps): MentionCache {
   const cache = new Map<string, CachedItems>();
-  const inflight = new Set<string>();
+  /** When each running fetch started. */
+  const inflight = new Map<string, number>();
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((l) => l());
 
@@ -116,13 +121,13 @@ export function createMentionCache(deps: MentionCacheDeps): MentionCache {
       if (!plan || inflight.has(plan.key)) return;
       const held = cache.get(plan.key);
       if (held && Date.now() - held.loadedAt < FRESH_MS) return;
-      inflight.add(plan.key);
+      inflight.set(plan.key, Date.now());
       plan.run().then(
         (items) => {
           const unchanged = held && sameItems(held.items, items) ? held.items : undefined;
           cache.set(plan.key, { items: unchanged ?? items, loadedAt: Date.now() });
           inflight.delete(plan.key);
-          // A re-list moves the highlight back to the first row.
+          // The same files in another order would only shuffle the rows.
           if (!unchanged) emit();
         },
         (err: unknown) => {
@@ -141,6 +146,12 @@ export function createMentionCache(deps: MentionCacheDeps): MentionCache {
         return leaf ? items.filter((it) => it.label.toLowerCase().startsWith(leaf)) : items;
       }
       return items;
+    },
+    isSearching: (body) => {
+      const key = fetchPlan(deps, classifyMention(body))?.key;
+      const startedAt = key === undefined ? undefined : inflight.get(key);
+      if (key === undefined || startedAt === undefined) return false;
+      return !cache.get(key)?.items.length && Date.now() - startedAt < MAX_WAIT_MS;
     },
     subscribe: (l) => {
       listeners.add(l);
@@ -183,5 +194,6 @@ export function buildMentionTriggerAdapter(
     categories: () => [],
     categoryItems: () => items(''),
     search: (q) => items(q),
+    isSearching: cache.isSearching,
   };
 }

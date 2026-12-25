@@ -8,13 +8,12 @@
  * plain textareas feed it from their own change/select/keydown handlers.
  */
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { detectTrigger } from './detect';
 import { computeNavigation } from './navigation';
 import { insertDirective } from './selection';
-import type { DetectedTrigger, TriggerCategory, TriggerConfig, TriggerItem } from './types';
-
-export type TriggerEntry = TriggerCategory | TriggerItem;
+import { useHighlight } from './use-highlight';
+import type { DetectedTrigger, TriggerConfig, TriggerEntry, TriggerItem } from './types';
 
 /** The subset of a keyboard event the field consumes. */
 export interface TriggerKeyEvent {
@@ -40,6 +39,8 @@ export interface TriggerField {
   trigger: TriggerConfig | null;
   entries: readonly TriggerEntry[];
   highlightedIndex: number;
+  /** The arrow keys chose the highlighted row, so the list keeps it in view. */
+  highlightedByArrow: boolean;
   ariaProps: TriggerFieldAriaProps;
   optionId(entryId: string): string;
   /** Returns true when the key was consumed and the caller must not act on it. */
@@ -91,7 +92,11 @@ function detectActive(triggers: readonly TriggerConfig[], value: string, cursor:
   return null;
 }
 
-const wrap = (next: number, length: number) => (length === 0 ? 0 : (next + length) % length);
+/** Enter and Tab wait for a running search, which may yet find what was typed, unless an arrow key chose a row. */
+function waitsForSearch(e: TriggerKeyEvent, active: ActiveTrigger, chosen: boolean): boolean {
+  if ((e.key !== 'Enter' && e.key !== 'Tab') || e.shiftKey || chosen) return false;
+  return active.config.adapter.isSearching?.(active.detected.query) ?? false;
+}
 
 export function useTriggerField({
   value,
@@ -103,22 +108,22 @@ export function useTriggerField({
   const listboxId = useId();
   const [cursor, setCursor] = useState(0);
   const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null);
-  const [highlightedIndex, setHighlightedIndex] = useState(0);
 
   const active = detectActive(triggers, value, cursor);
   const query = active?.detected.query ?? '';
-  // Memoized so the entries identity is stable across unrelated renders (the
-  // highlight reset below keys on it); async sources invalidate by handing us a
-  // new adapter reference.
+  // Memoized because a search starts the source's fetch; async sources
+  // invalidate by handing us a new adapter reference.
   const adapter = active?.config.adapter;
   const nav = useMemo(() => computeNavigation(adapter, query, activeCategoryId), [adapter, query, activeCategoryId]);
   const entries = nav.navigableList;
   const open = entries.length > 0;
 
-  useEffect(() => setHighlightedIndex(0), [entries]);
+  const scope = active && JSON.stringify([active.config.char, active.detected.offset, query, activeCategoryId]);
+  const { index: highlightedIndex, byArrow, point, step } = useHighlight(entries, scope);
 
-  const snapshot = useRef({ value, active, entries, highlightedIndex, activeCategoryId, query, onChange, insert });
-  snapshot.current = { value, active, entries, highlightedIndex, activeCategoryId, query, onChange, insert };
+  const latest = { value, active, entries, highlightedIndex, byArrow, activeCategoryId, query, onChange, insert };
+  const snapshot = useRef(latest);
+  snapshot.current = latest;
 
   const pendingCaret = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -168,21 +173,24 @@ export function useTriggerField({
     (e: TriggerKeyEvent): boolean => {
       const current = snapshot.current;
       if (!current.active) return false;
-      const length = current.entries.length;
+      if (waitsForSearch(e, current.active, current.byArrow)) {
+        e.preventDefault();
+        return true;
+      }
       // Escape and Backspace stay armed with no entries — a drilled-into
       // category may legitimately list nothing. Navigation/selection keys
       // fall through to the field's own behavior instead, matching "no
       // trigger were in play" for an unmatched token.
-      if (length === 0 && e.key !== 'Escape' && e.key !== 'Backspace') return false;
+      if (current.entries.length === 0 && e.key !== 'Escape' && e.key !== 'Backspace') return false;
 
       switch (e.key) {
         case 'ArrowDown':
           e.preventDefault();
-          setHighlightedIndex((i) => wrap(i + 1, length));
+          step(1);
           return true;
         case 'ArrowUp':
           e.preventDefault();
-          setHighlightedIndex((i) => wrap(i - 1, length));
+          step(-1);
           return true;
         case 'Enter':
         case 'Tab': {
@@ -205,13 +213,8 @@ export function useTriggerField({
           return false;
       }
     },
-    [close, selectEntry],
+    [close, selectEntry, step],
   );
-
-  const highlightIndex = useCallback((index: number) => {
-    if (index < 0 || index >= snapshot.current.entries.length) return;
-    setHighlightedIndex(index);
-  }, []);
 
   const optionId = useCallback((entryId: string) => `${listboxId}-option-${entryId}`, [listboxId]);
 
@@ -222,12 +225,13 @@ export function useTriggerField({
     trigger: active?.config ?? null,
     entries,
     highlightedIndex,
+    highlightedByArrow: byArrow,
     optionId,
     handleKeyDown,
     close,
     setCursorPosition: setCursor,
     selectEntry,
-    highlightIndex,
+    highlightIndex: point,
     ariaProps: {
       role: 'combobox',
       'aria-autocomplete': 'list',
