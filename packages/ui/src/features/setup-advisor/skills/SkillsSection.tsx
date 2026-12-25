@@ -27,6 +27,7 @@ import { useSkillsNonce } from '@/features/skills/use-skills-revalidation';
 import { CliUnavailable } from './CliUnavailable';
 import { FailureTail } from './FailureTail';
 import { InstallBand } from './InstallBand';
+import { confirmUninstall } from './confirm-uninstall';
 import { buildSkillRows, type SkillRow } from './skill-rows';
 import { SkillsList } from './SkillsList';
 import { selectBrowseMode, selectBrowseRows, useSkillsBrowseStore } from './use-skills-browse-store';
@@ -98,8 +99,8 @@ export function SkillsSection({ projectId, adapterId }: SkillsSectionProps) {
     void run(row, install(projectId, row.source, [row.skillId], scope, adapterId));
   }
 
-  function uninstallSkill(row: SkillRow, scope: SkillsCliScope) {
-    void run(row, uninstall(projectId, [row.skillId], scope, adapterId));
+  async function uninstallSkill(row: SkillRow, scope: SkillsCliScope) {
+    if (await confirmUninstall(row, scope)) await run(row, uninstall(projectId, [row.skillId], scope, adapterId));
   }
 
   if (status === 'unavailable' && unavailable) {
@@ -160,7 +161,7 @@ export function SkillsSection({ projectId, adapterId }: SkillsSectionProps) {
           runningKey={runningKey}
           disabled={busy}
           onInstall={installSkill}
-          onUninstall={uninstallSkill}
+          onUninstall={(row, scope) => void uninstallSkill(row, scope)}
         />
       </div>
 

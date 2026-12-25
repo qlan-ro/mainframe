@@ -3,6 +3,9 @@ import { useAuiState } from '@assistant-ui/react';
 import type { AcpChatController } from '../chat/controller/acp-chat-controller';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
+import { sessionFolder } from '@/features/sessions/session-folder';
+import { confirmLeavingFolder } from '@/features/shared/confirm-unsaved-files';
+import { useProjectsStore } from '@/store/projects';
 import { useSessionItems } from '../chat/orchestration/use-session-items';
 import { RequestGroupBody, RequestToastBody, describeGate, type RequestToast } from './RequestToastBody';
 import { gateKind, groupRequests, type GateKind } from './request-model';
@@ -18,6 +21,7 @@ interface ObserveProps {
   session: string;
   port: number;
   busy: boolean;
+  place: SessionItem['custom'];
   showGates: boolean;
   showOffers: boolean;
   enabled: Partial<Record<GateKind, boolean>>;
@@ -48,12 +52,13 @@ interface WorktreeToastContext {
   session: string;
   busy: boolean;
   restarting: string | null;
+  folder?: string;
   controller: Pick<AcpChatController, 'acceptWorktreeOffer' | 'dismissWorktreeOffer'>;
 }
 
 export function worktreeToasts(
   offers: ReturnType<AcpChatController['getState']>['worktreeOffers'],
-  { chatId, session, busy, restarting, controller }: WorktreeToastContext,
+  { chatId, session, busy, restarting, folder, controller }: WorktreeToastContext,
 ): RequestToast[] {
   const requests: RequestToast[] = Object.values(offers).map((offer) => ({
     chatId,
@@ -76,7 +81,9 @@ export function worktreeToasts(
         label: 'Move to worktree',
         main: true,
         disabled: busy || restarting !== null,
-        run: () => controller.acceptWorktreeOffer(offer.worktreePath),
+        run: async () => {
+          if (await confirmLeavingFolder(folder)) await controller.acceptWorktreeOffer(offer.worktreePath);
+        },
       },
       {
         id: 'stay-here',
@@ -103,7 +110,8 @@ export function worktreeToasts(
 }
 
 function RequestProbe(props: ObserveProps) {
-  const { chatId, port, session, showGates, showOffers, report, busy, enabled } = props;
+  const { chatId, port, session, showGates, showOffers, report, busy, place, enabled } = props;
+  const folder = useProjectsStore((s) => sessionFolder(place, s.projects));
   const registered = useSyncExternalStore(chatControllerRegistry.subscribe, () => chatControllerRegistry.get(chatId));
   const controller = registered ?? chatControllerRegistry.getOrCreate(chatId, port);
   const permissions = useSyncExternalStore(
@@ -144,10 +152,11 @@ function RequestProbe(props: ObserveProps) {
       session,
       busy,
       restarting: switching?.phase === 'restarting' ? switching.worktreePath : null,
+      folder,
       controller,
     });
     report(chatId, [...gates, ...worktrees]);
-  }, [chatId, session, busy, showGates, enabled, permissions, offers, switching, controller, report]);
+  }, [chatId, session, busy, folder, showGates, enabled, permissions, offers, switching, controller, report]);
 
   return null;
 }
@@ -272,6 +281,7 @@ export function RequestToasts({ port }: { port: number }) {
           session={item.title || 'Untitled session'}
           port={port}
           busy={item.custom.isRunning === true && !item.custom.hasPending}
+          place={item.custom}
           showGates={hasGateToasts && item.custom.hasPending && id !== active}
           showOffers={showOffers}
           enabled={enabled}

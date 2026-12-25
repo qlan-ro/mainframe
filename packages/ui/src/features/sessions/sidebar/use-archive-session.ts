@@ -54,7 +54,11 @@ export function clearDiscardStarted(remoteId: string): void {
   discardsStarted.delete(remoteId);
 }
 
-export function useArchiveSession(remoteId: string, hasWorktree: boolean, temporary: boolean): () => void {
+export function useArchiveSession(
+  remoteId: string,
+  worktreePath: string | null | undefined,
+  temporary: boolean,
+): () => void {
   const aui = useAui();
 
   return useCallback(() => {
@@ -81,8 +85,8 @@ export function useArchiveSession(remoteId: string, hasWorktree: boolean, tempor
         return;
       }
       let choice = { deleteWorktree: false };
-      if (hasWorktree) {
-        const answer = await requestWorktreeArchiveChoice(remoteId);
+      if (worktreePath != null) {
+        const answer = await requestWorktreeArchiveChoice(remoteId, worktreePath);
         if (answer === 'cancel') return;
         choice = answer;
       }
@@ -98,5 +102,5 @@ export function useArchiveSession(remoteId: string, hasWorktree: boolean, tempor
         takeArchiveChoice(remoteId);
       }
     })();
-  }, [remoteId, hasWorktree, temporary, aui]);
+  }, [remoteId, worktreePath, temporary, aui]);
 }

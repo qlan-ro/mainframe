@@ -18,6 +18,7 @@
  * display.
  */
 import { FileText, Image as ImageIcon, Paperclip, X } from 'lucide-react';
+import { onFirstClick } from '@/lib/first-click';
 import { useState } from 'react';
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']);
@@ -60,7 +61,7 @@ export function AttachmentsField({ value, onChange, testId }: AttachmentsFieldPr
             <button
               type="button"
               data-testid={`${testId}-remove-${i}`}
-              onClick={() => remove(i)}
+              onClick={onFirstClick(() => remove(i))}
               aria-label={`Remove ${name}`}
               className="flex size-[14px] shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-black/10 dark:hover:bg-white/10"
             >

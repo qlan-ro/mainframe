@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 
 import { isWorkspace } from '@/lib/daemon/workspace';
 
@@ -27,6 +28,11 @@ export const useRecentDirectories = create<RecentDirectoriesState>()(
           return local ? { paths: next } : { workers: { ...state.workers, [workerId]: next } };
         }),
     }),
-    { name: 'mf:recent-directories', version: 1, migrate: () => ({ paths: [], workers: {} }) },
+    {
+      name: 'mf:recent-directories',
+      version: 1,
+      storage: guardedStorage(),
+      migrate: () => ({ paths: [], workers: {} }),
+    },
   ),
 );

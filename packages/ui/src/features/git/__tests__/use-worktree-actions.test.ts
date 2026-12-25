@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { deleteWorktree } from '@/lib/api/git';
 import { mfToast } from '@/lib/toast';
+import { chatToThreadCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { sessionRows, type SessionRow } from '@/features/sessions/runtime/session-rows';
+import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { requestGitConfirm } from '../git-confirm';
 import { useWorktreeActions } from '../use-worktree-actions';
 
@@ -36,6 +40,38 @@ it('deletes at once when the daemon has nothing to lose', async () => {
   expect(deleteWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'p1', '/b/topic', 'feat', undefined);
   expect(requestGitConfirm).toHaveBeenCalledTimes(1);
   expect(mfToast.success).toHaveBeenCalledTimes(1);
+});
+
+it('names the unsaved edits in the one question it asks, and deletes nothing after a no', async () => {
+  useEditorStore.getState().setBuffer(editorBufferKey('src/app.ts', { worktreePath: '/b/topic' }), 'typed', true);
+  onTestFinished(() => useEditorStore.setState({ buffers: new Map() }));
+  vi.mocked(requestGitConfirm).mockResolvedValue(false);
+  await deleteFeat();
+  expect(requestGitConfirm).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      body: 'Removes /b/topic. This cannot be undone. You have unsaved edits in src/app.ts. They can’t be saved once the worktree is deleted.',
+    }),
+  );
+  expect(deleteWorktree).not.toHaveBeenCalled();
+});
+
+it('names the edits made through the link a project was opened by, not those of another branch or project', async () => {
+  const session = (id: string, projectId: string, worktreePath: string, branchName: string) =>
+    chatToThreadCustom({ id, projectId, worktreePath, branchName } as Chat) as unknown as SessionRow;
+  sessionRows.replace([
+    session('a', 'p1', '/link/topic', 'feat'),
+    session('b', 'p1', '/elsewhere/topic', 'fix'),
+    session('c', 'p2', '/other/topic', 'feat'),
+  ]);
+  onTestFinished(() => sessionRows.clear());
+  onTestFinished(() => useEditorStore.setState({ buffers: new Map() }));
+  for (const folder of ['/link', '/elsewhere', '/other'])
+    useEditorStore
+      .getState()
+      .setBuffer(editorBufferKey(`in${folder}.ts`, { worktreePath: `${folder}/topic` }), 'typed', true);
+  await deleteFeat('/real/topic');
+  const { body } = vi.mocked(requestGitConfirm).mock.calls[0]![0];
+  expect(body).toContain('You have unsaved edits in in/link.ts. They');
 });
 
 it('deletes the worktree the menu named, not another with the same directory name', async () => {

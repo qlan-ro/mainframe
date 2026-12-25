@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AutomationsGateway } from '../../data/gateway';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { CredentialConnect } from '../CredentialConnect';
@@ -13,7 +14,12 @@ import { CredentialConnect } from '../CredentialConnect';
 function renderConnect(service: string, gateway: Partial<AutomationsGateway> = {}) {
   useAutomationsStore.setState({ credentials: [], gateway: createFakeGateway(gateway) });
   const onChange = vi.fn();
-  render(<CredentialConnect service={service} onChange={onChange} testId="cred" />);
+  render(
+    <>
+      <CredentialConnect service={service} onChange={onChange} testId="cred" />
+      <ConfirmDialogHost />
+    </>,
+  );
   return onChange;
 }
 
@@ -36,10 +42,39 @@ it('stores exactly the pasted token, shows the connected pill, and disconnects a
   expect(screen.getByTestId('cred-connected')).toHaveTextContent('Notion');
   expect(screen.queryByTestId('cred-connect')).not.toBeInTheDocument();
   await user.click(screen.getByTestId('cred-disconnect'));
+  await user.click(screen.getByTestId('cred-disconnect-confirm-confirm'));
   expect(deleteCredential).toHaveBeenCalledExactlyOnceWith('notion');
   expect(credentials()).toEqual([]);
   expect(onChange).toHaveBeenLastCalledWith(undefined);
   expect(screen.getByTestId('cred-connect')).toBeInTheDocument();
+});
+
+it.each([
+  [
+    'github',
+    'Disconnect GitHub?',
+    'Every automation that uses it, and GitHub task sync, will stop working there until you connect GitHub again.',
+  ],
+  [
+    'notion',
+    'Disconnect Notion?',
+    'Every automation that uses it will stop working there until you connect Notion again.',
+  ],
+])('asks before deleting the login that automations share (%s)', async (service, name, effect) => {
+  const deleteCredential = vi.fn(async () => {});
+  const onChange = renderConnect(service, { deleteCredential });
+  act(() => useAutomationsStore.setState({ credentials: [service] }));
+
+  await userEvent.click(screen.getByTestId('cred-disconnect'));
+  expect(screen.getByRole('alertdialog', { name })).toHaveAccessibleDescription(
+    `This deletes the saved login from this Mac. ${effect}`,
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  expect(deleteCredential).not.toHaveBeenCalled();
+  expect(onChange).not.toHaveBeenCalled();
+  expect(credentials()).toEqual([service]);
+  expect(screen.getByTestId('cred-connected')).toBeInTheDocument();
 });
 
 it.each([
