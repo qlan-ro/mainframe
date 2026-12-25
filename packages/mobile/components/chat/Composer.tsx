@@ -13,7 +13,7 @@ import { ImageLightbox } from './ImageLightbox';
 import { ContextPickerList } from './ContextPickerList';
 import type { QueuedDraft } from './composer/queued-draft';
 import { AttachmentThumbs } from './composer/AttachmentThumbs';
-import { EditingBanner } from './composer/EditingBanner';
+import { AttachButton } from './composer/AttachButton';
 import { QuotePill } from './composer/QuotePill';
 import { ComposerToolbar } from './composer/ComposerToolbar';
 import { ComposerSheets, type ComposerSheetView } from './composer/ComposerSheets';
@@ -125,6 +125,12 @@ export const Composer = memo(function Composer({
 
   const hasContent = text.trim().length > 0 || images.length > 0 || quote !== null;
 
+  const compact = !focused && !isEditing && !hasContent && text.length === 0;
+  const attach = () => {
+    Keyboard.dismiss();
+    setSheetVisible(true);
+  };
+
   const picker = useContextPicker({ text, chatId, projectId, projectPath, adapterId });
 
   const handleSelectItem = useCallback((item: PickerItem) => setText(picker.selectItem(item)), [picker, setText]);
@@ -165,7 +171,7 @@ export const Composer = memo(function Composer({
               borderRadius: shared ? 16 : 18,
               backgroundColor: t.card,
               borderWidth: shared ? 1 : 0.5,
-              borderColor: isEditing ? hexAlpha(t.amber, 0.67) : shared && focused ? hexAlpha(t.text, 0.28) : t.borderH,
+              borderColor: shared && focused ? hexAlpha(t.text, 0.28) : t.borderH,
               shadowColor: shadow.shadowColor,
               shadowOffset: { width: 0, height: shared ? 3 : 8 },
               shadowOpacity: shared ? cardShadowOpacity[t.name] : shadow.shadowOpacity * 0.5,
@@ -173,7 +179,6 @@ export const Composer = memo(function Composer({
             }}
           >
             {voice?.panel}
-            {isEditing ? <EditingBanner onCancel={() => onEndEdit?.()} /> : null}
 
             {quote ? <QuotePill quote={quote} onDismiss={clearQuote} /> : null}
 
@@ -181,69 +186,81 @@ export const Composer = memo(function Composer({
               <AttachmentThumbs images={images} onPreview={setPreviewIndex} onRemove={removeImage} />
             ) : null}
 
-            <View style={{ paddingHorizontal: 16, paddingTop: shared ? 8 : 11, paddingBottom: shared ? 0 : 7 }}>
-              <PasteInputWrapper onPaste={handlePaste}>
-                <TextInput
-                  ref={inputRef}
-                  testID="composer-input"
-                  accessibilityLabel="Message"
-                  keyboardAppearance={t.name}
-                  style={{
-                    fontSize: shared ? 17 : 16,
-                    lineHeight: 22,
-                    minHeight: 22,
-                    maxHeight: shared ? 132 : 110,
-                    paddingTop: shared ? 0 : 3,
-                    paddingBottom: shared ? 0 : 5,
-                    color: t.text,
-                    textAlignVertical: 'top',
-                  }}
-                  placeholder={quote ? 'Add a message…' : replyPlaceholder}
-                  placeholderTextColor={t.text4}
-                  value={text}
-                  onChangeText={setText}
-                  onFocus={() => setFocused(true)}
-                  onBlur={() => setFocused(false)}
-                  editable
-                  multiline
-                />
-              </PasteInputWrapper>
+            <View style={compact ? { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 } : undefined}>
+              {compact && <AttachButton touch onAttach={attach} />}
+              <View
+                style={
+                  compact
+                    ? { flex: 1, minWidth: 0 }
+                    : { paddingHorizontal: 16, paddingTop: shared ? 8 : 11, paddingBottom: shared ? 0 : 7 }
+                }
+              >
+                <PasteInputWrapper onPaste={isEditing ? undefined : handlePaste}>
+                  <TextInput
+                    ref={inputRef}
+                    testID="composer-input"
+                    accessibilityLabel="Message"
+                    keyboardAppearance={t.name}
+                    style={{
+                      fontSize: shared ? 17 : 16,
+                      lineHeight: 22,
+                      minHeight: compact ? 44 : 22,
+                      maxHeight: compact ? 44 : shared ? 132 : 110,
+                      paddingTop: compact ? 11 : shared ? 0 : 3,
+                      paddingBottom: compact ? 11 : shared ? 0 : 5,
+                      color: t.text,
+                      textAlignVertical: 'top',
+                    }}
+                    placeholder={quote ? 'Add a message…' : replyPlaceholder}
+                    placeholderTextColor={t.text4}
+                    value={text}
+                    onChangeText={setText}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => setFocused(false)}
+                    editable
+                    multiline
+                  />
+                </PasteInputWrapper>
+              </View>
+
+              {!compact && !shared && !isEditing && (
+                <View className="h-hairline bg-mv-hairline" style={{ marginHorizontal: 2 }} />
+              )}
+
+              <ComposerToolbar
+                config={config}
+                touch={shared}
+                hasContent={hasContent}
+                isEditing={!!isEditing}
+                compact={compact}
+                onCancel={onEndEdit}
+                onAttach={attach}
+                onOpenSheet={openConfigSheet}
+                onSend={() => handleSend()}
+                onSteer={canSteer ? () => handleSend(true) : undefined}
+                sendDisabled={sendDisabled}
+                contextPercent={contextPercent}
+                isWorking={isWorking}
+                isStopping={isStopping}
+                onStop={onStop}
+                isSending={sending || saving}
+                voiceButton={voice?.button}
+              />
             </View>
-
-            {!shared && <View className="h-hairline bg-mv-hairline" style={{ marginHorizontal: 2 }} />}
-
-            <ComposerToolbar
-              config={config}
-              touch={shared}
-              hasContent={hasContent}
-              isEditing={!!isEditing}
-              onAttach={() => {
-                Keyboard.dismiss();
-                setSheetVisible(true);
-              }}
-              onOpenSheet={openConfigSheet}
-              onSend={() => handleSend()}
-              onSteer={canSteer ? () => handleSend(true) : undefined}
-              sendDisabled={sendDisabled}
-              contextPercent={contextPercent}
-              isWorking={isWorking}
-              isStopping={isStopping}
-              onStop={onStop}
-              isSending={sending || saving}
-              voiceButton={voice?.button}
-            />
           </View>
         </View>
       </KeyboardDock>
 
       <ComposerSheets config={config} active={activeSheet} onClose={() => setActiveSheet(null)} />
 
-      <AttachmentSheet
-        visible={sheetVisible}
-        onClose={() => setSheetVisible(false)}
-        onPickPhoto={pickFromLibrary}
-        onOpenCamera={openCamera}
-      />
+      {!isEditing && (
+        <AttachmentSheet
+          visible={sheetVisible}
+          onClose={() => setSheetVisible(false)}
+          onPickPhoto={pickFromLibrary}
+          onOpenCamera={openCamera}
+        />
+      )}
 
       <ImageLightbox
         images={images.map((img) => ({ mediaType: img.mediaType, data: img.base64 }))}
