@@ -1,4 +1,5 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
+vi.mock('expo/fetch', () => ({ fetch: vi.fn() }));
 import { redirectSystemPath } from '../../app/+native-intent';
 import { usePairLink, parsePairLink } from '../pair-link';
 

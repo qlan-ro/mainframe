@@ -10,7 +10,9 @@ const expo = vi.hoisted(() => ({
   cleared: vi.fn(),
 }));
 const open = vi.hoisted(() => vi.fn(async (_chatId: string, _workerId?: string) => {}));
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 vi.mock('expo-notifications', () => ({
+  setNotificationCategoryAsync: vi.fn(),
   setNotificationHandler: ({ handleNotification }: { handleNotification: Handler }) => {
     expo.handle = handleNotification;
   },
@@ -25,6 +27,7 @@ vi.mock('../open-push', () => ({ openPushedChat: open }));
 vi.mock('../../store/servers', () => ({ activeServer: () => ({ workerId: 'w1' }) }));
 
 import { useChatsStore } from '../../store/chats';
+import { notificationDecision } from '../request-actions';
 import { setupNotificationHandlers } from '../notifications';
 
 const tap = (identifier: string, data: object): Response => ({
@@ -68,4 +71,28 @@ it('shows a push for a chat that is no longer on screen', async () => {
   useChatsStore.getState().focusChat('a');
   useChatsStore.getState().focusChat(null);
   expect(await expo.handle!(tap('n5', { chatId: 'a' }).notification)).toMatchObject({ shouldShowBanner: true });
+});
+
+it('allows only the complete short command and binds the answer to its worker and request', () => {
+  const data = { workerId: 'worker', chatId: 'session', requestId: 'request', kind: 'command', command: 'pnpm test' };
+  const content = { body: data.command, data, categoryIdentifier: 'mfCommand' };
+  expect(notificationDecision(content, 'allow-once')).toEqual({
+    workerId: 'worker',
+    chatId: 'session',
+    requestId: 'request',
+    command: 'pnpm test',
+    action: 'allow-once',
+  });
+  for (const unsafe of [
+    { ...content, categoryIdentifier: 'mfReview' },
+    { ...content, body: 'pnpm' },
+    { ...content, data: { ...data, kind: 'edit' } },
+    { ...content, data: { ...data, requestId: '' } },
+  ]) {
+    expect(notificationDecision(unsafe, 'allow-once')).toBeUndefined();
+  }
+  expect(notificationDecision({ ...content, categoryIdentifier: 'mfReview' }, 'reject')).toMatchObject({
+    action: 'reject',
+    requestId: 'request',
+  });
 });

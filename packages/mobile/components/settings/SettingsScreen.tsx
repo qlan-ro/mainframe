@@ -1,3 +1,4 @@
+import { RequestPreviews } from './RequestPreviews';
 import { useState } from 'react';
 import { View, Pressable, ScrollView } from 'react-native';
 import { Text } from '../ui/text';
@@ -233,6 +234,7 @@ function WorkerPage({ server, back }: { server: Server; back: () => void }) {
         {active && <PushGroup />}
         {active && status === 'connected' && (
           <>
+            <RequestPreviews key={id} />
             <UsageGroup />
             <ProviderCliGroup />
           </>
