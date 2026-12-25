@@ -141,7 +141,7 @@ it.each<[string, string[], unknown[]?]>([
   ['/drafts', [SKILL]],
   ['@', [FOO_SESSION, BAR_SESSION, FOO_AGENT, BAR_AGENT]],
   ['@BAR', [FILE, SPACED_FILE, BAR_SESSION, BAR_AGENT], ['search', 31415, 'proj-1', 'BAR', 'chat-1']],
-  ['@"notes"', [FILE, SPACED_FILE], ['search', 31415, 'proj-1', 'notes', 'chat-1']],
+  ['@"notes"', [SPACED_FILE, FILE], ['search', 31415, 'proj-1', 'notes', 'chat-1']],
   ['@src/', [DIR, SPACED_DIR, DIR_FILE], ['tree', 31415, 'proj-1', 'src', 'chat-1']],
   ['@a/b/CO', [DIR, DIR_FILE], ['tree', 31415, 'proj-1', 'a/b', 'chat-1']],
   ['@"My Drive/co', [DIR, DIR_FILE], ['tree', 31415, 'proj-1', 'My Drive', 'chat-1']],

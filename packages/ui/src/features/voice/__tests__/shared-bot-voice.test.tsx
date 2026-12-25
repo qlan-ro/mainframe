@@ -180,14 +180,14 @@ it('names the readers, keeps spoken words in the box until Send, and reads the a
   expect(box().value).toBe('');
 });
 
-it('keeps the keyboard on Talk while it records, sends and discards', async () => {
+it('keeps the keyboard on Talk while it records, transcribes and discards', async () => {
   render(<Chat in={scope()} />);
   await userEvent.click(await button());
   await waitFor(() => expect(voiceEngine.getSnapshot().phase).toBe('ready'));
   const talk = screen.getByTestId('voice-talk');
   act(() => talk.focus());
   await userEvent.keyboard('{Enter}');
-  await waitFor(() => expect(talk).toHaveTextContent('Send'));
+  await waitFor(() => expect(talk).toHaveTextContent('Finish dictation'));
   expect(talk).toHaveFocus();
   await userEvent.keyboard('{Enter}');
   await waitFor(() => expect(box().value).toBe('Which blue do we use?'));
