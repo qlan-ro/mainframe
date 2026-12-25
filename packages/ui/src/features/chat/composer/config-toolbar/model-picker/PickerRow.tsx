@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * One 32 px model row: its source's mark, the name, the check beside it, and on the lit row the
+ * One 32 px model row: a check beside the selected model, and on the lit row the
  * level a pick gives with its bars, or Default when the provider settles it. Only a bar picks the
  * model at a level; the rest of the row picks it alone. The star keeps the model in Favourites
  * (⌘D, or Ctrl+D off the Mac).
@@ -56,17 +56,14 @@ export function PickerRow(props: PickerRowProps) {
         inactive && !pending && 'opacity-50',
       )}
     >
-      <span className="mr-[7.5px] flex w-4 shrink-0 justify-center text-picker-mark">
-        <PickerMark mark={{ adapterId: row.adapterId, group: props.group }} size={16} />
-      </span>
-      <span className="min-w-0 truncate tracking-tight">{model.label}</span>
-      <span className="ml-[7.5px] flex shrink-0 text-picker-mark">
+      <span className="mr-[7.5px] flex w-4 justify-center shrink-0 text-picker-mark">
         {pending ? (
           <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
         ) : selected ? (
           <Check aria-hidden className="size-3.5" />
         ) : null}
       </span>
+      <span className="min-w-0 truncate tracking-tight">{model.label}</span>
       {lit && <Levels {...props} />}
       {lit && <FavouriteStar {...props} />}
     </div>
