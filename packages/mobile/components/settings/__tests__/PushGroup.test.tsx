@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
+import { GENERAL_DEFAULTS, type GeneralConfigPatch } from '@qlan-ro/mainframe-types';
 import { useServersStore, type ServerStatus } from '../../../store/servers';
+import { AppState, Linking } from 'react-native';
+const permission = vi.hoisted(() => vi.fn(async () => ({ status: 'granted' })));
+vi.mock('expo-notifications', () => ({ getPermissionsAsync: permission }));
 import { PushGroup } from '../PushGroup';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
@@ -33,7 +36,7 @@ let writes: unknown[];
 /** Set to make the worker answer a read only when it is called. */
 let held: Promise<void> | undefined;
 
-const merge = (stored: Stored, patch: Partial<Stored['notifications']> = {}) => {
+const merge = (stored: Stored, patch: GeneralConfigPatch['notifications'] = {}) => {
   const { chat, permission, other } = stored.notifications;
   stored.notifications = {
     chat: { ...chat, ...patch.chat },
@@ -63,14 +66,11 @@ async function worker(url: string, init: { method?: string; body?: string } = {}
 
 const setStatus = (status: ServerStatus) => act(() => void useServersStore.getState().setStatus('north', status));
 const push = (name: string) => screen.getByRole('switch', { name });
-const NAMES = [
-  'Tool request',
-  'User question',
-  'Plan approval',
-  'Task complete',
-  'Session error',
-  'When Claude asks for your attention',
-];
+const NAMES = ['An agent needs you', 'A task is done', 'A session failed'];
+const needs = (on: boolean) => ({
+  permission: { toolRequest: on, userQuestion: on, planApproval: on },
+  chat: { attentionRequest: on },
+});
 
 beforeEach(() => {
   workers = {
@@ -95,7 +95,8 @@ it('shows what the active worker pushes and saves only the choice that changed',
   render(<PushGroup />);
   expect(screen.getByText('Loading…')).toBeVisible();
   expect(screen.queryByRole('switch')).toBeNull();
-  expect(await screen.findByRole('switch', { name: 'User question' })).not.toBeChecked();
+  expect(await screen.findByRole('switch', { name: 'An agent needs you' })).not.toBeChecked();
+  expect(screen.getByText('Some on')).toBeVisible();
   expect(screen.getAllByRole('switch').map((control) => control.getAttribute('aria-label'))).toEqual(NAMES);
   for (const name of NAMES) {
     const on = push(name).getAttribute('aria-checked') === 'true';
@@ -105,23 +106,20 @@ it('shows what the active worker pushes and saves only the choice that changed',
     await waitFor(() => expect(push(name)).toBeEnabled());
   }
   expect(writes).toEqual([
-    ['north.example', { permission: { toolRequest: false } }],
-    ['north.example', { permission: { userQuestion: true } }],
-    ['north.example', { permission: { planApproval: false } }],
+    ['north.example', needs(true)],
     ['north.example', { chat: { taskComplete: false } }],
     ['north.example', { chat: { sessionError: false } }],
-    ['north.example', { chat: { attentionRequest: false } }],
   ]);
 });
 
 it('reads the other worker’s choices after a switch', async () => {
   render(<PushGroup />);
-  expect(await screen.findByRole('switch', { name: 'User question' })).not.toBeChecked();
+  expect(await screen.findByRole('switch', { name: 'An agent needs you' })).not.toBeChecked();
   act(() => void useServersStore.setState({ activeId: 'south' }));
   expect(screen.getByText('Loading…')).toBeVisible();
-  expect(await screen.findByRole('switch', { name: 'User question' })).toBeChecked();
-  fireEvent.click(push('Tool request'));
-  await waitFor(() => expect(writes).toEqual([['south.example', { permission: { toolRequest: false } }]]));
+  expect(await screen.findByRole('switch', { name: 'An agent needs you' })).toBeChecked();
+  fireEvent.click(push('An agent needs you'));
+  await waitFor(() => expect(writes).toEqual([['south.example', needs(false)]]));
 });
 
 it('offers another try when the choices could not be read', async () => {
@@ -131,52 +129,68 @@ it('offers another try when the choices could not be read', async () => {
   expect(screen.queryByRole('switch')).toBeNull();
   down = undefined;
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(await screen.findByRole('switch', { name: 'User question' })).not.toBeChecked();
+  expect(await screen.findByRole('switch', { name: 'An agent needs you' })).not.toBeChecked();
   expect(screen.queryByText('Couldn’t load these settings.')).toBeNull();
 });
 
 it('puts a choice back and says so when it could not be saved', async () => {
+  merge(workers['north.example']!, needs(true));
   render(<PushGroup />);
-  await screen.findByRole('switch', { name: 'Tool request' });
+  await screen.findByRole('switch', { name: 'An agent needs you' });
   down = 'PUT';
-  fireEvent.click(push('Tool request'));
-  expect(await screen.findByText('Couldn’t save “Tool request”. Try again.')).toBeVisible();
-  expect(push('Tool request')).toBeChecked();
+  fireEvent.click(push('An agent needs you'));
+  expect(await screen.findByText('Couldn’t save “An agent needs you”. Try again.')).toBeVisible();
+  expect(push('An agent needs you')).toBeChecked();
   down = undefined;
-  fireEvent.click(push('Tool request'));
-  await waitFor(() => expect(push('Tool request')).toBeEnabled());
-  expect(push('Tool request')).not.toBeChecked();
+  fireEvent.click(push('An agent needs you'));
+  await waitFor(() => expect(push('An agent needs you')).toBeEnabled());
+  expect(push('An agent needs you')).not.toBeChecked();
   expect(screen.queryByText(/Couldn’t save/)).toBeNull();
 });
 
 it('locks the choices while the worker is offline and reads them again once it is back', async () => {
+  merge(workers['north.example']!, needs(true));
   setStatus('unreachable');
   render(<PushGroup />);
   expect(screen.getByText('Connect to north to change these.')).toBeVisible();
   expect(screen.queryByRole('switch')).toBeNull();
   setStatus('connected');
-  await screen.findByRole('switch', { name: 'Tool request' });
+  await screen.findByRole('switch', { name: 'An agent needs you' });
   setStatus('unreachable');
-  expect(push('Tool request')).toBeDisabled();
+  expect(push('An agent needs you')).toBeDisabled();
   expect(screen.getByText('Connect to north to change these.')).toBeVisible();
   // Changed on the computer meanwhile.
   merge(workers['north.example']!, { permission: { toolRequest: false, userQuestion: true, planApproval: true } });
   setStatus('connected');
-  await waitFor(() => expect(push('Tool request')).not.toBeChecked());
-  expect(push('User question')).toBeChecked();
-  expect(push('Tool request')).toBeEnabled();
+  await waitFor(() => expect(push('An agent needs you')).not.toBeChecked());
+  expect(screen.getByText('Some on')).toBeVisible();
+  expect(push('An agent needs you')).toBeEnabled();
 });
 
 it('keeps a saved choice when a read from before it answers late', async () => {
+  merge(workers['north.example']!, needs(true));
   render(<PushGroup />);
-  await screen.findByRole('switch', { name: 'Tool request' });
+  await screen.findByRole('switch', { name: 'An agent needs you' });
   let answer!: () => void;
   held = new Promise((resolve) => (answer = resolve));
   setStatus('connecting');
   setStatus('connected');
   await act(async () => {});
-  fireEvent.click(push('Tool request'));
-  await waitFor(() => expect(push('Tool request')).toBeEnabled());
+  fireEvent.click(push('An agent needs you'));
+  await waitFor(() => expect(push('An agent needs you')).toBeEnabled());
   await act(async () => answer());
-  expect(push('Tool request')).not.toBeChecked();
+  expect(push('An agent needs you')).not.toBeChecked();
+});
+
+it('opens phone settings when blocked and checks again on return', async () => {
+  permission.mockResolvedValueOnce({ status: 'denied' });
+  const open = vi.spyOn(Linking, 'openSettings');
+  render(<PushGroup />);
+  expect(await screen.findByText('Blocked on this phone')).toBeVisible();
+  fireEvent.click(screen.getByText('Open Settings'));
+  expect(open).toHaveBeenCalled();
+  await act(async () => {
+    (AppState as unknown as { emit: (s: string) => void }).emit('active');
+  });
+  expect(screen.queryByText('Blocked on this phone')).toBeNull();
 });

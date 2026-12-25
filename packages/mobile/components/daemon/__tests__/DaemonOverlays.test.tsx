@@ -101,7 +101,7 @@ describe('DaemonOverlays', () => {
     expect(queryByTestId('daemon-overlays')).toBeNull();
   });
 
-  it.each(['/welcome', '/projects', '/workers', '/conversation', '/cloud', '/invite', '/shared-bot'])(
+  it.each(['/welcome', '/settings', '/projects', '/workers', '/conversation', '/cloud', '/invite', '/shared-bot'])(
     'keeps %s usable when the worker is offline',
     (path) => {
       pathname.value = path;

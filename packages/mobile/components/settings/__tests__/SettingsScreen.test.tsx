@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, fireEvent } from '@testing-library/react';
+import { act, render, fireEvent, screen } from '@testing-library/react';
 import React from 'react';
 
+const push = vi.hoisted(() => vi.fn());
 const replace = vi.hoisted(() => vi.fn());
 
+vi.mock('expo-notifications', () => ({ getPermissionsAsync: async () => ({ status: 'granted' }) }));
+vi.mock('expo/fetch', () => ({ fetch: vi.fn() }));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
   const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
@@ -25,6 +28,8 @@ vi.mock('expo-haptics', () => ({ notificationAsync: vi.fn(), NotificationFeedbac
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '2.0.0' } } }));
 vi.mock('expo-router', () => ({
+  useIsFocused: () => false,
+  router: { push },
   useRouter: () => ({ replace }),
   usePathname: () => '/',
   useFocusEffect: (run: () => void) => React.useEffect(run, [run]),
@@ -70,7 +75,7 @@ vi.mock('../../../lib/api', () => ({
   updateGeneralSettings: vi.fn(),
 }));
 vi.mock('../../../lib/switch-server', () => ({
-  switchServer: vi.fn().mockResolvedValue(undefined),
+  switchServer: async (id: string) => useServersStore.getState().setActive(id),
   removeWorker: vi.fn().mockResolvedValue(true),
 }));
 vi.mock('../../ui/sheet', () => ({
@@ -133,7 +138,7 @@ describe('SettingsScreen', () => {
     }
   });
 
-  it('shows the active server and server count in the Workers group', () => {
+  it('lists paired workers and opens settings for the selected worker', () => {
     useServersStore.setState({
       servers: [
         { id: 's1', label: 'Studio', host: 'studio.mainframe.dev', pairedAt: 0 },
@@ -143,22 +148,32 @@ describe('SettingsScreen', () => {
       status: { s1: 'connected', s2: 'unreachable' },
     });
     const { getByTestId } = render(<SettingsScreen />);
-    expect(getByTestId('settings-servers-active-row').textContent).toContain('Studio');
-    expect(getByTestId('settings-servers-manage-row').textContent).toContain('2');
+    expect(getByTestId('settings-worker-s1')).toHaveTextContent('Studio');
+    expect(getByTestId('settings-worker-s2')).toHaveTextContent('Beast');
+    fireEvent.click(getByTestId('settings-worker-s2'));
+    expect(getByTestId('settings-disconnect-row')).toHaveTextContent('Remove Beast');
+    expect(getByTestId('settings-push-offline')).toHaveTextContent('Connect to Beast');
+    fireEvent.click(getByTestId('settings-worker-nav-back'));
+    expect(getByTestId('settings-appearance-segmented')).toBeVisible();
   });
 
-  it('opens the server switcher from the active server row', () => {
-    const { getByTestId, queryByTestId } = render(<SettingsScreen />);
-    expect(queryByTestId('settings-servers-sheet')).toBeNull();
-    fireEvent.click(getByTestId('settings-servers-active-row'));
-    expect(getByTestId('settings-servers-sheet')).toBeTruthy();
+  it('opens Mainframe Cloud from Settings when configured', () => {
+    vi.stubEnv('EXPO_PUBLIC_MAINFRAME_CLOUD_URL', 'https://cloud.example');
+    try {
+      render(<SettingsScreen />);
+      fireEvent.click(screen.getByText('Mainframe Cloud'));
+      expect(push).toHaveBeenCalledWith('/cloud');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
-  it('opens the server switcher from the Manage Workers row', () => {
-    const { getByTestId, queryByTestId } = render(<SettingsScreen />);
-    expect(queryByTestId('settings-servers-sheet')).toBeNull();
-    fireEvent.click(getByTestId('settings-servers-manage-row'));
-    expect(getByTestId('settings-servers-sheet')).toBeTruthy();
+  it('keeps phone settings and retry available offline', () => {
+    useServersStore.getState().setStatus('s1', 'unreachable');
+    const { getByRole, getByTestId } = render(<SettingsScreen />);
+    expect(getByRole('button', { name: 'Retry Studio' })).toBeVisible();
+    fireEvent.click(getByTestId('settings-appearance-segmented-Light'));
+    expect(useSettingsStore.getState().appearance).toBe('light');
   });
 
   it('says it removes the worker, and leaves for the welcome screen only when none is left', async () => {
@@ -166,6 +181,7 @@ describe('SettingsScreen', () => {
       buttons?.find(({ text }) => text === 'Remove')?.onPress?.();
     });
     const { getByTestId } = render(<SettingsScreen />);
+    fireEvent.click(screen.getByTestId('settings-worker-s1'));
     const row = getByTestId('settings-disconnect-row');
     expect(row.textContent).toBe('Remove Studio');
     await act(async () => void fireEvent.click(row));
@@ -179,6 +195,7 @@ describe('SettingsScreen', () => {
 
   it('hides the provider CLI and usage groups when the daemon reports neither', () => {
     const { queryByTestId } = render(<SettingsScreen />);
+    fireEvent.click(screen.getByTestId('settings-worker-s1'));
     expect(queryByTestId('settings-provider-cli-group')).toBeNull();
     expect(queryByTestId('settings-usage-group')).toBeNull();
   });
@@ -200,6 +217,7 @@ describe('SettingsScreen', () => {
       weekly: { kind: 'weekly', usedPercent: 20, resetsAt: Date.now() + 3_600_000 },
     });
     const { getByTestId } = render(<SettingsScreen />);
+    fireEvent.click(screen.getByTestId('settings-worker-s1'));
     expect(getByTestId('settings-provider-cli-group')).toBeTruthy();
     expect(getByTestId('settings-usage-group')).toBeTruthy();
   });
