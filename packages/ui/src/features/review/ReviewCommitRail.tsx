@@ -1,15 +1,19 @@
 /**
- * ReviewCommitRail — 280px right column: commit-message composer + commit action.
+ * ReviewCommitRail — 280px right column that finishes the work under review.
  * Mirrors the prototype ReviewModal commit rail (07-review.jsx 279-327):
  * title · textarea · prefix chips · files not viewed · Commit · Cancel,
- * plus a committed success state.
+ * plus a finished state. While a rebase is stopped it has no message, because
+ * git keeps the original ones, and continues the rebase instead of committing.
  *
- * Presentational: message + committed state live in ReviewPanel; this calls
- * onMessageChange / onCommit / onCancel.
+ * Presentational: message + finished state live in ReviewPanel; this calls
+ * onMessageChange / onSubmit / onCancel.
  */
+import type { ReactNode } from 'react';
+import type { GitOperation } from '@qlan-ro/mainframe-types';
 import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import type { Finished } from './use-review-commit';
 
 const TYPES = ['feat', 'fix', 'refactor', 'chore', 'docs'];
 const TYPE = new RegExp(`^(?:${TYPES.join('|')})(?=(?:\\([^)]*\\))?!?:)`);
@@ -21,102 +25,161 @@ function withType(message: string, type: string): string {
 
 const countFiles = (count: number) => `${count} ${count === 1 ? 'file' : 'files'}`;
 
-export interface CommittedChanges {
-  fileCount: number;
-  totalLines: number;
-}
+const FINISHED_TITLE: Record<Finished['kind'], string> = {
+  commit: 'Changes committed',
+  merge: 'Merge finished',
+  rebase: 'Rebase finished',
+};
 
 interface ReviewCommitRailProps {
   /** Null while the changed files are not known. */
   fileCount: number | null;
   unviewedCount: number;
+  /** The listed files can be committed as they were read. */
+  ready: boolean;
+  /** Known once the changed files are. */
+  activeOperation: GitOperation | undefined;
   message: string;
   onMessageChange: (value: string) => void;
-  onCommit: () => void;
+  /** Continues the rebase while one is stopped, else commits. */
+  onSubmit: () => void;
   onCancel: () => void;
-  committing: boolean;
-  /** What went into the commit just made; the changes themselves are gone by then. */
-  committed: CommittedChanges | null;
+  busy: boolean;
+  finished: Finished | null;
+  /** The files of the next conflict the rebase stopped at. */
+  conflicts: readonly string[] | null;
   error: string | null;
 }
 
-export function ReviewCommitRail({
-  fileCount,
-  unviewedCount,
-  message,
-  onMessageChange,
-  onCommit,
-  onCancel,
-  committing,
-  committed,
-  error,
-}: ReviewCommitRailProps) {
-  const canCommit = message.trim().length > 0 && !committing && Boolean(fileCount);
-  const files = fileCount === null ? '' : ` ${countFiles(fileCount)}`;
+function FinishedState({ finished, onDone }: { finished: Finished; onDone: () => void }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2.5 text-center">
+      <span className="inline-flex size-11 items-center justify-center rounded-full bg-success/10">
+        <Check size={22} strokeWidth={2.4} className="text-success" aria-hidden />
+      </span>
+      <div className="text-sm font-semibold text-foreground">{FINISHED_TITLE[finished.kind]}</div>
+      {finished.kind === 'commit' && (
+        <div className="font-mono text-xs text-muted-foreground">
+          {countFiles(finished.changes.fileCount)} · {finished.changes.totalLines} lines
+        </div>
+      )}
+      <Button size="sm" className="mt-1.5" data-testid="review-commit-done" onClick={onDone}>
+        Done
+      </Button>
+    </div>
+  );
+}
+
+function MessageFields({ message, onMessageChange }: Pick<ReviewCommitRailProps, 'message' | 'onMessageChange'>) {
+  return (
+    <>
+      <Textarea
+        data-testid="review-commit-input"
+        value={message}
+        onChange={(e) => onMessageChange(e.target.value)}
+        placeholder="Summary of changes…"
+        spellCheck={false}
+        className="mb-2 h-[76px] resize-none text-xs leading-snug"
+      />
+
+      <div className="mb-3.5 flex flex-wrap gap-1.5">
+        {TYPES.map((type) => (
+          <Button
+            key={type}
+            variant="outline"
+            size="sm"
+            data-testid={`review-commit-suggestion-${type}`}
+            onClick={() => onMessageChange(withType(message, type))}
+            className="h-6 rounded-full px-2.5 text-xs font-normal text-muted-foreground hover:border-primary"
+          >
+            {type}:
+          </Button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Hint({ children }: { children: ReactNode }) {
+  return (
+    <p data-testid="review-commit-hint" className="mb-3 text-xs leading-relaxed text-muted-foreground">
+      {children}
+    </p>
+  );
+}
+
+function StoppedAgain({ conflicts }: { conflicts: readonly string[] }) {
+  return (
+    <div role="status" data-testid="review-rebase-stopped" className="mb-3 text-xs leading-relaxed text-foreground">
+      The rebase stopped at another conflict. Resolve it, mark the files with{' '}
+      <code className="font-mono whitespace-nowrap">git add</code>, then continue.
+      <ul className="mt-1.5 flex flex-col gap-1 font-mono wrap-anywhere">
+        {conflicts.map((path) => (
+          <li key={path}>{path}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function submitLabel(rebasing: boolean, emptyMerge: boolean, busy: boolean, fileCount: number | null): string {
+  if (rebasing) return busy ? 'Continuing…' : 'Continue rebase';
+  if (busy) return 'Committing…';
+  if (emptyMerge) return 'Finish merge';
+  return fileCount === null ? 'Commit' : `Commit ${countFiles(fileCount)}`;
+}
+
+export function ReviewCommitRail(props: ReviewCommitRailProps) {
+  const { fileCount, unviewedCount, activeOperation, message, busy, finished, conflicts, error } = props;
+  const rebasing = activeOperation === 'rebase';
+  const emptyMerge = activeOperation === 'merge' && fileCount === 0;
+  const canCommit = message.trim().length > 0 && (Boolean(fileCount) || emptyMerge);
+  const title = (finished ? finished.kind : activeOperation) === 'rebase' ? 'Rebase' : 'Commit';
 
   return (
     <div className="flex w-[280px] shrink-0 flex-col border-l bg-card p-4 @max-[1000px]/review:w-[210px]">
-      <div className="mb-3 text-sm font-semibold text-foreground">Commit</div>
+      <div className="mb-3 text-sm font-semibold text-foreground">{title}</div>
 
-      {committed ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2.5 text-center">
-          <span className="inline-flex size-11 items-center justify-center rounded-full bg-success/10">
-            <Check size={22} strokeWidth={2.4} className="text-success" aria-hidden />
-          </span>
-          <div className="text-sm font-semibold text-foreground">Changes committed</div>
-          <div className="font-mono text-xs text-muted-foreground">
-            {countFiles(committed.fileCount)} · {committed.totalLines} lines
-          </div>
-          <Button size="sm" className="mt-1.5" data-testid="review-commit-done" onClick={onCancel}>
-            Done
-          </Button>
-        </div>
+      {finished ? (
+        <FinishedState finished={finished} onDone={props.onCancel} />
       ) : (
         <>
-          <Textarea
-            data-testid="review-commit-input"
-            value={message}
-            onChange={(e) => onMessageChange(e.target.value)}
-            placeholder="Summary of changes…"
-            spellCheck={false}
-            className="mb-2 h-[76px] resize-none text-xs leading-snug"
-          />
+          {!rebasing && <MessageFields message={message} onMessageChange={props.onMessageChange} />}
 
-          <div className="mb-3.5 flex flex-wrap gap-1.5">
-            {TYPES.map((type) => (
-              <Button
-                key={type}
-                variant="outline"
-                size="sm"
-                data-testid={`review-commit-suggestion-${type}`}
-                onClick={() => onMessageChange(withType(message, type))}
-                className="h-6 rounded-full px-2.5 text-xs font-normal text-muted-foreground hover:border-primary"
-              >
-                {type}:
-              </Button>
-            ))}
+          <div className="mb-3 min-h-0 flex-1 overflow-y-auto">
+            {rebasing && conflicts && <StoppedAgain conflicts={conflicts} />}
+            {rebasing && (
+              <Hint>
+                The files listed go into the commit the rebase stopped at, which keeps its message. The rest of the
+                branch follows.
+              </Hint>
+            )}
+            {emptyMerge && (
+              <Hint>Every conflict was resolved to this branch’s version, so the merge changes no files.</Hint>
+            )}
+            {unviewedCount > 0 && (
+              <p data-testid="review-commit-unviewed-warning" className="mb-3 text-xs text-muted-foreground">
+                {`${countFiles(unviewedCount)} not viewed`}
+              </p>
+            )}
+            {error && (
+              <div data-testid="review-commit-error" className="mb-3 text-xs wrap-anywhere text-fail">
+                {error}
+              </div>
+            )}
           </div>
 
-          {unviewedCount > 0 && (
-            <p data-testid="review-commit-unviewed-warning" className="mb-3 text-xs text-muted-foreground">
-              {`${countFiles(unviewedCount)} not viewed`}
-            </p>
-          )}
-
-          {error && (
-            <div data-testid="review-commit-error" className="mb-3 text-xs text-fail">
-              {error}
-            </div>
-          )}
-
-          <div className="flex-1" />
-
-          <Button className="mb-2" data-testid="review-commit-submit" disabled={!canCommit} onClick={onCommit}>
+          <Button
+            className="mb-2"
+            data-testid="review-commit-submit"
+            disabled={busy || !props.ready || !(rebasing || canCommit)}
+            onClick={props.onSubmit}
+          >
             <Check strokeWidth={2.4} aria-hidden />
-            {committing ? 'Committing…' : `Commit${files}`}
+            {submitLabel(rebasing, emptyMerge, busy, fileCount)}
           </Button>
-          <Button size="sm" variant="outline" data-testid="review-commit-cancel" onClick={onCancel}>
-            Cancel
+          <Button size="sm" variant="outline" data-testid="review-commit-cancel" onClick={props.onCancel}>
+            {rebasing ? 'Close' : 'Cancel'}
           </Button>
         </>
       )}

@@ -99,6 +99,7 @@ export function ReviewDiffView({
       .catch((err: unknown) => {
         if (!cancelled) {
           console.warn('[ReviewDiffView] Failed to load diff', file, err);
+          setDiff(null);
           setError('Failed to load diff. Please try again.');
         }
       });

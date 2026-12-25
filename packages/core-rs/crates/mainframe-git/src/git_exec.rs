@@ -3,7 +3,7 @@
 //! captured streams so callers can classify the failure.
 
 use crate::git_parse::without_url_credentials;
-use mainframe_runtime::process::{ExecError, run_captured};
+use mainframe_runtime::process::{ExecError, run_captured, run_captured_with_input};
 use std::time::Duration;
 
 use tokio::process::Command;
@@ -68,6 +68,8 @@ impl GitExecError {
 /// git would print them in the user's language. `LANGUAGE` outranks `LC_ALL`
 /// in gettext, so it is removed. Credential prompts are disabled: the daemon
 /// has no one to answer them, and an unbounded network run would wait forever.
+/// For the same reason the editor is `true`, which keeps the prepared message;
+/// the variable outranks both `core.editor` and an inherited `GIT_EDITOR`.
 /// Optional locks are off, so a status read never makes a git command that an
 /// agent runs in the same checkout fail on `index.lock`.
 fn pin_environment(cmd: &mut Command) {
@@ -75,6 +77,7 @@ fn pin_environment(cmd: &mut Command) {
         .env("LANG", "en_US.UTF-8")
         .env_remove("LANGUAGE")
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_EDITOR", "true")
         .env("GIT_OPTIONAL_LOCKS", "0");
 }
 
@@ -83,6 +86,16 @@ pub async fn exec_git<S: AsRef<str>>(
     args: &[S],
     cwd: &str,
     timeout: GitTimeout,
+) -> Result<String, GitExecError> {
+    exec_git_with_input(args, cwd, timeout, None).await
+}
+
+/// [`exec_git`] with `input`, when given, as git's stdin.
+pub(crate) async fn exec_git_with_input<S: AsRef<str>>(
+    args: &[S],
+    cwd: &str,
+    timeout: GitTimeout,
+    input: Option<Vec<u8>>,
 ) -> Result<String, GitExecError> {
     if tokio::fs::metadata(cwd).await.is_err() {
         return Err(GitExecError::DirectoryNotAccessible {
@@ -94,14 +107,16 @@ pub async fn exec_git<S: AsRef<str>>(
     let mut cmd = Command::new("git");
     cmd.args(&args).current_dir(cwd);
     pin_environment(&mut cmd);
-    let output = run_captured(cmd, timeout.duration())
-        .await
-        .map_err(|error| match error {
-            ExecError::Timeout => GitExecError::TimedOut {
-                command: without_url_credentials(&args.join(" ")),
-            },
-            error => GitExecError::Spawn(error.to_string()),
-        })?;
+    let run = match input {
+        Some(input) => run_captured_with_input(cmd, timeout.duration(), input).await,
+        None => run_captured(cmd, timeout.duration()).await,
+    };
+    let output = run.map_err(|error| match error {
+        ExecError::Timeout => GitExecError::TimedOut {
+            command: without_url_credentials(&args.join(" ")),
+        },
+        error => GitExecError::Spawn(error.to_string()),
+    })?;
 
     if output.status.success() {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());

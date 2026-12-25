@@ -11,12 +11,15 @@ export interface BranchInfo {
   lastCommitAt?: number;
 }
 
+/** What git has started in a checkout and not finished. */
+export type GitOperation = 'merge' | 'rebase';
+
 export interface BranchListResult {
   current: string;
   local: BranchInfo[];
   remote: string[];
   worktrees: string[];
-  activeOperation?: 'merge' | 'rebase';
+  activeOperation?: GitOperation;
 }
 
 /** Addition/deletion counts for a single working-tree file. */

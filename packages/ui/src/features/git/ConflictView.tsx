@@ -40,6 +40,7 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
   const hasConflicts = conflictFiles.length > 0;
   const operationInProgress = !hasConflicts && activeOperation;
 
+  const rebasing = activeOperation === 'rebase';
   const operation = activeOperation ?? 'operation';
   const abortLabel = activeOperation ? `Abort ${activeOperation}` : 'Abort';
 
@@ -60,7 +61,7 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
 
       {operationInProgress ? (
         <div className="px-3 py-3 text-sm leading-relaxed text-muted-foreground">
-          A {activeOperation} is in progress. Ask an agent to continue the {activeOperation}, use an external editor, or
+          A {activeOperation} is in progress. {rebasing ? 'Continue' : 'Finish'} it in Review, ask an agent to do it, or
           abort to return to the previous state.
         </div>
       ) : (
@@ -80,9 +81,15 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
 
           <div className="border-t border-border px-3 py-2">
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {onAskAgent
-                ? 'The agent gets a message with these files. You can read and change it before you send it.'
-                : 'No session is open in this folder. Open one and ask its agent to resolve these files, or resolve them in your editor and commit.'}
+              {onAskAgent ? (
+                'The agent gets a message with these files. You can read and change it before you send it.'
+              ) : (
+                <>
+                  No session is open in this folder. Open one and ask its agent to resolve these files, or resolve them
+                  in your editor, mark them with <code className="font-mono whitespace-nowrap">git add</code> and{' '}
+                  {rebasing ? 'continue the rebase' : 'commit'}.
+                </>
+              )}
             </p>
           </div>
         </>

@@ -28,6 +28,21 @@ fn parse_status_lines_copied_consumes_source_token() {
 }
 
 #[test]
+fn parse_status_lines_reads_a_rename_or_copy_in_the_working_tree() {
+    for code in ["R", "C"] {
+        let result =
+            parse_status_lines(&format!(" {code} docs/intro.md\0README.md\0 M src/a.rs\0"));
+        assert_eq!(
+            result,
+            vec![
+                diff_renamed(code, "docs/intro.md", "README.md"),
+                diff("M", "src/a.rs"),
+            ]
+        );
+    }
+}
+
+#[test]
 fn parse_status_lines_filters_directories() {
     let result = parse_status_lines("M  src/foo.ts\0A  src/dir/\0");
     assert_eq!(result.len(), 1);

@@ -1,7 +1,9 @@
 /** When a session's working tree may have changed, for every surface that reads one. */
 import { useEffect, useState } from 'react';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
+import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { daemonWs } from '@/lib/daemon/ws-client';
+import { worksInOpenCheckout } from './open-checkout';
 
 /** How long chat work waits, so that what follows it shares its read. */
 const WORK_GAP_MS = 1000;
@@ -13,17 +15,23 @@ export function announceTreeChange(): void {
   readers.forEach((read) => read());
 }
 
-/** The chat that edited a file, or finished a turn: a command in it may have edited or committed. */
-function chatAtWork(event: DaemonEvent): string | undefined {
-  if (event.type === 'context.updated') return event.chatId;
-  return event.type === 'chat.updated' && event.reason ? event.chat.id : undefined;
+/** A chat of this checkout edited a file, or finished a turn: a command in it may have edited or committed. */
+function changesTree(event: DaemonEvent, chatId: string | undefined): boolean {
+  if (event.type === 'context.updated') {
+    if (event.chatId === chatId) return true;
+    // Only a chat open in this window sends these, and its controller holds its record.
+    const chat = chatControllerRegistry.get(event.chatId)?.getState().chatConfig;
+    return chat != null && worksInOpenCheckout(chat);
+  }
+  if (event.type !== 'chat.updated' || !event.reason) return false;
+  return event.chat.id === chatId || worksInOpenCheckout(event.chat);
 }
 
 interface TreeSignalsOptions {
   active: boolean;
   /** A read is under way. */
   reading: boolean;
-  /** Absent for a session with no chat yet, which listens to every chat. */
+  /** Absent for a session with no chat yet. */
   chatId: string | undefined;
   refetch: () => void;
 }
@@ -48,8 +56,7 @@ export function useTreeSignals({ active, reading, chatId, refetch }: TreeSignals
     if (!active) return;
     let missed = false;
     const off = daemonWs.onEvent((event) => {
-      const chat = chatAtWork(event);
-      if (!chat || (chatId && chat !== chatId)) return;
+      if (!changesTree(event, chatId)) return;
       if (document.hidden) missed = true;
       else setWorked(true);
     });
