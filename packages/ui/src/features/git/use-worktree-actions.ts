@@ -9,6 +9,7 @@ import type { DeleteWorktreeResult } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import { deleteWorktree, type GitScope } from '@/lib/api/git';
 import { ApiRequestError } from '@/lib/api/http';
+import { unsavedLostWith } from '@/features/shared/confirm-unsaved-files';
 import { requestGitConfirm } from './git-confirm';
 import type { BranchBusy } from './use-branch-busy';
 
@@ -80,7 +81,9 @@ export function useWorktreeActions({
       }
       const confirmed = await requestGitConfirm({
         title: `Delete ${label}?`,
-        body: `Removes ${worktreePath}. This cannot be undone.`,
+        body: [`Removes ${worktreePath}. This cannot be undone.`, unsavedLostWith(worktreePath)]
+          .filter(Boolean)
+          .join(' '),
         confirmLabel: 'Delete',
         destructive: true,
       });

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { ApiRequestError } from '@/lib/api/http';
 import { deleteWorktree } from '@/lib/api/git';
 import { mfToast } from '@/lib/toast';
+import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { requestGitConfirm } from '../git-confirm';
 import { useWorktreeActions } from '../use-worktree-actions';
 
@@ -36,6 +37,19 @@ it('deletes at once when the daemon has nothing to lose', async () => {
   expect(deleteWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'p1', '/b/topic', 'feat', undefined);
   expect(requestGitConfirm).toHaveBeenCalledTimes(1);
   expect(mfToast.success).toHaveBeenCalledTimes(1);
+});
+
+it('names the unsaved edits in the one question it asks, and deletes nothing after a no', async () => {
+  useEditorStore.getState().setBuffer(editorBufferKey('src/app.ts', { worktreePath: '/b/topic' }), 'typed', true);
+  onTestFinished(() => useEditorStore.setState({ buffers: new Map() }));
+  vi.mocked(requestGitConfirm).mockResolvedValue(false);
+  await deleteFeat();
+  expect(requestGitConfirm).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      body: 'Removes /b/topic. This cannot be undone. You have unsaved edits in src/app.ts. They can’t be saved once the worktree is deleted.',
+    }),
+  );
+  expect(deleteWorktree).not.toHaveBeenCalled();
 });
 
 it('deletes the worktree the menu named, not another with the same directory name', async () => {
