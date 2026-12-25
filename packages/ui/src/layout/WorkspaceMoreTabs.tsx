@@ -1,3 +1,5 @@
+import { ChevronDown } from 'lucide-react';
+import { UnsavedDot } from './UnsavedDot';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -42,18 +44,23 @@ export function WorkspaceMoreTabs({
             </span>
             Needs you
           </span>
+          <ChevronDown aria-hidden className="size-3" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-w-80">
+      <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-16px)]">
         {tabs.map((tab) => (
           <DropdownMenuItem
             key={tab.id}
             data-testid={`workspace-more-${tab.id}`}
             onSelect={() => activate(paneId, tab.id)}
           >
-            <span className="min-w-0 break-all">
-              {isConversationTab(tab) ? <ChatName tab={tab} /> : (tab.path ?? tab.title)}
-            </span>
+            <span className="min-w-0 break-words">{isConversationTab(tab) ? <ChatName tab={tab} /> : tab.title}</span>
+            {(tab.kind === 'code' || tab.kind === 'skill') && tab.path && <UnsavedDot tab={tab} path={tab.path} />}
+            {tab.path?.includes('/') && (
+              <span className="ml-auto max-w-1/2 break-words text-xs font-normal text-muted-foreground">
+                {tab.path.slice(0, tab.path.lastIndexOf('/'))}
+              </span>
+            )}
             {failed(tab) && <span className="ml-auto text-fail">Failed</span>}
           </DropdownMenuItem>
         ))}

@@ -158,3 +158,35 @@ it('⌘W skips a new session nothing was chosen for', () => {
   closeKey();
   expect(onScreen()).toBe('a');
 });
+
+it('steps through the focused workspace and asks before closing a terminal', async () => {
+  const { useLayoutStore } = await import('@/store/layout');
+  const { useConfirmBridge } = await import('@/lib/confirm-bridge');
+  const tabs = [
+    { id: 'one', kind: 'code' as const, title: 'one.ts' },
+    { id: 'shell', kind: 'terminal' as const, title: 'shell' },
+  ];
+  useLayoutStore.setState({ run: { dir: 'v', flex: [1], panes: [{ id: 'pane', active: 'one', tabs }] } });
+  const pane = () => useLayoutStore.getState().run!.panes[0]!;
+  const { getByRole } = render(
+    <>
+      <App />
+      <div data-workspace-pane="pane">
+        <input />
+      </div>
+    </>,
+  );
+  visit('b');
+  const input = getByRole('textbox');
+  input.focus();
+  fireEvent.keyDown(input, { metaKey: true, shiftKey: true, code: 'BracketRight' });
+  expect(pane().active).toBe('shell');
+  closeKey();
+  expect(useConfirmBridge.getState().pending?.title).toBe('Close terminal?');
+  await act(async () => useConfirmBridge.getState().resolve(false));
+  expect(pane().tabs).toHaveLength(2);
+  fireEvent.keyDown(input, { metaKey: true, shiftKey: true, code: 'BracketLeft' });
+  closeKey();
+  expect(pane().tabs.map((t) => t.id)).toEqual(['shell']);
+  expect(onScreen()).toBe('b');
+});

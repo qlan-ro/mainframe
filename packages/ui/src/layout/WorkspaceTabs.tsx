@@ -24,7 +24,7 @@ function useFittingTabs(pane: RunPane | null) {
     return () => observer.disconnect();
   }, [pane?.id]);
   const tabs = pane?.tabs ?? [];
-  const count = tabs.length * 126 <= width ? tabs.length : Math.max(1, Math.floor((width - 108) / 126));
+  const count = tabs.length * 108 <= width - 36 ? tabs.length : Math.max(1, Math.floor((width - 132) / 108));
   const shown = tabs.slice(0, count);
   const active = tabs.find((t) => t.id === pane?.active);
   if (active && !shown.includes(active)) shown[count - 1] = active;
