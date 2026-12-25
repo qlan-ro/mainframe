@@ -18,7 +18,7 @@ function focusUnlessUsed(panel: RefObject<HTMLElement | null>): void {
   const used = new AbortController();
   const frame = requestAnimationFrame(() => {
     used.abort();
-    panel.current?.focus();
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
   });
   for (const input of ['keydown', 'pointerdown'])
     window.addEventListener(input, () => cancelAnimationFrame(frame), {
