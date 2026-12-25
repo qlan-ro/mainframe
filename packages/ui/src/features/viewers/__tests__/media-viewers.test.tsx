@@ -13,6 +13,7 @@ vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: (
 vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftConfig: () => undefined }));
 vi.mock('@assistant-ui/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@assistant-ui/react')>()),
+  useAuiState: () => undefined,
   useAui: () => ({ threadListItem: () => ({ initialize: vi.fn() }) }),
 }));
 
@@ -29,7 +30,7 @@ import { PdfViewer } from '../PdfViewer';
 import { SvgViewer } from '../SvgViewer';
 
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider });
-const footer = () => screen.getByTestId('viewer-shell').lastElementChild;
+const footer = () => screen.getByTestId('viewer-shell').firstElementChild;
 // Radix tabs activate on mouse-down, not click.
 const choose = (testId: string) => fireEvent.click(screen.getByTestId(testId));
 
@@ -52,7 +53,7 @@ it.each([
 
 const PNG = `data:image/png;base64,${'A'.repeat(8192)}`;
 
-it('an image reports its size once loaded, and zooms only at 100%', () => {
+it('an image reports its size once loaded, and can zoom from Fit', () => {
   render(<ImageViewer src={PNG} path="/a/photo.png" />);
   const image = screen.getByTestId('viewer-image').querySelector('img')!;
   expect(image).toHaveAttribute('src', PNG);
@@ -62,8 +63,8 @@ it('an image reports its size once loaded, and zooms only at 100%', () => {
   expect(footer()).toHaveTextContent('PNG · 800×6006 KB · fit to window');
 
   const [zoomIn, zoomOut] = ['viewer-image-zoom-in', 'viewer-image-zoom-out'].map((id) => screen.getByTestId(id));
-  expect(zoomIn).toBeDisabled();
-  expect(zoomOut).toBeDisabled();
+  expect(zoomIn).toBeEnabled();
+  expect(zoomOut).toBeEnabled();
   choose('viewer-image-actual-toggle');
   expect(zoomOut).toBeEnabled();
   expect(footer()).toHaveTextContent('100%');
@@ -86,11 +87,11 @@ it('an image opens full size, where it can be copied', async () => {
 it('an SVG previews as an image, opens its source read-only, and keeps its notes and drafts across the toggle', () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
   render(<SvgViewer content={svg} path="/a/icon.svg" />);
-  const [preview, source] = ['preview', 'source'].map((mode) => screen.getByTestId(`viewer-svg-${mode}-toggle`));
-  const selected = () => [preview, source].map((tab) => tab!.getAttribute('aria-checked'));
+  const tabs = () => ['preview', 'source'].map((mode) => screen.getByTestId(`viewer-svg-${mode}-toggle`));
+  const selected = () => tabs().map((tab) => tab!.getAttribute('aria-checked'));
   const image = () => screen.queryByAltText('SVG preview');
 
-  expect([preview, source].map((tab) => tab!.textContent)).toEqual(['Preview', 'Source']);
+  expect(tabs().map((tab) => tab!.textContent)).toEqual(['Preview', 'Source']);
   expect(selected()).toEqual(['true', 'false']);
   expect(image()).toHaveAttribute('src', 'blob:file');
   expect(screen.queryByTestId('editor')).toBeNull();
@@ -105,12 +106,12 @@ it('an SVG previews as an image, opens its source read-only, and keeps its notes
   act(() => void editor.model!.addNote({ startLine: 1, endLine: 1, lineContent: svg }));
   const { id } = editor.model!.notes[0]!;
   act(() => editor.model!.setDraft(id, 'looks fine'));
-  expect(screen.getByTestId('editor-submit-review')).toBeInTheDocument();
+  expect(screen.queryByTestId('message-comments')).toBeNull();
 
   choose('viewer-svg-preview-toggle');
   expect(image()).toBeInTheDocument();
   expect(screen.queryByTestId('editor')).toBeNull();
-  expect(screen.getByTestId('editor-submit-review')).toBeInTheDocument();
+  expect(screen.queryByTestId('message-comments')).toBeNull();
 
   choose('viewer-svg-source-toggle');
   expect(editor.model!.notes.map((note) => note.id)).toEqual([id]);
@@ -134,4 +135,11 @@ it('a PDF embeds inline and opens in its default app', () => {
   expect(footer()).toHaveTextContent('PDF · 2 KB');
   fireEvent.click(screen.getByTestId('viewer-pdf-fallback'));
   expect(openPath).toHaveBeenCalledWith('/a/spec.pdf');
+});
+
+it('explains a damaged image instead of waiting forever', () => {
+  render(<ImageViewer src={PNG} path="/broken.png" />);
+  fireEvent.error(screen.getByTestId('viewer-image').querySelector('img')!);
+  expect(screen.getByRole('alert')).toHaveTextContent('damaged');
+  expect(screen.getByTestId('viewer-shell-status')).not.toHaveTextContent('Loading');
 });
