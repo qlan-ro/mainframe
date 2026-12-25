@@ -81,6 +81,11 @@ function terminalLineHeight(): number {
   return 19.001 / (height || 14);
 }
 
+/** ⌃⇥ and ⌃⇧⇥ switch chats. xterm would send them to the shell as a Tab and stop the event. */
+function leavesToApp(event: KeyboardEvent): boolean {
+  return event.code === 'Tab' && event.ctrlKey && !event.metaKey && !event.altKey;
+}
+
 /** Build (or return the cached) xterm for `id`, opened into a detached wrapper. */
 export function getOrCreate(id: string): CachedTerminal {
   const existing = cache.get(id);
@@ -104,6 +109,7 @@ export function getOrCreate(id: string): CachedTerminal {
   const fitAddon = new FitAddon();
   term.loadAddon(fitAddon);
   term.open(wrapper);
+  term.attachCustomKeyEventHandler((event) => !leavesToApp(event));
   writeCellStylesThroughCssom(term);
 
   // Tauri's boot style nonce also covers xterm's generated styles before attachment.

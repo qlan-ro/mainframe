@@ -7,6 +7,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { daemonSays, handle, mount, renderTab } from './url-tab-tunnel-harness';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { useLayoutStore } from '@/store/layout';
+import { emitSurfaceIntent } from '@/store/surface-intents';
+import { subscribeToUrlTabIntents } from '@/store/url-tab-intent-subscriber';
 
 beforeEach(() => {
   vi.mocked(useDaemonIsLocal).mockReturnValue(true);
@@ -91,4 +93,26 @@ it('commits a new address with nothing mounted (D9)', () => {
     title: 'localhost:5173',
   });
   expect(mount).not.toHaveBeenCalled();
+});
+
+it('gives the address bar of a tab opened blank the keyboard once, and a restored blank tab none', () => {
+  const unsubscribe = subscribeToUrlTabIntents();
+  useLayoutStore.setState({ run: null });
+  const box = document.body.appendChild(document.createElement('textarea'));
+  box.focus();
+  const restored = renderTab('');
+  expect(box).toHaveFocus();
+  restored.unmount();
+
+  emitSurfaceIntent({ type: 'open-url-tab' });
+  const { id } = useLayoutStore.getState().run!.panes[0]!.tabs[0]!;
+  const opened = renderTab('', { tabId: id });
+  expect(screen.getByTestId('preview-url-input')).toHaveFocus();
+  opened.unmount();
+
+  box.focus();
+  renderTab('', { tabId: id });
+  expect(box).toHaveFocus();
+  box.remove();
+  unsubscribe();
 });
