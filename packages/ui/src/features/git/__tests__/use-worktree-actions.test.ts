@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { deleteWorktree } from '@/lib/api/git';
 import { mfToast } from '@/lib/toast';
+import { chatToThreadCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { sessionRows, type SessionRow } from '@/features/sessions/runtime/session-rows';
 import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { requestGitConfirm } from '../git-confirm';
 import { useWorktreeActions } from '../use-worktree-actions';
@@ -50,6 +53,25 @@ it('names the unsaved edits in the one question it asks, and deletes nothing aft
     }),
   );
   expect(deleteWorktree).not.toHaveBeenCalled();
+});
+
+it('names the edits made through the link a project was opened by, not those of another branch or project', async () => {
+  const session = (id: string, projectId: string, worktreePath: string, branchName: string) =>
+    chatToThreadCustom({ id, projectId, worktreePath, branchName } as Chat) as unknown as SessionRow;
+  sessionRows.replace([
+    session('a', 'p1', '/link/topic', 'feat'),
+    session('b', 'p1', '/elsewhere/topic', 'fix'),
+    session('c', 'p2', '/other/topic', 'feat'),
+  ]);
+  onTestFinished(() => sessionRows.clear());
+  onTestFinished(() => useEditorStore.setState({ buffers: new Map() }));
+  for (const folder of ['/link', '/elsewhere', '/other'])
+    useEditorStore
+      .getState()
+      .setBuffer(editorBufferKey(`in${folder}.ts`, { worktreePath: `${folder}/topic` }), 'typed', true);
+  await deleteFeat('/real/topic');
+  const { body } = vi.mocked(requestGitConfirm).mock.calls[0]![0];
+  expect(body).toContain('You have unsaved edits in in/link.ts. They');
 });
 
 it('deletes the worktree the menu named, not another with the same directory name', async () => {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
 import { editorBufferKey, htmlBufferKey, unsavedFilesOpenedFrom, unsavedFilesUnder, useEditorStore } from '../editor';
 
 function store() {
@@ -59,6 +60,14 @@ describe('unsaved files of a folder', () => {
     edit(editorBufferKey('.worktrees/c-two/d.ts', { projectPath: '/repo' }));
     edit(editorBufferKey('e.ts', { projectPath: '/repo' }));
     expect(unsavedFilesUnder('/repo/.worktrees/c')).toEqual(['a.ts', 'b.ts', 'index.html']);
+  });
+
+  it('passes over a key it can’t read', () => {
+    edit(editorBufferKey('a.ts', { projectPath: '/repo' }));
+    for (const key of ['{"no]', '[]', '[null,"/repo",null]', '[null,{},"b.ts"]', '[null,"/repo","[\\"c.ts"]'])
+      edit(daemonScopedKey(key));
+    edit(daemonScopedKey('not json]'));
+    expect(unsavedFilesUnder('/repo')).toEqual(['a.ts']);
   });
 
   it('keeps the computers apart', () => {

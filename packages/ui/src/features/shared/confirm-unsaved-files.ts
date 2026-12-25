@@ -10,9 +10,14 @@ function unsavedEditsIn(files: string[]): string {
   return `You have unsaved edits in ${list}.`;
 }
 
-/** What deleting `worktreePath` does to the edits in it, or null when there are none. */
-export function unsavedLostWith(worktreePath: string, workerId?: string): string | null {
-  const files = unsavedFilesUnder(worktreePath, workerId);
+/** What deleting `worktreePath` does to the edits in it, or null when there are none. `otherPaths` lead to it too. */
+export function unsavedLostWith(
+  worktreePath: string,
+  workerId?: string,
+  otherPaths: readonly string[] = [],
+): string | null {
+  const paths = [worktreePath, ...otherPaths];
+  const files = [...new Set(paths.flatMap((path) => unsavedFilesUnder(path, workerId)))];
   if (files.length === 0) return null;
   return `${unsavedEditsIn(files)} They can’t be saved once the worktree is deleted.`;
 }

@@ -28,14 +28,17 @@ interface BufferPlace {
   path: string;
 }
 
-/** Reads back the keys of `editorBufferKey` and `htmlBufferKey`. */
+/** Reads back the keys of `editorBufferKey` and `htmlBufferKey`. Null for one that can't be read. */
 function bufferPlace(key: string, daemonId: string): BufferPlace | null {
   const suffix = `::${daemonId}`;
   if (!key.endsWith(`]${suffix}`)) return null;
-  const [, base, file] = JSON.parse(key.slice(0, -suffix.length)) as [unknown, string | null, string];
-  if (!base) return null;
-  const path = file.startsWith('["') ? (JSON.parse(file) as [access: string, path: string])[1] : file;
-  return { base, path };
+  try {
+    const [, base, file] = JSON.parse(key.slice(0, -suffix.length)) as [unknown, unknown, string];
+    const path: unknown = file.startsWith('["') ? (JSON.parse(file) as unknown[])[1] : file;
+    return base && typeof base === 'string' && typeof path === 'string' ? { base, path } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** `''` for the folder itself, null for a path outside it. */
