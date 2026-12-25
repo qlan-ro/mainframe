@@ -1,8 +1,15 @@
-import { useState, type ComponentType } from 'react';
+import { useContext, useState, type ComponentType } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { CircleAlert, Clock, Copy, Pause, Pencil, X } from 'lucide-react-native';
 import { Text } from '../../ui/text';
-import { TRAY_ROW_HEIGHT, TrayCard, TrayDivider, TrayHeader, useTrayTheme } from '../activity/ComposerTray';
+import {
+  ActivityOpen,
+  TRAY_ROW_HEIGHT,
+  TrayCard,
+  TrayDivider,
+  TrayHeader,
+  useTrayTheme,
+} from '../activity/ComposerTray';
 import { HeldSend, heldSummary, type HeldRow } from './HeldSend';
 import { QueueHeadAction, QueueLine, SEND_NOW_DETAIL, queueCount, type QueueRow } from './QueueHeadAction';
 
@@ -34,7 +41,9 @@ const heldLabel = (row: TrayRow) => (!('held' in row) ? null : row.unconfirmed ?
 export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, editLocked, ...actions }: QueueTrayProps) {
   const { onEdit, onCopy, onRemove, onSendHeld } = actions;
   const t = useTrayTheme();
-  const [expanded, setExpanded] = useState(false);
+  const [local, setExpanded] = useState(false);
+  const combined = useContext(ActivityOpen);
+  const expanded = combined ?? local;
   const [openId, setOpenId] = useState<string | null>(null);
   const rows: TrayRow[] = [...heldRows.map((row) => ({ ...row, held: true as const })), ...queued];
   const head = rows[0];
@@ -57,17 +66,19 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
     <TrayCard testID="chat-queue-tray" shrinking>
       <View className="flex-row items-center">
         <View style={{ flex: 1, minWidth: 0 }}>
-          <TrayHeader
-            icon={icon}
-            label={expanded ? count : `${count} · ${preview(head)}`}
-            expanded={expanded}
-            onToggle={() => {
-              setOpenId(null);
-              setExpanded(!expanded);
-            }}
-            toggleTestID="chat-queue-toggle"
-            accessibilityLabel={expanded ? 'Hide queued messages' : 'Show queued messages'}
-          />
+          {combined === undefined && (
+            <TrayHeader
+              icon={icon}
+              label={expanded ? count : `${count} · ${preview(head)}`}
+              expanded={expanded}
+              onToggle={() => {
+                setOpenId(null);
+                setExpanded(!expanded);
+              }}
+              toggleTestID="chat-queue-toggle"
+              accessibilityLabel={expanded ? 'Hide queued messages' : 'Show queued messages'}
+            />
+          )}
         </View>
         {holding && onSendHeld && <HeldSend rows={heldRows} onSend={onSendHeld} />}
         {!holding && onEdit && queued[0] && <QueueHeadAction chatId={chatId} head={queued[0]} />}

@@ -12,7 +12,9 @@ vi.mock('lucide-react-native', () => {
   return { ChevronLeft: Icon, Search: Icon };
 });
 const nav = vi.hoisted(() => ({ back: vi.fn(), canGoBack: () => true, dismissTo: vi.fn() }));
-vi.mock('expo-router', () => ({ router: nav }));
+vi.mock('expo-router', () => ({ router: nav, usePathname: () => '/chat' }));
+vi.mock('expo-blur', () => ({ BlurView: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock('../../sessions/RenameSessionSheet', () => ({ RenameSessionSheet: () => null }));
 vi.mock('../ChatWorktreeLine', () => ({ ChatWorktreeLine: () => null }));
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 
@@ -40,10 +42,12 @@ describe('ChatHeader', () => {
     expect(nav.dismissTo).toHaveBeenCalledExactlyOnceWith('/(tabs)/sessions');
   });
 
-  it('offers find in chat in place of the sandbox shortcut', () => {
+  it('opens find from the session menu', () => {
     const onSearch = vi.fn();
     render(<ChatHeader chat={chat} isWorking={false} onSearch={onSearch} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Session menu' }));
+    expect(screen.getByText('Open in sandbox')).toBeVisible();
+    fireEvent.click(screen.getByText('Find in chat'));
     expect(onSearch).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: 'Sandbox' })).toBeNull();
   });

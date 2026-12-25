@@ -11,7 +11,15 @@ import {
 } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
 import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { DelegatedTasksSheet } from './DelegatedTasksSheet';
-import { TRAY_ROW_HEIGHT, TrayCard, TrayDivider, TrayHeader, useTrayTheme } from './activity/ComposerTray';
+import { useContext } from 'react';
+import {
+  ActivityOpen,
+  TRAY_ROW_HEIGHT,
+  TrayCard,
+  TrayDivider,
+  TrayHeader,
+  useTrayTheme,
+} from './activity/ComposerTray';
 
 function TaskRow({ row }: { row: DelegatedTaskRow }) {
   const t = useTrayTheme();
@@ -43,7 +51,8 @@ function TaskRow({ row }: { row: DelegatedTaskRow }) {
 export function ActiveTasksStrip({ chatId }: { chatId: string }) {
   const t = useTrayTheme();
   const chats = useChatsStore((s) => s.chats);
-  const [expanded, setExpanded] = useState(false);
+  const [local, setExpanded] = useState(false);
+  const expanded = useContext(ActivityOpen) ?? local;
   const [sheetOpen, setSheetOpen] = useState(false);
   const rows = useMemo(() => delegatedTasksOf(chats.map(chatToSessionItem), chatId), [chats, chatId]);
   const open = activeTasks(rows);

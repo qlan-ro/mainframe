@@ -49,6 +49,7 @@ it.each([
     name: 'removing the edited message',
     end: () => {
       click('Show queued messages');
+      fireEvent.click(screen.getByRole('button', { name: /^Queued message 2,/ }));
       click('Remove queued message 2');
     },
   },
