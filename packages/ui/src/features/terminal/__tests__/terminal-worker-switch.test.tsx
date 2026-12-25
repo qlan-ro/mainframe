@@ -37,6 +37,10 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { subscribeToTerminalIntents } from '@/store/terminal-intent-subscriber';
 
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
+// The account harness replaces it.
+const { useOpenNewThreadDraft } = await vi.importActual<
+  typeof import('@/features/sessions/new-thread/use-open-new-thread-draft')
+>('@/features/sessions/new-thread/use-open-new-thread-draft');
 
 const chat = (id: string, projectId: string) => ({
   id,
@@ -65,6 +69,7 @@ function answer(url: string) {
   const ok = (data: unknown) => Response.json({ success: true, data });
   if (pathname === '/api/projects') return ok([project]);
   if (pathname === '/api/chats') return ok(chats);
+  if (pathname === '/api/adapters') return ok([{ id: 'claude', name: 'Claude', installed: true, models: [] }]);
   if (pathname.endsWith('/launch/status')) return ok({ statuses: {}, tunnelUrls: {}, effectivePath: '/repos/shop' });
   const one = chats.find(({ id }) => pathname === `/api/chats/${id}`);
   return one ? ok(one) : ok([]);
@@ -100,6 +105,7 @@ function Session({ port }: { port: number }) {
   }, [projectId, chatId, port, worktreePath, projectPath, setActiveBases]);
   useEffect(() => subscribeToTerminalIntents(), []);
   const open = useOpenSession();
+  const openNew = useOpenNewThreadDraft();
   return (
     <>
       <output>{`${getActiveDaemon().id}:${chatId}:${projectPath}`}</output>
@@ -107,6 +113,7 @@ function Session({ port }: { port: number }) {
       <button onClick={() => void open({ workerId: 'local', projectId: 'shop', chatId: 't' })}>open t</button>
       <button onClick={() => void open({ workerId: 'studio', projectId: 'site', chatId: 'far' })}>open far</button>
       <button onClick={() => void aui.threads.switchToNewThread()}>new session</button>
+      <button onClick={() => void openNew({ projectId: 'shop' })}>New</button>
       <WorkspaceSurface />
     </>
   );
@@ -237,6 +244,21 @@ it('gives the terminal of an unsent session to the next one on its worker', asyn
   expect(screen.queryByTestId(`run-terminal-${server.id}`)).toBeNull();
   await press('new session');
   await visibleTab(server);
+  pressEnterIn(server);
+  expect(server.typed).toBe('\r');
+});
+
+it('keeps a server of an unsent session through the app’s own New, and shows it there', async () => {
+  await press('New');
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^local:.*:\/repos\/shop$/));
+  await waitFor(() => expect(useLayoutStore.getState().activeSessionId).toMatch(/^__LOCALID_/));
+  await waitFor(() => expect(useActiveBasesStore.getState().scopeKey).toBe('shop:/repos/shop'));
+  const server = await startServer();
+  await open('far');
+  await open('s');
+  await press('New');
+  expect((await visibleTab(server)).style.visibility).toBe('visible');
+  expect(server.alive).toBe(true);
   pressEnterIn(server);
   expect(server.typed).toBe('\r');
 });

@@ -19,6 +19,8 @@ vi.mock('@/features/terminal/terminal-focus', () => ({
 }));
 
 import { emitSurfaceIntent } from '../surface-intents';
+import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useActiveBasesStore } from '../active-bases-store';
 import { useLayoutStore } from '../layout';
 import { subscribeToTerminalIntents } from '../terminal-intent-subscriber';
@@ -71,6 +73,45 @@ describe('subscribeToTerminalIntents', () => {
         'pane-x',
       ),
     );
+  });
+
+  describe('when what is on screen changes while the terminal is created', () => {
+    const here = getActiveDaemon();
+    const layout = () => useLayoutStore.getState();
+    const terminals = () => [...layout().sessions].filter(([, ws]) => ws.run).map(([id]) => id);
+    async function openWhile(change: () => void) {
+      layout().setActiveSession('__LOCALID_1');
+      createSessionSpy.mockImplementation(async () => (change(), { id: 'term-1', title: 'Terminal' }));
+      emitSurfaceIntent({ type: 'new-terminal' });
+      await vi.waitFor(() =>
+        expect(disposeSpy.mock.calls.length + requestFocusSpy.mock.calls.length).toBeGreaterThan(0),
+      );
+    }
+    // The other tests leave their spy in the store.
+    beforeEach(() => useLayoutStore.setState({ addRunTab: useLayoutStore.getInitialState().addRunTab }));
+    afterEach(() => {
+      setActiveDaemon(here);
+      chatControllerRegistry.disposeAll();
+    });
+
+    it.each([
+      ['another session is opened', () => layout().setActiveSession('other')],
+      ['another worker is opened', () => setActiveDaemon({ ...here, id: 'studio' })],
+    ])('ends it, still empty, when %s', async (_what, change) => {
+      await openWhile(change);
+      expect(disposeSpy).toHaveBeenCalledExactlyOnceWith('term-1');
+      expect(terminals()).toEqual([]);
+    });
+
+    it('keeps it when the unsent session only got its real id', async () => {
+      await openWhile(() => {
+        const controller = chatControllerRegistry.getOrCreate('__LOCALID_1', 1);
+        chatControllerRegistry.adopt(controller, 'chat-1');
+        layout().adoptSession('__LOCALID_1', 'chat-1');
+      });
+      expect(disposeSpy).not.toHaveBeenCalled();
+      expect(terminals()).toEqual(['chat-1']);
+    });
   });
 
   // M6: the pane closed while the terminal was being created, so the new PTY must not be stranded.

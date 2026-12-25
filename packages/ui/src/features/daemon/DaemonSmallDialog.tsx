@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { hasTerminalsOf } from '@/store/worker-terminals';
 
 export type SmallDialogKind = 'rename' | 'remove';
 
@@ -66,6 +67,7 @@ function RenameBody({ target, onClose, onConfirm }: BodyProps) {
 }
 
 function RemoveBody({ target, onClose, onConfirm }: BodyProps) {
+  const closesTerminals = hasTerminalsOf((workerId) => workerId === target.id);
   return (
     <>
       <DialogHeader>
@@ -75,6 +77,7 @@ function RemoveBody({ target, onClose, onConfirm }: BodyProps) {
       <p className="text-sm text-muted-foreground">
         Removing <strong className="font-semibold text-foreground">{target.label}</strong> takes it off this list and
         erases its token from this computer’s keychain. The server keeps running, and you can pair it again later.
+        {closesTerminals && ' Terminals open in its sessions are closed, and what runs in them stops.'}
       </p>
       <DialogFooter>
         <Button variant="outline" data-testid="daemon-dialog-cancel" onClick={onClose}>

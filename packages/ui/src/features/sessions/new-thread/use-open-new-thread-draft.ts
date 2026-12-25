@@ -10,6 +10,7 @@ import { useDraftReturnTarget } from './use-draft-return-target';
 import { showProject } from '@/store/sidebar-prefs';
 import { useSettingsStore } from '@/store/settings';
 import { useAdapters } from '@/store/adapters';
+import { parkHiddenDraftTerminals } from '@/store/worker-terminals';
 import { useDaemonPort } from '../runtime/daemon-port-context';
 import { joinText } from '@/features/chat/composer/draft-content/draft-rest';
 import { readLiveComposerState } from '@/features/chat/composer/read-live-composer-state';
@@ -26,7 +27,10 @@ export function useOpenNewThreadDraft(): (args: OpenNewThreadDraftArgs) => Promi
       showProject,
       runtimeThreads: aui.threads,
       setReturnTarget: (id) => useDraftReturnTarget.getState().setReturnTarget(id),
-      resetNewThreadDraft,
+      resetNewThreadDraft: (id) => {
+        if (id) parkHiddenDraftTerminals(id);
+        resetNewThreadDraft(id);
+      },
       initializeDraft: ({ localId, projectId, adapterId }) =>
         initializeDraft({ localId, projectId, port, defaultAdapterId, adapters, adapterId }),
       // The live main-thread composer, not `aui.composer` — that's rebound to a

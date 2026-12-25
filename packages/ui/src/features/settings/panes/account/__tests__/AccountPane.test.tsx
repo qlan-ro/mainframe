@@ -8,6 +8,7 @@ import { mfToast } from '@/lib/toast';
 import { useCloudAccount, type Account } from '@/features/cloud/account';
 import { useKnownCloud, type KnownCloud } from '@/features/cloud/known';
 import { ASSISTANT, usePlacement } from '@/features/projects/placement/placement-store';
+import { useLayoutStore } from '@/store/layout';
 import { useSettingsStore } from '@/store/settings';
 import { useUnreadStore } from '@/store/unread-store';
 import { OLD_TOKEN, LOCAL, FakeSocket, network, host, app, choose, click, openMenu, pick } from './account-harness';
@@ -16,6 +17,14 @@ vi.mock('@/features/cloud/account', async (original) => ({
   ...(await original<typeof import('@/features/cloud/account')>()),
   cloudConfigured: () => true,
 }));
+
+/** A terminal in a session of that worker, which is not the one on screen. */
+function openTerminalOn(daemonId: string) {
+  useLayoutStore
+    .getState()
+    .addSessionTab('there', { id: `on ${daemonId}`, kind: 'terminal', title: 'Terminal', daemonId });
+}
+afterEach(() => useLayoutStore.setState({ ...useLayoutStore.getInitialState(), sessions: new Map() }));
 
 describe('Settings of one worker', () => {
   it('names the worker, and moves to another and back, moving the socket and dropping the old state', async () => {
@@ -121,6 +130,17 @@ describe('Personal workers', () => {
     expect((await host.daemons.list()).map((d) => d.id)).toEqual(['studio', 'lan']);
   });
 
+  it('says that a removal closes terminals only when that worker’s sessions have some', async () => {
+    const warning = 'Terminals open in its sessions are closed, and what runs in them stops.';
+    openTerminalOn('studio');
+    render(app());
+    await pick('qa', 'remove');
+    expect(await screen.findByTestId('daemon-dialog-remove')).not.toHaveTextContent('Terminals');
+    await click('daemon-dialog-cancel');
+    await pick('studio', 'remove');
+    expect(await screen.findByTestId('daemon-dialog-remove')).toHaveTextContent(warning);
+  });
+
   it('says when a rename or a removal could not be saved, and keeps the worker as it was', async () => {
     const said = vi.spyOn(mfToast, 'error');
     vi.spyOn(host.daemons, 'upsert').mockRejectedValue('write remote-daemons.json: No space left on device');
@@ -165,13 +185,31 @@ describe('Mainframe Cloud', () => {
   };
   afterEach(() => useKnownCloud.setState({ known: null }));
 
-  it('shows who is signed in, and signs out here', async () => {
+  it('shows who is signed in, and signs out here, which closes the terminals of project workers', async () => {
     signIn();
+    openTerminalOn('studio');
+    openTerminalOn('workspace:aB01');
     render(app());
     expect(await screen.findByText('Sam')).toBeInTheDocument();
     await click('cloud-sign-out');
     await waitFor(() => expect(screen.queryByText('Sam')).toBeNull());
     expect(screen.getByTestId('cloud-sign-in')).toHaveTextContent('Sign in…');
+    const { run } = useLayoutStore.getState().sessions.get('there')!;
+    expect(run?.panes.flatMap((pane) => pane.tabs.map((tab) => tab.daemonId))).toEqual(['studio']);
+  });
+
+  it.each([
+    ['workspace:aB01', true],
+    ['studio', false],
+  ])('says whether signing out everywhere closes a terminal on %s', async (daemonId, closes) => {
+    signIn();
+    openTerminalOn(daemonId);
+    render(app());
+    fireEvent.keyDown(await screen.findByTestId('cloud-menu'), { key: 'Enter' });
+    await click('cloud-sign-out-everywhere');
+    const text = screen.getByRole('alertdialog').textContent;
+    const warning = 'Terminals open in sessions on project workers are closed, and what runs in them stops.';
+    expect(text?.includes(warning)).toBe(closes);
   });
 
   it('asks before signing out everywhere', async () => {
