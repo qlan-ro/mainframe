@@ -76,3 +76,58 @@ async fn output_is_replayed_and_reset_and_events_carry_the_effective_path() {
     assert!(buffer.iter().any(|e| e.data.contains("second-run")));
     assert!(!buffer.iter().any(|e| e.data.contains("first-run")));
 }
+
+#[tokio::test]
+async fn launches_have_a_terminal_on_every_standard_descriptor() {
+    let (broadcast, _, mut done) = completion_recorder();
+    let manager = manager(broadcast);
+    let config = cfg(
+        "tty",
+        "test -t 0 && test -t 1 && test -t 2 && echo terminal; exit 0",
+        None,
+    );
+    manager.start(&config).await.unwrap();
+    completed(&mut done).await;
+    assert!(
+        manager
+            .get_output_buffer("tty")
+            .iter()
+            .any(|entry| entry.data.contains("terminal"))
+    );
+}
+
+#[tokio::test]
+async fn input_and_resize_belong_to_one_run_even_across_a_restart() {
+    let (broadcast, _, mut done) = completion_recorder();
+    let manager = manager(broadcast);
+    let config = cfg(
+        "ask",
+        "read answer; printf 'reply=%s size=' \"$answer\"; stty size",
+        None,
+    );
+    manager.start(&config).await.unwrap();
+    let previous = manager.terminal_run("ask").await.unwrap();
+    manager.stop("ask").await;
+    completed(&mut done).await;
+    assert!(manager.terminal_run("ask").await.is_none());
+    manager.start(&config).await.unwrap();
+    let run = manager.terminal_run("ask").await.unwrap();
+    assert!(
+        manager
+            .terminal_input("ask", &previous, "late\r", None)
+            .await
+            .is_err()
+    );
+    manager
+        .terminal_input("ask", &run, "hello\r", Some((96, 42)))
+        .await
+        .unwrap();
+    completed(&mut done).await;
+    let output: String = manager
+        .get_output_buffer("ask")
+        .into_iter()
+        .map(|entry| entry.data)
+        .collect();
+    assert!(output.contains("reply=hello size=42 96"), "{output:?}");
+    assert!(!output.contains("late"));
+}

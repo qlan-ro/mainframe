@@ -40,6 +40,12 @@ it('keeps the newest 500 log lines and clears only one process’s lines in one 
   expect(sandbox().logsOutput.map((l) => l.data)).toEqual(['a-api', 'b-dev']);
 });
 
+it('retains a quiet launch while a different one fills its buffer', () => {
+  sandbox().appendLog('proj:/p', 'api', 'quiet', 'stdout');
+  for (let i = 0; i < 510; i++) sandbox().appendLog('proj:/p', 'dev', String(i), 'stdout');
+  expect(sandbox().logsOutput.map((entry) => entry.data)).toContain('quiet');
+});
+
 it('keys process status and the selected config by scope', () => {
   sandbox().setProcessStatus('proj:/a', 'dev', 'running');
   sandbox().setProcessStatus('proj:/b', 'dev', 'stopped');

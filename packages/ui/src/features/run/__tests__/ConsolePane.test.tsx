@@ -1,16 +1,35 @@
-import { beforeEach, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useSandboxStore } from '@/store/sandbox';
 import { resetConsoleDrawers } from '../console-drawer';
 import { ConsolePane } from '../ConsolePane';
 
+import { cache } from '@/features/terminal/terminal-cache-lifecycle';
+import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
+
+const lines = () =>
+  [...screen.getByTestId('run-console-log-lines').querySelectorAll('.xterm-rows > div')]
+    .map((line) => line.textContent?.trimEnd())
+    .filter(Boolean);
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
 const SCOPE = 'proj-1:/repo';
 
 beforeEach(() => {
+  const metrics = { width: 7, fontBoundingBoxAscent: 11, fontBoundingBoxDescent: 3 };
+  const context = new Proxy({}, { get: (_, key) => (key === 'measureText' ? () => metrics : () => undefined) });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+  vi.stubGlobal('matchMedia', () =>
+    Object.assign(new EventTarget(), { matches: false, addListener() {}, removeListener() {} }),
+  );
   resetConsoleDrawers();
   useSandboxStore.setState({
     logsOutput: [
-      { seq: 1, scopeKey: SCOPE, name: 'dev', data: 'Starting server…', stream: 'stdout' },
+      { seq: 1, scopeKey: SCOPE, name: 'dev', data: 'Starting server…\r\n', stream: 'stdout' },
       { seq: 2, scopeKey: SCOPE, name: 'dev', data: 'Error: port in use', stream: 'stderr' },
       { seq: 3, scopeKey: SCOPE, name: 'api', data: 'other process', stream: 'stdout' },
       { seq: 4, scopeKey: 'proj-2:/other', name: 'dev', data: 'other scope', stream: 'stdout' },
@@ -18,26 +37,22 @@ beforeEach(() => {
   });
 });
 
-it('shows the process’s own lines as selectable text, marks stderr, and clears only those', () => {
+it('shows only this launch in a terminal and clears only its output', async () => {
   render(<ConsolePane scopeKey={SCOPE} processName="dev" />);
-  const log = screen.getByTestId('run-console-log-lines');
-  expect(log).toHaveClass('mf-editor-selectable');
-  expect([...log.children].map((line) => [line.textContent, line.getAttribute('data-stream')])).toEqual([
-    ['Starting server…', 'stdout'],
-    ['Error: port in use', 'stderr'],
-  ]);
+  await waitFor(() => expect(lines()).toEqual(['Starting server…', 'Error: port in use']), { timeout: 8000 });
   fireEvent.click(screen.getByTestId('run-console-clear'));
+  await waitFor(() => expect(lines()).toEqual([]));
   expect(useSandboxStore.getState().logsOutput.map((line) => line.seq)).toEqual([3, 4]);
 });
 
-it('keeps the drawer folded to its last line, then opens it to a log that can be dragged taller, down to 60px', () => {
+it('keeps the drawer folded to its last line, then opens it to a log that can be dragged taller, down to 60px', async () => {
   render(<ConsolePane scopeKey={SCOPE} processName="dev" variant="drawer" />);
   expect(screen.getByText('Error: port in use')).toBeInTheDocument();
   expect(screen.queryByText('Starting server…')).toBeNull();
   expect(screen.queryByTestId('run-console-resize')).toBeNull();
 
   fireEvent.click(screen.getByTestId('run-console-drawer-toggle'));
-  expect(screen.getByText('Starting server…')).toBeInTheDocument();
+  await waitFor(() => expect(lines()[0]).toBe('Starting server…'));
   const handle = screen.getByTestId('run-console-resize');
   const area = screen.getByTestId('run-console-log-area');
   expect(area.style.height).toBe('150px');
@@ -51,12 +66,12 @@ it('keeps the drawer folded to its last line, then opens it to a log that can be
   expect(area.style.height).toBe('60px');
 });
 
-it('breaks lines only where the process did, and folds to the last of them', () => {
+it('breaks lines only where the process did, and folds to the last of them', async () => {
   const chunk = (seq: number, data: string) => ({ seq, scopeKey: SCOPE, name: 'dev', data, stream: 'stdout' as const });
   useSandboxStore.setState({
     logsOutput: [
       chunk(1, 'VITE rea'),
-      chunk(2, 'dy\n\n  Local: http://local'),
+      chunk(2, 'dy\r\n\r\n  Local: http://local'),
       chunk(3, 'host:5173/\n'),
       chunk(4, '\n'),
     ],
@@ -65,7 +80,27 @@ it('breaks lines only where the process did, and folds to the last of them', () 
   expect(screen.getByText('Local: http://localhost:5173/')).toBeInTheDocument();
 
   fireEvent.click(screen.getByTestId('run-console-drawer-toggle'));
-  const log = screen.getByTestId('run-console-log-lines');
-  expect(log).toHaveClass('whitespace-pre-wrap');
-  expect([...log.children].map((part) => part.tagName)).toEqual(['SPAN', 'SPAN', 'SPAN', 'SPAN']);
+  await waitFor(() => expect(lines()).toEqual(['VITE ready', '  Local: http://localhost:5173/']));
+});
+
+it('detaches launch input on a scope switch and releases the display on close', async () => {
+  const write = vi.fn().mockResolvedValue(undefined);
+  const api = await import('@/lib/api/launch');
+  vi.spyOn(api, 'launchTerminal').mockReturnValue({ attach: async () => 'first', write });
+  useSandboxStore.getState().setProcessStatus(SCOPE, 'dev', 'running');
+  const pane = (scope: string) => (
+    <DaemonPortProvider port={3001}>
+      <ConsolePane scopeKey={scope} processName="dev" />
+    </DaemonPortProvider>
+  );
+  const { rerender, unmount } = render(pane(SCOPE));
+  await waitFor(() => expect(lines()[0]).toBe('Starting server…'));
+  const term = [...cache.values()][0]!.term;
+  term.input('yes\r');
+  await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ run: 'first', data: 'yes\r' })));
+  rerender(pane('proj-2:/other'));
+  await waitFor(() => expect(lines()).toEqual(['other scope']));
+  expect([...cache.values()].map(({ term }) => term)).not.toContain(term);
+  unmount();
+  expect(cache.size).toBe(0);
 });

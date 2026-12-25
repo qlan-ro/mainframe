@@ -9,7 +9,7 @@
 //! snapshot map, so the MAINFRAME_ORIG_PATH clean-env contract is
 //! unit-testable without mutating global state.
 
-use mainframe_runtime::process::{Signal, TailBuffer};
+use mainframe_runtime::process::Signal;
 use mainframe_types::sync::LockExt;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -26,8 +26,6 @@ use crate::launch_process_state::{LaunchOutputEntry, LaunchProcessState};
 use crate::process::{ChildRegistryPort, ManagedChildEntry, ManagedChildKind};
 use crate::tunnel_manager::{BroadcastFn, TunnelManager};
 use mainframe_types::time::now_ms;
-
-const MAX_STDERR_LINES: usize = 20;
 
 /// Lexically resolve a relative executable against an absolute project dir,
 /// normalizing `.`/`..` without touching the filesystem: a relative program
@@ -134,6 +132,7 @@ static ENV_ALLOWLIST_EXACT: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
 const ENV_ALLOWLIST_PREFIXES: [&str; 2] = ["LANG", "LC_"];
 
 struct ManagedProcess {
+    terminal: pty::Terminal,
     status: Arc<Mutex<LaunchProcessStatus>>,
     pid: Option<u32>,
     exit_rx: watch::Receiver<bool>,
@@ -177,12 +176,13 @@ mod construction;
 mod env;
 mod lifecycle;
 mod process;
+mod pty;
 mod ready;
 mod start;
 mod state;
 use env::compose_launch_env;
 use process::{
-    ExitWatch, OutputRun, pump_output, signal_group, wait_for_exit_task, wait_until_exited,
+    ExitWatch, pump_output, signal_group, wait_for_exit_task, wait_until_exited,
     wait_until_group_gone,
 };
 pub use ready::preview_tunnel_label;

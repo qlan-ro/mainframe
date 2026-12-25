@@ -39,8 +39,8 @@ impl LaunchManager {
         }
         let generation = inner.state.begin_run(name);
         inner.emit_status(name, LaunchProcessStatus::Starting);
-        let (executable, mut command) = self.command(config);
-        let child = match command.spawn() {
+        let (executable, command) = self.command(config);
+        let child = match pty::Terminal::spawn(command) {
             Ok(child) => child,
             Err(error) => {
                 drop(gate);
@@ -116,6 +116,7 @@ impl LaunchManager {
         if let Some(port) = config.port {
             env.insert("PORT".to_string(), port.to_string());
         }
+        env.insert("TERM".into(), "xterm-256color".into());
         if let Some(config_env) = &config.env {
             env.extend(config_env.clone());
         }
@@ -125,9 +126,6 @@ impl LaunchManager {
             .current_dir(&inner.project_path)
             .env_clear()
             .envs(&env)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
             .process_group(0);
         (executable, command)
     }
@@ -149,7 +147,7 @@ impl LaunchManager {
     /// its exit watcher. Call under the spawn gate.
     fn register(
         &self,
-        mut child: tokio::process::Child,
+        (child, terminal): (tokio::process::Child, pty::Terminal),
         config: &LaunchConfiguration,
         generation: u64,
         executable: String,
@@ -157,20 +155,20 @@ impl LaunchManager {
         let inner = &self.inner;
         let name = &config.name;
         let pid = child.id();
-        tracing::info!(name, ?pid, cmd = %format!("{} {}", config.runtime_executable, config.runtime_args.join(" ")), port = ?config.port, "launch process spawned");
+        tracing::info!(name, ?pid, port = ?config.port, "launch process spawned");
         let status = Arc::new(Mutex::new(LaunchProcessStatus::Starting));
         let identity = pid.map(|pid| (pid, identity::inspect(pid)));
         let (exit_tx, exit_rx) = watch::channel(false);
         inner.processes.insert(
             name.clone(),
             ManagedProcess {
+                terminal: terminal.clone(),
                 status: status.clone(),
                 pid,
                 exit_rx,
             },
         );
-        let tail = Arc::new(Mutex::new(TailBuffer::new(MAX_STDERR_LINES)));
-        let pumps = self.pumps(&mut child, name, generation, &tail);
+        let pump = pump_output(terminal, inner.clone(), name.clone(), generation);
         let (recorded_tx, recorded) = oneshot::channel();
         tokio::spawn(wait_for_exit_task(
             child,
@@ -181,11 +179,10 @@ impl LaunchManager {
                 generation,
                 pid,
                 status: status.clone(),
-                stderr_tail: tail,
                 exit_tx,
                 recorded,
             },
-            pumps,
+            pump,
         ));
         Spawned {
             inner: inner.clone(),
@@ -194,33 +191,6 @@ impl LaunchManager {
             executable,
             recorded_tx,
         }
-    }
-
-    fn pumps(
-        &self,
-        child: &mut tokio::process::Child,
-        name: &str,
-        generation: u64,
-        tail: &Arc<Mutex<TailBuffer>>,
-    ) -> Vec<tokio::task::JoinHandle<()>> {
-        let run = |stream, stderr_tail| OutputRun {
-            inner: self.inner.clone(),
-            name: name.to_string(),
-            generation,
-            stream,
-            stderr_tail,
-        };
-        let mut pumps = Vec::new();
-        if let Some(stdout) = child.stdout.take() {
-            pumps.push(pump_output(stdout, run(LaunchStream::Stdout, None)));
-        }
-        if let Some(stderr) = child.stderr.take() {
-            pumps.push(pump_output(
-                stderr,
-                run(LaunchStream::Stderr, Some(tail.clone())),
-            ));
-        }
-        pumps
     }
 }
 

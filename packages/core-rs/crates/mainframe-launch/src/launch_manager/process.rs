@@ -2,38 +2,19 @@ use tokio::io::AsyncReadExt as _;
 
 use super::*;
 
-/// Where one stream of one launch run delivers its output.
-pub(super) struct OutputRun {
-    pub(super) inner: Arc<Inner>,
-    pub(super) name: String,
-    pub(super) generation: u64,
-    pub(super) stream: LaunchStream,
-    /// The run's own stderr tail, kept for its exit log even after a restart.
-    pub(super) stderr_tail: Option<Arc<Mutex<TailBuffer>>>,
-}
-
-pub(super) fn pump_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
-    reader: R,
-    run: OutputRun,
+pub(super) fn pump_output(
+    terminal: pty::Terminal,
+    inner: Arc<Inner>,
+    name: String,
+    generation: u64,
 ) -> tokio::task::JoinHandle<()> {
-    spawn_output_pump(reader, move |data| {
-        if let Some(tail) = &run.stderr_tail {
-            let mut tail = tail.lock_recover();
-            for line in data.split('\n').filter(|line| !line.trim().is_empty()) {
-                tail.push(line.to_string());
-            }
-        }
-        let OutputRun {
-            inner,
-            name,
-            generation,
-            stream,
-            ..
-        } = &run;
+    spawn_output_pump(terminal, move |data| {
+        // Both streams share the PTY, so only the program knows which text is an error.
+        let stream = LaunchStream::Stdout;
         inner
             .state
-            .publish_output(name, *generation, *stream, data, |data| {
-                inner.emit_output(name, data, *stream);
+            .publish_output(&name, generation, stream, data, |data| {
+                inner.emit_output(&name, data, stream);
             });
     })
 }
@@ -84,16 +65,14 @@ where
     })
 }
 
-async fn finish_output_pumps(pumps: Vec<tokio::task::JoinHandle<()>>) {
-    for mut pump in pumps {
-        if tokio::time::timeout(mainframe_runtime::process::PUMP_DRAIN_GRACE, &mut pump)
-            .await
-            .is_err()
-        {
-            pump.abort();
-            // Cancellation drops the decoder and flushes its tail.
-            let _ = pump.await; /* expected */
-        }
+async fn finish_output(mut pump: tokio::task::JoinHandle<()>) {
+    if tokio::time::timeout(mainframe_runtime::process::PUMP_DRAIN_GRACE, &mut pump)
+        .await
+        .is_err()
+    {
+        pump.abort();
+        // Cancellation drops the decoder and flushes its tail.
+        let _ = pump.await; /* expected */
     }
 }
 
@@ -121,7 +100,6 @@ pub(super) struct ExitWatch {
     pub(super) generation: u64,
     pub(super) pid: Option<u32>,
     pub(super) status: Arc<Mutex<LaunchProcessStatus>>,
-    pub(super) stderr_tail: Arc<Mutex<TailBuffer>>,
     pub(super) exit_tx: watch::Sender<bool>,
     /// Resolves once `start` has recorded the pid in the child registry.
     pub(super) recorded: oneshot::Receiver<()>,
@@ -130,15 +108,15 @@ pub(super) struct ExitWatch {
 /// Reap the child, then retire it in two steps: the process entry is removed
 /// and the exit published as soon as the pid is reaped (and, after a crash,
 /// the rest of its group ended), so a concurrent `stop()` never signals a
-/// reaped (possibly reused) pid while the output pumps finish; the final
-/// status is emitted only after the pumps delivered their last chunk. The
+/// reaped (possibly reused) pid while the output pump finishes; the final
+/// status is emitted only after the pump delivered its last chunk. The
 /// entry's removal lets a new start of the same name begin during the drain,
 /// so the final status and the preview-tunnel stop happen under the spawn
 /// gate and only while this start is still the latest generation of the name.
 pub(super) async fn wait_for_exit_task(
     mut child: tokio::process::Child,
     watch: ExitWatch,
-    pumps: Vec<tokio::task::JoinHandle<()>>,
+    pump: tokio::task::JoinHandle<()>,
 ) {
     let ExitWatch {
         inner,
@@ -147,7 +125,6 @@ pub(super) async fn wait_for_exit_task(
         generation,
         pid,
         status,
-        stderr_tail,
         exit_tx,
         recorded,
     } = watch;
@@ -167,9 +144,9 @@ pub(super) async fn wait_for_exit_task(
         registry.forget_spawn(pid).await;
     });
 
-    finish_output_pumps(pumps).await;
+    finish_output(pump).await;
 
-    log_exit(&name, pid, code, &stderr_tail);
+    tracing::info!(name, ?pid, ?code, "launch process exited");
 
     let _gate = spawn_gate.lock().await;
     let current = inner.state.is_current(&name, generation);
@@ -268,20 +245,5 @@ pub(super) fn signal_group(pid: Option<u32>, kind: Signal) {
     tracing::debug!(pid, %group_error, "launch group signal failed; signalling the pid");
     if let Err(error) = signal(Target::Pid(pid), kind) {
         tracing::warn!(pid, %error, "failed to signal launch child");
-    }
-}
-
-fn log_exit(name: &str, pid: Option<u32>, code: Option<i32>, stderr_tail: &Arc<Mutex<TailBuffer>>) {
-    let tail = stderr_tail.lock_recover();
-    if code != Some(0) && !tail.is_empty() {
-        tracing::warn!(
-            name = %name,
-            pid = ?pid,
-            code = ?code,
-            stderr = %tail.iter().cloned().collect::<Vec<_>>().join("\n"),
-            "launch process failed"
-        );
-    } else {
-        tracing::info!(name = %name, pid = ?pid, code = ?code, "launch process exited");
     }
 }

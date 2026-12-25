@@ -106,6 +106,12 @@ export const getAuthStatus = () => withDaemon((http) => createDeviceAuthApi(http
 export const getLaunchStatus = (projectId: string, chatId?: string) =>
   withDaemon((http) => createLaunchApi(http).fetchLaunchStatuses(0, projectId, chatId));
 
+export const attachLaunchTerminal = (scope: string, name: string) =>
+  withDaemon((http) => createLaunchApi(http).launchTerminal(0, scope, name).attach());
+
+export const writeLaunchTerminal = (scope: string, name: string, run: string, data: string) =>
+  withDaemon((http) => createLaunchApi(http).launchTerminal(0, scope, name).write({ run, data }));
+
 export const startLaunch = (projectId: string, name: string, chatId?: string) =>
   withDaemon((http) => createLaunchApi(http).startLaunchConfig(0, projectId, name, chatId));
 

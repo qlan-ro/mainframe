@@ -34,6 +34,19 @@ export interface LogEntry {
   stream: 'stdout' | 'stderr';
 }
 
+function appendOutput(logs: LogEntry[], entry: LogEntry) {
+  const next = [...logs, entry];
+  let count = 0;
+  for (let i = next.length - 1; i >= 0; i--) {
+    const item = next[i]!;
+    if (item.scopeKey === entry.scopeKey && item.name === entry.name && ++count > LOG_CAP) {
+      next.splice(i, 1);
+      break;
+    }
+  }
+  return next;
+}
+
 interface SandboxState {
   captures: Capture[];
   /** Keyed by scopeKey (= projectId:effectivePath), then by process name. */
@@ -100,7 +113,7 @@ export const useSandboxStore = create<SandboxState>()((set) => ({
 
   appendLog: (scopeKey, name, data, stream) =>
     set((state) => ({
-      logsOutput: [...state.logsOutput, { seq: ++logSeq, scopeKey, name, data, stream }].slice(-LOG_CAP),
+      logsOutput: appendOutput(state.logsOutput, { seq: ++logSeq, scopeKey, name, data, stream }),
     })),
 
   clearLogs: () => set({ logsOutput: [] }),

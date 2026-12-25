@@ -9,6 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+nix = { workspace = true, features = ["term"] }
+rustix = { workspace = true, features = ["fs", "termios"] }
+nanoid = { workspace = true }
 mainframe-runtime = { workspace = true }
 tokio = { workspace = true }
 thiserror = { workspace = true }
