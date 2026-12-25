@@ -41,10 +41,10 @@ pub struct ActionCtx {
     /// `runId:stepRef` — passed through to actions that support idempotency
     /// keys (e.g. HTTP).
     pub idempotency_key: String,
-    /// Containment base for path-validated actions (run_command's `custom`
-    /// cwd). Resolved by the run_action verb via the ProjectRegistry
-    /// port — never user text.
-    pub project_root: String,
+    /// The folder of the automation's project; `None` when it has no project.
+    /// Relative paths start here, and run_command's `custom` cwd stays inside.
+    /// Resolved via the ProjectRegistry port, never user text.
+    pub project_root: Option<String>,
     /// Set when the run targets a worktree; run_command's `worktree` cwd
     /// mode reads this directly (daemon-computed, no containment needed).
     pub worktree_path: Option<String>,
@@ -96,23 +96,22 @@ pub(crate) fn parse_input<T: DeserializeOwned>(
         .map_err(|err| ActionError(format!("invalid input for '{action_id}': {err}")))
 }
 
-/// `~` expansion + absolute resolution: a leading `~` or `~/` becomes the
-/// home dir; a relative path resolves against the process cwd.
-pub(crate) fn expand_user_path(path: &str) -> PathBuf {
+/// A leading `~` or `~/` becomes the home dir; a relative path starts at
+/// `project_root`, and is `None` without one.
+pub(crate) fn expand_user_path(path: &str, project_root: Option<&str>) -> Option<PathBuf> {
     if let Some(home) = dirs::home_dir() {
         if path == "~" {
-            return home;
+            return Some(home);
         }
         if let Some(rest) = path.strip_prefix("~/") {
-            return home.join(rest);
+            return Some(home.join(rest));
         }
     }
-    let p = PathBuf::from(path);
-    if p.is_absolute() {
-        p
-    } else {
-        std::env::current_dir().map(|cwd| cwd.join(&p)).unwrap_or(p)
+    let path = PathBuf::from(path);
+    if path.is_absolute() {
+        return Some(path);
     }
+    project_root.map(|root| PathBuf::from(root).join(path))
 }
 
 /// The launch built-ins in catalog order.

@@ -20,7 +20,7 @@ pub(super) fn ctx(project_root: &str) -> ActionCtx {
         creds: None,
         credential_label: None,
         idempotency_key: "run-1:step-1".to_string(),
-        project_root: project_root.to_string(),
+        project_root: Some(project_root.to_string()),
         worktree_path: None,
         files: std::sync::Arc::new(crate::testkit::AnyFile),
     }

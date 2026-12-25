@@ -1,4 +1,6 @@
 import type { AdapterModel, Chat } from '@qlan-ro/mainframe-types';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
+import { pickedFolder } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
 import { draftConfigValues } from '@qlan-ro/mainframe-client-core/sessions/session-config';
 import { createAcpSession } from '../../../lib/daemon/acp-sessions';
 import { applySetupConfig } from '../../../lib/daemon/acp-session-config';
@@ -28,7 +30,8 @@ async function shownModel(port: number, cfg: InitializedDraft): Promise<AdapterM
   if (!adapter) return null;
   let cliModel: string | null | undefined = cfg.cliModel;
   if (!cliModel && cfg.model === 'default' && supportsCliModel(adapter.id)) {
-    cliModel = await getEffectiveModel(port, adapter.id, cfg.projectId ?? undefined).catch((error: unknown) => {
+    const place = folderScope(null, pickedFolder(cfg));
+    cliModel = await getEffectiveModel(port, adapter.id, cfg.projectId ?? undefined, place).catch((error: unknown) => {
       console.warn('[new-thread/applyDraftTuning] model resolution failed', error);
       return null;
     });

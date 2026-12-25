@@ -13,7 +13,8 @@ use serde::Deserialize;
 use crate::{
     cli_defaults::{self, Place},
     ctx::AppCtx,
-    respond::{fail, ok},
+    respond::{ApiError, fail, ok},
+    routes::git_scope::resolve_git_path,
 };
 
 #[derive(Default, Deserialize)]
@@ -21,6 +22,8 @@ use crate::{
 pub(super) struct ModelQuery {
     project_id: Option<String>,
     chat_id: Option<String>,
+    /// The folder picked for a session not sent yet.
+    folder: Option<String>,
 }
 
 pub(super) async fn resolve(
@@ -31,12 +34,19 @@ pub(super) async fn resolve(
     let Some(adapter) = ctx.core.adapter_registry.get(&adapter_id) else {
         return fail(StatusCode::NOT_FOUND, "Adapter not found");
     };
+    let folder = match picked_folder(&ctx, &query).await {
+        Ok(folder) => folder,
+        Err(error) => return error.into_response(),
+    };
     if let Some(id) = &query.chat_id {
         return observed_model(&ctx, &adapter_id, id, query.project_id.as_deref()).await;
     }
-    let cwd = match project_path(&ctx, query.project_id).await {
-        Ok(path) => path,
-        Err(response) => return response.into_response(),
+    let cwd = match folder {
+        Some(folder) => folder,
+        None => match project_path(&ctx, query.project_id).await {
+            Ok(path) => path,
+            Err(response) => return response.into_response(),
+        },
     };
     let key = format!("{adapter_id}.executablePath");
     let executable = match ctx.core.db.get("provider", &key).await {
@@ -56,6 +66,10 @@ pub(super) async fn cli_defaults(
     if ctx.core.adapter_registry.get(&adapter_id).is_none() {
         return fail(StatusCode::NOT_FOUND, "Adapter not found");
     }
+    let folder = match picked_folder(&ctx, &query).await {
+        Ok(folder) => folder,
+        Err(error) => return error.into_response(),
+    };
     let defaults = match &query.chat_id {
         Some(id) => {
             let chat = match ctx.require_chat(id).await {
@@ -75,7 +89,7 @@ pub(super) async fn cli_defaults(
             }
             let place = Place {
                 project_id: query.project_id.as_deref(),
-                directory: None,
+                directory: folder.as_deref(),
             };
             read_defaults(&ctx, &adapter_id, place).await
         }
@@ -87,6 +101,22 @@ pub(super) async fn cli_defaults(
             "Could not read the CLI configuration",
         ),
     }
+}
+
+/// The folder the request names, once it is known to belong to its project.
+async fn picked_folder(ctx: &AppCtx, query: &ModelQuery) -> Result<Option<String>, ApiError> {
+    let Some(folder) = query.folder.as_deref() else {
+        return Ok(None);
+    };
+    let Some(project_id) = &query.project_id else {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "folder needs a projectId",
+        ));
+    };
+    let chat_id = query.chat_id.as_deref();
+    let path = resolve_git_path(ctx, project_id, chat_id, Some(folder)).await?;
+    Ok(Some(path))
 }
 
 async fn read_defaults(ctx: &AppCtx, adapter_id: &str, place: Place<'_>) -> Option<CliDefaults> {
@@ -121,7 +151,7 @@ async fn observed_model(
 ) -> Response {
     let manager = &ctx.chat.chat_manager;
     let Some(chat) = manager.get_chat(chat_id) else {
-        return crate::respond::ApiError::chat_not_found().into_response();
+        return ApiError::chat_not_found().into_response();
     };
     if chat.adapter_id != adapter_id || project_id.is_some_and(|id| id != chat.project_id) {
         return fail(
@@ -143,15 +173,12 @@ async fn observed_model(
     ok(if unchanged { model } else { None })
 }
 
-async fn project_path(
-    ctx: &AppCtx,
-    id: Option<String>,
-) -> Result<String, crate::respond::ApiError> {
+async fn project_path(ctx: &AppCtx, id: Option<String>) -> Result<String, ApiError> {
     let Some(id) = id else {
         return dirs::home_dir()
             .map(|p| p.to_string_lossy().into_owned())
             .ok_or_else(|| {
-                crate::respond::ApiError::new(
+                ApiError::new(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "Home directory unavailable",
                 )

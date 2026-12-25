@@ -11,13 +11,14 @@ import { fakePreviewHandle } from './fake-preview-handle';
 
 const mocks = vi.hoisted(() => ({
   isLocal: true,
+  place: {} as { chatId?: string; draftFolder?: string },
   addToDraft: vi.fn(),
   toastError: vi.fn(),
   start: vi.fn(async (..._args: unknown[]) => {}),
   stop: vi.fn(async (..._args: unknown[]) => {}),
 }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectId: 'proj', chatId: 'chat-1' }),
+  useActiveIdentity: () => ({ projectId: 'proj', ...mocks.place }),
 }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => mocks.isLocal }));
@@ -36,6 +37,7 @@ export const mount = vi.fn((..._args: [HTMLElement, string, object]) => native.h
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.isLocal = true;
+  mocks.place = { chatId: 'chat-1' };
   mocks.addToDraft.mockReturnValue(true);
   native = fakePreviewHandle();
   host.preview.mount = mount as unknown as typeof host.preview.mount;

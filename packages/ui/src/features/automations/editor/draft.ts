@@ -40,8 +40,8 @@ export function draftFrom(
 /**
  * The draft's definition as it goes on the wire. `projectId` is `null` for a
  * global (unscoped) automation — `ask_agent` steps aren't stamped in that
- * case (there is no project to stamp them WITH); `AutomationEditor` blocks
- * saving a global draft that contains one instead (`stepsNeedProject`).
+ * case (there is no project to stamp them WITH); `draftIssues` blocks saving
+ * a global draft with a step that needs one instead (`stepsNeedProject`).
  */
 export function definitionToSave(
   definition: AutomationDefinition,

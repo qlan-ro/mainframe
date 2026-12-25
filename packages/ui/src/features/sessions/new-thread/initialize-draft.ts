@@ -1,3 +1,5 @@
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
+import { pickedFolder } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
 import { getAdapters, getEffectiveModel } from '@/lib/api/adapters';
 import { supportsCliModel } from '@/lib/cli-model';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
@@ -63,12 +65,14 @@ export async function reinitializeDraftAdapter(
     throw new Error(`Cannot reinitialize draft: ${args.localId} has no ready snapshot`);
   }
   const attempt = useNewThreadReady.getState().beginReadyReplacement(args.localId);
+  const folder = pickedFolder(existing);
 
   try {
     const providers = await getProviderSettings(args.port);
     const adapter = args.adapters.find((candidate) => candidate.id === args.adapterId);
     if (!adapter) throw new Error(`Cannot initialize draft: adapter ${args.adapterId} is unavailable`);
-    const resolved = await resolveSnapshot(args, adapter, providers[args.adapterId], args.choice?.model);
+    const provider = providers[args.adapterId];
+    const resolved = await resolveSnapshot(args, adapter, provider, args.choice?.model, folder);
     const initialization = useNewThreadReady.getState().getInitialization(args.localId);
     const current = getDraftConfig(args.localId);
     if (initialization.attempt !== attempt || !current) return current ?? resolved;
@@ -83,6 +87,7 @@ export async function reinitializeDraftAdapter(
       ...(current.temporary !== undefined ? { temporary: current.temporary } : {}),
       ...args.choice,
     };
+    if (pickedFolder(snapshot) !== folder) delete snapshot.cliModel;
     setDraftConfig(args.localId, snapshot);
     useNewThreadReady.getState().completeInitialization(args.localId, attempt);
     return snapshot;
@@ -105,11 +110,13 @@ async function resolveSnapshot(
   provider?: ProviderConfig,
   /** A model the user chose: features and effort follow its capabilities, not the default's. */
   model?: string,
+  folder?: string,
 ): Promise<DraftCfg> {
   const inherited = !provider?.defaultModel || provider.defaultModel === 'default';
+  const place = folderScope(null, folder);
   const cliModel =
     supportsCliModel(adapter.id) && inherited
-      ? await getEffectiveModel(args.port, adapter.id, args.projectId ?? undefined).catch((error: unknown) => {
+      ? await getEffectiveModel(args.port, adapter.id, args.projectId ?? undefined, place).catch((error: unknown) => {
           console.warn('[new-thread/initializeDraft] model resolution failed', error);
           return null;
         })

@@ -1,4 +1,5 @@
 import { FileSearch, FolderOpen } from 'lucide-react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { resolvePath, type ResolvePathResult } from '@/lib/api/files';
 import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
 import { isHtmlFile } from '@/lib/files/file-ref';
@@ -21,7 +22,7 @@ function tabPath(selected: string, { basePath, absolute }: ResolvePathResult) {
 async function resolveSelection(tree: ActiveFileTree, path: string, key: string, cancelled: () => boolean) {
   let target;
   try {
-    const result = await resolvePath(tree.port, tree.projectId, path, tree.chatId);
+    const result = await resolvePath(tree.port, tree.projectId, path, folderScope(tree.chatId, tree.draftFolder));
     target = tabPath(path, result);
   } catch (error) {
     if (!cancelled()) reportFileLoadError(key, path, error instanceof Error ? error.message : String(error));

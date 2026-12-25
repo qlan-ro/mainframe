@@ -4,13 +4,12 @@
  * gating): a row of avatar chips, a radio group, non-stacked (`ProjectAvatar`
  * side by side, not the sidebar's overlapping `ground` mode). "All projects"
  * is the first choice — automations CAN be global now; `AutomationEditor`
- * blocks saving one unscoped only when it contains an `ask_agent` step
- * (`stepsNeedProject`), the one case that genuinely needs a project.
+ * blocks saving one unscoped only when a step needs a project
+ * (`stepsNeedProject`).
  *
- * Hidden entirely when there is only one project to choose — the sole
- * project is the only sane default, so showing a one-option radio group is
- * pure noise. Keyboard: ←/→ moves AND selects (a roving-tabindex
- * radiogroup); Space/Enter is the chip button's own default.
+ * Hidden when the only project is already chosen. A global automation still
+ * gets it, to move into that project. Keyboard: ←/→ moves AND selects (a
+ * roving-tabindex radiogroup); Space/Enter is the chip button's own default.
  */
 import { Globe } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -38,7 +37,7 @@ export interface AutomationProjectPickerProps {
 }
 
 export function AutomationProjectPicker({ projects, value, onChange }: AutomationProjectPickerProps) {
-  if (projects.length <= 1) return null;
+  if (projects.length === 0 || (projects.length === 1 && value === projects[0]!.id)) return null;
 
   const entries: Entry[] = [{ id: null, name: 'All projects' }, ...projects.map((p) => ({ id: p.id, name: p.name }))];
   const selectedName = entries.find((e) => e.id === value)?.name ?? 'All projects';

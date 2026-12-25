@@ -2,7 +2,6 @@ use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use mainframe_services::workspace::ScopePath;
 use serde::Serialize;
 
 use super::Request;
@@ -10,6 +9,7 @@ use crate::bounded_read::{self, ReadError};
 use crate::own_files::{OwnFiles, refused};
 use crate::respond::ApiError;
 use crate::routes::files::{document_error, is_blocked_external, is_html};
+use crate::routes::git_scope::ResolvedGitScope;
 
 const LIMIT: u64 = 10 * bounded_read::MIB;
 
@@ -24,7 +24,7 @@ pub(super) enum Access {
 #[derive(PartialEq, Eq)]
 pub(super) struct Target {
     own: OwnFiles,
-    scope: Option<ScopePath>,
+    scope: Option<ResolvedGitScope>,
     root: Option<PathBuf>,
     pub path: PathBuf,
     pub access: Access,
@@ -70,13 +70,13 @@ fn permits_chain(requested: &Path, resolved: &Path, root: Option<&Path>, externa
     true
 }
 
-fn classify(path: &Path, scope: Option<&ScopePath>, root: Option<&Path>) -> Access {
+fn classify(path: &Path, scope: Option<&ResolvedGitScope>, root: Option<&Path>) -> Access {
     let (Some(scope), Some(root)) = (scope, root) else {
         return Access::External;
     };
     if path.is_absolute() && !path.starts_with(&scope.path) && !path.starts_with(root) {
         Access::External
-    } else if scope.path == scope.project_path {
+    } else if scope.path == scope.root {
         Access::Project
     } else {
         Access::Worktree
@@ -87,7 +87,7 @@ impl Target {
     pub fn open(
         own: &OwnFiles,
         request: &Request,
-        scope: Option<ScopePath>,
+        scope: Option<ResolvedGitScope>,
     ) -> Result<(Self, File), ApiError> {
         let path = Path::new(&request.path);
         let root = scope

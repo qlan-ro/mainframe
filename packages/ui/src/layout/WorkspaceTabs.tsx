@@ -53,12 +53,13 @@ function useSelectedTabInView(rowRef: RefObject<HTMLDivElement | null>, selected
 
 export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
   const [urlEntryOpen, setUrlEntryOpen] = useState(false);
-  const { projectId, chatId } = useActiveIdentity();
+  const { projectId, chatId, draftFolder } = useActiveIdentity();
   const port = useDaemonPort();
   const { configs, configsState, scopeStatuses, handleActivate, handleStop } = useLaunchActions(
     port,
-    projectId ?? undefined,
-    chatId ?? undefined,
+    projectId,
+    chatId,
+    draftFolder,
   );
 
   const rowRef = useRef<HTMLDivElement>(null);

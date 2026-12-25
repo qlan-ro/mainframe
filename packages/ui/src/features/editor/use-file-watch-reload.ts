@@ -6,9 +6,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { EditorView } from '@codemirror/view';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { getProjectFile } from '@/lib/api/files';
 import { applyValueUpdate } from '@/lib/editor/apply-value-update';
+import { toFileRef } from '@/lib/files/file-ref';
 import { useEditorStore } from '@/store/editor';
 
 export interface DiskConflict {
@@ -39,6 +41,7 @@ interface UseFileWatchReloadOptions {
   port: number;
   projectId: string | undefined;
   chatId: string | undefined;
+  draftFolder: string | undefined;
   /** Ref to the live EditorView — used to apply updates via applyValueUpdate. */
   viewRef: MutableRefObject<EditorView | null>;
   /** Callback to update the load-state value in the parent when silently reloading. */
@@ -52,6 +55,7 @@ export function useFileWatchReload({
   port,
   projectId,
   chatId,
+  draftFolder,
   viewRef,
   onSilentReload,
 }: UseFileWatchReloadOptions): UseFileWatchReloadResult {
@@ -64,12 +68,14 @@ export function useFileWatchReload({
 
     let cancelled = false;
     const fileContext = projectId ? { projectId, chatId } : undefined;
-    daemonWs.subscribeFile(path, fileContext);
+    // The watch takes no folder, so a session without a chat names its file by absolute path.
+    const watched = (draftFolder && toFileRef(path, { projectPath: draftFolder }).absolute) || path;
+    daemonWs.subscribeFile(watched, fileContext);
 
     const buffer = () => useEditorStore.getState().getBuffer(bufferKey);
     const readDisk = () => {
       if (!projectId) return;
-      getProjectFile(port, projectId, path, chatId)
+      getProjectFile(port, projectId, path, folderScope(chatId, draftFolder))
         .then((content) => {
           if (cancelled) return;
           setDeletedOnDisk(false);
@@ -94,15 +100,15 @@ export function useFileWatchReload({
           console.warn('[useFileWatchReload] failed to read the file on disk', err);
         });
     };
-    const unregister = daemonWs.onFileChange(path, readDisk);
+    const unregister = daemonWs.onFileChange(watched, readDisk);
     if (buffer()?.dirty) readDisk();
 
     return () => {
       cancelled = true;
       unregister();
-      daemonWs.unsubscribeFile(path, fileContext);
+      daemonWs.unsubscribeFile(watched, fileContext);
     };
-  }, [bufferKey, path, enabled, port, projectId, chatId, viewRef, onSilentReload]);
+  }, [bufferKey, path, enabled, port, projectId, chatId, draftFolder, viewRef, onSilentReload]);
 
   const reload = () => {
     if (!diskConflict) return;

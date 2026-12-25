@@ -36,7 +36,7 @@ function buildModelOptions(adapter: AdapterInfo, selectedId?: string) {
 /** Mount it keyed by adapter: its error lines and drafts belong to one provider. */
 export function ProviderConfigForm({ port, adapterId, label, adapter: catalog }: ProviderConfigFormProps) {
   const { config, errors, update } = useProviderConfig(port, adapterId);
-  const cliModel = useCliModel(port, adapterId, undefined, undefined, config.executablePath ?? '');
+  const cliModel = useCliModel(port, adapterId, undefined, undefined, undefined, config.executablePath ?? '');
   const adapter = withCliModel(catalog, cliModel);
   const conflicts = useConfigConflicts(port, adapterId);
   const defaultModel = selectedModel(adapter, config.defaultModel);

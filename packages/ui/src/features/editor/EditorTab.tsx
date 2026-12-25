@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { saveProjectFile } from '@/lib/api/files';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -9,7 +10,7 @@ import { inferLanguage } from '@/lib/editor/file-types';
 import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import { ViewerRouter } from '@/features/viewers/viewer-router';
-import { lspClientManager, getLspLanguage } from '@/lib/lsp';
+import { getLspLanguage } from '@/lib/lsp';
 import type { EditorHistory } from './CmEditor';
 import { EditorContextMenu } from './context-menu/EditorContextMenu';
 import { DeletedOnDiskBanner, DiskConflictBanner, ReadOnlyBanner, SaveErrorBanner } from './editor-banners';
@@ -71,7 +72,7 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
   const setBuffer = useEditorStore((s) => s.setBuffer);
   const promoteTab = useLayoutStore((s) => s.promoteFileTab);
   const port = useDaemonPort();
-  const { projectId, chatId } = identity;
+  const { projectId, chatId, draftFolder } = identity;
   const onChange = useCallback(
     (value: string) => {
       if (readOnly) return;
@@ -87,7 +88,7 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
       const store = useEditorStore.getState();
       const saving = store.getBuffer(bufferKey);
       try {
-        await saveProjectFile(port, projectId, path, value, chatId);
+        await saveProjectFile(port, projectId, path, value, folderScope(chatId, draftFolder));
         onSaved();
         if (!saving || store.getBuffer(bufferKey) !== saving) {
           store.rebaseBuffer(bufferKey, value);
@@ -99,18 +100,18 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
         setSaveError(error instanceof Error ? error.message : String(error));
       }
     },
-    [bufferKey, port, projectId, path, chatId, setBuffer, readOnly, onSaved],
+    [bufferKey, port, projectId, path, chatId, draftFolder, setBuffer, readOnly, onSaved],
   );
   return { saveError, onChange, onSave, readOnly };
 }
 
 function useFileEditor(props: EditorFileProps) {
   const { path, openRequest, identity, tabId } = props;
-  const { projectId, chatId, projectPath } = identity;
+  const { projectId, chatId, draftFolder, projectPath } = identity;
   const port = useDaemonPort();
   const base = identity.worktreePath ?? projectPath;
   const { state, reload, bufferKey, writePath } = useEditorSource(
-    { path, projectId, chatId, port, tabId, base },
+    { path, projectId, chatId, draftFolder, port, tabId, base },
     props.bufferKey,
     openRequest,
   );
@@ -125,18 +126,20 @@ function useFileEditor(props: EditorFileProps) {
     port,
     projectId,
     chatId,
+    draftFolder,
     viewRef,
     onSilentReload: reload,
   });
-  const { lspReady, extraExtensions } = useLspDocument({
+  const lsp = useLspDocument({
     path: writePath,
     projectId: scoped,
     projectPath,
     chatId,
+    draftFolder,
     loadedValue: state.status === 'ready' ? state.value : null,
   });
   const language = scoped ? getLspLanguage(path) : null;
-  const lspConfig = scoped && language ? { projectId: scoped, language, lspReady } : undefined;
+  const lspConfig = scoped && language ? { projectId: scoped, language, lspReady: lsp.lspReady } : undefined;
   const { saveError, ...edits } = useFileEdits(
     { ...props, path: writePath, bufferKey },
     !!props.readOnly || external,
@@ -144,7 +147,7 @@ function useFileEditor(props: EditorFileProps) {
   );
   const documentKey = isHtmlFile(path) ? bufferKey : undefined;
   const historyRef = edits.readOnly ? undefined : props.historyRef;
-  return { state, buffer, historyRef, documentKey, viewRef, watch, lspConfig, extraExtensions, edits, saveError };
+  return { state, buffer, historyRef, documentKey, viewRef, watch, lspConfig, lsp, edits, saveError };
 }
 
 function EditorFile(props: EditorFileProps) {
@@ -183,7 +186,7 @@ interface SourceProps {
 }
 
 function SourceEditor({ path, value, outsideProject, editor }: SourceProps) {
-  const { buffer, edits, viewRef, lspConfig, extraExtensions } = editor;
+  const { buffer, edits, viewRef, lspConfig, lsp } = editor;
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const language = inferLanguage(path);
   const dirty = !edits.readOnly && (buffer?.dirty ?? false);
@@ -202,7 +205,7 @@ function SourceEditor({ path, value, outsideProject, editor }: SourceProps) {
       <EditorContextMenu
         filePath={path}
         viewRef={viewRef}
-        providers={lspConfig ? lspClientManager : undefined}
+        providers={lspConfig ? lsp.providers : undefined}
         lspConfig={lspConfig}
       >
         <CmEditorWithComments
@@ -214,7 +217,7 @@ function SourceEditor({ path, value, outsideProject, editor }: SourceProps) {
           onCursorChange={(line, col) => setCursor({ line, col })}
           path={path}
           filePath={path}
-          extraExtensions={extraExtensions}
+          extraExtensions={lsp.extraExtensions}
           onViewReady={(v) => {
             viewRef.current = v;
           }}
