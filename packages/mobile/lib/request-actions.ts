@@ -1,3 +1,4 @@
+import { showToast } from '../store/toast';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { pushTargetChatId, pushWorkerId } from './push-target';
@@ -41,9 +42,10 @@ export async function replyToRequest(content: Content, action: 'allow-once' | 'r
   if (!decision || Platform.OS !== 'ios') throw new Error('Open the session to answer.');
   const { useServersStore } = await import('../store/servers');
   const { workerClient } = await import('./worker-client');
-  const { servers, disconnected } = useServersStore.getState();
-  const server = servers.find((s) => s.workerId === decision.workerId && !disconnected.includes(s.id));
-  if (!server) throw new Error('Worker unavailable');
+  const { sentBy } = await import('./open-push');
+  const server = sentBy(decision.workerId);
+  if (!server || useServersStore.getState().disconnected.includes(server.id)) throw new Error('Worker unavailable');
   const { http } = await workerClient(server, 8000);
   await http.requestEmpty('POST', http.apiBase() + '/api/device/request-answer', decision);
+  showToast(action === 'allow-once' ? 'Allowed once' : 'Request rejected');
 }

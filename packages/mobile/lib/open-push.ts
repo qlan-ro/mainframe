@@ -42,7 +42,7 @@ const connected = () => {
 };
 
 /** One worker can be paired under several addresses: the one in use, else the newest that isn't disconnected. */
-function sentBy(workerId: string): Server | undefined {
+export function sentBy(workerId: string): Server | undefined {
   const { servers, activeId, disconnected } = useServersStore.getState();
   const rank = ({ id }: Server) => (disconnected.includes(id) ? 0 : id === activeId ? 2 : 1);
   return servers
