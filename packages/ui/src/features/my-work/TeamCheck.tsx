@@ -1,3 +1,4 @@
+import { isRevisionConflict } from '../cloud-team/cloud-errors';
 import { useState } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
@@ -14,10 +15,16 @@ export function TeamCheck({ task, testId }: { task: Assignment; testId: string }
     setBusy(true);
     setFailed(undefined);
     try {
-      await work.account.api.updateIssue(project.id, issue.id, {
-        revision: issue.revision,
-        status: done ? 'done' : 'open',
-      });
+      const { api } = work.account;
+      const status = done ? 'done' : 'open';
+      const send = (revision: number) => api.updateIssue(project.id, issue.id, { revision, status });
+      try {
+        await send(issue.revision);
+      } catch (error) {
+        if (!isRevisionConflict(error)) throw error;
+        const latest = await api.issue(project.id, issue.id);
+        if (latest.status !== status) await send(latest.revision);
+      }
     } catch {
       setFailed(done);
     } finally {

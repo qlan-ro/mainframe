@@ -100,7 +100,7 @@ export function TodayRow({ item, projects, task, missingTask, openTask, update, 
       testId={testId}
       icon={
         task ? (
-          <TeamCheck key={task.issue.revision} task={task} testId={testId} />
+          <TeamCheck key={task.issue.id} task={task} testId={testId} />
         ) : (
           <Checkbox
             disabled={item.kind === 'assignment' || busy || (linked && (!todo || port === null))}
