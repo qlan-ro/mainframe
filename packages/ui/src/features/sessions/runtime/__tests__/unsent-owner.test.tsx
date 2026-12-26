@@ -104,13 +104,10 @@ function Reviewer() {
 it.each<[string, () => Promise<unknown>, string]>([
   [
     'a review from the editor',
-    () =>
-      review([
-        {
-          filePath: 'src/a.ts',
-          items: [{ startLine: 1, endLine: 1, lineContent: 'const x', comment: 'Use let here' }],
-        },
-      ]),
+    async () => {
+      const items = [{ startLine: 1, endLine: 1, lineContent: 'const x', comment: 'Use let here' }];
+      expect(await review([{ filePath: 'src/a.ts', items }])).toBe('held');
+    },
     'Use let here',
   ],
   [

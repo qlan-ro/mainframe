@@ -80,10 +80,4 @@ describe('useSendReview', () => {
     await expect(send()).rejects.toThrow('boom');
     expect(mockSendMessage).not.toHaveBeenCalled();
   });
-
-  it('lets go of the notes once they are a message, which its session keeps when it does not go in', async () => {
-    identity.chatId = 'chat-abc';
-    mockSendMessage.mockRejectedValue(new Error('boom'));
-    await expect(send()).resolves.toBe('sent');
-  });
 });
