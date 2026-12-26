@@ -57,7 +57,7 @@ vi.mock('@/features/workspace-chat/OwnFiles', () => ({
   ),
 }));
 
-import { TaskChatSteps, type TaskChatStepsProps } from '../TaskChatSteps';
+import { RunningTaskPreview, TaskChatSteps, type TaskChatStepsProps } from '../TaskChatSteps';
 
 let controller: FakeController;
 let rows = 0;
@@ -211,4 +211,13 @@ it('holds the child’s stream while it is open, and re-renders only itself for 
   expect(controller.release).not.toHaveBeenCalled();
   view.unmount();
   expect([controller.unsubscribe.mock.calls.length, controller.release.mock.calls.length]).toEqual([1, 1]);
+});
+
+it('says under a closed row what the running task does now, and lets go of its stream with the row', () => {
+  const read = tool({ toolCallId: 'r', toolName: 'Read', args: { file_path: 'docs/quota.md' } });
+  const row = <RunningTaskPreview chatId="kid" rowKey="closed" failed={false} />;
+  const { unmount } = show({ messages: [user('Go'), assistant([text('Looking.'), read], 'a')] as Messages }, {}, row);
+  expect(screen.getByTestId('chat-agent-preview')).toHaveTextContent(/^Reading .*quota\.md$/);
+  unmount();
+  expect(controller.release).toHaveBeenCalledOnce();
 });

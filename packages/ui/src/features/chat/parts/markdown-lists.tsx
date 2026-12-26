@@ -26,7 +26,7 @@ export function MarkdownUl({ className, ...props }: ComponentProps<'ul'>) {
 export function MarkdownOl({ className, ...props }: ComponentProps<'ol'>) {
   return (
     <OrderedList value>
-      <ol className={cn('aui-md-ol my-2 list-decimal pl-5.5', className)} {...props} />
+      <ol className={cn('group/points aui-md-ol my-2 list-decimal pl-5.5', className)} {...props} />
     </OrderedList>
   );
 }

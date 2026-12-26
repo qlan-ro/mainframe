@@ -1,6 +1,6 @@
 import { FindResults } from './FindResults';
 import React, { useContext, useEffect, useRef, useCallback } from 'react';
-import { X, ChevronUp, ChevronDown } from 'lucide-react';
+import { X, ChevronUp, ChevronDown, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { findPosition, FindContext } from './find-in-chat-store';
 import { useLegacyFind } from './legacy-find';
@@ -92,6 +92,7 @@ export function FindBar(): React.ReactElement | null {
       className="relative flex items-center gap-2 border-b border-border bg-card px-[12px] py-[6px] text-meta"
     >
       <div className="relative flex min-w-0 flex-1 items-center rounded border border-border bg-background">
+        <Search aria-hidden className="ml-2 size-3.5 shrink-0 text-muted-foreground" />
         <input
           ref={inputRef}
           data-testid="thread-find-input"

@@ -20,6 +20,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
 vi.mock('../../../orchestration/TaskChatSteps', async () => {
   const { AgentSteps } = await import('../AgentSteps');
   return {
+    RunningTaskPreview: () => null,
     TaskChatSteps: ({ chatId, ...props }: Record<string, unknown> & { chatId: string }) => (
       <AgentSteps {...(props as unknown as Parameters<typeof AgentSteps>[0])} chatId={chatId} messages={[]} />
     ),
@@ -62,7 +63,8 @@ async function find(messages: readonly ThreadMessage[], query: string, container
   expect(toggle()).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByText(new RegExp(query))).toBeNull();
   fireEvent.click(screen.getByTestId('thread-find-next'));
-  expect(await screen.findByText(new RegExp(query))).toBeVisible();
+  // A line that quotes the text can go away as its row opens.
+  await waitFor(() => expect(screen.getByText(new RegExp(query))).toBeVisible());
   expect(loadEarlier).toHaveBeenCalledWith(`${containerId}-item`);
 }
 const toggle = () => screen.getByTestId(/^chat-work-toggle-/);

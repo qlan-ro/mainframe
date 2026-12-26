@@ -25,7 +25,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
   cancelDelegatedTask: vi.fn(),
 }));
 vi.mock('@/lib/daemon/acp-clients', () => import('@/features/session-panel/__tests__/task-stop-kit'));
-vi.mock('../../../orchestration/TaskChatSteps', () => ({ TaskChatSteps: () => null }));
+vi.mock('../../../orchestration/TaskChatSteps', () => ({ TaskChatSteps: () => null, RunningTaskPreview: () => null }));
 vi.mock('../../../orchestration/use-session-items', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useSessionItems: () => sessions.items,

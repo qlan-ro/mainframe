@@ -103,6 +103,7 @@ it.each<[name: string, where: Target, init: KeyboardEventInit]>([
   ['⌘M, which no entry claims', 'window', cmd('KeyM')],
   ['⌘F, the editor’s own find,', 'editor', cmd('KeyF')],
   ['⌘/, the editor’s own comment,', 'editor', cmd('Slash')],
+  ['⌘I, the editor’s own selection,', 'editor', cmd('KeyI')],
   ['⌥↵, the composer’s own key,', 'textarea', { code: 'Enter', altKey: true }],
   ['⇧⇥, the composer’s own key,', 'textarea', { code: 'Tab', shiftKey: true }],
   ['⌘⇧A outside dev', 'window', cmdShift('KeyA')],

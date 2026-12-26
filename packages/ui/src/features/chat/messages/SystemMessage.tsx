@@ -26,15 +26,15 @@ const CLI_ERROR_RE = /^Unknown (?:command|skill):/i;
 
 function SystemTextMarker({ text }: { text: string }) {
   const isError = CLI_ERROR_RE.test(text);
-  const Icon = isError ? AlertTriangleIcon : ZapIcon;
   return (
     <div
+      data-testid={isError ? 'chat-unknown-command' : 'chat-notice'}
       className={cn(
         'my-1.5 flex items-center gap-2 text-meta',
         isError ? 'justify-end text-fail' : 'text-muted-foreground',
       )}
     >
-      <Icon className="size-4" />
+      {!isError && <AlertTriangleIcon aria-hidden className="size-4 shrink-0" />}
       {text}
     </div>
   );

@@ -1,5 +1,6 @@
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
+import { writeToClipboard } from '@/lib/editor/copy-reference';
 import { mfToast } from '@/lib/toast';
 import { findByChatId } from '../orchestration/use-session-items';
 import { readLiveComposerState } from '../composer/read-live-composer-state';
@@ -42,14 +43,23 @@ export function DroppedDraft({ chatId, text }: { chatId: string; text: string })
       mfToast.error('Could not open the draft. Copy the message from this notice.');
     }
   }
+  async function copy() {
+    if (await writeToClipboard(text)) mfToast.success('Copied');
+    else mfToast.error('Could not copy the text');
+  }
   return (
     <>
       <div className="whitespace-pre-wrap select-text">{text}</div>
-      {id && (
-        <Button data-testid={'chat-recover-' + chatId} variant="outline" size="sm" onClick={() => void prepare()}>
-          Send it yourself
+      <div className="flex flex-wrap gap-1.5">
+        {id && (
+          <Button data-testid={'chat-recover-' + chatId} variant="outline" size="sm" onClick={() => void prepare()}>
+            Send it yourself
+          </Button>
+        )}
+        <Button data-testid={'chat-dropped-copy-' + chatId} variant="ghost" size="sm" onClick={() => void copy()}>
+          Copy text
         </Button>
-      )}
+      </div>
     </>
   );
 }

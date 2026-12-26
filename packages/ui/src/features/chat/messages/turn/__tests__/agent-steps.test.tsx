@@ -16,6 +16,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
 vi.mock('../../../orchestration/TaskChatSteps', async () => {
   const { AgentSteps: Steps } = await import('../AgentSteps');
   return {
+    RunningTaskPreview: () => null,
     TaskChatSteps: ({ chatId, ...props }: AgentStepsProps & { chatId: string }) => (
       <Steps {...props} chatId={chatId} messages={[]} />
     ),

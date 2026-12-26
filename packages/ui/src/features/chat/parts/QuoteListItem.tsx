@@ -30,7 +30,8 @@ export function QuoteListItem() {
       data-quote-item=""
       aria-label="Quote in reply"
       title="Quote in reply"
-      className="absolute top-0 right-0 opacity-0 group-hover/point:opacity-100 focus-visible:opacity-100 focus-visible:focus-line pointer-coarse:opacity-100"
+      // Only the first is laid out while hidden: Tab enters the list there, and the arrow keys reach the rest.
+      className="absolute top-0 right-0 hidden opacity-0 group-focus-within/points:inline-flex group-hover/point:inline-flex group-hover/point:opacity-100 focus-visible:opacity-100 focus-visible:focus-line pointer-coarse:inline-flex pointer-coarse:opacity-100 [li:first-child>&]:inline-flex"
       onKeyDown={move}
       onClick={(event) => {
         const item = event.currentTarget.parentElement!;

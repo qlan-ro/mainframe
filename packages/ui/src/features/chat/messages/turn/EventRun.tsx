@@ -33,9 +33,10 @@ export function EventRun({ steps }: { steps: readonly Step[] }) {
       testId={'chat-events-' + items[0]!.part.toolCallId}
       label={label}
       icon={List}
+      activityGroup={items.map(({ part }) => part.toolCallId).join(' ')}
     >
       {items.map(({ unit, part }) => (
-        <EventMarker key={unit.key} unit={unit} part={part} />
+        <EventMarker key={unit.key} unit={unit} part={part} listed />
       ))}
     </MarkerPill>
   );

@@ -256,7 +256,7 @@ export function RowAction({
       className={cn(
         'size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:focus-line-inset [&_svg]:size-3.5',
         hoverOnly
-          ? 'grid opacity-0 pointer-events-none group-focus-within/step-line:opacity-100 group-hover/step-line:opacity-100 group-hover/step-line:pointer-events-auto group-focus-within/step-line:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto'
+          ? 'hidden group-focus-within/step-line:grid group-hover/step-line:grid [@media(hover:none)]:grid'
           : 'grid',
       )}
     >

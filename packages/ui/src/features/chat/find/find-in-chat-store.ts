@@ -8,6 +8,8 @@ export interface FindMatch {
   charEnd: number;
   itemId?: string;
   occurrence?: number;
+  /** The words around a match the page may not draw. */
+  snippet?: string;
 }
 
 export interface FindInChatState {

@@ -9,6 +9,7 @@ import { useTurnProgress } from './use-turn-progress';
 import { QUIET_MS, THINKING, visibleTailId, type TurnPhase } from '../../thread/turn-phase';
 import { useThreadMessagesSelector } from '../../view-model/message-data';
 import { useTailStep } from './use-slice-steps';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 /** A turn runs: the agent works, stops, or waits on the viewer inside its turn. */
 function useTurnLive(): boolean {
@@ -61,8 +62,37 @@ export function TurnProgress() {
   return phase ? <ProgressLine phase={phase} className="py-0.5" /> : null;
 }
 
-function WaitClock() {
-  const seconds = useRunElapsed(true);
+/** A wait with a label, by chat: when it began, kept while the chat is off screen. */
+const waits = new Map<string, { key: string; startedAt: number }>();
+
+function waitStart(chatId: string, key: string, known: number | undefined): number {
+  const held = waits.get(chatId);
+  if (held?.key === key) return held.startedAt;
+  const startedAt = known ?? Date.now();
+  waits.set(chatId, { key, startedAt });
+  return startedAt;
+}
+
+/** The last thing on screen, as "message, parts, since when nothing followed": a step's end, or the run's own start. */
+function lastDone(messages: readonly TranscriptMessage[]): string {
+  const id = visibleTailId(messages);
+  const message = messages.find((each) => each.id === id);
+  const last = message?.content[message.content.length - 1];
+  const since = message?.role === 'user' ? 'run' : last?.type === 'tool-call' && last.timing?.completedAt;
+  return [id, message?.content.length, since || ''].join(' ');
+}
+
+function WaitClock({ identity }: { identity: string }) {
+  const chatId = useChatExtrasSelector((extras) => extras?.state.chatId) ?? '';
+  const run = useChatExtrasSelector((extras) => {
+    const state = extras?.state.runState;
+    return state && 'startedAtMs' in state ? state.startedAtMs : undefined;
+  });
+  const done = useThreadMessagesSelector(lastDone);
+  const since = done.split(' ')[2];
+  const known = since === 'run' ? run : Number(since) || undefined;
+  const key = [identity, run, done].join(' ');
+  const seconds = useRunElapsed(true, waitStart(chatId, key, identity === 'Thinking' ? known : undefined));
   if (!seconds || seconds < 30) return null;
   return (
     <span aria-hidden className="text-xs tabular-nums text-muted-foreground">
@@ -102,7 +132,7 @@ export function ProgressLine({
         <TraceTitle data-testid={`${testId}-text`} className="font-medium text-(--mf-tr-ink)">
           {phase.text}
         </TraceTitle>
-        {['Thinking', 'Compacting', 'Reconnecting'].includes(phase.identity) && <WaitClock key={phase.identity} />}
+        {['Thinking', 'Compacting', 'Reconnecting'].includes(phase.identity) && <WaitClock identity={phase.identity} />}
       </TraceLine>
     </Container>
   );

@@ -15,10 +15,12 @@ import { useOwnChatState } from '../../runtime/own-chat-state';
 import { EXECUTION_MODE_LABELS } from '@qlan-ro/mainframe-client-core/transcript/messages/execution-mode-labels';
 import { useStepDuration } from '../../messages/turn/StepClock';
 import { useBackgroundStart } from '../../messages/turn/use-background-start';
+import { useThreadMessagesSelector } from '../../view-model/message-data';
 import { useTranscriptScope } from '../../messages/turn/transcript-scope';
 import { NestedSkills, useTurnSelector } from '../../messages/turn/turn-context';
 import {
   markerFacts,
+  removedSchedule,
   type MarkerFacts,
   type MarkerIcon,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/marker-facts';
@@ -54,9 +56,11 @@ export function usePlanMode(): string | undefined {
 interface MarkerProps {
   unit: TurnUnit;
   part: ToolPart;
+  /** In a list of events: a row at the left, not a pill. */
+  listed?: boolean;
 }
 
-function useMarkerFacts({ unit, part }: MarkerProps): { facts: MarkerFacts; duration?: string } {
+function useMarkerFacts({ unit, part }: Omit<MarkerProps, 'listed'>): { facts: MarkerFacts; duration?: string } {
   const { pendingToolIds, live, cancelled: around = false } = useTranscriptScope();
   const cancelled = wasCancelled({ ...unit, part }, around);
   const ownSkill = useContext(NestedSkills)?.get(part.toolCallId);
@@ -65,9 +69,26 @@ function useMarkerFacts({ unit, part }: MarkerProps): { facts: MarkerFacts; dura
   const mode = usePlanMode();
   const startedAt = useBackgroundStart(part.toolCallId);
   const monitoring = part.toolName === 'Monitor' && startedAt !== undefined;
+  const failedLater = useTurnSelector(
+    ({ model }) => part.toolName === 'Monitor' && model.completions.get(part.toolCallId)?.status === 'failed',
+    false,
+  );
+  const schedule = useThreadMessagesSelector((messages) =>
+    part.toolName === 'CronDelete' ? removedSchedule(part, messages) : undefined,
+  );
   const facts = useMemo(
-    () => markerFacts(part, { pending: pendingToolIds, live, cancelled, skill, mode, monitoring }),
-    [part, pendingToolIds, live, cancelled, skill, mode, monitoring],
+    () =>
+      markerFacts(part, {
+        pending: pendingToolIds,
+        live,
+        cancelled,
+        skill,
+        mode,
+        monitoring,
+        failedLater,
+        schedule,
+      }),
+    [part, pendingToolIds, live, cancelled, skill, mode, monitoring, failedLater, schedule],
   );
   const { timing } = toolRowFacts(part, 'success');
   const running = facts.state === 'running';
@@ -75,9 +96,9 @@ function useMarkerFacts({ unit, part }: MarkerProps): { facts: MarkerFacts; dura
   return { facts, duration: part.toolName === 'Monitor' || running ? duration : undefined };
 }
 
-function ToolMarker({ unit, part }: MarkerProps) {
+function ToolMarker({ unit, part, listed }: MarkerProps) {
   const { facts, duration } = useMarkerFacts({ unit, part });
-  if (facts.state === 'done' && ['Skill', 'CronDelete', 'Monitor'].includes(part.toolName)) {
+  if (listed || (facts.state === 'done' && ['Skill', 'CronDelete', 'Monitor'].includes(part.toolName))) {
     const Icon = MARKER_ICONS[facts.icon];
     return (
       <RowDisclosure
@@ -112,11 +133,11 @@ function ToolMarker({ unit, part }: MarkerProps) {
   );
 }
 
-export function EventMarker({ unit, part }: { unit: TurnUnit; part: ToolPart }) {
+export function EventMarker({ unit, part, listed }: MarkerProps) {
   if (toolKind(part.toolName) === 'move-request') return <MoveRequestRow unit={unit} part={part} />;
   return isQuestionTool(part.toolName) ? (
     <QuestionCard unit={unit} part={part} />
   ) : (
-    <ToolMarker unit={unit} part={part} />
+    <ToolMarker unit={unit} part={part} listed={listed} />
   );
 }

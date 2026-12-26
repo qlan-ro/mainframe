@@ -4,6 +4,7 @@ import { useThreadMessages } from '../view-model/message-data';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useChatExtras } from '../runtime/chat-extras';
 import { indexAtPosition, type createFindStore, FindContext, type FindMatch } from './find-in-chat-store';
+import { loadedSnippet } from './match-preview';
 import { showAbsorbedMatch } from './absorbed-match';
 import {
   matchInSight,
@@ -49,7 +50,7 @@ export function DaemonFind() {
       useFind.setState({ daemon: false, serverTotal: null });
     };
   }, [chatId, enabled, useFind]);
-  useDaemonSearch(enabled, chatId, revision, extras?.searchHistory);
+  useDaemonSearch(enabled, chatId, revision, messages, extras?.searchHistory);
   useDaemonStep(enabled, chatId, messages, extras?.loadEarlier);
   return null;
 }
@@ -79,6 +80,7 @@ function useDaemonSearch(
   enabled: boolean,
   chatId: string | undefined,
   revision: number,
+  messages: readonly TranscriptMessage[],
   search: ((query: string) => Promise<HistorySearchResult>) | undefined,
 ) {
   const useFind = useContext(FindContext);
@@ -89,9 +91,11 @@ function useDaemonSearch(
   const appliedQuery = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchRef = useRef(search);
+  const messagesRef = useRef(messages);
   useEffect(() => {
     searchRef.current = search;
-  }, [search]);
+    messagesRef.current = messages;
+  }, [search, messages]);
   useEffect(() => {
     sequence.current++;
     return () => {
@@ -113,7 +117,7 @@ function useDaemonSearch(
         const previous =
           appliedQuery.current === `${chatId}\0${query}` ? current.matches[current.activeIndex] : undefined;
         appliedQuery.current = `${chatId}\0${query}`;
-        applySearchResult(useFind, result, chatId, previous);
+        applySearchResult(useFind, result, chatId, previous, messagesRef.current);
       } catch (error) {
         if (ordinal === sequence.current)
           useFind.setState({
@@ -169,8 +173,7 @@ function useDaemonStep(
   }, [navigation, enabled, chatId, isOpen, query, useFind]);
   useEffect(() => {
     if (!enabled || !isOpen || !chatId) return;
-    const active = matches[activeIndex];
-    return paintDaemonMatch(chatId, query, active, hitsInItem(matches, active));
+    return paintDaemonMatch(chatId, query, matches[activeIndex]);
   }, [enabled, isOpen, chatId, query, matches, activeIndex, paint]);
 }
 
@@ -179,7 +182,9 @@ function applySearchResult(
   result: HistorySearchResult,
   chatId: string | undefined,
   previous: FindMatch | undefined,
+  messages: readonly TranscriptMessage[],
 ) {
+  const { pendingPosition, navigation, query, unseen } = useFind.getState();
   const matches = result.matches.map((match) => ({
     messageId: match.containerId,
     itemId: match.itemId,
@@ -187,8 +192,8 @@ function applySearchResult(
     partIndex: 0,
     charStart: -1,
     charEnd: -1,
+    snippet: match.snippet ?? loadedSnippet(messages, match.containerId, query),
   }));
-  const { pendingPosition, navigation, query, unseen } = useFind.getState();
   const restore = pendingPosition !== null && matches.length > 0;
   const activeIndex = restore
     ? indexAtPosition(pendingPosition, result.total, matches.length)
@@ -245,7 +250,7 @@ async function revealMatch(
     message.querySelector<HTMLButtonElement>('button[aria-label="Read more"]')?.click();
     requestAnimationFrame(() => {
       if (!isCancelled()) {
-        scrollToMatch(message, query, match, hitsInItem(useFind.getState().matches, match));
+        scrollToMatch(message, query, match);
         paint();
       }
     });

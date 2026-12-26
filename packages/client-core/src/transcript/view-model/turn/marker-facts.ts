@@ -1,5 +1,6 @@
 /** What an event tool's pill says and opens on (T1g). Pure. */
 import { parseApprovedPlanResult } from '../../messages/plan-message';
+import type { TranscriptMessage } from '../transcript-message';
 import { extractResultContent, resolveResultText } from '../../tools/shared/result';
 import { settledStatus } from './tool-status';
 import { argText } from './tool-values';
@@ -60,6 +61,10 @@ export interface MarkerContext {
   readonly mode?: string;
   /** A monitor that goes on after its call returned. */
   readonly monitoring?: boolean;
+  /** Its work failed after the call returned. */
+  readonly failedLater?: boolean;
+  /** What a removed schedule did (`removedSchedule`). */
+  readonly schedule?: string;
 }
 
 function parsed(part: ToolPart): unknown {
@@ -126,7 +131,24 @@ function jobsOf(entries: readonly unknown[]): ScheduledJob[] {
   });
 }
 
-function scheduleMarker(part: ToolPart): Draft {
+/** What the schedule a call removes did, by the call that set it, while that one is loaded. */
+export function removedSchedule(part: ToolPart, messages: readonly TranscriptMessage[]): string | undefined {
+  const id = argText(part, 'id');
+  if (!id) return undefined;
+  for (const { content } of messages)
+    for (const set of content)
+      if (
+        set.type === 'tool-call' &&
+        set.toolName === 'CronCreate' &&
+        extractResultContent(set.result)
+          .split(/[^\w-]+/)
+          .includes(id)
+      )
+        return displayText(record(set.args)?.prompt) || displayText(record(set.args)?.cron) || undefined;
+  return undefined;
+}
+
+function scheduleMarker(part: ToolPart, { schedule }: MarkerContext): Draft {
   switch (part.toolName) {
     case 'ScheduleWakeup':
       return {
@@ -161,8 +183,8 @@ function scheduleMarker(part: ToolPart): Draft {
     case 'CronDelete':
       return {
         icon: 'cron-delete',
-        label: 'Removed schedule',
-        target: argText(part, 'prompt'),
+        label: schedule ? 'Removed schedule' : 'Removed a schedule',
+        target: schedule,
         body: note(argText(part, 'id')),
       };
     default: {
@@ -237,7 +259,7 @@ function draft(part: ToolPart, context: MarkerContext, running: boolean): Draft 
     case 'PushNotification':
       return notificationMarker(part);
     default:
-      return scheduleMarker(part);
+      return scheduleMarker(part, context);
   }
 }
 
@@ -263,7 +285,8 @@ export function markerFacts(part: ToolPart, context: MarkerContext): MarkerFacts
     text ? { type: 'answered', failed, text, body: facts.body } : facts.body;
   // Nothing came of it, so it isn't told as done.
   const tried = facts.icon === 'plan' ? facts : { ...facts, label: RUNNING[part.toolName] ?? facts.label };
-  if (status === 'failed') return { ...tried, receipt: 'failed', state: 'failed', body: answered(true) };
+  if (status === 'failed' || context.failedLater)
+    return { ...tried, receipt: 'failed', state: 'failed', body: answered(true) };
   if (running) return { ...facts, label: RUNNING[part.toolName] ?? facts.label, receipt: undefined, state: 'running' };
   if (status === 'stopped' || status === 'denied')
     return { ...tried, receipt: status, state: 'done', body: answered(false) };

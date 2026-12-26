@@ -69,11 +69,12 @@ function Steps({ rows }: { rows: SharedRow[] }) {
     </TraceCollapsible>
   );
 }
+/** A step folds only when the sharer's worker says it worked; an older one doesn't say. */
 function groups(rows: readonly SharedRow[]) {
   const result: SharedRow[][] = [];
   for (const row of rows) {
     const last = result[result.length - 1];
-    const folds = (r: SharedRow) => r.role === 'tool' && r.complete && !r.failed;
+    const folds = (r: SharedRow) => r.role === 'tool' && r.complete && r.failed === false;
     if (last && folds(last[0]!) && folds(row)) last.push(row);
     else result.push([row]);
   }

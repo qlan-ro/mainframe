@@ -61,19 +61,19 @@ function MoreActions({ title, parent, project, narrow }: PathProps & { narrow: b
   return (
     <>
       {narrow && title.projectName && (
-        <ContextMenuItem onSelect={project}>
+        <ContextMenuItem data-testid="session-menu-project" onSelect={project}>
           <Folder />
           {title.projectName}
         </ContextMenuItem>
       )}
       {parent && (
-        <ContextMenuItem disabled={!parent.onActivate} onSelect={parent.onActivate}>
+        <ContextMenuItem data-testid="session-menu-parent" disabled={!parent.onActivate} onSelect={parent.onActivate}>
           <CornerLeftUp />
           {parent.onActivate ? 'Open parent session' : parent.text}
         </ContextMenuItem>
       )}
       <SessionActions menu narrow={narrow} />
-      <ContextMenuItem onSelect={search}>
+      <ContextMenuItem data-testid="session-menu-search" onSelect={search}>
         <Search />
         Search
       </ContextMenuItem>

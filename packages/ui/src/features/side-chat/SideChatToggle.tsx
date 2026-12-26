@@ -65,7 +65,7 @@ export function SideChatToggle({ menu = false, collapse = false }: { menu?: bool
   const { toggle, status, label, parentChatId, inFront, unread, isRunning, isWaiting } = action;
   if (menu)
     return (
-      <ContextMenuItem onSelect={toggle}>
+      <ContextMenuItem data-testid="session-menu-side-chat" onSelect={toggle}>
         <ChatsIcon />
         {label}
       </ContextMenuItem>

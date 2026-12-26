@@ -45,6 +45,9 @@ import { ResultText } from '../tools/bodies/ResultText';
 import { useTranscriptScope } from '../messages/turn/transcript-scope';
 import { findSession, useSessionItems } from './use-session-items';
 
+const RunningTaskPreview = lazy(() =>
+  import('./TaskChatSteps').then((module) => ({ default: module.RunningTaskPreview })),
+);
 const TaskChatSteps = lazy(() => import('./TaskChatSteps').then((module) => ({ default: module.TaskChatSteps })));
 
 const NOTES: Partial<Record<RowStatus, string>> = {
@@ -176,6 +179,7 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
   const title = child?.title ?? parsed?.title ?? (facts.target || 'Task');
   useOpenOnNeed(unit.key, needsYou);
   const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
+  const { open } = useRowOpen(unit.key, failedOpen);
   const { onStop, stopping } = useTaskStop(title, task, parsed?.taskId, child?.custom);
   const duration = useStepDuration({ ...facts, running: status === 'running' });
   const archived = child?.status === 'archived';
@@ -242,11 +246,17 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
           onOpen={openChild}
         />
       </RowDisclosure>
-      <AgentPreview
-        rowKey={unit.key}
-        failed={failedOpen}
-        text={resultText({ part, parsed, status, messageId: unit.messageId, result }) || NOTES[status]}
-      />
+      {status === 'running' && parsed && !open ? (
+        <Suspense fallback={null}>
+          <RunningTaskPreview chatId={parsed.childChatId} rowKey={unit.key} failed={failedOpen} />
+        </Suspense>
+      ) : (
+        <AgentPreview
+          rowKey={unit.key}
+          failed={failedOpen}
+          text={resultText({ part, parsed, status, messageId: unit.messageId, result }) || NOTES[status]}
+        />
+      )}
     </>
   );
 }

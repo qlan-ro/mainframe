@@ -220,6 +220,20 @@ function NoneOngoing({ known }: { known: boolean }) {
   );
 }
 
+/** Says what a folded section leaves out: work that waits has no row there. */
+function activityCounts(ongoing: readonly ActivityEntry[], failed: number): string {
+  const count = (state: ActivityEntry['state']) => ongoing.filter((row) => row.state === state).length;
+  return [
+    [count('running'), 'running'],
+    [count('queued'), 'queued'],
+    [count('scheduled'), 'scheduled'],
+    [failed, 'failed'],
+  ]
+    .filter(([total]) => total)
+    .map((part) => part.join(' '))
+    .join(' · ');
+}
+
 export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
   const sectionRef = useActivityReveal(columnId);
   const hasMore = useChatExtras()?.state.historyWindow?.hasMore ?? false;
@@ -231,8 +245,7 @@ export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
   const open = useUiPrefs((s) => isSessionPanelSectionOpen(s.sessionPanelSections, 'activity'));
   const toggle = useUiPrefs((s) => s.toggleSessionPanelSection);
   const groups = activityGroups(ongoing, entries, true);
-  const running = ongoing.filter((row) => row.state === 'running').length;
-  const counts = [running && running + ' running', failed && failed + ' failed'].filter(Boolean).join(' · ');
+  const counts = activityCounts(ongoing, failed);
   const prior = activityGroups(earlier, entries, false).flat();
   const scope: EntryScope = { entries, chatId, adapterId, columnId, now, jumps, showOutput: show, onFocusLost };
   return (
@@ -249,7 +262,8 @@ export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
             className={cn(SECTION_HEADER, 'focus-visible:focus-line-inset')}
           >
             <ChevronRight className={cn('size-3', open && 'rotate-90')} />
-            Activity{known && <span className="ml-auto">{counts}</span>}
+            Activity
+            {known && <span className="ml-auto min-w-0 truncate">{counts}</span>}
           </button>
         </h3>
       }

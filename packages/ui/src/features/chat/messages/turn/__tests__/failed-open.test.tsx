@@ -11,7 +11,10 @@ vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null })
 vi.mock('@/lib/api/background-tasks', () => ({ listBackgroundTasks: vi.fn(), readBackgroundTaskOutput: vi.fn() }));
 
 // The task's own chat has no daemon here; its row and its Result are the real ones.
-vi.mock('../../../orchestration/TaskChatSteps', () => ({ TaskChatSteps: () => <div data-testid="task-steps" /> }));
+vi.mock('../../../orchestration/TaskChatSteps', () => ({
+  TaskChatSteps: () => <div data-testid="task-steps" />,
+  RunningTaskPreview: () => null,
+}));
 
 const toggle = (id: string) => screen.getByTestId(`chat-row-${id}-toggle`);
 const expanded = (id: string) => toggle(id).getAttribute('aria-expanded') === 'true';
@@ -144,6 +147,9 @@ it.each([
 ])('opens a failed delegation by what came after it: %s', (_what, steps, after, open) => {
   show([user('Hi'), assistant(steps), ...after]);
   expect(header()).toHaveAccessibleName('Worked, 2 agents');
+  // Only the failed one stays in sight under the agents that ended together.
+  expect(tasks()).toEqual([open[steps.findIndex((step) => step.toolCallId === 'bad')]]);
+  fireEvent.click(screen.getByTestId(/^chat-agent-batch-.*-toggle$/));
   expect(tasks()).toEqual(open);
 });
 

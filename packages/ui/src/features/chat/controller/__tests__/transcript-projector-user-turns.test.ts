@@ -12,7 +12,7 @@ import {
   type ChatStateEvent,
   type PendingUserMessage,
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
-import { dropUnsent, holdUnsent } from '../../composer/unsent/unsent-store';
+import { dropUnsent, failUnsent, holdUnsent } from '../../composer/unsent/unsent-store';
 import { TranscriptProjector } from '../transcript-projector';
 
 const IMAGE = { name: 'shot.png', mediaType: 'image/png', data: 'aGVsbG8=' };
@@ -196,10 +196,12 @@ it.each<[string, unknown, string, { restored?: boolean; remedy?: string }?]>([
   });
 });
 
-it('drops a failed send from the transcript only while the message box has its unsent row', () => {
+it('drops a failed send from the transcript only once the message box says it failed', () => {
   const draft = { text: 'text p1', items: [], attachments: [], references: {} };
   const unsentId = holdUnsent({ threadId: 'chat-1', draft, sent: [] });
   const events = [sending('p1', 1, { unsentId }), sending('p2', 2), failed('p1', 'no'), failed('p2', 'no')];
+  expect(project(...events).map(({ id }) => id)).toEqual(['local:p1', 'local:p2']);
+  failUnsent(unsentId, new Error('no'));
   expect(project(...events).map(({ id }) => id)).toEqual(['local:p2']);
   dropUnsent(unsentId);
   expect(project(...events).map(({ id }) => id)).toEqual(['local:p1', 'local:p2']);

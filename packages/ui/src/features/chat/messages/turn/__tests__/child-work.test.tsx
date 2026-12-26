@@ -160,3 +160,16 @@ it('summarises siblings until the reader opens their list and request', () => {
   fireEvent.click(screen.getByTestId('chat-row-agent-toggle'));
   expect(screen.getByTestId('chat-agent-prompt')).toHaveTextContent('Asked: Review it');
 });
+
+it('folds agents that have all ended down to the one that failed', () => {
+  useUiPrefs.setState({ finishedWork: 'open' });
+  const broken = agent({ toolCallId: 'broken', result: 'pnpm is not installed', isError: true });
+  show(turn(agent(), broken));
+  expect(screen.getByTestId('chat-agent-batch-agent-toggle')).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByTestId('chat-agent-batch-agent-receipt')).toHaveTextContent('1 done, 1 failed');
+  expect(screen.getByTestId('chat-row-broken')).toBeVisible();
+  expect(screen.queryByTestId('chat-row-agent')).toBeNull();
+  fireEvent.click(screen.getByTestId('chat-agent-batch-agent-toggle'));
+  expect(screen.getAllByTestId('chat-row-broken')).toHaveLength(1);
+  expect(screen.getByTestId('chat-row-agent')).toBeVisible();
+});

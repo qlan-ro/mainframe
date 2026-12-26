@@ -82,6 +82,14 @@ it('keeps the failure count while another call runs and settles with a neutral s
   expect(line(toggle)).not.toHaveAttribute('data-status');
 });
 
+it('counts the failures at the end of the line on the phone, which cuts a long label', () => {
+  document.documentElement.dataset.transcriptDensity = 'touch';
+  onTestFinished(() => void delete document.documentElement.dataset.transcriptDensity);
+  show(done(bash('b', 'pnpm lint', failed), read('r1'), bash('c', 'ls')));
+  expect(title(group('b'))).toBe('Read 1 file, ran 2 commands');
+  expect(screen.getByTestId('chat-step-group-b-receipt')).toHaveTextContent(/^1 failed$/);
+});
+
 it('folds repeated calls of one integration tool inside the run, with their own count', () => {
   const mcp = (id: string) => tool({ toolCallId: id, toolName: 'mcp__linear__get_issue', args: { id } });
   show(done(mcp('m1'), mcp('m2'), mcp('m3'), bash('b', 'ls')));

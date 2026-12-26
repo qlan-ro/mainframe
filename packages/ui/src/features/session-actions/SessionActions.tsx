@@ -13,7 +13,7 @@ function Share({ chatId, menu, specialist }: { chatId: string; menu: boolean; sp
   if (menu) {
     if (!shared && !hasReaders) return null;
     return (
-      <ContextMenuItem disabled={!!reason} onSelect={run}>
+      <ContextMenuItem data-testid="session-menu-share" disabled={!!reason} onSelect={run}>
         <UsersRound />
         <span>
           {shared ? label : 'Share…'}

@@ -1,4 +1,4 @@
-import { AgentPreview } from './AgentPreview';
+import { AgentPreview, latestStep } from './AgentPreview';
 /** A sub-agent: its name, what it was asked, its steps as rows, and what it answered (T1c). */
 import { Button } from '@/components/ui/button';
 import { useRetainedValue } from '@/components/ui/disclosure-state';
@@ -140,9 +140,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
     historical?.toolUseCount == null ? undefined : `${historical.toolUseCount} tools`,
     historical?.tokens == null ? undefined : `${historical.tokens} tokens`,
   );
-  const last = part.messages?.[part.messages.length - 1];
-  const latest = last?.role === 'assistant' ? last.content[last.content.length - 1] : undefined;
-  const preview = latest?.type === 'tool-call' ? latest.toolName : latest?.type === 'text' ? latest.text : undefined;
+  const preview = latestStep(part.messages ?? []);
   return (
     <>
       <RowDisclosure

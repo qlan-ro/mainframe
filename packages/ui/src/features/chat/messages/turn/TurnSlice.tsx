@@ -6,7 +6,8 @@ import { memo, useContext, useMemo, useState, useSyncExternalStore, type ReactNo
 import { MessagePrimitive } from '@assistant-ui/react';
 import { shallow } from 'zustand/shallow';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
-import type { MessageSlice } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import type { LiveChildren } from './live-children';
+import type { MessageSlice, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { TraceCollapsible, TraceCollapsibleContent } from '@/components/ui/trace';
 import { cn } from '@/lib/utils';
 import { EventMarker } from '../../tools/markers/EventMarker';
@@ -157,6 +158,15 @@ function useHiddenSteps(steps: readonly Step[], open: boolean, plain: boolean): 
   return useMemo(() => keys.split('\n'), [keys]);
 }
 
+/** The monitors that stay out of the folded work: those still watching, and those that failed after their call returned. */
+function watchedMonitors(slice: MessageSlice, { background }: LiveChildren, { completions }: TurnModel): string {
+  if (!background.size && !completions.size) return '';
+  return slice.work
+    .flatMap(({ part }) => (part.type === 'tool-call' && part.toolName === 'Monitor' ? [part.toolCallId] : []))
+    .filter((call) => background.has(call) || completions.get(call)?.status === 'failed')
+    .join(' ');
+}
+
 function useEntries(slice: MessageSlice): ReactNode[] {
   const turn = useTurnSelector(({ model }) => model.turns.get(slice.turnKey), undefined);
   // The running turn has no record yet: its steps show as they come, and its progress indicator says it runs.
@@ -164,19 +174,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   const open = useTurnSelector((state) => running || state.open(slice.turnKey), true);
   const plain = useTranscriptScroll()?.owned === true;
   const steps = useSliceSteps(slice);
-  const monitoring = useTurnSelector(
-    ({ children }) =>
-      children.background.size === 0
-        ? ''
-        : slice.work
-            .flatMap(({ part }) =>
-              part.type === 'tool-call' && part.toolName === 'Monitor' && children.background.has(part.toolCallId)
-                ? [part.toolCallId]
-                : [],
-            )
-            .join(' '),
-    '',
-  );
+  const watched = useTurnSelector(({ children, model }) => watchedMonitors(slice, children, model), '');
   const hidden = useHiddenSteps(steps, open, plain);
   const ended = useTurnSelector(({ model }) => endedIn(model, slice.turnKey, steps), '');
   useTraceExplored(slice.turnKey, steps, open);
@@ -200,26 +198,26 @@ function useEntries(slice: MessageSlice): ReactNode[] {
         entries.push(
           <SliceWork key={step.key} turnKey={slice.turnKey} open={open} retained={plain} className="py-0.5">
             <AgentBatch steps={batch}>
-              {batch.flatMap((item) =>
+              {(item) =>
                 stepEntries(slice, item, {
                   open,
                   mounted: open || hidden.includes(item.key),
                   ended,
                   running,
                   retained: plain,
-                }),
-              )}
+                })
+              }
             </AgentBatch>
           </SliceWork>,
         );
       continue;
     }
     if (
-      monitoring &&
+      watched &&
       step.type === 'single' &&
       step.unit.part.type === 'tool-call' &&
       step.unit.part.toolName === 'Monitor' &&
-      monitoring.split(' ').includes(step.unit.part.toolCallId)
+      watched.split(' ').includes(step.unit.part.toolCallId)
     ) {
       entries.push(<EventMarker key={step.key} unit={step.unit} part={step.unit.part} />);
       continue;

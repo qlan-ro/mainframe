@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { markerFacts, type MarkerContext } from '../../../../../src/transcript/view-model/turn/marker-facts';
+import type { TranscriptMessage } from '../../../../../src/transcript/view-model/transcript-message';
+import {
+  markerFacts,
+  removedSchedule,
+  type MarkerContext,
+} from '../../../../../src/transcript/view-model/turn/marker-facts';
 import { call } from './fixtures';
 
 const context = (overrides: Partial<MarkerContext> = {}): MarkerContext => ({ pending: new Set(), ...overrides });
@@ -85,6 +90,21 @@ describe('what each pill says', () => {
     expect(facts('Monitor', args, {}, { monitoring: true })).toMatchObject({ label: 'Monitoring', state: 'running' });
     expect(facts('Monitor', args)).toMatchObject({ label: 'Monitored', state: 'done', target: 'pnpm dev', mono: true });
     expect(facts('Monitor', { ...args, description: 'the build' })).toMatchObject({ target: 'the build', mono: true });
+  });
+
+  it('names a removed schedule by what it did, or says only that one was removed', () => {
+    const set = (id: string, prompt: string) => call('CronCreate', { cron: '0 9 * * *', prompt }, json({ id }));
+    const remove = call('CronDelete', { id: 'cron_91c2' });
+    const loaded = [{ content: [set('cron_1', 'Water the plants'), set('cron_91c2', 'Post the review status')] }];
+    const schedule = removedSchedule(remove, loaded as unknown as readonly TranscriptMessage[]);
+    expect(facts('CronDelete', { id: 'cron_91c2' }, {}, { schedule })).toMatchObject({
+      label: 'Removed schedule',
+      target: 'Post the review status',
+    });
+    expect(removedSchedule(remove, [])).toBeUndefined();
+    const unnamed = facts('CronDelete', { id: 'cron_91c2' });
+    expect(unnamed).toMatchObject({ label: 'Removed a schedule' });
+    expect(unnamed.target).toBeUndefined();
   });
 
   it('tells the three worktree operations apart', () => {

@@ -30,7 +30,7 @@ import { buildChatExtras, isRunningFromState, useChatExtrasState } from './chat-
 import { createForLocal } from '../../sessions/runtime/new-thread-coordinator';
 import { chatControllerRegistry } from '../../sessions/runtime/chat-controller-registry';
 import { forgetSentCaptures, restoreSentCapture } from '../composer/draft-content/draft-content-store';
-import { failUnsent, moveUnsent, unsentIdOf } from '../composer/unsent/unsent-store';
+import { failUnsent, moveUnsent, unsentIdOf, useUnsentMessages } from '../composer/unsent/unsent-store';
 import { reportUnsent } from '../composer/unsent/report-unsent';
 import { useComposerDraft } from './use-composer-draft';
 
@@ -122,7 +122,8 @@ export function useChatThreadRuntime(
   // every unchanged tool-call part) referentially stable across frames, which
   // is what lets assistant-ui skip the rest of the transcript on a chunk.
   const projector = useMemo(() => new TranscriptProjector(), []);
-  const messageRepository = useMemo(() => projector.projectRepository(state), [projector, state]);
+  const unsent = useUnsentMessages((s) => s.entries);
+  const messageRepository = useMemo(() => projector.projectRepository(state, unsent), [projector, state, unsent]);
 
   const extrasState = useChatExtrasState(state);
   const extras = useMemo(() => buildChatExtras(controller, port, extrasState), [controller, port, extrasState]);

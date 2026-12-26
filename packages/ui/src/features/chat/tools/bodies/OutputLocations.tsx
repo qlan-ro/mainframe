@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useOpenFile } from '../chat-tool-context';
 import { isTouchTranscript } from '../../transcript-density';
 
-const location = /(?<=^|[\s("'’\[])([\w./@+-]+\.[\w-]+):([1-9]\d{0,8})(?::([1-9]\d{0,8}))?(?!\d)/gu;
+const location = /(?<=^|[\s("'’\[])([\w./@+-]+\.(?=[\d-]*[a-z_])[\w-]+):([1-9]\d{0,8})(?::([1-9]\d{0,8}))?(?!\d)/giu;
 
 export function OutputLocations({ text, fallback }: { text: string; fallback?: ReactNode }) {
   if (isTouchTranscript()) return fallback ?? text;
@@ -24,6 +24,7 @@ function LocationLink({ label, path, line, column }: { label: string; path: stri
   return (
     <a
       href="#"
+      data-testid="chat-output-location"
       className="text-primary underline focus-visible:focus-line-inset"
       onClick={(event) => {
         event.preventDefault();

@@ -255,3 +255,15 @@ it('keeps finished siblings with the running agent when activity is collapsed', 
   expect(rowOf('done')).toBeVisible();
   expect(rowOf('active')).toBeVisible();
 });
+
+it('counts work that waits in the header when nothing runs, and still when the section is folded', () => {
+  renderSection(
+    row('next', { state: 'queued' }),
+    row('nightly', { state: 'scheduled' }),
+    row('b', { state: 'queued' }),
+  );
+  const header = screen.getByTestId('session-panel-activity-toggle');
+  expect(header).toHaveTextContent('Activity2 queued · 1 scheduled');
+  fireEvent.click(header);
+  expect(header).toHaveTextContent('2 queued · 1 scheduled');
+});
