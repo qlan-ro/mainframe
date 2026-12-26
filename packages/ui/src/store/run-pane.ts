@@ -203,27 +203,10 @@ export function closeRunTab(run: RunState, paneId: string, tabId: string, visibl
   return { ...run, panes, flex: panes.length === 1 ? [1, 1] : run.flex };
 }
 
-/**
- * Close a whole pane (un-split). Returns `null` when no panes remain.
- */
-export function closePane(run: RunState, paneId: string): RunState | null {
-  const panes = run.panes.filter((p) => p.id !== paneId);
-  if (panes.length === 0) return null;
-  return { ...run, panes, flex: [1, 1] };
-}
-
 /** Every tab id of `kind` in the workspace state (across all panes). */
 export function tabIdsInRun(run: RunState | null, kind: RunTabKind): string[] {
   if (!run) return [];
   return run.panes.flatMap((p) => p.tabs.filter((t) => t.kind === kind).map((t) => t.id));
-}
-
-/** Tab ids of `kind` in a single pane. */
-export function tabIdsInPane(run: RunState | null, paneId: string, kind: RunTabKind): string[] {
-  if (!run) return [];
-  const pane = run.panes.find((p) => p.id === paneId);
-  if (!pane) return [];
-  return pane.tabs.filter((t) => t.kind === kind).map((t) => t.id);
 }
 
 /** Tab ids of `kind` belonging to a launch scope (across all panes). */

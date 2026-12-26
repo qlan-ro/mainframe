@@ -8,12 +8,10 @@ import { persist } from 'zustand/middleware';
 import {
   addRunTab as addRunTabReducer,
   activateRunTab as activateRunTabReducer,
-  closePane as closePaneReducer,
   closeRunTab as closeRunTabReducer,
   releaseRunScope as releaseRunScopeReducer,
   retargetUrlTab as retargetUrlTabReducer,
   tabIdsForScope,
-  tabIdsInPane,
   type RunState,
   type RunTab,
   type TabMode,
@@ -86,7 +84,6 @@ export interface LayoutStore {
   settleComposerAutofocus: (tabId: string) => void;
   setUrlTabTarget: (tabId: string, url: string, title: string) => void;
   closeRunTab: (paneId: string, tabId: string) => void;
-  closePane: (paneId: string) => void;
   releaseRunScope: (scopeKey: string) => void;
   /** Stop saving the workspaces of sessions the active worker archived or deleted. Kills nothing. */
   endSessions: (sessionIds: readonly string[]) => void;
@@ -126,7 +123,7 @@ export const useLayoutStore = create<LayoutStore>()(
       },
 
       // Hiding PRESERVES panes and kills nothing (detach, not dispose);
-      // kill-before-remove stays on closeRunTab / closePane / releaseRunScope.
+      // kill-before-remove stays on closeRunTab / releaseRunScope.
       toggleSurface(surface) {
         const { layout, run } = get();
         if (isSurfaceFloor(layout, surface)) return;
@@ -231,18 +228,6 @@ export const useLayoutStore = create<LayoutStore>()(
           visible?.panes.find((p) => p.id === paneId),
         );
         const collapse = nothingVisible(nextRun, tab);
-        writeWorkspace({ layout: collapse ? removeSurface(layout, 'workspace') : layout, run: nextRun });
-      },
-
-      closePane(paneId) {
-        const { layout, run } = get();
-        if (!run) return;
-        if (guardArtifacts(get, paneId)) return;
-        killAndDisposeCachedTerminals(tabIdsInPane(run, paneId, 'terminal'));
-        releaseUrlTunnels(tabIdsInPane(run, paneId, 'url'));
-        const closed = run.panes.find((p) => p.id === paneId)?.tabs[0];
-        const nextRun = closePaneReducer(run, paneId);
-        const collapse = nothingVisible(nextRun, closed);
         writeWorkspace({ layout: collapse ? removeSurface(layout, 'workspace') : layout, run: nextRun });
       },
 

@@ -88,7 +88,6 @@ describe('URL tab tunnel release', () => {
   // The daemon decides whether anyone else still holds the port (#438), so a removal only releases.
   it.each([
     ['closeRunTab', () => store().closeRunTab('pane-1', 'url-a')],
-    ['closePane', () => store().closePane('pane-1')],
     ['releaseRunScope', () => store().releaseRunScope('scope-a')],
   ])('%s releases the tab’s own consumer and never stops the tunnel', (_name, remove) => {
     remove();

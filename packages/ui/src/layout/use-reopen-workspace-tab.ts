@@ -13,6 +13,7 @@ export function useReopenWorkspaceTab(paneId?: string) {
       if (useLayoutStore.getState().activeSessionId !== session) return;
       if (tab.kind === 'chat' && tab.chatId)
         openChatTab({ chatId: tab.chatId, role: tab.role ?? 'session', title: tab.title });
+      else if (tab.artifact) emitSurfaceIntent({ type: 'open-artifact-tab', title: tab.title, target: tab.artifact });
       else if (tab.kind === 'url') emitSurfaceIntent({ type: 'open-url-tab', url: tab.url, paneId });
       else if (tab.path) {
         if (tab.kind === 'diff')

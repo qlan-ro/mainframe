@@ -84,7 +84,7 @@ side._
 | WS8 | Split / un-split | P0 | workspace has content | surface-rail-workspace, workspace-pane-close-${…} | the title-bar Workspace toggle is disabled at the dynamic floor (whichever surface is the sole lit one); a secondary pane's close un-splits without hiding the primary |
 | WS9 | Tab drag between panes | P1 | 2 panes | data-drop-surface="workspace" | dragging a tab onto an edge splits into a second pane; dragging back to center rejoins and un-splits; Escape cancels a drag mid-gesture, pane count unchanged |
 | WS10 | Layout persistence per session | P0 | layout arranged, switch sessions | — (`mf:session-layout` v2) | arranging a layout in session A does not leak into session B; A's arrangement is restored on return |
-| WS11 | Hide vs. close | P1 | a file open in a pane | — | `toggleSurface('workspace')` hides but preserves panes and tabs; the terminal cache detaches without disposing; kill-before-remove and tunnel release only happen on the real close paths (`closeRunTab`, `closePane`, `releaseRunScope`) |
+| WS11 | Hide vs. close | P1 | a file open in a pane | — | `toggleSurface('workspace')` hides but preserves panes and tabs; the terminal cache detaches without disposing; kill-before-remove and tunnel release only happen on the real close paths (`closeRunTab`, `releaseRunScope`) |
 | WS12 | Search project files | P1 | project active | file-picker-dialog, file-picker-input, file-picker-row-${…} | Arrow keys move through results. Enter opens the selection. |
 | WS13 | Open file | P1 | project active | directory-picker, directory-picker-row-${…}, directory-picker-confirm | Browse the active daemon. Only a file enables Select. Cancel and Escape leave Workspace unchanged. |
 
