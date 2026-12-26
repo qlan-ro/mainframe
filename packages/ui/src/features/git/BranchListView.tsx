@@ -2,7 +2,8 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { Plus } from 'lucide-react';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
-import { BranchList, type BranchListProps } from './BranchList';
+import { BranchList, pickedBranch, type BranchListProps } from './BranchList';
+import { PICKED } from './BranchRow';
 import type { PushRejection } from './use-branch-actions';
 import { SyncRow } from './SyncRow';
 
@@ -26,9 +27,7 @@ function searchKey(event: React.KeyboardEvent<HTMLInputElement>) {
   }
   if (event.key === 'Enter' && event.currentTarget.value.trim()) {
     event.preventDefault();
-    const rows = [...(menu?.querySelectorAll<HTMLElement>('[data-branch]') ?? [])];
-    const exact = rows.find((row) => row.dataset.branch === event.currentTarget.value.trim());
-    (exact ?? rows[0] ?? menu?.querySelector<HTMLElement>('[data-create-branch]'))?.click();
+    menu?.querySelector<HTMLElement>('[data-picked]')?.click();
   }
 }
 
@@ -41,7 +40,8 @@ export function BranchListView({
   rejection,
   ...list
 }: BranchListViewProps) {
-  const { currentBranch, local, search, actions } = list;
+  const { currentBranch, local, search, actions, remote } = list;
+  const picked = pickedBranch(list);
   return (
     <>
       <MenuSearchField className="mx-1 my-1 w-auto">
@@ -54,7 +54,7 @@ export function BranchListView({
           placeholder="Search branches…"
         />
       </MenuSearchField>
-      <DropdownMenuItem data-create-branch data-testid="git-new-branch" onSelect={onNewBranch}>
+      <DropdownMenuItem data-testid="git-new-branch" {...(search.trim() && !picked && PICKED)} onSelect={onNewBranch}>
         <Plus className="size-3.5 text-primary" />
         <FadeLabel className="flex-1">{search ? `Create branch “${search}”` : 'New branch…'}</FadeLabel>
       </DropdownMenuItem>
@@ -65,11 +65,12 @@ export function BranchListView({
         checking={checking}
         failed={failed}
         retry={retry}
+        remotes={remote}
         onPull={actions.onPull}
         onPush={actions.onPush}
       />
       <DropdownMenuSeparator />
-      <BranchList {...list} />
+      <BranchList {...list} picked={picked} />
     </>
   );
 }

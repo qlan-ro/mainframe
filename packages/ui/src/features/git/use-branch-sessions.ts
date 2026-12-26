@@ -40,7 +40,7 @@ export function useBranchSessions({ projectId, chatId, folder }: BranchActionsPr
     return {
       here,
       latestIn,
-      working: workingIn(sessions, path, projects).length > 0,
+      working: workingIn(sessions, path, projects).map(({ title }) => title?.trim() || 'Untitled session'),
       openSession(id: string) {
         takeTurn();
         aui.threads.switchToThread(id);

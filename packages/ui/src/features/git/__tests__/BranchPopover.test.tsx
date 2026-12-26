@@ -80,7 +80,7 @@ it('says which branches are not pushed and how far others are apart, and nothing
   git.getGitBranches.mockResolvedValue({ ...BRANCHES, local });
   await renderPopover();
   const texts = ['main', 'feat/login', 'topic'].map((name) => get(`branch-row-${name}`).textContent);
-  expect(texts).toEqual(['main', 'feat/login21', 'topicNo sessionnot pushed']);
+  expect(texts).toEqual(['main', 'feat/login21', 'topicNo session·not pushed']);
 });
 
 it('shows how old each branch is, and how many branches are only on the remote', async () => {
@@ -100,11 +100,11 @@ it('shows how old each branch is, and how many branches are only on the remote',
 });
 
 it.each([
-  [{ tracking: undefined }, 'Publish mainNot pushed yet'],
-  [{ ahead: 1 }, 'Push 1 commitmain'],
-  [{ behind: 3 }, 'Pull 3 commitsmain'],
+  [{ tracking: undefined }, 'Publish mainNot on origin yet'],
+  [{ ahead: 1 }, 'Push 1 commitmain, checked just now'],
+  [{ behind: 3 }, 'Pull 3 commitsmain, checked just now'],
   [{ behind: 3, ahead: 2 }, 'Pull 3 commitsMerges them with your 2 on main'],
-  [{}, 'Up to datemain'],
+  [{}, 'Up to datemain, checked just now'],
 ])('says what the next step with the current branch does: %j', async (state, shown) => {
   const local = [{ name: 'main', current: true, tracking: 'origin/main', ...state }];
   git.getGitBranches.mockResolvedValue({ ...BRANCHES, local });
@@ -195,7 +195,7 @@ it('keeps a failed fetch in the sync row and offers the next step after retry', 
     local: [{ name: 'main', current: true, tracking: 'origin/main', behind: 2, ahead: 0 }],
   });
   await renderPopover();
-  expect(get('sync')).toHaveTextContent('Retry');
+  expect(get('sync')).toHaveTextContent('Couldn’t reach origin');
   click('sync');
   await waitFor(() => expect(get('sync')).toHaveTextContent('Pull 2 commits'));
   git.gitPull.mockResolvedValue({ status: 'up-to-date' });

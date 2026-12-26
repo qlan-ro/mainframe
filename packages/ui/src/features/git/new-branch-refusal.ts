@@ -7,6 +7,9 @@ function listed(files: string[]): string {
   return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
+/** Any other refusal is about the branch to start from. */
+export const isAboutName = (message: string) => /branch named|valid branch name|cannot lock ref/.test(message);
+
 /** Git lists the files that block a switch on indented lines under its error. */
 export function newBranchRefusal(message: string, startPoint: string): string {
   const lines = message.split('\n');

@@ -22,8 +22,7 @@ function onRemotesOnly(remote: string[], local: BranchInfo[]): string | null {
   return `${rest.length} more on ${place}. Search to find ${rest.length === 1 ? 'it' : 'them'}.`;
 }
 
-export function BranchList({ local, remote, currentBranch, search, actions }: BranchListProps) {
-  const [now] = useState(Date.now);
+function found({ local, remote, currentBranch, search }: BranchListProps) {
   const needle = search.trim().toLowerCase();
   const matches = (name: string) => name.toLowerCase().includes(needle);
   const branches = local
@@ -33,8 +32,23 @@ export function BranchList({ local, remote, currentBranch, search, actions }: Br
         Number(b.name === currentBranch) - Number(a.name === currentBranch) ||
         (b.lastCommitAt ?? 0) - (a.lastCommitAt ?? 0),
     );
-  const remotes = needle ? remote.filter(matches) : [];
-  const more = needle ? null : onRemotesOnly(remote, local);
+  return { branches, remotes: needle ? remote.filter(matches) : [] };
+}
+
+/** The branch that Enter takes: the one of that name, or else the first found. */
+export function pickedBranch(props: BranchListProps): string | undefined {
+  const typed = props.search.trim();
+  if (!typed) return undefined;
+  const { branches, remotes } = found(props);
+  const names = [...branches.map(({ name }) => name), ...remotes];
+  return names.includes(typed) ? typed : names[0];
+}
+
+export function BranchList({ picked, ...props }: BranchListProps & { picked?: string }) {
+  const { local, remote, currentBranch, search, actions } = props;
+  const [now] = useState(Date.now);
+  const { branches, remotes } = found(props);
+  const more = search.trim() ? null : onRemotesOnly(remote, local);
   return (
     <div data-testid="git-branch-list">
       {branches.map((branch) => (
@@ -42,6 +56,7 @@ export function BranchList({ local, remote, currentBranch, search, actions }: Br
           key={branch.name}
           branch={branch}
           isCurrent={branch.name === currentBranch}
+          picked={branch.name === picked}
           now={now}
           actions={actions}
         />
@@ -52,6 +67,7 @@ export function BranchList({ local, remote, currentBranch, search, actions }: Br
           branch={{ name, current: false }}
           isCurrent={false}
           isRemote
+          picked={name === picked}
           now={now}
           actions={actions}
         />
