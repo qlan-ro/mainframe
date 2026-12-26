@@ -1,3 +1,4 @@
+import type { ArtifactLocation } from './artifact-tab';
 import type { TabMode } from './run-pane';
 import type { SettingsTab } from './settings';
 
@@ -24,6 +25,7 @@ export type SurfaceIntent =
   | { type: 'open-file-picker' }
   /** Spawn a new terminal in the workspace (optionally targeting a pane). */
   | { type: 'new-terminal'; paneId?: string }
+  | { type: 'open-artifact-tab'; title: string; target: ArtifactLocation }
   /**
    * Open (or focus) a URL tab in the workspace (optionally targeting a pane).
    * Omit `url` for a blank tab — it renders the address bar with nothing loaded,

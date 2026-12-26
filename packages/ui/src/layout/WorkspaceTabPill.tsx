@@ -30,7 +30,8 @@
  * workspace-tab-unsaved-<id>.
  */
 import { emitSurfaceIntent } from '@/store/surface-intents';
-import { Bot, Code, Diff, Eye, FileText, Globe, Split, Square, SquareTerminal, Terminal, X } from 'lucide-react';
+import { useArtifactLabels } from '@/features/artifact-library/tab-context';
+import { Bot, Lock, Code, Diff, Eye, FileText, Globe, Split, Square, SquareTerminal, Terminal, X } from 'lucide-react';
 import { ChatIcon, ChatsIcon } from '@/components/ui/glyphs';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -56,6 +57,7 @@ import { isConversationTab, type ChatTabRole, type RunPane, type RunTab } from '
 const GLYPHS: Record<Exclude<RunTab['kind'], 'chat'>, typeof Eye> = {
   preview: Eye,
   url: Globe,
+  artifact: FileText,
   html: Globe,
   console: SquareTerminal,
   terminal: Terminal,
@@ -106,7 +108,9 @@ function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: Workspace
   // toolbar uses; only launch tabs carry a `config`, so terminals keep their glyph.
   const config = tab.config ? configs.find((c) => c.name === tab.config) : undefined;
   const live = config ? isLaunchStatusLive(scopeStatuses[config.name]) : false;
-  const { glyph: Glyph, className: glyphClass } = tabGlyph(tab);
+  const { glyph, className: glyphClass } = tabGlyph(tab);
+  const label = useArtifactLabels((labels) => tab.artifact && labels.get(tab.artifact));
+  const Glyph = label?.privateDraft ? Lock : glyph;
 
   return (
     <div
@@ -143,7 +147,7 @@ function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: Workspace
         className={cn(!isActive && 'flex-1', tab.mode === 'preview' && 'italic')}
         tooltipDelay={600}
       >
-        {title}
+        {label?.title ?? title}
       </FadeLabel>
       {live && config && (
         <Hint label={`Stop ${title}`}>
@@ -171,11 +175,11 @@ function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: Workspace
           !isActive && live && 'right-8.5',
         )}
       >
-        <Hint label={`Close ${title}`}>
+        <Hint label={`Close ${label?.title ?? title}`}>
           <Button
             data-testid={`workspace-tab-close-${tab.id}`}
             {...TAB_CLOSE_ATTR}
-            aria-label={`Close ${title}`}
+            aria-label={`Close ${label?.title ?? title}`}
             tabIndex={-1}
             variant="ghost"
             size="icon-xs"

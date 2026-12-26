@@ -235,8 +235,8 @@ function OpenArtifact(props: Open) {
 
 export function ArtifactPage(props: Props) {
   const { api, artifactId, version, onChanged, onBack, onClose } = props;
-  const comment = useCommentDraft(props.onDirtyChange);
-  const [view, setView] = useState<View>(props.initialView ?? 'preview');
+  const comment = useCommentDraft(props.onDirtyChange, JSON.stringify([props.membershipId, artifactId, version]));
+  const [view, setView] = useState<View>(comment.body ? 'comments' : (props.initialView ?? 'preview'));
   const result = useRead(
     useCallback(
       () => (version === undefined ? api.latest(artifactId) : api.version({ artifactId, version })),

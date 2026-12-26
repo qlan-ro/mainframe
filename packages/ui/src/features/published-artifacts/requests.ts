@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { ArtifactTabContext, tabComments } from '../artifact-library/tab-context';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '@/features/artifact-library/draft-files';
 import { transientCloudFailure } from '@/features/cloud/transient';
 
@@ -93,8 +94,16 @@ export function useRequestIds() {
 }
 
 /** A comment being written. It lives above the views, so the page and the comments can be read in turn. */
-export function useCommentDraft(onDirtyChange: (dirty: boolean) => void) {
-  const [body, setBody] = useState('');
+export function useCommentDraft(onDirtyChange: (dirty: boolean) => void, key: string) {
+  const tab = useContext(ArtifactTabContext);
+  const [body, update] = useState(() => {
+    const saved = tab && tabComments.get(tab);
+    return saved?.key === key ? saved.body : '';
+  });
+  function setBody(text: string) {
+    if (tab) tabComments.set(tab, { key, body: text });
+    update(text);
+  }
   const ids = useRequestIds();
   const dirty = body.trim() !== '';
   useEffect(() => {

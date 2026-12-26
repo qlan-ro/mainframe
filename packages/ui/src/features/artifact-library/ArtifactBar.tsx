@@ -1,5 +1,6 @@
 /** The actions bar over an open artifact, laid out like the browser tab's toolbar. */
-import type { ReactNode } from 'react';
+import { ArtifactTabContext, useArtifactLabel } from './tab-context';
+import { useContext, type ReactNode } from 'react';
 import { ArrowLeft, ChevronDown, Lock, RotateCw, X, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -73,19 +74,22 @@ function FilePicker({ files, path, changed = [], onPath }: FilesProps) {
 }
 
 function Location<V extends string>({ title, isPrivate, files, path, changed, onPath, ...bar }: Props<V>) {
+  const tab = useArtifactLabel(title, isPrivate);
   return (
-    <InputGroup className="h-7 min-w-56 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
+    <InputGroup className="h-7 min-w-52 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
       <InputGroupAddon className="gap-1">
-        <Hint label="Back to artifacts">
-          <InputGroupButton
-            data-testid="artifact-back"
-            size="icon-xs"
-            aria-label="Back to artifacts"
-            onClick={bar.onBack}
-          >
-            <ArrowLeft />
-          </InputGroupButton>
-        </Hint>
+        {!tab && (
+          <Hint label="Back to artifacts">
+            <InputGroupButton
+              data-testid="artifact-back"
+              size="icon-xs"
+              aria-label="Back to artifacts"
+              onClick={bar.onBack}
+            >
+              <ArrowLeft />
+            </InputGroupButton>
+          </Hint>
+        )}
         {bar.onReload && (
           <Hint label="Reload">
             <InputGroupButton data-testid="artifact-reload" size="icon-xs" aria-label="Reload" onClick={bar.onReload}>
@@ -95,12 +99,12 @@ function Location<V extends string>({ title, isPrivate, files, path, changed, on
         )}
       </InputGroupAddon>
       <div className="flex min-w-0 flex-1 items-center gap-1.5 px-2 text-meta text-ink-secondary">
-        {isPrivate && <Lock className="size-3 shrink-0" aria-label="Private" />}
-        <FadeLabel data-testid="artifact-title">{title}</FadeLabel>
+        {!tab && isPrivate && <Lock className="size-3 shrink-0" aria-label="Private" />}
+        {!tab && <FadeLabel data-testid="artifact-title">{title}</FadeLabel>}
         {bar.versionMenu}
         {path && onPath && files && (
           <>
-            <span aria-hidden>/</span>
+            {(!tab || bar.versionMenu) && <span aria-hidden>/</span>}
             <FilePicker files={files} path={path} changed={changed} onPath={onPath} />
           </>
         )}
@@ -132,6 +136,7 @@ function ViewTabs<V extends string>({ views = [], view, onView }: Pick<Props<V>,
 }
 
 export function ArtifactBar<V extends string>({ children, ...props }: Props<V>) {
+  const tab = useContext(ArtifactTabContext);
   return (
     <div
       role="toolbar"
@@ -142,15 +147,17 @@ export function ArtifactBar<V extends string>({ children, ...props }: Props<V>) 
       <Location {...props} />
       {props.views && <ViewTabs views={props.views} view={props.view} onView={props.onView} />}
       {children}
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        aria-label="Close artifacts"
-        data-testid="artifact-close"
-        onClick={props.onClose}
-      >
-        <X />
-      </Button>
+      {!tab && (
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label="Close artifacts"
+          data-testid="artifact-close"
+          onClick={props.onClose}
+        >
+          <X />
+        </Button>
+      )}
     </div>
   );
 }
