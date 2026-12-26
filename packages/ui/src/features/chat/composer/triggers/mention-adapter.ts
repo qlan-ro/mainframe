@@ -44,7 +44,8 @@ export function classifyMention(token: string): Classified {
   return dir.startsWith('/') || dir.startsWith('~') ? { mode: 'fs', dir, leaf } : { mode: 'tree', dir, leaf };
 }
 
-const fileItem = (f: FileResult): TriggerItem => ({
+const pathItem = (path: string) => fileItem({ path, name: path.split('/').pop() || path });
+const fileItem = (f: Pick<FileResult, 'path' | 'name'>): TriggerItem => ({
   id: f.path,
   type: 'file',
   label: f.name,
@@ -68,6 +69,7 @@ const agentItem = (a: AgentConfig): TriggerItem => ({
 // ---------------------------------------------------------------------------
 
 export interface MentionCacheDeps {
+  sessionFiles?: (() => Promise<string[]>) | undefined;
   searchFiles: (q: string) => Promise<FileResult[]>;
   getFileTree: (dir: string) => Promise<FileTreeEntry[]>;
   browseFilesystem: (dir: string) => Promise<FileTreeEntry[]>;
@@ -76,17 +78,19 @@ export interface MentionCacheDeps {
 export interface MentionCache {
   /** Items for the parsed body, read synchronously from cache (agents merged by the adapter). */
   getItems(body: string): TriggerItem[];
-  /** Kick off the fetch for the parsed body unless a fresh answer is held; no-op for an empty fuzzy query. */
+  /** Kick off the fetch for the parsed body unless a fresh answer is held. */
   request(body: string): void;
   /** Whether the first items for the parsed body are still being fetched. */
   isSearching(body: string): boolean;
   subscribe(listener: () => void): () => void;
 }
 
-/** Cache key + fetch for a classified body. Null = nothing to fetch (empty fuzzy). */
+/** Cache key + fetch for a classified body. Null = nothing to fetch. */
 function fetchPlan(deps: MentionCacheDeps, c: Classified): { key: string; run: () => Promise<TriggerItem[]> } | null {
   if (c.mode === 'fuzzy') {
-    if (c.query === '') return null; // bare `@` → no file fetch (agents only)
+    const session = deps.sessionFiles;
+    if (c.query === '')
+      return session ? { key: 'session', run: () => session().then((paths) => paths.map(pathItem)) } : null;
     return { key: `f:${c.query}`, run: () => deps.searchFiles(c.query).then((r) => r.map(fileItem)) };
   }
   if (c.mode === 'fs')
@@ -182,28 +186,32 @@ export function createMentionCache(deps: MentionCacheDeps): MentionCache {
 /** Stable identity — an inline `[]` default would churn the adapter memo every render. */
 export const NO_SESSIONS: readonly TriggerItem[] = [];
 
-/**
- * Search-first adapter (no categories) merging agents and referenceable sessions
- * (fuzzy mode only) with the cached file/dir results.
- *
- * Sessions arrive pre-ordered and pre-disambiguated by their source hook, so the
- * adapter filters them but never re-sorts: the order the picker shows is the one
- * the labels were made unique against.
- */
 export function buildMentionTriggerAdapter(
   cache: MentionCache,
   agents: AgentConfig[],
   sessions: readonly TriggerItem[] = NO_SESSIONS,
+  openFiles: readonly string[] = [],
 ): TriggerAdapter {
   const items = (body: string): TriggerItem[] => {
     cache.request(body);
     const cached = cache.getItems(body);
     const c = classifyMention(body);
-    if (c.mode !== 'fuzzy') return cached;
+    if (c.mode !== 'fuzzy')
+      return cached.map((item) => ({ ...item, section: item.type === 'directory' ? 'Folders' : 'Files' }));
     const q = c.query.toLowerCase();
-    const matched = agents.filter((a) => !q || a.name.toLowerCase().includes(q)).map(agentItem);
+    const matched = agents
+      .filter((a) => !q || a.name.toLowerCase().includes(q) || a.description?.toLowerCase().includes(q))
+      .map(agentItem);
     const matchedSessions = sessions.filter((s) => !q || s.label.toLowerCase().includes(q));
-    return closestNames([...cached, ...matchedSessions, ...matched], q);
+    const files = q ? cached : [...new Set([...cached.map((f) => f.id), ...openFiles])].map(pathItem);
+    return closestNames([...files, ...matchedSessions, ...matched], q).map((item) => {
+      if (item.type === 'file') {
+        const folder = item.id.slice(0, item.id.lastIndexOf('/') + 1).replace(/\/$/u, '');
+        return { ...item, description: folder, section: q ? 'Files' : 'Files in this session' };
+      }
+      const section = item.type === 'session' ? 'Sessions' : item.type === 'agent' ? 'Agents' : 'Bots';
+      return { ...item, section };
+    });
   };
   return {
     categories: () => [],

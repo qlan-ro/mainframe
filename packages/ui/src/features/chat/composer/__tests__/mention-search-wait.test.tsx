@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Harness, settle } from './composer-field-harness';
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { searchFiles, type FileResult } from '@/lib/api/files';
+import { getSessionFiles, searchFiles, type FileResult } from '@/lib/api/files';
 import { FIELD_MODES, fieldText, findField, pressKey, setFieldMode, typeInto } from './composer-field-driver';
 
 const onNew = vi.fn();
@@ -38,6 +38,20 @@ describe.each(FIELD_MODES)('the @ list while its file search runs (%s)', (mode) 
     vi.restoreAllMocks();
     vi.mocked(searchFiles).mockResolvedValue([]);
     setFieldMode('textarea');
+  });
+
+  it('offers session files before sessions and skips headings on Enter', async () => {
+    vi.mocked(getSessionFiles).mockResolvedValueOnce([{ path: 'src/widget.ts', status: 'modified' }]);
+    render(<Harness />);
+    const field = await findField();
+    act(() => field.focus());
+    typeInto(field, '@');
+    await screen.findByText('Files in this session');
+    expect(screen.getByText('Sessions')).toBeVisible();
+    expect(screen.getByText('widget.ts')).toBeVisible();
+    expect(screen.getByText('src')).toBeVisible();
+    pressKey(field, 'Enter');
+    await waitFor(() => expect(fieldText(field)).toBe('@src/widget.ts '));
   });
 
   it.each([

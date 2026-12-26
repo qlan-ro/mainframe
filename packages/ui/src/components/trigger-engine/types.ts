@@ -14,6 +14,7 @@ export interface TriggerItem {
   type: string;
   label: string;
   description?: string;
+  section?: string;
 }
 
 export interface TriggerCategory {
@@ -48,6 +49,7 @@ export interface DetectedTrigger {
 /** One trigger char wired to a data source, as declared by a consuming field. */
 export interface TriggerConfig {
   char: string;
+  inlineDetails?: boolean;
   adapter: TriggerAdapter;
   formatter: DirectiveFormatter;
   /** Test-id prefix for the popover rows: `<prefix>-<item.id>`. */

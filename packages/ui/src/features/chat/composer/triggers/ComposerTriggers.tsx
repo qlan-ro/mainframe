@@ -30,10 +30,11 @@ import { useDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { resolveDraftChatContext } from './resolve-draft-chat-context';
 import { useSessionMentionSource } from '../sessions/use-session-mention-source';
 import { createSessionInsertion } from '../sessions/session-trigger-wiring';
-import { searchFiles, getFileTree, browseFilesystem } from '@/lib/api/files';
+import { useOpenFiles } from './use-open-files';
+import { getSessionFiles, searchFiles, getFileTree, browseFilesystem } from '@/lib/api/files';
 import { buildSlashTriggerAdapter } from './slash-trigger-adapter';
 import { commandItemTestId } from './command-trigger-wiring';
-import { mentionItemGlyph, mentionItemTestId, useMentionItems } from './bot-mention-wiring';
+import { mentionItemTestId, useMentionItems } from './bot-mention-wiring';
 import { createMentionCache } from './mention-adapter';
 import { useMentionTriggerAdapter } from './use-mention-trigger-adapter';
 import {
@@ -72,6 +73,10 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
   const mentionCache = useMemo(
     () =>
       createMentionCache({
+        sessionFiles:
+          port && chatId && projectId
+            ? async () => (await getSessionFiles(port, chatId)).filter((f) => f.status !== 'deleted').map((f) => f.path)
+            : undefined,
         searchFiles: (q) =>
           port != null && projectId != null
             ? searchFiles(port, projectId, q, folderScope(chatId, folder))
@@ -86,9 +91,11 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
     [port, projectId, chatId, folder],
   );
 
+  useEffect(() => mentionCache.request(''), [mentionCache]);
   const sessions = useSessionMentionSource({ port, projectId, activeChatId });
   const mentionItems = useMentionItems(sessions.items, lexical);
-  const mentionAdapter = useMentionTriggerAdapter(mentionCache, agents, mentionItems);
+  const openFiles = useOpenFiles(projectId, chatId, folder);
+  const mentionAdapter = useMentionTriggerAdapter(mentionCache, agents, mentionItems, openFiles);
 
   // The reference store and `useSubmitComposition` must key on the SAME id —
   // the aui thread item id, not the daemon chat id — or every reference line is
@@ -114,7 +121,7 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
         formatter: mentionDirectiveFormatter(insertion.resolveSessionLabel),
         itemTestIdPrefix: 'composer-file-item',
         itemTestId: mentionItemTestId,
-        itemGlyph: mentionItemGlyph,
+        inlineDetails: true,
         onInserted: insertion.onInserted,
         closeOnInsert: shouldCloseTriggerOnInsert,
       },

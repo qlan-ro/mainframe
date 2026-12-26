@@ -73,6 +73,7 @@ vi.mock('@/features/skills/use-chat-skills', () => ({
   useChatAgents: () => [],
 }));
 vi.mock('@/lib/api/files', () => ({
+  getSessionFiles: vi.fn().mockResolvedValue([]),
   searchFiles: vi.fn().mockResolvedValue([]),
   getFileTree: vi.fn().mockResolvedValue([]),
   browseFilesystem: vi.fn().mockResolvedValue([]),

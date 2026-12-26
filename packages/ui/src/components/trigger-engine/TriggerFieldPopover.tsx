@@ -13,7 +13,9 @@
  * keyboard — the query lives in the caller's textarea, which cmdk cannot see.
  */
 
-import { forwardRef, useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { SectionHeader } from '@/components/ui/section-header';
+import { Fragment, forwardRef, useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { Command, CommandItem, CommandList } from '@/components/ui/command';
 import { cn } from '@/lib/utils';
@@ -27,6 +29,29 @@ import type { TriggerField } from './use-trigger-field';
  */
 const ListboxSlot = forwardRef<HTMLDivElement, ComponentProps<'div'>>((props, ref) => <div ref={ref} {...props} />);
 ListboxSlot.displayName = 'ListboxSlot';
+
+function TriggerLabel({ field, entry }: { field: TriggerField; entry: TriggerEntry }) {
+  const inline = field.trigger?.inlineDetails;
+  const isItem = 'type' in entry;
+  return (
+    <>
+      <span className="flex w-full min-w-0 items-center gap-1.5">
+        {isItem && field.trigger?.itemGlyph?.(entry)}
+        {inline ? (
+          <FadeLabel className="shrink-0 max-w-full text-control font-medium text-foreground">{entry.label}</FadeLabel>
+        ) : (
+          <span className="min-w-0 truncate text-control font-medium text-foreground">{entry.label}</span>
+        )}
+        {inline && isItem && entry.description && (
+          <FadeLabel className="text-meta text-muted-foreground">{entry.description}</FadeLabel>
+        )}
+      </span>
+      {!inline && isItem && entry.description != null && (
+        <span className="max-w-full truncate text-xs text-muted-foreground">{entry.description}</span>
+      )}
+    </>
+  );
+}
 
 function TriggerFieldRow({
   entry,
@@ -49,7 +74,7 @@ function TriggerFieldRow({
   const testId = isItem
     ? (field.trigger?.itemTestId?.(entry) ?? `${testIdPrefix}-${entry.id}`)
     : `${testIdPrefix}-category-${entry.id}`;
-  const glyph = isItem ? field.trigger?.itemGlyph?.(entry) : null;
+
   return (
     // The index is the row's cmdk value, so cmdk's `data-selected` and the
     // engine's own `data-highlighted` can never name different rows. The row's
@@ -71,13 +96,7 @@ function TriggerFieldRow({
         }}
         onClick={() => field.selectEntry(entry)}
       >
-        <span className="flex w-full min-w-0 items-center gap-1.5">
-          {glyph}
-          <span className="min-w-0 truncate text-sm font-medium text-foreground">{entry.label}</span>
-        </span>
-        {isItem && entry.description != null && (
-          <span className="max-w-full truncate text-xs text-muted-foreground">{entry.description}</span>
-        )}
+        <TriggerLabel field={field} entry={entry} />
       </button>
     </CommandItem>
   );
@@ -138,15 +157,17 @@ export function TriggerFieldPopover({
               aria-label={label}
               aria-activedescendant={highlighted && field.optionIds[field.highlightedIndex]}
             >
-              {field.entries.map((entry, index) => (
-                <TriggerFieldRow
-                  key={field.optionIds[index]}
-                  entry={entry}
-                  index={index}
-                  field={field}
-                  testIdPrefix={testIdPrefix}
-                />
-              ))}
+              {field.entries.map((entry, index) => {
+                const previous = field.entries[index - 1];
+                const section = 'type' in entry ? entry.section : undefined;
+                const start = section && !(previous && 'type' in previous && previous.section === section);
+                return (
+                  <Fragment key={field.optionIds[index]}>
+                    {start && <SectionHeader>{section}</SectionHeader>}
+                    <TriggerFieldRow entry={entry} index={index} field={field} testIdPrefix={testIdPrefix} />
+                  </Fragment>
+                );
+              })}
             </ListboxSlot>
           </CommandList>
         </Command>
