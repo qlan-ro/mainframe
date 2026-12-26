@@ -1,0 +1,62 @@
+import { expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import type { Todo } from '@/lib/api/todos';
+import { TaskPage } from '../TaskPage';
+import { useTodosStore } from '../use-todos-store';
+import { useTasksModal } from '../use-tasks-modal';
+
+vi.mock('@/lib/api/todos', () => ({
+  listTodos: vi.fn().mockResolvedValue([{ number: 2, id: 'source', title: 'Collect seeds', status: 'done' }]),
+  listAttachments: vi.fn().mockResolvedValue([{ id: 'img', filename: 'plant.png', mimeType: 'image/png' }]),
+  getAttachment: vi.fn().mockResolvedValue({ data: 'YWJj' }),
+  deleteTodo: vi.fn().mockResolvedValue(undefined),
+}));
+
+const todo: Todo = {
+  id: 'garden',
+  number: 3,
+  project_id: 'plot',
+  title: 'Plant flowers',
+  body: '**Water daily**',
+  status: 'open',
+  priority: 'medium',
+  type: 'feature',
+  labels: ['spring'],
+  dependencies: [2],
+  assignees: [],
+  created_at: '2026-01-01',
+  updated_at: '2026-03-01',
+  order_index: 0,
+};
+
+async function readTask() {
+  await useTodosStore.getState().load(31543, 'plot');
+  const close = vi.fn();
+  render(
+    <TooltipProvider>
+      <TaskPage port={31543} todo={todo} close={close} start={vi.fn()} edit={vi.fn()} />
+      <ConfirmDialogHost />
+    </TooltipProvider>,
+  );
+  return close;
+}
+
+it('shows labels and read-only images and opens the dependency in the same project', async () => {
+  await readTask();
+  expect(screen.getByText('spring')).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'View plant.png' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Remove|Add image/ })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: /Collect seeds/ }));
+  expect(useTasksModal.getState().edit).toEqual({ projectId: 'plot', todoId: 'source' });
+});
+
+it('asks before deleting from the reading view', async () => {
+  const close = await readTask();
+  await userEvent.click(screen.getByRole('button', { name: 'Delete task' }));
+  expect(close).not.toHaveBeenCalled();
+  await userEvent.click(await screen.findByTestId('tasks-delete-confirm-confirm'));
+  expect(close).toHaveBeenCalledOnce();
+});

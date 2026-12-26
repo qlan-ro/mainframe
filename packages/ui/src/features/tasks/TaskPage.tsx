@@ -1,11 +1,19 @@
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { mfToast } from '@/lib/toast';
 import type { Todo, UpdateTodoInput } from '@/lib/api/todos';
 import { TaskSelectFields } from './sidebar/TaskSelectFields';
-import { useTodosStore } from './use-todos-store';
+import { ChevronRight, Pencil, Play, Trash2 } from 'lucide-react';
+import { useProjectsStore } from '@/store/projects';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { STATUS_NAMES } from './task-names';
+import { relativeTime } from './relative-time';
+import { useTasksModal } from './use-tasks-modal';
+import { confirmDeleteTask } from './confirm-delete-task';
+import { SavedAttachments } from './sidebar/TaskAttachments';
+import { selectProjectTodos, useTodosStore } from './use-todos-store';
 import { useTaskSessions } from './task-sessions';
 import { SessionLink } from './TaskSession';
 
@@ -19,7 +27,57 @@ interface Props {
 
 export function TaskPage({ port, todo, edit, close, start }: Props) {
   const sessions = useTaskSessions(todo.id);
+  const project = useProjectsStore((s) => s.projects.find((p) => p.id === todo.project_id)?.name);
   const [busy, setBusy] = useState(false);
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogContent data-testid="tasks-read" className="flex flex-col max-h-[85vh]">
+        <div className="pr-6 min-w-0">
+          <DialogTitle fade>{todo.title}</DialogTitle>
+          <DialogDescription className="wrap-anywhere max-h-14 overflow-auto">
+            #{todo.number}
+            {project && ' in ' + project}, changed {relativeTime(todo.updated_at)}
+          </DialogDescription>
+        </div>
+        <div className="flex flex-col gap-4 min-h-0 overflow-auto">
+          <QuickFields port={port} todo={todo} busy={busy} setBusy={setBusy} />
+          {todo.labels.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {todo.labels.map((label) => (
+                <span key={label} className="rounded bg-muted px-1 text-xs wrap-anywhere">
+                  {label}
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="mf-prose wrap-anywhere">
+            <ReactMarkdown skipHtml components={{ img: ({ alt }) => <span>{alt}</span> }}>
+              {todo.body}
+            </ReactMarkdown>
+          </div>
+          <Dependencies todo={todo} />
+          <SavedAttachments port={port} todoId={todo.id} />
+          {sessions?.map((id) => (
+            <SessionLink key={id} id={id} close={close} />
+          ))}
+        </div>
+        <TaskFooter port={port} todo={todo} busy={busy} start={start} edit={edit} close={close} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function QuickFields({
+  port,
+  todo,
+  busy,
+  setBusy,
+}: Pick<Props, 'port' | 'todo'> & { busy: boolean; setBusy: (busy: boolean) => void }) {
   async function save(change: UpdateTodoInput) {
     setBusy(true);
     try {
@@ -31,41 +89,80 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
     }
   }
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-    >
-      <DialogContent data-testid="tasks-read" className="flex flex-col max-h-[85vh]">
-        <DialogTitle className="pr-6 wrap-anywhere">{todo.title}</DialogTitle>
-        <div className={busy ? 'pointer-events-none opacity-60' : ''} inert={busy}>
-          <TaskSelectFields
-            type={todo.type}
-            priority={todo.priority}
-            status={todo.status}
-            onTypeChange={(type) => void save({ type })}
-            onPriorityChange={(priority) => void save({ priority })}
-            onStatusChange={(status) => void save({ status })}
-          />
-        </div>
-        <div className="min-h-0 overflow-auto mf-prose wrap-anywhere">
-          <ReactMarkdown skipHtml components={{ img: ({ alt }) => <span>{alt}</span> }}>
-            {todo.body}
-          </ReactMarkdown>
-          {sessions?.map((id) => (
-            <SessionLink key={id} id={id} close={close} />
-          ))}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" disabled={busy} data-testid="tasks-read-edit" onClick={edit}>
-            Edit
+    <div className={busy ? 'pointer-events-none opacity-60' : ''} inert={busy}>
+      <TaskSelectFields
+        type={todo.type}
+        priority={todo.priority}
+        status={todo.status}
+        onTypeChange={(type) => void save({ type })}
+        onPriorityChange={(priority) => void save({ priority })}
+        onStatusChange={(status) => void save({ status })}
+      />
+    </div>
+  );
+}
+
+function Dependencies({ todo }: { todo: Todo }) {
+  const { todos } = useTodosStore(selectProjectTodos(todo.project_id));
+  if (!todo.dependencies.length) return null;
+  return (
+    <section className="space-y-1">
+      <h3 className="font-medium">Depends on</h3>
+      {todo.dependencies.map((number) => {
+        const task = todos.find((t) => t.number === number);
+        if (!task)
+          return (
+            <div key={number} className="text-muted-foreground">
+              #{number} unavailable
+            </div>
+          );
+        return (
+          <Button
+            key={number}
+            variant="outline"
+            className="w-full"
+            data-testid={'tasks-read-dependency-' + number}
+            onClick={() => useTasksModal.getState().openEdit({ projectId: todo.project_id, todoId: task.id })}
+          >
+            #{number}
+            <FadeLabel className="flex-1 text-left">{task.title}</FadeLabel>
+            <span className="text-xs text-muted-foreground">{STATUS_NAMES[task.status]}</span>
+            <ChevronRight />
           </Button>
-          <Button disabled={busy} data-testid="tasks-read-start" onClick={start}>
-            Start session
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        );
+      })}
+    </section>
+  );
+}
+
+function TaskFooter({ port, todo, busy, start, edit, close }: Props & { busy: boolean }) {
+  async function destroy() {
+    const removed = await confirmDeleteTask(todo, () =>
+      useTodosStore.getState().remove(port, todo.id, todo.project_id),
+    );
+    if (removed) close();
+  }
+  return (
+    <DialogFooter className="flex-row flex-wrap items-center">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="mr-auto text-destructive"
+        aria-label="Delete task"
+        data-testid="tasks-read-delete"
+        disabled={busy}
+        onClick={() => void destroy()}
+      >
+        <Trash2 />
+      </Button>
+      <Button variant="outline" disabled={busy} data-testid="tasks-read-edit" onClick={edit}>
+        <Pencil />
+        Edit
+      </Button>
+      <Button disabled={busy} data-testid="tasks-read-start" onClick={start}>
+        <Play />
+        Start session
+      </Button>
+    </DialogFooter>
   );
 }
