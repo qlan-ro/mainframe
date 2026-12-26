@@ -168,3 +168,12 @@ it.each([
     expect(screen.getByTestId('chat-step-group-c-toggle')).toHaveAccessibleName(`Done: ${summary}`);
   },
 );
+
+it('starts the wait clock after thirty seconds of Thinking', async () => {
+  show([asked, work(group)], plain);
+  await advance(5000);
+  await advance(29999);
+  expect(screen.queryByText('30s')).toBeNull();
+  await advance(1);
+  expect(screen.getByText('30s')).toBeVisible();
+});

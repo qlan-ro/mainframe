@@ -125,12 +125,27 @@ function lateEnded(call: ToolRowFacts, end: CompletionStatus): ToolRowFacts {
   return { ...call, status: LATE_STATUS[end], receipt: LATE_RECEIPT[end] };
 }
 
+const REQUEST_VERBS: Partial<Record<ToolRowFacts['kind'], string>> = {
+  shell: 'Run',
+  read: 'Read',
+  edit: 'Edit',
+  write: 'Write',
+  grep: 'Search',
+  glob: 'Find',
+  list: 'List',
+  fetch: 'Fetch',
+  'web-search': 'Search the web',
+  computer: 'Use',
+};
+
 export function useToolRowPresentation({ unit, part }: Pick<ToolRowProps, 'unit' | 'part'>) {
   const raw = useToolFacts({ unit, part });
   const call =
-    raw.status === 'success' && raw.receipt
-      ? { ...raw, receipt: raw.receipt.replace(/^(exit 0|\d+ lines?)$| · \d+ lines?$/, '') }
-      : raw;
+    raw.status === 'awaiting-approval'
+      ? { ...raw, verb: REQUEST_VERBS[raw.kind] ?? 'Call' }
+      : raw.status === 'success' && raw.receipt
+        ? { ...raw, receipt: raw.receipt.replace(/^(exit 0|\d+ lines?)$| · \d+ lines?$/, '') }
+        : raw;
   const startedAt = useBackgroundStart(part.toolCallId);
   const end = useLateEnd(part.toolCallId);
   const facts: ToolRowFacts =

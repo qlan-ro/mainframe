@@ -1,9 +1,9 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { useAuiState } from '@assistant-ui/react';
-import { ShieldAlert } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { useRunElapsed } from '../../thread/use-run-elapsed';
+import { formatElapsedSeconds } from '../../format-duration';
 import { useChatExtrasSelector } from '../../runtime/chat-extras';
-import { TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace';
+import { TraceLine, TraceTitle } from '@/components/ui/trace';
 import { useTurnSelector } from './turn-context';
 import { useTurnProgress } from './use-turn-progress';
 import { QUIET_MS, THINKING, visibleTailId, type TurnPhase } from '../../thread/turn-phase';
@@ -61,10 +61,16 @@ export function TurnProgress() {
   return phase ? <ProgressLine phase={phase} className="py-0.5" /> : null;
 }
 
-/**
- * The indicator's line for a phase; one element whatever the phase, of no height while hidden. It sits on the
- * assistant column's left edge with a row's glyph size, where the turn's text and rows start, and states no time.
- */
+function WaitClock() {
+  const seconds = useRunElapsed(true);
+  if (!seconds || seconds < 30) return null;
+  return (
+    <span aria-hidden className="text-xs tabular-nums text-muted-foreground">
+      {formatElapsedSeconds(seconds)}
+    </span>
+  );
+}
+
 export function ProgressLine({
   phase,
   testId = 'chat-turn-progress',
@@ -77,25 +83,26 @@ export function ProgressLine({
   className?: string;
 }) {
   const Container = inline ? 'span' : 'div';
-  if (phase.kind !== 'label' && phase.kind !== 'needs-you')
+  if (phase.kind === 'needs-you')
+    return (
+      <Container data-testid={testId} data-phase={phase.kind} role="status" className="sr-only">
+        <span data-testid={`${testId}-text`}>Waiting on you</span>
+      </Container>
+    );
+  if (phase.kind !== 'label')
     return <Container data-testid={testId} data-phase="hidden" aria-hidden className="block h-0" />;
-  const needsYou = phase.kind === 'needs-you';
   return (
     <Container data-testid={testId} data-phase={phase.kind} className={className}>
       <TraceLine
         role={inline ? undefined : 'status'}
-        status={needsYou ? 'warn' : 'running'}
+        status="running"
         statusLabel=""
         className="min-h-6.5 text-sm/[22px]"
       >
-        {needsYou && (
-          <TraceIcon>
-            <ShieldAlert />
-          </TraceIcon>
-        )}
-        <TraceTitle data-testid={`${testId}-text`} className={cn('font-medium', !needsYou && 'text-(--mf-tr-ink)')}>
-          {needsYou ? 'Waiting on you' : phase.text}
+        <TraceTitle data-testid={`${testId}-text`} className="font-medium text-(--mf-tr-ink)">
+          {phase.text}
         </TraceTitle>
+        {['Thinking', 'Compacting', 'Reconnecting'].includes(phase.identity) && <WaitClock key={phase.identity} />}
       </TraceLine>
     </Container>
   );
