@@ -19,7 +19,6 @@ struct Index {
     version: u32,
     directory: PathBuf,
     files: BTreeMap<String, Header>,
-    order: Vec<String>,
 }
 
 /// One pass over a folder. A file seen before keeps its session unless its stamp moved.
@@ -50,7 +49,6 @@ impl Scan {
                 scan.complete &= scan.add(path, previous).is_some();
             }
         }
-        scan.index.order = scan.index.files.keys().cloned().collect();
         scan.complete &= HistoryDependency::capture_blocking(directory.into()) == Some(before);
         Some(scan)
     }
@@ -138,10 +136,21 @@ impl HistorySourceIndex {
         (files, listed.complete)
     }
 
+    /// Deletes what was saved about `directory`.
+    pub(crate) async fn forget(&self, directory: &Path) {
+        let canonical = tokio::fs::canonicalize(directory).await;
+        let key = key(&canonical.unwrap_or_else(|_| directory.to_owned()));
+        let _guard = self.locks.acquire(&key).await;
+        let path = self.directory.join(format!("{key}.json"));
+        if let Err(error) = tokio::fs::remove_file(path).await
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(error = %error, "history source index was not deleted");
+        }
+    }
+
     async fn list(&self, directory: &Path) -> FolderSessions {
-        let mut hash = DefaultHasher::new();
-        directory.hash(&mut hash);
-        let key = format!("{:016x}", hash.finish());
+        let key = key(directory);
         let _guard = self.locks.acquire(&key).await;
         let path = self.directory.join(format!("{key}.json"));
         let previous = read_index(&path, directory).await;
@@ -184,6 +193,12 @@ impl HistorySourceIndex {
         prune(&self.directory).await;
         Ok(())
     }
+}
+
+fn key(directory: &Path) -> String {
+    let mut hash = DefaultHasher::new();
+    directory.hash(&mut hash);
+    format!("{:016x}", hash.finish())
 }
 
 async fn read_index(path: &Path, directory: &Path) -> Index {

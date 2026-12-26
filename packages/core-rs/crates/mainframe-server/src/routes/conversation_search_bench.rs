@@ -230,6 +230,29 @@ async fn conversation_search_refreshes_edited_files_without_writing_snapshots() 
 }
 
 #[tokio::test]
+async fn removing_a_project_deletes_the_saved_list_of_its_session_files() {
+    let library = fixture(1, 1, 0).await;
+    library.search(&library.ids, "cart badge").await;
+    let lists = library
+        .client
+        .ctx
+        .core
+        .data_dir
+        .join("cache/history-sources");
+    let saved = || fs::read_dir(&lists).unwrap().count();
+    assert_eq!(saved(), 1);
+    let id = library.ids[0].clone();
+    let project =
+        move |db: &mainframe_db::DatabaseManager| Ok(db.chats.get(&id)?.unwrap().project_id);
+    let project = library.client.ctx.core.db.call(project).await.unwrap();
+    library
+        .client
+        .send(&format!("DELETE /api/projects/{project}"), "")
+        .await;
+    assert_eq!(saved(), 0);
+}
+
+#[tokio::test]
 async fn conversation_search_drops_deleted_transcripts() {
     // Claude looks for moved files across all projects, so isolate its config in a subprocess.
     const CHILD: &str = "MF_SEARCH_TEST_HOME";

@@ -136,3 +136,34 @@ fn the_adapter_keeps_its_sessions_and_handles_plan_mode() {
     assert_eq!(sessions.keys().collect::<Vec<_>>(), [session.id()]);
     assert!(adapter.create_plan_mode_handler().is_some());
 }
+
+#[tokio::test]
+async fn forgetting_sessions_deletes_the_saved_lists_of_their_folders() {
+    let Some(claude) =
+        claude_folder("forgetting_sessions_deletes_the_saved_lists_of_their_folders")
+    else {
+        return;
+    };
+    let cache = tempfile::tempdir().unwrap();
+    let adapter = ClaudeAdapter::default().with_history_cache_dir(cache.path().into());
+    let index = adapter.history_index.clone().unwrap();
+    let saved = || std::fs::read_dir(cache.path()).unwrap().count();
+    let mut transcripts = Vec::new();
+    for cwd in ["/ran-here", "/moved-here", "/another-project"] {
+        let transcript = write_transcript(&claude, cwd, "session");
+        index
+            .related_files(transcript.parent().unwrap(), "session")
+            .await;
+        transcripts.push(transcript.to_string_lossy().into_owned());
+    }
+    assert_eq!(saved(), 3);
+    let moved = vec![transcripts[1].clone()];
+    adapter
+        .forget_sessions(vec!["/ran-here".into()], moved)
+        .await;
+    assert_eq!(saved(), 1);
+    index
+        .forget(Path::new(&transcripts[2]).parent().unwrap())
+        .await;
+    assert_eq!(saved(), 0);
+}
