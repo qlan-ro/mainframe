@@ -16,6 +16,7 @@
  */
 import { createElement, useState, type FC } from 'react';
 import { GripVertical, Sliders, Trash2 } from 'lucide-react';
+import { onFirstClick } from '@/lib/first-click';
 import { cn } from '@/lib/utils';
 import type { ActionCatalogEntry, AskMeStep, AutomationStep } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
@@ -148,7 +149,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
         <button
           type="button"
           data-testid={`automations-step-delete-${step.id}`}
-          onClick={() => onChange(null)}
+          onClick={onFirstClick(() => onChange(null))}
           aria-label="Remove step"
           className="flex size-[28px] shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
         >

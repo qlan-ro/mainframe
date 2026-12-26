@@ -77,6 +77,8 @@ export interface MentionCache {
   getItems(body: string): TriggerItem[];
   /** Kick off the fetch for the parsed body unless a fresh answer is held; no-op for an empty fuzzy query. */
   request(body: string): void;
+  /** Whether the first items for the parsed body are still being fetched. */
+  isSearching(body: string): boolean;
   subscribe(listener: () => void): () => void;
 }
 
@@ -92,9 +94,19 @@ function fetchPlan(deps: MentionCacheDeps, c: Classified): { key: string; run: (
 }
 
 const FRESH_MS = 2000;
+/** A search this slow may never answer: nothing waits for it any longer, and the next request replaces it. */
+const MAX_WAIT_MS = 5000;
+
+interface Fetch {
+  startedAt: number;
+  /** It replaces one that never answered. Nothing waits again, or a list that keeps changing would hold Enter for good. */
+  retry: boolean;
+}
 
 interface CachedItems {
   items: TriggerItem[];
+  /** When the request that found them started. */
+  startedAt: number;
   loadedAt: number;
 }
 
@@ -106,28 +118,36 @@ function sameItems(a: TriggerItem[], b: TriggerItem[]): boolean {
 
 export function createMentionCache(deps: MentionCacheDeps): MentionCache {
   const cache = new Map<string, CachedItems>();
-  const inflight = new Set<string>();
+  const inflight = new Map<string, Fetch>();
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((l) => l());
 
   return {
     request: (body) => {
       const plan = fetchPlan(deps, classifyMention(body));
-      if (!plan || inflight.has(plan.key)) return;
+      if (!plan) return;
+      const running = inflight.get(plan.key);
+      if (running && Date.now() - running.startedAt < MAX_WAIT_MS) return;
       const held = cache.get(plan.key);
       if (held && Date.now() - held.loadedAt < FRESH_MS) return;
-      inflight.add(plan.key);
+      const current: Fetch = { startedAt: Date.now(), retry: running !== undefined };
+      inflight.set(plan.key, current);
+      const settle = () => {
+        if (inflight.get(plan.key) === current) inflight.delete(plan.key);
+      };
       plan.run().then(
         (items) => {
-          const unchanged = held && sameItems(held.items, items) ? held.items : undefined;
-          cache.set(plan.key, { items: unchanged ?? items, loadedAt: Date.now() });
-          inflight.delete(plan.key);
-          // A re-list moves the highlight back to the first row.
+          settle();
+          const last = cache.get(plan.key);
+          if (last && last.startedAt > current.startedAt) return;
+          const unchanged = last && sameItems(last.items, items) ? last.items : undefined;
+          cache.set(plan.key, { items: unchanged ?? items, startedAt: current.startedAt, loadedAt: Date.now() });
+          // The same files in another order would only shuffle the rows.
           if (!unchanged) emit();
         },
         (err: unknown) => {
           console.warn('[mention] fetch failed', err);
-          inflight.delete(plan.key);
+          settle();
         },
       );
     },
@@ -141,6 +161,11 @@ export function createMentionCache(deps: MentionCacheDeps): MentionCache {
         return leaf ? items.filter((it) => it.label.toLowerCase().startsWith(leaf)) : items;
       }
       return items;
+    },
+    isSearching: (body) => {
+      const key = fetchPlan(deps, classifyMention(body))?.key;
+      const running = key === undefined || cache.has(key) ? undefined : inflight.get(key);
+      return running !== undefined && !running.retry && Date.now() - running.startedAt < MAX_WAIT_MS;
     },
     subscribe: (l) => {
       listeners.add(l);
@@ -183,5 +208,6 @@ export function buildMentionTriggerAdapter(
     categories: () => [],
     categoryItems: () => items(''),
     search: (q) => items(q),
+    isSearching: cache.isSearching,
   };
 }

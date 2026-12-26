@@ -6,6 +6,7 @@
 import { Folder } from 'lucide-react';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { isWorkspaceFilesPanelOpen, useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
+import { useLayoutStore } from '@/store/layout';
 import { useScopedRun } from './surfaces/use-scoped-run';
 import { TitleBarButton } from './TitleBarButton';
 import { WorkspaceTabs } from './WorkspaceTabs';
@@ -30,14 +31,15 @@ function FilesToggle() {
 
 export function TitleBarWorkspace() {
   const { run } = useScopedRun();
+  const sessionId = useLayoutStore((s) => s.activeSessionId);
   const pane = run?.panes[0] ?? null;
   return (
     <div
       data-testid="title-bar-workspace"
       className="flex h-full min-w-0 flex-1 items-center pl-2 @max-[36rem]/trailing:pl-1"
     >
-      {/* Remounted per pane so an open URL entry never carries over to another session's tabs. */}
-      <WorkspaceTabs key={pane?.id ?? 'empty'} pane={pane} />
+      {/* Remounted per pane, or per session without one, so an open URL entry never carries over to another session's tabs. */}
+      <WorkspaceTabs key={pane?.id ?? `empty:${sessionId}`} pane={pane} />
       {/* Plain div under the drag region: the empty part of the segment drags the window. */}
       <div className="h-full min-w-3 flex-1 @max-[23rem]/trailing:min-w-0" />
       <FilesToggle />

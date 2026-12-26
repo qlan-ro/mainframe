@@ -12,6 +12,8 @@ Build one automation from When and Do, top to bottom. The sidebar list is the on
 - The title bar says New automation or Edit automation, and the name stands once, in its own field. A step shows its summary while it is closed. Open, its fields say the same.
 - Create stays off until every step and trigger is filled in. The bar at the bottom lists what is missing, one line each, with the name of the step or trigger. A line opens that card and focuses its first empty part.
 - "Looks good" shows only when nothing is missing. Red blocks Create and Save. Amber asks for a look and lets the person save.
+- Removing a block or branch that holds steps asks first and gives the number of steps, nested ones included. An empty one goes at once. The editor has no undo.
+- Disconnecting a login in a step asks first and says who else uses it.
 - An automation saved with empty steps keeps running. In the editor those steps are amber until the person changes them, then red. A step that is added empty is red.
 - The editor and the daemon follow the same rules, in the same words. A complaint from the daemon shows on the card it is about.
 - A choice an action needs starts with a saved option. A choice nobody made shows "Choose", never an option that is not saved.

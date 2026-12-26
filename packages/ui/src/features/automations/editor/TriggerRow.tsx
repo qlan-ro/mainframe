@@ -20,6 +20,7 @@
  * exists, and only survives an event change, for the two automation events.
  */
 import { X } from 'lucide-react';
+import { onFirstClick } from '@/lib/first-click';
 import { cn } from '@/lib/utils';
 import { Hint } from '@/components/ui/hint';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -177,7 +178,7 @@ export function TriggerRow({ trigger, onChange, automationId, issues, testId }: 
           <button
             type="button"
             data-testid={`${testId}-remove`}
-            onClick={() => onChange(null)}
+            onClick={onFirstClick(() => onChange(null))}
             aria-label="Remove trigger"
             className="flex size-[28px] shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
           >

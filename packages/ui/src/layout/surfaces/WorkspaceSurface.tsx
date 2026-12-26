@@ -21,6 +21,7 @@ import { ConsolePane } from '@/features/run/ConsolePane';
 import { ConversationTabBody } from '@/features/workspace-chat/ConversationTabBody';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { useSandboxStore } from '@/store/sandbox';
+import { useLayoutStore } from '@/store/layout';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { isWorkspaceFilesPanelOpen, useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
 import { WorkspaceFilesPanel } from '@/features/files/WorkspaceFilesPanel';
@@ -137,6 +138,7 @@ function WorkspacePaneView({ pane, primary, visible, scopeKey, projectId }: Work
 /** `leaving`: the panel is sliding out, so an emptied one shows nothing rather than the empty state (W5). */
 export function WorkspaceSurface({ leaving = false, visible = true }: { leaving?: boolean; visible?: boolean } = {}) {
   const { run, scopeKey: activeScopeKey, projectId } = useScopedRun();
+  const sessionId = useLayoutStore((s) => s.activeSessionId);
   const processStatuses = useSandboxStore((s) => s.processStatuses);
   const hasContent = run && run.panes.some((p) => p.tabs.length > 0);
 
@@ -177,7 +179,7 @@ export function WorkspaceSurface({ leaving = false, visible = true }: { leaving?
             ))}
           </div>
         ) : (
-          !leaving && <WorkspaceEmptyState />
+          !leaving && <WorkspaceEmptyState key={sessionId} />
         )}
       </div>
       <WorkspaceFilesPanel />

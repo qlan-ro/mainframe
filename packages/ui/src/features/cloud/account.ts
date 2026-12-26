@@ -19,6 +19,7 @@ import { startSignIn } from './sign-in';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { mfToast } from '@/lib/toast';
 import { forgetWorkers } from '@/lib/unsent-shelf';
+import { closeTerminalsOf } from '@/store/worker-terminals';
 
 export type Account = { profile: CloudProfile; api: CloudApi; signal: AbortSignal; transport: CloudTransport };
 /** `restoring` is true while the keychain is read at launch, before it's known whether anyone is signed in. */
@@ -73,11 +74,12 @@ export function configuredOrigin() {
 /** Whether this build has a Cloud address. Without one, nothing that needs an account can work. */
 export const cloudConfigured = () => configuredOrigin() !== undefined;
 
-/** The person signed out: drafts on project workers go too and notes are put away. An expired session keeps both. */
+/** The person signed out: drafts and terminals on project workers go too and notes are put away. An expired session keeps both. */
 function leaveCloud() {
   forgetSession(configuredOrigin());
   releaseNotes();
   forgetWorkers(isWorkspace);
+  closeTerminalsOf(isWorkspace);
 }
 
 /** Tells Cloud first, so the session can't be used again, and clears this device whether or not Cloud answers. */

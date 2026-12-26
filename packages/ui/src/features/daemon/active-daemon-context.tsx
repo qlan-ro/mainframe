@@ -5,7 +5,7 @@
  * which runs the full teardown+reconnect sequence:
  *   0. Unsent messages wait for their worker's return; a draft the person sends to
  *      the new one goes along (`draft-carry.ts`).
- *   1. disposeDaemonSession() — disconnect WS, dispose controllers and PTYs.
+ *   1. disposeDaemonSession() — disconnect WS, dispose controllers. Terminals go on.
  *   2. setActiveDaemon(t)     — update the singleton (notifies all listeners).
  *   3. daemonWs.setPort(port) + daemonWs.connect() — reconnect to the new target.
  *   4. rebindLspToActiveDaemon() — flush stale LSP clients and reinit.

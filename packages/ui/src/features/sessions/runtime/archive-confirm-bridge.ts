@@ -29,6 +29,7 @@
  * `discardChat` when it finds one staged.
  */
 import { create } from 'zustand';
+import { confirmArchivingWorktree } from '@/features/shared/confirm-unsaved-files';
 
 export type ArchiveChoice = { deleteWorktree: boolean } | 'cancel';
 
@@ -66,9 +67,15 @@ export const useArchivePrompt = create<ArchivePromptState>((set, get) => ({
   },
 }));
 
-/** Thin wrapper the row calls. Resolves with the dialog's choice. */
-export function requestWorktreeArchiveChoice(remoteId: string): Promise<ArchiveChoice> {
-  return useArchivePrompt.getState().request(remoteId);
+/** What the row calls. Resolves with the dialog's choice, or 'cancel' when the person keeps unsaved edits instead. */
+export async function requestWorktreeArchiveChoice(
+  remoteId: string,
+  worktreePath: string,
+  workerId?: string,
+): Promise<ArchiveChoice> {
+  const choice = await useArchivePrompt.getState().request(remoteId);
+  if (choice === 'cancel' || !choice.deleteWorktree) return choice;
+  return (await confirmArchivingWorktree(worktreePath, workerId)) ? choice : 'cancel';
 }
 
 const staged = new Map<string, { deleteWorktree: boolean }>();

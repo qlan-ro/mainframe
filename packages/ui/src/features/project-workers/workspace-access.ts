@@ -12,6 +12,7 @@ import { WorkerChanged, workerFailure, type WorkerFailure } from './worker-state
 import { getActiveDaemon, subscribeActiveDaemon, updateActiveDaemonToken } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { forgetWorkers } from '@/lib/unsent-shelf';
+import { closeTerminalsOf } from '@/store/worker-terminals';
 import type { Account } from '../cloud/account';
 
 type Auth = Pick<Account, 'transport' | 'signal'>;
@@ -106,11 +107,13 @@ function monitor(lease: Lease) {
     release(api, worker, lease.access);
     if (getActiveDaemon().id === id) void change(previous);
   }
-  /** Access is over, not only this visit: nothing written there can be sent any more. */
+  /** Access is over, not only this visit: nothing written there can be sent, and no tab leads to its terminals. */
   function end() {
     if (current !== lease) return;
     stop();
-    forgetWorkers((workerId) => workerId === id);
+    const gone = (workerId: string) => workerId === id;
+    forgetWorkers(gone);
+    closeTerminalsOf(gone);
     mfToast.info('You no longer have access to ' + worker.name, {
       description: 'Your sessions there are no longer available. You’re back on ' + previous.label + '.',
     });

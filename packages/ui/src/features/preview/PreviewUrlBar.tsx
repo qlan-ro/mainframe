@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Ref } from 'react';
 import { ChevronLeft, ChevronRight, RotateCw, ExternalLink, Eraser } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
@@ -19,9 +19,10 @@ interface PreviewUrlBarProps {
    * no race between an optimistic navigate and a changed `seedUrl`.
    */
   onCommitUrl?: (url: string) => void;
+  inputRef?: Ref<HTMLInputElement>;
 }
 
-export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl }: PreviewUrlBarProps) {
+export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef }: PreviewUrlBarProps) {
   const host = useHost();
   const { currentUrl, navigateTo } = usePreviewAddress(handle, seedUrl);
   const [draft, setDraft] = useState(currentUrl);
@@ -115,6 +116,7 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl }: Preview
       </InputGroupAddon>
 
       <InputGroupInput
+        ref={inputRef}
         data-testid="preview-url-input"
         value={draft}
         disabled={!enabled}

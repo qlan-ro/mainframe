@@ -15,6 +15,7 @@ vi.mock('@xterm/xterm', () => ({
     });
     dispose = vi.fn();
     loadAddon = vi.fn();
+    attachCustomKeyEventHandler = vi.fn();
     onData = vi.fn(() => ({ dispose: vi.fn() }));
     onResize = vi.fn(() => ({ dispose: vi.fn() }));
   },
