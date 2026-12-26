@@ -23,7 +23,10 @@ export function TodaySection({ today, taskOf, missingTask, openTask }: Props) {
   const { projects } = useProjects();
   const [added, setAdded] = useState<string>();
   const addField = useRef<HTMLInputElement>(null);
-  const open = items.filter((item) => !item.done);
+  const current = items.map((item) =>
+    item.kind === 'assignment' ? { ...item, done: taskOf(item.id)?.issue.status === 'done' } : item,
+  );
+  const open = current.filter((item) => !item.done);
   return (
     <OverviewSection title="Today" testId="today" detail={open.length > 0 ? `${open.length} open` : undefined}>
       {failed && (
@@ -35,7 +38,7 @@ export function TodaySection({ today, taskOf, missingTask, openTask }: Props) {
       <OverviewList
         label="Today"
         testId="today"
-        items={[...open, ...items.filter((item) => item.done)]}
+        items={[...open, ...current.filter((item) => item.done)]}
         unfoldOn={added}
       >
         {(item) => (
@@ -55,6 +58,11 @@ export function TodaySection({ today, taskOf, missingTask, openTask }: Props) {
         )}
       </OverviewList>
       <PersonalItemForm
+        items={items}
+        pick={(item) => {
+          save([...items, item]);
+          setAdded(item.id);
+        }}
         titleRef={addField}
         projects={projects}
         save={(item) => {

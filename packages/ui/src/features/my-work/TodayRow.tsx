@@ -1,5 +1,11 @@
+import { PersonalSession } from '../tasks/PersonalSession';
+import { selectProjectTodos, useTodosStore } from '../tasks/use-todos-store';
+import { useTasksModal } from '../tasks/use-tasks-modal';
 import { useId, useState } from 'react';
-import { PencilIcon, XIcon } from 'lucide-react';
+import { TeamCheck } from './TeamCheck';
+import { TaskSession } from '../tasks/TaskSession';
+import { IssueSession } from '../tasks/shared/IssueSession';
+import { XIcon } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -47,6 +53,8 @@ function textOf({ item, projects, task, missingTask }: Pick<Props, 'item' | 'pro
 }
 
 export function TodayRow({ item, projects, task, missingTask, openTask, update, remove }: Props) {
+  const own = useTodosStore(selectProjectTodos(item.kind === 'personal' ? item.projectId : null));
+  const todo = item.kind === 'personal' && item.todoId ? own.todos.find((t) => t.id === item.todoId) : undefined;
   const checkbox = useId();
   const [editing, setEditing] = useState(false);
   const [edited, setEdited] = useState(false);
@@ -74,34 +82,48 @@ export function TodayRow({ item, projects, task, missingTask, openTask, update, 
     <OverviewRow
       testId={testId}
       icon={
-        <Checkbox
-          id={checkbox}
-          autoFocus={edited}
-          checked={item.done}
-          aria-label={`Complete ${title}`}
-          data-testid={`${testId}-complete`}
-          className="relative z-2"
-          onCheckedChange={(done) => update({ ...item, done: done === true })}
-        />
+        task ? (
+          <TeamCheck key={task.issue.revision} task={task} testId={testId} />
+        ) : (
+          <Checkbox
+            disabled={item.kind === 'assignment'}
+            id={checkbox}
+            autoFocus={edited}
+            checked={item.done}
+            aria-label={`Complete ${title}`}
+            data-testid={`${testId}-complete`}
+            className="relative z-2"
+            onCheckedChange={(done) => update({ ...item, done: done === true })}
+          />
+        )
       }
-      title={title}
+      title={todo?.title ?? title}
       titleClassName={cn(
         (item.done || (item.kind === 'assignment' && !task)) && 'text-muted-foreground',
         item.done && 'line-through',
       )}
-      lanes={[projectLane(project)]}
-      labelFor={task ? undefined : checkbox}
-      onOpen={task && (() => openTask(task))}
+      lanes={[
+        ...(task?.issue.status === 'done' ? [{ id: 'team', text: 'Done for the team', className: '' }] : []),
+        projectLane(project),
+      ]}
+      onOpen={
+        todo
+          ? () => useTasksModal.getState().openEdit({ projectId: todo.project_id, todoId: todo.id })
+          : task
+            ? () => openTask(task)
+            : item.kind === 'personal'
+              ? () => setEditing(true)
+              : undefined
+      }
       actions={
         <>
-          {item.kind === 'personal' && (
-            <RowAction
-              hint="Edit"
-              label={`Edit ${title}`}
-              testId={`${testId}-edit`}
-              icon={PencilIcon}
-              onClick={() => setEditing(true)}
-            />
+          {task && <IssueSession {...task} />}
+          {todo ? (
+            <PersonalSession todo={todo} />
+          ) : (
+            item.kind === 'personal' &&
+            item.projectId &&
+            project && <TaskSession id={'today:' + item.id} projectId={item.projectId} text={title} />
           )}
           <RowAction
             hint="Remove from Today"

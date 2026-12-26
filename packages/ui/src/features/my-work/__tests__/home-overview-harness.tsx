@@ -29,6 +29,7 @@ const fake = vi.hoisted(() => ({
   projects: [] as unknown[],
   openPage: vi.fn(),
 }));
+vi.mock('@/lib/api/todos', () => ({ listTodos: async () => [] }));
 vi.mock('@/lib/api/artifacts', () => ({ listArtifactDrafts: fake.drafts }));
 vi.mock('@/lib/api/projects', () => ({
   createNamedProject: async (_: number, name: string) => {

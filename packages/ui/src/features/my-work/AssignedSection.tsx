@@ -1,3 +1,5 @@
+import { relativeTime } from '../tasks/relative-time';
+import { IssueSession } from '../tasks/shared/IssueSession';
 import { useCallback, useState } from 'react';
 import { CalendarPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -61,7 +63,15 @@ export function AssignedSection({ signIn, assignments, failed, onToday, open, ad
       )}
       {!signIn && !assignments && !failed && <OverviewLoading label="Loading shared work" />}
       {assignments?.length === 0 && <OverviewNote>Nothing assigned to you in your projects.</OverviewNote>}
-      <OverviewList label="Assigned to me" testId="assigned" items={assignments ?? []}>
+      <OverviewList
+        label="Assigned to me"
+        testId="assigned"
+        items={[...(assignments ?? [])].sort(
+          (a, b) =>
+            Number(b.issue.status === 'in_progress') - Number(a.issue.status === 'in_progress') ||
+            Date.parse(b.issue.updatedAt) - Date.parse(a.issue.updatedAt),
+        )}
+      >
         {(task) => (
           <AssignedRow
             key={task.issue.id}
@@ -94,22 +104,29 @@ function AssignedRow({
       testId={testId}
       icon={<TaskStatusIcon status={issue.status} />}
       title={issue.title}
-      lanes={[...(added ? [{ id: 'today', text: 'On Today', className: '' }] : []), projectLane(project.name)]}
+      lanes={[
+        ...(added ? [{ id: 'today', text: 'On Today', className: '' }] : []),
+        { id: 'updated', text: relativeTime(issue.updatedAt), className: 'w-14' },
+        projectLane(project.name),
+      ]}
       onOpen={open}
       actions={
-        !added && (
-          <Hint label="Add to Today">
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Add ${issue.title} to Today`}
-              data-testid={`${testId}-add`}
-              onClick={add}
-            >
-              <CalendarPlus />
-            </Button>
-          </Hint>
-        )
+        <>
+          <IssueSession {...task} />
+          {!added && (
+            <Hint label="Add to Today">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Add ${issue.title} to Today`}
+                data-testid={`${testId}-add`}
+                onClick={add}
+              >
+                <CalendarPlus />
+              </Button>
+            </Hint>
+          )}
+        </>
       }
     />
   );
