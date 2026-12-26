@@ -45,7 +45,7 @@ function Group({ title, items, ...row }: Omit<Props, 'workerId'> & { title: stri
   const id = useId();
   if (!items.length) return null;
   return (
-    <section className="grid gap-1" aria-labelledby={id}>
+    <section className="grid grid-cols-1 gap-1" aria-labelledby={id}>
       <h2 id={id} className="text-label font-medium text-muted-foreground">
         {title}
       </h2>

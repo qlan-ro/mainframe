@@ -84,6 +84,21 @@ describe('AdvisorSurface — project', () => {
 });
 
 describe('AdvisorSurface — load', () => {
+  it('looks again on return to the window, and keeps the list while it does and when that fails', async () => {
+    const again = deferred<SetupAdvisorReport>();
+    load.mockResolvedValueOnce(REPORT_A).mockReturnValueOnce(again.promise);
+    await flush(() => render(<AdvisorSurface />));
+    fireEvent.focus(window);
+    expect(screen.getByTestId('advisor-detail-supabase')).toBeVisible();
+    const done = makeRec({ id: 'supabase', configuredAt: '.mcp.json' });
+    await flush(() => again.resolve(makeReport([done])));
+    expect(screen.getByText('Set up in .mcp.json')).toBeVisible();
+    load.mockRejectedValueOnce(new Error('offline'));
+    await flush(() => fireEvent.focus(window));
+    expect(screen.getByText('Set up in .mcp.json')).toBeVisible();
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
   it('shows progress, then the failure, then the report once a retry succeeds', async () => {
     const first = deferred<SetupAdvisorReport>();
     load.mockReturnValueOnce(first.promise).mockResolvedValueOnce(REPORT_A);

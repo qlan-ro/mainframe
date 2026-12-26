@@ -89,8 +89,13 @@ function SelectItem({
   className,
   children,
   description,
+  aside,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Item> & { description?: string }) {
+}: React.ComponentProps<typeof SelectPrimitive.Item> & {
+  description?: string;
+  /** At the end of the row, and not part of the chosen value. */
+  aside?: React.ReactNode;
+}) {
   const detail = React.useId();
   return (
     <SelectPrimitive.Item
@@ -111,6 +116,7 @@ function SelectItem({
       <SelectPrimitive.ItemText>
         <FadeLabel className="flex items-center gap-2">{children}</FadeLabel>
       </SelectPrimitive.ItemText>
+      {aside}
       {description && (
         <span id={detail} className="basis-full text-xs text-muted-foreground font-normal wrap-anywhere">
           {description}

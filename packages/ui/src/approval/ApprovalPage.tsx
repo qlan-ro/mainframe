@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { approvalWindow } from '@/lib/tauri/approval-window';
+import { cn } from '@/lib/utils';
 import { finalProblem, openProblem } from './problem-text';
 import { workerText } from './request-text';
 import { RequestDetails } from './RequestDetails';
@@ -108,9 +109,10 @@ function Actions({ approval, state, missing }: Omit<OpenProps, 'valueRef'> & { m
         </p>
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <p className="mr-auto text-meta text-muted-foreground">Expires at {expires}</p>
+        <p className={cn('mr-auto text-meta text-muted-foreground', choice && 'basis-full')}>Expires at {expires}</p>
         <Button
           variant="outline"
+          className={cn(choice && 'mr-auto')}
           disabled={busy !== null}
           data-testid="approval-decline"
           onClick={() => void approval.decline()}

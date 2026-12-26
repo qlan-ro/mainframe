@@ -38,7 +38,10 @@ export function RemoteAccessPane({ port }: RemoteAccessPaneProps): React.ReactEl
 
   return (
     <div data-testid="settings-pane-remote-access">
-      <SettingsSection title="Tunnel">
+      <SettingsSection
+        title="Connection"
+        description="Use Mainframe from your phone. Paired devices reach this worker through a Cloudflare tunnel."
+      >
         <TunnelControl tunnel={tunnel} port={port} />
         <KeepAwake />
       </SettingsSection>

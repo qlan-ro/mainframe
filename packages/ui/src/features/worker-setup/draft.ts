@@ -1,4 +1,5 @@
 import type { WorkerProvider } from '@qlan-ro/mainframe-types';
+import { nameFromAddress } from '../daemon/apply-pairing';
 import type { Owned } from './owned-projects';
 import { removeSetup, saveSetup, type WorkerSetup } from './setups';
 import { runSetup } from './run-setup';
@@ -51,6 +52,17 @@ const validName = (name: string) => !!name && !/[/\\]/.test(name);
 
 /** A web address of a computer that runs Mainframe already, instead of an SSH login. */
 export const isAddress = ({ target }: SetupDraft) => /^https?:\/\//i.test(target.trim());
+
+/** What the worker is called when nobody names it. */
+export function defaultName(draft: SetupDraft): string {
+  const target = draft.target.trim();
+  if (!isAddress(draft)) return target.slice(target.lastIndexOf('@') + 1);
+  try {
+    return nameFromAddress(target);
+  } catch {
+    return '';
+  }
+}
 
 export const hasProvider = ({ providers }: SetupDraft) => Object.values(providers).some(Boolean);
 

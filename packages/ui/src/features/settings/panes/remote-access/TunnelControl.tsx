@@ -34,21 +34,18 @@ export function TunnelControl({ port, tunnel }: TunnelControlProps): React.React
   }
   if (config === null) return <StateRow state="loading" message="Loading the tunnel…" />;
 
-  return (
-    <>
-      {/* With a token, the daemon already runs the named tunnel, and exposing a second control
-          for the same underlying tunnel would be confusing. */}
-      {!config.hasToken && <QuickTunnelSection tunnel={tunnel} />}
-      <NamedTunnelSection
-        tunnel={tunnel}
-        hasConfig={config.hasToken}
-        savedUrl={config.url}
-        onConfigSaved={(url) => setConfig({ hasToken: true, url })}
-        onConfigCleared={() => setConfig({ hasToken: false, url: null })}
-        onConfigReload={loadConfig}
-      />
-    </>
+  const own = (
+    <NamedTunnelSection
+      tunnel={tunnel}
+      hasConfig={config.hasToken}
+      savedUrl={config.url}
+      onConfigSaved={(url) => setConfig({ hasToken: true, url })}
+      onConfigCleared={() => setConfig({ hasToken: false, url: null })}
+      onConfigReload={loadConfig}
+    />
   );
+  // With a token the daemon already runs the named tunnel, so there is no second control for it.
+  return config.hasToken ? own : <QuickTunnelSection tunnel={tunnel}>{own}</QuickTunnelSection>;
 }
 
 function useTunnelConfig(port: number) {

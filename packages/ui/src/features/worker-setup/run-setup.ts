@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { WorkerProvider } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
+import { offerTrial } from './ready';
 import { SetupError, stepError } from './step-text';
 import { findSetup, nextStep, removeSetup, saveSetup, setupName, type SetupStep, type WorkerSetup } from './setups';
 import { RUN } from './steps';
@@ -38,6 +39,7 @@ function call(setup: WorkerSetup, state: 'waiting' | 'failed') {
 
 function finish(setup: WorkerSetup) {
   removeSetup(setup.id);
+  if (!setup.project) offerTrial(setup);
   put(setup.id, { state: 'finished', setup });
   if (setupOnScreen() === setup.id) return;
   mfToast.success(setupName(setup) + ' is ready', { id: setupToast(setup.id), action: show(setup.id) });

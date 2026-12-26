@@ -1,6 +1,6 @@
 import { useRowMatch } from '../../settings-search';
 import { SearchItem } from '../shared/SearchItem';
-import { useWorkerSessions } from '@/features/sessions/runtime/worker-sessions';
+import { SettingRow } from '../shared/SettingRow';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useDirectoryEntries } from '@/features/projects/bot-directory';
@@ -24,10 +24,7 @@ function useAssistantLock() {
 }
 
 function usePlacements() {
-  const workers = useWorkerSessions((s) => s.workers);
-  const choices = useWorkerChoices().map((c) =>
-    workers[c.id]?.online === false ? { ...c, label: c.label + ' · Offline' } : c,
-  );
+  const choices = useWorkerChoices();
   const placement = usePlacement();
   const fallback = defaultWorkerOf(placement);
   const pinned = useAssistantLock();
@@ -61,9 +58,10 @@ export function PrivateBots() {
         </SearchItem>
         <SearchItem words="Private bots Personal assistant">
           {pinned ? (
-            <p className="text-body">
-              Your chat started on {workerInSentence(choiceLabel(choices, pinned.workerId))} and stays there.
-            </p>
+            <SettingRow
+              label="Personal assistant"
+              description={`Your chat started on ${workerInSentence(choiceLabel(choices, pinned.workerId))} and stays there.`}
+            />
           ) : (
             <WorkerSelect
               label="Personal assistant"

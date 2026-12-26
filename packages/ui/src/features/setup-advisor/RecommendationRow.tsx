@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, KeyRound } from 'lucide-react';
 import type { AutomationRecommendation as Rec } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { cn } from '@/lib/utils';
 import { copyCommand } from './copy-command';
-import { needsCredentials, guidance } from './setup-steps';
+import { ThirdPartyBadge } from './ThirdPartyBadge';
+import { credentialNote, needsCredentials, guidance } from './setup-steps';
 
 interface Props {
   rec: Rec;
@@ -26,8 +28,16 @@ function Copy({ rec, copied, onCopied }: Props) {
       setTimeout(() => setFailed(false), 1500);
     }
   }
+  const done = copied && !failed;
   return (
-    <Button data-testid={'automation-recommender-copy-' + rec.id} variant="outline" size="xs" onClick={copy}>
+    <Button
+      data-testid={'automation-recommender-copy-' + rec.id}
+      variant="outline"
+      size="xs"
+      className={cn(done && 'text-success hover:text-success')}
+      onClick={copy}
+    >
+      {done && <Check />}
       {failed ? 'Copy failed' : copied ? 'Copied' : 'Copy'}
     </Button>
   );
@@ -65,23 +75,35 @@ export function RecommendationRow(props: Props) {
           onClick={() => setOpen(!open)}
         >
           <span className="font-medium">{rec.title}</span>
-          {rec.provenance === 'third-party' && <span className="ml-2 text-meta text-warning">Third-party</span>}
-          {manual && <span className="ml-2 text-meta text-warning">Needs credentials. Run it yourself.</span>}
+          {rec.provenance === 'third-party' && <ThirdPartyBadge />}
+          {manual && !open && (
+            <span className="ml-2 text-meta text-warning">
+              <KeyRound className="mr-1 inline size-3.5" />
+              {credentialNote(rec)}
+            </span>
+          )}
           <span className="block text-meta text-muted-foreground">{rec.why}</span>
         </button>
         {manual && !open && <Copy {...props} />}
       </div>
       {open && <Details {...props} />}
+      {props.copied && (
+        <p className="mt-1 text-meta text-muted-foreground">Once you have run it, this row turns into “Set up”.</p>
+      )}
     </div>
   );
 }
 
 function Details(props: Props) {
   const { rec } = props;
+  const manual = needsCredentials(rec);
   return (
     <div className="mt-2 space-y-2 text-meta">
       <p className="break-words text-muted-foreground">Found {rec.signal}</p>
-      <p>{guidance(rec)}</p>
+      <p className={cn(manual && 'text-warning')}>
+        {manual && <KeyRound className="mr-1 inline size-3.5" />}
+        {guidance(rec)}
+      </p>
       <div className="flex items-start gap-2 rounded-md border bg-background p-2">
         <pre className="max-h-44 min-w-0 flex-1 overflow-auto font-mono break-all whitespace-pre-wrap select-text">
           {rec.command}

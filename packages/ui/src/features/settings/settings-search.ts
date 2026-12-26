@@ -32,7 +32,7 @@ export const topics = {
   credentials:
     'saved credentials add passwords tokens keys sites access grants requests storage keychain for automations',
   'remote-access':
-    'remote access devices phone pair a device generate pairing code paired tunnel use your own temporary address connector token Cloudflare keep this Mac awake sleep QR code active port tunnels',
+    'connection let paired devices connect remote access devices phone pair a device generate pairing code paired tunnel use your own temporary address connector token Cloudflare keep this Mac awake sleep QR code active port tunnels',
   'computer-use': 'let agents use apps on this Mac that Mac always allowed apps screenshots control helper model',
 } satisfies Partial<Record<SettingsTab, string>>;
 

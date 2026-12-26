@@ -80,6 +80,11 @@ function useDevices(port: number) {
   return { devices, loadFailed, load, remove };
 }
 
+function pairedWhen(createdAt: string) {
+  const date = new Date(createdAt);
+  return Date.now() - date.getTime() < 60_000 ? 'just now' : date.toLocaleDateString();
+}
+
 function DeviceRow({
   device,
   onRemove,
@@ -88,7 +93,7 @@ function DeviceRow({
   onRemove: (anchor: HTMLElement) => void;
 }): React.ReactElement {
   return (
-    <SettingRow label={device.deviceName} description={`Paired ${new Date(device.createdAt).toLocaleDateString()}`}>
+    <SettingRow label={device.deviceName} description={`Paired ${pairedWhen(device.createdAt)}`}>
       <RowActions>
         <Hint label="Remove device">
           <Button

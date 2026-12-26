@@ -9,6 +9,7 @@ import { connectWorkspace, isWorkspace } from '../project-workers/workspace-acce
 import { enterWorkspace } from '../project-workers/workspace-project';
 import { useCarriedThread } from '../sessions/new-thread/draft-carry';
 import { useOpenNewThreadDraft } from '../sessions/new-thread/use-open-new-thread-draft';
+import { endTrial } from './ready';
 import type { WorkerSetup } from './setups';
 import { ownedProject, workerRef } from './steps';
 
@@ -24,6 +25,7 @@ async function openPersonal(setup: WorkerSetup, change: DaemonSwitch): Promise<T
     if (!target) throw new Error('This worker is no longer paired with this Mac.');
     await change(target, { carry: 'written' });
   }
+  endTrial(id);
   return { daemonId: id, projectId: null };
 }
 

@@ -11,14 +11,9 @@ interface TunnelToggleProps {
 export function TunnelToggle({ tunnel, testId, onClick }: TunnelToggleProps) {
   const { running, togglingAction } = tunnel;
   return (
-    <SettingRow
-      label="Remote access"
-      htmlFor={testId}
-      description="Let paired devices reach this worker through Cloudflare."
-    >
+    <SettingRow label="Let paired devices connect" htmlFor={testId} description="Stays on after a restart.">
       <Switch
         id={testId}
-        aria-label="Remote access"
         checked={running}
         disabled={togglingAction !== null}
         data-testid={testId}

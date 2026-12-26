@@ -60,9 +60,14 @@ export function Facts({ view }: { view: ApprovalView }) {
       )}
       {grant && (
         <Fact label="How long" testId="approval-duration">
-          {grant.send
-            ? 'Allow once covers one request. Allow in every session lets all projects and bots use this access on these sites until you remove it in Settings.'
-            : durationText(grant.duration, grant.granteeName)}
+          {grant.send ? (
+            <>
+              <span>Once: one request, then it has to ask again.</span>
+              <span>In every session: all projects and bots, on these sites, until you remove it in Settings.</span>
+            </>
+          ) : (
+            durationText(grant.duration, grant.granteeName)
+          )}
         </Fact>
       )}
       {view.newKeyId && (
@@ -93,12 +98,14 @@ function GrantFacts({ view, grant }: { view: ApprovalView; grant: Grant }) {
     <>
       <Fact label={grant.chatId ? 'Session' : 'Who'} testId="approval-grantee">
         {grant.chatId && (
-          <span>
-            <Name text={view.chatTitle || 'Untitled session'} quoted />{' '}
+          <span className="flex items-start justify-between gap-3">
+            <span className="min-w-0">
+              <Name text={view.chatTitle || 'Untitled session'} quoted />
+            </span>
             <Button
               data-testid="approval-open-session"
-              size="xs"
-              variant="ghost"
+              variant="link"
+              className="h-auto p-0"
               onClick={() => void approvalWindow.openSession()}
             >
               Open session

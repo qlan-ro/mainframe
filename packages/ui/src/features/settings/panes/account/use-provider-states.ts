@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
+import { listNames } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { isPersonalSsh } from '@/features/daemon/personal-worker';
 import { workerProviders, PROVIDER_NAMES } from '@/features/daemon/worker-providers';
 import { markAuthFailure } from '@/lib/daemon/auth-failure-store';
 import { WorkerUnavailable, WorkerOffline, workerApi } from '@/features/projects/placement/worker-client';
+
+const NONE = { names: '', problem: 'No AI provider', others: 'Sessions can’t run here yet' };
 
 export type ProviderState = { names: string; problem?: string; others?: string; fix?: 'Sign in' | 'Install' };
 
@@ -11,22 +14,19 @@ export type ProviderState = { names: string; problem?: string; others?: string; 
 async function providersOn(d: DaemonMeta): Promise<ProviderState | undefined> {
   if (!isPersonalSsh(d.id)) {
     const adapters = await (await workerApi(d.id)).adapters();
-    const names = adapters
-      .filter((a) => a.installed)
-      .map((a) => a.name)
-      .join(', ');
-    return { names: names || 'No AI provider' };
+    const names = adapters.filter((a) => a.installed).map((a) => a.name);
+    return names.length ? { names: listNames(names) } : NONE;
   }
   const installed = (await workerProviders(d)).filter((p) => p.installed);
-  if (!installed.length) return { names: 'No AI provider', fix: 'Install' };
+  if (!installed.length) return { ...NONE, fix: 'Install' };
   const missing = installed.filter((p) => p.account === 'signed-out').map((p) => PROVIDER_NAMES[p.provider]);
-  const names = installed.map((p) => PROVIDER_NAMES[p.provider]).join(', ');
+  const names = listNames(installed.map((p) => PROVIDER_NAMES[p.provider]));
   if (!missing.length) return { names };
   const others = installed
     .filter((p) => p.account !== 'signed-out')
     .map((p) => PROVIDER_NAMES[p.provider] + (p.account === 'signed-in' ? ' is ready' : ''))
     .join(', ');
-  const problem = missing.join(' and ') + (missing.length === 1 ? ' needs sign-in' : ' need sign-in');
+  const problem = listNames(missing) + (missing.length === 1 ? ' needs sign-in' : ' need sign-in');
   return { names, problem, others, fix: 'Sign in' };
 }
 

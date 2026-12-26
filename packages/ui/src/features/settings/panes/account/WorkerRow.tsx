@@ -1,15 +1,19 @@
-import { useEffect } from 'react';
-import { guardedLocalStorage } from '@/lib/guarded-storage';
-import { CpuIcon, LockIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { useState } from 'react';
+import { CpuIcon, LockIcon, PencilIcon, RefreshCwIcon, Trash2Icon, XIcon } from 'lucide-react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { Hint } from '@/components/ui/hint';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { DAEMON_STATUS, DaemonGlyph } from '@/features/daemon/daemon-status';
-
+import { useActiveDaemon } from '@/features/daemon/active-daemon-context';
+import { DaemonGlyph } from '@/features/daemon/daemon-status';
+import { endTrial, useReadySetup } from '@/features/worker-setup/ready';
+import { providerNames } from '@/features/worker-setup/step-text';
+import { tryWorker } from '@/features/worker-setup/try-worker';
+import { mfToast } from '@/lib/toast';
 import { AccountRow, RowMenu } from './AccountRow';
 import type { ProviderState } from './use-provider-states';
 import type { WorkerState } from './use-worker-states';
+import { rememberedProviders, useRememberAnswer, WorkerStatus } from './WorkerStatus';
 
 export interface WorkerActions {
   onRename: (d: DaemonMeta) => void;
@@ -27,7 +31,15 @@ interface WorkerRowProps extends WorkerActions {
   onCheck?: () => void;
 }
 
-function WorkerMenu({ d, onRename, onRepair, onRemove, onProviders }: Omit<WorkerRowProps, 'state' | 'providers'>) {
+type RowActions = Omit<WorkerRowProps, 'state' | 'providers'>;
+type FixProps = RowActions & {
+  state: WorkerState;
+  known?: ProviderState;
+  trial?: { opening: boolean; start: () => void };
+};
+type MenuProps = RowActions & { recheck: boolean; endTrial?: () => void };
+
+function WorkerMenu({ d, onCheck, onRename, onRepair, onRemove, onProviders, recheck, endTrial }: MenuProps) {
   const id = `worker-row-${d.id}`;
   if (d.kind !== 'remote') return null;
   return (
@@ -46,6 +58,18 @@ function WorkerMenu({ d, onRename, onRepair, onRemove, onProviders }: Omit<Worke
           AI providers…
         </DropdownMenuItem>
       )}
+      {recheck && onCheck && (
+        <DropdownMenuItem data-testid={`${id}-check`} onSelect={onCheck}>
+          <RefreshCwIcon />
+          Check again
+        </DropdownMenuItem>
+      )}
+      {endTrial && (
+        <DropdownMenuItem data-testid={`${id}-end-trial`} onSelect={endTrial}>
+          <XIcon />
+          Hide “Try it”
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem variant="destructive" data-testid={`${id}-remove`} onSelect={() => onRemove(d)}>
         <Trash2Icon />
         Remove…
@@ -54,44 +78,59 @@ function WorkerMenu({ d, onRename, onRepair, onRemove, onProviders }: Omit<Worke
   );
 }
 
-function WorkerStatus({ d, state, providers }: Pick<WorkerRowProps, 'd' | 'state' | 'providers'>) {
-  const key = 'mf:worker-answer:' + d.id;
-  const listKey = 'mf:worker-providers:' + JSON.stringify([d.id, d.host]);
-  useEffect(() => {
-    if (state === 'connected' && providers && d.kind === 'remote')
-      guardedLocalStorage.setItem(listKey, providers.names);
-  }, [state, providers, d.kind, listKey]);
-  useEffect(() => {
-    if (state === 'connected' && d.kind === 'remote') guardedLocalStorage.setItem(key, String(Date.now()));
-  }, [key, state, d.kind]);
-  if (state === 'connected' && providers) {
-    if (!providers.fix) return 'Connected · ' + providers.names;
+function Fix({ d, state, onCheck, onRepair, onProviders, known, trial }: FixProps) {
+  const id = `worker-row-${d.id}`;
+  if (state === 'needs-repair')
     return (
-      <>
-        <span className="text-warning">{providers.problem ?? providers.names}</span>
-        {providers.others && ' · ' + providers.others}
-      </>
+      <Button variant="outline" size="xs" data-testid={id + '-pair'} onClick={() => onRepair(d)}>
+        Pair again…
+      </Button>
     );
-  }
-  if (state !== 'unknown' && state !== 'unreachable') return DAEMON_STATUS[state].word;
-  const last = Number(guardedLocalStorage.getItem(key));
-  const status = state === 'unknown' ? 'Not checked' : 'Offline';
-  const known = guardedLocalStorage.getItem(listKey);
-  const date =
-    last && Number.isFinite(last)
-      ? new Date(last).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-      : null;
+  if (onCheck && (state === 'unreachable' || (state === 'unknown' && !known)))
+    return (
+      <Button variant="outline" size="xs" data-testid={id + '-check'} onClick={onCheck}>
+        Check again
+      </Button>
+    );
+  if (state !== 'connected' && state !== 'unknown') return null;
+  if (known?.fix && onProviders)
+    return (
+      <Button variant="outline" size="xs" data-testid={'worker-fix-' + d.id} onClick={() => onProviders(d)}>
+        {known.fix}…
+      </Button>
+    );
+  if (!trial) return null;
   return (
-    <>
-      {status}
-      {date && ' · Last answered ' + date}
-      {known && <span className="block">Last known providers · {known}</span>}
-    </>
+    <Button variant="outline" size="xs" data-testid={'worker-try-' + d.id} busy={trial.opening} onClick={trial.start}>
+      Try it
+    </Button>
   );
 }
 
+function useTrial(d: DaemonMeta) {
+  const setup = useReadySetup(d.id);
+  const { switchTo } = useActiveDaemon();
+  const [opening, setOpening] = useState(false);
+  if (!setup) return undefined;
+  async function start() {
+    if (!setup) return;
+    setOpening(true);
+    try {
+      await tryWorker(setup, switchTo);
+    } catch (error) {
+      mfToast.error(`Couldn’t open ${d.label}`, { description: error instanceof Error ? error.message : undefined });
+    }
+    setOpening(false);
+  }
+  return { opening, start: () => void start(), end: () => endTrial(d.id), names: providerNames(setup.providers) };
+}
+
 export function WorkerRow({ state, providers, ...row }: WorkerRowProps) {
-  const { d, onRepair } = row;
+  const { d } = row;
+  const trial = useTrial(d);
+  useRememberAnswer(d, state, providers);
+  const known = providers ?? (state === 'unknown' ? rememberedProviders(d) : undefined);
+  const shown = known ?? (trial && { names: trial.names });
   return (
     <AccountRow
       data-testid={`worker-row-${d.id}`}
@@ -100,27 +139,13 @@ export function WorkerRow({ state, providers, ...row }: WorkerRowProps) {
       description={
         <Hint label={d.host}>
           <span>
-            <WorkerStatus d={d} state={state} providers={providers} />
+            <WorkerStatus d={d} state={state} providers={shown} ready={!!trial} />
           </span>
         </Hint>
       }
     >
-      {row.onCheck && (state === 'unknown' || state === 'unreachable') && (
-        <Button variant="outline" size="xs" data-testid={`worker-row-${d.id}-check`} onClick={row.onCheck}>
-          Check again
-        </Button>
-      )}
-      {state === 'needs-repair' && (
-        <Button variant="outline" size="xs" data-testid={`worker-row-${d.id}-pair`} onClick={() => onRepair(d)}>
-          Pair again…
-        </Button>
-      )}
-      {state === 'connected' && providers?.fix && row.onProviders && (
-        <Button variant="outline" size="xs" data-testid={'worker-fix-' + d.id} onClick={() => row.onProviders?.(d)}>
-          {providers.fix}
-        </Button>
-      )}
-      <WorkerMenu {...row} />
+      <Fix {...row} state={state} known={shown} trial={trial} />
+      <WorkerMenu {...row} recheck={state === 'unknown' && !!shown} endTrial={trial?.end} />
     </AccountRow>
   );
 }

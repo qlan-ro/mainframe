@@ -25,6 +25,13 @@ export function AdvisorSurface() {
     void load(projectId);
   }, [projectId, section, load, clearForProjectSwitch]);
 
+  useEffect(() => {
+    if (!projectId) return;
+    const again = () => void load(projectId);
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
+  }, [projectId, load]);
+
   if (projectId == null) {
     return (
       <div

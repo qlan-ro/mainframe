@@ -46,9 +46,7 @@ async function openPane() {
 }
 /** The saved configuration and the setup form exclude each other; a quick tunnel is offered only without the former. */
 function expectSaved(saved: boolean) {
-  const shown = ['named-tunnel-clear-config', 'named-tunnel-toggle', 'named-tunnel-open', 'quick-tunnel-toggle'].map(
-    has,
-  );
+  const shown = ['named-tunnel-change', 'named-tunnel-toggle', 'named-tunnel-open', 'quick-tunnel-toggle'].map(has);
   expect(shown).toEqual([saved, saved, !saved, !saved]);
 }
 
@@ -66,7 +64,7 @@ it('tells a running tunnel from a saved one, and keeps the form to save again (#
   api.startTunnel.mockResolvedValueOnce({ url: URL, saved: false, saveError });
   api.startTunnel.mockResolvedValueOnce({ url: URL, saved: true });
   const view = await openPane();
-  expect(screen.getByRole('switch', { name: 'Remote access' })).not.toBeChecked();
+  expect(screen.getByRole('switch', { name: 'Let paired devices connect' })).not.toBeChecked();
   expectSaved(false);
   await click('named-tunnel-open');
   fireEvent.change(screen.getByTestId('named-tunnel-token-input'), { target: { value: 'connector-token' } });
@@ -102,6 +100,8 @@ it.each([
   api.stopTunnel.mockImplementation(stop);
   const view = await openPane();
   expectSaved(true);
+  await click('named-tunnel-change');
+  expect(screen.getByTestId('named-tunnel-url-input')).toHaveValue(URL);
   await click('named-tunnel-clear-config');
   expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Clear the tunnel configuration?');
   await click('named-tunnel-clear-confirm-cancel');
@@ -166,7 +166,7 @@ it('always shows pairing, and says why it is off until the tunnel works', async 
   status({ state: 'dns_verified', dnsVerified: false });
   expectOff('Pairing is off until the tunnel address can be reached.');
   status({ state: 'dns_verified', dnsVerified: true });
-  expect(section()).toHaveTextContent('Scan the QR code or enter the address and code on your phone.');
+  expect(section()).toHaveTextContent('Generate a code and scan it with your phone.');
   expect(button()).toBeEnabled();
 });
 
@@ -181,11 +181,13 @@ it('says why a pairing code could not be made, and clears it on the next try', a
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByText('ABC123')).toBeInTheDocument();
   expect(screen.getByTitle('Scan to pair with Mainframe')).toBeInTheDocument();
-  api.getDevices.mockResolvedValue([{ deviceId: 'phone', deviceName: 'Phone', createdAt: '2026-01-01' }]);
+  api.getDevices.mockResolvedValue([{ deviceId: 'phone', deviceName: 'Phone', createdAt: new Date().toISOString() }]);
   api.pairingComplete.mockResolvedValue(true);
-  expect(await screen.findByText('Paired', {}, { timeout: 4000 })).toBeVisible();
+  expect(await screen.findByText('Paired.', {}, { timeout: 4000 })).toBeVisible();
   expect(screen.queryByText('ABC123')).toBeNull();
   expect(await screen.findByText('Phone')).toBeVisible();
+  expect(screen.getByText('Paired just now')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Pair another' })).toBeVisible();
 });
 
 it('asks before it removes a paired device, then drops it from the list', async () => {
@@ -275,7 +277,7 @@ it('waits for this code when pairing a known phone again', async () => {
     api.getDevices.mockResolvedValue([phone]);
     used.add('DEF456');
     await act(() => vi.advanceTimersByTimeAsync(2100));
-    expect(screen.getByText('Paired')).toBeVisible();
+    expect(screen.getByText('Paired.')).toBeVisible();
     expect(screen.queryByText('DEF456')).toBeNull();
     expect(screen.getByText('Phone')).toBeVisible();
   } finally {

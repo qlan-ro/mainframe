@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Check } from 'lucide-react';
 import type { AutomationRecommendation as Rec, SetupAdvisorReport } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { SectionHeader } from '@/components/ui/section-header';
@@ -46,9 +47,10 @@ function ErrorBody({ error, onRetry }: { error: string; onRetry: () => void }) {
 
 export function SetupAdvisorSheet(props: SetupAdvisorSheetProps) {
   const { loading, error, report, onRetry } = props;
-  if (loading) return <LoadingBody />;
-  if (error) return <ErrorBody error={error} onRetry={onRetry} />;
-  if (!report) return null;
+  if (!report) {
+    if (loading) return <LoadingBody />;
+    return error ? <ErrorBody error={error} onRetry={onRetry} /> : null;
+  }
   const rows = report.recommendations.filter((r) => r.category !== 'skills');
   const signals = report.fingerprint.signals;
   const done = rows.filter((r) => r.configuredAt).length;
@@ -90,7 +92,9 @@ function Suggestions({ rows, onSetup, onCopy, copiedIds }: SetupAdvisorSheetProp
           const left = group.filter((r) => !r.configuredAt).length;
           return (
             <section key={key}>
-              <SectionHeader trailing={left}>{title}</SectionHeader>
+              <SectionHeader trailing={left || <Check aria-label="All set up" className="size-3.5 text-success" />}>
+                {title}
+              </SectionHeader>
               {left > 0 && <p className="px-2 pb-1 text-meta text-muted-foreground">{help}</p>}
               {group.map((rec) => (
                 <RecommendationRow
