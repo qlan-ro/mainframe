@@ -10,6 +10,7 @@
  * The UI has the current definition, not the one the run started with. Records
  * it cannot place are kept at the end rather than dropped.
  */
+import { itemName, repeatItems } from './RunResult';
 import type {
   ActionCatalogEntry,
   AutomationRunSummary,
@@ -33,6 +34,7 @@ export interface StepNode {
 export interface NodeGroup {
   key: string;
   label: string;
+  item?: string;
   nodes: RunNode[];
 }
 
@@ -57,7 +59,8 @@ export function formatDuration(startedAt?: number, finishedAt?: number): string 
   return `${minutes}m ${seconds}s`;
 }
 
-const nodeStatus = (node: RunNode): AutomationStepStatus => (node.type === 'step' ? node.entry.status : node.status);
+export const nodeStatus = (node: RunNode): AutomationStepStatus =>
+  node.type === 'step' ? node.entry.status : node.status;
 
 export const isKeptGoing = (node: RunNode): boolean => nodeStatus(node) === 'failed' && node.step?.keepGoing === true;
 
@@ -135,7 +138,7 @@ class TreeBuilder {
   private readonly suffixes = new Map<string, string[]>();
 
   constructor(
-    timeline: AutomationTimelineEntry[],
+    private readonly timeline: AutomationTimelineEntry[],
     private readonly runIsLive: boolean,
   ) {
     for (const entry of timeline) {
@@ -175,11 +178,20 @@ class TreeBuilder {
       ];
     }
     const word = step.kind === 'parallel' ? 'Branch' : step.kind === 'retry' ? 'Attempt' : 'Pass';
+    const items = step.kind === 'repeat' ? this.items(step, suffix) : undefined;
     return this.passes(step, suffix).map((index) => ({
       key: String(index + 1),
+      item: itemName(items?.[index]),
       label: `${word} ${index + 1}`,
       nodes: this.build(step.kind === 'parallel' ? (step.branches[index] ?? []) : step.steps, `${suffix}#${index}`),
     }));
+  }
+
+  private items(step: Extract<BlockStep, { kind: 'repeat' }>, suffix: string) {
+    const { stepId, output, field } = step.items;
+    const source =
+      this.timeline.find((e) => e.stepRef === stepId + suffix) ?? this.timeline.find((e) => e.stepRef === stepId);
+    return repeatItems(source?.outputPreview, output, field);
   }
 
   private passes(step: BlockStep, suffix: string): number[] {

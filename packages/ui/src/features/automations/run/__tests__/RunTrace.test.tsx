@@ -1,17 +1,15 @@
-/**
- * RunTrace — a run's step timeline with its Cancel action. Resolves everything off
- * the `runId` prop through the store. A single row's own rendering is `RunStepRow.test.tsx`.
- */
 import { beforeEach, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AutomationRunSummary, AutomationSummary, AutomationTimelineEntry } from '../../contract';
 import type { AutomationsGateway } from '../../data/gateway';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
+import { Stop } from '../../details/DetailsHeaderActions';
 import { RunTrace } from '../RunTrace';
 
+vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
 vi.mock('@/lib/session-nav', () => ({ openSessionById: vi.fn() }));
 
 const AUTOMATION: AutomationSummary = {
@@ -70,21 +68,23 @@ beforeEach(() => {
 it.each(['running', 'waiting'] as const)('a %s run can be cancelled, which refreshes its status', async (status) => {
   const cancelRun = vi.fn(async () => {});
   seed([run({ status, finishedAt: null })], { cancelRun, getRun: async () => run({ status: 'cancelled' }) });
-  render(<RunTrace runId="run-1" />);
-
-  await userEvent.click(screen.getByTestId('automations-run-cancel'));
-
+  render(<Stop id="run-1" />);
+  const stop = screen.getByRole('button', { name: 'Stop' });
+  fireEvent.click(stop, { detail: 2 });
+  expect(cancelRun).not.toHaveBeenCalled();
+  await userEvent.click(stop);
   expect(cancelRun).toHaveBeenCalledWith('run-1');
-  await waitFor(() => expect(screen.queryByTestId('automations-run-cancel')).not.toBeInTheDocument());
+  await waitFor(() => expect(useAutomationsStore.getState().libraries.all?.runs[0]?.status).toBe('cancelled'));
 });
 
-it('a finished run offers no actions, and opens even a succeeded step when it is the latest', async () => {
-  const getRunTimeline = async () => [entry('list-prs', { kind: 'run_action', outputPreview: '2 PRs' })];
-  seed([run()], { getRunTimeline });
-  render(<RunTrace runId="run-1" forceOpenDefault />);
-
-  expect(await screen.findByTestId('automations-run-step-list-prs-output')).toHaveTextContent('2 PRs');
-  expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Hide details']);
+it('shows the plan and the current step while the agent works', async () => {
+  const onProgress = vi.fn();
+  seed([run({ status: 'waiting', finishedAt: null })], {
+    getRunTimeline: async () => [entry('list-prs', { status: 'waiting' })],
+  });
+  render(<RunTrace runId="run-1" onProgress={onProgress} />);
+  expect(await screen.findByRole('img', { name: 'Upcoming' })).toBeInTheDocument();
+  expect(onProgress).toHaveBeenCalledWith({ runId: 'run-1', label: 'running · step 1 of 2' });
 });
 
 it('refetches the timeline when a live update patches the open run', async () => {
@@ -93,7 +93,7 @@ it('refetches the timeline when a live update patches the open run', async () =>
   seed([run({ status: 'running', finishedAt: null })], { getRunTimeline });
   render(<RunTrace runId="run-1" />);
   await waitFor(() => expect(getRunTimeline).toHaveBeenCalledExactlyOnceWith('run-1'));
-  expect(await screen.findByText('No steps have run yet.')).toBeInTheDocument();
+  expect(await screen.findByTestId('automations-run-upcoming-list-prs')).toBeInTheDocument();
 
   useAutomationsStore.getState().patchRun(run({ status: 'running', finishedAt: null }));
 
@@ -135,4 +135,31 @@ it("never shows one run's steps under another, even when the first answer comes 
   await act(async () => answers['run-1']!([entry('list-prs')]));
   expect(screen.queryByTestId('automations-run-step-list-prs')).not.toBeInTheDocument();
   expect(screen.getByTestId('automations-run-step-repeat-prs')).toBeInTheDocument();
+});
+
+it('labels passes with their items and folds completed passes until opened', async () => {
+  const getRunTimeline = async () => [
+    entry('list-prs', {
+      kind: 'run_action',
+      outputPreview: JSON.stringify({ prs: [{ number: 42, title: 'Fix login' }] }),
+    }),
+    entry('review#0', { outputPreview: 'Looks good' }),
+    entry('comment#0', { kind: 'notify' }),
+  ];
+  seed([run()], { getRunTimeline });
+  render(<RunTrace runId="run-1" />);
+  const pass = await screen.findByRole('button', { name: /Pass 1 · #42 Fix login/ });
+  expect(screen.queryByText('Looks good')).toBeNull();
+  await userEvent.click(pass);
+  expect(screen.getByText('Looks good')).toBeInTheDocument();
+});
+
+it('edits the failed step inside a pass with the recorded reason', async () => {
+  const onEditStep = vi.fn();
+  seed([run({ status: 'failed' })], {
+    getRunTimeline: async () => [entry('review#0', { status: 'failed', error: 'No project' })],
+  });
+  render(<RunTrace runId="run-1" onEditStep={onEditStep} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit this step' }));
+  expect(onEditStep).toHaveBeenCalledWith('review', 'No project');
 });

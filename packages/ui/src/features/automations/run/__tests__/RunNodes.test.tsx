@@ -13,6 +13,7 @@ import { EMPTY_LIBRARY } from '../../data/library-cache';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { RunTrace } from '../RunTrace';
 
+vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
 vi.mock('@/lib/session-nav', () => ({ openSessionById: vi.fn() }));
 
 const notify = (id: string, keepGoing = false): AutomationStep => ({ id, kind: 'notify', message: [], keepGoing });
@@ -104,7 +105,7 @@ function outline(root: HTMLElement = screen.getByTestId('automations-run-timelin
       return [`${'  '.repeat(depth)}${row[1]} ${mark}`, ...outline(el, depth + 1)];
     }
     if (/-group-\w+$/.test(id)) {
-      return [`${'  '.repeat(depth)}[${el.firstElementChild!.textContent}]`, ...outline(el, depth + 1)];
+      return [`${'  '.repeat(depth)}[${el.getAttribute('aria-label')}]`, ...outline(el, depth + 1)];
     }
     return outline(el, depth);
   });
@@ -190,6 +191,7 @@ it.each<[string, AutomationStep[], AutomationTimelineEntry[], Partial<Automation
   ],
 ])('draws %s', async (_name, steps, records, run, drawn) => {
   await show(steps, records, run);
+  for (const toggle of screen.queryAllByTestId(/-summary-toggle$/)) await userEvent.click(toggle);
   expect(outline()).toEqual(drawn);
 });
 
