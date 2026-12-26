@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { toast } from 'sonner';
 import { Toaster } from '@/components/ui/sonner';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
+import { editorBufferKey, useEditorStore } from '@/store/editor';
 import * as git from '@/lib/api/git';
 import { chatControllerRegistry } from '../sessions/runtime/chat-controller-registry';
 import { CHAT_ID, PORT, makeChat, makeController, type ControllerRig } from '../chat/controller/__tests__/acp-test-kit';
@@ -21,14 +23,14 @@ vi.mock('@assistant-ui/react', () => ({
 vi.mock('../chat/orchestration/use-session-items', () => ({ useSessionItems: () => source.items }));
 
 let rig: ControllerRig;
-function app(hasPending = false, isRunning = false) {
+function app(hasPending = false, isRunning = false, worktreePath?: string) {
   source.items = [
     {
       id: CHAT_ID,
       remoteId: CHAT_ID,
       title: 'Review',
       status: 'regular',
-      custom: { status: 'active', hasPending, isRunning },
+      custom: { status: 'active', hasPending, isRunning, worktreePath },
     },
   ];
   return (
@@ -135,6 +137,23 @@ it.each([true, false])('keeps restart progress and confirmation with offers enab
   expect(await screen.findByText('Session switched worktree')).toBeVisible();
   await waitFor(() => expect(screen.queryByText('Switching worktree · Review')).toBeNull());
   expect(rig.ctrl.getState().switching).toBeNull();
+});
+
+it('asks before a move leaves unsaved edits behind, and keeps the offer after a no', async () => {
+  useEditorStore.getState().setBuffer(editorBufferKey('a.ts', { worktreePath: '/work/old' }), 'typed', true);
+  onTestFinished(() => useEditorStore.setState({ buffers: new Map() }));
+  render(app(false, false, '/work/old'));
+  raise('design');
+  const move = await screen.findByRole('button', { name: 'Move to worktree' });
+  for (const [goOn, sent] of [
+    [false, 0],
+    [true, 1],
+  ] as const) {
+    await act(async () => fireEvent.click(move));
+    expect(useConfirmBridge.getState().pending?.body).toContain('unsaved edits in a.ts');
+    await act(async () => useConfirmBridge.getState().resolve(goOn));
+    expect(git.acceptWorktreeOffer).toHaveBeenCalledTimes(sent);
+  }
 });
 
 it.each([

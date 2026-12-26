@@ -1,20 +1,12 @@
 /**
- * ui-prefs — the single persisted store for global UI chrome.
- *
- * Owns sidebar visibility, the committed sidebar width, which list the
- * sidebar shows (`sidebarView`), the session panel's
- * open bit and per-section open state, and committed sizes for opt-in
- * resizable dialogs. Persisted to localStorage under
- * `mf:ui-prefs` via zustand's persist middleware (mirrors store/tutorial.ts).
- * Per-session surface layout is NOT here — it stays in-memory in
- * store/layout.ts (live PTY/preview refs make it unsafe to persist). The
- * workspace Files sidebar's open state is scoped per project/worktree, so it
- * lives in its own store — store/workspace-files-panel — not here.
+ * ui-prefs: the persisted store for global UI chrome (`mf:ui-prefs`): the sidebar, the session panel
+ * and the sizes of resizable dialogs. What belongs to one session or folder is elsewhere, in
+ * store/layout.ts and store/workspace-files-panel.ts.
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 import { clampSidebarWidth } from '@/components/ui/sidebar';
-
 import {
   clampHistoryTurns,
   clampTranscriptWidth,
@@ -295,6 +287,7 @@ export const useUiPrefs = create<UiPrefsState>()(
     }),
     {
       name: 'mf:ui-prefs',
+      storage: guardedStorage(),
       version: UI_PREFS_VERSION,
       partialize: partializeUiPrefs,
       merge: (persisted, current) => ({ ...current, ...sanitizeTranscriptPreference(persisted) }),

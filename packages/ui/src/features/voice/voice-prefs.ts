@@ -1,6 +1,7 @@
 import type { VoiceMode } from '@qlan-ro/mainframe-types';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 
 export interface VoicePrefs {
   /** The person read what is sent where, and pressed Start. */
@@ -16,7 +17,9 @@ export interface VoicePrefs {
 
 export const VOICE_DEFAULTS: VoicePrefs = { agreed: false, mode: 'live', sharedMode: 'exact', voice: null, rate: 1 };
 
-export const useVoicePrefs = create<VoicePrefs>()(persist((): VoicePrefs => VOICE_DEFAULTS, { name: 'mf:voice' }));
+export const useVoicePrefs = create<VoicePrefs>()(
+  persist((): VoicePrefs => VOICE_DEFAULTS, { name: 'mf:voice', storage: guardedStorage() }),
+);
 
 export const preferredMode = (shared: boolean) => useVoicePrefs.getState()[shared ? 'sharedMode' : 'mode'];
 export const rememberMode = (shared: boolean, mode: VoiceMode) =>

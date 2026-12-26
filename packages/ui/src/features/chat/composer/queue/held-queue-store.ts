@@ -18,6 +18,7 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { sameBatch, shownHeld, type ShownHeld } from './held-batch';
@@ -263,6 +264,7 @@ export const useHeldQueue = create<HeldQueueState>()(
     },
     {
       name: STORAGE_KEY,
+      storage: guardedStorage(),
       version: 1,
       partialize: (s) => ({
         byChat: Object.fromEntries(

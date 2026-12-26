@@ -6,6 +6,7 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 
 interface SidebarPrefsState {
   /** Only what the person chose; a project with no entry takes the sidebar's default. */
@@ -99,7 +100,7 @@ export const useSidebarPrefs = create<SidebarPrefsState>()(
           return { convertedFilters, hiddenProjects: withIds(s.hiddenProjects, left, true) };
         }),
     }),
-    { name: 'mf:sidebar-prefs', version: 1 },
+    { name: 'mf:sidebar-prefs', version: 1, storage: guardedStorage() },
   ),
 );
 

@@ -4,6 +4,7 @@ import type { CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { createShelf } from '@/lib/unsent-shelf';
+import { useLayoutStore } from '@/store/layout';
 import { connectWorkspace, workspaceOrigin } from '../workspace-access';
 const worker: CloudWorker = {
   id: 'a',
@@ -92,20 +93,34 @@ it('contacts only the assigned workspace and returns to the source if access end
   expect(getActiveDaemon()).toEqual(local);
 });
 
+/** The workers whose sessions still have a terminal. */
+const terminalWorkers = () =>
+  [...useLayoutStore.getState().sessions.values()].flatMap(({ run }) =>
+    (run?.panes ?? []).flatMap((pane) => pane.tabs.map((tab) => tab.daemonId)),
+  );
+const openTerminalOn = (daemonId: string) =>
+  useLayoutStore
+    .getState()
+    .addSessionTab(`on ${daemonId}`, { id: `t-${daemonId}`, kind: 'terminal', title: 'Terminal', daemonId });
+
 const halfWritten = createShelf<string>();
 it.each<[what: string, (test: Rig) => void, kept: boolean]>([
   ['a visit that ran out while Cloud was away', (test) => test.fail('offline'), true],
   ['an expired sign-in', (test) => test.stop.abort(), true],
   ['a grant that was taken away', (test) => test.revoke(), false],
-])('after %s, says so and drops what was written there only if access is over', async (_what, end, kept) => {
+])('after %s, says so and drops what was written and runs there only if access is over', async (_what, end, kept) => {
   const notice = vi.spyOn(mfToast, 'info').mockReturnValue();
   const test = rig();
   await test.connect();
   halfWritten.keep('workspace:aB01', 'chat', 'half a thought');
+  useLayoutStore.setState({ sessions: new Map() });
+  openTerminalOn('local');
+  openTerminalOn('workspace:aB01');
   end(test);
   await vi.advanceTimersByTimeAsync(300000);
   expect(getActiveDaemon()).toEqual(local);
   expect(halfWritten.take('workspace:aB01', 'chat')).toBe(kept ? 'half a thought' : undefined);
+  expect(terminalWorkers()).toEqual(kept ? ['local', 'workspace:aB01'] : ['local']);
   expect(notice.mock.calls.map(([title]) => title)).toEqual(kept ? [] : ['You no longer have access to Studio']);
 });
 

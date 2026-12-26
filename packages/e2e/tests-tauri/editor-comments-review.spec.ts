@@ -103,7 +103,7 @@
  * live-path TODO.
  */
 import { test, expect } from '@playwright/test';
-import { writeFileSync } from 'fs';
+import { readFileSync, writeFileSync } from 'fs';
 import path from 'path';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { showFilesTree } from '../helpers/tauri/page-objects.js';
@@ -124,9 +124,14 @@ const FIXTURE_LINES = [
   '}', // line 7
 ];
 
+// Both are typed in with a comment on line 1: a code file is split into tokens and a text file is not.
+const TYPED_FILES = ['typed.ts', 'typed.txt'];
+const TYPED_TEXT = '// first\n\n// second\n// third\n';
+
 function writeFixture(dir: string): void {
   writeFileSync(path.join(dir, 'review.ts'), FIXTURE_LINES.join('\n') + '\n');
   writeFileSync(path.join(dir, 'readme.txt'), 'Project notes.\nSecond line.\n');
+  for (const name of TYPED_FILES) writeFileSync(path.join(dir, name), TYPED_TEXT);
 }
 
 // The CM6 decoration host and the React portal content nested inside it share the
@@ -367,6 +372,28 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(page.getByTestId('editor-context-menu-find-refs')).toHaveAttribute('data-disabled');
     await page.keyboard.press('Escape');
   });
+
+  for (const name of TYPED_FILES) {
+    test(`typing in a commented line of ${name} saves only the typed letters`, async () => {
+      const { page } = app;
+      await openInspectorAndFile(app, name);
+      const editorCode = page.getByTestId('editor-code');
+      await expect(editorCode.locator('.cm-line').first()).toHaveText('// first');
+      await editorCode.locator('.cm-comment-gutter-add').first().click();
+      await page.getByTestId('editor-comment-widget-input').fill('Say more here');
+      await page.getByTestId('editor-comment-widget-save').click();
+      await expect(widgetLocator(page)).toHaveCount(0);
+
+      await editorCode.locator('.cm-line').first().click();
+      await page.keyboard.press('End');
+      await page.keyboard.type('xyz');
+      await page.keyboard.press('ControlOrMeta+s');
+
+      const saved = () => readFileSync(path.join(project.projectPath, name), 'utf8');
+      await expect.poll(saved).not.toBe(TYPED_TEXT);
+      expect(saved()).toBe(TYPED_TEXT.replace('// first', '// firstxyz'));
+    });
+  }
 
   // TODO(app-tauri): a live Go to definition / Find all references happy path
   // needs a fixture project that ships its own node_modules/typescript (so
