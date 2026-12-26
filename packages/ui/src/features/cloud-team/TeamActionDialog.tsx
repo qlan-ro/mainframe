@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { invitationName } from './invitation-names';
 import type { CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import {
@@ -15,9 +16,12 @@ import type { KnownMember } from '../cloud/known';
 export type TeamAction =
   | { kind: 'remove' | 'transfer'; member: KnownMember }
   | { kind: 'withdraw'; link: CloudInvitation }
-  | { kind: 'leave' | 'delete' };
+  | { kind: 'leave'; successor?: KnownMember; transferred?: boolean }
+  | { kind: 'delete' };
 
 interface TeamActionDialogProps {
+  members: readonly KnownMember[];
+  onSelectOwner: (member: KnownMember) => void;
   action: TeamAction | null;
   project: CloudProject;
   /** Links still waiting to be used, which Cloud withdraws when a member is removed. */
@@ -29,6 +33,8 @@ interface TeamActionDialogProps {
 }
 
 export function TeamActionDialog({
+  members,
+  onSelectOwner,
   action,
   project,
   pendingLinks,
@@ -37,6 +43,8 @@ export function TeamActionDialog({
   onClose,
   onConfirm,
 }: TeamActionDialogProps) {
+  const leave = action?.kind === 'leave' ? action : null;
+  const chooseOwner = leave && !leave.transferred && project.role === 'owner';
   const copy = action
     ? describeAction(
         action,
@@ -52,25 +60,55 @@ export function TeamActionDialog({
           <AlertDialogTitle>{copy?.title}</AlertDialogTitle>
           <AlertDialogDescription>{copy?.description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {chooseOwner && (
+          <Select
+            value={leave.successor?.membershipId ?? ''}
+            disabled={busy}
+            onValueChange={(id) => {
+              const owner = members.find((m) => m.membershipId === id);
+              if (owner) onSelectOwner(owner);
+            }}
+          >
+            <SelectTrigger aria-label="New owner" className="w-full" data-testid="cloud-team-successor">
+              <SelectValue placeholder="New owner" />
+            </SelectTrigger>
+            <SelectContent>
+              {members
+                .filter((m) => m.membershipId !== project.membershipId)
+                .map((m) => (
+                  <SelectItem key={m.membershipId} value={m.membershipId}>
+                    {m.name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        )}
         {error && (
           <p role="alert" className="text-sm text-fail" data-testid="cloud-team-action-error">
+            {leave?.transferred && `${leave.successor?.name} now owns ${project.name}. You’re still a member. `}
             {error}
           </p>
         )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy} data-testid="cloud-team-action-cancel">
-            Cancel
+            {leave?.transferred ? 'Stay a member' : 'Cancel'}
           </AlertDialogCancel>
           <AlertDialogAction
             variant={action?.kind === 'transfer' ? 'default' : 'destructive'}
-            disabled={busy}
+            disabled={busy || !!(chooseOwner && !leave.successor)}
             data-testid="cloud-team-action-confirm"
             onClick={(event) => {
               event.preventDefault();
               onConfirm();
             }}
           >
-            {busy ? copy?.pending : copy?.confirm}
+            {busy
+              ? copy?.pending
+              : chooseOwner
+                ? 'Make owner and leave'
+                : leave?.transferred
+                  ? 'Retry leaving'
+                  : copy?.confirm}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

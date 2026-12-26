@@ -46,10 +46,7 @@ export function TeamSettings(props: TeamSettingsProps) {
         </TabAction>
       )}
       {project ? (
-        <Team
-          key={`${project.id}:${project.membershipId}:${project.role}`}
-          {...{ api, saved, project, devices, onChanged, created }}
-        />
+        <Team key={`${project.id}:${project.membershipId}`} {...{ api, saved, project, devices, onChanged, created }} />
       ) : (
         <TeamIntro>
           {local.name} is private to you. Inviting someone moves the project to Mainframe Cloud. You review what is
@@ -114,9 +111,6 @@ function Team({ api, saved, project, devices, onChanged, created }: TeamProps) {
       {!api && !saved && (
         <p className="text-sm text-muted-foreground">The member list hasn’t been opened on this device yet.</p>
       )}
-      {members.length > 0 && (
-        <MemberRows members={members} project={project} act={act} devices={api ? devices : undefined} />
-      )}
       <InvitationRows
         member={project.membershipId}
         links={roster.links}
@@ -124,6 +118,7 @@ function Team({ api, saved, project, devices, onChanged, created }: TeamProps) {
         replace={(id) => (
           <CopyInvitation
             replace={id}
+            link={roster.copies.get(id)}
             project={project}
             api={api}
             created={() => {
@@ -133,8 +128,13 @@ function Team({ api, saved, project, devices, onChanged, created }: TeamProps) {
           />
         )}
       />
-      <MembershipRows project={project} alone={members.length === 1} act={act} />
+      {members.length > 0 && (
+        <MemberRows members={members} project={project} act={act} devices={api ? devices : undefined} />
+      )}
+      <MembershipRows project={project} act={act} />
       <TeamActionDialog
+        members={members}
+        onSelectOwner={(successor) => ask({ kind: 'leave', successor })}
         action={action}
         project={project}
         pendingLinks={roster.links.length}
