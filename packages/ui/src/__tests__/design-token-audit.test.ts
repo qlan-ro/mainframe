@@ -32,8 +32,7 @@ const EXCEPTIONS: Record<string, Record<string, number>> = {
     'components/ui/dialog.tsx: bg-black': 1,
   },
   'arbitrary or off-scale typography': {
-    // The prototype uses an 11px mono selector and 19px welcome text.
-    'features/chat/composer/draft-content/DraftTile.tsx: text-[11px]': 1,
+    // The prototype uses 19px welcome text.
     'features/sessions/new-thread/NewSessionState.tsx: text-[19px]': 1,
     'features/sessions/new-thread/NewSessionState.tsx: tracking-[-0.01em]': 1,
     'features/chat/composer/config-toolbar/WorktreePopover.tsx: text-[11.04px]': 3,
