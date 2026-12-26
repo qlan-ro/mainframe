@@ -9,7 +9,7 @@ import type { ProjectSetup } from './ExistingSetup';
 import { CopyInvitation } from './CopyInvitation';
 import { InviteDialog } from './InviteDialog';
 import { TeamActionDialog } from './TeamActionDialog';
-import { InvitationRows, MemberRows, MembershipRows } from './TeamRows';
+import { InvitationRows, MemberRows } from './TeamRows';
 import { useRoster, useTeamAction } from './use-team';
 
 export interface TeamSettingsProps {
@@ -131,7 +131,6 @@ function Team({ api, saved, project, devices, onChanged, created }: TeamProps) {
       {members.length > 0 && (
         <MemberRows members={members} project={project} act={act} devices={api ? devices : undefined} />
       )}
-      <MembershipRows project={project} act={act} />
       <TeamActionDialog
         members={members}
         onSelectOwner={(successor) => ask({ kind: 'leave', successor })}

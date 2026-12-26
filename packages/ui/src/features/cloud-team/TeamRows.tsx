@@ -2,7 +2,6 @@ import { Input } from '@/components/ui/input';
 import { useInvitationNames, nameInvitation } from './invitation-names';
 import { LogOutIcon, UnlinkIcon, UserMinusIcon, UserRoundCogIcon } from 'lucide-react';
 import type { CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { SettingGroup } from '../settings/panes/shared/SettingGroup';
 import { RowMenu, SettingRow } from '../settings/panes/shared/SettingRow';
@@ -35,7 +34,7 @@ export function MemberRows({ members, project, act, devices }: MemberRowsProps) 
                 {member.role === 'owner' ? 'Owner' : 'Member'}
               </span>
               {manages && act && !self && <MemberMenu member={member} act={act} />}
-              {self && act && (!manages || members.length > 1) && <LeaveProject owner={manages} act={act} />}
+              {self && act && (!manages || members.length > 1) && <LeaveProject act={act} />}
               {manages && (!act || (self && members.length === 1)) && <span className="w-8 shrink-0" />}
             </SettingRow>
             {devices && (
@@ -50,20 +49,7 @@ export function MemberRows({ members, project, act, devices }: MemberRowsProps) 
   );
 }
 
-function LeaveProject({ owner, act }: { owner: boolean; act: NonNullable<Act> }) {
-  if (!owner)
-    return (
-      <Button
-        type="button"
-        className="opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100"
-        variant="ghost"
-        size="xs"
-        data-testid="cloud-team-leave"
-        onClick={() => act({ kind: 'leave' })}
-      >
-        Leave project…
-      </Button>
-    );
+function LeaveProject({ act }: { act: NonNullable<Act> }) {
   return (
     <RowMenu label="Manage your membership" testId="cloud-team-self">
       <DropdownMenuItem variant="destructive" data-testid="cloud-team-leave" onSelect={() => act({ kind: 'leave' })}>
@@ -140,27 +126,5 @@ export function InvitationRows({
         );
       })}
     </SettingGroup>
-  );
-}
-
-export function MembershipRows({ project, act }: { project: CloudProject; act: Act }) {
-  if (project.role !== 'owner') return null;
-  return (
-    <SettingRow
-      label="Delete project"
-      description="Every member loses the shared work. Local files stay where they are."
-      testId="cloud-team-delete-row"
-    >
-      <Button
-        type="button"
-        variant="destructive"
-        size="sm"
-        disabled={!act}
-        onClick={() => act?.({ kind: 'delete' })}
-        data-testid="cloud-team-delete-project"
-      >
-        Delete…
-      </Button>
-    </SettingRow>
   );
 }

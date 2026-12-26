@@ -1,3 +1,4 @@
+import { DeleteRow } from '../DeleteSharedProject';
 import type { ComponentProps } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -163,7 +164,9 @@ describe('managing people', () => {
   });
 
   it('keeps the dialog open with the reason when a change fails', async () => {
-    const { api, user } = setup();
+    const api = createMockCloudApi();
+    const user = userEvent.setup();
+    render(<DeleteRow api={api} project={ownerProject} />);
     vi.mocked(api.deleteProject).mockRejectedValue(new CloudError(503, 'unavailable', 'Cloud is busy.'));
     await user.click(await screen.findByTestId('cloud-team-delete-project'));
     expect(screen.getByTestId('cloud-team-action-dialog')).toHaveTextContent('You can’t share this project again.');
@@ -188,11 +191,11 @@ describe('managing people', () => {
     expect(props.onChanged).toHaveBeenCalledOnce();
   });
 
-  it('only offers deletion to a sole owner', async () => {
+  it('keeps deletion in General and hides Leave for a sole owner', async () => {
     setup({ api: createMockCloudApi({ members: vi.fn().mockResolvedValue([jamesMember]) }) });
     await screen.findByTestId('cloud-team-member-mem-james');
     expect(screen.queryByTestId('cloud-team-self')).toBeNull();
-    expect(screen.getByTestId('cloud-team-delete-project')).toBeVisible();
+    expect(screen.queryByTestId('cloud-team-delete-project')).toBeNull();
   });
 
   it('lets a member leave and offers no owner controls', async () => {
@@ -201,7 +204,7 @@ describe('managing people', () => {
     for (const id of ['cloud-team-invite-open', 'cloud-team-delete-project', 'cloud-team-manage-mem-james'])
       expect(screen.queryByTestId(id)).toBeNull();
     expect(api.pending).not.toHaveBeenCalled();
-    await user.click(screen.getByTestId('cloud-team-leave'));
+    await choose(user, 'cloud-team-self', 'cloud-team-leave');
     await user.click(screen.getByTestId('cloud-team-action-confirm'));
     expect(api.remove).toHaveBeenCalledWith(memberProject.id, memberProject.membershipId);
     await waitFor(() => expect(props.onChanged).toHaveBeenCalled());
