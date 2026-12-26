@@ -17,6 +17,7 @@ import type { WorktreeEntry } from '@/lib/api/git';
 import { listedBranches, matchesSearch } from './branch-menu-list';
 import { worktreeNames } from './draft-branch-labels';
 import { DETACHED_WORKTREE_REASON, type DraftEnvironment } from './draft-environment';
+import { validateBranchName } from '../config-toolbar/WorktreeNewForm';
 import { NewBranchName } from './NewBranchName';
 import type { BranchData } from './use-branch-data';
 
@@ -53,6 +54,8 @@ interface DraftBranchMenuProps {
   onToggleTemporary: () => void;
   onPickWorktree: (branch: string, path: string) => void;
   onManage: () => void;
+  sessionAt: (path: string) => string | undefined;
+  onCreateWorktree: (name: string) => void;
 }
 
 const NEW_WORKTREE = 'Work in a new worktree';
@@ -95,11 +98,27 @@ function BranchDate({ time }: { time?: number | null }) {
   ) : null;
 }
 
-function BranchRows({ data, env, checked, onPickBranch, query }: Searched) {
+function BranchRows({ data, env, checked, onPickBranch, query, worktrees, onCreateWorktree }: Searched) {
   const all = data.branches?.local ?? [];
   const names = listedBranches(all, query, checked ?? null);
   if (names.length === 0) {
     if (query === '' || data.branches == null) return null;
+    if (
+      env.kind !== 'temporary' &&
+      data.branches.current &&
+      !validateBranchName(query) &&
+      !worktrees.some((tree) => worktreeNames(tree).name === query)
+    ) {
+      return (
+        <CommandItem className={ITEM} value={`create:${query}`} onSelect={() => onCreateWorktree(query)}>
+          <FolderPlus />
+          <TwoLine
+            title={`New worktree on ${query}`}
+            detail={`From ${env.kind === 'new-worktree' ? env.base : data.branches.current}`}
+          />
+        </CommandItem>
+      );
+    }
     return <p className="py-3 text-center text-sm">No branch matches.</p>;
   }
   const heading = env.kind === 'new-worktree' ? 'Start the new worktree from' : 'Switch your folder to a local branch';
@@ -147,16 +166,16 @@ function TemporaryRow({ env, onToggleTemporary, query }: Searched) {
   );
 }
 
-function WorktreeRows({ worktrees, env, onPickWorktree, query }: Searched) {
+function WorktreeRows({ worktrees, env, onPickWorktree, query, sessionAt }: Searched) {
   const rows = worktrees
-    .map((worktree) => ({ path: worktree.path, ...worktreeNames(worktree) }))
-    .filter(({ label, path }) => matchesSearch(`${label}:${path}`, query));
+    .map((worktree) => ({ path: worktree.path, session: sessionAt(worktree.path), ...worktreeNames(worktree) }))
+    .filter(({ label, path, session }) => matchesSearch(`${label}:${path}:${session ?? ''}`, query));
   if (rows.length === 0) return null;
   return (
     <>
       <CommandSeparator className={MENU_SEPARATOR} />
       <CommandGroup heading="Previous worktrees" className={GROUP}>
-        {rows.map(({ path, name, label, title }) => (
+        {rows.map(({ path, name, label, title, session }) => (
           <CommandItem
             key={path}
             className={ITEM}
@@ -168,6 +187,7 @@ function WorktreeRows({ worktrees, env, onPickWorktree, query }: Searched) {
           >
             <FolderGit2 className="text-muted-foreground" />
             <span className="flex min-w-0 flex-1 flex-col" title={path}>
+              {session && <span className="truncate">{session}</span>}
               <span className="truncate font-mono text-small/[20px] font-normal">{title}</span>
               {name === null && <span className={cn(MENU_DETAIL, 'truncate')}>{DETACHED_WORKTREE_REASON}</span>}
             </span>
@@ -229,7 +249,7 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
     <Command shouldFilter={false} {...selection} className="rounded-none bg-transparent p-0">
       <MenuSearch
         data-testid="composer-branch-search"
-        placeholder="Search branches..."
+        placeholder="Find a branch or name a new worktree"
         autoFocus
         value={query}
         onValueChange={setQuery}

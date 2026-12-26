@@ -45,7 +45,8 @@ export function DraftBranchPicker({
   const projectPath = useProjectsStore((s) => s.projects.find((candidate) => candidate.id === projectId)?.path);
   const selectedFolder = draft.boundProjectPath;
   const actualFolder = selectedFolder ?? projectPath;
-  const busy = useFolderSessions(projectId, projectPath)(actualFolder);
+  const { active, label } = useFolderSessions(projectId, projectPath);
+  const busy = active(actualFolder);
   const [open, setOpen] = useState(false);
   const [managing, setManaging] = useState(false);
   const data = useBranchData(port, projectId, selectedFolder, actualFolder, open);
@@ -160,6 +161,12 @@ export function DraftBranchPicker({
             checked={checked}
             canUseGit={canUseGit}
             suggested={suggested}
+            sessionAt={label}
+            onCreateWorktree={(branchName) => {
+              if (!canUseGit || !current) return;
+              set({ kind: 'new-worktree', base: env.kind === 'new-worktree' ? env.base : current, branchName });
+              setOpen(false);
+            }}
             onPickBranch={pickBranch}
             onToggleNewWorktree={toggleNewWorktree}
             onNameBranch={(branchName) => env.kind === 'new-worktree' && set({ ...env, branchName })}

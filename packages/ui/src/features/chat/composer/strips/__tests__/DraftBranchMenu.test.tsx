@@ -9,6 +9,7 @@ import type { DraftEnvironment } from '../draft-environment';
 const LOCAL = { kind: 'local' } as const;
 const NEW_WORKTREE: DraftEnvironment = { kind: 'new-worktree', base: 'main', branchName: 'mine' };
 const onPickBranch = vi.fn();
+const create = vi.fn();
 const onToggleNewWorktree = vi.fn();
 
 const local = (...names: string[]): BranchInfo[] =>
@@ -22,6 +23,8 @@ const menu = (branches: BranchInfo[] | null, env: DraftEnvironment = LOCAL) => (
       error: null,
     }}
     worktrees={[]}
+    sessionAt={() => undefined}
+    onCreateWorktree={create}
     env={env}
     checked="main"
     canUseGit={branches != null}
@@ -35,7 +38,8 @@ const menu = (branches: BranchInfo[] | null, env: DraftEnvironment = LOCAL) => (
   />
 );
 const search = () => screen.getByTestId('composer-branch-search');
-const options = () => screen.queryAllByTestId(/^composer-branch-option-/).map((row) => row.textContent);
+const options = () =>
+  screen.queryAllByTestId(/^composer-branch-option-/).map((row) => row.firstElementChild?.textContent);
 const selected = () => document.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')?.dataset.testid;
 
 beforeEach(() => vi.clearAllMocks());
@@ -48,6 +52,10 @@ it('lists the current branch and the newest others, and finds the rest by search
   expect(options()).toEqual(['a1']);
   expect(screen.queryByTestId('composer-branch-more')).toBeNull();
   await userEvent.type(search(), 'zzz');
+  expect(screen.getByText('New worktree on a1zzz')).toBeInTheDocument();
+  await userEvent.keyboard('{Enter}');
+  expect(create).toHaveBeenCalledExactlyOnceWith('a1zzz');
+  await userEvent.type(search(), '..');
   expect(screen.getByText('No branch matches.')).toBeInTheDocument();
 });
 

@@ -187,7 +187,7 @@ function ProjectState({ projectId, draft }: { projectId: string; draft: DraftCfg
   const project = projects.find((p) => p.id === projectId);
   const selectedFolder = draft.boundProjectPath;
   const actualFolder = selectedFolder ?? project?.path;
-  const inFolder = useFolderSessions(projectId, project?.path);
+  const { active: inFolder } = useFolderSessions(projectId, project?.path);
   const busy = draft.pendingWorktree ? [] : inFolder(draft.worktreePath ?? actualFolder);
   const { branch } = useProjectBranch(useDaemonPort(), projectId, actualFolder, selectedFolder);
   return (
