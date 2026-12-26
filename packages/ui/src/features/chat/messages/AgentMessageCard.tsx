@@ -1,3 +1,4 @@
+import { DroppedDraft, droppedContent } from './DroppedDraft';
 import { Bot, ListChecks, TriangleAlert } from 'lucide-react';
 import { RowDisclosure } from './turn/RowDisclosure';
 import { useChatTitle, useOpenSender } from '../orchestration/use-session-items';
@@ -57,8 +58,14 @@ function TaskResultLine({ result }: { result: TaskResultMarker }) {
 /** Notes the daemon wrote before it named chats hold the raw id. */
 function DroppedBody({ chatId, body }: { chatId: string; body: string }) {
   const title = useChatTitle(chatId);
-  const named = body.split(`${chatId}'s`).join("that chat's").split(chatId);
-  return <Prose text={named.join(title ? `“${title}”` : 'another chat').replace(/^Your queued message/, 'Message')} />;
+  const { reason, unsent } = droppedContent(body);
+  const named = reason.split(`${chatId}'s`).join("that chat's").split(chatId);
+  return (
+    <>
+      <Prose text={named.join(title ? `“${title}”` : 'another chat').replace(/^Your queued message/, 'Message')} />
+      {unsent && <DroppedDraft chatId={chatId} text={unsent} />}
+    </>
+  );
 }
 
 export function AgentMessageCard({ parsed, messageId }: { parsed: ParsedAgentText; messageId: string }) {

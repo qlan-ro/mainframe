@@ -1,3 +1,4 @@
+import { droppedContent } from '../DroppedDraft';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { parseAgentText, type ParsedAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
@@ -99,4 +100,11 @@ it('opens an available sender and leaves unavailable names plain', () => {
   expect(openSender).toHaveBeenCalledOnce();
   showMessage({ kind: 'send', fromChatId: 'c1', body: 'Check' });
   expect(screen.queryByRole('button', { name: TITLES.c1 })).toBeNull();
+});
+
+it('keeps the original message separate from the failure reason', () => {
+  expect(droppedContent(JSON.stringify({ reason: 'Unavailable', unsent: '  Read this.\n' }))).toEqual({
+    reason: 'Unavailable',
+    unsent: '  Read this.\n',
+  });
 });
