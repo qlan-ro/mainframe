@@ -218,7 +218,9 @@ test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
 
     const error = page.getByTestId('directory-picker-error');
     await expect(error).toBeVisible({ timeout: 10_000 });
-    await expect(error).toContainText("Couldn't open");
+    await expect(error.getByRole('alert')).toContainText('Couldn’t open this folder');
+    await expect(error.getByTestId('directory-picker-retry')).toHaveText('Retry');
+    await expect(page.getByTestId(/^directory-picker-row-/)).toHaveCount(0);
 
     await page.getByTestId('directory-picker-cancel').click();
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
