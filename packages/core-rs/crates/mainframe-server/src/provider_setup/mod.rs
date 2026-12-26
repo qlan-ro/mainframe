@@ -33,12 +33,24 @@ pub enum SetupError {
     Blocked(&'static str),
     #[error("{0} is still being set up.")]
     Busy(&'static str),
+    #[error("Another device started this sign-in, so only that device can cancel it.")]
+    NotYours,
+}
+
+/// Who may read a sign-in page and cancel the sign-in: only the client that started it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SetupClient {
+    /// The app on this computer, by its own token.
+    App,
+    /// A paired device on a strict daemon.
+    Device(String),
 }
 
 struct Slot {
     /// What everyone may see, so never with the sign-in page.
     status: LocalProviderStatus,
     sign_in_url: Option<String>,
+    started_by: Option<SetupClient>,
     cancel: Arc<Notify>,
 }
 
@@ -70,6 +82,7 @@ impl ProviderSetup {
             let slot = Slot {
                 status,
                 sign_in_url: None,
+                started_by: None,
                 cancel: Arc::default(),
             };
             (provider, slot)
@@ -103,13 +116,14 @@ impl ProviderSetup {
         statuses
     }
 
-    /// [`Self::list`] with the sign-in page, for the app that runs the sign-in.
-    pub async fn list_for_app(&self) -> Vec<LocalProviderStatus> {
+    /// [`Self::list`] with the page of each sign-in that `client` started.
+    pub async fn list_for(&self, client: &SetupClient) -> Vec<LocalProviderStatus> {
         let mut statuses = self.list().await;
         let slots = self.slots.lock_recover();
         for status in statuses.iter_mut().filter(|status| is_running(status)) {
-            let page = slots.get(&status.provider);
-            let page = page.and_then(|slot| slot.sign_in_url.clone());
+            let slot = slots.get(&status.provider);
+            let slot = slot.filter(|slot| slot.started_by.as_ref() == Some(client));
+            let page = slot.and_then(|slot| slot.sign_in_url.clone());
             if let Some(run) = &mut status.run {
                 run.sign_in_url = page;
             }
@@ -122,6 +136,7 @@ impl ProviderSetup {
         self: &Arc<Self>,
         provider: SetupProvider,
         step: ProviderSetupStep,
+        client: SetupClient,
     ) -> Result<LocalProviderStatus, SetupError> {
         if let Some(reason) = self.env.blocked() {
             return Err(SetupError::Blocked(reason));
@@ -135,6 +150,7 @@ impl ProviderSetup {
             }
             // A fresh one, so a cancel of an earlier step never ends this one.
             slot.cancel = Arc::default();
+            slot.started_by = Some(client);
             slot.sign_in_url = None;
             slot.status.run = Some(ProviderSetupRun {
                 step,
@@ -162,14 +178,23 @@ impl ProviderSetup {
 
     /// Ends a sign-in under way; its end arrives as `provider.setup.updated`.
     /// An install is left to finish.
-    pub fn cancel_sign_in(&self, provider: SetupProvider) -> Option<LocalProviderStatus> {
+    pub fn cancel_sign_in(
+        &self,
+        provider: SetupProvider,
+        client: &SetupClient,
+    ) -> Result<Option<LocalProviderStatus>, SetupError> {
         let slots = self.slots.lock_recover();
-        let slot = slots.get(&provider)?;
+        let Some(slot) = slots.get(&provider) else {
+            return Ok(None);
+        };
         let signing_in = |run: &ProviderSetupRun| run.step == ProviderSetupStep::SignIn;
         if is_running(&slot.status) && slot.status.run.as_ref().is_some_and(signing_in) {
+            if slot.started_by.as_ref() != Some(client) {
+                return Err(SetupError::NotYours);
+            }
             slot.cancel.notify_one();
         }
-        Some(slot.status.clone())
+        Ok(Some(slot.status.clone()))
     }
 
     async fn finish(&self, provider: SetupProvider, ended: Ended) {

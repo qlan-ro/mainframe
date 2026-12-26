@@ -527,10 +527,10 @@ plugin/task concepts.
 | `POST /api/adapters/{adapterId}/skills` | Create a skill | — | Created skill |
 | `PUT /api/adapters/{adapterId}/skills/{id}` | Update a skill | — | Updated skill |
 | `DELETE /api/adapters/{adapterId}/skills/{id}` | Delete a skill | — | `ok_empty` |
-| `GET /api/provider-setup` | Whether Claude Code and Codex are installed and signed in on the daemon's computer | — | `LocalProviderStatus[]`; `blocked` says why the daemon can't install here. `run.signInUrl` is there only for the app on this computer |
+| `GET /api/provider-setup` | Whether Claude Code and Codex are installed and signed in on the daemon's computer | — | `LocalProviderStatus[]`; `blocked` says why the daemon can't install here. `run.signInUrl` is there only for the client on this computer that started the sign-in |
 | `POST /api/provider-setup/{provider}/install` | Install `claude` or `codex` with its official installer, in the background | — | `LocalProviderStatus` with `run`; `403` unless the caller is the app on this computer; `409` while a step runs or when blocked |
 | `POST /api/provider-setup/{provider}/sign-in` | Run the CLI's own browser sign-in | — | Same as install |
-| `DELETE /api/provider-setup/{provider}/sign-in` | End a sign-in under way | — | `LocalProviderStatus`; its end arrives as an event |
+| `DELETE /api/provider-setup/{provider}/sign-in` | End a sign-in under way | — | `LocalProviderStatus`; its end arrives as an event; `403` for a client that did not start it |
 | `GET /api/projects/{id}/skills-cli/manifest` | Read the project's installed-skills manifest (via the `skills` CLI) | — | Manifest |
 | `POST /api/projects/{id}/skills-cli/probe` | Probe a skill source before installing | `{ source }` | Probe result |
 | `POST /api/projects/{id}/skills-cli/install` | Install skills from a source | `{ source, skills?, scope: "project" \| "global", adapterId? }` | `ok_empty` |
