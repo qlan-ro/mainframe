@@ -18,7 +18,8 @@ async fn start_session_creates_the_chat_and_returns_its_first_message() {
     let h = Harness::new().await;
     let start = async |fields: Value| {
         let todo = h.create_todo(fields).await;
-        let request = format!("POST /todos/{}/start-session", todo["id"].as_str().unwrap());
+        let id = todo["id"].as_str().unwrap();
+        let request = format!("POST /todos/{id}/start-session");
         let (status, body) = h.call(&request, json!({ "projectId": h.project })).await;
         assert_eq!(
             (status, &body["chatId"]),
@@ -26,6 +27,7 @@ async fn start_session_creates_the_chat_and_returns_its_first_message() {
         );
         let (chat, plan_mode) = h.host.created.lock().unwrap().pop().unwrap();
         assert_eq!(chat.project_id, h.project);
+        assert_eq!(chat.task_key, Some(format!("todo:{id}")));
         let runs_on = json!([chat.adapter_id, chat.model, chat.permission_mode, plan_mode]);
         (body["initialMessage"].clone(), runs_on)
     };

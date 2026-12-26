@@ -114,12 +114,16 @@ async fn an_answer_it_may_save_in_full_is_forwarded_with_nothing_said() {
     assert!(lines.is_empty());
 }
 
-fn raise_notice(mgr: &ChatManager, tool: &str, command: &str) -> String {
+fn raise(
+    mgr: &ChatManager,
+    tool: &str,
+    input: std::collections::HashMap<String, serde_json::Value>,
+) {
     let request = mainframe_types::adapter::ControlRequest {
         request_id: "provider-id".into(),
         tool_name: tool.into(),
         tool_use_id: "call".into(),
-        input: std::collections::HashMap::from([("command".into(), json!(command))]),
+        input,
         suggestions: vec![],
         decision_reason: None,
         options: None,
@@ -127,6 +131,10 @@ fn raise_notice(mgr: &ChatManager, tool: &str, command: &str) -> String {
     mgr.event_handler
         .build_sink("c1", None)
         .on_permission(request);
+}
+
+fn raise_notice(mgr: &ChatManager, tool: &str, command: &str) -> String {
+    raise(mgr, tool, [("command".into(), json!(command))].into());
     mgr.shared
         .permissions
         .lock()
@@ -167,6 +175,46 @@ async fn only_the_shown_command_can_be_approved_once_even_if_provider_ids_repeat
     assert_eq!(calls[0].behavior, allow);
     assert!(calls[0].updated_permissions.is_none());
     assert_eq!(calls[1].behavior, ControlBehavior::Deny);
+}
+
+#[tokio::test]
+async fn a_waiting_session_says_in_one_short_line_what_it_asks_until_it_is_answered() {
+    let long = "a".repeat(300);
+    let cut = format!("{}…", "a".repeat(199));
+    for (tool, input, text) in [
+        (
+            "Bash",
+            json!({ "command": "git  push\n--force" }),
+            Some("git push --force"),
+        ),
+        ("Bash", json!({ "command": long }), Some(cut.as_str())),
+        (
+            "Edit",
+            json!({ "file_path": "src/a.rs", "new_string": "secret" }),
+            Some("Edit src/a.rs"),
+        ),
+        (
+            "AskUserQuestion",
+            json!({ "questions": [{ "question": "Which?" }] }),
+            Some("Which?"),
+        ),
+        ("ExitPlanMode", json!({ "plan": "All of it" }), None),
+        ("mcp__mail__send", json!({ "body": "private" }), None),
+    ] {
+        let mgr = ChatManager::new(FakeDeps::arc());
+        let chat = working_chat("c1", Some("t"), true);
+        seed_active(&mgr, "c1", chat.clone(), RecSession::new("c1", true, true));
+        raise(&mgr, tool, serde_json::from_value(input).unwrap());
+        let shown = mgr.enrich_all(vec![chat]).remove(0);
+        assert_eq!(shown.waiting_text.as_deref(), text, "{tool}");
+        mgr.shared.permissions.lock().unwrap().clear("c1");
+        let answered = mgr.enrich_all(vec![shown]).remove(0);
+        assert_eq!(
+            (answered.waiting_reason, answered.waiting_text),
+            (None, None),
+            "{tool}"
+        );
+    }
 }
 
 #[tokio::test]

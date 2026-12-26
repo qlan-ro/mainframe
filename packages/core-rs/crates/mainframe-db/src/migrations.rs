@@ -43,6 +43,7 @@ mod v80_handoffs_outlive_chats;
 mod v82_credentials;
 mod v83_remote_handoff_proposals;
 mod v88_removed_projects;
+mod v93_todo_resolution;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -246,6 +247,13 @@ const MIGRATIONS: &[Migration] = &[
         "request_previews",
         "INTEGER NOT NULL DEFAULT 0"
     ),
+    // Taken by the credential sessions of the settings branch.
+    Migration::new(91, |_| Ok(())),
+    // The task a session was started for, by the name every client gives it.
+    column!(92, "chats", "task_key", "TEXT"),
+    Migration::new(93, v93_todo_resolution::up),
+    // New files the owner left on this worker, as JSON.
+    column!(94, "session_moves", "left_out", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

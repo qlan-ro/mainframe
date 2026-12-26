@@ -8,7 +8,7 @@ use rusqlite::types::Value as SqlValue;
 
 use crate::PluginError;
 use crate::context::PluginContext;
-use crate::github_port::{IssuePatch, IssueState, StateReason};
+use crate::github_port::{IssuePatch, IssueState};
 use crate::todos::types::Todo;
 use crate::todos_github::reconcile::{LocalWrites, Reconciliation, RemoteWrites, ReportRowDraft};
 use crate::todos_github::store::{self, PairState};
@@ -24,21 +24,26 @@ fn apply_local_writes(
 ) -> Result<(), PluginError> {
     let mut sets = vec!["updated_at = ?"];
     let mut values = vec![SqlValue::Text(now.to_string())];
-    let mut set = |column: &'static str, value: String| {
+    let mut set = |column: &'static str, value: Option<String>| {
         sets.push(column);
-        values.push(SqlValue::Text(value));
+        values.push(value.map_or(SqlValue::Null, SqlValue::Text));
     };
     if let Some(title) = &writes.title {
-        set("title = ?", title.clone());
+        set("title = ?", Some(title.clone()));
     }
     if let Some(body) = &writes.body {
-        set("body = ?", body.clone());
+        set("body = ?", Some(body.clone()));
     }
     if let Some(status) = &writes.status {
-        set("status = ?", status.clone());
+        set("status = ?", Some(status.clone()));
+        let reason = writes.resolution.as_ref();
+        set(
+            "resolution = ?",
+            reason.map(|reason| reason.as_str().to_owned()),
+        );
     }
     if let Some(labels) = &writes.labels {
-        set("labels = ?", serde_json::to_string(labels)?);
+        set("labels = ?", Some(serde_json::to_string(labels)?));
     }
     if sets.len() == 1 {
         return Ok(());
@@ -59,19 +64,15 @@ pub(super) fn build_issue_patch(writes: &RemoteWrites) -> Option<IssuePatch> {
     {
         return None;
     }
-    let closing = writes.state.as_deref() == Some("closed");
     Some(IssuePatch {
         title: writes.title.clone(),
         body: writes.body.clone(),
         labels: writes.labels.clone(),
-        state: writes.state.as_ref().map(|_| {
-            if closing {
-                IssueState::Closed
-            } else {
-                IssueState::Open
-            }
+        state: writes.state.as_deref().map(|state| match state {
+            "closed" => IssueState::Closed,
+            _ => IssueState::Open,
         }),
-        state_reason: closing.then_some(StateReason::Completed),
+        state_reason: writes.reason,
     })
 }
 

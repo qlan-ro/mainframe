@@ -13,6 +13,7 @@ use mainframe_types::acp::extensions::{
 use mainframe_types::acp::jsonrpc::{JsonRpcErrorObject, JsonRpcRequest};
 use mainframe_types::acp::session::{NewSessionRequest, NewSessionResponse};
 use mainframe_types::chat::{NO_PROJECT_ID, NewChat, ProjectKind};
+use mainframe_types::task_key::is_task_key;
 use serde_json::{Value, json};
 use tokio::sync::OwnedMutexGuard;
 
@@ -64,6 +65,9 @@ async fn create(
         request.system_prompt.as_ref(),
     )?;
     let meta = new_session_meta(request.meta.as_ref())?;
+    if !meta.task_key.as_deref().is_none_or(is_task_key) {
+        return Err(invalid("taskKey names no task"));
+    }
     let (home, folder_guard) = resolve_home(ctx, &request.cwd, &meta).await?;
     let (worktree_path, branch_name) = home.worktree.clone().unzip();
     let new_chat = NewChat {
@@ -74,6 +78,7 @@ async fn create(
         temporary: meta.temporary.unwrap_or(false),
         bound_project_path: home.bound_project_path,
         input_folders: home.input_folders,
+        task_key: meta.task_key,
         ..Default::default()
     };
     let chat = ctx

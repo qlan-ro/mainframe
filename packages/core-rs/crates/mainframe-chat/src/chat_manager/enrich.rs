@@ -14,9 +14,11 @@ pub(crate) struct EnrichCache {
 }
 
 impl ChatShared {
-    fn request_review(&self, chat_id: &str) -> (String, bool) {
-        let Some(request) = self.first_gate(chat_id) else {
-            return ("permission".into(), true);
+    fn show_request(&self, chat: &mut Chat) {
+        chat.requires_full_review = Some(true);
+        let Some(request) = self.first_gate(&chat.id) else {
+            chat.waiting_reason = Some("permission".into());
+            return;
         };
         let reason = match request.tool_name.as_str() {
             "AskUserQuestion" => "question",
@@ -25,7 +27,9 @@ impl ChatShared {
         };
         let full = reason == "plan"
             || serde_json::to_vec(&request.input).map_or(true, |bytes| bytes.len() > 500);
-        (reason.into(), full)
+        chat.requires_full_review = full.then_some(true);
+        chat.waiting_reason = Some(reason.into());
+        chat.waiting_text = mainframe_services::push::request_line(&request);
     }
 
     fn has_pending(&self, chat_id: &str) -> bool {
@@ -78,9 +82,11 @@ impl ChatShared {
         // Another chat's panel on the Mac's screen counts too.
         let waits = |id: &str| gated(id) || self.orchestration.computer_waiting(id).is_some();
         let has_pending = gated(&chat.id);
-        let review = has_pending.then(|| self.request_review(&chat.id));
-        chat.requires_full_review = review.as_ref().and_then(|(_, full)| full.then_some(true));
-        chat.waiting_reason = review.map(|(reason, _)| reason);
+        (chat.waiting_reason, chat.waiting_text) = (None, None);
+        chat.requires_full_review = None;
+        if has_pending {
+            self.show_request(chat);
+        }
         // The side chat's gate shows on its parent.
         let side_chat_waiting = chat.side_chat_id.as_deref().map(&waits);
         // Apart from `display_status`: no client can answer that panel.

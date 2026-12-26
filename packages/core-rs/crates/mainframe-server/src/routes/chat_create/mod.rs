@@ -11,6 +11,7 @@ use axum::routing::post;
 use serde::Deserialize;
 
 use mainframe_types::chat::{NO_PROJECT_ID, NewChat};
+use mainframe_types::task_key::is_task_key;
 
 use crate::ctx::AppCtx;
 use crate::respond::ok;
@@ -39,6 +40,8 @@ struct CreateChatBody {
     #[serde(rename = "inputFolders", default)]
     input_folders: Vec<String>,
     temporary: Option<bool>,
+    #[serde(rename = "taskKey")]
+    task_key: Option<String>,
 }
 
 /// A validated chat home: either a real project id or the "no
@@ -88,6 +91,12 @@ fn validate_shape(b: &CreateChatBody) -> Result<(String, ChatHome), crate::respo
         ));
     }
     validate_bound_folder(b, &home)?;
+    if !b.task_key.as_deref().is_none_or(is_task_key) {
+        return Err(crate::respond::ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "taskKey names no task",
+        ));
+    }
     Ok((adapter_id, home))
 }
 
@@ -186,6 +195,7 @@ async fn create(
                 scratch_path: None,
                 bound_project_path,
                 input_folders,
+                task_key: b.task_key,
             },
             b.worktree_path.as_deref(),
             b.branch_name.as_deref(),

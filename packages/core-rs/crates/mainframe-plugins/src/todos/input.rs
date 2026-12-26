@@ -5,7 +5,9 @@
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use super::types::{KnownValue, TodoPriority, TodoStatus, TodoType};
+use super::types::{KnownValue, TodoPriority, TodoResolution, TodoStatus, TodoType};
+
+const MAX_REQUEST_ID_CHARS: usize = 128;
 
 fn null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
@@ -46,6 +48,9 @@ pub(crate) struct CreateTodo {
     pub milestone: Option<String>,
     #[serde(default, deserialize_with = "null_default")]
     pub dependencies: Vec<i64>,
+    /// Names the request, so sending it again returns the todo it made.
+    #[serde(default)]
+    pub request_id: Option<String>,
 }
 
 impl CreateTodo {
@@ -57,9 +62,19 @@ impl CreateTodo {
             && !input.project_id.is_empty()
             && input.status.is_known()
             && input.type_field.is_known()
-            && input.priority.is_known();
+            && input.priority.is_known()
+            && input.request_id.as_ref().is_none_or(|id| {
+                !id.trim().is_empty() && id.chars().count() <= MAX_REQUEST_ID_CHARS
+            });
         valid.then_some(input)
     }
+}
+
+/// `Some(None)` for a `null`, which here means "completed after all".
+type Resolution = Option<Option<TodoResolution>>;
+
+fn is_reason(resolution: &Resolution) -> bool {
+    resolution.iter().flatten().all(KnownValue::is_known)
 }
 
 /// A partial update: every field is optional and `null` means "leave as is".
@@ -75,6 +90,11 @@ pub(crate) struct PatchTodo {
     pub assignees: Option<Vec<String>>,
     pub milestone: Option<String>,
     pub dependencies: Option<Vec<i64>>,
+    #[serde(
+        default,
+        deserialize_with = "mainframe_types::serde_util::double_option"
+    )]
+    pub resolution: Resolution,
 }
 
 impl PatchTodo {
@@ -89,7 +109,8 @@ impl PatchTodo {
         let valid = !input.title.as_ref().is_some_and(String::is_empty)
             && input.status.as_ref().is_none_or(KnownValue::is_known)
             && input.type_field.as_ref().is_none_or(KnownValue::is_known)
-            && input.priority.as_ref().is_none_or(KnownValue::is_known);
+            && input.priority.as_ref().is_none_or(KnownValue::is_known)
+            && is_reason(&input.resolution);
         valid.then_some(input)
     }
 }
@@ -97,13 +118,18 @@ impl PatchTodo {
 #[derive(Deserialize)]
 pub(crate) struct MoveTodo {
     pub status: TodoStatus,
+    #[serde(
+        default,
+        deserialize_with = "mainframe_types::serde_util::double_option"
+    )]
+    pub resolution: Resolution,
 }
 
 impl MoveTodo {
-    /// `None` (→ 400 "Invalid status") unless `status` is a known value.
+    /// `None` (→ 400 "Invalid status") unless `status` and the reason are known values.
     pub fn parse(value: Value) -> Option<Self> {
         serde_json::from_value::<Self>(value)
             .ok()
-            .filter(|input| input.status.is_known())
+            .filter(|input| input.status.is_known() && is_reason(&input.resolution))
     }
 }

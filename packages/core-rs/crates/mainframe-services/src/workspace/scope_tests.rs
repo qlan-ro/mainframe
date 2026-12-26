@@ -23,6 +23,7 @@ async fn resolves_stored_scope_then_checks_presence_without_runtime_flag() {
             scratch_path: None,
             bound_project_path: None,
             input_folders: Vec::new(),
+            task_key: None,
         })
         .unwrap();
     assert_eq!(

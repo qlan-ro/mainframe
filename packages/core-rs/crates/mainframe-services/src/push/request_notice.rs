@@ -5,6 +5,8 @@ use super::{
 use mainframe_types::adapter::ControlRequest;
 use std::collections::{HashSet, VecDeque};
 
+const LINE_MAX_CHARS: usize = 200;
+
 pub struct RequestNotice {
     pub id: String,
     pub title: String,
@@ -28,6 +30,31 @@ pub fn review_only(request: &ControlRequest) -> bool {
     ) && request.options.is_none()
 }
 
+/// What the request asks, where it says so: the first question, the command or
+/// the file. `None` for a plan and for tools whose input isn't for a glance.
+fn asked(request: &ControlRequest) -> Option<String> {
+    let input = &request.input;
+    match request.tool_name.as_str() {
+        "AskUserQuestion" => {
+            let first = input.get("questions")?.pointer("/0/question")?;
+            first.as_str().map(str::to_owned)
+        }
+        "ExitPlanMode" => None,
+        "Bash" => input.get("command")?.as_str().map(str::to_owned),
+        tool => {
+            let path = input.get("file_path")?.as_str()?;
+            Some(format!("{tool} {path}"))
+        }
+    }
+}
+
+/// [`asked`] on one short line, for lists of the owner's own clients.
+pub fn request_line(request: &ControlRequest) -> Option<String> {
+    let text = asked(request)?;
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!line.is_empty()).then(|| truncate_with_ellipsis(&line, LINE_MAX_CHARS))
+}
+
 impl RequestNotice {
     pub fn new(request: &ControlRequest, id: String, title: String) -> Self {
         let category = if short_command(request).is_some() {
@@ -37,25 +64,12 @@ impl RequestNotice {
         } else {
             None
         };
-        let input = &request.input;
-        let body = match request.tool_name.as_str() {
-            "AskUserQuestion" => input
-                .get("questions")
-                .and_then(|v| v.pointer("/0/question"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("Open the session to answer a question.")
-                .to_owned(),
+        let body = asked(request).unwrap_or_else(|| match request.tool_name.as_str() {
+            "AskUserQuestion" => "Open the session to answer a question.".into(),
             "ExitPlanMode" => "Open the session to review the plan.".into(),
-            "Bash" => input
-                .get("command")
-                .and_then(|v| v.as_str())
-                .unwrap_or("Review a command")
-                .to_owned(),
-            tool => match input.get("file_path").and_then(|v| v.as_str()) {
-                Some(path) => format!("{tool} {path}"),
-                None => format!("Review {tool}"),
-            },
-        };
+            "Bash" => "Review a command".into(),
+            tool => format!("Review {tool}"),
+        });
         Self {
             id,
             title,

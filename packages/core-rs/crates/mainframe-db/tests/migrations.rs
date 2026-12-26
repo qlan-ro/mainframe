@@ -255,3 +255,43 @@ fn existing_named_sessions_keep_the_folder_available_at_upgrade() {
     );
     assert_eq!(rows, vec!["draft unset", "sent /first"]);
 }
+
+#[test]
+fn upgraded_tasks_keep_their_meaning_and_every_row_gains_empty_columns() {
+    let db = Connection::open_in_memory().unwrap();
+    run_migrations(&db, 90).unwrap();
+    seed_project(&db);
+    let todo = |id: &str, number: u8, status: &str, kind: &str| {
+        db.execute(
+            "INSERT INTO todos (id, number, project_id, title, status, type, created_at, updated_at)
+             VALUES (?1, ?2, 'p1', 'T', ?3, ?4, 'c', 'c')",
+            rusqlite::params![id, number, status, kind],
+        )
+        .unwrap();
+    };
+    todo("t1", 1, "done", "wont_fix");
+    todo("t2", 2, "done", "bug");
+    todo("t3", 3, "open", "invalid");
+    db.execute(
+        "INSERT INTO chats (id, adapter_id, project_id, created_at, updated_at) VALUES ('c1', 'claude', 'p1', ?1, ?1)",
+        [NOW],
+    )
+    .unwrap();
+
+    run_migrations(&db, LATEST_VERSION).unwrap();
+    todo("t4", 4, "done", "duplicate");
+
+    let read =
+        "SELECT json_array(id, status, type, resolution, request_id) FROM todos ORDER BY number";
+    assert_eq!(
+        strings(&db, read),
+        [
+            r#"["t1","done","feature","wont_fix",null]"#,
+            r#"["t2","done","bug",null,null]"#,
+            r#"["t3","open","invalid",null,null]"#,
+            r#"["t4","done","feature","duplicate",null]"#,
+        ]
+    );
+    let chat = "SELECT json_array(id, task_key) FROM chats";
+    assert_eq!(strings(&db, chat), [r#"["c1",null]"#]);
+}

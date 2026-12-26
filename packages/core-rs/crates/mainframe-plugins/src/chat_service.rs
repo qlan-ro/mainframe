@@ -19,6 +19,8 @@ pub struct CreateChatArgs {
     pub adapter_id: Option<String>,
     pub model: Option<String>,
     pub permission_mode: Option<String>,
+    /// The task the chat is for.
+    pub task_key: Option<String>,
 }
 
 pub struct ChatService {
@@ -65,6 +67,7 @@ impl ChatService {
             adapter_id,
             model,
             permission_mode,
+            task_key: args.task_key,
             ..Default::default()
         };
         let chat = self
