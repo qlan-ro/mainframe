@@ -79,3 +79,9 @@ export function withUnsaved(stored: Readonly<Record<string, Rows>>, current: Rea
   }
   return next;
 }
+
+/** This window is putting the row back in its field. A row still being asked for stays so. */
+export function takenOver(row: HeldMessage): HeldMessage {
+  const state = row.back?.state === 'asking' ? 'asking' : 'loading';
+  return { ...row, back: { ...(row.back ?? { stopped: true }), state, by: WINDOW_ID } };
+}

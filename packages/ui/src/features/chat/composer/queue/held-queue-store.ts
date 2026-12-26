@@ -13,6 +13,7 @@ import {
   pressed,
   released,
   settled,
+  takenOver,
   unsent,
   wantsField,
   WINDOW_ID,
@@ -142,18 +143,7 @@ export const useHeldQueue = create<HeldQueueState>()(
             const worker = getActiveDaemon().id;
             const due = (row: HeldMessage) => (row.daemon ?? 'local') === worker && wantsField(row, alive);
             if (rows.some((row) => due(row) && hidden.has(row.messageId))) return rows;
-            const next = rows.map((row) =>
-              due(row)
-                ? {
-                    ...row,
-                    back: {
-                      ...(row.back ?? { stopped: true as const }),
-                      state: row.back?.state === 'asking' ? ('asking' as const) : ('loading' as const),
-                      by: WINDOW_ID,
-                    },
-                  }
-                : row,
-            );
+            const next = rows.map((row) => (due(row) ? takenOver(row) : row));
             taken = next.filter((row, index) => row !== rows[index]);
             return next;
           });

@@ -67,6 +67,11 @@ const type = (value: string) => fireEvent.change(get('input'), { target: { value
 const rows = () => screen.queryAllByTestId(/^search-palette-\w+-row-/).map((row) => row.textContent);
 
 const open = () => act(() => useOverlaysStore.getState().setPaletteOpen(true));
+const openArchived = (chats: object[]) => {
+  fireEvent.keyDown(get('input'), { key: 'Escape' });
+  listChats.mockResolvedValueOnce(chats);
+  act(() => useOverlaysStore.getState().setPaletteOpen(true, 'archived'));
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -250,12 +255,10 @@ it('opens Find at the last match when a conversation snippet is chosen', async (
 });
 
 it('shows only archived sessions and filters them by project', async () => {
-  fireEvent.keyDown(get('input'), { key: 'Escape' });
-  listChats.mockResolvedValueOnce([
+  openArchived([
     { id: 'old', title: 'Prior', status: 'archived', projectId: 'q' },
     { id: 'active', title: 'Beta', status: 'active', projectId: 'q' },
   ]);
-  act(() => useOverlaysStore.getState().setPaletteOpen(true, 'archived'));
   type('Beta');
   await waitFor(() => expect(rows()).toEqual(['PriorBeta']));
 });
@@ -289,16 +292,8 @@ it('copies the provider session ID and omits the command before one exists', () 
 });
 
 it('limits archived results and invites a narrower search', async () => {
-  fireEvent.keyDown(get('input'), { key: 'Escape' });
-  listChats.mockResolvedValueOnce(
-    Array.from({ length: 101 }, (_, i) => ({
-      id: String(i),
-      title: 'Archived ' + i,
-      status: 'archived',
-      projectId: 'p',
-    })),
-  );
-  act(() => useOverlaysStore.getState().setPaletteOpen(true, 'archived'));
+  const archived = { status: 'archived', projectId: 'p' };
+  openArchived(Array.from({ length: 101 }, (_, i) => ({ ...archived, id: String(i), title: 'Archived ' + i })));
   await screen.findByText(/narrow/i);
   expect(rows()).toHaveLength(100);
 });
