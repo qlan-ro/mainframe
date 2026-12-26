@@ -24,7 +24,7 @@ function searchKey(event: React.KeyboardEvent<HTMLInputElement>) {
   if (event.key === 'Enter' && event.currentTarget.value.trim()) {
     event.preventDefault();
     const rows = [...(menu?.querySelectorAll<HTMLElement>('[data-branch]') ?? [])];
-    const exact = rows.find((row) => row.title === event.currentTarget.value.trim());
+    const exact = rows.find((row) => row.dataset.branch === event.currentTarget.value.trim());
     (exact ?? rows[0] ?? menu?.querySelector<HTMLElement>('[data-create-branch]'))?.click();
   }
 }

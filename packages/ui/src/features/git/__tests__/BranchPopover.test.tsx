@@ -174,6 +174,20 @@ it('switches to the first search match on Enter without opening a flyout', async
   expect(query('submenu')).toBeNull();
 });
 
+it('switches to the branch whose whole name was typed, also when another match comes first', async () => {
+  git.getGitBranches.mockResolvedValue({
+    ...BRANCHES,
+    local: [
+      { name: 'main', current: true },
+      { name: 'fix/release', current: false, lastCommitAt: 2 },
+      { name: 'release', current: false, lastCommitAt: 1 },
+    ],
+  });
+  await renderPopover();
+  await userEvent.type(get('branch-search'), 'release{Enter}');
+  await waitFor(() => expect(git.gitCheckout.mock.lastCall?.[2]).toBe('release'));
+});
+
 it('keeps a failed fetch in the sync row and offers the next step after retry', async () => {
   git.gitFetch.mockRejectedValueOnce(new Error('offline'));
   git.getGitBranches.mockResolvedValue({

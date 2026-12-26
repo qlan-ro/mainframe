@@ -123,7 +123,7 @@ function Card({ placement, ...props }: CardProps) {
       data-testid={testid}
       showCloseButton={false}
       overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none"
-      className="max-h-[calc(100%-2rem)] w-[300px] grid-cols-1 gap-4 overflow-auto p-4 wrap-anywhere"
+      className="max-h-[calc(100%-2rem)] w-[300px] gap-4 overflow-auto p-4 wrap-anywhere"
       onOpenAutoFocus={(event) => {
         event.preventDefault();
         cancel.current?.focus();

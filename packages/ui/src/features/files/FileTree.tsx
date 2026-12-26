@@ -1,3 +1,4 @@
+import { Hint } from '@/components/ui/hint';
 import { StateRow } from '@/features/shared/StateRow';
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -163,7 +164,7 @@ function FileTreeView(props: FileTreeViewProps) {
             {error ? (
               <StateRow
                 state="failed"
-                message="Couldn’t load the files"
+                message="Couldn’t load files"
                 reason={error}
                 onRetry={refresh}
                 testId="files-retry"
@@ -226,24 +227,26 @@ function FileTreeHeader({
       onRefresh={refresh}
     >
       <div data-testid="file-tree-root">
-        <ToggleGroup
-          type="single"
-          variant="segmented"
-          size="sm"
-          className="w-full"
-          value={changed ? 'changes' : 'all'}
-          onValueChange={(v) => {
-            if (v === 'changes' || v === 'all') choose(v);
-          }}
-          aria-label={`Files of ${lastSegment(label)}`}
-        >
-          <ToggleGroupItem className="h-6 text-xs" value="changes" disabled={!count} data-testid="files-changed">
-            Changed {count}
-          </ToggleGroupItem>
-          <ToggleGroupItem className="h-6 text-xs" value="all" data-testid="files-all">
-            All files
-          </ToggleGroupItem>
-        </ToggleGroup>
+        <Hint label={lastSegment(label)}>
+          <ToggleGroup
+            type="single"
+            variant="segmented"
+            size="sm"
+            className="w-full"
+            value={changed ? 'changes' : 'all'}
+            onValueChange={(v) => {
+              if (v === 'changes' || v === 'all') choose(v);
+            }}
+            aria-label={`Files of ${lastSegment(label)}`}
+          >
+            <ToggleGroupItem className="h-6 text-xs" value="changes" disabled={!count} data-testid="files-changed">
+              Changed {count}
+            </ToggleGroupItem>
+            <ToggleGroupItem className="h-6 text-xs" value="all" data-testid="files-all">
+              All files
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </Hint>
       </div>
     </FileTreeRowMenu>
   );

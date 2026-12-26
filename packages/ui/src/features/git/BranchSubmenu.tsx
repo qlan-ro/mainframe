@@ -31,6 +31,8 @@ export interface BranchRowActions {
 }
 
 export interface BranchSubmenuProps {
+  /** Closes these actions and asks beside the branch. */
+  ask: (question: (anchor: HTMLElement) => void) => void;
   openSession?: () => void;
   branch: string;
   isCurrent: boolean;
@@ -46,7 +48,7 @@ interface MenuItemDef {
   label: string;
   icon: React.ReactNode;
   testid: string;
-  /** A destructive one gets its own row, to ask beside it. */
+  /** A destructive one gets the branch's row, to ask beside it. */
   action: (row: HTMLElement) => void;
   disabled?: boolean;
   /** Why a disabled action is unavailable. */
@@ -219,8 +221,9 @@ export function BranchSubmenu(props: BranchSubmenuProps) {
             disabled={item.disabled}
             disabledReason={item.reason}
             onSelect={(event) => {
-              if (item.destructive) event.preventDefault();
-              item.action(event.target as HTMLElement);
+              if (!item.destructive) return item.action(event.target as HTMLElement);
+              event.preventDefault();
+              props.ask(item.action);
             }}
           >
             {item.icon}

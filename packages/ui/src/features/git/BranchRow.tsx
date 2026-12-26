@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check } from 'lucide-react';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
 
@@ -38,6 +39,8 @@ function BranchDivergence({ tracking, ahead, behind }: Pick<BranchInfo, 'trackin
 
 export function BranchRow({ branch, isCurrent, isRemote = false, now, actions }: BranchRowProps) {
   const { name, worktree, worktreePath } = branch;
+  const [more, setMore] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
   const session = worktreePath ? actions.sessions.latestIn(worktreePath, name) : undefined;
   const openSession = session ? () => actions.sessions.openSession(session.id) : undefined;
   function select() {
@@ -45,14 +48,21 @@ export function BranchRow({ branch, isCurrent, isRemote = false, now, actions }:
     else if (worktreePath) actions.onNewSession?.(worktreePath, name);
     else if (!isCurrent) actions.onCheckout(name);
   }
+  // The question takes the place of the actions, beside the branch it is about.
+  function ask(question: (anchor: HTMLElement) => void) {
+    setMore(false);
+    row.current!.focus();
+    question(row.current!.parentElement!);
+  }
   return (
     <div
-      className="group/branch relative flex items-center"
+      className="group/branch relative flex rounded-md items-center"
       data-testid={worktree ? `git-worktree-row-${worktree}` : undefined}
     >
       <DropdownMenuItem
         data-testid={`git-branch-row-${name}`}
-        data-branch
+        data-branch={name}
+        ref={row}
         disabled={actions.busy}
         className="min-w-0 flex-1"
         onSelect={select}
@@ -76,7 +86,7 @@ export function BranchRow({ branch, isCurrent, isRemote = false, now, actions }:
           {formatCompactTime(branch.lastCommitAt * 1000, now)}
         </span>
       )}
-      <DropdownMenuSub>
+      <DropdownMenuSub open={more} onOpenChange={setMore}>
         <DropdownMenuSubTrigger
           aria-label={`Actions for ${name}`}
           data-testid={`git-branch-actions-${name}`}
@@ -90,6 +100,7 @@ export function BranchRow({ branch, isCurrent, isRemote = false, now, actions }:
           worktreePath={worktreePath}
           actions={actions}
           openSession={openSession}
+          ask={ask}
         />
       </DropdownMenuSub>
     </div>
