@@ -1,3 +1,4 @@
+import { ProviderSetup } from './ProviderSetup';
 import { useRef, useEffect, useState } from 'react';
 import { cloudConfigured } from '@/features/cloud/account';
 import { JoinProject } from '@/features/cloud/JoinProject';
@@ -22,6 +23,7 @@ export function FirstRunState() {
     <div data-testid="sessions-firstrun" className="flex min-h-full flex-col justify-end gap-2 pb-3">
       <h1 className="px-2 text-lg font-semibold">What’s next?</h1>
       <p className="px-2 text-sm text-muted-foreground">Without a project, the agent has no repository.</p>
+      <ProviderSetup />
       <Button
         variant="ghost"
         data-testid="sessions-firstrun-add-project"

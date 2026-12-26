@@ -171,7 +171,7 @@ function OpenSession() {
             </BotWorkspace>
           </PanelColumnContext.Provider>
         </div>
-        <SessionPanel state={panelState} />
+        {!firstRun && <SessionPanel state={panelState} />}
       </div>
     </div>
   );
