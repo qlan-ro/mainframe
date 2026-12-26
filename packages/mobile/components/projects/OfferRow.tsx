@@ -29,14 +29,17 @@ export function OfferRow({
   entry: SharedProject;
   offer: CloudHandoffOffer;
 }) {
-  const from = memberName(entry.members, offer.ownerId) ?? 'A former member';
-  const ask = offer.status === 'pending' ? `${from} handed you this chat` : `Finish taking over from ${from}`;
+  const from = memberName(entry.members, offer.ownerId) ?? 'a former member';
+  const ask =
+    offer.status === 'pending'
+      ? `${from[0]!.toUpperCase()}${from.slice(1)} handed you this chat`
+      : `Finish taking over from ${from}`;
   return (
     <ListRow
       waiting
       testID={`${summary ? 'waiting-' : ''}offer-${offer.id}`}
       title={offer.title}
-      warning={summary ? undefined : ask}
+      warning={summary ? undefined : `From ${from}`}
       detail={summary ? entry.project.name : ''}
       context={entry.project.name}
       onPress={() => decide(offer, ask)}

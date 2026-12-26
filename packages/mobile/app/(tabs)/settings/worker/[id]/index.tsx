@@ -1,6 +1,6 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { useWorkerProjects } from '../../../../hooks/useWorkers';
-import { WorkerPage } from '../../../../components/settings/WorkerPage';
+import { useWorkerProjects } from '../../../../../hooks/useWorkers';
+import { WorkerPage } from '../../../../../components/settings/WorkerPage';
 
 export default function WorkerSettings() {
   const { id } = useLocalSearchParams<{ id: string }>();

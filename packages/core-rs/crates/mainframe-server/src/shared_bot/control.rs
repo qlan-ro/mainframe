@@ -176,6 +176,9 @@ pub(super) async fn answer(
         .await
         .map_err(|error| match error {
             PermissionError::Stopping(_) => ApiError::Conflict(GONE.into()),
+            PermissionError::AlreadyAnswering => {
+                ApiError::Conflict("Someone else is already answering this request.".into())
+            }
             error => {
                 tracing::warn!(%error, "answering a shared bot request failed");
                 ApiError::Unavailable("Couldn’t send your answer. Try again.".into())

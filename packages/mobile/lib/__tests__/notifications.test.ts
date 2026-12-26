@@ -75,7 +75,7 @@ it('shows a push for a chat that is no longer on screen', async () => {
 
 it('allows only the complete short command and binds the answer to its worker and request', () => {
   const data = { workerId: 'worker', chatId: 'session', requestId: 'request', kind: 'command', command: 'pnpm test' };
-  const content = { body: data.command, data, categoryIdentifier: 'mfCommand' };
+  const content = { body: 'Wants to run: pnpm test', data, categoryIdentifier: 'mfCommand' };
   expect(notificationDecision(content, 'allow-once')).toEqual({
     workerId: 'worker',
     chatId: 'session',
@@ -83,9 +83,16 @@ it('allows only the complete short command and binds the answer to its worker an
     command: 'pnpm test',
     action: 'allow-once',
   });
+  const outside = { ...content, body: 'Wants to run outside the sandbox: pnpm test' };
+  expect(notificationDecision(outside, 'allow-once')).toMatchObject({ command: 'pnpm test' });
   for (const unsafe of [
+    { ...content, body: 'Wants to run outside the sandbox: pnpm test…' },
+    { ...content, body: 'Wants to run outside: pnpm test' },
     { ...content, categoryIdentifier: 'mfReview' },
-    { ...content, body: 'pnpm' },
+    { ...content, body: 'Wants to run: pnpm' },
+    { ...content, body: 'pnpm test' },
+    { ...content, body: 'Wants to run: pnpm test…' },
+    { ...content, body: `Wants to run: ${'a'.repeat(81)}`, data: { ...data, command: 'a'.repeat(81) } },
     { ...content, data: { ...data, kind: 'edit' } },
     { ...content, data: { ...data, requestId: '' } },
   ]) {

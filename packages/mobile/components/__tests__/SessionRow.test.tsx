@@ -5,7 +5,7 @@ import React from 'react';
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
   const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
-  return { Archive: Icon, Timer: Icon, ChevronRight: Icon, Lock: Icon, Server: Icon };
+  return { Archive: Icon, Pin: Icon, PinOff: Icon, Timer: Icon, ChevronRight: Icon, Lock: Icon, Server: Icon };
 });
 vi.mock('react-native-reanimated', () => {
   const AnimatedView = ({ testID, children }: { testID?: string; children?: React.ReactNode }) =>

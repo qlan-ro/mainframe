@@ -1,4 +1,3 @@
-import { RequestPreviews } from './RequestPreviews';
 import { useState } from 'react';
 import { View, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -9,9 +8,7 @@ import { STATUS_COPY, useServerStatus } from '../daemon/status';
 import { RenameSheet } from '../daemon/RenameSheet';
 import { RepairSheet } from '../daemon/RepairSheet';
 import { confirmRemoveServer } from '../daemon/RemoveConfirm';
-import { PushGroup } from './PushGroup';
-import { ProviderCliGroup } from './ProviderCliGroup';
-import { UsageGroup } from './UsageGroup';
+import { WorkerSummary } from './WorkerSummary';
 import { useServersStore, type Server } from '../../store/servers';
 import { MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
 import { type Worker } from '../../hooks/useWorkers';
@@ -67,26 +64,13 @@ export function useWorkerStatus({ server: { id }, state }: Worker) {
   return { active, status };
 }
 
-function ConnectionAction({ server, status, retry }: { server: Server; status: ConnStatus; retry?: () => void }) {
-  if (status === 'connecting' || (status === 'connected' && !retry)) return null;
-  return (
-    <View className="mb-5 items-center">
-      {status === 'connected' ? (
-        <Btn onPress={() => activate(server.id)}>Connect</Btn>
-      ) : (
-        <WorkerAction server={server} status={status} retry={retry} />
-      )}
-    </View>
-  );
-}
-
 export function WorkerPage({ worker, retry }: { worker: Worker; retry: () => void }) {
   const { server } = worker;
   const { active, status } = useWorkerStatus(worker);
   const router = useRouter();
   const [sheet, show] = useState<'name' | 'address'>();
   const { id, label, host } = server;
-  const enabled = status !== 'disconnected';
+  const broken = status === 'unreachable' || status === 'needs-repair';
   const remove = () =>
     confirmRemoveServer(server, (anyLeft) => {
       if (!anyLeft) router.replace('/welcome');
@@ -103,18 +87,27 @@ export function WorkerPage({ worker, retry }: { worker: Worker; retry: () => voi
       <ScrollView contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}>
         <Group>
           <GroupRow label="Name" value={label} chevron onPress={() => show('name')} />
-          <GroupRow label="Address" last={!enabled} mono value={host} chevron onPress={() => show('address')} />
-          {enabled && <GroupRow label="Disconnect" onPress={() => disconnectWorker(id)} last />}
+          <GroupRow
+            label="Address"
+            mono
+            value={host.replace(/^https?:\/\//, '')}
+            chevron
+            onPress={() => show('address')}
+          />
+          <GroupRow
+            label="Use on this phone"
+            toggle
+            toggleValue={status !== 'disconnected'}
+            onToggleChange={(use) => (use ? activate(id) : disconnectWorker(id))}
+            last
+          />
         </Group>
-        <ConnectionAction server={server} status={status} retry={active ? undefined : retry} />
-        {active && <PushGroup />}
-        {active && status === 'connected' && (
-          <>
-            <RequestPreviews key={id} />
-            <UsageGroup />
-            <ProviderCliGroup />
-          </>
+        {broken && (
+          <View className="mb-5 items-center">
+            <WorkerAction server={server} status={status} retry={active ? undefined : retry} />
+          </View>
         )}
+        {active && status === 'connected' && <WorkerSummary id={id} />}
         <Group>
           <GroupRow testID="settings-disconnect-row" label={`Remove ${label}`} danger last onPress={remove} />
         </Group>

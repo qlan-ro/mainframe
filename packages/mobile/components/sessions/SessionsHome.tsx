@@ -5,7 +5,7 @@ import { View, Pressable, FlatList, RefreshControl } from 'react-native';
 import { Text, TextInput } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
-import { Search, Plus, PlayCircle, Archive, FileText } from 'lucide-react-native';
+import { Search, Plus, PlayCircle, Archive, FileText, Pin, PinOff } from 'lucide-react-native';
 import { MV_DARK, MV_LIGHT, MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
 import { NavBar } from '../ui/nav-bar';
 import { Menu } from '../ui/menu';
@@ -112,6 +112,9 @@ export function SessionsHome({
       ).flatMap(({ label, rows }) => groupRows(label, rows)),
     [groups, activeSessions, recentSessions],
   );
+
+  const menuPinned = rows.some(({ session }) => session.id === menu?.id && session.pinned);
+  const MenuPin = menuPinned ? PinOff : Pin;
 
   const renderRow = useCallback(
     ({ item }: { item: ListRow }) => (
@@ -256,7 +259,8 @@ export function SessionsHome({
           ...(menu && !menu.temporary
             ? [
                 {
-                  label: rows.find((r) => r.session.id === menu.id)?.session.pinned ? 'Unpin' : 'Pin',
+                  label: menuPinned ? 'Unpin' : 'Pin',
+                  icon: <MenuPin size={18} color={t.text3} />,
                   onPress: () => togglePin(menu.id),
                 },
               ]

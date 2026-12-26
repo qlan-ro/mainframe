@@ -4,14 +4,19 @@ import { newSessionVoice } from '../../lib/voice/new-session-voice';
 import { expectAnswer, isVoiceIn, leaveVoice, sendAloud } from '../../lib/voice/voice-session';
 import { useDraftSending } from '../../store/composer-drafts';
 import { activeServer } from '../../store/servers';
-import { ELSEWHERE } from './useChatVoice';
+import { VoiceElsewhere } from './VoiceBar';
 import { VoiceButton } from './VoiceButton';
 import { VoiceSlot } from './VoiceSlot';
 
 /** `voiceChat`: the session voice already follows. */
 type SendFirst = (voiceChat?: string) => Promise<Chat | undefined>;
 
-const NONE = { ...ELSEWHERE, around: (_text: string, send: SendFirst) => send() };
+const NONE = {
+  panel: <VoiceElsewhere />,
+  button: null,
+  send: () => false,
+  around: (_text: string, send: SendFirst) => send(),
+};
 
 /** Voice before the session exists. `show` opens the session that the first message created. */
 export function useNewSessionVoice(draftKey: string, projectId: string | null, show: (chat: Chat) => void) {

@@ -143,7 +143,7 @@ fn with_handoff(handoff: Option<&str>, text: String) -> String {
     }
 }
 
-mod delivery;
+pub(super) mod delivery;
 use delivery::PendingMessage;
 
 pub(super) mod command;

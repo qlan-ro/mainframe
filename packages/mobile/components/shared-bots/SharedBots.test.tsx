@@ -54,7 +54,7 @@ it('shows a chat someone handed over, and declines it', async () => {
   await signIn(false);
   expect(await screen.findByText('Needs you')).toBeVisible();
   expect(screen.getAllByText('Fix the pump')).toHaveLength(2);
-  await openRow(/Garden, Fix the pump, Olivia handed you this chat/);
+  await openRow(/^Garden, Fix the pump, From Olivia$/);
   expect(screen.queryByText('Not mine')).toBeNull();
   const [title, message, buttons] = alert.mock.lastCall as unknown as [
     string,
