@@ -35,3 +35,11 @@ export interface DraftCfg {
    */
   temporary?: boolean;
 }
+
+/** The folder a session was pointed at; undefined leaves it in its project's first one. */
+export function pickedFolder({
+  worktreePath,
+  boundProjectPath,
+}: Pick<DraftCfg, 'worktreePath' | 'boundProjectPath'>): string | undefined {
+  return worktreePath ?? boundProjectPath;
+}

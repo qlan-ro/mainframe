@@ -42,7 +42,7 @@ async fn rename(ctx: &Arc<AppCtx>, project: &str, from: &str, to: &str) -> Statu
         State(ctx.clone()),
         Path(project.into()),
         Query(ChatIdQuery::default()),
-        Bytes::from(json!({"oldName": from, "newName": to}).to_string()),
+        Bytes::from(serde_json::json!({"oldName": from, "newName": to}).to_string()),
     )
     .await
     .status()
@@ -53,7 +53,7 @@ async fn delete(ctx: &Arc<AppCtx>, project: &str, name: &str) -> Response {
         State(ctx.clone()),
         Path(project.into()),
         Query(ChatIdQuery::default()),
-        Bytes::from(json!({"name": name, "force": true}).to_string()),
+        Bytes::from(serde_json::json!({"name": name, "force": true}).to_string()),
     )
     .await
 }

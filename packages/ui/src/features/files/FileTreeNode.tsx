@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileText, Folder, FolderOpen } from 'lucide-react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import type { FileTreeListings } from '@/store/files';
 import { emitSurfaceIntent } from '@/store/surface-intents';
@@ -31,6 +32,7 @@ interface NodeProps {
   port: number;
   projectId: string;
   chatId?: string;
+  draftFolder: string | undefined;
   /** Absolute workspace base (worktree/project path) for Reveal/Copy path actions. */
   base: string | undefined;
   /** Normalized relative path to reveal, or null when no reveal is pending. */
@@ -142,10 +144,7 @@ function useRevealRow(isRevealTarget: boolean, onVerifiedRow: NodeProps['onVerif
   return rowRef;
 }
 
-function useFolderChildren(
-  { entry, port, projectId, chatId, listings }: Pick<NodeProps, 'entry' | 'port' | 'projectId' | 'chatId' | 'listings'>,
-  open: boolean,
-) {
+function useFolderChildren({ entry, port, projectId, chatId, draftFolder, listings }: NodeProps, open: boolean) {
   const [cachedChildren, setChildren] = useState<FileTreeEntry[] | null>(null);
   const children = listings?.get(entry.path) ?? cachedChildren;
   usePruneFileTreeListing(entry.path, children);
@@ -155,14 +154,14 @@ function useFolderChildren(
     if (children !== null || loading.current) return;
     loading.current = true;
     try {
-      setChildren(await getFileTree(port, projectId, entry.path, chatId));
+      setChildren(await getFileTree(port, projectId, entry.path, folderScope(chatId, draftFolder)));
     } catch (err) {
       setFailed(true);
       console.warn('[FileTree] failed to load', entry.path, err);
     } finally {
       loading.current = false;
     }
-  }, [children, port, projectId, entry.path, chatId]);
+  }, [children, port, projectId, entry.path, chatId, draftFolder]);
 
   useEffect(() => {
     if (open) void fetchChildren();

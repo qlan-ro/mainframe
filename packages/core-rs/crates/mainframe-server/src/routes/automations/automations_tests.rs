@@ -9,6 +9,9 @@ use serde_json::{Value, json};
 use super::output_preview;
 use crate::routes::automations_test_support::{AutomationsHarness, automations_ctx, notify_body};
 
+#[path = "folder_tests.rs"]
+mod folder;
+
 /// Starts a run and waits until the run view reports `status`.
 async fn run_until(h: &AutomationsHarness, automation_id: &str, status: &str) -> String {
     let start = format!("POST /api/automations/{automation_id}/runs");

@@ -22,24 +22,28 @@ export const SHORTCUTS = [
     // Holding ⌘N past the OS key-repeat delay must count as one trigger, not
     // a New-session sequence per repeat keydown (todo #365).
     ignoreRepeat: true,
+    modalYielding: true,
   },
   {
     id: 'sessions.tab-by-index',
     chord: TAB_BY_INDEX_CHORDS,
     label: 'Open session N in the sidebar',
     group: 'Sessions',
+    modalYielding: true,
   },
   {
     id: 'sessions.tab-next',
     chord: { code: 'Tab', ctrl: true },
     label: 'Previous chat (also ⌘W in the desktop app)',
     group: 'Sessions',
+    modalYielding: true,
   },
   {
     id: 'sessions.tab-prev',
     chord: { code: 'Tab', ctrl: true, shift: true },
     label: 'Step forward again through recent chats',
     group: 'Sessions',
+    modalYielding: true,
   },
   {
     id: 'sessions.open-beside',

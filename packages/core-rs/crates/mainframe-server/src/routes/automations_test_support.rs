@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use mainframe_automations::credentials::{CredentialStore, FileCredentialStore};
 use mainframe_automations::ports::SystemClock;
-use mainframe_automations::testkit::{FakeAgentPort, FakeNotifier, FixedProjects};
+use mainframe_automations::testkit::{FakeAgentPort, FakeNotifier};
 use mainframe_automations::{AutomationsConfig, AutomationsEngine, AutomationsPorts};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use crate::automations_deps::DaemonEventSink;
+use crate::automations_deps::{DaemonEventSink, DbProjectRegistry};
 use crate::ctx::AppCtx;
 use crate::routes::route_test_support::RouteClient;
 
@@ -44,7 +44,7 @@ pub(crate) async fn automations_over(
             agent: Arc::new(FakeAgentPort::failing_start("no agent in route tests")),
             notifier: Arc::new(FakeNotifier::default()),
             events: Arc::new(DaemonEventSink::new(base.core.broadcast.clone())),
-            projects: Arc::new(FixedProjects(dir.path().to_string_lossy().into_owned())),
+            projects: Arc::new(DbProjectRegistry::new(base.core.db.clone())),
             files: Arc::new(base.core.own_files.clone()),
             clock: Arc::new(SystemClock),
             event_source: None,

@@ -17,11 +17,11 @@ const file = (path: string): FileTreeEntry => ({ name: path.split('/').pop()!, p
 const row = (path: string) => screen.findByTestId(`file-tree-row-${path}`);
 const viewport = () => screen.getByTestId('sidebar-scroll');
 const scrollTo = (scrollTop: number) => fireEvent.scroll(viewport(), { target: { scrollTop } });
-const tree = (chatId: string) => <FileTree port={1} projectId="p1" chatId={chatId} />;
+const tree = (chatId: string) => <FileTree port={1} projectId="p1" chatId={chatId} draftFolder={undefined} />;
 let contentHeight: number;
 
 function activate(worktreePath: string, chatId: string) {
-  const scope = { daemonId: 'local', projectId: 'p1', chatId, port: 1 };
+  const scope = { daemonId: 'local', projectId: 'p1', chatId, draftFolder: undefined, port: 1 };
   act(() => useActiveBasesStore.getState().setActiveBases({ worktreePath }, chatId, scope));
 }
 

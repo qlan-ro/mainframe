@@ -14,7 +14,7 @@ use crate::ctx::AppCtx;
 use crate::own_files::OwnFiles;
 use crate::respond::ok;
 use crate::ripgrep::{Pattern, RipgrepOptions, search_with_ripgrep};
-use crate::routes::files::resolve_base;
+use crate::routes::git_scope::resolve_work_scope;
 use crate::suggestions::{
     ChurnInput, build_churn_suggestions, build_todo_suggestions, merge_suggestions,
 };
@@ -102,8 +102,8 @@ async fn gather_todo_matches(own: &OwnFiles, base_path: &str) -> Vec<String> {
 }
 
 async fn handle_suggestions(ctx: &AppCtx, id: &str) -> Response {
-    let base_path = match resolve_base(ctx, id, None).await {
-        Ok(b) => b,
+    let base_path = match resolve_work_scope(ctx, id, None, None).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
 

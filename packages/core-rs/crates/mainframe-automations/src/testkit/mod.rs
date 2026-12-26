@@ -161,7 +161,7 @@ pub struct FixedProjects(pub String);
 impl ProjectRegistry for FixedProjects {
     fn resolve_project_root<'a>(
         &'a self,
-        _project_id: Option<&'a str>,
+        _project_id: &'a str,
     ) -> BoxFuture<'a, Result<String, ProjectRootError>> {
         let root = self.0.clone();
         Box::pin(async move { Ok(root) })

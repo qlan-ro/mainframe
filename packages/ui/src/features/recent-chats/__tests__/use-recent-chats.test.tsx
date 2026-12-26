@@ -44,10 +44,10 @@ import { useShortcutDispatcher } from '@/features/shortcuts/use-shortcut-dispatc
 import { recentIds, useRecentChats } from '../recent-chats';
 import { useRecentChatNavigation } from '../use-recent-chats';
 
-function App({ dialog }: { dialog?: 'dialog' | 'alertdialog' }) {
+function App({ overlay }: { overlay?: 'dialog-overlay' | 'alert-dialog-overlay' }) {
   useShortcutDispatcher();
   useRecentChatNavigation();
-  return dialog ? <div role={dialog} data-state="open" /> : null;
+  return overlay ? <div data-slot={overlay} data-state="open" /> : null;
 }
 
 const DRAFT = '__LOCALID_1';
@@ -126,17 +126,29 @@ it('knows a sent draft by its chat, so it is one stop and not two', () => {
   expect(onScreen()).toBe(DRAFT);
 });
 
-it.each<[string, Item[], 'dialog' | 'alertdialog' | undefined]>([
-  ['a dialog is open', [chat('a'), chat('b')], 'dialog'],
-  ['an alert dialog is open', [chat('a'), chat('b')], 'alertdialog'],
+it.each<[string, Item[], 'dialog-overlay' | 'alert-dialog-overlay' | undefined]>([
+  ['a dialog is open', [chat('a'), chat('b')], 'dialog-overlay'],
+  ['an alert dialog is open', [chat('a'), chat('b')], 'alert-dialog-overlay'],
   ['the other chat was archived', [chat('a', 'archived'), chat('b')], undefined],
   ['the other chat is gone', [chat('b')], undefined],
-])('⌘W stays put when %s', (_, threadItems, dialog) => {
-  render(<App dialog={dialog} />);
+])('⌘W stays put when %s', (_, threadItems, overlay) => {
+  render(<App overlay={overlay} />);
   visit('b');
   act(() => app.set({ threadItems }));
   closeKey();
   expect(onScreen()).toBe('b');
+});
+
+it('⌘W goes back with the session panel open, as ⌃⇥ does', () => {
+  render(
+    <>
+      <App />
+      <div role="dialog" data-state="open" />
+    </>,
+  );
+  visit('b');
+  closeKey();
+  expect(onScreen()).toBe('a');
 });
 
 it('⌘W skips a new session nothing was chosen for', () => {

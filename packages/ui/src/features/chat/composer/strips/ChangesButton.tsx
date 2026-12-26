@@ -25,7 +25,7 @@ function Count({ additions, deletions, className }: { additions?: number; deleti
 
 export function ChangesButton({ port, projectId, chatId }: { port: number; projectId: string; chatId: string }) {
   const [open, setOpen] = useState(false);
-  const changes = useWorkingChanges({ port, projectId, chatId, withBranch: false });
+  const changes = useWorkingChanges({ port, projectId, chatId, draftFolder: undefined, withBranch: false });
   const summary = toChangesSummary(changes);
   // Pending and error both mean "unknown": the part waits rather than guessing.
   if (changes.pending || changes.error || summary.fileCount === 0) return null;

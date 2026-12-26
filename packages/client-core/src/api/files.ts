@@ -5,6 +5,7 @@
 import type { SearchContentResult } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 import type { CreateQuery } from './http-port';
+import { gitScopeBody, setScope, type GitScope } from './git-types';
 
 export interface FileResult {
   name: string;
@@ -94,20 +95,25 @@ function fileDiscovery(http: Http, createQuery: CreateQuery) {
     port: number,
     projectId: string,
     query: string,
-    chatId?: string,
+    scope?: string | GitScope,
     limit = 30,
   ): Promise<FileResult[]> => {
     const qs = createQuery({ q: query, limit: String(limit) });
-    if (chatId) qs.set('chatId', chatId);
+    setScope(qs, scope);
     return http.request<FileResult[]>(
       'GET',
       `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/search/files?${qs}`,
     );
   };
 
-  const getFileTree = (port: number, projectId: string, dir = '.', chatId?: string): Promise<FileTreeEntry[]> => {
+  const getFileTree = (
+    port: number,
+    projectId: string,
+    dir = '.',
+    scope?: string | GitScope,
+  ): Promise<FileTreeEntry[]> => {
     const qs = createQuery({ path: dir });
-    if (chatId) qs.set('chatId', chatId);
+    setScope(qs, scope);
     return http.request<FileTreeEntry[]>(
       'GET',
       `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/tree?${qs}`,
@@ -131,11 +137,11 @@ function fileDiscovery(http: Http, createQuery: CreateQuery) {
     projectId: string,
     query: string,
     scopePath: string,
-    opts: { includeIgnored?: boolean; chatId?: string } = {},
+    opts: { includeIgnored?: boolean } & GitScope = {},
   ): Promise<SearchContentResult[]> => {
     const qs = createQuery({ q: query, path: scopePath });
     if (opts.includeIgnored) qs.set('includeIgnored', 'true');
-    if (opts.chatId) qs.set('chatId', opts.chatId);
+    setScope(qs, opts);
     return http
       .request<{ results: SearchContentResult[] }>(
         'GET',
@@ -172,22 +178,38 @@ function sessionFiles(http: Http, createQuery: CreateQuery) {
 }
 
 function fileReads(http: Http, createQuery: CreateQuery, getDaemonId?: () => string) {
-  function readProjectFile(port: number, projectId: string, path: string, chatId?: string, encoding?: 'base64') {
+  function readProjectFile(
+    port: number,
+    projectId: string,
+    path: string,
+    scope?: string | GitScope,
+    encoding?: 'base64',
+  ) {
     const qs = createQuery({ path });
     if (encoding) qs.set('encoding', encoding);
-    if (chatId) qs.set('chatId', chatId);
+    setScope(qs, scope);
     return http.request<ProjectFileResponse>(
       'GET',
       `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/files?${qs}`,
     );
   }
 
-  async function getProjectFile(port: number, projectId: string, path: string, chatId?: string): Promise<string> {
-    return (await readProjectFile(port, projectId, path, chatId)).content;
+  async function getProjectFile(
+    port: number,
+    projectId: string,
+    path: string,
+    scope?: string | GitScope,
+  ): Promise<string> {
+    return (await readProjectFile(port, projectId, path, scope)).content;
   }
 
-  async function getProjectFileBase64(port: number, projectId: string, path: string, chatId?: string): Promise<string> {
-    return (await readProjectFile(port, projectId, path, chatId, 'base64')).content;
+  async function getProjectFileBase64(
+    port: number,
+    projectId: string,
+    path: string,
+    scope?: string | GitScope,
+  ): Promise<string> {
+    return (await readProjectFile(port, projectId, path, scope, 'base64')).content;
   }
 
   async function getExternalFile(port: number, path: string, encoding?: 'base64'): Promise<string> {
@@ -201,14 +223,14 @@ function fileReads(http: Http, createQuery: CreateQuery, getDaemonId?: () => str
     port: number,
     projectId: string,
     path: string,
-    chatId?: string,
+    scope?: string | GitScope,
     opts: { base64?: boolean } = {},
   ): Promise<ViewFileResult> {
     const base = http.apiBase(port);
     const daemonId = getDaemonId?.();
     const encoding = opts.base64 ? 'base64' : undefined;
     try {
-      const { content, contained } = await readProjectFile(port, projectId, path, chatId, encoding);
+      const { content, contained } = await readProjectFile(port, projectId, path, scope, encoding);
       return { content, external: !contained };
     } catch (err) {
       const outside = err instanceof Error && err.message === 'Path outside project';
@@ -225,7 +247,7 @@ function fileReads(http: Http, createQuery: CreateQuery, getDaemonId?: () => str
 function fileWrites(http: Http) {
   /**
    * Write a project file's UTF-8 content via the daemon (worktree-aware).
-   * Calls PUT /api/projects/:id/files with a JSON body `{ path, content, chatId? }`.
+   * Calls PUT /api/projects/:id/files with a JSON body `{ path, content, chatId? | folder? }`.
    * The daemon validates and writes the file, returning `{ path }` on success.
    */
   async function saveProjectFile(
@@ -233,14 +255,12 @@ function fileWrites(http: Http) {
     projectId: string,
     path: string,
     content: string,
-    chatId?: string,
+    scope?: string | GitScope,
   ): Promise<void> {
-    const body: { path: string; content: string; chatId?: string } = { path, content };
-    if (chatId) body.chatId = chatId;
     await http.request<WriteFileResponse>(
       'PUT',
       `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/files`,
-      body,
+      { path, content, ...gitScopeBody(scope) },
     );
   }
 
@@ -260,10 +280,10 @@ function pathResolution(http: Http, createQuery: CreateQuery) {
     port: number,
     projectId: string,
     filePath: string,
-    chatId?: string,
+    scope?: string | GitScope,
   ): Promise<ResolvePathResult> {
     const qs = createQuery({ path: filePath });
-    if (chatId) qs.set('chatId', chatId);
+    setScope(qs, scope);
     return http.request<ResolvePathResult>(
       'GET',
       `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/paths/resolve?${qs}`,

@@ -2,19 +2,20 @@
 
 use std::io::{Error, ErrorKind, Result};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
 
-use crate::ports::FileGuard;
-
-use super::expand_user_path;
+use super::{ActionCtx, expand_user_path};
 
 /// As many links as macOS and Linux follow in one path, at least.
 const MAX_LINKS: u8 = 40;
 
-/// The file `raw` names, without a link in its path, unless `guard` refuses it.
+/// The file `raw` names, without a link in its path, unless `ctx.files` refuses it.
 /// Open this path, not `raw`.
-pub(super) async fn target(raw: &str, guard: &Arc<dyn FileGuard>) -> Result<PathBuf> {
-    let (path, guard) = (expand_user_path(raw), guard.clone());
+pub(super) async fn target(raw: &str, ctx: &ActionCtx) -> Result<PathBuf> {
+    let path = expand_user_path(raw, ctx.project_root.as_deref()).ok_or_else(|| {
+        let reason = "this automation has no project, so the path must start with / or ~/";
+        Error::new(ErrorKind::InvalidInput, reason)
+    })?;
+    let guard = ctx.files.clone();
     let resolve = move || {
         let target = resolved(&path, MAX_LINKS)?;
         if guard.refuses(&target) {

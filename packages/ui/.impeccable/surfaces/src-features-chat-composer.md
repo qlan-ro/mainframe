@@ -35,7 +35,8 @@ Keep project and activity above the input, delivery controls on the card and the
 - The action button is Stop only while something Stop would end runs, or the turn waits on an open request, and the draft is empty: no text, not even spaces, no quote, attachment (an unfinished upload included), capture or annotation. Anything in the draft makes it the send action, ↑ during a turn, disabled until the draft can be sent. Stopping stays on screen until the turn ends. Editing a queued message shows Cancel edit and Save, never Stop. ⌘. stops in every case.
 - Stop ends the turn and every sub-agent with no confirmation: the turn's cancel, a stop for each background agent and workflow on Claude, and a cancel for each delegated task. Background shells and monitors keep their own Stop. The toast counts only the sub-agents seen to stop, and a partial failure says what could not be stopped.
 - Once the chat's session is set up on this window, the toolbar and model menu show the settings that session lists, and a change waits for the session's new list before it shows. A draft shows the chat record and catalog, and its settings are applied after the first send creates the session.
-- The `/` picker lists the open session's commands once it is set up, and an empty list offers none. A draft lists the daemon's commands and the project's skills.
+- The `/` picker lists the open session's commands once it is set up, and an empty list offers none. A draft lists the daemon's commands and the skills of its folder.
+- In a draft set to another folder or worktree, the @ and / pickers and the Codex settings read that folder. With No project they offer nothing from the previous one.
 
 ## Queue recovery
 

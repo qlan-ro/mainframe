@@ -113,6 +113,20 @@ it.each<[name: string, where: Target, init: KeyboardEventInit]>([
   expect(fired).toEqual([]);
 });
 
+it.each<[name: string, open: string, fires: boolean]>([
+  ['a dialog', '<div data-slot="dialog-overlay" data-state="open"></div>', false],
+  ['an alert dialog', '<div data-slot="alert-dialog-overlay" data-state="open"></div>', false],
+  ['a dialog on its way out', '<div data-slot="dialog-overlay" data-state="closed"></div>', true],
+  ['the session panel', '<div role="dialog" data-state="open"></div>', true],
+])('with %s open (%s), the shortcuts that leave the session fire: %s', (_name, open, fires) => {
+  mountAll();
+  document.body.insertAdjacentHTML('beforeend', open);
+  const leaving = [cmd('KeyN'), cmd('Digit2'), ctrl('Tab'), ctrl('Tab', { shiftKey: true })];
+  expect(leaving.map((init) => press('window', init))).toEqual(leaving.map(() => fires));
+  expect(fired).toHaveLength(fires ? 4 : 0);
+  expect(press('window', cmd('KeyB'))).toBe(true);
+});
+
 it('off macOS Ctrl stands in for ⌘, and a literal Ctrl chord keeps its key', () => {
   isMac = false;
   mountAll();

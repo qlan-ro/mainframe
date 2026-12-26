@@ -155,7 +155,7 @@ async fn resolve_cwd(
     custom_path: Option<&str>,
 ) -> Result<String, ActionError> {
     match run_in {
-        RunIn::ProjectRoot => Ok(ctx.project_root.clone()),
+        RunIn::ProjectRoot => project_root(ctx).map(str::to_string),
         RunIn::Worktree => ctx.worktree_path.clone().ok_or_else(|| {
             ActionError(
                 "run_command runIn \"worktree\" requested but no worktree is active for this run"
@@ -166,7 +166,7 @@ async fn resolve_cwd(
             let requested = custom_path.ok_or_else(|| {
                 ActionError("run_command runIn 'custom' requires customPath".to_string())
             })?;
-            resolve_and_validate_path(&ctx.project_root, requested)
+            resolve_and_validate_path(project_root(ctx)?, requested)
                 .await
                 .ok_or_else(|| {
                     ActionError(format!(
@@ -175,6 +175,14 @@ async fn resolve_cwd(
                 })
         }
     }
+}
+
+fn project_root(ctx: &ActionCtx) -> Result<&str, ActionError> {
+    ctx.project_root.as_deref().ok_or_else(|| {
+        ActionError(
+            "This command needs a project to run in. Open the automation and pick one.".to_string(),
+        )
+    })
 }
 
 fn format_output(stdout: &str, output_as: Option<OutputAs>) -> TokenValue {

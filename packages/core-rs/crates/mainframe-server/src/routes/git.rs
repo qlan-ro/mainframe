@@ -13,9 +13,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use mainframe_db::DbError;
-use mainframe_git::{GitServiceError, is_not_git_repo, parse_status_lines};
-use mainframe_types::git::WorkingStat;
-use serde::Deserialize;
+use mainframe_git::{DiffEntry, GitServiceError, ListedFile, is_not_git_repo};
+use mainframe_types::git::{ActiveOperation, WorkingStat};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::async_err::internal_error;
@@ -105,6 +105,26 @@ pub(crate) async fn chat_worktree_missing(ctx: &AppCtx, chat_id: &str) -> Result
 
 // ── handlers ─────────────────────────────────────────────────────────────────
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StatusResult {
+    files: Vec<ListedFile>,
+    tree_state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    active_operation: Option<ActiveOperation>,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BranchDiffs {
+    branch: Option<String>,
+    base_branch: Option<String>,
+    merge_base: Option<String>,
+    files: Vec<DiffEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    active_operation: Option<ActiveOperation>,
+}
+
 /// `GET /api/projects/:id/git/status`.
 async fn status(
     State(ctx): State<Arc<AppCtx>>,
@@ -120,10 +140,14 @@ async fn status(
         .core
         .git
         .for_project(base_path.clone())
-        .status_raw()
+        .working_tree()
         .await
     {
-        Ok(raw) => ok(json!({ "files": parse_status_lines(&raw) })),
+        Ok(tree) => ok(StatusResult {
+            files: tree.files,
+            tree_state: tree.tree_state,
+            active_operation: tree.active_operation,
+        }),
         Err(e) => {
             if !is_not_git_repo_err(&e) {
                 tracing::warn!(error = %e, base_path, "Failed to get git status");
@@ -211,32 +235,35 @@ async fn branch_diffs(
             if !is_not_git_repo_err(&e) {
                 tracing::warn!(error = %e, base_path, "Failed to compute branch diffs");
             }
-            ok(json!({ "branch": null, "baseBranch": null, "mergeBase": null, "files": [] }))
+            ok(BranchDiffs::default())
         }
     }
 }
 
 async fn compute_branch_diffs(
     svc: &mainframe_git::GitService,
-) -> Result<serde_json::Value, GitServiceError> {
+) -> Result<BranchDiffs, GitServiceError> {
+    let active_operation = svc.active_operation().await;
     let branch = svc.current_branch().await?;
-    let base_info = svc.detect_base_branch().await?;
-    match base_info {
-        Some(bi) if branch != bi.base_branch => {
-            let files = svc
-                .diff_name_status(&format!("{}..HEAD", bi.merge_base), &[])
-                .await?;
-            Ok(json!({
-                "branch": branch,
-                "baseBranch": bi.base_branch,
-                "mergeBase": bi.merge_base,
-                "files": files,
-            }))
-        }
-        _ => Ok(json!({
-            "branch": branch, "baseBranch": null, "mergeBase": null, "files": [],
-        })),
+    let mut diffs = BranchDiffs {
+        branch: Some(branch.clone()),
+        active_operation,
+        ..BranchDiffs::default()
+    };
+    // HEAD is not the branch while a rebase is stopped.
+    if active_operation == Some(ActiveOperation::Rebase) {
+        return Ok(diffs);
     }
+    if let Some(base) = svc.detect_base_branch().await?
+        && branch != base.base_branch
+    {
+        diffs.files = svc
+            .diff_name_status(&format!("{}..HEAD", base.merge_base), &[])
+            .await?;
+        diffs.base_branch = Some(base.base_branch);
+        diffs.merge_base = Some(base.merge_base);
+    }
+    Ok(diffs)
 }
 
 /// The 5 git-read routes. `git_write` / `git_chat` are mounted separately in

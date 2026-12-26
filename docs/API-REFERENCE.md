@@ -242,18 +242,18 @@ guard with a sensitive-path blocklist and a realpath check.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `POST /api/workspace-html` | Select a saved HTML file | `{path, projectId?, chatId?, purpose}` | `source` returns the contents. `preview` (static) and `report` (automatic) return the resolved location, document ID and a single-use ticket valid for 60 seconds. |
+| `POST /api/workspace-html` | Select a saved HTML file | `{path, projectId?, chatId?, folder?, purpose}` | `source` returns the contents. `preview` (static) and `report` (automatic) return the resolved location, document ID and a single-use ticket valid for 60 seconds. |
 | `POST /api/workspace-html/{document_id}` | Redeem a ticket as the original caller | `{ticket}` | Static HTML or, for interactive reports, JSON with `html` and maps of referenced `scripts`, `styles` and `images`. The response limit is 32 MiB. |
 | `GET /api/html-preview-document/workspace/host` | Load the empty sandbox host | Optional `tunnels` (lowercase SHA-256 hex of space-separated, sorted, unique HTTPS origins) | HTML. Only an exact match to the daemon’s live, DNS-verified development tunnels enables those origins in `connect-src`. Missing or stale values keep connections blocked. Browser CORS still applies. A private message port supplies the report after loading. The host renders it in a second sandbox without file or daemon APIs. |
 | `GET /api/filesystem/browse` | Browse an arbitrary directory (project picker) | `?path=` (default `$HOME`, `~` expanded), `?includeFiles=`, `?includeHidden=` | Directory entries |
 | `GET /api/files/external` | Read a file by absolute path, outside any registered project. The folders with the daemon's data and `config.json` get `403`, except the files of chats: `scratch`, `attachments` and `codex-home/generated_images` in the data folder | `?path=` (required), `?encoding=base64` (optional) | File content |
-| `GET /api/projects/{id}/paths/resolve` | Resolve a relative path against the project (or its worktree) root | `?path=` (required), `?chatId=` | Resolved absolute path |
-| `GET /api/projects/{id}/tree` | Directory tree listing | `?path=` (default `.`), `?chatId=` | `FsEntry[]` |
-| `GET /api/projects/{id}/search/files` | Search file names within the project | `?q=`, `?limit=` (default 50, cap 200), `?chatId=` | `FileHit[]` |
-| `GET /api/projects/{id}/files-list` | Flat file listing | `?limit=` (default/cap 5000), `?chatId=` | File paths |
-| `GET /api/projects/{id}/files` | Read a file's content | `?path=` (required), `?encoding=base64`, `?chatId=` | File content |
-| `PUT /api/projects/{id}/files` | Write a file's content | JSON body `{ path, content, chatId? }` (not a query param — this route takes the path in the body) | `ok_empty` |
-| `GET /api/projects/{id}/search/content` | Full-text content search — ripgrep for a directory scope, a direct read for a single-file scope | `?q=` (min 2 chars, required), `?path=` (scope, required), `?chatId=`, `?includeIgnored=` | Match list |
+| `GET /api/projects/{id}/paths/resolve` | Resolve a relative path against the project (or its worktree) root | `?path=` (required), `?chatId=` or `?folder=` | Resolved absolute path |
+| `GET /api/projects/{id}/tree` | Directory tree listing | `?path=` (default `.`), `?chatId=` or `?folder=` | `FsEntry[]` |
+| `GET /api/projects/{id}/search/files` | Search file names within the project | `?q=`, `?limit=` (default 50, cap 200), `?chatId=` or `?folder=` | `FileHit[]` |
+| `GET /api/projects/{id}/files-list` | Flat file listing | `?limit=` (default/cap 5000), `?chatId=` or `?folder=` | File paths |
+| `GET /api/projects/{id}/files` | Read a file's content | `?path=` (required), `?encoding=base64`, `?chatId=` or `?folder=` | File content |
+| `PUT /api/projects/{id}/files` | Write a file's content | JSON body `{ path, content, chatId?, folder? }` (not a query param — this route takes the path in the body) | `ok_empty` |
+| `GET /api/projects/{id}/search/content` | Full-text content search — ripgrep for a directory scope, a direct read for a single-file scope | `?q=` (min 2 chars, required), `?path=` (scope, required), `?chatId=` or `?folder=`, `?includeIgnored=` | Match list |
 
 ### Git — Read
 
@@ -267,15 +267,15 @@ the project's folders, or a linked worktree of one.
 
 | Method & Path | Purpose | Response |
 |---|---|---|
-| `GET /api/projects/{id}/git/status` | Working-tree status | Status summary |
+| `GET /api/projects/{id}/git/status` | Changed files, the operation in progress and `treeState`, an opaque fingerprint of what a commit made now would take. A file's `version` is opaque and differs once its content may have changed | `{ files: [{ status, path, oldPath?, version }], treeState, activeOperation?: 'merge' \| 'rebase' }` |
 | `GET /api/projects/{id}/git/working-stat` | Ahead/behind + dirty-file counts | Stat summary |
 | `GET /api/projects/{id}/git/branch` | Current branch name | Branch name |
-| `GET /api/projects/{id}/git/branch-diffs` | Per-branch diff stat summary | Diff summaries |
+| `GET /api/projects/{id}/git/branch-diffs` | Files the branch changed since its base; empty while a rebase is stopped | `{ branch, baseBranch, mergeBase, files, activeOperation? }` |
 | `GET /api/projects/{id}/git/diff` | Full diff | Diff text/structure |
 
 ### Git — Write
 
-Source: `routes/git_write.rs`, 13 endpoints. Every mutation runs through
+Source: `routes/git_write.rs`, 14 endpoints. Every mutation runs through
 `GitService`, which owns a per-project write lock, so writes against the same
 project serialize. See the [deviations table](#envelope-and-status-code-deviations)
 for the raw-error-message `500` this file uses on git failures.
@@ -284,13 +284,14 @@ for the raw-error-message `500` this file uses on git failures.
 |---|---|---|
 | `GET /api/projects/{id}/git/branches` | List branches | — |
 | `POST /api/projects/{id}/git/checkout` | Checkout a branch | `{ branch }` |
-| `POST /api/projects/{id}/git/commit` | Commit staged changes | `{ message }` |
+| `POST /api/projects/{id}/git/commit` | Commit exactly the files `git/status` lists. `409` when they no longer match `treeState`, or while a rebase is in progress | `{ message, treeState }` |
 | `POST /api/projects/{id}/git/branch` | Create a branch | `{ name, startPoint? }` |
 | `POST /api/projects/{id}/git/fetch` | Fetch from a remote | `{ remote? }` |
 | `POST /api/projects/{id}/git/pull` | Pull | `{ remote?, branch?, localBranch? }` |
 | `POST /api/projects/{id}/git/push` | Push | `{ branch?, remote? }` |
 | `POST /api/projects/{id}/git/merge` | Merge a branch | `{ branch }` |
 | `POST /api/projects/{id}/git/rebase` | Rebase onto a branch | `{ branch }` |
+| `POST /api/projects/{id}/git/continue-rebase` | Stage the listed files and continue a stopped rebase. `409` when they no longer match `treeState`, or when no rebase is in progress | `{ treeState }` |
 | `POST /api/projects/{id}/git/abort` | Abort an in-progress merge/rebase | — |
 | `POST /api/projects/{id}/git/rename-branch` | Rename a branch | `{ oldName, newName }` |
 | `POST /api/projects/{id}/git/delete-branch` | Delete a branch | `{ name }` |
@@ -516,7 +517,7 @@ plugin/task concepts.
 |---|---|---|---|
 | `GET /api/adapters` | List registered adapters with install/version probing | — | `AdapterInfo[]` |
 | `GET /api/commands` | Built-in Mainframe slash commands | — | Command list |
-| `GET /api/adapters/{adapterId}/cli-defaults` | The model and reasoning effort that a chat, or a new chat in a project, runs at when it chose neither: what its live session holds, else the CLI's own configuration (Codex `model` and `model_reasoning_effort`) | `?projectId=` or `?chatId=` | `{ model, effort }`. `model` is `null` when not reported, `effort` when the configuration sets none or the live session does not know it; `502` when there is no live session and the configuration cannot be read |
+| `GET /api/adapters/{adapterId}/cli-defaults` | The model and reasoning effort that a chat, or a new chat in a project, runs at when it chose neither: what its live session holds, else the CLI's own configuration (Codex `model` and `model_reasoning_effort`) | `?projectId=` with an optional `?folder=`, or `?chatId=` | `{ model, effort }`. `model` is `null` when not reported, `effort` when the configuration sets none or the live session does not know it; `502` when there is no live session and the configuration cannot be read |
 | `GET /api/adapters/{adapterId}/agents` | List an adapter's subagents for a project | `?projectPath=` | Agent list — only `claude` (and the `mock-cli` test adapter) support this; any other adapter id 404s |
 | `POST /api/adapters/{adapterId}/agents` | Create a subagent | `{ projectPath?, name?, description?, content?, scope? }` | Created agent |
 | `PUT /api/adapters/{adapterId}/agents/{id}` | Update a subagent | — | Updated agent |
@@ -585,10 +586,10 @@ is never trusted as the source of truth for what to run.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/projects/{id}/launch/status` | Status of every configured launch process, plus buffered output and any preview tunnel URLs | `?chatId=` (worktree-aware) | `{ statuses, tunnelUrls, effectivePath, outputBuffer }` |
-| `GET /api/projects/{id}/launch/configs` | The parsed `launch.json` configurations | `?chatId=` | Configuration list, `[]` if no `launch.json` |
-| `POST /api/projects/{id}/launch/{name}/start` | Start a named configuration | `?chatId=`, or `?unsentSession=true` from a session with no saved chat yet, whose server then outlives the folder's last saved chat | `ok_empty`; 409 when something already listens on the configuration's port, and nothing is started |
-| `POST /api/projects/{id}/launch/{name}/stop` | Stop a named configuration | `?chatId=` | `ok_empty` |
+| `GET /api/projects/{id}/launch/status` | Status of every configured launch process, plus buffered output and any preview tunnel URLs | `?chatId=` or `?folder=` (worktree-aware; a removed folder still answers if something was launched there) | `{ statuses, tunnelUrls, effectivePath, outputBuffer }` |
+| `GET /api/projects/{id}/launch/configs` | The parsed `launch.json` configurations | `?chatId=` or `?folder=` | Configuration list, `[]` if no `launch.json` |
+| `POST /api/projects/{id}/launch/{name}/start` | Start a named configuration | `?chatId=` or `?folder=`, or `?unsentSession=true` with an optional `?folder=` from a session with no saved chat yet, whose server then outlives the folder's last saved chat | `ok_empty`; 409 when something already listens on the configuration's port, and nothing is started |
+| `POST /api/projects/{id}/launch/{name}/stop` | Stop a named configuration | `?chatId=` or `?folder=` | `ok_empty` |
 
 ### LSP
 
@@ -1433,7 +1434,11 @@ result previews and windowed history when the daemon advertises them.
 
 `GET /lsp/{project_id}/{language}` (upgrade) — a separate, self-authenticating
 upgrade route that bridges the socket directly to a spawned language-server
-child process (raw LSP JSON-RPC frames, not `ClientEvent`/`DaemonEvent`). A
+child process (raw LSP JSON-RPC frames, not `ClientEvent`/`DaemonEvent`). The
+server runs in the project's folder, in the session's with `?chatId=`, or, for
+a session not sent yet, in the linked folder or worktree given as `?folder=`.
+Each folder gets its own server. `chatId` with `folder`, or a folder that is not
+part of the project, is refused with 400. A
 reconnect replays the cached `initialize` response from the first connection.
 **Known gap:** if a client reconnects after the *first* bridge already
 consumed the child process's stdout/stderr, the reattach can't re-proxy those

@@ -2,7 +2,7 @@
  * Editor-agnostic LSP client for app-tauri.
  *
  * Transport: raw WebSocket + JSON-RPC 2.0 to the daemon's LSP proxy at
- * `ws://127.0.0.1:<port>/lsp/<projectId>/<language>[?chatId=…]`.
+ * `ws://127.0.0.1:<port>/lsp/<projectId>/<language>[?chatId=…|?folder=…]`.
  *
  * This module has ZERO Monaco / editor imports. Phase 2/3 wire the CM6 adapters
  * on top of the `LspProviders` interface exposed here.
@@ -29,10 +29,13 @@
  *              client-supplied projectPath prop.
  */
 
+import { normalizeGitScope, setScope, type GitScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { resolvePath } from '../api/files';
 import { apiBase } from '../api/http';
 import { getActiveDaemon } from '../daemon/active-daemon';
 import { fileUriToPath, pathToFileUri } from '@/lib/files/file-uri';
+import { FolderHolds } from './folder-holds';
+import { discoverWorkspaceFolders } from './workspace-folders';
 
 // ---------------------------------------------------------------------------
 // Plain LSP types (no editor dependency)
@@ -129,8 +132,8 @@ interface LspClientEntry {
   ws: WebSocket;
   /** Worktree-or-project absolute base resolved via daemon's paths/resolve endpoint. */
   resolvedBase: string;
-  /** Optional chatId — carried in HTTP calls for worktree-scoped content. */
-  chatId: string | undefined;
+  /** The chat or the folder picked before it — carried in HTTP calls for its content. */
+  scope: GitScope;
   requestId: number;
   pending: Map<
     number,
@@ -144,43 +147,9 @@ interface LspClientEntry {
   markClosed: () => void;
 }
 
-function makeKey(projectId: string, language: string): string {
-  return `${projectId}:${language}`;
-}
-
-async function discoverWorkspaceFolders(
-  projectId: string,
-  resolvedBase: string,
-  chatId: string | undefined,
-): Promise<{ uri: string; name: string }[]> {
-  const base = apiBase();
-  const qs = new URLSearchParams({ q: 'tsconfig.json', limit: '20' });
-  if (chatId) qs.set('chatId', chatId);
-  const { token } = getActiveDaemon();
-  const authHeader: Record<string, string> = token !== null ? { Authorization: `Bearer ${token}` } : {};
-  try {
-    const res = await fetch(`${base}/api/projects/${projectId}/search/files?${qs}`, {
-      headers: authHeader,
-    });
-    const envelope = (await res.json()) as {
-      success: boolean;
-      data?: { path: string; type: string }[];
-    };
-    const files = envelope.success && envelope.data ? envelope.data : [];
-    const dirs = new Set<string>();
-    for (const f of files) {
-      if (f.type !== 'file' || !f.path.endsWith('tsconfig.json')) continue;
-      const dir = f.path.substring(0, f.path.lastIndexOf('/'));
-      if (dir) dirs.add(dir);
-    }
-    if (dirs.size === 0) {
-      return [{ uri: pathToFileUri(resolvedBase), name: resolvedBase.split('/').pop() ?? '' }];
-    }
-    return [...dirs].map((d) => ({ uri: pathToFileUri(`${resolvedBase}/${d}`), name: d.split('/').pop() ?? d }));
-  } catch (err) {
-    console.warn('[lsp] discoverWorkspaceFolders failed', err);
-    return [{ uri: pathToFileUri(resolvedBase), name: resolvedBase.split('/').pop() ?? '' }];
-  }
+/** `folder` is the one picked before a chat exists. Chats of a project share one client. */
+function makeKey(projectId: string, language: string, folder?: string): string {
+  return folder ? JSON.stringify([projectId, language, folder]) : `${projectId}:${language}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -194,34 +163,57 @@ export class LspClientManager implements LspProviders {
   private readonly connecting = new Map<string, Promise<void>>();
   private readonly port: number;
   private readonly requestTimeoutMs: number;
+  /** Truly private, so the `Object.assign` that rebinds this manager to another daemon keeps them. */
+  readonly #folderHolds = new FolderHolds();
 
   constructor(port: number, opts: LspClientManagerOptions = {}) {
     this.port = port;
     this.requestTimeoutMs = opts.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   }
 
-  hasClient(projectId: string, language: string): boolean {
-    return this.clients.has(makeKey(projectId, language));
+  hasClient(projectId: string, language: string, folder?: string): boolean {
+    return this.clients.has(makeKey(projectId, language, folder));
   }
 
   /** Settles once the connected client is gone; `undefined` while there is none. */
-  whenClosed(projectId: string, language: string): Promise<void> | undefined {
-    return this.clients.get(makeKey(projectId, language))?.closed;
+  whenClosed(projectId: string, language: string, folder?: string): Promise<void> | undefined {
+    return this.clients.get(makeKey(projectId, language, folder))?.closed;
   }
 
-  async ensureClient(projectId: string, language: string, projectPath: string, chatId?: string): Promise<void> {
-    const key = makeKey(projectId, language);
+  /** Keeps the client of a picked folder until every holder let go. A project's own client is never held. */
+  holdFolder(projectId: string, language: string, folder: string | undefined): () => void {
+    if (!folder) return () => {};
+    const key = makeKey(projectId, language, folder);
+    return this.#folderHolds.hold(key, () => void this.dropUnheld(key));
+  }
+
+  private async dropUnheld(key: string): Promise<void> {
+    // Whoever asked for the connection reports its failure.
+    await this.connecting.get(key)?.catch(() => {});
+    if (!this.#folderHolds.has(key)) this.removeEntry(key);
+  }
+
+  async ensureClient(
+    projectId: string,
+    language: string,
+    projectPath: string,
+    scope?: string | GitScope,
+  ): Promise<void> {
+    const place = normalizeGitScope(scope);
+    const key = makeKey(projectId, language, place.folder);
     if (this.clients.has(key)) return;
 
-    const inflight = this.connecting.get(key);
+    // A rebind to another daemon swaps the map: this attempt cleans up only its own.
+    const { connecting } = this;
+    const inflight = connecting.get(key);
     if (inflight) return inflight;
 
-    const promise = this.startClient(key, language, projectId, projectPath, chatId);
-    this.connecting.set(key, promise);
+    const promise = this.startClient(key, language, projectId, projectPath, place);
+    connecting.set(key, promise);
     try {
       await promise;
     } finally {
-      this.connecting.delete(key);
+      connecting.delete(key);
     }
   }
 
@@ -230,14 +222,15 @@ export class LspClientManager implements LspProviders {
     language: string,
     projectId: string,
     projectPath: string,
-    chatId?: string,
+    scope: GitScope,
   ): Promise<void> {
-    if (this.clients.has(key)) return;
+    const { clients } = this;
+    if (clients.has(key)) return;
 
     const t = getActiveDaemon();
     const wsBase = t.baseUrl.replace(/^http/, 'ws');
     const qs = new URLSearchParams();
-    if (chatId) qs.set('chatId', chatId);
+    setScope(qs, scope);
     if (t.token !== null) qs.set('token', t.token);
     const wsQsStr = qs.size > 0 ? `?${qs.toString()}` : '';
     const wsUrl = `${wsBase}/lsp/${projectId}/${language}${wsQsStr}`;
@@ -251,6 +244,7 @@ export class LspClientManager implements LspProviders {
         settled = true;
         ws.onopen = null;
         ws.onerror = null;
+        ws.close();
         reject(new Error(`[lsp] connect timeout for ${wsUrl}`));
       }, this.requestTimeoutMs);
 
@@ -273,7 +267,7 @@ export class LspClientManager implements LspProviders {
     // network hiccup doesn't prevent LSP from starting at all.
     let resolvedBase = projectPath;
     try {
-      const resolved = await resolvePath(this.port, projectId, '.', chatId);
+      const resolved = await resolvePath(this.port, projectId, '.', scope);
       resolvedBase = resolved.absolute;
     } catch (err) {
       console.warn('[lsp] resolvePath failed, falling back to projectPath', err);
@@ -286,7 +280,7 @@ export class LspClientManager implements LspProviders {
     const entry: LspClientEntry = {
       ws,
       resolvedBase,
-      chatId,
+      scope,
       requestId: 1,
       pending: new Map(),
       ready: false,
@@ -301,7 +295,7 @@ export class LspClientManager implements LspProviders {
     ws.onclose = () => this.dropEntry(key, entry);
     ws.onerror = () => this.dropEntry(key, entry);
 
-    const workspaceFolders = await discoverWorkspaceFolders(projectId, resolvedBase, chatId);
+    const workspaceFolders = await discoverWorkspaceFolders(projectId, resolvedBase, scope);
 
     try {
       await this.sendRequest(entry, 'initialize', {
@@ -328,23 +322,38 @@ export class LspClientManager implements LspProviders {
       return;
     }
 
+    if (this.clients !== clients) {
+      ws.close();
+      return;
+    }
     this.sendNotification(entry, 'initialized', {});
 
     // Registration complete: mark ready and add to the public clients map.
     entry.ready = true;
-    this.clients.set(key, entry);
+    clients.set(key, entry);
   }
 
   // ---------------------------------------------------------------------------
   // LspProviders implementation
   // ---------------------------------------------------------------------------
 
+  /** The same questions, put to the client of the folder a session works in before it has a chat. */
+  inFolder(folder: string): LspProviders {
+    return {
+      getDefinition: (projectId, language, opts) => this.getDefinition(projectId, language, opts, folder),
+      getReferences: (projectId, language, opts) => this.getReferences(projectId, language, opts, folder),
+      getHover: (projectId, language, opts) => this.getHover(projectId, language, opts, folder),
+      getWorkspaceSymbols: (projectId, language, query) => this.getWorkspaceSymbols(projectId, language, query, folder),
+    };
+  }
+
   async getDefinition(
     projectId: string,
     language: string,
     opts: { filePath: string; position: LspPosition },
+    folder?: string,
   ): Promise<LspLocation[]> {
-    const entry = this.clients.get(makeKey(projectId, language));
+    const entry = this.clients.get(makeKey(projectId, language, folder));
     if (!entry || !entry.ready) return [];
 
     const uri = this.toLspUri(entry, opts.filePath);
@@ -364,8 +373,9 @@ export class LspClientManager implements LspProviders {
     projectId: string,
     language: string,
     opts: { filePath: string; position: LspPosition; includeDeclaration?: boolean },
+    folder?: string,
   ): Promise<LspLocation[]> {
-    const entry = this.clients.get(makeKey(projectId, language));
+    const entry = this.clients.get(makeKey(projectId, language, folder));
     if (!entry || !entry.ready) return [];
 
     const uri = this.toLspUri(entry, opts.filePath);
@@ -386,8 +396,9 @@ export class LspClientManager implements LspProviders {
     projectId: string,
     language: string,
     opts: { filePath: string; position: LspPosition },
+    folder?: string,
   ): Promise<LspHover | null> {
-    const entry = this.clients.get(makeKey(projectId, language));
+    const entry = this.clients.get(makeKey(projectId, language, folder));
     if (!entry || !entry.ready) return null;
 
     const uri = this.toLspUri(entry, opts.filePath);
@@ -403,8 +414,8 @@ export class LspClientManager implements LspProviders {
     }
   }
 
-  async getWorkspaceSymbols(projectId: string, language: string, query: string): Promise<LspSymbol[]> {
-    const entry = this.clients.get(makeKey(projectId, language));
+  async getWorkspaceSymbols(projectId: string, language: string, query: string, folder?: string): Promise<LspSymbol[]> {
+    const entry = this.clients.get(makeKey(projectId, language, folder));
     if (!entry || !entry.ready) return [];
     try {
       const result = await this.sendRequest(entry, 'workspace/symbol', { query });
@@ -420,8 +431,8 @@ export class LspClientManager implements LspProviders {
   // ---------------------------------------------------------------------------
 
   /** Send textDocument/didOpen the first time a document is opened for an entry. */
-  ensureDocumentOpen(projectId: string, language: string, doc: DocumentRef): void {
-    const entry = this.clients.get(makeKey(projectId, language));
+  ensureDocumentOpen(projectId: string, language: string, doc: DocumentRef, folder?: string): void {
+    const entry = this.clients.get(makeKey(projectId, language, folder));
     if (!entry) return;
 
     const uri = this.toLspUri(entry, doc.filePath);
@@ -441,11 +452,11 @@ export class LspClientManager implements LspProviders {
   /**
    * Eagerly open a document by fetching its content from the daemon.
    * This primes tsserver before the user tries Go To Definition.
-   * The URI base and chatId are taken from the entry (set at connect time) so
+   * The URI base and scope are taken from the entry (set at connect time) so
    * this call is worktree-aware without extra parameters.
    */
-  preloadDocument(projectId: string, language: string, filePath: string): void {
-    const entry = this.clients.get(makeKey(projectId, language));
+  preloadDocument(projectId: string, language: string, filePath: string, folder?: string): void {
+    const entry = this.clients.get(makeKey(projectId, language, folder));
     if (!entry) return;
 
     const uri = this.toLspUri(entry, filePath);
@@ -454,7 +465,7 @@ export class LspClientManager implements LspProviders {
 
     const base = apiBase();
     const qs = new URLSearchParams({ path: filePath });
-    if (entry.chatId) qs.set('chatId', entry.chatId);
+    setScope(qs, entry.scope);
     const { token } = getActiveDaemon();
     const authHeader: Record<string, string> = token !== null ? { Authorization: `Bearer ${token}` } : {};
     fetch(`${base}/api/projects/${projectId}/files?${qs}`, { headers: authHeader })

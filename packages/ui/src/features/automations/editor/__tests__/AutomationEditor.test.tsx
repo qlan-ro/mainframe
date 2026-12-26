@@ -29,6 +29,18 @@ const agent = (id: string, patch: Partial<Extract<AutomationStep, { kind: 'ask_a
   prompt: ['hi'],
   ...patch,
 });
+const COMMAND: AutomationStep = {
+  id: 'c1',
+  kind: 'run_action',
+  actionId: 'run_command',
+  params: { script: ['pnpm test'], runIn: ['project root'] },
+};
+const read = (path: string): AutomationStep => ({
+  id: 'f1',
+  kind: 'run_action',
+  actionId: 'files.read',
+  params: { path: [path] },
+});
 const inBranches = (then: AutomationStep[], otherwise: AutomationStep[] = []): AutomationStep => ({
   id: 'if1',
   kind: 'if',
@@ -42,10 +54,17 @@ const repeatOverList = (...steps: AutomationStep[]): AutomationStep[] => [
   { id: 'src', kind: 'run_action', actionId: 'list_items', params: {}, outputName: 'items' },
   { id: 'each', kind: 'repeat', items: { stepId: 'src', output: 'items' }, steps },
 ];
-const CATALOG = [{ ...action('list_items', 'List items'), outputs: [{ name: 'items', type: 'list' as const }] }];
+const CATALOG = [
+  { ...action('list_items', 'List items'), outputs: [{ name: 'items', type: 'list' as const }] },
+  action('run_command', 'Run command'),
+  action('files.read', 'Read a file'),
+];
 
 /** Opens the editor on `steps` already saved in project Beta, or on a blank automation when given none. */
-function open(steps?: AutomationStep[], { projects = [ALPHA, BETA], rejection = undefined as unknown } = {}) {
+function open(
+  steps?: AutomationStep[],
+  { projects = [ALPHA, BETA], projectId = 'beta' as string | null, rejection = undefined as unknown } = {},
+) {
   vi.mocked(useProjects).mockReturnValue({ projects } as never);
   const sent: AutomationCreateInput[] = [];
   const store = async (input: AutomationCreateInput) => {
@@ -56,8 +75,8 @@ function open(steps?: AutomationStep[], { projects = [ALPHA, BETA], rejection = 
   const automation: AutomationSummary = {
     id: 'auto-1',
     name: 'Daily standup',
-    scope: 'project',
-    projectId: 'beta',
+    scope: projectId ? 'project' : 'global',
+    projectId,
     enabled: true,
     definition: { triggers: [], steps: steps ?? [] },
     createdAt: 0,
@@ -146,16 +165,40 @@ it.each([
   expect(sent).toMatchObject([target]);
 });
 
+const AGENT_OR_COMMAND = 'An agent or command step needs a project';
 it.each([
-  ['at the top level', [agent('a1')]],
-  ['in an If branch', [inBranches([agent('a1')])]],
-  ['in a Repeat', repeatOverList(agent('a1'))],
-])('an agent step %s cannot be saved without a project', async (_name, steps) => {
-  open(steps);
+  ['an agent step', AGENT_OR_COMMAND, [agent('a1')]],
+  ['an agent step in an If branch', AGENT_OR_COMMAND, [inBranches([agent('a1')])]],
+  ['an agent step in a Repeat', AGENT_OR_COMMAND, repeatOverList(agent('a1'))],
+  ['a command step', AGENT_OR_COMMAND, [COMMAND]],
+  ['a command step in a Retry', AGENT_OR_COMMAND, [{ id: 'r1', kind: 'retry', maxAttempts: 2, steps: [COMMAND] }]],
+  [
+    'a file step with a short path in an If branch',
+    'A file step with a short path needs a project',
+    [inBranches([read('notes/log.md')])],
+  ],
+] satisfies [string, string, AutomationStep[]][])(
+  '%s cannot be saved without a project',
+  async (_name, issue, steps) => {
+    open(steps);
+    expect(save()).toBeEnabled();
+    await click('automations-editor-project-all');
+    expect(issues()).toHaveTextContent(issue);
+    expect(save()).toBeDisabled();
+  },
+);
+
+it.each(['/srv/log.md', '~/log.md', '$today/log.md'])('a file step at %s can be saved without a project', (path) => {
+  open([read(path)], { projectId: null });
   expect(save()).toBeEnabled();
-  await click('automations-editor-project-all');
-  expect(issues()).toHaveTextContent('An agent step needs a project');
+});
+
+it('a global automation with a command step can be moved into the only project there is', async () => {
+  const sent = open([COMMAND], { projects: [BETA], projectId: null });
   expect(save()).toBeDisabled();
+  await click('automations-editor-project-beta');
+  await saveAndClose();
+  expect(sent).toMatchObject([{ scope: 'project', projectId: 'beta' }]);
 });
 
 // The engine leaves an unresolved `$name` as typed, so `cd $HOME && pnpm build` must stay saveable.

@@ -1,5 +1,5 @@
 use crate::git_parse::{DiffEntry, parse_status_buckets};
-use crate::git_service::test_support::{git, init_repo, real_service};
+use crate::git_service::test_support::{commit_listed, git, init_repo, real_service};
 
 #[tokio::test]
 async fn stage_and_unstage_match_names_literally() {
@@ -32,7 +32,7 @@ async fn commit_on_a_detached_head_returns_the_full_sha() {
         .await
         .unwrap();
 
-    let sha = svc.commit_all("detached work").await.unwrap();
+    let sha = commit_listed(&svc, "detached work").await.unwrap();
     assert_eq!(sha, git(dir, &["rev-parse", "HEAD"]).await);
 }
 

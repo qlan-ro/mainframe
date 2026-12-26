@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use super::{END_OF_OPTIONS, GitExec, GitService, GitServiceError};
+use crate::git_exec::GitExecError;
 
 const GITLINK_MODE: &str = "160000";
 
@@ -51,17 +52,29 @@ impl<E: GitExec> GitService<E> {
         };
         let root = self.git(argv!["rev-parse", "--show-toplevel"]).await?;
         let checkout = Path::new(root.trim_end_matches(['\r', '\n'])).join(path);
+        match self.checkout_head(&checkout).await {
+            Some(head) => Ok(Some(head?)),
+            None => Ok(Some(staged)),
+        }
+    }
+
+    /// The commit checked out in the repository at `checkout`; `None` when
+    /// there is no repository there.
+    pub(super) async fn checkout_head(
+        &self,
+        checkout: &Path,
+    ) -> Option<Result<String, GitExecError>> {
         // Without its own `.git`, git would answer for the superproject.
         if !tokio::fs::try_exists(checkout.join(".git"))
             .await
             .unwrap_or(false)
         {
-            return Ok(Some(staged));
+            return None;
         }
         let head = self
             .git(argv!["-C", checkout.display(), "rev-parse", "HEAD"])
-            .await?;
-        Ok(Some(head.trim().to_string()))
+            .await;
+        Some(head.map(|head| head.trim().to_string()))
     }
 }
 

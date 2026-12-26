@@ -21,6 +21,8 @@ export interface ActiveFileTree {
   daemonId: string;
   projectId: string;
   chatId?: string;
+  /** Where a session without a chat works (`ActiveIdentity.draftFolder`). */
+  draftFolder: string | undefined;
   port: number;
 }
 

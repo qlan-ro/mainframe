@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::routes::git_scope::resolve_work_scope;
 use crate::test_support::body_json;
 
 fn dir_string(dir: &tempfile::TempDir) -> String {
@@ -110,8 +111,9 @@ async fn sent_chat_keeps_its_folder_across_restart_but_a_draft_follows_the_proje
 
     let ctx = open(&data);
     ctx.chat.chat_manager.resume_chat(&sent).await;
-    let base = crate::routes::files::resolve_base(&ctx, &id, Some(&sent))
+    let base = resolve_work_scope(&ctx, &id, Some(&sent), None)
         .await
+        .map(|scope| scope.path)
         .unwrap();
     let brief = std::fs::read_to_string(std::path::Path::new(&base).join("brief.md")).unwrap();
     assert_eq!(brief, "original");
@@ -136,8 +138,9 @@ async fn missing_bound_folder_rejects_files_and_turns_even_with_another_folder_a
     let manager = &ctx.chat.chat_manager;
     let stored = manager.get_chat(&chat).unwrap();
     assert_eq!(stored.missing_directory_path.as_ref(), Some(&first));
-    let err = crate::routes::files::resolve_base(&ctx, &id, Some(&chat))
+    let err = resolve_work_scope(&ctx, &id, Some(&chat), None)
         .await
+        .map(|scope| scope.path)
         .unwrap_err();
     let (status, body) = body_json(err.into_response()).await.unwrap();
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -177,8 +180,9 @@ async fn racing_first_send_and_folder_edit_agree_on_the_chat_directory() {
         expected
     );
     assert_eq!(
-        crate::routes::files::resolve_base(&ctx, &id, Some(&chat))
+        resolve_work_scope(&ctx, &id, Some(&chat), None)
             .await
+            .map(|scope| scope.path)
             .unwrap(),
         expected
     );
