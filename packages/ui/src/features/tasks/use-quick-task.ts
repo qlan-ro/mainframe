@@ -92,7 +92,8 @@ function saveTask({ storage, port, projectId, projectName, onClose }: Options, t
     let id = created;
     try {
       for (const [index, title] of titles.entries()) {
-        if (!(await change({ project: projectId })) || !active()) return;
+        await change({ project: projectId });
+        if (!active()) return;
         id = created ?? (await createLine(port, projectId, title, fields.body, current().requestId));
         if (batch)
           await change({
@@ -166,7 +167,8 @@ export function useQuickTask(options: Options) {
     blocked,
     created,
     clear,
-    change: (part: Partial<typeof EMPTY>) => change({ project: projectId, fields: { ...current().fields, ...part } }),
+    change: (part: Partial<typeof EMPTY>) =>
+      storage.type({ project: projectId, fields: { ...current().fields, ...part } }),
     pending,
     removePending,
     attachPasted: (event: ClipboardEvent) => attachPasted(options, event),

@@ -1,20 +1,50 @@
 import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
 import * as todosApi from '@/lib/api/todos';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { QuickTaskDialog } from '../QuickTaskDialog';
 
 vi.mock('@/lib/api/todos', () => ({
   listTodos: vi.fn().mockResolvedValue([]),
   uploadAttachment: vi.fn(),
-  createTodo: vi.fn().mockResolvedValue({ id: 'new-task' }),
+  createTodo: vi.fn(async (_port: number, input: object) => ({ id: 'new-task', ...input })),
+  updateTodo: vi.fn(async (_port: number, id: string, input: object) => ({ id, ...input })),
 }));
 
 /** The form focuses its title a frame after it opens. */
 const titleFocused = () => waitFor(() => expect(screen.getByTestId('tasks-quick-title')).toHaveFocus());
+
+/** The part of IndexedDB a draft needs, telling every write. */
+function memoryDatabase(onPut: (draft: { fields: { title: string } }) => void) {
+  const rows = new Map<string, unknown>();
+  const later = (run: () => void) => void queueMicrotask(run);
+  const transaction = () => {
+    const tx = {
+      oncomplete: () => {},
+      objectStore: () => ({
+        get: (key: string) => ({ result: rows.get(key) }),
+        put: (value: { fields: { title: string } }, key: string) => {
+          rows.set(key, value);
+          onPut(value);
+          return {};
+        },
+      }),
+    };
+    later(() => tx.oncomplete());
+    return tx;
+  };
+  return {
+    open: () => {
+      const request = { result: { transaction }, onsuccess: () => {} };
+      later(() => request.onsuccess());
+      return request;
+    },
+  };
+}
 
 const sizes = { 'tasks-quick': { width: 580, height: 510 } };
 const longDescription = Array.from({ length: 100 }, (_, index) => `Description line ${index + 1}`).join('\n');
@@ -43,7 +73,42 @@ beforeEach(() => {
   useUiPrefs.setState({ dialogSizes: sizes });
 });
 
+const type = (title: string) => fireEvent.change(screen.getByTestId('tasks-quick-title'), { target: { value: title } });
+
 describe('QuickTaskDialog', () => {
+  it('saves what was edited after the reply to the first try was lost', async () => {
+    render(<QuickTaskHarness />);
+    const daemon = new Map<string, object>();
+    vi.mocked(todosApi.createTodo).mockImplementationOnce(async (_port, input) => {
+      daemon.set(input.requestId!, { id: 'first', ...input });
+      throw new Error('offline');
+    });
+    type('Fix login');
+    fireEvent.click(screen.getByTestId('tasks-quick-create'));
+    await waitFor(() => expect(screen.getByTestId('tasks-quick-title')).toBeEnabled());
+
+    vi.mocked(todosApi.createTodo).mockImplementationOnce(
+      async (_port, input) => daemon.get(input.requestId!) as todosApi.Todo,
+    );
+    vi.mocked(todosApi.updateTodo).mockRejectedValueOnce(new Error('offline'));
+    type('Fix login on Safari');
+    fireEvent.click(screen.getByTestId('tasks-quick-create'));
+    await waitFor(() => expect(todosApi.updateTodo).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByTestId('tasks-quick-title')).toBeEnabled());
+    expect(screen.getByTestId('tasks-quick-title')).toHaveValue('Fix login on Safari');
+
+    vi.mocked(todosApi.createTodo).mockImplementationOnce(
+      async (_port, input) => daemon.get(input.requestId!) as todosApi.Todo,
+    );
+    fireEvent.click(screen.getByTestId('tasks-quick-create'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(todosApi.updateTodo).toHaveBeenLastCalledWith(
+      31415,
+      'first',
+      expect.objectContaining({ title: 'Fix login on Safari' }),
+    );
+  });
+
   it('enables resizing after project selection and closes without leaving the page locked', async () => {
     const user = userEvent.setup();
     render(<QuickTaskHarness unresolved />);
@@ -128,7 +193,7 @@ describe('QuickTaskDialog', () => {
   it('keeps only the unfinished lines after a partial create', async () => {
     render(<QuickTaskHarness />);
     vi.mocked(todosApi.createTodo)
-      .mockResolvedValueOnce({ id: 'one' } as todosApi.Todo)
+      .mockResolvedValueOnce({ id: 'one', title: 'One', type: 'feature', priority: 'medium' } as todosApi.Todo)
       .mockRejectedValueOnce(new Error('offline'));
     await titleFocused();
     await userEvent.paste('1. One\n- Two\n• Three');
@@ -141,5 +206,56 @@ describe('QuickTaskDialog', () => {
     expect(calls.map(([, input]) => input.title)).toEqual(['One', 'Two', 'Two', 'Three']);
     expect(calls[2]![1].requestId).toBe(calls[1]![1].requestId);
     expect(new Set(calls.map(([, input]) => input.requestId)).size).toBe(3);
+  });
+});
+
+describe('the saved draft', () => {
+  const worker = (id: string) =>
+    setActiveDaemon({ id, kind: 'remote', label: id, baseUrl: 'http://worker', token: 't' });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setActiveDaemon({ id: 'local', kind: 'local', label: 'This Mac', baseUrl: 'http://mac', token: null });
+  });
+
+  it('opens and creates tasks when the browser database fails', async () => {
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        throw new Error('blocked');
+      },
+    });
+    worker('no-database');
+    render(<QuickTaskHarness />);
+    await screen.findByRole('dialog');
+    type('Still works');
+    fireEvent.keyDown(screen.getByTestId('tasks-quick-title'), { key: 'Escape' });
+    fireEvent.click(screen.getByText('Reopen'));
+    expect(screen.getByTestId('tasks-quick-title')).toHaveValue('Still works');
+    fireEvent.click(screen.getByTestId('tasks-quick-create'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(todosApi.createTodo).toHaveBeenCalledOnce();
+  });
+
+  it('is written once for a run of typing, and before the task is created', async () => {
+    const written: string[] = [];
+    vi.stubGlobal(
+      'indexedDB',
+      memoryDatabase((draft) => written.push(draft.fields.title)),
+    );
+    worker('database');
+    render(<QuickTaskHarness />);
+    await screen.findByRole('dialog');
+    for (const title of ['F', 'Fi', 'Fix']) type(title);
+    expect(written).toEqual([]);
+    await waitFor(() => expect(written).toEqual(['Fix']));
+
+    type('Fix it');
+    let atCreate: string[] = [];
+    vi.mocked(todosApi.createTodo).mockImplementationOnce(async (_port, input) => {
+      atCreate = [...written];
+      return { id: 'new-task', ...input } as todosApi.Todo;
+    });
+    fireEvent.click(screen.getByTestId('tasks-quick-create'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(atCreate).toEqual(['Fix', 'Fix it']);
   });
 });
