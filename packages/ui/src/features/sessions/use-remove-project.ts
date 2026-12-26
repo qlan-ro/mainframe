@@ -13,8 +13,8 @@
  */
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
+import { belongs, scope } from '../chat/outbox/scope';
+import { purge } from '@/features/chat/outbox/outbox';
 import { removeProject } from '@/lib/api/projects';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -62,21 +62,31 @@ export function useRemoveProject(
 
   return useCallback(
     async (project: SidebarProject) => {
+      const place = scope('', port);
+      const current = () => belongs(place, scope('', port));
       const computer = copyOn(project);
-      // Before the list reloads without them.
-      const chatIds = chatIdsOf(project.id);
+      let chatIds: readonly string[] = [];
       const confirmed = await requestConfirm({
         ...question(project, computer),
         confirmLabel: 'Remove project',
         pendingLabel: 'Removing…',
         destructive: true,
         testid: 'sessions-remove-project-dialog',
-        action: () => removeProject(port, project.id),
+        action: () => {
+          if (!current()) return Promise.reject(new Error('You opened another computer meanwhile.'));
+          // Before the list reloads without them.
+          chatIds = chatIdsOf(project.id);
+          return removeProject(port, project.id);
+        },
       });
       if (!confirmed) return;
       // Done here too: a socket that is down when the daemon sends `chat.ended` never gets it.
-      useHeldQueue.getState().clearProject(project.id, chatIds);
-      for (const chatId of chatIds) dropUnsentOf(chatId);
+      purge(
+        (record) =>
+          belongs(record, place) &&
+          (record.setup?.projectId === project.id || record.projectId === project.id || chatIds.includes(record.chat)),
+      );
+      if (!current()) return;
       removeProjectFromList(project.id);
       useSidebarPrefs.getState().forgetProject(project.id);
       mfToast.success(computer ? `Project removed from ${computer}` : 'Project removed', {

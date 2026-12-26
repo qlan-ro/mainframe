@@ -40,7 +40,7 @@ async function createOnce(port: number, name: string, create: Create): Promise<S
 export function useTaskStart(port: number) {
   const aui = useAui();
   return useCallback(
-    async (key: TaskKey, createSession: Create, update?: () => Promise<void>) => {
+    async (key: TaskKey, createSession: Create) => {
       const id = scope(key);
       if (busy.getState()[id]) return;
       busy.setState({ [id]: true });
@@ -52,14 +52,16 @@ export function useTaskStart(port: number) {
         created = true;
         const { chatId, initialMessage, images } = result;
         await aui.threads.reload();
+        if (id !== scope(key)) return;
         await aui.threads.switchToThread(chatId);
+        if (id !== scope(key)) return;
         const typed = readLiveComposerState(aui.composer).text;
         if (initialMessage !== undefined && !typed.endsWith(initialMessage))
           aui.composer.setText(joinText(typed, initialMessage));
         for (const image of images ?? [])
           await aui.composer.addAttachment(image).catch(() => mfToast.error('Couldn’t attach an image'));
         storage.removeItem(name);
-        if (id === scope(key)) await update?.().catch(() => mfToast.error('Session opened. Couldn’t update the task.'));
+        return true;
       } catch {
         mfToast.error(created ? 'Session created. Open it from the task.' : 'Couldn’t start a session');
       } finally {

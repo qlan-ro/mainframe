@@ -120,7 +120,7 @@ it.each([
   const before = contentOf(id);
   fail();
   await send();
-  expect(unsent()[0]!.threadId).toBe(chatControllerRegistry.get(id)!.getDaemonId());
+  expect(unsent()[0]!.chat).toBe(chatControllerRegistry.get(id)!.getDaemonId());
   expect(notices()).toHaveLength(1);
   await press('restore');
   expect(contentOf(id)).toEqual(before);
@@ -269,6 +269,7 @@ it('Restore after a move to another project leaves behind what belongs to the ol
   move();
   await showChat();
   await act(async () => fireEvent.click(region('chat column').getByTestId('composer-unsent-restore')));
+  await flush();
   expect(contentOf(id)).toEqual(portable);
   expect(toast.info.mock.calls).toEqual([
     ['Draft changed', expect.objectContaining({ description: 'Removed 1 capture, 1 code note and 1 session mention' })],

@@ -1,28 +1,21 @@
 'use client';
 
 /** A message that did not go out, above the field of every composer of its thread. */
-import { useRef } from 'react';
-import { useAui } from '@assistant-ui/react';
 import { CircleAlert } from 'lucide-react';
-import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/button';
-import { sayRemoved } from '@/features/sessions/new-thread/move-draft';
-import { samePlace } from '@/features/sessions/new-thread/draft-place';
-import { getDraftConfig, patchDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isDraftSessionId } from '@/store/layout-persist';
 import { mfToast } from '@/lib/toast';
 import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
+import { change, drop, REMOVABLE, useRecordsOf } from '../../outbox/outbox';
+import type { OutboxRecord } from '../../outbox/record';
+import { MISSING_AFTER_MOVE, unsentTitle } from '../../outbox/report-unsent';
+import { useShownRecords } from '../../outbox/use-bring-back';
 import { useChatExtras } from '../../runtime/chat-extras';
-import { useActiveThreadId } from '../../runtime/use-active-thread-id';
-import { loadFiles } from '../queue/take-back';
-import { draftOfSent, type LoadedFile } from '../queue/sent-text';
+import { focusVisibleComposer } from '../focus-composer';
 import { serializeComposition } from '../segments/serialize-composition';
-import { unsentTitle } from './report-unsent';
-import { restoreDraft, type RestorableDraft } from './restore-draft';
-import { dropUnsent, getUnsent, useUnsentMessages, type UnsentMessage } from './unsent-store';
 
-function textOf({ draft, message }: UnsentMessage): string {
+function textOf({ draft, message }: OutboxRecord): string {
   const sent = visibleMessageText(message?.text ?? '');
   if (!draft) return sent;
   const { text, composition } = draft;
@@ -31,51 +24,63 @@ function textOf({ draft, message }: UnsentMessage): string {
     text,
   });
   // Comments alone have no typed text.
-  return typed || sent;
+  return typed || sent || draft.items.map(({ note }) => note).join('\n\n');
 }
 
-/** What Edit puts back when only what went out is left, or its files are only with the daemon. */
-async function draftOfMessage(entry: UnsentMessage, port: number | undefined): Promise<RestorableDraft> {
-  const sent = await draftSent(entry, port);
-  const { draft } = entry;
-  return draft ? { ...draft, items: [...sent.items, ...draft.items], attachments: sent.attachments } : sent;
-}
+const lostNote = (names: readonly string[], box?: boolean) =>
+  box
+    ? `Add the missing files again or remove their names. ${names.join(', ')}`
+    : `${names.join(', ')} ${names.length === 1 ? 'was' : 'were'} not uploaded before Mainframe closed. Edit the message to add ${names.length === 1 ? 'it' : 'them'} again.`;
 
-async function draftSent({ message }: UnsentMessage, port: number | undefined): Promise<RestorableDraft> {
-  if (!message) return draftOfSent('', []);
-  const { text, chatId, attachmentIds, attachments = [] } = message;
-  if (attachments.length === 0 && attachmentIds?.length && port !== undefined) {
-    return draftOfSent(text, await loadFiles({ port, chatId }, attachmentIds));
-  }
-  const files = attachments.map(({ name, mediaType, data }): LoadedFile => {
-    const bytes = Uint8Array.from(atob(data), (byte) => byte.charCodeAt(0));
-    return { file: new File([bytes], name, { type: mediaType }), data };
-  });
-  return draftOfSent(text, files);
-}
+export const UNSAVED = 'This message could not be saved. It is lost when Mainframe closes.';
 
-const lostNote = (names: readonly string[]) =>
-  `${names.join(', ')} ${names.length === 1 ? 'was' : 'were'} not uploaded before Mainframe closed. Edit the message to add ${names.length === 1 ? 'it' : 'them'} again.`;
-
-function Notice({
-  entry,
-  onRestore,
-  onRetry,
-  unarchive,
-  onDiscard,
-}: {
-  entry: UnsentMessage;
-  onRestore: () => void;
+interface NoticeProps {
+  entry: OutboxRecord;
+  namesOnly?: boolean;
+  onRestore?: () => void;
   onRetry?: () => void;
-  unarchive: boolean;
+  unarchive?: boolean;
   onDiscard: () => void;
-}) {
-  const failure = entry.failure!;
-  const text = textOf(entry);
+}
+
+function actions({ namesOnly, onRestore, onRetry, unarchive, onDiscard }: NoticeProps, text: string) {
   const copy = async () => {
     if (await writeToClipboard(text)) mfToast.success('Copied');
     else mfToast.error('Could not copy the text');
   };
+  return (
+    <span className="ml-auto flex flex-wrap items-center gap-1">
+      {onRetry && (
+        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-retry" onClick={onRetry}>
+          {unarchive ? 'Unarchive and send' : 'Send now'}
+        </Button>
+      )}
+      {onRestore && (
+        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-restore" onClick={onRestore}>
+          Edit
+        </Button>
+      )}
+      {text !== '' && (
+        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-copy" onClick={() => void copy()}>
+          Copy text
+        </Button>
+      )}
+      <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-discard" onClick={onDiscard}>
+        {namesOnly ? 'Remove names' : 'Remove'}
+      </Button>
+    </span>
+  );
+}
+
+function explanation({ lost, reason }: OutboxRecord, namesOnly?: boolean) {
+  if (!lost?.length) return reason;
+  if (!namesOnly && reason === MISSING_AFTER_MOVE) return [reason, ...lost].join(' ');
+  return lostNote(lost, namesOnly);
+}
+
+function Notice(props: NoticeProps) {
+  const { entry, namesOnly } = props;
+  const text = namesOnly ? '' : textOf(entry);
   return (
     <div
       role="alert"
@@ -89,118 +94,68 @@ function Notice({
             {text}
           </span>
         )}
-        <span className="font-medium">{unsentTitle(failure)}</span>
+        <span className="font-medium">{namesOnly ? 'Missing files' : unsentTitle(entry)}</span>
         <span data-testid="composer-unsent-reason" className="text-xs wrap-anywhere text-muted-foreground">
-          {entry.lostFiles ? lostNote(entry.lostFiles) : failure.reason}
+          {explanation(entry, namesOnly)}
         </span>
-      </span>
-      <span className="ml-auto flex flex-wrap items-center gap-1">
-        {onRetry && (
-          <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-retry" onClick={onRetry}>
-            {unarchive ? 'Unarchive and send' : 'Send now'}
-          </Button>
+        {entry.unsaved && (
+          <span data-testid="composer-unsent-unsaved" className="text-xs wrap-anywhere text-muted-foreground">
+            {UNSAVED}
+          </span>
         )}
-        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-restore" onClick={onRestore}>
-          Edit
-        </Button>
-        {text !== '' && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            data-testid="composer-unsent-copy"
-            onClick={() => void copy()}
-          >
-            Copy text
-          </Button>
-        )}
-        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-discard" onClick={onDiscard}>
-          Remove
-        </Button>
       </span>
+      {actions(props, text)}
     </div>
   );
 }
 
-export function UnsentNotices() {
-  const aui = useAui();
-  const threadId = useActiveThreadId();
-  const extras = useChatExtras();
-  // The session's id once the draft became one, which the composer's item id may not be yet.
-  const ownerId = extras?.state.chatId ?? threadId;
-  const entries = useUnsentMessages(
-    useShallow((s) =>
-      s.entries.filter((e) => e.failure && e.threadId === ownerId && e.daemonId === getActiveDaemon().id),
-    ),
-  );
-  const ref = useRef<HTMLDivElement>(null);
-  if (threadId == null || entries.length === 0) return null;
+const LEFT: readonly OutboxRecord['state'][] = ['failed', 'uncertain', 'returned', 'placed'];
 
-  const settle = (entry: UnsentMessage): boolean => {
-    // A press on a notice a Retry has just taken over, or another composer has settled.
-    if (!getUnsent(entry.id)?.failure) return false;
-    if (extras) extras.dropFailedMessage(entry.id);
-    else dropUnsent(entry.id);
-    ref.current
-      ?.closest('[data-testid="chat-composer"]')
-      ?.querySelector<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
-      ?.focus();
-    return true;
-  };
-
-  const restore = async (entry: UnsentMessage) => {
-    if (entry.draft && !entry.draft.uploaded) return putBack(entry, entry.draft);
-    try {
-      putBack(entry, await draftOfMessage(entry, extras?.port));
-    } catch (error) {
-      console.warn('[composer] could not load the files of an unsent message', error);
-      mfToast.error('Could not edit the message', { description: 'Its files could not be loaded.' });
-    }
-  };
-
-  const putBack = (entry: UnsentMessage, written: RestorableDraft) => {
-    if (!settle(entry)) return;
-    const here = getDraftConfig(threadId);
-    const { setup } = entry;
-    if (setup?.task && here && !here.task && samePlace(setup, here)) {
-      patchDraftConfig(threadId, { taskKey: setup.taskKey, task: setup.task });
-      restoreDraft(threadId, aui.composer, written);
-      return;
-    }
-    const draft = setup?.task
-      ? { ...written, text: [written.text, setup.task.prompt].filter(Boolean).join('\n\n') }
-      : written;
-    if (!setup || !here || samePlace(setup, here)) {
-      restoreDraft(threadId, aui.composer, draft);
-      return;
-    }
-    // The draft runs elsewhere now: what belongs to the old place stays there, as when it moved.
-    restoreDraft(threadId, aui.composer, { ...draft, items: [], references: {} });
-    sayRemoved(threadId, { items: draft.items, references: draft.references }, setup);
-  };
-
+/** What was never sent to a chat that takes no messages any more: there is no box to put it in, so only to copy. */
+export function LeftMessages({ chatId }: { chatId: string }) {
+  const entries = useRecordsOf(chatId).filter(({ state }) => LEFT.includes(state));
+  if (entries.length === 0) return null;
   return (
-    <div ref={ref} className="mb-2 flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5 pt-2">
+      {entries.map((entry) => (
+        <Notice key={entry.id} entry={entry} onDiscard={() => drop(entry.id, LEFT)} />
+      ))}
+    </div>
+  );
+}
+
+export function UnsentNotices({ onEdit }: { onEdit: (id: string) => void }) {
+  const extras = useChatExtras();
+  const entries = useShownRecords().filter(({ state, queued, lost }) =>
+    state === 'placed' ? !!lost?.length : !queued && (state === 'failed' || state === 'uncertain'),
+  );
+  if (entries.length === 0) return null;
+  return (
+    <div className="mb-2 flex flex-col gap-1.5">
       {entries.map((entry) => {
-        const remedy = entry.failure?.remedy;
-        const retry =
-          extras && entry.message && !entry.lostFiles
-            ? () => {
-                extras.retryMessage(entry.id, remedy).catch(() => mfToast.error('Could not send the message'));
-              }
-            : undefined;
+        const { id, remedy, message, lost } = entry;
+        if (entry.state === 'placed')
+          return (
+            <Notice
+              namesOnly
+              key={id}
+              entry={entry}
+              onDiscard={() => change(id, ['placed'], () => ({ lost: undefined, changed: true }))}
+            />
+          );
+        const retry = () => {
+          extras?.retryMessage(id, remedy).catch(() => mfToast.error('Could not send the message'));
+        };
         return (
           <Notice
             unarchive={remedy === 'unarchive_native_session'}
-            onRetry={retry}
-            key={entry.id}
+            onRetry={extras && message && !lost?.length && !isDraftSessionId(entry.chat) ? retry : undefined}
+            key={id}
             entry={entry}
-            onRestore={() => void restore(entry)}
+            onRestore={() => onEdit(id)}
             onDiscard={() => {
-              if (!settle(entry)) return;
-              const here = getDraftConfig(threadId);
-              if (entry.setup?.taskKey && here && !here.task && here.taskKey === entry.setup.taskKey)
-                patchDraftConfig(threadId, { taskKey: undefined });
+              drop(id, REMOVABLE);
+              focusVisibleComposer();
             }}
           />
         );

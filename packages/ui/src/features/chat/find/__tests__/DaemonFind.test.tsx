@@ -253,7 +253,7 @@ it('lists each match with the words around it, whether or not the page draws its
   f.search.mockResolvedValue({
     total: 4,
     matches: [
-      { containerId: 'far', itemId: 'far', occurrence: 0, snippet: '…lost a Needle in May' },
+      { containerId: 'far', itemId: 'far', occurrence: 0, snippet: '…a needle, a Needle', snippetAt: 13 },
       { containerId: 'folded', itemId: 'two', occurrence: 1 },
       { containerId: 'drawn', itemId: 'drawn', occurrence: 0 },
       { containerId: 'drawn', itemId: 'drawn', occurrence: 1 },
@@ -262,29 +262,35 @@ it('lists each match with the words around it, whether or not the page draws its
   await list('needle');
   const rows = screen.getAllByTestId(/^chat-find-result-/);
   expect(rows.map((row) => row.textContent)).toEqual([
-    'Earlier message…lost a Needle in May',
+    'Earlier message…a needle, a Needle',
     'Earlier messageThreaded the needle, then a needle',
     'AgentRun the whole suite again. A needle here, and a needle there.',
     'Agent…suite again. A needle here, and a needle there.',
   ]);
   const before = (row: HTMLElement) => row.querySelector('mark')!.previousSibling!.textContent;
   expect(rows.map((row) => row.querySelector('mark')!.textContent)).toEqual(['Needle', 'needle', 'needle', 'needle']);
+  expect(before(rows[0]!)).toBe('…a needle, a ');
   expect(before(rows[1]!)).toMatch(/then a $/);
   expect(before(rows[3]!)).toMatch(/and a $/);
 });
 
-it('marks the drawn word when its reply also matches where nothing is drawn, such as a link’s address', async () => {
+it.each([
+  ['its reply also matches where nothing is drawn, such as a link’s address', 'needle', 'needle'],
+  ['a letter before it grows in lower case', 'İ cat!', 'cat'],
+])('marks the drawn word when %s', async (_when, text, word) => {
   const marked = new Map<string, Set<Range>>();
   vi.stubGlobal('CSS', { ...globalThis.CSS, highlights: marked, escape: (value: string) => value });
   vi.stubGlobal('Highlight', Set);
   onTestFinished(() => void vi.unstubAllGlobals());
   mountMessage('third');
+  document.querySelector('[data-text-part]')!.textContent = text;
+  find().setQuery(word);
   f.search.mockResolvedValue({
     total: 2,
     matches: [0, 1].map((occurrence) => ({ containerId: 'third', itemId: 'third', occurrence })),
   });
   f.load.mockResolvedValue(true);
   render(ui);
-  await waitFor(() => expect([...(marked.get('mf-find-active') ?? [])].map(String)).toEqual(['needle']));
+  await waitFor(() => expect([...(marked.get('mf-find-active') ?? [])].map(String)).toEqual([word]));
   expect(document.querySelector<HTMLElement>('[data-message-id="third"]')!.style.outline).toBe('');
 });

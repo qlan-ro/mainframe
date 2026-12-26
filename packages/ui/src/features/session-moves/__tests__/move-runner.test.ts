@@ -1,17 +1,9 @@
 // @vitest-environment jsdom
 /** A move runs, stops or is cancelled, and the chat always goes on in exactly one place. */
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BEFORE, connect, disconnect, handOff, MOVED, start, STAYED, TARGETS, wait } from './move-rig';
+import { BEFORE, handOff, MOVED, start, STAYED, TARGETS, wait, workers } from './move-app';
+import { describe, expect, it } from 'vitest';
 import { Refusal } from './hand-off-fixtures';
-import { STUDIO, MAC, type TwoWorkers } from './two-workers';
-
-vi.mock('../../daemon/use-daemon-registry', async () => (await import('./move-rig')).registry);
-
-let workers: TwoWorkers;
-// The first import compiles the whole feature.
-beforeAll(async () => void (await start()), 60_000);
-beforeEach(() => void (workers = connect()));
-afterEach(disconnect);
+import { MAC, STUDIO } from './two-workers';
 
 it('moves the chat, lists only the new one and leaves nothing to settle', async () => {
   const app = await start();

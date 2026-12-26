@@ -45,6 +45,8 @@ async function loadWindow(worker?: typeof WORKSPACE) {
   useWorkerSessions.setState({ workers: { [getActiveDaemon().id]: list } });
   const { useAppUpdate } = await import('@/store/app-update');
   useAppUpdate.setState({ status: { state: 'downloaded', version: '2.0' } });
+  const { openOutbox } = await import('@/features/chat/outbox/outbox');
+  await openOutbox();
   return {
     ...(await import('@/features/chat/composer/attachment-adapter')),
     ...(await import('@/features/chat/runtime/use-composer-draft')),
@@ -83,9 +85,12 @@ type OpenWindow = Awaited<ReturnType<typeof openWindow>>;
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
 const inBox = () => ({ text: screen.getByTestId('text').textContent, files: screen.getByTestId('files').textContent });
+/** The names of files the restart took. */
+const missing = () => screen.queryByTestId('composer-unsent-reason')?.textContent ?? '';
 const onDisk = () => Array.from(localStorage, (_, i) => localStorage.getItem(localStorage.key(i)!)).join();
 const nothing = { text: '', files: '' };
 const written = { text: 'half a message', files: 'notes.txt' };
+const after = { text: written.text, files: '' };
 const write = () =>
   act(async () => {
     box.setText(written.text);
@@ -117,18 +122,20 @@ it('leaves the message box as it was when the restart is refused, and no copy fo
   await openWindow();
   await settle();
   expect(inBox()).toEqual(nothing);
+  expect(missing()).toBe('');
 });
 
-it('puts the text and the files back once in the window that opens after the restart', async () => {
+it('puts the text back once in the window that opens after the restart, and names the files it lost', async () => {
   const app = await openWindow();
   await write();
   await restart(app, accepted);
   expect(inBox()).toEqual(written);
   cleanup();
   await openWindow();
-  await waitFor(() => expect(inBox()).toEqual(written));
+  await waitFor(() => expect(inBox()).toEqual(after));
   await settle();
-  expect(inBox()).toEqual(written);
+  expect(inBox()).toEqual(after);
+  expect(missing()).toContain(written.files);
 });
 
 it.each([
@@ -143,5 +150,6 @@ it.each([
   expect([onDisk().includes(written.text), onDisk().includes(written.files)]).toEqual([kept, kept]);
   await openWindow(worker);
   await settle();
-  expect(inBox()).toEqual(kept ? written : nothing);
+  expect(inBox()).toEqual(kept ? after : nothing);
+  expect(missing().includes(written.files)).toBe(kept);
 });

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** A draft the person sends to another worker (C14). `draft-waits.test.tsx` has the ones that stay. */
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { recordsOf, useOutbox } from '@/features/chat/outbox/outbox';
 import {
   client,
   codeNote,
@@ -22,7 +24,6 @@ import { act } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { sessionReferencesFor } from '@/features/chat/composer/sessions/session-reference-store';
-import { failUnsent, holdUnsent, useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { chatControllerRegistry } from '../../runtime/chat-controller-registry';
 import { setDraftConfig, type DraftCfg } from '../../runtime/draft-config';
@@ -136,13 +137,39 @@ it('leaves an unsent message on its daemon, for the draft opened on return', asy
   chatList.mockResolvedValue([]);
   const id = await openDraft();
   act(() => {
-    const entry = { threadId: id, draft: { text: 'unsent', items: [], attachments: [], references: {} } };
-    failUnsent(holdUnsent(entry), new Error('no'));
+    const draft = { text: 'unsent', items: [], attachments: [], references: {} };
+    add({ chat: id, draft, state: 'failed', reason: 'no' });
   });
-  const owner = () => useUnsentMessages.getState().entries[0]!.threadId;
+  const owner = () => useOutbox.getState().records[0]!.chat;
   await go(REMOTE);
   expect(owner()).not.toBe(main());
   await go(LOCAL);
   expect(main()).not.toBe(id);
   expect(owner()).toBe(main());
+});
+
+const written = (text: string) => ({ text, items: [], attachments: [], references: {} });
+
+it('takes along what the outbox put in the message box, so that a restart finds it on the new worker', async () => {
+  const draft = await openDraft();
+  add({ chat: draft, state: 'placed', temporary: false, setup: SETUP, draft: written('compare @Prior') });
+  await fill();
+  await go(REMOTE);
+  expect(useOutbox.getState().records).toMatchObject([
+    { worker: REMOTE.id, chat: main(), state: 'placed', setup: undefined, draft: { text: 'compare @Prior' } },
+  ]);
+  expect(toasts.info).toHaveBeenCalledOnce();
+  await undo();
+  expect(useOutbox.getState().records).toMatchObject([{ worker: LOCAL.id, chat: main(), state: 'placed' }]);
+});
+
+it('says that a message that did not go in waits on the worker it was written for', async () => {
+  const draft = await openDraft();
+  add({ chat: draft, state: 'failed', temporary: false, setup: SETUP, draft: written('water the ferns') });
+  await act(async () => client.composer.setText('something else'));
+  await go(REMOTE);
+  expect(toasts.info).toHaveBeenCalledWith('A message that wasn’t sent stays on Local', expect.anything());
+  expect(recordsOf(main())).toEqual([]);
+  await go(LOCAL);
+  expect(recordsOf(main())).toMatchObject([{ state: 'failed', draft: { text: 'water the ferns' } }]);
 });

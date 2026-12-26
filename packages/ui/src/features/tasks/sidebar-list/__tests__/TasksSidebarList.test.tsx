@@ -161,21 +161,23 @@ describe('TasksSidebarList — a sole project', () => {
     expect(useTasksModal.getState().edit).toEqual({ projectId: 'proj-1', todoId: 't-1' });
 
     fireEvent.click(screen.getByTestId('tasks-sidebar-start-1'));
-    expect(startTodoSession).toHaveBeenCalledWith('t-1', 'proj-1', 'open');
+    expect(startTodoSession).toHaveBeenCalledWith('t-1', 'proj-1');
   });
 });
 
+const updateIssue = vi.fn();
+function loadSharedProject() {
+  const signal = new AbortController().signal;
+  const account = { api: createMockCloudApi({ updateIssue }), profile: jamesMember, signal, transport: vi.fn() };
+  shared.work = { account, failed: false, snapshot: { projects: [ownerProject], issues: [sampleIssue] } };
+  shared.bound = 'proj-2';
+  vi.mocked(todosApi.listTodos).mockImplementation(async (_port, projectId) =>
+    projectId === 'proj-1' ? [makeTodo({ id: 't-1', number: 1 })] : [],
+  );
+}
+
 describe('TasksSidebarList — with a shared project', () => {
-  const updateIssue = vi.fn();
-  beforeEach(() => {
-    const signal = new AbortController().signal;
-    const account = { api: createMockCloudApi({ updateIssue }), profile: jamesMember, signal, transport: vi.fn() };
-    shared.work = { account, failed: false, snapshot: { projects: [ownerProject], issues: [sampleIssue] } };
-    shared.bound = 'proj-2';
-    vi.mocked(todosApi.listTodos).mockImplementation(async (_port, projectId) =>
-      projectId === 'proj-1' ? [makeTodo({ id: 't-1', number: 1 })] : [],
-    );
-  });
+  beforeEach(loadSharedProject);
   const filter = (over: object) => useTodosStore.setState({ filters: { ...NO_FILTERS, ...over } });
 
   it('lists shared tasks too: one opens for the team, and its dot moves it there', async () => {

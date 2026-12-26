@@ -2,7 +2,7 @@ import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AcpChatController } from '../controller/acp-chat-controller';
-import { useUnsentMessages } from '../composer/unsent/unsent-store';
+import { useOutbox } from '../outbox/outbox';
 import { projectionInputs } from '../controller/project-messages';
 import { TranscriptProjector } from '../controller/transcript-projector';
 import { noSubscription, useAwayFromTail, useChatController } from './use-away-from-tail';
@@ -33,7 +33,7 @@ function subscribeReader(controller: AcpChatController, listener: () => void): (
   const entry = entryOf(controller);
   entry.readers += 1;
   const off = controller.subscribeState(listener);
-  const offUnsent = useUnsentMessages.subscribe(listener);
+  const offUnsent = useOutbox.subscribe(listener);
   return () => {
     off();
     offUnsent();

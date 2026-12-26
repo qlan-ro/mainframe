@@ -162,7 +162,7 @@ it.each([
   const message = messageWith(A);
   await act(() => f.store.onNew(message));
   expect(order).toEqual(steps);
-  expect(f.createForLocal.mock.calls).toEqual(remote ? [] : [[id, PORT]]);
+  expect(f.createForLocal.mock.calls).toEqual(remote ? [] : [[id, PORT, undefined]]);
   expect(controller.sendMessage.mock.calls).toEqual([[message]]);
   expect(composer.files).toEqual([]);
 });

@@ -6,12 +6,12 @@ import {
   takeBackQueuedMessage,
   type QueueTakeBack,
 } from '../../../lib/api/chats';
+import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
-import { useHeldQueue } from '../composer/queue/held-queue-store';
-import { keepDraft } from '../composer/queue/kept-drafts';
-import { failedUnsentOf, getUnsent } from '../composer/unsent/unsent-store';
-import { dropFailedMessage, type ChatActionHost } from './chat-actions';
-import { acceptUnsent } from './send-outcome';
+import { belongs, type Scope } from '../outbox/scope';
+import { add, change, drop, getRecord, OutboxSaveError, scope, useOutbox } from '../outbox/outbox';
+import { isLeftInQueue, type OutboxRecord } from '../outbox/record';
+import type { ChatActionHost } from './chat-actions';
 import { keyedMessageId } from './keyed-message-id';
 
 /**
@@ -20,10 +20,11 @@ import { keyedMessageId } from './keyed-message-id';
  * or it is no longer in the queue. Resolves whether the row was removed.
  */
 export async function removeQueuedMessage(host: ChatActionHost, messageId: string): Promise<boolean> {
-  const outcome = await cancelQueuedMessage(host.getPort(), host.getDaemonId(), messageId);
+  const place = scope(host.getDaemonId(), host.getPort());
+  const outcome = await cancelQueuedMessage(place.port, place.chat, messageId);
   switch (outcome) {
     case 'cancelled':
-      await settleRemoved(host, messageId);
+      drop((await recordOf(place, messageId))?.id, ['sending', 'uncertain']);
       return true;
     case 'sent':
       mfToast.info('This message was already sent', {
@@ -43,52 +44,75 @@ export async function removeQueuedMessage(host: ChatActionHost, messageId: strin
   }
 }
 
-/** Takes a queued message back for its text. What this window wrote it as is kept first: the removal drops it. */
-export async function takeQueuedMessage(host: ChatActionHost, messageId: string): Promise<QueueTakeBack> {
-  for (const { clientId, idempotencyKey, text } of Object.values(host.getState().pendingUserMessages)) {
-    if (!idempotencyKey || (await keyedMessageId(host.getDaemonId(), idempotencyKey)) !== messageId) continue;
-    keepDraft(messageId, text, getUnsent(clientId)?.draft);
-  }
-  const reply = await takeBackQueuedMessage(host.getPort(), host.getDaemonId(), messageId);
-  if (reply.outcome === 'cancelled') await settleRemoved(host, messageId, true);
-  return reply;
+// A stale queue row may still be clicked after the prompt and its record are gone.
+const removed = new WeakMap<ChatActionHost, Promise<Set<string>>>();
+
+export function rememberRemoval(host: ChatActionHost, record: OutboxRecord) {
+  const ids = removed.get(host) ?? new Set<string>();
+  const messageId = record.messageId ?? keyedMessageId(record.chat, record.key);
+  removed.set(
+    host,
+    Promise.all([ids, messageId]).then(([known, id]) => known.add(id)),
+  );
 }
+
+/** The record of a message in the daemon's queue: this window's send, or one already on its way back. */
+async function recordOf(place: Scope, messageId: string) {
+  const matches = (r: OutboxRecord) => belongs(r, place) && r.chat === place.chat;
+  for (const record of useOutbox.getState().records.filter(matches)) {
+    if (record.messageId === messageId || (await keyedMessageId(place.chat, record.key)) === messageId) {
+      const now = getRecord(record.id);
+      if (now && matches(now) && now.key === record.key) return now;
+    }
+  }
+}
+
+export async function askBack(
+  host: ChatActionHost,
+  ref: QueuedMessageRef,
+  stopped?: true,
+  place = scope(host.getDaemonId(), host.getPort()),
+): Promise<string> {
+  const { messageId, content: text, attachmentIds } = ref;
+  const config = host.getState().chatConfig;
+  const found = await recordOf(place, messageId);
+  const gone = !found && (await removed.get(host))?.has(messageId);
+  const own =
+    found ??
+    useOutbox.getState().records.find((r) => belongs(r, place) && r.chat === place.chat && r.messageId === messageId);
+  const fields = { state: 'asking', queued: true, stopped, messageId, inQueue: undefined } as const;
+  if (own) {
+    if (own.token || own.state === 'asking' || (stopped && !isLeftInQueue(own))) return '';
+    const asking = change(own.id, ['sending', 'uncertain'], () => fields, undefined, true);
+    if (!asking && ['sending', 'uncertain'].includes(own.state)) throw new OutboxSaveError();
+    return asking?.id ?? '';
+  }
+  if (gone) return '';
+  return add(
+    place,
+    {
+      ...fields,
+      at: Date.parse(ref.timestamp),
+      ...(config && { temporary: config.temporary === true, projectId: config.projectId ?? undefined }),
+      message: { text, ...(attachmentIds?.length && { attachmentIds }) },
+    },
+    true,
+  );
+}
+
+export const takeQueuedMessage = (host: ChatActionHost, messageId: string): Promise<QueueTakeBack> =>
+  takeBackQueuedMessage(host.getPort(), host.getDaemonId(), messageId);
 
 /**
  * After a Stop: what is still queued has no sender waiting for it here, so the daemon parked it. Marked for the
- * composer to take back too, whichever is next on screen.
+ * message box to take back too, whichever is next on screen.
  */
-export async function holdParked(host: ChatActionHost): Promise<void> {
-  const chatId = host.getDaemonId();
-  const waiting = Object.values(host.getState().pendingUserMessages).map(({ idempotencyKey }) =>
-    idempotencyKey ? keyedMessageId(chatId, idempotencyKey) : undefined,
-  );
-  const own = new Set(await Promise.all(waiting));
-  const { interactions, chatConfig } = host.getState();
-  for (const ref of Object.values(interactions.queued)) {
-    if (ref.steered || ref.delivery || own.has(ref.messageId)) continue;
-    useHeldQueue.getState().hold(chatId, ref, {
-      temporary: chatConfig?.temporary === true,
-      projectId: chatConfig?.projectId,
-      back: { state: 'asking', stopped: true },
-    });
-  }
-}
-
-/** A send left unconfirmed by a lost connection was that queued message: removed, it is not offered for Retry. */
-async function settleRemoved(host: ChatActionHost, messageId: string, returning = false): Promise<void> {
-  if (!returning) useHeldQueue.getState().remove(host.getDaemonId(), messageId);
-  await reconcileKnown(host, new Set([messageId]));
-}
-
-/** The daemon has, or had, these messages: a send of theirs left failed by a lost connection did arrive. */
-export async function reconcileKnown(host: ChatActionHost, messageIds: ReadonlySet<string>): Promise<void> {
-  const chatId = host.getDaemonId();
-  for (const { id, message } of failedUnsentOf(chatId)) {
-    if (!message?.idempotencyKey) continue;
-    if (!messageIds.has(await keyedMessageId(chatId, message.idempotencyKey))) continue;
-    acceptUnsent(host, id);
-    dropFailedMessage(host, id);
+export async function holdParked(
+  host: ChatActionHost,
+  place = scope(host.getDaemonId(), host.getPort()),
+): Promise<void> {
+  for (const ref of Object.values(host.getState().interactions.queued)) {
+    if (!ref.steered && !ref.delivery) await askBack(host, ref, true, place);
   }
 }
 

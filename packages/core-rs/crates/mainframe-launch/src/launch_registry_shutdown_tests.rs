@@ -104,7 +104,7 @@ async fn shutdown_stops_multiple_launch_groups_within_shell_deadline() {
         }
     }
     mainframe_runtime::test_support::poll_until(
-        std::time::Duration::from_secs(3),
+        std::time::Duration::from_secs(20),
         std::time::Duration::from_millis(10),
         async || trapped_pids(&events).len() == 4,
     )

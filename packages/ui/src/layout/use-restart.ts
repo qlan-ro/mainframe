@@ -47,7 +47,7 @@ async function restart(expected: number, updates: ReturnType<typeof useHost>['up
   document.body.inert = true;
   let undo: (() => void) | undefined;
   try {
-    undo = await saveRestartDrafts();
+    undo = saveRestartDrafts();
     await updates.install(expected);
   } catch {
     if (undo) {

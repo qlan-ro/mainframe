@@ -3,7 +3,10 @@
  * repeated. The source says whether the chat moved: then it opens on the destination, else its copy goes.
  */
 import { subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
-import { moveParkedDraft, type ParkedAt } from '../chat/runtime/draft-stash';
+import { releaseMove } from '../chat/outbox/move-records';
+import { forgetTyped } from '../chat/outbox/keep-box';
+import { outboxOpened } from '../chat/outbox/reconcile';
+import type { ParkedAt } from '../chat/runtime/draft-stash';
 import { useCloudAccount } from '../cloud/account';
 import { workerLabel } from '../projects/placement/worker-client';
 import { rememberWorkspace } from '../project-workers/known-workspaces';
@@ -15,6 +18,7 @@ import type { EarlierChoice, Suggestion } from './hand-off-request';
 import { rememberHandOffWorker } from './last-worker';
 import { askSource, isRefusal, receiptOf, type Verdict } from './move-flow';
 import { acceptMoveRequest } from './move-requests';
+import { moveUnsent } from './move-unsent';
 import { clearMove, moveOf, updateMove } from './moves';
 import { activateReviewed, ChangedCheckout } from './open-continuation';
 import { moveRecords, type MoveRecord } from './recovery';
@@ -41,10 +45,13 @@ export function onArrival(listener: (arrival: Arrival) => void) {
   return () => void arrivals.delete(listener);
 }
 
-const continued = new Map<string, { from: ParkedAt; to: ParkedAt }>();
+const continued = new Map<string, { from: ParkedAt; to: ParkedAt; owner?: string }>();
 /** Text typed for an original waits in its message box until the person leaves that worker, which parks it. */
 subscribeActiveDaemon(() => {
-  for (const { from, to } of continued.values()) moveParkedDraft(from, to);
+  for (const { from, to, owner } of continued.values())
+    void moveUnsent(from, to, undefined, owner).catch((error: unknown) =>
+      console.warn('[session-moves] could not carry the draft', error),
+    );
 });
 
 export const originalWorker = ({ sourceId }: Pick<MoveRecord, 'sourceId'>) =>
@@ -102,11 +109,13 @@ async function arrive(record: MoveRecord, known?: MoveDestination) {
         if (!isRefusal(error)) throw error;
         console.warn('[session-moves] the original stays listed', error);
       });
-    moveRecords.drop(moveId);
     const from = { workerId: sourceId, chatId };
     const to = { workerId: dest.id, chatId: chat.id };
-    continued.set(moveId, { from, to });
-    moveParkedDraft(from, to);
+    continued.set(moveId, { from, to, owner: record.owner });
+    // At the start of the app the stored messages may not be read yet.
+    await outboxOpened();
+    await moveUnsent(from, to, moveId, record.owner);
+    moveRecords.drop(moveId);
     clearMove(moveId);
     const nextStep = chat.nextStep?.status === 'failed' ? chat.nextStep.error : undefined;
     for (const tell of arrivals) tell({ moveId, from, to: dest, chatId: chat.id, title: chat.title, nextStep });
@@ -146,10 +155,10 @@ async function decided(record: MoveRecord): Promise<MoveRecord> {
   if (record.phase === 'committed' || record.phase === 'cancelled') return record;
   const verdict = await verdictOn(record);
   const next: MoveRecord =
-    verdict.kind === 'committed'
-      ? { ...record, phase: 'committed' }
-      : { ...record, unsent: undefined, phase: 'cancelled' };
+    verdict.kind === 'committed' ? { ...record, phase: 'committed' } : { ...record, phase: 'cancelled' };
   moveRecords.save(next);
+  if (verdict.kind !== 'committed') releaseMove(record.moveId);
+  if (verdict.kind === 'cancelled') forgetTyped(record.typedId);
   if (verdict.kind === 'cancelled' && record.phase === 'committing') failMove(record, CUT_SHORT);
   if (verdict.kind === 'elsewhere') {
     clearMove(record.moveId);
@@ -175,7 +184,9 @@ export function explainStop(record: MoveRecord, error: unknown): boolean {
       lasting ? { kind: 'held', problem: describeProblem(error) } : { kind: 'arriving', waiting: true },
     );
   else if (lasting && now?.phase === 'committing') {
+    releaseMove(record.moveId);
     failMove(record, describeProblem(error));
+    forgetTyped(record.typedId);
     moveRecords.drop(record.moveId);
   }
   return lasting;

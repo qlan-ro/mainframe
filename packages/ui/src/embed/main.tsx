@@ -1,3 +1,4 @@
+import { startReconciling } from '@/features/chat/outbox/reconcile';
 import { DelegatedGateSessions } from '@/features/chat/gates/delegated-gate-sessions';
 import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
 import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
@@ -90,6 +91,30 @@ function botPage(root: Root) {
   };
 }
 
+function connectWorker(port: number) {
+  daemonWs.setPort(port);
+  daemonWs.connect();
+  seedAdaptersFor(port);
+  installPortTunnelSubscriber();
+  seedPortTunnels(port);
+  reseedOnReconnect(daemonWs, () => {
+    reconnectAcpClients();
+    seedPortTunnels(port);
+  });
+}
+
+function reconcileWhileShown(port: number) {
+  const stop = startReconciling(port);
+  window.addEventListener(
+    'pagehide',
+    () => {
+      stop();
+      window.addEventListener('pageshow', () => reconcileWhileShown(port), { once: true });
+    },
+    { once: true },
+  );
+}
+
 function boot() {
   installTouchTranscript();
   setRulesSource(askHostForRules);
@@ -126,15 +151,8 @@ function boot() {
         baseUrl: url.origin,
         token: config.token,
       });
-      daemonWs.setPort(port);
-      daemonWs.connect();
-      seedAdaptersFor(port);
-      installPortTunnelSubscriber();
-      seedPortTunnels(port);
-      reseedOnReconnect(daemonWs, () => {
-        reconnectAcpClients();
-        seedPortTunnels(port);
-      });
+      reconcileWhileShown(port);
+      connectWorker(port);
       return chats.open(config.chatId);
     },
   });

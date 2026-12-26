@@ -2,7 +2,7 @@ import { Quote } from 'lucide-react';
 import { useAuiState } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
 import { useReplyText } from '../chat/messages/use-reply-text';
-import { takeText } from '../chat/composer/unsent/open-composers';
+import { takeText } from '../chat/outbox/open-composers';
 import { useComposerSegments } from '../chat/composer/segments/segment-store';
 import { findByChatId } from '../chat/orchestration/use-session-items';
 

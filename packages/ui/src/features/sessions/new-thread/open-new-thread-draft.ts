@@ -37,7 +37,6 @@ export interface OpenNewThreadDraftArgs {
   projectId?: string | null;
   adapterId?: string;
   prefill?: string;
-  onPrefill?: (localId: string) => void;
 }
 
 const SWITCHED_DRAFT_POLL_INTERVAL_MS = 16;
@@ -131,6 +130,5 @@ export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: Ope
     active.newThreadId === newThreadId
   ) {
     setText(prefill);
-    args.onPrefill?.(newThreadId);
   }
 }

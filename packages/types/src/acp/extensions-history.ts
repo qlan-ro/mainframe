@@ -126,6 +126,8 @@ export const HistoryMatchSchema = z
     turnId: z.string().optional(),
     /** The words around the match, for a match outside the messages this connection has loaded. */
     snippet: z.string().optional(),
+    /** Where in `snippet` this match starts: the words can hold several. */
+    snippetAt: z.number().optional(),
   })
   .loose();
 export type HistoryMatch = z.infer<typeof HistoryMatchSchema>;

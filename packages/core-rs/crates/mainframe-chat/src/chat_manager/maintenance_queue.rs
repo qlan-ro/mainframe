@@ -221,6 +221,11 @@ impl ChatManager {
         Ok(())
     }
     pub(super) fn confirm_queued_message(&self, chat_id: &str, id: &str, held_queue: bool) {
+        self.unqueue_message(chat_id, id, held_queue);
+        self.shared.message_inserted(chat_id);
+    }
+
+    fn unqueue_message(&self, chat_id: &str, id: &str, held_queue: bool) {
         let mut messages = self.shared.messages.lock_recover();
         if !held_queue {
             messages.strip_queued_and_move_to_end(chat_id, id);

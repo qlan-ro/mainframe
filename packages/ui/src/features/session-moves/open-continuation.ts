@@ -7,7 +7,7 @@ import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import type { ActivatedChat, MoveLink, CheckoutReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openSessionOn } from '@/lib/session-nav';
-import { moveParkedDraft, type ParkedAt } from '../chat/runtime/draft-stash';
+import type { ParkedAt } from '../chat/runtime/draft-stash';
 import type { DaemonSwitch } from '../daemon/switch-options';
 import { useCloudAccount } from '../cloud/account';
 import { connectWorkspace, isWorkspace } from '../project-workers/workspace-access';
@@ -21,6 +21,7 @@ import {
   type MoveDestination,
 } from './destinations';
 import { dropHeld, type HeldHandoff } from './held-handoffs';
+import { moveUnsent } from './move-unsent';
 import { clearMove } from './moves';
 import { senderOf } from './offers';
 import { moveRecords } from './recovery';
@@ -142,7 +143,7 @@ type Original = { id: string; projectId: string };
 const switchWithDraft =
   (change: DaemonSwitch, from: ParkedAt, to: ParkedAt): Switch =>
   (target) =>
-    change(target, { onLeave: () => moveParkedDraft(from, to) });
+    change(target, { onLeave: () => void moveUnsent(from, to) });
 
 /** The original stays read-only whatever happens here. */
 export async function openContinuation(link: MoveLink, original: Original, change: DaemonSwitch, reviewed?: string) {

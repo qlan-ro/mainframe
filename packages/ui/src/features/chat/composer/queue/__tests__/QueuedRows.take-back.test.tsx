@@ -2,8 +2,8 @@
 import { expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { QueueTakeBack } from '@/lib/api/chats';
-import { useHeldQueue } from '../held-queue-store';
-import { keepDraft } from '../kept-drafts';
+import { drop, REMOVABLE, recordsOf } from '../../../outbox/outbox';
+import { hold, windowGone } from '../../../outbox/__tests__/outbox-kit';
 import { useComposerSegments } from '../../segments/segment-store';
 import {
   composer,
@@ -20,8 +20,7 @@ import {
   toast,
 } from './queued-rows-test-harness';
 
-const store = () => useHeldQueue.getState();
-const records = () => (store().byChat['chat-1'] ?? []).map(({ messageId, back }) => [messageId, back?.state]);
+const records = () => recordsOf('chat-1').map(({ id, state }) => [id, state]);
 const cancelled = (id: string, over: Parameters<typeof ref>[2] = {}): QueueTakeBack => ({
   outcome: 'cancelled',
   message: ref(id, 1, over),
@@ -53,7 +52,7 @@ it('puts an edited message below the draft with its files, only once the daemon 
   // Another device had reworded it: what the queue last held comes back.
   await answer(cancelled('m1', { content: 'reworded on the phone', attachmentIds: ['a'] }));
   await waitFor(() => expect(fieldNow()).toEqual({ text: 'my draft\n\nreworded on the phone', files: ['a.txt'] }));
-  expect(records()).toEqual([['m1', 'field']]);
+  expect(records()).toEqual([['m1', 'placed']]);
 
   act(() => composer.clear());
   await waitFor(() => expect(records()).toEqual([]));
@@ -101,43 +100,58 @@ it('keeps the message queued when its files cannot be loaded', async () => {
 });
 
 it.each([
-  ['in neither the queue nor the conversation comes back', 'not_found', 'text m1'],
-  ['already delivered does not', 'delivered', ''],
-])('after a restart halfway, a message %s', async (_what, state, text) => {
+  ['missing from the queue and conversation comes back', 'not_found', [['m1', 'placed']]],
+  ['already delivered stays out', 'delivered', []],
+])('after a restart halfway, a message %s', async (_what, state, remaining) => {
+  takeQueued.mockResolvedValue({ outcome: 'not_found' });
   queuedMessageStatus.mockResolvedValue({ state });
-  store().hold('chat-1', ref('m1', 1), { back: { state: 'asking' } });
+  hold('chat-1', ref('m1', 1), { state: 'asking' });
+  await windowGone('m1');
   renderRows();
-  await waitFor(() => expect(records()).toEqual(text ? [['m1', 'field']] : []));
-  expect(fieldNow().text).toBe(text);
-  expect(takeQueued).not.toHaveBeenCalled();
+  await waitFor(() => expect(records()).toEqual(remaining));
+  expect(fieldNow().text).toBe(state === 'not_found' ? 'text m1' : '');
+});
+
+it('brings the message back when the take-back fails but the daemon confirms nothing will send it', async () => {
+  queuedMessageStatus.mockResolvedValue({ state: 'not_found' });
+  mockChat.queued = queue(ref('m1', 1));
+  renderRows();
+  await press()(new Error('offline'));
+  await waitFor(() => expect(fieldNow().text).toBe('text m1'));
 });
 
 it('retries a pencil request that was still queued at reload', async () => {
-  queuedMessageStatus.mockResolvedValue({ state: 'queued' });
   takeQueued.mockResolvedValueOnce(cancelled('m1'));
-  store().hold('chat-1', ref('m1', 1), { back: { state: 'asking' } });
+  hold('chat-1', ref('m1', 1), { state: 'asking' });
+  await windowGone('m1');
   renderRows();
   await waitFor(() => expect(fieldNow().text).toBe('text m1'));
 });
 
 it('brings back after a restart what was in the field and never sent', async () => {
-  store().hold('chat-1', ref('m1', 1), { back: { state: 'field' } });
+  hold('chat-1', ref('m1', 1), { state: 'placed' });
+  await windowGone('m1');
   renderRows();
   await waitFor(() => expect(fieldNow().text).toBe('text m1'));
 });
 
 it('returns everything a Stop took back in order, with files and one line, and asks for what the daemon parked', async () => {
-  store().hold('chat-1', ref('m1', 1, { attachmentIds: ['a'] }));
-  store().hold('chat-1', ref('m3', 3));
-  store().hold('chat-1', ref('m2', 2), { back: { state: 'asking', stopped: true } });
-  store().hold('chat-1', ref('m4', 4), { unconfirmed: true });
+  hold('chat-1', ref('m1', 1, { attachmentIds: ['a'] }), { stopped: true });
+  hold('chat-1', ref('m3', 3), { stopped: true });
+  hold('chat-1', ref('m2', 2), { state: 'asking', stopped: true });
+  hold('chat-1', ref('m4', 4), { unconfirmed: true });
   mockChat.queued = queue(ref('m2', 2));
   takeQueued.mockResolvedValue(cancelled('m2', { content: 'parked' }));
   renderRows();
 
   await waitFor(() => expect(fieldNow()).toEqual({ text: 'text m1\n\nparked\n\ntext m3', files: ['a.txt'] }));
   expect(screen.getByTestId('composer-stopped')).toHaveTextContent('3 messages not sent: the session stopped.');
-  expect(store().byChat['chat-1']!.find((row) => row.messageId === 'm4')?.back).toBeUndefined();
+  expect(records()).toEqual([
+    ['m1', 'placed'],
+    ['m2', 'placed'],
+    ['m3', 'placed'],
+    ['m4', 'uncertain'],
+  ]);
 
   act(() => composer.clear());
   await waitFor(() => expect(screen.queryByTestId('composer-stopped')).toBeNull());
@@ -146,8 +160,8 @@ it('returns everything a Stop took back in order, with files and one line, and a
 it('gives back the quotes of a message nobody edited', async () => {
   const quote = { id: 'q', quote: 'the answer', text: 'why?' };
   const composition = { committed: [quote], liveQuote: null };
-  keepDraft('m1', 'text m1', { text: 'tail', composition, items: [], attachments: [], references: {} });
-  store().hold('chat-1', ref('m1', 1));
+  const draft = { text: 'tail', composition, items: [], attachments: [], references: {} };
+  hold('chat-1', ref('m1', 1), { draft });
   renderRows();
   await waitFor(() => expect(fieldNow().text).toBe('tail'));
   expect(useComposerSegments.getState().byThread['chat-1']?.committed).toEqual([quote]);
@@ -155,8 +169,8 @@ it('gives back the quotes of a message nobody edited', async () => {
 
 it('waits for the first queue removal before returning both stopped messages', async () => {
   mockChat.queued = queue(ref('m1', 1));
-  store().hold('chat-1', ref('m1', 1));
-  store().hold('chat-1', ref('m2', 2));
+  hold('chat-1', ref('m1', 1), { stopped: true });
+  hold('chat-1', ref('m2', 2), { stopped: true });
   const { update } = renderRows();
   await act(async () => {});
   expect(fieldNow().text).toBe('');
@@ -174,38 +188,13 @@ it('reserves an edit until its files fail, then offers the original message agai
       reject = fail;
     }),
   );
-  store().hold('chat-1', ref('m1', 1, { attachmentIds: ['a'] }), { refused: 'offline' });
+  hold('chat-1', ref('m1', 1, { attachmentIds: ['a'] }), { refused: 'offline' });
   renderRows();
   fireEvent.click(screen.getByTestId('chat-queued-edit'));
   expect(screen.queryByTestId('chat-queued-send-now')).toBeNull();
-  expect(store().claimOne('chat-1', 'm1', 'another-window')).toHaveLength(0);
+  expect(drop('m1', REMOVABLE)).toBe(false);
   await act(async () => reject(new Error('offline')));
   expect(await screen.findByTestId('chat-queued-send-now')).toBeVisible();
   expect(rows()[0]).toHaveTextContent('offline');
   expect(fieldNow().text).toBe('');
-});
-
-it('ignores a late withdrawal when another window has the message in its field', async () => {
-  store().hold('chat-1', ref('m1', 1), { back: { state: 'field', by: 'other' } });
-  store().hold('chat-1', ref('m1', 1));
-  expect(store().takeForField('chat-1', new Set(['other']), new Set())).toHaveLength(0);
-  expect(store().takeForField('chat-1', new Set(), new Set())).toHaveLength(1);
-});
-
-it('returns what a closed window had in its field once, with its files, and leaves an open window its own', async () => {
-  const locks = {
-    query: async () => ({ held: [{ name: 'mf:window:open' }] }),
-    request: async (_: string, run: () => unknown) => run(),
-  };
-  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks }));
-  const files = [{ name: 'note.txt', type: 'text/plain', data: 'YQ==', lastModified: 1 }];
-  store().hold('chat-1', ref('m1', 1), { back: { state: 'field', by: 'closed', files } });
-  store().hold('chat-1', ref('m2', 2), { back: { state: 'field', by: 'open' } });
-  const { update } = renderRows();
-  await waitFor(() => expect(fieldNow()).toEqual({ text: 'text m1', files: ['note.txt'] }));
-  update();
-  await act(async () => {});
-  expect(fieldNow().text).toBe('text m1');
-  expect(store().byChat['chat-1']!.find((row) => row.messageId === 'm2')?.back?.by).toBe('open');
-  vi.unstubAllGlobals();
 });

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** Sending from the composer: steered, queued or plain, with attachments, and what a failure gives back. */
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { getRecord, outboxMetadata } from '@/features/chat/outbox/outbox';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
 import type { ChatStateEvent, ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
@@ -11,7 +13,6 @@ vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
 import { mfToast } from '@/lib/toast';
 import { uploadAttachments } from '../../../../lib/api/attachments';
 import { publishCommands } from '../../commands/command-registry';
-import { getUnsent, holdUnsent, unsentMetadata } from '../../composer/unsent/unsent-store';
 import { sendChatMessage } from '../chat-actions';
 import { keyedMessageId } from '../keyed-message-id';
 import { projectChatThreadMessages } from '../project-messages';
@@ -135,7 +136,7 @@ function rows(...ids: string[]): ChatStateEvent {
 }
 
 const notice = {
-  description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
+  description: 'The agent couldn’t steer this message with attachments, so it waits for its next turn.',
 };
 const steerRefused = {
   code: -31001,
@@ -148,7 +149,7 @@ it.each([
   {
     name: 'cannot land, so it is queued instead',
     outcome: { kind: 'refused', error: steerRefused } as const,
-    toasts: [['Message queued', notice]],
+    toasts: [['Trying again without steering', notice]],
   },
 ])('steers with attachments; when the steer $name it says so', async ({ outcome, toasts }) => {
   const rig = makeHost({ running: true });
@@ -169,11 +170,12 @@ it.each([
   ['', undefined, 'There is nothing in it to send.'],
 ])('keeps a draft’s first message (%j) that cannot be sent, with the reason', async (text, chat, reason) => {
   const draft = { text, items: [], attachments: [], references: {} };
-  const id = holdUnsent({ threadId: CHAT, draft });
+  const id = add({ chat: CHAT, draft });
   const { host, prompts } = makeHost({ chat });
 
-  await sendChatMessage(host, { ...makeMsg(text), metadata: unsentMetadata(id) } as unknown as AppendMessage);
+  await sendChatMessage(host, { ...makeMsg(text), metadata: outboxMetadata(id) } as unknown as AppendMessage);
 
   expect(prompts()).toEqual([]);
-  expect(getUnsent(id)?.failure).toEqual({ reason, delivery: 'none' });
+  expect(getRecord(id)).toMatchObject({ state: 'failed', reason, draft });
+  expect(Object.keys(host.getState().pendingUserMessages)).toEqual([]);
 });

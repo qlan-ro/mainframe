@@ -27,6 +27,8 @@ export const noteSessionKey = (threadId: string | undefined, projectId: string |
   JSON.stringify([getActiveDaemon().id, threadId ?? null, projectId ?? null]);
 
 const threadOf = (session: string): unknown => (JSON.parse(session) as unknown[])[1];
+const isOf = (session: string, threadId: string): boolean =>
+  threadOf(session) === threadId && (JSON.parse(session) as unknown[])[0] === getActiveDaemon().id;
 
 export const usePendingNotesStore = create<PendingNotesState>((set) => {
   const update = (session: string, change: (notes: readonly PendingNote[]) => readonly PendingNote[]) =>
@@ -49,6 +51,18 @@ export const usePendingNotesStore = create<PendingNotesState>((set) => {
       })),
   };
 });
+
+/** Every comment, or edit to one, that was typed for a thread and is not in its message. */
+export const typedNotesOf = (threadId: string): PendingNote[] =>
+  Object.entries(usePendingNotesStore.getState().bySession).flatMap(([key, notes]) =>
+    isOf(key, threadId) ? notes.filter(({ text }) => text.trim()) : [],
+  );
+
+/** The threads of the open worker that have some. */
+export const threadsWithTypedNotes = (): string[] =>
+  Object.keys(usePendingNotesStore.getState().bySession)
+    .map(threadOf)
+    .filter((id): id is string => typeof id === 'string' && typedNotesOf(id).length > 0);
 
 export const usePendingNotes = (session: string): readonly PendingNote[] =>
   usePendingNotesStore((s) => s.bySession[session] ?? NO_NOTES);

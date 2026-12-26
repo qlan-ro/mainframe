@@ -1,10 +1,10 @@
+import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { listBackgroundTasks, stopBackgroundTask } from '@/lib/api/background-tasks';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { QueuedRows } from '../../../composer/queue/QueuedRows';
-import { useHeldQueue } from '../../../composer/queue/held-queue-store';
 import { ActivityStrip } from '../../../composer/strips/ActivityStrip';
 import {
   createChatThreadState,
@@ -46,11 +46,7 @@ it('keeps finished work, a pending gate, held input and two live agents distinct
   const facade = await connectTaskStops();
   for (const id of ['Review', 'Audit']) facade.agent('chat', id);
   useUiPrefs.setState({ finishedWork: 'fold', activityStripCollapsed: false });
-  useHeldQueue.setState({
-    byChat: {
-      chat: [{ messageId: 'held', content: 'Run checks later', timestamp: '2026-11-24', refused: 'offline.' }],
-    },
-  });
+  hold('chat', { messageId: 'held', content: 'Run checks later', timestamp: '2026-11-24' }, { refused: 'offline.' });
   const base = createChatThreadState('chat');
   const first = [
     prompt('First', 'u1', { facts: { end: 'finished' } }),
@@ -107,6 +103,6 @@ it('keeps finished work, a pending gate, held input and two live agents distinct
     expect(facade.cancels()).toEqual([{ method: 'session/cancel', params: { sessionId: childOf('chat', 'Review') } }]);
     expect(stopBackgroundTask).not.toHaveBeenCalled();
   } finally {
-    act(() => useHeldQueue.setState({ byChat: {} }));
+    act(() => resetOutbox());
   }
 });

@@ -1,3 +1,6 @@
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { useOutbox } from '@/features/chat/outbox/outbox';
+import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
@@ -20,8 +23,6 @@ const answer = (yes: boolean) => async (question: { action: () => Promise<unknow
 };
 vi.mock('../runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { holdUnsent, useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { SidebarProject } from '../sidebar/sidebar-projects';
 import { useRemoveProject } from '../use-remove-project';
@@ -39,26 +40,24 @@ async function remove(project = PROJECT) {
 const prefs = useSidebarPrefs.getState;
 const kept = () => ({
   sidebar: [Object.keys(prefs().folded), prefs().pinnedProjects, prefs().hiddenProjects],
-  held: Object.keys(useHeldQueue.getState().byChat).sort(),
-  unsent: useUnsentMessages.getState().entries.map((entry) => entry.threadId),
+  unsent: useOutbox.getState().records.map(({ chat }) => chat),
 });
 
 beforeEach(() => {
   vi.resetAllMocks();
   const both = ['p1', 'p2'];
   useSidebarPrefs.setState({ folded: { p1: false, p2: true }, pinnedProjects: both, hiddenProjects: both });
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
   for (const [chatId, projectId] of [
     ['opened', 'p1'],
     ['never-opened', 'p1'],
     ['elsewhere', 'p2'],
   ] as const) {
     const message = { messageId: `m-${chatId}`, chatId, uuid: 'u', content: 'held', timestamp: '2026-11-25T10:00:00Z' };
-    useHeldQueue.getState().hold(chatId, message, { projectId });
+    hold(chatId, message, { projectId });
   }
-  useUnsentMessages.setState({ entries: [] });
   const draft = { text: 'x', items: [], attachments: [], references: {} };
-  for (const threadId of ['opened', 'elsewhere']) holdUnsent({ threadId, draft });
+  for (const chat of ['opened', 'elsewhere']) add({ chat, draft });
 });
 
 it('removes a project with its sidebar choices and everything waiting in its chats, and nothing of another', async () => {
@@ -67,7 +66,7 @@ it('removes a project with its sidebar choices and everything waiting in its cha
 
   expect(removeProject).toHaveBeenCalledExactlyOnceWith(31415, 'p1');
   expect(removeFromList).toHaveBeenCalledExactlyOnceWith('p1');
-  expect(kept()).toEqual({ sidebar: [['p2'], ['p2'], ['p2']], held: ['elsewhere'], unsent: ['elsewhere'] });
+  expect(kept()).toEqual({ sidebar: [['p2'], ['p2'], ['p2']], unsent: ['elsewhere', 'elsewhere'] });
   expect(toast.success).toHaveBeenCalledExactlyOnceWith('Project removed', { description: 'alpha' });
   expect(toast.error).not.toHaveBeenCalled();
 });
@@ -138,4 +137,26 @@ it.each([
   expect(kept()).toEqual(before);
   expect(toast.success).not.toHaveBeenCalled();
   expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('cancels deletion if the project worker changed accounts during confirmation', async () => {
+  const { useCloudAccount } = await import('@/features/cloud/account');
+  const original = useCloudAccount.getState().account;
+  const before = getActiveDaemon();
+  const signIn = (id: string) => useCloudAccount.setState({ account: { profile: { id } } as never });
+  try {
+    signIn('a');
+    setActiveDaemon({ ...before, id: 'workspace:shared' });
+    requestConfirm.mockImplementationOnce(async () => {
+      signIn('b');
+      return true;
+    });
+    const waiting = kept();
+    await remove();
+    expect(removeProject).not.toHaveBeenCalled();
+    expect(kept()).toEqual(waiting);
+  } finally {
+    useCloudAccount.setState({ account: original });
+    setActiveDaemon(before);
+  }
 });

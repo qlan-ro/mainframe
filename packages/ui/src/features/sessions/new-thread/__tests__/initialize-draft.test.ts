@@ -232,6 +232,7 @@ describe('reinitializeDraftAdapter', () => {
       pendingWorktree: { baseBranch: 'main', branchName: 'feature-next' },
       temporary: true,
       taskKey: 'todo:t1' as const,
+      task: { title: 'Fix the total', prompt: 'Work on this task: Fix the total' },
     };
     open({ ...SNAPSHOT, ...chosen });
     getProviderSettings.mockResolvedValue({ codex: { defaultMode: 'yolo', defaultEffort: 'high' } });

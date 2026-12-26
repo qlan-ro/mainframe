@@ -1,6 +1,6 @@
 import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { useOpenComposer } from '../../chat/composer/unsent/open-composers';
+import { useOpenComposer } from '../../chat/outbox/open-composers';
 import { useComposerSegments } from '../../chat/composer/segments/segment-store';
 import { QuoteInMainChat } from '../QuoteInMainChat';
 

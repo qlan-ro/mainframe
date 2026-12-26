@@ -22,10 +22,10 @@ export function withSendKey(runConfig: RunConfig, key: string): RunConfig {
   return { ...runConfig, custom: { ...runConfig?.custom, [SEND_KEY]: key } };
 }
 
-/** A new send's key. The caller's own key also names the message, whatever key it goes out under later. */
-export function sendIdentity({ runConfig }: Pick<AppendMessage, 'runConfig'>) {
+/** The caller's own key, which also names the message whatever key it goes out under later. */
+export function sendKeyOf({ runConfig }: Pick<AppendMessage, 'runConfig'>): string | undefined {
   const key = runConfig?.custom?.[SEND_KEY];
-  return typeof key === 'string' ? { clientId: key, idempotencyKey: key } : { idempotencyKey: crypto.randomUUID() };
+  return typeof key === 'string' ? key : undefined;
 }
 
 export function wantsSteer(message: Pick<AppendMessage, 'runConfig'>): boolean {

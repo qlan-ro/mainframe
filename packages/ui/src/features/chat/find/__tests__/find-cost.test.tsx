@@ -1,5 +1,5 @@
 /** Find over a long chat does work in proportion to its text: not once per match, nor per match and message. */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useFindInChatStore } from '../find-in-chat-store';
 
@@ -92,6 +92,53 @@ it.each([
     expect(work.walks).toBeLessThan(30);
   },
 );
+
+const LINE_PX = 20;
+const box = (top: number, bottom: number) => ({ top, bottom, height: bottom - top }) as DOMRect;
+
+/** The n of the first or the last "Point n" in a text. */
+const pointIn = (text: string, last = false) =>
+  parseInt(text.slice((last ? text.lastIndexOf('Point ') : text.indexOf('Point ')) + 'Point '.length));
+const lineOf = (range: Range) => pointIn((range.startContainer as Text).data.slice(0, range.startOffset), true);
+
+/** Lays "Point n" out on line n of a chat that shows 30 lines, and counts how often a place is asked for. */
+function layOut() {
+  const asked = { count: 0 };
+  const top = () => document.querySelector('[data-mf-chat-thread]')!.scrollTop;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    asked.count += 1;
+    if (this.matches('[data-mf-chat-thread]')) return box(0, 30 * LINE_PX);
+    const text = this.textContent ?? '';
+    return box(pointIn(text) * LINE_PX - top(), (pointIn(text, true) + 1) * LINE_PX - top());
+  });
+  vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(function (this: Range) {
+    asked.count += 1;
+    const line = lineOf(this);
+    return box(line * LINE_PX - top(), (line + 1) * LINE_PX - top());
+  });
+  return asked;
+}
+
+const MANY = Array.from({ length: 12_000 }, (_, n) => `Point ${n} was met. `);
+it.each([
+  ['one long text', MANY.join('')],
+  ['a paragraph each', MANY.map((line) => `<p>${line}</p>`).join('')],
+])('paints the matches on screen and around it, of 12,000 in %s', async (_how, text) => {
+  f.messages = [];
+  f.search.mockResolvedValue({ total: MANY.length, matches: inReply, truncated: true });
+  const asked = layOut();
+  await find(`<div data-message-id="big" data-search-item-id="big"><div data-text-part>${text}</div></div>`);
+  const painted = () => [...(CSS.highlights.get('mf-find-match') as unknown as Set<Range>)].map(lineOf);
+  const lines = (from: number, to: number) => Array.from({ length: to - from }, (_, n) => from + n);
+  expect(painted()).toEqual(lines(0, 45));
+
+  asked.count = 0;
+  const viewport = document.querySelector('[data-mf-chat-thread]')!;
+  viewport.scrollTop = 6000 * LINE_PX;
+  fireEvent.scroll(viewport);
+  await waitFor(() => expect(painted()).toEqual(lines(5985, 6045)));
+  if (!text.startsWith('<p>')) expect(asked.count).toBeLessThan(200);
+});
 
 it('looks at the listed results alone when thousands of messages match', async () => {
   f.messages = Array.from({ length: 3000 }, (_, n) => ({

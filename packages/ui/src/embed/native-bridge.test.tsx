@@ -1,6 +1,7 @@
+import { getRecord } from '@/features/chat/outbox/outbox';
+import { heldIds, heldTexts, hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@/lib/api/http';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { installBridge } from './native-bridge';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
@@ -161,28 +162,32 @@ it('says no when a send fails without leaving a message in the transcript', asyn
 
 it('shows what a Stop or a lost reply gave back, keeps its edits and removal here, and sends it again on request', async () => {
   localStorage.clear();
-  const held = useHeldQueue.getState();
-  const row = (id: string, second: number) => ({ messageId: id, content: id, timestamp: `t${second}` });
-  held.hold('first', row('back', 1));
-  held.hold('first', row('in-after-all', 2));
-  held.hold('first', row('on-its-way', 3));
+  resetOutbox();
+  const row = (id: string, second: number) => ({
+    messageId: id,
+    content: id,
+    timestamp: `2026-01-01T00:00:0${second}.000Z`,
+  });
+  hold('first', row('back', 1));
+  hold('first', row('in-after-all', 2));
+  hold('first', row('on-its-way', 3), { state: 'sending' });
   const controller = await openReadyChat();
-  held.claimOne('first', 'on-its-way', 'press');
-  held.hold('first', row('maybe-in', 4), { unconfirmed: true });
   controller.state.messages = [{ id: 'in-after-all' }];
-  held.edit('first', 'back', 'back, reworded');
+  hold('first', row('maybe-in', 4), { unconfirmed: true });
 
   expect(publish.mock.lastCall![0]).toMatchObject({
     heldRows: [
-      { messageId: 'back', content: 'back, reworded' },
+      { messageId: 'back', content: 'back' },
       { messageId: 'maybe-in', unconfirmed: true },
     ],
   });
   expect(publish.mock.lastCall![0].heldRows[0]).not.toHaveProperty('unconfirmed');
+  const key = getRecord('back')?.key;
   expect(await command({ type: 'edit-queued', chatId: 'first', messageId: 'back', text: 'again' })).toEqual({
     ok: true,
   });
-  expect(useHeldQueue.getState().byChat.first?.[0]).toMatchObject({ messageId: 'back', content: 'again' });
+  expect(heldTexts('first')[0]).toBe('again');
+  expect(getRecord('back')?.key).not.toBe(key);
   const shown = [
     { messageId: 'back', content: 'again' },
     { messageId: 'maybe-in', content: 'maybe-in', unconfirmed: true },
@@ -202,11 +207,7 @@ it('shows what a Stop or a lost reply gave back, keeps its edits and removal her
   ]);
   expect(controller.editQueued).not.toHaveBeenCalled();
   expect(controller.cancelQueued).not.toHaveBeenCalled();
-  expect(useHeldQueue.getState().byChat.first?.map(({ messageId }) => messageId)).toEqual([
-    'in-after-all',
-    'on-its-way',
-    'maybe-in',
-  ]);
+  expect(heldIds('first')).toEqual(['in-after-all', 'on-its-way', 'maybe-in']);
 });
 
 it('hands find commands for the open chat to the native find bar handler without a result', async () => {

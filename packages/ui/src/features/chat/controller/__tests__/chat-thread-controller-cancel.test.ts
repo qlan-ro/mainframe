@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 /** Stop: one `session/cancel` for every provider, and when the chat reads as idle. */
+import { recordsOf } from '@/features/chat/outbox/outbox';
+import { shownHeld } from '@/features/chat/outbox/held-rows';
+import { heldRows, hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
@@ -12,13 +15,11 @@ vi.mock('../../../../lib/api/chats', () => ({
 }));
 
 import { cancelQueuedMessage, getChat } from '../../../../lib/api/chats';
-import { useHeldQueue } from '../../composer/queue/held-queue-store';
 import { isRunningFromState, isTurnOpen } from '../../runtime/chat-extras';
 import { deferred } from './acp-plane-kit';
 import { CHAT_ID, makeChat, makeController, makeMsg, type ControllerRig } from './acp-test-kit';
 
 const ADAPTERS = ['claude', 'codex', 'mock'];
-const heldRows = () => useHeldQueue.getState().byChat[CHAT_ID] ?? [];
 const runState = ({ ctrl }: ControllerRig) => ctrl.getState().runState;
 /** What each later read of the chat says. */
 const chatReads = (...reads: Array<Parameters<typeof makeChat>[0]>) => {
@@ -38,7 +39,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue(null as never);
   localStorage.clear();
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
 });
 
 /** A loaded chat with one message queued behind it, its turn running unless said otherwise. */
@@ -54,7 +55,7 @@ async function loaded(adapterId: string, running = true): Promise<ControllerRig>
 const expectAcpOnly = ({ ctrl, acpClient }: ControllerRig) => {
   expect(acpClient.cancelCalls).toEqual([CHAT_ID]);
   expect(cancelQueuedMessage).not.toHaveBeenCalled();
-  expect(heldRows()).toEqual([]);
+  expect(heldRows(CHAT_ID)).toEqual([]);
   expect(Object.values(ctrl.getState().interactions.queued)).toEqual([ref('m1')]);
 };
 
@@ -141,18 +142,21 @@ it.each(['codex', 'claude'])(
   },
 );
 
-it('gives back the rows Send now has not sent', async () => {
-  const store = useHeldQueue.getState();
-  store.hold(CHAT_ID, ref('m1'));
-  store.hold(CHAT_ID, { ...ref('m2'), timestamp: '2026-11-24T10:00:02.000Z' });
-  store.claimOne(CHAT_ID, 'm1', 'p1');
-  store.startSending(CHAT_ID, 'm1', 'p1', 'key-m1');
+it.each([
+  ['a Stop of the turn', (rig: ControllerRig) => rig.ctrl.cancel()],
+  ['a Stop of sub-agents alone', async (rig: ControllerRig) => rig.ctrl.withholdSends()],
+])('gives back the rows Send now has not sent on %s', async (_what, stop) => {
+  hold(CHAT_ID, ref('m1'));
+  hold(CHAT_ID, { ...ref('m2'), timestamp: '2026-11-24T10:00:02.000Z' });
+  const before = heldRows(CHAT_ID);
   const rig = await loaded('claude', false);
 
-  await rig.ctrl.cancel();
+  const press = rig.ctrl.sendHeld('m1', recordsOf(CHAT_ID).map(shownHeld));
+  await stop(rig);
+  await press;
 
-  expect(heldRows()).toMatchObject([{ messageId: 'm1', claim: { started: true } }, { messageId: 'm2' }]);
-  expect(heldRows()[1]).not.toHaveProperty('claim');
+  expect(rig.acpClient.promptCalls).toEqual([]);
+  expect(heldRows(CHAT_ID)).toEqual(before);
 });
 
 const CHILD = `${CHAT_ID}/agent/a1`;

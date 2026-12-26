@@ -57,7 +57,7 @@ function TaskEditHost({ port, edit, onClose }: { port: number; edit: TaskEditTar
         edit={() => setEditing(true)}
         start={() => {
           onClose();
-          void startSession(todo.id, todo.project_id, todo.status);
+          void startSession(todo.id, todo.project_id);
         }}
       />
     );
@@ -73,7 +73,7 @@ function TaskEditHost({ port, edit, onClose }: { port: number; edit: TaskEditTar
       onClose={onClose}
       onStartSession={(id) => {
         const target = todos.find((t) => t.id === id);
-        if (target) void startSession(target.id, target.project_id, target.status);
+        if (target) void startSession(target.id, target.project_id);
       }}
     />
   );

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
-import { useUnsentMessages } from '../composer/unsent/unsent-store';
+import { useOutbox } from '../outbox/outbox';
 import { TranscriptProjector } from '../controller/transcript-projector';
 
 /**
@@ -10,6 +10,6 @@ import { TranscriptProjector } from '../controller/transcript-projector';
  */
 export function useNativeThreadMessages(state: ChatThreadState, shown = state.messages): TranscriptMessage[] {
   const projector = useMemo(() => new TranscriptProjector(), []);
-  const unsent = useUnsentMessages((s) => s.entries);
+  const unsent = useOutbox((s) => s.records);
   return useMemo(() => projector.projectMessages(state, shown, unsent), [projector, state, shown, unsent]);
 }

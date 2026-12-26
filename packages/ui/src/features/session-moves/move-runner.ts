@@ -2,12 +2,15 @@
  * Carries moves out while the app is open, whatever is on screen and whichever worker is active. A record is
  * saved before the first byte leaves, so a restart settles what was cut short. It never goes on after quitting.
  */
-import { parkText } from '../chat/runtime/draft-stash';
+import { forgetTyped } from '../chat/outbox/keep-box';
+import { holdMove, MessageBusy, releaseMove } from '../chat/outbox/move-records';
+import { cloudId } from '../chat/outbox/scope';
+import { mfToast } from '@/lib/toast';
 import type { projectAccess } from '../cloud/workspace';
 import { reloadRemoteDaemons } from '../daemon/use-daemon-registry';
 import { isWorkspace } from '../project-workers/workspace-access';
 import { workerLabel } from '../projects/placement/worker-client';
-import { unsentText } from '../sessions/new-thread/draft-carry';
+import { keepUnsent } from '../sessions/new-thread/unsent-in-chat';
 import type { MoveDestination } from './destinations';
 import { fixedWorker } from './fixed-worker';
 import type { Suggestion } from './hand-off-request';
@@ -72,6 +75,7 @@ const recordOf = ({ plan, to, localId, shared, suggestion }: MoveJob): MoveRecor
   projectId: plan.projectId,
   fingerprint: plan.check.fingerprint,
   sourceId: plan.sourceId,
+  owner: cloudId(),
   chatId: plan.chatId,
   phase: 'staging',
   localId,
@@ -80,7 +84,7 @@ const recordOf = ({ plan, to, localId, shared, suggestion }: MoveJob): MoveRecor
   requestId: suggestion?.requestId,
   adapterId: plan.adapterId,
   leftOut: plan.leftOut?.length ? plan.leftOut : undefined,
-  unsent: unsentText(plan.chatId) || undefined,
+  typedId: keepUnsent(plan.chatId),
 });
 
 /** Without access to the shared project the worker refuses to move a chat it still offers. */
@@ -121,7 +125,7 @@ async function transfer(job: MoveJob, record: MoveRecord, stop: AbortController)
 function show({ suggestion }: MoveJob, record: MoveRecord, outcome: MoveOutcome) {
   if (outcome.kind === 'committed') return moveRecords.save({ ...record, phase: 'committed' });
   if (outcome.kind === 'unknown') return updateMove(record, { kind: 'checking' });
-  moveRecords.save({ ...record, unsent: undefined, told: true });
+  moveRecords.save({ ...record, told: true });
   if (outcome.error !== undefined) failMove(record, describeProblem(outcome.error), suggestion);
 }
 
@@ -146,10 +150,7 @@ function showSaved(record: MoveRecord) {
 /** At the start of the app, before any message box is up: every move that quitting cut short. */
 export async function settleSavedMoves(): Promise<void> {
   const saved = waiting();
-  for (const record of saved) {
-    if (record.unsent) parkText({ workerId: record.sourceId, chatId: record.chatId }, record.unsent);
-    showSaved(record);
-  }
+  saved.forEach(showSaved);
   if (!saved.length) return;
   await reloadRemoteDaemons();
   await settleWaiting();
@@ -160,10 +161,25 @@ export function startMove(job: MoveJob): void {
   const { plan, to } = job;
   const { sourceId, chatId } = plan;
   if (isUnderWay(moveOf(sourceId, chatId))) return;
-  const record = recordOf(job);
+  let record: MoveRecord | undefined;
+  try {
+    record = recordOf(job);
+    holdMove(record.moveId, { workerId: sourceId, chatId }, record.owner);
+    moveRecords.begin(record);
+  } catch (error) {
+    if (record) {
+      releaseMove(record.moveId);
+      forgetTyped(record.typedId);
+    }
+    mfToast.error(
+      error instanceof MessageBusy
+        ? 'Wait for the message to come back before moving this chat.'
+        : 'Could not save your message.',
+    );
+    return;
+  }
   const { moveId } = record;
   const stop = new AbortController();
-  moveRecords.save(record);
   working.add(moveId);
   cancellable.set(moveId, stop);
   destinations.set(moveId, to);
@@ -182,6 +198,7 @@ export function cancelMove(moveId: string): boolean {
   const stop = cancellable.get(moveId);
   if (!stop) return false;
   cancellable.delete(moveId);
+  releaseMove(moveId);
   stop.abort();
   clearMove(moveId);
   return true;

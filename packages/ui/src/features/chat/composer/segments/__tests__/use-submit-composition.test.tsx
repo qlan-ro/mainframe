@@ -1,4 +1,5 @@
 /** The one submit path: what makes a draft sendable, the body it becomes, and what is left of it after. */
+import { outboxMetadata, useOutbox } from '@/features/chat/outbox/outbox';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
@@ -24,7 +25,6 @@ import type { Composition } from '../segment-model';
 import { useCanSubmit, useHasDraft, useSubmitComposition } from '../use-submit-composition';
 import { useSessionReferences } from '../../sessions/session-reference-store';
 import { draftItemsOf, useDraftContent, type NewDraftItem } from '../../draft-content/draft-content-store';
-import { unsentMetadata, useUnsentMessages } from '../../unsent/unsent-store';
 
 const CAPTURE: NewDraftItem = {
   kind: 'capture',
@@ -86,7 +86,7 @@ it('sends the draft whole, as it was before the reset, and leaves nothing of it'
     ],
     attachments: [{ ...FILE, status: { type: 'complete' } }],
     runConfig: RUN_CONFIG,
-    metadata: unsentMetadata(useUnsentMessages.getState().entries.slice(-1)[0]!.id),
+    metadata: outboxMetadata(useOutbox.getState().records.slice(-1)[0]!.id),
   });
   expect(reset).toHaveBeenCalledOnce();
   expect(useComposerSegments.getState().byThread[THREAD_ID]).toEqual({ committed: [], liveQuote: null });
@@ -219,7 +219,7 @@ it('sends captures ahead of the files, and keeps the draft whole until they are 
   expect(sent().content[0]!.text).toContain('> - `element1` — selector `.btn` — "wide"\n\nFix it');
   expect(draftItemsOf(THREAD_ID)).toEqual([]);
 
-  expect(useUnsentMessages.getState().entries.slice(-1)[0]?.draft).toMatchObject({ text: 'Fix it', items: [capture] });
+  expect(useOutbox.getState().records.slice(-1)[0]?.draft).toMatchObject({ text: 'Fix it', items: [capture] });
 });
 
 it('never sends a project knowledge command with a private file or drops the draft', () => {
@@ -237,7 +237,7 @@ it('sends an attached task with the typed draft once and retains its full descri
     projectId: 'project',
     adapterId: 'claude',
     taskKey: 'todo:t3',
-    task: { title: 'Clock', prompt, accepted: async () => {} },
+    task: { title: 'Clock', prompt },
   });
   try {
     expect(renderHook(() => useCanSubmit()).result.current).toBe(true);

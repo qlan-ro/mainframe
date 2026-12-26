@@ -1,6 +1,7 @@
 /** The main chat's words for a new side chat: its latest finished replies and what they answer, within a limit. */
 import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
 import { messageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { TurnRowBook, type TurnRows } from '@qlan-ro/mainframe-client-core/controller/turn-row-book';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
@@ -34,8 +35,8 @@ interface Finished {
 type Normal = ReturnType<typeof normalizeMessage>;
 
 /** Reads back from the newest message and stops once the limit is passed. */
-function finished(normal: readonly Normal[], state: ChatThreadState, rows: TurnRows): Finished {
-  const { slices, turns } = buildTurns(normal, chatTurnScope({ ...state, turnRows: rows }));
+function finished(normal: readonly Normal[], state: ChatThreadState, rows: TurnRows, cache: TurnCache): Finished {
+  const { slices, turns } = buildTurns(normal, chatTurnScope({ ...state, turnRows: rows }), cache);
   const read: Finished = { lines: [], size: 0 };
   const add = (line: string) => {
     read.size += line.length + (read.lines.length > 0 ? BETWEEN.length : 0);
@@ -74,6 +75,16 @@ function newest({ lines, size, until }: Finished, more: boolean): MainChatText {
   return { text: kept.reverse().join(BETWEEN), cut: true, until };
 }
 
+/** The converter hands an unchanged message back as the same object, so its normal form stays the same one too. */
+function normalizer() {
+  const made = new WeakMap<object, Normal>();
+  return (message: Parameters<typeof normalizeMessage>[0]): Normal => {
+    const normal = made.get(message) ?? normalizeMessage(message);
+    made.set(message, normal);
+    return normal;
+  };
+}
+
 /** Reads above the loaded messages on a copy, so the main chat's own window and scroll position stay as they are. */
 export async function readMainChat(controller: AcpChatController): Promise<MainChatText> {
   await controller.load();
@@ -83,8 +94,10 @@ export async function readMainChat(controller: AcpChatController): Promise<MainC
   const older = new AcpItemAccumulator();
   const rows = new TurnRowBook();
   const converter = new TranscriptConverter();
-  const loaded = state.messages.map(normalizeMessage);
-  let read = finished(loaded, state, state.turnRows);
+  const normalize = normalizer();
+  const cache = new TurnCache();
+  const loaded = state.messages.map(normalize);
+  let read = finished(loaded, state, state.turnRows, cache);
   let { hasMore, floorItemId } = controller.liveHistory;
   for (let page = 0; page < MAX_PAGES && hasMore && floorItemId && read.size <= MAX_CHARS; page++) {
     const copy = await controller.copyHistory(floorItemId, PAGE_ITEMS);
@@ -92,7 +105,8 @@ export async function readMainChat(controller: AcpChatController): Promise<MainC
     older.prepend(copy.updates ?? []);
     rows.addHistory(copy.turnRows ?? [], 'above');
     const above = converter.convert(older.itemsInOrder, () => new Date(0)).filter(({ id }) => !shown.has(id));
-    read = finished([...above.map(normalizeMessage), ...loaded], state, new Map([...rows.current, ...state.turnRows]));
+    const turnRows = new Map([...rows.current, ...state.turnRows]);
+    read = finished([...above.map(normalize), ...loaded], state, turnRows, cache);
     ({ hasBefore: hasMore, firstItemId: floorItemId } = copy);
   }
   return newest(read, hasMore);

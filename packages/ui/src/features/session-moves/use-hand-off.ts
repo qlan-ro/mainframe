@@ -5,7 +5,7 @@ import { linkCopy, linkedCopy } from '../cloud/linked-copy';
 import { projectAccess } from '../cloud/workspace';
 import { projectRemote, useClone } from './clone-project';
 import { Stopped, useLifetime } from './follow';
-import { hasUnsentFiles } from '../sessions/new-thread/draft-carry';
+import { leftBehind, type LeftBehind } from '../sessions/new-thread/unsent-in-chat';
 import type { HandOffRequest } from './hand-off-request';
 import { land, type Landing } from './landing';
 import { planMove, type MovePlan } from './move-flow';
@@ -20,7 +20,7 @@ import { useWorkerConnection } from './use-worker-connection';
 import { workerLink } from './worker-identity';
 
 type Planned =
-  { kind: 'worker'; plan: MovePlan; to: MoveDestination; files: boolean } | { kind: 'member'; plan: PersonPlan };
+  { kind: 'worker'; plan: MovePlan; to: MoveDestination; left: LeftBehind } | { kind: 'member'; plan: PersonPlan };
 
 async function remoteUrl(chatId: string, name: string) {
   const { remote, reason } = await projectRemote({ chatId });
@@ -85,7 +85,7 @@ function usePlan({ request, sourceId, client, choice: { target, choice }, leftOu
     const nextStep = suggestion?.nextStep ?? undefined;
     const to = { sourceId, source, chatId, workerId: client.linkId, projectId, adapterId, nextStep, leftOut };
     const plan = await planMove(to, sourceMoves(), client.moves);
-    return { kind: 'worker', plan, to: target.worker, files: hasUnsentFiles(chatId) };
+    return { kind: 'worker', plan, to: target.worker, left: leftBehind(chatId) };
   });
 }
 

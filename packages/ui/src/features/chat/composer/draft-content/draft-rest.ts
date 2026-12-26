@@ -3,8 +3,8 @@ import { chosenFileFor, useFileReferences, type ChosenFile } from '../../file-re
 import { rememberBot, takeBot, type RememberedBot } from '../bot-mention-memory';
 import type { Composition } from '../segments/segment-model';
 import { useComposerSegments } from '../segments/segment-store';
-import { asCommitted } from '../unsent/restore-draft';
-import { boundSummary, NOTHING_BOUND, putBound, takeBound, type BoundContent } from './bound-content';
+import { asCommitted } from '../../outbox/restore-draft';
+import { boundOf, boundSummary, NOTHING_BOUND, putBound, takeBound, type BoundContent } from './bound-content';
 
 /** What belongs to where the draft would run. */
 export interface LocalRest {
@@ -30,14 +30,16 @@ export function isEmptyRest(rest: DraftRest | undefined): boolean {
   return rest == null || (!isQuoting(rest.composition) && boundSummary(rest.bound) === '' && rest.file == null);
 }
 
+/** What of it can go with the message to another chat, left where it is. */
+export const restOf = (threadId: string): DraftRest => ({
+  composition: useComposerSegments.getState().byThread[threadId],
+  bound: boundOf(threadId),
+  file: chosenFileFor(threadId),
+});
+
 /** Takes it out of the stores. */
 export function takeRest(threadId: string): DraftRest {
-  const rest: DraftRest = {
-    composition: useComposerSegments.getState().byThread[threadId],
-    bound: takeBound(threadId),
-    file: chosenFileFor(threadId),
-    bot: takeBot(threadId),
-  };
+  const rest: DraftRest = { ...restOf(threadId), bound: takeBound(threadId), bot: takeBot(threadId) };
   useComposerSegments.getState().clear(threadId);
   useFileReferences.getState().clear(threadId);
   return rest;

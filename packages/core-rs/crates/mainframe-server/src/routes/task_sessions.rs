@@ -46,14 +46,14 @@ async fn import(
         // The first one stands, as in the store.
         keys.entry(link.chat_id).or_insert(link.task_key);
     }
-    let stored: Vec<_> = keys.clone().into_iter().collect();
+    let stored: Vec<_> = keys.into_iter().collect();
     let linked = ctx
         .core
         .db
         .call(move |db| db.chats.import_task_keys(&stored))
         .await?;
     for id in &linked {
-        ctx.chat.chat_manager.show_task_key(id, &keys[id]);
+        ctx.chat.chat_manager.show_task_link(id);
     }
     Ok(ok(serde_json::json!({ "imported": linked.len() })))
 }

@@ -11,9 +11,8 @@ import { useSubmitComposition } from '../../segments/use-submit-composition';
 // Loaded on demand: a first load under a busy runner takes longer than the wait below.
 import '@/features/review/locate-note';
 
-const { state, disk, renders, append, chat } = vi.hoisted(() => ({
+const { state, disk, renders, append } = vi.hoisted(() => ({
   append: vi.fn(),
-  chat: { runtime: undefined as unknown },
   state: { composer: { text: '' }, threadListItem: { id: 'chat', remoteId: 'chat' } },
   disk: { 'a.ts': '' } as Record<string, string | Error>,
   renders: new Set<() => void>(),
@@ -27,7 +26,10 @@ vi.mock('@assistant-ui/react', async () => {
   return {
     useAui: () => ({
       thread: { append },
-      composer: { __internal_getRuntime: () => chat.runtime, reset: () => {} },
+      composer: {
+        __internal_getRuntime: () => ({ getState: () => ({ ...state.composer, attachments: [] }) }),
+        reset: () => {},
+      },
     }),
     useAuiState: (select: (s: unknown) => unknown) => useSyncExternalStore(subscribe, () => select(state)),
     ComposerPrimitive: { Attachments: () => null },
@@ -72,7 +74,7 @@ const sent = () => append.mock.calls.map(([{ content }]) => content[0].text);
 
 beforeEach(() => {
   append.mockClear();
-  chat.runtime = { getState: () => ({ ...state.composer, attachments: [] }) };
+  state.threadListItem.id = 'chat';
   state.composer.text = '';
   disk['a.ts'] = 'one\ntwo';
   const lines = { startLine: 2, endLine: 2 };
@@ -128,7 +130,8 @@ it('sends nothing into the chat somebody opened while the file was read', async 
   render(strip());
   await act(async () => {});
   send();
-  chat.runtime = { getState: () => ({ text: 'another draft', attachments: [] }) };
+  state.threadListItem.id = 'another';
+  type('another draft');
   await act(() => new Promise((done) => setTimeout(done)));
   expect(sent()).toEqual([]);
   expect(draftItemsOf('chat')).toHaveLength(1);

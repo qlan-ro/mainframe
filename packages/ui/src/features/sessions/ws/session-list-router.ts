@@ -31,10 +31,10 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
  */
 import { chatsNamedBy, sessionAttentionId, isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { takeStash } from '@/features/chat/runtime/draft-stash';
+import { chatExists } from '@/lib/api/chats';
+import { purgeChat, scope } from '@/features/chat/outbox/outbox';
 import { dropDiffComments } from '@/features/chat/tools/bodies/kept-diff-comments';
-import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
 import { useLayoutStore } from '@/store/layout';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
@@ -69,15 +69,24 @@ export class SessionListRouter {
     this.unsubscribe = ws.onEvent((event: DaemonEvent) => this.route(event));
   }
 
+  private async forgetDeleted(chat: string) {
+    const place = scope(chat);
+    try {
+      if ((await chatExists(chat)) !== false) return;
+      purgeChat(chat, place);
+      if (this.disposed) return;
+      takeStash(chat);
+      dropDiffComments(chat);
+    } catch (error) {
+      console.warn('[sessions] could not check a session', { chat, error });
+    }
+  }
+
   private route(event: DaemonEvent): void {
     if (this.disposed) return;
     switch (event.type) {
       case 'chat.ended':
-        // Gone from the lists: nothing it held may outlive it.
-        useHeldQueue.getState().clearChat(event.chatId);
-        takeStash(event.chatId);
-        dropUnsentOf(event.chatId);
-        dropDiffComments(event.chatId);
+        void this.forgetDeleted(event.chatId);
         disclosureStore.clearAutomaticChat(event.chatId);
         releaseSubagentHistory(event.chatId);
         useLayoutStore.getState().endSessions([event.chatId]);

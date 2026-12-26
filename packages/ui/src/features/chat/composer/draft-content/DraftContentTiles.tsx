@@ -2,6 +2,7 @@
 
 import { mfToast } from '@/lib/toast';
 import { captureLabels } from '@/features/run/format-captures';
+import { draftGeneration } from '@/features/sessions/new-thread/draft-generation';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import {
   useDraftContent,
@@ -76,12 +77,19 @@ function CodeLines({ item }: { item: DraftCodeNote }) {
 }
 
 function removeGroup(threadId: string, items: DraftCodeNote[], name: string) {
+  const generation = draftGeneration(threadId);
   const undo = useDraftContent.getState().removeGroup(
     threadId,
     items.map((item) => item.id),
   );
   mfToast.info(`Removed ${items.length} notes on ${name}`, {
-    action: { label: 'Undo', onClick: undo },
+    action: {
+      label: 'Undo',
+      onClick: () => {
+        if (draftGeneration(threadId) === generation && undo()) return;
+        mfToast.info('Nothing to undo', { description: 'That draft was sent, closed or moved.' });
+      },
+    },
   });
 }
 

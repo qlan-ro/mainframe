@@ -9,7 +9,7 @@ import { mfToast } from '@/lib/toast';
 import { useEffect } from 'react';
 import { getLastDaemonId } from '@/lib/daemon/last-daemon';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { writtenNow } from '@/features/chat/composer/unsent/open-composers';
+import { writtenNow } from '@/features/chat/outbox/open-composers';
 import { watchTurn } from '@/features/sessions/navigation-turn';
 import type { UseDaemonRegistryResult } from './use-daemon-registry';
 

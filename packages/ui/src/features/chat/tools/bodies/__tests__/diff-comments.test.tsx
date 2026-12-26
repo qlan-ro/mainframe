@@ -13,6 +13,7 @@ vi.mock('@assistant-ui/react', async (original) => ({
   ...(await original<typeof import('@assistant-ui/react')>()),
   useAuiState: (read: (state: object) => unknown) => read({ threadListItem: { id: '__LOCALID_1' } }),
 }));
+vi.mock('@/lib/api/chats', () => ({ chatExists: async () => false }));
 vi.mock('../../chat-tool-context', () => ({ useOpenFile: () => ({}) }));
 
 const HUNKS = [{ oldStart: 1, newStart: 1, oldLines: 1, newLines: 2, lines: ['-old', '+one', '+two'] }];
@@ -81,10 +82,10 @@ it.each([
   ['it is removed', () => fireEvent.click(screen.getByRole('button', { name: 'Remove' }))],
   ['its session is deleted', ended],
   ['its worker is removed or you sign out', () => forgetWorkers(() => true)],
-])('drops it once %s', (_, end) => {
+])('drops it once %s', async (_, end) => {
   const first = show();
   write('added line 2', 'Never mind');
-  act(end as () => void);
+  await act(async () => (end as () => void)());
   first.unmount();
   show();
   expect(screen.queryByText('Never mind')).toBeNull();

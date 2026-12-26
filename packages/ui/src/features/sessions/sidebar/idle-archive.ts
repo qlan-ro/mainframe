@@ -1,7 +1,6 @@
 import { sessionUnchanged } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
-import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
 import { workerApi } from '../../projects/placement/worker-client';
 import { patchWorkerItem, useWorkerSessions } from '../runtime/worker-sessions';
 import { chatToSessionItem, type SessionItem } from '../view-model/chat-to-thread-custom';
@@ -29,10 +28,7 @@ export async function archiveIdle(worker: string, item: SessionItem, undo?: () =
         }
         await api.sessions.archive(id, false, chat.updatedAt);
         patchWorkerItem(worker, id, () => null);
-        if (getActiveDaemon().id === worker) {
-          dropUnsentOf(id);
-          await refreshMountedChats([id]);
-        }
+        if (getActiveDaemon().id === worker) await refreshMountedChats([id]);
       },
       undo,
     );

@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
-import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
+import { purgeChat } from '@/features/chat/outbox/outbox';
 import { useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import type { DraftRowModel } from '../new-thread/draft-row';
@@ -45,7 +45,7 @@ export function useDraftRow(allItems: SessionItem[]): DraftRowState {
     // A New, or leaving the draft, keeps what was typed, its file and what did not go out.
     emptyDraftComposer(aui.threads, draftId);
     useFileReferences.getState().clear(draftId);
-    dropUnsentOf(draftId);
+    purgeChat(draftId);
     markDraftDiscarded(draftId);
     const { returnThreadId, clear } = useDraftReturnTarget.getState();
     const target = returnThreadId ?? allItems[0]?.id ?? null;

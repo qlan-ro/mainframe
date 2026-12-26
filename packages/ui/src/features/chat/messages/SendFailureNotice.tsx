@@ -1,3 +1,4 @@
+import { drop, REMOVABLE } from '../outbox/outbox';
 import type { PromptRemedy } from '@qlan-ro/mainframe-types';
 import { useChatExtras } from '../runtime/chat-extras';
 
@@ -56,7 +57,7 @@ export function SendFailureNotice({ error, clientId, remedy, deliveryUnknown }: 
           <button
             type="button"
             data-testid="chat-user-message-remove"
-            onClick={() => chatExtras.dropFailedMessage(clientId)}
+            onClick={() => drop(clientId, REMOVABLE)}
             className="text-xs font-medium text-accent-ink hover:underline"
           >
             Remove

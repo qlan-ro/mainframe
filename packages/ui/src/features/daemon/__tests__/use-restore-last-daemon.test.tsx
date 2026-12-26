@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
 import { setLastDaemonId } from '@/lib/daemon/last-daemon';
-import { useOpenComposer } from '@/features/chat/composer/unsent/open-composers';
+import { useOpenComposer } from '@/features/chat/outbox/open-composers';
 import { takeTurn } from '@/features/sessions/navigation-turn';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { SwitchOptions } from '../switch-options';

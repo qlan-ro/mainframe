@@ -11,6 +11,7 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { Button } from '@/components/ui/button';
 import { BottomStrip } from '../chat/composer/strips/BottomStrip';
+import { LeftMessages } from '../chat/composer/unsent/UnsentNotices';
 import { useChatExtras } from '../chat/runtime/chat-extras';
 import { DesktopThreadComposer } from '../chat/thread/DesktopThreadComposer';
 import type { ChatThreadVariant } from '../chat/thread/TranscriptThread';
@@ -112,7 +113,15 @@ export function MoveAwareComposer(props: { variant: ChatThreadVariant; readOnly:
   const sent = useChatOffer(chatId, chat?.projectId);
   const accepted = useAcceptedOffers((s) => (sent ? s.byOffer[sent.offer.id]?.prepared : undefined));
   const taken = sent?.offer.status === 'completed' ? sent.offer.recipientId : link && movedToMember(link);
-  if (chat && taken) return <ReadOnly note={<HandedOffNote localId={chat.projectId} member={taken} />} />;
+  if (chat && taken) {
+    const note = (
+      <>
+        <LeftMessages chatId={chat.id} />
+        <HandedOffNote localId={chat.projectId} member={taken} />
+      </>
+    );
+    return <ReadOnly note={note} />;
+  }
   if (move && isUnderWay(move)) return <ReadOnly note={<MovingLine move={move} />} />;
   const held = move?.state.kind === 'held' ? move.state.problem : undefined;
   if (link && chat) return <ReadOnly note={<MovedNote key={link.moveId} link={link} chat={chat} held={held} />} />;

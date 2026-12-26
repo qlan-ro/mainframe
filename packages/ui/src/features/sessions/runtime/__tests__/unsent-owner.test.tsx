@@ -1,4 +1,6 @@
 /** A message that did not go in stays above the field of its session, whole, until the person sends, edits or removes it. */
+import { restartOutbox as openOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+
 import {
   aui,
   flush,
@@ -19,7 +21,6 @@ import {
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
-import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { draftItemsOf } from '@/features/chat/composer/draft-content/draft-content-store';
 import { CmEditorWithComments } from '@/features/editor/inline-comments/CmEditorWithComments';
 import { getAttachment, uploadAttachments } from '@/lib/api/attachments';
@@ -178,13 +179,9 @@ it('takes a comment off its line only for a message that is kept, and Edit puts 
 
 /** Ends the app and starts it again on what it wrote down. */
 async function restart(chatId: string, extra?: ReactNode) {
-  act(() => void window.dispatchEvent(new Event('pagehide')));
-  const stored = localStorage.getItem('mf:unsent')!;
   cleanup();
   chatControllerRegistry.disposeAll();
-  useUnsentMessages.setState({ entries: [] });
-  localStorage.setItem('mf:unsent', stored);
-  await useUnsentMessages.persist.rehydrate();
+  await openOutbox();
   vi.mocked(listChats).mockResolvedValue([makeChat({ id: chatId, projectId: 'p1', title: 'Chat' })]);
   const { showChat } = mount(extra);
   await openDraft();

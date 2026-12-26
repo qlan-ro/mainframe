@@ -17,7 +17,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
-import { useOpenComposer, type Written } from '@/features/chat/composer/unsent/open-composers';
+import { useOpenComposer, type Written } from '@/features/chat/outbox/open-composers';
 import { handoffDraft, isEmptyDraft, takeStash, waitForStash } from '@/features/chat/runtime/draft-stash';
 import { putDraft, stashOf } from '@/features/chat/runtime/take-drafts';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -34,6 +34,7 @@ export function DraftKeeper({ chatId }: { chatId: string }): null {
     chatId,
     () => latest.current,
     () => aui.thread.composer().setText(''),
+    () => aui.thread.composer().reset(),
   );
 
   useEffect(() => {

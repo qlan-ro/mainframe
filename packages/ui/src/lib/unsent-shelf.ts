@@ -42,14 +42,12 @@ export function createShelf<T>(): Shelf<T> {
   };
 }
 
-const keepers = new Set<(gone: Gone) => void>();
-/** For a store that saves what was written: it goes with its worker too. */
-export function onForgetWorkers(forget: (gone: Gone) => void): void {
-  keepers.add(forget);
-}
+const listeners: ((gone: Gone, account?: string) => void)[] = [];
+export const onWorkersForgotten = (listener: (gone: Gone, account?: string) => void): void =>
+  void listeners.push(listener);
 
 /** The person can no longer reach these workers, so nothing written for them can come back. */
-export function forgetWorkers(gone: Gone): void {
-  for (const forget of keepers) forget(gone);
+export function forgetWorkers(gone: Gone, account?: string): void {
+  for (const listener of listeners) listener(gone, account);
   for (const workers of shelves) for (const id of [...workers.keys()]) if (gone(id)) workers.delete(id);
 }

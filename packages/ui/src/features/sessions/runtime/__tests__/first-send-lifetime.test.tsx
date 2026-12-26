@@ -1,4 +1,6 @@
 /** Where a first message that did not go out (C14) is kept, and until when. */
+import { closeDrafts, reopenDrafts, purgeChat } from '@/features/chat/outbox/outbox';
+import { hold } from '@/features/chat/outbox/__tests__/outbox-kit';
 import {
   draftRow,
   flush,
@@ -9,6 +11,7 @@ import {
   PORT,
   press,
   prompt,
+  refusal,
   region,
   send,
   SETUP,
@@ -21,8 +24,6 @@ import {
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { closeUnsentDrafts, dropUnsentOf, reopenUnsentDrafts } from '@/features/chat/composer/unsent/unsent-store';
 import { archiveChat } from '@/lib/api/chats';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -87,14 +88,14 @@ it('waits for its own daemon, and for the next draft there', async () => {
   await type('unsent');
   await send();
   act(() => {
-    closeUnsentDrafts();
+    closeDrafts();
     setActiveDaemon({ ...LOCAL, id: 'remote-1', kind: 'remote' });
-    reopenUnsentDrafts(id);
+    reopenDrafts(id);
   });
   expect(notices()).toEqual([]);
   act(() => {
     setActiveDaemon(LOCAL);
-    reopenUnsentDrafts(id);
+    reopenDrafts(id);
   });
   expect(notices()).toHaveLength(1);
 });
@@ -114,13 +115,12 @@ it.each<[string, (id: string) => void, string[]]>([
   await flush();
   expect(archiveChat).toHaveBeenCalledWith(PORT, 'late', false);
   expect(prompt).not.toHaveBeenCalled();
-  expect(unsent().map(({ failure }) => failure?.reason)).toEqual(reasons);
+  expect(unsent().map(({ reason }) => reason)).toEqual(reasons);
 });
 
 it.each<[string, (chatId: string) => unknown]>([
-  ['is archived', (chatId) => makeChatsRemoteAdapter(PORT).archive(chatId)],
   ['is deleted', (chatId) => makeChatsRemoteAdapter(PORT).delete(chatId)],
-  ['ends', dropUnsentOf],
+  ['ends', purgeChat],
 ])('goes when its session %s, and a later failure does not bring it back', async (_what, end) => {
   mount();
   await openDraft();
@@ -128,11 +128,21 @@ it.each<[string, (chatId: string) => unknown]>([
   prompt.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)));
   await type('unsent');
   await send();
-  await act(async () => end(unsent()[0]!.threadId));
+  await act(async () => end(unsent()[0]!.chat));
   expect(unsent()).toEqual([]);
   await act(async () => refuse(UNCONFIRMED));
   await flush();
   expect(unsent()).toEqual([]);
+});
+
+it('stays through the archive of its session, which can be undone', async () => {
+  mount();
+  await openDraft();
+  prompt.mockRejectedValueOnce(refusal('No'));
+  await type('unsent');
+  await send();
+  await act(async () => makeChatsRemoteAdapter(PORT).archive(unsent()[0]!.chat));
+  expect(unsent()).toMatchObject([{ state: 'failed', draft: { text: 'unsent' } }]);
 });
 
 it('returns a message a Stop took back to its own session, and not to the draft opened next', async () => {
@@ -142,7 +152,7 @@ it('returns a message a Stop took back to its own session, and not to the draft 
   await send();
   const chatId = chatControllerRegistry.get(id)!.getDaemonId();
   const held = { chatId, uuid: 'held', messageId: 'held', content: 'queued', timestamp: new Date().toISOString() };
-  act(() => useHeldQueue.getState().hold(chatId, held, { temporary: true }));
+  act(() => hold(chatId, held, { temporary: true }));
   await showChat();
   const column = region('chat column');
   await waitFor(() => expect(column.getByTestId('chat-composer-input')).toHaveValue('queued'));
@@ -156,16 +166,17 @@ it('removing a failed task message leaves the next draft unrelated', async () =>
   act(() =>
     patchDraftConfig(id, {
       taskKey: 'todo:t3',
-      task: { title: 'Clock', prompt: 'Check the clock', accepted: async () => {} },
+      task: { title: 'Clock', prompt: 'Check the clock' },
     }),
   );
   create.mockRejectedValueOnce(new Error('offline'));
   await type('Check the time zone');
   await send();
-  expect(getDraftConfig(id)?.taskKey).toBe('todo:t3');
+  expect(unsent()).toMatchObject([{ setup: { taskKey: 'todo:t3' } }]);
   await press('discard');
   expect(getDraftConfig(id)?.taskKey).toBeUndefined();
   await type('Update the changelog');
   await send();
+  expect(create.mock.lastCall?.[2]).not.toHaveProperty('taskKey');
   expect(notices()).toEqual([]);
 });

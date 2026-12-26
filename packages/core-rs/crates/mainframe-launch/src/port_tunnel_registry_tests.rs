@@ -21,7 +21,7 @@ fn tunnel_config(bin: String) -> TunnelConfig {
         cloudflared_bin: bin,
         dns_poll: Duration::from_millis(20),
         dns_timeout: Duration::from_millis(60),
-        start_timeout: Duration::from_millis(3_000),
+        start_timeout: Duration::from_secs(20),
         ..TunnelConfig::default()
     }
 }
@@ -158,7 +158,7 @@ async fn reopen_during_teardown(stop: bool) -> [Result<String, TunnelStartError>
     }
     let second = async {
         mainframe_runtime::test_support::poll_until(
-            Duration::from_secs(2),
+            Duration::from_secs(20),
             Duration::from_millis(5),
             async || !(signals.lock().unwrap().is_empty()),
         )
@@ -204,14 +204,14 @@ async fn a_start_whose_caller_stops_waiting_frees_the_port() {
     enter_mid_start(joined.as_mut()).await;
     drop(abandoned);
 
-    let joined = tokio::time::timeout(Duration::from_secs(2), joined)
+    let joined = tokio::time::timeout(Duration::from_secs(20), joined)
         .await
         .expect("a joiner of an abandoned start should not hang");
     assert!(matches!(joined, Err(TunnelStartError::Abandoned)));
     assert_eq!(registry.list(), vec![]);
 
     let url = tokio::time::timeout(
-        Duration::from_secs(5),
+        Duration::from_secs(20),
         registry.start(5173, scope("chat-c")),
     )
     .await

@@ -131,18 +131,18 @@ function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; st
           project={multi ? projects.find((p) => p.id === todo.project_id) : undefined}
           onCycle={(t) => void move(port, t.id, nextTodoStatus(t.status), t.project_id)}
           onEdit={(t) => openEdit({ projectId: t.project_id, todoId: t.id })}
-          onStart={(t) => void startSession(t.id, t.project_id, t.status)}
+          onStart={(t) => void startSession(t.id, t.project_id)}
         />
       ))}
     </>
   );
 }
 
+const collapsedGroups = () => Object.fromEntries(GROUPS.map((g) => [g.status, g.collapsedByDefault]));
+
 function TaskList({ port, tasks, canAdd, onReload }: TaskListProps) {
   const { own, shared, ownShown, sharedShown } = tasks;
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(GROUPS.map((g) => [g.status, g.collapsedByDefault])),
-  );
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(collapsedGroups);
   const statuses = [...ownShown.map((todo) => todo.status), ...sharedShown.map(({ issue }) => issue.status)];
 
   const none = own.todos.length + shared.tasks.length === 0;

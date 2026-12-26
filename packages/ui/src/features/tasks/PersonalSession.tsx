@@ -22,7 +22,7 @@ function Start({ todo, port }: { todo: Todo; port: number }) {
       data-testid={'task-start-' + todo.id}
       size="xs"
       variant="ghost"
-      onClick={() => void start(todo.id, todo.project_id, todo.status)}
+      onClick={() => void start(todo.id, todo.project_id)}
     >
       Start
     </Button>

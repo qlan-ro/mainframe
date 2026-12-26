@@ -114,6 +114,24 @@ impl ChatManager {
         Ok(())
     }
 
+    /// Removes a chat whose first prompt was refused. Nothing ran in it, so its folder's processes and launches are
+    /// somebody else's and keep running, and its worktree stays. A chat that was used after all is kept.
+    pub async fn discard_unsent_chat(&self, chat_id: &str) -> Result<(), DiscardError> {
+        let _closing = self.lifecycle.claim_closing(&[chat_id]).await;
+        let Some(chat) = self.shared.deps.chats_get(chat_id)? else {
+            return Ok(());
+        };
+        if self.session_is_spawned(chat_id) || chat.vendor_session_id.is_some() {
+            return Ok(());
+        }
+        self.forget_live_chat(&chat);
+        self.shared.deps.chats_delete(chat_id)?;
+        self.shared.deps.emit_event(DaemonEvent::ChatEnded {
+            chat_id: chat_id.to_string(),
+        });
+        Ok(())
+    }
+
     fn scratch_shared(&self, chat: &Chat, scratch_path: &str) -> Result<bool, SeamError> {
         let chats = self.shared.deps.chats_list(&chat.project_id)?;
         Ok(chats.iter().any(|other| {

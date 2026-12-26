@@ -31,17 +31,12 @@ export function rememberMove(chatId: string, link: MoveLink | null, workerId?: s
   for (const listener of listeners) listener();
 }
 
-export async function readMoveStatus(chatId: string): Promise<MoveLink | null> {
+async function readMoveStatus(chatId: string): Promise<MoveLink | null> {
   const worker = getActiveDaemon().id;
   const link = await sourceMoves().status(chatId);
   if (getActiveDaemon().id !== worker) throw new Error('The active worker changed. Reopen this session.');
   rememberMove(chatId, link);
   return link;
-}
-
-/** True only for a session the source worker confirmed as moved. */
-export async function isMoved(chatId: string): Promise<boolean> {
-  return (await readMoveStatus(chatId)) != null;
 }
 
 export function useMoveStatus(chatId: string | undefined): MoveLink | null | undefined {

@@ -1,4 +1,5 @@
 /** The phone opens chat A, sends, opens B and comes back to A while the send's outcome is still on its way. */
+import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { AssistantRuntimeProvider, ThreadPrimitive } from '@assistant-ui/react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -22,7 +23,6 @@ import { getChat } from '@/lib/api/chats';
 import { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import { keyedMessageId } from '@/features/chat/controller/keyed-message-id';
 import { projectChatThreadMessages } from '@/features/chat/controller/project-messages';
-import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { UserMessage } from '@/features/chat/messages/UserMessage';
 import { useChatThreadRuntime } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -115,7 +115,7 @@ const press = async (name: string) => {
 };
 
 beforeEach(async () => {
-  useUnsentMessages.setState({ entries: [] });
+  resetOutbox();
   vi.clearAllMocks();
   reported.clear();
   vi.mocked(getChat).mockImplementation(async (_port, id) => makeChat({ id }));
@@ -270,8 +270,25 @@ it('settles an unconfirmed message once the user removes it from the queue', asy
   acp.emitQueueState('A', [
     { chatId: 'A', messageId, uuid: 'u1', content: 'ship it', timestamp: '2026-01-01T00:00:00.000Z' },
   ]);
-  await flushMicrotasks();
-  expect(reported.get('A')).toMatchObject([{ id: 'lost', state: 'queued' }]);
+  await vi.waitFor(() => expect(reported.get('A')).toMatchObject([{ id: 'lost', state: 'queued' }]));
   expect(await command({ type: 'remove-queued', chatId: 'A', messageId })).toMatchObject({ ok: true });
+  expect(reported.get('A')).toEqual([]);
+});
+
+it('takes the Retry off an unconfirmed message once the conversation shows it', async () => {
+  await command({ type: 'send', key: 'lost', chatId: 'A', text: 'ship it' });
+  acp.promptCalls[0]!.refuse({ message: 'socket closed' });
+  await flushMicrotasks();
+  render(<Page controller={created[0]!} />);
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+
+  const containerId = await keyedMessageId('A', 'lost');
+  const _meta = { '_mainframe.dev': { containerId } };
+  await act(async () => {
+    acp.emitUpdate('A', { ...userMessageUpdate(`message:0:top:${containerId}`, 'ship it'), _meta } as never);
+    await flushMicrotasks();
+  });
+  await vi.waitFor(() => expect(screen.getAllByText('ship it')).toHaveLength(1));
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   expect(reported.get('A')).toEqual([]);
 });

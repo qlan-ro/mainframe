@@ -84,6 +84,7 @@ export async function reinitializeDraftAdapter(
       ...(current.inputFolders !== undefined ? { inputFolders: current.inputFolders } : {}),
       ...(current.pendingWorktree !== undefined ? { pendingWorktree: current.pendingWorktree } : {}),
       ...(current.taskKey !== undefined ? { taskKey: current.taskKey } : {}),
+      ...(current.task !== undefined ? { task: current.task } : {}),
       // An earlier attempt may have made a session with the other adapter.
       ...(current.requestId !== undefined ? { requestId: crypto.randomUUID() } : {}),
       // Switching adapters must not silently drop the user's temporary choice (todo #346).

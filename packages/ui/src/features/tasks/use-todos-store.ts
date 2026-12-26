@@ -9,7 +9,9 @@
  * 2026-10 redesign — there is no `view` field any more.)
  *
  * Mutations call lib/api/todos then refresh (refetch-on-mutation;
- * single-window, no WS event for todos).
+ * single-window, no WS event for todos). A task the daemon starts with a
+ * chat's first message is read again on that chat's `chat.updated`
+ * (task-start-subscriber.ts).
  *
  * The `port` and `projectId` are passed into load/mutation actions —
  * not held as store state — so the caller threads them from its own scope.

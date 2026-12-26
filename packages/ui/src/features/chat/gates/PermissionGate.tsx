@@ -1,5 +1,6 @@
 import { editPreview } from './edit-preview';
 import { requestSummary } from './request-summary';
+import { RequestedFolder, requestedFolder } from './RequestedFolder';
 import { useRef, useState } from 'react';
 import { ChevronRight, ShieldIcon, TerminalIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -183,6 +184,7 @@ function offeredOptions(options: PermissionOption[], saves: boolean, suggested: 
 function allowedParts(
   name: string,
   command: string | undefined,
+  folder: string | undefined,
   details: string | undefined,
   grants: readonly GrantLine[],
 ) {
@@ -194,6 +196,7 @@ function allowedParts(
       text: command ? `${visibleLine(name)}\n${visibleText(command)}` : visibleLine(name),
     },
   ];
+  if (folder) parts.push({ id: 'folder', name: 'the folder', text: folder });
   if (details !== undefined) parts.push({ id: 'details', name: 'the details', text: details });
   if (grants.length > 0) {
     parts.push({
@@ -214,6 +217,7 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
   const offersAlways = options.some((option) => option.kind === 'allow_always');
   const command = commandOf(request.input);
   const preview = editPreview(request.toolName, request.input);
+  const folder = requestedFolder(request.toolName, request.input);
   const title = command
     ? 'Run a command'
     : preview && typeof request.input.file_path === 'string'
@@ -228,6 +232,7 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
   const parts = allowedParts(
     name,
     command || preview || undefined,
+    folder,
     detailsOpen ? detailsText : undefined,
     offersAlways ? grants : [],
   );
@@ -257,6 +262,7 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
             Agent’s note: <bdi>{visibleText(request.input.description)}</bdi>
           </p>
         )}
+        {folder && <RequestedFolder folder={folder} />}
         <DetailsDisclosure text={detailsText} open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
         {offersAlways && <GrantList grants={grants} />}
         <OmittedList omitted={omitted} offersAlways={offersAlways} />

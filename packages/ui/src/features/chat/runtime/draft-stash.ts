@@ -87,12 +87,13 @@ export function stashedChats(): string[] {
   return stash.ids(workerId());
 }
 
-export const peekStash = (chatId: string): DraftStash | undefined => stash.peek(workerId(), chatId);
-
-export function hasStash(chatId: string): boolean {
-  const stashed = peekStash(chatId);
-  return stashed != null && !isEmptyDraft(stashed);
+/** Without taking it. Undefined when nothing was written in it. */
+export function peekStash(chatId: string): DraftStash | undefined {
+  const stashed = stash.peek(workerId(), chatId);
+  return stashed && !isEmptyDraft(stashed) ? stashed : undefined;
 }
+
+export const hasStash = (chatId: string): boolean => peekStash(chatId) !== undefined;
 
 /**
  * Pass a draft from the composer that stops showing a chat to the one that
@@ -117,11 +118,6 @@ export function parkDraft(chatId: string, draft: DraftStash): void {
 export interface ParkedAt {
   workerId: string;
   chatId: string;
-}
-
-/** For a chat no composer holds yet. */
-export function parkText({ workerId, chatId }: ParkedAt, text: string): void {
-  park(workerId, chatId, { text, attachments: [] });
 }
 
 /** Gives the chat that stands for another one now what waits for it. What was bound to the old checkout is dropped. */
