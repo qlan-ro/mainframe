@@ -1,8 +1,8 @@
 'use client';
 
-/** The composer's `+` (C4): attach files, or mention a file or agent. */
+/** The composer's `+` (C4): attach files, mention a file or agent, or pick a command or skill. */
 import { useRef, useState, type RefObject } from 'react';
-import { AtSignIcon, FileTextIcon, PlusIcon } from 'lucide-react';
+import { AtSignIcon, FileTextIcon, PlusIcon, WrenchIcon } from 'lucide-react';
 import { PaperclipIcon } from '@/components/ui/glyphs';
 import { ComposerPrimitive, useAui } from '@assistant-ui/react';
 import {
@@ -124,7 +124,8 @@ export function ComposerAddMenu({
               afterClose.current = () => openMention('/');
             }}
           >
-            Commands and skills…
+            <WrenchIcon />
+            Run a command or skill…
             <DropdownMenuShortcut>/</DropdownMenuShortcut>
           </DropdownMenuItem>
         </DropdownMenuContent>

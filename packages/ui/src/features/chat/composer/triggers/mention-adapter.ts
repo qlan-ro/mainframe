@@ -44,18 +44,19 @@ export function classifyMention(token: string): Classified {
   return dir.startsWith('/') || dir.startsWith('~') ? { mode: 'fs', dir, leaf } : { mode: 'tree', dir, leaf };
 }
 
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1).replace(/\/$/u, '');
 const pathItem = (path: string) => fileItem({ path, name: path.split('/').pop() || path });
 const fileItem = (f: Pick<FileResult, 'path' | 'name'>): TriggerItem => ({
   id: f.path,
   type: 'file',
   label: f.name,
-  description: f.path,
+  description: folderOf(f.path),
 });
 const treeItem = (e: FileTreeEntry): TriggerItem => ({
   id: e.path,
   type: e.type === 'directory' ? 'directory' : 'file',
   label: e.name,
-  description: e.path,
+  description: folderOf(e.path),
 });
 const agentItem = (a: AgentConfig): TriggerItem => ({
   id: a.name,
@@ -206,8 +207,7 @@ export function buildMentionTriggerAdapter(
     const files = q ? cached : [...new Set([...cached.map((f) => f.id), ...openFiles])].map(pathItem);
     return closestNames([...files, ...matchedSessions, ...matched], q).map((item) => {
       if (item.type === 'file') {
-        const folder = item.id.slice(0, item.id.lastIndexOf('/') + 1).replace(/\/$/u, '');
-        return { ...item, description: folder, section: q ? 'Files' : 'Files in this session' };
+        return { ...item, section: q ? 'Files' : 'Files in this session' };
       }
       const section = item.type === 'session' ? 'Sessions' : item.type === 'agent' ? 'Agents' : 'Bots';
       return { ...item, section };

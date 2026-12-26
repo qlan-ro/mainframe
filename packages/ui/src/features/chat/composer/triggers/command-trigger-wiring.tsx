@@ -6,8 +6,10 @@ export function commandItemTestId(item: TriggerItem): string | undefined {
 
 export function closestNames(items: TriggerItem[], query: string) {
   const rank = (item: TriggerItem) => {
-    const label = item.label.toLowerCase();
-    return label.startsWith(query) ? 0 : label.includes(query) ? 1 : 2;
+    const names = [item.label.toLowerCase()];
+    if (item.type === 'skill') names.push(item.id.toLowerCase());
+    if (names.some((name) => name.startsWith(query))) return 0;
+    return names.some((name) => name.includes(query)) ? 1 : 2;
   };
   return items.sort((a, b) => rank(a) - rank(b));
 }

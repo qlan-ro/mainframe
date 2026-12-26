@@ -32,6 +32,8 @@ import { useSessionMentionSource } from '../sessions/use-session-mention-source'
 import { createSessionInsertion } from '../sessions/session-trigger-wiring';
 import { useOpenFiles } from './use-open-files';
 import { getSessionFiles, searchFiles, getFileTree, browseFilesystem } from '@/lib/api/files';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { recentSlash } from './recent-slash';
 import { buildSlashTriggerAdapter } from './slash-trigger-adapter';
 import { commandItemTestId } from './command-trigger-wiring';
 import { mentionItemTestId, useMentionItems } from './bot-mention-wiring';
@@ -64,11 +66,16 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
   // fall back to the draft's project and folder so `@` file search works on a
   // fresh thread. See resolveDraftChatContext.
   const draft = useDraftConfig(activeChatId != null && chatConfig == null ? activeChatId : null);
-  const { projectId, folder, fileChatId: chatId } = resolveDraftChatContext(activeChatId, chatConfig, draft);
+  const { projectId, folder, adapterId, fileChatId: chatId } = resolveDraftChatContext(activeChatId, chatConfig, draft);
 
   const { slash } = useChatSkills();
   const agents = useChatAgents();
-  const slashAdapter = useMemo(() => buildSlashTriggerAdapter(slash.skills, slash.commands), [slash]);
+  const scope = JSON.stringify([getActiveDaemon().id, projectId, adapterId]);
+  const recent = useMemo(() => recentSlash(scope), [scope]);
+  const slashAdapter = useMemo(
+    () => buildSlashTriggerAdapter(slash.skills, slash.commands, recent.group),
+    [slash, recent],
+  );
 
   const mentionCache = useMemo(
     () =>
@@ -114,6 +121,8 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
         formatter: literalDirectiveFormatter('/'),
         itemTestIdPrefix: 'composer-skill-item',
         itemTestId: commandItemTestId,
+        inlineDetails: true,
+        onInserted: recent.remember,
       },
       {
         char: '@',
@@ -126,7 +135,7 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
         closeOnInsert: shouldCloseTriggerOnInsert,
       },
     ],
-    [slashAdapter, mentionAdapter, insertion],
+    [slashAdapter, mentionAdapter, insertion, recent],
   );
 
   return { triggers, refreshSessions: sessions.refresh };

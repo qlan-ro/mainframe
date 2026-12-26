@@ -46,6 +46,7 @@ vi.mock('@/features/skills/use-chat-skills', () => ({
   useChatAgents: () => source.agents,
 }));
 vi.mock('@/lib/api/files', () => ({
+  getSessionFiles: async () => [],
   searchFiles: (...args: unknown[]) => api('search', ...args),
   getFileTree: (...args: unknown[]) => api('tree', ...args),
   browseFilesystem: (...args: unknown[]) => api('browse', ...args),
@@ -107,15 +108,16 @@ const TEXT: Record<string, string> = {
   [BAR_AGENT]: 'rebar-helperHelps with bar',
   [FOO_SESSION]: 'Foo refactor',
   [BAR_SESSION]: 'Old bar cleanup',
-  [FILE]: 'bar.tssrc/bar.ts',
-  [SPACED_FILE]: 'bar notes.mddocs/bar notes.md',
-  [DIR]: 'Componentssrc/Components',
-  [SPACED_DIR]: 'my codesrc/my code',
-  [DIR_FILE]: 'config.tssrc/config.ts',
+  [FILE]: 'bar.tssrc',
+  [SPACED_FILE]: 'bar notes.mddocs',
+  [DIR]: 'Componentssrc',
+  [SPACED_DIR]: 'my codesrc',
+  [DIR_FILE]: 'config.tssrc',
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   useSessionReferences.setState({ byThread: {} });
   api.mockImplementation(async (endpoint: string) =>
     endpoint === 'search'
@@ -136,6 +138,7 @@ it.each<[string, string[], unknown[]?]>([
   ['/', [COMMAND, PLUGIN_SKILL, SKILL]],
   ['/LAUNCH', [COMMAND, PLUGIN_SKILL]],
   ['/launch.json', [COMMAND]],
+  ['/tools:rev', [PLUGIN_SKILL]],
   ['/writer', [SKILL]],
   ['/author', [SKILL]],
   ['/drafts', [SKILL]],
@@ -200,23 +203,27 @@ it('asks for sessions again when the list opens, and ties a picked one to its tr
 });
 
 it.each([
-  ['', '@'],
-  ['hello', 'hello @'],
-])('"Mention" on the draft "%s" opens the list without submitting; Escape keeps the draft', async (draft, text) => {
-  render(<Harness />);
-  if (draft) type(draft);
-  fireEvent.pointerDown(screen.getByTestId('composer-add-menu'), { button: 0 });
-  fireEvent.click(await screen.findByTestId('composer-add-mention'));
-  expect(await screen.findByTestId(FOO_SESSION)).toBeInTheDocument();
-  expect(input()).toHaveFocus();
+  ['', '@', 'composer-add-mention', FOO_SESSION],
+  ['hello', 'hello @', 'composer-add-mention', FOO_SESSION],
+  ['', '/', 'composer-add-command', COMMAND],
+])(
+  'Add on the draft "%s" opens %s without submitting and Escape keeps the draft',
+  async (draft, text, action, result) => {
+    render(<Harness />);
+    if (draft) type(draft);
+    fireEvent.pointerDown(screen.getByTestId('composer-add-menu'), { button: 0 });
+    fireEvent.click(await screen.findByTestId(action!));
+    expect(await screen.findByTestId(result!)).toBeInTheDocument();
+    expect(input()).toHaveFocus();
 
-  const draftAndCaret = () => [input().value, input().selectionStart];
-  expect(draftAndCaret()).toEqual([text, text.length]);
-  fireEvent.keyDown(input(), { key: 'Escape' });
-  await waitFor(() => expect(list()).toBeNull());
-  expect(draftAndCaret()).toEqual([text, text.length]);
-  expect(onNew).not.toHaveBeenCalled();
-});
+    const draftAndCaret = () => [input().value, input().selectionStart];
+    expect(draftAndCaret()).toEqual([text, text.length]);
+    fireEvent.keyDown(input(), { key: 'Escape' });
+    await waitFor(() => expect(list()).toBeNull());
+    expect(draftAndCaret()).toEqual([text, text.length]);
+    expect(onNew).not.toHaveBeenCalled();
+  },
+);
 
 // aui stops at a handled key before its submit branch, so only the real registry shows a swallowed Enter (todo #353).
 it('Enter picks the highlighted row, and submits when the token matches nothing', async () => {

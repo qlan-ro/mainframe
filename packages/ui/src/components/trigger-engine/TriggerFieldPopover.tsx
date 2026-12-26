@@ -42,6 +42,9 @@ function TriggerLabel({ field, entry }: { field: TriggerField; entry: TriggerEnt
         ) : (
           <span className="min-w-0 truncate text-control font-medium text-foreground">{entry.label}</span>
         )}
+        {inline && isItem && entry.argumentHint && (
+          <FadeLabel className="max-w-1/2 shrink-0 text-meta text-muted-foreground">{entry.argumentHint}</FadeLabel>
+        )}
         {inline && isItem && entry.description && (
           <FadeLabel className="text-meta text-muted-foreground">{entry.description}</FadeLabel>
         )}

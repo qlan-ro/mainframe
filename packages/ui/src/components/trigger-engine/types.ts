@@ -15,6 +15,7 @@ export interface TriggerItem {
   label: string;
   description?: string;
   section?: string;
+  argumentHint?: string;
 }
 
 export interface TriggerCategory {
