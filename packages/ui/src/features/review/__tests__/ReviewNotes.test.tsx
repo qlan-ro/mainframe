@@ -22,7 +22,10 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.
 const active = vi.hoisted(() => ({ thread: 'chat-1' }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('@/lib/api/git', () => git);
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
+  useDaemonPort: () => 31415,
+  useKnownDaemonPort: () => 31415,
+}));
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj-1', chatId: active.thread, noProject: false }),
 }));

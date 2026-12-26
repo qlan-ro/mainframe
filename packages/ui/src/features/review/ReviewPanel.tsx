@@ -52,14 +52,7 @@ export function ReviewPanel() {
     refetch,
   } = useWorkingChanges({ port, projectId, chatId, draftFolder, scope, enabled: reviewOpen, noProject });
 
-  const notes = useReviewNotes({
-    port,
-    projectId,
-    chatId,
-    draftFolder,
-    files,
-    open: reviewOpen,
-  });
+  const notes = useReviewNotes({ files, open: reviewOpen });
 
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const { viewed, viewedCount, toggleViewed, clearViewed } = useViewedFiles(files);
@@ -196,7 +189,7 @@ export function ReviewPanel() {
             emitSurfaceIntent({ type: 'open-file', path: note.filePath, line: note.startLine });
           }}
           files={fileCount === null ? null : files}
-          {...notes}
+          notes={notes}
         />
       </DialogContent>
     </Dialog>

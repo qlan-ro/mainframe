@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { InlineCommentWidget } from '@/features/editor/inline-comments/InlineCommentWidget';
 import { MessageNotesBar, useMessageComments } from '../editor/inline-comments/message-notes';
 import { useDraftContent, type DraftCodeNote } from '../chat/composer/draft-content/draft-content-store';
-import type { LocatedNote, ReviewNotes } from './use-review-notes';
+import type { LocatedNote } from './use-review-notes';
 import type { WorkingChangeFile } from './use-working-changes';
 
 function whyApart({ filePath, startLine, endLine, location }: LocatedNote, listed: ReadonlySet<string> | null) {
@@ -68,7 +68,8 @@ function ApartNote({ session, note, reason }: { session: string; note: LocatedNo
   );
 }
 
-interface ReviewNotesBarProps extends ReviewNotes {
+interface ReviewNotesBarProps {
+  notes: readonly LocatedNote[];
   onJump: (note: DraftCodeNote) => void;
   /** Null while the changed files are not known. */
   files: readonly WorkingChangeFile[] | null;
