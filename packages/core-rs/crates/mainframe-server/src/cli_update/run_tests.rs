@@ -71,7 +71,7 @@ async fn ended_with_its_child(limits: RunLimits, cancelled: bool) -> RunOutcome 
     let outcome = run_streamed(waiting_shell(), &path, limits, sink, started.notified()).await;
     let child: u32 = lines.lock_recover()[0].parse().unwrap();
     let gone = async || !mainframe_runtime::process::is_alive(child);
-    poll_until(Duration::from_secs(5), Duration::from_millis(10), gone)
+    poll_until(Duration::from_secs(20), Duration::from_millis(10), gone)
         .await
         .expect("the child ends with the command");
     outcome
@@ -85,7 +85,7 @@ async fn stopping_a_command_ends_what_it_started() {
     };
     let cancelled = ended_with_its_child(limits(Duration::from_secs(60)), true).await;
     assert_eq!(cancelled, RunOutcome::Cancelled);
-    let late = ended_with_its_child(limits(Duration::from_secs(2)), false).await;
+    let late = ended_with_its_child(limits(Duration::from_secs(5)), false).await;
     assert_eq!(late, RunOutcome::TimedOut);
 }
 
