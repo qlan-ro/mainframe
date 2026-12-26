@@ -44,7 +44,9 @@ function Versions({ api, id, current, open }: Props) {
       onSelect={() => open(version)}
     >
       v{version}
-      <span className="truncate max-w-56 text-muted-foreground">{note}</span>
+      <span title={note} className="truncate max-w-56 text-muted-foreground">
+        {note}
+      </span>
     </DropdownMenuItem>
   ));
 }
@@ -58,7 +60,7 @@ export function VersionMenu(props: Props) {
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="max-h-80 overflow-auto">
+      <DropdownMenuContent className="w-72 max-w-[calc(100vw-1rem)]">
         <DropdownMenuItem data-testid="artifact-edit" disabled={props.disabled} onSelect={props.edit}>
           {props.draft}
         </DropdownMenuItem>
