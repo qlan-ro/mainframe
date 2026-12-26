@@ -1,5 +1,5 @@
+import { confirmSwitch } from './confirm-switch';
 import { useBranchSessions } from './use-branch-sessions';
-import { requestGitConfirm } from './git-confirm';
 import { useBranchRefresh } from './use-branch-refresh';
 import { MergePreview } from './MergePreview';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -33,17 +33,6 @@ export interface BranchPopoverProps {
   children?: React.ReactElement;
   /** Optional tooltip label for the trigger; wraps `DropdownMenuTrigger` in `Hint`. */
   triggerLabel?: string;
-}
-
-function confirmSwitch(branch: string, [first, ...rest]: string[]) {
-  const [who, whose, they] = rest.length
-    ? [`“${first}” and ${rest.length} more are`, 'Their', 'they work']
-    : [`“${first}” is`, 'Its', 'it works'];
-  return requestGitConfirm({
-    title: `Switch to ${branch}?`,
-    body: `${who} working in this folder. ${whose} files will change while ${they}.`,
-    confirmLabel: 'Switch',
-  });
 }
 
 export function BranchPopover(props: BranchPopoverProps) {
