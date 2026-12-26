@@ -31,7 +31,7 @@ it('asks one question by name, and sends the chosen option', () => {
   expect(screen.queryByTestId('chat-question-skip-one')).toBeNull();
   expect(byId('chat-question-next')).not.toBeVisible();
   expect(byId('chat-question-submit')).toBeVisible();
-  expect(byId('chat-question-submit')).toBeDisabled();
+  expect(byId('chat-question-submit')).toHaveAccessibleDescription('Answer this question first');
 
   click('chat-question-option-0-MP4');
   expect(screen.getByRole('radio', { name: 'MP4' })).toBeChecked();
@@ -109,7 +109,7 @@ it('asks several questions one at a time, and keys the answers by Codex’s ids'
   expect(screen.getByText('1 of 2')).toBeInTheDocument();
   expect(byId('chat-question-submit')).not.toBeVisible();
   expect(byId('chat-question-next')).toBeVisible();
-  expect(byId('chat-question-next')).toBeDisabled();
+  expect(byId('chat-question-next')).toHaveAttribute('aria-disabled', 'true');
 
   click('chat-question-option-0-Prod');
   click('chat-question-next');
@@ -123,7 +123,7 @@ it('asks several questions one at a time, and keys the answers by Codex’s ids'
   expect(byId('chat-question-submit')).toBeVisible();
 
   click('chat-question-back');
-  expect(byId('chat-question-next')).toBeEnabled();
+  expect(byId('chat-question-next')).not.toHaveAttribute('aria-disabled');
   click('chat-question-next');
   click('chat-question-option-1-Staging');
   click('chat-question-submit');

@@ -1,3 +1,7 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Button } from '@/components/ui/button';
+import { Hint } from '@/components/ui/hint';
 import { FindResults } from './FindResults';
 import React, { useContext, useEffect, useRef, useCallback } from 'react';
 import { X, ChevronUp, ChevronDown, Search } from 'lucide-react';
@@ -57,17 +61,19 @@ function FindNavigation({ count, close }: { count: number; close: () => void }) 
     { id: 'close', label: 'Close find bar', action: close, Icon: X },
   ];
   return buttons.map(({ id, label, action, Icon }) => (
-    <button
-      key={id}
-      data-testid={`thread-find-${id}`}
-      type="button"
-      onClick={action}
-      disabled={id !== 'close' && count === 0}
-      aria-label={label}
-      className="rounded p-1 text-muted-foreground transition-colors hover:bg-accent disabled:opacity-30"
-    >
-      <Icon size={14} />
-    </button>
+    <Hint key={id} label={label}>
+      <Button
+        data-testid={`thread-find-${id}`}
+        variant="ghost"
+        size="icon-xs"
+        onClick={action}
+        disabled={id !== 'close' && count === 0}
+        aria-label={label}
+        className="text-muted-foreground"
+      >
+        <Icon />
+      </Button>
+    </Hint>
   ));
 }
 
@@ -112,13 +118,13 @@ export function FindBar(): React.ReactElement | null {
             'placeholder:text-muted-foreground',
           )}
         />
-        <span className="min-w-0 truncate pr-2 text-center text-muted-foreground">
+        <FadeLabel className="pr-2 text-center text-muted-foreground">
           {query ? (count ? `${current} of ${count}` : 'No results in messages') : ''}
-        </span>
+        </FadeLabel>
       </div>
       {loading && <span role="status">Searching…</span>}
       {truncated && <span data-testid="thread-find-limit">Stepping through the newest 2,000 matches</span>}
-      {error && <span role="alert">{error}</span>}
+      <FieldMessage error={error ?? undefined} />
       {list && query && !!matches.length && <FindResults root={root} onChoose={choose} />}
       <FindNavigation count={count} close={close} />
     </div>

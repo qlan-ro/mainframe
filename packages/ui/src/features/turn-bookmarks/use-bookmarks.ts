@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useCallback, useSyncExternalStore } from 'react';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
@@ -79,8 +80,10 @@ class BookmarkSession {
       if (save) await requestEmpty('PUT', this.url, bookmark);
       else await requestEmpty('DELETE', `${this.url}/${encodeURIComponent(id)}`);
       await this.refresh();
-    } catch {
-      mfToast.error(save ? 'Could not bookmark this turn' : 'Could not remove the bookmark');
+    } catch (error) {
+      mfToast.error(save ? 'Couldn’t bookmark this turn' : 'Couldn’t remove the bookmark', {
+        description: errorMessage(error),
+      });
     } finally {
       const pending = new Set(this.snapshot.pending);
       pending.delete(id);

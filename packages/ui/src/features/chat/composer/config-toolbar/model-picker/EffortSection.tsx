@@ -5,6 +5,7 @@
  * default" gives it up; an inherited one is dashed and says who set it. Ultracode locks the level.
  * A model with no levels, or one, keeps the same height so nothing below moves.
  */
+import { Hint } from '@/components/ui/hint';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useState, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
@@ -84,21 +85,23 @@ type ResetEffortProps = Pick<EffortSectionProps, 'props' | 'model' | 'busy'> & {
 function ResetEffort({ props, model, origin, busy }: ResetEffortProps) {
   const fallback = defaultEffort(props.chat, model, props.providerDefaults);
   return (
-    <button
-      type="button"
-      data-testid={`composer-model-${model.id}-effort-reset`}
-      title={
-        fallback
-          ? `${effortName(fallback)}, ${origin === 'Model default' ? 'the model default' : origin.toLowerCase()}`
-          : undefined
+    <Hint
+      label={
+        fallback &&
+        `${effortName(fallback)}, ${origin === 'Model default' ? 'the model default' : origin.toLowerCase()}`
       }
-      disabled={busy}
-      onClick={() => props.setEffort(null)}
-      className="-mr-1 flex h-5 items-center gap-1 rounded-[5px] px-1 text-picker-sub opacity-0 group-focus-within/tune:opacity-100 group-hover/tune:opacity-100 hover:bg-picker-lit hover:text-picker-ink focus-visible:focus-line focus-visible:opacity-100"
     >
-      <RotateCcw aria-hidden className="size-3" />
-      Use default
-    </button>
+      <button
+        type="button"
+        data-testid={`composer-model-${model.id}-effort-reset`}
+        disabled={busy}
+        onClick={() => props.setEffort(null)}
+        className="-mr-1 flex h-5 items-center gap-1 rounded-[5px] px-1 text-picker-sub opacity-0 group-focus-within/tune:opacity-100 group-hover/tune:opacity-100 hover:bg-picker-lit hover:text-picker-ink focus-visible:focus-line focus-visible:opacity-100"
+      >
+        <RotateCcw aria-hidden className="size-3" />
+        Use default
+      </button>
+    </Hint>
   );
 }
 

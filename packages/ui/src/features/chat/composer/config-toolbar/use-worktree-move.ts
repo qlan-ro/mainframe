@@ -36,12 +36,12 @@ export function useWorktreeMove({ chat, setError, onMoved }: WorktreeMoveOptions
   };
 
   const enable = (baseBranch: string, branchName: string) =>
-    move(() => enableWorktree(port, chat.id, baseBranch, branchName), 'Failed to enable worktree');
+    move(() => enableWorktree(port, chat.id, baseBranch, branchName), 'Couldn’t create the worktree');
 
   const attach = async (wt: WorktreeEntry) => {
     if (!wt.branch) return;
     const branch = wt.branch.replace('refs/heads/', '');
-    await move(() => attachWorktree(port, chat.id, wt.path, branch), 'Failed to attach worktree');
+    await move(() => attachWorktree(port, chat.id, wt.path, branch), 'Couldn’t move to the worktree');
   };
 
   return { submitting, asking, enable, attach };

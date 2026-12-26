@@ -65,7 +65,7 @@ export async function deliver(host: ChatActionHost, first: OutboxRecord, how: De
     if (how.remedy === 'unarchive_native_session') await unarchiveNativeSession(host.getPort(), host.getDaemonId());
     await host.load();
     assertLive(attempt.live);
-    if (!isHere(first, host.getDaemonId()) || first.lost?.length) throw new Error('Could not send this message.');
+    if (!isHere(first, host.getDaemonId()) || first.lost?.length) throw new Error('Couldn’t send this message.');
     if (consumeAnswer(id, first.token)) return;
     learnChat(host, first);
     await uploadOnce(host, first);
@@ -139,7 +139,7 @@ async function uploadOnce(host: ChatActionHost, { id, token, chat }: OutboxRecor
   const { attachments = [], attachmentIds: known } = getRecord(id)?.message ?? {};
   if (attachments.length === 0 || known?.length) return;
   const attachmentIds = await uploadAttachments(host.getPort(), chat, [...attachments]);
-  if (attachmentIds.length !== attachments.length) throw new Error('Could not upload all the files.');
+  if (attachmentIds.length !== attachments.length) throw new Error('Couldn’t upload all the files.');
   change(
     id,
     ['sending'],

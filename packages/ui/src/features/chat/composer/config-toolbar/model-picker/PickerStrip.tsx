@@ -6,6 +6,7 @@
  * provider tile picks that provider; after it, a tile only browses. A blocked switch turns the
  * other providers off and says why.
  */
+import { FadeName } from '@/features/chat/parts/FadeName';
 import { Plus } from 'lucide-react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { Hint } from '@/components/ui/hint';
@@ -110,7 +111,7 @@ function SourceTile({ source, shownId, activeId, pending, blockedReason, onShow 
         size={17}
         style={colour ? { color: colour } : undefined}
       />
-      {source.id === shownId && <span className="max-w-28 truncate text-xs">{source.name}</span>}
+      {source.id === shownId && <FadeName className="max-w-28 text-xs">{source.name}</FadeName>}
     </StripTile>
   );
 }

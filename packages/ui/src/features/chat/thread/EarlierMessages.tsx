@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { StateRow } from '@/features/shared/StateRow';
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
@@ -54,7 +55,7 @@ export function EarlierMessages() {
       ) : (
         <span>Beginning of conversation</span>
       )}
-      {history?.error && <span role="alert">{history.error}</span>}
+      {history?.error && <FieldMessage error={`Couldn’t load the earlier messages · ${history.error}`} />}
     </div>
   );
 }

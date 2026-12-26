@@ -151,7 +151,7 @@ export function useBringBack() {
       .catch((error: unknown) => {
         console.warn('[outbox] could not bring a message back', error);
         if (error instanceof OutboxSaveError) return mfToast.error(error.message);
-        mfToast.error('Could not edit the message', { description: 'Its files could not be loaded.' });
+        mfToast.error('Couldn’t edit the message', { description: 'Its files could not be loaded.' });
       })
       .finally(() => setLoading((ids) => ids.filter((other) => other !== id)));
   };

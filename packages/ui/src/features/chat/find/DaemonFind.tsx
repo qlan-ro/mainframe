@@ -261,7 +261,7 @@ async function revealMatch(
       }
     });
   } catch (error) {
-    if (!isCancelled()) useFind.setState({ error: error instanceof Error ? error.message : 'Could not show match' });
+    if (!isCancelled()) useFind.setState({ error: error instanceof Error ? error.message : 'Couldn’t show the match' });
   } finally {
     if (!isCancelled()) useFind.setState({ loading: false });
   }

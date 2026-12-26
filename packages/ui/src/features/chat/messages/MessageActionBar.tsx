@@ -94,7 +94,7 @@ function QuoteItem() {
 const exportReply = (text: string) =>
   downloadMarkdown(text, 'message').catch((error: unknown) => {
     console.warn('[MessageActionBar] export failed', error);
-    mfToast.error('Could not export the message', { description: errorMessage(error) });
+    mfToast.error('Couldn’t export the message', { description: errorMessage(error) });
   });
 
 const MoreMenu: FC<{ user: boolean; bookmark: ReturnType<typeof useTurnBookmarkAction> }> = ({ user, bookmark }) => {

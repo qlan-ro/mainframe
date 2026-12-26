@@ -10,6 +10,7 @@
  * Closing the tab keeps the side chat. Discard, here, deletes it, and asks
  * first: it cannot be undone.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useCallback, useMemo } from 'react';
 import { AuiProvider, useAui } from '@assistant-ui/react';
 import { Trash2 } from 'lucide-react';
@@ -64,7 +65,11 @@ export function SideChatTabBody({ chatId, active }: { chatId: string; active: bo
       <SideChatScopeProvider value={scope}>
         <DraftKeeper chatId={chatId} />
         <ConversationMenu tabId={`chat-${chatId}`}>
-          {parentTitle && <DropdownMenuLabel className="max-w-60 truncate">Beside “{parentTitle}”</DropdownMenuLabel>}
+          {parentTitle && (
+            <DropdownMenuLabel className="max-w-60">
+              <FadeLabel>{`Beside “${parentTitle}”`}</FadeLabel>
+            </DropdownMenuLabel>
+          )}
           {discard}
         </ConversationMenu>
         <p

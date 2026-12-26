@@ -22,7 +22,7 @@ vi.mock('@assistant-ui/react', () => ({
 import { setDraftConfig, clearDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { useComposerSegments } from '../segment-store';
 import type { Composition } from '../segment-model';
-import { useCanSubmit, useHasDraft, useSubmitComposition } from '../use-submit-composition';
+import { useHasDraft, useSendBlock, useSubmitComposition } from '../use-submit-composition';
 import { useSessionReferences } from '../../sessions/session-reference-store';
 import { draftItemsOf, useDraftContent, type NewDraftItem } from '../../draft-content/draft-content-store';
 
@@ -137,7 +137,10 @@ it.each<[string, () => void, string | null, boolean]>([
   ['a failed upload alone', () => (composer.attachments = [upload('incomplete')]), null, true],
 ])('a draft with %s: Send, submit() and the Stop slot agree', (_name, arrange, body, present) => {
   arrange();
-  expect(renderHook(() => [useCanSubmit(), useHasDraft()]).result.current).toEqual([body !== null, present]);
+  expect(renderHook(() => [useSendBlock() === undefined, useHasDraft()]).result.current).toEqual([
+    body !== null,
+    present,
+  ]);
   submit();
   expect(append.mock.calls.map(([message]) => message.content[0].text)).toEqual(body === null ? [] : [body]);
   expect(reset).toHaveBeenCalledTimes(body === null ? 0 : 1);
@@ -222,6 +225,16 @@ it('sends captures ahead of the files, and keeps the draft whole until they are 
   expect(useOutbox.getState().records.slice(-1)[0]?.draft).toMatchObject({ text: 'Fix it', items: [capture] });
 });
 
+it.each<[string, string, unknown[], string | undefined]>([
+  ['an empty box', '', [], 'Write a message first'],
+  ['a file still being read, even beside text', 'typed', [upload('running')], 'Wait until the file is read'],
+  ['a file that failed', 'typed', [upload('incomplete')], 'Remove the file that couldn’t be read'],
+  ['a draft that can go', 'typed', [], undefined],
+])('names what is missing for %s', (_name, text, attachments, reason) => {
+  Object.assign(composer, { text, attachments });
+  expect(renderHook(() => useSendBlock()).result.current).toBe(reason);
+});
+
 it('never sends a project knowledge command with a private file or drops the draft', () => {
   composer.text = 'Save to project knowledge: Use navy.';
   composer.attachments = [FILE];
@@ -240,7 +253,7 @@ it('sends an attached task with the typed draft once and retains its full descri
     task: { title: 'Clock', prompt },
   });
   try {
-    expect(renderHook(() => useCanSubmit()).result.current).toBe(true);
+    expect(renderHook(() => useSendBlock()).result.current).toBeUndefined();
     composer.text = 'Keep the existing tests';
     submit();
     submit();

@@ -37,7 +37,7 @@ export async function loadConversation(controller: AcpChatController) {
   // The live window, even while the reader is in a window around a jump target.
   let history = controller.liveHistory;
   while (history.hasMore) {
-    if (!(await controller.loadEarlierLive())) throw new Error('Could not load earlier messages');
+    if (!(await controller.loadEarlierLive())) throw new Error('Couldn’t load the earlier messages');
     const next = controller.liveHistory;
     if (next.hasMore && next.floorItemId === history.floorItemId) throw new Error('History did not advance');
     history = next;

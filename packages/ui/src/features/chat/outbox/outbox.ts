@@ -32,7 +32,7 @@ export type NewRecord = Fields & { id?: string };
 
 export class OutboxSaveError extends Error {
   constructor() {
-    super('Could not save your message.');
+    super('Couldn’t save your message.');
   }
 }
 

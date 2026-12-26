@@ -40,7 +40,7 @@ it('keeps the newest successful snapshot across delayed and failed refreshes', a
   await act(async () => {
     await result.current.change(bookmark, false);
   });
-  expect(mocks.error).toHaveBeenCalledWith('Could not remove the bookmark');
+  expect(mocks.error).toHaveBeenCalledWith('Couldn’t remove the bookmark', { description: 'offline' });
   expect(result.current.pending.size).toBe(0);
   unmount();
 });

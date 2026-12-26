@@ -176,7 +176,7 @@ export function saveBox(chat: string, box: DraftStash, durable = false) {
   const record = recordOf(rows, box, setup);
   if (!first) return add(scope(chat), record, true);
   const next = change(first.id, ['placed'], () => record, undefined, durable);
-  if (!next) throw new Error('Could not save your message.');
+  if (!next) throw new Error('Couldn’t save your message.');
   if (!next.unsaved) for (const r of others) drop(r.id, ['placed']);
   return next.id;
 }
@@ -194,7 +194,7 @@ export function keepBox(chat: string, box: DraftStash, typed: readonly DraftItem
   // A hand-off that is still open keeps its own.
   const known = recordsOf(chat).find((r) => r.typed && r.state === 'placed' && !r.token);
   if (!known) return add(scope(chat), record, true);
-  if (!change(known.id, ['placed'], () => record, undefined, true)) throw new Error('Could not save your message.');
+  if (!change(known.id, ['placed'], () => record, undefined, true)) throw new Error('Couldn’t save your message.');
 }
 
 export function forgetTyped(id: string | undefined) {

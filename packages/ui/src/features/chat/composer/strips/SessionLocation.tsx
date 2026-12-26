@@ -1,3 +1,4 @@
+import { FadeName } from '@/features/chat/parts/FadeName';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useContext, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
@@ -26,10 +27,10 @@ function TemporaryPart() {
         className={cn(BOTTOM_STRIP_BUTTON, 'cursor-default hover:bg-transparent')}
       >
         <Timer className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="min-w-0 truncate">
+        <FadeName>
           <span className="font-medium">Temporary</span>
           <span className="@max-[400px]/composer:hidden"> · deleted when closed</span>
-        </span>
+        </FadeName>
         <Lock className="size-3 shrink-0 text-muted-foreground" aria-hidden />
       </button>
     </ComposerHint>
@@ -75,9 +76,9 @@ function WherePart({
   const content = (
     <>
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="max-w-40 truncate font-medium @max-[400px]/composer:hidden">
+      <FadeName className="max-w-40 font-medium @max-[400px]/composer:hidden">
         {remote && isolated ? `${worker.label} · Worktree` : place}
-      </span>
+      </FadeName>
     </>
   );
   if (!chat) {

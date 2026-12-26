@@ -11,7 +11,6 @@
  */
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
-import { Hint } from '@/components/ui/hint';
 import { StateRow } from '@/features/shared/StateRow';
 import { useSessionContext, type SessionContextState } from '@/features/sessions/use-session-context';
 import { useSetupAdvisor } from '@/features/setup-advisor/use-setup-advisor';
@@ -36,21 +35,20 @@ export function SessionContextProvider({ children }: { children: ReactNode }) {
 
 function MemoryFileRow({ row }: { row: ContextFileRow }) {
   return (
-    <Hint label={row.path}>
-      <PanelRow
-        data-testid={`session-panel-context-file-${row.path}`}
-        onClick={() => emitSurfaceIntent({ type: 'open-file', path: row.path })}
-        icon={<FileText />}
-        label={row.label}
-        value={
-          <>
-            {/* The tilde marks an estimate. */}
-            {formatTokens(row.tokens)}
-            <span className="w-13 text-right">{row.scope}</span>
-          </>
-        }
-      />
-    </Hint>
+    <PanelRow
+      data-testid={`session-panel-context-file-${row.path}`}
+      onClick={() => emitSurfaceIntent({ type: 'open-file', path: row.path })}
+      icon={<FileText />}
+      label={row.label}
+      tooltip={row.path}
+      value={
+        <>
+          {/* The tilde marks an estimate. */}
+          {formatTokens(row.tokens)}
+          <span className="w-13 text-right">{row.scope}</span>
+        </>
+      }
+    />
   );
 }
 

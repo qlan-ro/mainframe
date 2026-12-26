@@ -46,7 +46,7 @@ export function SessionPanelToggle({
 
   const Icon = infoIcon ? Info : PanelRight;
   return (
-    <Hint label={label + ' ⌘I'}>
+    <Hint label={label} shortcut="chat.session-details">
       <Button
         data-testid={testId}
         data-session-panel-toggle

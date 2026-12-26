@@ -9,6 +9,7 @@
  * guards (tab store, aui fetch) recognize the id before the next `chat.updated`
  * reload closes the gap (UI rule 1).
  */
+import { errorMessage } from '@/lib/error-message';
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { openSideChat } from '@/lib/api/chats';
@@ -51,7 +52,7 @@ export function useOpenSideChat(): OpenSideChatFn {
         if (sessionId == null || takesFocus) openSideChatTab(sideChat.id, sessionId);
         else openAutomaticSideChatTab(sideChat.id, sessionId);
       } catch (err) {
-        mfToast.error(err instanceof Error ? err.message : 'Could not open side chat');
+        mfToast.error('Couldn’t open the side chat', { description: errorMessage(err) });
       }
     },
     [port, aui],

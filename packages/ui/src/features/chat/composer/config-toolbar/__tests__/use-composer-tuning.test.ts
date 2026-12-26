@@ -206,7 +206,7 @@ describe('where a control writes', () => {
       adapterId: 'codex',
       model: 'gpt',
     });
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not switch provider', { description }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Couldn’t switch the provider', { description }));
   });
 });
 

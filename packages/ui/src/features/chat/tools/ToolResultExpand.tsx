@@ -167,7 +167,7 @@ function ToolResultPreview({
             size="xs"
             className="text-muted-foreground"
             busy={state === 'loading'}
-            disabled={disabled}
+            disabledReason={disabled ? 'This worker is offline' : undefined}
             error={state === 'error' ? 'Couldn’t load the full output' : undefined}
             onClick={onExpand}
           >

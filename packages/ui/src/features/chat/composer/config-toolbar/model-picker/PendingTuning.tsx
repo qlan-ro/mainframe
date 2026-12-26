@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { modelChoices } from '@/lib/cli-model';
@@ -47,15 +48,18 @@ export function PendingTuning({ warning, contextTokens, modelLocked }: ModelPick
       <Button variant="ghost" data-testid="composer-tuning-warning-cancel" onClick={warning.cancel}>
         Cancel
       </Button>
-      <Button disabled={modelLocked} data-testid="composer-tuning-warning-confirm" onClick={warning.confirm}>
+      <Button
+        disabledReason={modelLocked ? 'Wait until the turn ends' : undefined}
+        data-testid="composer-tuning-warning-confirm"
+        onClick={warning.confirm}
+      >
         Change
       </Button>
       <label className="flex w-full items-center gap-1">
-        <input
-          type="checkbox"
+        <Checkbox
           data-testid="composer-tuning-warning-suppress"
           checked={warning.suppressChecked}
-          onChange={(event) => warning.setSuppressChecked(event.target.checked)}
+          onCheckedChange={(checked) => warning.setSuppressChecked(checked === true)}
         />
         Don’t warn again
       </label>

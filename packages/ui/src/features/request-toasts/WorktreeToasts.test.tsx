@@ -160,8 +160,8 @@ it('asks before a move leaves unsaved edits behind, and keeps the offer after a 
 });
 
 it.each([
-  ['Move to worktree', 'acceptWorktreeOffer', 'Could not switch worktree'],
-  ['Stay here', 'dismissWorktreeOffer', 'Could not dismiss worktree offer'],
+  ['Move to worktree', 'acceptWorktreeOffer', 'Couldn’t switch the worktree'],
+  ['Stay here', 'dismissWorktreeOffer', 'Couldn’t dismiss the worktree offer'],
 ] as const)('reports a failed %s even after muting and restores the offer', async (name, action, error) => {
   const pending = deferred<void>();
   vi.mocked(git[action]).mockImplementationOnce(async () => {

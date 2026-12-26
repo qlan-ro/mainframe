@@ -85,7 +85,7 @@ describe('ActivitySection — Stop', () => {
 
     stops.answer('task is gone');
     fireEvent.click(await screen.findByRole('button', { name: 'Stop agent' }));
-    expect(state.toast.error).toHaveBeenCalledWith('Could not stop “agent”', { description: 'task is gone' });
+    expect(state.toast.error).toHaveBeenCalledWith('Couldn’t stop “agent”', { description: 'task is gone' });
     expect(stops.cancels()).toHaveLength(2);
     // Accepted is not stopped: still stopping until the task ends, and not a third request.
     stops.answer();

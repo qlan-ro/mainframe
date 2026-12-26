@@ -10,7 +10,6 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
-import { ComposerHint } from '../composer-card-context';
 
 export function SegmentQuotePill({
   segmentId,
@@ -31,21 +30,15 @@ export function SegmentQuotePill({
     >
       <span className="flex min-w-0 flex-1 flex-col text-muted-foreground">
         <Popover>
-          <ComposerHint
-            label={
-              <span className="block max-h-[40vh] overflow-y-auto wrap-anywhere whitespace-pre-wrap">{quote}</span>
-            }
-          >
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                data-testid="composer-quote-text"
-                className="block truncate text-left text-control/[19px] focus-visible:focus-line"
-              >
-                {quote}
-              </button>
-            </PopoverTrigger>
-          </ComposerHint>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              data-testid="composer-quote-text"
+              className="block max-w-full text-left text-control/[19px] focus-visible:focus-line"
+            >
+              <FadeLabel contentClassName="max-h-[40vh] overflow-y-auto whitespace-pre-wrap">{quote}</FadeLabel>
+            </button>
+          </PopoverTrigger>
           <PopoverContent className="max-h-[40vh] overflow-auto wrap-anywhere whitespace-pre-wrap">
             {quote}
           </PopoverContent>

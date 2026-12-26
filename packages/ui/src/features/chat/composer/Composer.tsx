@@ -217,7 +217,8 @@ function ComposerCard({
                     <SendControls
                       live={canSend && variant !== 'side' && <ComposerVoiceButton live />}
                       submit={submit}
-                      pending={pending || !canSend}
+                      pending={pending}
+                      needsProject={needsProject}
                       bridge={chipField}
                     />
                   </>

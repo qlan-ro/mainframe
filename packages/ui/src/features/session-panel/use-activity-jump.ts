@@ -58,7 +58,7 @@ export function useActivityJump(chatId: string, columnId: PanelColumnId): Activi
         setOverlayOpen(columnId, false);
       })
         .then((outcome) => outcome === 'missing' && outOfHistory())
-        .catch((error: unknown) => mfToast.error('Could not load the message', { description: errorMessage(error) }))
+        .catch((error: unknown) => mfToast.error('Couldn’t load the message', { description: errorMessage(error) }))
         .finally(done);
     },
     [cancel, settle, chatId, columnId, setOverlayOpen],

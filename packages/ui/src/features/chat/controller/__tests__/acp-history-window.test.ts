@@ -155,7 +155,7 @@ it('pages the live window for an export without moving the reader, and shows its
   h.historyAround.mockResolvedValueOnce(around([1, 2]));
   expect(await h.history.load()).toBe(true);
   h.history.returnToTail();
-  expect(h.state()?.error).toBe('Could not load earlier messages');
+  expect(h.state()?.error).toBe('The worker didn’t send them');
 });
 
 /** The same span with its last answer rewritten. */

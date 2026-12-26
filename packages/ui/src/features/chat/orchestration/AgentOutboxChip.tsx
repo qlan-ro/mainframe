@@ -61,11 +61,11 @@ export function AgentOutboxChip() {
               aria-label="Don't send this message"
               variant="ghost"
               size="icon-xs"
-              disabled={pending.has(entry.entryId)}
+              busy={pending.has(entry.entryId)}
               onClick={() => void cancel(entry.entryId)}
               className="text-muted-foreground"
             >
-              <X />
+              {!pending.has(entry.entryId) && <X />}
             </Button>
           </Hint>
         </div>

@@ -107,10 +107,10 @@ it('leaves the keyboard to someone who types on in the parent while it opens', a
 
 it.each([
   ['the daemon’s reason', new Error('Parent is archived'), 'Parent is archived'],
-  ['a generic message without one', 'boom', 'Could not open side chat'],
+  ['the reason of a call that failed', { code: 1, message: 'boom' }, 'boom'],
 ])('a failure shows %s and opens nothing', async (_name, reason, message) => {
   mocks.openSideChat.mockRejectedValue(reason);
   await open('parent');
-  expect(mocks.error).toHaveBeenCalledWith(message);
+  expect(mocks.error).toHaveBeenCalledWith('Couldn’t open the side chat', { description: message });
   expect(onScreen()).toEqual([]);
 });

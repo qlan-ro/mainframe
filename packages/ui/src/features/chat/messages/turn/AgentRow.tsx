@@ -83,7 +83,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
   const historyStatus = useSubagentHistoryStore((store) => {
     if (!chatId || historical?.status !== 'unknown') return false;
     const entry = store.entries.get(historyKey(chatId, part.toolCallId));
-    return entry?.error ? 'Could not load history' : entry && !entry.loading ? 'Status unavailable' : false;
+    return entry?.error ? 'Couldn’t load the steps' : entry && !entry.loading ? 'Status unavailable' : false;
   });
   const failed = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   const title = historical?.title || facts.target || facts.verb;

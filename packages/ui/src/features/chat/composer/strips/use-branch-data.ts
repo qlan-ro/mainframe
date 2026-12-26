@@ -41,7 +41,7 @@ export function useBranchData(
       },
       (error: unknown) => {
         if (stale || getActiveDaemon().id !== daemonId) return;
-        const message = error instanceof Error ? error.message : 'Could not load branches';
+        const message = error instanceof Error ? error.message : 'Couldn’t load the branches';
         setValue({ key, data: { ...NO_BRANCH_DATA, error: message } });
       },
     );

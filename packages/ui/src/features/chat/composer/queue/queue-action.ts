@@ -5,7 +5,7 @@ import { sendErrorMessage, sendRefusal } from '../../controller/describe-send-er
 
 export const report = (what: string) => (error: unknown) => {
   console.warn(`[queue] ${what} failed`, { error });
-  mfToast.error(`Could not ${what} the queued message`, {
+  mfToast.error(`Couldn’t ${what} the queued message`, {
     description: sendRefusal(error) ?? sendErrorMessage(error),
   });
 };

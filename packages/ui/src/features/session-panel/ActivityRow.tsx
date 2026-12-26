@@ -247,20 +247,19 @@ export function ActivityRow({
     <div ref={rootRef}>
       <RowMenu row={row} onJump={onJump} onOutput={onOutput} onStop={onStop} stopping={stopping}>
         <div className="group/activity relative">
-          <Hint label={[row.title, kind, row.detail !== row.title && row.detail].filter(Boolean).join(' · ')}>
-            <PanelRow
-              ref={rowRef}
-              data-testid={`session-panel-activity-${row.id}`}
-              data-activity-row={row.id}
-              data-activity-state={row.state}
-              aria-label={`${kind}: ${row.title}, ${spokenStatus(status)}`}
-              aria-expanded={unfolds ? open : undefined}
-              onClick={unfolds ? () => setOpen(!open) : onActivate}
-              icon={<Icon />}
-              label={row.title}
-              value={<StatusValue status={status} className={valueClass(actions, loading)} />}
-            />
-          </Hint>
+          <PanelRow
+            ref={rowRef}
+            data-testid={`session-panel-activity-${row.id}`}
+            data-activity-row={row.id}
+            data-activity-state={row.state}
+            aria-label={`${kind}: ${row.title}, ${spokenStatus(status)}`}
+            aria-expanded={unfolds ? open : undefined}
+            onClick={unfolds ? () => setOpen(!open) : onActivate}
+            icon={<Icon />}
+            label={row.title}
+            tooltip={row.detail && row.detail !== row.title ? `${row.title} · ${row.detail}` : undefined}
+            value={<StatusValue status={status} className={valueClass(actions, loading)} />}
+          />
           {actions > 0 && (
             <RowActions
               row={row}

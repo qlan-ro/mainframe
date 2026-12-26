@@ -93,7 +93,6 @@ export function PermissionSelect({ chat, control, className }: PermissionSelectP
             data-planning={planning || undefined}
             aria-haspopup="dialog"
             aria-label={`Permission mode: ${description}`}
-            title={description}
             className={toolbarButton(
               open,
               cn(

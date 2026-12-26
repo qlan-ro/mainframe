@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { BookmarkIcon, XIcon } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
 import { Button } from '@/components/ui/button';
@@ -17,8 +18,8 @@ export function BookmarksSection({ columnId }: { columnId: PanelColumnId }) {
     try {
       const outcome = await jumpToActivitySource(chatId, { messageId }, () => closeOverlay(columnId, false));
       if (outcome === 'missing') mfToast.info('The bookmarked turn is no longer in this transcript');
-    } catch {
-      mfToast.error('Could not open the bookmarked turn');
+    } catch (error) {
+      mfToast.error('Couldn’t open the bookmarked turn', { description: errorMessage(error) });
     }
   };
   return (
@@ -26,30 +27,30 @@ export function BookmarksSection({ columnId }: { columnId: PanelColumnId }) {
       <div className="mx-3.5 divide-y divide-border rounded-lg border border-border bg-muted/30">
         {rows.map((row) => (
           <div className="flex items-center pr-1" key={row.messageId}>
-            <Hint label={row.excerpt}>
-              <PanelRow
-                className="mx-0 min-w-0 flex-1 px-2"
-                data-testid="session-panel-bookmark-jump"
-                icon={<BookmarkIcon />}
-                label={row.excerpt}
-                value={
-                  row.turnTime
-                    ? new Date(row.turnTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-                    : undefined
-                }
-                onClick={() => void jump(row.messageId)}
-              />
+            <PanelRow
+              className="mx-0 min-w-0 flex-1 px-2"
+              data-testid="session-panel-bookmark-jump"
+              icon={<BookmarkIcon />}
+              label={row.excerpt}
+              value={
+                row.turnTime
+                  ? new Date(row.turnTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+                  : undefined
+              }
+              onClick={() => void jump(row.messageId)}
+            />
+            <Hint label="Remove bookmark">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Remove bookmark for ${row.excerpt}`}
+                data-testid="session-panel-bookmark-remove"
+                busy={pending.has(row.messageId)}
+                onClick={() => void change(row, false)}
+              >
+                {!pending.has(row.messageId) && <XIcon />}
+              </Button>
             </Hint>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Remove bookmark for ${row.excerpt}`}
-              data-testid="session-panel-bookmark-remove"
-              disabled={pending.has(row.messageId)}
-              onClick={() => void change(row, false)}
-            >
-              <XIcon />
-            </Button>
           </div>
         ))}
       </div>

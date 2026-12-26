@@ -119,7 +119,7 @@ export function WorkflowPhaseList({ run }: { run: ViewRun }) {
         // A run rebuilt without its phase list would otherwise drop every agent it does have.
         <section data-testid="chat-workflow-phase-unassigned">
           <div className={cn('flex items-baseline gap-2 px-2.5 pb-1', shown.length + upNext.length > 0 && 'pt-2')}>
-            <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">Agents</span>
+            <span className="min-w-0 flex-1 text-label font-medium text-muted-foreground">Agents</span>
             <span className={MONO_META}>{orphans.length}</span>
           </div>
           <div className="mr-2.5 ml-5.5">

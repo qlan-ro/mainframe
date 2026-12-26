@@ -170,9 +170,11 @@ export async function openPermissions() {
 
 /** The names under the effort slider, low to high. */
 export const effortNames = (within: HTMLElement = document.body) =>
-  [...within.querySelectorAll('[data-testid^="composer-model-"][data-testid*="-effort-"][data-state]')].map(
-    (name) => name.textContent,
-  );
+  [
+    ...within.querySelectorAll(
+      '[data-testid^="composer-model-"][data-testid*="-effort-"][data-state]:not([data-slot])',
+    ),
+  ].map((name) => name.textContent);
 
 /** A named stop under the effort slider: clicking it commits that level. */
 export const effortStop = (model: string, level: string) =>

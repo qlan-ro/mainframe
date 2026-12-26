@@ -47,7 +47,7 @@ function StalledActions({ retry, dismiss }: { retry: () => Promise<void>; dismis
       mfToast.warning(
         error instanceof ApiRequestError && error.status === 409
           ? 'Task result is still queued'
-          : 'Could not retry task result delivery',
+          : 'Couldn’t deliver the task result',
       );
     } finally {
       setPending(false);

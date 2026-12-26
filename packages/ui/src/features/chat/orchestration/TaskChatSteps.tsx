@@ -28,7 +28,7 @@ export interface TaskChatStepsProps extends Omit<AgentStepsProps, 'messages' | '
 function EarlierMessages({ count, taskId, onOpen }: { count: number; taskId: string; onOpen?: () => void }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="mf-tr-meta min-w-0 flex-1 truncate text-muted-foreground">
+      <span className="mf-tr-meta min-w-0 flex-1 text-muted-foreground">
         {count} earlier {count === 1 ? 'message' : 'messages'}
       </span>
       <Button

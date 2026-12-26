@@ -86,15 +86,17 @@ function LaunchRowView({ row, disabled, onActivate, onStop, onRestart }: LaunchR
         />
       </Hint>
       {row.status === 'failed' && !disabled && (
-        <button
-          type="button"
-          className="absolute inset-y-0 right-2 grid w-6 place-items-center rounded opacity-0 group-hover/launch:opacity-100 group-focus-within/launch:opacity-100 focus-visible:focus-line-inset"
-          data-testid={'session-panel-launch-restart-' + row.name}
-          aria-label={'Restart ' + row.name}
-          onClick={onRestart}
-        >
-          <PlayIcon className="size-3" fill="currentColor" />
-        </button>
+        <Hint label="Restart">
+          <button
+            type="button"
+            className="absolute inset-y-0 right-2 grid w-6 place-items-center rounded opacity-0 group-hover/launch:opacity-100 group-focus-within/launch:opacity-100 focus-visible:focus-line-inset"
+            data-testid={'session-panel-launch-restart-' + row.name}
+            aria-label={'Restart ' + row.name}
+            onClick={onRestart}
+          >
+            <PlayIcon className="size-3" fill="currentColor" />
+          </button>
+        </Hint>
       )}
       {row.live && !disabled && (
         <LaunchStop

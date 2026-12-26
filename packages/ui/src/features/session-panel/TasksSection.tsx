@@ -13,7 +13,6 @@
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { useEffect, useState } from 'react';
 import { Paperclip, Plus, X } from 'lucide-react';
-import { Hint } from '@/components/ui/hint';
 import { StateRow } from '@/features/shared/StateRow';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -161,14 +160,13 @@ export function TasksSection() {
           <QuickAddRow key={projectId} port={port} projectId={projectId} />
           <LoadStatus entry={entry} empty={active.length === 0} onRetry={() => void load(port, projectId)} />
           {(all ? active : active.slice(0, TASKS_SHOWN)).map((task) => (
-            <Hint key={task.id} label={task.title}>
-              <PanelRow
-                data-testid={`session-panel-task-row-${task.id}`}
-                onClick={task.open}
-                label={task.title}
-                value={task.value}
-              />
-            </Hint>
+            <PanelRow
+              key={task.id}
+              data-testid={`session-panel-task-row-${task.id}`}
+              onClick={task.open}
+              label={task.title}
+              value={task.value}
+            />
           ))}
           {active.length > TASKS_SHOWN && (
             <ShowAllRow

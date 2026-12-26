@@ -1,3 +1,4 @@
+import { Hint } from '@/components/ui/hint';
 import { useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -158,17 +159,18 @@ export function RequestGroupBody({ requests, select, current, expanded, toggle }
   return (
     <div className="mt-2 border-t border-current/20 pt-1.5">
       <div className="flex items-center justify-between" data-request-actions="">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          title={requestSummary(requests.map((item) => item.asks))}
-          data-testid="request-toast-waiting"
-          className="flex items-center gap-1 py-1 focus-visible:focus-line"
-          onClick={toggle}
-        >
-          {requests.length} more waiting
-          <ChevronDown aria-hidden className={cn('size-3', !expanded && '-rotate-90')} />
-        </button>
+        <Hint label={requestSummary(requests.map((item) => item.asks))}>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            data-testid="request-toast-waiting"
+            className="flex items-center gap-1 py-1 focus-visible:focus-line"
+            onClick={toggle}
+          >
+            {requests.length} more waiting
+            <ChevronDown aria-hidden className={cn('size-3', !expanded && '-rotate-90')} />
+          </button>
+        </Hint>
         {open && (
           <button
             type="button"
@@ -194,16 +196,17 @@ export function RequestTitle({ request, later }: { request: RequestToast; later:
           {request.title} · {request.session}
         </FadeLabel>
       </span>
-      <button
-        type="button"
-        data-testid="request-toast-later"
-        aria-label="Later"
-        title="Later"
-        className="shrink-0 rounded-full p-1 opacity-0 hover:bg-sidebar-accent focus-visible:focus-line [[data-sonner-toast]:hover_&]:opacity-100 [[data-sonner-toast]:focus-within_&]:opacity-100"
-        onClick={later}
-      >
-        <X aria-hidden className="size-3.5" />
-      </button>
+      <Hint label="Later">
+        <button
+          type="button"
+          data-testid="request-toast-later"
+          aria-label="Later"
+          className="shrink-0 rounded-full p-1 opacity-0 hover:bg-sidebar-accent focus-visible:focus-line [[data-sonner-toast]:hover_&]:opacity-100 [[data-sonner-toast]:focus-within_&]:opacity-100"
+          onClick={later}
+        >
+          <X aria-hidden className="size-3.5" />
+        </button>
+      </Hint>
     </div>
   );
 }
@@ -221,7 +224,7 @@ function RequestToastActions({ request, queued }: { request: RequestToast; queue
       await action.run();
     } catch (error) {
       if (request.kind === 'gate') {
-        mfToast.error('Could not send your answer', {
+        mfToast.error('Couldn’t send your answer', {
           description: error instanceof Error ? error.message : String(error),
         });
       }

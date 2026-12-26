@@ -6,7 +6,9 @@ import { chordHint } from '@/features/shortcuts/chord-hint';
 import type { ShortcutId } from '@/features/shortcuts/registry';
 import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 
-interface HintProps {
+type Placement = Pick<ComponentPropsWithoutRef<typeof TooltipContent>, 'collisionBoundary' | 'collisionPadding'>;
+
+interface HintProps extends Placement {
   label: ReactNode;
   children: ReactElement;
   side?: ComponentPropsWithoutRef<typeof TooltipContent>['side'];
@@ -33,6 +35,7 @@ function ControlHint({
   sideOffset = 8,
   chord,
   badge,
+  ...placement
 }: HintProps & { chord?: string | null; badge?: string }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<string>();
@@ -52,7 +55,7 @@ function ControlHint({
         >
           {children}
         </TooltipTrigger>
-        <TooltipContent side={side} sideOffset={sideOffset}>
+        <TooltipContent side={side} sideOffset={sideOffset} {...placement}>
           {reason ?? label}
           {!reason && chord && <kbd>{chord}</kbd>}
         </TooltipContent>

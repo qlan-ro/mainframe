@@ -132,7 +132,7 @@ it('asks again once for a stale page, then reports it; a refused request reports
 
   expect(await h.history.load('a1')).toBe(false);
   expect(h.historyPage).toHaveBeenCalledTimes(2);
-  expect(h.state()).toMatchObject({ hasMore: true, loading: false, error: 'Could not load earlier messages' });
+  expect(h.state()).toMatchObject({ hasMore: true, loading: false, error: 'The worker didn’t send them' });
 
   h.historyPage.mockRejectedValueOnce(new Error('disconnected'));
   await expect(h.history.load()).rejects.toThrow('disconnected');

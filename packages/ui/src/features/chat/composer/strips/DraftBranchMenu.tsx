@@ -272,10 +272,10 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
       )}
       <CommandList className="max-h-[calc(100vh-8rem)]">
         {props.env.kind === 'new-worktree' && !rows.query && (
-          <p data-testid="composer-worktree-suggestion" className="truncate px-2 py-1 text-xs text-muted-foreground">
+          <FadeLabel data-testid="composer-worktree-suggestion" className="px-2 py-1 text-xs text-muted-foreground">
             New branch <span className="font-mono">{props.env.branchName}</span> from{' '}
             <span className="font-mono">{props.env.base}</span>
-          </p>
+          </FadeLabel>
         )}
         <div className="px-2.5 empty:hidden">
           {error ? (
