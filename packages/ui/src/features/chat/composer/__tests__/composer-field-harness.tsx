@@ -97,6 +97,7 @@ const THREADS = [
 export interface HarnessProps {
   threadId?: string;
   running?: boolean;
+  needsProject?: boolean;
   started?: boolean;
   variant?: 'main' | 'side';
   onNew?: (message: AppendMessage) => void | Promise<void>;
@@ -118,6 +119,7 @@ const STARTED: ThreadMessage[] = [
 export function Harness({
   threadId = 'thread-1',
   running = false,
+  needsProject,
   started = false,
   variant,
   onNew,
@@ -143,7 +145,7 @@ export function Harness({
       <div data-mf-chat-thread tabIndex={-1} data-testid="transcript">
         <AssistantRuntimeProvider runtime={runtime}>
           <ComposerEditProvider>
-            <Composer variant={variant} />
+            <Composer variant={variant} needsProject={needsProject} />
           </ComposerEditProvider>
         </AssistantRuntimeProvider>
       </div>

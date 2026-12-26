@@ -103,10 +103,17 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     expect(placeholderOf(await findField())).toBe(expected);
   });
 
-  it('Enter sends the text once when idle, and the field clears', async () => {
+  it('Enter waits for a project, then sends the same text once and clears the field', async () => {
     const onNew = vi.fn();
-    const field = await mountFocused({ onNew });
+    const app = render(<Harness needsProject onNew={onNew} />);
+    const field = await findField();
+    act(() => field.focus());
     typeInto(field, 'hello');
+    pressKey(field, 'Enter');
+    await settle();
+    expect(onNew).not.toHaveBeenCalled();
+    expect(fieldText(field)).toBe('hello');
+    app.rerender(<Harness onNew={onNew} />);
 
     pressKey(field, 'Enter');
 
