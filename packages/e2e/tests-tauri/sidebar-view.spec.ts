@@ -195,7 +195,7 @@ test.describe('§sidebar-view View menu', () => {
     await choose(page, 'sessions-status-filter', 'needs-you');
     await expect(rows(page)).toHaveCount(0);
     const empty = page.getByTestId('sidebar-sessions-empty');
-    await expect(empty).toContainText('No sessions match these filters.');
+    await expect(empty).toContainText('No session needs you.');
     await empty.getByRole('button', { name: 'Clear filters' }).click();
     await expect(rows(page)).toHaveCount(3);
   });

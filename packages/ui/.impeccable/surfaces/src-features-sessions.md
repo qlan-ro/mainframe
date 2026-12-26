@@ -35,6 +35,7 @@ Home, Tasks and New session come first, then Projects. Home shows how many thing
 - Chats without a project stand under No project, which shows only while there are any.
 - View groups sessions by project by default. Status and Day combine projects and put a project mark on each row. Only Project offers activity in folded projects.
 - Needs you, Unread and Running show counts. A session can match any selected state and must carry every selected tag. Clear the filters from the heading. The heading also counts visible projects when some are hidden.
-- View also opens archived sessions and imports external sessions.
+- With no projects, offer Create your first project once. Show View as soon as there is a project or a session, including archived sessions. View opens archived sessions and imports external sessions.
+- An empty list explains what happened. Offer to reveal hidden projects with matches, clear filters or retry a failed load.
 - A bot's conversation has no row, except while it is working or waiting.
 - New session asks for the project, with No project as one of the choices. The plus on a project's name starts there.

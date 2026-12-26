@@ -1,6 +1,7 @@
 /** The sidebar's projects under their own title line, or one project's bots in their place. */
 import { filterNames } from './filter/sidebar-filters';
 import { useState } from 'react';
+import { useAuiState } from '@assistant-ui/react';
 import { FolderPlus, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -15,6 +16,8 @@ import { CreateProjectDialog } from '../projects/CreateProjectDialog';
 import { ProjectTree } from '../projects/ProjectTree';
 import { SidebarScrollRegion } from '../shared/SidebarScrollRegion';
 import { useLinkedChats } from './sidebar/linked-chats';
+import { LoadFailure } from './filter/SidebarEmpty';
+import { useSessionListLoadState } from './runtime/list-load-state';
 import { isHere, type SidebarProject } from './sidebar/sidebar-projects';
 import { SharedProjectRows } from './SharedProjectRows';
 import { useSessionsFiltered, type TagChoices } from './view-menu/SessionOptions';
@@ -27,14 +30,18 @@ interface SessionsSectionProps {
   projects: readonly SidebarProject[];
   groups: SessionGroupResult[];
   tags: TagChoices;
+  hasSessions?: boolean;
 }
 
 function ProjectsLine({
   projects,
   tags,
   create,
-}: Pick<SessionsSectionProps, 'projects' | 'tags'> & { create: () => void }) {
+  hasSessions,
+}: Pick<SessionsSectionProps, 'projects' | 'tags' | 'hasSessions'> & { create: () => void }) {
   const filters = useSessionFilters();
+  const archived = useAuiState((s) => !!s.threads.archivedThreadIds?.length);
+  const elsewhere = useLinkedChats((s) => Object.values(s.sources).some(({ rows }) => rows.some((r) => r.session)));
   const shown = useSidebarPrefs((s) => projects.filter((p) => !s.hiddenProjects.includes(p.id)).length);
   return (
     <div className="flex h-9 shrink-0 items-center gap-0.5 pt-1.5 pr-3.5 pl-4 text-meta font-semibold text-muted-foreground">
@@ -47,7 +54,7 @@ function ProjectsLine({
         )}
         <FilterSummary />
       </span>
-      {projects.length > 0 && <ViewMenu projects={projects} tags={tags} />}
+      {(projects.length > 0 || archived || hasSessions || elsewhere) && <ViewMenu projects={projects} tags={tags} />}
       {projects.length > 0 && (
         <Hint label="Create project">
           <Button
@@ -67,37 +74,29 @@ function ProjectsLine({
   );
 }
 
-function NoMatches() {
-  return (
-    <div
-      data-testid="sidebar-sessions-empty"
-      className="flex flex-col items-center gap-1 px-2 py-6 text-center text-meta text-muted-foreground"
-    >
-      No sessions match these filters.
-      <Button variant="link" size="xs" onClick={useSessionFilters((s) => s.clearSessionFilters)}>
-        Clear filters
-      </Button>
-    </div>
-  );
-}
-
-export function SessionsSection({ projects, groups, tags }: SessionsSectionProps) {
+export function SessionsSection({
+  projects,
+  groups,
+  tags,
+  hasSessions = groups.some((g) => g.items.length > 0),
+}: SessionsSectionProps) {
   const listed = useProjectsStore((s) => s.listed);
   const filtered = useSessionsFiltered();
   const [creating, setCreating] = useState(false);
   const [bots, setBots] = useState<string>();
   const create = () => setCreating(true);
-  const elsewhere = useLinkedChats((s) => Object.values(s.sources).some(({ rows }) => rows.some((r) => r.session)));
+  const failedProjects = useProjectsStore((s) => !s.listed && !s.loading);
+  const failedSessions = useSessionListLoadState((s) => s.failed && !s.loaded);
   if (bots && projects.some((p) => p.id === bots && isHere(p)))
     return <BotList id={bots} close={() => setBots(undefined)} />;
   return (
     <>
-      <ProjectsLine projects={projects} tags={tags} create={create} />
+      <ProjectsLine projects={projects} tags={tags} create={create} hasSessions={hasSessions} />
       {creating && <CreateProjectDialog close={() => setCreating(false)} />}
       <SidebarScrollRegion className="@container/tree" tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEAD}>
         {listed && projects.length === 0 && <FirstProjectRow create={create} />}
-        {filtered && !elsewhere && groups.every((group) => group.items.length === 0) && <NoMatches />}
-        {(listed || projects.length > 0) && (
+        {(failedProjects || failedSessions) && <LoadFailure projects={failedProjects} />}
+        {(listed || projects.length > 0) && (!failedSessions || groups.length > 0 || projects.length > 0) && (
           <ProjectTree
             projects={projects}
             groups={groups}

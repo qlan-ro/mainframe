@@ -15,9 +15,10 @@ import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
 const openHome = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/projects', () => ({ createNamedProject: vi.fn(), getProjects: vi.fn() }));
 vi.mock('../bot-directory', () => ({ useOpenBot: () => openHome, useDirectoryEntries: () => new Map() }));
+let archivedThreadIds: string[] = [];
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({}),
-  useAuiState: (select: (s: unknown) => unknown) => select({ threads: { threadItems: [] } }),
+  useAuiState: (select: (s: unknown) => unknown) => select({ threads: { threadItems: [], archivedThreadIds } }),
 }));
 
 import { readPlacement, usePlacement } from '../placement/placement-store';
@@ -56,6 +57,7 @@ async function createNorthwind() {
 }
 
 beforeEach(() => {
+  archivedThreadIds = [];
   vi.stubEnv('VITE_MAINFRAME_CLOUD_URL', 'https://cloud.example.com');
   vi.mocked(getProjects).mockResolvedValue([northwind]);
 });
@@ -167,4 +169,12 @@ it('asks to update a paired worker that is too old to create a project by name',
   await createNorthwind();
   expect(await screen.findByText('Update Mainframe on Studio to make this change.')).toBeInTheDocument();
   expect(screen.queryByText(refusal)).toBeNull();
+});
+
+it('keeps View available with only archived sessions and no projects', () => {
+  archivedThreadIds = ['old'];
+  show([]);
+  fireEvent.click(screen.getByTestId('sidebar-view'));
+  expect(screen.getByRole('button', { name: 'Archived sessions' })).toBeEnabled();
+  expect(screen.queryByTestId('project-add')).toBeNull();
 });

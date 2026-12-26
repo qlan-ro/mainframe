@@ -1,3 +1,4 @@
+import { SidebarEmpty } from '../sessions/filter/SidebarEmpty';
 import { useToday } from '@/lib/use-today';
 import { useSessionFilters } from '@/store/session-filters';
 import { ProjectAvatar } from '../sessions/ProjectAvatar';
@@ -77,7 +78,7 @@ function useTreeActions(showBots: Props['showBots']) {
 
 export function ProjectTree({ projects, groups, filtered, colorOf, showBots }: Props) {
   const parent = useScrollRegion();
-  const tree = useProjectTree(projects, groups, filtered);
+  const { tree, hidden } = useProjectTree(projects, groups, filtered);
   const actions = useTreeActions(showBots);
   const mode = useSessionFilters((s) => s.groupBy);
   const today = useToday();
@@ -90,6 +91,7 @@ export function ProjectTree({ projects, groups, filtered, colorOf, showBots }: P
   useRowShortcuts(rows, actions.openChat);
   const park = useParkedHeads(parent);
   useEffect(park, [park, tree]);
+  if (!sections.length) return <SidebarEmpty hidden={hidden} filtered={filtered} projectCount={projects.length} />;
   if (!parent) return null;
   return (
     <GroupedVirtuoso

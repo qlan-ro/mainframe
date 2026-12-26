@@ -54,7 +54,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
   const [held, setHeld] = useState<string>();
   const linked = useMemo(() => linkedByProject(sources), [sources]);
   const bots = useMemo(() => new Map([...entries].map(([id, entry]) => [id, entry.data?.bots ?? []])), [entries]);
-  const tree = useMemo(() => {
+  const { tree, hidden } = useMemo(() => {
     const tree = projectTree({
       projects,
       groups,
@@ -63,7 +63,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
       prefs: {
         folded: filtered || filters.groupBy !== 'project' ? allOpen(projects) : folded,
         pinnedProjects,
-        hiddenProjects,
+        hiddenProjects: [],
         activityInFolded,
       },
       isUnread: (item) => isSessionUnread(item, unread),
@@ -73,7 +73,9 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
       guest: guest?.row,
       byTime: true,
     });
-    return filtered ? tree.filter((group) => !group.empty) : tree;
+    const matches = filtered ? tree.filter((group) => !group.empty) : tree;
+    const excluded = new Set(hiddenProjects);
+    return { tree: matches.filter((g) => !excluded.has(g.id)), hidden: matches.filter((g) => excluded.has(g.id)) };
   }, [
     projects,
     groups,
@@ -92,5 +94,5 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
     filtered,
   ]);
   useFollowOpenChat(tree, active, setHeld);
-  return tree;
+  return { tree, hidden };
 }

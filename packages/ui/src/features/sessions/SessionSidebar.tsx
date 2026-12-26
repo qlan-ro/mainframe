@@ -60,7 +60,7 @@ export function SessionSidebar() {
   const sources = useLinkedChats((s) => s.sources);
   const workers = Object.values(sources).flatMap((source) => source.rows.filter((r) => r.session));
   const counts = statusCounts([...allItems.map(state), ...workers.map((r) => r.state)]);
-  const items = matching(allItems, filters, (item) => item, state);
+  const items = useStableList(matching(allItems, filters, (item) => item, state));
   const sortedProjects = useSidebarProjects(projects, allItems);
 
   const groups = useMemo(() => arrangeSessions(items, 'project', undefined, sortedProjects), [items, sortedProjects]);
@@ -81,7 +81,12 @@ export function SessionSidebar() {
         <SidebarNav draft={draft} projectName={sortedProjects.find((p) => p.id === draft.model?.projectId)?.name} />
       </SidebarHeader>
       <SessionLineageProvider value={lineage}>
-        <SessionsSection projects={sortedProjects} groups={groups} tags={{ ...tags, counts }} />
+        <SessionsSection
+          projects={sortedProjects}
+          groups={groups}
+          hasSessions={allItems.length > 0}
+          tags={{ ...tags, counts }}
+        />
       </SessionLineageProvider>
     </>
   );
