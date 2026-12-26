@@ -36,7 +36,6 @@ export function useHoverDelay({ open, defaultOpen = false, onOpenChange }: OpenP
     return () => change(-1);
   }, [visible, change]);
   return {
-    grouped: !!group,
     instant: group?.instant,
     onOpenChange: (next: boolean) => {
       if (open === undefined) setLocal(next);

@@ -5,17 +5,13 @@ import { cn } from '@/lib/utils';
 
 import { HoverDelayGroup, useHoverDelay } from './hover-delay';
 
-function TooltipProvider({
-  delayDuration = 500,
-  skipDelayDuration = 300,
-  children,
-  ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
+type ProviderProps = React.ComponentProps<typeof TooltipPrimitive.Provider>;
+const Defaults = React.createContext<Omit<ProviderProps, 'children'>>({ delayDuration: 500 });
+
+function TooltipProvider({ delayDuration = 500, skipDelayDuration = 300, children, ...props }: ProviderProps) {
   return (
     <HoverDelayGroup skip={skipDelayDuration}>
-      <TooltipPrimitive.Provider delayDuration={delayDuration} skipDelayDuration={skipDelayDuration} {...props}>
-        {children}
-      </TooltipPrimitive.Provider>
+      <Defaults.Provider value={{ delayDuration, skipDelayDuration, ...props }}>{children}</Defaults.Provider>
     </HoverDelayGroup>
   );
 }
@@ -24,19 +20,17 @@ function Tooltip({
   skipDelayDuration,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root> & { skipDelayDuration?: number }) {
-  const { grouped, instant, onOpenChange } = useHoverDelay(props);
-  const root = (
-    <TooltipPrimitive.Root
-      data-slot="tooltip"
-      {...props}
-      delayDuration={instant && skipDelayDuration === undefined ? 0 : props.delayDuration}
-      onOpenChange={onOpenChange}
-    />
-  );
-  if (grouped && skipDelayDuration === undefined) return root;
+  const defaults = React.useContext(Defaults);
+  const { instant, onOpenChange } = useHoverDelay(props);
+  // A shared Radix pointer grace area can block the next trigger as the pointer crosses rows.
   return (
-    <TooltipPrimitive.Provider delayDuration={500} skipDelayDuration={skipDelayDuration}>
-      {root}
+    <TooltipPrimitive.Provider {...defaults} skipDelayDuration={skipDelayDuration ?? defaults.skipDelayDuration}>
+      <TooltipPrimitive.Root
+        data-slot="tooltip"
+        {...props}
+        delayDuration={instant && skipDelayDuration === undefined ? 0 : props.delayDuration}
+        onOpenChange={onOpenChange}
+      />
     </TooltipPrimitive.Provider>
   );
 }
