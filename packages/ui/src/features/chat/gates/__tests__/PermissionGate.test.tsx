@@ -143,6 +143,16 @@ it('names no file when Codex announced none', () => {
   expect(screen.getByText('The agent didn’t say which files.')).toBeVisible();
 });
 
+it.each([
+  [true, 'Changes every match in this file.', undefined],
+  [false, undefined, '+1 −1'],
+])('says when an edit changes more than the lines it shows: %s', (replace_all, note, stats) => {
+  const input = { file_path: '/repo/a.ts', old_string: 'one', new_string: 'two', replace_all };
+  show(gate(input, { toolName: 'Edit' }));
+  expect(screen.queryByText('Changes every match in this file.')?.textContent).toBe(note);
+  expect(screen.queryByTestId('chat-permission-stats')?.textContent).toBe(stats);
+});
+
 it('spells out what an edit would hide in its lines', () => {
   show(gate({ file_path: '/repo/a.ts', old_string: '', new_string: 'a\u202Eb' }, { toolName: 'Edit' }));
   expect(diffRows()).toEqual(['1 Added: a⟨U+202E⟩b']);

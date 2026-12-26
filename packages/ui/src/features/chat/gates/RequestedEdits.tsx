@@ -5,8 +5,10 @@ import { editName, editStats, type RequestedEdit } from './requested-edits';
 import { visibleLine } from './visible-text';
 
 const NO_FILES = 'The agent didn’t say which files.';
+const EVERY_MATCH = 'Changes every match in this file.';
 
-const changeText = (edit: RequestedEdit) => edit.raw ?? patchText(diffLines(edit.hunks));
+const changeText = (edit: RequestedEdit) =>
+  (edit.everyMatch ? `${EVERY_MATCH}\n` : '') + (edit.raw ?? patchText(diffLines(edit.hunks)));
 
 /** Everything the block below shows, as plain text. */
 export function editsText(edits: readonly RequestedEdit[]): string {
@@ -61,6 +63,7 @@ export function RequestedEdits({
               <EditStats edits={[edit]} />
             </h4>
           )}
+          {edit.everyMatch && <p className="text-meta text-muted-foreground">{EVERY_MATCH}</p>}
           <EditChange edit={edit} />
         </div>
       ))}

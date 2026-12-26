@@ -12,6 +12,8 @@ export interface RequestedEdit {
   hunks: DiffHunk[];
   /** The change as the agent sent it, when it is no diff this build can read. */
   raw?: string;
+  /** The lines are one example: every match in the file changes. */
+  everyMatch?: boolean;
 }
 
 interface CodexChange {
@@ -69,7 +71,14 @@ export function requestedEdits(tool: string, input: Record<string, unknown>): Re
   const path = text(input.file_path);
   const [before, after, content] = [text(input.old_string), text(input.new_string), text(input.content)];
   if (tool === 'Edit' && before !== undefined && after !== undefined)
-    return [{ verb: 'Edit', path, hunks: computeFallbackHunks(before, after, Infinity) }];
+    return [
+      {
+        verb: 'Edit',
+        path,
+        hunks: computeFallbackHunks(before, after, Infinity),
+        everyMatch: input.replace_all === true,
+      },
+    ];
   if (tool === 'Write' && content !== undefined) return [{ verb: 'Write', path, hunks: wholeFile('+', content) }];
   return null;
 }
@@ -97,8 +106,9 @@ export function editsTitle(edits: readonly RequestedEdit[], shorten: (path: stri
   return `${verb} ${edits.length} files`;
 }
 
-/** Null when a part of the change can't be counted: a file written over, or a diff that can't be read. */
+/** Null when a part of the change can't be counted: a file written over, every match, or a diff that can't be read. */
 export function editStats(edits: readonly RequestedEdit[]) {
-  if (edits.length === 0 || edits.some((edit) => edit.raw !== undefined || edit.verb === 'Write')) return null;
+  if (edits.length === 0 || edits.some((edit) => edit.raw !== undefined || edit.everyMatch || edit.verb === 'Write'))
+    return null;
   return countDiffStats(edits.flatMap((edit) => edit.hunks));
 }
