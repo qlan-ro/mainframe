@@ -4,9 +4,7 @@
  * so the UI gets a loading state and toast-errors automatically.
  *
  * handleNewSession is NOT here — it needs the sessions runtime (Task B7).
- * handleDelete is a TWO-step confirm: initial "Delete?" then, if the first
- * attempt returns "not-merged", a second "Force delete?" before retrying.
- * handleDeleteWorktree lives in use-worktree-actions to keep this file < 300 lines.
+ * handleDelete and handleDeleteWorktree live in files of their own.
  */
 import { useCallback, useMemo } from 'react';
 import { mfToast } from '@/lib/toast';
@@ -20,13 +18,13 @@ import {
   gitRebase,
   gitAbort,
   gitRenameBranch,
-  gitDeleteBranch,
 } from '@/lib/api/git';
 import type { GitScope, GitStatusFile } from '@/lib/api/git';
 import { useBranchBusy } from './use-branch-busy';
 import { useBranchList } from './use-branch-list';
-import { requestGitConfirm } from './git-confirm';
+import { gitReason, requestGitConfirm } from './git-confirm';
 import { trackCheckout } from './pending-checkouts';
+import { useDeleteBranch, type DeleteBranch } from './use-delete-branch';
 import { useMergeAction } from './use-merge-action';
 import { useWorktreeActions } from './use-worktree-actions';
 
@@ -41,7 +39,6 @@ export interface BranchActions {
   branches: BranchListResult | null;
   conflictFiles: GitStatusFile[];
   busy: boolean;
-  busyAction: string | null;
   loadBranches: (options?: { quiet?: boolean }) => Promise<void>;
   /** False when git refused the switch or the user declined it. */
   handleCheckout: (branch: string) => Promise<boolean>;
@@ -49,43 +46,49 @@ export interface BranchActions {
   handlePush: (branch: string) => Promise<boolean>;
   handleMerge: (branch: string, preview?: (files: ConflictFile[]) => void) => Promise<boolean>;
   handleRebase: (branch: string) => Promise<boolean>;
-  handleRename: (oldName: string, newName: string) => Promise<boolean>;
-  handleDelete: (branch: string, isRemote?: boolean) => Promise<boolean>;
+  /** Rejects with a reason for the field. */
+  handleRename: (oldName: string, newName: string) => Promise<void>;
+  handleDelete: DeleteBranch;
   handleDeleteWorktree: (
     worktreeDirName: string,
     worktreePath: string | undefined,
     branchName: string | undefined,
+    anchor?: HTMLElement,
   ) => Promise<boolean>;
-  handleAbort: () => Promise<boolean>;
+  /** Rejects with a reason for the question. */
+  handleAbort: () => Promise<void>;
   handleCreateBranch: (name: string, startPoint: string) => Promise<void>;
 }
 
 export function useBranchActions({ port, projectId, chatId, folder }: BranchActionsProps): BranchActions {
   const scope = useMemo<string | GitScope | undefined>(() => (folder ? { folder } : chatId), [folder, chatId]);
   const { branches, conflictFiles, loadBranches } = useBranchList({ port, projectId, chatId, folder });
-  const { busy, busyAction, withBusy } = useBranchBusy();
+  const { busy, runBusy, withBusy } = useBranchBusy();
 
   // loadBranches is NOT called automatically on mount — the BranchPopover gates
   // it behind the `open` state so closed popovers never fire git fetches.
 
-  const { handleDeleteWorktree } = useWorktreeActions({ port, projectId, chatId, folder, loadBranches, withBusy });
+  const { handleDeleteWorktree } = useWorktreeActions({ port, projectId, chatId, folder, loadBranches, runBusy });
 
-  const confirmDirtyTree = useCallback(async (): Promise<boolean> => {
-    const files = await getGitStatus(port, projectId, scope);
-    if (files.length === 0) return true;
-    return requestGitConfirm({
-      title: 'Uncommitted changes',
-      body: 'You have uncommitted changes. Continue?',
-      confirmLabel: 'Continue',
-    });
-  }, [port, projectId, scope]);
+  const confirmDirtyTree = useCallback(
+    async (question: { title: string; name: string; confirmLabel: string }): Promise<boolean> => {
+      const files = await getGitStatus(port, projectId, scope);
+      if (files.length === 0) return true;
+      return requestGitConfirm({
+        ...question,
+        body: `You have ${files.length} uncommitted file${files.length === 1 ? '' : 's'}. Git stops if this would overwrite your work.`,
+      });
+    },
+    [port, projectId, scope],
+  );
 
   const handleCheckout = useCallback(
     (branch: string) => {
       const checkout = async (): Promise<boolean> => {
         let switched = false;
         await withBusy(async () => {
-          if (!(await confirmDirtyTree())) return;
+          const question = { title: 'Switch to this branch?', name: branch, confirmLabel: 'Switch branch' };
+          if (!(await confirmDirtyTree(question))) return;
           await gitCheckout(port, projectId, branch, scope);
           switched = true;
           mfToast.success(`Switched to ${branch}`);
@@ -106,7 +109,7 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
         const remote = slashIdx > 0 ? info!.tracking!.slice(0, slashIdx) : undefined;
         const remoteBranch = slashIdx > 0 ? info!.tracking!.slice(slashIdx + 1) : undefined;
         if (!remote || !remoteBranch) {
-          mfToast.error(`No tracking remote for ${branch}`);
+          mfToast.error(`Couldn’t pull ${branch}`, { description: 'It isn’t linked to a branch on the remote.' });
           return;
         }
         const scopeOpts = folder ? { folder } : { chatId };
@@ -117,7 +120,7 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
           ...scopeOpts,
         });
         if (result.status === 'conflict') {
-          mfToast.error('Pull resulted in conflicts');
+          mfToast.error('Pull stopped at conflicts', { description: 'The same lines changed here and on the remote.' });
         } else if (result.status === 'up-to-date') {
           mfToast.info('Already up to date');
         } else {
@@ -150,7 +153,8 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
   const handleRebase = useCallback(
     async (branch: string) =>
       withBusy(async () => {
-        if (!(await confirmDirtyTree())) return;
+        const question = { title: 'Rebase onto this branch?', name: branch, confirmLabel: 'Rebase' };
+        if (!(await confirmDirtyTree(question))) return;
         try {
           const result = await gitRebase(port, projectId, branch, scope);
           if (result.status !== 'conflict') mfToast.success('Rebase complete');
@@ -163,59 +167,26 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
   );
 
   const handleRename = useCallback(
-    async (oldName: string, newName: string) =>
-      withBusy(async () => {
+    (oldName: string, newName: string) =>
+      runBusy(async () => {
         await gitRenameBranch(port, projectId, oldName, newName, scope);
         mfToast.success(`Renamed to ${newName}`);
         await loadBranches();
-      }),
-    [port, projectId, scope, loadBranches, withBusy],
+      }).catch(gitReason),
+    [port, projectId, scope, loadBranches, runBusy],
   );
 
-  const handleDelete = useCallback(
-    async (branch: string, isRemote?: boolean): Promise<boolean> => {
-      const label = isRemote ? `remote branch '${branch}'` : `branch '${branch}'`;
-      const confirmed = await requestGitConfirm({
-        title: `Delete ${label}?`,
-        confirmLabel: 'Delete',
-        destructive: true,
-      });
-      if (!confirmed) return false;
-      return withBusy(async () => {
-        const scopeOpts = folder ? { folder } : { chatId };
-        const result = await gitDeleteBranch(port, projectId, branch, { remote: isRemote, ...scopeOpts });
-        if (result.status === 'is-current') {
-          mfToast.error(result.message);
-          return;
-        }
-        if (result.status === 'not-merged') {
-          const force = await requestGitConfirm({
-            title: `Force delete ${label}?`,
-            body: result.message,
-            confirmLabel: 'Force delete',
-            destructive: true,
-          });
-          if (!force) return;
-          await gitDeleteBranch(port, projectId, branch, { force: true, remote: isRemote, ...scopeOpts });
-          mfToast.success(`Deleted ${label}`);
-        } else {
-          mfToast.success(`Deleted ${label}`);
-        }
-        await loadBranches();
-      });
-    },
-    [port, projectId, chatId, folder, loadBranches, withBusy],
-  );
+  const handleDelete = useDeleteBranch({ port, projectId, chatId, folder, loadBranches, runBusy });
 
   const handleAbort = useCallback(
-    async () =>
-      withBusy(async () => {
+    () =>
+      runBusy(async () => {
         const { aborted } = await gitAbort(port, projectId, scope);
         if (aborted) mfToast.success('Aborted');
         else mfToast.info('No merge or rebase in progress');
         await loadBranches();
-      }, 'abort'),
-    [port, projectId, scope, loadBranches, withBusy],
+      }).catch(gitReason),
+    [port, projectId, scope, loadBranches, runBusy],
   );
 
   const handleCreateBranch = useCallback(
@@ -231,7 +202,6 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
     branches,
     conflictFiles,
     busy,
-    busyAction,
     loadBranches,
     handleCheckout,
     handlePull,

@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Input } from '@/components/ui/input';
 import { hasTerminalsOf } from '@/store/worker-terminals';
 
@@ -28,13 +29,22 @@ interface BodyProps {
   onConfirm: (label?: string) => void;
 }
 
+function WorkerAddress({ host }: { host: string }) {
+  return (
+    <DialogDescription asChild>
+      <FadeLabel className="font-mono">{host}</FadeLabel>
+    </DialogDescription>
+  );
+}
+
 function RenameBody({ target, onClose, onConfirm }: BodyProps) {
   const [label, setLabel] = useState(target.label);
   const trimmed = label.trim();
+  const unready = !trimmed ? 'Type a name first' : trimmed === target.label ? 'The name is still the same' : undefined;
 
   const submit = useCallback(() => {
-    if (trimmed) onConfirm(trimmed);
-  }, [trimmed, onConfirm]);
+    if (!unready) onConfirm(trimmed);
+  }, [trimmed, unready, onConfirm]);
 
   const onKeyDown = useCallback(
     (e: KeyboardEvent<HTMLInputElement>) => {
@@ -46,10 +56,11 @@ function RenameBody({ target, onClose, onConfirm }: BodyProps) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Rename worker</DialogTitle>
-        <DialogDescription className="truncate font-mono">{target.host}</DialogDescription>
+        <DialogTitle>Rename this worker</DialogTitle>
+        <WorkerAddress host={target.host} />
       </DialogHeader>
       <Input
+        aria-label="Worker name"
         data-testid="daemon-dialog-input"
         value={label}
         onChange={(e) => setLabel(e.target.value)}
@@ -61,8 +72,8 @@ function RenameBody({ target, onClose, onConfirm }: BodyProps) {
         <Button variant="outline" data-testid="daemon-dialog-cancel" onClick={onClose}>
           Cancel
         </Button>
-        <Button data-testid="daemon-dialog-confirm" disabled={!trimmed} onClick={submit}>
-          Save
+        <Button data-testid="daemon-dialog-confirm" disabledReason={unready} onClick={submit}>
+          Rename
         </Button>
       </DialogFooter>
     </>
@@ -79,12 +90,13 @@ function RemoveBody({ target, onClose, onConfirm }: BodyProps) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Remove worker</DialogTitle>
-        <DialogDescription className="truncate font-mono">{target.host}</DialogDescription>
+        <DialogTitle>Remove this worker?</DialogTitle>
+        <FadeLabel className="font-medium">{target.label}</FadeLabel>
+        <WorkerAddress host={target.host} />
       </DialogHeader>
       <p className="text-sm text-muted-foreground">
-        Removing <strong className="font-semibold text-foreground">{target.label}</strong> takes it off this list and
-        erases its token from this computer’s keychain. The server keeps running, and you can pair it again later.
+        It leaves this list, and its token is erased from this computer’s keychain. The server keeps running, and you
+        can pair it again later.
         {closesTerminals && ' Terminals open in its sessions are closed, and what runs in them stops.'}
       </p>
       <WorkerSessionsWarning id={target.id} />
@@ -106,7 +118,7 @@ function RemoveBody({ target, onClose, onConfirm }: BodyProps) {
           data-testid="daemon-dialog-confirm"
           onClick={() => onConfirm(affected ? replacement : undefined)}
         >
-          Remove
+          Remove worker
         </Button>
       </DialogFooter>
     </>
@@ -128,7 +140,7 @@ export function DaemonSmallDialog({
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent data-testid={`daemon-dialog-${kind}`}>
+      <DialogContent showCloseButton={false} data-testid={`daemon-dialog-${kind}`}>
         <Body target={target} onClose={onClose} onConfirm={onConfirm} />
       </DialogContent>
     </Dialog>

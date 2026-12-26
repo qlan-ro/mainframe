@@ -1,4 +1,5 @@
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -31,9 +32,10 @@ function Footer({ state, close }: { state: WorkerProvidersState; close: () => vo
     <DialogFooter>
       <Button
         className="mr-auto"
-        variant="link"
+        variant="outline"
         data-testid="worker-providers-refresh"
-        disabled={busy || state.checking}
+        disabled={busy}
+        busy={state.checking}
         onClick={() => void state.refresh()}
       >
         Check again
@@ -60,9 +62,9 @@ export function WorkerProvidersDialog({ worker, close }: Props) {
         if (!open && !busy) close();
       }}
     >
-      <DialogContent showCloseButton={!busy} data-testid="worker-providers-dialog">
+      <DialogContent showCloseButton={false} data-testid="worker-providers-dialog">
         <DialogHeader>
-          <DialogTitle>AI providers on {workerInSentence(worker.label)}</DialogTitle>
+          <DialogTitle fade>AI providers on {workerInSentence(worker.label)}</DialogTitle>
           <DialogDescription>
             Choose the providers this worker runs. Each one uses its own account, signed in on the worker.
           </DialogDescription>
@@ -73,11 +75,7 @@ export function WorkerProvidersDialog({ worker, close }: Props) {
           ))}
         </div>
         <WorkerSignInPanel state={state} label={worker.label} />
-        {state.error && (
-          <p role="alert" className="text-sm text-fail">
-            {state.error}
-          </p>
-        )}
+        <FieldMessage error={state.error ?? undefined} />
         <Footer state={state} close={close} />
       </DialogContent>
     </Dialog>

@@ -1,4 +1,5 @@
-function plainReason(output: string, launch: boolean) {
+/** The first line worth reading of what Git or a launch printed. */
+export function plainReason(output: string, launch = false) {
   if (launch) {
     const command = /(?:spawn (\S+) ENOENT|(?:^|: )([\w.-]+): (?:command )?not found)/m.exec(output);
     if (command) return `The command ${command[1] ?? command[2]} wasn’t found.`;

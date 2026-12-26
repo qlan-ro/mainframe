@@ -12,8 +12,7 @@ interface ConflictDialogProps {
   branches: BranchListResult | null;
   conflictFiles: ConflictFile[];
   agentComposer: BranchPopoverProps['agentComposer'];
-  onAbort: () => void;
-  aborting: boolean;
+  onAbort: () => Promise<void>;
 }
 
 /** Focuses the dialog itself, so Enter cannot press the abort. */
@@ -23,7 +22,7 @@ function focusDialog(event: Event) {
 }
 
 export function ConflictDialog(props: ConflictDialogProps) {
-  const { open, close, branches, conflictFiles, agentComposer, onAbort, aborting } = props;
+  const { open, close, branches, conflictFiles, agentComposer, onAbort } = props;
   const askedAgent = useRef(false);
   const operation = branches?.activeOperation;
   function askAgent() {
@@ -60,7 +59,7 @@ export function ConflictDialog(props: ConflictDialogProps) {
           activeOperation={operation}
           onAskAgent={agentComposer && askAgent}
           onAbort={onAbort}
-          aborting={aborting}
+          onAborted={close}
         />
       </DialogContent>
     </Dialog>

@@ -17,7 +17,10 @@ vi.mock('@/lib/toast', () => {
   };
 });
 vi.mock('@/lib/api/git');
-vi.mock('../git-confirm');
+vi.mock('../git-confirm', async (load) => ({
+  ...(await load<typeof import('../git-confirm')>()),
+  requestGitConfirm: vi.fn(),
+}));
 const { threads } = vi.hoisted(() => ({
   threads: { threadItems: [] as unknown[], switchToThread: vi.fn(), reload: vi.fn() },
 }));
@@ -31,6 +34,17 @@ export { threads };
 export const newSession = vi.mocked(createAcpSession);
 export const git = vi.mocked(api);
 export const confirm = vi.mocked(requestGitConfirm);
+/** Answers a question, and runs its action after a yes. */
+export const answer = (yes: boolean) => async (question: Parameters<typeof requestGitConfirm>[0]) => {
+  if (!yes) return false;
+  try {
+    await question.action?.();
+    return true;
+  } catch (reason) {
+    raised.push(`asked again: ${(reason as Error).message}`);
+    return false;
+  }
+};
 
 export const BRANCHES: BranchListResult = {
   current: 'main',
@@ -53,7 +67,7 @@ beforeEach(() => {
   git.getProjectWorktrees.mockResolvedValue([{ path: '/wt/wt-dir', branch: 'topic' }]);
   git.deleteWorktree.mockResolvedValue({ branchKept: false });
   git.gitAbort.mockResolvedValue({ aborted: true });
-  confirm.mockResolvedValue(true);
+  confirm.mockImplementation(answer(true));
 });
 
 export const popover = (props: Partial<BranchPopoverProps> = {}) => (

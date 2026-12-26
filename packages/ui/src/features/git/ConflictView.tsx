@@ -18,8 +18,9 @@ export interface ConflictViewProps {
   activeOperation?: 'merge' | 'rebase';
   /** Absent when no open session works in this folder: the dialog then says what to do instead. */
   onAskAgent?: () => void;
-  onAbort: () => void;
-  aborting: boolean;
+  /** Rejects with the reason the question shows. */
+  onAbort: () => Promise<void>;
+  onAborted: () => void;
 }
 
 export function conflictTitle(hasConflicts: boolean, activeOperation?: 'merge' | 'rebase'): string {
@@ -27,13 +28,15 @@ export function conflictTitle(hasConflicts: boolean, activeOperation?: 'merge' |
   return `${activeOperation === 'rebase' ? 'Rebase' : 'Merge'} ${hasConflicts ? 'conflicts' : 'in progress'}`;
 }
 
-async function confirmAbort(label: string, operation: string): Promise<boolean> {
+function confirmAbort(label: string, operation: string, action: () => Promise<void>): Promise<boolean> {
   return requestGitConfirm({
     title: `${label}?`,
     body: `The branch goes back to how it was before the ${operation}. Conflicts you have already resolved are lost.`,
     confirmLabel: label,
     cancelLabel: 'Keep going',
+    pendingLabel: 'Aborting…',
     destructive: true,
+    action,
   });
 }
 
@@ -44,7 +47,7 @@ export function ConflictView({
   activeOperation,
   onAskAgent,
   onAbort,
-  aborting,
+  onAborted,
 }: ConflictViewProps) {
   const hasConflicts = conflictFiles.length > 0;
   const operationInProgress = !hasConflicts && activeOperation;
@@ -120,14 +123,12 @@ export function ConflictView({
         <Button
           data-testid="git-conflict-abort"
           variant="outline"
-          size="sm"
-          onClick={() => void confirmAbort(abortLabel, operation).then((ok) => ok && onAbort())}
-          busy={aborting}
+          onClick={() => void confirmAbort(abortLabel, operation, onAbort).then((ok) => ok && onAborted())}
         >
-          {aborting ? 'Aborting…' : abortLabel}
+          {abortLabel}
         </Button>
         {hasConflicts && onAskAgent && (
-          <Button data-testid="git-conflict-ask-agent" size="sm" onClick={onAskAgent} disabled={aborting}>
+          <Button data-testid="git-conflict-ask-agent" onClick={onAskAgent}>
             Ask agent to resolve
           </Button>
         )}

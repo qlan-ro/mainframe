@@ -92,8 +92,8 @@ test.describe('§personal-workers', () => {
     await page.getByTestId('daemon-add-url').fill(dead);
     await page.getByTestId('daemon-add-verify').click();
 
-    await expect(page.getByTestId('daemon-add-unreachable')).toContainText("Couldn't reach this URL");
-    await expect(page.getByTestId('daemon-add-retry')).toBeVisible();
+    await expect(page.getByTestId('daemon-add-unreachable')).toContainText('Couldn’t reach this address');
+    await expect(page.getByTestId('daemon-add-verify')).toHaveText('Try again');
     await expect(page.getByTestId('daemon-add-continue')).toHaveCount(0);
     await page.getByTestId('daemon-add-cancel').click();
     await expect(page.getByTestId('daemon-add-url')).toHaveCount(0);

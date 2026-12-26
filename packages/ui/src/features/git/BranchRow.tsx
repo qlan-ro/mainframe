@@ -53,7 +53,6 @@ export function BranchRow({ branch, isCurrent, isRemote = false, now, actions }:
       <DropdownMenuItem
         data-testid={`git-branch-row-${name}`}
         data-branch
-        title={name}
         disabled={actions.busy}
         className="min-w-0 flex-1"
         onSelect={select}

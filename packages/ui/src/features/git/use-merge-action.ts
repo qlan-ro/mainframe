@@ -18,7 +18,8 @@ interface MergeActionProps {
 function confirmUnchecked(branch: string, current: string | undefined, error: unknown): Promise<boolean> {
   const reason = error instanceof Error ? error.message.replace(/\.?$/, '.') : '';
   return requestGitConfirm({
-    title: `Merge ${branch} into ${current} without a check?`,
+    title: `Merge this branch into ${current} without a check?`,
+    name: branch,
     body: `Mainframe couldn't check for conflicts first. ${reason} If the merge stops with conflicts, you can resolve them or abort it.`,
     confirmLabel: 'Merge anyway',
   });
@@ -26,7 +27,8 @@ function confirmUnchecked(branch: string, current: string | undefined, error: un
 
 function confirmDirty(branch: string, current: string | undefined, count: number): Promise<boolean> {
   return requestGitConfirm({
-    title: `Merge ${branch} into ${current}?`,
+    title: `Merge this branch into ${current}?`,
+    name: branch,
     body: `The branches have no conflicts. You have ${count} uncommitted file${count === 1 ? '' : 's'}. Git may stop if the merge would overwrite your work.`,
     confirmLabel: 'Merge',
   });

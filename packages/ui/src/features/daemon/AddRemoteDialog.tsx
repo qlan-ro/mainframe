@@ -88,7 +88,7 @@ export function AddRemoteBody({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
+        <DialogTitle fade>{title}</DialogTitle>
         <DialogDescription>Your sessions run on the server. You follow and steer them from this Mac.</DialogDescription>
       </DialogHeader>
 
@@ -231,7 +231,7 @@ export function AddRemoteDialog({ mode = 'add', target, onClose }: AddRemoteDial
         if (!o) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent showCloseButton={false}>
         <AddRemoteBody
           mode={mode}
           target={target}

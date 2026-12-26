@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import type { ConflictFile } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { ConflictFileName } from './ConflictFileName';
 import type { BranchPopoverProps } from './BranchPopover';
@@ -39,9 +40,8 @@ export function MergePreview({ branch, current, files, close, resolve, agentComp
           agentComposer?.focus();
         }}
       >
-        <DialogTitle className="break-words">
-          Merge {branch} into {current}?
-        </DialogTitle>
+        <DialogTitle className="break-words">Merge this branch into {current}?</DialogTitle>
+        <FadeLabel className="font-medium">{branch}</FadeLabel>
         <DialogDescription>
           Git can’t merge {files.length} {files.length === 1 ? 'file' : 'files'} by itself. Nothing has changed yet.
         </DialogDescription>
