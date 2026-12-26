@@ -14,6 +14,7 @@ export interface SharedRow {
   role: 'user' | 'assistant' | 'tool';
   text: string;
   complete: boolean;
+  failed?: boolean;
 }
 
 export interface SharedFrame {
