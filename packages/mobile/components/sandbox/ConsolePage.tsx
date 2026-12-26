@@ -5,6 +5,8 @@ import { Text } from '../ui/text';
 import { Play } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { useSandboxStore, type LogEntry } from '../../store/sandbox';
+import { useConnectionState } from '../../hooks/useConnectionState';
+import { loadLaunchOutput } from '../../lib/launch-output';
 import { useConsoleLines } from './console-lines';
 import { MV_DARK, MV_LIGHT, MV_MONO, hexAlpha } from '../../theme/tokens';
 import type { MVTheme } from '../../theme/tokens';
@@ -50,6 +52,13 @@ export function ConsolePage({ scope, configName }: ConsolePageProps) {
   const lines = useConsoleLines(`${scope}:${configName}`);
 
   const isRunning = processStatus === 'running' || processStatus === 'starting';
+
+  const connected = useConnectionState();
+  useEffect(() => {
+    // The input of a running launch loads its output.
+    if (!connected || isRunning) return;
+    loadLaunchOutput(scope, configName).catch((err) => console.warn('[sandbox] launch output not loaded:', err));
+  }, [connected, isRunning, scope, configName]);
 
   useEffect(() => {
     if (lines.length > 0) {

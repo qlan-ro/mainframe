@@ -1,4 +1,4 @@
-//! `credential_grants` (migration 82): which project chat or bot may use an
+//! `credential_approvals` (migration 91): which chat, bot or session may use an
 //! agent credential. Every use reads this table, so a removed grant is gone
 //! with the next request.
 
@@ -12,7 +12,7 @@ use crate::DbError;
 use crate::sql_types::{FromRow, SqlEnum, query_all, query_opt};
 
 const SELECT: &str = "SELECT id, credential_id, project_id, bot_id, access, duration, chat_id, \
-     created_at FROM credential_grants";
+     created_at FROM credential_approvals";
 
 /// Nobody remembers an unused one-time grant for long, so it stops counting.
 const LIVE: &str = "(duration <> 'once' OR julianday(created_at) > julianday('now', '-1 hour'))";
@@ -144,7 +144,7 @@ pub fn insert_for(
     let tx = db.unchecked_transaction()?;
     tx.execute(
         &format!(
-            "DELETE FROM credential_grants WHERE NOT {LIVE} OR (credential_id = ?1
+            "DELETE FROM credential_approvals WHERE NOT {LIVE} OR (credential_id = ?1
              AND project_id IS ?2 AND bot_id IS ?3 AND duration = ?4 AND chat_id IS ?5
              AND target IS ?6)"
         ),
@@ -158,7 +158,7 @@ pub fn insert_for(
         ],
     )?;
     tx.execute(
-        "INSERT INTO credential_grants
+        "INSERT INTO credential_approvals
              (id, credential_id, project_id, bot_id, access, duration, chat_id, created_at, target)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
@@ -220,7 +220,7 @@ pub fn usable_for(
 
 pub fn delete(db: &Connection, credential_id: &str, id: &str) -> Result<bool, DbError> {
     let removed = db.execute(
-        "DELETE FROM credential_grants WHERE credential_id = ? AND id = ?",
+        "DELETE FROM credential_approvals WHERE credential_id = ? AND id = ?",
         [credential_id, id],
     )?;
     Ok(removed == 1)

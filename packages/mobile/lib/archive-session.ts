@@ -1,51 +1,67 @@
 import { create } from 'zustand';
 import { Alert } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
+import { archiveStopsWork } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
+import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { worktreeRemovalNotice } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
-import { useToastStore } from '../store/toast';
-import { useServersStore } from '../store/servers';
-import { archiveChat, discardChat, pinChat, restoreChat } from './api';
+import { showToast } from '../store/toast';
+import { activeServer, useServersStore } from '../store/servers';
+import { archiveChat, discardChat, pinChat } from './api';
+import { archiveIdle } from './idle-archive';
 import { useChatsStore } from '../store/chats';
 
+/** The session whose worktree the open sheet asks about. */
 export const useWorktreeArchive = create<{
+  chat: Chat;
   path: string;
-  stopping: boolean;
   archive: (remove: boolean) => void;
 } | null>(() => null);
 
-export function archiveSessionWithConfirm(chat: Chat, close: () => void, done?: () => void): void {
-  const server = useServersStore.getState().activeId;
-  const active = () => useServersStore.getState().activeId === server;
+const stopsWork = (chat: Chat) => archiveStopsWork(chatToSessionItem(chat));
+
+/** What archiving stops, and what it deletes for good besides a worktree. Empty when it does neither. */
+export function archiveWarning(chat: Chat): string {
+  return [
+    stopsWork(chat) && 'Archiving stops this session, its background tasks and the agents it started.',
+    chat.sideChatId && 'Its side chat is deleted and can’t be restored.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** `leave` runs once the session goes. What it returns brings the person back to it on Undo. */
+export function archiveSessionWithConfirm(chat: Chat, close: () => void, leave?: () => (() => void) | undefined): void {
+  const server = activeServer();
+  const active = () => useServersStore.getState().activeId === server?.id;
   close();
-  if (chat.temporary) {
-    Alert.alert('Discard session?', 'This deletes the temporary session and its messages.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Discard',
-        style: 'destructive',
-        onPress: () => {
-          if (active())
-            void discardChat(chat.id)
-              .then(() => {
-                useChatsStore.getState().removeChat(chat.id);
-                done?.();
-              })
-              .catch(() => Alert.alert('Could not discard session'));
-        },
-      },
-    ]);
-    return;
-  }
+  if (chat.temporary) return confirmDiscard(chat, active, leave);
   const archive = (remove = false) => {
-    if (active()) performArchive(chat, server, remove, done);
+    if (!server || !active()) return;
+    const now = useChatsStore.getState().chats.find(({ id }) => id === chat.id) ?? chat;
+    if (remove || stopsWork(now)) archiveNow(now, remove, active, leave);
+    else archiveIdle(server, now, leave?.());
   };
-  const stopping = chat.isRunning || chat.displayStatus === 'working' || chat.displayStatus === 'waiting';
-  if (chat.worktreePath)
-    return useWorktreeArchive.setState({ path: chat.worktreePath, stopping: Boolean(stopping), archive }, true);
-  if (!stopping) return archive();
-  Alert.alert('Archive session?', 'This stops the agent.', [
+  if (chat.worktreePath) return useWorktreeArchive.setState({ chat, path: chat.worktreePath, archive }, true);
+  if (!stopsWork(chat)) return archive();
+  Alert.alert('Archive session?', archiveWarning(chat), [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Archive', onPress: () => archive() },
+  ]);
+}
+
+function confirmDiscard(chat: Chat, active: () => boolean, leave?: () => void): void {
+  const discard = () => {
+    if (!active()) return;
+    void discardChat(chat.id)
+      .then(() => {
+        useChatsStore.getState().removeChat(chat.id);
+        leave?.();
+      })
+      .catch(() => Alert.alert('Could not discard session'));
+  };
+  Alert.alert('Discard session?', 'This deletes the temporary session and its messages.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Discard', style: 'destructive', onPress: discard },
   ]);
 }
 
@@ -57,28 +73,19 @@ export function togglePin(id: string) {
       .catch(() => Alert.alert('Could not change the pin', 'Check the worker connection and try again.'));
 }
 
-function performArchive(chat: Chat, server: string | null, remove: boolean, done?: () => void) {
+/** Stops the session or deletes its worktree, as the person confirmed. Neither comes back, so there is no Undo. */
+function archiveNow(chat: Chat, remove: boolean, active: () => boolean, leave?: () => void) {
   const { updateChat } = useChatsStore.getState();
   updateChat({ id: chat.id, status: 'archived' });
   void archiveChat(chat.id, remove)
     .then(({ worktree }) => {
-      done?.();
+      leave?.();
       const notice = worktreeRemovalNotice(worktree);
       if (notice) Alert.alert(notice.title, notice.body);
-      if (worktree === 'removed' || worktree === 'branch_kept') return;
-      useToastStore.getState().show('Session archived', () => {
-        if (useServersStore.getState().activeId !== server)
-          return Alert.alert('Switch back to the original worker to restore this session.');
-        void restoreChat(chat.id)
-          .then((restored) => {
-            useChatsStore.getState().addChat(restored);
-            updateChat(restored);
-          })
-          .catch(() => Alert.alert('Could not restore session', 'Check the worker connection and try again.'));
-      });
+      else showToast('Session archived');
     })
     .catch((error: unknown) => {
-      if (useServersStore.getState().activeId === server) updateChat({ id: chat.id, status: chat.status });
+      if (active()) updateChat({ id: chat.id, status: chat.status });
       Alert.alert('Could not archive session', error instanceof Error ? error.message : undefined);
     });
 }

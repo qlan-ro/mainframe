@@ -9,7 +9,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
 import { copySessionId } from '@/lib/clipboard/copy-session-id';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useRef, useState, type ReactNode } from 'react';
-import { ArchiveIcon, CopyIcon, PencilIcon, PinIcon, PinOffIcon, TagIcon } from 'lucide-react';
+import { ArchiveIcon, CopyIcon, PencilIcon, PinIcon, PinOffIcon, TagIcon, Trash2Icon } from 'lucide-react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -103,7 +103,7 @@ function Menu({ session, offline, onRename, children }: MenuProps) {
         )}
         {!offline && (
           <ContextMenuItem data-testid="worker-session-ctx-archive" onSelect={actions.archive}>
-            <ArchiveIcon />
+            {temporary ? <Trash2Icon /> : <ArchiveIcon />}
             {temporary ? 'Discard' : 'Archive'}
           </ContextMenuItem>
         )}

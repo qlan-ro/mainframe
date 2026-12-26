@@ -12,6 +12,11 @@ impl ChatManager {
         self.lifecycle.work_hold().release();
     }
 
+    /// Resolves once nothing holds work back, at once when nothing does.
+    pub async fn work_released(&self) {
+        self.lifecycle.work_hold().ended().await;
+    }
+
     /// Sends a message nobody would send again if it were refused.
     pub async fn send_agent_message(&self, chat_id: &str, text: &str) -> Result<(), SendError> {
         self.after_hold(|| self.send_message(chat_id, text, None, None))
@@ -23,7 +28,7 @@ impl ChatManager {
         F: Future<Output = Result<(), SendError>>,
     {
         loop {
-            self.lifecycle.work_hold().ended().await;
+            self.work_released().await;
             let sent = send().await;
             if !matches!(sent, Err(SendError::Restarting)) {
                 return sent;

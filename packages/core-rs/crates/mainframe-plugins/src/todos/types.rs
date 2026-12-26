@@ -64,6 +64,16 @@ wire_enum!(TodoType {
 wire_enum!(TodoResolution { WontFix => "wont_fix", Duplicate => "duplicate", Invalid => "invalid" });
 wire_enum!(TodoPriority { Medium => "medium", Low => "low", High => "high", Critical => "critical" });
 
+/// Drops a reason stored as the type. Without it, migration 93 closes the todo with that reason.
+pub(crate) const DROP_OLD_REASON: &str =
+    "type = CASE WHEN type IN ('wont_fix', 'duplicate', 'invalid') THEN 'feature' ELSE type END";
+
+impl TodoType {
+    pub(crate) fn is_old_reason(&self) -> bool {
+        matches!(self, Self::WontFix | Self::Duplicate | Self::Invalid)
+    }
+}
+
 impl TodoStatus {
     /// The column label used by the "Moved to …" notification; an unknown
     /// status is shown as stored.

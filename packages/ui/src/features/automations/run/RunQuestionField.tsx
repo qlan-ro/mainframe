@@ -12,7 +12,7 @@ import { QuestionChoiceText } from '@/features/chat/gates/question-choice';
 import { GATE_BODY_INSET } from '@/features/chat/gates/shared/GateShell';
 import { cn } from '@/lib/utils';
 import type { AutomationFormField } from '../contract';
-import type { AnswerValue } from './use-run-answers';
+import type { AnswerValue } from '../data/kept-answers';
 
 export interface RunQuestionFieldProps {
   field: AutomationFormField;

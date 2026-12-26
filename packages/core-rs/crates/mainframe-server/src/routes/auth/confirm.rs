@@ -159,7 +159,7 @@ async fn finish(
         .call(move |db| {
             let tx = db.connection().unchecked_transaction()?;
             db.devices.add(&did, &dname)?;
-            let epoch = db.devices.increment_auth_epoch(&did)?;
+            let epoch = db.devices.renew_auth_epoch(&did)?;
             tx.commit()?;
             Ok(epoch)
         })

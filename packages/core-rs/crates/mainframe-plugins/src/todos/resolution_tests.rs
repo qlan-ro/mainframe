@@ -4,6 +4,7 @@
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
+use crate::github_port::{IssueState, StateReason};
 use crate::test_support::Harness;
 
 async fn send(h: &Harness, method: &str, todo: &Value, body: Value) -> (StatusCode, Value) {
@@ -117,5 +118,84 @@ async fn a_tool_that_writes_only_the_old_columns_keeps_the_reason_right() {
             .await;
         let read = "SELECT json_array(status, resolution, type) FROM todos";
         assert_eq!(h.sql(read, &[]).await, [expected], "{write}");
+    }
+}
+
+/// The last release's database with open task `t`, whose type is `duplicate`.
+async fn upgraded_duplicate() -> Harness {
+    let dir = std::sync::Arc::new(tempfile::tempdir().unwrap());
+    let db = rusqlite::Connection::open(dir.path().join("mainframe.db")).unwrap();
+    mainframe_db::migrations::run_migrations(&db, 88).unwrap();
+    db.execute_batch(
+        "INSERT INTO todos (id, number, project_id, title, type, created_at, updated_at)
+         VALUES ('t', 1, 'P', 'T', 'duplicate', 'c', 'c')",
+    )
+    .unwrap();
+    drop(db);
+    let mut h = Harness::open(dir, &[mainframe_types::plugin::PluginCapability::Storage])
+        .await
+        .unwrap();
+    h.project = "P".into();
+    h
+}
+
+#[tokio::test]
+async fn completing_an_old_duplicate_makes_it_done_and_choosing_duplicate_still_works() {
+    let duplicate = json!("duplicate");
+    let cases = [
+        ("MOVE", json!({ "status": "done" }), Value::Null),
+        (
+            "MOVE",
+            json!({ "status": "done", "resolution": null }),
+            Value::Null,
+        ),
+        ("PATCH", json!({ "status": "done" }), Value::Null),
+        (
+            "PATCH",
+            json!({ "status": "done", "resolution": null, "type": "duplicate" }),
+            Value::Null,
+        ),
+        (
+            "MOVE",
+            json!({ "status": "done", "resolution": "duplicate" }),
+            duplicate.clone(),
+        ),
+        (
+            "PATCH",
+            json!({ "status": "done", "type": "duplicate" }),
+            duplicate,
+        ),
+    ];
+    for (method, body, expected) in cases {
+        let h = upgraded_duplicate().await;
+        let (status, task) = send(&h, method, &json!({ "id": "t" }), body.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let read = json!([task["status"], task["resolution"], task["type"]]);
+        assert_eq!(read, json!(["done", expected, "feature"]), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn a_completed_issue_makes_an_old_duplicate_done_and_the_next_sync_sends_nothing() {
+    for (reason, expected) in [
+        (StateReason::Completed, Value::Null),
+        (StateReason::Duplicate, json!("duplicate")),
+    ] {
+        let h = Harness::new().await;
+        h.link().await;
+        let open = json!({ "title": "T", "body": "", "state": "open", "labels": [] });
+        h.add_pair(1, &open, &open).await;
+        h.sql("UPDATE todos SET type = 'duplicate'", &[]).await;
+        h.github.edit_issue(1, |issue| {
+            (issue.state, issue.state_reason) = (IssueState::Closed, Some(reason));
+        });
+        for _ in 0..2 {
+            h.sync().await;
+            let task = h.get("/todos").await["todos"][0].take();
+            let read = json!([task["status"], task["resolution"], task["type"]]);
+            assert_eq!(read, json!(["done", expected, "feature"]));
+        }
+        let calls = h.github.take_calls();
+        assert!(calls.iter().all(|call| call[0] != "update"), "{calls:?}");
     }
 }

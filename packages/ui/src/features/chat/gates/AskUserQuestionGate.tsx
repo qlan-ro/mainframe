@@ -10,6 +10,7 @@ import {
   QuestionnaireSkip,
   QuestionnaireSubmit,
 } from '@/components/ui/questionnaire';
+import { hasKeyboard } from '@/lib/conversation-focus';
 import { cn } from '@/lib/utils';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import {
@@ -128,7 +129,7 @@ const IDLE = 'body,[data-mf-composer-input]';
 
 /**
  * With an empty message box the keys go to the card, once it takes input: a number picks, Enter goes on. Focus
- * anywhere else, a terminal or another field, stays there. A letter goes back to the message box.
+ * anywhere else, a terminal, another field or another chat, stays there. A letter goes back to the message box.
  */
 function useKeysToCard(card: RefObject<HTMLDivElement | null>, writing: boolean) {
   const armed = useGateArmed();
@@ -136,8 +137,8 @@ function useKeysToCard(card: RefObject<HTMLDivElement | null>, writing: boolean)
   useEffect(() => {
     if (!armed || taken.current) return;
     taken.current = true;
-    if (writing || !document.activeElement?.matches(IDLE)) return;
-    card.current?.querySelector<HTMLElement>('input:is([type=radio],[type=checkbox])')?.focus();
+    if (writing || !card.current || !document.activeElement?.matches(IDLE) || !hasKeyboard(card.current)) return;
+    card.current.querySelector<HTMLElement>('input:is([type=radio],[type=checkbox])')?.focus();
   }, [armed, writing, card]);
 }
 

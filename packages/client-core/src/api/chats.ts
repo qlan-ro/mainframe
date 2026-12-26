@@ -15,6 +15,7 @@ import type {
   SwitchProviderBody,
 } from '@qlan-ro/mainframe-types';
 import { SwitchProviderBodySchema } from '@qlan-ro/mainframe-types';
+import type { WorktreeCheck } from '../sessions/worktree-removal';
 import { ApiRequestError } from './http';
 import type { createHttpClient } from './http';
 
@@ -207,6 +208,10 @@ function chatArchiving(http: ChatHttp) {
     return { worktree: result?.worktree ?? null };
   }
 
+  /** Whether an archive could delete the chat's worktree without losing work. */
+  const checkArchive = (port: number, chatId: string): Promise<WorktreeCheck> =>
+    http.request<WorktreeCheck>('GET', `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/archive-check`);
+
   /** Unarchive a chat (POST /api/chats/:id/unarchive). */
   const unarchiveChat = (port: number, chatId: string): Promise<Chat> =>
     http.request<Chat>('POST', `${http.apiBase(port)}/api/chats/${chatId}/unarchive`);
@@ -226,7 +231,7 @@ function chatArchiving(http: ChatHttp) {
   const discardChat = (port: number, chatId: string): Promise<void> =>
     http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/discard`);
 
-  return { archiveChat, unarchiveChat, unarchiveNativeSession, discardChat };
+  return { archiveChat, checkArchive, unarchiveChat, unarchiveNativeSession, discardChat };
 }
 
 function chatActions(http: ChatHttp) {

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AccessibilityInfo, Pressable, View } from 'react-native';
+import { AccessibilityInfo, AppState, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
 import { Text } from './text';
@@ -8,14 +8,31 @@ import { MV_SHADOWS } from '../../theme/tokens';
 import { useKeyboardHeight } from '../../hooks/useKeyboardUp';
 
 const VISIBLE_MS = 1600;
+const UNDO_MS = 6000;
 /** "Copied" is read at a glance. A sentence stays long enough to be read. */
 const visibleFor = (message: string) => Math.max(VISIBLE_MS, Math.min(message.length * 70, 6000));
+
+/** Runs `end` after `ms` in front of the person. Leaving the app stops the time, and coming back starts it over. */
+function whileInFront(ms: number, end: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const follow = (state: string | null | undefined) => {
+    clearTimeout(timer);
+    if (state !== 'background' && state !== 'inactive') timer = setTimeout(end, ms);
+  };
+  const subscription = AppState.addEventListener('change', follow);
+  follow(AppState.currentState);
+  return () => {
+    clearTimeout(timer);
+    subscription.remove();
+  };
+}
 
 /** Mounted once in the root layout; `showToast()` from anywhere raises it. */
 export function ToastHost() {
   const message = useToastStore((s) => s.message);
   const undo = useToastStore((s) => s.undo);
   const nonce = useToastStore((s) => s.nonce);
+  const expired = useToastStore((s) => s.expired);
   const hide = useToastStore((s) => s.hide);
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
@@ -25,9 +42,11 @@ export function ToastHost() {
   useEffect(() => {
     if (!message) return;
     AccessibilityInfo.announceForAccessibility(undo ? message + '. Undo available' : message);
-    const id = setTimeout(hide, undo ? 6000 : visibleFor(message));
-    return () => clearTimeout(id);
-  }, [message, nonce, undo, hide]);
+    return whileInFront(undo ? UNDO_MS : visibleFor(message), () => {
+      hide();
+      expired?.();
+    });
+  }, [message, nonce, undo, expired, hide]);
 
   if (!message) return null;
 

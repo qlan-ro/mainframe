@@ -1,5 +1,15 @@
 import type { ReactNode } from 'react';
-import { ArchiveIcon, CopyIcon, PanelRight, PencilIcon, PinIcon, PinOffIcon, Split, TagIcon } from 'lucide-react';
+import {
+  ArchiveIcon,
+  CopyIcon,
+  PanelRight,
+  PencilIcon,
+  PinIcon,
+  PinOffIcon,
+  Split,
+  TagIcon,
+  Trash2Icon,
+} from 'lucide-react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -94,7 +104,7 @@ export function SessionContextMenu({
         {extra}
         <ContextMenuSeparator />
         <ContextMenuItem data-testid="sessions-ctx-archive" onSelect={onArchive}>
-          <ArchiveIcon />
+          {temporary ? <Trash2Icon /> : <ArchiveIcon />}
           {temporary ? 'Discard' : 'Archive'}
         </ContextMenuItem>
         {vendorSessionId && (

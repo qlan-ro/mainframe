@@ -1,6 +1,6 @@
 //! `/api/provider-setup`: what is installed on this computer, installing it
 //! and signing in. A step needs the token only the app on this computer has,
-//! so no agent, phone or other device can start one.
+//! so no agent, phone or other device can start one or see its sign-in page.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -21,17 +21,20 @@ use crate::net::is_loopback_request;
 use crate::provider_setup::SetupError;
 use crate::respond::{fail, ok};
 
+fn from_app(ctx: &AppCtx, peer: SocketAddr, request: &Request) -> bool {
+    let headers = request.headers();
+    let paired = request.extensions().get::<TokenPayload>().is_some();
+    is_loopback_request(peer, headers)
+        && is_app(ctx, headers, paired, verify_local_provider_setup_token)
+}
+
 async fn app_only(
     State(ctx): State<Arc<AppCtx>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     request: Request,
     next: Next,
 ) -> Response {
-    let headers = request.headers();
-    let paired = request.extensions().get::<TokenPayload>().is_some();
-    if is_loopback_request(peer, headers)
-        && is_app(&ctx, headers, paired, verify_local_provider_setup_token)
-    {
+    if from_app(&ctx, peer, &request) {
         return next.run(request).await;
     }
     tracing::warn!("provider setup rejected: not the app on this computer");
@@ -41,8 +44,17 @@ async fn app_only(
     )
 }
 
-async fn list(State(ctx): State<Arc<AppCtx>>) -> Response {
-    ok(ctx.services.provider_setup.list().await)
+async fn list(
+    State(ctx): State<Arc<AppCtx>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    request: Request,
+) -> Response {
+    let setup = &ctx.services.provider_setup;
+    if from_app(&ctx, peer, &request) {
+        ok(setup.list_for_app().await)
+    } else {
+        ok(setup.list().await)
+    }
 }
 
 fn started(result: Result<LocalProviderStatus, SetupError>) -> Response {

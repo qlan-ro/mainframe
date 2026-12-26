@@ -135,3 +135,19 @@ it('a save that ends after a switch closes only its own draft', async () => {
   switchTo('local');
   expect(nav().editorTarget).toBeNull();
 });
+
+it('what was typed during a save waits for its worker when the save ends after a switch', async () => {
+  openInWindow();
+  const { gateway, libraries } = useAutomationsStore.getState();
+  let stored = (_automation: AutomationSummary) => {};
+  const updateAutomation = () => new Promise<AutomationSummary>((resolve) => (stored = resolve));
+  useAutomationsStore.setState({ gateway: { ...gateway, updateAutomation } });
+  await type('!');
+  await click('automations-editor-save');
+  await type('?');
+  switchTo('studio');
+  await act(async () => stored(libraries.all!.definitions[0]!));
+
+  switchTo('local');
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup!?');
+});

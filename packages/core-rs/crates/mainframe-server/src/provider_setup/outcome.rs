@@ -15,7 +15,6 @@ pub(super) enum Ended {
 impl Ended {
     pub(super) fn settle(self, run: &mut ProviderSetupRun, now: i64) {
         run.finished_at = Some(now);
-        run.sign_in_url = None;
         (run.state, run.error) = match self {
             Self::Succeeded => (ProviderSetupState::Succeeded, None),
             Self::Cancelled => (ProviderSetupState::Cancelled, None),

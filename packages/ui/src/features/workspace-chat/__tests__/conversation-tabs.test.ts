@@ -118,14 +118,13 @@ describe('a session beside the conversation', () => {
     expect(tabs()).toEqual([{ id: 'chat-chat-5', kind: 'chat', title: 'Race review', chatId: 'chat-5', role }]);
   });
 
-  it('restores an archived task first, and opens a task in the column with nothing to stand beside', () => {
+  it('opens an archived task as it is, and a task in the column with nothing to stand beside', () => {
     const kid = { id: 'kid', remoteId: 'kid', status: 'regular', title: 'T' };
     openTaskTab(threads('__LOCALID_1', kid), 'kid');
     expect(tabs()).toEqual([]);
     expect(switchToThread).toHaveBeenCalledExactlyOnceWith('kid');
-    expect(unarchive).not.toHaveBeenCalled();
     openTaskTab(threads('main', { ...kid, status: 'archived' }), 'kid');
-    expect(unarchive).toHaveBeenCalledOnce();
+    expect(unarchive).not.toHaveBeenCalled();
     expect(tabs().map(({ chatId }) => chatId)).toEqual(['kid']);
     expect(switchToThread).toHaveBeenCalledOnce();
   });

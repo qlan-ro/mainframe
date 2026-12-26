@@ -267,16 +267,30 @@ it('forgets what an ended or archived chat left behind, and nothing of another c
   expect(disclosureStore.autoOpened('row-c2')).toBe(false);
 });
 
-it('leaves an archived chat for the latest one in a project the sidebar shows, once no New is pending', () => {
+it('leaves a chat archived under it for the latest one in a project the sidebar shows, once no New is pending', () => {
   useSidebarPrefs.setState({ hiddenProjects: ['p2'] });
   const archived = item('chat-A', 9, { status: 'archived' });
   const elsewhere = item('chat-D', 8, { custom: { projectId: 'p2', updatedAt: 8 } });
-  const view = open('chat-A', [archived]);
+  const view = open('chat-A', [item('chat-A', 9)]);
   switchPending(1);
   view.show({ threadItems: [archived, item('chat-B', 1), item('chat-C', 2), elsewhere] });
   expect(opened()).toEqual([]);
   switchPending(0);
   expect(opened()).toEqual(['chat-C']);
+});
+
+it('stays on a chat that was archived when it was opened, with its own workspace', () => {
+  const archived = item('chat-A', 9, { status: 'archived' });
+  const view = open('chat-B', [archived, item('chat-B', 1)]);
+  view.show({ mainThreadId: 'chat-A' });
+  view.show({ threadItems: [archived, item('chat-B', 1), item('chat-C', 2)] });
+  expect(opened()).toEqual([]);
+  expect(useLayoutStore.getState().activeSessionId).toBe('chat-A');
+  expect(useLastSessionStore.getState().lastSessionId).toBe('chat-B');
+
+  // Restored, it is an open session like any other.
+  view.show({ threadItems: [item('chat-A', 9), item('chat-B', 1)] });
+  expect(useLastSessionStore.getState().lastSessionId).toBe('chat-A');
 });
 
 it.each([

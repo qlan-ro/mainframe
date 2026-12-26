@@ -14,7 +14,10 @@ export interface ProviderSetupRun {
   state: 'running' | 'succeeded' | 'failed' | 'cancelled';
   /** The end of what the installer printed. Always empty for a sign-in, whose output stays in the daemon. */
   output: string;
-  /** The page to finish a sign-in on, for when the browser did not open. Only while it runs. */
+  /**
+   * The page to finish a sign-in on, for when the browser did not open. Only while it runs, and only in the list read
+   * with the app's token on this computer: never in `provider.setup.updated` or another device's answer.
+   */
   signInUrl?: string;
   startedAt: number;
   finishedAt?: number;

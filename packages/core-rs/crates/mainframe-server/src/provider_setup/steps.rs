@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use mainframe_types::provider_setup::{ProviderAccount, ProviderSetupRun, SetupProvider};
+use mainframe_types::provider_setup::{ProviderAccount, SetupProvider};
 use tokio::sync::Notify;
 
 use super::ProviderSetup;
@@ -108,42 +108,32 @@ impl ProviderSetup {
         }
     }
 
-    fn on_line(
-        self: &Arc<Self>,
-        provider: SetupProvider,
-        record: impl Fn(&mut ProviderSetupRun, &str) -> bool + Send + Sync + 'static,
-    ) -> OutputSink {
+    fn output_sink(self: &Arc<Self>, provider: SetupProvider) -> OutputSink {
         let setup = Arc::downgrade(self);
         Arc::new(move |line: String| {
             let Some(setup) = setup.upgrade() else {
                 return;
             };
-            let mut changed = false;
             let status = setup.update(provider, |status| {
-                let run = status.run.as_mut();
-                changed = run.is_some_and(|run| record(run, &line));
+                if let Some(run) = &mut status.run {
+                    let output = format!("{}{line}\n", run.output);
+                    run.output = crate::skills_cli::run::tail(&output, OUTPUT_TAIL_CHARS);
+                }
             });
-            if let Some(status) = status.filter(|_| changed) {
+            if let Some(status) = status {
                 setup.env.emit(status);
             }
         })
     }
 
-    fn output_sink(self: &Arc<Self>, provider: SetupProvider) -> OutputSink {
-        self.on_line(provider, |run, line| {
-            run.output.push_str(line);
-            run.output.push('\n');
-            run.output = crate::skills_cli::run::tail(&run.output, OUTPUT_TAIL_CHARS);
-            true
-        })
-    }
-
     fn page_sink(self: &Arc<Self>, provider: SetupProvider) -> OutputSink {
-        self.on_line(provider, move |run, line| {
-            let page = plan(provider).sign_in_url(line);
-            let found = run.sign_in_url.is_none() && page.is_some();
-            run.sign_in_url = run.sign_in_url.take().or(page);
-            found
+        let setup = Arc::downgrade(self);
+        Arc::new(move |line: String| {
+            if let Some(page) = plan(provider).sign_in_url(&line)
+                && let Some(setup) = setup.upgrade()
+            {
+                setup.found_page(provider, page);
+            }
         })
     }
 }

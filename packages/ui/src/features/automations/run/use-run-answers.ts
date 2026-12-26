@@ -1,22 +1,32 @@
 /** What the person entered in a run's question so far, and sending it. */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { QuestionnaireItemStatus } from '@shadcn/react/questionnaire';
 import type { AutomationFormField, AutomationInteractionSummary } from '../contract';
+import { keepAnswers, readAnswers, type AnswerValue, type KeptAnswers } from '../data/kept-answers';
 import { useAutomationsStore } from '../data/use-automations-store';
 
-export type AnswerValue = string | string[];
-type Answers = Record<string, AnswerValue>;
+type Answers = KeptAnswers['answers'];
 
 /** A field that belongs to a choice is asked only after that choice. */
 const askedFields = (fields: AutomationFormField[], answers: Answers) =>
   fields.filter((f) => !f.showWhen || answers[f.showWhen.key] === f.showWhen.equals);
 
+/** The answers and the question on screen, as they were when this question was last shown. */
+function useEntered({ id, runId }: AutomationInteractionSummary) {
+  const [kept] = useState(() => readAnswers(id));
+  const [answers, setAnswers] = useState<Answers>(kept?.answers ?? {});
+  const [item, select] = useState(kept?.item);
+  useEffect(() => {
+    if (item || Object.keys(answers).length) keepAnswers(id, { runId, answers, item });
+  }, [id, runId, answers, item]);
+  return { answers, setAnswers, item, select };
+}
+
 export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmitted: () => void) {
   const gateway = useAutomationsStore((s) => s.gateway);
   const resolve = useAutomationsStore((s) => s.resolveInteraction);
-  const [answers, setAnswers] = useState<Answers>({});
+  const { answers, setAnswers, item, select } = useEntered(interaction);
   const [statuses, setStatuses] = useState<Record<string, QuestionnaireItemStatus>>({});
-  const [item, select] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fields = askedFields(interaction.fields, answers);

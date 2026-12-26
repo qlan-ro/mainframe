@@ -88,3 +88,16 @@ async fn a_cli_queued_prompt_shows_its_links_until_an_edit_replaces_them() {
         leaves(vec![text("Read the summary")]).collect::<Vec<_>>()
     );
 }
+
+#[tokio::test]
+async fn an_edit_refused_by_a_restart_leaves_the_queued_prompt_in_place() {
+    let mgr = ChatManager::new(FakeDeps::arc());
+    let session = RecSession::new("c1", true, true);
+    seed_active(&mgr, "c1", working_chat("c1", Some("t"), true), session);
+    let (id, _watch) = held(&mgr, vec![text("original")]).await;
+
+    mgr.hold_work(std::time::Duration::from_secs(30));
+    let edited = mgr.edit_queued_message("c1", &id, "edited", None).await;
+    assert!(matches!(edited, Err(SendError::Restarting)), "{edited:?}");
+    assert_eq!(mgr.get_queued_for_chat("c1")[0].content, "original");
+}

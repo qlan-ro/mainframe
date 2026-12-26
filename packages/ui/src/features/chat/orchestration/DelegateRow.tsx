@@ -60,7 +60,7 @@ const NOTES: Partial<Record<RowStatus, string>> = {
 /**
  * The child's list row, whether it (or a task below it) waits on the user, and
  * how to open it: as a workspace tab beside the parent, which stays the
- * conversation (W8). Opening an archived child restores it.
+ * conversation (W8). An archived child stays archived.
  */
 function useTaskChild(parsed: DelegateResult | null) {
   const aui = useAui();
@@ -183,7 +183,6 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
   const { open } = useRowOpen(unit.key, failedOpen);
   const { onStop, stopping } = useTaskStop(title, task, parsed?.taskId, child?.custom);
   const duration = useStepDuration({ ...facts, running: status === 'running' });
-  const archived = child?.status === 'archived';
   const asked = parsed ? undefined : computerWords(part, facts.status);
   const row = asked ?? { verb: 'Delegated', target: title };
   const where = !asked && provider ? `to ${provider}` : undefined;
@@ -216,13 +215,7 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
                 />
               )}
               <RowAction
-                label={
-                  native
-                    ? `Open ${title}`
-                    : archived
-                      ? `Restore ${title} and open it in the workspace`
-                      : `Open ${title} in the workspace`
-                }
+                label={native ? `Open ${title}` : `Open ${title} in the workspace`}
                 hoverOnly
                 desktopOnly={!native}
                 testId={`chat-tool-delegate-task-open-${parsed.taskId}`}

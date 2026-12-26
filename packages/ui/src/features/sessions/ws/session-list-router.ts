@@ -33,6 +33,7 @@ import { chatsNamedBy, sessionAttentionId, isSideChat } from '@qlan-ro/mainframe
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { takeStash } from '@/features/chat/runtime/draft-stash';
+import { dropDiffComments } from '@/features/chat/tools/bodies/kept-diff-comments';
 import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
 import { useLayoutStore } from '@/store/layout';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
@@ -76,6 +77,7 @@ export class SessionListRouter {
         useHeldQueue.getState().clearChat(event.chatId);
         takeStash(event.chatId);
         dropUnsentOf(event.chatId);
+        dropDiffComments(event.chatId);
         disclosureStore.clearAutomaticChat(event.chatId);
         releaseSubagentHistory(event.chatId);
         useLayoutStore.getState().endSessions([event.chatId]);

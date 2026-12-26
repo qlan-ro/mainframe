@@ -26,3 +26,25 @@ export function worktreeRemovalNotice(worktree: WorktreeRemoval | null): Worktre
     body: `${KEPT[worktree]} Delete it from the branch menu when nothing in it is needed.`,
   };
 }
+
+/** What the worker found when asked whether an archive could delete the session's worktree. */
+export interface WorktreeCheck {
+  path: string;
+  /** Why it must stay. Null when nothing would be lost. */
+  reason: string | null;
+  keepBranch: boolean;
+}
+
+export interface WorktreeVerdict {
+  safe: boolean;
+  message: string;
+}
+
+/** Whether an archive may offer to delete the worktree at `path`. Without a usable answer it may not. */
+export function worktreeVerdict(check: WorktreeCheck | null, path: string): WorktreeVerdict {
+  if (check?.path !== path || check.reason === '')
+    return { safe: false, message: 'Couldn’t check the worktree. It will stay.' };
+  if (check.reason) return { safe: false, message: `Keeping the worktree because ${check.reason}.` };
+  if (check.keepBranch) return { safe: true, message: 'No unsaved work. The branch has unique commits and will stay.' };
+  return { safe: true, message: 'No unsaved work.' };
+}

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { GitCompare } from 'lucide-react';
 import type { DiffHunk } from '@qlan-ro/mainframe-types';
 import { isLargeCode, languageOfPath } from '@/lib/highlighter';
@@ -17,7 +17,8 @@ import { OpenInEditor } from './CodeBody';
 import { isTouchTranscript } from '../../transcript-density';
 import { diffLines, previewLines, type DiffLine } from './diff-preview';
 import { markWords, wordRanges } from './diff-words';
-import { DiffComment, moveLine } from './DiffComment';
+import { DiffComment, moveLine, type LineCommentProps } from './DiffComment';
+import { useDiffComments } from './kept-diff-comments';
 
 /**
  * Each line's highlighted code: per hunk, the old side and the new side each tokenized
@@ -76,48 +77,82 @@ function usePreview(id: string, hunks: readonly DiffHunk[], path?: string) {
 
 type Preview = ReturnType<typeof usePreview>;
 
-function DiffRows({ view, path }: { view: Preview; path?: string }) {
-  const [editing, setEditing] = useState<{ key: string; button: HTMLButtonElement }>();
+interface DiffRowProps {
+  line: DiffLine;
+  code: ReactNode;
+  ranges?: Parameters<typeof markWords>[1];
+  /** Lets the line be commented on. */
+  comment?: Omit<LineCommentProps, 'line'> & { lineKey: string; tabbable: boolean; onFocus: () => void };
+}
+
+function DiffRow({ line, code, ranges, comment }: DiffRowProps) {
+  const button = useRef<HTMLButtonElement>(null);
+  const label = { add: 'added ', del: 'removed ', ctx: '' }[line.kind];
+  return (
+    <>
+      {line.gap > 0 && (
+        <CodeBlockLine number={null} className="text-muted-foreground select-none">
+          {line.gap} {line.gap === 1 ? 'line' : 'lines'} not changed
+        </CodeBlockLine>
+      )}
+      <CodeBlockLine
+        data-diff={line.kind}
+        variant={VARIANT[line.kind]}
+        number={line.number}
+        className={ranges && (line.kind === 'add' ? 'bg-success/5!' : 'bg-(--red)/5!')}
+      >
+        {comment && (
+          <button
+            ref={button}
+            type="button"
+            data-comment-line={comment.lineKey}
+            aria-label={`Comment on ${label}line ${line.number}`}
+            className="absolute inset-y-0 left-1 w-9 cursor-pointer rounded-sm hover:bg-primary/10 focus-visible:focus-line-inset"
+            tabIndex={comment.tabbable ? 0 : -1}
+            onFocus={comment.onFocus}
+            onKeyDown={moveLine}
+            onClick={comment.onOpen}
+          />
+        )}
+        {SPOKEN[line.kind] && <span className="sr-only">{SPOKEN[line.kind]}</span>}
+        {blank(code) ? '\n' : ranges ? markWords(code, ranges, line.kind === 'add') : code}
+      </CodeBlockLine>
+      {comment && (comment.open || comment.text.trim()) && (
+        <DiffComment
+          {...comment}
+          line={line}
+          onClose={() => {
+            comment.onClose();
+            button.current?.focus();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function DiffRows({ id, view, path }: { id: string; view: Preview; path?: string }) {
+  const [editing, setEditing] = useState<string>();
   const [focused, setFocused] = useState(0);
-  const close = () => {
-    setEditing(undefined);
-    editing?.button.focus();
-  };
+  const { texts, write } = useDiffComments(id);
   return view.shown.map((line, index) => {
     const key = `${line.kind}-${line.number}-${line.hunk}`;
-    const ranges = view.marks?.get(index);
-    const code = view.highlighted[index];
-    const label = { add: 'added ', del: 'removed ', ctx: '' }[line.kind];
+    const comment = path
+      ? {
+          path,
+          id: `${id}-${key}`,
+          lineKey: key,
+          text: texts[key] ?? '',
+          open: editing === key,
+          tabbable: index === Math.min(focused, view.shown.length - 1),
+          onFocus: () => setFocused(index),
+          onOpen: () => setEditing(key),
+          onText: (text: string) => write(key, text),
+          onClose: () => setEditing((open) => (open === key ? undefined : open)),
+        }
+      : undefined;
     return (
-      <Fragment key={key}>
-        {line.gap > 0 && (
-          <CodeBlockLine number={null} className="text-muted-foreground select-none">
-            {line.gap} {line.gap === 1 ? 'line' : 'lines'} not changed
-          </CodeBlockLine>
-        )}
-        <CodeBlockLine
-          data-diff={line.kind}
-          variant={VARIANT[line.kind]}
-          number={line.number}
-          className={ranges && (line.kind === 'add' ? 'bg-success/5!' : 'bg-(--red)/5!')}
-        >
-          {path && (
-            <button
-              type="button"
-              data-comment-line={key}
-              aria-label={`Comment on ${label}line ${line.number}`}
-              className="absolute inset-y-0 left-1 w-9 cursor-pointer rounded-sm hover:bg-primary/10 focus-visible:focus-line-inset"
-              tabIndex={index === Math.min(focused, view.shown.length - 1) ? 0 : -1}
-              onFocus={() => setFocused(index)}
-              onKeyDown={moveLine}
-              onClick={(event) => setEditing({ key, button: event.currentTarget })}
-            />
-          )}
-          {SPOKEN[line.kind] && <span className="sr-only">{SPOKEN[line.kind]}</span>}
-          {blank(code) ? '\n' : ranges ? markWords(code, ranges, line.kind === 'add') : code}
-        </CodeBlockLine>
-        {path && editing?.key === key && <DiffComment path={path} line={line} close={close} />}
-      </Fragment>
+      <DiffRow key={key} line={line} code={view.highlighted[index]} ranges={view.marks?.get(index)} comment={comment} />
     );
   });
 }
@@ -163,7 +198,7 @@ export function DiffBody({
         actions
       )}
       <CodeBlockContent {...view.more.content} wrap={wrap} lineNumbers>
-        <DiffRows view={view} path={touch ? undefined : path} />
+        <DiffRows id={id} view={view} path={touch ? undefined : path} />
       </CodeBlockContent>
       <ShowMoreFooter more={view.more} remaining={view.hidden} total={view.shown.length} testId={`${testId}-more`} />
     </CodeBlock>

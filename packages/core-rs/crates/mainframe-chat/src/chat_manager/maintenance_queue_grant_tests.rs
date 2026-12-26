@@ -8,11 +8,18 @@ use crate::chat_manager::maintenance_queue_quiescence::tests::{
 use mainframe_types::sync::LockExt as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-struct FakeGrant(Mutex<QueueGrant>);
+struct FakeGrant {
+    answer: Mutex<QueueGrant>,
+    /// Runs while the worker is asked, before its answer comes back.
+    asked: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
 
 impl QueueGrantPort for FakeGrant {
     fn check(&self) -> BoxFuture<'_, QueueGrant> {
-        let answer = *self.0.lock_recover();
+        if let Some(asked) = self.asked.lock_recover().take() {
+            asked();
+        }
+        let answer = *self.answer.lock_recover();
         Box::pin(async move { answer })
     }
 }
@@ -34,7 +41,12 @@ impl Workspace {
     async fn start(grant: Option<QueueGrant>) -> Self {
         let (manager, _deps, session) = fixture(mock_cli()).await;
         assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
-        let grant = grant.map(|answer| Arc::new(FakeGrant(Mutex::new(answer))));
+        let grant = grant.map(|answer| {
+            Arc::new(FakeGrant {
+                answer: Mutex::new(answer),
+                asked: Mutex::default(),
+            })
+        });
         if let Some(grant) = &grant {
             let port: Arc<dyn QueueGrantPort> = grant.clone();
             assert!(manager.shared.queue_grant.port.set(port).is_ok());
@@ -56,7 +68,7 @@ impl Workspace {
     }
 
     fn answer(&self, answer: QueueGrant) {
-        *self.grant.as_ref().unwrap().0.lock_recover() = answer;
+        *self.grant.as_ref().unwrap().answer.lock_recover() = answer;
     }
 
     async fn queue(&self, text: &str) -> Result<Option<String>, SendError> {
@@ -133,6 +145,32 @@ async fn the_grant_it_was_queued_under_releases_the_prompt() {
     let w = Workspace::start(Some(ACTIVE)).await;
     w.queue("queued").await.unwrap().expect("held");
     w.end_turn().await;
+    wait_until_sent(&w.session, 2).await;
+    assert_eq!(sent(&w.session), ["first", "queued"]);
+}
+
+#[tokio::test]
+async fn a_grant_that_answers_during_a_restart_hold_starts_nothing_until_it_ends() {
+    let w = Workspace::start(Some(ACTIVE)).await;
+    w.queue("queued").await.unwrap().expect("held");
+    let manager = Arc::downgrade(&w.manager);
+    let hold = move || {
+        let limit = std::time::Duration::from_secs(30);
+        manager.upgrade().unwrap().hold_work(limit);
+    };
+    *w.grant.as_ref().unwrap().asked.lock_recover() = Some(Box::new(hold));
+    w.end_turn().await;
+
+    assert!(w.grant.as_ref().unwrap().asked.lock_recover().is_none());
+    assert_eq!(sent(&w.session), ["first"]);
+    assert_eq!(w.stored(), [Some(0)], "still queued, not claimed");
+    for lock in ["drain", "maintenance", "queue-control"] {
+        let lock = w.manager.handoff_locks.get(&format!("{lock}:c"));
+        assert!(lock.try_lock_owned().is_ok());
+    }
+    assert!(w.manager.lifecycle.chats_in_flight().is_empty());
+
+    w.manager.release_work();
     wait_until_sent(&w.session, 2).await;
     assert_eq!(sent(&w.session), ["first", "queued"]);
 }

@@ -3,7 +3,8 @@
 //! app alone (`routes/provider_setup.rs`), runs in the background as the user
 //! and never as the administrator, and reports each change as
 //! `provider.setup.updated`. A sign-in is the CLI's own: it opens the browser
-//! and keeps the result itself. What it prints stays here, but for its page.
+//! and keeps the result itself. What it prints stays here, but for its page,
+//! which only the owner's app gets.
 
 mod env;
 #[cfg(test)]
@@ -35,7 +36,9 @@ pub enum SetupError {
 }
 
 struct Slot {
+    /// What everyone may see, so never with the sign-in page.
     status: LocalProviderStatus,
+    sign_in_url: Option<String>,
     cancel: Arc<Notify>,
 }
 
@@ -64,8 +67,12 @@ impl ProviderSetup {
                 docs_url: plan.docs_url.to_owned(),
                 run: None,
             };
-            let cancel = Arc::default();
-            (provider, Slot { status, cancel })
+            let slot = Slot {
+                status,
+                sign_in_url: None,
+                cancel: Arc::default(),
+            };
+            (provider, slot)
         };
         let slots = Mutex::new(PROVIDERS.into_iter().map(slot).collect());
         Self { env, slots }
@@ -96,6 +103,20 @@ impl ProviderSetup {
         statuses
     }
 
+    /// [`Self::list`] with the sign-in page, for the app that runs the sign-in.
+    pub async fn list_for_app(&self) -> Vec<LocalProviderStatus> {
+        let mut statuses = self.list().await;
+        let slots = self.slots.lock_recover();
+        for status in statuses.iter_mut().filter(|status| is_running(status)) {
+            let page = slots.get(&status.provider);
+            let page = page.and_then(|slot| slot.sign_in_url.clone());
+            if let Some(run) = &mut status.run {
+                run.sign_in_url = page;
+            }
+        }
+        statuses
+    }
+
     /// Starts `step` in the background. Returns the status with it running.
     pub fn start(
         self: &Arc<Self>,
@@ -114,6 +135,7 @@ impl ProviderSetup {
             }
             // A fresh one, so a cancel of an earlier step never ends this one.
             slot.cancel = Arc::default();
+            slot.sign_in_url = None;
             slot.status.run = Some(ProviderSetupRun {
                 step,
                 state: ProviderSetupState::Running,
@@ -161,10 +183,21 @@ impl ProviderSetup {
                 ended.settle(run, now);
             }
         });
+        if let Some(slot) = self.slots.lock_recover().get_mut(&provider) {
+            slot.sign_in_url = None;
+        }
         if let Some(status) = status {
             let run = status.run.as_ref();
             tracing::info!(provider = ?provider, state = ?run.map(|run| run.state), "provider setup ended");
             self.env.emit(status);
+        }
+    }
+
+    fn found_page(&self, provider: SetupProvider, page: String) {
+        if let Some(slot) = self.slots.lock_recover().get_mut(&provider)
+            && is_running(&slot.status)
+        {
+            slot.sign_in_url.get_or_insert(page);
         }
     }
 

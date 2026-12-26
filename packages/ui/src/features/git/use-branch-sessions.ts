@@ -1,8 +1,8 @@
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { useMemo } from 'react';
 import { useProjectsStore } from '@/store/projects';
-import { regularThreadItemsToSessionItems, type SessionItem } from '../sessions/view-model/chat-to-thread-custom';
-import { sessionFolder, usesItsFolder } from '../sessions/session-folder';
+import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
+import { projectSessions, sessionFolder, workingIn } from '../sessions/session-folder';
 import type { BranchActionsProps } from './use-branch-actions';
 import { baseName, isSameWorktree } from './same-worktree';
 
@@ -18,9 +18,7 @@ export function useBranchSessions({ projectId, chatId, folder }: BranchActionsPr
   const threads = useAuiState((s) => s.threads.threadItems);
   const projects = useProjectsStore((s) => s.projects);
   return useMemo(() => {
-    const sessions = regularThreadItemsToSessionItems(threads).filter(
-      (s) => s.custom.projectId === projectId && !s.custom.moved,
-    );
+    const sessions = projectSessions(threads, projectId);
     const current = sessions.find((s) => s.remoteId === chatId);
     const path =
       folder ?? (current ? sessionFolder(current.custom, projects) : projects.find((p) => p.id === projectId)?.path);
@@ -41,7 +39,7 @@ export function useBranchSessions({ projectId, chatId, folder }: BranchActionsPr
     return {
       here,
       latestIn,
-      working: inFolder.some(({ custom }) => usesItsFolder(custom)),
+      working: workingIn(sessions, path, projects).length > 0,
       openSession: (id: string) => void aui.threads.switchToThread(id),
     };
   }, [aui, threads, projects, projectId, chatId, folder]);

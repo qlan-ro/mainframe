@@ -21,21 +21,16 @@ import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { clearDiscardStarted, useArchiveSession } from '../use-archive-session';
 
 function row(worktreePath: string | undefined, temporary: boolean) {
-  const { result } = renderHook(() => useArchiveSession('chat-1', worktreePath, temporary));
+  const { result } = renderHook(() => useArchiveSession(rowItem('chat-1', { worktreePath, temporary })));
   return { click: () => act(async () => result.current()) };
 }
 const asked = () => useArchivePrompt.getState().pending;
+const discarding = () => useConfirmBridge.getState().pending;
+const answer = (yes: boolean) => act(async () => useConfirmBridge.getState().resolve(yes));
 
 beforeEach(() => {
   vi.resetAllMocks();
   clearDiscardStarted('chat-1');
-});
-
-it('archives a chat without a worktree at once', async () => {
-  archive.mockImplementation(() => takeArchiveChoice('chat-1'));
-  await row(undefined, false).click();
-  expect(asked()).toBeNull();
-  expect(archive.mock.results.map(({ value }) => value as unknown)).toEqual([{ deleteWorktree: false }]);
 });
 
 it.each<[name: string, answer: ArchiveChoice, archives: unknown[]]>([
@@ -75,7 +70,7 @@ it.each<[string, deleteWorktree: boolean, goOn: boolean | null, archives: unknow
   expect(archive.mock.results.map(({ value }) => value as unknown)).toEqual(archives);
 });
 
-it('discards a temporary chat without asking, once for a double click', async () => {
+it('asks once before a temporary chat goes, and discards it once for a double click', async () => {
   let done = () => {};
   // For a row that is not open, the adapter takes the staged flag before its request settles.
   remove.mockImplementation(() => {
@@ -84,6 +79,12 @@ it('discards a temporary chat without asking, once for a double click', async ()
   });
   const { click } = row('/wt/c1', true);
   await click();
+  const question = discarding();
+  await click();
+  expect(discarding()).toBe(question);
+  expect(remove).not.toHaveBeenCalled();
+
+  await answer(true);
   await click();
   await act(async () => done());
   expect(remove).toHaveBeenCalledTimes(1);
@@ -94,17 +95,17 @@ it('discards a temporary chat without asking, once for a double click', async ()
 });
 
 it('says a discard failed and lets the user try again, leaving no discard staged either time', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  onTestFinished(() => warn.mockRestore());
   remove.mockRejectedValueOnce(new Error('thread not found while deleting it'));
   const { click } = row('/wt/c1', true);
   await click();
+  await answer(true);
   expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not discard the chat', {
     description: 'thread not found while deleting it',
   });
   expect(takeDiscard('chat-1')).toBe(false);
 
   await click();
+  await answer(true);
   expect(remove).toHaveBeenCalledTimes(2);
   expect(toastError).toHaveBeenCalledTimes(1);
   expect(takeDiscard('chat-1')).toBe(false);
@@ -115,7 +116,8 @@ it('says why an archive was refused and leaves no choice staged', async () => {
   onTestFinished(() => warn.mockRestore());
   const refusal = 'The session of chat chat-1 did not stop, so nothing was archived. Try again.';
   archive.mockRejectedValueOnce(new Error(refusal));
-  await row(undefined, false).click();
+  await row('/wt/c1', false).click();
+  await act(async () => useArchivePrompt.getState().resolve({ deleteWorktree: false }));
   expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not archive the chat', { description: refusal });
   expect(takeArchiveChoice('chat-1')).toBeUndefined();
 });

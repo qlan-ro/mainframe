@@ -1,21 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { emptyChatsState, useChatsStore } from '../../store/chats';
-import { useToastStore } from '../../store/toast';
 import { routeEvent } from '../event-router';
-import { archiveSessionWithConfirm } from '../archive-session';
 import { noteReconnect, refreshChatWindow } from '../chat-window';
 import { createSessionListReload } from '../session-list-reload';
 
-const api = vi.hoisted(() => ({
-  restoreChat: vi.fn(async (id: string) => ({ id, status: 'active' })),
-  archiveChat: vi.fn(async () => ({ worktree: null })),
-  discardChat: vi.fn(async () => {}),
-  getChats: vi.fn<() => Promise<Chat[]>>(async () => []),
-}));
+const api = vi.hoisted(() => ({ getChats: vi.fn<() => Promise<Chat[]>>(async () => []) }));
 vi.mock('../api', () => api);
-const alert = vi.hoisted(() => vi.fn());
-vi.mock('react-native', async (original) => ({ ...(await original<object>()), Alert: { alert } }));
 vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId: 'orchard' }) } }));
 
 const parent = { id: 'orchard', status: 'active' } as Chat;
@@ -27,42 +18,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it('keeps the archived parent loaded during the request and its end event', () => {
+it('keeps the archived parent loaded after its end event', () => {
   useChatsStore.getState().setChats([parent]);
-  archiveSessionWithConfirm(parent, vi.fn());
   routeEvent({ type: 'chat.ended', chatId: parent.id } as never);
-  expect(api.archiveChat).toHaveBeenCalledWith(parent.id, false);
   expect(useChatsStore.getState().chats).toEqual([{ ...parent, status: 'archived' }]);
-});
-
-it('undo restores the archived session on its worker', async () => {
-  useChatsStore.getState().setChats([parent]);
-  archiveSessionWithConfirm(parent, vi.fn());
-  await Promise.resolve();
-  useToastStore.getState().undo?.();
-  await vi.waitFor(() => expect(useChatsStore.getState().chats).toEqual([parent]));
-  expect(api.restoreChat).toHaveBeenCalledWith(parent.id);
-});
-
-it('restores a session whose archive was refused and shows the daemon reason', async () => {
-  const reason = 'The session of chat orchard did not stop, so nothing was archived. Try again.';
-  api.archiveChat.mockRejectedValueOnce(new Error(reason));
-  useChatsStore.getState().setChats([parent]);
-  archiveSessionWithConfirm(parent, vi.fn());
-  expect(useChatsStore.getState().chats).toEqual([{ ...parent, status: 'archived' }]);
-  await vi.waitFor(() => expect(alert).toHaveBeenCalledWith('Could not archive session', reason));
-  expect(useChatsStore.getState().chats).toEqual([parent]);
-});
-
-it('discards temporary sessions', async () => {
-  useChatsStore.getState().setChats([temporary]);
-  archiveSessionWithConfirm(temporary, vi.fn());
-  expect(api.discardChat).not.toHaveBeenCalled();
-  alert.mock.calls[0]![2][1].onPress();
-  await Promise.resolve();
-  expect(api.discardChat).toHaveBeenCalledWith(temporary.id);
-  expect(api.archiveChat).not.toHaveBeenCalled();
-  expect(useChatsStore.getState().chats).toEqual([]);
 });
 
 it('clears unread on focus and skips focused and side chats', () => {
