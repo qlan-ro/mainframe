@@ -52,6 +52,8 @@ import { endRunOn, runOnBlocks, useRunOnBlocks } from '@/features/sessions/run-o
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { readLiveComposerState } from '../read-live-composer-state';
 import { isAttachmentUnready, toCompleteAttachment } from '../attachment-adapter';
+import { checkDraftNotes } from '@/features/review/use-place-draft-notes';
+import { mfToast } from '@/lib/toast';
 import { composeMessage } from '../draft-content/compose-message';
 import { draftItemsOf, useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
 import { prependSessionReferences } from '../../session-references/reference-line';
@@ -109,7 +111,7 @@ export function useSubmitComposition(): SubmitComposition {
   const aui = useAui();
   const threadId = useActiveThreadId();
 
-  return (mode) => {
+  const submit: SubmitComposition = (mode) => {
     if (threadId == null || runOnBlocks(threadId)) return;
     const composer = aui.composer;
     const state = readLiveComposerState(composer);
@@ -156,6 +158,18 @@ export function useSubmitComposition(): SubmitComposition {
     useDraftContent.getState().clear(threadId);
     useSessionReferences.getState().clear(threadId);
     useFileReferences.getState().clear(threadId, chosen);
+  };
+
+  return (mode) => {
+    const checking = threadId == null ? undefined : checkDraftNotes(threadId);
+    if (!checking) return submit(mode);
+    const runtime = aui.composer.__internal_getRuntime?.();
+    void checking.then(() => {
+      if (runtime === aui.composer.__internal_getRuntime?.()) return submit(mode);
+      mfToast.error('Couldn’t send your message', {
+        description: 'You left the chat. It is still in the message box.',
+      });
+    });
   };
 }
 
