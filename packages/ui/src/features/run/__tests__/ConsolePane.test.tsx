@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useSandboxStore } from '@/store/sandbox';
 import { resetConsoleDrawers } from '../console-drawer';
@@ -125,6 +125,64 @@ it('answers a cursor query of the running program, but not one in old output', a
   expect(sent()).toBe('');
   appendLog(SCOPE, 'dev', '\x1b[6n', 'stdout');
   await waitFor(() => expect(sent()).toMatch(/^\x1b\[\d+;\d+R$/));
+});
+
+describe('a large paste', () => {
+  const encoder = new TextEncoder();
+  const paste = `${'é€😀x'.repeat(20_000)}\r`;
+  const dev = (
+    <DaemonPortProvider port={3001}>
+      <ConsolePane scopeKey={SCOPE} processName="dev" />
+    </DaemonPortProvider>
+  );
+  /** `run` takes `room` pieces, then refuses. */
+  async function openWith(run: { id: string; room: number }) {
+    const taken: string[] = [];
+    const write = vi.fn(async ({ data = '' }: { data?: string }) => {
+      if (!data) return;
+      expect(encoder.encode(data).length).toBeLessThanOrEqual(65_536);
+      if (run.room-- <= 0) throw new Error('The launch did not accept input.');
+      taken.push(data);
+    });
+    const api = await import('@/lib/api/launch');
+    vi.spyOn(api, 'launchTerminal').mockReturnValue({ attach: async () => run.id, write });
+    useSandboxStore.getState().setProcessStatus(SCOPE, 'dev', 'running');
+    render(dev);
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    [...cache.values()][0]!.term.input(paste);
+    return taken;
+  }
+
+  it('reaches the program whole and in order', async () => {
+    const taken = await openWith({ id: 'first', room: Infinity });
+    await waitFor(() => expect(taken.join('')).toBe(paste));
+    expect(taken.join('')).not.toContain('\uFFFD');
+  });
+
+  it('goes on from where it stopped after Retry', async () => {
+    const run = { id: 'first', room: 2 };
+    const taken = await openWith(run);
+    const retry = await screen.findByTestId('launch-retry');
+    run.room = Infinity;
+    fireEvent.click(retry);
+    await waitFor(() => expect(taken.join('')).toBe(paste));
+  });
+
+  it('gives back what the ended run did not take, and never types it into the next one', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    const run = { id: 'first', room: 2 };
+    const taken = await openWith(run);
+    await screen.findByTestId('launch-retry');
+    const { setProcessStatus } = useSandboxStore.getState();
+    act(() => setProcessStatus(SCOPE, 'dev', 'failed'));
+    Object.assign(run, { id: 'second', room: Infinity });
+    act(() => setProcessStatus(SCOPE, 'dev', 'running'));
+    fireEvent.click(await screen.findByTestId('launch-copy-unsent'));
+    await waitFor(() => expect(screen.queryByTestId('launch-copy-unsent')).toBeNull());
+    expect(taken).toHaveLength(2);
+    expect(taken.join('') + writeText.mock.calls[0]![0].replace(/\n$/, '\r')).toBe(paste);
+  });
 });
 
 it('ends the output with a line that says the program is gone, once per run', async () => {
