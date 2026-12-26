@@ -1,22 +1,36 @@
-import { useRef, useCallback, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useRef, useCallback, useMemo, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
-const HoverGroup = createContext<{ instant: boolean; change: (delta: number) => void } | null>(null);
+const CardInstant = createContext(false);
+export const useInstantCard = () => useContext(CardInstant);
+
+const HoverGroup = createContext<{ instant: () => boolean; change: (delta: number) => void } | null>(null);
 
 export function HoverDelayGroup({ children, skip }: { children: ReactNode; skip: number }) {
   const count = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [instant, setInstant] = useState(false);
+  const current = useRef(false);
+  const isInstant = useCallback(() => current.current, []);
+  const update = useCallback((next: boolean) => {
+    current.current = next;
+    setInstant(next);
+  }, []);
   const change = useCallback(
     (delta: number) => {
       count.current += delta;
       clearTimeout(timer.current);
-      if (count.current > 0) setInstant(true);
-      else timer.current = setTimeout(() => setInstant(false), skip);
+      if (count.current > 0) update(true);
+      else timer.current = setTimeout(() => update(false), skip);
     },
-    [skip],
+    [skip, update],
   );
   useEffect(() => () => clearTimeout(timer.current), []);
-  return <HoverGroup.Provider value={{ instant, change }}>{children}</HoverGroup.Provider>;
+  const group = useMemo(() => ({ instant: isInstant, change }), [isInstant, change]);
+  return (
+    <HoverGroup.Provider value={group}>
+      <CardInstant.Provider value={instant}>{children}</CardInstant.Provider>
+    </HoverGroup.Provider>
+  );
 }
 
 interface OpenProps {
