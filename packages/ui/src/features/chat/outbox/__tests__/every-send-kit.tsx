@@ -151,12 +151,12 @@ function Reviewer() {
 }
 export const show = () => mount(<Reviewer />);
 
-export const attach = (name = FILE) =>
+const attach = () =>
   act(async () => {
     await aui().composer.addAttachment({
-      id: name,
+      id: 'plan',
       type: 'document',
-      name,
+      name: FILE,
       contentType: 'text/plain',
       content: [{ type: 'text', text: 'data:text/plain;base64,YQ==' }],
     });
@@ -220,6 +220,13 @@ async function press(testId: string) {
   await flush();
 }
 
+export async function sendReview() {
+  const items = [{ startLine: 1, endLine: 1, lineContent: 'const x', comment: WORDS }];
+  const outcome = await act(() => review([{ filePath: 'src/a.ts', items }]));
+  await flush();
+  return outcome;
+}
+
 export const WAYS: Readonly<Record<string, () => Promise<Sent>>> = {
   'a normal message': async () => {
     const chat = await openChat();
@@ -269,9 +276,7 @@ export const WAYS: Readonly<Record<string, () => Promise<Sent>>> = {
   },
   'review notes': async () => {
     const chat = await openChat();
-    const items = [{ startLine: 1, endLine: 1, lineContent: 'const x', comment: WORDS }];
-    await act(async () => void (await review([{ filePath: 'src/a.ts', items }])));
-    await flush();
+    await sendReview();
     return main(chat, false);
   },
   'a slash command': async () => {

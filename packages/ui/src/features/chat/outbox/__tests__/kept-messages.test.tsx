@@ -16,6 +16,7 @@ import {
   text,
   toast,
   type,
+  unsent,
 } from '@/features/sessions/runtime/__tests__/sessions-runtime-fixture';
 import { act, fireEvent, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -29,7 +30,18 @@ import { getChat, listChats } from '@/lib/api/chats';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openOutbox, useOutbox } from '../outbox';
-import { accept, acp, attach, places, refuse, openChat, startDaemon, stopDaemon, WAYS, WORDS } from './every-send-kit';
+import {
+  accept,
+  acp,
+  places,
+  refuse,
+  sendReview,
+  openChat,
+  startDaemon,
+  stopDaemon,
+  WAYS,
+  WORDS,
+} from './every-send-kit';
 import { onDisk } from './outbox-kit';
 
 const updateIssue = vi.fn();
@@ -81,7 +93,9 @@ it('keeps the files of an edited message together when another session opens whi
   mount();
   const thread = await openDraft();
   await type(WORDS);
-  for (const name of ['one.txt', 'two.txt', 'three.txt']) await attach(name);
+  for (const name of ['one.txt', 'two.txt', 'three.txt']) {
+    await act(() => aui().composer.addAttachment(new File([name], name, { type: 'text/plain' })));
+  }
   await send();
   await refuse();
   await editAndLeave();
@@ -89,6 +103,9 @@ it('keeps the files of an edited message together when another session opens whi
   expect(aui().composer.getState().attachments).toEqual([]);
 
   await switchTo(thread);
+  // Either all in the box by then, or all in the row still.
+  const inRow = unsent().flatMap(({ draft }) => draft?.attachments ?? []);
+  expect([...aui().composer.getState().attachments, ...inRow]).toHaveLength(3);
   expect(places()).toEqual([{ where: expect.any(String), files: 3 }]);
 });
 
@@ -177,15 +194,16 @@ it('moves the task of a message that was edited before it went in', async () => 
 });
 
 it('says a review was sent once the agent has it, and not when it is refused later', async () => {
-  await WAYS['review notes']!();
-  expect(toast.success).not.toHaveBeenCalled();
+  await openChat();
+  expect(await sendReview()).toBe('held');
   await refuse();
   expect(notices()[0]).toHaveTextContent(WORDS);
   expect(toast.success).not.toHaveBeenCalled();
-  await press('restore');
-  await send();
-  await accept();
+
+  await sendReview();
   expect(toast.success).not.toHaveBeenCalled();
+  await accept();
+  await vi.waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Sent to the agent'));
 });
 
 it('still knows a returned message as unsent once its text moved to the chat’s own tab', async () => {
