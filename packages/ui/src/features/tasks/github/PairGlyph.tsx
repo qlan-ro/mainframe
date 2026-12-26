@@ -1,18 +1,5 @@
-/**
- * PairGlyph — the trailing glyph slot of a task card.
- *
- * An unpaired task shows a hover-revealed publish action; a paired one shows its
- * issue number, amber whenever a person should look (overwritten in the last run,
- * errored, or remotely unlinked). Ordinary sync activity is never amber.
- *
- * The pair is read from the sync store by `todo.id` — the pairing key is never
- * the board number — so the card grows no prop for it.
- *
- * Board-only since the 2026-10 redesign (the list view's row variant is gone);
- * the `tasks-card-*` prefix is no longer a choice between two surfaces.
- */
 import React from 'react';
-import { CircleDotDashed, TriangleAlert, Unlink } from 'lucide-react';
+import { TriangleAlert, Unlink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Hint } from '@/components/ui/hint';
 import type { Todo } from '@/lib/api/todos';
@@ -44,39 +31,11 @@ function pairedAffordance(pair: Pair): { icon: React.ReactNode; hint: string } {
   }
 }
 
-function PublishAction({
-  todo,
-  openDialog,
-}: {
-  todo: Todo;
-  openDialog: (dialog: { kind: 'publish'; todo: Todo }) => void;
-}): React.ReactElement {
-  return (
-    <Hint label="Publish to GitHub">
-      <button
-        type="button"
-        data-testid={`${PREFIX}-publish-${todo.number}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          openDialog({ kind: 'publish', todo });
-        }}
-        aria-label="Publish to GitHub"
-        className={cn(
-          'shrink-0 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-all',
-          'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
-        )}
-      >
-        <CircleDotDashed size={14} />
-      </button>
-    </Hint>
-  );
-}
-
 export function PairGlyph({ todo }: Props): React.ReactElement | null {
   const { pairs, openDialog } = useGitHubSyncStore();
   const pair = pairs[todo.id];
 
-  if (pair === undefined) return <PublishAction todo={todo} openDialog={openDialog} />;
+  if (pair === undefined) return null;
 
   const amber = AMBER_STATES.has(pair.pairState);
   const { icon, hint } = pairedAffordance(pair);

@@ -27,7 +27,6 @@ interface Props {
 export function TaskCardActions({ todo, menu, onMenu, onMove, onDelete, onStartSession }: Props) {
   const busy = useStartingTask(`todo:${todo.id}`);
   const session = useTaskSessions(todo.id)?.[0];
-  const paired = useGitHubSyncStore((s) => !!s.pairs[todo.id]);
   const prefix = 'tasks-card-';
   return (
     <div className="relative ml-auto flex shrink-0 items-center h-6" onClick={(e) => e.stopPropagation()}>
@@ -61,33 +60,48 @@ export function TaskCardActions({ todo, menu, onMenu, onMove, onDelete, onStartS
               <Ellipsis />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {onMove &&
-              STATUSES.filter((status) => status !== todo.status).map((status) => (
-                <DropdownMenuItem
-                  key={status}
-                  data-testid={prefix + status + '-' + todo.number}
-                  onSelect={() => onMove(todo.id, status)}
-                >
-                  Move to {STATUS_NAMES[status]}
-                </DropdownMenuItem>
-              ))}
-            {paired && (
-              <DropdownMenuItem
-                data-testid={prefix + 'unlink-' + todo.number}
-                onSelect={() =>
-                  void runOrToast('Unlink failed', () => useGitHubSyncStore.getState().unlinkPair(todo.id))
-                }
-              >
-                Unlink from GitHub
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem data-testid={prefix + 'delete-' + todo.number} onSelect={() => onDelete(todo.id)}>
-              Delete task
-            </DropdownMenuItem>
-          </DropdownMenuContent>
+          <TaskCommands {...{ todo, onMove, onDelete }} />
         </DropdownMenu>
       </div>
     </div>
+  );
+}
+
+function TaskCommands({ todo, onMove, onDelete }: Pick<Props, 'todo' | 'onMove' | 'onDelete'>) {
+  const linked = useGitHubSyncStore((s) => s.link?.projectId === todo.project_id);
+  const paired = useGitHubSyncStore((s) => !!s.pairs[todo.id]);
+  const prefix = 'tasks-card-';
+  return (
+    <DropdownMenuContent align="end">
+      {onMove &&
+        STATUSES.filter((status) => status !== todo.status).map((status) => (
+          <DropdownMenuItem
+            key={status}
+            data-testid={prefix + status + '-' + todo.number}
+            onSelect={() => onMove(todo.id, status)}
+          >
+            Move to {STATUS_NAMES[status]}
+          </DropdownMenuItem>
+        ))}
+      {linked && !paired && (
+        <DropdownMenuItem
+          data-testid={prefix + 'publish-' + todo.number}
+          onSelect={() => useGitHubSyncStore.getState().openDialog({ kind: 'publish', todo })}
+        >
+          Publish to GitHub
+        </DropdownMenuItem>
+      )}
+      {paired && (
+        <DropdownMenuItem
+          data-testid={prefix + 'unlink-' + todo.number}
+          onSelect={() => void runOrToast('Unlink failed', () => useGitHubSyncStore.getState().unlinkPair(todo.id))}
+        >
+          Unlink from GitHub
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem data-testid={prefix + 'delete-' + todo.number} onSelect={() => onDelete(todo.id)}>
+        Delete task
+      </DropdownMenuItem>
+    </DropdownMenuContent>
   );
 }
