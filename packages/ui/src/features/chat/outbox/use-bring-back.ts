@@ -1,5 +1,5 @@
 /** Brings messages back to the message box on screen. */
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useAui } from '@assistant-ui/react';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
@@ -55,22 +55,26 @@ export function useBringBack() {
   const records = useShownRecords();
   const box = useBox();
   useBoxEmptied(chat);
-  const ready = extras?.state.loadState.type === 'ready';
   const due = records.filter(({ state }) => state === 'returned' || state === 'asking');
+  // One the daemon still lists shows there until its list is new.
+  const listed = new Set(Object.values(extras?.queued ?? {}).map(({ messageId }) => messageId));
+  const stale = due.some(({ state, messageId }) => state === 'returned' && messageId && listed.has(messageId));
+  const ready = extras?.state.loadState.type === 'ready' && !stale;
+  const [opening, setOpening] = useState<readonly string[]>([]);
   const bring = useEffectEvent(async () => {
     const here = box();
     if (!here?.current()) return;
-    await collect(here, due);
-    if (here.current()) focusVisibleComposer();
+    if ((await collect(here, due)) && here.current()) focusVisibleComposer();
   });
-  const signature = due.map(({ id, state }) => id + state).join();
+  const signature = due.map(({ id, state, by }) => id + state + by).join();
   useEffect(() => {
     if (ready && signature) void inOrder(chat, bring);
   }, [ready, signature, chat]);
 
-  const run = (what: (here: BoxHost) => Promise<unknown>) => {
+  const run = (id: string, what: (here: BoxHost) => Promise<unknown>) => {
     const here = box();
-    if (!here) return;
+    if (!here || opening.includes(id)) return;
+    setOpening((ids) => [...ids, id]);
     void what(here)
       .then(() => {
         if (here.current()) focusVisibleComposer();
@@ -78,11 +82,14 @@ export function useBringBack() {
       .catch((error: unknown) => {
         console.warn('[outbox] could not bring a message back', error);
         mfToast.error('Could not edit the message', { description: 'Its files could not be loaded.' });
-      });
+      })
+      .finally(() => setOpening((ids) => ids.filter((other) => other !== id)));
   };
   return {
     stopped: records.filter(({ state, stopped, by }) => state === 'placed' && stopped && by === thisWindow()).length,
-    editQueued: (ref: QueuedMessageRef) => run((here) => takeBack(here, ref)),
-    edit: (id: string, at: 'above' | 'below') => run((here) => editRecord(here, id, at)),
+    /** Rows whose files are on their way to the box. */
+    opening,
+    editQueued: (ref: QueuedMessageRef) => run(ref.messageId, (here) => takeBack(here, ref)),
+    edit: (id: string, at: 'above' | 'below') => run(id, (here) => editRecord(here, id, at)),
   };
 }

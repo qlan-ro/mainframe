@@ -1,4 +1,4 @@
-import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { createStore, useStore } from 'zustand';
@@ -49,6 +49,7 @@ vi.mock('../../../runtime/chat-extras', () => ({
       pendingUserMessages: {},
     },
     cancelQueued,
+    askBack: async (ref: QueuedMessageRef) => hold('chat-1', ref, { state: 'asking' }),
     takeQueued,
     editQueued,
     sendHeld,

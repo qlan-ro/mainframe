@@ -1,7 +1,7 @@
 /** Records for tests, in the words of the daemon's queue. */
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { erase, readAll } from '../disk';
-import { add, recordsOf, useOutbox } from '../outbox';
+import { add, adoptOrphans, change, getRecord, recordsOf, useOutbox } from '../outbox';
 import type { OutboxRecord } from '../record';
 
 type Held = Pick<QueuedMessageRef, 'messageId' | 'content' | 'timestamp'> & Partial<QueuedMessageRef>;
@@ -35,6 +35,12 @@ export const heldRows = (chat: string) =>
 /** Everything this app wrote to disk, whatever the key. */
 export const onDisk = (): string =>
   Array.from({ length: localStorage.length }, (_, index) => localStorage.getItem(localStorage.key(index)!)).join('\n');
+
+/** The window that was moving these is gone, and another one notices. */
+export async function windowGone(...ids: string[]): Promise<void> {
+  for (const id of ids) change(id, [getRecord(id)!.state], () => ({ by: 'gone' }));
+  await adoptOrphans();
+}
 
 export const heldTexts = (chat: string) => recordsOf(chat).map(({ message }) => message?.text);
 export const heldIds = (chat: string) => recordsOf(chat).map(({ id }) => id);

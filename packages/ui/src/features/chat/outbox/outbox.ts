@@ -96,7 +96,7 @@ export function change(
 ): OutboxRecord | undefined {
   const current = id === undefined ? undefined : fresh(id);
   if (!current || !states.includes(current.state)) return undefined;
-  return remember(write({ ...current, ...edit(current), rev: current.rev + 1, by: thisWindow() }));
+  return remember(write({ ...current, by: thisWindow(), ...edit(current), rev: current.rev + 1 }));
 }
 
 /** Runs one action on the fresh record, as the only one in every window. */
@@ -196,12 +196,13 @@ export function outboxIdOf(message: Pick<AppendMessage, 'metadata'>): string | u
 
 // ── Windows ──────────────────────────────────────────────────────────────────
 
+const IN_FLIGHT: readonly OutboxState[] = ['sending', 'asking', 'placed'];
 /** Takes over what a window that is gone was doing. */
 export async function adoptOrphans(): Promise<void> {
   const alive = await liveWindows();
   for (const { id, by, chat, state } of all()) {
     const lostDraft = isDraftSessionId(chat) && chat !== NO_DRAFT;
-    if (alive.has(by) || (state !== 'sending' && state !== 'placed' && !lostDraft)) continue;
+    if (!by || alive.has(by) || (!IN_FLIGHT.includes(state) && !lostDraft)) continue;
     change(id, EVERY, (record) => ({ ...orphaned(record), ...(lostDraft && { chat: NO_DRAFT }) }));
   }
 }

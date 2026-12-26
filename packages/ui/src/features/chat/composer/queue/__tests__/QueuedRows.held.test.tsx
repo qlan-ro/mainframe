@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { change } from '../../../outbox/outbox';
+import { heldIds, hold, windowGone } from '../../../outbox/__tests__/outbox-kit';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
   focusVisibleComposer,
@@ -12,15 +14,12 @@ import {
   toast,
 } from './queued-rows-test-harness';
 
-const store = () => useHeldQueue.getState();
-const held = () => store().byChat['chat-1'] ?? [];
 const buttonsOf = (row: HTMLElement | undefined) => within(row!).queryAllByRole('button');
-
-afterEach(() => vi.useRealTimers());
 
 /** Rows whose send was refused: they stay, each with its own actions. */
 const refuse = (...ids: string[]) =>
-  ids.forEach((id, index) => store().hold('chat-1', ref(id, index + 1), { refused: 'the session is not running.' }));
+  ids.forEach((id, index) => hold('chat-1', ref(id, index + 1), { refused: 'the session is not running.' }));
+const sending = (id: string) => change(id, ['failed'], () => ({ state: 'sending', written: true }));
 
 describe('QueuedRows — messages that failed or are on their way', () => {
   it('puts failed messages first, each sent or removed on its own', () => {
@@ -37,21 +36,18 @@ describe('QueuedRows — messages that failed or are on their way', () => {
     expect(rowIds()).toEqual(['h2', 'q1']);
   });
 
-  it('never shows a message twice: one in the transcript is forgotten, one in the live queue shows there', () => {
-    refuse('sent', 'queued', 'held');
-    mockChat.transcriptIds = ['sent'];
+  it('never shows a message twice: one in the live queue shows there', () => {
+    refuse('queued', 'held');
     mockChat.queued = queue(ref('queued', 2));
     renderRows();
 
     expect(rowIds()).toEqual(['held', 'queued']);
-    expect(held().map((row) => row.messageId)).toEqual(['queued', 'held']);
+    expect(heldIds('chat-1')).toEqual(['queued', 'held']);
   });
 
-  it('shows a row on its way behind what the agent has, with nothing to press until its claim runs out', () => {
-    vi.useFakeTimers();
+  it('shows a row on its way behind what the agent has, with nothing to press until its window is gone', async () => {
     refuse('h1');
-    store().claimOne('chat-1', 'h1', 'p1');
-    store().startSending('chat-1', 'h1', 'p1', 'key-h1');
+    sending('h1');
     mockChat.queued = queue(ref('b', 9));
     renderRows();
 
@@ -61,7 +57,7 @@ describe('QueuedRows — messages that failed or are on their way', () => {
     expect(within(rows()[1]!).getByRole('status')).toHaveTextContent('Sending…');
     expect(buttonsOf(rows()[1])).toEqual([]);
 
-    act(() => vi.advanceTimersByTime(CLAIM_MS));
+    await act(() => windowGone('h1'));
     expect(rowIds()).toEqual(['h1', 'b']);
     expect(rows()[0]).not.toHaveAttribute('data-sending');
     expect(rows()[0]).toHaveTextContent('It may already have reached the agent.');
@@ -71,7 +67,7 @@ describe('QueuedRows — messages that failed or are on their way', () => {
 
   it('offers no second send while a row behind is on its way', () => {
     refuse('h1', 'h2');
-    store().claimOne('chat-1', 'h2', 'p1');
+    sending('h2');
     renderRows();
 
     expect(screen.queryByTestId('chat-queued-send-now')).toBeNull();
@@ -79,9 +75,6 @@ describe('QueuedRows — messages that failed or are on their way', () => {
 
   it('a row the daemon refused says why, offers Send now, and not that it may have arrived', () => {
     refuse('h1');
-    store().claimOne('chat-1', 'h1', 'p1');
-    store().startSending('chat-1', 'h1', 'p1', 'key-h1');
-    store().refuse('chat-1', 'h1', 'p1', 'the session is not running.');
     renderRows();
 
     expect(rows()[0]).toHaveTextContent('Not sent: the session is not running.');

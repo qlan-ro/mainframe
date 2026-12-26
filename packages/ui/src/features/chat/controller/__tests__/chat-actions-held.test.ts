@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** What a Stop gives back to the composer's queue, and sending it again row by row. */
 import { heldRecords, shownHeld } from '@/features/chat/outbox/held-rows';
-import { change, purgeChat, recordsOf } from '@/features/chat/outbox/outbox';
+import { purgeChat } from '@/features/chat/outbox/outbox';
 import { heldIds, heldRows, hold as holdIn, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NotSentError, PromptConnectionLost } from '@qlan-ro/mainframe-client-core';

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** With no room left in localStorage, a change to a saved store still happens and nothing throws. */
-import { change } from '@/features/chat/outbox/outbox';
+import { recordsOf } from '@/features/chat/outbox/outbox';
+import { hold as holdIn } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { recordCoordinatorFork, useCoordinatorForkIndex } from '@/features/chat/messages/coordinator-fork-index';
 import { rememberConsults, useConsultChats } from '@/features/projects/consults/consult-chats';
@@ -17,10 +18,7 @@ import { useTutorialStore } from '../tutorial';
 import { useUiPrefs } from '../ui-prefs';
 import { useWorkspaceFilesPanel } from '../workspace-files-panel';
 
-const hold = (messageId: string) =>
-  useHeldQueue
-    .getState()
-    .hold('c1', { messageId, chatId: 'c1', uuid: 'u', content: 'held', timestamp: '2026-11-24T10:00:01Z' });
+const hold = (messageId: string) => holdIn('c1', { messageId, content: 'held', timestamp: '2026-11-24T10:00:01Z' });
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -82,10 +80,13 @@ it.each<[name: string, change: () => void, read: () => unknown, expected: unknow
     { a: null, b: null },
   ],
   [
-    'held messages, which are read back before each change',
+    'unsent messages, whose rows say so',
     () => ['m1', 'm2'].forEach(hold),
-    () => useHeldQueue.getState().byChat.c1?.map((row) => row.messageId),
-    ['m1', 'm2'],
+    () => recordsOf('c1'),
+    [
+      { id: 'm1', unsaved: true },
+      { id: 'm2', unsaved: true },
+    ],
   ],
   [
     'coordinator forks',

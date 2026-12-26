@@ -237,7 +237,7 @@ it('sends an attached task with the typed draft once and retains its full descri
     projectId: 'project',
     adapterId: 'claude',
     taskKey: 'todo:t3',
-    task: { title: 'Clock', prompt, accepted: async () => {} },
+    task: { title: 'Clock', prompt },
   });
   try {
     expect(renderHook(() => useCanSubmit()).result.current).toBe(true);

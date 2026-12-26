@@ -2,7 +2,6 @@
  * The composer's right end (C8, C9): one button. Stop, naming and ending all that runs, while the draft is empty;
  * otherwise the send action, one arrow into a running turn. ⌘. stops either way.
  */
-import { hold } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -24,11 +23,12 @@ interface World {
   delegated?: { taskId: string; status: string; resumedState?: string }[];
 }
 
-const { useWorld, cancel, tasks, toast, focusComposerOf, shortcut } = await vi.hoisted(async () => {
+const { useWorld, cancel, withholdSends, tasks, toast, focusComposerOf, shortcut } = await vi.hoisted(async () => {
   const { create } = await import('zustand');
   return {
     useWorld: create<World>(() => ({})),
     cancel: vi.fn(),
+    withholdSends: vi.fn(),
     tasks: { stopBackgroundTask: vi.fn(), cancelDelegatedTask: vi.fn(), listBackgroundTasks: vi.fn() },
     toast: { success: vi.fn(), error: vi.fn() },
     focusComposerOf: vi.fn(),
@@ -63,6 +63,7 @@ vi.mock('../../../runtime/chat-extras', async (importOriginal) => {
     return {
       cancel,
       holdParked: async () => {},
+      withholdSends,
       state: { chatId: 'chat-1', chatConfig: { adapterId }, backgroundTasks, runState },
     };
   };
@@ -198,16 +199,13 @@ describe('Stop', () => {
     expect(tasks.stopBackgroundTask).not.toHaveBeenCalled();
   });
 
-  it('with only sub-agents running, cancels no turn, and takes back the held rows not yet sent', async () => {
-    const ref = { messageId: 'm1', chatId: 'chat-1', uuid: 'u1', content: 'held', timestamp: '2026-11-24T10:00:01Z' };
-    hold('chat-1', ref);
-    useHeldQueue.getState().claimOne('chat-1', 'm1', 'p1');
+  it('with only sub-agents running, cancels no turn, and withholds what is not written yet', async () => {
     show({ delegated: TWO_AGENTS.slice(0, 1) });
     click();
 
     expect(cancel).not.toHaveBeenCalled();
     expect(tasks.cancelDelegatedTask).toHaveBeenCalledOnce();
-    expect(useHeldQueue.getState().startSending('chat-1', 'm1', 'p1', 'key-m1')).toBe(false);
+    expect(withholdSends).toHaveBeenCalledOnce();
     await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Stopped 1 sub-agent'));
   });
 

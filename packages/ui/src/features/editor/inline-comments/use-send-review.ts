@@ -5,7 +5,8 @@ import { chatControllerRegistry } from '@/features/sessions/runtime/chat-control
 import { formatReviews, type FileReview } from '@/lib/editor/format-line-comment';
 import { useActiveDraftConfig } from '@/features/sessions/use-active-draft-config';
 import { useAui, type AppendMessage } from '@assistant-ui/react';
-import { add, delivered, outboxMetadata } from '@/features/chat/outbox/outbox';
+import { sendFailureReason } from '@/features/chat/controller/describe-send-error';
+import { add, change, delivered, outboxMetadata } from '@/features/chat/outbox/outbox';
 import { mfToast } from '@/lib/toast';
 
 /**
@@ -39,10 +40,15 @@ export function useSendReview() {
       const { chatConfig } = controller.getState();
       if (chatConfig?.delegation) return 'read-only';
 
-      const id = add({ chat: targetId, ...(chatConfig && { temporary: chatConfig.temporary === true }) });
+      const text = formatReviews(reviews);
+      const id = add({
+        chat: targetId,
+        message: { text },
+        ...(chatConfig && { temporary: chatConfig.temporary === true }),
+      });
       const message: AppendMessage = {
         role: 'user',
-        content: [{ type: 'text', text: formatReviews(reviews) }],
+        content: [{ type: 'text', text }],
         attachments: [],
         metadata: outboxMetadata(id),
         createdAt: new Date(),
@@ -52,7 +58,10 @@ export function useSendReview() {
       };
 
       void delivered(id).then((accepted) => accepted && mfToast.success('Sent to the agent'));
-      controller.sendMessage(message).catch((error: unknown) => console.warn('[editor] review send failed', error));
+      controller.sendMessage(message).catch((error: unknown) => {
+        console.warn('[editor] review send failed', error);
+        change(id, ['sending'], () => ({ state: 'failed', reason: sendFailureReason(error) }));
+      });
       return 'held';
     },
     [chatId, draft, aui, port],

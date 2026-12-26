@@ -14,7 +14,6 @@ import type { SubmittedDraft } from './record';
 export type DraftComposer = LiveReadableComposer<{ text: string; attachments: readonly Attachment[] }> & {
   setText: (text: string) => void;
   addAttachment: (attachment: CreateAttachment | File) => Promise<void>;
-  attachment?: (at: { id: string }) => { remove: () => Promise<void> };
 };
 
 type Rename = (text: string) => string;
@@ -89,9 +88,19 @@ export type RestorableDraft = Omit<SubmittedDraft, 'attachments'> & {
   readonly attachments: readonly (Attachment | File)[];
 };
 
+/** Its files as new ones, read already, so that adding them neither waits nor fails. */
+const readFiles = (attachments: RestorableDraft['attachments']) =>
+  Promise.all(
+    attachments.map(async (attachment) => {
+      const file = attachment instanceof File ? attachment : fileOf(attachment);
+      await file?.arrayBuffer();
+      return file ?? attachment;
+    }),
+  );
+
 /**
- * Adds a draft's files, then its words, if the message box is still the one it was meant for. False: nothing of it is
- * in the box.
+ * Adds a draft in one go, if the message box is still the one it was meant for once its files are read. False: nothing
+ * of it is in the box.
  */
 export async function restoreWhole(
   threadId: string,
@@ -99,20 +108,9 @@ export async function restoreWhole(
   draft: RestorableDraft,
   { place, current }: { place: 'above' | 'below'; current: () => boolean },
 ): Promise<boolean> {
-  const ids = () => readLiveComposerState(composer).attachments.map(({ id }) => id);
-  const before = new Set(ids());
-  try {
-    for (const attachment of draft.attachments) {
-      const file = attachment instanceof File ? attachment : fileOf(attachment);
-      await composer.addAttachment(file ?? withContent(attachment as Attachment));
-      if (!current()) return false;
-    }
-  } catch (error) {
-    for (const id of current() ? ids() : []) if (!before.has(id)) await composer.attachment?.({ id }).remove();
-    throw error;
-  }
+  const attachments = await readFiles(draft.attachments);
   if (!current()) return false;
-  restoreDraft(threadId, composer, { ...draft, attachments: [] }, place);
+  restoreDraft(threadId, composer, { ...draft, attachments }, place);
   return true;
 }
 

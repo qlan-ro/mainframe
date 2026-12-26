@@ -10,6 +10,7 @@
  * load can be older than the socket, so once it is in the list asks again, and a
  * failed second request leaves the first answer in place.
  */
+import { useOutbox } from '@/features/chat/outbox/outbox';
 import { hold } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useMemo, type FC } from 'react';
@@ -129,7 +130,7 @@ it.each([
 
   act(() => setConnected(true));
   await shows(status);
-  await waitFor(() => expect(useHeldQueue.getState().byChat).toEqual({}));
+  await waitFor(() => expect(useOutbox.getState().records).toEqual([]));
 });
 
 it('marks what ended or began to wait while the socket was down, but not the open session', async () => {

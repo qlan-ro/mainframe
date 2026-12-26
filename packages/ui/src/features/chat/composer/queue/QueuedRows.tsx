@@ -183,8 +183,11 @@ function useHeldRows(takeBack: TakeBack): QueueRow[] {
   const extras = useChatExtras();
   const daemonHas = new Set(Object.values(extras?.queued ?? {}).map(({ messageId }) => messageId));
   const rows = useShownRecords().filter(
-    ({ queued, messageId, state }) =>
-      queued && ['sending', 'failed', 'uncertain'].includes(state) && !daemonHas.has(messageId ?? ''),
+    ({ id, queued, messageId, state }) =>
+      queued &&
+      ['sending', 'failed', 'uncertain'].includes(state) &&
+      !takeBack.opening.includes(id) &&
+      !daemonHas.has(messageId ?? ''),
   );
   const busy = rows.some(({ state }) => state === 'sending');
   return rows.map(({ id, state, message, reason, unsaved }) => {

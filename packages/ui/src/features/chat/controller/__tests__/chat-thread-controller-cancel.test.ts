@@ -55,7 +55,7 @@ async function loaded(adapterId: string, running = true): Promise<ControllerRig>
 const expectAcpOnly = ({ ctrl, acpClient }: ControllerRig) => {
   expect(acpClient.cancelCalls).toEqual([CHAT_ID]);
   expect(cancelQueuedMessage).not.toHaveBeenCalled();
-  expect(heldRows()).toEqual([]);
+  expect(heldRows(CHAT_ID)).toEqual([]);
   expect(Object.values(ctrl.getState().interactions.queued)).toEqual([ref('m1')]);
 };
 
@@ -142,14 +142,17 @@ it.each(['codex', 'claude'])(
   },
 );
 
-it('gives back the rows Send now has not sent', async () => {
+it.each([
+  ['a Stop of the turn', (rig: ControllerRig) => rig.ctrl.cancel()],
+  ['a Stop of sub-agents alone', async (rig: ControllerRig) => rig.ctrl.withholdSends()],
+])('gives back the rows Send now has not sent on %s', async (_what, stop) => {
   hold(CHAT_ID, ref('m1'));
   hold(CHAT_ID, { ...ref('m2'), timestamp: '2026-11-24T10:00:02.000Z' });
   const before = heldRows(CHAT_ID);
   const rig = await loaded('claude', false);
 
   const press = rig.ctrl.sendHeld('m1', recordsOf(CHAT_ID).map(shownHeld));
-  await rig.ctrl.cancel();
+  await stop(rig);
   await press;
 
   expect(rig.acpClient.promptCalls).toEqual([]);

@@ -2,7 +2,8 @@
  * A client that was offline when a project was removed got no `chat.ended`:
  * once it is connected again, what it held for a session that is gone goes too.
  */
-import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { useOutbox } from '@/features/chat/outbox/outbox';
+import { hold as holdIn, onDisk, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -22,6 +23,7 @@ const { ws, chatExists } = vi.hoisted(() => {
 });
 vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: ws }));
 vi.mock('@/lib/api/chats', () => ({ chatExists }));
+vi.mock('../../runtime/daemon-port-context', () => ({ useDaemonPort: () => 1 }));
 
 import { ApiRequestError } from '@/lib/api/http';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -33,10 +35,8 @@ const LOCAL = getActiveDaemon();
 const PAIRED = { ...LOCAL, id: 'paired', kind: 'remote' as const };
 const ANOTHER = { ...PAIRED, id: 'another' };
 const hold = (chatId: string) =>
-  useHeldQueue
-    .getState()
-    .hold(chatId, { messageId: `m-${chatId}`, chatId, uuid: 'u', content: 'held', timestamp: '2026-11-24T10:00:01Z' });
-const heldChats = () => Object.keys(useHeldQueue.getState().byChat).sort();
+  holdIn(chatId, { messageId: `m-${chatId}`, content: 'held', timestamp: '2026-11-24T10:00:01Z' });
+const heldChats = () => useOutbox.getState().records.map(({ chat }) => chat);
 async function connect(connected: boolean) {
   ws.connected = connected;
   await act(async () => ws.listeners.forEach((listener) => listener()));
@@ -63,8 +63,8 @@ it('drops the held rows of gone sessions, on opening and on every reconnect, and
   expect(chatExists.mock.calls).toEqual([['gone'], ['here']]);
   await connect(true);
   expect(heldChats()).toEqual(['here']);
-  expect(localStorage.getItem('mf:held-queue')).toContain('m-here');
-  expect(localStorage.getItem('mf:held-queue')).not.toContain('m-gone');
+  expect(onDisk()).toContain('m-here');
+  expect(onDisk()).not.toContain('m-gone');
 });
 
 it('drops the half-written messages of gone sessions, on this machine’s daemon too', async () => {

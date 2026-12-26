@@ -11,6 +11,7 @@ import {
   PORT,
   press,
   prompt,
+  refusal,
   region,
   send,
   SETUP,
@@ -114,11 +115,10 @@ it.each<[string, (id: string) => void, string[]]>([
   await flush();
   expect(archiveChat).toHaveBeenCalledWith(PORT, 'late', false);
   expect(prompt).not.toHaveBeenCalled();
-  expect(unsent().map(({ failure }) => failure?.reason)).toEqual(reasons);
+  expect(unsent().map(({ reason }) => reason)).toEqual(reasons);
 });
 
 it.each<[string, (chatId: string) => unknown]>([
-  ['is archived', (chatId) => makeChatsRemoteAdapter(PORT).archive(chatId)],
   ['is deleted', (chatId) => makeChatsRemoteAdapter(PORT).delete(chatId)],
   ['ends', purgeChat],
 ])('goes when its session %s, and a later failure does not bring it back', async (_what, end) => {
@@ -133,6 +133,16 @@ it.each<[string, (chatId: string) => unknown]>([
   await act(async () => refuse(UNCONFIRMED));
   await flush();
   expect(unsent()).toEqual([]);
+});
+
+it('stays through the archive of its session, which can be undone', async () => {
+  mount();
+  await openDraft();
+  prompt.mockRejectedValueOnce(refusal('No'));
+  await type('unsent');
+  await send();
+  await act(async () => makeChatsRemoteAdapter(PORT).archive(unsent()[0]!.chat));
+  expect(unsent()).toMatchObject([{ state: 'failed', draft: { text: 'unsent' } }]);
 });
 
 it('returns a message a Stop took back to its own session, and not to the draft opened next', async () => {
@@ -156,16 +166,17 @@ it('removing a failed task message leaves the next draft unrelated', async () =>
   act(() =>
     patchDraftConfig(id, {
       taskKey: 'todo:t3',
-      task: { title: 'Clock', prompt: 'Check the clock', accepted: async () => {} },
+      task: { title: 'Clock', prompt: 'Check the clock' },
     }),
   );
   create.mockRejectedValueOnce(new Error('offline'));
   await type('Check the time zone');
   await send();
-  expect(getDraftConfig(id)?.taskKey).toBe('todo:t3');
+  expect(unsent()).toMatchObject([{ setup: { taskKey: 'todo:t3' } }]);
   await press('discard');
   expect(getDraftConfig(id)?.taskKey).toBeUndefined();
   await type('Update the changelog');
   await send();
+  expect(create.mock.lastCall?.[2]).not.toHaveProperty('taskKey');
   expect(notices()).toEqual([]);
 });

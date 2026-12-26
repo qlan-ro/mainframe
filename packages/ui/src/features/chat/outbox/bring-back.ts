@@ -11,7 +11,7 @@ import { queuedMessageStatus, type QueueTakeBack } from '@/lib/api/chats';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { useFileReferences } from '../file-reference/file-reference-store';
-import { accept, change, claim, drop } from './outbox';
+import { accept, change, claim, drop, getRecord } from './outbox';
 import { givenBack, type OutboxRecord, type OutboxState } from './record';
 import { restoreWhole, type DraftComposer, type RestorableDraft } from './restore-draft';
 import { draftOfSent, type LoadedFile } from './sent-text';
@@ -31,18 +31,28 @@ const toFile = (name: string, type: string, data: string): LoadedFile => ({
   data,
 });
 
+type LoadedFiles = ReadonlyMap<string, LoadedFile>;
+
+async function loadFiles(port: number, chat: string, ids: readonly string[]): Promise<LoadedFiles> {
+  const load = async (id: string) => {
+    const { name, mediaType, data } = await getAttachment(port, chat, id);
+    return [id, toFile(name, mediaType, data)] as const;
+  };
+  return new Map(await Promise.all(ids.map(load)));
+}
+
 /** What the message was written as; else what went out, with its files. */
-async function draftOf(record: OutboxRecord, port: number): Promise<RestorableDraft> {
+async function draftOf(record: OutboxRecord, port: number, loaded?: LoadedFiles): Promise<RestorableDraft> {
   const { draft, message, lost, chat } = record;
   const pictures = draft?.items.every((item) => item.kind !== 'capture' || item.imageDataUrl !== '');
   const uploaded = message?.attachmentIds ?? [];
   const whole = pictures && (uploaded.length === 0 || draft!.attachments.length > 0 || draft!.items.some(isCapture));
   if (draft && whole) return draft;
   if (message && uploaded.length > 0) {
-    const files = await Promise.all(uploaded.map((id) => getAttachment(port, chat, id)));
+    const files = uploaded.every((id) => loaded?.has(id)) ? loaded! : await loadFiles(port, chat, uploaded);
     return draftOfSent(
       message.text,
-      files.map(({ name, mediaType, data }) => toFile(name, mediaType, data)),
+      uploaded.flatMap((id) => files.get(id) ?? []),
     );
   }
   if (!draft)
@@ -71,9 +81,16 @@ function fitted(threadId: string, { setup }: OutboxRecord, draft: RestorableDraf
   return { draft: { ...draft, text, items: [], references: {} }, then };
 }
 
-async function place(host: BoxHost, record: OutboxRecord, at: 'above' | 'below'): Promise<boolean> {
-  const { threadId, composer, current, port } = host;
-  const { draft, then } = fitted(threadId, record, await draftOf(record, port));
+async function place(
+  host: BoxHost,
+  record: OutboxRecord,
+  at: 'above' | 'below',
+  loaded?: LoadedFiles,
+): Promise<boolean> {
+  const { threadId, composer, port } = host;
+  // Removed meanwhile, it must not turn up in the box.
+  const current = () => host.current() && getRecord(record.id)?.state === record.state;
+  const { draft, then } = fitted(threadId, record, await draftOf(record, port, loaded));
   if (!current() || !(await restoreWhole(threadId, composer, draft, { place: at, current }))) return false;
   then?.();
   const reference = record.message?.sendMeta?.turnContext?.fileReference;
@@ -90,24 +107,23 @@ export async function editRecord(host: BoxHost, id: string, at: 'above' | 'below
 const FILES_LOST = { state: 'failed', reason: 'its files could not be loaded.' } as const;
 
 /** A Stop's messages, or those of a window that closed. */
-async function bringBack(host: BoxHost, id: string): Promise<void> {
+async function bringBack(host: BoxHost, id: string, loaded?: LoadedFiles): Promise<void> {
   await claim(id, ['asking', 'returned'], async (record) => {
     const due = record.state === 'asking' ? await asked(host, record) : record;
     if (!due) return;
-    await place(host, due, 'below').catch((error: unknown) => {
+    await place(host, due, 'below', loaded).catch((error: unknown) => {
       console.warn('[outbox] could not load the files of a returned message', { id, error });
       change(id, ['returned'], () => FILES_LOST);
     });
   });
 }
 
-/** In the order they were written. `alive`: another open window is bringing back what it asked for. */
-export async function collect(host: BoxHost, records: readonly OutboxRecord[]): Promise<void> {
+/** In the order they were written. An open window brings back what it asked for itself. True: it had some to bring. */
+export async function collect(host: BoxHost, records: readonly OutboxRecord[]): Promise<boolean> {
   const alive = await liveWindows();
-  for (const { id, state, by, stopped } of records) {
-    if (!host.current()) return;
-    if (state === 'returned' || (state === 'asking' && (stopped || !alive.has(by)))) await bringBack(host, id);
-  }
+  const due = records.filter(({ state, stopped, by }) => state === 'returned' || stopped || !alive.has(by));
+  for (const { id } of due) if (host.current()) await bringBack(host, id);
+  return due.length > 0;
 }
 
 type Verdict =
@@ -156,7 +172,8 @@ async function asked(host: BoxHost, record: OutboxRecord): Promise<OutboxRecord 
   return undefined;
 }
 
-/** The pencil on a queue row. */
+/** The pencil on a queue row. Its files come first: a message that cannot be edited stays in the queue. */
 export async function takeBack(host: BoxHost, ref: QueuedMessageRef): Promise<void> {
-  await bringBack(host, await host.askBack(ref));
+  const loaded = await loadFiles(host.port, ref.chatId, ref.attachmentIds ?? []);
+  await bringBack(host, await host.askBack(ref), loaded);
 }

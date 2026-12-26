@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** What the phone is told, and keeps, when a send is stopped or its page goes before it is out. */
 import { recordsOf } from '@/features/chat/outbox/outbox';
-import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { heldRows, hold, resetOutbox, windowGone } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
@@ -75,8 +75,8 @@ it.each([
   ]);
   expect(rig.acpClient.promptCalls).toEqual([]);
   expect(rig.acpClient.cancelCalls).toEqual([CHAT_ID]);
-  const held = recordsOf(CHAT_ID);
-  expect(held).toMatchObject([{ content: 'Look at this', attachmentIds: ['att-1'] }]);
+  expect(heldRows(CHAT_ID)).toMatchObject([{ content: 'Look at this', attachmentIds: ['att-1'] }]);
+  expect(recordsOf(CHAT_ID)).toHaveLength(1);
   expect(Object.values(rig.ctrl.getState().pendingUserMessages)).toEqual([]);
 });
 
@@ -104,7 +104,7 @@ it('refuses a held Send bound to rows a Stop changed, and sends the batch the ph
   upload.resolve(['att-b']);
   await send;
   await flushMicrotasks();
-  const held = () => recordsOf(CHAT_ID);
+  const held = () => heldRows(CHAT_ID);
   expect(held().map(({ messageId, content }) => ({ messageId, content }))).toEqual([
     { messageId: 'a', content: 'Held A' },
     { messageId: expect.any(String), content: 'Image B' },
@@ -113,7 +113,7 @@ it('refuses a held Send bound to rows a Stop changed, and sends the batch the ph
   await receive({ type: 'send-held', requestId: 'stale', chatId: CHAT_ID, rows: shownA });
   expect(posted[posted.length - 1]).toMatchObject({ requestId: 'stale', ok: false, code: 'held_changed' });
   expect(rig.acpClient.promptCalls).toEqual([]);
-  expect(held().map(({ claim }) => claim)).toEqual([undefined, undefined]);
+  expect(held().map(({ state }) => state)).toEqual(['returned', 'returned']);
 
   const shownNow = posted.filter((event) => event.type === 'chat-state').pop() as unknown as { heldRows: object[] };
   expect(shownNow.heldRows).toHaveLength(2);
@@ -126,14 +126,13 @@ it('refuses a held Send bound to rows a Stop changed, and sends the batch the ph
 it('shows a held message again when the page that was sending it is gone, under the key it went out with', async () => {
   const rig = makeController(CHAT_ID);
   await rig.ctrl.load();
-  const held = useHeldQueue.getState();
-  held.hold(CHAT_ID, { messageId: 'cut-off', content: 'Water the ferns', timestamp: '2026-01-01T00:00:00.000Z' });
-  held.claimOne(CHAT_ID, 'cut-off', 'press');
-  held.startSending(CHAT_ID, 'cut-off', 'press', 'key');
+  const row = { messageId: 'cut-off', content: 'Water the ferns', timestamp: '2026-01-01T00:00:00.000Z' };
+  hold(CHAT_ID, row, { state: 'sending', written: true, key: 'key' });
+  await windowGone('cut-off');
   installBridge({ init: () => rig.ctrl, openChat: () => rig.ctrl });
   await window.mainframeTranscriptReceive!({ version: 1, type: 'init', requestId: 'init', config });
   expect(posted.filter((event) => event.type === 'chat-state').pop()).toMatchObject({
     heldRows: [{ messageId: 'cut-off', content: 'Water the ferns', unconfirmed: true }],
   });
-  expect(useHeldQueue.getState().byChat[CHAT_ID]).toMatchObject([{ messageId: 'cut-off', idempotencyKey: 'key' }]);
+  expect(heldRows(CHAT_ID)).toMatchObject([{ messageId: 'cut-off', key: 'key' }]);
 });

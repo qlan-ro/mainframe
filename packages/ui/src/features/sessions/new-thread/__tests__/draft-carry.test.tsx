@@ -138,8 +138,8 @@ it('leaves an unsent message on its daemon, for the draft opened on return', asy
   chatList.mockResolvedValue([]);
   const id = await openDraft();
   act(() => {
-    const entry = { threadId: id, draft: { text: 'unsent', items: [], attachments: [], references: {} } };
-    failUnsent(add(entry), new Error('no'));
+    const draft = { text: 'unsent', items: [], attachments: [], references: {} };
+    add({ chat: id, draft, state: 'failed', reason: 'no' });
   });
   const owner = () => useOutbox.getState().records[0]!.chat;
   await go(REMOTE);

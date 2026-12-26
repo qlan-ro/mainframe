@@ -31,8 +31,7 @@ async function remove(project = PROJECT) {
 const prefs = useSidebarPrefs.getState;
 const kept = () => ({
   sidebar: [Object.keys(prefs().folded), prefs().pinnedProjects, prefs().hiddenProjects],
-  held: Object.keys(useHeldQueue.getState().byChat).sort(),
-  unsent: useOutbox.getState().records.map((entry) => entry.chat),
+  unsent: useOutbox.getState().records.map(({ chat }) => chat),
 });
 
 beforeEach(() => {
@@ -48,9 +47,8 @@ beforeEach(() => {
     const message = { messageId: `m-${chatId}`, chatId, uuid: 'u', content: 'held', timestamp: '2026-11-25T10:00:00Z' };
     hold(chatId, message, { projectId });
   }
-  resetOutbox();
   const draft = { text: 'x', items: [], attachments: [], references: {} };
-  for (const threadId of ['opened', 'elsewhere']) add({ threadId, draft });
+  for (const chat of ['opened', 'elsewhere']) add({ chat, draft });
 });
 
 it('removes a project with its sidebar choices and everything waiting in its chats, and nothing of another', async () => {
@@ -59,7 +57,7 @@ it('removes a project with its sidebar choices and everything waiting in its cha
 
   expect(removeProject).toHaveBeenCalledExactlyOnceWith(31415, 'p1');
   expect(removeFromList).toHaveBeenCalledExactlyOnceWith('p1');
-  expect(kept()).toEqual({ sidebar: [['p2'], ['p2'], ['p2']], held: ['elsewhere'], unsent: ['elsewhere'] });
+  expect(kept()).toEqual({ sidebar: [['p2'], ['p2'], ['p2']], unsent: ['elsewhere', 'elsewhere'] });
   expect(toast.success).toHaveBeenCalledExactlyOnceWith('Project removed', { description: 'alpha' });
   expect(toast.error).not.toHaveBeenCalled();
 });

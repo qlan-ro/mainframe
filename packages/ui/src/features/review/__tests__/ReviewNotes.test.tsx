@@ -1,9 +1,10 @@
 /** Notes in Review, over the real diff editor: on their lines, across files and openings, sent together. */
-import { add, outboxIdOf } from '@/features/chat/outbox/outbox';
+import { accept, outboxIdOf, recordsOf } from '@/features/chat/outbox/outbox';
+import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+import type { AppendMessage } from '@assistant-ui/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
-import type { AppendMessage } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useOverlaysStore } from '@/store/overlays';
 import { ReviewPanel } from '../ReviewPanel';
@@ -74,7 +75,8 @@ beforeEach(async () => {
     original: 'old',
     modified: disk[file] ?? '',
   }));
-  sendMessage.mockResolvedValue(undefined);
+  resetOutbox();
+  sendMessage.mockImplementation(async (message: AppendMessage) => accept(outboxIdOf(message)!));
   render(<ReviewPanel />, { wrapper: TooltipProvider });
   await setOpen(true);
   await screen.findByTestId('editor-diff');
@@ -152,42 +154,31 @@ it('keeps notes, a half-written one too, while Review is closed, and only in the
   expect(dots()).toHaveLength(0);
 });
 
-it('keeps every note when sending fails, and sends them on another try', async () => {
+it('hands the notes over to the unsent message its session shows, and does not say it was sent', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   await addNote('a.ts', 2, 'rename this');
   sendMessage.mockRejectedValueOnce(new Error('offline'));
   await click('editor-submit-review-btn');
-  expect(toast.error).toHaveBeenCalledWith('Failed to send review', { description: 'offline' });
-  expect(toast.success).not.toHaveBeenCalled();
-  expect(dots()).toHaveLength(1);
-  await click('editor-submit-review-btn');
-  expect(sendMessage).toHaveBeenCalledTimes(2);
   expect(dots()).toHaveLength(0);
-});
-
-it('hands the notes over to the unsent message its session shows, and does not say it was sent', async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  await addNote('a.ts', 2, 'rename this');
-  sendMessage.mockImplementationOnce(async (message: AppendMessage) => {
-    const id = add({ id: outboxIdOf(message), threadId: 'chat-1', existingSession: true });
-    failUnsent(id, new Error('offline'));
-    throw new Error('offline');
-  });
-  await click('editor-submit-review-btn');
-  expect(dots()).toHaveLength(0);
+  expect(recordsOf('chat-1')).toMatchObject([
+    { state: 'failed', reason: 'Offline', message: { text: expect.stringContaining('rename this') } },
+  ]);
   expect(toast.success).not.toHaveBeenCalled();
 });
 
 it('sends once, and keeps what was edited or added while it was going out', async () => {
   await addNote('a.ts', 1, 'first');
   await addNote('a.ts', 2, 'second');
-  let arrive!: () => void;
-  sendMessage.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)));
+  let read!: () => void;
+  git.getWorkingDiff.mockReturnValueOnce(
+    new Promise((resolve) => (read = () => resolve({ original: 'old', modified: disk['a.ts'] }))),
+  );
   await click('editor-submit-review-btn');
   expect(byId('editor-submit-review-btn')).toBeDisabled();
   await openLine('a.ts', 2);
   typeInNote('second, but better');
-  await act(async () => arrive());
+  await act(async () => read());
+  expect(sendMessage).toHaveBeenCalledOnce();
   expect(byId('editor-submit-review')).toHaveTextContent('1 comment');
   expect(byId('editor-comment-widget-input')).toHaveValue('second, but better');
 });

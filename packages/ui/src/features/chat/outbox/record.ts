@@ -36,7 +36,7 @@ export interface OutboxRecord {
   readonly at: number;
   /** Counts the changes: of a stored and a remembered copy, the higher one is newer. */
   readonly rev: number;
-  /** The window that moved it last. */
+  /** The window that moved it last; empty once that one is gone and left it for any. */
   readonly by: string;
   /** Undefined until the chat is known to be temporary or not. */
   readonly temporary?: boolean;
@@ -152,6 +152,8 @@ export function givenBack(
 export function orphaned(record: OutboxRecord): OutboxRecord {
   const { state, written, maybe } = record;
   if (state === 'placed') return { ...record, state: 'returned' };
+  // Whichever message box is next on screen asks again.
+  if (state === 'asking') return { ...record, by: '' };
   if (state !== 'sending') return record;
   return {
     ...record,

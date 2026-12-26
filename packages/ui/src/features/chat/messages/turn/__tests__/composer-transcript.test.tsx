@@ -1,4 +1,4 @@
-import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
@@ -46,11 +46,7 @@ it('keeps finished work, a pending gate, held input and two live agents distinct
   const facade = await connectTaskStops();
   for (const id of ['Review', 'Audit']) facade.agent('chat', id);
   useUiPrefs.setState({ finishedWork: 'fold', activityStripCollapsed: false });
-  useHeldQueue.setState({
-    byChat: {
-      chat: [{ messageId: 'held', content: 'Run checks later', timestamp: '2026-11-24', refused: 'offline.' }],
-    },
-  });
+  hold('chat', { messageId: 'held', content: 'Run checks later', timestamp: '2026-11-24' }, { refused: 'offline.' });
   const base = createChatThreadState('chat');
   const first = [
     prompt('First', 'u1', { facts: { end: 'finished' } }),

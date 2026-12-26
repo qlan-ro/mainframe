@@ -244,9 +244,8 @@ it('forgets what an ended or archived chat left behind, and nothing of another c
   expect(savedDiffs()).toEqual(['c1', 'c2']);
   open(null, []);
   emit({ type: 'chat.ended', chatId: 'c1' });
-  expect(Object.keys(useHeldQueue.getState().byChat)).toEqual(['c2']);
   expect(['c1', 'c2'].map((id) => takeStash(id)?.text)).toEqual([undefined, 'half a thought']);
-  expect(useOutbox.getState().records.map(({ chat }) => chat)).toEqual(['c2']);
+  expect(useOutbox.getState().records.map(({ chat }) => chat)).toEqual(['c2', 'c2']);
   expect(['row-c1', 'row-c2'].map((key) => disclosureStore.autoOpened(key))).toEqual([false, true]);
   expect(savedDiffs()).toEqual(['c2']);
   emit(updated({ id: 'c2', status: 'archived' }));
