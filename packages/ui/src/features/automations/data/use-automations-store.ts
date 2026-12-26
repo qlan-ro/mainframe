@@ -22,6 +22,7 @@ import type {
 } from '../contract';
 import { createFixtureGateway } from '../fixtures/fixture-gateway';
 import type { AutomationsGateway } from './gateway';
+import { dropAnswers } from './kept-answers';
 import {
   ALL_SCOPE,
   EMPTY_LIBRARY,
@@ -130,6 +131,7 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
     try {
       const interactions = await get().gateway.listInteractions();
       if (seqAtStart !== interactionsSeq) return;
+      dropAnswers((id) => !interactions.some((i) => i.id === id));
       set({ interactions });
     } catch (err) {
       // The badge is ambient — a failure here must not paint a library's
@@ -184,9 +186,13 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
 
   patchDefinition: (definition) => set((s) => ({ libraries: patchDefinitionInCache(s.libraries, definition) })),
 
-  removeDefinition: (id) => set((s) => ({ libraries: removeDefinitionFromCache(s.libraries, id) })),
+  removeDefinition: (id) => {
+    dropAnswers((_, runId) => findRunInCache(get().libraries, runId)?.automationId === id);
+    set((s) => ({ libraries: removeDefinitionFromCache(s.libraries, id) }));
+  },
 
-  patchRun: (run) =>
+  patchRun: (run) => {
+    if (isTerminalRunStatus(run.status)) dropAnswers((_, runId) => runId === run.id);
     set((s) => {
       const existing = findRunInCache(s.libraries, run.id);
       // A fast run's WS terminal event can land before the 202 startRun response
@@ -196,15 +202,18 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
       const libraries = patchRunInCache(s.libraries, run);
       if (libraries === s.libraries) return s;
       return { libraries, runRevisions: { ...s.runRevisions, [run.id]: (s.runRevisions[run.id] ?? 0) + 1 } };
-    }),
+    });
+  },
 
   addInteraction: (interaction) =>
     set((s) =>
       s.interactions.some((i) => i.id === interaction.id) ? s : { interactions: [interaction, ...s.interactions] },
     ),
 
-  resolveInteraction: (interactionId) =>
-    set((s) => ({ interactions: s.interactions.filter((i) => i.id !== interactionId) })),
+  resolveInteraction: (interactionId) => {
+    dropAnswers((id) => id === interactionId);
+    set((s) => ({ interactions: s.interactions.filter((i) => i.id !== interactionId) }));
+  },
 
   noteAgentChat: ({ id, automationRunId, displayStatus }) =>
     set((s) => {

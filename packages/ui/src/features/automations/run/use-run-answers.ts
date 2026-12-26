@@ -1,11 +1,11 @@
 /** What the person entered in a run's question so far, and sending it. */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { QuestionnaireItemStatus } from '@shadcn/react/questionnaire';
 import type { AutomationFormField, AutomationInteractionSummary } from '../contract';
+import { keepAnswers, readAnswers, type AnswerValue, type KeptAnswers } from '../data/kept-answers';
 import { useAutomationsStore } from '../data/use-automations-store';
 
-export type AnswerValue = string | string[];
-type Answers = Record<string, AnswerValue>;
+type Answers = KeptAnswers['answers'];
 
 /** A field that belongs to a choice is asked only after that choice. */
 const askedFields = (fields: AutomationFormField[], answers: Answers) =>
@@ -14,11 +14,16 @@ const askedFields = (fields: AutomationFormField[], answers: Answers) =>
 export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmitted: () => void) {
   const gateway = useAutomationsStore((s) => s.gateway);
   const resolve = useAutomationsStore((s) => s.resolveInteraction);
-  const [answers, setAnswers] = useState<Answers>({});
+  const [kept] = useState(() => readAnswers(interaction.id));
+  const [answers, setAnswers] = useState<Answers>(kept?.answers ?? {});
   const [statuses, setStatuses] = useState<Record<string, QuestionnaireItemStatus>>({});
-  const [item, select] = useState<string>();
+  const [item, select] = useState(kept?.item);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { id, runId } = interaction;
+  useEffect(() => {
+    if (item || Object.keys(answers).length) keepAnswers(id, { runId, answers, item });
+  }, [id, runId, answers, item]);
   const fields = askedFields(interaction.fields, answers);
   const missing = (f: AutomationFormField) => f.required && !answers[f.key]?.length;
   const current = fields.find((f) => f.key === item) ?? fields[0];
@@ -37,8 +42,8 @@ export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmi
     setError(null);
     try {
       const given = fields.filter((f) => answers[f.key]?.length).map((f) => [f.key, answers[f.key]]);
-      await gateway.respondInteraction(interaction.id, Object.fromEntries(given));
-      resolve(interaction.id);
+      await gateway.respondInteraction(id, Object.fromEntries(given));
+      resolve(id);
       onSubmitted();
     } catch (err) {
       setError(err instanceof Error ? err.message : '');

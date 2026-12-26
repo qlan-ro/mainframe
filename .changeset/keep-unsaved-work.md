@@ -24,3 +24,5 @@ In the automation editor, removing a block that holds steps or disconnecting a s
 Discarding a temporary session asks first when it has messages, is working or waits for you, and says what is deleted for good. The button shows a bin instead of the archive box.
 
 A comment you started on a change in the chat stays under its line, marked “Not in your message”, when you comment on another line or open another session. An unfinished edit of a comment in Review stays too.
+
+Answers you started in an automation run stay when you look at another run, until you send them or the run ends.
