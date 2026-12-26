@@ -50,7 +50,7 @@ export function ErrorState({ error, part, file, onRetry, embedded = false, compo
       role="alert"
       className={
         embedded
-          ? 'relative grid size-full min-w-0 place-items-center overflow-auto bg-background'
+          ? 'relative grid size-full min-w-0 place-items-center overflow-auto'
           : 'absolute inset-0 grid place-items-center overflow-auto bg-background'
       }
     >

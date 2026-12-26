@@ -7,7 +7,8 @@ import { useMemo, useState } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { AutomationCreateInput, AutomationSummary } from '../contract';
-import { dropWaitingEditor, useAutomationsNav } from '../data/use-automations-nav';
+import { settleSave } from '../data/settle-save';
+import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
 import { builtinTokens, triggerTokens } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
@@ -97,34 +98,30 @@ function EditorBody({
   );
 }
 
-/** Sends the draft to the daemon; resolves with the stored automation, or `null` when that failed or the worker changed. */
-function useSaveAutomation({ draft, projectId, setSaveIssues }: Editor) {
+/** Sends the draft to the daemon, and closes the editor once it is stored. What is typed meanwhile stays open. */
+function useSaveAutomation({ draft, projectId, existing, setSaveIssues }: Editor) {
   const editorTarget = useAutomationsNav((s) => s.editorTarget);
   const catalog = useAutomationsStore((s) => s.catalog);
   const gateway = useAutomationsStore((s) => s.gateway);
   const patchDefinition = useAutomationsStore((s) => s.patchDefinition);
   const [saving, setSaving] = useState(false);
 
-  async function save(): Promise<AutomationSummary | null> {
-    if (saving) return null;
+  async function save(): Promise<void> {
+    if (saving || !editorTarget) return;
     const workerId = getActiveDaemon().id;
     setSaving(true);
     try {
       const input = toInput(draft, projectId, definitionToSave(draft.definition, catalog, projectId));
       const stored =
-        editorTarget?.mode === 'edit'
+        editorTarget.mode === 'edit'
           ? await gateway.updateAutomation(editorTarget.automationId, input)
           : await gateway.createAutomation(input);
-      if (workerId !== getActiveDaemon().id) {
-        dropWaitingEditor(workerId);
-        return null;
-      }
-      patchDefinition(stored);
-      return stored;
+      if (workerId === getActiveDaemon().id) patchDefinition(stored);
+      const webhooks = addedWebhooks(stored, existing);
+      settleSave({ workerId, target: editorTarget, saved: { draft, projectId }, stored, webhooks });
     } catch (err) {
       setSaveIssues(saveIssuesFrom(err));
       mfToast.error('Could not save the automation', { description: err instanceof Error ? err.message : undefined });
-      return null;
     } finally {
       setSaving(false);
     }
@@ -155,8 +152,6 @@ function addedWebhooks(stored: AutomationSummary, before: AutomationSummary | un
 
 export function AutomationEditor() {
   const editorTarget = useAutomationsNav((s) => s.editorTarget);
-  const closeEditor = useAutomationsNav((s) => s.closeEditor);
-  const closeEditorToConnect = useAutomationsNav((s) => s.closeEditorToConnect);
   const cancelEditor = useAutomationsNav((s) => s.cancelEditor);
   const catalog = useAutomationsStore((s) => s.catalog);
   const editor = useEditorDraft();
@@ -174,14 +169,6 @@ export function AutomationEditor() {
   if (!editorTarget) return null;
   const isNew = editorTarget.mode === 'new';
 
-  async function saveAndClose() {
-    const stored = await save();
-    if (!stored) return;
-    const webhooks = addedWebhooks(stored, existing);
-    if (webhooks.length > 0) closeEditorToConnect(stored.id, webhooks);
-    else closeEditor();
-  }
-
   return (
     <div data-testid="automations-editor" className="flex h-full min-h-0 flex-col">
       <EditorHeader
@@ -189,7 +176,7 @@ export function AutomationEditor() {
         saveLabel={isNew ? 'Create' : 'Save'}
         canSave={!saving && !issues.some((issue) => issue.level === 'error')}
         onCancel={cancelEditor}
-        onSave={() => void saveAndClose()}
+        onSave={() => void save()}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <IssueFocusContext value={focus}>

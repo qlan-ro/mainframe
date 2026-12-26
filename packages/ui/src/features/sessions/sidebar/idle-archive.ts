@@ -1,29 +1,18 @@
+import { sessionUnchanged } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { workerApi } from '../../projects/placement/worker-client';
 import { patchWorkerItem, useWorkerSessions } from '../runtime/worker-sessions';
 import { chatToSessionItem, type SessionItem } from '../view-model/chat-to-thread-custom';
-import { sameData } from '../view-model/same-data';
-import { sessionStatus } from '../view-model/session-status';
 import { refreshMountedChats } from '../ws/refresh-chats';
 import { archiveAfterUndo } from './undo-archive';
-
-export function archiveStopsWork({ custom }: SessionItem) {
-  return !!custom.isRunning || sessionStatus(custom) !== 'idle';
-}
-
-function unchanged(original: SessionItem, current: SessionItem) {
-  return (
-    current.status === original.status && current.title === original.title && sameData(original.custom, current.custom)
-  );
-}
 
 export async function archiveIdle(worker: string, item: SessionItem, undo?: () => void) {
   const id = item.remoteId ?? item.id;
   let changed = false;
   const unsubscribe = useWorkerSessions.subscribe(({ workers }) => {
     const current = workers[worker]?.items.find((row) => row.id === id);
-    if (current && !unchanged(item, current)) changed = true;
+    if (current && !sessionUnchanged(item, current)) changed = true;
   });
   try {
     await archiveAfterUndo(
@@ -33,7 +22,7 @@ export async function archiveIdle(worker: string, item: SessionItem, undo?: () =
       async () => {
         const api = await workerApi(worker);
         const chat = await api.chat(id);
-        if (changed || chat.id !== id || !unchanged(item, chatToSessionItem(chat))) {
+        if (changed || chat.id !== id || !sessionUnchanged(item, chatToSessionItem(chat))) {
           mfToast.warning('The session changed. It wasn’t archived.');
           return;
         }

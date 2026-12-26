@@ -9,7 +9,7 @@ use rusqlite::types::Value as SqlValue;
 use crate::PluginError;
 use crate::context::PluginContext;
 use crate::github_port::{IssuePatch, IssueState};
-use crate::todos::types::Todo;
+use crate::todos::types::{DROP_OLD_REASON, Todo};
 use crate::todos_github::reconcile::{LocalWrites, Reconciliation, RemoteWrites, ReportRowDraft};
 use crate::todos_github::store::{self, PairState};
 
@@ -44,6 +44,9 @@ fn apply_local_writes(
     }
     if let Some(labels) = &writes.labels {
         set("labels = ?", Some(serde_json::to_string(labels)?));
+    }
+    if writes.status.as_deref() == Some("done") && writes.resolution.is_none() {
+        sets.push(DROP_OLD_REASON);
     }
     if sets.len() == 1 {
         return Ok(());

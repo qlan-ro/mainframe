@@ -1,12 +1,9 @@
 import { create } from 'zustand';
+import type { LaunchOutputEntry } from '@qlan-ro/mainframe-client-core/api/launch';
+import { gainedSince, joinOutput, outputEntry, type LogEntry } from './launch-log';
 
+export type { LogEntry };
 export const MAX_LOG_CHUNKS = 501;
-
-export interface LogEntry {
-  timestamp: number;
-  level: 'info' | 'warn' | 'error';
-  text: string;
-}
 
 /** The folder a config runs in. A worktree's servers are not the project folder's, whatever their names. */
 export function launchScope(projectId: string, effectivePath: string): string {
@@ -14,7 +11,7 @@ export function launchScope(projectId: string, effectivePath: string): string {
 }
 
 /** Composite key: `${scope}:${name}` */
-function key(scope: string, name: string): string {
+export function launchKey(scope: string, name: string): string {
   return `${scope}:${name}`;
 }
 
@@ -30,6 +27,10 @@ function without<V>(map: Map<string, V>, k: string): Map<string, V> {
 
 interface SandboxState {
   logs: Map<string, LogEntry[]>;
+  /** The logs when the connection was last lost. What came after them came live. */
+  earlier: Map<string, LogEntry[]>;
+  /** Launches whose log misses nothing of their run. */
+  complete: ReadonlySet<string>;
   processStatuses: Map<string, string>;
   tunnelUrls: Map<string, string>;
   /** Why a running config has no tunnel to preview it through. */
@@ -44,13 +45,28 @@ interface SandboxState {
   setTunnelUrls: (scope: string, urls: Record<string, string>) => void;
   /** Drops the address and any error with it, so the next run starts clean. */
   clearTunnelUrl: (scope: string, name: string) => void;
-  clearLogs: (scope: string, name: string) => void;
+  /** A new run's log starts empty, and from here on it misses nothing. */
+  beginRun: (scope: string, name: string) => void;
+  /** What launches print from now on goes unheard. */
+  connectionLost: () => void;
+  /**
+   * Puts what the worker kept in front of what came live. `asked` is the state when it was asked. False while the two
+   * can't be joined for sure. With `settle` the likeliest join is taken.
+   */
+  adoptOutput: (
+    scope: string,
+    kept: Record<string, LaunchOutputEntry[]>,
+    asked: Pick<SandboxState, 'logs' | 'earlier'>,
+    settle: boolean,
+  ) => boolean;
   toggleConsole: () => void;
   setConsoleVisible: (visible: boolean) => void;
 }
 
-export const useSandboxStore = create<SandboxState>((set) => ({
+export const useSandboxStore = create<SandboxState>((set, get) => ({
   logs: new Map(),
+  earlier: new Map(),
+  complete: new Set(),
   processStatuses: new Map(),
   tunnelUrls: new Map(),
   tunnelErrors: new Map(),
@@ -58,7 +74,7 @@ export const useSandboxStore = create<SandboxState>((set) => ({
 
   appendLog: (scope, name, entry) =>
     set((s) => {
-      const k = key(scope, name);
+      const k = launchKey(scope, name);
       const logs = new Map(s.logs);
       const current = logs.get(k) ?? [];
       logs.set(k, [...current.slice(1 - MAX_LOG_CHUNKS), entry]);
@@ -66,7 +82,7 @@ export const useSandboxStore = create<SandboxState>((set) => ({
     }),
 
   setProcessStatus: (scope, name, status) =>
-    set((s) => ({ processStatuses: new Map(s.processStatuses).set(key(scope, name), status) })),
+    set((s) => ({ processStatuses: new Map(s.processStatuses).set(launchKey(scope, name), status) })),
 
   setProcessStatuses: (scope, statuses, before) =>
     set((s) => {
@@ -75,7 +91,7 @@ export const useSandboxStore = create<SandboxState>((set) => ({
       const tunnelUrls = new Map(s.tunnelUrls);
       const tunnelErrors = new Map(s.tunnelErrors);
       for (const name of new Set([...filterByScope(asked, scope).keys(), ...Object.keys(statuses)])) {
-        const k = key(scope, name);
+        const k = launchKey(scope, name);
         // An event that came since the daemon was asked is newer than its answer.
         if (s.processStatuses.get(k) !== asked.get(k)) continue;
         const status = statuses[name] ?? 'stopped';
@@ -90,37 +106,62 @@ export const useSandboxStore = create<SandboxState>((set) => ({
   setTunnelUrl: (scope, name, url) =>
     set((state) => {
       const next = new Map(state.tunnelUrls);
-      next.set(key(scope, name), url);
-      return { tunnelUrls: next, tunnelErrors: without(state.tunnelErrors, key(scope, name)) };
+      next.set(launchKey(scope, name), url);
+      return { tunnelUrls: next, tunnelErrors: without(state.tunnelErrors, launchKey(scope, name)) };
     }),
 
   setTunnelError: (scope, name, error) =>
     set((state) => ({
-      tunnelUrls: without(state.tunnelUrls, key(scope, name)),
-      tunnelErrors: new Map(state.tunnelErrors).set(key(scope, name), error),
+      tunnelUrls: without(state.tunnelUrls, launchKey(scope, name)),
+      tunnelErrors: new Map(state.tunnelErrors).set(launchKey(scope, name), error),
     })),
 
   setTunnelUrls: (scope, urls) =>
     set((state) => {
       const next = new Map(state.tunnelUrls);
       for (const [name, url] of Object.entries(urls)) {
-        next.set(key(scope, name), url);
+        next.set(launchKey(scope, name), url);
       }
       return { tunnelUrls: next };
     }),
 
   clearTunnelUrl: (scope, name) =>
     set((state) => ({
-      tunnelUrls: without(state.tunnelUrls, key(scope, name)),
-      tunnelErrors: without(state.tunnelErrors, key(scope, name)),
+      tunnelUrls: without(state.tunnelUrls, launchKey(scope, name)),
+      tunnelErrors: without(state.tunnelErrors, launchKey(scope, name)),
     })),
 
-  clearLogs: (scope, name) =>
+  beginRun: (scope, name) =>
     set((s) => {
-      const logs = new Map(s.logs);
-      logs.delete(key(scope, name));
-      return { logs };
+      const k = launchKey(scope, name);
+      return { logs: without(s.logs, k), complete: new Set(s.complete).add(k) };
     }),
+
+  connectionLost: () => set((s) => ({ earlier: s.logs, complete: new Set() })),
+
+  adoptOutput: (scope, kept, asked, settle) => {
+    const s = get();
+    if (s.earlier !== asked.earlier) return false;
+    const logs = new Map(s.logs);
+    const complete = new Set(s.complete);
+    let joinedAll = true;
+    for (const [name, entries] of Object.entries(kept)) {
+      const k = launchKey(scope, name);
+      if (complete.has(k)) continue;
+      const log = s.logs.get(k) ?? [];
+      const live = gainedSince(s.earlier.get(k) ?? [], log);
+      const known = live.length - gainedSince(asked.logs.get(k) ?? [], log).length;
+      const joined = joinOutput(entries.map(outputEntry), live, known, settle);
+      if (!joined) {
+        joinedAll = false;
+        continue;
+      }
+      logs.set(k, joined);
+      complete.add(k);
+    }
+    set({ logs, complete });
+    return joinedAll;
+  },
 
   toggleConsole: () => set((s) => ({ consoleVisible: !s.consoleVisible })),
   setConsoleVisible: (visible) => set({ consoleVisible: visible }),

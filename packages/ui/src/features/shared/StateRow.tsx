@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Spinner } from '@/components/ui/spinner';
 
-type Retry = { onRetry: () => void | Promise<unknown>; testId: string; retrying?: boolean };
+type Retry = { onRetry: () => void | Promise<unknown>; testId: string };
 type StateRowProps = { message: string } & (
   | { state: 'empty' }
   | ({ state: 'loading' } & (Retry | { onRetry?: never }))
@@ -29,18 +29,17 @@ function useLongWait(loading: boolean) {
   return seconds;
 }
 
-function RetryButton({ onRetry, testId, retrying }: Retry) {
-  const [pending, setPending] = useState(false);
-  const busy = pending || retrying;
+function RetryButton({ onRetry, testId }: Retry) {
+  const [busy, setBusy] = useState(false);
   async function retry() {
     if (busy) return;
-    setPending(true);
+    setBusy(true);
     try {
       await onRetry();
     } catch {
       // The caller supplies the public reason, never the rejected payload.
     } finally {
-      setPending(false);
+      setBusy(false);
     }
   }
   return (

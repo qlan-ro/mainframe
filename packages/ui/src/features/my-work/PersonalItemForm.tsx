@@ -68,7 +68,7 @@ export function PersonalItemForm({ item, items = [], pick, projects, save, cance
         autoFocus={!!item}
         className="h-8 min-w-48 flex-1 text-body"
         aria-label={item ? 'Item title' : 'New item for today'}
-        placeholder="Add an item"
+        placeholder={item || items.length > 0 ? 'Add an item' : 'Plan something for today'}
         value={title}
         onChange={(event) => {
           setTitle(event.target.value);

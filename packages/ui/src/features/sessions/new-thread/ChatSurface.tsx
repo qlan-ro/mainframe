@@ -105,13 +105,18 @@ function ColumnGuest() {
 /** The main column. The open session stays mounted behind a guest: its draft, find and place in the transcript wait there. */
 export function ChatSurface() {
   useChatBindings();
-  const hasGuest = useColumnGuest() != null;
+  const guest = useColumnGuest();
+  const hasGuest = guest != null;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div className={cn('flex min-h-0 flex-1 flex-col', hasGuest && 'invisible')} inert={hasGuest}>
         <OpenSession />
       </div>
-      {hasGuest && <ColumnGuest />}
+      {hasGuest && (
+        <MfErrorBoundary part="the chat" resetKey={guest.row}>
+          <ColumnGuest />
+        </MfErrorBoundary>
+      )}
     </div>
   );
 }

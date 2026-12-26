@@ -14,6 +14,7 @@
  */
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { create } from 'zustand';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import type {
   ActionCatalogEntry,
   AutomationInteractionSummary,
@@ -22,6 +23,7 @@ import type {
 } from '../contract';
 import { createFixtureGateway } from '../fixtures/fixture-gateway';
 import type { AutomationsGateway } from './gateway';
+import { dropAnswers } from './kept-answers';
 import {
   ALL_SCOPE,
   EMPTY_LIBRARY,
@@ -73,6 +75,10 @@ interface AutomationsState {
    * After a load that failed it reads everything.
    */
   refreshDefinitions: () => Promise<void>;
+  /** Turns one on or off. An answer that comes after a switch to another worker is dropped. */
+  setEnabled: (id: string, enabled: boolean) => Promise<void>;
+  /** Starts a run and answers with its id, or null when the app has moved to another worker meanwhile. */
+  startRun: (id: string) => Promise<string | null>;
   patchDefinition: (definition: AutomationSummary) => void;
   removeDefinition: (id: string) => void;
   patchRun: (run: AutomationRunSummary) => void;
@@ -130,6 +136,7 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
     try {
       const interactions = await get().gateway.listInteractions();
       if (seqAtStart !== interactionsSeq) return;
+      dropAnswers((id) => !interactions.some((i) => i.id === id));
       set({ interactions });
     } catch (err) {
       // The badge is ambient — a failure here must not paint a library's
@@ -146,9 +153,8 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
     const patchEntry = (patch: Partial<LibraryEntry>) =>
       set((s) => ({ libraries: { ...s.libraries, [scope]: { ...entryOf(s.libraries, scope), ...patch } } }));
     const { gateway } = get();
-    // A retry keeps the prior rows on screen while it refetches (the library's
-    // error banner sits over stale rows rather than a blank list).
-    patchEntry({ loading: true, error: null });
+    // The rows and the error of the last load stay on screen until this one answers.
+    patchEntry({ loading: true });
     try {
       const [definitions, catalog, credentials] = await Promise.all([
         gateway.listAutomations(projectId),
@@ -182,11 +188,30 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
     }
   },
 
+  setEnabled: async (id, enabled) => {
+    const here = sameWorkerCheck();
+    const stored = await get().gateway.setEnabled(id, enabled);
+    if (here()) get().patchDefinition(stored);
+  },
+
+  startRun: async (id) => {
+    const here = sameWorkerCheck();
+    const run = await get().gateway.startRun(id);
+    if (!here()) return null;
+    // Its own updates can land first, and this answer would undo a later status.
+    if (!findRunInCache(get().libraries, run.id)) get().patchRun(run);
+    return run.id;
+  },
+
   patchDefinition: (definition) => set((s) => ({ libraries: patchDefinitionInCache(s.libraries, definition) })),
 
-  removeDefinition: (id) => set((s) => ({ libraries: removeDefinitionFromCache(s.libraries, id) })),
+  removeDefinition: (id) => {
+    dropAnswers((_, runId) => findRunInCache(get().libraries, runId)?.automationId === id);
+    set((s) => ({ libraries: removeDefinitionFromCache(s.libraries, id) }));
+  },
 
-  patchRun: (run) =>
+  patchRun: (run) => {
+    if (isTerminalRunStatus(run.status)) dropAnswers((_, runId) => runId === run.id);
     set((s) => {
       const existing = findRunInCache(s.libraries, run.id);
       // A fast run's WS terminal event can land before the 202 startRun response
@@ -196,15 +221,18 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
       const libraries = patchRunInCache(s.libraries, run);
       if (libraries === s.libraries) return s;
       return { libraries, runRevisions: { ...s.runRevisions, [run.id]: (s.runRevisions[run.id] ?? 0) + 1 } };
-    }),
+    });
+  },
 
   addInteraction: (interaction) =>
     set((s) =>
       s.interactions.some((i) => i.id === interaction.id) ? s : { interactions: [interaction, ...s.interactions] },
     ),
 
-  resolveInteraction: (interactionId) =>
-    set((s) => ({ interactions: s.interactions.filter((i) => i.id !== interactionId) })),
+  resolveInteraction: (interactionId) => {
+    dropAnswers((id) => id === interactionId);
+    set((s) => ({ interactions: s.interactions.filter((i) => i.id !== interactionId) }));
+  },
 
   noteAgentChat: ({ id, automationRunId, displayStatus }) =>
     set((s) => {

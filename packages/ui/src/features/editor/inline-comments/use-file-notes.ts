@@ -18,7 +18,7 @@ export interface FileNote {
   unsent?: 'comment' | 'edit';
 }
 
-export interface AddNoteParams {
+interface AddNoteParams {
   startLine: number;
   endLine: number;
   lineContent: string;

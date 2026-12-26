@@ -10,7 +10,6 @@ interface MfErrorBoundaryProps {
   resetKey?: string | null;
   /** The part shows a file that is saved on disk, so the message can say it is safe. */
   file?: boolean;
-  onReset?: () => void;
 }
 
 interface MfErrorBoundaryState {
@@ -40,13 +39,8 @@ export class MfErrorBoundary extends React.Component<MfErrorBoundaryProps, MfErr
     if (hasError && this.state.hasError && before.resetKey !== this.props.resetKey) this.clear();
   }
 
-  clear(): void {
+  clear = (): void => {
     this.setState({ hasError: false, error: null, componentStack: null });
-  }
-
-  reset = (): void => {
-    this.clear();
-    this.props.onReset?.();
   };
 
   render(): React.ReactNode {
@@ -59,7 +53,7 @@ export class MfErrorBoundary extends React.Component<MfErrorBoundaryProps, MfErr
           embedded={!!this.props.part}
           error={this.state.error}
           componentStack={this.state.componentStack}
-          onRetry={this.reset}
+          onRetry={this.clear}
         />
       );
     }

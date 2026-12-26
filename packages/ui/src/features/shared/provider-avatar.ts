@@ -1,7 +1,6 @@
 /**
- * The one source for a provider's brand hue. `ProviderLogo` paints its avatar
- * badge from it and `ProviderDot` paints its 8px dot from it, so the two can
- * never disagree about what colour "Claude" is.
+ * The one source for a provider's brand hue, which `ProviderLogo` paints its
+ * avatar badge and its bare marks from.
  *
  * Brand identity, not theme: these hues belong to Anthropic, OpenAI and Google,
  * so they are literals rather than tokens — a preset swap must not re-tint a
@@ -21,8 +20,8 @@ export const PROVIDER_AVATAR: Partial<Record<ProviderAvatarId, ProviderAvatarMet
   openai: { background: '#19c37d', color: '#ffffff' },
 };
 
-/** Dot fill — the avatar background where one exists, plus Gemini's blue, which has no badge. */
-const PROVIDER_DOT: Partial<Record<ProviderAvatarId, string>> = {
+/** The avatar background where one exists, plus Gemini's blue, which has no badge. */
+const PROVIDER_HUE: Partial<Record<ProviderAvatarId, string>> = {
   claude: PROVIDER_AVATAR.claude?.background,
   openai: PROVIDER_AVATAR.openai?.background,
   gemini: '#4285f4',
@@ -44,13 +43,8 @@ export function providerAvatarId(adapterId: string): ProviderAvatarId {
   }
 }
 
-/** The dot's fill, or null when the provider has no brand hue (render the muted ink). */
-export function providerDotColor(adapterId: string): string | null {
-  return PROVIDER_DOT[providerAvatarId(adapterId)] ?? null;
-}
-
 /** A bare mark's ink: brands whose mark is coloured keep it; a monochrome mark (OpenAI's) takes the muted ink. */
 export function providerMarkColor(adapterId: string): string | null {
   const id = providerAvatarId(adapterId);
-  return id === 'openai' ? null : (PROVIDER_DOT[id] ?? null);
+  return id === 'openai' ? null : (PROVIDER_HUE[id] ?? null);
 }

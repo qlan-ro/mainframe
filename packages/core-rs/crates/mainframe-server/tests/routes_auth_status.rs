@@ -55,7 +55,7 @@ async fn status_invalid_for_stale_epoch() {
         .ctx
         .core
         .db
-        .call(|db| db.devices.increment_auth_epoch("mobile-stale"))
+        .call(|db| db.devices.renew_auth_epoch("mobile-stale"))
         .await
         .unwrap();
     let body: serde_json::Value = client()

@@ -94,16 +94,9 @@ export function AutomationsSidebarList() {
               <LoadState
                 what="automations"
                 error={library.error}
-                onRetry={() => void loadLibrary(null)}
+                onRetry={() => loadLibrary(null)}
                 testId="automations-sidebar"
               />
-            </div>
-          ) : rows.length === 0 ? (
-            <div
-              data-testid="automations-sidebar-empty"
-              className="px-2 py-6 text-center text-xs text-muted-foreground"
-            >
-              No automations yet.
             </div>
           ) : (
             <Timetable
@@ -136,7 +129,7 @@ function Recent({ id }: { id: string }) {
       onSelect={select}
       runsUnknown={!!library?.runsUnknown.includes(id)}
       loadError={library?.error ?? null}
-      onRetry={() => void useAutomationsStore.getState().loadLibrary(null)}
+      onRetry={() => useAutomationsStore.getState().loadLibrary(null)}
     />
   );
 }

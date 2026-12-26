@@ -120,9 +120,7 @@ function CommentList({
       </p>
     );
   }
-  if (comments.length === 0) {
-    return <p className="text-meta text-muted-foreground">No comments yet.</p>;
-  }
+  if (comments.length === 0) return null;
   return (
     <ul aria-label="Task comments" className="grid gap-2">
       {comments.map((comment) => (

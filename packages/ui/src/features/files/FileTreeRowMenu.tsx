@@ -6,8 +6,8 @@
  * + relative); the Copy/Reveal actions need it, Find scopes by the relative path.
  *
  * Reveal in Finder is local-only — it opens the OS file manager on the *app's*
- * machine, which only makes sense when the daemon shares that filesystem. It is
- * disabled when connected to a remote daemon, via the `useDaemonIsLocal()` gate.
+ * machine, which only makes sense when the daemon shares that filesystem. On
+ * another worker the row says so and does nothing.
  */
 import type { ReactNode } from 'react';
 import type { FileTreeEntry } from '@/lib/api/files';
@@ -19,6 +19,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { emitSurfaceIntent } from '@/store/surface-intents';
+import { fileElsewhere } from '@/features/viewers/viewer-file-path';
 import { useHost } from '@/lib/host';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
@@ -94,7 +95,7 @@ export function FileTreeRowMenu({ entry, fullPath, children, onCollapseAll, onRe
         <KeepOpenMenuItem entry={entry} />
         <ContextMenuItem
           data-testid="file-tree-reveal"
-          disabled={!isLocalDaemon}
+          disabledReason={isLocalDaemon ? undefined : fileElsewhere()}
           onSelect={() => void host.fs.showItemInFolder(fullPath)}
         >
           Reveal in Finder

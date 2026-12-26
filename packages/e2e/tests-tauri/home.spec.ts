@@ -34,7 +34,7 @@ test.describe('§home', () => {
     const { page } = app;
     await openHome(page);
     await expectPageTab(page, 'overview');
-    await expect(page.getByTestId('today')).toContainText('Nothing planned for today.');
+    await expect(page.getByTestId('my-work-add-title')).toHaveAttribute('placeholder', 'Plan something for today');
     await expect(page.getByTestId('needs-you')).toHaveCount(0);
     await expect(page.getByTestId('sidebar-home-waiting')).toHaveCount(0);
   });

@@ -108,7 +108,7 @@ function NoSkills() {
       </PanelEmpty>
     );
   }
-  return <PanelEmpty data-testid="session-panel-skills-empty">No skills used</PanelEmpty>;
+  return null;
 }
 
 export function SkillsSection() {

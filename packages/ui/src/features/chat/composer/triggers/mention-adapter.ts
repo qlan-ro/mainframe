@@ -1,9 +1,8 @@
 /**
- * `@`-mention trigger adapter — desktop-parity, mode-aware.
+ * `@`-mention trigger adapter.
  *
  * The trigger engine calls `search(body)` where `body` is the text after `@`
- * (whitespace-bounded, slashes included). We classify it the same way
- * desktop's `parseAtToken` does:
+ * (whitespace-bounded, slashes included), classified by its slashes:
  *   - no slash → FUZZY: agents (from the preloaded provider list) +
  *     referenceable sessions (from the caller) + project file fuzzy-search
  *     (`searchFiles`).
@@ -25,7 +24,7 @@ import type { FileResult, FileTreeEntry } from '@/lib/api/files';
 import type { TriggerAdapter, TriggerItem } from '@/components/trigger-engine/types';
 
 // ---------------------------------------------------------------------------
-// Token classification (mirrors desktop parse-at-token body logic + isFilesystemDir)
+// Token classification
 // ---------------------------------------------------------------------------
 
 type Classified =

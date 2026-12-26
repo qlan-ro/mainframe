@@ -41,7 +41,7 @@ function RevealInFinderItem({ relative, absolute }: Pick<FileRefMenuProps, 'rela
   return (
     <ContextMenuItem
       data-testid={`chat-fileref-reveal-${relative}`}
-      disabled={disabledReason !== null}
+      disabledReason={disabledReason ?? undefined}
       onSelect={() => void run()}
     >
       <FolderOpen />

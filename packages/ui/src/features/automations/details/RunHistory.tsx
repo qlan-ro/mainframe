@@ -55,7 +55,7 @@ export interface RunHistoryProps {
   runsUnknown: boolean;
   /** Null while a retry is on its way. */
   loadError: string | null;
-  onRetry: () => void;
+  onRetry: () => void | Promise<void>;
   selectedRunId: string | null;
   onSelect: (runId: string | null) => void;
 }

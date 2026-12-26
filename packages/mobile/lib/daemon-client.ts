@@ -78,7 +78,7 @@ export class DaemonClient {
       if (this.client !== client) return;
       const connected = client.connected;
       if (!connected && this.socket?.readyState !== WebSocket.CLOSED) return;
-      this.probe.cancel();
+      this.probe.lost();
       this.publishStatus(connected ? 'connected' : 'unreachable');
       this.setConnected(connected);
     });
@@ -95,6 +95,12 @@ export class DaemonClient {
     if (!s) return;
     if (status[s.id] === 'needs-repair' || isDisconnected(s.id)) return;
     await this.connectTo({ id: s.id, host: s.host });
+  }
+
+  /** Resolves once every event the worker sent before now was handled. */
+  async caughtUp(): Promise<void> {
+    if (!this.client || !this._connected) throw new Error('The worker is not connected.');
+    await this.probe.caughtUp(this.client);
   }
 
   pause(): void {
@@ -144,7 +150,7 @@ export class DaemonClient {
   private teardown(): void {
     this.generation++;
     this.resolvingToken = false;
-    this.probe.cancel();
+    this.probe.lost();
     const client = this.client;
     this.client = null;
     this.socket = null;

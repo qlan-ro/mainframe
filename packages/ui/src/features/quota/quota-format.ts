@@ -57,7 +57,7 @@ export function deriveUsageWindows(byId: Record<string, ProviderQuota | undefine
   });
 }
 
-export function selectUsageWindow(items: readonly UsageWindow[]) {
+function selectUsageWindow(items: readonly UsageWindow[]) {
   const highest = (a: UsageWindow, b: UsageWindow) => (b.usedPercent > a.usedPercent ? b : a);
 
   const sessions = items.filter((item) => item.kind === 'session');

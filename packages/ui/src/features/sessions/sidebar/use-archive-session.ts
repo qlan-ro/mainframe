@@ -1,4 +1,6 @@
-import { archiveIdle, archiveStopsWork } from './idle-archive';
+import { archiveStopsWork } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
+import { archiveIdle } from './idle-archive';
+import { confirmDiscardSession } from './confirm-discard-session';
 import { useOpenWorkerSession } from './use-open-worker-session';
 import { sessionRef } from '../runtime/worker-sessions';
 import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
@@ -25,32 +27,23 @@ export function clearDiscardStarted(remoteId: string): void {
   discardsStarted.delete(remoteId);
 }
 
-export function useArchiveSession(
-  remoteId: string,
-  worktreePath: string | null | undefined,
-  temporary: boolean,
-  item?: SessionItem,
-): () => void {
+export function useArchiveSession(item: SessionItem): () => void {
   const aui = useAui();
   const open = useOpenWorkerSession();
 
   return useCallback(() => {
     void (async () => {
-      if (temporary) return discard(remoteId, aui);
+      const remoteId = item.remoteId ?? item.id;
+      const { worktreePath, temporary } = item.custom;
+      if (temporary) return discard(remoteId, aui, item);
       let choice = { deleteWorktree: false };
-      const busy = !!item && archiveStopsWork(item);
+      const busy = archiveStopsWork(item);
       if (worktreePath != null || busy) {
-        const answer = await requestWorktreeArchiveChoice(
-          remoteId,
-          worktreePath ?? undefined,
-          undefined,
-          item?.title,
-          busy,
-        );
+        const answer = await requestWorktreeArchiveChoice(remoteId, worktreePath, undefined, item.title, busy);
         if (answer === 'cancel') return;
         choice = answer;
       }
-      if (item && !busy && !worktreePath) {
+      if (!busy && !worktreePath) {
         const worker = getActiveDaemon().id;
         const active = leaveIfOpen(aui.threads, worker, remoteId, item.id);
         const restore = () => open(sessionRef(worker, { ...item, id: remoteId }));
@@ -68,12 +61,16 @@ export function useArchiveSession(
         takeArchiveChoice(remoteId);
       }
     })();
-  }, [remoteId, worktreePath, temporary, aui, item, open]);
+  }, [aui, item, open]);
 }
 
-async function discard(remoteId: string, aui: ReturnType<typeof useAui>) {
+async function discard(remoteId: string, aui: ReturnType<typeof useAui>, item: SessionItem) {
   if (discardsStarted.has(remoteId)) return;
   discardsStarted.add(remoteId);
+  if (!(await confirmDiscardSession(item))) {
+    discardsStarted.delete(remoteId);
+    return;
+  }
   stageDiscard(remoteId);
   try {
     await aui.threadListItem.delete();

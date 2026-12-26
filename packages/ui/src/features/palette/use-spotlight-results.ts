@@ -13,7 +13,7 @@ import type { ParsedQuery } from './palette-modes';
 import { getPaletteCommands, filterCommands } from './palette-commands';
 import { useWorkspaceSymbols } from './use-workspace-symbols';
 
-export type RowType = 'conversation' | 'session' | 'project' | 'bot' | 'file' | 'command' | 'symbol' | 'change';
+type RowType = 'conversation' | 'session' | 'project' | 'bot' | 'file' | 'command' | 'symbol' | 'change';
 
 export interface SpotlightRow {
   type: RowType;
@@ -42,7 +42,7 @@ interface Args {
   sessions: SessionItem[];
   /** Project id → name, for a session row's `sub`. Absent entries (a no-project chat's scratch id) render no sub via `sessionProjectLabel`. */
   projectNames?: ReadonlyMap<string, string>;
-  switchToThread: (id: string, archived: boolean) => void;
+  switchToThread: (id: string) => void;
 
   destinations: Destinations;
 }
@@ -161,7 +161,7 @@ function sessionRows(args: Args): SpotlightRow[] {
       sub: sessionProjectLabel(s, projectNames),
       tag: !archived && s.status === 'archived' ? 'Archived' : undefined,
       custom: s.custom,
-      run: () => switchToThread(id, s.status === 'archived'),
+      run: () => switchToThread(id),
     };
   });
 }

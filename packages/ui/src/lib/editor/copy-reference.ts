@@ -4,54 +4,9 @@
  * Port of packages/app-electron/src/renderer/components/editor/copy-reference.ts
  * Changes:
  *   - Removed Monaco editor + TS worker coupling (copyReference function)
- *   - buildReference and findSymbolChain are the stable pure exports
+ *   - buildReference is the stable pure export
  *   - buildReferenceForCm added: CM6-friendly entry point (no Monaco ICodeEditor)
  */
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-/** Shape of TS NavigationTree returned by the language service worker. */
-export interface NavigationTreeNode {
-  text: string;
-  kind: string;
-  spans: Array<{ start: number; length: number }>;
-  childItems?: NavigationTreeNode[];
-}
-
-// ---------------------------------------------------------------------------
-// findSymbolChain — walk a TS NavigationTree depth-first
-// ---------------------------------------------------------------------------
-
-/**
- * Walk a TS NavigationTree depth-first and return the dotted symbol chain
- * for the deepest node whose span contains `offset`.
- * Skips the root module node (kind === 'module').
- */
-export function findSymbolChain(root: NavigationTreeNode, offset: number): string | undefined {
-  const chain: string[] = [];
-
-  function walk(node: NavigationTreeNode): boolean {
-    const inSpan = node.spans.some((s) => offset >= s.start && offset < s.start + s.length);
-    if (!inSpan) return false;
-
-    if (node.kind !== 'module') {
-      chain.push(node.text);
-    }
-
-    if (node.childItems) {
-      for (const child of node.childItems) {
-        if (walk(child)) return true;
-      }
-    }
-
-    return chain.length > 0;
-  }
-
-  walk(root);
-  return chain.length > 0 ? chain.join('.') : undefined;
-}
 
 // ---------------------------------------------------------------------------
 // buildReference — assemble the reference string
@@ -66,7 +21,7 @@ export function findSymbolChain(root: NavigationTreeNode, offset: number): strin
  *
  * @param filePath  Absolute or relative file path; defaults to "untitled".
  * @param line      1-based line number (from the editor position).
- * @param symbolChain  Optional dotted chain from findSymbolChain.
+ * @param symbolChain  Optional dotted symbol chain.
  * @param word         Optional word under the cursor.
  * @param lineOffset   Added to `line` for tiers 2 and 3 only.
  */

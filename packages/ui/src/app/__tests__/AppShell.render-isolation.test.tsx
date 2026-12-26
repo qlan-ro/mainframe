@@ -7,8 +7,9 @@ import { act, render, screen } from '@testing-library/react';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 
-const { renders, churn, counted } = vi.hoisted(() => {
+const { renders, churn, counted, broken } = vi.hoisted(() => {
   const renders = new Map<string, number>();
+  const broken = new Set<string>();
   const listeners = new Set<() => void>();
   let version = 0;
   const churn = {
@@ -25,10 +26,11 @@ const { renders, churn, counted } = vi.hoisted(() => {
   const counted =
     (name: string) =>
     ({ children }: { children?: ReactNode }) => {
+      if (broken.has(name)) throw new Error('odd value');
       renders.set(name, (renders.get(name) ?? 0) + 1);
       return <>{children}</>;
     };
-  return { renders, churn, counted };
+  return { renders, churn, counted, broken };
 });
 
 /** A shell hook that re-runs whenever the test store moves. */
@@ -115,6 +117,8 @@ vi.mock('../../features/shortcuts/ShortcutsCheatSheet', () => ({
 }));
 
 import { conversationProps, heldConversation } from '@/lib/conversation-focus';
+import { useSettingsStore } from '@/store/settings';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { AppShell } from '../AppShell';
 
 const CHROME = [
@@ -161,4 +165,17 @@ it('follows the focus out of a conversation, for ⌘.', () => {
   expect(heldConversation()).toBe('chat-1');
   act(() => screen.getByText('settings').focus());
   expect(heldConversation()).toBeNull();
+});
+
+it('keeps a fault in Settings to its page, and gives the next page a fresh try', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  broken.add('SettingsSurface');
+  useSettingsStore.setState({ activeTab: 'general' });
+  useUiPrefs.setState({ sidebarView: 'settings' });
+  render(<AppShell port={31415} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t show Settings');
+  expect(screen.getByTestId('view-header')).toBeInTheDocument();
+  broken.clear();
+  act(() => useSettingsStore.setState({ activeTab: 'history' }));
+  expect(screen.queryByRole('alert')).toBeNull();
 });

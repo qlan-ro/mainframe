@@ -21,7 +21,7 @@ Keep the virtualised list scannable by project and status.
 - Rename shows the title the daemon stored, trimmed and with whitespace collapsed, not the typed text.
 - A chat archived, deleted or discarded from any window, phone or ACP client leaves every window's list at once, whether that window has it open or not, and its held messages and unsent drafts go with it.
 - An idle session without a worktree leaves the list and the open view immediately. Undo reopens it. After six seconds, archive it on the original worker only if it stayed unchanged. A running side chat counts as work. Ask before stopping work or archiving a session with a worktree. Leave deletion unchecked and enable it only after the worker confirms it is safe.
-- Name the speaker beside each conversation match. Show up to 100 archived matches and invite a narrower search. Open archived sessions from Search to read them. Offer Restore where the composer normally sits and keep any retry there.
+- Name the speaker beside each conversation match. Show up to 100 archived matches and invite a narrower search. An archived session opened from Search, a task or any other link stays archived and on screen. One archived while on screen gives way to another session. Offer Restore where the composer normally sits and keep any retry there.
 - Remove project says what is deleted for good and what comes back. When the row stands for copies on several computers, it names the one whose copy goes.
 - Find (⌘F) belongs to the active chat. From workspace-only mode, reveal chat first and preserve the selected workspace tab.
 

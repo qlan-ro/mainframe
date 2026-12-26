@@ -99,7 +99,7 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-board')).toHaveCount(0, { timeout: 5_000 });
   }
 
-  test('board and the Tasks card show empty state before any tasks exist', async () => {
+  test('the board says there are no tasks yet, and the Tasks card offers New task', async () => {
     const { page } = app;
 
     await openBoard(page);
@@ -111,9 +111,7 @@ test.describe('§tasks', () => {
     // The Tasks card replaced the left-sidebar section; a project is active, so
     // it scopes to that project rather than showing the no-project note.
     await openTasksCard(page);
-    const cardEmpty = page.getByTestId('session-panel-tasks-empty');
-    await expect(cardEmpty).toBeVisible({ timeout: 10_000 });
-    await expect(cardEmpty).toHaveText('No open project tasks');
+    await expect(page.getByTestId('session-panel-tasks-new')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('session-panel-tasks-no-project')).toHaveCount(0);
   });
 
@@ -412,23 +410,13 @@ test.describe('§tasks', () => {
     // Default sort = number descending (newest first): #5, #4, #3.
     await expect(cards).toHaveText([/#5/, /#4/, /#3/]);
 
-    // SortMenu is a native DropdownMenu whose radio items `preventDefault()` on
-    // select (SortMenu.tsx), so it stays open across picks — one trigger click,
-    // then both picks in place. Re-clicking the trigger would toggle the open
-    // menu SHUT, and the second option would never be there to click.
-    await page.getByTestId('tasks-sort-menu').click();
-    // Picking the already-active key flips its direction: #3, #4, #5.
-    await page.getByTestId('tasks-sort-option-number').click();
+    await page.getByTestId('tasks-sort').click();
+    await page.getByTestId('tasks-sort-number-asc').click();
     await expect(cards).toHaveText([/#3/, /#4/, /#5/]);
 
-    // First pick of Priority defaults to ascending (critical=0 first): #5, #3, #4.
-    await page.getByTestId('tasks-sort-option-priority').click();
+    await page.getByTestId('tasks-sort').click();
+    await page.getByTestId('tasks-sort-priority-asc').click();
     await expect(cards).toHaveText([/#5/, /#3/, /#4/]);
-
-    // Close deterministically — a modal DropdownMenu left open puts
-    // `pointer-events: none` on the document and breaks the next click.
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('tasks-sort-option-priority')).toHaveCount(0, { timeout: 5_000 });
 
     await closeBoard(page);
   });
@@ -448,7 +436,6 @@ test.describe('§tasks', () => {
     for (const n of [1, 2, 3, 4, 5]) {
       await expect(page.getByTestId(`session-panel-task-row-${n}`)).toBeVisible({ timeout: 10_000 });
     }
-    await expect(page.getByTestId('session-panel-tasks-empty')).toHaveCount(0);
 
     // The first row IS the create input (Reminders-style) — there is no create
     // modal on this card any more. Escape abandons the draft title without

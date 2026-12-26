@@ -89,13 +89,13 @@
  *   session-panel-launch-set-up   — "Set up launch configurations", when the project has none
  *   session-panel-launch-empty    — why launch is off for a chat with no project
  *   session-panel-card-tasks      — Tasks section; ALWAYS rendered once the panel is open
- *   session-panel-tasks-new / -tasks-empty / -tasks-no-project / -task-row-<number>
+ *   session-panel-tasks-new / -tasks-no-project / -task-row-<number>
  *                                  — the Tasks section (its content is tasks.spec.ts's)
  *   session-panel-context-file-<path> — a memory-file row (never rendered under mock-cli)
  *   session-panel-session-item-<path> — a Session sub-group row; click emits open-file
  *   session-panel-skill-<path>    — a Skills sub-group row: a skill THIS session
  *                                    invoked; click opens its SKILL.md (unreachable here)
- *   session-panel-skills-empty / session-panel-skills-manage — its empty state / Manage link
+ *   session-panel-skills-manage   — its Manage link
  *   session-panel-attachment-grid / session-panel-attachment-<id> — attachment tiles
  *   image-lightbox-dialog         — ImageLightbox content (opened by an image tile)
  *   composer-branch / -worktree-trigger / -changes — the strip under the composer that took over
@@ -453,7 +453,6 @@ test.describe('§session-panel — sections', () => {
     // no-project note. Row/modal behavior belongs to tasks.spec.ts.
     await expect(page.getByTestId('session-panel-tasks-new')).toBeVisible();
     await expect(page.getByTestId('session-panel-tasks-no-project')).toHaveCount(0);
-    await expect(page.getByTestId('session-panel-tasks-empty')).toBeVisible();
   });
 
   test('the Launch section lists every config with a start glyph and no live rows', async () => {
@@ -696,12 +695,10 @@ test.describe('§session-panel — Context section', () => {
   // shape as the memory-file sub-group above. What must hold is that the group
   // still renders: its Manage link is the only route to the advisor's skills
   // sheet, which owns the available-skills catalog this panel stopped listing.
-  test('the Skills section shows its empty state and keeps Manage reachable', async () => {
+  test('the Skills section is its name and Manage while no skill was used', async () => {
     const { page } = app;
     await ensurePanelOpen(page);
-    const empty = page.getByTestId('session-panel-skills-empty');
-    await expect(empty).toBeVisible({ timeout: 15_000 });
-    await expect(empty).toContainText('No skills used');
+    await expect(page.getByTestId('session-panel-section-skills')).toHaveText('SkillsManage', { timeout: 15_000 });
     await expect(page.locator('[data-testid^="session-panel-skill-/"]')).toHaveCount(0);
     await expect(page.getByTestId('session-panel-skills-manage')).toBeVisible();
   });

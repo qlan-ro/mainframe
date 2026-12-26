@@ -34,6 +34,7 @@ import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store'
 import { takeStash } from '@/features/chat/runtime/draft-stash';
 import { chatExists } from '@/lib/api/chats';
 import { purgeChat, scope } from '@/features/chat/outbox/outbox';
+import { dropDiffComments } from '@/features/chat/tools/bodies/kept-diff-comments';
 import { useLayoutStore } from '@/store/layout';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
@@ -73,7 +74,9 @@ export class SessionListRouter {
     try {
       if ((await chatExists(chat)) !== false) return;
       purgeChat(chat, place);
-      if (!this.disposed) takeStash(chat);
+      if (this.disposed) return;
+      takeStash(chat);
+      dropDiffComments(chat);
     } catch (error) {
       console.warn('[sessions] could not check a session', { chat, error });
     }

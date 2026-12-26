@@ -33,7 +33,7 @@ import type { RemoteThreadListAdapter } from '@assistant-ui/react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { worktreeRemovalNotice } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 import { mfToast } from '@/lib/toast';
-import { listChats, getChat, archiveChat, discardChat, unarchiveChat } from '../../../lib/api/chats';
+import { listChats, getChat, archiveChat, discardChat } from '../../../lib/api/chats';
 import { chatToThreadCustom } from '../view-model/chat-to-thread-custom';
 import { sameData } from '../view-model/same-data';
 import { isSideChat, recordSideChatsFromList } from '../../side-chat/side-chat-ids';
@@ -143,10 +143,6 @@ function sessionChanges(port: number, adapterOf: Map<string, string>) {
       await archiveWithStagedChoice(place, true);
       if (belongs(place, scope(remoteId, port))) sessionRows.drop([remoteId]);
     },
-    async unarchive(remoteId: string): Promise<void> {
-      await unarchiveChat(port, remoteId);
-      sessionRows.patch(remoteId, { status: 'regular' });
-    },
   };
 }
 
@@ -163,9 +159,8 @@ async function initialize(port: number, threadId: string): Promise<RemoteThreadI
   return { remoteId, externalId: undefined };
 }
 
-export function makeChatsRemoteAdapter(
-  port: number,
-): RemoteThreadListAdapter & Required<Pick<RemoteThreadListAdapter, 'unarchive'>> {
+/** Without an `unarchive`, no way of opening an archived chat restores it. Restore itself is `RestoreSession`. */
+export function makeChatsRemoteAdapter(port: number): Omit<RemoteThreadListAdapter, 'unarchive'> {
   const { toMetadata, retain } = makeToMetadata();
   const daemonId = getActiveDaemon().id;
   const loadChats = makeLoadChats(port);

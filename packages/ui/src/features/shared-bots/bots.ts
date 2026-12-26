@@ -82,11 +82,6 @@ export function refreshSharedBots(localId: string) {
   return key ? watchers.get(localId + '\n' + key)?.refresh() : undefined;
 }
 
-export function sharedBotList(localId: string, key: string) {
-  const list = useLists.getState()[localId];
-  return list?.key === key ? list : undefined;
-}
-
 export function useSharedBotList(localId: string) {
   const work = useSharedWork(localId);
   const account = work?.account;

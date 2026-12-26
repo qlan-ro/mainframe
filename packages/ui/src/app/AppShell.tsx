@@ -25,12 +25,14 @@ import { ArchiveWorktreeDialog } from '@/features/sessions/ArchiveWorktreeDialog
 import { AutomationsRuntime } from '../features/automations/AutomationsRuntime';
 import { LazyReviewPanel } from '../features/review/LazyReviewPanel';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
+import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 import { useSessionsThreadList } from '../features/sessions/runtime/use-sessions-thread-list';
 import { useSessionListRouter } from '../features/sessions/ws/use-session-list-router';
 import { useOffloadRelease } from '../features/sessions/runtime/use-offload-release';
 import { useStartNewSession } from '../features/sessions/new-thread/use-start-new-session';
 import { useActiveIdentity } from '../features/sessions/use-active-identity';
 import { useSyncActiveBases } from '../features/sessions/use-sync-active-bases';
+import { useSettingsStore } from '../store/settings';
 import { useUiPrefs, type SidebarView } from '../store/ui-prefs';
 import { AppSidebar } from '../layout/AppSidebar';
 import { ContentCard } from '../layout/ContentCard';
@@ -118,14 +120,17 @@ function AuxiliaryHeader() {
  */
 function MainSurface({ port }: { port: number }) {
   const view = useUiPrefs((s) => s.sidebarView);
+  const settingsTab = useSettingsStore((s) => s.activeTab);
   if (view === 'chats') return <ChatsSurface />;
   return (
-    <Suspense fallback={null}>
-      {view === 'tasks' && <TasksSurface />}
-      {view === 'automations' && <AutomationsSurface />}
-      {view === 'advisor' && <AdvisorSurface />}
-      {view === 'settings' && <SettingsSurface port={port} />}
-    </Suspense>
+    <MfErrorBoundary part={VIEW_TITLES[view].label} resetKey={view === 'settings' ? settingsTab : view}>
+      <Suspense fallback={null}>
+        {view === 'tasks' && <TasksSurface />}
+        {view === 'automations' && <AutomationsSurface />}
+        {view === 'advisor' && <AdvisorSurface />}
+        {view === 'settings' && <SettingsSurface port={port} />}
+      </Suspense>
+    </MfErrorBoundary>
   );
 }
 

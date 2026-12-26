@@ -102,7 +102,7 @@ test.describe('§sidebar-view folded projects', () => {
     const empty = await createTauriProject(page);
     await unfoldProject(page, empty.projectId);
     await page.getByTestId(`project-view-bots-${empty.projectId}`).click();
-    await expect(page.getByTestId('project-bots')).toContainText('No other bots yet.');
+    await expect(page.getByTestId(`project-new-bot-${empty.projectId}`)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId(`project-home-${empty.projectId}`)).toBeVisible();
     cleanupTauriProject(empty);

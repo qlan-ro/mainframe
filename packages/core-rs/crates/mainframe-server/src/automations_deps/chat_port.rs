@@ -41,6 +41,8 @@ pub trait AgentChatPort: Send + Sync {
         chat_id: &'a str,
         content: &'a str,
     ) -> BoxFuture<'a, Result<(), SendError>>;
+    /// Resolves once no restart holds messages back.
+    fn restart_over(&self) -> BoxFuture<'_, ()>;
     /// The last assistant text block — the step's `result` output and the A2
     /// parse input (without the push notification length cap).
     fn last_assistant_text<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, String>;
@@ -154,6 +156,10 @@ impl AgentChatPort for ChatManagerPort {
                 None => self.chats.send_message(chat_id, content, None, None).await,
             }
         })
+    }
+
+    fn restart_over(&self) -> BoxFuture<'_, ()> {
+        Box::pin(self.chats.work_released())
     }
 
     fn last_assistant_text<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, String> {

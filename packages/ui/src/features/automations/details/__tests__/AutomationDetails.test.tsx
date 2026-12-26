@@ -116,10 +116,10 @@ it('offers Retry for an automation the list could not load, and for a run histor
   open({ listAutomations, listRuns });
   expect(screen.getByTestId('automations-details-loading')).toBeInTheDocument();
   await act(() => useAutomationsStore.getState().loadLibrary(null));
-  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this automation.down');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this automation · down');
 
   await click('details-retry');
-  expect(await screen.findByTestId('automations-runs-error')).toHaveTextContent('Couldn’t load the runs.locked');
+  expect(await screen.findByTestId('automations-runs-error')).toHaveTextContent('Couldn’t load the runs · locked');
   expect(screen.queryByTestId('automations-runs-empty')).not.toBeInTheDocument();
 
   await click('runs-retry');

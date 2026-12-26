@@ -15,8 +15,8 @@ export function useAutomationsLibrary(projectId: string | null, enabled = true):
 }
 
 /** Loads the open view's entry again, for a Retry. */
-export function useReloadLibrary(): () => void {
+export function useReloadLibrary(): () => Promise<void> {
   const loadLibrary = useAutomationsStore((s) => s.loadLibrary);
   const scopeProjectId = useAutomationsStore((s) => s.scopeProjectId);
-  return () => void loadLibrary(scopeProjectId);
+  return () => loadLibrary(scopeProjectId);
 }

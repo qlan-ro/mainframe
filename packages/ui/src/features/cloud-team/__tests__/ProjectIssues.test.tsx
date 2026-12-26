@@ -245,7 +245,7 @@ describe('ProjectIssues', () => {
         openIssueId={sampleIssue.id}
       />,
     );
-    await screen.findByText('No comments yet.');
+    await waitFor(() => expect(screen.queryByText('Loading comments…')).toBeNull());
 
     await user.click(await screen.findByTestId('cloud-issues-read-title'));
     await user.type(await screen.findByTestId('cloud-issues-edit-title'), ' now');

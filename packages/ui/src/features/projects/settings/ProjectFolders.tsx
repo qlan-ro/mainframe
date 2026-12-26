@@ -102,7 +102,7 @@ interface FolderListProps {
 }
 
 function FolderList({ paths, busy, change }: FolderListProps) {
-  if (!paths.length) return <p className="text-sm text-muted-foreground">No folders connected.</p>;
+  if (!paths.length) return null;
   return (
     <div className="divide-y divide-border">
       {paths.map((path, index) => (

@@ -18,4 +18,4 @@ Launches run in a real terminal: you can type into them, ⌃C stops them and ful
 
 A new web tab lists the servers running in your project and the last addresses you opened.
 
-Update all is gone from the branch menu. Its first row names the next step for your branch, such as Pull 3 commits.
+Update all is gone from the branch menu. The row under New branch names the next step for your branch, such as Pull 3 commits.

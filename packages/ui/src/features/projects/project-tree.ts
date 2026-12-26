@@ -253,6 +253,3 @@ export function projectTree(input: TreeInput): ProjectGroup[] {
     )
     .map((id) => buildGroup(input, id, byId.get(id), members.get(id)));
 }
-
-/** Every listed chat in sidebar order. */
-export const chatRows = (groups: readonly ProjectGroup[]) => groups.flatMap((group) => group.rows);

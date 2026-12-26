@@ -2,14 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
-import {
-  OverviewError,
-  OverviewLoading,
-  OverviewNote,
-  OverviewSection,
-  SectionLink,
-  FIRST_ROWS,
-} from './OverviewSection';
+import { OverviewError, OverviewLoading, OverviewSection, SectionLink, FIRST_ROWS } from './OverviewSection';
 import { OverviewRow } from './OverviewRow';
 import type { OpenTask } from './project-tasks';
 import { TaskStatusIcon } from './TaskStatusIcon';
@@ -72,7 +65,6 @@ export function TasksSection({
         </OverviewError>
       )}
       {loading && !tasks.length && <OverviewLoading label="Loading tasks" />}
-      {!working && !loading && !failed && !tasks.length && <OverviewNote>Nothing up next.</OverviewNote>}
       {tasks.length > 0 && (
         <ul aria-label={working ? 'Tasks in progress' : 'Open tasks'}>
           {(working && all ? tasks : tasks.slice(0, FIRST_ROWS)).map((task) => (

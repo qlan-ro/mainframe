@@ -1,6 +1,6 @@
 import { projectTodosKey, useTodosStore } from '../tasks/use-todos-store';
 import { useRef, useState } from 'react';
-import { OverviewError, OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
+import { OverviewError, OverviewList, OverviewSection } from '../projects/page/OverviewSection';
 import { useProjects } from '../sessions/use-projects';
 import type { Assignment } from './assignments';
 import type { TodayItem } from './my-work-storage';
@@ -39,7 +39,6 @@ export function TodaySection({ today, taskOf, missingTask, openTask }: Props) {
           Couldn’t save Today to this device.
         </OverviewError>
       )}
-      {items.length === 0 && <OverviewNote>Nothing planned for today.</OverviewNote>}
       <OverviewList
         label="Today"
         testId="today"

@@ -17,7 +17,7 @@ export default function GallerySbConsole() {
       useSandboxStore.getState().appendLog(MV_SANDBOX_PROJECT_ID, 'api', { ...entry, text: entry.text + '\n' });
     }
     return () => {
-      useSandboxStore.getState().clearLogs(MV_SANDBOX_PROJECT_ID, 'api');
+      useSandboxStore.getState().beginRun(MV_SANDBOX_PROJECT_ID, 'api');
     };
   }, []);
 

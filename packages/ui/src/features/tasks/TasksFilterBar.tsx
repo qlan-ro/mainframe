@@ -3,18 +3,15 @@
  *
  * Composed from: search Input, FilterMenu (type/priority/labels), a Clear button,
  * and SortMenu. Props-driven; the store owns state via useTodosStore.
- *
- * Port of packages/app-electron/src/renderer/components/todos/TodoFilterBar.tsx,
- * rebuilt on app-tauri shadcn/ui + warm-chrome theme tokens.
  */
 import React from 'react';
 import { Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SortMenu } from '@/components/ui/sort-menu';
 import type { Todo, TodoType, TodoPriority } from '@/lib/api/todos';
 import { hasActiveFilters, NO_FILTERS, type TodoFilters, type TodoSort } from './todos-filters';
 import { FilterMenu, type FilterOption } from './FilterMenu';
-import { SortMenu } from './SortMenu';
 import { PRIORITIES, PRIORITY_NAMES, TYPES, TYPE_NAMES } from './task-names';
 
 interface Props {
@@ -31,6 +28,14 @@ interface Props {
 }
 
 const URGENT_FIRST = [...PRIORITIES].reverse();
+
+const ORDERS: (TodoSort & { label: string })[] = [
+  { key: 'number', dir: 'desc', label: 'Newest first' },
+  { key: 'number', dir: 'asc', label: 'Oldest first' },
+  { key: 'updated', dir: 'desc', label: 'Recently updated' },
+  { key: 'priority', dir: 'asc', label: 'Most urgent first' },
+  { key: 'type', dir: 'asc', label: 'By type' },
+];
 
 function countBy<T extends string>(todos: Todo[], key: keyof Pick<Todo, 'type' | 'priority'>): Map<T, number> {
   const map = new Map<T, number>();
@@ -146,7 +151,7 @@ export function TasksFilterBar(props: Props): React.ReactElement {
 
         <div className="ml-auto flex shrink-0 items-center gap-3">
           {children}
-          <SortMenu sort={sort} onChange={onSortChange} />
+          <SortMenu sort={sort} options={ORDERS} onChange={onSortChange} testId="tasks-sort" />
         </div>
       </div>
     </div>

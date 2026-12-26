@@ -1,7 +1,4 @@
-/**
- * The adapter's mark. The avatar paint comes from `provider-avatar.ts`, the one
- * source the 8px `ProviderDot` shares, so the logo and the dot agree on hue.
- */
+/** The adapter's mark, in the paint of `provider-avatar.ts`. */
 import type { HTMLAttributes } from 'react';
 import { PROVIDER_AVATAR, providerAvatarId, type ProviderAvatarId } from './provider-avatar';
 

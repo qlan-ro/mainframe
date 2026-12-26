@@ -253,7 +253,7 @@ pub fn register_signing_key(db: &Connection, public_key: &str) -> Result<bool, D
 /// registers as the first. Says whether there was a key.
 pub fn reset_signing_key(db: &Connection) -> Result<bool, DbError> {
     let tx = db.unchecked_transaction()?;
-    tx.execute("DELETE FROM credential_grants", [])?;
+    tx.execute("DELETE FROM credential_approvals", [])?;
     let removed = tx.execute("DELETE FROM credential_signing_key", [])? > 0;
     tx.commit()?;
     Ok(removed)

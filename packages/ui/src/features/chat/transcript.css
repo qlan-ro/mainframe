@@ -5,7 +5,6 @@
   --mf-tr-link: var(--accent-ink);
   --mf-tr-ink: var(--foreground);
   --mf-tr-secondary: var(--ink-secondary);
-  --mf-tr-hover: var(--sidebar-accent);
   --mf-tr-table-rule: var(--border);
   --mf-tr-table-header: var(--queue-well);
   --mf-tr-add-ink: oklch(from var(--success) 0.48148 c h);
@@ -120,7 +119,7 @@
   vertical-align: super;
 }
 .mf-tr-answer sup > [data-footnote-ref] {
-  font-size: 11px;
+  font-size: 12px;
   margin-inline-start: 1px;
 }
 .mf-tr-meta {

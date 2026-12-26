@@ -80,6 +80,9 @@ impl AgentChatPort for FakeChatPort {
         Box::pin(async { sent })
     }
 
+    fn restart_over(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
     fn last_assistant_text<'a>(&'a self, _chat_id: &'a str) -> BoxFuture<'a, String> {
         Box::pin(async { "final answer".to_string() })
     }

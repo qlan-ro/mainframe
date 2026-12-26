@@ -93,7 +93,6 @@ it('adds and removes notes that a private project keeps on this Mac', async () =
   show();
   await openSettings();
   const knowledge = screen.getByTestId('project-knowledge');
-  expect(knowledge).toHaveTextContent('No notes yet.');
   fireEvent.change(within(knowledge).getByRole('textbox'), { target: { value: 'The launch date is 14 March.' } });
   fireEvent.click(within(knowledge).getByRole('button', { name: 'Add note' }));
   expect(await within(knowledge).findByText('The launch date is 14 March.')).toBeVisible();
@@ -111,7 +110,7 @@ it('adds and removes notes that a private project keeps on this Mac', async () =
   await openSettings();
   fireEvent.click(screen.getByRole('button', { name: 'Remove note: 21 March' }));
   fireEvent.click(await screen.findByTestId('project-knowledge-confirm-confirm'));
-  await waitFor(() => expect(screen.getByTestId('project-knowledge')).toHaveTextContent('No notes yet.'));
+  await waitFor(() => expect(within(screen.getByTestId('project-knowledge')).queryByRole('list')).toBeNull());
 });
 
 it('shows the fixed folder for an existing path project instead of offering an unsupported folder edit', async () => {

@@ -11,31 +11,22 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { worktreeVerdict, type WorktreeVerdict } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 import { workerApi } from '../projects/placement/worker-client';
 import { useArchivePrompt, type PendingArchiveRequest } from './runtime/archive-confirm-bridge';
 import { worktreeBasename } from './sidebar/worktree-basename';
 
 function useCheck(pending: PendingArchiveRequest) {
-  const [result, set] = useState<{ safe: boolean; message: string }>();
+  const [result, set] = useState<WorktreeVerdict>();
   useEffect(() => {
-    if (!pending.worktreePath) return;
+    const { worktreePath, workerId, remoteId } = pending;
+    if (!worktreePath) return;
     let live = true;
-    void workerApi(pending.workerId ?? getActiveDaemon().id)
-      .then((api) => api.archiveCheck(pending.remoteId))
+    void workerApi(workerId ?? getActiveDaemon().id)
+      .then((api) => api.archiveCheck(remoteId))
+      .catch(() => null)
       .then((check) => {
-        if (!live) return;
-        if (check.path !== pending.worktreePath || (check.reason !== null && !check.reason)) throw new Error();
-        set({
-          safe: check.reason === null,
-          message: check.reason
-            ? `Keeping the worktree because ${check.reason}.`
-            : check.keepBranch
-              ? 'No unsaved work. The branch has unique commits and will stay.'
-              : 'No unsaved work.',
-        });
-      })
-      .catch(() => {
-        if (live) set({ safe: false, message: 'Couldn’t check the worktree. It will stay.' });
+        if (live) set(worktreeVerdict(check, worktreePath));
       });
     return () => {
       live = false;

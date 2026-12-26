@@ -104,8 +104,7 @@ function LoadStatus({ entry, empty, onRetry }: { entry: TodosEntry; empty: boole
       </div>
     );
   }
-  if (!empty) return null;
-  if (entry.loaded) return <PanelEmpty data-testid="session-panel-tasks-empty">No open project tasks</PanelEmpty>;
+  if (!empty || entry.loaded) return null;
   return (
     <PanelEmpty data-testid="session-panel-tasks-loading">
       <StateRow state="loading" message="Loading tasks…" />

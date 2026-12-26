@@ -27,11 +27,6 @@ interface QuotaState {
 
 export const useQuotaStore = create<QuotaState>(() => ({ byId: {}, seeded: false }));
 
-/** The latest known quota for a provider, or `undefined` when none is known. */
-export function useProviderQuota(adapterId: string): ProviderQuota | undefined {
-  return useQuotaStore((s) => s.byId[adapterId]);
-}
-
 /** Apply a quota blob, keeping the existing one when it is strictly fresher. */
 export function applyProviderQuota(adapterId: string, quota: ProviderQuota): void {
   useQuotaStore.setState((s) => {

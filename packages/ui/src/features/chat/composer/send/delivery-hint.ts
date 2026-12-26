@@ -1,7 +1,7 @@
 /** The words for mid-run delivery (C9): what Enter does, and what ⌥ / Alt + Enter does instead. */
 import type { EnterWhileRunning } from '@/store/ui-prefs';
 
-export const otherDelivery = (mode: EnterWhileRunning): EnterWhileRunning => (mode === 'steer' ? 'queue' : 'steer');
+const otherDelivery = (mode: EnterWhileRunning): EnterWhileRunning => (mode === 'steer' ? 'queue' : 'steer');
 
 export function alternateEnterLabel(isMac: boolean): string {
   return isMac ? '⌥ Enter' : 'Alt+Enter';

@@ -186,22 +186,22 @@ it.each<[string, Case]>([
 });
 
 it.each([
-  ['a listed task', 'regular', 'Open Race review in the workspace', 0],
-  ['an archived one, restoring it', 'archived', 'Restore Race review and open it in the workspace', 1],
-] as const)('opens %s beside the parent, which stays the conversation', async (_what, status, label, restored) => {
+  ['a listed task', 'regular'],
+  ['an archived one, without restoring it,', 'archived'],
+] as const)('opens %s beside the parent, which stays the conversation', async (_what, status) => {
   list(listed('running'), status);
   render(row());
   expect(card()).toHaveTextContent('Delegated');
   expect(card()).toHaveTextContent('Race review');
   expect(card()).toHaveAttribute('data-activity-id', 'tu-1');
-  expect(openButton()).toHaveAccessibleName(label);
+  expect(openButton()).toHaveAccessibleName('Open Race review in the workspace');
   expect(openButton()).toHaveAttribute('data-transcript-desktop-action');
   await userEvent.click(openButton());
   expect(workspaceTabs()).toEqual([
     { id: 'chat-kid', kind: 'chat', title: 'Race review', chatId: 'kid', role: 'task' },
   ]);
   expect(switchToThread).not.toHaveBeenCalled();
-  expect(f.unarchive).toHaveBeenCalledTimes(restored);
+  expect(f.unarchive).not.toHaveBeenCalled();
 });
 
 it('opens a task the list does not hold by its id, on its whole transcript', async () => {
