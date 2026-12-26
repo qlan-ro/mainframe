@@ -5,7 +5,11 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { Spinner } from '@/components/ui/spinner';
 
 type Retry = { onRetry: () => void | Promise<unknown>; testId: string };
-type StateRowProps = { message: string } & (
+type StateRowProps = {
+  message: string;
+  /** Shows a long reason on several lines, for a panel too narrow to hold it. */
+  wrap?: boolean;
+} & (
   | { state: 'empty' }
   | ({ state: 'loading' } & (Retry | { onRetry?: never }))
   | ({ state: 'failed'; reason: string } & Retry)
@@ -57,6 +61,12 @@ export function StateRow(props: StateRowProps) {
   const failed = props.state === 'failed';
   const seconds = useLongWait(props.state === 'loading');
   const message = seconds ? props.message.replace(/^Loading/, 'Still loading') : props.message;
+  const text = (
+    <>
+      <span className={failed ? 'text-fail' : undefined}>{message}</span>
+      {failed && <> · {props.reason}</>}
+    </>
+  );
   return (
     <div
       role={failed ? 'alert' : 'status'}
@@ -64,10 +74,11 @@ export function StateRow(props: StateRowProps) {
     >
       {failed && <CircleX aria-hidden className="size-3.5 shrink-0 text-fail" />}
       {props.state === 'loading' && <Spinner aria-hidden className="size-3.5 shrink-0" />}
-      <FadeLabel>
-        <span className={failed ? 'text-fail' : undefined}>{message}</span>
-        {failed && <> · {props.reason}</>}
-      </FadeLabel>
+      {props.wrap ? (
+        <span className="min-w-0 py-1 [overflow-wrap:anywhere]">{text}</span>
+      ) : (
+        <FadeLabel>{text}</FadeLabel>
+      )}
       {seconds > 0 && (
         <span aria-hidden className="shrink-0 tabular-nums">
           {seconds} s
