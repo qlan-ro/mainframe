@@ -42,6 +42,7 @@ it('shows answers in the app’s transcript, and copies, reads and quotes them f
     ],
   });
   const view = await signIn();
+  expect(await screen.findByText('Idle')).toBeVisible();
   await openRow(/Shared bot · Your conversation/);
   view.rerender(<Stack />);
   expect(await within(await screen.findByTestId('fake-page')).findByText('**Done**')).toBeVisible();

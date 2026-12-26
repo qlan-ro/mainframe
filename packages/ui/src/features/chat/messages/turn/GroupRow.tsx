@@ -82,6 +82,18 @@ function liveCounts(failed: number, denied: number): string | undefined {
 
 const Failures = ({ count }: { count: number }) => <span className="text-fail">{count} failed</span>;
 
+function liveReceipt(failed: number, denied: number, duration?: string) {
+  if (!isTouchTranscript() || !failed) return [liveCounts(failed, denied), duration].filter(Boolean).join(' · ');
+  return (
+    <>
+      <Failures count={failed} />
+      {denied > 0 && `, ${denied} denied`}
+      {duration && ' · '}
+      {duration && <span>{duration}</span>}
+    </>
+  );
+}
+
 export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
   const rowKey = `group:${step.key}`;
   const { thinking, ...thinkingProps } = useStepThinking(rowKey);
@@ -91,11 +103,8 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
   // A call in progress is in the run only while the work is (`groupSteps`): the newest one that runs leads the row.
   const running = statuses.lastIndexOf('running');
   const lead = step.units[running < 0 ? step.units.length - 1 : running]!;
-  const {
-    facts,
-    duration,
-    presentation: settled,
-  } = useToolRowPresentation({ unit: lead, part: lead.part as ToolPart });
+  const leadProps = { unit: lead, part: lead.part as ToolPart };
+  const { facts, duration, presentation: settled } = useToolRowPresentation(leadProps);
   const live = useLiveWords(lead);
   const { failed, denied } = outcomes(statuses);
   const summary = groupSummary(parts, failed, denied);
@@ -104,7 +113,7 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
   const touch = isTouchTranscript();
   const leadKind = going ? toolKind(parts[running]!.toolName) : summary.kind;
   const showSettled = thinkingProps.thinkingCandidate && !going && facts.status !== 'running';
-  const counts = liveCounts(failed, denied);
+  const failures = touch && failed > 0 && <Failures count={failed} />;
   const label = going ? live.verb : summary.label;
   return (
     <RowDisclosure
@@ -119,12 +128,8 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       icon={glyph(leadKind ? KIND_ICONS[leadKind] : ListChecks)}
       verb={going || !touch ? label : groupSummary(parts, 0, denied).label}
       target={going ? live.target : undefined}
-      // The settled label counts its failures and denials; the live one keeps them beside it, before its step's clock.
-      // The phone cuts a long label, so its failures stand at the end of the line.
-      receipt={
-        going ? [counts, duration].filter(Boolean).join(' · ') : touch && failed > 0 && <Failures count={failed} />
-      }
-      {...(showSettled && { ...settled, receipt: counts ?? settled.receipt })}
+      receipt={going ? liveReceipt(failed, denied, duration) : failures}
+      {...(showSettled && { ...settled, receipt: failures || liveCounts(failed, denied) || settled.receipt })}
       {...(thinking && { name: 'Thinking' })}
       defaultOpen={failedOpen}
       {...thinkingProps}

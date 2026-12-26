@@ -1,7 +1,15 @@
 import { useContext, useEffect, useRef, useState, type FC } from 'react';
 import { ActionBarPrimitive } from '@assistant-ui/react';
 import { useIsMessageRunning, useMessageId, useMessageSelector } from '../view-model/message-data';
-import { TriangleAlert, CheckIcon, CopyIcon, DownloadIcon, MoreHorizontalIcon, QuoteIcon } from 'lucide-react';
+import {
+  TriangleAlert,
+  CheckIcon,
+  CopyIcon,
+  DownloadIcon,
+  MoreHorizontalIcon,
+  QuoteIcon,
+  Volume2Icon,
+} from 'lucide-react';
 import { downloadMarkdown } from './transcript-markdown';
 import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
@@ -28,7 +36,7 @@ import { NativeMessageActionButton, plainReply } from './NativeMessageActionButt
 const COPIED_MS = 3000;
 
 /** Copies the whole reply, which the primitive can't: it knows one message. */
-const CopyButton: FC<{ plain?: boolean }> = ({ plain }) => {
+const CopyButton: FC<{ nativeCopy?: () => void }> = ({ nativeCopy }) => {
   const replyText = useReplyText();
   const [status, setStatus] = useState('');
   const copied = status === 'Copied';
@@ -37,7 +45,7 @@ const CopyButton: FC<{ plain?: boolean }> = ({ plain }) => {
   const copy = async () => {
     try {
       const text = replyText();
-      await navigator.clipboard.writeText(plain ? plainReply(text) : text);
+      await navigator.clipboard.writeText(text);
       setStatus('Copied');
     } catch {
       setStatus('Copy failed');
@@ -56,7 +64,7 @@ const CopyButton: FC<{ plain?: boolean }> = ({ plain }) => {
         data-testid="chat-message-copy"
         data-copied={status ? String(copied) : undefined}
         disabled={!hasText}
-        onClick={() => void copy()}
+        onClick={nativeCopy ?? copy}
       >
         {copied ? <CheckIcon /> : status ? <TriangleAlert className="text-fail" /> : <CopyIcon />}
       </ActionIconButton>
@@ -133,6 +141,7 @@ const MoreMenu: FC<{ user: boolean; bookmark: ReturnType<typeof useTurnBookmarkA
 
 export const MessageActionBar: FC<{ user?: boolean }> = ({ user = false }) => {
   const nativeActions = useContext(NativeMessageActions);
+  const replyText = useReplyText();
   const running = useIsMessageRunning(!user);
   const id = useMessageId();
   // A turn that waits on a request has not ended, though the thread reports itself idle.
@@ -143,10 +152,25 @@ export const MessageActionBar: FC<{ user?: boolean }> = ({ user = false }) => {
   const bookmark = useTurnBookmarkAction();
   if (running || (!user && going)) return null;
   if (nativeActions) {
+    const send = (action: 'copy' | 'read') => {
+      const markdown = replyText();
+      if (markdown.trim()) nativeActions({ action, text: plainReply(markdown), markdown });
+    };
     return (
       <>
-        {typeof navigator.clipboard?.writeText === 'function' && <CopyButton plain />}
-        {typeof speechSynthesis !== 'undefined' && <ReadAloudAction touch />}
+        <CopyButton nativeCopy={() => send('copy')} />
+        {typeof window.speechSynthesis?.speak === 'function' && typeof SpeechSynthesisUtterance === 'function' ? (
+          <ReadAloudAction touch />
+        ) : (
+          <ActionIconButton
+            tooltip="Read aloud"
+            aria-label="Read aloud"
+            data-testid="chat-message-read"
+            onClick={() => send('read')}
+          >
+            <Volume2Icon />
+          </ActionIconButton>
+        )}
         {!user && <AssistantForkAction />}
         <NativeMessageActionButton show={nativeActions} bookmark={bookmark} />
       </>

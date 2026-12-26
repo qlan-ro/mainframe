@@ -6,7 +6,7 @@ import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import { sessionStatus, type SessionStatus } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-status';
-import type { ProjectBot } from '@qlan-ro/mainframe-types';
+import type { Chat, ProjectBot } from '@qlan-ro/mainframe-types';
 import { getActiveServerEpoch, useServersStore, type Server } from '../store/servers';
 import { getToken, normalizeUrl } from './auth';
 import { listedMobileSessions } from './session-list';
@@ -17,6 +17,7 @@ export type Conversation = {
   /** The daemon's project for the chat, checked again before it opens. */
   projectId: string;
   title: string;
+  waitingReason?: Chat['waitingReason'];
 } & (
   | { kind: 'assistant' | 'coordinator' | 'bot'; botId: string; name: string; shared: boolean; status?: SessionStatus }
   | { kind: 'session'; status: SessionStatus; updatedAt: number }
@@ -168,6 +169,7 @@ async function listSessions(http: WorkerHttp['http']): Promise<{ sessions: Conve
     projectId: custom.projectId,
     title: title ?? 'Untitled session',
     status: sessionStatus(custom),
+    waitingReason: custom.waitingReason,
     updatedAt: custom.updatedAt,
   }));
   return { sessions, hasOlder: chats.length >= RECENT };
@@ -185,9 +187,13 @@ async function listBots(api: BotsApi, projectId: string, sessions: Conversation[
   const conversations = bots.flatMap((bot) => botConversation(projectId, bot));
   return Promise.all(
     conversations.map(async (conversation): Promise<Conversation> => {
-      const listed = sessions.find(({ chatId }) => chatId === conversation.chatId)?.status;
+      const listed = sessions.find(({ chatId }) => chatId === conversation.chatId);
       const waits = !listed && (await hasOpenProposal(api, projectId, conversation));
-      return { ...conversation, status: listed ?? (waits ? 'needs-you' : 'idle') } as Conversation;
+      return {
+        ...conversation,
+        status: listed?.status ?? (waits ? 'needs-you' : 'idle'),
+        waitingReason: listed?.waitingReason,
+      };
     }),
   );
 }

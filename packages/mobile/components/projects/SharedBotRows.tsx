@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { BotSessionSummary } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
+import { stateWord } from '../../lib/session-list';
 import { openScreen } from '../../lib/open-screen';
 import { useSharedSessions } from '../../hooks/useSharedBots';
 import { personName, type SharedProject } from '../../lib/shared-bots/directory';
@@ -15,6 +16,8 @@ export function openSharedBot(entry: SharedProject, bot: SharedBot, sessionId?: 
   });
 }
 
+type BotRow = { entry: SharedProject; bot: SharedBot; worker?: string };
+
 function sessionDetail(entry: SharedProject, session: BotSessionSummary) {
   const mine = session.membershipId === entry.project.membershipId;
   const kind = session.kind === 'consult' ? 'Consult' : 'Conversation';
@@ -23,30 +26,42 @@ function sessionDetail(entry: SharedProject, session: BotSessionSummary) {
     : `${kind} · Started by ${personName(entry, session.membershipId)} · Read only`;
 }
 
-/** Only a list that was read can say that there is no conversation yet. */
-function ownDetail(sessions: BotSessionSummary[] | undefined, mine: string) {
-  if (!sessions) return 'Shared bot';
-  const own = sessions.some((s) => s.kind === 'direct' && s.membershipId === mine);
-  return own ? 'Shared bot · Your conversation' : 'Shared bot · Start your conversation';
+function ownDetail(loaded: boolean, own: BotSessionSummary | undefined, offline: boolean) {
+  if (!loaded) return { detail: 'Shared bot' };
+  const detail = own ? 'Shared bot · Your conversation' : 'Shared bot · Start your conversation';
+  if (offline || own?.waiting) return { detail, shortDetail: '' };
+  if (own?.running) return { detail, shortDetail: 'Working' };
+  return own ? { detail: detail + ' · Idle', shortDetail: 'Idle' } : { detail, shortDetail: 'Start conversation' };
+}
+
+function otherDetail(entry: SharedProject, session: BotSessionSummary, offline: boolean) {
+  const mine = session.membershipId === entry.project.membershipId;
+  const waiting = !offline && mine && session.waiting;
+  const warning = offline ? 'Offline' : waiting ? (stateWord(session.waitingReason) ?? 'Needs you') : undefined;
+  const shortDetail = mine ? 'Consult' : `${personName(entry, session.membershipId)}, read only`;
+  return { waiting, warning, shortDetail, detail: sessionDetail(entry, session) };
 }
 
 /** One shared bot: your own conversation with it, then the ones others started. */
-export function SharedBotRows({ entry, bot }: { entry: SharedProject; bot: SharedBot }) {
+export function SharedBotRows({ entry, bot, worker }: BotRow) {
   const { sessions, offline } = useSharedSessions(entry, bot);
   const warning = offline ? 'Offline' : undefined;
   const mine = entry.project.membershipId;
   const others = (sessions ?? []).filter((s) => s.kind !== 'direct' || s.membershipId !== mine);
   const base = `shared-bot-${entry.project.id}-${bot.id}`;
-  const row = { title: bot.name, context: entry.project.name };
-  const waiting = !offline && !!sessions?.some((s) => s.waiting && s.kind === 'direct' && s.membershipId === mine);
+  const row = { title: bot.name, worker, context: entry.project.name };
+  const own = sessions?.find((s) => s.kind === 'direct' && s.membershipId === mine);
+  const waiting = !offline && !!own?.waiting;
+  const running = !offline && !waiting && !!own?.running;
   return (
     <>
       <ListRow
         {...row}
         testID={base}
         waiting={waiting}
-        warning={waiting ? 'Needs you' : warning}
-        detail={ownDetail(sessions, mine)}
+        running={running}
+        warning={waiting ? (stateWord(own?.waitingReason) ?? 'Needs you') : warning}
+        {...ownDetail(!!sessions, own, offline)}
         onPress={() => openSharedBot(entry, bot)}
       />
       {others.map((session) => (
@@ -55,8 +70,7 @@ export function SharedBotRows({ entry, bot }: { entry: SharedProject; bot: Share
           <ListRow
             {...row}
             testID={`${base}-session-${session.id}`}
-            warning={warning}
-            detail={sessionDetail(entry, session)}
+            {...otherDetail(entry, session, offline)}
             onPress={() => openSharedBot(entry, bot, session.id)}
           />
         </Fragment>
@@ -66,13 +80,14 @@ export function SharedBotRows({ entry, bot }: { entry: SharedProject; bot: Share
 }
 
 /** What a removed bot left to read, under a line of its own. Nothing for a bot nobody talked to. */
-export function RemovedBotRows({ entry, bot }: { entry: SharedProject; bot: SharedBot }) {
+export function RemovedBotRows({ entry, bot, worker }: BotRow) {
   const { sessions = [], offline } = useSharedSessions(entry, bot);
   return sessions.map((session) => (
     <Fragment key={session.id}>
       <Divider />
       <ListRow
         title={bot.name}
+        worker={worker}
         context={entry.project.name}
         testID={`removed-bot-${bot.id}-session-${session.id}`}
         warning={offline ? 'Offline' : undefined}

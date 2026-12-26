@@ -1,10 +1,11 @@
 import { Fragment, useState } from 'react';
 import { Pressable } from 'react-native';
 import { formatRelativeTime } from '@qlan-ro/mainframe-client-core/sessions/view-model/relative-time';
+import { stateWord } from '../../lib/session-list';
 import { openScreen } from '../../lib/open-screen';
 import { useNow } from '../../hooks/useNow';
 import type { WorkerState } from '../../hooks/useWorkers';
-import type { ProjectGroup, ProjectRow } from '../../lib/project-groups';
+import { projectWorker, type ProjectGroup, type ProjectRow } from '../../lib/project-groups';
 import { Divider, Group } from '../ui/group';
 import { Text } from '../ui/text';
 import { ListRow } from './ListRow';
@@ -20,60 +21,46 @@ const BLOCKED: Partial<Record<WorkerState, string>> = {
 };
 
 function warningOf({ worker, conversation }: ProjectRow) {
-  if (worker.state === 'connected' && conversation.status === 'needs-you') return 'Needs you';
+  if (worker.state === 'connected' && conversation.status === 'needs-you')
+    return stateWord(conversation.waitingReason) ?? 'Needs you';
   return BLOCKED[worker.state];
 }
 
-function detailOf({ worker, conversation }: ProjectRow, showWorker: boolean, now: number) {
-  const place = showWorker && worker.server.label;
+function detailOf({ worker, conversation }: ProjectRow, now: number) {
   const working = worker.state === 'connected' && conversation.status === 'running' && 'Working';
-  if (conversation.kind !== 'session')
-    return [working, place, conversation.shared && 'Shared'].filter(Boolean).join(' · ');
-  return [place, working || (!warningOf({ worker, conversation }) && formatRelativeTime(conversation.updatedAt, now))]
-    .filter(Boolean)
-    .join(' · ');
+  if (conversation.kind !== 'session') {
+    const idle = worker.state === 'connected' && conversation.status === 'idle' && 'Idle';
+    return [working || idle, conversation.shared && 'Shared'].filter(Boolean).join(' · ');
+  }
+  return working || (warningOf({ worker, conversation }) ? '' : formatRelativeTime(conversation.updatedAt, now));
 }
 
-export function ConversationRow({
-  row,
-  group,
-  showWorker,
-  summary,
-}: {
-  summary?: boolean;
-  row: ProjectRow;
-  group: string;
-  showWorker: boolean;
-}) {
+export function ConversationRow({ row, group, summary }: { summary?: boolean; row: ProjectRow; group: ProjectGroup }) {
   const now = useNow(MINUTE);
   const { worker, conversation } = row;
   const { chatId, title } = conversation;
-  const params = { workerId: worker.server.id, origin: worker.origin, chatId, project: group };
+  const params = { workerId: worker.server.id, origin: worker.origin, chatId, project: group.name };
   return (
     <ListRow
       testID={`${summary ? 'waiting' : 'conversation'}-${worker.server.id}-${chatId}`}
       title={title}
-      waiting={warningOf(row) === 'Needs you'}
+      worker={projectWorker(group, row)}
+      waiting={worker.state === 'connected' && conversation.status === 'needs-you'}
       running={worker.state === 'connected' && conversation.status === 'running'}
-      context={group}
-      detail={summary ? group : detailOf(row, showWorker, now)}
-      warning={summary ? undefined : warningOf(row)}
+      context={group.name}
+      detail={summary ? group.name : detailOf(row, now)}
+      warning={summary ? stateWord(conversation.waitingReason) : warningOf(row)}
       onPress={() => openScreen({ pathname: '/conversation', params })}
     />
   );
 }
 
 /** What waits for an answer first, then bots, then sessions. */
-function groupItems({ name, shared }: ProjectGroup, rows: ProjectRow[], showWorker: boolean) {
+function groupItems(group: ProjectGroup, rows: ProjectRow[]) {
+  const { shared } = group;
   const conversationItem = (row: ProjectRow) => ({
     id: `${row.worker.server.id}-${row.conversation.chatId}`,
-    node: (
-      <ConversationRow
-        row={row}
-        group={name}
-        showWorker={showWorker && rows.some((r) => r !== row && r.conversation.title === row.conversation.title)}
-      />
-    ),
+    node: <ConversationRow row={row} group={group} />,
   });
   return [
     ...shared.flatMap((entry) =>
@@ -81,7 +68,10 @@ function groupItems({ name, shared }: ProjectGroup, rows: ProjectRow[], showWork
     ),
     ...rows.filter(({ conversation }) => conversation.kind !== 'session').map(conversationItem),
     ...shared.flatMap((entry) =>
-      entry.bots.map((bot) => ({ id: `shared-${bot.id}`, node: <SharedBotRows entry={entry} bot={bot} /> })),
+      entry.bots.map((bot) => ({
+        id: `shared-${bot.id}`,
+        node: <SharedBotRows entry={entry} bot={bot} worker={projectWorker(group, bot)} />,
+      })),
     ),
     ...rows.filter(({ conversation }) => conversation.kind === 'session').map(conversationItem),
   ];
@@ -93,14 +83,14 @@ function emptyText({ shared, hasOlder }: ProjectGroup) {
 }
 
 /** One project's bots, shared bots and latest sessions, from whichever workers have them. */
-export function ProjectGroupList({ group, showWorker }: { group: ProjectGroup; showWorker: boolean }) {
+export function ProjectGroupList({ group }: { group: ProjectGroup }) {
   const [expanded, setExpanded] = useState(false);
   const { key, name, rows, shared } = group;
   const bots = rows.filter(({ conversation }) => conversation.kind !== 'session');
   const sessions = rows.slice(bots.length);
   const visible = expanded ? sessions : sessions.slice(0, VISIBLE_SESSIONS);
   const hidden = sessions.length - visible.length;
-  const items = groupItems(group, [...bots, ...visible], showWorker);
+  const items = groupItems(group, [...bots, ...visible]);
   return (
     <Group header={shared.length ? 'Shared' : undefined} testID={`project-group-${key}`}>
       {items.length === 0 && <Text className="min-h-11 px-4 py-3 text-mv-15 text-mv-text-2">{emptyText(group)}</Text>}
@@ -110,7 +100,11 @@ export function ProjectGroupList({ group, showWorker }: { group: ProjectGroup; s
           {node}
         </Fragment>
       ))}
-      {shared.flatMap((entry) => entry.removed.map((bot) => <RemovedBotRows key={bot.id} entry={entry} bot={bot} />))}
+      {shared.flatMap((entry) =>
+        entry.removed.map((bot) => (
+          <RemovedBotRows key={bot.id} entry={entry} bot={bot} worker={projectWorker(group, bot)} />
+        )),
+      )}
       {hidden > 0 && (
         <>
           <Divider />

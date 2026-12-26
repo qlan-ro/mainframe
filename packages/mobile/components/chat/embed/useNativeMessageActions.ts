@@ -38,6 +38,12 @@ export function useNativeMessageActions(
     const page = active.current;
     const valid = () => page && page === active.current && event.chatId === chatId && event.chatId === opened.current;
     if (!valid()) return;
+    if (event.type === 'message-actions' && event.action) {
+      if (!event.markdown.trim()) return;
+      if (event.action === 'copy') void copyText(event.text);
+      else void readAloud(replies.readAs ?? event.chatId, event.markdown);
+      return;
+    }
     const runInPage = (id: string, index: number) =>
       web.current?.injectJavaScript(
         `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptAction?.(${JSON.stringify(id)}, ${index}); true;`,

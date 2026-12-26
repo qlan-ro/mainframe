@@ -60,6 +60,10 @@ async fn review_is_private_to_the_initiator_and_expires_with_the_request() {
     let (_, listed) = worker.call(Some("t-b"), listing, Value::Null).await;
     assert_eq!(listed["data"][0]["waiting"], true, "{listed}");
     assert!(listed["data"][0].get("permission").is_none(), "{listed}");
+    assert!(listed["data"][0].get("waitingReason").is_none());
+    let (_, own) = worker.call(Some("t-a"), listing, Value::Null).await;
+    assert_eq!(own["data"][0]["waitingReason"], "permission");
+    assert!(!own.to_string().contains(SECRET));
     let ask = opaque(&chat, "review-1");
     let path = format!("GET /shared-bot/sessions/{session}/permission/{ask}");
     let review = |ticket| worker.call(Some(ticket), &path, Value::Null);
@@ -147,6 +151,7 @@ async fn a_cancelled_or_special_request_cannot_be_answered_from_a_consult() {
         .read_until("t-a", &session, |d| d["waiting"] == true)
         .await;
     assert!(read.get("permission").is_none(), "{read}");
+    assert_eq!(read["waitingReason"], "plan");
     let special = opaque(&chat, "plan-1");
     assert_eq!(worker.decide("t-a", &session, &special, "allow").await, 409);
     assert!(worker.live.answers().is_empty());
