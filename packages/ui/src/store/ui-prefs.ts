@@ -215,7 +215,7 @@ function sanitizeTranscriptPreference(persisted: unknown): Partial<PersistedUiPr
   const { transcriptMode: _retired, plainTranscript: _oldSwitch, ...state } = stored;
   return {
     ...state,
-    showRunningSteps: sanitizeShowRunningSteps(state.showRunningSteps),
+    showRunningSteps: sanitizeFinishedWork(stored) === 'open' || sanitizeShowRunningSteps(state.showRunningSteps),
     showMentionedFiles: state.showMentionedFiles === true,
     finishedWork: sanitizeFinishedWork(stored),
     openLinksIn: state.openLinksIn === 'browser' ? 'browser' : 'workspace',

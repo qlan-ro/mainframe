@@ -110,3 +110,14 @@ it.each([
   expect(inMainframe('Tool request')).toHaveTextContent('Also as a toast');
   expect(inMainframe('Plan approval')).toHaveTextContent('In the session only');
 });
+
+it('restores a rejected phone choice without undoing a different save', async () => {
+  update.mockRejectedValueOnce(new Error('Offline'));
+  render(<NotificationsPane port={31534} />);
+  const toggle = screen.getByRole('switch', { name: 'Task complete' });
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole('switch', { name: 'Session error' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. Still on. Offline');
+  expect(toggle).toBeChecked();
+  expect(screen.getByRole('switch', { name: 'Session error' })).not.toBeChecked();
+});

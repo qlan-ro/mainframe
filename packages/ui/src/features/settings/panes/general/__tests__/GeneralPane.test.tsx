@@ -1,5 +1,7 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { group, options, pick } from '../../shared/select-test';
+import { HistoryPane } from '../HistoryPane';
+import { LinkSettings } from '../LinkSettings';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { GENERAL_DEFAULTS, type UpdateStatus } from '@qlan-ro/mainframe-types';
 import { getHost } from '@/lib/host';
@@ -21,33 +23,23 @@ function holdSave() {
 }
 
 const general = () => useSettingsStore.getState().general;
-const group = (name: string) => screen.getByRole('radiogroup', { name });
-const options = (name: string) => within(group(name)).getAllByRole('radio');
-const checked = (name: string) =>
-  options(name).flatMap((item) => (item.ariaChecked === 'true' ? item.textContent : []));
-const pick = (name: string, option: string) => within(group(name)).getByRole('radio', { name: option });
-
+const checked = (name: string) => [group(name).textContent];
 beforeEach(() => {
   useSettingsStore.getState().loadGeneral(structuredClone(GENERAL_DEFAULTS));
   useUiPrefs.setState(useUiPrefs.getInitialState(), true);
   useTheme.setState({ mode: 'light', resolvedMode: 'light', uiScale: 'normal' });
   update.mockReset().mockResolvedValue(undefined);
-  render(<GeneralPane port={9999} />);
-});
-
-it('titles its sections but not itself, since the settings surface owns the title', () => {
-  expect(screen.getAllByRole('heading').map((heading) => `${heading.tagName} ${heading.textContent}`)).toEqual([
-    'H3 Appearance',
-    'H3 Links',
-    'H3 Worktree directory',
-    'H3 Chats',
-    'H3 Clean up history',
-    'H3 Updates',
-  ]);
+  render(
+    <>
+      <GeneralPane port={9999} />
+      <LinkSettings />
+      <HistoryPane port={9999} />
+    </>,
+  );
 });
 
 it('gives every General choice a line of help', () => {
-  for (const choice of [...screen.getAllByRole('radiogroup'), ...screen.getAllByRole('switch')]) {
+  for (const choice of [...screen.getAllByRole('combobox'), screen.getByTestId('idle-compaction-enabled')]) {
     expect(choice).toHaveAccessibleDescription(/\w+ .*\.$/);
   }
 });
@@ -55,28 +47,21 @@ it('gives every General choice a line of help', () => {
 it.each([
   ['Mode', 'Light', 'Dark', () => useTheme.getState().mode, 'dark'],
   ['UI size', 'Normal', 'Large', () => useTheme.getState().uiScale, 'large'],
-  ['Finished work', 'Fold', 'Keep open', () => useUiPrefs.getState().finishedWork, 'open'],
   ['Open links in', 'Workspace', 'Browser', () => useUiPrefs.getState().openLinksIn, 'browser'],
 ])('moves %s from %s to %s by click or keyboard, on this device only', async (name, from, to, read, saved) => {
-  const user = userEvent.setup();
   expect(checked(name)).toEqual([from]);
-  await user.click(pick(name, to));
-  expect(read()).toBe(saved);
-  // Pressing the selected option again must not clear the choice.
-  await user.click(pick(name, to));
+  fireEvent.click(pick(name, to));
   expect(read()).toBe(saved);
   expect(checked(name)).toEqual([to]);
-
-  await user.keyboard('{ArrowLeft}{Enter}');
+  fireEvent.click(pick(name, from));
   expect(checked(name)).toEqual([from]);
-  await user.keyboard('{ArrowRight} ');
-  expect(checked(name)).toEqual([to]);
   expect(update).not.toHaveBeenCalled();
 });
 
 it('saves the update channel', async () => {
   expect(checked('Channel')).toEqual(['Stable']);
-  await act(async () => fireEvent.click(pick('Channel', 'Pre-release (RC)')));
+  const option = pick('Channel', 'Pre-release (RC)');
+  await act(async () => fireEvent.click(option));
   expect(update).toHaveBeenCalledExactlyOnceWith(9999, { updateChannel: 'prerelease' });
   expect(checked('Channel')).toEqual(['Pre-release (RC)']);
 });
@@ -170,12 +155,12 @@ it.each([
   fireEvent.click(pick(RELEASE, option));
   expect(update).toHaveBeenCalledExactlyOnceWith(9999, { historyRelease: { idleMinutes } });
   expect(checked(RELEASE)).toEqual([option]);
-  expect(pick(RELEASE, '5 min')).toBeDisabled();
+  expect(group(RELEASE)).toBeDisabled();
   expect(general().historyRelease.idleMinutes).toBe(10);
   await save.accept();
   expect(general().historyRelease.idleMinutes).toBe(idleMinutes);
   expect(checked(RELEASE)).toEqual([option]);
-  expect(pick(RELEASE, '5 min')).toBeEnabled();
+  expect(group(RELEASE)).toBeEnabled();
 });
 
 it('offers the idle times, adds a stored one it does not offer, and returns to it when a save fails', async () => {
@@ -183,6 +168,7 @@ it('offers the idle times, adds a stored one it does not offer, and returns to i
     "After this long unopened and unused, a chat's display data leaves memory. It is rebuilt when you return.",
   );
   expect(options(RELEASE).map((item) => item.textContent)).toEqual(['5 min', '10 min', '30 min', '1 hour', 'Never']);
+  fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
   expect(checked(RELEASE)).toEqual(['10 min']);
 
   act(() => useSettingsStore.getState().patchGeneral({ historyRelease: { idleMinutes: 15 } }));

@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { gateKinds, type GateKind } from '@/features/request-toasts/request-model';
 import { useRequestToastPreferences } from '@/features/request-toasts/request-toast-preferences';
-import { useSettingsStore } from '@/store/settings';
+import { useNotification } from './use-notification';
 import { SettingGroup } from '../shared/SettingGroup';
 import { SettingRow } from '../shared/SettingRow';
 
@@ -47,6 +47,7 @@ function PushToPhone({
   ...props
 }: {
   first: boolean;
+  disabled: boolean;
   checked: boolean;
   onChange: (on: boolean) => void;
   testId: string;
@@ -58,29 +59,35 @@ function PushToPhone({
         Push to phone
       </Label>
       <div className="flex h-8 items-center">
-        <Switch id={id} checked={props.checked} onCheckedChange={props.onChange} data-testid={props.testId} />
+        <Switch
+          disabled={props.disabled}
+          id={id}
+          checked={props.checked}
+          onCheckedChange={props.onChange}
+          data-testid={props.testId}
+        />
       </div>
     </div>
   );
 }
 
-/** Each request once, with where it shows: in the app on this computer, and on the paired phones. */
-export function RequestSettings({ onPushChange }: { onPushChange: (key: PushKey, on: boolean) => void }) {
-  const permission = useSettingsStore((s) => s.general.notifications.permission);
+function Request({ port, item, first }: { port: number; item: (typeof REQUESTS)[number]; first: boolean }) {
+  const { kind, push, description, testId } = item;
+  const { error, ...control } = useNotification(port, 'permission', push);
+  return (
+    <SettingRow label={gateKinds[kind]} description={description} error={error}>
+      <div role="group" aria-label={gateKinds[kind]} className="flex flex-wrap gap-4">
+        <InMainframe kind={kind} first={first} />
+        <PushToPhone first={first} {...control} testId={'settings-notify-' + testId + '-toggle'} />
+      </div>
+    </SettingRow>
+  );
+}
+export function RequestSettings({ port }: { port: number }) {
   return (
     <SettingGroup title="Requests">
-      {REQUESTS.map(({ kind, push, testId, description }, index) => (
-        <SettingRow key={kind} label={gateKinds[kind]} description={description}>
-          <div role="group" aria-label={gateKinds[kind]} className="flex gap-4">
-            <InMainframe kind={kind} first={index === 0} />
-            <PushToPhone
-              first={index === 0}
-              checked={permission[push]}
-              onChange={(on) => onPushChange(push, on)}
-              testId={`settings-notify-${testId}-toggle`}
-            />
-          </div>
-        </SettingRow>
+      {REQUESTS.map((item, i) => (
+        <Request key={item.kind} port={port} item={item} first={i === 0} />
       ))}
     </SettingGroup>
   );

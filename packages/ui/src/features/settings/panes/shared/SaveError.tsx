@@ -7,7 +7,7 @@ export function SaveError({ message }: { message: string | null | undefined }) {
   if (!message) return null;
   return (
     <p role="alert" className="text-xs text-fail">
-      {message}
+      Not saved. {message}
     </p>
   );
 }
