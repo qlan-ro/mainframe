@@ -1,10 +1,8 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { useUiPrefs, isSessionPanelSectionOpen } from '@/store/ui-prefs';
 import { ActivityBatch, activityGroups, glance } from './ActivityGroups';
-/**
- * ActivitySection — everything the session is running or has run: ongoing work
- * first (needs-you, running, queued, scheduled), finished work under Earlier.
- */
+/** Everything the session runs or has run: ongoing work first, finished work under Earlier. */
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { useChatExtras } from '@/features/chat/runtime/chat-extras';
@@ -264,7 +262,7 @@ export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
           >
             <ChevronRight className={cn('size-3', open && 'rotate-90')} />
             Activity
-            {known && <span className="ml-auto min-w-0 truncate">{counts}</span>}
+            {known && <FadeLabel className="ml-auto">{counts}</FadeLabel>}
           </button>
         </h3>
       }

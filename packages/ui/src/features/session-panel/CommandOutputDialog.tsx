@@ -4,6 +4,7 @@
  * answered when it started; the output moves into that row with the transcript
  * redesign (T1a), and this goes.
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { BackgroundTaskOutput } from '@/lib/api/background-tasks';
@@ -32,7 +33,8 @@ interface Reading {
 }
 
 /** Read again and again while the command runs, and once more when it ends. */
-function useOutput(read: () => Promise<BackgroundTaskOutput>, running: boolean): Reading {
+function useOutput(read: () => Promise<BackgroundTaskOutput>, running: boolean) {
+  const [attempt, setAttempt] = useState(0);
   const [reading, setReading] = useState<Reading>({ output: null, error: null });
   useEffect(() => {
     let active = true;
@@ -51,8 +53,8 @@ function useOutput(read: () => Promise<BackgroundTaskOutput>, running: boolean):
       active = false;
       clearTimeout(timer);
     };
-  }, [read, running]);
-  return reading;
+  }, [read, running, attempt]);
+  return { ...reading, retry: () => setAttempt((n) => n + 1) };
 }
 
 /** Opens at the end and stays there as text arrives, unless the reader scrolled up. */
@@ -80,8 +82,8 @@ function OutputText({ text }: { text: string }) {
 
 /** Mounted while the dialog is open, so each opening reads afresh. */
 function OutputBody({ read, running }: Pick<CommandOutputDialogProps, 'read' | 'running'>) {
-  const { output, error } = useOutput(read, running);
-  if (!output && !error) return <p className="text-muted-foreground">Loading output…</p>;
+  const { output, error, retry } = useOutput(read, running);
+  if (!output && !error) return <StateRow state="loading" message="Loading the output…" />;
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {output?.truncated && (
@@ -92,9 +94,13 @@ function OutputBody({ read, running }: Pick<CommandOutputDialogProps, 'read' | '
       {output?.text && <OutputText text={output.text} />}
       {output && !output.text && <p className="text-muted-foreground">{running ? 'No output yet' : 'No output'}</p>}
       {error && (
-        <p role="alert" className="text-fail">
-          {error}
-        </p>
+        <StateRow
+          state="failed"
+          message="Couldn’t read the output"
+          reason={error}
+          onRetry={retry}
+          testId="session-panel-output-retry"
+        />
       )}
       {running && (
         <p
@@ -129,7 +135,9 @@ export function CommandOutputDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle className="pr-8 wrap-break-word">{title}</DialogTitle>
+          <DialogTitle fade className="pr-8">
+            {title}
+          </DialogTitle>
           <DialogDescription className="text-xs wrap-break-word">
             {command && command !== title ? <code className="font-mono">{command}</code> : 'Background command'}
           </DialogDescription>

@@ -36,7 +36,6 @@ export function LaterMessages() {
         <Button
           data-testid="chat-load-later"
           variant="ghost"
-          size="sm"
           onClick={() => {
             void load?.().catch(() => undefined);
           }}

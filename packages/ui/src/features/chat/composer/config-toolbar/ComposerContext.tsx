@@ -101,7 +101,7 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
             aria-label={`Context ${displayPercent}% used`}
             aria-describedby={descriptionId}
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             data-testid="composer-context-percent"
             className={cn(
               'size-7 rounded-md hover:bg-sidebar-accent focus-visible:focus-line',
@@ -210,7 +210,6 @@ function CompactContextAction({
         data-testid="composer-context-compact"
         className="w-full justify-start"
         variant="ghost"
-        size="sm"
         disabled={!enabled}
         onKeyDown={(event) => {
           if (event.key !== 'Tab') return;

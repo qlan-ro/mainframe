@@ -1,7 +1,7 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { AttachmentTrigger } from '@/components/ui/attachment';
-import { Button } from '@/components/ui/button';
 import { Dialog, DialogTitle, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
@@ -60,24 +60,21 @@ function LoadFile({ id }: { id: string }) {
       active = false;
     };
   }, [port, chatId, id, attempt]);
-  if (!chatId || port == null) return <p role="status">Session unavailable.</p>;
+  if (!chatId || port == null) return <StateRow state="empty" message="This session isn’t available" />;
   if (result === 'failed')
     return (
-      <p role="alert">
-        Could not load the file.{' '}
-        <Button
-          variant="ghost"
-          data-testid="chat-attachment-retry"
-          onClick={() => {
-            setResult(undefined);
-            setAttempt(attempt + 1);
-          }}
-        >
-          Retry
-        </Button>
-      </p>
+      <StateRow
+        state="failed"
+        message="Couldn’t load the file"
+        reason="The worker didn’t send it"
+        onRetry={() => {
+          setResult(undefined);
+          setAttempt(attempt + 1);
+        }}
+        testId="chat-attachment-retry"
+      />
     );
-  return result ? <FileContents file={result} /> : <p role="status">Loading file…</p>;
+  return result ? <FileContents file={result} /> : <StateRow state="loading" message="Loading the file…" />;
 }
 
 export function SentFile({ id, name }: { id: string; name: string }) {
@@ -87,7 +84,9 @@ export function SentFile({ id, name }: { id: string; name: string }) {
         <AttachmentTrigger data-testid={`chat-open-attachment-${id}`} aria-label={`Open ${name}`} />
       </DialogTrigger>
       <DialogContent aria-describedby={undefined} className="min-w-0 sm:max-w-3xl">
-        <DialogTitle className="break-all">{name}</DialogTitle>
+        <DialogTitle fade className="pr-8">
+          {name}
+        </DialogTitle>
         <LoadFile id={id} />
       </DialogContent>
     </Dialog>

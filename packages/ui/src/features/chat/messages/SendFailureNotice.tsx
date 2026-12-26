@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button';
+import { Hint } from '@/components/ui/hint';
 import { drop, REMOVABLE } from '../outbox/outbox';
 import type { PromptRemedy } from '@qlan-ro/mainframe-types';
 import { useChatExtras } from '../runtime/chat-extras';
@@ -33,35 +35,31 @@ export function SendFailureNotice({ error, clientId, remedy, deliveryUnknown }: 
           {deliveryUnknown ? 'Not confirmed' : 'Failed to send'}
         </span>
         {canResend && remedy === 'unarchive_native_session' && (
-          <button
-            type="button"
-            data-testid="chat-user-message-unarchive"
-            title="Unarchive this chat's thread in the provider, then send again"
-            onClick={() => void resend(remedy)}
-            className="text-xs font-medium text-accent-ink hover:underline"
-          >
-            Unarchive
-          </button>
+          <Hint label="Unarchives this chat in the provider, then sends again">
+            <Button
+              size="xs"
+              variant="outline"
+              data-testid="chat-user-message-unarchive"
+              onClick={() => void resend(remedy)}
+            >
+              Unarchive
+            </Button>
+          </Hint>
         )}
         {canResend && (
-          <button
-            type="button"
-            data-testid="chat-user-message-retry"
-            onClick={() => void resend()}
-            className="text-xs font-medium text-accent-ink hover:underline"
-          >
+          <Button size="xs" variant="outline" data-testid="chat-user-message-retry" onClick={() => void resend()}>
             Retry
-          </button>
+          </Button>
         )}
         {canResend && (
-          <button
-            type="button"
+          <Button
+            size="xs"
+            variant="ghost"
             data-testid="chat-user-message-remove"
             onClick={() => drop(clientId, REMOVABLE)}
-            className="text-xs font-medium text-accent-ink hover:underline"
           >
             Remove
-          </button>
+          </Button>
         )}
       </div>
       <p

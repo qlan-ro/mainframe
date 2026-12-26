@@ -71,16 +71,17 @@ export function PickerStrip({ sources, shownId, pending, onShow, onAdd, onDown, 
           <SourceTile key={source.id} source={source} shownId={shownId} pending={pending} onShow={onShow} {...rest} />
         ))}
       </div>
-      <button
-        type="button"
-        aria-label="Add a provider"
-        title="Add a provider in Settings"
-        data-testid="composer-model-add-provider"
-        onClick={onAdd}
-        className={cn(TILE, 'text-picker-sub hover:bg-picker-lit hover:text-picker-ink')}
-      >
-        <Plus aria-hidden className="size-[15px]" strokeWidth={1.5} />
-      </button>
+      <Hint label="Add a provider in Settings" side="top">
+        <button
+          type="button"
+          aria-label="Add a provider"
+          data-testid="composer-model-add-provider"
+          onClick={onAdd}
+          className={cn(TILE, 'text-picker-sub hover:bg-picker-lit hover:text-picker-ink')}
+        >
+          <Plus aria-hidden className="size-[15px]" strokeWidth={1.5} />
+        </button>
+      </Hint>
     </div>
   );
 }
@@ -92,8 +93,11 @@ type SourceTileProps = Pick<PickerStripProps, 'shownId' | 'activeId' | 'pending'
 function SourceTile({ source, shownId, activeId, pending, blockedReason, onShow }: SourceTileProps) {
   const blocked = blockedReason != null && source.adapterId !== activeId;
   const colour = source.id !== shownId && !source.group ? providerMarkColor(source.adapterId) : null;
-  const button = (
+  return (
     <StripTile
+      reason={
+        blocked ? { text: blockedReason, testId: `composer-adapter-switch-blocked-${source.adapterId}` } : undefined
+      }
       id={source.id}
       label={source.installed ? `Provider: ${source.name}` : `${source.name} is not installed`}
       on={source.id === shownId}
@@ -109,13 +113,6 @@ function SourceTile({ source, shownId, activeId, pending, blockedReason, onShow 
       {source.id === shownId && <span className="max-w-28 truncate text-xs">{source.name}</span>}
     </StripTile>
   );
-  if (!blocked) return button;
-  // A disabled button swallows pointer events, so the explanation rides on a wrapper span.
-  return (
-    <Hint label={blockedReason} side="top">
-      <span data-testid={`composer-adapter-switch-blocked-${source.adapterId}`}>{button}</span>
-    </Hint>
-  );
 }
 
 interface StripTileProps {
@@ -123,32 +120,37 @@ interface StripTileProps {
   label: string;
   on: boolean;
   off: boolean;
+  reason?: { text: string; testId: string };
   testId: string;
   onClick: () => void;
   children: ReactNode;
 }
 
-function StripTile({ id, label, on, off, testId, onClick, children }: StripTileProps) {
+function StripTile({ id, label, on, off, reason, testId, onClick, children }: StripTileProps) {
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={on}
-      aria-label={label}
-      title={label}
-      tabIndex={on ? 0 : -1}
-      disabled={off}
-      data-testid={testId}
-      onClick={onClick}
-      className={cn(
-        TILE,
-        on
-          ? 'w-auto min-w-[33px] gap-1.5 bg-picker-tile px-2 text-picker-tile-ink'
-          : 'hover:bg-picker-lit disabled:opacity-35 disabled:hover:bg-transparent',
-        !on && id === FAVOURITES && 'text-picker-ink disabled:opacity-100',
-      )}
-    >
-      {children}
-    </button>
+    // A disabled button swallows pointer events, so the label rides on a span around it.
+    <Hint label={reason?.text ?? label} side="top">
+      <span className="inline-flex" data-testid={reason?.testId}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={on}
+          aria-label={label}
+          tabIndex={on ? 0 : -1}
+          disabled={off}
+          data-testid={testId}
+          onClick={onClick}
+          className={cn(
+            TILE,
+            on
+              ? 'w-auto min-w-[33px] gap-1.5 bg-picker-tile px-2 text-picker-tile-ink'
+              : 'hover:bg-picker-lit disabled:opacity-35 disabled:hover:bg-transparent',
+            !on && id === FAVOURITES && 'text-picker-ink disabled:opacity-100',
+          )}
+        >
+          {children}
+        </button>
+      </span>
+    </Hint>
   );
 }

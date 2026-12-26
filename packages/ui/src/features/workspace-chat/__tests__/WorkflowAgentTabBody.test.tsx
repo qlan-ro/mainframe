@@ -219,7 +219,7 @@ it('reads again as the agent works, or is tried again, while in front, and keeps
 it('offers Retry when the daemon does not answer', async () => {
   api.files.mockRejectedValueOnce(new Error('offline'));
   await show();
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not load this agent.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this agent');
   fireEvent.click(screen.getByTestId('workspace-agent-retry-task-1-0'));
   await settle();
   expect(screen.queryByRole('alert')).toBeNull();
@@ -243,7 +243,7 @@ it('looks up a run the chat has not got, reads no files of it while hidden, and 
   api.runs.mockRejectedValueOnce(new Error('offline'));
   const { redraw } = await show(0, false);
   expect(api.runs).toHaveBeenCalledExactlyOnceWith(31415, 'chat-1');
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not load this workflow run.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this workflow run');
   expect(screen.queryByRole('status')).toBeNull();
 
   const retry = () => fireEvent.click(screen.getByTestId('workspace-agent-run-retry-task-1-0'));
@@ -259,6 +259,6 @@ it('looks up a run the chat has not got, reads no files of it while hidden, and 
 it('says so when the chat’s runs lack the run', async () => {
   world.runs = {};
   await show();
-  expect(screen.getByRole('status')).toHaveTextContent('This workflow run is no longer in the chat’s history.');
+  expect(screen.getByRole('status')).toHaveTextContent('This workflow run is no longer in the chat’s history');
   expect(screen.queryByRole('alert')).toBeNull();
 });

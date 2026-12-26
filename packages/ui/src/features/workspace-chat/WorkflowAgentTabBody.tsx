@@ -6,10 +6,10 @@
  * and a read that failed offers Retry. A run is shown running only while the
  * daemon holds its task (`withTaskEvidence`).
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
 import { useControllerState } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -94,21 +94,21 @@ export function WorkflowAgentTabBody({ tabId, chatId, taskId, agentIndex, title,
 }
 
 function RunStatus({ read, retry, testKey }: { read: RunRead; retry: () => void; testKey: string }) {
-  if (read.state === 'failed') {
-    return (
-      <div role="alert" className="px-[22px] pt-3 text-xs text-muted-foreground">
-        Could not load this workflow run.
-        <Button data-testid={`workspace-agent-run-retry-${testKey}`} variant="ghost" size="sm" onClick={retry}>
-          Retry
-        </Button>
-      </div>
-    );
-  }
   return (
-    <p role="status" className="px-[22px] pt-3 text-sm text-muted-foreground">
-      {read.state === 'loading'
-        ? 'Loading the workflow agent…'
-        : 'This workflow run is no longer in the chat’s history.'}
-    </p>
+    <div className="px-[22px] pt-3">
+      {read.state === 'failed' ? (
+        <StateRow
+          state="failed"
+          message="Couldn’t load this workflow run"
+          reason="The worker didn’t send it"
+          onRetry={retry}
+          testId={`workspace-agent-run-retry-${testKey}`}
+        />
+      ) : read.state === 'loading' ? (
+        <StateRow state="loading" message="Loading the workflow agent…" />
+      ) : (
+        <StateRow state="empty" message="This workflow run is no longer in the chat’s history" />
+      )}
+    </div>
   );
 }

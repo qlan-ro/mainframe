@@ -1,6 +1,6 @@
-import { LoaderCircle } from 'lucide-react';
+import { Spinner } from '@/components/ui/spinner';
 
 /** The small blue spinner that marks running work. */
 export function ActivitySpinner() {
-  return <LoaderCircle aria-hidden className="size-3 shrink-0 animate-spin text-live motion-reduce:animate-none" />;
+  return <Spinner aria-hidden role="presentation" className="size-3 shrink-0 text-live" />;
 }

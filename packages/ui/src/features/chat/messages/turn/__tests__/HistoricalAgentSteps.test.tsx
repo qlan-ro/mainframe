@@ -134,7 +134,7 @@ it('loads on open, pages up as the reader scrolls up, and reuses its pages on re
     .mockReturnValueOnce(new Promise<HistoryPageResult>((done) => (resolve = done)))
     .mockResolvedValueOnce(page(['older']));
   const view = show();
-  expect(screen.getByRole('status')).toHaveTextContent('Loading sub-agent history…');
+  expect(screen.getByRole('status')).toHaveTextContent('Loading the sub-agent’s steps…');
   expect(request).toHaveBeenCalledWith('agent', undefined);
   await act(async () => resolve(page(['latest'], 'floor')));
   expect(rows()).toEqual(['latest']);
@@ -168,7 +168,7 @@ it('replaces a stale transcript with a fresh newest page', async () => {
 it('shows a retry after an error and loads content when retried', async () => {
   request.mockRejectedValueOnce(new Error('request failed')).mockResolvedValueOnce(page(['recovered']));
   show();
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load sub-agent history.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the sub-agent’s steps');
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByText('recovered')).toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();

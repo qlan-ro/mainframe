@@ -55,7 +55,7 @@ export function SessionPanelToggle({
         aria-pressed={showing}
         aria-haspopup={fits ? undefined : 'dialog'}
         variant="ghost"
-        size="icon-sm"
+        size="icon"
         onClick={(event) => {
           // A zone's strip focuses its zone on pointerdown; the toggle must not
           // also bubble into anything that treats a click as "activate".

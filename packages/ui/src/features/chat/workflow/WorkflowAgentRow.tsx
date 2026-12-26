@@ -5,6 +5,7 @@
  * — errors and stale notes open themselves, the rest sit behind the chevron.
  * `model`, `attempt` and the tool-call count stay in the row's hover hint (D19).
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
 import { ChevronDown, PanelRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -107,14 +108,14 @@ function AgentToggle({
       onClick={onToggle}
       className="flex h-5.5 w-full items-center gap-1.5 text-left"
     >
-      <span
+      <FadeLabel
         className={cn(
-          'min-w-0 flex-1 truncate font-mono text-xs',
+          'flex-1 font-mono text-xs',
           agent.state === 'unknown' ? 'text-muted-foreground' : 'text-foreground',
         )}
       >
         {agent.label}
-      </span>
+      </FadeLabel>
       <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
         {/* A just-spawned agent has no usage yet — "0 · 2s" is noise. */}
         {agent.tokens > 0 ? `${formatAgentTokens(agent.tokens)} · ` : ''}

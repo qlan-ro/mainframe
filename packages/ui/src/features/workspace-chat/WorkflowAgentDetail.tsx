@@ -1,7 +1,7 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useMemo, type ReactNode } from 'react';
 
 import type { ClaudeWorkflowAgent, ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AgentOutcome } from '@/features/chat/messages/turn/agent-outcome';
 import { AgentWorldProvider } from '@/features/chat/messages/turn/agent-world';
@@ -101,17 +101,16 @@ function AgentBody({ chatId, run, agent, testKey, read }: AgentBodyProps) {
     <>
       <ProseBlock label="Prompt" testId={`workspace-agent-brief-${testKey}`} source={prompt} />
       {error && files === undefined && (
-        <div role="alert" className="text-xs text-muted-foreground">
-          Could not load this agent.
-          <Button data-testid={`workspace-agent-retry-${testKey}`} variant="ghost" size="sm" onClick={retry}>
-            Retry
-          </Button>
-        </div>
+        <StateRow
+          state="failed"
+          message="Couldn’t load this agent"
+          reason="The worker didn’t send its steps"
+          onRetry={retry}
+          testId={`workspace-agent-retry-${testKey}`}
+        />
       )}
       {!error && files === undefined && history.note === null && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading the workflow agent…
-        </p>
+        <StateRow state="loading" message="Loading the workflow agent…" />
       )}
       {history.steps && shown.runId && (
         <AgentSteps chatId={chatId} run={run} agent={agent} shown={shown} prompt={prompt} result={result?.text ?? ''} />

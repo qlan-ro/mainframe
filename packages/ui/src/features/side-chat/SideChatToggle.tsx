@@ -1,7 +1,7 @@
 'use client';
 
+import { Spinner } from '@/components/ui/spinner';
 import { useUnreadStore } from '@/store/unread-store';
-import { LoaderCircle } from 'lucide-react';
 import { ChatsIcon } from '@/components/ui/glyphs';
 import { useAuiState } from '@assistant-ui/react';
 import type { ContextMenuItem } from '@/components/ui/context-menu';
@@ -95,7 +95,7 @@ export function SideChatToggle({ menuItem: MenuItem, collapse = false }: SideCha
       >
         <span className="relative">
           {status === 'running' ? (
-            <LoaderCircle className="animate-spin text-primary motion-reduce:animate-none" />
+            <Spinner aria-hidden role="presentation" className="text-primary" />
           ) : (
             <ChatsIcon className={inFront && !isWaiting ? 'text-primary' : STATUS_TONE[status]} />
           )}

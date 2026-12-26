@@ -26,7 +26,7 @@ export function ConversationExportButton({
     try {
       await downloadMarkdown(await load(), name);
     } catch (error) {
-      mfToast.error('Could not export the transcript', { description: errorMessage(error) });
+      mfToast.error('Couldn’t export the transcript', { description: errorMessage(error) });
     } finally {
       setBusy(false);
     }

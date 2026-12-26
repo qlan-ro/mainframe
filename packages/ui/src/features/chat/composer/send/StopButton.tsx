@@ -1,5 +1,5 @@
+import { Spinner } from '@/components/ui/spinner';
 import { useRef } from 'react';
-import { Loader2Icon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { InputGroupButton } from '@/components/ui/input-group';
 import { ComposerHint } from '../composer-card-context';
@@ -28,7 +28,7 @@ export function StopButton({ stop, testId = 'chat-composer-cancel' }: { stop: St
         )}
       >
         {stop.stopping ? (
-          <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" />
+          <Spinner aria-hidden role="presentation" className="size-4" />
         ) : (stop.count ?? 1) > 1 ? (
           <span>
             <span className="@max-[400px]/composer:hidden">Stop all </span>

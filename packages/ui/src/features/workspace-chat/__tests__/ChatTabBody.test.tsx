@@ -132,7 +132,7 @@ it('is the whole chat of a fork: its actions, its own draft and files, and a way
   expect(switchToThread).toHaveBeenCalledWith('__LOCALID_1');
   openMenu();
   await act(async () => fireEvent.click(screen.getByTestId('workspace-chat-export')));
-  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not export the transcript', { description: 'gone' });
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Couldn’t export the transcript', { description: 'gone' });
   expect(screen.getByTestId('workspace-chat-export')).toBeEnabled();
 
   // It has the composer while it is open, and is viewed while in front, under both ids.

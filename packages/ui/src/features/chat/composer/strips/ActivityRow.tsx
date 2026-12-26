@@ -1,4 +1,5 @@
 /** One item of the strip above the composer: its icon, title, action and status, on the list's columns. */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useWorkflowRun } from '../../workflow/use-workflow-run';
 import { activityStatus } from '@/features/session-panel/activity-status';
 import { Button } from '@/components/ui/button';
@@ -122,7 +123,7 @@ export function ItemRow({ item, chatId, adapterId, now, trailing, hidden }: Item
       )}
       <Icon aria-hidden className="pointer-events-none size-4 shrink-0 text-muted-foreground" />
       <div className="pointer-events-none flex min-w-0 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-foreground">{entry.title}</span>
+        <FadeLabel className="flex-1 text-foreground">{entry.title}</FadeLabel>
         {hidden != null && (
           <span className="shrink-0 text-meta/[1.45] text-muted-foreground tabular-nums">+{hidden}</span>
         )}

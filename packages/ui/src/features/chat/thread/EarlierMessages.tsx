@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { ArrowUpIcon } from 'lucide-react';
@@ -44,7 +45,6 @@ export function EarlierMessages() {
         <Button
           data-testid={history.error ? 'chat-load-earlier-retry' : 'chat-load-earlier'}
           variant="ghost"
-          size="sm"
           onClick={() => {
             void extras?.loadEarlier?.().catch(() => undefined);
           }}
@@ -100,7 +100,7 @@ function OwnedBoundary({
       data-testid="chat-history-boundary"
       data-state={state}
       className="flex h-12 items-center justify-center gap-2 text-xs text-muted-foreground outline-none focus-visible:focus-line"
-      aria-live="polite"
+      aria-live={state === 'error' ? undefined : 'polite'}
     >
       {state === 'loading' && (
         <>
@@ -109,15 +109,16 @@ function OwnedBoundary({
         </>
       )}
       {state === 'error' && (
-        <>
-          <span className="truncate">{error}</span>
-          <Button data-testid="chat-load-earlier-retry" variant="ghost" size="sm" onClick={retry}>
-            Retry
-          </Button>
-        </>
+        <StateRow
+          state="failed"
+          message="Couldn’t load the earlier messages"
+          reason={error ?? ''}
+          onRetry={retry}
+          testId="chat-load-earlier-retry"
+        />
       )}
       {state === 'more' && (
-        <Button data-testid="chat-load-earlier" variant="ghost" size="sm" onClick={retry}>
+        <Button data-testid="chat-load-earlier" variant="ghost" onClick={retry}>
           <ArrowUpIcon />
           Earlier messages
         </Button>

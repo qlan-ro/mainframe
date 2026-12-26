@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useContext, useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import { FindContext } from './find-in-chat-store';
@@ -31,7 +32,7 @@ export function FindResults({ root, onChoose }: { root: Element | null; onChoose
             className="flex w-full items-center gap-2 px-3 py-1 text-left text-sm hover:bg-accent focus-visible:focus-line-inset aria-current:bg-accent"
           >
             <span className="shrink-0 text-muted-foreground">{author}</span>
-            <span className="min-w-0 flex-1 truncate">
+            <FadeLabel className="flex-1">
               {before}
               {hit && (
                 <mark
@@ -44,7 +45,7 @@ export function FindResults({ root, onChoose }: { root: Element | null; onChoose
                 </mark>
               )}
               {after}
-            </span>
+            </FadeLabel>
             <span className="shrink-0 text-muted-foreground">{time}</span>
           </button>
         );

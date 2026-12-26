@@ -52,11 +52,11 @@ export function DroppedDraft({ chatId, text }: { chatId: string; text: string })
       <div className="whitespace-pre-wrap select-text">{text}</div>
       <div className="flex flex-wrap gap-1.5">
         {id && (
-          <Button data-testid={'chat-recover-' + chatId} variant="outline" size="sm" onClick={() => void prepare()}>
+          <Button data-testid={'chat-recover-' + chatId} variant="outline" onClick={() => void prepare()}>
             Send it yourself
           </Button>
         )}
-        <Button data-testid={'chat-dropped-copy-' + chatId} variant="ghost" size="sm" onClick={() => void copy()}>
+        <Button data-testid={'chat-dropped-copy-' + chatId} variant="ghost" onClick={() => void copy()}>
           Copy text
         </Button>
       </div>

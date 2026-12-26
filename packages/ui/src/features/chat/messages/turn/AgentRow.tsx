@@ -131,7 +131,6 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
     <Button
       data-testid={`chat-agent-earlier-steps-${part.toolCallId}`}
       variant="ghost"
-      size="sm"
       onClick={() => setAllSteps(true)}
     >
       Earlier steps

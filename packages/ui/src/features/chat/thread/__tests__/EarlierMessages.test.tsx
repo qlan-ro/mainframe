@@ -215,7 +215,7 @@ describe('the row above the first message', () => {
   it.each<[string, Partial<typeof chat.now>, Partial<TranscriptScrollController>, string]>([
     ['more', {}, {}, 'Earlier messages'],
     ['loading', { loading: true }, {}, 'Loading earlier messages'],
-    ['error', { error: 'Could not load' }, {}, 'Could not loadRetry'],
+    ['error', { error: 'Could not load' }, {}, 'Couldn’t load the earlier messages · Could not loadRetry'],
     ['start', { hasMore: false }, {}, 'Beginning of conversation'],
     ['pending', { hasMore: false }, { tailPending: pending }, ''],
   ])('says what is above the plain list (%s), at one height and with no alert in the live region', (...row) => {
@@ -225,7 +225,8 @@ describe('the row above the first message', () => {
     expect(boundary()).toHaveAttribute('data-state', state);
     expect(boundary()).toHaveTextContent(new RegExp(`^${text}$`));
     expect(boundary()).toHaveClass('h-12');
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(boundary().matches('[aria-live]')).toBe(state !== 'error');
+    expect(screen.queryAllByRole('alert')).toHaveLength(state === 'error' ? 1 : 0);
     const spinner = screen.queryByTestId('chat-history-spinner');
     expect(spinner?.getAttribute('aria-hidden')).toBe(state === 'loading' ? 'true' : undefined);
   });

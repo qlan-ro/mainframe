@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { lazy, Suspense, useRef, useState, type ReactElement } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -40,11 +41,23 @@ export function PastedTextPreview({
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent className="min-w-0 sm:max-w-3xl" data-testid="pasted-text-preview">
-        <DialogTitle className="break-all">{name}</DialogTitle>
+        <DialogTitle fade className="pr-8">
+          {name}
+        </DialogTitle>
         {text === undefined ? (
-          <p role="status">{failed ? 'Could not load pasted text.' : 'Loading pasted text…'}</p>
+          failed ? (
+            <StateRow
+              state="failed"
+              message="Couldn’t load the pasted text"
+              reason="The worker didn’t send it"
+              onRetry={() => changeOpen(true)}
+              testId="pasted-text-retry"
+            />
+          ) : (
+            <StateRow state="loading" message="Loading the pasted text…" />
+          )
         ) : (
-          <Suspense fallback={<p role="status">Loading pasted text…</p>}>
+          <Suspense fallback={<StateRow state="loading" message="Loading the pasted text…" />}>
             <PastedTextEditor text={text} />
           </Suspense>
         )}

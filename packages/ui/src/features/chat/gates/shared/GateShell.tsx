@@ -1,5 +1,6 @@
 import type { ComponentProps, HTMLAttributes, ReactNode } from 'react';
 import { Item, ItemActions, ItemContent, ItemHeader, ItemMedia, ItemTitle } from '@/components/ui/item';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 import { visibleLine } from '../visible-text';
 
@@ -71,6 +72,7 @@ export function GateHead({
   eyebrowClassName = 'text-muted-foreground',
   title,
   titleClassName,
+  titleFades,
   subtitle,
   tileClassName,
   right,
@@ -80,6 +82,8 @@ export function GateHead({
   eyebrowClassName?: string;
   title: string;
   titleClassName?: string;
+  /** One line that fades, for a name that can be long. */
+  titleFades?: boolean;
   subtitle?: ReactNode;
   tileClassName?: string;
   right?: ReactNode;
@@ -106,7 +110,7 @@ export function GateHead({
           dir="ltr"
           className={cn('stored-order block w-auto text-title/[1.3] font-semibold text-foreground', titleClassName)}
         >
-          {visibleLine(title)}
+          {titleFades ? <FadeLabel>{visibleLine(title)}</FadeLabel> : visibleLine(title)}
         </ItemTitle>
         {subtitle != null && <span className="text-meta/[1.45] text-muted-foreground">{subtitle}</span>}
       </ItemContent>

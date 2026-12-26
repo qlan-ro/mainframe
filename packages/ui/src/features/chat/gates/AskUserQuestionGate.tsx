@@ -108,7 +108,7 @@ function GateActions({
         </QuestionnaireSkip>
       )}
       {(!several || !last) && (
-        <Button variant="outline" size="sm" className={OUTLINE} data-testid="chat-question-skip" onClick={onSkipAll}>
+        <Button variant="outline" className={OUTLINE} data-testid="chat-question-skip" onClick={onSkipAll}>
           {!several ? 'Skip' : answered ? 'Skip the rest' : 'Skip all'}
         </Button>
       )}

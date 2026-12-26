@@ -152,8 +152,8 @@ it.each<[string, () => void, string]>([
 ])('refuses %s, and says why', (_what, arrange, reason) => {
   arrange();
   render(<AssistantForkAction />);
-  expect(button()).toBeDisabled();
-  expect(screen.getByTestId('hint')).toHaveTextContent(reason);
+  expect(button()).toHaveAttribute('aria-disabled', 'true');
+  expect(button()).toHaveAccessibleDescription(reason);
 });
 
 it('forks from the native message bar by the embedded chat', () => {
@@ -188,7 +188,7 @@ it('cancels the naming dialog without creating a fork', async () => {
   render(home());
   await user.click(button()!);
   expect(screen.getByRole('dialog')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Create fork' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Create fork' })).toHaveAccessibleDescription('Type a name first');
   await user.type(screen.getByLabelText('Session name'), 'Launch copy');
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -256,7 +256,7 @@ it('retries naming an existing fork after the title write fails', async () => {
   await user.click(screen.getByRole('button', { name: 'Create fork' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost');
   expect(coordinator.open).not.toHaveBeenCalled();
-  await user.click(screen.getByRole('button', { name: 'Save name' }));
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() => expect(coordinator.open).toHaveBeenCalledWith('new-fork'));
   expect(coordinator.fork).toHaveBeenCalledTimes(1);
   expect(coordinator.rename).toHaveBeenCalledTimes(2);

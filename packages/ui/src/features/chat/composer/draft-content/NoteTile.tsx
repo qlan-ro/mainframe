@@ -1,5 +1,6 @@
 'use client';
 
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { AttachmentTrigger } from '@/components/ui/attachment';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -83,8 +84,8 @@ function SelectionHeader({
         className="flex w-full min-w-0 items-center gap-2 border-l-2 border-hairline-strong py-1 pr-8 pl-2 text-left font-mono text-meta text-muted-foreground hover:text-foreground focus-visible:focus-line-inset"
       >
         {!excerpt && lead}
-        {excerpt && <span className="min-w-0 flex-1 truncate">{excerpt}</span>}
-        <span className="truncate">{detail}</span>
+        {excerpt && <FadeLabel className="flex-1">{excerpt}</FadeLabel>}
+        <FadeLabel>{detail}</FadeLabel>
       </button>
     </ComposerHint>
   );

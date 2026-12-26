@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useContext, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { FolderGit2, Lock, Monitor, Server, Timer } from 'lucide-react';
@@ -81,15 +82,16 @@ function WherePart({
   );
   if (!chat) {
     return (
-      <span
-        role="note"
-        data-testid="composer-where"
-        aria-label={runsIn}
-        title={path}
-        className={cn(BOTTOM_STRIP_BUTTON, WHERE_BUTTON, 'hover:bg-transparent')}
-      >
-        {content}
-      </span>
+      <ComposerHint label={path ?? runsIn}>
+        <span
+          role="note"
+          data-testid="composer-where"
+          aria-label={runsIn}
+          className={cn(BOTTOM_STRIP_BUTTON, WHERE_BUTTON, 'hover:bg-transparent')}
+        >
+          {content}
+        </span>
+      </ComposerHint>
     );
   }
   return (
@@ -99,6 +101,7 @@ function WherePart({
       baseBranch={baseBranch}
       hasMessages={hasMessages}
       busy={busy}
+      hint={path ?? runsIn}
       open={open}
       onOpenChange={(next) => {
         if (next) onOpen?.();
@@ -110,7 +113,6 @@ function WherePart({
         data-testid="composer-worktree-trigger"
         data-isolated={isolated || undefined}
         aria-label={`${runsIn}. ${isolated ? 'Worktree options' : 'Move to a worktree'}`}
-        title={path ?? runsIn}
         className={cn(BOTTOM_STRIP_BUTTON, WHERE_BUTTON, STRIP_FOCUS, open && STRIP_OPEN)}
       >
         {content}
@@ -166,9 +168,7 @@ function BranchPart({
           aria-label={`Branch ${label}. Manage branches`}
           className={cn(BOTTOM_STRIP_BUTTON, 'px-[3px] @max-[400px]/composer:px-1.5', STRIP_FOCUS, open && STRIP_OPEN)}
         >
-          <span className="min-w-0 truncate font-mono text-caption/[1.45]" title={label}>
-            {label}
-          </span>
+          <FadeLabel className="font-mono text-caption/[1.45]">{label}</FadeLabel>
         </button>
       </BranchPopover>
     </>

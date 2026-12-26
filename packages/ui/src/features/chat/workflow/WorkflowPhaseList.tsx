@@ -4,6 +4,7 @@
  * old list repeated "not started" per phase). Running and failed phases open
  * their steps themselves; anything else expands on click.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { ClaudeWorkflowPhase } from '@qlan-ro/mainframe-types';
@@ -50,14 +51,14 @@ function WorkflowPhaseRow({ view, run, last }: { view: PhaseView; run: ViewRun; 
         className={cn(PHASE_ROW, hasSteps && 'transition-colors hover:bg-foreground/5')}
       >
         <WorkflowPip status={status} />
-        <span
+        <FadeLabel
           className={cn(
-            'min-w-0 flex-1 truncate text-xs font-medium',
+            'flex-1 text-xs font-medium',
             status === 'pending' ? 'text-muted-foreground' : 'text-foreground',
           )}
         >
           {phase.title}
-        </span>
+        </FadeLabel>
         {hasSteps && <span className={MONO_META}>{formatAgentDuration(durationMs)} agent time</span>}
         {hasSteps && <ChevronDown size={10} className={cn(CHEVRON, !open && '-rotate-90')} aria-hidden />}
       </button>
@@ -79,9 +80,9 @@ function WorkflowUpNext({ phases }: { phases: ClaudeWorkflowPhase[] }) {
         className={cn(PHASE_ROW, 'transition-colors hover:bg-foreground/5')}
       >
         <WorkflowPip status="pending" />
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+        <FadeLabel className="flex-1 text-xs text-muted-foreground">
           {open ? 'Up next' : `Up next · ${phases.map((phase) => phase.title).join(', ')}`}
-        </span>
+        </FadeLabel>
         <span className={MONO_META}>{phases.length}</span>
         <ChevronDown size={10} className={cn(CHEVRON, !open && '-rotate-90')} aria-hidden />
       </button>
@@ -93,7 +94,7 @@ function WorkflowUpNext({ phases }: { phases: ClaudeWorkflowPhase[] }) {
             className="flex h-5.5 items-center gap-2 pr-2.5 pl-[30px]"
           >
             <span aria-hidden className="size-1 shrink-0 rounded-full bg-muted-foreground/60" />
-            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{phase.title}</span>
+            <FadeLabel className="flex-1 text-xs text-muted-foreground">{phase.title}</FadeLabel>
           </div>
         ))}
     </div>

@@ -6,6 +6,7 @@
  * renders the single `composer.quote` cell, and nothing writes that cell
  * anymore — the multi-quote segment model replaced it.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -49,7 +50,7 @@ export function SegmentQuotePill({
             {quote}
           </PopoverContent>
         </Popover>
-        {source && <span className="mt-px truncate text-caption/[19px]">{source}</span>}
+        {source && <FadeLabel className="mt-px text-caption/[19px]">{source}</FadeLabel>}
       </span>
       <Button
         type="button"

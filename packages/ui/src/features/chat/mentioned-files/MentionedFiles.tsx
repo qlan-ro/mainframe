@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useContext, useMemo, useRef, useState } from 'react';
 import { Maximize2 } from 'lucide-react';
 import type { MessageSlice } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
@@ -26,7 +27,7 @@ function MentionedFile({ path }: { path: string }) {
       {file && !failed && (
         <figure data-testid={`chat-file-${title}`} className="my-1.5 overflow-hidden rounded-lg border">
           <figcaption className="flex min-h-8 items-center gap-2 border-b pr-1 pl-3 text-xs text-muted-foreground">
-            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <FadeLabel className="flex-1">{title}</FadeLabel>
             <RowAction label={`Open ${title}`} testId={`chat-file-open-${title}`} onClick={() => openFile(path)}>
               <Maximize2 />
             </RowAction>

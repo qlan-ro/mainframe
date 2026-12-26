@@ -50,7 +50,7 @@ it('without observers, unlocks when the end has been in view in the dialog, and 
   for (const top of [0, 700]) {
     scrollDialog(scroller, top);
     expect(locked()).toEqual(LOCKED);
-    expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Done' })).toHaveAccessibleDescription('Scroll to the end first');
   }
   scrollDialog(scroller, 400);
   expect(locked()).toEqual(FREE);
@@ -153,13 +153,13 @@ it.each(['scroller', 'text'])('measures again when the %s resizes, and when the 
   vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
   const { rerender } = render(dialog('rule', stale));
   const done = () => screen.getByRole('button', { name: 'Done' });
-  expect(done()).toBeDisabled();
+  expect(done()).toHaveAttribute('aria-disabled', 'true');
 
   const scroller = screen.getByRole('region', { name: 'the rules' });
   let height = 600;
   layOut(scroller, () => height);
   resize(scroller);
-  expect(done()).toBeDisabled();
+  expect(done()).toHaveAttribute('aria-disabled', 'true');
 
   rerender(dialog('rule', onRead));
   scroller.scrollTop = 400;
@@ -170,7 +170,7 @@ it.each(['scroller', 'text'])('measures again when the %s resizes, and when the 
   height = 900;
   rerender(dialog('rule, and more', onRead));
   scrollDialog(scroller, 400);
-  expect(done()).toBeDisabled();
+  expect(done()).toHaveAttribute('aria-disabled', 'true');
   expect(onRead).toHaveBeenCalledTimes(1);
   scrollDialog(scroller, 700);
   expect(done()).toBeEnabled();

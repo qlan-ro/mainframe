@@ -10,7 +10,7 @@
  * Closing the tab keeps the side chat. Discard, here, deletes it, and asks
  * first: it cannot be undone.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { AuiProvider, useAui } from '@assistant-ui/react';
 import { Trash2 } from 'lucide-react';
 import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
@@ -23,8 +23,7 @@ import { SideChatNotice } from '@/features/side-chat/SideChatNotice';
 import { SideChatScopeProvider } from '@/features/side-chat/side-chat-scope';
 import { parentOfSideChat, unregisterSideChat } from '@/features/side-chat/side-chat-ids';
 import { discardChat } from '@/lib/api/chats';
-import { confirmDiscardSideChat } from '@/features/side-chat/confirm-discard-side-chat';
-import { mfToast } from '@/lib/toast';
+import { askDiscardSideChat } from '@/features/side-chat/confirm-discard-side-chat';
 import { useLayoutStore } from '@/store/layout';
 import { ConversationMenu } from './ConversationMenu';
 import { closeChatTab } from './conversation-tabs';
@@ -35,21 +34,13 @@ import { useConversationThread } from './use-conversation-thread';
 
 function useDiscard({ chatId }: { chatId: string }) {
   const port = useDaemonPort();
-  const [busy, setBusy] = useState(false);
   const discard = useCallback(async () => {
-    if (!(await confirmDiscardSideChat())) return;
-    setBusy(true);
-    try {
-      await discardChat(port, chatId);
-      unregisterSideChat(chatId);
-      closeChatTab(chatId);
-    } catch (err) {
-      setBusy(false);
-      mfToast.error(err instanceof Error ? err.message : 'Could not discard the side chat');
-    }
+    if (!(await askDiscardSideChat(() => discardChat(port, chatId)))) return;
+    unregisterSideChat(chatId);
+    closeChatTab(chatId);
   }, [port, chatId]);
   return (
-    <DropdownMenuItem data-testid={`side-chat-discard-${chatId}`} disabled={busy} onSelect={() => void discard()}>
+    <DropdownMenuItem data-testid={`side-chat-discard-${chatId}`} onSelect={() => void discard()}>
       <Trash2 />
       Discard side chat…
     </DropdownMenuItem>

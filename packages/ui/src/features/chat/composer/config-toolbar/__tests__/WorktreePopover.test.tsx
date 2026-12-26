@@ -52,7 +52,15 @@ function Host(props: Props) {
   };
   return (
     <TooltipProvider>
-      <WorktreePopover chat={CHAT} hasMessages={false} busy={false} {...props} open={open} onOpenChange={change}>
+      <WorktreePopover
+        chat={CHAT}
+        hasMessages={false}
+        busy={false}
+        hint="/demo/atlas-web"
+        {...props}
+        open={open}
+        onOpenChange={change}
+      >
         <button type="button" data-testid="trigger" />
       </WorktreePopover>
       <ConfirmDialogHost />

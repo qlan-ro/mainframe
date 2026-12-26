@@ -41,7 +41,12 @@ const show = (chat: Partial<Chat> | null) => {
   return render(<DegradedChatCard />);
 };
 const press = (action: string) => act(async () => void fireEvent.click(screen.getByTestId(`chat-degraded-${action}`)));
-const agree = () => act(async () => useConfirmBridge.getState().resolve(true));
+const agree = () =>
+  act(async () => {
+    const { pending, resolve } = useConfirmBridge.getState();
+    await pending?.action?.();
+    resolve(true);
+  });
 const actions = () => screen.getAllByRole('button').map((button) => button.textContent);
 const causes = () => screen.getAllByRole('alert').map((alert) => alert.querySelector('div')!.textContent);
 

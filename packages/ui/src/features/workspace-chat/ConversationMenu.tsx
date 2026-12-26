@@ -32,7 +32,7 @@ export function ConversationMenuButton({ tabId, ...props }: { tabId: string } & 
   return (
     <Button
       variant="ghost"
-      size="icon-sm"
+      size="icon"
       data-testid={`workspace-actions-${tabId}`}
       aria-label="Conversation actions"
       {...props}

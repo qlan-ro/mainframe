@@ -1,6 +1,7 @@
 'use client';
 
 /** A message that did not go out, above the field of every composer of its thread. */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { CircleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
@@ -89,11 +90,7 @@ function Notice(props: NoticeProps) {
     >
       <CircleAlert className="size-4 shrink-0 text-fail" aria-hidden />
       <span className="flex min-w-40 flex-1 flex-col">
-        {text && (
-          <span className="truncate" title={text}>
-            {text}
-          </span>
-        )}
+        {text && <FadeLabel>{text}</FadeLabel>}
         <span className="font-medium">{namesOnly ? 'Missing files' : unsentTitle(entry)}</span>
         <span data-testid="composer-unsent-reason" className="text-xs wrap-anywhere text-muted-foreground">
           {explanation(entry, namesOnly)}

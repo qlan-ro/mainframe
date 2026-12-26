@@ -147,7 +147,7 @@ it('opens the labelled card on click and closes it on Escape', async () => {
   show(at(84));
   expect(button()).toHaveAccessibleDescription('168K / 200K tokens');
 
-  button().focus();
+  act(() => button().focus());
   expect(card()).toBeNull();
   await open();
   expect(button()).toHaveFocus();

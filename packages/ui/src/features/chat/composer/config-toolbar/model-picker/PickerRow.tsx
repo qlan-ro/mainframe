@@ -6,7 +6,10 @@
  * model at a level; the rest of the row picks it alone. The star keeps the model in Favourites
  * (⌘D, or Ctrl+D off the Mac).
  */
-import { Check, Lock, LoaderCircle } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Hint } from '@/components/ui/hint';
+import { Spinner } from '@/components/ui/spinner';
+import { Check, Lock } from 'lucide-react';
 import type { EffortLevel } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import { PickerMark, type MarkKind } from './PickerMark';
@@ -45,7 +48,6 @@ export function PickerRow(props: PickerRowProps) {
       aria-label={selected ? `${model.label}, selected` : model.label}
       aria-keyshortcuts="Meta+D Control+D"
       tabIndex={props.tabbable ? 0 : -1}
-      title={description}
       data-row-key={row.key}
       data-testid={`composer-model-select-option-${model.id}`}
       data-lit={lit || undefined}
@@ -59,13 +61,15 @@ export function PickerRow(props: PickerRowProps) {
     >
       <span className="mr-[7.5px] flex w-4 justify-center shrink-0 text-picker-mark">
         {pending ? (
-          <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
+          <Spinner aria-hidden role="presentation" className="size-3.5" />
         ) : selected ? (
           <Check aria-hidden className="size-3.5" />
         ) : null}
       </span>
       {props.mark && <PickerMark mark={props.mark} size={14} className="mr-2 shrink-0" />}
-      <span className="min-w-0 truncate tracking-tight">{model.label}</span>
+      <FadeLabel tooltip={description} className="tracking-tight">
+        {model.label}
+      </FadeLabel>
       {lit && <Levels {...props} />}
       {lit && <FavouriteStar {...props} />}
     </div>
@@ -76,22 +80,27 @@ const levelsShown = ({ row }: PickerRowProps) => effortLevels(row.model).length 
 
 function FavouriteStar(props: PickerRowProps) {
   return (
-    <span
-      aria-hidden
-      data-testid={`composer-model-favourite-${props.row.model.id}`}
-      title={`${props.favourite ? 'Remove from' : 'Add to'} Favourites (${FAVOURITE_CHORD})`}
-      onClick={(event) => {
-        event.stopPropagation();
-        props.onFavourite();
-      }}
-      className={cn(
-        'ml-2 flex shrink-0 cursor-pointer',
-        props.favourite ? 'text-picker-ink' : 'text-picker-mark hover:text-picker-ink',
-        !levelsShown(props) && 'ml-auto',
-      )}
-    >
-      <PickerMark mark="star" size={14} className={props.favourite ? undefined : 'fill-none stroke-current stroke-2'} />
-    </span>
+    <Hint label={`${props.favourite ? 'Remove from' : 'Add to'} Favourites (${FAVOURITE_CHORD})`}>
+      <span
+        aria-hidden
+        data-testid={`composer-model-favourite-${props.row.model.id}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          props.onFavourite();
+        }}
+        className={cn(
+          'ml-2 flex shrink-0 cursor-pointer',
+          props.favourite ? 'text-picker-ink' : 'text-picker-mark hover:text-picker-ink',
+          !levelsShown(props) && 'ml-auto',
+        )}
+      >
+        <PickerMark
+          mark="star"
+          size={14}
+          className={props.favourite ? undefined : 'fill-none stroke-current stroke-2'}
+        />
+      </span>
+    </Hint>
   );
 }
 

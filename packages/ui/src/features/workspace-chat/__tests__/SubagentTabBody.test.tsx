@@ -114,7 +114,7 @@ it('asks once for the Stop of its own task, however often the list is read again
   for (const listing of ['answered', 'refused', 'pending'] as const) {
     world.listing = listing;
     await event(view);
-    expect(screen.getByTestId(STOP)).toBeDisabled();
+    expect(screen.getByTestId(STOP)).toHaveAttribute('aria-busy', 'true');
     fireEvent.click(screen.getByTestId(STOP));
   }
   expect(facade.cancels()).toEqual([{ method: 'session/cancel', params: { sessionId: childOf('parent', 'call-1') } }]);

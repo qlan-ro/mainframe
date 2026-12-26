@@ -1,9 +1,10 @@
 'use client';
 
+import { Spinner } from '@/components/ui/spinner';
 import { useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ImageContextMenu } from './ImageContextMenu';
-import { ImageOffIcon, Loader2 } from 'lucide-react';
+import { ImageOffIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface LightboxSurfaceProps {
@@ -78,10 +79,10 @@ function ImageContent({
       aria-label={error ? 'Image unavailable' : 'Loading image'}
       className="flex min-h-32 flex-col items-center justify-center gap-2 text-muted-foreground"
     >
-      {error ? <ImageOffIcon className="size-6" /> : <Loader2 className="size-6 animate-spin" />}
+      {error ? <ImageOffIcon className="size-6" /> : <Spinner aria-hidden role="presentation" className="size-6" />}
       {error && onRetry && (
-        <Button variant="ghost" size="sm" onClick={onRetry}>
-          Retry image
+        <Button variant="outline" size="xs" aria-label="Retry image" onClick={onRetry}>
+          Retry
         </Button>
       )}
     </div>

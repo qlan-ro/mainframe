@@ -23,7 +23,6 @@ function PathLinks({ title, parent, project }: PathProps) {
         <>
           <Button
             variant="ghost"
-            size="sm"
             data-testid="session-action-project"
             className="max-w-[18cqi] min-w-0 shrink px-1 font-normal"
             onClick={project}
@@ -37,10 +36,9 @@ function PathLinks({ title, parent, project }: PathProps) {
         <>
           <Button
             variant="ghost"
-            size="sm"
             className="max-w-[18cqi] min-w-0 shrink px-1 font-normal"
             data-testid="session-action-parent"
-            disabled={!parent.onActivate}
+            disabledReason={parent.onActivate ? undefined : parent.text}
             aria-label={'Open parent session. ' + parent.text}
             onClick={parent.onActivate}
           >
@@ -130,7 +128,6 @@ function TitleButtons({
         ref={anchor}
         data-testid="chat-header-title"
         variant="ghost"
-        size="sm"
         aria-haspopup="menu"
         onClick={showMenu}
         className="min-w-0 shrink gap-1 px-2 text-body"

@@ -1,3 +1,5 @@
+import { StateRow } from '@/features/shared/StateRow';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { ConversationMenu } from './ConversationMenu';
 import { ProseBlock, TextBlock } from './SubagentTextBlocks';
 import { ConversationExportButton } from './ConversationExportButton';
@@ -261,9 +263,11 @@ export function SubagentTabBody({
       </ConversationFooter>
       <SubagentScroller label={shownTitle}>
         {call == null || place == null ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            {error ?? 'Loading the sub-agent…'}
-          </p>
+          error ? (
+            <FieldMessage error={error} />
+          ) : (
+            <StateRow state="loading" message="Loading the sub-agent…" />
+          )
         ) : (
           <ParentScope chatId={chatId} state={state} world={world} pending={place.pending}>
             <ProseBlock label="Brief" testId={`workspace-agent-brief-${toolCallId}`} source={text(args['prompt'])} />

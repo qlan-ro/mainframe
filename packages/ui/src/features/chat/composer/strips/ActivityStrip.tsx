@@ -6,6 +6,7 @@
  * shows above the composer the strip steps back to one line and leaves out
  * the item being answered (K10).
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -62,9 +63,9 @@ function SummaryRow({ items, onExpand }: { items: StripItem[]; onExpand: () => v
       data-testid="composer-activity-summary"
       className={cn(STRIP_ROW, 'col-span-full flex gap-1.5')}
     >
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">
+      <FadeLabel className="flex-1 text-muted-foreground">
         {running || waiting ? 'Also ongoing' : `Also ongoing · ${items.length} queued`}
-      </span>
+      </FadeLabel>
       {running && (
         <span className="flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">{running}</span>
       )}

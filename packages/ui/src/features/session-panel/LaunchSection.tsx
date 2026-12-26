@@ -1,5 +1,6 @@
+import { Spinner } from '@/components/ui/spinner';
 import { useRef } from 'react';
-import { Eye, LoaderCircle, Terminal } from 'lucide-react';
+import { Eye, Terminal } from 'lucide-react';
 import { PlayIcon } from '@/components/ui/glyphs';
 import { Hint } from '@/components/ui/hint';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -23,10 +24,11 @@ function LaunchValue({ row }: { row: LaunchRow }) {
     return (
       <span className={cn('flex items-center gap-1 text-live', LAUNCH_VALUE_AWAY)}>
         {status === 'starting' && (
-          <LoaderCircle
-            data-testid={`session-panel-launch-spinner-${name}`}
-            className="size-3 animate-spin motion-reduce:animate-none"
+          <Spinner
             aria-hidden
+            role="presentation"
+            data-testid={`session-panel-launch-spinner-${name}`}
+            className="size-3"
           />
         )}
         {status}

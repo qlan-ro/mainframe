@@ -51,11 +51,11 @@ const CopyButton: FC<{ plain?: boolean }> = ({ plain }) => {
   return (
     <span className="relative inline-flex">
       <ActionIconButton
-        tooltip={status ? '' : 'Copy'}
+        tooltip={status || 'Copy'}
         aria-label="Copy message"
         data-testid="chat-message-copy"
         data-copied={status ? String(copied) : undefined}
-        disabled={!hasText}
+        disabledReason={hasText ? undefined : 'There is no text to copy'}
         onClick={() => void copy()}
       >
         {copied ? <CheckIcon /> : status ? <TriangleAlert className="text-fail" /> : <CopyIcon />}
@@ -82,7 +82,7 @@ function QuoteItem() {
   return (
     <DropdownMenuItem
       data-testid="chat-message-quote"
-      disabled={!hasText}
+      disabledReason={hasText ? undefined : 'This message has no text'}
       onSelect={() => quote(replyText(), quoteSource({ role, createdAt }))}
     >
       <QuoteIcon className="shrink-0" />

@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { BranchRows } from '../strips/DraftBranchMenu';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
 import { useState } from 'react';
@@ -60,9 +61,11 @@ function WorktreeOption({
       data-testid={`composer-worktree-attach-${tree.path}`}
       onSelect={() => onAttach(tree)}
     >
-      <span className="flex min-w-0 flex-1 flex-col" title={tree.path}>
-        <span className="truncate font-mono text-xs">{title}</span>
-        <span className={cn(MENU_DETAIL, 'truncate')}>{name ? tree.path : DETACHED_WORKTREE_REASON}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <FadeLabel tooltip={tree.path} className="font-mono text-xs">
+          {title}
+        </FadeLabel>
+        <FadeLabel className={MENU_DETAIL}>{name ? tree.path : DETACHED_WORKTREE_REASON}</FadeLabel>
       </span>
     </CommandItem>
   );
@@ -85,10 +88,10 @@ function CreateWorktree({
     >
       <FolderPlus />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate">{query.trim() ? `New worktree on ${name}` : 'New worktree'}</span>
-        <span className={cn(MENU_DETAIL, 'truncate')}>
+        <FadeLabel>{query.trim() ? `New worktree on ${name}` : 'New worktree'}</FadeLabel>
+        <FadeLabel className={MENU_DETAIL}>
           {query.trim() ? `Starts from ${current}` : `New branch ${name}, from ${current}`}
-        </span>
+        </FadeLabel>
       </span>
     </CommandItem>
   );
