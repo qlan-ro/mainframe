@@ -70,6 +70,7 @@ export interface TreeInput {
   /** Chats from anywhere but the active worker, by project. */
   linked: ReadonlyMap<string, readonly LinkedTreeRow[]>;
   prefs: TreePrefs;
+  isFailed?: (item: SessionItem) => boolean;
   isUnread: (item: SessionItem) => boolean;
   isOffline: (item: SessionItem) => boolean;
   /** The open chat. */
@@ -192,9 +193,10 @@ function buildGroup(
   members?: Members,
 ): ProjectGroup {
   const { prefs, active, held } = input;
+  const failed = (row: ChatRow) => row.kind === 'session' && row.state === 'unread' && input.isFailed?.(row.item);
   const sessions = nest(members?.sessions ?? []);
   const bots = (members?.bots ?? []).filter(
-    (row) => isActive(row, active) || (prefs.activityInFolded && row.state !== 'idle'),
+    (row) => isActive(row, active) || failed(row) || (prefs.activityInFolded && row.state !== 'idle'),
   );
   const pinned = sessions.reduce((end, row, i) => (isPinned(row) || (row.depth > 0 && end === i) ? i + 1 : end), 0);
   const own = [...sessions.slice(0, pinned), ...bots, ...sessions.slice(pinned)];
@@ -205,7 +207,7 @@ function buildGroup(
     ? all
     : prefs.activityInFolded
       ? preview(all, [current, held, input.guest])
-      : all.filter((row) => row.key === current || row.key === input.guest);
+      : all.filter((row) => row.key === current || row.key === input.guest || failed(row));
   const home = members?.home;
   const hidden =
     folded && !prefs.activityInFolded

@@ -42,6 +42,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
   const filters = useSessionFilters();
   const entries = useDirectoryEntries();
   const sources = useLinkedChats((s) => s.sources);
+  const outcomes = useUnreadStore((s) => s.outcomes);
   const unread = useUnreadStore((s) => s.unread);
   const connected = useIsConnected();
   const folded = useSidebarPrefs((s) => s.folded);
@@ -66,6 +67,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
         hiddenProjects: [],
         activityInFolded,
       },
+      isFailed: (item) => outcomes?.get(item.remoteId ?? item.id)?.failed === true,
       isUnread: (item) => isSessionUnread(item, unread),
       isOffline: () => !connected,
       active: shown,
@@ -85,6 +87,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
     pinnedProjects,
     hiddenProjects,
     activityInFolded,
+    outcomes,
     unread,
     connected,
     shown,

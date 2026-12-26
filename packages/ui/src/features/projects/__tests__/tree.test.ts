@@ -146,3 +146,10 @@ it('places a teammate’s chat by time, never between a chat and its forks', () 
     expect.arrayContaining(['late', 'site-wait']),
   );
 });
+
+it('keeps an unread failure in a folded project with activity off until it is read', () => {
+  const failed = (item: SessionItem) => item.id === 'site-idle';
+  const prefs = { activityInFolded: false };
+  expect(lines(tree(prefs, { isUnread: failed, isFailed: failed }))[0]).toEqual(['site', 'site-idle']);
+  expect(lines(tree(prefs, { isFailed: failed }))[0]).toEqual(['site']);
+});
