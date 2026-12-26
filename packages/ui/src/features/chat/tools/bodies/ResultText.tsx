@@ -1,4 +1,5 @@
 /** A call's result as text: one the daemon cut short offers the whole of it. */
+import { OutputLocations } from './OutputLocations';
 import type { ReactNode } from 'react';
 import { printedText, resolveResultText } from '../shared';
 import { useChatId } from '../chat-tool-context';
@@ -32,7 +33,13 @@ export function ResultText({
         lead={lead}
       />
     );
-  return renderPreview ? renderPreview(text) : <pre className="whitespace-pre">{text}</pre>;
+  return renderPreview ? (
+    renderPreview(text)
+  ) : (
+    <pre className="whitespace-pre">
+      <OutputLocations text={text} />
+    </pre>
+  );
 }
 
 export function ResultBlock({
