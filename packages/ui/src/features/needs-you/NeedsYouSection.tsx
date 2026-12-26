@@ -50,16 +50,24 @@ export function NeedsYouSection({ items, acrossProjects = false }: Props) {
   const run = useRunProject(items);
   const names = { local: (id: string) => projects.find((p) => p.id === id)?.name, run, worker: workerLabel };
   const open = useOpenNeed();
+  const offline = (item: NeedsYouItem) => item.kind === 'session' && item.elsewhere?.offline;
+  const away = items.filter(offline).length;
+  const here = items.length - away;
   return (
     <OverviewSection
       title={TITLE}
       testId="needs-you"
       detail={
         items.length > 0 && (
-          <span className="inline-flex items-center gap-1.5 text-warning">
-            <span aria-hidden className="size-1.5 rounded-full bg-warning-dot" />
-            {items.length}
-          </span>
+          <>
+            {here > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-warning">
+                <span aria-hidden className="size-1.5 rounded-full bg-warning-dot" />
+                {here}
+              </span>
+            )}
+            {away > 0 && <span className="text-muted-foreground"> {away} offline</span>}
+          </>
         )
       }
     >
@@ -75,6 +83,7 @@ export function NeedsYouSection({ items, acrossProjects = false }: Props) {
               testId={`needs-you-${item.kind}-${item.id}`}
               icon={<Icon aria-hidden />}
               title={text}
+              titleClassName={offline(item) ? 'text-muted-foreground' : undefined}
               lanes={acrossProjects ? [asked, projectLane(project ?? '')] : [asked]}
               onOpen={() => open(item)}
             />

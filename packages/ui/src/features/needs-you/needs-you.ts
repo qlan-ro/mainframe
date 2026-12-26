@@ -16,7 +16,7 @@ interface WaitingSession {
   id: string;
   session: SessionItem;
   /** Set when the session is on a worker other than the active one. */
-  elsewhere?: { workerId: string; project?: string };
+  elsewhere?: { offline?: boolean; workerId: string; project?: string };
 }
 
 export type NeedsYouItem =
@@ -57,15 +57,15 @@ const waitingSessions = (sessions: readonly SessionItem[]): WaitingSession[] =>
     .filter((item) => sessionStatus(item.custom) === 'needs-you')
     .map((session) => ({ kind: 'session', id: session.id, session }));
 
-/** Sessions that ask something on the other workers. A worker that can't be reached can't take an answer. */
+/** Sessions that ask something on the other workers. */
 export function waitingElsewhere(workers: Readonly<Record<string, WorkerEntry>>, active: string): WaitingSession[] {
   return Object.entries(workers).flatMap(([workerId, { online, items, projects }]) =>
-    workerId === active || !online
+    workerId === active
       ? []
       : waitingSessions(items).map((item) => {
           const found = projects.find((p) => p.id === item.session.custom.projectId);
           const project = found && shownProjectName(workerId, found);
-          return { ...item, id: `${workerId}:${item.id}`, elsewhere: { workerId, project } };
+          return { ...item, id: `${workerId}:${item.id}`, elsewhere: { workerId, project, offline: !online } };
         }),
   );
 }

@@ -223,13 +223,14 @@ it('keeps a chat taken over in a project the person left off every project page'
   expect(neededIn(items, 'local', undefined, () => undefined)).toEqual([]);
 });
 
-it('lists sessions that wait on other workers, by their own project, while those workers answer', () => {
+it('lists sessions that wait on other workers, by their own project, including offline workers', () => {
   const list = { items: [session({ hasPending: true }), session({})], projects: [{ id: 'local', name: 'Garden' }] };
   const entry = { ...list, bots: {}, unread: [], online: true } as never;
   const workers = { here: entry, studio: entry, den: { ...list, online: false } as never };
   const items = needsYou({ sessions: [], elsewhere: waitingElsewhere(workers, 'here'), interactions: [] });
   expect(items.map((item) => Object.values(describeNeed(item, names)))).toEqual([
     ['Check the export', 'Waiting for you on Studio', 'Garden'],
+    ['Check the export', 'Studio is offline', 'Garden'],
   ]);
   expect(neededIn(items, 'local', undefined, () => undefined)).toEqual([]);
 });

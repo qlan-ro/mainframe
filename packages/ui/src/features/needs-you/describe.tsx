@@ -27,6 +27,7 @@ const offerAsk = ({ offer, from }: IncomingOffer) =>
 
 function sessionAsk({ session, elsewhere }: Extract<NeedsYouItem, { kind: 'session' }>, names: Names): string {
   const where = elsewhere && workerInSentence(names.worker(elsewhere.workerId));
+  if (elsewhere?.offline) return names.worker(elsewhere.workerId) + ' is offline';
   const { computerWaiting, hasPending } = session.custom;
   if (computerWaiting && !hasPending) return approveText(computerWaiting, where ? `${where}’s` : 'the Mac’s');
   return where ? `Waiting for you on ${where}` : 'Waiting for your answer';
