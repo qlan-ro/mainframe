@@ -2,7 +2,8 @@ import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { DeclineOffer } from './DeclineOffer';
 import type { OfferFacts } from './TakeOverDialog';
-import { Commits, GitChanges, SecretWarning } from './TravelReview';
+import { ArrivedSecrets } from './SecretFiles';
+import { Commits, GitChanges } from './TravelReview';
 import type { Arrived } from './use-take-over';
 
 interface TakeOverReviewProps {
@@ -34,7 +35,7 @@ export function TakeOverReview({ arrived, facts, taken, busy, finish, close }: T
           worker.
         </p>
         <p className="font-mono text-xs text-muted-foreground">{path}</p>
-        <SecretWarning git={git} arrived />
+        <ArrivedSecrets git={git} />
         <Commits title="Commits" git={git} />
         <GitChanges git={git} />
         {clean && <p className="text-xs text-muted-foreground">No uncommitted changes came along.</p>}

@@ -60,7 +60,7 @@ export function CheckDialog({ request, close }: { request: CheckRequest; close: 
         {!ended && <ProblemAlert problem={error} />}
         {shown && (
           <HandOffReview
-            to={{ kind: 'member', name: to }}
+            to={to}
             review={checked.review}
             rows={checked.rows}
             unseen={checked.review.unseen}

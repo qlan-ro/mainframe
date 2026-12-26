@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+/** Who gets the chat, and one sentence on where it goes on there. */
+import { workerInSentence } from '@/lib/daemon/local-target';
+import type { CloneProgress } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import { DialogFooter } from '@/components/ui/dialog';
+import { FadeLabel } from '@/components/ui/fade-label';
 import {
   Select,
   SelectContent,
@@ -11,38 +12,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import type { CloneProgress } from '@qlan-ro/mainframe-types';
-import { useProjectsStore } from '@/store/projects';
-import { FadeLabel } from '@/components/ui/fade-label';
-import { repositoryFolder } from './clone-project';
-import type { DestinationClient, MoveDestination } from './destinations';
 import type { HandOffRequest } from './hand-off-request';
-import { useDestinationOptions } from './use-destinations';
-import {
-  allTargets,
-  suggestedTarget,
-  targetId,
-  targetLabel,
-  useHandOffTargets,
-  type Target,
-  type Targets,
-} from './use-hand-off-targets';
-import type { MoveChoice } from './use-move-dialog';
-import { Field, WorkerFailed, WorkerFields, workerChoice, type Picked } from './WorkerFields';
+import type { useChoice } from './use-choice';
+import { allTargets, targetId, targetLabel, type Target, type Targets } from './use-hand-off-targets';
+import { Field, WorkerFailed, WorkerFields } from './WorkerFields';
 import { WorkerOption } from './WorkerOption';
 
-interface MoveChooseProps {
-  request: HandOffRequest;
-  client?: DestinationClient;
-  /** Why the chosen worker can't be used. */
-  failed?: string;
-  busy: boolean;
-  cloning?: CloneProgress;
-  connect: (dest: MoveDestination | undefined) => Promise<unknown>;
-  reviewMove: (choice: MoveChoice) => Promise<void>;
-  reviewPerson: (member: CloudMember) => Promise<void>;
-  cancel: () => void;
-}
+type Choice = ReturnType<typeof useChoice>;
 
 function TargetGroup({ label, targets }: { label: string; targets: Target[] }) {
   if (!targets.length) return null;
@@ -81,95 +57,68 @@ function TargetSelect(props: { targets: Targets; value?: string; disabled: boole
   );
 }
 
-/** Starts on the agent's suggestion once it resolves; the owner's own choice stands from then on. */
-function useTarget(request: HandOffRequest, targets: Targets, connect: MoveChooseProps['connect'], open?: string) {
-  const [chosen, setChosen] = useState<string | undefined>(open && `worker:${open}`);
-  const all = allTargets(targets);
-  const suggested = request.suggestion?.target
-    ? suggestedTarget(targets, request.suggestion.target)
-    : targets.workers.length === 1
-      ? all.find((t) => t.kind === 'worker')
-      : undefined;
-  const target = all.find((t) => targetId(t) === chosen) ?? (chosen ? undefined : suggested);
-  const worker = target?.kind === 'worker' ? target.worker : undefined;
-  const workerId = worker?.id;
-  useEffect(() => {
-    if (workerId !== open) void connect(worker);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only another worker reconnects
-  }, [workerId]);
-  return { target, choose: setChosen };
-}
+/** The boxes it stands for take the focus from Change. */
+const focusProject = () => requestAnimationFrame(() => document.getElementById('hand-off-project')?.focus());
 
-/** Who gets the chat, where it lands there, and whether that is enough to review it. */
-function useChoice({ request, client, failed: lost, connect, reviewMove, reviewPerson }: MoveChooseProps) {
-  const targets = useHandOffTargets(request.localId);
-  const { target, choose } = useTarget(request, targets, connect, client?.id);
-  const local = useProjectsStore((s) => s.projects.find((p) => p.id === request.localId));
-  const name = local?.name ?? 'the project';
-  const { options, failed } = useDestinationOptions(client, request.localId);
-  const [picked, setPicked] = useState<Picked>({});
-  const [working, setWorking] = useState(false);
-  const defaults = { name, folder: repositoryFolder(name, local?.path), adapter: request.adapterId };
-  const { choice, ...shown } = workerChoice(options, picked, defaults);
-  const chosen = target?.kind === 'worker' && client?.id === target.worker.id ? choice : undefined;
-  async function submit() {
-    setWorking(true);
-    if (target?.kind === 'member') await reviewPerson(target.member);
-    else if (chosen) await reviewMove(chosen);
-    setWorking(false);
-  }
-  function retarget(id: string) {
-    setPicked({});
-    choose(id);
-  }
-  const fields = { name, options, ...shown, onPick: (next: Picked) => setPicked({ ...picked, ...next }) };
-  const ready = target?.kind === 'member' || !!chosen;
-  return {
-    targets,
-    target,
-    retarget,
-    fields,
-    failed: lost ?? failed,
-    working,
-    ready,
-    submit,
-    clones: !!chosen && 'clone' in chosen,
-  };
-}
-
-export function MoveChoose(props: MoveChooseProps) {
-  const { targets, target, retarget, fields, failed, working, ready, submit, clones } = useChoice(props);
-  const busy = working || props.busy;
-  const wanted = props.request.suggestion?.target?.name;
+function Landing({ worker, choice, disabled }: { worker: string; choice: Choice; disabled: boolean }) {
+  const { options, choice: landing, change } = choice;
+  const project = options?.projects.find((p) => landing && 'projectId' in landing && p.id === landing.projectId);
+  const provider = options?.adapters.find((a) => a.id === landing?.adapterId);
   return (
-    <>
-      <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-auto scroll-fade-y">
-        <TargetSelect targets={targets} value={target && targetId(target)} disabled={busy} onChange={retarget} />
-        {wanted && !target && targets.settled && (
-          <p className="text-xs text-muted-foreground" data-testid="hand-off-unknown-target">
-            The agent suggested {wanted}, which isn’t available. Choose where the chat goes.
-          </p>
-        )}
-        {target?.kind === 'worker' && failed && (
-          <WorkerFailed text={failed} retry={() => void props.connect(target.worker)} />
-        )}
-        {target?.kind === 'worker' && !failed && (
-          <WorkerFields worker={target.worker.label} {...fields} cloning={props.cloning} disabled={busy} />
-        )}
-        {target?.kind === 'member' && (
-          <p className="text-sm text-muted-foreground" data-testid="hand-off-person-note">
-            {target.member.name} has to accept. They continue on their own worker and pay for it from then on.
-          </p>
-        )}
-      </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={props.cancel} data-testid="hand-off-cancel">
-          Cancel
-        </Button>
-        <Button disabled={!ready || busy} onClick={() => void submit()} data-testid="hand-off-review">
-          {busy ? (clones ? 'Cloning…' : 'Checking…') : 'Review'}
-        </Button>
-      </DialogFooter>
-    </>
+    <div className="flex items-start justify-between gap-3" data-testid="hand-off-landing">
+      <p className="min-w-0 text-sm text-muted-foreground wrap-anywhere">
+        Continues in <span className="font-medium text-foreground">{project?.name ?? 'the project'}</span> with{' '}
+        <span className="font-medium text-foreground">{provider?.name}</span>, on the account signed in on{' '}
+        {workerInSentence(worker)}.
+      </p>
+      <Button
+        variant="ghost"
+        size="xs"
+        className="-mr-2 text-accent-ink"
+        aria-label="Change project or provider"
+        disabled={disabled}
+        onClick={() => {
+          change();
+          focusProject();
+        }}
+        data-testid="hand-off-change"
+      >
+        Change
+      </Button>
+    </div>
+  );
+}
+
+interface MoveChooseProps {
+  request: HandOffRequest;
+  choice: Choice;
+  cloning?: CloneProgress;
+  disabled: boolean;
+  reconnect: () => void;
+}
+
+export function MoveChoose({ request, choice, cloning, disabled, reconnect }: MoveChooseProps) {
+  const { targets, target, retarget, failed, settled, fields } = choice;
+  const wanted = request.suggestion?.target?.name;
+  const worker = target?.kind === 'worker' ? target.worker.label : undefined;
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <TargetSelect targets={targets} value={target && targetId(target)} disabled={disabled} onChange={retarget} />
+      {wanted && !target && targets.settled && (
+        <p className="text-xs text-muted-foreground" data-testid="hand-off-unknown-target">
+          The agent suggested {wanted}, which isn’t available. Choose where the chat goes.
+        </p>
+      )}
+      {worker && failed && <WorkerFailed text={failed} retry={reconnect} />}
+      {worker && !failed && settled && <Landing worker={worker} choice={choice} disabled={disabled} />}
+      {worker && !failed && !settled && (
+        <WorkerFields worker={worker} {...fields} cloning={cloning} disabled={disabled} />
+      )}
+      {target?.kind === 'member' && (
+        <p className="text-sm text-muted-foreground" data-testid="hand-off-person-note">
+          {target.member.name} has to accept. They continue on their own worker and pay for it from then on.
+        </p>
+      )}
+    </div>
   );
 }

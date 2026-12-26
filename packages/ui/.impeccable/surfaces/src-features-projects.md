@@ -65,8 +65,14 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 ## Hand off
 
 - Hand off moves an idle chat once, to another worker of the person or to a member of the project. Without a place to go, the button says what is missing.
-- Choose the worker, the project there and the provider. Then review: the branch, edits, new files and conversation that go along, and what stays. Warn about files that can hold secrets. Nothing moves before the last button.
-- An unsent message doesn't go along. A warning above the review says so.
+- One dialog, one button. It opens on the worker used last, or the only one. One sentence names the project and the provider there, with Change. The two boxes show by themselves when something is missing.
+- What goes along shows below as soon as a worker is chosen, and is read again after every change. The button works only for what was read last. A list of more than three files folds into its count.
+- A new file that can hold secrets has Keep it here in its warning. It then stands under Stays here, with Undo and where it stays. A tracked one can't stay behind, and the warning says what to do.
+- Where the project is missing, the button first says Clone.
+- The dialog closes when the move starts. A line takes the message box's place and says what happens, with Cancel until the chat is handed over. It asks to keep Mainframe open, because a move doesn't go on after quitting. The sidebar says Moving.
+- When it doesn't work, the message box returns with the reason above it, Dismiss and Try again. The row needs you. Try again opens the dialog with the same choice.
+- When the chat arrives, the app stays where the person is. The original says so, or a notification offers Open.
+- In an offer to a person, an unsent message doesn't go along. A warning above the review says so.
 - A reason it can't go stands above the choices, with what to do about it.
 - After a move to another worker only the new chat is listed. Its transcript says where it came from. A chat given to a person stays in the sender's list, marked with their name.
 - An offer to a person stands above the message box until it is accepted, declined or taken back.

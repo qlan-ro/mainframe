@@ -5,7 +5,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectAccess } from '../cloud/workspace';
 import { hasUnsentMessage } from '../sessions/new-thread/draft-carry';
 import type { HandOffRequest } from './hand-off-request';
-import { readTogether } from './move-flow';
+import { leaving, readTogether, requireLeftOut } from './move-flow';
 import { acceptMoveRequest } from './move-requests';
 import { refreshOffers } from './offers';
 import { rememberHolder } from './outgoing-offers';
@@ -41,40 +41,39 @@ function useKept() {
 }
 
 export function usePersonHandOff({ chatId, localId, suggestion }: HandOffRequest, close: () => void) {
-  const [plan, setPlan] = useState<PersonPlan>();
   const [error, setError] = useState<Problem>();
   const [busy, setBusy] = useState(false);
   const [workerId] = useState(() => getActiveDaemon().id);
   const kept = useKept();
 
-  async function attempt(work: () => Promise<void>) {
+  async function read(member: CloudMember, leftOut: string[]): Promise<PersonPlan> {
+    const { chat, reviewed } = await readTogether(
+      () => sourceMoves().conversation(chatId),
+      () => activeHandoffs().source.review(chatId, leaving(leftOut)),
+    );
+    requireLeftOut(leftOut, reviewed.git);
+    const { title, rows } = chat;
+    const recipientId = member.membershipId;
+    const unsent = hasUnsentMessage(chatId);
+    return {
+      chatId,
+      title,
+      rows,
+      unsent,
+      member,
+      recipientId,
+      leftOut,
+      review: reviewed,
+      requestId: crypto.randomUUID(),
+    };
+  }
+
+  /** `replaces` is the open offer the owner was told this ends. */
+  async function send(plan: PersonPlan, replaces?: string) {
     setBusy(true);
     setError(undefined);
     try {
       requireWorker(workerId);
-      await work();
-    } catch (e) {
-      setError(describeProblem(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const review = (member: CloudMember) =>
-    attempt(async () => {
-      const { chat, reviewed } = await readTogether(
-        () => sourceMoves().conversation(chatId),
-        () => activeHandoffs().source.review(chatId),
-      );
-      const { title, rows } = chat;
-      const recipientId = member.membershipId;
-      const unsent = hasUnsentMessage(chatId);
-      setPlan({ chatId, title, rows, unsent, member, recipientId, review: reviewed, requestId: crypto.randomUUID() });
-    });
-
-  /** `replaces` is the open offer the owner was told this ends. */
-  const send = (plan: PersonPlan, replaces?: string) =>
-    attempt(async () => {
       const offered = { ...plan, replaces };
       const { account, project } = accessTo(localId);
       const sourceId = await kept.of(offered, () => noteAgreed(account, project, offered));
@@ -86,7 +85,12 @@ export function usePersonHandOff({ chatId, localId, suggestion }: HandOffRequest
       if (suggestion) await acceptMoveRequest(chatId, suggestion.requestId, offer.id).catch(() => undefined);
       await refreshOffers(account, project.id).catch(() => undefined);
       close();
-    });
+    } catch (e) {
+      setError(describeProblem(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
-  return { plan, error, busy, review, send, back: () => setPlan(undefined) };
+  return { error, busy, read, send };
 }

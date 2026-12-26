@@ -5,6 +5,7 @@ import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-clie
 import type { OwnDraft } from '../projects/page/drafts';
 import type { SharedLibrary } from '../projects/page/shared-library';
 import type { WaitingBotChat } from '../shared-bots/listed-chats';
+import { stoppedMoves, type Move, type StoppedOf } from '../session-moves/moves';
 import type { WaitingHandOffs } from '../session-moves/waiting-hand-offs';
 import type { Proposal } from '../projects/consults/use-pending-proposals';
 import type { WorkerEntry } from '../sessions/runtime/worker-sessions';
@@ -15,6 +16,8 @@ interface WaitingSession {
   kind: 'session';
   id: string;
   session: SessionItem;
+  /** Its hand-off stopped. */
+  stopped?: Move;
   /** Set when the session is on a worker other than the active one. */
   elsewhere?: { offline?: boolean; workerId: string; project?: string };
 }
@@ -40,6 +43,8 @@ export type NeedsYouItem =
 
 export interface NeedsYouSources {
   sessions: readonly SessionItem[];
+  /** Whether a session's hand-off stopped. */
+  stoppedOf?: StoppedOf;
   elsewhere?: readonly WaitingSession[];
   botChats?: readonly WaitingBotChat[];
   interactions: readonly AutomationInteractionSummary[];
@@ -52,17 +57,21 @@ export interface NeedsYouSources {
   drafts?: readonly OwnDraft[];
 }
 
-const waitingSessions = (sessions: readonly SessionItem[]): WaitingSession[] =>
+const waitingSessions = (sessions: readonly SessionItem[], stoppedOf?: StoppedOf): WaitingSession[] =>
   sessions
-    .filter((item) => sessionStatus(item.custom) === 'needs-you')
-    .map((session) => ({ kind: 'session', id: session.id, session }));
+    .map((session) => ({ kind: 'session' as const, id: session.id, session, stopped: stoppedOf?.(session) }))
+    .filter(({ session, stopped }) => stopped || sessionStatus(session.custom) === 'needs-you');
 
 /** Sessions that ask something on the other workers. */
-export function waitingElsewhere(workers: Readonly<Record<string, WorkerEntry>>, active: string): WaitingSession[] {
+export function waitingElsewhere(
+  workers: Readonly<Record<string, WorkerEntry>>,
+  active: string,
+  moves: readonly Move[] = [],
+): WaitingSession[] {
   return Object.entries(workers).flatMap(([workerId, { online, items, projects }]) =>
     workerId === active
       ? []
-      : waitingSessions(items).map((item) => {
+      : waitingSessions(items, stoppedMoves(moves, workerId)).map((item) => {
           const found = projects.find((p) => p.id === item.session.custom.projectId);
           const project = found && shownProjectName(workerId, found);
           return { ...item, id: `${workerId}:${item.id}`, elsewhere: { workerId, project, offline: !online } };
@@ -120,7 +129,9 @@ export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
   const { handOffs, botChats = [], proposals = [], credentials = [] } = sources;
   return [
-    ...waitingSessions(sessions).filter(({ session }) => !waitsOnlyFor(credentials, session)),
+    ...waitingSessions(sessions, sources.stoppedOf).filter(
+      ({ session, stopped }) => stopped || !waitsOnlyFor(credentials, session),
+    ),
     ...elsewhere,
     ...botChats.map((chat) => ({ kind: 'bot' as const, id: chat.entry.id, ...chat })),
     ...credentials.map((request) => ({ kind: 'credential' as const, id: request.id, request })),

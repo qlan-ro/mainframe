@@ -6,8 +6,8 @@ import type {
   MoveReview,
   MovedState,
 } from '@qlan-ro/mainframe-client-core/api/session-moves';
-import type { Chat, PrivateForkRow } from '@qlan-ro/mainframe-types';
-import { planMove, recoverMove, runMove, MoveRefused, type RunMove } from '../move-flow';
+import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
+import { askSource, planMove, runMove, MoveRefused, type MoveTarget, type RunMove } from '../move-flow';
 import type { MoveRecord } from '../recovery';
 
 const rows: PrivateForkRow[] = [
@@ -42,8 +42,7 @@ const state: MovedState = {
 };
 const conversation: MoveConversation = { title: 'T', adapterId: 'claude', updatedAt: 't1', rows, state };
 const bundle = new TextEncoder().encode('bundle').buffer as ArrayBuffer;
-const chat = { id: 'dest-chat' } as Chat;
-const target = {
+const target: MoveTarget = {
   sourceId: 'local',
   chatId: 'c1',
   workerId: 'studio',
@@ -52,18 +51,14 @@ const target = {
 };
 
 function ports() {
-  const links = new Map<string, MoveLink>();
   const source = {
-    status: vi.fn(async () => links.get('c1') ?? null),
     review: vi.fn(async () => review),
     conversation: vi.fn(async () => conversation),
-    commit: vi.fn(async (_: string, link: MoveLink, ..._reviewed: unknown[]) => (links.set('c1', link), link)),
+    commit: vi.fn(async (_: string, link: MoveLink, ..._reviewed: unknown[]) => link),
   };
   const destination = {
     advertise: vi.fn(async () => advert),
     stage: vi.fn(async (_: string, body: { moveId: string }) => ({ moveId: body.moveId, fingerprint: 'fp-1' })),
-    activate: vi.fn(async (_projectId: string, _receipt: unknown) => chat),
-    discard: vi.fn(async () => true),
   };
   const transfer = {
     exportBundle: vi.fn(async () => bundle),
@@ -73,64 +68,33 @@ function ports() {
       bytes: files.byteLength,
     })),
   };
-  const saved = new Map<string, MoveRecord>();
-  const recovery = { save: (r: MoveRecord) => saved.set(r.moveId, r), drop: (id: string) => saved.delete(id) };
-  return { source, destination, transfer, recovery, saved, links };
+  return { source, destination, transfer };
 }
 
-async function run(p: ReturnType<typeof ports>, over: Partial<RunMove> = {}) {
-  const plan = await planMove(target, p.source, p.destination);
-  return runMove({ plan, ...p, cancelled: () => false, ...over });
+const link: MoveLink = { moveId: 'm1', workerId: 'studio', projectId: 'p9', fingerprint: 'fp-1' };
+async function run(p: ReturnType<typeof ports>, over: Partial<RunMove> = {}, to = target) {
+  const plan = await planMove(to, p.source, p.destination);
+  return runMove({ plan, link, ...p, cancelled: () => false, onPhase: () => undefined, ...over });
 }
 
 describe('runMove', () => {
-  it('streams the files, stages the reviewed rows and state, commits once and activates with only the receipt', async () => {
+  it('streams the files, stages the reviewed rows and state, and commits once', async () => {
     const p = ports();
-    const outcome = await run(p);
-    expect(outcome).toMatchObject({ kind: 'moved', chat });
-    const staged = p.destination.stage.mock.calls[0]![1] as { rows: PrivateForkRow[]; moveId: string };
-    expect(staged).toMatchObject({ rows, title: 'T', manifest, state });
+    expect(await run(p)).toEqual({ kind: 'committed' });
+    const staged = p.destination.stage.mock.calls[0]![1];
+    expect(staged).toMatchObject({ moveId: 'm1', rows, title: 'T', manifest, state });
     expect(staged).not.toHaveProperty('bundle');
-    expect(p.transfer.uploadBundle).toHaveBeenCalledWith('p9', staged.moveId, bundle);
+    expect(p.transfer.uploadBundle).toHaveBeenCalledWith('p9', 'm1', bundle);
     expect(p.source.review).toHaveBeenCalledWith('c1', advert);
-    const link = { moveId: staged.moveId, workerId: 'studio', projectId: 'p9', fingerprint: 'fp-1' };
     const check = { advert, fingerprint: 'fp-1', updatedAt: 't1' };
     expect(p.source.commit.mock.calls).toEqual([['c1', link, check, state.settings]]);
-    expect(p.destination.activate).toHaveBeenCalledWith('p9', { moveId: staged.moveId, fingerprint: 'fp-1' });
-    expect(p.destination.discard).not.toHaveBeenCalled();
-    expect(p.saved.size).toBe(0);
   });
 
   it('moves a chat from an older worker, which sends no state', async () => {
     const p = ports();
     p.source.conversation.mockResolvedValue({ ...conversation, state: undefined });
-    expect(await run(p)).toMatchObject({ kind: 'moved', chat });
+    expect(await run(p)).toEqual({ kind: 'committed' });
     expect(p.destination.stage).toHaveBeenCalledWith('p9', expect.objectContaining({ state: undefined }));
-  });
-
-  it.each([
-    ['before export', 1],
-    ['after staging', 3],
-  ])('cancelled %s: discards what was staged and never commits', async (_, after) => {
-    const p = ports();
-    let checks = 0;
-    const outcome = await run(p, { cancelled: () => ++checks >= after });
-    expect(outcome).toEqual({ kind: 'cancelled' });
-    expect(p.source.commit).not.toHaveBeenCalled();
-    expect(p.destination.discard).toHaveBeenCalledTimes(p.transfer.uploadBundle.mock.calls.length);
-    expect(p.saved.size).toBe(0);
-  });
-
-  it('ends a cancelled upload and discards what arrived', async () => {
-    const p = ports();
-    let stopped = false;
-    p.transfer.uploadBundle.mockImplementation(async () => {
-      stopped = true;
-      throw new Error('aborted');
-    });
-    expect(await run(p, { cancelled: () => stopped })).toEqual({ kind: 'cancelled' });
-    expect(p.destination.discard).toHaveBeenCalledTimes(1);
-    expect(p.source.commit).not.toHaveBeenCalled();
   });
 
   it('refuses a conversation that is newer than the review', async () => {
@@ -143,84 +107,60 @@ describe('runMove', () => {
   it('never stages files that arrived for another review', async () => {
     const p = ports();
     p.transfer.uploadBundle.mockResolvedValue({ moveId: 'm', fingerprint: 'fp-2', bytes: 6 });
-    await expect(run(p)).rejects.toBeInstanceOf(MoveRefused);
+    expect(await run(p)).toEqual({ kind: 'stopped', error: expect.any(MoveRefused) });
     expect(p.destination.stage).not.toHaveBeenCalled();
-    expect(p.destination.discard).toHaveBeenCalledTimes(1);
   });
 
-  it('a lost commit reply that did commit is read from status and activated, never discarded', async () => {
+  it('knows a refused commit from one whose answer was lost', async () => {
     const p = ports();
-    p.source.commit.mockImplementation(async (_: string, link: MoveLink) => {
-      p.links.set('c1', link);
-      throw new Error('network');
-    });
-    expect(await run(p)).toMatchObject({ kind: 'moved', chat });
-    expect(p.destination.discard).not.toHaveBeenCalled();
-  });
-
-  it('a lost commit reply with no committed link stays unconfirmed and keeps its record', async () => {
-    const p = ports();
-    p.source.commit.mockRejectedValue(new Error('network'));
-    expect(await run(p)).toMatchObject({ kind: 'unconfirmed' });
-    expect(p.destination.discard).not.toHaveBeenCalled();
-    expect([...p.saved.values()].map((r) => r.phase)).toEqual(['committing']);
-  });
-
-  it('a refused commit discards the staged import and leaves the original writable', async () => {
-    const p = ports();
-    p.source.commit.mockRejectedValue(new ApiRequestError('The session is shared.', [], 409));
-    await expect(run(p)).rejects.toThrow('The session is shared.');
-    expect(p.destination.discard).toHaveBeenCalledTimes(1);
-    expect(p.saved.size).toBe(0);
-  });
-
-  it('after commit a failed activation reports the committed link, and a repeat returns the same chat', async () => {
-    const p = ports();
-    p.destination.activate.mockRejectedValueOnce(new Error('offline'));
-    const outcome = await run(p);
-    expect(outcome.kind).toBe('committed');
-    expect(p.destination.discard).not.toHaveBeenCalled();
-    const link = (outcome as { link: MoveLink }).link;
-    expect(await p.destination.activate('p9', { moveId: link.moveId, fingerprint: link.fingerprint })).toBe(chat);
+    const refusal = new ApiRequestError('The session is shared.', [], 409);
+    p.source.commit.mockRejectedValueOnce(refusal).mockRejectedValueOnce(new Error('network'));
+    expect(await run(p)).toEqual({ kind: 'stopped', error: refusal });
+    expect(await run(p)).toEqual({ kind: 'unknown' });
   });
 });
 
-describe('recoverMove', () => {
-  const record: MoveRecord = { ...target, moveId: 'm1', fingerprint: 'fp-1', phase: 'committing' };
-  const recovery = () => ({ save: vi.fn(), drop: vi.fn() });
+describe('a new file that stays here', () => {
+  const kept = { ...target, leftOut: ['.env'] };
 
+  it('is left out of everything the move is checked against, and named to the other worker', async () => {
+    const p = ports();
+    p.source.review.mockResolvedValue({ ...review, git: { ...review.git, leftOut: ['.env'] } });
+    await run(p, {}, kept);
+    expect(p.source.review).toHaveBeenCalledWith('c1', { ...advert, leaveOut: ['.env'] });
+    const check = expect.objectContaining({ leaveOut: ['.env'] });
+    expect(p.transfer.exportBundle).toHaveBeenCalledWith('c1', check);
+    expect(p.source.commit).toHaveBeenCalledWith('c1', link, check, state.settings);
+    expect(p.destination.stage).toHaveBeenCalledWith('p9', expect.objectContaining({ leftOut: ['.env'] }));
+  });
+
+  it('stops the move when the worker overlooks the wish', async () => {
+    const p = ports();
+    await expect(run(p, {}, kept)).rejects.toThrow('can’t keep new files here yet');
+    expect(p.transfer.exportBundle).not.toHaveBeenCalled();
+  });
+});
+
+describe('askSource', () => {
+  const record: MoveRecord = { ...link, sourceId: 'local', chatId: 'c1', phase: 'committing' };
+  const never = vi.fn();
   it.each([
-    ['never cleans up a commit that may still land', 'committing', null, 0],
-    ['discards a staged move that was never committed', 'staging', null, 1],
-    ['discards when another move owns the session', 'committing', { ...record, moveId: 'm2' }, 1],
-  ] as const)('%s', async (_, phase, status, discards) => {
-    const discard = vi.fn(async () => true);
-    await recoverMove({ ...record, phase }, { status: async () => status }, async () => ({ discard }), recovery());
-    expect(discard).toHaveBeenCalledTimes(discards);
+    ['this move', link, { kind: 'committed', link }],
+    ['another move', { ...link, moveId: 'm2' }, { kind: 'elsewhere', link: { ...link, moveId: 'm2' } }],
+  ])('names a commit of %s without cancelling anything', async (_, found, verdict) => {
+    expect(await askSource({ status: async () => found, resolve: never }, record)).toEqual(verdict);
+    expect(never).not.toHaveBeenCalled();
   });
 
-  it('returns the committed link without discarding', async () => {
-    const discard = vi.fn(async () => true);
-    const r = recovery();
-    const link = { moveId: 'm1', workerId: 'studio', projectId: 'p9', fingerprint: 'fp-1' };
-    expect(await recoverMove(record, { status: async () => link }, async () => ({ discard }), r)).toBe(link);
-    expect(discard).not.toHaveBeenCalled();
-    expect(r.drop).toHaveBeenCalledWith('m1');
+  it('says cancelled only after the source ruled out a late commit', async () => {
+    const resolve = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(null);
+    const ask = () => askSource({ status: async () => null, resolve }, record);
+    await expect(ask()).rejects.toThrow('offline');
+    expect(await ask()).toEqual({ kind: 'cancelled' });
   });
-});
 
-it('only discards after the source has durably ruled out a late commit', async () => {
-  const record: MoveRecord = { ...target, moveId: 'm1', fingerprint: 'fp-1', phase: 'committing' };
-  const discard = vi.fn(async () => true);
-  const recovery = { save: vi.fn(), drop: vi.fn() };
-  const source = {
-    status: async () => null,
-    resolve: vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(null),
-  };
-  const retry = () => recoverMove(record, source, async () => ({ discard }), recovery);
-  await expect(retry()).rejects.toThrow('offline');
-  expect(discard).not.toHaveBeenCalled();
-  await retry();
-  expect(discard).toHaveBeenCalledTimes(1);
-  expect(recovery.drop).toHaveBeenCalledWith('m1');
+  it('believes a commit that landed between the two questions', async () => {
+    const source = { status: async () => null, resolve: async () => link };
+    expect(await askSource(source, record)).toEqual({ kind: 'committed', link });
+  });
 });

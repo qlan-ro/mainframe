@@ -16,11 +16,11 @@ The desktop connects to both workers with the caller’s existing access. The de
 
 A moved chat carries `moved: {to, chatId?}`. `to` is the link of the committed move. `chatId` is the chat on the destination and is set once step 5 has reached the source.
 
-| `moved` | What the lists show |
-| --- | --- |
-| `to` alone | The original, marked **Moving**. The move is not finished, and opening the chat from the original finishes it. |
-| `to` and `chatId` | Only the chat on the destination. The sidebar, Home, search, **Continue**, recent sessions and the phone leave the original out. |
-| `to` is `member:<membership>` | The original, marked **With** and the person’s name. The source refuses step 5 for a hand-off to a person. |
+| `moved`                       | What the lists show                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `to` alone                    | The original, marked **Moving**. The desktop that moved it finishes the move by itself. Opening the chat from the original finishes it too. |
+| `to` and `chatId`             | Only the chat on the destination. The sidebar, Home, search, **Continue**, recent sessions and the phone leave the original out.            |
+| `to` is `member:<membership>` | The original, marked **With** and the person’s name. The source refuses step 5 for a hand-off to a person.                                  |
 
 The source decides this, so every device shows the same entry. `GET /api/chats?recent=` skips a finished original. `keep`, `ids` and `GET /api/chats/{chat}` still return it, so that an old link or notification can open it. A finished original no longer counts as a user of its worktree, and its task chats get rows of their own. An agent’s `chat_list` leaves it out too, while `chat_read` still reads it. The app then opens the chat named by `chatId` when it knows that worker and the worker answers. Otherwise the original opens read-only and names the worker the chat is on.
 
@@ -39,6 +39,10 @@ The source worker has no record of questions sent to a shared bot or to a bot on
 ## Files
 
 `POST /api/chats/{chat}/move/export-stream` answers with one binary stream: a short header with the manifest, then the bundle, at most 50 MB. `PUT /api/projects/{project}/continuations/{move}/bundle` takes the same bytes. The destination checks their length and hash and keeps them until staging, or for a day. Sending them again replaces them. Staging uses them. The writer and reader live in the Git library and work over any reliable transport, so a direct transfer between two people can reuse them.
+
+## New files that stay
+
+A person can keep new files out of a move, up to 200. `leaveOut` names them by exact path, taken from the review's `unstaged` list. The desktop sends it beside the advertisement to `/review` and `/offer-review`, and in the `check` of the export, the commit and a member's offer. The review answers with `git.leftOut`. The desktop refuses to go on when a path is missing there, because a worker too old for this would send the file. The files stay in the chat's folder on the source, whose link names them in `leftOut`. Staging takes `leftOut` for the note that opens the moved chat. A tracked file can't stay behind.
 
 ## Cloning a missing project
 
@@ -105,14 +109,14 @@ When Cloud's list lacks an offer that a worker still holds, the desktop asks for
 
 Once Cloud says the offer was accepted, the sender's desktop asks the worker that has the chat to prepare it. The worker takes the chat's input lock, reads the conversation and the checkout as they are at that moment, and compares them with what the owner agreed to. It fetches from the Git remote again first. Then it answers `ready`, or `blocked` with the kind of hold-up.
 
-| `by` | What holds the chat up | What ends it |
-| --- | --- | --- |
-| `busy` | A running turn, a pending request, queued messages, background tasks or delegated work | It ends by itself or the owner answers. The desktop asks again every 5 seconds. |
-| `review` | Something the owner has not agreed to | They look through the chat again and confirm, or undo it |
-| `files` | A symbolic link, a submodule change or an LFS file | They fix it |
-| `size` | More than 50 MB | They push the branch |
-| `git` | An operation in progress, conflicts, or a remote that can't be read | They fix it |
-| `other` | For example a last reply that didn't finish | They fix it |
+| `by`     | What holds the chat up                                                                 | What ends it                                                                    |
+| -------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `busy`   | A running turn, a pending request, queued messages, background tasks or delegated work | It ends by itself or the owner answers. The desktop asks again every 5 seconds. |
+| `review` | Something the owner has not agreed to                                                  | They look through the chat again and confirm, or undo it                        |
+| `files`  | A symbolic link, a submodule change or an LFS file                                     | They fix it                                                                     |
+| `size`   | More than 50 MB                                                                        | They push the branch                                                            |
+| `git`    | An operation in progress, conflicts, or a remote that can't be read                    | They fix it                                                                     |
+| `other`  | For example a last reply that didn't finish                                            | They fix it                                                                     |
 
 A blocked chat stays an ordinary chat. Nothing is kept or sent. The desktop tries again every 15 seconds, and the owner can press Try again. The owner reads the exact reason in the chat and finds it under Needs you. The recipient reads the kind of hold-up, never a file name.
 
@@ -136,14 +140,14 @@ An accepted offer doesn't make way. The owner has to take the chat back first. T
 
 How two things at once end:
 
-| At once | Outcome |
-| --- | --- |
-| The recipient accepts while a turn runs | The turn finishes and goes along |
-| The owner sends a message while the chat is prepared | It gets in first and goes along, or it is refused and stays in the composer |
+| At once                                                                           | Outcome                                                                                 |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| The recipient accepts while a turn runs                                           | The turn finishes and goes along                                                        |
+| The owner sends a message while the chat is prepared                              | It gets in first and goes along, or it is refused and stays in the composer             |
 | The recipient accepts while the owner moves the chat or offers it to someone else | Cloud lets one through. The other person reads that the chat was accepted or withdrawn. |
-| The recipient accepts while the sender is offline | The chat is prepared when the sender's desktop reaches its worker again, as it is then |
-| The owner takes the chat back while it is prepared | Nothing is kept and the chat goes on |
-| A reply is lost | Every step repeats safely |
+| The recipient accepts while the sender is offline                                 | The chat is prepared when the sender's desktop reaches its worker again, as it is then  |
+| The owner takes the chat back while it is prepared                                | Nothing is kept and the chat goes on                                                    |
+| A reply is lost                                                                   | Every step repeats safely                                                               |
 
 ## Ownership
 
@@ -155,7 +159,18 @@ A user mention or a model suggestion cannot authorize a move. The conversation t
 
 A personal link stores `worker:<database id>`. Query `GET /api/projects/continuation-worker-id` on the local worker and paired workers to find it. Check the ID again on the connection used for activation or cleanup. A project worker link uses `workspace:<workspace id>` and requires fresh access. Never guess where a legacy link pointed.
 
-If the commit reply is lost, the desktop keeps the attempt IDs and checks the original session while it is open. If the read shows no link, `POST /api/chats/{chat}/move/resolve` with the move ID and fingerprint returns a link that already committed or records the attempt as cancelled and returns null. Schema 68 makes this decision durable. Commit and cancellation each check the opposite table in their write. A timeout leaves the decision unknown. Retry with the same ID. Only discard a staged copy once its commit has been ruled out. A change to that copy still blocks cleanup. An import the worker never finished holds no work: staging again replaces it, and discarding removes it.
+One runner in the desktop carries moves out above the app shell, so a move goes on while the person opens other chats or another worker. It connects to both workers by itself and never uses the active worker for it. It stops when the app quits. Before the first byte leaves it stores a record on the device: the attempt IDs, how far the move is and the text typed and not sent. It never stores the conversation, files or a token.
+
+| The record says | What the runner does, also at the next start                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `staging`       | No commit was sent. It asks the source to rule one out, then discards the copy. The chat stays, and the person reads why. |
+| `committing`    | It asks the source, and shows that it is checking until the source answers.                                               |
+| `committed`     | It activates, reports the arrival and removes the record. It tries again while the destination is offline.                |
+| `cancelled`     | It discards the copy.                                                                                                     |
+
+Cancel works until the commit is sent. It gives the chat back at once, and the runner then follows the `staging` row. A message that reaches the source meanwhile, for example from the phone, makes the commit refuse, and nothing moves. The destination is remembered as the last one used only after the commit.
+
+If the commit reply is lost, the runner reads the source's status. If the read shows no link, `POST /api/chats/{chat}/move/resolve` with the move ID and fingerprint returns a link that already committed or records the attempt as cancelled and returns null. Schema 68 makes this decision durable. Commit and cancellation each check the opposite table in their write. A timeout leaves the decision unknown. Retry with the same ID. Only discard a staged copy once its commit has been ruled out. A change to that copy still blocks cleanup. An import the worker never finished holds no work: staging again replaces it, and discarding removes it.
 
 If the destination files change after commit, open the continuation from the original session. `POST /api/projects/{project}/continuations/review` returns the path, current commit and staged and unstaged files for the exact prepared worktree. The member can cancel or accept those files. Activation checks the original receipt and the newly reviewed fingerprint again. Changing even one file invalidates the choice. A changed commit or missing worktree requires restoring it on the destination. Nothing overwrites the edited files.
 

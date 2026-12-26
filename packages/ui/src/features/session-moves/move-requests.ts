@@ -16,8 +16,8 @@ async function decide(id: string, answer: Promise<MoveRequest>) {
 export const declineMoveRequest = (chatId: string, id: string) => decide(id, sourceMoves().declineRequest(chatId, id));
 
 /** `moveId` is the move that carried the suggestion out, or the Cloud offer of a hand-off to a person. */
-export const acceptMoveRequest = (chatId: string, id: string, moveId: string) =>
-  decide(id, sourceMoves().acceptRequest(chatId, id, moveId));
+export const acceptMoveRequest = (chatId: string, id: string, moveId: string, moves = sourceMoves()) =>
+  decide(id, moves.acceptRequest(chatId, id, moveId));
 
 /** The request as the worker has it. Read again when a turn starts or ends, since a message withdraws it. */
 export function useMoveRequest(chatId: string | undefined, id: string | undefined, running: boolean) {

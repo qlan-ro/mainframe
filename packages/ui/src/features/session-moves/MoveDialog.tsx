@@ -1,5 +1,5 @@
+/** One screen: where the chat goes, what goes along, and one button. It closes as the move begins. */
 import { workerInSentence } from '@/lib/daemon/local-target';
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -9,51 +9,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Separator } from '@/components/ui/separator';
+import { Spinner } from '@/components/ui/spinner';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { ReviewContents } from './HandOffReview';
 import type { HandOffRequest } from './hand-off-request';
 import { acceptedProblem } from './make-way';
-import { HandOffReview } from './HandOffReview';
 import { MoveChoose } from './MoveChoose';
 import { ProblemAlert } from './ProblemAlert';
-import { useMoveStatus } from './status';
+import { KeptHere } from './SecretFiles';
+import { sizeProblem } from './review-rules';
 import { useChatOffer, type ChatOffer } from './use-chat-offer';
-import { useMoveDialog, type MoveStep } from './use-move-dialog';
-import { usePersonHandOff } from './use-person-hand-off';
+import { useHandOff } from './use-hand-off';
+import { targetLabel, type Target } from './use-hand-off-targets';
 
-type Move = ReturnType<typeof useMoveDialog>;
-type Person = ReturnType<typeof usePersonHandOff>;
+type HandOff = ReturnType<typeof useHandOff>;
 
-function Done({ step, move }: { step: MoveStep & { kind: 'done' }; move: Move }) {
-  const { outcome } = step;
-  const here = getActiveDaemon().label;
-  const [busy, setBusy] = useState(false);
-  const confirmed = useMoveStatus(step.plan.chatId);
-  const committed = outcome.kind === 'committed' || confirmed?.moveId === outcome.link.moveId;
-  async function goOn() {
-    setBusy(true);
-    await (committed ? move.open(outcome.link) : move.recheck(outcome.link));
-    setBusy(false);
-  }
-  return (
-    <>
-      <DialogDescription data-testid="hand-off-done">
-        {committed
-          ? 'The chat was handed off, but it didn’t open yet. You can open it from the original at any time.'
-          : `The connection to ${workerInSentence(here)} dropped, so it isn’t clear yet whether the chat moved. Nothing is lost. Check again when ${workerInSentence(here)} is back.`}
-      </DialogDescription>
-      <DialogFooter>
-        <Button variant="outline" onClick={move.cancel} data-testid="hand-off-close">
-          Close
-        </Button>
-        <Button disabled={busy} onClick={() => void goOn()} data-testid="hand-off-retry">
-          {committed ? (busy ? 'Opening…' : 'Open chat') : busy ? 'Checking…' : 'Check again'}
-        </Button>
-      </DialogFooter>
-    </>
-  );
-}
-
-/** An offer of this chat that confirming ends, or that nobody can end from here any more. */
+/** An offer of this chat that handing off ends, or that nobody can end from here any more. */
 function earlierOffer(sent: ChatOffer | undefined) {
   const status = sent?.offer.status;
   return {
@@ -61,92 +33,116 @@ function earlierOffer(sent: ChatOffer | undefined) {
     problem: sent && status === 'accepted' ? acceptedProblem(sent.to) : undefined,
   };
 }
-type Earlier = ReturnType<typeof earlierOffer>;
 
-function PersonReview({ person, earlier, close }: { person: Person; earlier: Earlier; close: () => void }) {
-  const { plan } = person;
-  if (!plan) return null;
+/** What handing off means for the chat, which has to be in view before the button is pressed. */
+function intro(target: Target | undefined): string {
+  if (!target) return 'Continue this chat on another of your workers, or give it to someone in the project.';
+  if (target.kind === 'member')
+    return `${target.member.name} gets the whole conversation, including anything private quoted in it. What you do here until they accept goes along too. Once they take over, you keep a read-only entry that says who has it, and any sharing stops.`;
+  return `The chat continues in a fresh worktree on ${workerInSentence(target.worker.label)}. Your lists show it there from then on, and any sharing stops.`;
+}
+
+function Checking() {
   return (
-    <HandOffReview
-      to={{ kind: 'member', name: plan.member.name }}
-      review={plan.review}
-      rows={plan.rows}
-      withdraws={earlier.open?.to}
-      unsent={plan.unsent}
-      busy={person.busy}
-      refused={!!earlier.problem}
-      confirm={() => void person.send(plan, earlier.open?.offer.id)}
-      back={person.back}
-      cancel={close}
-    />
+    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="hand-off-checking">
+      <Spinner aria-hidden className="text-live" />
+      Checking what goes along…
+    </p>
   );
 }
 
-interface MoveReviewStepProps {
-  move: Move;
-  step: MoveStep & { kind: 'review' | 'moving' };
-  earlier: Earlier;
-}
-
-function MoveReviewStep({ move, step, earlier }: MoveReviewStepProps) {
-  const { plan } = step;
+/** What goes along with the choice above. */
+function Contents({ handOff, withdraws }: { handOff: HandOff; withdraws?: string }) {
+  const { plan, leftOut, keepHere, letGo } = handOff;
+  const { shown, checking } = plan;
+  const keeping = { files: leftOut, where: getActiveDaemon().label, keepHere, letGo };
+  if (!checking && !shown) return <KeptHere keeping={keeping} checking={false} />;
   return (
-    <HandOffReview
-      to={{ kind: 'worker', name: move.client?.label ?? 'the other worker' }}
-      review={plan.review}
-      rows={plan.rows}
-      withdraws={earlier.open?.to}
-      nextStep={plan.nextStep}
-      phase={step.kind === 'moving' ? step.phase : undefined}
-      refused={!!earlier.problem}
-      confirm={() => void move.confirm(plan, earlier.open?.offer.id)}
-      back={move.back}
-      cancel={move.cancel}
-    />
+    <>
+      <Separator />
+      {shown ? (
+        <ReviewContents
+          review={shown.plan.review}
+          rows={shown.plan.rows}
+          nextStep={shown.kind === 'worker' ? shown.plan.nextStep : undefined}
+          unsent={shown.kind === 'member' && shown.plan.unsent}
+          withdraws={withdraws}
+          checking={checking}
+          keeping={keeping}
+        />
+      ) : (
+        <Checking />
+      )}
+    </>
   );
 }
 
-/** What the step means for the chat, which has to be in view before it is confirmed. */
-function intro({ step, client }: Move, { plan }: Person): string {
-  if (plan)
-    return `${plan.member.name} gets the whole conversation, including anything private quoted in it. What you do here until they accept goes along too. Once they take over, you keep a read-only entry that says who has it, and any sharing stops.`;
-  if (step.kind === 'choose')
-    return 'Continue this chat on another of your workers, or give it to someone in the project.';
-  return `The chat continues in a fresh worktree on ${workerInSentence(client?.label ?? 'the other worker')}. Your lists show it there from then on, and any sharing stops.`;
+function MainButton({ handOff, refused }: { handOff: HandOff; refused: boolean }) {
+  const { choice, plan, there, clone, sending, send } = handOff;
+  if (clone)
+    return (
+      <Button busy={there.cloning} onClick={clone} data-testid="hand-off-clone">
+        {there.cloning ? 'Cloning…' : 'Clone'}
+      </Button>
+    );
+  if (plan.problem)
+    return (
+      <Button onClick={plan.again} data-testid="hand-off-recheck">
+        Check again
+      </Button>
+    );
+  const { target } = choice;
+  const tooLarge = plan.value && sizeProblem(plan.value.plan.review.git);
+  return (
+    <Button
+      busy={sending}
+      disabled={!plan.value || !!tooLarge || refused}
+      onClick={send}
+      className="min-w-0 max-w-full"
+      data-testid="hand-off-confirm"
+    >
+      <span className="truncate">{target ? `Hand off to ${targetLabel(target)}` : 'Hand off'}</span>
+    </Button>
+  );
 }
 
 export function HandOffDialog({ request, close }: { request: HandOffRequest; close: () => void }) {
-  const move = useMoveDialog(request, close);
-  const person = usePersonHandOff(request, close);
   const earlier = earlierOffer(useChatOffer(request.chatId, request.localId));
-  const { step } = move;
-  const problem = step.kind === 'done' || step.kind === 'moving' ? undefined : earlier.problem;
+  const handOff = useHandOff(request, earlier.open?.offer.id, close);
+  const { choice, there, sending } = handOff;
+  const holdOpen = (event: Event) => there.cloning && event.preventDefault();
   return (
-    <Dialog open onOpenChange={(open) => !open && move.cancel()}>
-      <DialogContent className="flex max-h-[85vh] flex-col gap-4 wrap-anywhere" data-testid="hand-off-dialog">
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent
+        className="flex max-h-[85vh] flex-col gap-4 wrap-anywhere"
+        onEscapeKeyDown={holdOpen}
+        onInteractOutside={holdOpen}
+        data-testid="hand-off-dialog"
+      >
         <DialogHeader>
           <DialogTitle className="pr-6">Hand off “{request.title}”</DialogTitle>
-          {step.kind !== 'done' && <DialogDescription>{intro(move, person)}</DialogDescription>}
+          <DialogDescription>{intro(choice.target)}</DialogDescription>
         </DialogHeader>
-        <ProblemAlert problem={problem ?? move.error ?? person.error} />
-        {person.plan && <PersonReview person={person} earlier={earlier} close={close} />}
-        {!person.plan && step.kind === 'choose' && (
+        <ProblemAlert problem={earlier.problem ?? handOff.problem} />
+        <div
+          className="-mx-1 flex min-h-0 min-w-0 flex-col gap-5 overflow-auto scroll-fade-y px-1"
+          data-testid="hand-off-review-body"
+        >
           <MoveChoose
             request={request}
-            client={move.client}
-            failed={move.failed}
-            busy={person.busy}
-            cloning={move.cloning}
-            connect={move.connect}
-            reviewMove={move.review}
-            reviewPerson={person.review}
-            cancel={move.cancel}
+            choice={choice}
+            cloning={there.progress}
+            disabled={there.cloning || sending}
+            reconnect={handOff.reconnect}
           />
-        )}
-        {(step.kind === 'review' || step.kind === 'moving') && (
-          <MoveReviewStep move={move} step={step} earlier={earlier} />
-        )}
-        {step.kind === 'done' && <Done step={step} move={move} />}
+          <Contents handOff={handOff} withdraws={earlier.open?.to} />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={close} data-testid="hand-off-cancel">
+            Cancel
+          </Button>
+          <MainButton handOff={handOff} refused={!!earlier.problem} />
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -14,6 +14,7 @@ import { offerOf } from '../../session-moves/__tests__/hand-off-fixtures';
 import type { WaitingHandOffs } from '../../session-moves/waiting-hand-offs';
 import { describeNeed } from '../describe';
 import { neededIn, needsYou, sentInvitations, waitingElsewhere, type NeedsYouSources } from '../needs-you';
+import { stoppedMoves, type Move } from '../../session-moves/moves';
 import { describeNotice, noticeItems, type NoticeItem } from '../notices';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
@@ -250,6 +251,32 @@ it('lists sessions that wait on other workers, by their own project, including o
     ['Check the export', 'Studio is offline', 'Garden'],
   ]);
   expect(neededIn(items, 'local', undefined, () => undefined)).toEqual([]);
+});
+
+it('lists a chat whose hand-off stopped, on this worker or another, and none that is on its way', () => {
+  const failed = { kind: 'failed', problem: { title: 'Offline', detail: '' }, again: { projectId: 'p9' } } as const;
+  const chat = session({});
+  const move = (sourceId: string, state: Move['state']): Move => ({
+    moveId: sourceId,
+    sourceId,
+    chatId: chat.remoteId ?? chat.id,
+    to: 'Studio',
+    state,
+  });
+  const entry = { items: [chat], projects: [], bots: {}, unread: [], online: true } as never;
+  const listed = (state: Move['state']) => {
+    const moves = [move('here', state), move('den', state)];
+    const elsewhere = waitingElsewhere({ den: entry }, 'here', moves);
+    return needsYou({ sessions: [chat], stoppedOf: stoppedMoves(moves, 'here'), elsewhere, interactions: [] });
+  };
+  expect(listed(failed).map((item) => describeNeed(item, names).ask)).toEqual([
+    'Couldn’t hand off',
+    expect.stringMatching(/ · Couldn’t hand off$/),
+  ]);
+  expect(listed({ kind: 'held', problem: failed.problem }).map((item) => describeNeed(item, names).ask)[0]).toBe(
+    'Moved to Studio, not opened yet',
+  );
+  expect(listed({ kind: 'moving', phase: 'stage' })).toEqual([]);
 });
 
 it('shows a proposal on the page of its project, unless its chat is on another worker', () => {

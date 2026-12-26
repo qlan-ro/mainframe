@@ -128,6 +128,7 @@ export const workerRoutes = (review: MoveReview = reviewOf()): Routes => ({
   'POST /api/chats/c1/move/review': review,
   'POST /api/chats/c1/move/export-stream': () => new Response(BUNDLE),
   'POST /api/chats/c1/move/arrived': { ok: true },
+  'POST /api/chats/c1/move/resolve': null,
   'POST /api/chats/c1/move/commit': (body: { link: unknown }) => body.link,
   'GET /api/projects/dest-north/continuations': { objectFormat: 'sha1', tips: [] },
   'PUT /api/projects/dest-north/continuations/*/bundle': { moveId: 'move-1', fingerprint: FINGERPRINT, bytes: 27 },
@@ -173,7 +174,7 @@ export function workerFetch(routes: Routes, log: string[] = []) {
     const found = [`${method} ${origin}${path}`, key, `${method} ${anyId(path)}`].find((name) => name in routes);
     if (!found) return Response.json({ success: false, error: `No route ${key}` }, { status: 404 });
     const route = routes[found];
-    const data: unknown = typeof route === 'function' ? (route as (b: unknown) => unknown)(body) : route;
+    const data: unknown = await (typeof route === 'function' ? (route as (b: unknown) => unknown)(body) : route);
     if (data instanceof Error) throw data;
     if (data instanceof Response) return data;
     if (data instanceof Refusal)

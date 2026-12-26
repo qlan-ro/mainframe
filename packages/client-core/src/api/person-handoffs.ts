@@ -1,4 +1,5 @@
 /** The worker half of handing a chat to another member. Cloud carries the offer, the workers carry the chat. */
+import type { MoveLeaveOut } from '@qlan-ro/mainframe-types';
 import type { CloudHandoffOffer, HandoffHoldUp } from './cloud-handoffs';
 import type { Grant } from './cloud-relay';
 import type { createHttpClient } from './http';
@@ -75,7 +76,8 @@ export function createHandoffSourceApi(http: Http, port: number) {
     `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/move/${path}`;
   return {
     source: (chatId: string) => http.request<HandoffSource>('GET', url(chatId, 'source')),
-    review: (chatId: string) => http.request<PersonReview>('POST', url(chatId, 'offer-review')),
+    review: (chatId: string, leave: MoveLeaveOut = {}) =>
+      http.request<PersonReview>('POST', url(chatId, 'offer-review'), leave),
     /** Notes what the owner reviewed and agreed to. 409 while another offer is open or after a change. */
     offer: (chatId: string, input: HandoffOfferInput) =>
       http.request<HandoffSource>('POST', url(chatId, 'offer'), input),

@@ -1,75 +1,69 @@
 /**
- * Ids of a move between staging and a confirmed commit, so an interrupted
- * transfer can be settled later. Never the conversation, the bundle or a token.
+ * What settles a move that a restart or a lost connection cut short: ids, and the text the person had
+ * typed and not sent. Never the conversation, the files or a token.
  */
 import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import { guardedLocalStorage } from '@/lib/guarded-storage';
 
-export type MoveRecord = MoveLink & { sourceId: string; chatId: string; phase: 'staging' | 'committing' };
+/**
+ * `staging`: no commit was sent. `committing`: only the original's worker knows. `committed`: the chat moved
+ * and still has to open there. `cancelled`: it can't move any more and its copy has to go.
+ */
+const PHASES = ['staging', 'committing', 'committed', 'cancelled'] as const;
 
-const active = new Set<string>();
-const listeners = new Set<() => void>();
-function notify() {
-  for (const listener of listeners) listener();
-}
-
-export async function duringMove<T>(id: string, task: () => Promise<T>) {
-  active.add(id);
-  try {
-    return await task();
-  } finally {
-    active.delete(id);
-    notify();
-  }
+export interface MoveRecord extends MoveLink {
+  sourceId: string;
+  chatId: string;
+  phase: (typeof PHASES)[number];
+  /** The chat's project on the original's worker. */
+  localId?: string;
+  /** The destination as this device knows it. The link names the worker itself. */
+  deviceId?: string;
+  /** Cloud's project, which grants access to a project worker. */
+  cloudProjectId?: string;
+  /** The agent's suggestion this move carries out. */
+  requestId?: string;
+  /** What stood in the message box. */
+  unsent?: string;
+  /** The person knows that the chat stayed: they cancelled, or read why. */
+  told?: boolean;
 }
 
 const KEY = 'mf:session-moves';
 const ID = /^[\w:.+/=-]{1,200}$/;
+const IDS = ['moveId', 'workerId', 'projectId', 'fingerprint', 'sourceId', 'chatId'];
+const OPTIONAL_IDS = ['localId', 'deviceId', 'cloudProjectId', 'requestId'];
 
 function valid(value: unknown): value is MoveRecord {
   if (!value || typeof value !== 'object') return false;
   const r = value as Record<string, unknown>;
-  const ids = ['moveId', 'workerId', 'projectId', 'fingerprint', 'sourceId', 'chatId'];
+  const isId = (key: string) => typeof r[key] === 'string' && ID.test(r[key]);
   return (
-    ids.every((k) => typeof r[k] === 'string' && ID.test(r[k])) && ['staging', 'committing'].includes(r.phase as string)
+    IDS.every(isId) &&
+    OPTIONAL_IDS.every((key) => r[key] === undefined || isId(key)) &&
+    (r.unsent === undefined || typeof r.unsent === 'string') &&
+    (r.told === undefined || typeof r.told === 'boolean') &&
+    PHASES.some((phase) => phase === r.phase)
   );
 }
 
 function read(): MoveRecord[] {
   try {
-    const data: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    const data: unknown = JSON.parse(guardedLocalStorage.getItem(KEY) ?? '[]');
     return Array.isArray(data) ? data.filter(valid) : [];
   } catch {
     return [];
   }
 }
 
-function write(records: MoveRecord[]) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(records));
-  } catch {
-    /* Without storage an interrupted move is settled from source status alone. */
-  }
-}
+const write = (records: MoveRecord[]) => guardedLocalStorage.setItem(KEY, JSON.stringify(records));
 
 export const moveRecords = {
-  subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  },
+  all: read,
   save(record: MoveRecord) {
-    const { moveId, workerId, projectId, fingerprint, sourceId, chatId, phase } = record;
-    write([
-      ...read().filter((r) => r.moveId !== moveId),
-      { moveId, workerId, projectId, fingerprint, sourceId, chatId, phase },
-    ]);
-    if (!active.has(moveId)) notify();
+    write([...read().filter((r) => r.moveId !== record.moveId), record]);
   },
   drop(moveId: string) {
     write(read().filter((r) => r.moveId !== moveId));
-  },
-  of(sourceId: string, chatId: string) {
-    return read().filter((r) => r.sourceId === sourceId && r.chatId === chatId && !active.has(r.moveId));
   },
 };

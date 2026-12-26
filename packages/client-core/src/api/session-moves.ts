@@ -4,6 +4,7 @@ import type {
   EffortLevel,
   ExecutionMode,
   MoveFetch,
+  MoveLeaveOut,
   MoveRequest,
   NextStepOutcome,
   PrivateForkRow,
@@ -18,6 +19,8 @@ export type DestinationAdvert = { objectFormat: string; tips: string[] };
 /** Sent back whole in a review or a check; the source ignores `fetch`. */
 export type FetchedAdvert = DestinationAdvert & { fetch?: MoveFetch };
 export type MoveLink = { moveId: string; workerId: string; projectId: string; fingerprint: string };
+/** The link as the source kept it. `leftOut`: new files that stayed in the chat's folder there. */
+export type SourceLink = MoveLink & { leftOut?: string[] };
 type Manifest = {
   version: number;
   objectFormat: string;
@@ -54,9 +57,11 @@ export interface MoveReview {
     /** Files that would travel and look like secrets: uncommitted, staged or in an unpushed commit. */
     secrets: Listing<string>;
     payloadBytes: number;
+    /** New files the review was asked to leave out. Missing from a worker too old to do it. */
+    leftOut?: string[];
   };
 }
-export type MoveCheck = { advert: DestinationAdvert; fingerprint: string; updatedAt: string };
+export type MoveCheck = MoveLeaveOut & { advert: DestinationAdvert; fingerprint: string; updatedAt: string };
 /** How the chat runs. The model and the tuning belong to `adapterId`; another provider takes its own defaults. */
 export type MovedSettings = {
   adapterId: string;
@@ -90,6 +95,8 @@ type Stage = {
   nextStep?: string;
   /** The link of the worker the chat leaves, for the note that opens it. Only for the owner's own workers. */
   source?: string;
+  /** New files that stayed on the source, for the same note. */
+  leftOut?: string[];
   /** Without it the chat asks before every action, whatever the destination's defaults are. */
   state?: MovedState;
 };
@@ -154,7 +161,7 @@ export function createSessionMovesApi(
   return {
     /** This worker's stable, nonsecret id; a personal move link stores it as `worker:<id>`. */
     identity: () => http.request<{ id: string }>('GET', `${root}/projects/continuation-worker-id`),
-    status: (chatId: string) => http.request<MoveLink | null>('GET', origin(chatId)),
+    status: (chatId: string) => http.request<SourceLink | null>('GET', origin(chatId)),
     resolve: (chatId: string, receipt: Receipt) =>
       http.request<MoveLink | null>('POST', origin(chatId) + '/resolve', receipt),
     /** `chatId`: what the chat became on the owner's other worker. The original leaves every list from then on. */
@@ -167,7 +174,7 @@ export function createSessionMovesApi(
     acceptRequest: (chatId: string, id: string, moveId: string) =>
       http.request<MoveRequest>('POST', request(chatId, id) + '/accept', { moveId }),
     advertise: (projectId: string) => http.request<FetchedAdvert>('GET', target(projectId)),
-    review: (chatId: string, advert: DestinationAdvert) =>
+    review: (chatId: string, advert: DestinationAdvert & MoveLeaveOut) =>
       http.request<MoveReview>('POST', origin(chatId) + '/review', advert),
     conversation: (chatId: string) => http.request<MoveConversation>('GET', origin(chatId) + '/conversation'),
     remote: (chatId: string) => http.request<MoveRemote>('GET', origin(chatId) + '/remote'),

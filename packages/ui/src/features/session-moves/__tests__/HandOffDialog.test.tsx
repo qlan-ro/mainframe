@@ -12,11 +12,12 @@ import {
   reviewOf,
   SOURCE_ID,
   tooLarge,
+  unseenOf,
   withEnv,
   WORKER_ID,
   type Routes,
 } from './hand-off-fixtures';
-import { show, signIn } from './hand-off-harness';
+import { ready, show, signIn } from './hand-off-harness';
 
 const fake = vi.hoisted(() => ({ opened: vi.fn(), change: vi.fn() }));
 vi.mock('@/lib/session-nav', () => ({ openSessionOn: fake.opened }));
@@ -43,11 +44,6 @@ async function open(req: HandOffRequest, routes: Routes = {}, cloud = fakeCloud(
   return { worker, cloud };
 }
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
-const review = async () => {
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled());
-  press('Review');
-  return screen.findByTestId('hand-off-review-body');
-};
 const reviewRoutes = (r: MoveReview): Routes => ({
   'POST /api/chats/c1/move/review': r,
   'POST /api/chats/c1/move/offer-review': { ...r, advert: { objectFormat: 'sha1', tips: [] } },
@@ -79,7 +75,7 @@ afterEach(() => {
 
 it('names everything that travels and what stays before it hands off to a worker', async () => {
   await openWorker(suggestion('worker', 'Studio server'));
-  const body = within(await review());
+  const body = within(await ready('Studio server'));
   expect(body.getByText(/Conversation · 2 messages/)).toBeVisible();
   const lists: [string, string][] = [
     ['Unpushed commits · 1', 'Apply the discount before tax'],
@@ -99,7 +95,7 @@ it('names everything that travels and what stays before it hands off to a worker
 it('names the scheduled work that stops when the chat moves', async () => {
   const scheduled = { ...reviewOf(), scheduled: ['Watch the queue'] };
   await openWorker(suggestion('worker', 'Studio server'), { 'POST /api/chats/c1/move/review': scheduled });
-  const body = within(await review());
+  const body = within(await ready('Studio server'));
   const heading = body.getByRole('heading', { name: 'Scheduled work, which stops · 1' });
   expect(heading.parentElement).toHaveTextContent('Watch the queue');
 });
@@ -108,9 +104,10 @@ it('hands off to a worker with the branch and the agent’s next step, and settl
   const worker = await openWorker(suggestion('worker', 'studio SERVER', 'Run the full test suite.'), {
     'POST /api/chats/c1/move/requests/req_1/accept': {},
   });
-  expect(await review()).toHaveTextContent('Run the full test suite.');
+  expect(await ready('Studio server')).toHaveTextContent('Run the full test suite.');
   press('Hand off to Studio server');
-  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(close).toHaveBeenCalled();
+  await waitFor(() => expect(worker.calls.some((call) => call.key.endsWith('/accept'))).toBe(true));
   const staged = worker.calls.find((call) => call.key.endsWith('/stage'))!.body;
   expect(staged).toMatchObject({
     branch: 'fix/checkout-total',
@@ -133,7 +130,7 @@ it('connects again to a worker that was offline', async () => {
   expect(screen.queryByText(/Connecting to/)).toBeNull();
   offline = false;
   press('Try again');
-  await review();
+  await ready('Studio server');
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -141,36 +138,7 @@ it('starts on the project a chat came from when it goes back', async () => {
   await signIn(fakeCloud());
   bind(['studio', 'dest-north', 'local'], 'p1');
   show(<HandOffDialog request={suggestion('worker', 'Studio server')} close={close} />);
-  await review();
-});
-
-it('says it couldn’t connect when the original worker is gone too', async () => {
-  await openWorker(suggestion('worker', 'Studio server'), {
-    'POST /api/chats/c1/move/commit': new TypeError('Failed to fetch'),
-    'GET /api/chats/c1/move': new TypeError('Failed to fetch'),
-    'POST /api/chats/c1/move/resolve': new TypeError('Failed to fetch'),
-  });
-  await review();
-  press('Hand off to Studio server');
-  const dropped = await screen.findByText(/The connection to this Mac dropped.*Check again when this Mac is back/);
-  expect(dropped).toHaveTextContent('it isn’t clear yet whether the chat moved. Nothing is lost.');
-  press('Check again');
-  expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn’t connect.*this chat’s worker is running/);
-});
-
-it('opens the chat when the reply to the commit is lost', async () => {
-  let committed: unknown = null;
-  const worker = await openWorker(suggestion('worker', 'Studio server'), {
-    'POST /api/chats/c1/move/commit': (body: { link: unknown }) => {
-      committed = body.link;
-      return new TypeError('Failed to fetch');
-    },
-    'GET /api/chats/c1/move': () => committed,
-  });
-  await review();
-  press('Hand off to Studio server');
-  await waitFor(() => expect(fake.opened).toHaveBeenCalledWith(expect.anything(), 'dest-chat'));
-  expect(worker.calls.some((call) => call.key.endsWith('/discard'))).toBe(false);
+  await ready('Studio server');
 });
 
 it('sends a person an offer and moves nothing yet', async () => {
@@ -179,7 +147,7 @@ it('sends a person an offer and moves nothing yet', async () => {
     'POST /api/chats/c1/move/requests/req_1/accept': {},
   });
   expect(await screen.findByText(/Olivia has to accept/)).toBeVisible();
-  await review();
+  await ready('Olivia');
   expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
     /Olivia gets the whole conversation.*Once they take over, you keep a read-only entry that says who has it/,
   );
@@ -201,7 +169,7 @@ it('sends a person an offer and moves nothing yet', async () => {
 it('lets the worker drop the files when Cloud refuses the offer', async () => {
   const cloud = fakeCloud();
   const { worker } = await open(suggestion('member', 'Olivia'), offerRoutes, cloud);
-  await review();
+  await ready('Olivia');
   cloud.state.refuseCreate = true;
   press('Hand off to Olivia');
   expect(await screen.findByRole('alert')).toHaveTextContent('This chat is already offered.');
@@ -219,7 +187,7 @@ it('lets go of an earlier offer that was declined', async () => {
     },
     fakeCloud([offerOf({ recipientId: 'm-noah', status: 'declined' })]),
   );
-  await review();
+  await ready('Olivia');
   press('Hand off to Olivia');
   await waitFor(() => expect(close).toHaveBeenCalled());
   const releases = worker.calls.filter((call) => call.key.endsWith('/offer/release'));
@@ -235,7 +203,7 @@ it('offers a chat again after the project of its earlier offer was lost', async 
     { ...offerRoutes, 'GET /api/projects/handoffs': { publicKey: 'k', outgoing: [lost], incoming: [] } },
     cloud,
   );
-  await review();
+  await ready('Olivia');
   press('Hand off to Olivia');
   await waitFor(() => expect(close).toHaveBeenCalled());
   const releases = worker.calls.filter((call) => call.key.endsWith('/offer/release'));
@@ -247,50 +215,95 @@ it.each([
   ['member', 'Olivia'],
 ] as const)('refuses more than 50 MB before the last step, to a %s', async (kind, name) => {
   await openWorker(suggestion(kind, name), reviewRoutes(tooLarge));
-  await review();
-  expect(screen.getByRole('alert')).toHaveTextContent(/73 MB.*The limit is 50 MB\. Commit and push the branch/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/73 MB.*The limit is 50 MB\. Commit and push the branch/);
   expect(screen.getByRole('button', { name: `Hand off to ${name}` })).toBeDisabled();
-});
-
-it('warns about a secret and still allows it', async () => {
-  await open(suggestion('member', 'Olivia'), reviewRoutes(withEnv));
-  await review();
-  expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent('api/.env.local would go along');
-  expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent('Add it to .gitignore to keep it here');
-  expect(screen.getByRole('button', { name: 'Hand off to Olivia' })).toBeEnabled();
-});
-
-it('warns about a secret in a commit, where .gitignore doesn’t help', async () => {
-  await open(suggestion('member', 'Olivia'), reviewRoutes(reviewOf({ secrets: { total: 1, items: ['api/.env'] } })));
-  await review();
-  expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent(
-    /api\/\.env would go along.*\.gitignore doesn’t help/,
-  );
 });
 
 it('explains a refusal from the worker and keeps the choice', async () => {
   const lfs = new Refusal(409, 'paths with a Git filter are not moved', 'move_lfs');
   await openWorker(suggestion('worker', 'Studio server'), { 'POST /api/chats/c1/move/review': lfs });
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled());
-  press('Review');
   expect(await screen.findByRole('alert')).toHaveTextContent('This project uses Git LFS');
+  expect(screen.queryByRole('button', { name: 'Hand off to Studio server' })).toBeNull();
   expect(screen.getByRole('combobox', { name: 'Hand off to' })).toHaveTextContent('Studio server');
-});
-
-it('keeps the chat when it changes after the review', async () => {
-  const changed = new Refusal(409, 'The source changed since review');
-  const worker = await openWorker(suggestion('worker', 'Studio server'), {
-    'POST /api/chats/c1/move/export-stream': changed,
-  });
-  await review();
-  press('Hand off to Studio server');
-  expect(await screen.findByRole('alert')).toHaveTextContent('The source changed since review');
-  expect(worker.calls.some((call) => /bundle|stage|commit/.test(call.key))).toBe(false);
 });
 
 it('has something to review even with no Git changes', async () => {
   const none = { total: 0, items: [] };
   const clean = reviewOf({ commits: none, staged: none, unstaged: none, ignored: none });
   await open(suggestion('member', 'Olivia'), reviewRoutes(clean));
-  expect(await review()).toHaveTextContent('no Git changes to copy');
+  expect(await ready('Olivia')).toHaveTextContent('no Git changes to copy');
+});
+
+const CHOSEN = { worker: 'Studio server', member: 'Olivia' } as const;
+/** The worker's answer with and without the files the person keeps. */
+const keeping = (path: string) => (body?: { leaveOut?: string[] }) => ({
+  ...(body?.leaveOut?.includes(path) ? reviewOf({ leftOut: body.leaveOut }) : withEnv),
+  advert: { objectFormat: 'sha1', tips: [] },
+  unseen: unseenOf(),
+});
+
+it.each(['worker', 'member'] as const)('keeps a new secret here at one press, for a %s', async (kind) => {
+  const name = CHOSEN[kind];
+  const answer = keeping('api/.env.local');
+  const worker = await openWorker(suggestion(kind, name), {
+    ...offerRoutes,
+    'POST /api/chats/c1/move/review': answer,
+    'POST /api/chats/c1/move/offer-review': answer,
+  });
+  await ready(name);
+  expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent('api/.env.local would go along');
+  press('Keep it here');
+  expect(screen.getByRole('button', { name: `Hand off to ${name}` })).toBeDisabled();
+  await ready(name);
+  expect(screen.queryByTestId('hand-off-secrets')).toBeNull();
+  expect(screen.getByTestId('hand-off-kept')).toHaveTextContent(
+    /Kept here by you · 1.*api\/\.env\.local.*It stays in this chat’s folder on this Mac/,
+  );
+  press(`Hand off to ${name}`);
+  const agreed = kind === 'worker' ? '/move/commit' : '/move/offer';
+  await waitFor(() => expect(worker.calls.some((call) => call.key.endsWith(agreed))).toBe(true));
+  expect(worker.calls.find((call) => call.key.endsWith(agreed))!.body).toMatchObject({
+    check: { leaveOut: ['api/.env.local'] },
+  });
+});
+
+it('lets a kept file go along again', async () => {
+  await openWorker(suggestion('worker', 'Studio server'), {
+    'POST /api/chats/c1/move/review': keeping('api/.env.local'),
+  });
+  await ready('Studio server');
+  press('Keep it here');
+  await ready('Studio server');
+  press('Undo keeping api/.env.local here');
+  await ready('Studio server');
+  expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent('api/.env.local would go along');
+  expect(screen.queryByTestId('hand-off-kept')).toBeNull();
+});
+
+it('says so when a worker can’t keep the file, and lets the person undo it', async () => {
+  await openWorker(suggestion('worker', 'Studio server'), reviewRoutes(withEnv));
+  await ready('Studio server');
+  press('Keep it here');
+  expect(await screen.findByRole('button', { name: 'Check again' })).toBeEnabled();
+  expect(screen.getAllByRole('alert')[0]).toHaveTextContent('can’t keep new files here yet');
+  press('Undo keeping api/.env.local here');
+  await ready('Studio server');
+});
+
+it('doesn’t offer to keep a secret that Git tracks', async () => {
+  await open(suggestion('member', 'Olivia'), reviewRoutes(reviewOf({ secrets: { total: 1, items: ['api/.env'] } })));
+  await ready('Olivia');
+  expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent(
+    /api\/\.env would go along.*Only new files can stay/,
+  );
+  expect(screen.queryByRole('button', { name: /^Keep/ })).toBeNull();
+});
+
+it('folds a list of more than three files into its count', async () => {
+  const items = ['a.ts', 'b.ts', 'c.ts', 'd.ts'].map((path) => ({ kind: 'added' as const, path }));
+  await openWorker(suggestion('worker', 'Studio server'), reviewRoutes(reviewOf({ unstaged: { total: 4, items } })));
+  await ready('Studio server');
+  expect(screen.queryByText('d.ts')).toBeNull();
+  press('New files · 4');
+  expect(screen.getByText('d.ts')).toBeVisible();
 });

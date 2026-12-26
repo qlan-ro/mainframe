@@ -1,9 +1,11 @@
 import { useAuiState } from '@assistant-ui/react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { cloudConfigured } from '../cloud/account';
 import { findSession, useSessionItems } from '../chat/orchestration/use-session-items';
 import { useDirectBot } from '../projects/bot-directory';
 import { openHandOff, type Suggestion } from '../session-moves/hand-off-request';
+import { isUnderWay, useMove } from '../session-moves/moves';
 import { movedToMember } from '../session-moves/person-transfer';
 import { useMoveStatus } from '../session-moves/status';
 import { useChatOffer } from '../session-moves/use-chat-offer';
@@ -34,11 +36,13 @@ export function useHandOffAction(chatId: string): HandOffAction | null {
   const bot = !!useDirectBot(chatId);
   const sent = useChatOffer(chatId, localId || undefined);
   const handedTo = useHandedTo(chatId, sent);
+  const move = useMove(chatId);
   const { workers, people, settled } = useHandOffTargets(localId);
   if (!custom || item.status !== 'regular') return null;
   const reason = handOffBlock({
     connected,
     handedTo,
+    movingTo: move && isUnderWay(move) ? workerInSentence(move.to) : undefined,
     bot,
     temporary: custom.temporary,
     projectless: custom.noProject || !localId,
