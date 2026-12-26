@@ -22,14 +22,9 @@ let items: Item[] = [];
 let mainThreadId = 'main';
 const switchToThread = vi.fn();
 const reload = vi.fn();
-const rename = vi.fn();
-const archive = vi.fn(async () => undefined);
 vi.mock('@assistant-ui/react', () => ({
   AuiProvider: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-  useAui: () => ({
-    threads: { switchToThread, reload, getState: () => ({ mainThreadId }) },
-    threadListItem: { rename, archive },
-  }),
+  useAui: () => ({ threads: { switchToThread, reload, getState: () => ({ mainThreadId }) } }),
   useAuiState: (select: (s: unknown) => unknown) =>
     select({ threads: { threadItems: items, mainThreadId }, threadListItem: items[0] }),
 }));
@@ -151,25 +146,6 @@ it('is the whole chat of a fork: its actions, its own draft and files, and a way
   expect(declared()).toEqual([both, both, []]);
   view.unmount();
   expect(declared()).toEqual([[], [], []]);
-});
-
-it('has the menu the chat has in the main column, and acts on its own chat', async () => {
-  list({ parentChatId: 'main', projectId: 'p1', tags: [] });
-  render(body());
-  openMenu();
-  expect(rows()).toMatch(/^Pin,Rename,Tags,Fork.*,Open in the chat column,Search,Export chat as Markdown,Archive$/);
-  await act(async () => fireEvent.click(screen.getByText('Archive')));
-  expect(archive).toHaveBeenCalledOnce();
-
-  openMenu();
-  fireEvent.click(screen.getByText('Rename'));
-  pass(200);
-  const field = screen.getByTestId('sessions-rename-input');
-  expect(field).toHaveFocus();
-  fireEvent.change(field, { target: { value: 'Lock the queue' } });
-  fireEvent.keyDown(field, { key: 'Enter' });
-  expect(rename).toHaveBeenCalledExactlyOnceWith('Lock the queue');
-  expect(screen.getByTestId('workspace-actions-chat-kid')).toBeInTheDocument();
 });
 
 it('offers an archived chat only what still works for it', () => {

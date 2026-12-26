@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent as ClickEvent } from 'react';
+import { useRef, type MouseEvent as ClickEvent } from 'react';
 import { CornerLeftUp, Folder, Search } from 'lucide-react';
 import { ContextMenuItem } from '@/components/ui/context-menu';
 import { SessionActions } from '@/features/session-actions/SessionActions';
@@ -19,9 +19,8 @@ export function showMenu(event: ClickEvent<HTMLButtonElement>) {
 }
 
 /** What an open session's own menu does. Rename and Tags start once the menu has closed and let go of the focus. */
-export function useSessionMenu(item: SessionItem) {
+export function useSessionMenu(item: SessionItem, rename: () => void) {
   const actions = useRowActions(item);
-  const [renaming, setRenaming] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const pending = useRef<null | 'rename' | 'tags'>(null);
   function schedule(action: 'rename' | 'tags') {
@@ -30,11 +29,11 @@ export function useSessionMenu(item: SessionItem) {
   function afterClose() {
     const next = pending.current;
     pending.current = null;
-    if (next === 'rename') setRenaming(true);
+    if (next === 'rename') rename();
     if (next === 'tags') actions.onTags(anchor.current?.getBoundingClientRect());
     return !!next;
   }
-  return { actions, renaming, setRenaming, anchor, schedule, afterClose };
+  return { actions, anchor, schedule, afterClose };
 }
 
 interface SessionMenuExtrasProps {

@@ -55,7 +55,8 @@ function PathLinks({ title, parent, project }: PathProps) {
 
 function useNamedSession(title: ConversationTitle, item: SessionItem) {
   const aui = useAui();
-  const menu = useSessionMenu(item);
+  const [renaming, setRenaming] = useState(false);
+  const menu = useSessionMenu(item, () => setRenaming(true));
   const open = useOpenBot();
   const parent = useChatHeaderParentLink();
   const path = {
@@ -67,7 +68,7 @@ function useNamedSession(title: ConversationTitle, item: SessionItem) {
   };
   const [narrow, setNarrow] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
-  return { aui, path, narrow, setNarrow, more, ...menu };
+  return { aui, path, renaming, setRenaming, narrow, setNarrow, more, ...menu };
 }
 
 function NamedSession({ title, item }: { title: ConversationTitle; item: SessionItem }) {

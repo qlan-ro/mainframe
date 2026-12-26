@@ -146,31 +146,35 @@ function LaunchRows() {
     useLaunchActions(useDaemonPort(), projectId, chatId, draftFolder);
   const setUp = useSetUpLaunchConfigs();
   if (projectId == null) return <div className={NOTICE}>{NO_PROJECT_LAUNCH_LABEL}</div>;
-  if (configs.length > 0) {
-    return configs.map((config) => (
-      <LaunchConfigRow
-        key={config.name}
-        config={config}
-        status={scopeStatuses[config.name]}
-        onActivate={() => handleActivate(config)}
-        onStop={() => handleStop(config)}
+  const failure = configsFailure !== undefined && (
+    <div className="px-2 py-1">
+      <StateRow
+        state="failed"
+        message="Couldn’t load launch configurations"
+        reason={configsFailure}
+        onRetry={refetch}
+        testId="workspace-picker-launch-retry"
       />
-    ));
-  }
-  if (configsState === 'loading') return <div className={NOTICE}>Loading launch configurations…</div>;
-  if (configsFailure !== undefined) {
+    </div>
+  );
+  if (configs.length > 0) {
     return (
-      <div className="px-2 py-1">
-        <StateRow
-          state="failed"
-          message="Couldn’t load launch configurations"
-          reason={configsFailure}
-          onRetry={refetch}
-          testId="workspace-picker-launch-retry"
-        />
-      </div>
+      <>
+        {configs.map((config) => (
+          <LaunchConfigRow
+            key={config.name}
+            config={config}
+            status={scopeStatuses[config.name]}
+            onActivate={() => handleActivate(config)}
+            onStop={() => handleStop(config)}
+          />
+        ))}
+        {failure}
+      </>
     );
   }
+  if (configsState === 'loading') return <div className={NOTICE}>Loading launch configurations…</div>;
+  if (failure) return failure;
   return (
     <PickerRow
       testid="workspace-picker-set-up-launch"

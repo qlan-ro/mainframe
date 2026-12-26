@@ -94,8 +94,11 @@ it('drops the changed files section with no changed files, and offers to set up 
   expect(setUp).toHaveBeenCalledOnce();
 });
 
-it('says why the launch configs could not be loaded, and tries again', () => {
-  Object.assign(project, { configsState: 'failed', configsFailure: 'launch.json is not valid JSON' });
+it.each([
+  ['alone', []],
+  ['under one that still runs', [{ name: 'dev' }] as LaunchConfiguration[]],
+])('says why the launch configs could not be loaded, %s, and tries again', (_name, configs) => {
+  Object.assign(project, { configs, configsState: 'failed', configsFailure: 'launch.json is not valid JSON' });
   render(<WorkspaceEmptyState />);
   expect(screen.getByRole('alert')).toHaveTextContent(
     'Couldn’t load launch configurations · launch.json is not valid JSON',
