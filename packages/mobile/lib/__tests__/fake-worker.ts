@@ -16,7 +16,7 @@ export class FakeWorker {
   archiveCheck: ArchiveCheck | undefined;
   /** What it answers about a worktree it was asked to delete. */
   removal: WorktreeRemoval = 'removed';
-  /** Why it refuses every archive, once set. */
+  /** Why it refuses archives and reads of its launches, once set. */
   refusal: string | undefined;
   /** What the terminal was typed into, as `run: data`. */
   typed: string[] = [];
@@ -97,6 +97,7 @@ export class FakeWorker {
   }
 
   private launchRoute(method: string, action: string, name?: string, body?: string): unknown {
+    if (this.refusal) throw new Refused(this.refusal);
     const every = Object.entries(this.launches);
     if (action === 'status')
       return {
@@ -142,7 +143,7 @@ export class FakeWorker {
   }
   send(event: object): void {
     const frame = JSON.stringify(event);
-    if (this.late) this.late.push(frame);
+    if (this.late && this.sockets.size > 0) this.late.push(frame);
     else this.sockets.forEach((socket) => socket.onmessage?.({ data: frame }));
   }
   deliverLate(): void {
