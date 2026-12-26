@@ -2,10 +2,19 @@
 //! reads it as `AutomationSummary` in packages/types/src/automation.ts):
 //! `description` omits when absent, `projectId` is `string | null`.
 
+use chrono::Local;
 use serde::Serialize;
 
-use crate::domain::{AutomationDefinition, AutomationScope, ValidationError};
+use super::{AutomationsEngine, EngineError};
+use crate::domain::{
+    AutomationDefinition, AutomationScope, SchedulePattern, ScheduleTrigger, Trigger,
+    ValidationError, ValidationLevel,
+};
+use crate::scheduler::{
+    ScheduleError, latest_occurrence_at_or_before, next_occurrence, scheduled_for_string,
+};
 use crate::store::AutomationRecord;
+use crate::triggers::sweep::eligible;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,37 +63,46 @@ pub(super) fn join_validation(errors: &[ValidationError]) -> String {
     }
 }
 
-use super::{AutomationsEngine, EngineError};
-use crate::domain::{SchedulePattern, ScheduleTrigger, Trigger};
-use crate::scheduler::{latest_occurrence_at_or_before, next_occurrence, scheduled_for_string};
-use crate::triggers::sweep::eligible;
-use chrono::Local;
-
 impl AutomationsEngine {
-    pub(super) fn check_dates(&self, definition: &AutomationDefinition) -> Result<(), EngineError> {
+    /// A one-off has to lie ahead, unless it is stored like this already: it
+    /// may have run, and the rest of the automation stays editable.
+    pub(super) fn check_dates(
+        &self,
+        definition: &AutomationDefinition,
+        saved: Option<&AutomationDefinition>,
+    ) -> Result<(), EngineError> {
         for trigger in &definition.triggers {
-            if let Trigger::Schedule(s) = trigger
-                && matches!(s.schedule, SchedulePattern::Once(_))
-                && self.preview_schedule(&s.schedule).is_none()
-            {
-                return Err(EngineError::Validation {
-                    errors: vec![ValidationError {
-                        step_id: None,
-                        trigger_id: Some(s.id.clone()),
-                        level: crate::domain::ValidationLevel::Error,
-                        message: "This time has passed. Pick a future date and time.".into(),
-                    }],
-                });
+            let Trigger::Schedule(s) = trigger else {
+                continue;
+            };
+            let stored = saved.is_some_and(|saved| saved.triggers.iter().any(|t| same_time(t, s)));
+            if stored || !matches!(s.schedule, SchedulePattern::Once(_)) {
+                continue;
+            }
+            if self.upcoming(&s.schedule).map_err(invalid)?.is_empty() {
+                let message = "This time has passed. Pick a future date and time.";
+                return Err(rejected(Some(s.id.clone()), message.into()));
             }
         }
         Ok(())
     }
 
-    pub fn preview_schedule(&self, pattern: &SchedulePattern) -> Option<i64> {
-        next_occurrence(pattern, &self.clock.now().with_timezone(&Local))
-            .ok()
-            .flatten()
-            .map(|at| at.timestamp_millis())
+    /// The next two runs of a schedule; none once a one-off has passed.
+    pub fn preview_schedule(&self, pattern: &SchedulePattern) -> Result<Vec<i64>, EngineError> {
+        self.upcoming(pattern).map_err(invalid)
+    }
+
+    fn upcoming(&self, pattern: &SchedulePattern) -> Result<Vec<i64>, ScheduleError> {
+        let mut after = self.clock.now().with_timezone(&Local);
+        let mut runs = Vec::new();
+        while runs.len() < 2 {
+            let Some(at) = next_occurrence(pattern, &after)? else {
+                break;
+            };
+            runs.push(at.timestamp_millis());
+            after = at;
+        }
+        Ok(runs)
     }
 
     pub(super) async fn summary(
@@ -92,7 +110,7 @@ impl AutomationsEngine {
         record: &AutomationRecord,
     ) -> Result<AutomationSummary, EngineError> {
         let mut summary = to_summary(record);
-        if record.enabled {
+        if self.automations.armed(&record.id).await?.is_some() {
             for trigger in &record.definition.triggers {
                 if let Trigger::Schedule(schedule) = trigger {
                     let next = self.next_run(record, schedule).await?;
@@ -126,6 +144,26 @@ impl AutomationsEngine {
         {
             return Ok(Some(now.timestamp_millis()));
         }
-        Ok(self.preview_schedule(&trigger.schedule))
+        let upcoming = self.upcoming(&trigger.schedule).unwrap_or_default();
+        Ok(upcoming.first().copied())
     }
+}
+
+fn same_time(saved: &Trigger, trigger: &ScheduleTrigger) -> bool {
+    matches!(saved, Trigger::Schedule(s) if s.id == trigger.id && s.schedule == trigger.schedule)
+}
+
+fn rejected(trigger_id: Option<String>, message: String) -> EngineError {
+    EngineError::Validation {
+        errors: vec![ValidationError {
+            step_id: None,
+            trigger_id,
+            level: ValidationLevel::Error,
+            message,
+        }],
+    }
+}
+
+fn invalid(err: ScheduleError) -> EngineError {
+    rejected(None, err.to_string())
 }

@@ -11,7 +11,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
-use mainframe_automations::domain::AutomationCreateInput;
+use mainframe_automations::domain::{AutomationCreateInput, SchedulePattern};
 use mainframe_automations::ports::to_run_summary;
 use mainframe_automations::store::RunRecord;
 use mainframe_automations::{AutomationsEngine, EngineError};
@@ -21,7 +21,7 @@ use serde_json::json;
 
 use crate::ctx::AppCtx;
 use crate::respond::{fail, ok, ok_empty};
-use crate::routes::body::parse_body;
+use crate::routes::body::{RequestJson, parse_body};
 
 mod errors;
 pub(crate) use errors::engine_error;
@@ -244,6 +244,24 @@ fn output_preview(outputs: Option<&serde_json::Map<String, serde_json::Value>>) 
     }
 }
 
+/// The next two runs of a schedule nobody has saved yet.
+async fn preview(
+    State(ctx): State<Arc<AppCtx>>,
+    RequestJson(pattern): RequestJson<SchedulePattern>,
+) -> Response {
+    let Some(engine) = engine(&ctx) else {
+        return unavailable();
+    };
+    let pattern = match pattern {
+        Ok(pattern) => pattern,
+        Err(err) => return fail(StatusCode::BAD_REQUEST, err.to_string()),
+    };
+    match engine.preview_schedule(&pattern) {
+        Ok(runs) => ok(json!({ "nextRuns": runs })),
+        Err(err) => engine_error(err),
+    }
+}
+
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/automations", get(list).post(create))
@@ -271,13 +289,3 @@ mod registration;
 mod automations_tests;
 #[cfg(test)]
 mod webhook_tests;
-
-async fn preview(
-    State(ctx): State<Arc<AppCtx>>,
-    Json(pattern): Json<mainframe_automations::domain::SchedulePattern>,
-) -> Response {
-    let Some(engine) = engine(&ctx) else {
-        return unavailable();
-    };
-    ok(json!({"nextRunAt": engine.preview_schedule(&pattern)}))
-}

@@ -153,7 +153,7 @@ impl AutomationsEngine {
     ) -> Result<AutomationSummary, EngineError> {
         registration::strip(&mut input.definition);
         validated(&input, None)?;
-        self.check_dates(&input.definition)?;
+        self.check_dates(&input.definition, None)?;
         let record = self.automations.create(input).await?;
         self.summary(&record).await
     }
@@ -170,7 +170,7 @@ impl AutomationsEngine {
             id: id.to_string(),
         })?;
         validated(&input, Some(&saved.definition))?;
-        self.check_dates(&input.definition)?;
+        self.check_dates(&input.definition, Some(&saved.definition))?;
         let record = self.automations.update(id, input).await?;
         self.forget_step_tokens(&saved.definition).await;
         self.summary(&record).await
@@ -285,6 +285,8 @@ mod credentials_accessor_tests;
 mod delete_tests;
 #[cfg(test)]
 mod registration_tests;
+#[cfg(test)]
+mod schedule_tests;
 #[cfg(test)]
 mod service_tests;
 #[cfg(test)]
