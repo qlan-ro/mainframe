@@ -14,8 +14,8 @@ read in both directions._
 | Metric | Count |
 |---|---|
 | Defined | 2269 |
-| Referenced | 641 |
-| Unused | 1628 |
+| Referenced | 640 |
+| Unused | 1629 |
 | Dead selectors | 22 |
 
 ## Dead selectors
@@ -50,7 +50,7 @@ read in both directions._
 | activity.ts | 1 | 0 |
 | app-tauri.ts | 0 | 0 |
 | automations-library.spec.ts | 24 | 0 |
-| bots.spec.ts | 27 | 3 |
+| bots.spec.ts | 28 | 3 |
 | chat.spec.ts | 24 | 5 |
 | chats.ts | 0 | 0 |
 | composer-advanced.spec.ts | 75 | 0 |
@@ -209,6 +209,7 @@ read in both directions._
 | advisor | 5 | 4 |
 | automation | 4 | 4 |
 | error | 4 | 4 |
+| file | 16 | 4 |
 | instruction | 4 | 4 |
 | mac | 4 | 4 |
 | move | 4 | 4 |
@@ -219,7 +220,6 @@ read in both directions._
 | bots | 3 | 3 |
 | content | 3 | 3 |
 | draft | 3 | 3 |
-| file | 16 | 3 |
 | gate | 3 | 3 |
 | named | 7 | 3 |
 | pasted | 3 | 3 |
