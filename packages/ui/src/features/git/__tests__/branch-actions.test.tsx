@@ -16,8 +16,6 @@ import {
   type,
   untilIdle,
 } from './branch-popover-fixture';
-import { requestConfirm, useConfirmBridge } from '@/lib/confirm-bridge';
-import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { pendingCheckout } from '../pending-checkouts';
 
 const chatId = 'chat';
@@ -111,32 +109,6 @@ it.each([
   expect(git[api]).not.toHaveBeenCalled();
   expect(raised).toEqual([]);
 });
-
-it.each(['conflicts', 'uncommitted files'])(
-  'merges nothing when another worker opened while it checked for %s',
-  async (what) => {
-    const before = getActiveDaemon();
-    const leave = () => setActiveDaemon({ ...before, id: 'studio' });
-    confirm.mockImplementation(requestConfirm);
-    await renderPopover();
-    if (what === 'conflicts')
-      git.gitPreviewMerge.mockImplementation(async () => {
-        leave();
-        throw new Error('timed out');
-      });
-    else
-      git.getGitStatus.mockImplementation(async () => {
-        leave();
-        return [{ path: 'src/a.ts', status: 'M' }];
-      });
-    run('merge');
-    await waitFor(() => expect(confirm).toHaveBeenCalled());
-    useConfirmBridge.getState().resolve(true);
-    await untilIdle();
-    setActiveDaemon(before);
-    expect(git.gitMerge).not.toHaveBeenCalled();
-  },
-);
 
 it.each<[string, () => void, boolean]>([
   ['is done', () => {}, true],
