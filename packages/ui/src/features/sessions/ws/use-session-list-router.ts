@@ -146,6 +146,10 @@ export function useSessionListRouter(): void {
         chatControllerRegistry.get(chat.id)?.observeChat(chat);
         updates.receive(chat);
       },
+      onOutcome: (id, outcome) => {
+        const session = attentionSession(getActiveDaemon().id, id);
+        if (session) useUnreadStore.getState().outcome(session, outcome);
+      },
       onMarkUnread: markUnread,
       // Deliberately outside the active-thread guard onMarkUnread uses: Claude
       // asked for the user's attention, and the user may be looking at another

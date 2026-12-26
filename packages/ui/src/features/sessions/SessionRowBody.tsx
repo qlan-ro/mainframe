@@ -27,11 +27,11 @@ interface RowBodyProps {
   offline: boolean;
   projectName?: string;
   renameSlot: ReactNode | null;
-  /** The hover action cluster, revealed inline just before the trailing value. */
+  failed?: boolean;
   actionsSlot: ReactNode;
 }
 
-export function RowBody({ item, title, unread, offline, projectName, renameSlot, actionsSlot }: RowBodyProps) {
+export function RowBody({ item, title, unread, offline, failed, projectName, renameSlot, actionsSlot }: RowBodyProps) {
   const { custom } = item;
   const status = sessionStatus(custom);
   const project = custom.noProject ? undefined : projectName;
@@ -53,12 +53,10 @@ export function RowBody({ item, title, unread, offline, projectName, renameSlot,
         </FadeLabel>
       )}
       <span className="sr-only">{`, ${[project ?? 'No project', ...rowFlags(custom, unread)].join(', ')},`}</span>
-      {/* Actions sit in front of the trailing value, which stays put — the
-          truncating title is what gives way on hover. On a row too narrow for
-          both, the value yields instead, so the title keeps its room. */}
       {actionsSlot}
       <SessionRowTrailing
         rowKey={sessionKey(item)}
+        failed={failed}
         state={status === 'idle' && unread ? 'unread' : status}
         offline={offline}
         updatedAt={custom.updatedAt}

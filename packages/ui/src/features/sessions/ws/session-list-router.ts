@@ -42,6 +42,7 @@ import { isRegisteredSideChatId } from '../../side-chat/side-chat-ids';
 export interface SessionListRouterDeps {
   /** These chats changed, or are gone. */
   onChatsNamed: (ids: string[]) => void;
+  onOutcome?: (id: string, outcome?: { failed: boolean; preview?: string }) => void;
   onMarkUnread: (chatId: string) => void;
   onChatUpdated: (chat: Chat) => void;
   /**
@@ -86,11 +87,16 @@ export class SessionListRouter {
           disclosureStore.clearAutomaticChat(event.chat.id);
           releaseSubagentHistory(event.chat.id);
         }
+        if (event.reason === 'error') this.deps.onOutcome?.(event.chat.id, { failed: true });
+        else if (event.chat.isRunning || event.chat.status === 'archived' || event.reason === 'completed')
+          this.deps.onOutcome?.(event.chat.id);
         this.deps.onChatUpdated(event.chat);
         this.markAttention(event);
         return;
 
       case 'chat.notification':
+        if (event.kind !== 'attention_request')
+          this.deps.onOutcome?.(event.chatId, { failed: event.level === 'error', preview: event.body.slice(0, 320) });
         if (event.kind === 'attention_request') this.deps.onOsNotify?.(event.title, event.body);
         this.markAttention(event);
         return;

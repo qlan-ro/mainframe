@@ -32,7 +32,8 @@ async function choose(page: Page, select: 'sessions-sort' | 'sessions-status-fil
 async function tagSession(page: Page, chatId: string, tag: string): Promise<void> {
   const row = sessionsSidebar(page).row(chatId);
   await row.hover();
-  await row.getByTestId('sessions-row-action-tags').click();
+  await row.click({ button: 'right' });
+  await page.getByTestId('sessions-ctx-tags').click();
   // Off the row: its hover card would open over the popover.
   await page.mouse.move(0, 0);
   await page.getByTestId('sessions-tag-popover-search').fill(tag);

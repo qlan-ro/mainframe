@@ -129,7 +129,7 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     );
   });
 
-  test('hovering a row reveals the pin/tag/archive actions in front of the relative time', async () => {
+  test('hovering a row reveals the pin and replaces the time with archive', async () => {
     const { page } = app;
     const rowX = sessionsSidebar(page).row(chatIdX);
     const relTime = rowX.getByTestId('sessions-row-relative-time');
@@ -152,12 +152,10 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     await expect(tagsBtn).toHaveCount(0);
 
     await rowX.hover();
-    await expect(tagsBtn).toBeVisible();
+    await expect(tagsBtn).toHaveCount(0);
     await expect(pinBtn).toBeVisible();
     await expect(archiveBtn).toBeVisible();
-    // The time no longer yields to the actions — they insert in front of it and
-    // the truncating title is what gives way (SessionRow.tsx RowBody).
-    await expect(relTime).toBeVisible();
+    await expect(relTime).toBeHidden();
 
     // Reset hover so it doesn't bleed into later tests.
     await page.mouse.move(0, 0);
@@ -232,7 +230,8 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     const tagName = 'e2e-rows-meta';
 
     await rowX.hover();
-    await rowX.getByTestId('sessions-row-action-tags').evaluate((el) => (el as HTMLElement).click());
+    await rowX.click({ button: 'right' });
+    await page.getByTestId('sessions-ctx-tags').click();
     const popover = page.getByTestId('sessions-tag-popover');
     await expect(popover).toBeVisible({ timeout: 5_000 });
 
@@ -426,8 +425,9 @@ test.describe('§sessions-rows Unread title + copy session id', () => {
 
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 
-    await rowA.click({ button: 'right' });
-    const copyItem = page.getByTestId('sessions-ctx-copy-id');
+    await rowA.click();
+    await page.keyboard.press('ControlOrMeta+k');
+    const copyItem = page.getByText('Copy Session ID', { exact: true });
     await expect(copyItem).toBeVisible({ timeout: 5_000 });
     await copyItem.click();
 

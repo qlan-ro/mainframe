@@ -14,17 +14,15 @@ const on = {
   onArchive: vi.fn(),
   onOpenBeside: vi.fn(),
   onFork: vi.fn(),
-  onOpenSideChat: vi.fn(),
 };
 
-function openMenu(props: { temporary?: boolean; canOpenSideChat?: boolean; fork?: ForkAvailability } = {}) {
+function openMenu(props: { temporary?: boolean; fork?: ForkAvailability } = {}) {
   render(
     <TooltipProvider>
       <SessionContextMenu
         {...on}
         pinned={false}
         temporary={props.temporary ?? false}
-        canOpenSideChat={props.canOpenSideChat ?? true}
         forkAvailability={props.fork ?? { enabled: true }}
       >
         <div>row</div>
@@ -35,15 +33,10 @@ function openMenu(props: { temporary?: boolean; canOpenSideChat?: boolean; fork?
 }
 
 it.each([
-  [
-    'a regular row',
-    false,
-    ['Pin', 'Rename', 'Tags', 'Open in Workspace', 'Fork', 'Open side chat', 'Archive'],
-    ['Pin', 'Tags', 'Archive'],
-  ],
+  ['a regular row', false, ['Pin', 'Rename', 'Tags', 'Open in Workspace', 'Fork', 'Archive'], ['Pin', 'Archive']],
   ['a temporary row', true, ['Rename', 'Open in Workspace', 'Fork', 'Discard'], ['Discard']],
 ])('%s offers its own actions, in order', (_row, temporary, menu, hover) => {
-  openMenu({ temporary, canOpenSideChat: !temporary });
+  openMenu({ temporary });
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(menu);
 
   render(
@@ -56,12 +49,8 @@ it.each([
   );
 });
 
-it('runs Fork and Open side chat, and no Fork while it is unavailable', () => {
+it('runs Fork', () => {
   openMenu();
-  fireEvent.click(screen.getByTestId('sessions-ctx-side-chat'));
-  expect(on.onOpenSideChat).toHaveBeenCalledOnce();
-
-  fireEvent.contextMenu(screen.getByText('row'));
   expect(screen.getByTestId('sessions-ctx-fork')).not.toHaveAttribute('data-disabled');
   fireEvent.click(screen.getByTestId('sessions-ctx-fork'));
   expect(on.onFork).toHaveBeenCalledOnce();
@@ -70,6 +59,7 @@ it('runs Fork and Open side chat, and no Fork while it is unavailable', () => {
 it('disables Fork with a reason', () => {
   on.onFork.mockClear();
   openMenu({ fork: { enabled: false, reason: 'Nothing to fork yet' } });
+  expect(screen.getByText('Nothing to fork yet')).toBeVisible();
   expect(screen.getByTestId('sessions-ctx-fork')).toHaveAttribute('data-disabled');
   fireEvent.click(screen.getByTestId('sessions-ctx-fork'));
   expect(on.onFork).not.toHaveBeenCalled();

@@ -143,7 +143,7 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
       >
         <SidebarMenuButton
           size="sm"
-          className="py-0 pr-2! pl-2 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!"
+          className="overflow-visible py-0 pr-2! pl-2 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!"
           data-testid={`worker-session-${workerId}-${item.id}`}
           onClick={row.open}
         >
@@ -178,7 +178,7 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
               temporary={item.custom.temporary}
               onPin={() => actions.pin(true)}
               onUnpin={() => actions.pin(false)}
-              onTags={actions.tags}
+
               onArchive={actions.archive}
             />
           )}

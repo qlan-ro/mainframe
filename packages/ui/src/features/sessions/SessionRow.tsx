@@ -21,11 +21,10 @@ import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-
 import { isSessionUnread } from '@/features/sessions/view-model/session-unread';
 import { useUnreadStore } from '@/store/unread-store';
 import { SessionRowItemScope } from '@/features/sessions/SessionRowItemScope';
-import { isSideChat } from '@/features/side-chat/side-chat-ids';
-import { useOpenSideChat } from '@/features/side-chat/use-open-side-chat';
 import { takeTurn, useIsSelectionElsewhere } from './navigation-turn';
 import { RowHoverActions } from './SessionRowHoverActions';
 import { SessionContextMenu } from './SessionContextMenu';
+import { SessionActivity } from './SessionActivity';
 import { SessionMetaCard } from './SessionMetaCard';
 import { RowBody } from './SessionRowBody';
 import { SessionRowRename } from './SessionRowRename';
@@ -70,15 +69,14 @@ function SessionRowInner({
   // A session showing in the workspace gets the dimmed selection tint — the
   // conversation itself keeps the native full data-active treatment.
   const inWorkspace = useMountedConversations((s) => s.viewed.has(item.id));
-  const unread = useUnreadStore((s) => isSessionUnread(item, s.unread));
+  const unread = useUnreadStore(
+    (s) => isSessionUnread(item, s.unread) || !!(custom.sideChatId && s.unread.has(custom.sideChatId)),
+  );
+  const outcome = useUnreadStore((s) => s.outcomes?.get(item.remoteId ?? item.id));
   const elsewhere = useIsSelectionElsewhere(item.remoteId ?? item.id);
   const [isRenaming, setIsRenaming] = useState(false);
   const [hovered, setHovered] = useState(false);
   const actions = useRowActions(item);
-  const openSideChat = useOpenSideChat();
-  // A draft has no chat id, an archived row 409s the daemon open route, and a
-  // side chat can't get a side chat of its own (todo #344).
-  const canOpenSideChat = item.status === 'regular' && !isSideChat(custom);
   // Captured on right-click so the menu's Tags action anchors the popover at the
   // cursor rather than at the host's default (0,0).
   const menuPoint = useRef<{ x: number; y: number } | null>(null);
@@ -139,9 +137,6 @@ function SessionRowInner({
       }}
       forkAvailability={actions.forkAvailability}
       onFork={actions.onFork}
-      canOpenSideChat={canOpenSideChat}
-      onOpenSideChat={() => void openSideChat(item.id)}
-      vendorSessionId={custom.vendorSessionId}
     >
       <ThreadListItemPrimitive.Root
         asChild
@@ -153,7 +148,7 @@ function SessionRowInner({
           ref={rowRef}
           // Named so the row's own width, not the panel's, decides what fits: a
           // nested fork is narrower than its neighbours.
-          className="@container/row"
+          className="@container/row rounded-md data-[state=open]:bg-sidebar-accent"
           onContextMenu={(e) => {
             menuPoint.current = { x: e.clientX, y: e.clientY };
           }}
@@ -179,7 +174,7 @@ function SessionRowInner({
                   // SidebarMenuAction, but the actions render inline now.
                   // Selection is neutral (L1) and a step darker than hover.
                   className={cn(
-                    'py-0 pr-2! pl-2 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!',
+                    'overflow-visible py-0 pr-2! pl-2 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!',
                     inWorkspace && 'bg-sidebar-accent/50',
                   )}
                 >
@@ -187,6 +182,7 @@ function SessionRowInner({
                     item={item}
                     title={title}
                     unread={unread}
+                    failed={outcome?.failed}
                     offline={offline}
                     projectName={projectName}
                     actionsSlot={
@@ -196,7 +192,7 @@ function SessionRowInner({
                           temporary={custom.temporary}
                           onPin={actions.onPin}
                           onUnpin={actions.onUnpin}
-                          onTags={actions.onTags}
+
                           onArchive={actions.onArchive}
                         />
                       ) : null
@@ -219,6 +215,7 @@ function SessionRowInner({
             </HoverCardTrigger>
             <HoverCardContent ref={meta.cardRef} {...meta.cardProps} side="right" align="start">
               <SessionMetaCard
+                activity={<SessionActivity custom={custom} outcome={outcome} unread={unread} />}
                 title={title}
                 projectId={custom.projectId}
                 projectName={projectName}
