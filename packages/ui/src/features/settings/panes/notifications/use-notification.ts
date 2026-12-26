@@ -1,3 +1,4 @@
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useState } from 'react';
 import { useSettingsStore } from '@/store/settings';
 import { updateGeneralSettings } from '@/lib/api/settings';
@@ -14,6 +15,7 @@ export function useNotification<G extends keyof NotificationConfig>(
   const [error, setError] = useState<string | null>(null);
   async function onChange(value: boolean) {
     if (disabled) return;
+    const workerId = getActiveDaemon().id;
     const patch = useSettingsStore.getState().patchGeneral;
     const update = (next: boolean) => patch({ notifications: { [group]: { [key]: next } } });
     setBusy(true);
@@ -22,6 +24,7 @@ export function useNotification<G extends keyof NotificationConfig>(
     try {
       await updateGeneralSettings(port, { notifications: { [group]: { [key]: value } } });
     } catch (reason) {
+      if (workerId !== getActiveDaemon().id) return;
       update(checked);
       setError(saveErrorMessage(reason));
     } finally {

@@ -26,7 +26,13 @@ export function PickerRow<T extends string>({
   const id = useId();
   const selected = options.find((item) => item.id === current);
   return (
-    <SettingRow label={label} description={selected?.description ?? description} descriptionId={id} error={error}>
+    <SettingRow
+      label={label}
+      description={selected?.description ?? description}
+      descriptionId={id}
+      keywords={[description, ...options.flatMap((item) => [item.label, item.description])].join(' ')}
+      error={error && 'Still ' + (selected?.label ?? current) + '. ' + error}
+    >
       <Select
         value={current}
         disabled={disabled}

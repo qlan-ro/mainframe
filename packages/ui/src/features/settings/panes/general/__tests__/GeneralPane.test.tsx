@@ -97,7 +97,7 @@ it('keeps the old update channel and says why when saving a new one fails', asyn
   fireEvent.click(pick('Channel', 'Pre-release (RC)'));
   await save.fail('Save unavailable');
   expect(checked('Channel')).toEqual(['Stable']);
-  expect(screen.getByRole('alert')).toHaveTextContent('Save unavailable');
+  expect(screen.getByRole('alert')).toHaveTextContent('Still Stable. Save unavailable');
 });
 
 it('saves a changed worktree directory without undoing a toggle saved meanwhile', async () => {

@@ -11,11 +11,12 @@ vi.mock('@/store/adapters-seed', () => ({ refreshAdapters: () => {} }));
 
 it('says when the saved settings could not be loaded, until a retry loads them', async () => {
   useSettingsStore.setState({ activeTab: 'history' });
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
+
   getGeneralSettings.mockRejectedValueOnce(new Error('offline'));
   await act(async () => render(<SettingsSurface port={31415} />));
   expect(screen.getByRole('alert')).toHaveTextContent('Could not load settings.');
 
+  expect(screen.queryByTestId('settings-worktree-dir-input')).toBeNull();
   getGeneralSettings.mockResolvedValueOnce({ ...GENERAL_DEFAULTS, worktreeDir: 'saved-dir' });
   await act(async () => fireEvent.click(screen.getByTestId('settings-load-retry')));
   expect(screen.queryByRole('alert')).toBeNull();
@@ -41,3 +42,26 @@ it.each(['finished work', 'show steps', 'Show the agent’s steps'])(
     expect(screen.getByText('Open links in')).toBeVisible();
   },
 );
+
+it('waits for saved values before showing controls', async () => {
+  useSettingsStore.setState({ activeTab: 'history', search: '' });
+  getGeneralSettings.mockReturnValueOnce(new Promise(() => {}));
+  render(<SettingsSurface port={31534} />);
+  expect(screen.queryByTestId('settings-worktree-dir-input')).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('Loading settings');
+});
+
+it.each([
+  ['Send now', 'Enter while running'],
+  ['fold the steps', 'Show the agent’s steps'],
+  ['session stopped', 'Session error'],
+  ['idle chats', 'Free memory of idle chats'],
+])('filters controls by %s', async (search, label) => {
+  getGeneralSettings.mockResolvedValue(GENERAL_DEFAULTS);
+  useSettingsStore.setState({ search });
+  await act(async () => render(<SettingsSurface port={31534} />));
+  expect(screen.getByText(label)).toBeVisible();
+  expect(screen.queryByText('Task complete')).toBeNull();
+  expect(screen.queryByText('Open links in')).toBeNull();
+  expect(screen.queryByTestId('settings-worktree-dir-input')).toBeNull();
+});

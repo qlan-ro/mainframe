@@ -92,7 +92,7 @@ function AuxiliaryHeader() {
     >
       <SidebarToggle />
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate text-sm font-semibold">{view === 'settings' ? <SettingsTitle /> : label}</span>
+      <h1 className="min-w-0 truncate text-sm font-semibold">{view === 'settings' ? <SettingsTitle /> : label}</h1>
     </header>
   );
 }

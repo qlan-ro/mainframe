@@ -1,30 +1,113 @@
-import { useSettingsStore } from '@/store/settings';
+import { ChevronRight } from 'lucide-react';
+import { useAdapters } from '@/store/adapters';
+import { useSettingsStore, type SettingsTab } from '@/store/settings';
 import { SETTINGS_TABS } from './settings-tabs';
 import { SettingsContent } from './SettingsContent';
+import { matches, matchesList, SearchRows } from './settings-search';
+import { HistoryCleanup } from './panes/general/HistoryCleanup';
+import { HistoryReleaseSettings } from './panes/general/HistoryReleaseSettings';
+import { IdleCompactionSettings } from './panes/general/IdleCompactionSettings';
+import { WorktreeDirectorySettings } from './panes/general/WorktreeDirectorySettings';
+import { SessionDefaults } from './panes/providers/SessionDefaults';
+import { ReadingSettings } from './panes/voice/ReadingSettings';
+import { VoiceKeys } from './panes/voice/VoiceKeys';
+import { SettingsSection } from './panes/shared/SettingsSection';
 
-import { matchingRows, SearchRows } from './settings-search';
+type SearchProps = { query: string; port: number };
 
-export function SettingsResults({ query, port }: { query: string; port: number }) {
-  const open = useSettingsStore((s) => s.setActiveTab);
-  const matches = SETTINGS_TABS.map((tab) => ({ ...tab, rows: matchingRows(tab.id, tab.label, query) })).filter(
-    ({ rows }) => rows?.size !== 0,
+function HistoryResults({ query, port }: SearchProps) {
+  const page = 'Worktrees and history';
+  return (
+    <>
+      {matches(query, page, 'worktree directory folder relative path project roots') && (
+        <div data-setting-row="">
+          <WorktreeDirectorySettings port={port} />
+        </div>
+      )}
+      <IdleCompactionSettings port={port} />
+      <HistoryReleaseSettings port={port} />
+      {matches(query, page, 'cleanup clean up delete archived sessions retention daily forever') && (
+        <div data-setting-row="">
+          <HistoryCleanup port={port} />
+        </div>
+      )}
+    </>
   );
-  if (!matches.length) return <p role="status">No settings found.</p>;
-  return matches.map(({ id, label, rows }) => (
-    <section key={id} className="mb-6">
-      <h2>
-        <button
-          type="button"
-          className="text-title font-semibold hover:underline"
-          data-testid={'settings-result-' + id}
-          onClick={() => open(id)}
-        >
-          {label}
-        </button>
-      </h2>
-      <SearchRows.Provider value={rows}>
-        <SettingsContent key={port} activeTab={id} port={port} />
-      </SearchRows.Provider>
-    </section>
-  ));
+}
+
+function ProviderDefaults({ port }: { port: number }) {
+  const adapters = useAdapters();
+  return <SessionDefaults adapters={adapters} port={port} />;
+}
+
+function controls(id: SettingsTab, label: string, props: SearchProps) {
+  const { query, port } = props;
+  if (matchesList(id, label, query))
+    return (
+      <div data-setting-row="">
+        <SettingsContent port={port} activeTab={id} />
+      </div>
+    );
+  switch (id) {
+    case 'providers':
+      return <ProviderDefaults port={port} />;
+    case 'history':
+      return <HistoryResults {...props} />;
+    case 'voice':
+      return (
+        <>
+          {matches(query, label, 'OpenAI key') && (
+            <div data-setting-row="">
+              <SettingsSection title="OpenAI key">
+                <VoiceKeys />
+              </SettingsSection>
+            </div>
+          )}
+          <SettingsSection title="Reading aloud">
+            <ReadingSettings />
+          </SettingsSection>
+        </>
+      );
+    case 'general':
+    case 'chat':
+    case 'notifications':
+      return <SettingsContent port={port} activeTab={id} />;
+    default:
+      return null;
+  }
+}
+
+export function SettingsResults(props: SearchProps) {
+  const open = useSettingsStore((s) => s.setActiveTab);
+  const { query } = props;
+  return (
+    <div className="group/results">
+      <h2 className="mb-5 text-title font-semibold wrap-anywhere">Results for “{query}”</h2>
+      {SETTINGS_TABS.map(({ id, label }) => {
+        const content = controls(id, label, props);
+        if (!content) return null;
+        return (
+          <section key={id} className="mb-6 [&:not(:has([data-setting-row]))]:hidden">
+            <h3 className="mb-2">
+              <button
+                type="button"
+                className="flex items-center gap-1 text-title font-semibold hover:underline focus-visible:focus-line"
+                data-testid={'settings-result-' + id}
+                onClick={() => open(id)}
+              >
+                {label}
+                <ChevronRight aria-hidden className="size-3.5 text-muted-foreground" />
+              </button>
+            </h3>
+            <SearchRows.Provider value={matchesList(id, label, query) ? null : { query, page: label }}>
+              {content}
+            </SearchRows.Provider>
+          </section>
+        );
+      })}
+      <p role="status" className="group-has-[[data-setting-row]]/results:hidden">
+        No settings found.
+      </p>
+    </div>
+  );
 }

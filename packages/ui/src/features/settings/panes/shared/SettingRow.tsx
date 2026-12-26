@@ -1,5 +1,5 @@
-import { SearchRows } from '../../settings-search';
-import { useContext, type ReactNode } from 'react';
+import { useRowMatch } from '../../settings-search';
+import { type ReactNode } from 'react';
 import { MoreHorizontalIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -13,6 +13,7 @@ interface SettingRowProps {
   /** The control's id, when it is one a label can point at. */
   htmlFor?: string;
   description?: ReactNode;
+  keywords?: string;
   /** Give it to the control's `aria-describedby`. */
   descriptionId?: string;
   error?: string | null;
@@ -50,10 +51,10 @@ const OPENS =
  *  control moves below the text when they no longer fit side by side. */
 export function SettingRow(props: SettingRowProps) {
   const { description, descriptionId, error, testId, onOpen, children } = props;
-  const rows = useContext(SearchRows);
-  if (rows && !rows.has(props.label)) return null;
+  if (!useRowMatch(props.label, description, props.keywords)) return null;
   return (
     <div
+      data-setting-row=""
       data-testid={testId}
       className={cn('group/row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3', onOpen && OPENS)}
     >
@@ -64,7 +65,7 @@ export function SettingRow(props: SettingRowProps) {
             {description}
           </div>
         )}
-        <SaveError message={error} />
+        <SaveError id={descriptionId} message={error} />
       </div>
       {children}
     </div>
@@ -80,6 +81,7 @@ export function RowMenu({ label, testId, children }: { label: string; testId: st
           variant="ghost"
           size="icon-sm"
           aria-label={label}
+          data-setting-row=""
           data-testid={testId}
           className="relative -my-1.5 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
         >
