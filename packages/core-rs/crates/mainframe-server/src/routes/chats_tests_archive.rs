@@ -85,7 +85,7 @@ async fn an_idle_archive_takes_only_the_session_the_person_saw_and_keeps_its_wor
     let chat = client.data(&format!("GET {route}"), "").await;
     let seen = json!({
         "expectedUpdatedAt": chat["updatedAt"],
-        "sideChat": { "id": side["id"], "updatedAt": side["updatedAt"] },
+        "sideChat": { "id": side["id"], "updatedAt": chat["sideChatUpdatedAt"] },
         "keepWorktree": chat["worktreePath"],
     });
     let archive = format!("POST {route}/archive-idle");

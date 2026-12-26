@@ -16,7 +16,7 @@ pub trait DeviceLookup {
 }
 
 /// Validates `token` and checks its epoch against the device's current
-/// `auth_epoch` (a token without an epoch only matches epoch `-1`).
+/// `auth_epoch`.
 pub fn validate_authed_token<D: DeviceLookup + ?Sized>(
     secret: &str,
     token: &str,
@@ -29,8 +29,7 @@ pub fn validate_authed_token<D: DeviceLookup + ?Sized>(
         return Ok(None);
     };
 
-    let presented_epoch = payload.epoch.unwrap_or(-1);
-    if presented_epoch != device.auth_epoch {
+    if payload.pairing_epoch() != device.auth_epoch {
         return Ok(None);
     }
 

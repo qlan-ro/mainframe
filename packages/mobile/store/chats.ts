@@ -42,6 +42,7 @@ const LIVE_SNAPSHOT_FIELDS = [
   'waitingText',
   'sideChatRunning',
   'sideChatWaiting',
+  'sideChatUpdatedAt',
   'lastAnswer',
   'requiresFullReview',
   'agentOutbox',

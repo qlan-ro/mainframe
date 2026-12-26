@@ -47,11 +47,13 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
     sideChatId: chat.sideChatId,
     sideChatWaiting: chat.sideChatWaiting ?? false,
     sideChatRunning: chat.sideChatRunning ?? false,
+    sideChatUpdatedAt: chat.sideChatUpdatedAt,
     lastAnswer: chat.lastAnswer,
     moved: chat.moved,
     createdByChatId: chat.createdByChatId,
     delegation: chat.delegation,
     delegatedWaiting: chat.delegatedWaiting ?? false,
+    decisionWaiting: chat.decisionWaiting ?? false,
     computerWaiting: chat.computerWaiting,
     agentOutbox: chat.agentOutbox ?? [],
   };

@@ -30,6 +30,7 @@ export class FakeWorker {
   /** While set, the socket is slower than HTTP: its frames wait here. */
   late: string[] | undefined;
   private gates = new Map<string, Promise<void>>();
+  private roads = new Map<string, Promise<void>>();
 
   constructor(
     readonly id: string,
@@ -46,9 +47,21 @@ export class FakeWorker {
     };
   }
 
+  /** Lets no `METHOD path` arrive until the returned function is called. */
+  delay(path: string): () => void {
+    let release = () => {};
+    this.roads.set(path, new Promise((resolve) => (release = resolve)));
+    return () => {
+      this.roads.delete(path);
+      release();
+    };
+  }
+
   async answer(method: string, href: string, body?: string) {
-    if (!this.online) throw new TypeError('Network request failed');
     const { pathname, searchParams } = new URL(href);
+    const road = this.roads.get(`${method} ${pathname}`);
+    if (road) await road;
+    if (!this.online) throw new TypeError('Network request failed');
     const deletes = searchParams.get('deleteWorktree') === 'true' ? ' + worktree' : '';
     if (method !== 'GET') this.changes.push(`${method} ${pathname}${deletes}`);
     const reply = this.reply(method, pathname, searchParams, body);
@@ -71,14 +84,14 @@ export class FakeWorker {
 
   private route(method: string, path: string, query: URLSearchParams, body?: string): unknown {
     if (path === '/api/projects') return [{ id: 'garden', name: 'Garden', path: this.folder }];
-    if (path === '/api/chats') return this.chats;
+    if (path === '/api/chats') return this.chats.map(this.shown);
     if (path === '/api/adapters') return [];
     const [, launch, action] = /^\/api\/projects\/garden\/launch\/(?:(\w+)\/)?(\w+)$/.exec(path) ?? [];
     if (action) return this.launchRoute(method, action, launch, body);
     const [, id, verb] = /^\/api\/chats\/([^/]+)(?:\/([\w-]+))?$/.exec(path) ?? [];
     const chat = this.chats.find((item) => item.id === id);
     if (!chat) return undefined;
-    if (!verb) return chat;
+    if (!verb) return this.shown(chat);
     if (verb === 'archive-check') return this.archiveCheck;
     if (verb === 'archive') return this.archive(chat, query);
     if (verb === 'archive-idle' && !this.old)
@@ -89,6 +102,12 @@ export class FakeWorker {
     }
     return undefined;
   }
+
+  /** A session carries when its side chat last changed. */
+  private shown = (chat: Chat): Chat => {
+    const side = this.chats.find((item) => item.id === chat.sideChatId);
+    return side && !this.old ? { ...chat, sideChatUpdatedAt: side.updatedAt } : chat;
+  };
 
   /** As the worker does it: only an idle session that is still what the phone saw. */
   private archiveIdle(chat: Chat, seen: IdleArchiveRequest): unknown {
@@ -155,7 +174,8 @@ export class FakeWorker {
   /** The worker's own change: it stores it and tells everyone connected. */
   update(change: Partial<Chat> & { id: string }): void {
     this.chats = this.chats.map((item) => (item.id === change.id ? { ...item, ...change } : item));
-    this.send({ type: 'chat.updated', chat: this.chats.find(({ id }) => id === change.id)! } as DaemonEvent);
+    const chat = this.shown(this.chats.find(({ id }) => id === change.id)!);
+    this.send({ type: 'chat.updated', chat } as DaemonEvent);
   }
   send(event: object): void {
     const frame = JSON.stringify(event);

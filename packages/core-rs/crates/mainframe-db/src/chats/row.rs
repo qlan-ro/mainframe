@@ -106,6 +106,8 @@ chat_row! {
     ),
     has_running_delegated_task: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
         WHERE t.parent_chat_id = chats.id AND t.status = 'running')",
+    owed_result: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
+        WHERE t.parent_chat_id = chats.id AND t.delivery = 'owed')",
     moved_to: Option<String> = "(SELECT m.worker_id FROM session_moves m WHERE m.chat_id = chats.id)",
     arrived_chat_id: Option<String> = "(SELECT m.arrived_chat_id FROM session_moves m \
         WHERE m.chat_id = chats.id)",
@@ -119,6 +121,7 @@ impl ChatRow {
             self.delegation.take(),
             self.active_child_ids.take(),
             self.has_running_delegated_task,
+            self.owed_result,
         )
     }
 

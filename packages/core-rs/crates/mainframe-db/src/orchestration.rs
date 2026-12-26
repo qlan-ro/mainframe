@@ -53,6 +53,7 @@ pub(crate) fn stored_orchestration(
     delegation: Option<String>,
     active_child_ids: Option<String>,
     has_running_delegated_task: bool,
+    owed_result: bool,
 ) -> ChatOrchestration {
     ChatOrchestration {
         created_by_chat_id,
@@ -65,6 +66,7 @@ pub(crate) fn stored_orchestration(
             .map(|ids| ids.split(' ').map(str::to_string).collect())
             .unwrap_or_default(),
         has_running_delegated_task,
+        owed_result,
     }
 }
 

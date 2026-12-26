@@ -2,7 +2,8 @@
 //! and signing in. A step needs the token only the app on this computer has,
 //! so no agent, phone or other device can start one or see its sign-in page.
 //! A sign-in belongs to the client that started it, since a strict daemon takes
-//! any paired device on this computer.
+//! any paired device on this computer. For a device that is its pairing, so a
+//! renewed token keeps it and pairing again does not.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -36,7 +37,10 @@ fn setup_client(ctx: &AppCtx, peer: SocketAddr, request: &Request) -> Option<Set
             verify_local_provider_setup_token,
         );
     allowed.then(|| match device {
-        Some(device) => SetupClient::Device(device.device_id.clone()),
+        Some(device) => SetupClient::Pairing {
+            device_id: device.device_id.clone(),
+            epoch: device.pairing_epoch(),
+        },
         None => SetupClient::App,
     })
 }

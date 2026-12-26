@@ -105,7 +105,10 @@ export type WorktreeRemoval =
  */
 export interface IdleArchiveRequest {
   expectedUpdatedAt: string;
-  /** The side chat that is deleted with it. Null when it has none. */
+  /**
+   * The side chat that is deleted with it, null when it has none. `updatedAt` is the
+   * `sideChatUpdatedAt` of the session the person saw, never read again for the request.
+   */
   sideChat: { id: string; updatedAt: string } | null;
   /** The worktree that stays on disk. Null when it has none. */
   keepWorktree: string | null;

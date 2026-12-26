@@ -325,7 +325,10 @@ was already at the repo's 300-line file cap.
 Source: `routes/chats.rs`. Canonical types: `Chat`, `ChatMessage` in
 `packages/types/src/chat.ts`; `DisplayMessage` in `display.ts`. Reads route
 through the `ChatManager` facade (enriched with `displayStatus` /
-`isRunning` / `worktreeMissing`).
+`isRunning` / `worktreeMissing`). A chat with a side chat also carries
+`sideChatRunning` (its delegated and background work included),
+`sideChatWaiting` and `sideChatUpdatedAt`; each change of the side chat sends
+the parent's `chat.updated` too.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
@@ -333,7 +336,7 @@ through the `ChatManager` facade (enriched with `displayStatus` /
 | `GET /api/projects/{projectId}/chats` | List a project's chats | — | `Chat[]` |
 | `GET /api/chats/{id}` | Get one chat | — | `Chat` |
 | `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses or that holds unsaved work | — | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `refused`); `409` when the chat's or its side chat's session will not stop, and nothing is archived |
-| `POST /api/chats/{id}/archive-idle` | Archive a chat that is idle and still what the person saw, checked and archived in one step. The side chat is deleted, the worktree stays | `IdleArchiveRequest`: `{ expectedUpdatedAt, sideChat, keepWorktree }` | `ok_empty`; `409` when the chat, its side chat or its worktree is another one now, when either works or waits, and for an unknown chat |
+| `POST /api/chats/{id}/archive-idle` | Archive a chat that is idle and still what the person saw, checked and archived in one step. The side chat is deleted, the worktree stays | `IdleArchiveRequest`: `{ expectedUpdatedAt, sideChat, keepWorktree }`, all as the person saw them; `sideChat.updatedAt` is the chat's `sideChatUpdatedAt` | `ok_empty`; `409` with the reason, and nothing is archived, when the chat, its side chat or its worktree is no longer the one in the request; when either chat runs, waits for an answer, has delegated or background work, an undelivered result or a queued message, or its queue can't be read; and for an unknown chat |
 | `POST /api/chats/{id}/discard` | Discard a temporary chat, and its side chat first | — | `ok_empty`; `404` for an unknown chat; `409` for a chat that is not temporary, or whose session will not stop, and the chat is kept |
 | `POST /api/chats/{id}/unarchive` | Unarchive a chat | — | `ok_empty` |
 | `GET /api/chats/{id}/messages` | Full message history | — | `ChatMessage[]` |
@@ -527,10 +530,10 @@ plugin/task concepts.
 | `POST /api/adapters/{adapterId}/skills` | Create a skill | — | Created skill |
 | `PUT /api/adapters/{adapterId}/skills/{id}` | Update a skill | — | Updated skill |
 | `DELETE /api/adapters/{adapterId}/skills/{id}` | Delete a skill | — | `ok_empty` |
-| `GET /api/provider-setup` | Whether Claude Code and Codex are installed and signed in on the daemon's computer | — | `LocalProviderStatus[]`; `blocked` says why the daemon can't install here. `run.signInUrl` is there only for the client on this computer that started the sign-in |
-| `POST /api/provider-setup/{provider}/install` | Install `claude` or `codex` with its official installer, in the background | — | `LocalProviderStatus` with `run`; `403` unless the caller is the app on this computer; `409` while a step runs or when blocked |
+| `GET /api/provider-setup` | Whether Claude Code and Codex are installed and signed in on the daemon's computer | — | `LocalProviderStatus[]`; `blocked` says why the daemon can't install here. `run.signInUrl` is there only for the client on this computer that started the sign-in: the app or, on a strict daemon, the device pairing. A renewed token of that pairing still sees it, a new pairing of the same device does not |
+| `POST /api/provider-setup/{provider}/install` | Install `claude` or `codex` with its official installer, in the background | — | `LocalProviderStatus` with `run`; `403` unless the caller is the app on this computer or, on a strict daemon, a paired device that connects from this computer; `409` while a step runs or when blocked |
 | `POST /api/provider-setup/{provider}/sign-in` | Run the CLI's own browser sign-in | — | Same as install |
-| `DELETE /api/provider-setup/{provider}/sign-in` | End a sign-in under way | — | `LocalProviderStatus`; its end arrives as an event; `403` for a client that did not start it |
+| `DELETE /api/provider-setup/{provider}/sign-in` | End a sign-in under way | — | `LocalProviderStatus`; its end arrives as an event; `403` for a client that did not start it, a later pairing of the same device included |
 | `GET /api/projects/{id}/skills-cli/manifest` | Read the project's installed-skills manifest (via the `skills` CLI) | — | Manifest |
 | `POST /api/projects/{id}/skills-cli/probe` | Probe a skill source before installing | `{ source }` | Probe result |
 | `POST /api/projects/{id}/skills-cli/install` | Install skills from a source | `{ source, skills?, scope: "project" \| "global", adapterId? }` | `ok_empty` |

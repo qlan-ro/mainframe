@@ -192,6 +192,12 @@ impl HttpStatus for DiscardError {
 pub enum ArchiveError {
     #[error("The session changed. It wasn’t archived.")]
     Changed,
+    #[error("The session isn’t idle ({0}). It wasn’t archived.")]
+    Busy(&'static str),
+    #[error("The side chat isn’t idle ({0}). The session wasn’t archived.")]
+    SideChatBusy(&'static str),
+    #[error("Mainframe couldn’t check that the session is idle, so it wasn’t archived.")]
+    Unchecked(#[source] mainframe_types::seam_error::SeamError),
     /// Its background tasks were already stopped, and stay stopped.
     #[error(
         "The session of chat {chat_id} did not stop, so nothing was archived. Its background tasks were stopped. Try again. ({source})"

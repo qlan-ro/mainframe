@@ -33,7 +33,9 @@ pub enum SetupError {
     Blocked(&'static str),
     #[error("{0} is still being set up.")]
     Busy(&'static str),
-    #[error("Another device started this sign-in, so only that device can cancel it.")]
+    #[error(
+        "This sign-in was started by another device or an earlier pairing, so it can’t be cancelled here."
+    )]
     NotYours,
 }
 
@@ -42,8 +44,8 @@ pub enum SetupError {
 pub enum SetupClient {
     /// The app on this computer, by its own token.
     App,
-    /// A paired device on a strict daemon.
-    Device(String),
+    /// A pairing of a device on a strict daemon. Pairing the device again starts another one.
+    Pairing { device_id: String, epoch: i64 },
 }
 
 struct Slot {

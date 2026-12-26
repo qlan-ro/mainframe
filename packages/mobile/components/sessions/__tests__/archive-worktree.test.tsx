@@ -43,8 +43,8 @@ it.each([
 });
 
 it('archives nothing after Undo on a worker too old to check first', async () => {
-  await start([inWorktree({ sideChatId: 'aside' }), sideChat]);
   worker.old = true;
+  await start([inWorktree({ sideChatId: 'aside' }), sideChat]);
   swipe('Plans');
   await pressLast('Archive');
   await pass(7000);

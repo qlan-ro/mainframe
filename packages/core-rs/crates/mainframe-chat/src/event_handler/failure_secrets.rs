@@ -1,185 +1,223 @@
-//! Takes keys, logins and named header values out of one line of error text.
+//! Takes credentials out of one line of error text.
+//!
+//! Once the line names a credential, only plain words stay. The first other
+//! word ends the line, and so does whatever follows a `:` or `=`. What stands
+//! before the name, or in a line that names none, goes when it is shaped like
+//! a secret.
 
 use mainframe_types::chat_text::with_ellipsis;
-use std::borrow::Cow;
 
-/// How a header or setting that holds a secret ends.
-const SECRET_NAMES: [&str; 13] = [
-    "bearer",
-    "authorization",
-    "cookie",
-    "api-key",
-    "api_key",
-    "api key",
-    "apikey",
-    "-token",
-    "_token",
-    "access token",
-    "password",
-    "passwd",
-    "secret",
-];
-/// Names how an `Authorization` value is written, and stands before it.
-const SCHEMES: [&str; 5] = ["bearer", "basic", "digest", "token", "apikey"];
-const SECRET_PREFIXES: [&str; 14] = [
-    "sk-",
-    "sk_",
-    "rk_",
-    "ghp_",
-    "gho_",
-    "ghu_",
-    "ghs_",
-    "ghr_",
-    "github_pat_",
-    "glpat-",
-    "xox",
-    "AKIA",
-    "AIza",
-    "eyJ",
-];
-const SHORTEST_TOKEN: usize = 12;
-/// Ids and model names are made of shorter runs.
-const OPAQUE_RUN: usize = 20;
+#[path = "failure_words.rs"]
+mod words;
+use words::{counts_tokens, is_number, is_odd, is_opaque, name_in, reads_plain};
+
 const HIDDEN: &str = "\u{2026}";
-const SEPARATORS: [char; 2] = [':', '='];
+/// A word of its own between two sentences.
+const DASHES: [&str; 6] = ["-", "\u{2013}", "\u{2014}", "\u{b7}", "\u{2022}", "|"];
 
-pub(super) fn without_secrets(line: &str) -> String {
-    let mut masker = Masker::default();
-    let words = line.split_whitespace();
-    let words = words.filter_map(|word| masker.word(word));
-    words.collect::<Vec<_>>().join(" ")
+/// The words of `line` until they pass `limit` characters. The caller cuts the last one.
+pub(super) fn without_secrets(line: &str, limit: usize) -> String {
+    let mut reader = Reader::default();
+    for word in line.split_whitespace() {
+        if !reader.read(word) {
+            return reader.text();
+        }
+        if reader.chars > limit + 1 {
+            // The unread part may still name a credential.
+            reader.hide_doubtful();
+            break;
+        }
+    }
+    reader.text()
 }
 
-/// What the words so far say about the next one.
 #[derive(Default)]
 enum Next {
     #[default]
     Text,
-    /// It may be the separator after a secret's name.
-    Named,
-    Value {
-        scheme: bool,
-    },
-    /// The rest of a value, up to this quote.
-    Quoted(char),
-    /// Another `name=value` of a cookie or a digest.
-    More,
+    /// A credential was named.
+    Plain,
+    /// The word before ended in the separator before a value.
+    Value,
+    /// The same, for a number of tokens.
+    Count,
+}
+
+struct Shown {
+    text: String,
+    doubtful: bool,
 }
 
 #[derive(Default)]
-struct Masker {
+struct Reader<'a> {
+    shown: Vec<Shown>,
+    /// With the space after each word.
+    chars: usize,
     next: Next,
-    /// The word before, since "API key" is two.
-    before: String,
+    before: &'a str,
+    quote: Option<char>,
 }
 
-impl Masker {
-    /// The word as it may be shown, or `None` when an earlier mark stands for it.
-    fn word<'a>(&mut self, word: &'a str) -> Option<Cow<'a, str>> {
-        let bare = bare(word);
-        let lower = bare.to_ascii_lowercase();
-        let before = std::mem::replace(&mut self.before, lower.clone());
-        match std::mem::take(&mut self.next) {
-            Next::Quoted(quote) => {
-                self.next = match word.rsplit_once(quote) {
-                    Some((_, rest)) => after_value(rest),
-                    None => Next::Quoted(quote),
-                };
-                return None;
+impl<'a> Reader<'a> {
+    /// False once the rest of the line has to stay hidden.
+    fn read(&mut self, word: &'a str) -> bool {
+        let before = std::mem::replace(&mut self.before, word);
+        match self.next {
+            Next::Text => self.read_text(word, before),
+            Next::Plain => self.read_plain(word, 0),
+            Next::Count if is_number(word) => {
+                self.next = Next::Text;
+                self.show(word, false)
             }
-            Next::More if word.contains('=') => {
-                self.next = after_value(word);
-                return None;
-            }
-            Next::Value { scheme } if bare.is_empty() => {
-                self.next = Next::Value { scheme };
-                return Some(word.into());
-            }
-            Next::Value { scheme: true } if SCHEMES.contains(&&*lower) => {
-                self.next = Next::Value { scheme: false };
-                return Some(word.into());
-            }
-            Next::Value { .. } => return Some(self.hide(word, bare)),
-            Next::Named if word.starts_with(SEPARATORS) => return Some(self.assigned(word, 1)),
-            Next::Named if has_letters_and_digits(bare) => return Some(self.hide(word, bare)),
-            _ => {}
+            Next::Value | Next::Count => self.end(""),
         }
-        Some(self.text(word, bare, &format!("{before} {lower}")))
     }
 
-    fn text<'a>(&mut self, word: &'a str, bare: &str, phrase: &str) -> Cow<'a, str> {
-        if is_token(bare) {
-            return word.replacen(bare, HIDDEN, 1).into();
+    fn read_text(&mut self, word: &str, before: &str) -> bool {
+        if let Some((scheme, rest)) = word.split_once("://")
+            && !scheme.contains('=')
+            && name_in(scheme, before).is_none()
+        {
+            return self.read_address(scheme, rest);
         }
-        let before = &phrase[..phrase.len() - bare.len()];
-        let named = word.match_indices(SEPARATORS).find(|(at, _)| {
-            let name = self::bare(&word[..*at]).to_ascii_lowercase();
-            is_secret_name(&format!("{before}{name}")) && !word[..*at].contains("://")
-        });
-        if let Some((at, _)) = named {
-            return self.assigned(word, at + 1);
+        let equals = word.find('=').unwrap_or(word.len());
+        if word[equals..].starts_with("==") {
+            self.hide_doubtful();
+            return self.end("");
         }
-        if let Some(address) = without_login(word) {
-            return address.into();
+        if let Some(name) = name_in(&word[..equals], before) {
+            return self.read_name(word, name.start, name.text);
         }
-        if phrase.ends_with(" bearer") {
-            self.next = Next::Value { scheme: false };
-        } else if is_secret_name(phrase) && !word.ends_with(['.', ',', ';', ')']) {
-            self.next = Next::Named;
+        if counts_tokens(word, before)
+            && let Some(at) = word.find([':', '='])
+        {
+            return self.read_count(word, at + 1);
         }
-        word.into()
+        if equals < word.len() && !is_number(&word[equals + 1..]) {
+            let name = &word[..equals];
+            let hidden = is_odd(name) || is_opaque(name);
+            return self.end(if hidden { "" } else { &word[..=equals] });
+        }
+        let login = word.find(':').zip(word.rfind('@'));
+        if is_opaque(word) || login.is_some_and(|(colon, at)| colon < at) {
+            return self.show(HIDDEN, false);
+        }
+        let quoted = self.quoted(word);
+        self.show(word, quoted || is_odd(word))
     }
 
-    /// The value starts at `at`, or in the next word when nothing is left here.
-    fn assigned<'a>(&mut self, word: &'a str, at: usize) -> Cow<'a, str> {
-        let value = bare(&word[at..]).to_ascii_lowercase();
-        if value.is_empty() || SCHEMES.contains(&&*value) {
-            let scheme = value.is_empty();
-            self.next = Next::Value { scheme };
-            return word.into();
+    fn read_name(&mut self, word: &str, start: usize, name: &str) -> bool {
+        self.hide_doubtful();
+        let prefix = &word[..start];
+        if is_odd(prefix) || is_opaque(prefix) {
+            return self.end("");
         }
-        self.next = after_value(&word[at..]);
-        with_ellipsis(&word[..at]).into()
+        if is_odd(name) || is_opaque(name) {
+            return self.end(prefix);
+        }
+        self.next = Next::Plain;
+        self.read_plain(word, start + name.len())
     }
 
-    fn hide<'a>(&mut self, word: &'a str, bare: &str) -> Cow<'a, str> {
-        self.next = after_value(word);
-        word.replacen(bare, HIDDEN, 1).into()
+    fn read_address(&mut self, scheme: &str, rest: &str) -> bool {
+        if name_in(rest, "").is_some() {
+            self.hide_doubtful();
+            self.next = Next::Plain;
+        }
+        self.show(&format!("{scheme}://{}", address(rest)), false)
+    }
+
+    fn read_count(&mut self, word: &str, at: usize) -> bool {
+        if at == word.len() {
+            self.next = Next::Count;
+        } else if !is_number(&word[at..]) {
+            return self.end(&word[..at]);
+        }
+        self.show(word, false)
+    }
+
+    /// `word` names the credential up to `from`, or follows the name when that is 0.
+    fn read_plain(&mut self, word: &str, from: usize) -> bool {
+        let rest = &word[from..];
+        let separator = rest.find([':', '=']);
+        let text = &rest[..separator.unwrap_or(rest.len())];
+        let names = from > 0;
+        let nothing = text.is_empty() && (names || separator.is_some());
+        let dash = !names && DASHES.contains(&text);
+        if !(nothing || dash || reads_plain(text, names)) {
+            return self.end(&word[..from]);
+        }
+        let Some(at) = separator else {
+            return self.show(word, false);
+        };
+        self.next = Next::Value;
+        let value = from + at + 1;
+        if value < word.len() {
+            return self.end(&word[..value]);
+        }
+        self.show(word, false)
+    }
+
+    /// Whether the word is part of a quotation, which a value often is.
+    fn quoted(&mut self, word: &str) -> bool {
+        let opened = word.trim_start_matches(['(', '[', '\\']);
+        let start = opened.chars().next().filter(|c| "\"'`".contains(*c));
+        let Some(quote) = self.quote.or(start) else {
+            return false;
+        };
+        let body = if self.quote.is_none() {
+            &opened[quote.len_utf8()..]
+        } else {
+            word
+        };
+        self.quote = (!body.contains(quote)).then_some(quote);
+        true
+    }
+
+    fn show(&mut self, text: &str, doubtful: bool) -> bool {
+        self.chars += text.chars().count() + 1;
+        let text = text.to_owned();
+        self.shown.push(Shown { text, doubtful });
+        true
+    }
+
+    fn end(&mut self, shown: &str) -> bool {
+        self.show(&with_ellipsis(shown), false);
+        false
+    }
+
+    fn hide_doubtful(&mut self) {
+        for word in self.shown.iter_mut().filter(|word| word.doubtful) {
+            word.text = HIDDEN.to_owned();
+        }
+    }
+
+    fn text(self) -> String {
+        let mut words: Vec<String> = self.shown.into_iter().map(|word| word.text).collect();
+        words.dedup_by(|next, word| next == HIDDEN && word == HIDDEN);
+        words.join(" ")
     }
 }
 
-fn after_value(value: &str) -> Next {
-    let quote = value.find(['"', '\'', '`']).map(|at| value[at..].chars());
-    match quote.and_then(|mut rest| rest.next()) {
-        Some(quote) if value.matches(quote).count() % 2 == 1 => Next::Quoted(quote),
-        _ if value.ends_with([';', ',']) => Next::More,
-        _ => Next::Text,
+/// An address without its login and its query, up to the first odd part of its path.
+fn address(rest: &str) -> String {
+    let rest = &rest[rest.rfind('@').map_or(0, |at| at + 1)..];
+    let rest = &rest[..rest.find(['?', '#']).unwrap_or(rest.len())];
+    let mut parts = rest.split('/');
+    let host = parts.next().unwrap_or_default();
+    let port = host.split_once(':').map_or("0", |(_, port)| port);
+    if is_opaque(host) || !is_number(port.trim_end_matches([')', '"', '\'', ',', '.', ';', ':'])) {
+        return HIDDEN.to_owned();
     }
-}
-
-fn bare(word: &str) -> &str {
-    word.trim_matches(|c: char| !c.is_alphanumeric())
-}
-
-fn is_secret_name(phrase: &str) -> bool {
-    SECRET_NAMES.iter().any(|name| phrase.ends_with(name))
-}
-
-fn has_letters_and_digits(run: &str) -> bool {
-    run.contains(|c: char| c.is_ascii_digit()) && run.contains(|c: char| c.is_ascii_alphabetic())
-}
-
-fn is_token(word: &str) -> bool {
-    let opaque = |run: &str| run.len() >= OPAQUE_RUN && has_letters_and_digits(run);
-    let known = word.len() >= SHORTEST_TOKEN && SECRET_PREFIXES.iter().any(|p| word.starts_with(p));
-    known || word.split(|c: char| !c.is_ascii_alphanumeric()).any(opaque)
-}
-
-/// An address without its login and its query.
-fn without_login(word: &str) -> Option<String> {
-    let (scheme, rest) = word.split_once("://")?;
-    let end = rest.find(['?', '#']).unwrap_or(rest.len());
-    let host = rest[..end].find('/').unwrap_or(end);
-    let start = rest[..host].rfind('@').map_or(0, |at| at + 1);
-    Some(format!("{scheme}://{}", &rest[start..end]))
+    let mut shown = host.to_owned();
+    for part in parts {
+        shown.push('/');
+        let named = name_in(part, "").is_some();
+        if named || part.contains(['=', '%']) || is_opaque(part) || is_odd(part) {
+            shown.push_str(HIDDEN);
+            break;
+        }
+        shown.push_str(part);
+    }
+    shown
 }
