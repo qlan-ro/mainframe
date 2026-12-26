@@ -98,7 +98,7 @@ export interface Chat {
   processState?: 'working' | 'idle' | null;
   displayStatus?: 'idle' | 'working' | 'waiting';
   waitingReason?: 'permission' | 'question' | 'plan';
-  /** One line of what the request asks: the question, command or file. Absent when it names nothing. */
+  /** The question, command or file asked about, up to 4,000 characters. It can hold a secret: never store it. */
   waitingText?: string;
   requiresFullReview?: boolean;
   /** When the last run failed. Cleared as soon as a new run starts. */
