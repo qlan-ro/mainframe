@@ -223,6 +223,21 @@ it('lets a note be edited or removed when its line, or its file, is gone', async
   fireEvent.click(within(apart).getAllByText('Remove')[1]!);
   expect(draftItemsOf(active.thread)).toMatchObject([{ note: 'put it back', lineContent: 'a three' }]);
 });
+it('keeps an unfinished edit of a note whose line is gone', async () => {
+  await addNote('a.ts', 3, 'on three');
+  disk['a.ts'] = 'a one\na two';
+  await reopen();
+  const edit = async () => fireEvent.click(within(await screen.findByTestId('review-notes-apart')).getByText('Edit'));
+  await edit();
+  typeInNote('put it ba');
+  fireEvent.keyDown(byId('editor-comment-widget-input'), { key: 'Escape' });
+  expect(byId('review-notes-apart')).toHaveTextContent('put it ba');
+  expect(byId('review-notes-apart')).toHaveTextContent('Edit not in your message');
+  expect(draftItemsOf(active.thread)).toMatchObject([{ note: 'on three' }]);
+  await reopen();
+  await edit();
+  expect(byId('editor-comment-widget-input')).toHaveValue('put it ba');
+});
 it('closes the note, not the review, on Escape in a note', async () => {
   await openLine('a.ts', 1);
   typeInNote('text');

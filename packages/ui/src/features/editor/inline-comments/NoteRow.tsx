@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { FileNote } from './use-file-notes';
 
-const UNSENT = { comment: 'Not in your message', edit: 'Edit not in your message' };
+export const UNSENT = { comment: 'Not in your message', edit: 'Edit not in your message' };
 
 interface NoteRowProps {
   note: FileNote;

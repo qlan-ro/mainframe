@@ -22,3 +22,5 @@ Switching to another worker no longer shows the previous worker's automations. A
 In the automation editor, removing a block that holds steps or disconnecting a shared login asks first. A double click on a bin no longer removes the next step too.
 
 Discarding a temporary session asks first when it has messages, is working or waits for you, and says what is deleted for good. The button shows a bin instead of the archive box.
+
+A comment you started on a change in the chat stays under its line, marked “Not in your message”, when you comment on another line or open another session. An unfinished edit of a comment in Review stays too.
