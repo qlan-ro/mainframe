@@ -278,11 +278,8 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
           </FadeLabel>
         )}
         <div className="px-2.5 empty:hidden">
-          {error ? (
-            <FieldMessage error={error} />
-          ) : (
-            branches == null && <StateRow state="loading" message="Loading the branches…" />
-          )}
+          {error && <FieldMessage error={error} />}
+          {!error && branches == null && <StateRow state="loading" message="Loading the branches…" />}
         </div>
         {!temporary && <CreateRow {...rows} />}
         {!temporary && exactTree && <WorktreeRows {...rows} />}

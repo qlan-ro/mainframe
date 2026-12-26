@@ -105,9 +105,31 @@ function appLabels(app: UpdateStatus, busy: boolean) {
 
 const QUIT_TO_FINISH = 'Can’t check for running sessions. Quit and reopen Mainframe to finish the update.';
 
+function WaitRow({ restart, sessions, told }: Pick<Props, 'restart'> & { sessions: string; told: object }) {
+  const { busy, waiting, setWaiting } = restart;
+  return (
+    <DropdownMenuItem
+      data-testid="title-bar-update-wait"
+      {...told}
+      onSelect={(event) => {
+        event.preventDefault();
+        setWaiting(!waiting);
+      }}
+    >
+      <Clock />
+      <span>
+        {waiting ? 'Don’t restart' : 'Restart when sessions finish'}
+        <span className="block text-xs text-muted-foreground">
+          {busy === null ? 'Waiting for this Mac' : busy ? sessions + ' left' : 'Restarting soon'}
+        </span>
+      </span>
+    </DropdownMenuItem>
+  );
+}
+
 /** Mounted when the menu opens, so it reads what is unsent then. */
 function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
-  const { busy, unreachable, waiting, setWaiting } = restart;
+  const { busy, unreachable, waiting } = restart;
   const ready = app.state === 'downloaded';
   const sessions = busy + ' ' + (busy === 1 ? 'session' : 'sessions');
   const { detail, action } = appLabels(app, !!busy);
@@ -122,24 +144,7 @@ function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
           {losses}
         </p>
       )}
-      {ready && (busy || waiting) ? (
-        <DropdownMenuItem
-          data-testid="title-bar-update-wait"
-          {...told}
-          onSelect={(event) => {
-            event.preventDefault();
-            setWaiting(!waiting);
-          }}
-        >
-          <Clock />
-          <span>
-            {waiting ? 'Don’t restart' : 'Restart when sessions finish'}
-            <span className="block text-xs text-muted-foreground">
-              {busy === null ? 'Waiting for this Mac' : busy ? sessions + ' left' : 'Restarting soon'}
-            </span>
-          </span>
-        </DropdownMenuItem>
-      ) : null}
+      {ready && (busy || waiting) ? <WaitRow restart={restart} sessions={sessions} told={told} /> : null}
       <DropdownMenuItem
         data-testid="title-bar-update-app"
         {...told}

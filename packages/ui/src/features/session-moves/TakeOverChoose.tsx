@@ -111,6 +111,12 @@ function progressText(
   return undefined;
 }
 
+const Status = ({ testId, children }: { testId: string; children: string }) => (
+  <p role="status" className="text-sm text-muted-foreground" data-testid={testId}>
+    {children}
+  </p>
+);
+
 export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) {
   const { offer, from, account, localId } = facts;
   const { dest, step, here } = takeOver;
@@ -125,11 +131,7 @@ export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) 
   return (
     <>
       <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-auto scroll-fade-y">
-        {status && (
-          <p role="status" className="text-sm text-muted-foreground" data-testid={`take-over-${step ?? 'offline'}`}>
-            {status}
-          </p>
-        )}
+        {status && <Status testId={`take-over-${step ?? 'offline'}`}>{status}</Status>}
         <WorkerSelect
           workers={workers}
           value={dest?.id}

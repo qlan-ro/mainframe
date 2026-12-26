@@ -112,7 +112,7 @@ interface DestinationsProps {
   move: ReturnType<typeof useWorktreeMove>;
 }
 
-function Destinations({ port, chat, disabled, move }: DestinationsProps) {
+function useWorktrees(port: number, { projectId, id: chatId, worktreePath }: Chat) {
   const [data, setData] = useState<{ branches: BranchInfo[]; current: string; worktrees: WorktreeEntry[] }>();
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -120,7 +120,6 @@ function Destinations({ port, chat, disabled, move }: DestinationsProps) {
     setError(undefined);
     setAttempt((n) => n + 1);
   };
-  const { projectId, id: chatId, worktreePath } = chat;
   useEffect(() => {
     let cancelled = false;
     Promise.all([
@@ -142,6 +141,11 @@ function Destinations({ port, chat, disabled, move }: DestinationsProps) {
       cancelled = true;
     };
   }, [port, projectId, chatId, worktreePath, attempt]);
+  return { data, error, retry };
+}
+
+function Destinations({ port, chat, disabled, move }: DestinationsProps) {
+  const { data, error, retry } = useWorktrees(port, chat);
   if (error)
     return (
       <div className="px-2.5">

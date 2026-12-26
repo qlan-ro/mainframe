@@ -66,17 +66,7 @@ export function GateCardShell({
 }
 
 /** The eyebrow and the title may be the asking agent's words: nothing in them hides, or moves the rest. */
-export function GateHead({
-  icon,
-  eyebrow,
-  eyebrowClassName = 'text-muted-foreground',
-  title,
-  titleClassName,
-  titleFades,
-  subtitle,
-  tileClassName,
-  right,
-}: {
+interface GateHeadProps {
   icon: ReactNode;
   eyebrow: string;
   eyebrowClassName?: string;
@@ -87,7 +77,19 @@ export function GateHead({
   subtitle?: ReactNode;
   tileClassName?: string;
   right?: ReactNode;
-}) {
+}
+
+export function GateHead({
+  icon,
+  eyebrow,
+  eyebrowClassName = 'text-muted-foreground',
+  title,
+  titleClassName,
+  titleFades,
+  subtitle,
+  tileClassName,
+  right,
+}: GateHeadProps) {
   return (
     <ItemHeader className="justify-start gap-2.5 px-4 pt-3 pb-2">
       <ItemMedia

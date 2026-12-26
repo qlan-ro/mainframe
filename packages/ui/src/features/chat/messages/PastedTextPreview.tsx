@@ -5,6 +5,27 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/
 
 const PastedTextEditor = lazy(() => import('./PastedTextEditor'));
 
+const LOADING = <StateRow state="loading" message="Loading the pasted text…" />;
+
+function PastedText({ text, failed, onRetry }: { text?: string; failed: boolean; onRetry: () => void }) {
+  if (failed)
+    return (
+      <StateRow
+        state="failed"
+        message="Couldn’t load the pasted text"
+        reason="The worker didn’t send it"
+        onRetry={onRetry}
+        testId="pasted-text-retry"
+      />
+    );
+  if (text === undefined) return LOADING;
+  return (
+    <Suspense fallback={LOADING}>
+      <PastedTextEditor text={text} />
+    </Suspense>
+  );
+}
+
 export function PastedTextPreview({
   name,
   load,
@@ -44,23 +65,7 @@ export function PastedTextPreview({
         <DialogTitle fade className="pr-8">
           {name}
         </DialogTitle>
-        {text === undefined ? (
-          failed ? (
-            <StateRow
-              state="failed"
-              message="Couldn’t load the pasted text"
-              reason="The worker didn’t send it"
-              onRetry={() => changeOpen(true)}
-              testId="pasted-text-retry"
-            />
-          ) : (
-            <StateRow state="loading" message="Loading the pasted text…" />
-          )
-        ) : (
-          <Suspense fallback={<StateRow state="loading" message="Loading the pasted text…" />}>
-            <PastedTextEditor text={text} />
-          </Suspense>
-        )}
+        <PastedText text={text} failed={failed} onRetry={() => changeOpen(true)} />
         {onInsert && text !== undefined && (
           <Button
             type="button"
