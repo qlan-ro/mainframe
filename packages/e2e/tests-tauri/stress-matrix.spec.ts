@@ -64,6 +64,7 @@ test.describe('§ADR stress matrix — combined run', () => {
     test.setTimeout(240_000);
     const { page } = app;
     const thread = chatThread(page);
+    const viewport = page.getByTestId('chat-thread-viewport');
 
     // ── Phase 1: long-chat base + live-echo dedup (checklist 8, 15 baseline) ──
     for (const [i, reply] of [
@@ -72,7 +73,7 @@ test.describe('§ADR stress matrix — combined run', () => {
       ['3', 'Reply three'],
     ] as const) {
       await sendMessage(page, `Stress turn ${i}`);
-      await expect(page.getByText(reply, { exact: false })).toBeVisible({ timeout: 30_000 });
+      await expect(viewport.getByText(reply, { exact: false })).toBeVisible({ timeout: 30_000 });
       await waitForIdle(page);
       // Optimistic pending reconciled against the transcript echo: exactly one user bubble per send.
       await expect(thread.userMessages().filter({ hasText: `Stress turn ${i}` })).toHaveCount(1);
@@ -94,7 +95,7 @@ test.describe('§ADR stress matrix — combined run', () => {
 
     await page.locator('[data-testid="chat-permission-option-allow-once"]').click();
     await expect(gate).toBeHidden({ timeout: 10_000 });
-    await expect(page.getByText('SUBAGENT-DONE', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expect(viewport.getByText('SUBAGENT-DONE', { exact: false })).toBeVisible({ timeout: 30_000 });
     await waitForIdle(page);
 
     // The sub-agent's steps render inside its row.
@@ -112,10 +113,9 @@ test.describe('§ADR stress matrix — combined run', () => {
     // and submits, which clears the input) — the mid-stream draft must survive the replay.
     await sendMessage(page, 'Stream a long twelve-part answer');
     await composer(page).type('draft that must survive the re-seed');
-    await expect(page.getByText('Stream chunk 3 of 12', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expect(viewport.getByText('Stream chunk 3 of 12', { exact: false })).toBeVisible({ timeout: 30_000 });
 
     // Scroll up so we are NOT at-bottom, then sever mid-stream.
-    const viewport = page.locator('[data-testid="chat-thread-viewport"]');
     await viewport.hover();
     await page.mouse.wheel(0, -100_000);
     await expect
@@ -128,7 +128,7 @@ test.describe('§ADR stress matrix — combined run', () => {
     // Convergence: the facade's gap listener resumes from the last settled item; the
     // replay upserts the streaming item at its CURRENT content (full frame, same stable
     // id — resume.rs), so every chunk lands exactly once and nothing duplicates.
-    await expect(page.getByText('STREAM-COMPLETE', { exact: false })).toBeVisible({ timeout: 45_000 });
+    await expect(viewport.getByText('STREAM-COMPLETE', { exact: false })).toBeVisible({ timeout: 45_000 });
     await waitForIdle(page);
     // The twelve lines render as ONE markdown paragraph (soft line breaks), so
     // no element's exact text is a single line — count substring occurrences
@@ -141,7 +141,7 @@ test.describe('§ADR stress matrix — combined run', () => {
       expect(occurrences, `"${chunk}" must appear exactly once after the mid-stream resume`).toBe(1);
     }
     // No duplicated earlier content either (accumulator upserts keyed by stable item id).
-    await expect(page.getByText('SUBAGENT-DONE', { exact: false })).toHaveCount(1);
+    await expect(viewport.getByText('SUBAGENT-DONE', { exact: false })).toHaveCount(1);
     await expect(thread.userMessages().filter({ hasText: 'Stream a long twelve-part answer' })).toHaveCount(1);
 
     // Wholesale-replacement tolerance (the ADR's flagged must-validate risk — the projection
@@ -171,7 +171,7 @@ test.describe('§ADR stress matrix — combined run', () => {
     await waitForFacadeReconnect(page, ws, preRelease);
     await unsent.getByTestId('composer-unsent-retry').click();
     await expect(unsent).toHaveCount(0);
-    await expect(page.getByText('DEDUP-ACK', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expect(viewport.getByText('DEDUP-ACK', { exact: false })).toBeVisible({ timeout: 30_000 });
     await waitForIdle(page);
     await expect(probe).toHaveCount(1);
 
