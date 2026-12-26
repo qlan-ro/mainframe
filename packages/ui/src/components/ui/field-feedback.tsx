@@ -36,7 +36,7 @@ export function FieldMessage({ id, help, error }: { id?: string } & FieldFeedbac
 
 export function AddressField({ children, feedback }: { children: ReactNode; feedback: ReactNode }) {
   return (
-    <span className="flex min-h-8 w-full min-w-0 items-center gap-1 rounded-md border border-input pr-2 has-focus-visible:focus-line-inset has-aria-invalid:border-fail [&>span]:max-w-1/2">
+    <span className="flex min-h-8 w-full min-w-0 items-center gap-1 rounded-md border border-input pr-2 [&>input]:outline-none focus-within:focus-line-inset has-aria-invalid:border-fail [&>span]:max-w-1/2">
       {children}
       {feedback}
     </span>
