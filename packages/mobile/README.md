@@ -187,14 +187,14 @@ The app talks to a Mainframe daemon over two channels:
 
 ## Phone layout and worker integration
 
-Sessions puts requests and unseen failures above pinned sessions. A short request opens the shared transcript in a sheet. The sheet follows the next waiting session when the worker clears the first one. Write a message reveals the draft without answering. Tap a project for its full list or to start a new session. Open a worker in Settings to use it for Sessions and see its notification, usage and update controls.
+Sessions puts requests and unseen failures above pinned sessions. A short request opens the shared transcript in a sheet. The sheet follows the next waiting session when the worker clears the first one. Write a message reveals the draft without answering. Tap a project for its full list or to start a new session. Open a connected worker in Settings to use it for Sessions and see its notification, usage and update controls.
 
 The worker can supply these optional fields on each chat snapshot. Omit a field to clear it.
 
 - `waitingReason` takes `permission`, `question` or `plan`. Plans and requests with `requiresFullReview: true` open in the full session.
-- `failedAt` identifies the latest failed turn with an ISO timestamp. Clear it on the next turn. Opening the session marks that failure as seen while the phone keeps this worker loaded.
+- `failedAt` identifies the latest failed turn with an ISO timestamp. Clear it on the next turn. Opening the session marks that failure as seen on this phone, even after switching workers or restarting.
 
-To pair, scan the computer’s QR code with the phone’s Camera app. The link format is `mainframe://pair?address=<encoded HTTPS origin>&code=<six letters or digits>`. The phone keeps the code in memory and shows the address for confirmation before contacting the worker. Manual entry remains available.
+To pair, tap Scan the code and point the camera at the computer’s QR code. The link format is `mainframe://pair?address=<encoded HTTPS origin>&code=<six letters or digits>`. The phone keeps the code in memory and shows the address for confirmation before contacting the worker. Manual entry remains available. The in-app scanner uses expo-camera and requires a new native build.
 
 ### Request notifications
 
@@ -214,7 +214,7 @@ The refresh token is kept in the device keychain. Access tokens and bot access t
 
 The phone follows these and answers what waits. It has no management screens.
 
-- **Projects** and **Sessions** mark a bot or session that waits for the person, also when a coordinator's proposal or an agent's suggested hand-off waits. The worker sends a push for both, under the setting for permission requests. A chat someone hands over is listed under its project. It can be declined there and taken over in Mainframe on a computer.
+- **Projects** and **Sessions** mark a bot or session that waits for the person, also when a coordinator's proposal or an agent's suggested hand-off waits. The worker sends a push for both, under the setting for permission requests. A chat someone hands over appears in Needs you and under its project. It can be declined there and taken over in Mainframe on a computer.
 - A chat that moved to another worker or person, or belongs to a removed bot, stays readable. `lib/chat-standing.ts` asks the chat's worker, and the reason replaces the composer. A chat shared live says who reads it.
 - The transcript shows what was asked of the project's bots, their answers and the coordinator's proposals. An agent's suggestion to hand the chat off can be declined. Accepting it needs a computer. An agent's private draft opens read-only, without its scripts.
 - The phone can't ask a bot from another chat. The composer says so when a bot's name is mentioned.
