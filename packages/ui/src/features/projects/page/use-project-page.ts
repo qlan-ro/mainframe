@@ -100,7 +100,7 @@ export function useProjectPage(projectId: string, work: Work, directory: BotDire
           },
         }
       : undefined;
-  const activity = projectActivity({ project, issues, comments, library, sharing });
+  const activity = projectActivity({ project, issues, comments, library });
   return {
     sessions,
     needs,

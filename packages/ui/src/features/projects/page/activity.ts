@@ -1,7 +1,5 @@
 import type { CloudComment, CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
-import type { CloudShare } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
-import type { ProjectShares } from '../../branch-view/shares';
-import { memberNameByMembership } from '../../cloud-team/cloud-errors';
+import { nameOrYou } from '../../cloud-team/cloud-errors';
 
 import type { SharedLibrary } from './shared-library';
 
@@ -14,10 +12,7 @@ export interface ActivityEntry {
   excerpt?: string;
   at: number;
   /** What the row opens. */
-  opens:
-    | { kind: 'share'; share: CloudShare }
-    | { kind: 'issue'; id: string }
-    | { kind: 'artifact'; artifactId: string; version: number };
+  opens: { kind: 'issue'; id: string } | { kind: 'artifact'; artifactId: string; version: number };
 }
 
 export interface ActivitySources {
@@ -25,7 +20,6 @@ export interface ActivitySources {
   issues?: readonly CloudIssue[];
   comments?: readonly CloudComment[];
   library?: SharedLibrary;
-  sharing?: Pick<ProjectShares, 'shares' | 'members'>;
 }
 
 const LIMIT = 20;
@@ -91,26 +85,15 @@ function artifactActivity({ artifacts, reviews }: SharedLibrary, name: (id: stri
   return [...published, ...reviewed];
 }
 
-/** What teammates let this person read. Their own shared sessions are among the ones they worked on. */
-function shareActivity({ shares, members }: NonNullable<ActivitySources['sharing']>, member?: string) {
-  return shares
-    .filter(({ ownerId }) => ownerId !== member)
-    .map((share): ActivityEntry => ({
-      id: `share:${share.id}`,
-      who: memberNameByMembership(members, share.ownerId),
-      did: 'shared',
-      what: share.title ?? 'a session',
-      at: Date.parse(share.createdAt),
-      opens: { kind: 'share', share },
-    }));
-}
-
-/** Who did what in a project, newest first. Cloud keeps no log, so this reads the dates on what it does keep. */
+/**
+ * Who did what in a project, newest first. Cloud keeps no log, so this reads the dates on what it does keep.
+ * A shared session is never here: it is news until it is opened, and in the sidebar from then on.
+ */
 export function projectActivity(sources: ActivitySources) {
-  const { project, issues = [], comments = [], library, sharing } = sources;
-  const name = (id: string) =>
-    id === project?.membershipId ? 'You' : memberNameByMembership(library?.members ?? [], id);
-  const shared = library ? [...issueActivity(issues, comments, name), ...artifactActivity(library, name)] : [];
-  const followable = sharing ? shareActivity(sharing, project?.membershipId) : [];
-  return [...shared, ...followable].sort((a, b) => b.at - a.at).slice(0, LIMIT);
+  const { project, issues = [], comments = [], library } = sources;
+  if (!library) return [];
+  const name = (id: string) => nameOrYou(library.members, id, project?.membershipId ?? '');
+  return [...issueActivity(issues, comments, name), ...artifactActivity(library, name)]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, LIMIT);
 }

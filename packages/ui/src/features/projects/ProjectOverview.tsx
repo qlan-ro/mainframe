@@ -1,24 +1,17 @@
-import { useNow } from '@/lib/use-now';
-import { useAdaptersStore } from '@/store/adapters';
-import { formatCompactTime } from '../sessions/compact-time';
 import { StateRow } from '../shared/StateRow';
-import { useAui } from '@assistant-ui/react';
 import type { BotDirectory, Project } from '@qlan-ro/mainframe-types';
 import { useDelayedVisible } from '@/lib/use-delayed-visible';
 import { IssueSession } from '../tasks/shared/IssueSession';
 import { PersonalSession } from '../tasks/PersonalSession';
 import { sessionStatus } from '../sessions/view-model/session-status';
-import { OverviewRow } from './page/OverviewRow';
-import { StateWord } from '../shared/StateWord';
 import { useUnreadStore } from '@/store/unread-store';
-import { followShare } from '../branch-view/navigation';
 import { useProjectKnowledge } from '../cloud/project-knowledge';
 import { SharedIssues } from '../cloud/SharedWork';
 import { InstructionNotice } from '../cloud/InstructionNotice';
 import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
 import { useSharedWork } from '../cloud/workspace';
 import { NeedsYouSection } from '../needs-you/NeedsYouSection';
-import { NewsSection } from '../needs-you/NewsSection';
+import { NewForYouSection } from '../needs-you/NewsSection';
 import { showProjectTasks } from '../tasks/show-project-tasks';
 import { useTasksModal } from '../tasks/use-tasks-modal';
 import type { ActivityEntry } from './page/activity';
@@ -27,55 +20,39 @@ import { ArtifactsSection } from './page/ArtifactsSection';
 import { OpenArtifact, useOpenArtifact } from './page/open-artifact';
 import { FIRST_ROWS, OverviewPage, SectionLink } from './page/OverviewSection';
 import { openTasks } from './page/project-tasks';
+import { SessionRows, useProjectSessionGroups } from './page/SessionRows';
 import { TasksSection } from './page/TasksSection';
 import { useProjectPage } from './page/use-project-page';
 import { useStartingTab } from './page/use-starting-tab';
 
 type Page = ReturnType<typeof useProjectPage>;
 
-function useSessionRows(sessions: Page['sessions']) {
-  const unread = useUnreadStore((s) => s.unread);
-  const aui = useAui();
-  const running = sessions.filter((s) => sessionStatus(s.custom) === 'running');
-  const now = useNow();
-  const providers = useAdaptersStore((s) => s.byId);
-  const answers = sessions
-    .filter((s) => sessionStatus(s.custom) === 'idle' && (s.custom.failedAt || unread.has(s.remoteId ?? s.id)))
-    .sort(
-      (a, b) => Number(!!b.custom.failedAt) - Number(!!a.custom.failedAt) || b.custom.updatedAt - a.custom.updatedAt,
-    );
-  const rows = (list: typeof sessions, working: boolean) =>
-    list.length > 0 && (
-      <ul>
-        {list.map((s) => (
-          <OverviewRow
-            key={s.id}
-            testId={'project-session-' + s.id}
-            icon={working ? <StateWord state="working" /> : undefined}
-            actions={
-              !working && s.custom.failedAt ? (
-                <span data-session-link="">
-                  <StateWord state="failed" />
-                </span>
-              ) : undefined
-            }
-            lanes={[
-              { id: 'agent', text: providers[s.custom.adapterId]?.name ?? s.custom.adapterId, className: 'max-w-36' },
-              { id: 'time', text: formatCompactTime(s.custom.updatedAt, now), className: 'w-10' },
-            ]}
-            title={s.title || 'Untitled session'}
-            onOpen={() => void aui.threads.switchToThread(s.remoteId ?? s.id)}
-          />
-        ))}
-      </ul>
-    );
-  return { rows, running, answers };
+function NewForYou({ page, finished }: { page: Page; finished: Page['sessions'] }) {
+  const { news, shareFailure } = page;
+  return (
+    <NewForYouSection items={news}>
+      {(shareFailure || finished.length > 0) && (
+        <>
+          {shareFailure && (
+            <StateRow
+              state="failed"
+              message="Couldn’t load shared sessions"
+              reason={shareFailure.reason}
+              onRetry={shareFailure.retry}
+              testId="project-sharing-retry"
+            />
+          )}
+          <SessionRows sessions={finished} finished />
+        </>
+      )}
+    </NewForYouSection>
+  );
 }
 
 function Tasks({ projectId, page }: { projectId: string; page: Page }) {
-  const { todos, sessions, news } = page;
+  const { todos, sessions } = page;
   const openTodo = useTasksModal((s) => s.openEdit);
-  const { rows, running, answers } = useSessionRows(sessions);
+  const { running, finished } = useProjectSessionGroups(sessions);
   return (
     <SharedIssues localId={projectId}>
       {(shared) => {
@@ -98,15 +75,13 @@ function Tasks({ projectId, page }: { projectId: string; page: Page }) {
                 : todo && <PersonalSession todo={todo} />;
             }}
           >
-            {working && rows(running, true)}
+            {working && <SessionRows sessions={running} />}
           </TasksSection>
         );
         return (
           <>
             {(running.length > 0 || tasks.some((t) => t.status === 'in_progress')) && section(true)}
-            <NewsSection title="New for you" items={news}>
-              {rows(answers, false)}
-            </NewsSection>
+            <NewForYou page={page} finished={finished} />
             {section(false)}
           </>
         );
@@ -115,11 +90,10 @@ function Tasks({ projectId, page }: { projectId: string; page: Page }) {
   );
 }
 
-function useOpenActivity(localId: string, work: ReturnType<typeof useSharedWork>) {
+function useOpenActivity(work: ReturnType<typeof useSharedWork>) {
   const visit = useVisitSharedProject();
   const openArtifact = useOpenArtifact();
   return ({ opens }: ActivityEntry) => {
-    if (opens.kind === 'share') return followShare({ localId, share: opens.share });
     if (!work?.project) return;
     if (opens.kind === 'issue') return void visit(work.account, work.project, opens.id);
     const { artifactId, version } = opens;
@@ -139,7 +113,7 @@ export function ProjectOverview({ project, directory, conversation }: Props) {
   const page = useProjectPage(project.id, work, directory, conversation);
   const { needs, todos, issues, artifacts, activity } = page;
   const openArtifact = useOpenArtifact();
-  const openActivity = useOpenActivity(project.id, work);
+  const openActivity = useOpenActivity(work);
   const unread = useUnreadStore((s) => s.unread);
   const attention = page.sessions.some(
     (s) => s.custom.failedAt || sessionStatus(s.custom) === 'running' || unread.has(s.remoteId ?? s.id),
@@ -175,16 +149,6 @@ export function ProjectOverview({ project, directory, conversation }: Props) {
           </SectionLink>
         }
       />
-
-      {page.shareFailure && (
-        <StateRow
-          state="failed"
-          message="Couldn’t load shared sessions"
-          reason={page.shareFailure.reason}
-          onRetry={page.shareFailure.retry}
-          testId="project-sharing-retry"
-        />
-      )}
       <ActivitySection entries={activity} open={openActivity} />
       <OpenArtifact onChanged={artifacts.reload} />
     </OverviewPage>
