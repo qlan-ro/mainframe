@@ -1,9 +1,9 @@
-import { Brain, Settings2, UserRound, UsersRound } from 'lucide-react';
+import { Settings2, UserRound, UsersRound } from 'lucide-react';
 import { SidebarToggle } from '@/layout/TitleBar';
 import { TitleBarButton } from '@/layout/TitleBarButton';
 import { cloudConfigured } from '@/features/cloud/account';
 import { useProjectPeople } from '@/features/cloud/use-project-people';
-import { useDirectBot } from '@/features/projects/bot-directory';
+
 import { useProjectSettings } from '@/features/projects/project-settings-store';
 import { SessionPanelToggle } from '@/features/session-panel/SessionPanelToggle';
 import { useHasSessionDetails } from '@/features/session-panel/use-has-session-details';
@@ -37,22 +37,11 @@ function ShareButton({ projectId }: { projectId: string }) {
   );
 }
 
-/** A project page's own controls: who is in it, its coordinator, and its settings. */
-function ProjectTools({ projectId, chatId }: { projectId: string; chatId?: string }) {
-  const { open, openCoordinator } = useProjectSettings();
-  const coordinator = useDirectBot(chatId);
+function ProjectTools({ projectId }: { projectId: string }) {
+  const open = useProjectSettings((s) => s.open);
   return (
     <>
       <ShareButton projectId={projectId} />
-      {coordinator && (
-        <TitleBarButton
-          testId="chat-header-coordinator-settings"
-          label={`${coordinator.name} memory and settings`}
-          onClick={() => openCoordinator(projectId)}
-        >
-          <Brain />
-        </TitleBarButton>
-      )}
       <TitleBarButton testId="chat-header-project-settings" label="Project settings" onClick={() => open(projectId)}>
         <Settings2 />
       </TitleBarButton>
@@ -71,9 +60,7 @@ function SessionHeader() {
       <div className="flex shrink-0 items-center gap-1 empty:hidden">
         <SessionActions />
       </div>
-      {title.kind === 'project' && title.projectId && (
-        <ProjectTools projectId={title.projectId} chatId={title.chatId} />
-      )}
+      {title.kind === 'project' && title.projectId && <ProjectTools projectId={title.projectId} />}
       {details && <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />}
       <PageHeaderTools />
     </>

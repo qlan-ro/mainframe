@@ -37,7 +37,8 @@ test.describe('§bots', () => {
 
   async function openCoordinatorSettings(page: Page): Promise<void> {
     await openProjectPage(page, project.projectId);
-    await page.getByTestId('chat-header-coordinator-settings').click();
+    await page.getByTestId('chat-header-project-settings').click();
+    await page.getByTestId('project-settings-bots').click();
     await expect(page.getByTestId('coordinator-settings')).toBeInViewport();
   }
 

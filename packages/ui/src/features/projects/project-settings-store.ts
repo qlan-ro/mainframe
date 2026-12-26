@@ -8,7 +8,7 @@ interface ProjectSettingsState {
   tab: SettingsTab;
   /** Someone asked for the coordinator's own settings, and the Bots tab hasn't shown them yet. */
   coordinatorAsked: boolean;
-  /** Opens the page on `tab`. Without one, an open page stays where it is and a new one starts on General. */
+  /** Opens the page on `tab`. Otherwise keep the last tab. */
   open: (projectId: string, tab?: SettingsTab) => void;
   openCoordinator: (projectId: string) => void;
   coordinatorShown: () => void;
@@ -22,7 +22,7 @@ export const useProjectSettings = create<ProjectSettingsState>((set) => ({
   open: (projectId, tab) =>
     set((s) => ({
       projectId,
-      tab: tab ?? (s.projectId === projectId ? s.tab : 'general'),
+      tab: tab ?? s.tab,
       coordinatorAsked: false,
     })),
   openCoordinator: (projectId) => set({ projectId, tab: 'bots', coordinatorAsked: true }),
