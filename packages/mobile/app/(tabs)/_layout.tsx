@@ -1,3 +1,4 @@
+import { useSeenFailures } from '../../store/seen-failures';
 import { useChatsStore } from '../../store/chats';
 import { listedMobileSessions, needsAttention } from '../../lib/session-list';
 
@@ -6,8 +7,9 @@ import { MessageSquare, FolderOpen, Settings } from 'lucide-react-native';
 import { TabBar } from '../../components/ui/tab-bar';
 
 function AppTabBar() {
+  const seen = useSeenFailures();
   const count = useChatsStore(
-    (s) => listedMobileSessions(s.chats, s.listedAutomationIds, s.seenFailures).filter(needsAttention).length,
+    (s) => listedMobileSessions(s.chats, s.listedAutomationIds, seen).filter(needsAttention).length,
   );
   const sessions = useTabTrigger({ name: 'sessions' });
   const projects = useTabTrigger({ name: 'projects' });

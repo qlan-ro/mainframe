@@ -46,7 +46,6 @@ function baseSession(overrides: Partial<SessionRowVM> = {}): SessionRowVM {
   return {
     id: 's1',
     title: 'Fix login bug',
-    adapter: 'claude',
     time: '2m',
     ...overrides,
   };
@@ -81,14 +80,13 @@ describe('SessionRow', () => {
   it('names the project instead of the model when idle', () => {
     const { getByTestId } = render(
       <SessionRow
-        session={baseSession({ project: 'Orchard', adapter: 'claude', model: 'Opus' })}
+        session={baseSession({ project: 'Orchard' })}
         onPress={vi.fn()}
         onLongPress={vi.fn()}
         onArchive={vi.fn()}
       />,
     );
     expect(getByTestId('session-row-s1').textContent).toContain('Orchard');
-    expect(getByTestId('session-row-s1').textContent).not.toContain('Opus');
   });
 
   it('fires onPress when the row is pressed', () => {

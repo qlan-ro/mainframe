@@ -17,8 +17,6 @@ export interface SessionRowVM {
   pinned?: boolean;
   answerable?: boolean;
   project?: string;
-  adapter: string;
-  model?: string;
   time: string;
   working?: boolean;
   attention?: boolean;

@@ -119,8 +119,6 @@ export function mobileSessionGroups(
         reason: 'reason' in custom ? stateWord(custom.reason) : undefined,
         answerable:
           custom.displayStatus === 'waiting' && !custom.delegation && !('fullReview' in custom && custom.fullReview),
-        adapter: custom.adapterId,
-        model: custom.model,
         time: custom.moved ? whereItWent(custom.moved, members) : formatRelativeTime(custom.updatedAt, now),
         depth: depths[id] ?? 0,
         working: status === 'running',

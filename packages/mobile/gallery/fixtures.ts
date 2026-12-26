@@ -7,8 +7,6 @@ import { useServersStore, setServersSeedGuard, type Server as ServerModel, type 
 export interface GallerySession {
   title: string;
   proj: string;
-  adapter: string;
-  model: string;
   time: string;
   working?: boolean;
   attention?: boolean;
@@ -18,29 +16,23 @@ export const MV_SESSIONS: GallerySession[] = [
   {
     title: 'Fix flaky retry test in daemon client',
     proj: 'mainframe',
-    adapter: 'claude',
-    model: 'opus-4.5',
     time: '4m',
     working: true,
   },
   {
     title: 'Add dark-mode toggle to settings',
     proj: 'mainframe-mobile',
-    adapter: 'claude',
-    model: 'sonnet-4.5',
     time: '28m',
     working: true,
     attention: true,
   },
-  { title: 'Refactor event router types', proj: 'mainframe', adapter: 'codex', model: 'gpt-5.2-codex', time: '1h' },
-  { title: 'Untitled session', proj: 'dotfiles', adapter: 'gemini', model: 'gemini-3-pro', time: '3h' },
-  { title: 'Migrate launch configs to json5', proj: 'mainframe', adapter: 'claude', model: 'opus-4.5', time: '5h' },
-  { title: 'Write release notes for 0.4', proj: 'mainframe-mobile', adapter: 'opencode', model: '', time: '1d' },
+  { title: 'Refactor event router types', proj: 'mainframe', time: '1h' },
+  { title: 'Untitled session', proj: 'dotfiles', time: '3h' },
+  { title: 'Migrate launch configs to json5', proj: 'mainframe', time: '5h' },
+  { title: 'Write release notes for 0.4', proj: 'mainframe-mobile', time: '1d' },
   {
     title: 'Investigate websocket reconnect loop',
     proj: 'mainframe',
-    adapter: 'claude',
-    model: 'sonnet-4.5',
     time: '2d',
   },
 ];
@@ -113,8 +105,6 @@ export const MV_SESSIONS_VM = MV_SESSIONS.map((s, i) => ({
   title: s.title,
   project: s.proj,
   answerable: s.attention,
-  adapter: s.adapter,
-  model: s.model || undefined,
   time: s.time,
   working: s.working,
   attention: s.attention,

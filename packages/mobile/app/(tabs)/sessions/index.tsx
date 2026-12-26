@@ -1,3 +1,4 @@
+import { useSeenFailures } from '../../../store/seen-failures';
 import { sortProjectsByRecentActivity } from '@qlan-ro/mainframe-client-core/sessions/view-model/project-activity';
 import { sessionsBenchEnabled, sessionsProbe } from '../../../gallery/sessions-probe';
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
@@ -58,7 +59,7 @@ export default function SessionsScreen() {
   const [status, setStatus] = useState<StatusFilter>('all');
   const [tags, setTags] = useState(new Set<string>());
   const [synthetic, setSynthetic] = useState(new Set<SyntheticTag>());
-  const seen = useChatsStore((s) => s.seenFailures);
+  const seen = useSeenFailures();
   const items = useMemo(
     () => listedMobileSessions(chats, listedAutomationIds, seen),
     [chats, listedAutomationIds, seen],

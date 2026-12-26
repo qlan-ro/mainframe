@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router';
 import { useEffect, useId } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { PortalHost } from 'react-native-teleport';
@@ -16,18 +17,28 @@ interface Props {
 export function AnswerSheet({ id, rows, select, open }: Props) {
   const name = useId();
   const { activate, failure, retry } = useTranscriptHost();
-  const row = rows.find((item) => item.id === id);
-  useEffect(() => activate(id, name), [activate, id, name]);
+  const focused = useIsFocused();
+  const waiting = rows.filter((item) => item.answerable);
+  const row = waiting.find((item) => item.id === id);
+  const visible = focused && !!row;
+  useEffect(() => (visible ? activate(id, name) : undefined), [activate, visible, id, name]);
   useEffect(() => {
-    if (!row?.answerable) select(rows.find((item) => item.answerable)?.id ?? null);
-  }, [row, rows, select]);
+    if (!focused) select(null);
+    else if (!row) select(waiting[0]?.id ?? null);
+  }, [focused, row, waiting, select]);
+  if (!focused || !row) return null;
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={() => select(null)}>
       <View className="flex-1 bg-mv-content">
         <View className="flex-row items-center gap-2 px-4">
-          <Text className="flex-1 text-mv-16 font-semibold text-mv-text" numberOfLines={1}>
-            {row?.title}
-          </Text>
+          <View className="flex-1 py-3">
+            <Text className="text-mv-13 text-mv-text-2">
+              {waiting.indexOf(row) + 1} of {waiting.length} waiting
+            </Text>
+            <Text className="text-mv-16 font-semibold text-mv-text" numberOfLines={1}>
+              {row.title}
+            </Text>
+          </View>
           <Pressable accessibilityRole="button" className="min-h-11 justify-center" onPress={() => select(null)}>
             <Text className="text-mv-accent">Close</Text>
           </Pressable>

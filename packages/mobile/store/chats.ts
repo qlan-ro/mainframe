@@ -1,3 +1,4 @@
+import { rememberFailure } from './seen-failures';
 import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { setUnread } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
 import { create } from 'zustand';
@@ -10,7 +11,6 @@ interface ChatsState {
   /** The last read failed and there is no earlier list to keep. */
   chatsFailed: boolean;
   unread: Set<string>;
-  seenFailures: Map<string, string>;
   listedAutomationIds: Set<string>;
   focusedChatId: string | null;
   focusChat: (id: string | null) => void;
@@ -74,27 +74,23 @@ function without<K, V>(map: Map<K, V>, key: K): Map<K, V> {
   return next;
 }
 
-function rememberFailure(s: ChatsState, id: string | null) {
-  const chat = s.chats.find((item) => item.id === id);
-  if (!chat || !('failedAt' in chat) || typeof chat.failedAt !== 'string') return s.seenFailures;
-  return new Map(s.seenFailures).set(chat.id, chat.failedAt);
-}
-
-export const useChatsStore = create<ChatsState>((set) => ({
+export const useChatsStore = create<ChatsState>((set, get) => ({
   limit: 100,
   chats: [],
   chatsLoaded: false,
   chatsFailed: false,
   unread: new Set<string>(),
-  seenFailures: new Map<string, string>(),
   listedAutomationIds: new Set<string>(),
   focusedChatId: null,
-  focusChat: (id) =>
+  focusChat: (id) => {
+    const { chats, focusedChatId } = get();
+    const chat = chats.find((c) => c.id === (id ?? focusedChatId));
+    if (chat && 'failedAt' in chat && typeof chat.failedAt === 'string') rememberFailure(chat.id, chat.failedAt);
     set((s) => ({
       focusedChatId: id,
-      seenFailures: rememberFailure(s, id ?? s.focusedChatId),
       unread: id == null ? s.unread : setUnread(s.unread, id, false),
-    })),
+    }));
+  },
   markUnread: (id) =>
     set((s) => {
       const chat = s.chats.find((item) => item.id === id);
@@ -170,7 +166,6 @@ export function emptyChatsState() {
     chatsFailed: false,
     focusedChatId: null,
     unread: new Set<string>(),
-    seenFailures: new Map<string, string>(),
     listedAutomationIds: new Set<string>(),
     processes: new Map<string, AdapterProcess>(),
   };
