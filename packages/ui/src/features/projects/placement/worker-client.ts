@@ -145,6 +145,7 @@ export interface WorkerApi {
   /** The AI providers it knows, installed or not. */
   adapters(): Promise<AdapterInfo[]>;
   projects(): Promise<Project[]>;
+  projectFolders(projectId: string): Promise<string[]>;
   recentFolders(): Promise<RecentFoldersResponse>;
   folders: Pick<ReturnType<typeof createFilesApi>, 'openFolder'>;
   clones: Pick<ReturnType<typeof createSessionMovesApi>, 'startClone' | 'cloneStatus' | 'cancelClone'>;
@@ -221,6 +222,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       call(http.request<RecentFoldersResponse>('GET', `${http.apiBase()}/api/filesystem/recent-folders`)),
     folders: createFilesApi(http, browserQuery),
     projects: () => call(projects.getProjects(0)),
+    projectFolders: (projectId) => call(projects.getProjectFolders(0, projectId)),
     clones: createSessionMovesApi(http, 0),
     createProject: (name, folders = []) => change(projects.createNamedProject(0, name, folders)),
     directory: (projectId) => call(bots.list(0, projectId)),

@@ -21,7 +21,8 @@ import { useFolderSuggestions } from '../files/directory-picker/use-folder-sugge
 import { WorkerSelect, useWorkerChoices } from './placement/WorkerSelect';
 
 import { FadeLabel } from '@/components/ui/fade-label';
-import { folderName } from './folder-name';
+import { Suggestions, useSuggestions } from '@/components/ui/suggestions';
+import { folderName, folderParent } from './folder-name';
 
 interface FoldersProps {
   workerId: string;
@@ -66,8 +67,8 @@ function FolderLinks({ folders, change, disabled, clone, workerId }: FoldersProp
       {folders.map((path, index) => (
         <div className="group flex items-center gap-2" key={path}>
           <FadeLabel className="max-w-40 text-sm">{folderName(path)}</FadeLabel>
-          <FadeLabel className="flex-1 text-sm text-muted-foreground" title={path}>
-            {path}
+          <FadeLabel fadeStart className="flex-1 text-sm text-muted-foreground" title={path}>
+            {folderParent(path)}
           </FadeLabel>
           <Button
             type="button"
@@ -84,6 +85,18 @@ function FolderLinks({ folders, change, disabled, clone, workerId }: FoldersProp
         </div>
       ))}
     </div>
+  );
+}
+
+function FolderMatch({ path, usedBy }: { path: string; usedBy?: string }) {
+  return (
+    <>
+      <FadeLabel className="max-w-1/2 shrink-0">{folderName(path)}</FadeLabel>
+      <FadeLabel fadeStart className="flex-1 text-meta text-muted-foreground">
+        {folderParent(path)}
+      </FadeLabel>
+      {usedBy && <FadeLabel className="max-w-2/5 shrink-0 text-meta text-muted-foreground">In {usedBy}</FadeLabel>}
+    </>
   );
 }
 
@@ -126,21 +139,22 @@ function ProjectForm({ create, busy, error, close, join, done, workerId, chooseW
   const [name, setName] = useState('');
   const [folders, setFolders] = useState<string[]>([]);
   const choices = useWorkerChoices();
-  const [index, highlight] = useState(-1);
   const query = !folders.length && !cloning ? name.trim() : '';
   const suggestions = useFolderSuggestions(workerId, query);
-  const { projects } = suggestions;
-  const matches = query ? suggestions.matches.slice(0, 5) : [];
+  const { projects, projectOf } = suggestions;
+  const field = useSuggestions({
+    items: query ? suggestions.matches.slice(0, 5) : [],
+    idOf: (path) => path,
+    pick: choose,
+  });
   function switchWorker(id?: string) {
     if (!id || workerId === id) return;
     setFolders([]);
-    highlight(-1);
     chooseWorker(id);
   }
   function choose(path: string) {
     setName(folderName(path));
     setFolders([path]);
-    highlight(-1);
   }
   function link(paths: string[]) {
     const added = paths.find((path) => !folders.includes(path));
@@ -164,49 +178,28 @@ function ProjectForm({ create, busy, error, close, join, done, workerId, chooseW
     void create(name.trim(), folders);
   }
   return (
-    <form className="grid min-w-0 gap-4" onSubmit={submit}>
+    <form className="grid min-w-0 grid-cols-1 gap-4" onSubmit={submit}>
       <Label className="grid gap-2">
         Project name
-        <Input
-          autoFocus
-          data-testid="project-name"
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            highlight(-1);
-          }}
-          onKeyDown={(e) => {
-            if (!matches.length || e.nativeEvent.isComposing) return;
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault();
-              highlight(Math.max(-1, Math.min(matches.length - 1, index + (e.key === 'ArrowDown' ? 1 : -1))));
-            }
-            if (e.key === 'Enter' && matches[index]) {
-              e.preventDefault();
-              choose(matches[index]);
-            }
-          }}
-          disabled={busy}
-        />
-      </Label>
-      {matches.map((path, i) => {
-        const used = projects.find((p) => p.path === path);
-        return (
-          <Button
-            key={path}
-            variant="ghost"
-            type="button"
+        <Suggestions
+          list={field.list}
+          label="Matching folders"
+          testIdOf={(_, i) => 'project-match-' + i}
+          row={(path) => <FolderMatch path={path} usedBy={projectOf(path)?.name} />}
+        >
+          <Input
+            autoFocus
+            data-testid="project-name"
+            value={name}
+            {...field.inputProps}
+            onChange={(e) => {
+              setName(e.target.value);
+              field.typed();
+            }}
             disabled={busy}
-            data-testid={'project-match-' + i}
-            aria-current={index === i}
-            className="min-w-0 justify-start aria-current:bg-muted"
-            onClick={() => choose(path)}
-          >
-            <FadeLabel>{folderName(path)}</FadeLabel>
-            <FadeLabel className="text-muted-foreground">{used ? 'In ' + used.name : path}</FadeLabel>
-          </Button>
-        );
-      })}
+          />
+        </Suggestions>
+      </Label>
       {choices.length > 1 && (
         <WorkerSelect
           label="Runs on"

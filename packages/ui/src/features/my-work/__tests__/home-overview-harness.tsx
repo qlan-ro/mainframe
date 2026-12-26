@@ -31,7 +31,7 @@ const fake = vi.hoisted(() => ({
   openPage: vi.fn(),
 }));
 vi.mock('@/lib/api/todos', () => ({
-  listTodos: async () => [...fake.todos],
+  listTodos: async (_port: number, projectId: string) => fake.todos.filter((t) => t.project_id === projectId),
   moveTodo: async (_port: number, id: string, status: string) => {
     fake.todos = fake.todos.map((t) => (t.id === id ? { ...t, status } : t));
   },
@@ -108,6 +108,11 @@ const stored = () =>
     .map((key) => localStorage.getItem(key))
     .join();
 
+function setProjects(projects: { id: string; name: string }[]) {
+  fake.projects = projects;
+  useProjectsStore.setState({ projects: [...projects] as never });
+}
+
 function renderHome() {
   return render(
     <DaemonPortProvider port={42231}>
@@ -124,8 +129,7 @@ beforeEach(() => {
   fake.drafts.mockResolvedValue([]);
   fake.todos = [];
   fake.threads = [];
-  fake.projects = [{ id: 'desk', name: 'Fieldnotes' }];
-  useProjectsStore.setState({ projects: [...fake.projects] as never });
+  setProjects([{ id: 'desk', name: 'Fieldnotes' }]);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -135,4 +139,4 @@ afterEach(() => {
   localStorage.clear();
 });
 
-export { fake, mine, published, renderHome, share, shares, stored, update };
+export { fake, mine, published, renderHome, setProjects, share, shares, stored, update };

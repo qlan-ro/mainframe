@@ -3,6 +3,7 @@ import { useFolderSuggestions } from './directory-picker/use-folder-suggestions'
 import { useFolderTicks } from './directory-picker/use-folder-ticks';
 import { workerLabel } from '../projects/placement/worker-client';
 import type { PickRequest } from './use-directory-picker';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useState, useSyncExternalStore } from 'react';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
@@ -12,6 +13,7 @@ import { usePickerTree, HOME_PATH } from '@/components/overlays/directory-picker
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FlatTreeView } from './directory-picker/PickerTree';
+import { cn } from '@/lib/utils';
 import { PathCrumbInput } from './directory-picker/PathCrumbInput';
 import { RecentDirs } from './directory-picker/RecentDirs';
 
@@ -76,6 +78,8 @@ function Picker({ pending }: { pending: PickRequest }) {
     resolve(null);
   }
 
+  const opened = isDirectoryMode && rootPath === HOME_PATH ? '' : (selectedPath ?? rootPath);
+  const shownPath = isDirectoryMode ? (picked[picked.length - 1] ?? opened) : opened;
   const showRecent = isDirectoryMode && rootPath === HOME_PATH && !browse && paths.length > 0;
 
   return (
@@ -151,17 +155,13 @@ function Picker({ pending }: { pending: PickRequest }) {
         </div>
 
         <DialogFooter className="shrink-0 flex-row items-center justify-between border-t px-4 py-3 sm:justify-between">
-          <span
+          <FadeLabel
+            fadeStart
             data-testid="directory-picker-selected-path"
-            dir="rtl"
-            className="min-w-0 max-w-64 truncate font-mono text-xs text-muted-foreground"
+            className={cn('max-w-64 text-xs text-muted-foreground', shownPath && 'font-mono')}
           >
-            <bdi dir="ltr">
-              {isDirectoryMode
-                ? (picked[picked.length - 1] ?? (rootPath === '~' ? '' : (selectedPath ?? rootPath)))
-                : (selectedPath ?? rootPath)}
-            </bdi>
-          </span>
+            {shownPath || 'No folder picked yet'}
+          </FadeLabel>
           <div className="flex shrink-0 items-center gap-2">
             <Button variant="outline" size="sm" data-testid="directory-picker-cancel" onClick={cancel}>
               Cancel

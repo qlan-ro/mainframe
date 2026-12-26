@@ -140,10 +140,11 @@ it.each([
   fireEvent.click(screen.getByTestId('project-add'));
   fireEvent.change(screen.getByTestId('project-name'), { target: { value: typed } });
   fireEvent.click(screen.getByTestId('project-folder-add'));
-  expect(await screen.findByText('/Users/james/Work/website')).toBeInTheDocument();
+  expect(await screen.findByText('website')).toBeVisible();
+  expect(screen.getByText('/Users/james/Work')).toBeVisible();
   expect(screen.getByTestId('project-name')).toHaveValue(name);
   fireEvent.click(screen.getByTestId('project-folder-add'));
-  expect(await screen.findByText('/Users/james/Work/print')).toBeInTheDocument();
+  expect(await screen.findByText('print')).toBeVisible();
   expect(screen.getByTestId('project-name')).toHaveValue(name);
 });
 

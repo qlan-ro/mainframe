@@ -9,6 +9,8 @@ interface FadeLabelProps extends React.ComponentPropsWithoutRef<'span'> {
   tooltip?: React.ReactNode;
   contentClassName?: string;
   disableHoverableContent?: boolean;
+  /** Keeps the end of the text and fades its start: for a path, whose last folder says the most. */
+  fadeStart?: boolean;
 }
 
 /** What a label belongs to: a control or a focusable row. A page, dialog or menu around it can take the focus too, but
@@ -84,6 +86,7 @@ export function FadeLabel({
   tooltip,
   contentClassName,
   disableHoverableContent,
+  fadeStart = false,
   ...props
 }: FadeLabelProps) {
   const ref = React.useRef<HTMLSpanElement>(null);
@@ -111,12 +114,14 @@ export function FadeLabel({
           tabIndex={enabled && !nested ? 0 : undefined}
           className={cn(
             'block min-w-0 overflow-hidden whitespace-nowrap focus-visible:focus-line-inset',
-            clipped && 'truncate-fade',
+            clipped && (fadeStart ? 'truncate-fade-start' : 'truncate-fade'),
+            fadeStart && 'text-left',
             className,
           )}
+          dir={fadeStart ? 'rtl' : undefined}
           {...props}
         >
-          {children}
+          {fadeStart ? <bdi dir="ltr">{children}</bdi> : children}
         </span>
       </TooltipTrigger>
       <TooltipContent
