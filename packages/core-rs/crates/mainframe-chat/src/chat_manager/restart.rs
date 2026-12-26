@@ -12,6 +12,25 @@ impl ChatManager {
         self.lifecycle.work_hold().release();
     }
 
+    /// Sends a message nobody would send again if it were refused.
+    pub async fn send_agent_message(&self, chat_id: &str, text: &str) -> Result<(), SendError> {
+        self.after_hold(|| self.send_message(chat_id, text, None, None))
+            .await
+    }
+
+    pub(super) async fn after_hold<F>(&self, send: impl Fn() -> F) -> Result<(), SendError>
+    where
+        F: Future<Output = Result<(), SendError>>,
+    {
+        loop {
+            self.lifecycle.work_hold().ended().await;
+            let sent = send().await;
+            if !matches!(sent, Err(SendError::Restarting)) {
+                return sent;
+            }
+        }
+    }
+
     pub(super) fn refuse_while_restarting(&self) -> Result<(), SendError> {
         if self.lifecycle.work_hold().is_held() {
             return Err(SendError::Restarting);
@@ -65,7 +84,10 @@ impl ChatManager {
 mod tests {
     use super::super::idle_compaction_tests::fixture;
     use super::super::idle_test_session::IdleTestSession;
+    use super::super::maintenance_queue_payload::tests::task;
+    use super::super::maintenance_queue_quiescence::tests::{claude, sent};
     use mainframe_types::sync::LockExt as _;
+    use std::time::Duration;
 
     #[tokio::test(flavor = "multi_thread")]
     async fn restart_waits_for_a_queued_prompt_before_the_turn_starts() {
@@ -78,6 +100,23 @@ mod tests {
         assert_eq!(manager.working_sessions().unwrap().len(), 1);
         manager.shared.pause_maintenance_queue("c", "Stopped");
         assert_eq!(manager.working_sessions().unwrap().len(), 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_task_result_during_a_restart_that_is_called_off_still_arrives() {
+        let (manager, _, session) = fixture(claude()).await;
+        manager.hold_work(Duration::from_secs(30));
+        let task = task();
+        let sending = manager.enqueue_task_result("c", "text", "Review", &task);
+        tokio::pin!(sending);
+        tokio::select! {
+            biased;
+            sent = &mut sending => panic!("{sent:?}"),
+            () = tokio::task::yield_now() => manager.release_work(),
+        }
+        sending.await.unwrap();
+        manager.drain_scheduled_queue("c").await.unwrap();
+        assert_eq!(sent(&session), ["text"]);
     }
 
     #[tokio::test(flavor = "multi_thread")]
