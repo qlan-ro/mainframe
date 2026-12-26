@@ -33,8 +33,8 @@ const EXCEPTIONS: Record<string, Record<string, number>> = {
   },
   'arbitrary or off-scale typography': {
     // The prototype uses 19px welcome text.
-    'features/sessions/new-thread/NewSessionState.tsx: text-[19px]': 1,
-    'features/sessions/new-thread/NewSessionState.tsx: tracking-[-0.01em]': 1,
+    'features/sessions/new-thread/welcome-parts.tsx: text-[19px]': 1,
+    'features/sessions/new-thread/welcome-parts.tsx: tracking-[-0.01em]': 1,
     // The stock shortcut treatment of the registry primitive.
     'components/ui/command.tsx: tracking-widest': 1,
   },
