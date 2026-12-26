@@ -79,7 +79,8 @@ function Row({ setup }: { setup: WorkerSetup }) {
   );
 }
 
+/** Those of personal workers. A project lists its own in its Workers tab. */
 export function UnfinishedSetups() {
-  const setups = useUnfinishedSetups();
+  const setups = useUnfinishedSetups().filter((setup) => !setup.project);
   return setups.map((setup) => <Row key={setup.id} setup={setup} />);
 }

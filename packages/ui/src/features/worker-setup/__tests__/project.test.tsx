@@ -1,4 +1,4 @@
-import { cleanup, renderHook, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
@@ -15,6 +15,7 @@ import {
   STUDIO,
   type User,
 } from './fixture';
+import { options } from '../../settings/panes/shared/select-test';
 import { useCloudAccount } from '../../cloud/account';
 import { bindLocalProject } from '../../cloud/workspace';
 import { useOwnedProjects } from '../owned-projects';
@@ -54,15 +55,14 @@ async function begin(projects = [STUDIO]) {
   return cloud;
 }
 async function setUpOverSsh(user: User) {
-  await user.type(screen.getByLabelText('SSH login'), 'dev@box');
-  await user.type(screen.getByLabelText('Worker name'), 'Build box');
-  await press(user, 'Continue');
+  await user.type(screen.getByLabelText('Server'), 'dev@box');
+  await user.type(screen.getByLabelText('Name'), 'Build box');
   await press(user, 'Set up worker');
 }
 async function addPrepared(user: User) {
   await user.click(screen.getByRole('radio', { name: /already set up/ }));
   await user.type(screen.getByLabelText('Public worker ID'), 'build-public');
-  await user.type(screen.getByLabelText('Worker name'), 'Build box');
+  await user.type(screen.getByLabelText('Name'), 'Build box');
   await press(user, 'Add worker');
 }
 
@@ -81,10 +81,11 @@ it('installs over SSH, registers for the owner only, and starts their workspace'
   const { workers } = fakeServer();
   const cloud = await begin([STUDIO, LAB, GUEST]);
   const user = renderWizard();
-  await user.click(screen.getByRole('radio', { name: /Project worker/ }));
-  expect(screen.queryByRole('radio', { name: 'Guest' })).toBeNull();
-  await user.click(screen.getByRole('radio', { name: 'Studio' }));
-  await press(user, 'Continue');
+  expect(screen.getByRole('combobox', { name: 'Who can use it' })).toHaveTextContent('Only me');
+  const offered = options('Who can use it');
+  expect(offered.map((option) => option.textContent)).toEqual(['Only me', 'Studio', 'Lab']);
+  fireEvent.click(offered[1]!);
+  expect(screen.getByRole('checkbox', { name: 'Codex' })).toBeChecked();
   await setUpOverSsh(user);
 
   expect(await screen.findByText('Build box is ready')).toBeVisible();
@@ -207,12 +208,14 @@ it.each([
 ])('asks again when %s while the questions are open', async (_name, next) => {
   fakeServer();
   const cloud = await begin();
-  renderWizard({ projectId: 'studio' });
-  expect(screen.getByRole('dialog', { name: 'Add worker to Studio' })).toBeVisible();
+  const user = renderWizard({ projectId: 'studio' });
+  expect(screen.getByRole('combobox', { name: 'Who can use it' })).toHaveTextContent('Studio');
   await cloud.sync(next);
   expect(screen.getByRole('alert')).toHaveTextContent(/access to that project changed/);
   await cloud.sync([STUDIO]);
-  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await user.type(screen.getByLabelText('Server'), 'dev@box');
+  await user.type(screen.getByLabelText(/Name/), 'Build box');
+  expect(screen.getByRole('button', { name: 'Set up worker' })).toBeDisabled();
 });
 
 it('Try it opens the owner’s workspace and a session in its project', async () => {
@@ -234,9 +237,23 @@ it('Try it opens the owner’s workspace and a session in its project', async ()
   expect(screen.getByTestId('active-worker')).toHaveTextContent('Build box');
 });
 
-it('without SSH, goes straight to pairing by URL', () => {
-  setHostForTesting(new FakeHostBridge());
-  renderWizard();
-  expect(screen.getByTestId('daemon-add-url')).toBeVisible();
+it('takes no web address for a project’s worker, which would be paired for one person only', async () => {
+  fakeServer();
+  await begin();
+  const user = renderWizard({ projectId: 'studio' });
+  await user.type(screen.getByLabelText('Server'), 'https://box.example');
+  await user.type(screen.getByLabelText('Name'), 'Build box');
+  expect(screen.getByLabelText('Server')).toHaveAccessibleDescription(/project’s worker needs an SSH login/);
+  expect(screen.getByRole('button', { name: 'Set up worker' })).toBeDisabled();
+});
+
+it('without SSH, goes straight to pairing by URL, under this computer’s name', async () => {
+  const getInfo = { version: '1', author: '', homedir: '', computerName: 'Alex’s Mac' };
+  setHostForTesting(new FakeHostBridge({ app: { getInfo } }));
+  const user = renderWizard();
   expect(screen.queryByTestId('worker-setup-dialog')).toBeNull();
+  await user.type(screen.getByTestId('daemon-add-url'), 'https://box.example');
+  await press(user, 'Verify');
+  await user.click(await screen.findByRole('button', { name: 'Continue' }));
+  expect(screen.getByLabelText('This Mac’s name on the server')).toHaveValue('Alex’s Mac');
 });

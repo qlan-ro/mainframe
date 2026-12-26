@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { REGEXP_ONLY_DIGITS_AND_CHARS } from 'input-otp';
 import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from '@/components/ui/input-otp';
 import { Label } from '@/components/ui/label';
+import { thisComputer } from '@/lib/host/computer-name';
 import { applyPairing } from '../daemon/apply-pairing';
 import { INSECURE_ENDPOINT_MESSAGE } from '../daemon/endpoint-policy';
 import { confirmPairing, PairingError, verifyDaemon } from '../daemon/pair-daemon';
@@ -38,8 +39,8 @@ export function useInlinePairing(address: string, name: string) {
     const { view } = useSetupView.getState();
     setPhase('pairing');
     setError('');
-    const device = 'This Mac';
     try {
+      const device = await thisComputer();
       const { token } = await confirmPairing(address, code, device);
       await applyPairing({ mode: 'add', targetUrl: address, name: name.trim(), device, token, registry });
       if (useSetupView.getState().view === view) closeWorkerSetup();
