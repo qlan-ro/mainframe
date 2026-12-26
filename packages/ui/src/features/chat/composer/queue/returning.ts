@@ -1,4 +1,4 @@
-import { ownedBack } from './held-row';
+import { ownedBack, rowsWhere } from './held-row';
 import { STORAGE_KEY, useHeldQueue, type HeldMessage } from './held-queue-store';
 
 type StoredFile = NonNullable<NonNullable<HeldMessage['back']>['files']>[number];
@@ -24,10 +24,7 @@ export function restoreFile({ name, data, ...options }: StoredFile): File {
 
 function remove(ids: Set<string>, previous: [string, HeldMessage][]) {
   void useHeldQueue.persist?.rehydrate();
-  const byChat = Object.entries(useHeldQueue.getState().byChat)
-    .map(([id, rows]) => [id, rows.filter((row) => !ids.has(row.messageId))] as const)
-    .filter(([, rows]) => rows.length);
-  const restored = Object.fromEntries(byChat);
+  const restored = rowsWhere(useHeldQueue.getState().byChat, (row) => !ids.has(row.messageId));
   for (const [id, row] of previous) restored[id] = [...(restored[id] ?? []), row];
   useHeldQueue.setState({ byChat: restored });
 }

@@ -42,6 +42,7 @@ it('saves a parked file and a mounted draft for their own workers', async () => 
     { daemon: 'local', content: 'local text', back: { state: 'field', files: [{ name: 'note.txt', data: 'YWJj' }] } },
     { daemon: 'another', content: 'other text', back: { state: 'field', files: [] } },
   ]);
+  window.dispatchEvent(new Event('pagehide'));
   const taken = () => useHeldQueue.getState().takeForField('same', new Set(), new Set());
   expect(taken().map((row) => row.content)).toEqual(['other text']);
   setActiveDaemon(local);

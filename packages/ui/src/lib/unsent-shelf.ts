@@ -5,6 +5,7 @@
  * In memory only, like the fields themselves. An entry leaves when its field takes it back, when it is
  * sent, saved or discarded, or with its worker.
  */
+type Gone = (workerId: string) => boolean;
 type Entries<T> = Map<string, T>;
 
 export interface Shelf<T> {
@@ -41,7 +42,14 @@ export function createShelf<T>(): Shelf<T> {
   };
 }
 
+const keepers = new Set<(gone: Gone) => void>();
+/** For a store that saves what was written: it goes with its worker too. */
+export function onForgetWorkers(forget: (gone: Gone) => void): void {
+  keepers.add(forget);
+}
+
 /** The person can no longer reach these workers, so nothing written for them can come back. */
-export function forgetWorkers(gone: (workerId: string) => boolean): void {
+export function forgetWorkers(gone: Gone): void {
+  for (const forget of keepers) forget(gone);
   for (const workers of shelves) for (const id of [...workers.keys()]) if (gone(id)) workers.delete(id);
 }

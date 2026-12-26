@@ -70,6 +70,15 @@ export function wantsField(row: HeldMessage, alive: ReadonlySet<string>): boolea
   return !row.claim && row.refused === undefined && !row.unconfirmed;
 }
 
+/** Without the rows, and then the chats, that `keep` turns down. */
+export function rowsWhere(
+  byChat: Readonly<Record<string, Rows>>,
+  keep: (row: HeldMessage, chatId: string) => boolean,
+): Record<string, Rows> {
+  const kept = Object.entries(byChat).map(([id, rows]) => [id, rows.filter((row) => keep(row, id))] as const);
+  return Object.fromEntries(kept.filter(([, rows]) => rows.length > 0));
+}
+
 /** What another window stored, plus this window's own unsaved rows. */
 export function withUnsaved(stored: Readonly<Record<string, Rows>>, current: Readonly<Record<string, Rows>>) {
   const next: Record<string, Rows> = { ...stored };

@@ -9,6 +9,7 @@ import { useUnsentMessages } from '../composer/unsent/unsent-store';
 import { writtenNow } from '../composer/unsent/open-composers';
 import { isEmptyRest } from '../composer/draft-content/draft-rest';
 import { settled, useHeldQueue, type HeldMessage } from '../composer/queue/held-queue-store';
+import { WINDOW_ID } from '../composer/queue/held-row';
 import { saveReturning, storeFile } from '../composer/queue/returning';
 import { isEmptyDraft, parkedDrafts, type DraftStash } from './draft-stash';
 import { stashOf } from './take-drafts';
@@ -40,7 +41,8 @@ async function returning([worker, id, draft]: [string, string, DraftStash]): Pro
       messageId: crypto.randomUUID(),
       content: draft.text,
       timestamp: new Date().toISOString(),
-      back: { state: 'field', files },
+      // This field still holds it, until the restart that ends this window.
+      back: { state: 'field', by: WINDOW_ID, files },
     },
   ];
 }
