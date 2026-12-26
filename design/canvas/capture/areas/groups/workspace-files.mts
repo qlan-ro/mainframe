@@ -238,10 +238,18 @@ export const groups: CaptureArea['groups'] = [
         wait: 800,
       },
       {
+        id: 'workspace-tab-menu',
+        caption: '**Right-click.** Close one tab, the others or every file.',
+        crop: [780, 0, 660, 200],
+        setup: async ({ page }) =>
+          page.locator('[data-testid^="workspace-tab-"][role="tab"][aria-selected="true"]').click({ button: 'right' }),
+      },
+      {
         id: 'workspace-tabs-overflow',
         caption: '**Overflow.** More lists the remaining tabs and keeps the selected tab in view.',
         crop: [780, 0, 660, 300],
         setup: async ({ page }) => {
+          await escape(page);
           await page.locator('[data-testid^="workspace-tab-"][role="tab"]').first().click();
           const divider = (await page.getByTestId('surf-divider-x').boundingBox())!;
           await page.mouse.move(divider.x, 500);
