@@ -4,8 +4,12 @@
  */
 import { useAui } from '@assistant-ui/react';
 import { openNewThreadDraft, type OpenNewThreadDraftArgs } from './open-new-thread-draft';
-import { resetNewThreadDraft } from './reset-new-thread-draft';
-import { initializeDraft } from './initialize-draft';
+import { getDraftConfig } from '../runtime/draft-config';
+import { draftHasContent } from './draft-has-content';
+import { moveDraft } from './move-draft';
+import { rescopeNewThreadDraft, resetNewThreadDraft } from './reset-new-thread-draft';
+import { startDraftGeneration } from './draft-generation';
+import { initializeDraft, reinitializeDraftAdapter } from './initialize-draft';
 import { useDraftReturnTarget } from './use-draft-return-target';
 import { showProject } from '@/store/sidebar-prefs';
 import { useSettingsStore } from '@/store/settings';
@@ -29,10 +33,23 @@ export function useOpenNewThreadDraft(): (args: OpenNewThreadDraftArgs) => Promi
       setReturnTarget: (id) => useDraftReturnTarget.getState().setReturnTarget(id),
       resetNewThreadDraft: (id) => {
         if (id) parkHiddenDraftTerminals(id);
-        resetNewThreadDraft(id);
+        if (!id || !draftHasContent(aui.threads, id)) return resetNewThreadDraft(id);
+        const from = getDraftConfig(id);
+        if (!from || from.projectId === args.projectId) {
+          startDraftGeneration(id);
+          if (!from) rescopeNewThreadDraft(id);
+          return;
+        }
+        const to = args.projectId === undefined ? undefined : { projectId: args.projectId };
+        moveDraft(id, from, to, () => rescopeNewThreadDraft(id));
       },
-      initializeDraft: ({ localId, projectId, adapterId }) =>
-        initializeDraft({ localId, projectId, port, defaultAdapterId, adapters, adapterId }),
+      initializeDraft: async ({ localId, projectId, adapterId }) => {
+        const existing = getDraftConfig(localId);
+        const init = { localId, projectId, port, defaultAdapterId, adapters };
+        if (existing?.projectId !== projectId) return initializeDraft({ ...init, adapterId });
+        if (adapterId && adapterId !== existing.adapterId) return reinitializeDraftAdapter({ ...init, adapterId });
+        return existing;
+      },
       // The live main-thread composer, not `aui.composer` — that's rebound to a
       // message's edit composer inside a message (e.g. the instruction chip) and
       // is a scoped stand-in elsewhere. `threads.thread('main')` is a root scope

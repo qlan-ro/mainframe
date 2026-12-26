@@ -25,7 +25,7 @@ interface Started {
   images?: File[];
 }
 
-type Create = (requestId: string) => Promise<Started | undefined>;
+type Create = (requestId: string, current: () => boolean) => Promise<Started | undefined>;
 
 /** A start that never finished keeps its id, so trying again finds the session it may have made. */
 async function createOnce(
@@ -37,7 +37,7 @@ async function createOnce(
   const kept = storage.getItem(name);
   const requestId = kept ?? crypto.randomUUID();
   storage.setItem(name, requestId);
-  const made = await create(requestId);
+  const made = await create(requestId, current);
   if (!current()) return;
   if (!kept || !made) return made;
   const inUse = (await getChat(port, made.chatId)).claudeSessionId !== undefined;

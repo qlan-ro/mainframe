@@ -77,8 +77,8 @@ function StartDraft({ id, projectId, text, close, detail, port }: Props & { port
   const busy = useStartingTask(id);
   const run = useTaskStart(port);
   const start = () =>
-    run(id, async (requestId) => ({
-      chatId: await create(id, projectId, requestId),
+    run(id, async (requestId, current) => ({
+      chatId: await create(id, projectId, requestId, current),
       initialMessage: text,
     })).then((opened) => {
       if (opened) close?.();

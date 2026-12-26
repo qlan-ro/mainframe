@@ -23,7 +23,7 @@ import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
 import { listChats } from '@/lib/api/chats';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { seedAdapters } from '@/store/adapters';
-import { getDraftConfig, useDraftConfigStore } from '../../sessions/runtime/draft-config';
+import { getDraftConfig, patchDraftConfig, useDraftConfigStore } from '../../sessions/runtime/draft-config';
 import { TaskSession } from '../TaskSession';
 
 const providers = vi.hoisted(() => vi.fn(async () => ({ claude: { defaultModel: 'opus' } })));
@@ -89,13 +89,14 @@ it('leaves a pending-only comment behind when starting a task', async () => {
   expect(getDraftConfig(draft)).toEqual(SETUP);
 });
 
-it('cancels task creation when the worker changes during the provider read', async () => {
+it.each(['worker', 'folder'])('cancels task creation when the %s changes during the provider read', async (place) => {
   seed();
   mount(TASK);
   const draft = await openDraft();
   const worker = getActiveDaemon();
   providers.mockImplementationOnce(async () => {
-    setActiveDaemon({ ...worker, id: 'other' });
+    if (place === 'worker') setActiveDaemon({ ...worker, id: 'other' });
+    else patchDraftConfig(draft, { boundProjectPath: '/other' });
     return { claude: { defaultModel: 'opus' } };
   });
   await start();

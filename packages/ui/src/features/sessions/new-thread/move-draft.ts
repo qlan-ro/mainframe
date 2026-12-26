@@ -18,8 +18,13 @@ import { rescopeNewThreadDraft } from './reset-new-thread-draft';
 /** Long enough to read and reach. */
 const UNDO_MS = 12_000;
 
-export function moveDraft(threadId: string, from: DraftCfg | undefined, to: DraftPlace, apply: () => void): void {
-  if (!from || samePlace(from, to)) return apply();
+export function moveDraft(
+  threadId: string,
+  from: DraftCfg | undefined,
+  to: DraftPlace | undefined,
+  apply: () => void,
+): void {
+  if (!from || (to && samePlace(from, to))) return apply();
   const bound = takeBound(threadId, from);
   const file = chosenFileFor(threadId);
   useFileReferences.getState().clear(threadId);
