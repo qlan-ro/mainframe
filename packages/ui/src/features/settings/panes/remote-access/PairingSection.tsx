@@ -135,7 +135,7 @@ export function PairingSection({ port, address, offReason, onPaired }: Props) {
           <div className="min-w-0 flex-1">
             <p className="break-all text-body">{address}</p>
             <div className="flex items-center gap-2">
-              <strong className="text-xl font-mono tracking-widest">{active.code}</strong>
+              <strong className="text-lg font-mono">{active.code}</strong>
               <CopyButton text={active.code} testId="pairing-code-copy" />
             </div>
             <p className="text-meta text-muted-foreground">

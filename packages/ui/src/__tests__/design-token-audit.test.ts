@@ -37,8 +37,6 @@ const EXCEPTIONS: Record<string, Record<string, number>> = {
     'features/sessions/new-thread/NewSessionState.tsx: text-[19px]': 1,
     'features/sessions/new-thread/NewSessionState.tsx: tracking-[-0.01em]': 1,
     'features/chat/composer/config-toolbar/WorktreePopover.tsx: text-[11.04px]': 3,
-    // A 10px initial: text-xs overflows the 15px provider dot.
-    'features/settings/SettingsSidebar.tsx: text-[10px]': 1,
     // The stock shortcut treatment of the registry primitive.
     'components/ui/command.tsx: tracking-widest': 1,
   },
