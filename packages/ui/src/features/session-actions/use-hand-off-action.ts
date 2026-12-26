@@ -14,6 +14,7 @@ import { handOffBlock } from './hand-off-block';
 export interface HandOffAction {
   /** Set while the chat can't be handed off. */
   reason?: string;
+  hasTarget: boolean;
   run: (suggestion?: Suggestion) => void;
 }
 
@@ -51,6 +52,13 @@ export function useHandOffAction(chatId: string): HandOffAction | null {
   });
   return {
     reason,
+    hasTarget:
+      !bot &&
+      !custom.temporary &&
+      !custom.noProject &&
+      !!localId &&
+      !custom.hiddenAutomationChat &&
+      workers.length + people.length > 0,
     run: (suggestion) => {
       if (!reason) openHandOff({ chatId, localId, title: item.title, adapterId: custom.adapterId, suggestion });
     },

@@ -48,9 +48,9 @@ it('starts again with the next step at once, beside the failures, and goes when 
   await pass(2500);
   const two = bash('two', 'pwd', { timing: { startedAt: NOW - 75_000, completedAt: NOW + 2400 } });
   update(live(one, two, bash('three', 'ls', { ...running, timing: { startedAt: NOW + 2500 } })));
-  expect(receipt()).toBe('1 failed · 0s');
+  expect(receipt()).toBe('1 failed');
   await pass(1000);
-  expect(receipt()).toBe('1 failed · 1s');
+  expect(receipt()).toBe('1 failed');
   update([user('Hi'), assistant([one, two, bash('three', 'ls'), text('Done.')], 'a')]);
   fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
   expect(receipt()).toBeUndefined();
@@ -67,7 +67,7 @@ it('ticks in its own row: the rest of the transcript is not drawn again', async 
   await pass(0);
   const before = drawn.bubbles;
   expect(before).toBeGreaterThan(0);
-  await pass(5000);
-  expect(receipt()).toBe('6s');
+  await pass(9000);
+  expect(receipt()).toBe('10s');
   expect(drawn.bubbles).toBe(before);
 });

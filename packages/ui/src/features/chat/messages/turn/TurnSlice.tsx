@@ -1,3 +1,5 @@
+import { EventRun, groupedEvent, watchedMonitors } from './EventRun';
+import { agentCall, AgentBatch } from './AgentBatch';
 import { useTraceExplored } from './use-trace-turn-state';
 import { BotThreadName } from '../bot-thread-context';
 import { memo, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -89,12 +91,14 @@ interface StepState {
   ended: string;
   running: boolean;
   retained: boolean;
+  /** The batch around the step has the guide and the work's id. */
+  batched?: boolean;
 }
 
 function stepEntries(
   slice: MessageSlice,
   step: Step,
-  { open, mounted, ended, running, retained }: StepState,
+  { open, mounted, ended, running, retained, batched = false }: StepState,
 ): ReactNode[] {
   const unit = step.type === 'single' ? step.unit : step.units[0]!;
   if (slice.answer.includes(unit))
@@ -109,10 +113,10 @@ function stepEntries(
         <EventMarker unit={unit} part={unit.part} />
       </div>,
     ];
-  const firstWork = slice.header && unit === slice.work[0];
+  const firstWork = slice.header && unit === slice.work[0] && !batched;
   const id = firstWork ? workId(slice.turnKey) : undefined;
   const leadingProse = running && firstWork && unit.part.type === 'text';
-  const workClass = cn(!leadingProse && 'py-0.5', !running && TRACE_GUIDE);
+  const workClass = cn(!leadingProse && 'py-0.5', !running && !batched && TRACE_GUIDE);
   const work = { id, turnKey: slice.turnKey, open, retained, className: workClass };
   const { part } = unit;
   if (step.type === 'single' && part.type === 'tool-call' && toolKind(part.toolName) === 'html-preview') {
@@ -162,6 +166,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   const open = useTurnSelector((state) => running || state.open(slice.turnKey), true);
   const plain = useTranscriptScroll()?.owned === true;
   const steps = useSliceSteps(slice);
+  const watched = useTurnSelector(({ children, model }) => watchedMonitors(slice, children, model), '');
   const hidden = useHiddenSteps(steps, open, plain);
   const ended = useTurnSelector(({ model }) => endedIn(model, slice.turnKey, steps), '');
   useTraceExplored(slice.turnKey, steps, open);
@@ -169,7 +174,54 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   const opener = openerOf(slice);
   if (opener) entries.push(opener);
   if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
-  for (const step of steps) {
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]!;
+    if (!running && groupedEvent(step) && groupedEvent(steps[i + 1]) && groupedEvent(steps[i + 2])) {
+      const start = i;
+      while (groupedEvent(steps[i + 1])) i++;
+      entries.push(<EventRun key={step.key} steps={steps.slice(start, i + 1)} />);
+      continue;
+    }
+    if (agentCall(step) && steps[i + 1] && agentCall(steps[i + 1]!)) {
+      const start = i;
+      while (steps[i + 1] && agentCall(steps[i + 1]!)) i++;
+      const batch = steps.slice(start, i + 1);
+      if (open || batch.some((item) => hidden.includes(item.key)))
+        entries.push(
+          <SliceWork
+            key={step.key}
+            id={slice.header && agentCall(step) === slice.work[0]?.part ? workId(slice.turnKey) : undefined}
+            turnKey={slice.turnKey}
+            open={open}
+            retained={plain}
+            className={cn('py-0.5', !running && TRACE_GUIDE)}
+          >
+            <AgentBatch steps={batch}>
+              {(item) =>
+                stepEntries(slice, item, {
+                  open,
+                  mounted: open || hidden.includes(item.key),
+                  ended,
+                  running,
+                  retained: plain,
+                  batched: true,
+                })
+              }
+            </AgentBatch>
+          </SliceWork>,
+        );
+      continue;
+    }
+    if (
+      watched &&
+      step.type === 'single' &&
+      step.unit.part.type === 'tool-call' &&
+      step.unit.part.toolName === 'Monitor' &&
+      watched.split(' ').includes(step.unit.part.toolCallId)
+    ) {
+      entries.push(<EventMarker key={step.key} unit={step.unit} part={step.unit.part} />);
+      continue;
+    }
     const mounted = open || hidden.includes(step.key);
     entries.push(...stepEntries(slice, step, { open, mounted, ended, running, retained: plain }));
   }

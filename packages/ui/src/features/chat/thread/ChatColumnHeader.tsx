@@ -10,6 +10,7 @@ import { useHasSessionDetails } from '@/features/session-panel/use-has-session-d
 import { SessionActions } from '@/features/session-actions/SessionActions';
 import { PageHeaderTools } from '@/features/projects/page/PageHeaderTools';
 import { useColumnGuest } from '@/features/sessions/new-thread/column-guest';
+import { SessionTitle } from './SessionTitle';
 import { ConversationTitleButton } from './ConversationTitleButton';
 import { GuestHeaderSlot } from './GuestHeader';
 import { useConversationTitle } from './use-conversation-title';
@@ -66,10 +67,14 @@ function SessionHeader() {
   return (
     <>
       <div className="flex min-w-0 flex-1">
-        <ConversationTitleButton title={title} />
+        {title.kind === 'session' && title.chatId ? (
+          <SessionTitle key={title.chatId} title={title} />
+        ) : (
+          <ConversationTitleButton title={title} />
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-1 empty:hidden">
-        <SessionActions />
+        <SessionActions collapse={title.kind === 'session'} />
       </div>
       {title.kind === 'project' && title.projectId && (
         <ProjectTools projectId={title.projectId} chatId={title.chatId} />

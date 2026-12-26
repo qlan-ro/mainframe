@@ -76,3 +76,60 @@ async fn output_is_replayed_and_reset_and_events_carry_the_effective_path() {
     assert!(buffer.iter().any(|e| e.data.contains("second-run")));
     assert!(!buffer.iter().any(|e| e.data.contains("first-run")));
 }
+
+#[tokio::test]
+async fn a_program_that_cannot_start_says_why_in_its_output_before_it_fails() {
+    let folder = tempfile::tempdir().unwrap();
+    let here = folder.path().to_string_lossy().into_owned();
+    std::fs::write(folder.path().join("notes.txt"), "hello").unwrap();
+    let gone = format!("{here}/gone");
+    for (case, project, executable, reason) in [
+        (
+            "missing command",
+            &here,
+            "no-such-command",
+            "The command \"no-such-command\" wasn't found.".to_string(),
+        ),
+        (
+            "missing folder",
+            &gone,
+            "sh",
+            format!("The folder \"{gone}\" doesn't exist."),
+        ),
+        (
+            "not a program",
+            &here,
+            "./notes.txt",
+            "\"./notes.txt\" isn't allowed to run. Check that it is executable.".to_string(),
+        ),
+    ] {
+        let (broadcast, events) = recorder();
+        let manager = LaunchManager::new("proj-1", project, broadcast, None, None, None);
+        let started = manager.start(&launch_cfg("web", executable, &[])).await;
+        assert!(started.is_err(), "{case}");
+        let line = format!("{reason}\n");
+        assert_eq!(
+            manager.get_output_buffer("web"),
+            [LaunchOutputEntry {
+                stream: LaunchStream::Stderr,
+                data: line.clone()
+            }],
+            "{case}"
+        );
+        assert_eq!(
+            output_events(&events),
+            [("web".to_string(), line)],
+            "{case}"
+        );
+        assert!(
+            matches!(
+                events.lock().unwrap().last(),
+                Some(DaemonEvent::LaunchStatus {
+                    status: LaunchProcessStatus::Failed,
+                    ..
+                })
+            ),
+            "{case}"
+        );
+    }
+}

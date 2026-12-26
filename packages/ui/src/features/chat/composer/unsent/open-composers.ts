@@ -14,14 +14,16 @@ interface OpenComposer {
   workerId: string;
   threadId: string;
   read: () => Written | undefined;
+  clearText: () => void;
 }
 
 const open = new Set<OpenComposer>();
 
-export function useOpenComposer(threadId: string, read: () => Written | undefined): void {
+export function useOpenComposer(threadId: string, read: () => Written | undefined, clearText: () => void): void {
   const current = useEffectEvent(read);
+  const clear = useEffectEvent(clearText);
   useEffect(() => {
-    const composer = { workerId: getActiveDaemon().id, threadId, read: () => current() };
+    const composer = { workerId: getActiveDaemon().id, threadId, read: () => current(), clearText: () => clear() };
     open.add(composer);
     return () => {
       open.delete(composer);
@@ -35,4 +37,13 @@ export function writtenNow(): (Written & { threadId: string })[] {
   return [...open]
     .filter((composer) => composer.workerId === workerId)
     .map(({ threadId, read }) => ({ threadId, ...(read() ?? { text: '', attachments: [] }) }));
+}
+
+/** Empties the field of a chat's composer and gives its text, for a quote added from another chat to stand under it. */
+export function takeText(threadId: string): string {
+  const workerId = getActiveDaemon().id;
+  const written = [...open].filter((composer) => composer.workerId === workerId && composer.threadId === threadId);
+  const texts = written.map(({ read }) => read()?.text ?? '');
+  for (const composer of written) composer.clearText();
+  return texts.filter(Boolean).join('\n\n');
 }

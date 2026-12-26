@@ -55,7 +55,9 @@ it('shows the live conversation without anything that acts on this machine', asy
     makeFrame({
       rows: [
         { id: '0', role: 'user', text: 'Draft it', complete: true },
-        { id: '1', role: 'tool', text: 'Read\nSpring launch', complete: true },
+        { id: '1', role: 'tool', text: 'Read\nSpring launch', complete: true, failed: false },
+        { id: 'edit', role: 'tool', text: 'Edit\nChanged heading', complete: true, failed: false },
+        { id: 'build', role: 'tool', text: 'Bash\nMissing file', complete: true, failed: true },
         { id: '2', role: 'assistant', text: reply, complete: true },
       ],
     }),
@@ -69,9 +71,18 @@ it('shows the live conversation without anything that acts on this machine', asy
   expect(conversation.queryByRole('img')).toBeNull();
   expect(conversation.queryByRole('textbox')).toBeNull();
 
-  expect(conversation.queryByText('Spring launch')).toBeNull();
-  await user.click(conversation.getByRole('button', { name: 'Read' }));
-  expect(conversation.getByText('Spring launch')).toBeVisible();
+  expect(conversation.getByText('Missing file')).toBeVisible();
+  expect(conversation.queryByText(/Spring launch/)).toBeNull();
+  await user.click(conversation.getByRole('button', { name: /Read 1 file, edited 1 file/ }));
+  expect(conversation.getByText(/Spring launch/)).toBeVisible();
+});
+
+it('keeps every step on its own line when the sharer’s worker does not say which failed', () => {
+  const { send } = open();
+  const step = (id: string, text: string) => ({ id, role: 'tool' as const, text, complete: true });
+  send(makeFrame({ rows: [step('1', 'Bash\nok'), step('2', 'Bash\nexit 1')] }));
+  const steps = within(screen.getByTestId('shared-transcript')).getAllByRole('button');
+  expect(steps.map((row) => row.textContent)).toEqual(['Ran 1 command', 'Ran 1 command']);
 });
 
 const NOT_YET = 'Fork privately. You can fork once the conversation is open';

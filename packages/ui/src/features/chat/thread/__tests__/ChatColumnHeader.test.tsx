@@ -12,6 +12,8 @@ vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'p', name: 'Northwind' }] }),
 }));
 vi.mock('@/features/chat/orchestration/use-session-items', () => ({
+  useSessionItems: () => [],
+  findSession: () => undefined,
   useChatTitle: (id: string) => active.titles[id],
 }));
 vi.mock('@/features/session-actions/SessionActions', () => ({

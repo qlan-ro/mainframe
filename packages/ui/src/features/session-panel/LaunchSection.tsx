@@ -1,15 +1,3 @@
-/**
- * LaunchSection — every launch configuration in the project, with its live
- * state. A click starts a stopped one and opens the console of a live one, whose
- * Stop is a control of its own.
- *
- * This is where config SELECTION lives: starting a config here stamps it as
- * the selection (bold). There is deliberately no select-without-starting —
- * selection follows the run.
- *
- * This panel's own rule: its rows act once the session has a chat. Before that
- * they only list what the picked folder has.
- */
 import { useRef } from 'react';
 import { Eye, LoaderCircle, Terminal } from 'lucide-react';
 import { PlayIcon } from '@/components/ui/glyphs';
@@ -23,7 +11,8 @@ import {
   useSetUpLaunchConfigs,
 } from '@/features/run/use-set-up-launch-configs';
 import type { LaunchConfigsState } from '@/features/run/use-launch-configs';
-import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
+import { LoadError } from '@/features/settings/panes/shared/LoadState';
+import { StateRow } from '@/features/shared/StateRow';
 import { cn } from '@/lib/utils';
 import { deriveLaunchRows, NO_PROJECT_LAUNCH_LABEL, type LaunchRow } from './launch-view';
 import { PanelEmpty, PanelRow, PanelSection } from './PanelSection';
@@ -47,15 +36,16 @@ function LaunchValue({ row }: { row: LaunchRow }) {
   }
   return (
     <>
-      {status === 'failed' && <span className="text-fail">failed</span>}
-      {/* The glyph is what the row does; the whole row acts. */}
-      <span data-testid={`session-panel-launch-start-${name}`}>
-        <PlayIcon
-          className="size-3 transition-colors group-hover/launch:text-accent-ink group-has-focus-visible/launch:text-accent-ink"
-          fill="currentColor"
-          aria-hidden
-        />
-      </span>
+      {status === 'failed' && <span className="pr-6 text-fail">Failed</span>}
+      {status !== 'failed' && (
+        <span data-testid={`session-panel-launch-start-${name}`}>
+          <PlayIcon
+            className="size-3 opacity-0 group-hover/launch:opacity-100 group-focus-within/launch:opacity-100 transition-colors group-hover/launch:text-accent-ink group-has-focus-visible/launch:text-accent-ink"
+            fill="currentColor"
+            aria-hidden
+          />
+        </span>
+      )}
     </>
   );
 }
@@ -71,13 +61,14 @@ interface LaunchRowViewProps {
   row: LaunchRow;
   disabled: boolean;
   onActivate: () => void;
+  onRestart: () => void;
   onStop: () => void;
 }
 
-function LaunchRowView({ row, disabled, onActivate, onStop }: LaunchRowViewProps) {
+function LaunchRowView({ row, disabled, onActivate, onStop, onRestart }: LaunchRowViewProps) {
   const rowRef = useRef<HTMLButtonElement>(null);
   const onStopGone = useFocusReturn(rowRef);
-  const action = row.live ? `Open console of ${row.name}` : `Start ${row.name}`;
+  const action = row.live || row.status === 'failed' ? `Open console of ${row.name}` : `Start ${row.name}`;
   return (
     <div className={LAUNCH_ROW}>
       <Hint label={action}>
@@ -90,10 +81,20 @@ function LaunchRowView({ row, disabled, onActivate, onStop }: LaunchRowViewProps
           onClick={onActivate}
           icon={row.config.preview ? <Eye /> : <Terminal />}
           label={row.name}
-          labelClassName={row.selected ? 'font-semibold text-foreground' : undefined}
           value={<LaunchValue row={row} />}
         />
       </Hint>
+      {row.status === 'failed' && !disabled && (
+        <button
+          type="button"
+          className="absolute inset-y-0 right-2 grid w-6 place-items-center rounded opacity-0 group-hover/launch:opacity-100 group-focus-within/launch:opacity-100 focus-visible:focus-line-inset"
+          data-testid={'session-panel-launch-restart-' + row.name}
+          aria-label={'Restart ' + row.name}
+          onClick={onRestart}
+        >
+          <PlayIcon className="size-3" fill="currentColor" />
+        </button>
+      )}
       {row.live && !disabled && (
         <LaunchStop
           name={row.name}
@@ -122,7 +123,7 @@ function NoRows({ state, onRetry }: { state: LaunchConfigsState; onRetry: () => 
   if (state === 'loading') {
     return (
       <PanelEmpty data-testid="session-panel-launch-loading">
-        <LoadingLine label="Loading launch configurations…" />
+        <StateRow state="loading" message="Loading launch configurations…" />
       </PanelEmpty>
     );
   }
@@ -138,8 +139,16 @@ function NoRows({ state, onRetry }: { state: LaunchConfigsState; onRetry: () => 
 
 export function LaunchSection({ port }: { port: number }) {
   const { projectId, chatId, draftFolder } = useActiveIdentity();
-  const { configs, configsState, scopeStatuses, selectedConfigName, handleActivate, handleStop, refetch } =
-    useLaunchActions(port, projectId, chatId, draftFolder);
+  const {
+    configs,
+    configsState,
+    scopeStatuses,
+    selectedConfigName,
+    handleActivate,
+    handleLaunch,
+    handleStop,
+    refetch,
+  } = useLaunchActions(port, projectId, chatId, draftFolder);
   const rows = deriveLaunchRows(configs, scopeStatuses, selectedConfigName);
 
   return (
@@ -154,7 +163,8 @@ export function LaunchSection({ port }: { port: number }) {
             key={row.name}
             row={row}
             disabled={chatId == null}
-            onActivate={() => handleActivate(row.config)}
+            onActivate={() => handleActivate(row.config, row.status === 'failed')}
+            onRestart={() => void handleLaunch(row.config)}
             onStop={() => handleStop(row.config)}
           />
         ))

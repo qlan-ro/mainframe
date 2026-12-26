@@ -2,7 +2,7 @@ import type { FindMatch } from './find-in-chat-store';
 import { rangeFromOffsets } from './search-messages';
 
 export function messageElement(chatId: string, messageId: string): HTMLElement | undefined {
-  const viewport = [...document.querySelectorAll<HTMLElement>('[data-chat-column] [data-mf-chat-thread]')].find(
+  const viewport = [...document.querySelectorAll<HTMLElement>('[data-mf-chat-thread]')].find(
     (el) => el.dataset.mfChatId === chatId,
   );
   return [...(viewport?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [])].find(
@@ -41,11 +41,13 @@ function drawnMessage(chatId: string, messageId: string): HTMLElement | undefine
   return own?.dataset.absorbedBy ? shownRow(own) : own;
 }
 
-/** Where the match's own text is drawn; undefined when the message does not draw every match of its item. */
-function matchRange(message: HTMLElement, query: string, match: FindMatch, itemHits: number): Range | undefined {
-  const parts = [...message.querySelectorAll<HTMLElement>('[data-text-part]')].filter(
-    (part) => part.closest<HTMLElement>('[data-search-item-id]')?.dataset.searchItemId === match.itemId,
-  );
+function drawnRanges(message: HTMLElement, query: string, match: FindMatch): Range[] {
+  const all = [...message.querySelectorAll<HTMLElement>('[data-text-part]')];
+  // The row that stands for a message holds that message's text alone, under the row's own item.
+  const parts =
+    message.dataset.testid === 'chat-user-message' || message.dataset.findRow === match.messageId
+      ? all
+      : all.filter((part) => part.closest<HTMLElement>('[data-search-item-id]')?.dataset.searchItemId === match.itemId);
   const ranges: Range[] = [];
   for (const part of parts) {
     const text = (part.textContent ?? '').toLowerCase();
@@ -55,7 +57,19 @@ function matchRange(message: HTMLElement, query: string, match: FindMatch, itemH
       if (range) ranges.push(range);
     }
   }
+  return ranges;
+}
+
+/** Where the match's own text is drawn; undefined when the message does not draw every match of its item. */
+function matchRange(message: HTMLElement, query: string, match: FindMatch, itemHits: number): Range | undefined {
+  const ranges = drawnRanges(message, query, match);
   return ranges.length === itemHits ? ranges[match.occurrence ?? -1] : undefined;
+}
+
+/** The match's text, else the drawn match nearest to it: a link's address is counted but not drawn. */
+function nearestRange(message: HTMLElement, query: string, match: FindMatch): Range | undefined {
+  const ranges = drawnRanges(message, query, match);
+  return ranges[Math.min(match.occurrence ?? 0, ranges.length - 1)];
 }
 
 /** The part of the transcript its footer leaves in sight. */
@@ -79,29 +93,50 @@ export function matchInSight(chatId: string, query: string, match: FindMatch, it
 }
 
 /** Centres the match's own text, since its message can be taller than the screen. A Range has no `scrollIntoView`. */
-export function scrollToMatch(message: HTMLElement, query: string, match: FindMatch, itemHits: number): void {
+export function scrollToMatch(message: HTMLElement, query: string, match: FindMatch): void {
   const viewport = message.closest<HTMLElement>('[data-mf-chat-thread]');
-  const text = matchRange(message, query, match, itemHits)?.getBoundingClientRect();
+  const text = nearestRange(message, query, match)?.getBoundingClientRect();
   if (!viewport || !text?.height) return message.scrollIntoView({ block: 'center' });
   const { top, bottom } = visibleArea(viewport);
   viewport.scrollTop += (text.top + text.bottom - top - bottom) / 2;
 }
 
-export function paintDaemonMatch(
-  chatId: string,
-  query: string,
-  match: FindMatch | undefined,
-  itemHits: number,
-): () => void {
+export function paintDaemonMatch(chatId: string, query: string, match: FindMatch | undefined): () => void {
   const message = match && drawnMessage(chatId, match.messageId);
   if (!message || !match?.itemId || match.occurrence === undefined) return () => undefined;
-  const active = matchRange(message, query, match, itemHits);
+  const active = nearestRange(message, query, match);
   const outline = message.style.outline;
-  if (active && typeof CSS !== 'undefined' && 'highlights' in CSS)
-    CSS.highlights.set('mf-find-active', new Highlight(active));
+  if (active && typeof CSS !== 'undefined' && 'highlights' in CSS) return paintRanges('mf-find-active', [active]);
   else message.style.outline = '2px solid var(--primary)';
   return () => {
     message.style.outline = outline;
-    if (typeof CSS !== 'undefined' && 'highlights' in CSS) CSS.highlights.delete('mf-find-active');
   };
+}
+
+function paintRanges(name: string, ranges: Range[]) {
+  const highlight = CSS.highlights.get(name) ?? new Highlight();
+  for (const range of ranges) highlight.add(range);
+  CSS.highlights.set(name, highlight);
+  return () => {
+    for (const range of ranges) highlight.delete(range);
+    if (!highlight.size) CSS.highlights.delete(name);
+  };
+}
+
+export function paintMatches(chatId: string, query: string) {
+  if (!query || typeof CSS === 'undefined' || !('highlights' in CSS)) return;
+  const root = [...document.querySelectorAll<HTMLElement>('[data-mf-chat-thread]')].find(
+    (el) => el.dataset.mfChatId === chatId,
+  );
+  if (!root) return;
+  const needle = query.toLowerCase();
+  const ranges: Range[] = [];
+  for (const node of root.querySelectorAll<HTMLElement>('[data-text-part]')) {
+    const text = (node.textContent ?? '').toLowerCase();
+    for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + 1)) {
+      const range = rangeFromOffsets(node, i, i + needle.length);
+      if (range) ranges.push(range);
+    }
+  }
+  return paintRanges('mf-find-match', ranges);
 }

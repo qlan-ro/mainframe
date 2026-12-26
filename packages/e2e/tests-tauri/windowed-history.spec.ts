@@ -99,16 +99,16 @@ test.describe('windowed transcript history', () => {
     const page = app.page;
     await page.keyboard.press('ControlOrMeta+f');
     await page.getByTestId('thread-find-input').fill('ancient landmark');
-    await expect(page.getByTestId('find-bar')).toContainText('1/1');
+    await expect(page.getByTestId('find-bar')).toContainText('1 of 1');
     expect(wire.pageRequests).toBe(0);
     await page.getByTestId('thread-find-next').click();
     await expect(page.getByText('Needle turn 2 ancient landmark', { exact: true })).toBeVisible();
     expect(wire.aroundRequests).toBe(1);
     expect(wire.pageRequests).toBe(0);
     await page.getByTestId('thread-find-input').fill('Needle turn');
-    await expect(page.getByTestId('find-bar')).toContainText('/250');
+    await expect(page.getByTestId('find-bar')).toContainText('of 250');
     await page.getByTestId('thread-find-input').fill('hidden-output-token');
-    await expect(page.getByTestId('find-bar')).toContainText('0/0');
+    await expect(page.getByTestId('find-bar')).toContainText('No results in messages');
   });
 
   test('keeps the anchor stable from the explicit page click through the loading state', async () => {

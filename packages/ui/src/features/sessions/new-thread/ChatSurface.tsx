@@ -9,6 +9,7 @@ import { conversationProps } from '@/lib/conversation-focus';
 import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
 import { flushSync } from 'react-dom';
 import { emitSurfaceIntent } from '@/store/surface-intents';
+import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 import { FindBar } from '@/features/chat/find/FindBar';
 import { DaemonFind } from '@/features/chat/find/DaemonFind';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
@@ -156,22 +157,28 @@ function OpenSession() {
       >
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <PanelColumnContext.Provider value="main">
-            <BotWorkspace conversation={conversation}>
-              <OfflineWorker>
-                <ChatThread
-                  emptyState={empty}
-                  header={
-                    <>
-                      <FindBar />
-                      <DaemonFind />
-                    </>
-                  }
-                />
-              </OfflineWorker>
-            </BotWorkspace>
+            <MfErrorBoundary part="the chat" resetKey={conversation}>
+              <BotWorkspace conversation={conversation}>
+                <OfflineWorker>
+                  <ChatThread
+                    emptyState={empty}
+                    header={
+                      <>
+                        <FindBar />
+                        <DaemonFind />
+                      </>
+                    }
+                  />
+                </OfflineWorker>
+              </BotWorkspace>
+            </MfErrorBoundary>
           </PanelColumnContext.Provider>
         </div>
-        {!firstRun && <SessionPanel state={panelState} />}
+        {!firstRun && (
+          <MfErrorBoundary part="the session panel" resetKey={conversation}>
+            <SessionPanel state={panelState} />
+          </MfErrorBoundary>
+        )}
       </div>
     </div>
   );

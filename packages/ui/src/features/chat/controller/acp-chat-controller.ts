@@ -139,9 +139,7 @@ export class AcpChatController {
   loadLater(): Promise<boolean> {
     return this.plane.history.loadLater();
   }
-  returnToTail(): void {
-    this.plane.history.returnToTail();
-  }
+  returnToTail = (): void => void this.plane.history.returnToTail();
   trimToNewestPage(mayStartAt?: (messageId: string) => boolean): void {
     void this.plane.history.trim(mayStartAt);
   }
@@ -164,6 +162,7 @@ export class AcpChatController {
     () => this.daemonId,
   );
   searchHistory = (query: string) => this.plane.history.search(query);
+  copyHistory = (untilItemId: string, count: number) => this.plane.history.copyBefore(untilItemId, count);
   get canSearchHistory(): boolean {
     return this.plane.canSearchHistory;
   }

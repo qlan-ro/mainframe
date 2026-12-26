@@ -1,5 +1,8 @@
 //! Whether each held message may still be delivered, decided again when it is.
 
+use mainframe_types::message_markers::unwrap_agent_message;
+use serde_json::json;
+
 use crate::bot_access::BOT_TARGET;
 use crate::errors::PortError;
 use crate::outbox::{OutboxEntry, OutboxKind};
@@ -82,13 +85,19 @@ impl OrchestrationService {
     /// Reports a dropped queued `Send` back to its sender, as a `Notice`
     /// entry: it rides the same outbox (delivered next time the sender goes
     /// idle), but is never itself checked again. It reports on a `Send`, it
-    /// is not one.
+    /// is not one. The body is `{reason, unsent}`, so the reader can send the
+    /// text again.
     fn notify_send_dropped(&self, target: &ChatView, entry: &OutboxEntry, reason: &str) {
         let note = format!(
             "Your queued message to {} was not delivered. {reason}",
             chat_name(target)
         );
-        let body = wrap_agent_message(&target.id, AgentMessageKind::Dropped, &note);
+        let unsent = unwrap_agent_message(&entry.body);
+        // A tag inside the text would be read as one of the message's own.
+        let dropped = json!({ "reason": note, "unsent": unsent })
+            .to_string()
+            .replace('<', "\\u003c");
+        let body = wrap_agent_message(&target.id, AgentMessageKind::Dropped, &dropped);
         self.outbox.push(
             &entry.from_chat_id,
             &target.id,

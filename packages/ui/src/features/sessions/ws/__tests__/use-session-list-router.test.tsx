@@ -120,6 +120,7 @@ it.each<[name: string, event: DaemonEvent, reads: string[], dots: string[], bann
   ['a completed run', updated({ displayStatus: 'idle' }, 'completed'), ['c1'], ['c1']],
   ['a failed run', updated({ displayStatus: 'idle' }, 'error'), ['c1'], ['c1']],
   ['an interrupted run', updated({ displayStatus: 'idle' }, 'interrupted'), ['c1'], []],
+  ['a side chat answer', updated({ temporary: true, parentChatId: 'p' }, 'completed'), ['p'], ['c1']],
   ['a side chat', updated({ temporary: true, parentChatId: 'p', displayStatus: 'waiting' }), ['p'], []],
   ['a pull request', { type: 'chat.prDetected', chatId: 'c1', pr: {} as DetectedPr }, ['c1'], []],
   ['a delegated task', { type: 'delegated_task.updated', task: DELEGATED }, ['child', 'c1'], []],

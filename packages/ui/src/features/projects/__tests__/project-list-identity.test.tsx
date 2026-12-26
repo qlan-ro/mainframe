@@ -5,7 +5,11 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 
-vi.mock('../bot-directory', () => ({ useOpenBot: () => vi.fn(), useDirectoryEntries: () => new Map() }));
+vi.mock('../bot-directory', () => ({
+  useDirectBot: () => undefined,
+  useOpenBot: () => vi.fn(),
+  useDirectoryEntries: () => new Map(),
+}));
 
 import { list, row } from '../../sessions/__tests__/session-rows-fixture';
 import { listed, show } from './project-list-harness';

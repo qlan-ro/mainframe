@@ -32,6 +32,8 @@ export interface MarkerPillProps {
   state?: 'done' | 'running' | 'failed';
   hint?: string;
   activityId?: string;
+  /** The calls its closed card holds, for a jump to open it. */
+  activityGroup?: string;
   children?: ReactNode;
 }
 
@@ -117,6 +119,7 @@ export function MarkerPill(props: MarkerPillProps) {
     <TraceCollapsible
       ref={rowRef}
       data-activity-id={props.activityId}
+      data-activity-group={props.activityGroup}
       retain={false}
       open={open}
       onOpenChange={(next) => {

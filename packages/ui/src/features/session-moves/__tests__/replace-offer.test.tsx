@@ -152,7 +152,7 @@ it.each([
   ['doesn’t mention the unsent message of another chat', 'c2', 'one more thing', 0],
   ['doesn’t mention an empty composer', 'c1', '', 0],
 ])('%s when the chat goes to a person', async (_what, threadId, text, notes) => {
-  renderHook(() => useOpenComposer(threadId, () => ({ text, attachments: [] })));
+  renderHook(() => useOpenComposer(threadId, () => ({ text, attachments: [] }), vi.fn()));
   await review('member', 'Noah');
   expect(screen.queryAllByText(/^Your unsent message doesn’t go along/)).toHaveLength(notes);
 });

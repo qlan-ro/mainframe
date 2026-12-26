@@ -6,6 +6,7 @@ import { resolveToolStatus } from '@qlan-ro/mainframe-client-core/transcript/vie
 import { toolTarget } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 import type { GroupStep } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
 import type { ToolPart, ToolStatus, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import { isTouchTranscript } from '../../transcript-density';
 import { RowDisclosure } from './RowDisclosure';
 import { useStepThinking } from './TurnProgress';
 import { ToolRow, useRowTarget, useToolFacts, useToolRowPresentation } from './ToolRow';
@@ -79,15 +80,7 @@ function liveCounts(failed: number, denied: number): string | undefined {
   return [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(', ') || undefined;
 }
 
-function liveReceipt(counts: string | undefined, clock: string | undefined): ReactNode {
-  if (!clock) return counts;
-  return (
-    <>
-      {counts && `${counts} · `}
-      <span data-transcript-clock>{clock}</span>
-    </>
-  );
-}
+const Failures = ({ count }: { count: number }) => <span className="text-fail">{count} failed</span>;
 
 export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
   const rowKey = `group:${step.key}`;
@@ -108,6 +101,7 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
   const summary = groupSummary(parts, failed, denied);
   const failedOpen = useRunFailedOpen(turnKey, step.units, `group:${step.key}`);
   const going = running >= 0;
+  const touch = isTouchTranscript();
   const leadKind = going ? toolKind(parts[running]!.toolName) : summary.kind;
   const showSettled = thinkingProps.thinkingCandidate && !going && facts.status !== 'running';
   const counts = liveCounts(failed, denied);
@@ -123,10 +117,13 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       statusWord={STATUS_WORDS[going ? 'running' : 'success']}
       status={going ? 'running' : undefined}
       icon={glyph(leadKind ? KIND_ICONS[leadKind] : ListChecks)}
-      verb={label}
+      verb={going || !touch ? label : groupSummary(parts, 0, denied).label}
       target={going ? live.target : undefined}
       // The settled label counts its failures and denials; the live one keeps them beside it, before its step's clock.
-      receipt={going ? liveReceipt(counts, duration) : undefined}
+      // The phone cuts a long label, so its failures stand at the end of the line.
+      receipt={
+        going ? [counts, duration].filter(Boolean).join(' · ') : touch && failed > 0 && <Failures count={failed} />
+      }
       {...(showSettled && { ...settled, receipt: counts ?? settled.receipt })}
       {...(thinking && { name: 'Thinking' })}
       defaultOpen={failedOpen}

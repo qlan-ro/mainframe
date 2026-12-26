@@ -99,7 +99,7 @@ it.each([true, false])('is the side chat of its parent, whose files it opens, th
   const stop = onSurfaceIntent((intent) => intent.type === 'open-file' && paths.push(intent.path));
   show();
   expect(screen.getByTestId('thread')).toHaveTextContent('side:parent-1:side-1');
-  expect(screen.getByTestId('side-chat-header-side-1')).toHaveTextContent('Beside “Fix the parser”');
+  expect(screen.getByTestId('side-chat-header-side-1')).toHaveTextContent('Works in the same folder');
   expect(screen.getByTestId('keeper-side-1')).toBeInTheDocument();
   expect(screen.getByTestId('notice-parent-1')).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('thread'));

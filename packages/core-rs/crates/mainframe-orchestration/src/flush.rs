@@ -17,7 +17,7 @@ struct Flush {
 }
 
 impl OrchestrationService {
-    /// Sends everything held for `chat_id` as one message once it is idle,
+    /// Sends what is held for `chat_id` once it is idle, notices on their own,
     /// then flushes every chat that told something on the way: a sender whose
     /// message was dropped, or the parent of a task that ended undelivered.
     /// Either may be idle, with no other event coming to flush it on.
@@ -130,22 +130,24 @@ impl OrchestrationService {
     async fn deliver_batch(
         &self,
         target: &ChatView,
-        deliverable: Vec<OutboxEntry>,
+        mut deliverable: Vec<OutboxEntry>,
         system: bool,
     ) -> bool {
-        match self.send_batch(target, &deliverable, system).await {
+        while !deliverable.is_empty() {
+            let count = batch_len(&deliverable);
             // A task result's delivery is the queue's to record.
-            Ok(()) => false,
-            Err(err) => {
+            if let Err(err) = self.send_batch(target, &deliverable[..count], system).await {
                 tracing::warn!(
                     chat_id = target.id,
                     error = %err,
                     "outbox delivery failed; keeping entries",
                 );
                 self.keep(target, deliverable);
-                true
+                return true;
             }
+            deliverable.drain(..count);
         }
+        false
     }
 
     async fn send_batch(
@@ -154,9 +156,6 @@ impl OrchestrationService {
         entries: &[OutboxEntry],
         system: bool,
     ) -> Result<(), PortError> {
-        if entries.is_empty() {
-            return Ok(());
-        }
         let body = batch_body(entries);
         if system {
             let title = entries
@@ -197,6 +196,17 @@ impl OrchestrationService {
         self.set_delivery(&dropped, TaskDelivery::Dropped).await;
         dropped.len()
     }
+}
+
+/// How many of `entries` go out as one message. A notice goes alone: the
+/// transcript shows a message as one notice.
+fn batch_len(entries: &[OutboxEntry]) -> usize {
+    let notice = |entry: &OutboxEntry| entry.kind == OutboxKind::Notice;
+    entries
+        .iter()
+        .position(notice)
+        .unwrap_or(entries.len())
+        .max(1)
 }
 
 #[cfg(test)]

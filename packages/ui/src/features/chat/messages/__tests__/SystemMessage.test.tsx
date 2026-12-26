@@ -96,7 +96,9 @@ it.each([
 
 it('keeps the ordinary compaction’s own label', () => {
   show({ isCompacted: true });
-  expect(screen.getByRole('separator', { name: 'Context compacted' })).toBe(screen.getByTestId('chat-compaction-pill'));
+  expect(screen.getByRole('separator', { name: 'Context compacted · the agent continues from a summary' })).toBe(
+    screen.getByTestId('chat-compaction-pill'),
+  );
   expect(screen.queryByText('Compacted while idle')).toBeNull();
 });
 

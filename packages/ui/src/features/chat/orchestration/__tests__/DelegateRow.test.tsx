@@ -37,6 +37,7 @@ vi.mock('../../messages/turn/AgentSteps', () => ({
 vi.mock('../TaskChatSteps', async (original) => {
   const { TaskChatSteps } = await original<typeof import('../TaskChatSteps')>();
   return {
+    RunningTaskPreview: ({ chatId }: { chatId: string }) => <div data-testid="running-preview">{chatId}</div>,
     TaskChatSteps: (props: React.ComponentProps<typeof TaskChatSteps>) =>
       props.fullTranscript ? (
         <TaskChatSteps {...props} />

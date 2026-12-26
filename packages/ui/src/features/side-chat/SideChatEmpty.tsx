@@ -6,7 +6,7 @@ export function SideChatEmpty() {
   if (!ready) return null;
   return (
     <p data-testid="side-chat-empty" className="mx-auto max-w-80 py-8 text-center text-sm text-muted-foreground">
-      Ask something on the side. It works in the same folder but does not see the main conversation.
+      Ask something on the side. Replies stay here until you quote them in the main chat.
     </p>
   );
 }
