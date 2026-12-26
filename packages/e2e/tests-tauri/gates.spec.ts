@@ -578,7 +578,7 @@ test.describe('§gate queue-front', () => {
     await page.locator('[data-testid="chat-permission-option-allow-once"]').click();
 
     // Tool 2's gate only mounts after tool 1's is answered — same testid, new content.
-    await expect(gate).toContainText('Bash', { timeout: 10_000 });
+    await expect(gate).toContainText('Run a command', { timeout: 10_000 });
     await expect(gate).toHaveCount(1);
 
     await page.locator('[data-testid="chat-permission-option-reject-once"]').click();
@@ -654,7 +654,7 @@ test.describe('§gate pinned slot', () => {
     // Drain the queue (this recording raises a second, Bash gate) and leave idle.
     await readTheRequest(page);
     await page.locator('[data-testid="chat-permission-option-allow-once"]').click();
-    await expect(gate).toContainText('Bash', { timeout: 10_000 });
+    await expect(gate).toContainText('Run a command', { timeout: 10_000 });
     await page.locator('[data-testid="chat-permission-option-reject-once"]').click();
     await waitForIdle(page, 60_000);
   });
@@ -759,7 +759,7 @@ test.describe('§gate slot cap under a tall composer draft', () => {
     // Drain the queue (this recording raises a second, Bash gate) and leave idle.
     await readTheRequest(page);
     await page.locator('[data-testid="chat-permission-option-allow-once"]').click();
-    await expect(gate).toContainText('Bash', { timeout: 10_000 });
+    await expect(gate).toContainText('Run a command', { timeout: 10_000 });
     await page.locator('[data-testid="chat-permission-option-reject-once"]').click();
     await waitForIdle(page, 60_000);
   });
@@ -837,7 +837,7 @@ test.describe('§gate slot cap with the find bar open', () => {
 
     await readTheRequest(page);
     await page.locator('[data-testid="chat-permission-option-allow-once"]').click();
-    await expect(gate).toContainText('Bash', { timeout: 10_000 });
+    await expect(gate).toContainText('Run a command', { timeout: 10_000 });
     await page.locator('[data-testid="chat-permission-option-reject-once"]').click();
     await waitForIdle(page, 60_000);
   });

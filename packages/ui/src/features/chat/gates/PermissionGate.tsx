@@ -1,4 +1,7 @@
-import { editPreview } from './edit-preview';
+import { toFileRef } from '@/lib/files/file-ref';
+import { useFileBases } from '../tools/chat-file-bases';
+import { editsText, EditStats, RequestedEdits } from './RequestedEdits';
+import { editsTitle, requestedEdits, visibleEdits, type RequestedEdit } from './requested-edits';
 import { requestSummary } from './request-summary';
 import { RequestedFolder, requestedFolder } from './RequestedFolder';
 import { useRef, useState } from 'react';
@@ -24,12 +27,14 @@ export type { ReplyFn } from './gate-types';
 const allowedPart = (id: string) => ({ 'data-allowed-part': id, tabIndex: -1 });
 const ALLOWED_PART = 'rounded-sm focus-visible:focus-line-inset';
 
+/** Shells whose name adds nothing to "Run a command". */
+const SHELLS = new Set(['Bash', 'command_execution']);
+
 /** The tool and its command are shown whole: the gate's slot scrolls them, and the count says how far they go. */
-function ToolNameRow({ toolName, command, preview }: { preview: string; toolName: string; command?: string }) {
-  const lines = command?.split('\n').length ?? 0;
+function ToolRequest({ toolName, command }: { toolName: string; command?: string }) {
   return (
-    <div className={cn('px-4', GATE_BODY_INSET)}>
-      <div {...allowedPart('tool')} className={ALLOWED_PART}>
+    <>
+      {!(command && SHELLS.has(toolName)) && (
         <div className="flex items-start gap-2">
           <TerminalIcon className="mt-[0.5px] size-3.5 shrink-0 text-muted-foreground" />
           <span
@@ -38,35 +43,34 @@ function ToolNameRow({ toolName, command, preview }: { preview: string; toolName
           >
             {visibleLine(toolName)}
           </span>
-          {lines > 1 && (
-            <span
-              data-testid="chat-permission-command-lines"
-              className="shrink-0 text-meta text-muted-foreground tabular-nums"
-            >
-              {lines} lines
-            </span>
-          )}
         </div>
-        {preview && (
-          <pre
-            data-testid="chat-permission-preview"
-            dir="ltr"
-            className="stored-order font-mono text-small wrap-anywhere whitespace-pre-wrap"
-          >
-            {visibleText(preview)}
-          </pre>
-        )}
-        {command && (
-          <p
-            data-testid="chat-permission-command"
-            dir="ltr"
-            className="stored-order mt-1 font-mono text-small/[1.5] wrap-anywhere whitespace-pre-wrap text-ink-secondary"
-          >
-            {visibleText(command)}
-          </p>
-        )}
-      </div>
-    </div>
+      )}
+      {command && (
+        <p
+          data-testid="chat-permission-command"
+          dir="ltr"
+          className="stored-order mt-1 font-mono text-small/[1.5] wrap-anywhere whitespace-pre-wrap text-foreground"
+        >
+          {visibleText(command)}
+        </p>
+      )}
+    </>
+  );
+}
+
+function CommandLines({ command }: { command: string }) {
+  const lines = command.split('\n').length;
+  if (lines === 1) return null;
+  return (
+    <>
+      {' '}
+      <span
+        data-testid="chat-permission-command-lines"
+        className="ml-1 text-meta font-normal text-muted-foreground tabular-nums"
+      >
+        {lines} lines
+      </span>
+    </>
   );
 }
 
@@ -184,18 +188,18 @@ function offeredOptions(options: PermissionOption[], saves: boolean, suggested: 
 function allowedParts(
   name: string,
   command: string | undefined,
+  edits: readonly RequestedEdit[] | null,
   folder: string | undefined,
   details: string | undefined,
   grants: readonly GrantLine[],
 ) {
   // What is allowed, as far as it is on show: Details once they are open, the rules only when they can be saved.
-  const parts: AllowedPart[] = [
-    {
-      id: 'tool',
-      name: command ? 'the command' : 'the request',
-      text: command ? `${visibleLine(name)}\n${visibleText(command)}` : visibleLine(name),
-    },
-  ];
+  const tool = command
+    ? { name: 'the command', text: `${visibleLine(name)}\n${visibleText(command)}` }
+    : edits
+      ? { name: 'the change', text: editsText(edits) }
+      : { name: 'the request', text: visibleLine(name) };
+  const parts: AllowedPart[] = [{ id: 'tool', ...tool }];
   if (folder) parts.push({ id: 'folder', name: 'the folder', text: folder });
   if (details !== undefined) parts.push({ id: 'details', name: 'the details', text: details });
   if (grants.length > 0) {
@@ -216,22 +220,20 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
   const options = offeredOptions(entry.options, grants.length > 0, updates.length + omitted.length > 0);
   const offersAlways = options.some((option) => option.kind === 'allow_always');
   const command = commandOf(request.input);
-  const preview = editPreview(request.toolName, request.input);
+  const requested = command ? null : requestedEdits(request.toolName, request.input);
+  const edits = requested && visibleEdits(requested);
+  const bases = useFileBases();
+  const shorten = (path: string) => toFileRef(path, bases).relative;
   const folder = requestedFolder(request.toolName, request.input);
-  const title = command
-    ? 'Run a command'
-    : preview && typeof request.input.file_path === 'string'
-      ? `${request.toolName} ${request.input.file_path}`
-      : preview
-        ? 'Review file changes'
-        : 'Permission Required';
+  const action = command ? 'Run a command' : edits && editsTitle(edits, shorten);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsText = visibleText(JSON.stringify(details, null, 2));
 
   const gateRef = useRef<HTMLDivElement>(null);
   const parts = allowedParts(
     name,
-    command || preview || undefined,
+    command,
+    edits,
     folder,
     detailsOpen ? detailsText : undefined,
     offersAlways ? grants : [],
@@ -249,17 +251,26 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
         <GateHead
           icon={<ShieldIcon className="size-3.5" />}
           tileClassName="bg-warning-surface text-warning"
-          eyebrow={gateEyebrow('Permission required', context)}
-          title={context?.title ?? title}
-          titleClassName={context?.title == null && !preview && !command ? 'gate-default-permission-title' : undefined}
+          eyebrow={gateEyebrow('Permission required', context, { withTitle: action != null })}
+          title={action ?? context?.title ?? 'Permission Required'}
+          titleNote={command ? <CommandLines command={command} /> : edits && <EditStats edits={edits} />}
+          titleClassName={action == null && context?.title == null ? 'gate-default-permission-title' : undefined}
         />
-        <ToolNameRow preview={preview} toolName={name === 'command_execution' ? 'Bash' : name} command={command} />
+        <div className={cn('pr-4 pb-2', GATE_BODY_INSET)}>
+          <div {...allowedPart('tool')} className={ALLOWED_PART}>
+            {edits ? (
+              <RequestedEdits edits={edits} shorten={shorten} />
+            ) : (
+              <ToolRequest toolName={name} command={command} />
+            )}
+          </div>
+        </div>
         {typeof request.input.description === 'string' && request.input.description.trim() && (
           <p
             data-testid="chat-permission-note"
             className={cn('pr-4 pb-2 text-meta/[1.45] text-muted-foreground', GATE_BODY_INSET)}
           >
-            Agent’s note: <bdi>{visibleText(request.input.description)}</bdi>
+            The agent’s note: <bdi>{visibleText(request.input.description)}</bdi>
           </p>
         )}
         {folder && <RequestedFolder folder={folder} />}

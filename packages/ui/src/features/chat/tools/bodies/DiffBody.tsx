@@ -56,9 +56,20 @@ const VARIANT = { add: 'added', del: 'removed', ctx: 'default' } as const;
 const SPOKEN = { add: 'Added: ', del: 'Removed: ', ctx: '' } as const;
 const MARK = { add: '+', del: '-', ctx: ' ' } as const;
 
+export const patchText = (lines: readonly DiffLine[]) => lines.map((line) => MARK[line.kind] + line.text).join('\n');
+
 /** A line with no code: it holds a newline, as Code Block's own empty lines do, so a copied selection keeps it. */
 function blank(node: ReactNode): boolean {
   return node === '' || node == null || (Array.isArray(node) && node.length === 0);
+}
+
+/** How each line is drawn: its highlighted code, and the words that changed in it. */
+export function useDiffCode(shown: DiffLine[], path?: string) {
+  const large = useMemo(() => isLargeCode(shown.map((line) => line.text).join('\n')), [shown]);
+  const highlighter = useHighlighter(large ? '' : languageOfPath(path));
+  const highlighted = useMemo(() => highlightDiff(shown, highlighter), [shown, highlighter]);
+  const marks = useMemo(() => (large ? undefined : wordRanges(shown)), [large, shown]);
+  return { highlighted, marks };
 }
 
 function usePreview(id: string, hunks: readonly DiffHunk[], path?: string) {
@@ -67,12 +78,9 @@ function usePreview(id: string, hunks: readonly DiffHunk[], path?: string) {
   const hidden = lines.length - preview.length;
   const more = usePreviewToggle(id, hidden > 0, 20);
   const shown = more.expanded ? lines : preview;
-  const large = useMemo(() => isLargeCode(shown.map((line) => line.text).join('\n')), [shown]);
-  const highlighter = useHighlighter(large ? '' : languageOfPath(path));
-  const highlighted = useMemo(() => highlightDiff(shown, highlighter), [shown, highlighter]);
-  const marks = useMemo(() => (large ? undefined : wordRanges(shown)), [large, shown]);
-  const patch = useMemo(() => lines.map((line) => MARK[line.kind] + line.text).join('\n'), [lines]);
-  return { shown, marks, highlighted, hidden, more, patch, first: lines[0]?.number };
+  const code = useDiffCode(shown, path);
+  const patch = useMemo(() => patchText(lines), [lines]);
+  return { shown, ...code, hidden, more, patch, first: lines[0]?.number };
 }
 
 type Preview = ReturnType<typeof usePreview>;
@@ -85,7 +93,7 @@ interface DiffRowProps {
   comment?: Omit<LineCommentProps, 'line'> & { lineKey: string; tabbable: boolean; onFocus: () => void };
 }
 
-function DiffRow({ line, code, ranges, comment }: DiffRowProps) {
+export function DiffRow({ line, code, ranges, comment }: DiffRowProps) {
   const button = useRef<HTMLButtonElement>(null);
   const label = { add: 'added ', del: 'removed ', ctx: '' }[line.kind];
   return (

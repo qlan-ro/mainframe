@@ -32,8 +32,8 @@ export function reconstructFromHunks(hunks: DiffHunk[]): { original: string; mod
   return { original: oldLines.join('\n'), modified: newLines.join('\n') };
 }
 
-export function computeFallbackHunks(oldStr: string, newStr: string): DiffHunk[] {
-  const patch = structuredPatch('', '', oldStr, newStr, '', '', { context: 3 });
+export function computeFallbackHunks(oldStr: string, newStr: string, context = 3): DiffHunk[] {
+  const patch = structuredPatch('', '', oldStr, newStr, '', '', { context });
   return patch.hunks.map((h) => ({
     oldStart: h.oldStart,
     oldLines: h.oldLines,
