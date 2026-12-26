@@ -6,7 +6,10 @@ import { QuoteInMainChat } from '../QuoteInMainChat';
 
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (state: unknown) => unknown) =>
-    select({ threads: { threadItems: [{ id: 'slot', remoteId: 'parent' }] } }),
+    select({
+      threads: { threadItems: [{ id: 'slot', remoteId: 'parent' }] },
+      message: { id: 'answer', role: 'assistant', content: [], createdAt: new Date(2026, 0, 5, 11, 42) },
+    }),
   useAui: () => ({
     message: {
       getState: () => ({ id: 'answer', role: 'assistant', content: [{ type: 'text', text: 'Try a clock.' }] }),
@@ -29,6 +32,9 @@ it('quotes a side reply in the parent draft, under what was typed there', () => 
   expect(draft.committed.map(({ text, quote }) => ({ text, quote }))).toEqual([
     { text: 'About the other one', quote: null },
   ]);
-  expect(draft.liveQuote?.text).toBe('Try a clock.');
+  expect(draft.liveQuote).toMatchObject({
+    text: 'Try a clock.',
+    source: expect.stringMatching(/^From the side chat, .*11:42/),
+  });
   expect(field.text).toBe('');
 });

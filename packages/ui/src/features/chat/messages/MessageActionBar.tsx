@@ -60,18 +60,23 @@ const CopyButton: FC<{ nativeCopy?: () => void }> = ({ nativeCopy }) => {
     <span className="relative inline-flex">
       <ActionIconButton
         tooltip={status || 'Copy'}
+        held={!!status}
+        className={status && 'bg-muted'}
         aria-label="Copy message"
         data-testid="chat-message-copy"
         data-copied={status ? String(copied) : undefined}
         disabledReason={hasText ? undefined : 'There is no text to copy'}
         onClick={nativeCopy ?? copy}
       >
-        {copied ? <CheckIcon /> : status ? <TriangleAlert className="text-fail" /> : <CopyIcon />}
+        {copied ? (
+          <CheckIcon className="text-success" />
+        ) : status ? (
+          <TriangleAlert className="text-fail" />
+        ) : (
+          <CopyIcon />
+        )}
       </ActionIconButton>
-      <span
-        role="status"
-        className="absolute top-full left-1/2 z-10 -translate-x-1/2 rounded-md bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-md empty:sr-only"
-      >
+      <span role="status" className="sr-only">
         {status}
       </span>
     </span>
@@ -121,8 +126,8 @@ const MoreMenu: FC<{ user: boolean; bookmark: ReturnType<typeof useTurnBookmarkA
       </DropdownMenuTrigger>
 
       <DropdownMenuContent side="bottom" align={user ? 'end' : 'start'} className="w-max">
-        {!user && <ReadAloudAction menu />}
         <QuoteItem />
+        {!user && <ReadAloudAction menu />}
         {bookmark && !bookmark.pressed && <TurnBookmarkMenuItem action={bookmark} />}
         {!user && (
           <ActionBarPrimitive.ExportMarkdown asChild onExport={() => exportReply(replyText())}>

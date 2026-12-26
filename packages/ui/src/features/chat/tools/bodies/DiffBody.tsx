@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { GitCompare } from 'lucide-react';
+import { GitCompare, MessageSquare } from 'lucide-react';
 import type { DiffHunk } from '@qlan-ro/mainframe-types';
 import { isLargeCode, languageOfPath } from '@/lib/highlighter';
 import { useHighlighter } from '@/lib/use-highlighted-code';
@@ -95,6 +95,7 @@ interface DiffRowProps {
 
 export function DiffRow({ line, code, ranges, comment }: DiffRowProps) {
   const button = useRef<HTMLButtonElement>(null);
+  const noted = comment && (comment.open || comment.text.trim() !== '');
   const label = { add: 'added ', del: 'removed ', ctx: '' }[line.kind];
   return (
     <>
@@ -106,7 +107,7 @@ export function DiffRow({ line, code, ranges, comment }: DiffRowProps) {
       <CodeBlockLine
         data-diff={line.kind}
         variant={VARIANT[line.kind]}
-        number={line.number}
+        number={noted ? null : line.number}
         className={ranges && (line.kind === 'add' ? 'bg-success/5!' : 'bg-(--red)/5!')}
       >
         {comment && (
@@ -120,12 +121,21 @@ export function DiffRow({ line, code, ranges, comment }: DiffRowProps) {
             onFocus={comment.onFocus}
             onKeyDown={moveLine}
             onClick={comment.onOpen}
-          />
+          >
+            {noted && (
+              <span
+                data-testid="chat-diff-comment-badge"
+                className="absolute top-1/2 right-0 grid size-4.5 -translate-y-1/2 place-items-center rounded-sm bg-primary text-primary-foreground"
+              >
+                <MessageSquare className="size-3" />
+              </span>
+            )}
+          </button>
         )}
         {SPOKEN[line.kind] && <span className="sr-only">{SPOKEN[line.kind]}</span>}
         {blank(code) ? '\n' : ranges ? markWords(code, ranges, line.kind === 'add') : code}
       </CodeBlockLine>
-      {comment && (comment.open || comment.text.trim()) && (
+      {noted && (
         <DiffComment
           {...comment}
           line={line}

@@ -2,6 +2,7 @@ import { FieldMessage } from '@/components/ui/field-feedback';
 import { StateRow } from '@/features/shared/StateRow';
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { ConversationStart } from '@/features/side-chat/SideChatStart';
 import { ArrowUpIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -125,7 +126,7 @@ function OwnedBoundary({
           Earlier messages
         </Button>
       )}
-      {state === 'start' && <span>Beginning of conversation</span>}
+      {state === 'start' && <ConversationStart />}
     </div>
   );
 }

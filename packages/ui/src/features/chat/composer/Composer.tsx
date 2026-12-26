@@ -59,7 +59,8 @@ function usePlaceholder(hasLiveQuote: boolean, side: boolean): string {
   const canSteer = useCanSteer();
   const waiting = useWaitsOnAnswer();
   const recipient = useRecipient();
-  if (side && !waiting && !isRunning) return 'Reply in the side chat…';
+  if (side && !waiting && !isRunning)
+    return started ? 'Reply in the side chat…' : 'Ask on the side, @ to mention, / for actions';
   if (hasLiveQuote) return 'Add a message…';
   if (waiting) return WAITING_HINT;
   if (isRunning) return runningHint(enter, canSteer, isMacPlatform());

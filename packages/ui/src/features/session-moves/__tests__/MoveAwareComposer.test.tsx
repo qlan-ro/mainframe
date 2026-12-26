@@ -124,7 +124,9 @@ it('still shows what was never sent once somebody else took the chat over, to co
   render(<MoveAwareComposer variant="main" readOnly={false} />);
   expect(await screen.findByTestId('session-handed-off-note')).toBeVisible();
   expect(screen.getByRole('alert')).toHaveTextContent('water the ferns');
-  expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['Copy text', 'Remove']);
+  expect(screen.getAllByRole('button')).toHaveLength(2);
+  expect(screen.getByRole('button', { name: 'Copy text' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Remove' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
   expect(recordsOf(chatId)).toEqual([]);
 });

@@ -190,7 +190,7 @@ export const send = async (mode?: Parameters<SubmitComposition>[0]) => {
 export const region = (name: string) => within(screen.getByRole('region', { name }));
 export const notices = (surface = 'main') => region(surface).queryAllByTestId('composer-unsent');
 export const unsent = () => useOutbox.getState().records.filter(({ state }) => state !== 'placed');
-export const press = async (name: 'restore' | 'discard' | 'copy', index = 0) => {
+export const press = async (name: 'restore' | 'discard', index = 0) => {
   await act(async () => fireEvent.click(within(notices()[index]!).getByTestId(`composer-unsent-${name}`)));
   await flush();
 };

@@ -59,26 +59,38 @@ function SkillMarker({ skill, messageId }: { skill: LoadedSkill; messageId: stri
   );
 }
 
+/** The reason in a few words, or nothing when it takes the raw text to tell. */
+function shortReason(text: string): string | undefined {
+  if (/timed? ?out/i.test(text)) return 'The request timed out.';
+  const line = text.trim().replace(/\.$/, '');
+  return line && line.length <= 80 && !/[\n{}<>/\\]|::/.test(line)
+    ? `${line.charAt(0).toUpperCase()}${line.slice(1)}.`
+    : undefined;
+}
+
 function SegmentLoadError({ text, segmentId }: { text: string; segmentId: string }) {
   const extras = useChatExtras();
+  const reason = shortReason(text);
   return (
     <div role="alert" className="my-1.5 flex items-center gap-2 text-meta text-fail">
       <AlertTriangleIcon className="size-4" />
-      Couldn’t load the earlier messages
-      <details>
-        <summary data-testid="chat-history-details">Details</summary>
-        {text}
-      </details>
+      <span>Couldn’t load the earlier messages.{reason && ` ${reason}`}</span>
       {extras && (
         <Button
           data-testid="chat-segment-retry"
-          className="shrink-0"
-          variant="outline"
+          className="shrink-0 px-0"
+          variant="link"
           size="xs"
           onClick={() => void extras.retrySegmentHistory(segmentId)}
         >
           Retry
         </Button>
+      )}
+      {!reason && text.trim() && (
+        <details className="text-muted-foreground">
+          <summary data-testid="chat-history-details">Details</summary>
+          {text}
+        </details>
       )}
     </div>
   );

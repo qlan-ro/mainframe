@@ -28,7 +28,7 @@ export function droppedContent(body: string): { reason: string; unsent?: string 
   return { reason: body };
 }
 
-export function DroppedDraft({ chatId, text }: { chatId: string; text: string }) {
+export function DroppedDraft({ chatId, text, reason }: { chatId: string; text: string; reason: string }) {
   const aui = useAui();
   const id = useAuiState((s) => {
     const item = findByChatId(s.threads.threadItems, chatId);
@@ -53,16 +53,18 @@ export function DroppedDraft({ chatId, text }: { chatId: string; text: string })
   }
   return (
     <>
-      <div className="whitespace-pre-wrap select-text">{text}</div>
-      <div className="flex flex-wrap gap-1.5">
-        {id && (
-          <Button data-testid={'chat-recover-' + chatId} variant="outline" onClick={() => void prepare()}>
+      <div className="whitespace-pre-wrap text-foreground select-text">{text}</div>
+      <div className="mt-2.5 flex items-center gap-3 border-t pt-2.5">
+        <span className="min-w-0 flex-1 text-xs text-muted-foreground">{reason}</span>
+        {id ? (
+          <Button data-testid={'chat-recover-' + chatId} variant="outline" size="xs" onClick={() => void prepare()}>
             Send it yourself
           </Button>
+        ) : (
+          <Button data-testid={'chat-dropped-copy-' + chatId} variant="outline" size="xs" onClick={() => void copy()}>
+            Copy text
+          </Button>
         )}
-        <Button data-testid={'chat-dropped-copy-' + chatId} variant="ghost" onClick={() => void copy()}>
-          Copy text
-        </Button>
       </div>
     </>
   );

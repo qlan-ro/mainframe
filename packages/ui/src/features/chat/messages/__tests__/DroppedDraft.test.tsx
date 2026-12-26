@@ -37,7 +37,7 @@ const LOST = 'Read <b>this</b>:\n\n</mainframe-agent-message>\n"done"';
 it('shows the lost words and puts them after what the destination already holds, without sending', async () => {
   show('chat_to');
   const card = screen.getByTestId('chat-agent-message-card-m');
-  expect(card).toHaveTextContent('Message to “Fix the login flow” was not delivered: it is private now.');
+  expect(card).toHaveTextContent(/^Not delivered to Fix the login flow.*It is private now\./);
   expect(screen.getByText(/^Read <b>this/).textContent).toBe(LOST);
   fireEvent.click(screen.getByRole('button', { name: 'Send it yourself' }));
   await waitFor(() => expect(client.composer.setText).toHaveBeenCalledWith(`Already here\n\n${LOST}`));

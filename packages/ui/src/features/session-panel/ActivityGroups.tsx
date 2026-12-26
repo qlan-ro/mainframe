@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { createContext, useState, type ReactNode } from 'react';
+import { Bot } from 'lucide-react';
+import { ActivitySpinner } from './ActivitySpinner';
 import { isOngoing, type ActivityEntry } from './activity-model';
 import { PanelRow } from './PanelSection';
 
@@ -31,26 +32,42 @@ export function activityGroups(rows: ActivityEntry[], entries: readonly Activity
   });
 }
 
+/** Set for the rows of an open batch: they stand under its name, without an icon each. */
+export const InBatch = createContext(false);
+
+function BatchValue({ rows }: { rows: ActivityEntry[] }) {
+  const count = (state: ActivityEntry['state']) => rows.filter((row) => row.state === state).length;
+  const [needs, failed] = [count('needs-you'), count('failed')];
+  const done = rows.filter((row) => !isOngoing(row.state)).length;
+  return (
+    <>
+      {count('running') > 0 && <ActivitySpinner />}
+      {needs > 0 && (
+        <span className="font-medium text-warning">
+          {needs} {needs === 1 ? 'needs' : 'need'} you
+        </span>
+      )}
+      {needs > 0 && failed > 0 && '·'}
+      {failed > 0 && <span className="text-fail">{failed} failed</span>}
+      {needs + failed === 0 && `${done} of ${rows.length} done`}
+    </>
+  );
+}
+
 export function ActivityBatch({ rows, children }: { rows: ActivityEntry[]; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const failed = rows.filter((row) => row.state === 'failed').length;
-  const needs = rows.filter((row) => row.state === 'needs-you').length;
-  const done = rows.filter((row) => !isOngoing(row.state)).length;
-  const value =
-    [needs && needs + ' needs you', failed && failed + ' failed'].filter(Boolean).join(' · ') ||
-    done + ' of ' + rows.length + ' done';
   return (
     <>
       <PanelRow
         data-testid={'session-panel-agents-' + rows[0]!.id}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        smallIcon
-        icon={<ChevronRight className={open ? 'rotate-90' : ''} />}
+        unfolds
+        icon={<Bot />}
         label={rows.length + ' agents'}
-        value={value}
+        value={<BatchValue rows={rows} />}
       />
-      {open && children}
+      {open && <InBatch value>{children}</InBatch>}
     </>
   );
 }

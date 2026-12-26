@@ -7,7 +7,7 @@ import { SelectionToolbar } from '@/components/ui/assistant-ui/quote';
 import { useOpenNewThreadDraft } from '@/features/sessions/new-thread/use-open-new-thread-draft';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useAppendQuoteSegment } from '../composer/segments/use-append-quote-segment';
-import { quoteSource, selectedMessageId } from './quote-source';
+import { quoteSource, sourceAt, selectedMessageId } from './quote-source';
 import { useSelectionInScope } from './use-selection-in-scope';
 
 export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLElement | null> } = {}) {
@@ -62,6 +62,7 @@ function SideSelection({ chatId }: { chatId: string }) {
     (s) => s.threadListItem?.status === 'regular' && s.threadListItem.id === s.threads.mainThreadId,
   );
   const openSide = useOpenSideChat();
+  const aui = useAui();
   if (!main) return null;
   return (
     <SelectionToolbar.Action
@@ -71,8 +72,10 @@ function SideSelection({ chatId }: { chatId: string }) {
       onClick={() => {
         const text = window.getSelection()?.toString().trim();
         if (!text) return;
+        const id = selectedMessageId(window.getSelection());
+        const at = aui.thread.getState().messages.find((m) => m.id === id)?.createdAt;
         window.getSelection()?.removeAllRanges();
-        void openSide(chatId, false, text);
+        void openSide(chatId, false, text, sourceAt('From the main chat', at));
       }}
     />
   );

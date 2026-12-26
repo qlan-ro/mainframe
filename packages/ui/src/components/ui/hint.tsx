@@ -12,6 +12,8 @@ type Placement = Pick<ComponentPropsWithoutRef<typeof TooltipContent>, 'collisio
 interface HintProps extends Placement {
   label: ReactNode;
   children: ReactElement;
+  /** Keeps it open. */
+  held?: boolean;
   side?: ComponentPropsWithoutRef<typeof TooltipContent>['side'];
   sideOffset?: number;
   shortcut?: ShortcutId;
@@ -45,6 +47,7 @@ function ControlHint({
   badge,
   inside,
   visibleLabel,
+  held = false,
   ...placement
 }: HintProps & { chord?: string | null; badge?: string; inside?: boolean }) {
   // Leave the portal mounted after its first use so Radix can play the exit animation.
@@ -55,7 +58,7 @@ function ControlHint({
   return (
     <HintReasonContext value={slot}>
       <Tooltip
-        open={open ?? false}
+        open={held || (open ?? false)}
         onOpenChange={(next) => setOpen(next && (!!chord || !visibleLabel?.current?.offsetWidth))}
       >
         <TooltipTrigger
@@ -75,7 +78,7 @@ function ControlHint({
         >
           {children}
         </TooltipTrigger>
-        {open !== undefined && (
+        {(held || open !== undefined) && (
           <TooltipContent side={side} sideOffset={sideOffset} {...placement}>
             {reason ?? label}
             {!reason && chord && <kbd>{chord}</kbd>}

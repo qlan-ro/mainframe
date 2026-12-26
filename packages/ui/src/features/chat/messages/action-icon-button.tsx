@@ -10,10 +10,12 @@ import { cn } from '@/lib/utils';
 
 type ActionIconButtonProps = Omit<ComponentProps<typeof Button>, 'variant' | 'size'> & {
   tooltip: string;
+  /** Keeps the tooltip open: it says what a press just did. */
+  held?: boolean;
 };
 
-export const ActionIconButton = ({ tooltip, children, className, ...rest }: ActionIconButtonProps) => (
-  <Hint label={tooltip} side="bottom">
+export const ActionIconButton = ({ tooltip, held, children, className, ...rest }: ActionIconButtonProps) => (
+  <Hint label={tooltip} side="bottom" held={held}>
     <Button variant="ghost" size="icon-xs" className={cn('text-muted-foreground', className)} {...rest}>
       {children}
     </Button>

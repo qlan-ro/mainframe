@@ -5,9 +5,10 @@ import { formatClock } from '@/lib/format-clock';
 import type { FindMatch } from './find-in-chat-store';
 import { hitAcross, type Span, TextHits } from './text-hits';
 
-const BEFORE = 40;
+const BEFORE = 80;
 const LENGTH = 160;
-const BLOCK = 'p,li,h1,h2,h3,h4,h5,h6,pre,blockquote,td,th,div';
+const CELLS = ', ';
+const BLOCK = 'p,li,h1,h2,h3,h4,h5,h6,pre,blockquote,tr,div,[data-slot="code-block-line"]';
 
 export interface MatchPreview {
   author: string;
@@ -15,9 +16,11 @@ export interface MatchPreview {
   before: string;
   hit: string;
   after: string;
+  /** It is in a block of code. */
+  code?: boolean;
 }
 
-/** The element's text with a space between its blocks, which `textContent` runs together, and where an offset lands. */
+/** The element's text with its blocks and table cells apart, which `textContent` runs together, and where an offset lands. */
 function spacedText(root: Element) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const pieces: string[] = [];
@@ -26,12 +29,22 @@ function spacedText(root: Element) {
   let read = 0;
   let last = '';
   let block: Element | null | undefined;
+  let cell: Element | null | undefined;
+  const blocks: { at: number; code: boolean }[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const { data, parentElement } = node as Text;
     if (!data) continue;
     const own = parentElement?.closest(BLOCK);
-    if (block && own !== block && !/\s$/.test(last)) size += pieces.push(' ') && 1;
+    const ownCell = parentElement?.closest('td,th');
+    if (own !== block) {
+      if (block && !/\s$/.test(last)) size += pieces.push(' ') && 1;
+      blocks.push({ at: size, code: !!parentElement?.closest('pre') });
+    } else if (ownCell !== cell) {
+      pieces.push(CELLS);
+      size += CELLS.length;
+    }
     block = own;
+    cell = ownCell;
     starts.push({ read, at: size });
     pieces.push(data);
     size += data.length;
@@ -42,17 +55,38 @@ function spacedText(root: Element) {
     const start = starts.filter((entry) => entry.read <= offset).pop();
     return start ? start.at + offset - start.read : 0;
   };
-  return { text: pieces.join(''), place };
+  return { text: pieces.join(''), place, blocks };
 }
 
-function cut(text: string, { start: at, end }: Span) {
-  const from = at > BEFORE ? text.indexOf(' ', at - BEFORE) + 1 : 0;
-  const start = from > 0 && from <= at ? from : Math.max(0, at - BEFORE);
+/** Where the sentence of `at` begins, or a word near it when that is too far back. */
+function sentenceStart(text: string, line: number, at: number): number {
+  const near = text.slice(line, at);
+  const sentence = [...near.matchAll(/[.!?]\s+/g)].pop();
+  const from = sentence ? line + sentence.index + sentence[0].length : line;
+  if (at - from <= BEFORE) return from;
+  const word = text.indexOf(' ', at - BEFORE / 2) + 1;
+  return word > 0 && word <= at ? word : at - BEFORE / 2;
+}
+
+/** Where a paragraph, list item, heading or table row starts; any other line break in prose only wraps it. */
+const NEW_LINE = /\n(?=\s*(?:\n|[-*+#>|]\s?|\d+[.)]\s))|\n\s*\n/g;
+
+/** Written text, not drawn: an opening fence before it has no closing one yet. */
+const inFence = (text: string, at: number) => (text.slice(0, at).match(/^```/gm)?.length ?? 0) % 2 === 1;
+
+function cut(text: string, { start: at, end }: Span, code = inFence(text, at)) {
+  const breaks = [...text.matchAll(code ? /\n/g : NEW_LINE)];
+  const before = breaks.filter((found) => found.index + found[0].length <= at).pop();
+  const line = before ? before.index + before[0].length : 0;
+  const start = at - line > BEFORE ? sentenceStart(text, line, at) : line;
+  const next = breaks.find((found) => found.index >= end)?.index ?? text.length;
   const flat = (part: string) => part.replace(/\s+/g, ' ');
   return {
-    before: (start > 0 ? '…' : '') + flat(text.slice(start, at)).trimStart(),
+    before:
+      (start > line && !/[.!?]\s*$/.test(text.slice(line, start)) ? '…' : '') + flat(text.slice(start, at)).trimStart(),
     hit: flat(text.slice(at, end)),
-    after: flat(text.slice(end, start + LENGTH)),
+    after: flat(text.slice(end, Math.min(next, Math.max(end, start + LENGTH)))),
+    code,
   };
 }
 
@@ -75,7 +109,7 @@ function writtenTexts(message: TranscriptMessage | undefined, match: FindMatch):
 }
 
 /** Says what each asked-for match is, reading every text once however many of its matches are asked for. */
-export function matchPreviews(query: string, root: Element | null, loaded: Loaded) {
+export function matchPreviews(query: string, root: Element | null, loaded: Loaded, agent = 'Agent') {
   const drawn = memo((match: FindMatch) => {
     const message = messageIn(root, match);
     const parts = message ? drawnParts(message, match) : [];
@@ -100,7 +134,7 @@ export function matchPreviews(query: string, root: Element | null, loaded: Loade
   };
   return (match: FindMatch): MatchPreview => {
     const said = match.role ? { role: match.role, time: clock(match.timestamp) } : drawnSaid(messageIn(root, match));
-    return { author: said.role === 'user' ? 'You' : 'Agent', time: said.time, ...around(match) };
+    return { author: said.role === 'user' ? 'You' : agent, time: said.time, ...around(match) };
   };
 }
 
@@ -118,9 +152,12 @@ function drawnSaid(message: HTMLElement | null | undefined) {
 const messageIn = (root: Element | null, { messageId }: FindMatch) =>
   root?.querySelector<HTMLElement>('[data-message-id="' + CSS.escape(messageId) + '"]');
 
-function cutSpaced({ text, place }: ReturnType<typeof spacedText>, { start, end }: Span) {
+function cutSpaced({ text, place, blocks }: ReturnType<typeof spacedText>, { start, end }: Span) {
   const at = place(start);
-  return cut(text, { start: at, end: at + end - start });
+  const index = blocks.filter((block) => block.at <= at).length - 1;
+  const { at: from, code } = blocks[index] ?? { at: 0, code: false };
+  const block = text.slice(from, blocks[index + 1]?.at);
+  return cut(block, { start: at - from, end: at - from + end - start }, code);
 }
 
 /** `at`: where the row's own match starts, when the words hold several and the daemon says which. */

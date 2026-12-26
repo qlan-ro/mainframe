@@ -57,7 +57,9 @@ it('attaches only finished replies and lets the user remove the conversation wit
   registerSideChat('s', 'p');
   attach('s');
   const draft = () => useComposerSegments.getState().byThread.s!;
-  expect(draft().committed.map((s) => s.quote)).toEqual(['The main chat so far\n\nYou: Question\n\nAssistant: Answer']);
+  expect(draft().committed.map((s) => s.quote)).toEqual([
+    expect.stringMatching(/^The main chat so far, up to 11:41.*\n\nYou: Question\n\nAssistant: Answer$/),
+  ]);
   expect(draft().committed[0]!.source).toMatch(/^Up to 11:41/);
   useComposerSegments.getState().dismiss('s', draft().committed[0]!.id);
   expect(draft().committed).toEqual([]);

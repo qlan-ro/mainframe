@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import type { BackgroundTaskOutput } from '@/lib/api/background-tasks';
 import { isOngoing, type ActivityEntry } from './activity-model';
 import { groupActivity } from './activity-status';
+import { activityCounts } from './activity-counts';
 import { ActivityRow } from './ActivityRow';
 import { CommandOutputDialog } from './CommandOutputDialog';
 import { PanelEmpty, PanelRow, PanelSection, SECTION_HEADER } from './PanelSection';
@@ -219,20 +220,6 @@ function NoneOngoing({ known, retry }: { known: boolean; retry: () => void }) {
   );
 }
 
-/** Says what a folded section leaves out: work that waits has no row there. */
-function activityCounts(ongoing: readonly ActivityEntry[], failed: number): string {
-  const count = (state: ActivityEntry['state']) => ongoing.filter((row) => row.state === state).length;
-  const [queued, scheduled] = [count('queued'), count('scheduled')];
-  return [
-    [count('running'), 'running'],
-    [queued + scheduled, queued && scheduled ? 'waiting' : queued ? 'queued' : 'scheduled'],
-    [failed, 'failed'],
-  ]
-    .filter(([total]) => total)
-    .map((part) => part.join(' '))
-    .join(' · ');
-}
-
 export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
   const sectionRef = useActivityReveal(columnId);
   const hasMore = useChatExtras()?.state.historyWindow?.hasMore ?? false;
@@ -244,7 +231,7 @@ export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
   const open = useUiPrefs((s) => isSessionPanelSectionOpen(s.sessionPanelSections, 'activity'));
   const toggle = useUiPrefs((s) => s.toggleSessionPanelSection);
   const groups = activityGroups(ongoing, entries, true);
-  const counts = activityCounts(ongoing, failed);
+  const counts = activityCounts(ongoing);
   const prior = activityGroups(earlier, entries, false).flat();
   const scope: EntryScope = { entries, chatId, adapterId, columnId, now, jumps, showOutput: show, onFocusLost };
   return (
@@ -260,9 +247,20 @@ export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
             onClick={() => toggle('activity')}
             className={cn(SECTION_HEADER, 'focus-visible:focus-line-inset')}
           >
-            <ChevronRight className={cn('size-3', open && 'rotate-90')} />
             Activity
-            {known && <FadeLabel className="ml-auto">{counts}</FadeLabel>}
+            <ChevronRight className={cn('mb-0.5 size-3', open && 'rotate-90')} />
+            {known && (
+              <FadeLabel className="ml-auto">
+                {counts}
+                {/* Open, Earlier says it. */}
+                {!open && failed > 0 && (
+                  <>
+                    {counts && ' · '}
+                    <span className="text-fail">{failed} failed</span>
+                  </>
+                )}
+              </FadeLabel>
+            )}
           </button>
         </h3>
       }

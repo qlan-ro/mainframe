@@ -54,7 +54,7 @@ it('has the menu of the main chat, and acts on the chat of its own tab', async (
   );
   openMenu();
   const rows = String(screen.getAllByRole('menuitem').map((row) => row.textContent));
-  expect(rows).toMatch(/^Pin,Rename,Tags,Fork.*,First,Search,Last,Archive$/);
+  expect(rows).toMatch(/^Pin,Rename,Tags,Fork.*,First,Search.*,Last,Archive$/);
   await act(async () => fireEvent.click(screen.getByText('Archive')));
   expect([...useArchiving.getState()]).toEqual([JSON.stringify([getActiveDaemon().id, 'kid'])]);
 

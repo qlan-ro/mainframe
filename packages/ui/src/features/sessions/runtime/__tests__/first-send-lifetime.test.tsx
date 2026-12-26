@@ -33,7 +33,7 @@ import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
 import { getDraftConfig, patchDraftConfig } from '../draft-config';
 
 const create = vi.mocked(createAcpSession);
-const MAYBE_SENT = 'Your message may not have been sent.';
+const MAYBE_SENT = 'May not have been sent: ';
 
 it('follows its own session, through a switch while it is still on its way', async () => {
   mount();

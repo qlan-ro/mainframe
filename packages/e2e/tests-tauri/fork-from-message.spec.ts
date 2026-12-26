@@ -73,7 +73,7 @@ test.describe('§fork-from-message (fork-capable mock)', () => {
     await expect(forkTab(page)).toBeVisible({ timeout: 15_000 });
     await page.locator('[data-testid^="workspace-actions-chat-"]').click();
     const parent = page.getByTestId('session-menu-parent');
-    await expect(parent).toHaveText('Open parent session');
+    await expect(parent).toHaveText(/^Open /);
     await expect(parent).toBeEnabled();
     await page.keyboard.press('Escape');
     await expect(parent).toBeHidden();

@@ -258,5 +258,5 @@ it('says a message that was on its way when the app closed may have been sent', 
   prompt.mockReturnValueOnce(new Promise(() => {}));
   await sendIn('tab', { text: 'ship it' });
   await restart(chatId);
-  expect(notices('tab')[0]).toHaveTextContent('Your message may not have been sent.');
+  expect(notices('tab')[0]).toHaveTextContent('May not have been sent: Mainframe closed before it was confirmed.');
 });

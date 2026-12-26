@@ -4,7 +4,7 @@ import { rowName, toolRowFacts } from '@qlan-ro/mainframe-client-core/transcript
 import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { cn } from '@/lib/utils';
-import { plainReply } from '../NativeMessageActionButton';
+import { InlineReply } from './InlineReply';
 import { useRowOpen } from './use-row-open';
 
 /** What an agent did last, in the words of its own row: "Reading docs/quota.md", or its latest prose. */
@@ -26,20 +26,21 @@ export interface AgentPreviewProps {
   /** Whether the row opens by itself, having failed last. */
   failed: boolean;
   status?: string;
-  /** Under a row without an icon. */
-  listed?: boolean;
   text?: string;
 }
 
-export function AgentPreview({ rowKey, failed, status, listed, text }: AgentPreviewProps) {
+export function AgentPreview({ rowKey, failed, status, text }: AgentPreviewProps) {
   const { open } = useRowOpen(rowKey, failed);
   if (open || !text) return null;
   return (
     <FadeName
       data-testid="chat-agent-preview"
-      className={cn('text-meta', status === 'failed' ? 'text-fail' : 'text-muted-foreground', !listed && 'pl-6')}
+      className={cn(
+        'pl-6 text-sm',
+        status === 'failed' ? 'text-fail' : status === 'success' ? 'text-foreground' : 'text-muted-foreground',
+      )}
     >
-      {plainReply(text.slice(0, 300))}
+      <InlineReply text={text.slice(0, 300)} />
     </FadeName>
   );
 }

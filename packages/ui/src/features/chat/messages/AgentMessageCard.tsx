@@ -1,7 +1,8 @@
 import { DroppedDraft, droppedContent } from './DroppedDraft';
 import { Bot, ListChecks, TriangleAlert } from 'lucide-react';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { RowDisclosure } from './turn/RowDisclosure';
+import { Hint } from '@/components/ui/hint';
+import { FadeName } from '../parts/FadeName';
 import { useChatTitle, useOpenSender } from '../orchestration/use-session-items';
 import { MarkerPill } from '../tools/markers/MarkerPill';
 import { Prose } from './turn/Prose';
@@ -17,14 +18,16 @@ function ChatName({ chatId, written }: { chatId: string; written?: string }) {
   const open = useOpenSender(chatId);
   const label = title ?? 'another chat';
   return open ? (
-    <button
-      type="button"
-      className="mf-link min-w-0 rounded-sm focus-visible:focus-line-inset"
-      data-testid={`chat-prompt-sender-${chatId}`}
-      onClick={open}
-    >
-      <FadeLabel>{label}</FadeLabel>
-    </button>
+    <Hint label="Open this session">
+      <button
+        type="button"
+        className="mf-link min-w-0 rounded-sm focus-visible:focus-line-inset"
+        data-testid={`chat-prompt-sender-${chatId}`}
+        onClick={open}
+      >
+        <FadeName>{label}</FadeName>
+      </button>
+    </Hint>
   ) : (
     <FadeLabel className="text-foreground">{label}</FadeLabel>
   );
@@ -58,13 +61,33 @@ function DroppedBody({ chatId, body }: { chatId: string; body: string }) {
   const title = useChatTitle(chatId);
   const { reason, unsent } = droppedContent(body);
   const named = reason.split(`${chatId}'s`).join("that chat's").split(chatId);
+  const note = named.join(title ? `“${title}”` : 'another chat').replace(/^.*? was not delivered[.:]\s*/s, '');
+  const why = note.charAt(0).toUpperCase() + note.slice(1);
+  return unsent ? <DroppedDraft chatId={chatId} text={unsent} reason={why} /> : <Prose text={why} />;
+}
+
+/** `fromChatId` is where the message was headed, not who wrote it. */
+function DroppedMessage({ message, messageId }: { message: AgentMessage; messageId: string }) {
+  const { fromChatId: chatId, body, fromTitle } = message;
   return (
-    <>
-      <Prose text={named.join(title ? `“${title}”` : 'another chat').replace(/^Your queued message/, 'Message')} />
-      {unsent && <DroppedDraft chatId={chatId} text={unsent} />}
-    </>
+    <div className="w-full" data-text-part data-testid={`chat-agent-message-card-${messageId}`}>
+      <MarkerPill
+        defaultOpen
+        keepIcon
+        rowKey={`dropped:${messageId}`}
+        testId={`chat-dropped-${messageId}`}
+        icon={TriangleAlert}
+        state="failed"
+        label="Not delivered to"
+        target={useChatTitle(chatId) ?? fromTitle ?? 'another chat'}
+      >
+        <DroppedBody chatId={chatId} body={body} />
+      </MarkerPill>
+    </div>
   );
 }
+
+type AgentMessage = Extract<ParsedAgentText, { message: unknown }>['message'];
 
 export function AgentMessageCard({ parsed, messageId }: { parsed: ParsedAgentText; messageId: string }) {
   if (parsed.type === 'task-results') {
@@ -77,26 +100,7 @@ export function AgentMessageCard({ parsed, messageId }: { parsed: ParsedAgentTex
     );
   }
   const { message } = parsed;
-  // `dropped` is a delivery notice, not an attributed turn: its `fromChatId`
-  // is the target the send was headed to, not a speaker, so the header names
-  // only the notice — the body (the daemon's note) already says which chat.
-  if (message.kind === 'dropped') {
-    return (
-      <div className="w-full" data-text-part data-testid={`chat-agent-message-card-${messageId}`}>
-        <RowDisclosure
-          defaultOpen
-          rowKey={`dropped:${messageId}`}
-          testId={`chat-dropped-${messageId}`}
-          name="Message not delivered"
-          verb="Message not delivered"
-          status="error"
-          icon={<TriangleAlert className="size-3.5 text-fail" />}
-        >
-          <DroppedBody chatId={message.fromChatId} body={message.body} />
-        </RowDisclosure>
-      </div>
-    );
-  }
+  if (message.kind === 'dropped') return <DroppedMessage message={message} messageId={messageId} />;
   return (
     <UserBubble
       testId={`chat-agent-message-card-${messageId}`}

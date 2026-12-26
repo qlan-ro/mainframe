@@ -1,6 +1,9 @@
 import { useRef, type MouseEvent as ClickEvent } from 'react';
 import { CornerLeftUp, Folder, Search } from 'lucide-react';
-import { ContextMenuItem } from '@/components/ui/context-menu';
+import { ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut } from '@/components/ui/context-menu';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { chordHint } from '@/features/shortcuts/chord-hint';
+import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 import { SessionActions } from '@/features/session-actions/SessionActions';
 import { useRowActions } from '@/features/sessions/sidebar/use-row-actions';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
@@ -47,6 +50,7 @@ interface SessionMenuExtrasProps {
 
 /** The rows an open session's menu has beyond those of its sidebar row. */
 export function SessionMenuExtras({ parent, projectName, project, sideChat }: SessionMenuExtrasProps) {
+  const searchKey = useKeybindingsStore(() => chordHint('app.search-palette'));
   return (
     <>
       {projectName && (
@@ -62,13 +66,15 @@ export function SessionMenuExtras({ parent, projectName, project, sideChat }: Se
           onSelect={parent.onActivate}
         >
           <CornerLeftUp />
-          Open parent session
+          <FadeLabel className="max-w-60">{parent.name ? `Open “${parent.name}”` : 'Open parent session'}</FadeLabel>
         </ContextMenuItem>
       )}
       <SessionActions menu narrow={sideChat} />
+      <ContextMenuSeparator />
       <ContextMenuItem data-testid="session-menu-search" onSelect={openSearch}>
         <Search />
         Search
+        <ContextMenuShortcut>{searchKey}</ContextMenuShortcut>
       </ContextMenuItem>
     </>
   );

@@ -107,6 +107,8 @@ function ToolMarker({ unit, part, listed }: MarkerProps) {
         name={[facts.label, facts.target].filter(Boolean).join(' ')}
         verb={facts.label}
         target={facts.target}
+        mono={facts.mono}
+        strongTarget={listed}
         icon={<Icon />}
         receipt={facts.receipt}
         anchor={{ 'data-activity-id': part.toolCallId }}

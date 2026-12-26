@@ -7,6 +7,7 @@
  * anymore — the multi-quote segment model replaced it.
  */
 import { FadeLabel } from '@/components/ui/fade-label';
+import { findMainChat } from '@/features/side-chat/main-chat-quote';
 import { XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -36,7 +37,9 @@ export function SegmentQuotePill({
               data-testid="composer-quote-text"
               className="block min-w-0 text-left text-control/[19px] focus-visible:focus-line"
             >
-              <FadeLabel contentClassName="max-h-[40vh] overflow-y-auto whitespace-pre-wrap">{quote}</FadeLabel>
+              <FadeLabel contentClassName="max-h-[40vh] overflow-y-auto whitespace-pre-wrap">
+                {findMainChat(quote)?.title ?? quote}
+              </FadeLabel>
             </button>
           </PopoverTrigger>
           <PopoverContent className="max-h-[40vh] overflow-auto wrap-anywhere whitespace-pre-wrap">

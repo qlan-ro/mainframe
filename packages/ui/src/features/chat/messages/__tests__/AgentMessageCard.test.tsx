@@ -60,13 +60,13 @@ describe('AgentMessageCard', () => {
 
   it.each([
     ['chat_2', 'another chat'],
-    ['c1', '“Review PR 12853”'],
+    ['c1', 'Review PR 12853'],
   ])('draws a send dropped on its way to %s as a notice that names the chat, never its id', (fromChatId, name) => {
     const body = `Your queued message to ${fromChatId} was not delivered: ${fromChatId}'s permission mode changed.`;
     showMessage({ kind: 'dropped', fromChatId, body });
-    expect(screen.getByRole('button', { name: /Message not delivered/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: `Not delivered to ${name}` })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('chat-agent-message-card-m')).toHaveTextContent(
-      `Message to ${name} was not delivered: that chat's permission mode changed.`,
+      "That chat's permission mode changed.",
     );
     expect(screen.queryByTestId('chat-agent-message-attribution')).toBeNull();
     expect(screen.queryByTestId('chat-user-bubble')).toBeNull();

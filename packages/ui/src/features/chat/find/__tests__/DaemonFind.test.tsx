@@ -10,6 +10,7 @@ vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (state: unknown) => unknown) => select({ thread: { messages: f.messages } }),
 }));
 vi.mock('../../runtime/chat-extras', () => ({
+  useChatExtrasSelector: () => undefined,
   useChatExtras: () => ({
     state: { chatId: 'chat' },
     canSearchHistory: f.canSearch,
@@ -268,8 +269,7 @@ it('lists who said each match, when, and the words around it, whether or not the
   expect(rows.map((row) => row.textContent)).toEqual([
     `You…a needle, a Needle${asked}`,
     'AgentThreaded the needle, then a needle',
-    `AgentRun the whole suite again. A needle here, and a needle there.${replied}`,
-    `Agent…suite again. A needle here, and a needle there.${replied}`,
+    ...Array(2).fill(`AgentA needle here, and a needle there.${replied}`),
   ]);
   const before = (row: HTMLElement) => row.querySelector('mark')!.previousSibling!.textContent;
   expect(rows.map((row) => row.querySelector('mark')!.textContent)).toEqual(['Needle', 'needle', 'needle', 'needle']);

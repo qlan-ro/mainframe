@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { ChevronDown, Ellipsis, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Hint } from '@/components/ui/hint';
+import { FadeName } from '../parts/FadeName';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { TitleBarButton } from '@/layout/TitleBarButton';
 import { useOpenBot } from '@/features/projects/bot-directory';
@@ -21,29 +23,33 @@ function PathLinks({ title, parent, project }: PathProps) {
     <div className="flex min-w-0 shrink items-center text-muted-foreground empty:hidden @max-[26rem]/trailing:hidden">
       {title.projectName && (
         <>
-          <Button
-            variant="ghost"
-            data-testid="session-action-project"
-            className="max-w-[18cqi] min-w-0 shrink px-1 font-normal"
-            onClick={project}
-          >
-            <FadeLabel>{title.projectName}</FadeLabel>
-          </Button>
+          <Hint label="Open the project page">
+            <Button
+              variant="ghost"
+              data-testid="session-action-project"
+              className="max-w-[18cqi] min-w-0 shrink px-1 font-normal"
+              onClick={project}
+            >
+              <FadeName>{title.projectName}</FadeName>
+            </Button>
+          </Hint>
           /
         </>
       )}
       {parent && (
         <>
-          <Button
-            variant="ghost"
-            className="max-w-[18cqi] min-w-0 shrink px-1 font-normal"
-            data-testid="session-action-parent"
-            disabledReason={parent.onActivate ? undefined : parent.text}
-            aria-label={'Open parent session. ' + parent.text}
-            onClick={parent.onActivate}
-          >
-            <FadeLabel>{parent.name ?? parent.text}</FadeLabel>
-          </Button>
+          <Hint label={parent.text}>
+            <Button
+              variant="ghost"
+              className="max-w-[18cqi] min-w-0 shrink px-1 font-normal"
+              data-testid="session-action-parent"
+              disabledReason={parent.onActivate ? undefined : parent.text}
+              aria-label={'Open parent session. ' + parent.text}
+              onClick={parent.onActivate}
+            >
+              <FadeName>{parent.name ?? parent.text}</FadeName>
+            </Button>
+          </Hint>
           /
         </>
       )}
@@ -74,14 +80,17 @@ function NamedSession({ title, item }: { title: ConversationTitle; item: Session
     useNamedSession(title, item);
   if (renaming)
     return (
-      <SessionRowRename
-        initialTitle={title.name}
-        onCancel={() => setRenaming(false)}
-        onCommit={(name) => {
-          void aui.threadListItem.rename(name);
-          setRenaming(false);
-        }}
-      />
+      <div className="flex min-w-0 flex-1 items-center">
+        <PathLinks {...path} />
+        <SessionRowRename
+          initialTitle={title.name}
+          onCancel={() => setRenaming(false)}
+          onCommit={(name) => {
+            void aui.threadListItem.rename(name);
+            setRenaming(false);
+          }}
+        />
+      </div>
     );
   return (
     <div className="flex min-w-0 flex-1 items-center">

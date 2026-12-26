@@ -3,15 +3,16 @@
 /** A message that did not go out, above the field of every composer of its thread. */
 import { sendErrorMessage } from '@/features/chat/controller/describe-send-error';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Hint } from '@/components/ui/hint';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { mfToast } from '@/lib/toast';
 import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { change, drop, REMOVABLE, useRecordsOf } from '../../outbox/outbox';
 import type { OutboxRecord } from '../../outbox/record';
-import { MISSING_AFTER_MOVE, unsentTitle } from '../../outbox/report-unsent';
+import { MISSING_AFTER_MOVE } from '../../outbox/report-unsent';
 import { useShownRecords } from '../../outbox/use-bring-back';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { focusVisibleComposer } from '../focus-composer';
@@ -50,26 +51,45 @@ function actions({ namesOnly, onRestore, onRetry, unarchive, onDiscard }: Notice
     if (await writeToClipboard(text)) mfToast.success('Copied');
     else mfToast.error('Couldn’t copy the text');
   };
+  const remove = namesOnly ? 'Remove names' : 'Remove';
   return (
     <span className="ml-auto flex flex-wrap items-center gap-1">
       {onRetry && (
-        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-retry" onClick={onRetry}>
+        <Button type="button" variant="link" size="xs" data-testid="composer-unsent-retry" onClick={onRetry}>
           {unarchive ? 'Unarchive and send' : 'Send now'}
         </Button>
       )}
       {onRestore && (
-        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-restore" onClick={onRestore}>
-          Edit
-        </Button>
+        <Hint label="Edit">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Edit"
+            data-testid="composer-unsent-restore"
+            onClick={onRestore}
+          >
+            <Pencil />
+          </Button>
+        </Hint>
       )}
-      {text !== '' && (
+      {!onRestore && text !== '' && (
         <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-copy" onClick={() => void copy()}>
           Copy text
         </Button>
       )}
-      <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-discard" onClick={onDiscard}>
-        {namesOnly ? 'Remove names' : 'Remove'}
-      </Button>
+      <Hint label={remove}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={remove}
+          data-testid="composer-unsent-discard"
+          onClick={onDiscard}
+        >
+          <X />
+        </Button>
+      </Hint>
     </span>
   );
 }
@@ -80,9 +100,17 @@ function explanation({ lost, reason }: OutboxRecord, namesOnly?: boolean) {
   return lostNote(lost, namesOnly);
 }
 
+const standing = ({ state }: OutboxRecord, namesOnly?: boolean) =>
+  namesOnly ? 'Missing files' : state === 'uncertain' ? 'May not have been sent' : 'Not sent';
+
+/** A reason follows "Not sent:", so its first word is no longer the start of a sentence. */
+const continued = (reason: string) =>
+  reason.replace(/^(The|This|Its|Your|Could|Couldn’t)\b/, (word) => word.toLowerCase());
+
 function Notice(props: NoticeProps) {
   const { entry, namesOnly } = props;
   const text = namesOnly ? '' : textOf(entry);
+  const why = explanation(entry, namesOnly);
   return (
     <div
       role="alert"
@@ -92,9 +120,10 @@ function Notice(props: NoticeProps) {
       <CircleAlert className="size-4 shrink-0 text-fail" aria-hidden />
       <span className="flex min-w-40 flex-1 flex-col">
         {text && <FadeLabel>{text}</FadeLabel>}
-        <span className="font-medium">{namesOnly ? 'Missing files' : unsentTitle(entry)}</span>
-        <span data-testid="composer-unsent-reason" className="text-xs wrap-anywhere text-muted-foreground">
-          {explanation(entry, namesOnly)}
+        <span className="text-xs wrap-anywhere text-fail">
+          {standing(entry, namesOnly)}
+          {why && ': '}
+          <span data-testid="composer-unsent-reason">{why && continued(why)}</span>
         </span>
         {entry.unsaved && (
           <span data-testid="composer-unsent-unsaved" className="text-xs wrap-anywhere text-muted-foreground">

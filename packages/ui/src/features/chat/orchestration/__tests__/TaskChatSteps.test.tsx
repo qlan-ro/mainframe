@@ -92,7 +92,7 @@ it.each<[string, ChatThreadState['loadState'], Messages, string]>([
   show({ loadState, messages });
   const row = loadState.type === 'loading' ? screen.getByRole('status') : screen.getByTestId(NOTE);
   expect(row).toHaveTextContent(note);
-  expect(screen.queryAllByText('Held')).toHaveLength(messages.length);
+  expect(screen.queryAllByText(/Held/)).toHaveLength(messages.length);
 });
 
 it('shows the latest twenty messages, with the task’s own files, and opens the full chat for the rest', async () => {
@@ -125,14 +125,14 @@ it.each([
   ],
 ])('keeps the parent’s brief, clamped, once its message left the window and %s repeats it', async (_who, again, by) => {
   const earlier = Array.from({ length: 24 }, (_, i) => assistant([text(`step ${i}`)], `a${i}`));
-  show({ messages: [...earlier, user(again, 'follow-up')] }, { prompt: BRIEF });
+  show({ messages: [...earlier, user(again, 'follow-up')] }, { prompt: BRIEF, toolCallId: `tu-${by.length}` });
   const prompt = within(screen.getByTestId('chat-agent-prompt'));
   expect(prompt.queryByTestId('chat-agent-message-attribution')).toBeNull();
   expect(screen.queryAllByTestId('chat-agent-message-card-follow-up').map((card) => card.textContent)).toEqual(
     by.map((from) => expect.stringContaining(from)),
   );
   await userEvent.click(prompt.getByText(/^Asked:/));
-  expect(screen.getByTestId('chat-agent-prompt')).toHaveAttribute('open');
+  expect(screen.getByTestId('chat-agent-prompt')).toHaveAttribute('data-state', 'open');
   expect(screen.getAllByText(BRIEF)).toHaveLength(2);
 });
 
