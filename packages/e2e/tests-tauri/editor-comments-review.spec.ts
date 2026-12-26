@@ -77,7 +77,7 @@
  *   editor-context-menu-quote-ref  — Quote reference ("path:line" → composer quote)
  *   editor-context-menu-go-to-def  — Go to definition (disabled unless LSP ready)
  *   editor-context-menu-find-refs  — Find all references (disabled unless LSP ready)
- *   composer-code-tile / composer-note-add / composer-note-input / composer-draft-item-remove
+ *   composer-code-tile / composer-note-input / composer-draft-item-remove
  *                                  — the annotation's tile in the composer, its note, its ×
  *   chat-user-review-comment       — the parsed review-comment message card
  *   chat-user-review-comment-L<n>  — one comment section within that card
@@ -329,7 +329,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(tile).toBeVisible({ timeout: 5_000 });
     await expect(tile).toContainText('review.ts:2');
 
-    await tile.getByTestId('composer-note-add').click();
+    await expect(tile.getByTestId('composer-note-input')).toBeFocused();
     await page.getByTestId('composer-note-input').fill('Return early here');
     await page.getByTestId('composer-note-input').press('Enter');
     await expect(tile).toContainText('Return early');

@@ -9,6 +9,7 @@
 import { create } from 'zustand';
 
 interface ItemBase {
+  selection?: boolean;
   id: string;
   note: string;
 }
@@ -40,6 +41,7 @@ interface DraftContentState {
   restore: (threadId: string, items: readonly DraftItem[]) => void;
   setNote: (threadId: string, itemId: string, note: string) => void;
   remove: (threadId: string, itemId: string) => void;
+  removeGroup: (threadId: string, ids: string[]) => () => void;
   clear: (threadId: string) => void;
 }
 
@@ -56,7 +58,10 @@ export const useDraftContent = create<DraftContentState>((set) => {
   return {
     byThread: {},
     add: (threadId, items) =>
-      update(threadId, (current) => [...current, ...items.map((item) => ({ ...item, id: crypto.randomUUID() }))]),
+      update(threadId, (current) => [
+        ...current,
+        ...items.map((item) => ({ ...item, selection: !item.note.trim(), id: crypto.randomUUID() })),
+      ]),
     restore: (threadId, items) =>
       update(threadId, (current) => [
         ...items.filter((item) => !current.some((kept) => kept.id === item.id)),
@@ -65,6 +70,18 @@ export const useDraftContent = create<DraftContentState>((set) => {
     setNote: (threadId, itemId, note) =>
       update(threadId, (current) => current.map((item) => (item.id === itemId ? { ...item, note } : item))),
     remove: (threadId, itemId) => update(threadId, (current) => current.filter((item) => item.id !== itemId)),
+    removeGroup: (threadId, ids) => {
+      const before = draftItemsOf(threadId);
+      const order = before.map((item) => item.id);
+      const removed = before.filter((item) => ids.includes(item.id));
+      update(threadId, (current) => current.filter((item) => !ids.includes(item.id)));
+      return () =>
+        update(threadId, (current) => {
+          const kept = new Map(current.map((item) => [item.id, item]));
+          for (const item of removed) if (!kept.has(item.id)) kept.set(item.id, item);
+          return [...order.flatMap((id) => kept.get(id) ?? []), ...current.filter((item) => !order.includes(item.id))];
+        });
+    },
     clear: (threadId) => update(threadId, (current) => (current.length === 0 ? current : NO_ITEMS)),
   };
 });

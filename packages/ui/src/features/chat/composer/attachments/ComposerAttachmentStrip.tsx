@@ -2,8 +2,7 @@
 
 /**
  * What the draft carries above its quotes and text (C14): the pending files
- * and images, then the preview captures and code annotations. One tile shape
- * for all (`draft-content/DraftTile.tsx`); they wrap.
+ * and images, then the preview captures and code annotations. Selections open inline.
  *
  * aui owns the files (`ComposerPrimitive.Attachments` feeds one
  * `AttachmentPrimitive` context per pending file); the rest is
@@ -11,7 +10,7 @@
  * (`useAttachmentSrc`, `AttachmentPreviewDialog`) stay in the vendored
  * `components/ui/assistant-ui/attachment.tsx`.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AttachmentPrimitive, ComposerPrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import { AttachmentPreviewDialog, useAttachmentSrc } from '@/components/ui/assistant-ui/attachment';
 import { AttachmentTrigger } from '@/components/ui/attachment';
@@ -108,21 +107,27 @@ function ComposerAttachmentTile({ insertAsText }: { insertAsText?: InsertPasteAs
   );
 }
 
-/** A new tile from the workspace brings the caret to the field below it, as a new quote does. */
-function useFocusFieldOnAdd() {
+function useFocusOnAdd() {
   const ref = useRef<HTMLDivElement>(null);
-  const count = useDraftItems(useActiveThreadId()).length;
-  const shown = useRef(count);
+  const threadId = useActiveThreadId();
+  const items = useDraftItems(threadId);
+  const previous = useRef({ threadId, items });
+  const [editing, setEditing] = useState<string>();
   useEffect(() => {
-    const added = count > shown.current;
-    shown.current = count;
-    if (!added) return;
+    const before = previous.current;
+    previous.current = { threadId, items };
+    if (threadId !== before.threadId || items.length <= before.items.length) return;
+    const last = items[items.length - 1];
+    if (last?.selection && !before.items.some((item) => item.id === last.id)) {
+      setEditing(last.id);
+      return;
+    }
     ref.current
       ?.closest('[data-testid="chat-composer"]')
-      ?.querySelector<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      ?.querySelector<HTMLElement>('[data-testid="chat-composer-input"]')
       ?.focus();
-  }, [count]);
-  return ref;
+  }, [items, threadId]);
+  return { ref, editing, setEditing };
 }
 
 /**
@@ -131,7 +136,7 @@ function useFocusFieldOnAdd() {
  * scrolls, with the fifth showing.
  */
 export function ComposerAttachments({ insertAsText }: { insertAsText?: InsertPasteAsText }) {
-  const ref = useFocusFieldOnAdd();
+  const { ref, editing, setEditing } = useFocusOnAdd();
   return (
     <div
       ref={ref}
@@ -141,7 +146,7 @@ export function ComposerAttachments({ insertAsText }: { insertAsText?: InsertPas
       <ComposerPrimitive.Attachments>
         {() => <ComposerAttachmentTile insertAsText={insertAsText} />}
       </ComposerPrimitive.Attachments>
-      <DraftContentTiles />
+      <DraftContentTiles editing={editing} setEditing={setEditing} />
       <FileReferenceTile />
     </div>
   );
