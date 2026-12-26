@@ -82,7 +82,7 @@ it.each([
     'file_change',
     change('/repo/a.ts', 'update', '\n\nMoved to: /repo/b.ts', '/repo/b.ts'),
     'Move /repo/a.ts → /repo/b.ts',
-    'Moves this file. Its lines stay the same.',
+    'Moves this file. Its lines stay the same. Replaces a file already at the new path.',
   ],
   [
     'an edit of every match into itself',
@@ -97,6 +97,15 @@ it.each([
   expect(title()).toBe(heading);
   expect(screen.getByTestId('chat-permission-edits').textContent).toBe(said);
   expect(readNext('the change')).toBe(`${heading}\n${said}`);
+});
+
+it.each([
+  ['add', '/repo/b.ts', 'first\nsecond\n', null, 'Replaces this file if it already exists.'],
+  ['update', '/repo/a.ts', '@@ -1 +1 @@\n-first\n+second\n', '/repo/b.ts', 'Replaces a file already at the new path.'],
+])('says that Codex can replace a file, beside the lines of an %s', (type, path, diff, movedTo, said) => {
+  show(gate(change(path, type, diff, movedTo), { toolName: 'file_change' }));
+  expect(screen.getByText(said)).toBeVisible();
+  expect(screen.getByTestId('chat-permission-diff')).toHaveTextContent('second');
 });
 
 it('names the notebook a cell edit changes', () => {

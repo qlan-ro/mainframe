@@ -14,13 +14,19 @@ const WITHOUT_LINES: Record<string, string> = {
   Write: EMPTIES,
   Create: EMPTIES,
   Delete: 'Deletes this file.',
-  Move: 'Moves this file. Its lines stay the same.',
+  Move: 'Moves this file. Its lines stay the same. Replaces a file already at the new path.',
+};
+
+/** What Codex overwrites without saying so, by its verb. */
+const REPLACES: Record<string, string> = {
+  Create: 'Replaces this file if it already exists.',
+  Move: 'Replaces a file already at the new path.',
 };
 
 /** What the lines don't say. */
 function editNote({ verb, raw, hunks, everyMatch }: RequestedEdit): string | undefined {
   if (raw === undefined && hunks.length === 0) return WITHOUT_LINES[verb] ?? 'No lines change.';
-  return everyMatch ? EVERY_MATCH : undefined;
+  return everyMatch ? EVERY_MATCH : REPLACES[verb];
 }
 
 const changeText = (edit: RequestedEdit) =>
