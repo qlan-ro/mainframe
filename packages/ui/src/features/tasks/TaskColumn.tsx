@@ -88,7 +88,7 @@ export function TaskColumn({
           right-aligned (design: 12-todos.jsx:617, finding 9.15). */}
       <div className="flex shrink-0 items-center gap-[7px] px-3.5 pb-4 pt-2.5">
         <span className="text-xs font-medium text-muted-foreground">{STATUS_NAMES[status]}</span>
-        {!incomplete && <CountBadge count={shared.length + todos.length} variant="info" />}
+        {!incomplete && <CountBadge count={shared.length + todos.length} />}
       </div>
 
       {/* Cards — 9px gap per design (12-todos.jsx:621, finding 9.14). Grid's

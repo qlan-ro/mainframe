@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custom';
 import { arrangeSessions } from '../../sessions/view-model/group-sessions';
-import { chatRows, NO_PROJECT, projectTree, type LinkedTreeRow, type TreeInput } from '../project-tree';
+import { NO_PROJECT, projectTree, type LinkedTreeRow, type TreeInput } from '../project-tree';
 
 const NOW = Date.parse('2026-12-22T12:00:00Z');
 const waiting = { displayStatus: 'waiting', hasPending: true };
@@ -142,7 +142,7 @@ it('places a teammate’s chat by time, never between a chat and its forks', () 
     'site-run',
     'late',
   ]);
-  expect(chatRows(tree({}, { linked: shared })).map((r) => r.title)).toEqual(
+  expect(tree({}, { linked: shared }).flatMap(({ rows }) => rows.map((r) => r.title))).toEqual(
     expect.arrayContaining(['late', 'site-wait']),
   );
 });

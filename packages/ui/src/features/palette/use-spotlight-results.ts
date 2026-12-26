@@ -13,7 +13,7 @@ import type { ParsedQuery } from './palette-modes';
 import { getPaletteCommands, filterCommands } from './palette-commands';
 import { useWorkspaceSymbols } from './use-workspace-symbols';
 
-export type RowType = 'conversation' | 'session' | 'project' | 'bot' | 'file' | 'command' | 'symbol' | 'change';
+type RowType = 'conversation' | 'session' | 'project' | 'bot' | 'file' | 'command' | 'symbol' | 'change';
 
 export interface SpotlightRow {
   type: RowType;

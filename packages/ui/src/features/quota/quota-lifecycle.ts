@@ -1,11 +1,4 @@
-/**
- * Pure quota-lifecycle helpers — a verbatim mirror of `packages/core/src/quota/`
- * (window-lifecycle.ts / status.ts / tightest-window.ts / constants.ts). The UI
- * package must NOT depend on the `@qlan-ro/mainframe-core` sidecar process, so
- * this copy stays in sync with the source (same pattern as `resolveSkillName`).
- * No quota logic is authored in React — components consume these + the
- * view-model derivations in `quota-format.ts`.
- */
+/** Which quota windows can still be trusted, and when a provider's numbers are stale. */
 import type { ProviderQuota, QuotaWindow } from '@qlan-ro/mainframe-types';
 
 /** How long a session window stays trusted when the provider gives no resetsAt. */
@@ -47,11 +40,4 @@ export function collectQuotaWindows(quota: ProviderQuota): QuotaWindow[] {
 export function deriveProviderStatus(quota: ProviderQuota, now: number): 'ok' | 'unknown' {
   const hasTrustedWindow = collectQuotaWindows(quota).some((window) => isWindowTrusted(window, quota.observedAt, now));
   return hasTrustedWindow ? 'ok' : 'unknown';
-}
-
-/** The single number that will actually stop the user: max usedPercent among trusted windows. */
-export function selectTightestWindow(quota: ProviderQuota, now: number): QuotaWindow | undefined {
-  const trusted = collectQuotaWindows(quota).filter((window) => isWindowTrusted(window, quota.observedAt, now));
-  if (trusted.length === 0) return undefined;
-  return trusted.reduce((tightest, window) => (window.usedPercent > tightest.usedPercent ? window : tightest));
 }

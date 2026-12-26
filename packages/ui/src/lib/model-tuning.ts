@@ -37,15 +37,6 @@ export function effortOptions(model: AdapterModel) {
   return (model.supportedEfforts ?? []).map((id) => ({ id, ...EFFORT_META[id] }));
 }
 
-export function visibleFeatures(model: AdapterModel) {
-  return (TUNABLE_FEATURES as readonly TunableFeature[])
-    .filter((f) => model[f.capability])
-    .map((f) => ({
-      key: f.key,
-      ...FEATURE_LABELS[f.key],
-    }));
-}
-
 /** What a chat that chose nothing runs at. */
 export type TuningDefaults = ProviderConfig & {
   /** The effort set in the CLI's own configuration; absent when it sets none. */

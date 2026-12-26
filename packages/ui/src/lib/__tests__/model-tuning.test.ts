@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import type { AdapterModel } from '@qlan-ro/mainframe-types';
-import { displayEffort, effortOptions, visibleFeatures } from '../model-tuning.js';
+import { displayEffort, effortOptions } from '../model-tuning.js';
 
 const model = (capabilities: Partial<AdapterModel>): AdapterModel => ({ id: 'm', label: 'M', ...capabilities });
 
-it('offers only the efforts and features the model advertises, with labels', () => {
+it('offers only the efforts the model advertises, with labels', () => {
   const efforts = effortOptions(model({ supportedEfforts: ['low', 'xhigh', 'max', 'ultra'] }));
   expect(efforts.map(({ id, label }) => [id, label])).toEqual([
     ['low', 'Low'],
@@ -13,7 +13,6 @@ it('offers only the efforts and features the model advertises, with labels', () 
     ['ultra', 'Ultra'],
   ]);
   expect(efforts.every(({ description }) => description.length > 0)).toBe(true);
-  expect(visibleFeatures(model({ supportsFast: true })).map(({ key }) => key)).toEqual(['fast']);
 });
 
 it.each<[string, ...Parameters<typeof displayEffort>, ReturnType<typeof displayEffort>]>([

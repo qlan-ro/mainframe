@@ -85,14 +85,14 @@ export function dialogSizeFor(sizes: DialogSizes, key: string, fallback: DialogS
 }
 
 /** Whether a turn's work row folds once the turn has ended, or stays open. */
-export type FinishedWork = 'fold' | 'open';
+type FinishedWork = 'fold' | 'open';
 /** Where a URL in a reply opens: the workspace browser, or the system's own. */
 export type LinkTarget = 'workspace' | 'browser';
 
 /** What Enter does while a turn runs; ⌥↵ does the other (C9). */
 export type EnterWhileRunning = 'queue' | 'steer';
 
-export type TranscriptScroller = 'virtualized' | 'plain' | 'shadcn';
+type TranscriptScroller = 'virtualized' | 'plain' | 'shadcn';
 export const usesMountedTranscript = (prefs: { transcriptScroller: TranscriptScroller }) =>
   prefs.transcriptScroller !== 'virtualized';
 

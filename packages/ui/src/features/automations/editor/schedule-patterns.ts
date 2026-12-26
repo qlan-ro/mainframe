@@ -18,7 +18,7 @@ export function patternFor(id: string, previous?: SchedulePattern): SchedulePatt
 }
 
 /** The start of the next hour in the `datetime-local` format a one-off is saved in. */
-export function nextFullHour(now = new Date()): string {
+function nextFullHour(now = new Date()): string {
   const next = new Date(now);
   next.setHours(next.getHours() + 1, 0, 0, 0);
   const pad = (value: number) => String(value).padStart(2, '0');

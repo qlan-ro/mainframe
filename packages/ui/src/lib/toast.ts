@@ -99,7 +99,7 @@ function fire(input: MfToastInput, id: string = input.id ?? `mf-toast-${++nextId
   });
 }
 
-export interface MfRequestToast {
+interface MfRequestToast {
   id: string;
   /** Gate requests warn; offers inform. */
   tone: 'warning' | 'info';

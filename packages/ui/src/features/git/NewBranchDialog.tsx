@@ -28,7 +28,7 @@ import {
 import { newBranchRefusal } from './new-branch-refusal';
 import type { FolderSessions } from './use-branch-sessions';
 
-export const BRANCH_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9/_.-]*$/;
+const BRANCH_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9/_.-]*$/;
 
 export interface NewBranchDialogProps {
   open: boolean;
