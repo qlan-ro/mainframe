@@ -1,13 +1,8 @@
 import { Ellipsis } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } from '@/components/ui/dropdown-menu';
 import type { TodoStatus } from '@/lib/api/todos';
-import { STATUSES, STATUS_NAMES } from '../task-names';
+import { MoveItems } from '../MoveItems';
 import type { SharedTask } from './use-shared-tasks';
 
 export function IssueMenu({
@@ -33,16 +28,12 @@ export function IssueMenu({
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {STATUSES.filter((next) => next !== status).map((next) => (
-            <DropdownMenuItem
-              key={next}
-              data-testid={'tasks-shared-' + next + '-' + id}
-              onSelect={() => onMove(id, next)}
-            >
-              Move to {STATUS_NAMES[next]}
-            </DropdownMenuItem>
-          ))}
+        <DropdownMenuContent align="end" className="w-auto min-w-48">
+          <MoveItems
+            from={status}
+            testIdOf={(next) => 'tasks-shared-' + next + '-' + id}
+            onMove={(next) => onMove(id, next)}
+          />
         </DropdownMenuContent>
       </DropdownMenu>
     </span>

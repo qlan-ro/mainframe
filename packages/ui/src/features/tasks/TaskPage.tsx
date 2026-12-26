@@ -4,18 +4,19 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { mfToast } from '@/lib/toast';
 import type { Todo, UpdateTodoInput } from '@/lib/api/todos';
-import { TaskSelectFields } from './sidebar/TaskSelectFields';
+import { TaskMenus } from './TaskMenus';
+import { TaskStatusIcon } from '../projects/page/TaskStatusIcon';
 import { ChevronRight, Pencil, Play, Trash2 } from 'lucide-react';
 import { useProjectsStore } from '@/store/projects';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { STATE_NAMES, statusInput } from './task-names';
+import { STATE_NAMES } from './task-names';
 import { relativeTime } from './relative-time';
 import { useTasksModal } from './use-tasks-modal';
 import { confirmDeleteTask } from './confirm-delete-task';
 import { SavedAttachments } from './sidebar/TaskAttachments';
 import { selectProjectTodos, useTodosStore } from './use-todos-store';
 import { useTaskSessions } from './task-sessions';
-import { SessionLink } from './TaskSession';
+import { TaskSessionList } from './SessionLink';
 
 interface Props {
   port: number;
@@ -46,15 +47,6 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
         </div>
         <div className="flex flex-col gap-4 min-h-0 overflow-auto">
           <QuickFields port={port} todo={todo} busy={busy} setBusy={setBusy} />
-          {todo.labels.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {todo.labels.map((label) => (
-                <span key={label} className="rounded bg-muted px-1 text-xs wrap-anywhere">
-                  {label}
-                </span>
-              ))}
-            </div>
-          )}
           <div className="text-body space-y-2 wrap-anywhere [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_pre]:overflow-auto [&_code]:bg-muted [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold">
             <ReactMarkdown skipHtml components={{ img: ({ alt }) => <span>{alt}</span> }}>
               {todo.body}
@@ -62,9 +54,7 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
           </div>
           <Dependencies todo={todo} />
           <SavedAttachments port={port} todoId={todo.id} />
-          {sessions?.map((id) => (
-            <SessionLink key={id} id={id} close={close} />
-          ))}
+          <TaskSessionList ids={sessions} close={close} />
         </div>
         <TaskFooter port={port} todo={todo} busy={busy} start={start} edit={edit} close={close} />
       </DialogContent>
@@ -90,14 +80,7 @@ function QuickFields({
   }
   return (
     <div className={busy ? 'pointer-events-none opacity-60' : ''} inert={busy}>
-      <TaskSelectFields
-        type={todo.type}
-        priority={todo.priority}
-        status={todo.resolution ?? todo.status}
-        onTypeChange={(type) => void save({ type })}
-        onPriorityChange={(priority) => void save({ priority })}
-        onStatusChange={(status) => void save(statusInput(status))}
-      />
+      <TaskMenus todo={todo} save={(change) => void save(change)} />
     </div>
   );
 }
@@ -124,7 +107,10 @@ function Dependencies({ todo }: { todo: Todo }) {
             data-testid={'tasks-read-dependency-' + number}
             onClick={() => useTasksModal.getState().openEdit({ projectId: todo.project_id, todoId: task.id })}
           >
-            #{number}
+            <span aria-hidden>
+              <TaskStatusIcon status={task.status} />
+            </span>
+            <span className="text-accent-ink tabular-nums">#{number}</span>
             <FadeLabel className="flex-1 text-left">{task.title}</FadeLabel>
             <span className="text-xs text-muted-foreground">{STATE_NAMES[task.resolution ?? task.status]}</span>
             <ChevronRight />

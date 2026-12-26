@@ -51,24 +51,13 @@ export function SharedTaskCard({ task, multi, onOpen, onMove }: Props) {
         dragging && 'opacity-50',
       )}
     >
-      <span className="flex w-full min-w-0 items-start gap-1.5">
-        {multi && (
-          <span className="mt-0.5 inline-flex">
-            <TaskProjectBadge project={{ id: projectId, name: project.name }} testId={`${testId}-project`} />
-          </span>
-        )}
-        <FadeLabel
-          className={cn(
-            'flex-1 text-sm leading-snug font-semibold',
-            issue.status === 'done' ? 'text-muted-foreground line-through' : 'text-foreground',
-          )}
-        >
-          {issue.title}
-        </FadeLabel>
-      </span>
-      <span className="flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground">
+      <FadeLabel className={cn('text-sm font-medium', issue.status === 'done' && 'text-muted-foreground line-through')}>
+        {issue.title}
+      </FadeLabel>
+      <span className="flex h-6 w-full min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {multi && <TaskProjectBadge project={{ id: projectId, name: project.name }} testId={`${testId}-project`} />}
         <FadeLabel className="flex-1">{assignee}</FadeLabel>
-        <IssueSession project={project} issue={issue} />
+        <IssueSession project={project} issue={issue} timed />
         <IssueMenu menu={menu} onMenu={onMenu} task={task} onMove={onMove} />
         <Hint label={`Updated ${new Date(issue.updatedAt).toLocaleDateString()}`}>
           <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap group-hover:hidden group-focus-within:hidden">

@@ -17,6 +17,7 @@
 import React, { useState } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import { CountBadge } from '@/components/ui/count-badge';
 import { SharedTaskCard } from './shared/SharedTaskCard';
 import type { SharedTask } from './shared/use-shared-tasks';
@@ -30,6 +31,7 @@ interface Props {
   todos: Todo[];
   shared?: readonly SharedTask[];
   filtersActive?: boolean;
+  onClearFilters?: () => void;
   /** Some tasks did not load, so neither a count nor "Nothing here" would be true. */
   incomplete?: boolean;
   /** Only needed when `multi` is true — resolves each card's project avatar. */
@@ -48,6 +50,7 @@ export function TaskColumn({
   todos,
   shared = [],
   filtersActive,
+  onClearFilters,
   incomplete,
   projects = [],
   multi = false,
@@ -111,12 +114,17 @@ export function TaskColumn({
             onStartSession={onStartSession}
           />
         ))}
-        {shared.length + todos.length === 0 && (dragOver || !incomplete) && (
+        {shared.length + todos.length === 0 && (dragOver || (!incomplete && (!entry || filtersActive))) && (
           <div
             data-testid={`tasks-column-${status}-empty`}
-            className="flex-1 flex items-center justify-center text-xs text-muted-foreground py-6 border border-dashed border-border rounded-md min-h-[72px]"
+            className="flex-1 flex flex-col gap-2 items-center justify-center text-xs text-muted-foreground py-6 border border-dashed border-border rounded-md min-h-[72px]"
           >
             {dragOver ? 'Drop here' : filtersActive ? 'No matches' : 'Nothing here'}
+            {onClearFilters && !dragOver && (
+              <Button size="xs" variant="outline" data-testid="tasks-empty-clear" onClick={onClearFilters}>
+                Clear filters
+              </Button>
+            )}
           </div>
         )}
       </div>

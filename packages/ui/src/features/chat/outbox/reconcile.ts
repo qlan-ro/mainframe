@@ -5,7 +5,7 @@ import { scope, belongs } from './scope';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { mfToast } from '@/lib/toast';
 import { useCloudAccount } from '@/features/cloud/account';
-import { refreshCloud } from '@/features/cloud/workspace';
+import { refreshCloud, seatIn } from '@/features/cloud/workspace';
 import { useTodosStore } from '@/features/tasks/use-todos-store';
 import { keyedMessageId } from '../controller/keyed-message-id';
 import {
@@ -103,7 +103,8 @@ async function ask(port: number, record: OutboxRecord): Promise<void> {
   }
 }
 
-/** The daemon cannot reach Cloud, so the task of an accepted message is moved from here until Cloud has said it is. */
+/** The daemon cannot reach Cloud, so the task of an accepted message is moved from here until Cloud has said it is. A
+ *  task nobody has goes to the person who started it. */
 async function startCloudTask(record: OutboxRecord): Promise<void> {
   const { id, setup, cloud } = record;
   if (record.answer) return void drop(id);
@@ -115,10 +116,15 @@ async function startCloudTask(record: OutboxRecord): Promise<void> {
     throw error;
   });
   if (getRecord(id) !== record || useCloudAccount.getState().account !== account) return;
-  const open = found?.status === 'open';
-  if (open) await account.api.updateIssue(project, issue, { revision: found.revision, status: 'in_progress' });
+  const seat = found && !found.assigneeId && found.status !== 'done' ? seatIn(account, project) : undefined;
+  const change = {
+    ...(found?.status === 'open' && { status: 'in_progress' as const }),
+    ...(seat && { assigneeId: seat }),
+  };
+  const changed = !!found && Object.keys(change).length > 0;
+  if (changed) await account.api.updateIssue(project, issue, { revision: found.revision, ...change });
   drop(id);
-  if (open) await refreshCloud();
+  if (changed) await refreshCloud();
 }
 
 const waits = ({ state, inQueue, maybe, token, answer }: OutboxRecord) =>

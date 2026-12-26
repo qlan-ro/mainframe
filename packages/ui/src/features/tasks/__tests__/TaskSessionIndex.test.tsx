@@ -44,17 +44,19 @@ it('shows requests and failures from a worker before opening a chat and restores
     id: 'a',
     remoteId: 'a',
     status: 'regular',
-    custom: { taskKey: 'todo:p', projectId: 'app', hasPending: true, waitingReason: 'question' },
+    custom: { taskKey: 'todo:p', projectId: 'app', hasPending: true, waitingReason: 'question', updatedAt: Date.now() },
   };
   useItems.setState({ items: [session] });
   render(<Board />);
-  expect(screen.getByRole('button', { name: 'Question' })).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Question/ })).toBeVisible();
   act(() =>
     useItems.setState({
-      items: [{ ...session, custom: { taskKey: 'todo:p', projectId: 'app', failedAt: '2026-01-01' } }],
+      items: [
+        { ...session, custom: { taskKey: 'todo:p', projectId: 'app', failedAt: '2026-01-01', updatedAt: Date.now() } },
+      ],
     }),
   );
-  expect(screen.getByRole('button', { name: 'Failed' })).toBeVisible();
+  expect(screen.getByRole('button', { name: /^Failed/ })).toBeVisible();
   act(() => useItems.setState({ items: [] }));
   expect(screen.getByRole('button', { name: 'Start session' })).toBeInTheDocument();
 });
