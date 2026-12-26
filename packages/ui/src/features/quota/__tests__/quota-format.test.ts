@@ -40,7 +40,10 @@ it('picks each provider main limit when every window is below 75%', () => {
     win('codex', 'weekly', 20),
     win('codex', 'weekly-model', 35, 'Weekly · Mini'),
   ];
-  expect(selectCollapsedUsageWindows(items).map((item) => item.key)).toEqual(['claude:5-hour', 'codex:Weekly · Mini']);
+  expect(selectCollapsedUsageWindows(items, NOW).map((item) => item.key)).toEqual([
+    'claude:5-hour',
+    'codex:Weekly · Mini',
+  ]);
 });
 
 it('shows the fullest urgent limit for each provider', () => {
@@ -51,16 +54,16 @@ it('shows the fullest urgent limit for each provider', () => {
     win('codex', 'session', 20),
     win('codex', 'weekly', 82),
   ];
-  expect(selectCollapsedUsageWindows(items).map((item) => item.key)).toEqual(['claude:5-hour', 'codex:Weekly']);
+  expect(selectCollapsedUsageWindows(items, NOW).map((item) => item.key)).toEqual(['claude:5-hour', 'codex:Weekly']);
 });
 
 it('keeps natural provider and window order for tied exhausting limits', () => {
   const items = [win('claude', 'session', 80), win('claude', 'weekly', 80), win('codex', 'session', 80)];
-  expect(selectCollapsedUsageWindows(items).map((item) => item.key)).toEqual(['claude:5-hour', 'codex:5-hour']);
+  expect(selectCollapsedUsageWindows(items, NOW).map((item) => item.key)).toEqual(['claude:5-hour', 'codex:5-hour']);
 });
 
 it('returns empty for no windows', () => {
-  expect(selectCollapsedUsageWindows([])).toEqual([]);
+  expect(selectCollapsedUsageWindows([], NOW)).toEqual([]);
 });
 
 it.each([

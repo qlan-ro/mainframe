@@ -6,6 +6,7 @@ import {
   formatUsedPercent,
   formatRelativeReset,
   formatResetPhrase,
+  soonestForecast,
   usagePace,
   USAGE_WARNING_PERCENT,
   type UsageWindow,
@@ -13,7 +14,7 @@ import {
 
 export function CollapsedUsage({ items, now, picker }: { items: UsageWindow[]; now: number; picker: boolean }) {
   const fullest = items.reduce((a, b) => (a.usedPercent >= b.usedPercent ? a : b));
-  const forecast = usagePace(fullest, now).forecast ?? items.map((item) => usagePace(item, now).forecast).find(Boolean);
+  const forecast = soonestForecast(items, now)?.forecast;
   const label = items
     .map((item) =>
       [
@@ -41,7 +42,8 @@ export function CollapsedUsage({ items, now, picker }: { items: UsageWindow[]; n
           aria-hidden
           className={cn(
             'flex shrink-0 items-center gap-0.5',
-            item.usedPercent >= USAGE_WARNING_PERCENT && 'font-semibold text-warning',
+            (item.usedPercent >= USAGE_WARNING_PERCENT || usagePace(item, now).forecast) &&
+              'font-semibold text-warning',
           )}
         >
           <ProviderLogo adapterId={item.providerId} muted className="size-3.5 shrink-0 @max-[10rem]/usage:size-3" />

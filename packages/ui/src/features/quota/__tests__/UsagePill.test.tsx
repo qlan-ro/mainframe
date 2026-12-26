@@ -45,7 +45,8 @@ it.each([
   [32, 74, [], '32% 5-hour Resets in 2h 30m'],
   [32, 75, [], '75% Weekly Resets in 3d 0h'],
   [90, 85, [], '90% 5-hour Resets in 2h 30m Full in 17m'],
-  [85, 90, [], '90% Weekly Resets in 3d 0h Full in 10h 40m'],
+  [85, 90, [], '85% 5-hour Resets in 2h 30m Full in 27m'],
+  [100, 90, [], '100% 5-hour Resets in 2h 30m'],
   [30, 82, [95], '95% Weekly · Fable Resets in 6d 0h Full in 1h 16m'],
 ])('sums up short %i, weekly %i and model limits %j as %s', (short, weekly, models, summary) => {
   const modelWindows = models.map((percent) => used('weekly-model', percent, 6 * DAY, 'Fable'));
@@ -103,6 +104,26 @@ it('says when usage is loading, unknown or expired, and recovers it through a ma
   await waitFor(() => expect(refresh).toBeEnabled());
   expect(row('Codex')).toHaveTextContent('42%');
   expect(details().getByText('Claude').parentElement).toHaveTextContent('Quota unknown');
+});
+
+it.each([
+  ['a weekly limit ahead of a quiet short one', { claude: ['5-hour', 12, 5 * DAY, 70] }, 'Full in 20h 35m', '70%'],
+  [
+    'the limit that runs out first, of any provider',
+    { claude: ['5-hour', 12, 5 * DAY, 70], codex: ['5-hour', 60, 5 * DAY, 20] },
+    'Full in 1h 0m',
+    '70%60%',
+  ],
+] as const)('warns in the footer about %s', (_what, given, forecast, chips) => {
+  show(
+    Object.fromEntries(
+      Object.entries(given).map(([id, [, short, resets, weekly]]) => [
+        id,
+        quota(used('session', short, 3.5 * HOUR), used('weekly', weekly, resets)),
+      ]),
+    ),
+  );
+  expect(pill()).toHaveTextContent(chips + forecast);
 });
 
 it('keeps healthy providers visible next to a forecast and suppresses stale forecasts', () => {
