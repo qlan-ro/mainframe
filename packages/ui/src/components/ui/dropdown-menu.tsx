@@ -2,6 +2,7 @@ import { useMenuReason } from './menu-reason';
 import * as React from 'react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
+import { holdForQuestion } from './use-dialog-anchor';
 import { CheckIcon, ChevronRightIcon } from 'lucide-react';
 function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
@@ -29,6 +30,7 @@ function DropdownMenuContent({
           className,
         )}
         {...props}
+        onFocusOutside={holdForQuestion(props.onFocusOutside)}
       />
     </DropdownMenuPrimitive.Portal>
   );
@@ -206,6 +208,7 @@ function DropdownMenuSubContent({
         className,
       )}
       {...props}
+      onFocusOutside={holdForQuestion(props.onFocusOutside)}
     />
   );
 }
