@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
 import type { BranchRowActions } from './BranchSubmenu';
@@ -57,7 +58,9 @@ export function BranchList({ local, remote, currentBranch, search, actions }: Br
       ))}
       {more && <p className="px-3 py-2 pl-8.5 text-xs text-muted-foreground">{more}</p>}
       {!branches.length && !remotes.length && (
-        <div className="px-3 py-2 text-sm text-muted-foreground">No matching branches</div>
+        <div className="px-3">
+          <StateRow state="empty" message="No matching branches" />
+        </div>
       )}
     </div>
   );

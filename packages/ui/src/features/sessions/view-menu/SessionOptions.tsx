@@ -1,4 +1,6 @@
 /** Which sessions the sidebar lists, and in what order. Tag picks narrow together. */
+import { SectionHeader } from '@/components/ui/section-header';
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -71,7 +73,7 @@ function Tags({ names, synthetic, registry }: TagChoices) {
         >
           {/* Inline style, not a utility: the tag palette is user-assigned, so it has no token to name. */}
           <span className="size-2 shrink-0 rounded-full" style={TAG_DOT_STYLE(registry.colorOf(name))} />
-          <span className="max-w-40 truncate">{name}</span>
+          <FadeLabel className="max-w-40">{name}</FadeLabel>
         </Toggle>
       ))}
       {synthetic.map((kind) => (
@@ -94,14 +96,18 @@ export function SessionOptions(tags: TagChoices) {
   const filtered = useSessionsFiltered();
   return (
     <section aria-label="Sessions">
-      <div className="flex h-7 items-center justify-between pl-2">
-        <h3 className="text-meta font-medium text-muted-foreground">Sessions</h3>
-        {filtered && (
-          <Button variant="link" size="xs" data-testid="sessions-tag-filter-clear" onClick={clearSessionFilters}>
-            Clear filters
-          </Button>
-        )}
-      </div>
+      <SectionHeader
+        className="h-7 py-0 pr-0"
+        trailing={
+          filtered && (
+            <Button variant="ghost" size="xs" data-testid="sessions-tag-filter-clear" onClick={clearSessionFilters}>
+              Clear filters
+            </Button>
+          )
+        }
+      >
+        Sessions
+      </SectionHeader>
       <div role="group" aria-label="Status" className="flex flex-wrap gap-1 px-2 py-1">
         {statuses.map(({ id, label }) => (
           <Toggle

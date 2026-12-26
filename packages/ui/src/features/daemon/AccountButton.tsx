@@ -1,3 +1,5 @@
+import { FadeLabel } from '@/components/ui/fade-label';
+import { SectionHeader } from '@/components/ui/section-header';
 import { useReconnectPhase } from '@/app/ConnectionStatusContext';
 import { useState } from 'react';
 import { Check, CircleAlert, CircleUserRound, Plus } from 'lucide-react';
@@ -42,22 +44,19 @@ function WorkerChoices({
   const { stateOf } = useWorkerStates(registry.daemons, registry.activeId);
   return (
     <>
-      <p className="px-2 pt-2 text-xs text-muted-foreground">Workers</p>
+      <SectionHeader>Workers</SectionHeader>
       {registry.daemons.map((d) => {
         const state = stateOf(d);
         return (
           <Button
             key={d.id}
             variant="ghost"
-            size="sm"
             className={row}
             data-testid={'account-worker-' + d.id}
             onClick={() => choose(d, state === 'needs-repair')}
           >
             <DaemonGlyph kind={d.kind} />
-            <span title={d.label} className="min-w-0 flex-1 truncate text-left">
-              {d.label}
-            </span>
+            <FadeLabel className="flex-1 text-left">{d.label}</FadeLabel>
             {state !== 'unknown' && state !== 'connected' && (
               <span className="text-xs text-muted-foreground">{DAEMON_STATUS[state].word}</span>
             )}
@@ -121,13 +120,11 @@ function AccountMenu({
       className="max-h-(--radix-popover-content-available-height) gap-0.5 overflow-auto p-1.5"
     >
       {name ? (
-        <p className="truncate px-2 py-1 text-xs" title={name}>
-          {restoring ? 'Signing in…' : 'Signed in as ' + name}
-        </p>
+        <FadeLabel className="px-2 py-1 text-xs">{restoring ? 'Signing in…' : 'Signed in as ' + name}</FadeLabel>
       ) : (
         cloudConfigured() &&
         !restoring && (
-          <Button variant="ghost" size="sm" className={row} data-testid="account-sign-in" onClick={signIn}>
+          <Button variant="ghost" className={row} data-testid="account-sign-in" onClick={signIn}>
             {ended ? 'Sign in again…' : 'Sign in to Mainframe Cloud…'}
           </Button>
         )
@@ -135,7 +132,6 @@ function AccountMenu({
       <WorkerChoices registry={registry} choose={choose} />
       <Button
         variant="ghost"
-        size="sm"
         className={row}
         data-testid="account-add-worker"
         onClick={() => run(() => openWorkerSetup())}
@@ -144,7 +140,7 @@ function AccountMenu({
         Add worker…
       </Button>
       <hr className="border-border" />
-      <Button variant="ghost" size="sm" className={row} data-testid="account-settings" onClick={() => run(settings)}>
+      <Button variant="ghost" className={row} data-testid="account-settings" onClick={() => run(settings)}>
         <CircleUserRound />
         Account and workers…
       </Button>
@@ -188,14 +184,12 @@ export function AccountButton({ selected }: { selected: boolean }) {
       {issue && (
         <Button
           variant="ghost"
-          size="sm"
           data-testid="account-attention"
-          title={label}
           onClick={issue.fix}
           className="order-first w-full justify-start text-xs"
         >
           <CircleAlert className="text-warning" />
-          <span className="truncate">{issue.text}</span>
+          <FadeLabel tooltip={label}>{issue.text}</FadeLabel>
         </Button>
       )}
       <Popover open={actions.open} onOpenChange={actions.setOpen}>
@@ -203,7 +197,7 @@ export function AccountButton({ selected }: { selected: boolean }) {
           <PopoverTrigger asChild>
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               data-testid="sidebar-account"
               data-tut="daemon"
               aria-label={label}

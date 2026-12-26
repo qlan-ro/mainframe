@@ -226,7 +226,7 @@ test.describe('§viewers', () => {
 
     await filterInput.fill('zzznomatch');
     await expect(page.getByTestId('viewer-csv-empty')).toBeVisible();
-    await expect(page.getByTestId('viewer-csv-empty')).toContainText('No rows match "zzznomatch".');
+    await expect(page.getByTestId('viewer-csv-empty')).toContainText('No rows match “zzznomatch”');
 
     await filterInput.fill('');
     await expect(rows).toHaveCount(3);

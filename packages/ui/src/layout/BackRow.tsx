@@ -6,7 +6,6 @@ export function BackRow({ onClick, autoFocus }: { onClick: () => void; autoFocus
   return (
     <Button
       variant="ghost"
-      size="sm"
       autoFocus={autoFocus}
       data-testid="sidebar-back"
       className="mx-2 mt-1 shrink-0 justify-start gap-2 px-1.5 text-muted-foreground"

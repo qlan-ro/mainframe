@@ -85,7 +85,7 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
         propProjectId: projectId,
         hookProjectId: identity.projectId,
       });
-      mfToast.error('Cannot start: no active project context');
+      mfToast.error('Couldn’t start the server', { description: 'Choose a project first.' });
       return;
     }
     startLaunchConfig(daemonPort, effectiveProjectId, config, scope).catch((e) => {

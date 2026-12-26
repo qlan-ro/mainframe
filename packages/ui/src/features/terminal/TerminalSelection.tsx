@@ -37,7 +37,7 @@ export default function Selection({ terminalId, source, text }: Props & { text: 
         variant="ghost"
         size="xs"
         data-testid="terminal-new-session"
-        disabled={!projectId}
+        disabledReason={projectId ? undefined : 'Choose a project first'}
         onClick={() => {
           if (projectId) void open({ projectId, prefill: `${outputSource(source)}\n${text}` });
           clear();

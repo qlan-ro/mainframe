@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Suspense, lazy, useCallback, useRef, useState } from 'react';
 import { ChevronDown, RotateCw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -155,7 +156,7 @@ function DrawerHeader({
         <ChevronDown className={expanded ? '' : '-rotate-90'} />
         Console
         {!expanded && (
-          <span className="truncate font-mono text-xs text-muted-foreground">{tail ?? 'No output yet.'}</span>
+          <FadeLabel className="font-mono text-xs text-muted-foreground">{tail ?? 'No output yet'}</FadeLabel>
         )}
       </Button>
       {onRestart && (

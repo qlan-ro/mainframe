@@ -27,7 +27,9 @@ function useFollow(workerId: string, localId: string) {
         if (isCurrent()) followShare({ localId, share });
       } catch (error) {
         if (isCurrent())
-          mfToast.error('Couldn’t open session', { description: error instanceof Error ? error.message : undefined });
+          mfToast.error('Couldn’t open the session', {
+            description: error instanceof Error ? error.message : undefined,
+          });
       }
     },
     [workerId, localId, switchToWorker],

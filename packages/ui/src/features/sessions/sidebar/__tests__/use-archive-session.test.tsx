@@ -99,7 +99,7 @@ it('says a discard failed and lets the user try again, leaving no discard staged
   const { click } = row('/wt/c1', true);
   await click();
   await answer(true);
-  expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not discard the chat', {
+  expect(toastError).toHaveBeenCalledExactlyOnceWith('Couldn’t discard the session', {
     description: 'thread not found while deleting it',
   });
   expect(takeDiscard('chat-1')).toBe(false);
@@ -118,7 +118,7 @@ it('says why an archive was refused and leaves no choice staged', async () => {
   archive.mockRejectedValueOnce(new Error(refusal));
   await row('/wt/c1', false).click();
   await act(async () => useArchivePrompt.getState().resolve({ deleteWorktree: false }));
-  expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not archive the chat', { description: refusal });
+  expect(toastError).toHaveBeenCalledExactlyOnceWith('Couldn’t archive the session', { description: refusal });
   expect(takeArchiveChoice('chat-1')).toBeUndefined();
 });
 

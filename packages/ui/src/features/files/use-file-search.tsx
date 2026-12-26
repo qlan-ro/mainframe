@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useEffect, useRef, useState } from 'react';
 import { FileIcon } from 'lucide-react';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
@@ -44,8 +45,8 @@ export function FileRow({
       className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-[12px] py-[8px] text-left hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:focus-line-inset ${activeClasses}`}
     >
       <FileIcon className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="text-sm font-medium truncate">{result.name}</span>
-      <span className="text-xs text-muted-foreground truncate ml-auto">{dir}</span>
+      <FadeLabel className="text-sm font-medium">{result.name}</FadeLabel>
+      <FadeLabel className="ml-auto max-w-1/2 text-xs text-muted-foreground">{dir}</FadeLabel>
     </button>
   );
 }

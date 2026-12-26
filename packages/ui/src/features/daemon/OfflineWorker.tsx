@@ -15,7 +15,7 @@ function OfflineStrip({ label, onSwitchLocal }: { label: string; onSwitchLocal: 
       className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 pb-3 text-sm"
     >
       <span className="text-muted-foreground">{label} is offline. New messages won’t send until it’s back.</span>
-      <Button variant="ghost" size="sm" data-testid="daemon-unreachable-switchlocal" onClick={onSwitchLocal}>
+      <Button variant="ghost" data-testid="daemon-unreachable-switchlocal" onClick={onSwitchLocal}>
         Switch to this Mac
       </Button>
     </div>

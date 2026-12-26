@@ -1,4 +1,5 @@
 /** DetailsOverview — what an automation does, read-only: description, triggers and steps. */
+import { SectionHeader } from '@/components/ui/section-header';
 import type { ActionCatalogEntry, AutomationDefinition } from '../contract';
 import { TriggerChips } from '../library/TriggerChips';
 import { WebhookConnection } from '../webhook/WebhookConnection';
@@ -17,9 +18,9 @@ export function DetailsOverview({ automationId, description, definition, catalog
       {description && <p className="text-sm text-muted-foreground">{description}</p>}
 
       <div>
-        <h3 className="mb-[8px] text-xs font-semibold text-muted-foreground">When</h3>
+        <SectionHeader className="px-0">When</SectionHeader>
         {definition.triggers.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No trigger — run it by hand.</p>
+          <p className="text-xs text-muted-foreground">No trigger. Run it by hand.</p>
         ) : (
           <div className="flex max-w-[620px] flex-col gap-2.5">
             <TriggerChips triggers={definition.triggers} />
@@ -38,7 +39,7 @@ export function DetailsOverview({ automationId, description, definition, catalog
       </div>
 
       <div>
-        <h3 className="mb-[8px] text-xs font-semibold text-muted-foreground">Do</h3>
+        <SectionHeader className="px-0">Do</SectionHeader>
         <StepOutline steps={definition.steps} context={{ definition, catalog }} />
       </div>
     </div>

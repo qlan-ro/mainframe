@@ -137,7 +137,7 @@ function Session({ port }: { port: number }) {
   const pick = useSelectDraftProject();
   return (
     <>
-      <output>{`${getActiveDaemon().id}:${chatId}:${projectPath}`}</output>
+      <output data-testid="place">{`${getActiveDaemon().id}:${chatId}:${projectPath}`}</output>
       <button onClick={() => void open({ workerId: 'local', projectId: 'shop', chatId: 's' })}>open s</button>
       <button onClick={() => void open({ workerId: 'local', projectId: 'shop', chatId: 't' })}>open t</button>
       <button onClick={() => void open({ workerId: 'studio', projectId: 'site', chatId: 'far' })}>open far</button>
@@ -189,7 +189,7 @@ function Gated() {
 const PLACES = { s: 'local:s:/repos/shop', t: 'local:t:/repos/shop', far: 'studio:far:/srv/site' };
 export async function open(chatId: keyof typeof PLACES) {
   await act(async () => void fireEvent.click(screen.getByText(`open ${chatId}`)));
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(PLACES[chatId]));
+  await waitFor(() => expect(screen.getByTestId('place')).toHaveTextContent(PLACES[chatId]));
   await waitFor(() => expect(useLayoutStore.getState().activeSessionId).toBe(chatId));
 }
 
@@ -242,7 +242,7 @@ beforeEach(async () => {
       <Gated />
     </ActiveDaemonProvider>,
   );
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(PLACES.s));
+  await waitFor(() => expect(screen.getByTestId('place')).toHaveTextContent(PLACES.s));
 });
 afterEach(() => {
   closeTerminalsOf(() => true);

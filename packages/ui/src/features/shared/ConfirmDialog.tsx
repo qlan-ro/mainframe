@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { memo, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -123,7 +124,7 @@ function Card({ placement, ...props }: CardProps) {
       data-testid={testid}
       showCloseButton={false}
       overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none"
-      className="max-h-[calc(100%-2rem)] w-[300px] grid-cols-1 gap-4 overflow-auto p-4 wrap-anywhere"
+      className="max-h-[calc(100%-2rem)] w-[300px] gap-4 overflow-auto p-4 wrap-anywhere"
       onOpenAutoFocus={(event) => {
         event.preventDefault();
         cancel.current?.focus();
@@ -131,11 +132,7 @@ function Card({ placement, ...props }: CardProps) {
     >
       <Question {...props} />
       {suppress && <SuppressRow suppress={suppress} testid={testid} busy={busy} />}
-      {error && (
-        <p role="alert" className="text-sm text-fail">
-          {error}
-        </p>
-      )}
+      <FieldMessage error={error} />
       <QuestionActions {...props} cancelRef={cancel} />
     </DialogContent>
   );

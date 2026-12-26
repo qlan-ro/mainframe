@@ -1,3 +1,4 @@
+import { Spinner } from '@/components/ui/spinner';
 import React from 'react';
 import ReactDOM from 'react-dom';
 import { Progress } from '@/components/ui/progress';
@@ -25,22 +26,12 @@ function Card({ title, subtitle, testId }: { title: string; subtitle: string; te
       data-testid={testId}
       className="flex min-w-80 flex-col items-center gap-4 rounded-xl border bg-popover px-9 pt-7 pb-6 shadow-lg"
     >
-      <Spinner />
+      <Spinner className="size-6 text-muted-foreground" />
       <div className="text-center">
         <p className="font-semibold text-foreground">{title}</p>
         <p className="mt-1 max-w-64 text-xs text-muted-foreground">{subtitle}</p>
       </div>
       <Progress className="h-1 w-48" />
-    </div>
-  );
-}
-
-function Spinner(): React.ReactElement {
-  return (
-    <div className="relative size-11">
-      <div className="absolute inset-0 rounded-full border-2 border-border" />
-      <div className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-primary border-r-primary" />
-      <div className="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 animate-pulse rounded-full bg-primary" />
     </div>
   );
 }

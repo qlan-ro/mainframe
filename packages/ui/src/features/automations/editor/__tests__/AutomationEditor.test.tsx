@@ -233,7 +233,7 @@ it.each([
   const before = issues().textContent;
   await userEvent.click(save());
   await waitFor(() => expect(save()).not.toHaveAttribute('aria-disabled'));
-  expect(mfToast.error).toHaveBeenLastCalledWith('Could not save the automation', { description });
+  expect(mfToast.error).toHaveBeenLastCalledWith('Couldn’t save the automation', { description });
   expect(issues().textContent).toBe(before);
 });
 

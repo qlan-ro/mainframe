@@ -3,6 +3,7 @@ import { BlockSummary } from './BlockSummary';
 import { StepHeading, type Controls } from './StepHeading';
 import { innerSteps } from './confirm-step-loss';
 import { IssueFocusContext } from './issue-focus';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { cn } from '@/lib/utils';
 import type {
   ActionCatalogEntry,
@@ -127,7 +128,11 @@ export function BlockCard(props: BlockCardProps) {
         <BlockSummary step={step} tokens={tokens} catalog={catalog} oneLine /> · {count}{' '}
         {count === 1 ? 'step' : 'steps'}
       </StepHeading>
-      {failure && <p className="px-2 text-body text-fail">{failure}</p>}
+      {failure && (
+        <div className="px-2 pb-1">
+          <FieldMessage error={failure} />
+        </div>
+      )}
       <IssueStrip issues={myIssues} className="px-2 pb-2" testId={`automations-step-issues-${step.id}`} />
       {!open && <InnerIssues issues={inside} stepId={step.id} />}
       {open && (

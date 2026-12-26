@@ -12,6 +12,7 @@
  * loaded it with `selectAutomationById(id)`. `loadInteractions` is separate
  * because the rail's pending badge is alive whether or not any library loads.
  */
+import { errorMessage } from '@/lib/error-message';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { create } from 'zustand';
 import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
@@ -107,7 +108,7 @@ async function fetchRuns(
       return;
     }
     runsUnknown.push(definitions[i]!.id);
-    error = result.reason instanceof Error ? result.reason.message : 'Failed to load run history';
+    error = errorMessage(result.reason);
   });
   runs.sort((a, b) => b.startedAt - a.startedAt);
   return { runs, runsUnknown, error };
@@ -168,7 +169,7 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
       patchEntry({ definitions, ...history, loading: false, loadedAt: Date.now() });
     } catch (err) {
       if (!isCurrent()) return;
-      patchEntry({ loading: false, error: err instanceof Error ? err.message : 'Failed to load automations' });
+      patchEntry({ loading: false, error: errorMessage(err) });
     }
   },
 

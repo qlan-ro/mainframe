@@ -26,7 +26,7 @@ const OUTCOMES = {
   success: { answer: { commit: 'abc' }, said: ['Committed “fix: the page”'] },
   error: {
     answer: new Error('hook failed'),
-    said: ['Could not commit “fix: the page”', { description: 'hook failed' }],
+    said: ['Couldn’t commit “fix: the page”', { description: 'hook failed' }],
   },
 };
 

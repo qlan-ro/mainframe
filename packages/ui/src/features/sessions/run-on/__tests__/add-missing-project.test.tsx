@@ -143,7 +143,7 @@ it('says why a folder can’t be added, and keeps asking', async () => {
   await press('run-on-add-folder');
   act(() => useDirectoryPicker.getState().resolve('/bare'));
   await waitFor(() =>
-    expect(said).toHaveBeenCalledExactlyOnceWith('Failed to add project', { description: 'path must be a folder' }),
+    expect(said).toHaveBeenCalledExactlyOnceWith('Couldn’t add the project', { description: 'path must be a folder' }),
   );
   expect(boundOn('studio')).toBeUndefined();
   expect(screen.getByTestId('run-on-add-folder')).toBeEnabled();

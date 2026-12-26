@@ -1,5 +1,4 @@
 import { StateRow } from '@/features/shared/StateRow';
-import { FieldMessage } from '@/components/ui/field-feedback';
 import { FolderList } from './directory-picker/FolderList';
 import { useFolderSuggestions } from './directory-picker/use-folder-suggestions';
 import { useFolderTicks } from './directory-picker/use-folder-ticks';
@@ -36,10 +35,8 @@ function Picker({ pending }: { pending: PickRequest }) {
   const { paths, matches } = useFolderSuggestions(workerId, search, pending.mode === 'directory');
   const addRecent = useRecentDirectories((s) => s.addRecent);
 
-  const { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, select } = usePickerTree(
-    port,
-    pending,
-  );
+  const { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, retry, select } =
+    usePickerTree(port, pending);
 
   const isDirectoryMode = pending.mode !== 'file';
   const ticks = useFolderTicks(pending, workerId);
@@ -119,8 +116,14 @@ function Picker({ pending }: { pending: PickRequest }) {
             />
           )}
           {!showRecent && rootError && (
-            <div data-testid="directory-picker-error" className="p-4">
-              <FieldMessage error={rootError} />
+            <div data-testid="directory-picker-error" className="px-4 py-2">
+              <StateRow
+                state="failed"
+                message="Couldn’t open this folder"
+                reason={rootError}
+                onRetry={() => navigate(rootPath)}
+                testId="directory-picker-retry"
+              />
             </div>
           )}
           {!showRecent && !rootError && loading && (
@@ -129,9 +132,9 @@ function Picker({ pending }: { pending: PickRequest }) {
             </div>
           )}
           {!isDirectoryMode && !rootError && !loading && tree.rootPaths.length === 0 && (
-            <p data-testid="directory-picker-empty" className="px-4 py-6 text-center text-xs text-muted-foreground">
-              This folder is empty.
-            </p>
+            <div data-testid="directory-picker-empty" className="px-4 py-2">
+              <StateRow state="empty" message="This folder is empty" />
+            </div>
           )}
           {isDirectoryMode && !showRecent && (
             <FolderList
@@ -152,6 +155,7 @@ function Picker({ pending }: { pending: PickRequest }) {
               emptyLabel="Empty"
               onSelect={select}
               onToggle={toggle}
+              onRetry={retry}
             />
           )}
         </div>

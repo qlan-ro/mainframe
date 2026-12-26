@@ -53,9 +53,9 @@ function useFileActionRestriction(path: string | null, action: NativeFileAction)
 
   if (!local) return fileElsewhere();
   if (action !== 'browser') return path ? null : 'The project folder of this file isn’t known.';
-  if (!path) return 'Open in browser requires a loaded local file';
+  if (!path) return 'The file isn’t loaded yet';
   if (home === undefined) return 'Checking file location…';
-  if (!home.startsWith('/')) return 'Could not verify your home folder';
+  if (!home.startsWith('/')) return 'Mainframe couldn’t find your home folder';
   return path.startsWith(home.replace(/\/+$/, '') + '/') ? null : 'This file is outside your home folder';
 }
 
@@ -81,7 +81,7 @@ export function useNativeFileAction(path: string | null, action: NativeFileActio
       if (action === 'reveal') await host.fs.showItemInFolder(absolutePath);
       else await host.fs.openPath(absolutePath);
     } catch (err) {
-      const title = action === 'browser' ? 'Could not open in browser' : `Could not ${action} file`;
+      const title = action === 'browser' ? 'Couldn’t open in the browser' : `Couldn’t ${action} the file`;
       mfToast.error(title, { description: errorMessage(err) });
     }
   }

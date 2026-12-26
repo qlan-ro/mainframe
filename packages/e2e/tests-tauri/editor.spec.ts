@@ -25,7 +25,7 @@
  *                                hue rides an empty dot `<span>`, so the chip's TEXT is the
  *                                bare word — the old "● saved" glyph is gone. Only mounted
  *                                for a non-markdown, writable buffer.
- *   editor-tab-save-error      — save-failed banner ("Save failed: {message}")
+ *   editor-tab-save-error      — save-failed banner ("Couldn’t save · {message}")
  *   editor-tab-disk-conflict   — disk-conflict banner
  *   editor-tab-reload          — disk-conflict "Reload" button
  *   editor-tab-keep-mine       — disk-conflict "Keep mine" button
@@ -179,7 +179,7 @@ test.describe('§editor', () => {
 
       const banner = page.getByTestId('editor-tab-save-error');
       await expect(banner).toBeVisible({ timeout: 10_000 });
-      await expect(banner).toContainText('Save failed');
+      await expect(banner).toContainText('Couldn’t save');
     } finally {
       chmodSync(filePath, 0o644);
     }

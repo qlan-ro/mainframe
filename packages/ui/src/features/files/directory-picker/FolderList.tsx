@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
 import { ChevronRight, ArrowUp, Check } from 'lucide-react';
@@ -78,9 +79,9 @@ export function FolderList({ root, loading, paths, picked, existing, choose, nav
         </div>
       ))}
       {!loading && !matches.length && (
-        <p data-testid="directory-picker-empty" className="py-4 text-center text-sm text-muted-foreground">
-          {query ? 'No folder has this in its name.' : 'No folders here.'}
-        </p>
+        <div data-testid="directory-picker-empty" className="px-2.5">
+          <StateRow state="empty" message={query ? 'No folder has this in its name' : 'No folders here'} />
+        </div>
       )}
     </div>
   );

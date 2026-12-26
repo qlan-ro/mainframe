@@ -1,4 +1,5 @@
 /** The question a run stopped at, on the same card an agent asks with in a chat. */
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Button } from '@/components/ui/button';
 import {
   Questionnaire,
@@ -111,9 +112,9 @@ export function RunInlineForm({ interaction, place, onSubmitted, testId }: RunIn
           />
         ))}
         {error !== null && (
-          <p role="alert" className={cn('pr-4 pb-2 text-meta wrap-anywhere text-fail', GATE_BODY_INSET)}>
-            Couldn’t send your answer. {error || 'Try again.'}
-          </p>
+          <div className={cn('pr-4 pb-2', GATE_BODY_INSET)}>
+            <FieldMessage error={`Couldn’t send your answer. ${error || 'Try again.'}`} />
+          </div>
         )}
         <Actions form={form} testId={testId} />
       </Questionnaire>

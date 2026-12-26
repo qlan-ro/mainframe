@@ -75,7 +75,7 @@ export function LazyReviewPanel() {
         setAttempt((n) => n + 1);
         useOverlaysStore.getState().setReviewOpen(false);
         setOpened(false);
-        mfToast.error('Could not load the review panel. Try again.');
+        mfToast.error('Couldn’t open the review', { description: 'Open it again to retry.' });
       }}
     >
       <Suspense fallback={null}>

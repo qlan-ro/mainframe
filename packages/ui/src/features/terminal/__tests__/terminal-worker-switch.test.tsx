@@ -125,7 +125,7 @@ it('ends the terminals of a removed worker’s sessions, which nothing leads to 
   await press('remove studio');
   await waitFor(() => expect(remote.alive).toBe(false));
   expect(server.alive).toBe(true);
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('local:'));
+  await waitFor(() => expect(screen.getByTestId('place')).toHaveTextContent('local:'));
   await open('s');
   await visibleTab(server);
 });

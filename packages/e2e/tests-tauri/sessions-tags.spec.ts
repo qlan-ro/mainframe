@@ -14,7 +14,7 @@
  *   TagRegistryRow.tsx      — one registry row (`CommandItem`) or its rename input
  *   TagRegistryItemMenu.tsx — right-click menu on a registry row (rename/recolor/delete)
  *   TagRecolorPanel.tsx     — palette swatch picker
- *   TagDeleteConfirm.tsx    — delete confirm dialog
+ *   TagRegistryList.tsx     — asks before a delete
  *   features/sessions/tags/validate-tag-name.ts — client-side name validation
  *   SessionRow.tsx          — row hover action `sessions-row-action-tags`
  *   SessionContextMenu.tsx  — row context-menu item `sessions-ctx-tags`
@@ -45,7 +45,7 @@
  *   sessions-tag-recolor-panel       — recolor swatch panel root
  *   sessions-tag-color-<c>           — a palette swatch button (TAG_PALETTE from mainframe-types)
  *   sessions-tag-delete-confirm      — delete confirm dialog root
- *   sessions-tag-delete-confirm-cancel / -ok — dialog buttons
+ *   sessions-tag-delete-confirm-cancel / -confirm — dialog buttons
  *   sessions-meta-card-tags          — applied tags on the row's hover card
  *   sessions-tag-filter-<name>       — a tag's chip in the View menu
  *
@@ -378,7 +378,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
 
     const confirmDialog = page.getByTestId('sessions-tag-delete-confirm');
     await expect(confirmDialog).toBeVisible({ timeout: 5_000 });
-    await page.getByTestId('sessions-tag-delete-confirm-ok').click();
+    await page.getByTestId('sessions-tag-delete-confirm-confirm').click();
     await expect(confirmDialog).toHaveCount(0, { timeout: 5_000 });
 
     await expect(page.getByTestId(`sessions-tag-registry-row-${TAG_A_RENAMED}`)).toHaveCount(0, { timeout: 5_000 });

@@ -1,5 +1,7 @@
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Spinner } from '@/components/ui/spinner';
 import { useId, useState } from 'react';
-import { Download, LoaderCircle, RefreshCw, Settings, TriangleAlert, Clock } from 'lucide-react';
+import { Download, RefreshCw, Settings, TriangleAlert, Clock } from 'lucide-react';
 import type { ProviderCliStatus, UpdateStatus } from '@qlan-ro/mainframe-types';
 import {
   DropdownMenu,
@@ -64,7 +66,7 @@ function Trigger({ app, clis, restart, failed, nameOf }: TriggerProps) {
         ) : ready ? (
           <RefreshCw className="size-4" />
         ) : running ? (
-          <LoaderCircle className="size-4 animate-spin" />
+          <Spinner aria-hidden />
         ) : (
           <Download className="size-4" />
         )}
@@ -203,15 +205,10 @@ function CliRow({ cli, name, error, report }: CliRowProps) {
   }
   return (
     <DropdownMenuItem data-testid={'title-bar-update-cli-' + cli.adapterId} disabled={running} onSelect={select}>
-      {running ? (
-        <LoaderCircle className="animate-spin" />
-      ) : failed || error ? (
-        <TriangleAlert className="text-fail!" />
-      ) : (
-        <Download />
-      )}
-      <span className="min-w-0 flex-1 truncate">
-        {name} CLI<span className="block text-xs text-muted-foreground">{detail}</span>
+      {running ? <Spinner aria-hidden /> : failed || error ? <TriangleAlert className="text-fail!" /> : <Download />}
+      <span className="min-w-0 flex-1">
+        <FadeLabel>{name} CLI</FadeLabel>
+        <FadeLabel className="text-xs text-muted-foreground">{detail}</FadeLabel>
       </span>
       <span className="text-xs text-primary">{action}</span>
     </DropdownMenuItem>

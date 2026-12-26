@@ -1,4 +1,5 @@
 /** Which project on this worker stands for the one the draft came from, or how to add it when none does. */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useState, type ReactNode } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -36,7 +37,7 @@ function useAddFolder(view: RunOnArrivalView, empty: Project | undefined) {
   return async () => {
     if (empty)
       return fill(empty).catch((error: unknown) =>
-        mfToast.error('Failed to add folder', { description: error instanceof Error ? error.message : undefined }),
+        mfToast.error('Couldn’t add the folder', { description: error instanceof Error ? error.message : undefined }),
       );
     const projectId = await addProject(view.handoff.origin.project?.name);
     if (projectId) view.confirmProject(projectId, true);
@@ -71,7 +72,7 @@ export function ChooseRunOnProject(props: Props) {
           {projects.map((p) => (
             <label key={p.id} className="flex min-w-0 items-center gap-2" data-testid={`run-on-project-${p.id}`}>
               <RadioGroupItem value={p.id} />
-              <span className="min-w-0 truncate">{p.name}</span>
+              <FadeLabel>{p.name}</FadeLabel>
               <PathText path={p.path} />
             </label>
           ))}

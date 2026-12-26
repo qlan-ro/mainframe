@@ -3,6 +3,8 @@
  * among this worker's linked folders of the destination project (J40). Only
  * the origin folder's name is shown; nothing is copied, matched or sent.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateRow } from '@/features/shared/StateRow';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { folderLabel, useNamedProjectFolders } from '@/features/chat/composer/strips/DraftFolderPicker';
@@ -28,9 +30,10 @@ export function RunOnInputs({ view, threadId }: { view: RunOnArrivalView; thread
   if (folders == null) {
     const worker = workerInSentence(view.workerLabel);
     return (
-      <p role="status" className="text-muted-foreground">
-        {failed ? `Couldn’t read the folders on ${worker}. Trying again…` : `Loading folders on ${worker}…`}
-      </p>
+      <StateRow
+        state="loading"
+        message={failed ? `Couldn’t read the folders on ${worker}. Trying again…` : `Loading folders on ${worker}…`}
+      />
     );
   }
 
@@ -55,7 +58,7 @@ export function RunOnInputs({ view, threadId }: { view: RunOnArrivalView; thread
         const pick = picks[index] !== primary ? picks[index] : undefined;
         return (
           <div key={index} className="flex min-w-0 items-center gap-2">
-            <span className="min-w-0 truncate">{name}</span>
+            <FadeLabel>{name}</FadeLabel>
             <Select value={pick ?? ''} onValueChange={(folder) => pickRunOnInput(threadId, projectId, index, folder)}>
               <SelectTrigger
                 size="sm"
@@ -68,7 +71,7 @@ export function RunOnInputs({ view, threadId }: { view: RunOnArrivalView; thread
                 {candidates
                   .filter((folder) => folder === pick || !taken.includes(folder))
                   .map((folder) => (
-                    <SelectItem key={folder} value={folder} title={folder}>
+                    <SelectItem key={folder} value={folder} description={folder}>
                       {folderLabel(folder, folders)}
                     </SelectItem>
                   ))}

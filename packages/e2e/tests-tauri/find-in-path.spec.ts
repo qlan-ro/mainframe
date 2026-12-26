@@ -22,7 +22,7 @@
  *   find-in-path                    — FindInPathModal DialogContent root
  *   find-in-path-input              — search input (cmdk `CommandInput`; the testid rides
  *                                     the real <input>, so `fill`/`press` work directly)
- *   find-in-path-include-ignored    — v2 `Checkbox` (a `role="checkbox"` button, not an
+ *   find-in-path-include-ignored    — v2 `Switch` (a `role="switch"` button, not an
  *                                     <input>), directory scope only
  *   find-in-path-hint               — "Type at least 2 characters to search" (query.length===1)
  *   find-in-path-idle-hint          — "Type to search" (query empty)

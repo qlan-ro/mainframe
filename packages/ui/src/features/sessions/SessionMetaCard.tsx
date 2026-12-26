@@ -1,6 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
 import type { ChatDelegation, DetectedPr, TagColor } from '@qlan-ro/mainframe-types';
 import { Badge } from '@/components/ui/badge';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { NoProjectLabel } from '@/features/sessions/NoProjectLabel';
 import { projectColor } from '@/features/sessions/sidebar/project-color';
 import { TAG_CHIP_STYLE } from '@/features/sessions/tags/tag-colors';
@@ -48,7 +49,7 @@ function ProjectRow({
       ) : (
         <>
           <ProjectAvatar name={projectName!} color={projectColor(projectId!)} size={14} />
-          <span className="truncate">{projectName}</span>
+          <FadeLabel>{projectName}</FadeLabel>
         </>
       )}
     </div>
@@ -61,7 +62,7 @@ function WorktreeOrBranchRow({ worktreePath, branchName }: { worktreePath?: stri
   return (
     <div data-testid="sessions-meta-card-worktree" className="flex items-center gap-1.5 text-xs">
       <FieldLabel>{isWorktree ? 'Worktree' : 'Branch'}</FieldLabel>
-      <span className="truncate">{isWorktree ? worktreeBasename(worktreePath) : branchName}</span>
+      <FadeLabel tooltip={worktreePath}>{isWorktree ? worktreeBasename(worktreePath) : branchName}</FadeLabel>
     </div>
   );
 }
@@ -98,7 +99,7 @@ function TagsRow({ tags, colorOf }: { tags: string[]; colorOf?: (name: string) =
 }
 
 function ParentValue({ onOpen, children }: { onOpen?: () => void; children: string }) {
-  if (onOpen == null) return <span className="truncate">{children}</span>;
+  if (onOpen == null) return <FadeLabel>{children}</FadeLabel>;
   return (
     <button
       type="button"
@@ -109,7 +110,7 @@ function ParentValue({ onOpen, children }: { onOpen?: () => void; children: stri
         onOpen();
       }}
     >
-      <span className="truncate">{children}</span>
+      <FadeLabel>{children}</FadeLabel>
     </button>
   );
 }
@@ -153,7 +154,7 @@ function StartedByRow({ startedBy }: { startedBy: string }) {
   return (
     <div data-testid="sessions-meta-card-started-by" className="flex items-center gap-1.5 text-xs">
       <FieldLabel>Started by</FieldLabel>
-      <span className="truncate">{startedBy.replace(/^"(.*)"$/, '$1')}</span>
+      <FadeLabel>{startedBy.replace(/^"(.*)"$/, '$1')}</FadeLabel>
     </div>
   );
 }
@@ -182,7 +183,7 @@ function ForkCountRow({ count }: { count: number }) {
   return (
     <div data-testid="sessions-meta-card-fork-count" className="flex items-center gap-1.5 text-xs">
       <FieldLabel>Forked</FieldLabel>
-      <span className="truncate">{count}x</span>
+      <span>{count}x</span>
     </div>
   );
 }

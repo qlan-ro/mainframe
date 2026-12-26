@@ -1,5 +1,4 @@
 import { useSidebar } from '@/components/ui/sidebar';
-import { chordHint } from '@/features/shortcuts/chord-hint';
 import { TitleBarActions } from './TitleBarActions';
 import { UI_SCALE_FACTORS, useTheme } from '@/store/theme';
 import { isTauriRuntime } from '@/lib/host/detect';
@@ -37,13 +36,12 @@ export function SidebarToggle({ inside = false }: { inside?: boolean }) {
   const inset = useTrafficLightInset();
   if (inside !== open) return null;
   const label = open ? 'Hide sidebar' : 'Show sidebar';
-  const chord = chordHint('sessions.toggle-sidebar');
   return (
     <div className="flex shrink-0 items-center gap-1" style={open ? undefined : { paddingLeft: inset }}>
       <TitleBarButton
         testId={open ? 'hide-sidebar-button' : 'show-sidebar-button'}
         label={label}
-        hint={chord == null ? label : `${label}\u00a0\u00a0${chord}`}
+        shortcut="sessions.toggle-sidebar"
         onClick={toggleSidebar}
       >
         <SidebarLeftGlyph size={16} />

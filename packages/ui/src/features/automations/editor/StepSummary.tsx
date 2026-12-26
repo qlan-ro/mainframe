@@ -7,6 +7,7 @@
  * caller today.
  */
 
+import { FadeLabel } from '@/components/ui/fade-label';
 import type {
   ActionCatalogEntry,
   AskAgentStep,
@@ -86,9 +87,9 @@ function ChipTextPreview({ value, tokens, empty }: { value: ChipText; tokens: To
         isTokenPart(part) ? (
           <TokenRefChip key={i} tokens={tokens} tokenRef={part.token} />
         ) : (
-          <span key={i} className="truncate text-meta text-muted-foreground">
+          <FadeLabel key={i} className="text-meta text-muted-foreground">
             {part}
-          </span>
+          </FadeLabel>
         ),
       )}
     </span>

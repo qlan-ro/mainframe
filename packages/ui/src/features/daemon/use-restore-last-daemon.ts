@@ -50,7 +50,7 @@ export function useRestoreLastDaemon(registry: UseDaemonRegistryResult): void {
     restoreAttempted = true;
     if (activeId !== lastId)
       void Promise.resolve(switchTo(lastId, { isCurrent: untouched })).catch(() =>
-        mfToast.error('Couldn’t reconnect to the last worker. Choose a worker to try again.'),
+        mfToast.error('Couldn’t reconnect to the last worker', { description: 'Choose a worker to try again.' }),
       );
   }, [daemons, activeId, switchTo]);
 }

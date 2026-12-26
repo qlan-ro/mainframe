@@ -26,7 +26,7 @@ function collapsedWidth(collapsible: Collapsible): string {
  * floating/inset variants and the mobile Sheet all disappear with it.
  *
  * The data attributes are upstream's, unchanged: every descendant styles itself
- * off `group-data-[collapsible=icon]` / `[data-state]`, so keeping the contract
+ * off `group-data-[collapsible=icon]/sidebar` / `[data-state]`, so keeping the contract
  * keeps the whole family portable.
  */
 export function Sidebar({
@@ -47,7 +47,7 @@ export function Sidebar({
       data-collapsible={collapsed ? collapsible : ''}
       data-side={side}
       className={cn(
-        'group peer relative flex h-full shrink-0 flex-col overflow-hidden',
+        'group/sidebar peer relative flex h-full shrink-0 flex-col overflow-hidden',
         'bg-sidebar text-sidebar-foreground',
         // A width transition mid-drag lags a frame behind the pointer.
         resizing ? 'transition-none' : 'transition-[width] duration-200 ease-linear motion-reduce:transition-none',
@@ -60,7 +60,7 @@ export function Sidebar({
     >
       {/* Pinned to the panel's full width, less its hairline, so the contents don't
           reflow while it animates shut — they slide out of the clip instead. */}
-      <div className="flex h-full w-(--sidebar-width) min-w-(--sidebar-width) flex-col group-data-[side=right]:w-[calc(var(--sidebar-width)-1px)] group-data-[side=right]:min-w-[calc(var(--sidebar-width)-1px)] group-data-[collapsible=icon]:w-auto group-data-[collapsible=icon]:min-w-0">
+      <div className="flex h-full w-(--sidebar-width) min-w-(--sidebar-width) flex-col group-data-[side=right]/sidebar:w-[calc(var(--sidebar-width)-1px)] group-data-[side=right]/sidebar:min-w-[calc(var(--sidebar-width)-1px)] group-data-[collapsible=icon]/sidebar:w-auto group-data-[collapsible=icon]/sidebar:min-w-0">
         {children}
       </div>
     </div>
@@ -151,12 +151,12 @@ export function SidebarRail({ className, ...props }: React.ComponentProps<'butto
           // in this 8px strip — centered, it rendered as a SECOND line ~4px in
           // from the real border.
           'after:absolute after:inset-y-0 after:w-[2px] after:bg-transparent',
-          'group-data-[side=left]:after:right-0 group-data-[side=right]:after:left-0',
+          'group-data-[side=left]/sidebar:after:right-0 group-data-[side=right]/sidebar:after:left-0',
           'hover:after:bg-sidebar-border',
-          'group-data-[side=left]:right-0 group-data-[side=right]:left-0',
-          'group-data-[side=left]:cursor-col-resize group-data-[side=right]:cursor-col-resize',
-          'group-data-[state=collapsed]:group-data-[side=left]:cursor-e-resize',
-          'group-data-[state=collapsed]:group-data-[side=right]:cursor-w-resize',
+          'group-data-[side=left]/sidebar:right-0 group-data-[side=right]/sidebar:left-0',
+          'group-data-[side=left]/sidebar:cursor-col-resize group-data-[side=right]/sidebar:cursor-col-resize',
+          'group-data-[state=collapsed]/sidebar:group-data-[side=left]/sidebar:cursor-e-resize',
+          'group-data-[state=collapsed]/sidebar:group-data-[side=right]/sidebar:cursor-w-resize',
           className,
         )}
         {...props}

@@ -44,9 +44,9 @@ export function ToastDetailsHost() {
         if (!o) dismiss();
       }}
     >
-      <DialogContent data-testid="toast-details-dialog" className="sm:max-w-lg">
+      <DialogContent data-testid="toast-details-dialog" showCloseButton={false} className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="min-w-0 truncate">{payload?.title ?? ''}</DialogTitle>
+          <DialogTitle fade>{payload?.title ?? ''}</DialogTitle>
           {payload?.description ? (
             <DialogDescription>{payload.description}</DialogDescription>
           ) : (

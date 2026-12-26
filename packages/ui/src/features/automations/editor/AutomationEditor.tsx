@@ -121,7 +121,7 @@ function useSaveAutomation({ draft, projectId, existing, setSaveIssues }: Editor
       settleSave({ workerId, target: editorTarget, saved: { draft, projectId }, stored, webhooks });
     } catch (err) {
       setSaveIssues(saveIssuesFrom(err));
-      mfToast.error('Could not save the automation', { description: err instanceof Error ? err.message : undefined });
+      mfToast.error('Couldn’t save the automation', { description: err instanceof Error ? err.message : undefined });
     } finally {
       setSaving(false);
     }

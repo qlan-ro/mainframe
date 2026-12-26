@@ -12,14 +12,11 @@
  * OWNING step's `credential` field (top-level on `RunActionStep`, not inside
  * `params` — contract §1) with the label, or `undefined` on disconnect.
  */
-import { useState } from 'react';
 import { X } from 'lucide-react';
 import { removalText } from '@/features/credentials/problems';
 import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { workerInSentence } from '@/lib/daemon/local-target';
-import { onFirstClick } from '@/lib/first-click';
-import { mfToast } from '@/lib/toast';
 import { useAutomationsStore } from '../data/use-automations-store';
 import { GithubCredentialConnect } from './GithubCredentialConnect';
 import { providerDisplayName } from './provider-copy';
@@ -56,31 +53,26 @@ export function CredentialConnect({
   const gateway = useAutomationsStore((s) => s.gateway);
   const removeCredential = useAutomationsStore((s) => s.removeCredential);
   const worker = workerLabel(useActiveWorkerId());
-  const [busy, setBusy] = useState(false);
   const connected = inUse && credentials.includes(service);
 
-  async function disconnect() {
-    if (busy) return;
-    const confirmed = await requestConfirm({
-      title: `Disconnect ${displayName}?`,
+  async function disconnect(anchor: HTMLElement) {
+    await requestConfirm({
+      anchor,
+      title: 'Disconnect this service?',
+      name: displayName,
       body: `This deletes the saved login from ${workerInSentence(worker)}. ${whatStops(service, displayName, ownToStep)}`,
       confirmLabel: 'Disconnect',
+      pendingLabel: 'Disconnecting…',
       destructive: true,
       testid: `${testId}-disconnect-confirm`,
+      action: async () => {
+        await gateway.deleteCredential(service).catch((err: unknown) => {
+          throw new Error(removalText(err, worker));
+        });
+        removeCredential(service);
+        onChange(undefined);
+      },
     });
-    if (!confirmed) return;
-    setBusy(true);
-    try {
-      await gateway.deleteCredential(service);
-      removeCredential(service);
-      onChange(undefined);
-    } catch (err) {
-      mfToast.error(`Could not disconnect ${displayName}`, {
-        description: removalText(err, worker),
-      });
-    } finally {
-      setBusy(false);
-    }
   }
 
   if (connected) {
@@ -94,8 +86,7 @@ export function CredentialConnect({
         <button
           type="button"
           data-testid={`${testId}-disconnect`}
-          onClick={onFirstClick(() => void disconnect())}
-          disabled={busy}
+          onClick={(event) => event.detail < 2 && void disconnect(event.currentTarget)}
           aria-label={`Disconnect ${displayName}`}
           className="flex size-[18px] shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-black/10 dark:hover:bg-white/10"
         >

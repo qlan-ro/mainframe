@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { Fragment, useState } from 'react';
 import { ChevronsUpDown, MessageSquare, MessageSquarePlus } from 'lucide-react';
 import { InlineCommentWidget } from '@/features/editor/inline-comments/InlineCommentWidget';
@@ -215,8 +216,8 @@ export function CsvTable({ headers, rows, numericCols, sort, onHeaderClick, filt
           ))}
           {rows.length === 0 && filter.trim() && (
             <tr data-testid="viewer-csv-empty">
-              <td colSpan={colCount} className="px-3 py-10 text-center text-xs text-muted-foreground">
-                {`No rows match "${filter}".`}
+              <td colSpan={colCount} className="px-3 py-1">
+                <StateRow state="empty" message={`No rows match “${filter}”`} />
               </td>
             </tr>
           )}

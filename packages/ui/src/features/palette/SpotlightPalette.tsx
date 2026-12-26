@@ -1,6 +1,6 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useMemo, useState } from 'react';
 import { useHistoryResult } from '../sessions/runtime/use-session-history';
-import { Button } from '@/components/ui/button';
 import { CommandDialog } from '@/components/ui/command';
 import { useFilesStore } from '@/store/files';
 import { parseQuery, type ParsedQuery } from './palette-modes';
@@ -83,8 +83,18 @@ function SearchBody(props: BodyProps) {
   const conversation = useConversations(archived ? '' : term, history?.rows, revision);
   const pick = useConversationPick(showChat);
   const rows = [...results.rows, ...conversationRows(conversation.matches, term, projectNames, pick)];
-  const notices = history?.failed ? ['Couldn’t load the session list.'] : conversation.notices;
-  const notice = notices.length ? <Retry notices={notices} retry={() => retry((r) => r + 1)} /> : undefined;
+  const reason = history?.failed ? 'The worker didn’t answer' : conversation.notices.join(' ');
+  const notice = reason ? (
+    <div className="px-3">
+      <StateRow
+        state="failed"
+        message={history?.failed ? 'Couldn’t load the sessions' : 'Couldn’t search every session'}
+        reason={reason}
+        onRetry={() => retry((r) => r + 1)}
+        testId="search-palette-retry-sessions"
+      />
+    </div>
+  ) : undefined;
   return (
     <PaletteList
       {...props}
@@ -102,8 +112,8 @@ function FilesBody(props: BodyProps) {
   const results = useFileResults({ port, projectId, chatId, draftFolder, parsed: props.parsed }, true);
   if (!projectId)
     return (
-      <div data-testid="file-picker-no-project" className="py-6 text-center text-muted-foreground">
-        No project selected
+      <div data-testid="file-picker-no-project" className="px-4 py-2">
+        <StateRow state="empty" message="No project selected" />
       </div>
     );
   return <PaletteList {...props} {...results} picker />;
@@ -144,16 +154,5 @@ export function SpotlightPalette() {
         <PaletteBody picker={picker} archived={scope === 'archived'} onClose={close} />
       </CommandDialog>
     </>
-  );
-}
-
-function Retry({ notices, retry }: { notices: string[]; retry: () => void }) {
-  return (
-    <div role="status" className="flex items-center justify-between gap-2 px-3 py-1 text-meta text-muted-foreground">
-      {notices.join(' ')}
-      <Button size="sm" variant="ghost" onClick={retry}>
-        Try again
-      </Button>
-    </div>
   );
 }

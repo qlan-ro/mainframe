@@ -30,14 +30,14 @@ export function WorkspaceTabMenu({ pane, tab, children }: { pane: RunPane; tab: 
         </ContextMenuItem>
         <ContextMenuItem
           data-testid="workspace-close-others"
-          disabled={!others.length}
+          disabledReason={others.length ? undefined : 'No other tab is open'}
           onSelect={() => void closeWorkspaceTabs(pane, others)}
         >
           Close others
         </ContextMenuItem>
         <ContextMenuItem
           data-testid="workspace-close-files"
-          disabled={!files.length}
+          disabledReason={files.length ? undefined : 'No file is open'}
           onSelect={() => void closeWorkspaceTabs(pane, files)}
         >
           Close all files

@@ -34,14 +34,8 @@ export function RestoreLine({ state, restore }: { state: RestoreState; restore: 
             : 'This session is archived. You can read it, but can’t reply.'}
       </span>
       {state !== 'restored' && (
-        <Button
-          data-testid="restore-session-btn"
-          size="sm"
-          variant="outline"
-          disabled={state === 'pending'}
-          onClick={restore}
-        >
-          {state === 'pending' ? 'Restoring…' : state === 'failed' ? 'Try again' : 'Restore'}
+        <Button data-testid="restore-session-btn" variant="outline" busy={state === 'pending'} onClick={restore}>
+          {state === 'failed' ? 'Try again' : 'Restore'}
         </Button>
       )}
     </div>

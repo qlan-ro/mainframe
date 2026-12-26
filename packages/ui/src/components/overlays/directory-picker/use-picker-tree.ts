@@ -24,6 +24,7 @@ export interface PickerTree {
   loading: boolean;
   navigate: (path: string) => void;
   toggle: (node: FlatNode) => void;
+  retry: (node: FlatNode) => void;
   select: (node: FlatNode) => void;
 }
 
@@ -94,23 +95,18 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
     setSelectedType(node.entry.type);
   }, []);
 
-  const toggle = useCallback(
-    (node: FlatNode) => {
-      const path = node.entry.path;
+  const patch = useCallback((path: string, change: (node: FlatNode) => Partial<FlatNode>) => {
+    setTree((prev) => {
+      const existing = prev.nodes.get(path);
+      if (!existing) return prev;
+      const next = new Map(prev.nodes);
+      next.set(path, { ...existing, ...change(existing) });
+      return { ...prev, nodes: next };
+    });
+  }, []);
 
-      // Optimistically flip the expanded flag (O(1) patch).
-      setTree((prev) => {
-        const existing = prev.nodes.get(path);
-        if (!existing) return prev;
-        const next = new Map(prev.nodes);
-        next.set(path, { ...existing, expanded: !existing.expanded });
-        return { ...prev, nodes: next };
-      });
-
-      // Lazy-load children on first expand (children not yet fetched).
-      const current = treeRef.current.nodes.get(path);
-      if (!current || current.expanded || current.childrenPaths !== null) return;
-
+  const loadChildren = useCallback(
+    (path: string) => {
       const seq = seqRef.current;
       browseFilesystem(port, path, { includeFiles })
         .then((entries) => {
@@ -136,17 +132,28 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
         .catch((err) => {
           if (seq !== seqRef.current) return;
           console.warn('[directory-picker] child browse failed', err);
-          setTree((prev) => {
-            const target = prev.nodes.get(path);
-            if (!target) return prev;
-            const next = new Map(prev.nodes);
-            next.set(path, { ...target, childrenPaths: [], loadError: true });
-            return { ...prev, nodes: next };
-          });
+          patch(path, () => ({ childrenPaths: [], loadError: true }));
         });
     },
-    [port, includeFiles],
+    [port, includeFiles, patch],
   );
 
-  return { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, select };
+  const toggle = useCallback(
+    ({ entry: { path } }: FlatNode) => {
+      patch(path, (node) => ({ expanded: !node.expanded }));
+      const current = treeRef.current.nodes.get(path);
+      if (current && !current.expanded && current.childrenPaths === null) loadChildren(path);
+    },
+    [patch, loadChildren],
+  );
+
+  const retry = useCallback(
+    ({ entry: { path } }: FlatNode) => {
+      patch(path, () => ({ childrenPaths: null, loadError: false }));
+      loadChildren(path);
+    },
+    [patch, loadChildren],
+  );
+
+  return { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, retry, select };
 }

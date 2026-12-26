@@ -1,4 +1,5 @@
 import { requestConfirm } from '@/lib/confirm-bridge';
+import { rowOf } from './row-element';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { archiveStopsWork } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
 
@@ -19,7 +20,9 @@ export async function confirmDiscardSession(item: SessionItem): Promise<boolean>
   const busy = archiveStopsWork(item);
   if (!busy && !holdsMessages(item)) return true;
   return requestConfirm({
-    title: `Discard ${item.title || 'this session'}?`,
+    title: 'Discard this session?',
+    name: item.title,
+    anchor: rowOf(item.id),
     body: (busy ? 'Discarding stops this session and its background tasks. ' : '') + whatGoes(item),
     confirmLabel: 'Discard',
     destructive: true,

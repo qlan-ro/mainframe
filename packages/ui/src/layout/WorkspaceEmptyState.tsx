@@ -1,9 +1,9 @@
+import { SectionHeader } from '@/components/ui/section-header';
 import { LaunchState } from './LaunchState';
 import { useReopenWorkspaceTab } from './use-reopen-workspace-tab';
-import { RotateCcw } from 'lucide-react';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { useRef, type Ref } from 'react';
-import { Eye, GitCompare, Globe, Terminal } from 'lucide-react';
+import { Eye, GitCompare, Globe, RotateCcw, Terminal } from 'lucide-react';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';
@@ -25,14 +25,12 @@ import { useFocusReturn } from '@/features/session-panel/use-row-focus';
 import { StateRow } from '@/features/shared/StateRow';
 import { workspaceFileActions } from '@/features/files/workspace-file-actions';
 import { useRecentFiles } from '@/features/files/use-recent-files';
-import { cn } from '@/lib/utils';
 
 interface RowProps {
   testid: string;
   icon: React.ReactNode;
   label: string;
   hint?: string;
-  hintClassName?: string;
   shortcut?: string | null;
   path?: string;
   children?: React.ReactNode;
@@ -40,21 +38,23 @@ interface RowProps {
   ref?: Ref<HTMLButtonElement>;
 }
 
-function PickerRow({ testid, icon, label, hint, hintClassName, shortcut, path, children, onClick, ref }: RowProps) {
+function PickerRow({ testid, icon, label, hint, shortcut, path, children, onClick, ref }: RowProps) {
   return (
     <Button
       ref={ref}
-      title={path}
       data-testid={testid}
       variant="ghost"
-      size="sm"
       onClick={onClick}
-      className="group/launch h-8 w-full justify-start gap-2.5 rounded-lg border-0 px-2 text-body font-normal text-ink-secondary hover:bg-sidebar-accent [&>svg]:size-4"
+      className="group/launch w-full justify-start gap-2.5 rounded-lg border-0 px-2 text-body font-normal text-ink-secondary hover:bg-sidebar-accent [&>svg]:size-4"
     >
       {icon}
-      <FadeLabel className="flex-1 text-left">{label}</FadeLabel>
+      <FadeLabel tooltip={path} className="flex-1 text-left">
+        {label}
+      </FadeLabel>
       {hint && (
-        <span className={cn('min-w-0 max-w-1/2 truncate text-xs text-muted-foreground', hintClassName)}>{hint}</span>
+        <FadeLabel tooltip={path} className="max-w-1/2 text-xs text-muted-foreground">
+          {hint}
+        </FadeLabel>
       )}
       {shortcut && (
         <kbd aria-hidden className="font-mono text-xs text-muted-foreground">
@@ -64,11 +64,6 @@ function PickerRow({ testid, icon, label, hint, hintClassName, shortcut, path, c
       {children}
     </Button>
   );
-}
-
-/** A group label inside the card — the same eyebrow the add-menu uses for its groups. */
-function RowLabel({ children }: { children: React.ReactNode }) {
-  return <div className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">{children}</div>;
 }
 
 interface LaunchConfigRowProps {
@@ -84,9 +79,9 @@ function FileRows() {
   return (
     <>
       {files.length > 0 && (
-        <RowLabel>
+        <SectionHeader>
           {files.length} changed {files.length === 1 ? 'file' : 'files'}
-        </RowLabel>
+        </SectionHeader>
       )}
       {files.slice(0, 3).map(({ path }) => (
         <PickerRow
@@ -138,16 +133,21 @@ function LaunchConfigRow({ config, status, onActivate, onStop }: LaunchConfigRow
   );
 }
 
-const NOTICE = 'px-2 py-2 text-xs text-muted-foreground';
+const NOTICE = 'px-2 py-1';
 
 function LaunchRows() {
   const { projectId, chatId, draftFolder } = useActiveIdentity();
   const { configs, configsState, configsFailure, scopeStatuses, handleActivate, handleStop, refetch } =
     useLaunchActions(useDaemonPort(), projectId, chatId, draftFolder);
   const setUp = useSetUpLaunchConfigs();
-  if (projectId == null) return <div className={NOTICE}>{NO_PROJECT_LAUNCH_LABEL}</div>;
+  if (projectId == null)
+    return (
+      <div className={NOTICE}>
+        <StateRow state="empty" message={NO_PROJECT_LAUNCH_LABEL} />
+      </div>
+    );
   const failure = configsFailure !== undefined && (
-    <div className="px-2 py-1">
+    <div className={NOTICE}>
       <StateRow
         state="failed"
         message="Couldn’t load"
@@ -173,7 +173,12 @@ function LaunchRows() {
       </>
     );
   }
-  if (configsState === 'loading') return <div className={NOTICE}>Loading launch configurations…</div>;
+  if (configsState === 'loading')
+    return (
+      <div className={NOTICE}>
+        <StateRow state="loading" message="Loading launch configurations…" />
+      </div>
+    );
   if (failure) return failure;
   return (
     <PickerRow
@@ -205,7 +210,6 @@ function RunRows() {
         icon={<Terminal className="text-muted-foreground" />}
         label="New terminal"
         shortcut={chordHint('workspace.new-terminal')}
-
         onClick={() => emitSurfaceIntent({ type: 'new-terminal' })}
       />
       <PickerRow
@@ -215,7 +219,7 @@ function RunRows() {
         shortcut={chordHint('workspace.new-url-tab')}
         onClick={() => emitSurfaceIntent({ type: 'open-url-tab' })}
       />
-      <RowLabel>Launch configurations</RowLabel>
+      <SectionHeader>Launch configurations</SectionHeader>
       <LaunchRows />
     </>
   );

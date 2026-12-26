@@ -58,7 +58,7 @@ function startPicking(handle: PreviewHandle, add: ReturnType<typeof useAddToDraf
   function fail() {
     if (!alive) return;
     stop();
-    mfToast.error('Could not capture the page. Try again.');
+    mfToast.error('Couldn’t capture the page', { description: 'Try again.' });
   }
   const gate = createPickGate(() => void handle.startInspect().catch(fail));
   async function take(region?: Region, selector?: string) {

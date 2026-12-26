@@ -8,6 +8,7 @@
  * Presentational: message + finished state live in ReviewPanel; this calls
  * onMessageChange / onSubmit / onCancel.
  */
+import { FieldMessage } from '@/components/ui/field-feedback';
 import type { ReactNode } from 'react';
 import type { GitOperation } from '@qlan-ro/mainframe-types';
 import { Check } from 'lucide-react';
@@ -63,7 +64,7 @@ function FinishedState({ finished, onDone }: { finished: Finished; onDone: () =>
           {countFiles(finished.changes.fileCount)} · {finished.changes.totalLines} lines
         </div>
       )}
-      <Button size="sm" className="mt-1.5" data-testid="review-commit-done" onClick={onDone}>
+      <Button className="mt-1.5" data-testid="review-commit-done" onClick={onDone}>
         Done
       </Button>
     </div>
@@ -87,10 +88,10 @@ function MessageFields({ message, onMessageChange }: Pick<ReviewCommitRailProps,
           <Button
             key={type}
             variant="outline"
-            size="sm"
+            size="xs"
             data-testid={`review-commit-suggestion-${type}`}
             onClick={() => onMessageChange(withType(message, type))}
-            className="h-6 rounded-full px-2.5 text-xs font-normal text-muted-foreground hover:border-primary"
+            className="rounded-full px-2.5 font-normal text-muted-foreground hover:border-primary"
           >
             {type}:
           </Button>
@@ -163,8 +164,8 @@ export function ReviewCommitRail(props: ReviewCommitRailProps) {
               </p>
             )}
             {error && (
-              <div data-testid="review-commit-error" className="mb-3 text-xs wrap-anywhere text-fail">
-                {error}
+              <div data-testid="review-commit-error" className="mb-3 wrap-anywhere">
+                <FieldMessage error={error} />
               </div>
             )}
           </div>

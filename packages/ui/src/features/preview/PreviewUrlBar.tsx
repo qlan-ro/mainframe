@@ -88,7 +88,7 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
             data-testid="preview-url-back"
             size="icon-xs"
             aria-label="Back"
-            disabled={!canAct || !handle?.goHistory}
+            disabledReason={off ?? (handle?.goHistory ? undefined : 'This page doesn’t support it')}
             onClick={() => goHistory(-1)}
           >
             <ChevronLeft />
@@ -99,7 +99,7 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
             data-testid="preview-url-forward"
             size="icon-xs"
             aria-label="Forward"
-            disabled={!canAct || !handle?.goHistory}
+            disabledReason={off ?? (handle?.goHistory ? undefined : 'This page doesn’t support it')}
             onClick={() => goHistory(1)}
           >
             <ChevronRight />

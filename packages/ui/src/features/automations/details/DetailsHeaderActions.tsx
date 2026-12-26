@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useRef, useState } from 'react';
 import { Pencil, Play, Square, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -38,7 +39,7 @@ function useActions(automation: AutomationSummary) {
     try {
       await setEnabled(automation.id, next);
     } catch (err) {
-      mfToast.error('Could not update the automation', { description: errorMessage(err) });
+      mfToast.error('Couldn’t update the automation', { description: errorMessage(err) });
     } finally {
       setToggling(false);
     }
@@ -51,7 +52,7 @@ function useActions(automation: AutomationSummary) {
       const started = await startRun(automation.id);
       if (started) selectRun(started);
     } catch (err) {
-      mfToast.error('Could not start the run', { description: errorMessage(err) });
+      mfToast.error('Couldn’t start the run', { description: errorMessage(err) });
     } finally {
       setRunning(false);
     }
@@ -90,12 +91,12 @@ export function DetailsHeaderActions({ automation, run }: DetailsHeaderActionsPr
   const started = useRef(-Infinity);
   return (
     <>
-      <span
+      <FadeLabel
         data-testid="automations-details-project"
-        className="inline-flex h-[20px] shrink-0 items-center rounded-full @max-xl/automations:hidden bg-muted px-[8px] text-xs text-muted-foreground"
+        className="max-w-48 shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground @max-xl/automations:hidden"
       >
         {projectName}
-      </span>
+      </FadeLabel>
       {run && (run.status === 'running' || run.status === 'waiting') ? (
         <Stop key={run.id} id={run.id} started={started} />
       ) : (
@@ -160,26 +161,28 @@ function EditActions({ automation }: { automation: AutomationSummary }) {
   return (
     <>
       <Hint label="Edit">
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon"
           aria-label="Edit"
           data-testid="automations-details-edit"
           onClick={() => openEditor({ mode: 'edit', automationId: automation.id })}
-          className="flex size-[28px] shrink-0 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-accent"
+          className="text-muted-foreground"
         >
-          <Pencil size={14} aria-hidden />
-        </button>
+          <Pencil aria-hidden />
+        </Button>
       </Hint>
       <Hint label="Delete">
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon"
           aria-label="Delete"
           data-testid="automations-details-delete"
           onClick={(event) => void handleDelete(event.currentTarget)}
-          className="flex size-[28px] shrink-0 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-45"
+          className="text-muted-foreground"
         >
-          <Trash2 size={14} aria-hidden />
-        </button>
+          <Trash2 aria-hidden />
+        </Button>
       </Hint>
     </>
   );

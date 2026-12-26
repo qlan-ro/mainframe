@@ -13,6 +13,7 @@
  * `AutomationEditor.tsx`/`describe/DescribeFlow.tsx` — so this view's header
  * stays hidden while either is open, rather than doubling up.
  */
+import { CenteredState } from '@/features/shared/CenteredState';
 import React, { lazy, Suspense, useState } from 'react';
 import { Plus, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -28,10 +29,6 @@ import { loadDetails, loadEditor } from './sections';
 
 const AutomationEditor = lazy(loadEditor);
 const AutomationDetails = lazy(loadDetails);
-
-function SectionFallback(): React.ReactElement {
-  return <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">Loading…</div>;
-}
 
 /**
  * Nothing selected: `BlankState`'s two creation paths when the scope has no
@@ -53,7 +50,7 @@ function EmptyBody({ hasAny, onNew }: { hasAny: boolean; onNew: () => void }): R
   return (
     <div data-testid="automations-empty" className="flex h-full flex-col items-center justify-center gap-[12px]">
       <span className="text-sm text-muted-foreground">Select an automation</span>
-      <Button size="sm" data-testid="automations-empty-new" onClick={onNew}>
+      <Button data-testid="automations-empty-new" onClick={onNew}>
         <Plus aria-hidden />
         New automation
       </Button>
@@ -87,7 +84,7 @@ export function AutomationsView(): React.ReactElement {
       )}
 
       <AutomationsHeaderSlot.Provider value={headerSlot}>
-        <Suspense fallback={<SectionFallback />}>
+        <Suspense fallback={<CenteredState state="loading" message="Loading automations…" />}>
           <div className="min-h-0 flex-1 overflow-hidden">
             {editorTarget ? (
               <div data-testid="automations-section-editor" className="h-full overflow-hidden">

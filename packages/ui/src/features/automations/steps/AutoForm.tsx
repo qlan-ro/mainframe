@@ -14,6 +14,7 @@
  * virtual — never written to params (ts153's `WfActionForm` skipped writing
  * its `__columns` key the same way).
  */
+import { Segmented } from '@/components/ui/segmented';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { ChipText } from '../contract';
@@ -35,6 +36,11 @@ export interface AutoFormProps {
 function isVisible(field: ActionFieldSchema, params: Record<string, ChipText>): boolean {
   if (!field.showWhen) return true;
   return singlePart(params[field.showWhen.key] ?? []) === field.showWhen.equals;
+}
+
+/** Few enough to stand side by side. A required choice stays a list, which can say that nothing is chosen yet. */
+function isShort({ required, options = [] }: ActionFieldSchema): boolean {
+  return !required && options.length > 1 && options.length < 5 && options.join('').length < 40;
 }
 
 export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormProps) {
@@ -66,6 +72,19 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
         }
         if (field.control === 'select') {
           const options = field.options ?? [];
+          if (isShort(field)) {
+            return (
+              <FieldRow key={field.key} label={field.label}>
+                <Segmented
+                  label={field.label}
+                  value={singlePart(value) || (options[0] ?? null)}
+                  onChange={(option) => set(field.key, [option])}
+                  testId={fieldTestId}
+                  options={options.map((id) => ({ id, label: id, testId: `${fieldTestId}-option-${id}` }))}
+                />
+              </FieldRow>
+            );
+          }
           return (
             <FieldRow key={field.key} label={field.label}>
               <Select

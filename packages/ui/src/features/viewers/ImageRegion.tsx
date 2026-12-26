@@ -52,7 +52,7 @@ export function ImageRegion({ close }: { close: () => void }) {
     try {
       setSelected(crop(img, selection ?? { left: 0, top: 0, width: img.clientWidth, height: img.clientHeight }));
     } catch {
-      mfToast.error('Could not copy this region. Try a smaller selection.');
+      mfToast.error('Couldn’t copy this region', { description: 'Try a smaller selection.' });
     }
   }
   return (

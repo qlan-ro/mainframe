@@ -11,7 +11,6 @@ import { ExternalLink, Plug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useSaveValue } from '@/features/credentials/use-save-value';
-import { mfToast } from '@/lib/toast';
 import { useAutomationsStore } from '../data/use-automations-store';
 import { PROVIDER_COPY, providerDisplayName } from './provider-copy';
 
@@ -37,12 +36,14 @@ export function TokenCredentialField({
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
   const copy = PROVIDER_COPY[service];
 
   async function connect() {
     const trimmed = token.trim();
     if (busy || !trimmed) return;
     setBusy(true);
+    setError(undefined);
     try {
       await save(() => gateway.putCredential(service, trimmed));
       addCredential(service);
@@ -50,7 +51,7 @@ export function TokenCredentialField({
       setToken('');
       setOpen(false);
     } catch (err) {
-      mfToast.error(`Could not connect ${displayName}`, { description: explain(err) });
+      setError(explain(err));
     } finally {
       setBusy(false);
     }
@@ -58,14 +59,8 @@ export function TokenCredentialField({
 
   if (!open) {
     return (
-      <Button
-        variant="outline"
-        size="sm"
-        data-testid={`${testId}-connect`}
-        onClick={() => setOpen(true)}
-        className="gap-1.5 border-[0.5px] bg-card font-semibold text-accent-ink"
-      >
-        <Plug size={12} aria-hidden />
+      <Button variant="outline" data-testid={`${testId}-connect`} onClick={() => setOpen(true)}>
+        <Plug aria-hidden />
         {connectLabel ?? `Connect ${displayName}…`}
       </Button>
     );
@@ -92,18 +87,23 @@ export function TokenCredentialField({
           )}
         </p>
       )}
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Input
           type="password"
+          aria-label={`${displayName} token`}
           data-testid={`${testId}-token`}
           value={token}
-          onChange={(e) => setToken(e.target.value)}
+          onChange={(e) => {
+            setToken(e.target.value);
+            setError(undefined);
+          }}
           placeholder="Paste token"
-          className="h-8"
+          className="h-8 min-w-40 flex-1"
         />
         <Button
           data-testid={`${testId}-save`}
           busy={busy}
+          error={error}
           disabledReason={token.trim() ? undefined : 'Paste a token first'}
           onClick={() => void connect()}
         >

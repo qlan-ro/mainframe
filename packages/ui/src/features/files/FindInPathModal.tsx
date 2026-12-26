@@ -8,9 +8,11 @@
  * v1 hand-grouped list. Emits 'open-file' with { path, line, character } so
  * the editor reveals the exact match.
  */
-import { useEffect, useRef, useState } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateRow } from '@/features/shared/StateRow';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SearchContentResult } from '@qlan-ro/mainframe-types';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -46,6 +48,38 @@ interface Answer {
 }
 const NO_ANSWER: Answer = { place: null, key: null, results: [], failed: false };
 
+interface FindStatusProps {
+  query: string;
+  done: boolean;
+  failed: boolean;
+  onRetry: () => void;
+}
+
+/** What the list says while it has no results. */
+function FindStatus({ query, done, failed, onRetry }: FindStatusProps) {
+  const length = query.trim().length;
+  const row = (testid: string, state: ReactNode) => (
+    <div data-testid={testid} className="px-4 py-2">
+      {state}
+    </div>
+  );
+  if (length === 0) return row('find-in-path-idle-hint', <StateRow state="empty" message="Type to search" />);
+  if (length === 1)
+    return row('find-in-path-hint', <StateRow state="empty" message="Type at least 2 characters to search" />);
+  if (!done) return row('find-in-path-loading', <StateRow state="loading" message="Searching…" />);
+  if (!failed) return row('find-in-path-empty', <StateRow state="empty" message="No matches" />);
+  return row(
+    'find-in-path-error',
+    <StateRow
+      state="failed"
+      message="Couldn’t search"
+      reason="The worker didn’t answer"
+      onRetry={onRetry}
+      testId="find-in-path-retry"
+    />,
+  );
+}
+
 export function FindInPathModal() {
   const scope = useOverlaysStore((s) => s.findInPath);
   const setFindInPath = useOverlaysStore((s) => s.setFindInPath);
@@ -56,6 +90,7 @@ export function FindInPathModal() {
   const [query, setQuery] = useState('');
   const [includeIgnored, setIncludeIgnored] = useState(false);
   const [selected, setSelected] = useState('');
+  const [again, setAgain] = useState(0);
   const place = placeKey(port, projectId, chatId, draftFolder);
   const [latest, setAnswer] = useState<Answer>(NO_ANSWER);
   const { key: answered, results, failed } = latest.place === place ? latest : NO_ANSWER;
@@ -97,7 +132,7 @@ export function FindInPathModal() {
           setAnswer({ place, key, results: [], failed: true });
         }
       });
-  }, [place, port, projectId, chatId, draftFolder, debounced, scope, includeIgnored]);
+  }, [place, port, projectId, chatId, draftFolder, debounced, scope, includeIgnored, again]);
 
   function handleSelect(result: SearchContentResult) {
     // result.line/result.column are 1-based (daemon search.ts). The
@@ -119,10 +154,7 @@ export function FindInPathModal() {
     if (keys.length > 0 && !keys.includes(selected)) setSelected(keys[0]!);
   }, [results, selected]);
 
-  const showHint = query.trim().length === 1;
-  const showIdle = query.trim().length === 0;
   const done = !projectId || answered === searchKey(query, includeIgnored);
-  const showStatus = query.trim().length >= 2 && results.length === 0;
 
   return (
     <Dialog
@@ -133,16 +165,16 @@ export function FindInPathModal() {
     >
       <DialogContent data-testid="find-in-path" showCloseButton={false} className="gap-0 p-0 sm:max-w-2xl">
         <DialogHeader className="flex-row items-center justify-between gap-3 border-b px-4 py-3">
-          <DialogTitle className="min-w-0 truncate text-sm">
+          <DialogTitle fade className="text-sm">
             {scope?.scopeType === 'file' ? `Find in file: ${scope.scopePath}` : `Find in: ${scope?.scopePath ?? ''}`}
           </DialogTitle>
           {scope?.scopeType === 'directory' && (
             <div className="flex shrink-0 items-center gap-1.5">
-              <Checkbox
+              <Switch
                 id="find-in-path-include-ignored"
                 data-testid="find-in-path-include-ignored"
                 checked={includeIgnored}
-                onCheckedChange={(value) => setIncludeIgnored(value === true)}
+                onCheckedChange={setIncludeIgnored}
               />
               <Label htmlFor="find-in-path-include-ignored" className="text-xs text-muted-foreground">
                 Include ignored
@@ -159,37 +191,12 @@ export function FindInPathModal() {
             onValueChange={setQuery}
             placeholder="Search…"
           />
-          {/* Bespoke states instead of CommandEmpty: cmdk's empty would also
-              fire on the idle and one-character states, which say different
-              things here. */}
           <CommandList aria-label="Search results" className="max-h-96">
-            {showHint && (
-              <p data-testid="find-in-path-hint" className="px-4 py-6 text-center text-xs text-muted-foreground">
-                Type at least 2 characters to search
-              </p>
-            )}
-            {showIdle && (
-              <p data-testid="find-in-path-idle-hint" className="px-4 py-6 text-center text-xs text-muted-foreground">
-                Type to search
-              </p>
-            )}
-            {showStatus && !done && (
-              <p data-testid="find-in-path-loading" className="px-4 py-6 text-center text-xs text-muted-foreground">
-                Searching…
-              </p>
-            )}
-            {showStatus && done && failed && (
-              <p data-testid="find-in-path-error" className="px-4 py-6 text-center text-xs text-fail">
-                Search failed
-              </p>
-            )}
-            {showStatus && done && !failed && (
-              <p data-testid="find-in-path-empty" className="px-4 py-6 text-center text-xs text-muted-foreground">
-                No matches
-              </p>
+            {results.length === 0 && (
+              <FindStatus query={query} done={done} failed={failed} onRetry={() => setAgain((n) => n + 1)} />
             )}
             {groupByFile(results).map((group) => (
-              <CommandGroup key={group.file} heading={group.file}>
+              <CommandGroup key={group.file} heading={<FadeLabel>{group.file}</FadeLabel>}>
                 {group.results.map((result) => (
                   <CommandItem
                     key={`${result.file}:${result.line}:${result.column}`}
@@ -200,7 +207,7 @@ export function FindInPathModal() {
                     <span className="w-10 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
                       {result.line}
                     </span>
-                    <span className="truncate font-mono">{result.text}</span>
+                    <FadeLabel className="font-mono">{result.text}</FadeLabel>
                   </CommandItem>
                 ))}
               </CommandGroup>

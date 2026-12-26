@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { SurfaceRail } from '../layout/SurfaceRail';
 import { useHome } from '@/features/projects/use-home';
 import { useShortcutAction as useNavShortcut } from '@/features/shortcuts/action-store';
@@ -98,7 +99,9 @@ function AuxiliaryHeader() {
     >
       <SidebarToggle />
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <h1 className="min-w-0 truncate text-sm font-semibold">{view === 'settings' ? <SettingsTitle /> : label}</h1>
+      <h1 className="min-w-0 text-sm font-semibold">
+        <FadeLabel>{view === 'settings' ? <SettingsTitle /> : label}</FadeLabel>
+      </h1>
       <div className="flex-1" />
       <SurfaceRail />
     </header>

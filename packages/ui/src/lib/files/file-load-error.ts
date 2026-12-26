@@ -5,6 +5,6 @@ export function dismissFileLoadError(key: string) {
 }
 
 export function reportFileLoadError(key: string, path: string, message = 'File not found or unreadable') {
-  mfToast.error('Could not open file', { id: `file-open-${key}`, description: `${message}\n${path}` });
+  mfToast.error('Couldn’t open the file', { id: `file-open-${key}`, description: `${message}\n${path}` });
   return { status: 'error' as const, message };
 }

@@ -75,9 +75,8 @@ function Menu({ session, offline, onRename, children }: MenuProps) {
           onRename();
         }}
       >
-        <ContextMenuLabel className="truncate text-meta font-normal text-muted-foreground">
-          {workerLabel(workerId)}
-          {offline && ' is offline'}
+        <ContextMenuLabel className="text-meta font-normal text-muted-foreground">
+          <FadeLabel>{workerLabel(workerId) + (offline ? ' is offline' : '')}</FadeLabel>
         </ContextMenuLabel>
         {!offline && !temporary && (
           <ContextMenuItem data-testid="worker-session-ctx-pin" onSelect={() => actions.pin(!pinned)}>
@@ -145,7 +144,8 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
   return (
     <Menu session={session} offline={row.offline} onRename={() => setRenaming(true)}>
       <SidebarMenuItem
-        className="@container/row"
+        className="@container/row rounded-md"
+        data-chat-id={item.id}
         data-active={picked || undefined}
         onFocus={() => setFocused(true)}
         onBlur={(e) => {

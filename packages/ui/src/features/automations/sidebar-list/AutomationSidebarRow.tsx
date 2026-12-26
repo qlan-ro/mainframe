@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Button, RowActions } from '@/components/ui/button';
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from '@/components/ui/context-menu';
@@ -60,8 +60,9 @@ function useActions(row: AutomationRowVm) {
       if (started) nav().openDetails(row.id, started);
     });
   const toggle = () => perform(() => store().setEnabled(row.id, !enabled));
-  const remove = () =>
+  const remove = (anchor: HTMLElement | null) =>
     requestConfirm({
+      anchor: anchor ?? undefined,
       title: 'Delete this automation?',
       name: row.name,
       body: 'This stops active runs and deletes the automation, its history and all its run sessions. You can’t undo this.',
@@ -77,7 +78,12 @@ function useActions(row: AutomationRowVm) {
   return { run, toggle, remove, busy, enabled };
 }
 
-function RowMenu({ row, actions }: { row: AutomationRowVm; actions: ReturnType<typeof useActions> }) {
+interface RowMenuProps {
+  row: AutomationRowVm;
+  actions: ReturnType<typeof useActions>;
+  rowRef: React.RefObject<HTMLDivElement | null>;
+}
+function RowMenu({ row, actions, rowRef }: RowMenuProps) {
   const id = 'automations-menu-' + row.id;
   return (
     <ContextMenuContent>
@@ -93,7 +99,11 @@ function RowMenu({ row, actions }: { row: AutomationRowVm; actions: ReturnType<t
       <ContextMenuItem data-testid={id + '-toggle'} onSelect={() => void actions.toggle()}>
         {actions.enabled ? 'Turn off' : 'Turn on'}
       </ContextMenuItem>
-      <ContextMenuItem data-testid={id + '-delete'} variant="destructive" onSelect={() => void actions.remove()}>
+      <ContextMenuItem
+        data-testid={id + '-delete'}
+        variant="destructive"
+        onSelect={() => void actions.remove(rowRef.current)}
+      >
         Delete
       </ContextMenuItem>
     </ContextMenuContent>
@@ -141,9 +151,10 @@ interface RowProps {
 }
 export function AutomationSidebarRow({ row, project, selected, onOpen }: RowProps) {
   const actions = useActions(row);
+  const rowRef = useRef<HTMLDivElement>(null);
   return (
     <ContextMenu>
-      <div className="group relative flex items-center">
+      <div ref={rowRef} className="group relative flex items-center">
         <ContextMenuTrigger asChild>
           <button
             type="button"
@@ -174,7 +185,7 @@ export function AutomationSidebarRow({ row, project, selected, onOpen }: RowProp
           </Button>
         </RowActions>
       </div>
-      <RowMenu row={row} actions={actions} />
+      <RowMenu row={row} actions={actions} rowRef={rowRef} />
     </ContextMenu>
   );
 }

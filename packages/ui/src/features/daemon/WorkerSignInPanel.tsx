@@ -21,16 +21,10 @@ export function WorkerSignInPanel({ state, label }: { state: WorkerProvidersStat
         <TerminalInstance terminalId={signIn.terminalId} visible />
       </div>
       <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          data-testid="worker-providers-sign-in-cancel"
-          onClick={state.cancel}
-        >
+        <Button type="button" variant="outline" data-testid="worker-providers-sign-in-cancel" onClick={state.cancel}>
           Close terminal
         </Button>
-        <Button type="button" size="sm" data-testid="worker-providers-sign-in-check" onClick={state.finish}>
+        <Button type="button" data-testid="worker-providers-sign-in-check" onClick={state.finish}>
           {signIn.exited ? 'Check sign-in' : 'I’ve signed in'}
         </Button>
       </div>

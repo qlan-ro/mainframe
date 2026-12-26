@@ -20,8 +20,8 @@ describe('DiffHeader', () => {
     expect(onPrev).toHaveBeenCalledOnce();
 
     rerender(<DiffHeader fileName="file.ts" changeCount={0} onPrev={onPrev} onNext={onNext} />);
-    expect(screen.getByTestId('diff-prev-change')).toBeDisabled();
-    expect(screen.getByTestId('diff-next-change')).toBeDisabled();
+    expect(screen.getByTestId('diff-prev-change')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('diff-next-change')).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('renders the Reveal button (diff-reveal) only when filePath is provided', () => {

@@ -10,6 +10,8 @@
  *   shortcuts-cheat-sheet-group-<group>   — one section per group
  *   shortcuts-cheat-sheet-row-<id>        — one row per shortcut, keyed by id
  */
+import { SectionHeader } from '@/components/ui/section-header';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useMemo } from 'react';
 import { KeyboardIcon } from '@/components/ui/glyphs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -31,7 +33,7 @@ function ShortcutRow({ binding, isMac }: { binding: EffectiveBinding; isMac: boo
       data-testid={`shortcuts-cheat-sheet-row-${entry.id}`}
       className="flex items-center justify-between gap-3 rounded-sm px-2 py-1"
     >
-      <span className="min-w-0 flex-1 truncate text-row">{entry.label}</span>
+      <FadeLabel className="flex-1 text-row">{entry.label}</FadeLabel>
       {chord === null ? (
         // An unassigned action still earns a row: it is a thing you can bind,
         // and hiding it would make the cheat sheet disagree with Settings.
@@ -88,7 +90,7 @@ export function ShortcutsCheatSheet({ entries = SHORTCUTS, dev = import.meta.env
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
           {sections.map(({ group, rows }) => (
             <section key={group} aria-label={group} data-testid={`shortcuts-cheat-sheet-group-${group.toLowerCase()}`}>
-              <h3 className="px-2 pt-2 pb-1 text-label/[1.45] font-medium text-muted-foreground">{group}</h3>
+              <SectionHeader>{group}</SectionHeader>
               {isMac && group === 'Sessions' && rows.some(({ entry }) => entry.id === 'sessions.tab-next') && (
                 <div className="flex justify-between px-2 py-1 text-body">
                   Previous chat or close focused workspace tab<kbd className="font-sans text-title">⌘W</kbd>

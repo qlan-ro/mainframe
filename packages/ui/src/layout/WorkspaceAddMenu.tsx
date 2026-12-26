@@ -1,9 +1,10 @@
+import { StateRow } from '@/features/shared/StateRow';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { LaunchState } from './LaunchState';
 import { useReopenWorkspaceTab } from './use-reopen-workspace-tab';
-import { RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
 
-import { Eye, Globe, Plus, Terminal } from 'lucide-react';
+import { CircleX, Eye, Globe, Plus, RotateCcw, Terminal } from 'lucide-react';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,25 +30,56 @@ import { chordHint } from '@/features/shortcuts/chord-hint';
 import { cn } from '@/lib/utils';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 
-const NOTICE = 'px-2.5 py-4 text-center text-meta/[1.45] text-muted-foreground';
+const NOTICE = 'px-2.5 py-1';
 
 interface LaunchItemsProps extends Pick<
   WorkspaceAddMenuProps,
-  'projectId' | 'configs' | 'configsState' | 'scopeStatuses' | 'onLaunch'
+  'projectId' | 'configs' | 'configsState' | 'configsFailure' | 'refetch' | 'scopeStatuses' | 'onLaunch'
 > {
   paneId: string;
   onSetUp: () => void;
 }
 
-function LaunchItems({ paneId, projectId, configs, configsState, scopeStatuses, onLaunch, onSetUp }: LaunchItemsProps) {
-  if (projectId == null) return <div className={NOTICE}>{NO_PROJECT_LAUNCH_LABEL}</div>;
+/** A menu row and not a button beside the text: the arrow keys reach only menu rows. */
+function LaunchFailure({ paneId, reason, refetch }: { paneId: string; reason: string; refetch: () => void }) {
+  return (
+    <DropdownMenuItem
+      data-testid={`workspace-pane-launch-retry-${paneId}`}
+      onSelect={(event) => {
+        event.preventDefault();
+        refetch();
+      }}
+    >
+      <CircleX className="text-fail!" />
+      <FadeLabel className="max-w-60 flex-1 text-meta text-muted-foreground">
+        <span className="text-fail">Couldn’t load</span> · {reason}
+      </FadeLabel>
+      Retry
+    </DropdownMenuItem>
+  );
+}
+
+function LaunchItems({ paneId, projectId, configs, configsState, scopeStatuses, onLaunch, ...rest }: LaunchItemsProps) {
+  const { configsFailure, refetch, onSetUp } = rest;
+  if (projectId == null)
+    return (
+      <div className={NOTICE}>
+        <StateRow state="empty" message={NO_PROJECT_LAUNCH_LABEL} />
+      </div>
+    );
   if (configs.length === 0) {
-    if (configsState === 'loading') return <div className={NOTICE}>Loading launch configurations…</div>;
-    if (configsState === 'failed') return <div className={NOTICE}>Couldn’t load launch configurations.</div>;
+    if (configsState === 'loading')
+      return (
+        <div className={NOTICE}>
+          <StateRow state="loading" message="Loading launch configurations…" />
+        </div>
+      );
+    if (configsState === 'failed')
+      return <LaunchFailure paneId={paneId} reason={configsFailure ?? 'The worker didn’t answer'} refetch={refetch} />;
     return (
       <DropdownMenuItem data-testid={`workspace-pane-set-up-launch-${paneId}`} onSelect={onSetUp}>
         <SET_UP_LAUNCH_ICON />
-        <span className="min-w-0 flex-1 truncate">{SET_UP_LAUNCH_LABEL}</span>
+        {SET_UP_LAUNCH_LABEL}
       </DropdownMenuItem>
     );
   }
@@ -62,7 +94,7 @@ function LaunchItems({ paneId, projectId, configs, configsState, scopeStatuses, 
         onSelect={() => onLaunch(cfg)}
       >
         {cfg.preview ? <Eye /> : <Terminal />}
-        <span className="min-w-0 flex-1 truncate">{cfg.name}</span>
+        <FadeLabel className="max-w-60 flex-1">{cfg.name}</FadeLabel>
         <LaunchState status={status} />
       </DropdownMenuItem>
     );
@@ -75,6 +107,8 @@ interface WorkspaceAddMenuProps {
   projectId?: string;
   configs: LaunchConfiguration[];
   configsState: LaunchConfigsState;
+  configsFailure?: string;
+  refetch: () => void;
   scopeStatuses: Record<string, LaunchProcessStatus>;
   onLaunch: (config: LaunchConfiguration) => void;
 }
@@ -128,7 +162,7 @@ export function WorkspaceAddMenu({ paneId: pane, projectId, ...launch }: Workspa
         {workspaceFileActions(projectId).map(({ id, label, icon: Icon, run }) => (
           <DropdownMenuItem key={id} data-testid={`workspace-pane-${id}-${paneId}`} onSelect={() => void run()}>
             <Icon />
-            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {label}
             {id === 'search-files' && (
               <DropdownMenuShortcut aria-hidden>{chordHint('workspace.search-files')}</DropdownMenuShortcut>
             )}
@@ -141,7 +175,7 @@ export function WorkspaceAddMenu({ paneId: pane, projectId, ...launch }: Workspa
           }}
         >
           <Terminal />
-          <span className="min-w-0 flex-1 truncate">New terminal</span>
+          New terminal
           {terminalChord != null && <DropdownMenuShortcut>{terminalChord}</DropdownMenuShortcut>}
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -151,7 +185,7 @@ export function WorkspaceAddMenu({ paneId: pane, projectId, ...launch }: Workspa
           }}
         >
           <Globe />
-          <span className="min-w-0 flex-1 truncate">URL…</span>
+          URL…
           {urlChord != null && <DropdownMenuShortcut>{urlChord}</DropdownMenuShortcut>}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -169,7 +203,7 @@ export function WorkspaceAddMenu({ paneId: pane, projectId, ...launch }: Workspa
             <DropdownMenuSeparator />
             <DropdownMenuItem data-testid="workspace-pane-reopen" onSelect={reopen.run}>
               <RotateCcw />
-              <span className="max-w-60 truncate">{reopen.label}</span>
+              <FadeLabel className="max-w-60">{reopen.label}</FadeLabel>
             </DropdownMenuItem>
           </>
         )}

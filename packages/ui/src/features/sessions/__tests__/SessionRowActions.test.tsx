@@ -51,7 +51,7 @@ it.each([
 
 it('runs Fork', () => {
   openMenu();
-  expect(screen.getByTestId('sessions-ctx-fork')).not.toHaveAttribute('data-disabled');
+  expect(screen.getByTestId('sessions-ctx-fork')).not.toHaveAttribute('aria-disabled');
   fireEvent.click(screen.getByTestId('sessions-ctx-fork'));
   expect(on.onFork).toHaveBeenCalledOnce();
 });
@@ -60,7 +60,7 @@ it('disables Fork with a reason', () => {
   on.onFork.mockClear();
   openMenu({ fork: { enabled: false, reason: 'Nothing to fork yet' } });
   expect(screen.getByText('Nothing to fork yet')).toBeVisible();
-  expect(screen.getByTestId('sessions-ctx-fork')).toHaveAttribute('data-disabled');
+  expect(screen.getByTestId('sessions-ctx-fork')).toHaveAttribute('aria-disabled', 'true');
   fireEvent.click(screen.getByTestId('sessions-ctx-fork'));
   expect(on.onFork).not.toHaveBeenCalled();
 });

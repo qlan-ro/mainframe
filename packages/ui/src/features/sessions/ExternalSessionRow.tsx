@@ -8,10 +8,10 @@
  * Every row's Import disables while any import is in flight — the daemon writes
  * one chat per call and a second click mid-write would race the reload.
  */
-import { ClockIcon, GitBranchIcon, Loader2Icon } from 'lucide-react';
 import type { ExternalSession } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
-import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
+import { Button, RowActions } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { formatRelativeTime } from '@/features/sessions/view-model/relative-time';
 
 /** Transcript prompts carry CLI system tags the user never wrote. */
@@ -39,64 +39,52 @@ interface ExternalSessionRowProps {
   projectPath: string | undefined;
   /** The session id currently importing, if any — locks every row's action. */
   importing: string | null;
+  /** Why importing this one failed. */
+  error?: string;
   onImport: (session: ExternalSession) => void;
 }
 
-export function ExternalSessionRow({ session, projectPath, importing, onImport }: ExternalSessionRowProps) {
+export function ExternalSessionRow({ session, projectPath, importing, error, onImport }: ExternalSessionRowProps) {
   const worktree = worktreeLabel(session.cwd, projectPath);
   const title = session.title ?? (session.firstPrompt ? cleanPrompt(session.firstPrompt) : 'Untitled session');
   const isThis = importing === session.sessionId;
 
   return (
-    <div data-testid="external-session-item" className="flex items-start gap-2 rounded-md px-2 py-2 hover:bg-muted">
+    <div
+      data-testid="external-session-item"
+      className="group flex items-start gap-2 rounded-md px-2 py-2 hover:bg-muted"
+    >
       <div className="min-w-0 flex-1">
-        <TruncatedWithTooltip text={title} className="block font-medium" />
+        <FadeLabel className="font-medium">{title}</FadeLabel>
         <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
           {session.gitBranch != null && (
-            <>
-              <GitBranchIcon className="size-3 shrink-0" />
-              <TruncatedWithTooltip
-                text={session.gitBranch}
-                className="max-w-[100px]"
-                data-testid="external-session-branch"
-              />
-            </>
+            <FadeLabel className="max-w-1/2" data-testid="external-session-branch">
+              {session.gitBranch}
+            </FadeLabel>
           )}
           {session.gitBranch != null && worktree !== null && <span>·</span>}
           {worktree !== null && (
-            <TruncatedWithTooltip
-              text={worktree}
-              tooltip={session.cwd}
-              contentClassName="font-mono break-all"
-              className="max-w-[140px] font-mono"
-              data-testid="external-session-worktree"
-            />
+            <FadeLabel tooltip={session.cwd} className="font-mono" data-testid="external-session-worktree">
+              {worktree}
+            </FadeLabel>
           )}
         </div>
+        <FieldMessage error={error} />
       </div>
 
-      <div className="flex shrink-0 flex-col items-end gap-1">
+      <RowActions>
         <Button
           data-testid="import-session-btn"
           variant="ghost"
           size="xs"
+          busy={isThis}
           disabled={importing !== null}
           onClick={() => onImport(session)}
         >
-          {isThis ? (
-            <>
-              <Loader2Icon className="animate-spin" />
-              Importing…
-            </>
-          ) : (
-            'Import'
-          )}
+          {error ? 'Try again' : 'Import'}
         </Button>
-        <span className="flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground">
-          <ClockIcon className="size-3 shrink-0" />
-          {relativeIso(session.modifiedAt)}
-        </span>
-      </div>
+      </RowActions>
+      <span className="shrink-0 py-0.5 text-xs text-muted-foreground">{relativeIso(session.modifiedAt)}</span>
     </div>
   );
 }

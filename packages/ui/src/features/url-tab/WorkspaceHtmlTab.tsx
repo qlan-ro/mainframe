@@ -74,7 +74,7 @@ function useDocument(tab: RunTab, path: string) {
     if (!isCurrent(tab) || !('signal' in state) || state.signal.aborted) return;
     setResult({
       attempt,
-      state: reportFileLoadError(errorKey, path, 'Could not load the interactive report. Try reloading it.'),
+      state: reportFileLoadError(errorKey, path, 'The interactive report didn’t start'),
     });
   }
 

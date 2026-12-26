@@ -38,7 +38,7 @@ export function TerminalActions({ terminalId, source }: Props) {
         <Button
           data-testid="terminal-bottom"
           aria-label="Scroll to bottom"
-          size="icon-sm"
+          size="icon"
           variant="outline"
           className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full shadow-sm"
           onClick={() => getCachedTerminal(terminalId)?.term.scrollToBottom()}

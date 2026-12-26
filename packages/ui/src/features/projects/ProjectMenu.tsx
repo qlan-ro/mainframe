@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { getHost } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
@@ -21,6 +21,7 @@ export function ProjectMenu({
   children,
 }: Pick<ProjectHeaderActions, 'remove'> & { group: ProjectGroup; children: ReactNode }) {
   const { project } = group;
+  const row = useRef<HTMLDivElement>(null);
   const local = getActiveDaemon().kind === 'local';
 
   const { setProjectPinned, setProjectsHidden } = useSidebarPrefs.getState();
@@ -28,7 +29,7 @@ export function ProjectMenu({
     <ContextMenu>
       {/* The scroll fade finds parked names by the label's own data-slot, which the trigger would replace. */}
       <ContextMenuTrigger asChild>
-        <div data-project-trigger className="group/trigger">
+        <div ref={row} data-project-trigger className="group/trigger">
           {children}
         </div>
       </ContextMenuTrigger>
@@ -80,7 +81,7 @@ export function ProjectMenu({
                 <ContextMenuItem
                   variant="destructive"
                   data-testid={`project-remove-${group.id}`}
-                  onSelect={() => remove(project)}
+                  onSelect={() => remove(project, row.current ?? undefined)}
                 >
                   <Trash2 />
                   Remove project…

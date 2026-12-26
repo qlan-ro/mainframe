@@ -47,18 +47,17 @@ interface DialogRowProps {
   id: DialogId;
   icon: LucideIcon;
   label: string;
-  disabled?: boolean;
+  disabledReason?: string;
   open: (id: DialogId) => void;
 }
 
-function DialogRow({ id, icon: Icon, label, disabled, open }: DialogRowProps) {
+function DialogRow({ id, icon: Icon, label, disabledReason, open }: DialogRowProps) {
   return (
     <Button
       variant="ghost"
-      size="sm"
-      className="h-8 justify-start px-2 text-body font-normal"
+      className="justify-start px-2 text-body font-normal"
       data-testid={`sessions-more-${id}`}
-      disabled={disabled}
+      disabledReason={disabledReason}
       onClick={() => open(id)}
     >
       <Icon />
@@ -134,7 +133,7 @@ export function ViewMenu({ projects, tags }: Props) {
             id="import"
             icon={DownloadIcon}
             label="Import external sessions"
-            disabled={here.length === 0}
+            disabledReason={here.length ? undefined : 'This worker has no project yet'}
             open={openDialog}
           />
         </PopoverContent>

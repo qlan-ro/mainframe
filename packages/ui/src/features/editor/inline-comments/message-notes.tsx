@@ -1,5 +1,6 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useMemo, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, RowActions } from '@/components/ui/button';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import {
   useDraftContent,
@@ -39,20 +40,21 @@ export function MessageNotesBar({ onJump }: { onJump?: (note: DraftCodeNote) => 
                 data-testid={'comment-jump-' + c.id}
                 onClick={() => jump(c)}
               >
-                <span className="truncate" title={c.filePath}>
+                <FadeLabel tooltip={c.filePath}>
                   {c.filePath.split('/').pop()}:{c.startLine}
-                </span>
-                <span className="truncate text-muted-foreground">{c.note}</span>
+                </FadeLabel>
+                <FadeLabel className="text-muted-foreground">{c.note}</FadeLabel>
               </Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                data-testid={'comment-remove-' + c.id}
-                onClick={() => useDraftContent.getState().remove(thread, c.id)}
-              >
-                Remove
-              </Button>
+              <RowActions>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  data-testid={'comment-remove-' + c.id}
+                  onClick={() => useDraftContent.getState().remove(thread, c.id)}
+                >
+                  Remove
+                </Button>
+              </RowActions>
             </div>
           ))}
         </div>

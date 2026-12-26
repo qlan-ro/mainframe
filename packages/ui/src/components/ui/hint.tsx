@@ -1,6 +1,7 @@
 import { useMemo, useState, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from 'react';
 import { HintReasonContext } from './button-reason';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
+import { cn } from '@/lib/utils';
 import { useIndexHintsStore } from '@/features/shortcuts/index-hints';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import type { ShortcutId } from '@/features/shortcuts/registry';
@@ -48,9 +49,11 @@ function ControlHint({
           asChild
           data-shortcut={badge}
           className={
-            badge
-              ? 'relative after:pointer-events-none after:absolute after:top-full after:z-50 after:rounded-sm after:bg-tooltip after:px-1 after:text-meta after:text-tooltip-foreground after:shadow-tooltip after:content-[attr(data-shortcut)]'
-              : undefined
+            badge &&
+            cn(
+              'relative after:pointer-events-none after:absolute after:z-50 after:rounded-sm after:bg-tooltip after:px-1 after:text-meta after:text-tooltip-foreground after:shadow-tooltip after:content-[attr(data-shortcut)]',
+              side === 'top' ? 'after:bottom-full' : 'after:top-full',
+            )
           }
         >
           {children}

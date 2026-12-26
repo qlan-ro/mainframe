@@ -17,6 +17,8 @@
  * two structural pickers — an if-condition's left side and a repeat's list.
  * Both want the same standalone trigger, which is why this has no variants.
  */
+import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -31,6 +33,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import type { TokenRef } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
+import { matchesQuery, MenuListSearch, SEARCH_ABOVE } from '../parts/MenuListSearch';
 import { sourceKindStyle, tokenIcon } from './TokenChip';
 
 export interface TokenPickerProps {
@@ -95,7 +98,7 @@ function TokenRows({ token, testId, expanded, onToggle, onInsert }: TokenRowsPro
           <span className={cn('flex size-5 shrink-0 items-center justify-center rounded-md', style.tintClass)}>
             <Icon className={cn('size-3', style.iconClass)} aria-hidden />
           </span>
-          <span className="min-w-0 flex-1 truncate">{token.label}</span>
+          <FadeLabel className="flex-1">{token.label}</FadeLabel>
           <span className="shrink-0 text-xs text-muted-foreground">{token.type}</span>
           {isExpandable && (
             <ChevronRight
@@ -124,30 +127,43 @@ export function TokenPicker({ tokens, onInsert, testId }: TokenPickerProps) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const hasTokens = tokens.length > 0;
-  const groups = groupBySource(tokens);
+  const [query, setQuery] = useState('');
+  const found = tokens.filter((t) => matchesQuery(query, t.label, t.source, ...(t.fields ?? [])));
+  const groups = groupBySource(found);
 
   return (
     <DropdownMenu
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
+        setQuery('');
         if (!next) setExpanded(null);
       }}
     >
-      <Hint label={hasTokens ? 'Insert a value from an earlier step' : 'No values available yet'}>
+      <Hint label="Insert a value from an earlier step">
         <DropdownMenuTrigger asChild>
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
             data-testid={testId}
-            disabled={!hasTokens}
-            className="inline-flex h-[24px] shrink-0 items-center gap-[4px] rounded-full border-[0.5px] border-border bg-card px-[8px] text-xs font-semibold text-accent-ink transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
+            disabledReason={hasTokens ? undefined : 'No earlier step gives a value yet'}
+            className="rounded-full text-accent-ink"
           >
             <span className="font-mono text-xs">⟨⟩</span>
             Insert
-          </button>
+          </Button>
         </DropdownMenuTrigger>
       </Hint>
       <DropdownMenuContent data-testid={`${testId}-menu`} align="start" className="max-h-80 w-64">
+        {tokens.length > SEARCH_ABOVE && (
+          <MenuListSearch
+            query={query}
+            onQuery={setQuery}
+            label="Search values"
+            empty={found.length === 0}
+            testId={`${testId}-search`}
+          />
+        )}
         {groups.map((group) => (
           <DropdownMenuGroup key={group.source}>
             <DropdownMenuLabel>{group.source}</DropdownMenuLabel>
