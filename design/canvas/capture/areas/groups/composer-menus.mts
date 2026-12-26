@@ -18,14 +18,15 @@ export const groups: CaptureGroup[] = [
         await page.getByTestId('composer-branch-picker').waitFor();
         await page.getByTestId('welcome-project').click();
       }),
-      menu(
-        'branch',
-        '**Branch** (K7): search, a new worktree, a few recent branches, then a temporary session.',
-        async ({ page }) => {
-          await page.getByTestId('composer-branch-picker').click();
-          await page.getByTestId('composer-branch-option-main').waitFor();
-        },
-      ),
+      menu('branch', '**Branch** (K7). Choose where to work, then find a branch.', async ({ page }) => {
+        await page.getByTestId('composer-branch-picker').click();
+        await page.getByTestId('composer-branch-option-main').waitFor();
+      }),
+      menu('branch-name', '**New branch.** A name without a match offers a new worktree.', async ({ page }) => {
+        await page.getByTestId('composer-branch-picker').click();
+        await page.getByTestId('composer-branch-search').fill('fix/quota-window');
+        await page.getByText('New worktree on fix/quota-window').waitFor();
+      }),
       menu('branch-worktree', '**New worktree on**: name the branch it creates.', async ({ page }) => {
         await page.getByTestId('composer-branch-picker').click();
         await page.getByTestId('composer-branch-new-worktree').click();

@@ -101,13 +101,12 @@ export function DraftBranchPicker({
       worktrees.map((wt) => wt.path),
     );
   const toggleNewWorktree = () => {
-    if (env.kind === 'new-worktree') set({ kind: 'local' });
-    else if (canUseGit) {
+    if (canUseGit) {
       set({ kind: 'new-worktree', base: current ?? 'main', branchName: suggested() });
     }
   };
   const toggleTemporary = () => {
-    set({ kind: env.kind === 'temporary' ? 'local' : 'temporary' });
+    set({ kind: 'temporary' });
     setOpen(false);
   };
 
@@ -168,6 +167,7 @@ export function DraftBranchPicker({
               setOpen(false);
             }}
             onPickBranch={pickBranch}
+            onLocal={() => set({ kind: 'local' })}
             onToggleNewWorktree={toggleNewWorktree}
             onNameBranch={(branchName) => env.kind === 'new-worktree' && set({ ...env, branchName })}
             onToggleTemporary={toggleTemporary}

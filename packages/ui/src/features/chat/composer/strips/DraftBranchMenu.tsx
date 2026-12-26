@@ -1,13 +1,6 @@
-/**
- * The menu of a new session's branch picker: search, then "Work in a new
- * worktree" with its branch name, a few recent branches, "Temporary session" and
- * the project's worktrees.
- *
- * It filters its own rows. While searching, the branches lead, so Enter takes
- * the best match and not the worktree row above them.
- */
 import { useState } from 'react';
-import { FolderGit2, FolderPlus, Loader2, Settings2, Timer } from 'lucide-react';
+import { FolderGit2, FolderPlus, Loader2, Settings2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Command, CommandGroup, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
 
 import { MENU_DETAIL, MENU_ITEM, MENU_SEPARATOR } from '@/components/ui/menu-item';
@@ -49,6 +42,7 @@ interface DraftBranchMenuProps {
   canUseGit: boolean;
   suggested: () => string;
   onPickBranch: (name: string) => void;
+  onLocal: () => void;
   onToggleNewWorktree: () => void;
   onNameBranch: (name: string) => void;
   onToggleTemporary: () => void;
@@ -58,35 +52,40 @@ interface DraftBranchMenuProps {
   onCreateWorktree: (name: string) => void;
 }
 
-const NEW_WORKTREE = 'Work in a new worktree';
 const branchValue = (name: string) => `branch:${name}`;
 
 type Searched = DraftBranchMenuProps & { query: string };
 
-function NewWorktreeRows({ data, env, canUseGit, suggested, onToggleNewWorktree, onNameBranch, query }: Searched) {
-  if (!matchesSearch(NEW_WORKTREE, query)) return null;
-  const on = env.kind === 'new-worktree';
+function PlaceSwitch({ env, onLocal, onToggleNewWorktree, onToggleTemporary, canUseGit }: DraftBranchMenuProps) {
+  const tree = env.kind === 'new-worktree' || env.kind === 'worktree';
+  const options = [
+    ['Your folder', 'composer-branch-local', env.kind === 'local', onLocal],
+    ['Worktree', 'composer-branch-new-worktree', tree, onToggleNewWorktree],
+    ['Temporary', 'composer-temporary-toggle', env.kind === 'temporary', onToggleTemporary],
+  ] as const;
   return (
-    <CommandGroup className={GROUP}>
-      <CommandItem
-        className={ITEM}
-        value={NEW_WORKTREE}
-        data-testid="composer-branch-new-worktree"
-        data-checked={on}
-        disabled={!canUseGit && !on}
-        onSelect={onToggleNewWorktree}
-      >
-        <FolderPlus className="text-muted-foreground" />
-        <TwoLine title={NEW_WORKTREE} detail="Keeps your checkout untouched" />
-      </CommandItem>
-      {on && query === '' && (
-        <NewBranchName
-          name={env.branchName}
-          suggested={data.branches ? suggested() : undefined}
-          onChange={onNameBranch}
-        />
-      )}
-    </CommandGroup>
+    <div role="group" aria-label="Where to work" className="flex gap-0.5 rounded-md bg-muted p-0.5">
+      {options.map(([name, id, active, choose]) => (
+        <Button
+          key={id}
+          type="button"
+          size="sm"
+          variant={active ? 'secondary' : 'ghost'}
+          className="min-w-0 flex-1 px-1 text-xs aria-pressed:bg-card"
+          aria-pressed={active}
+          data-testid={id}
+          disabled={name === 'Worktree' && !canUseGit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.stopPropagation();
+          }}
+          onClick={() => {
+            if (!active) choose();
+          }}
+        >
+          {name}
+        </Button>
+      ))}
+    </div>
   );
 }
 
@@ -143,25 +142,6 @@ function BranchRows({ data, env, checked, onPickBranch, query, worktrees, onCrea
           {more} more. Search to find {more === 1 ? 'it' : 'them'}.
         </p>
       )}
-    </CommandGroup>
-  );
-}
-
-function TemporaryRow({ env, onToggleTemporary, query }: Searched) {
-  const title = 'Temporary session';
-  if (!matchesSearch(title, query)) return null;
-  return (
-    <CommandGroup className={GROUP}>
-      <CommandItem
-        className={ITEM}
-        value={title}
-        data-testid="composer-temporary-toggle"
-        data-checked={env.kind === 'temporary'}
-        onSelect={onToggleTemporary}
-      >
-        <Timer className="text-muted-foreground" />
-        <TwoLine title={title} detail="Deleted when closed; no worktree" />
-      </CommandItem>
     </CommandGroup>
   );
 }
@@ -224,9 +204,9 @@ function ManageRow({ canUseGit, onManage, query }: Searched) {
 function useSelectedRow({ data, checked }: DraftBranchMenuProps, query: string) {
   const [selected, setSelected] = useState<string>();
   const settled = data.branches != null || data.error != null;
-  const [best] = query === '' ? [] : listedBranches(data.branches?.local ?? [], query, checked ?? null);
+  const [best] = listedBranches(data.branches?.local ?? [], query, checked ?? null);
   return {
-    value: selected ?? (best == null ? NEW_WORKTREE : branchValue(best)),
+    value: selected ?? (best == null ? undefined : branchValue(best)),
     onValueChange: (value: string) => {
       if (settled) setSelected(value);
     },
@@ -242,24 +222,30 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
       ? { ...local, local: local.local.filter((row) => !occupied.has(row.name)) }
       : local;
   const { error } = props.data;
-  const searching = query.trim() !== '';
+  const temporary = props.env.kind === 'temporary';
   const rows = { ...props, data: { ...props.data, branches }, query: query.trim() };
   const selection = useSelectedRow(rows, rows.query);
   return (
     <Command shouldFilter={false} {...selection} className="rounded-none bg-transparent p-0">
-      <MenuSearch
-        data-testid="composer-branch-search"
-        placeholder="Find a branch or name a new worktree"
-        autoFocus
-        value={query}
-        onValueChange={setQuery}
-      />
+      <PlaceSwitch {...props} />
+      {temporary ? (
+        <p className="px-2 py-3 text-sm text-muted-foreground">Uses your folder. The session is deleted when closed.</p>
+      ) : (
+        <MenuSearch
+          data-testid="composer-branch-search"
+          placeholder="Find a branch or name a new worktree"
+          autoFocus
+          value={query}
+          onValueChange={setQuery}
+        />
+      )}
       <CommandList className="max-h-[calc(100vh-8rem)]">
-        {!searching && (
-          <>
-            <NewWorktreeRows {...rows} />
-            <CommandSeparator className={MENU_SEPARATOR} />
-          </>
+        {props.env.kind === 'new-worktree' && !rows.query && (
+          <NewBranchName
+            name={props.env.branchName}
+            suggested={branches ? props.suggested() : undefined}
+            onChange={props.onNameBranch}
+          />
         )}
         {branches == null && !error && (
           <div className="flex justify-center py-4">
@@ -267,11 +253,9 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
           </div>
         )}
         {error && <p className="px-2 py-2 text-xs text-fail">{error}</p>}
-        <BranchRows {...rows} />
-        {searching && <NewWorktreeRows {...rows} />}
+        {!temporary && props.env.kind !== 'worktree' && <BranchRows {...rows} />}
         <CommandSeparator className={MENU_SEPARATOR} />
-        <TemporaryRow {...rows} />
-        <WorktreeRows {...rows} />
+        {!temporary && <WorktreeRows {...rows} />}
         <CommandSeparator className={MENU_SEPARATOR} />
         <ManageRow {...rows} />
       </CommandList>

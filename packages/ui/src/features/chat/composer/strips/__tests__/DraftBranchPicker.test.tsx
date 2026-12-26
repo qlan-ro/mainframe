@@ -58,7 +58,7 @@ const trigger = () => screen.getByTestId('composer-branch-picker');
 async function openPicker(draft?: Partial<DraftCfg>) {
   const app = render(picker(draft));
   fireEvent.click(trigger());
-  await screen.findByTestId('composer-branch-option-main');
+  await act(async () => {});
   return app;
 }
 const rows = (selector: string) =>
@@ -89,11 +89,9 @@ it('lists branches and the project’s other worktrees, and shares the current b
   git.getGitBranches.mockResolvedValue(branches('feat/x', 'main', 'feat/x'));
   await openPicker();
   expect(rows('[cmdk-item], [cmdk-group-heading]')).toEqual([
-    'composer-branch-new-worktree',
     'Switch your folder to a local branch',
     'composer-branch-option-feat/x',
     'composer-branch-option-main',
-    'composer-temporary-toggle',
     'Previous worktrees',
     'composer-branch-worktree-feat/old',
     'composer-branch-worktree-loose (detached)',
@@ -117,8 +115,8 @@ it('still leaves out the project checkout if the worktree list ever includes it'
 
 it.each<[string, Partial<DraftCfg>, string[]]>([
   ['main', {}, ['branch-option-main']],
-  ['Temporary', { temporary: true }, ['temporary-toggle']],
-  ['New worktree mine from main', { ...PENDING, temporary: true }, ['branch-new-worktree', 'branch-option-main']],
+  ['Temporary', { temporary: true }, []],
+  ['New worktree mine from main', { ...PENDING, temporary: true }, ['branch-option-main']],
   ['feat/old worktree', ATTACHED, ['branch-worktree-feat/old']],
   ['detached worktree', { worktreePath: '/repo/.worktrees/loose' }, ['branch-worktree-loose (detached)']],
 ])('says where the session runs, %s, and checks it in the menu', async (text, draft, checked) => {
@@ -132,8 +130,8 @@ it.each<[string, Partial<DraftCfg>, Partial<DraftCfg>, number]>([
   ['branch-worktree-feat/old', {}, ATTACHED, 0],
   ['temporary-toggle', {}, { temporary: true }, 1],
   ['temporary-toggle', PENDING, { temporary: true }, 0],
-  ['temporary-toggle', { temporary: true }, {}, 1],
-  ['branch-new-worktree', PENDING, {}, 0],
+  ['branch-local', { temporary: true }, {}, 1],
+  ['branch-local', PENDING, {}, 0],
   ['branch-option-feat/x', PENDING, { pendingWorktree: { baseBranch: 'feat/x', branchName: 'mine' } }, 1],
 ])('picking %s on %j moves the draft to %j', async (option, draft, next, notes) => {
   await openPicker(draft);
@@ -204,7 +202,7 @@ it('says why the branches could not be read and disallows worktree creation', as
   render(picker());
   fireEvent.click(trigger());
   expect(await screen.findByText('not a git repository')).toBeInTheDocument();
-  expect(screen.getByTestId('composer-branch-new-worktree')).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByTestId('composer-branch-new-worktree')).toBeDisabled();
   expect(screen.getByTestId('composer-branch-manage')).toHaveAttribute('aria-disabled', 'true');
   pick('branch-new-worktree');
   expect(patch).not.toHaveBeenCalled();

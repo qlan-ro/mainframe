@@ -23,6 +23,7 @@ const menu = (branches: BranchInfo[] | null, env: DraftEnvironment = LOCAL) => (
       error: null,
     }}
     worktrees={[]}
+    onLocal={vi.fn()}
     sessionAt={() => undefined}
     onCreateWorktree={create}
     env={env}
@@ -78,13 +79,13 @@ it('puts the new worktree and its name above the branches, which then say what i
   expect(screen.queryByText('Switch your folder to a local branch')).toBeNull();
 });
 
-it('starts the keyboard on the new worktree once the branches are read, and walks down from there', async () => {
+it('starts the keyboard on the current branch once loaded and walks down from there', async () => {
   const user = userEvent.setup();
   const app = render(menu(null));
   expect(search()).toHaveFocus();
   app.rerender(menu(local('main', 'next')));
-  expect(selected()).toBe('composer-branch-new-worktree');
-  await user.keyboard('{ArrowDown}{ArrowDown}');
+  expect(selected()).toBe('composer-branch-option-main');
+  await user.keyboard('{ArrowDown}');
   expect(selected()).toBe('composer-branch-option-next');
   await user.keyboard('{Enter}');
   expect(onPickBranch).toHaveBeenCalledExactlyOnceWith('next');
@@ -94,11 +95,19 @@ it.each(['before', 'after'])('takes the branch on Enter when the search is typed
   const user = userEvent.setup();
   const branches = local('main', 'one');
   const app = render(menu(when === 'before' ? null : branches));
-  // Its letters are in "Work in a new worktree" too, in order.
   await user.keyboard('one');
   app.rerender(menu(branches));
   expect(screen.getByTestId('composer-branch-new-worktree')).toBeInTheDocument();
   await user.keyboard('{Enter}');
   expect(onPickBranch).toHaveBeenCalledExactlyOnceWith('one');
   expect(onToggleNewWorktree).not.toHaveBeenCalled();
+});
+
+it('selects Worktree with Enter without also checking out the highlighted branch', async () => {
+  const user = userEvent.setup();
+  render(menu(local('main', 'next')));
+  screen.getByRole('button', { name: 'Worktree' }).focus();
+  await user.keyboard('{Enter}');
+  expect(onToggleNewWorktree).toHaveBeenCalledOnce();
+  expect(onPickBranch).not.toHaveBeenCalled();
 });
