@@ -162,7 +162,7 @@ describe('TasksSidebarList — a sole project', () => {
     expect(useTasksModal.getState().edit).toEqual({ projectId: 'proj-1', todoId: 't-1' });
 
     fireEvent.click(screen.getByTestId('tasks-sidebar-start-1'));
-    expect(startTodoSession).toHaveBeenCalledWith('t-1', 'proj-1', 'open');
+    expect(startTodoSession).toHaveBeenCalledWith('t-1', 'proj-1');
   });
 });
 

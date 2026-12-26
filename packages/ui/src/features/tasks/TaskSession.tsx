@@ -57,7 +57,6 @@ interface Props {
   id: TaskKey;
   projectId: string;
   text: string;
-  started?: () => Promise<void>;
   detail?: boolean;
   allowStart?: boolean;
   close?: () => void;
@@ -76,27 +75,25 @@ export function TaskSession(props: Props) {
   );
 }
 
-function StartDraft({ id, projectId, text, started, detail, port }: Props & { port: number }) {
+function StartDraft({ id, projectId, text, close, detail, port }: Props & { port: number }) {
   const aui = useAui();
   const open = useOpenNewThreadDraft();
   const busy = useStartingTask(id);
   const run = useTaskStart(port);
   const start = () =>
-    run(
-      id,
-      async (requestId) => {
-        let localId = draftOfRequest(requestId);
-        const onPrefill = (draft: string) => {
-          localId = draft;
-          patchDraftConfig(draft, { taskKey: id, requestId });
-        };
-        if (!localId) await open({ projectId, prefill: text, onPrefill });
-        if (!localId) return;
-        const { remoteId } = await aui.threads.item({ id: localId }).initialize();
-        return { chatId: remoteId, initialMessage: text };
-      },
-      started,
-    );
+    run(id, async (requestId) => {
+      let localId = draftOfRequest(requestId);
+      const onPrefill = (draft: string) => {
+        localId = draft;
+        patchDraftConfig(draft, { taskKey: id, requestId });
+      };
+      if (!localId) await open({ projectId, prefill: text, onPrefill });
+      if (!localId) return;
+      const { remoteId } = await aui.threads.item({ id: localId }).initialize();
+      return { chatId: remoteId, initialMessage: text };
+    }).then((opened) => {
+      if (opened) close?.();
+    });
   return (
     <Button
       className={

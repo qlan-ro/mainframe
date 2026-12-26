@@ -51,11 +51,11 @@ beforeEach(() => {
 });
 
 describe('useStartTodoSession', () => {
-  it('moves an open todo to in_progress, starts it, switches to the new chat and prefills it', async () => {
+  it('opens and prefills a session without moving the task', async () => {
     const { result } = renderHook(() => useStartTodoSession(PORT));
-    await result.current('todo-1', 'proj-1', 'open');
+    await result.current('todo-1', 'proj-1');
 
-    expect(moveTodo).toHaveBeenCalledWith(PORT, 'todo-1', 'in_progress');
+    expect(moveTodo).not.toHaveBeenCalled();
     expect(startTodoSession).toHaveBeenCalledWith(PORT, 'todo-1', 'proj-1', expect.any(String));
     expect(reload).toHaveBeenCalledTimes(1);
     expect(switchToThread).toHaveBeenCalledWith('chat-9');
@@ -65,7 +65,7 @@ describe('useStartTodoSession', () => {
   it('leaves status alone when creation fails and starts only once on two clicks', async () => {
     vi.mocked(startTodoSession).mockRejectedValueOnce(new Error('offline'));
     const { result } = renderHook(() => useStartTodoSession(PORT));
-    const start = () => result.current('todo-2', 'proj-1', 'open');
+    const start = () => result.current('todo-2', 'proj-1');
     await Promise.allSettled([start(), start()]);
     expect(moveTodo).not.toHaveBeenCalled();
     expect(startTodoSession).toHaveBeenCalledOnce();

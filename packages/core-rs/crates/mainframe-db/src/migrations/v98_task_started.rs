@@ -1,12 +1,10 @@
 use crate::{DbError, migrate::add_column_if_missing};
 use rusqlite::Connection;
 
-/// Whether a `chats` row has had a message: messages live in the provider's
-/// transcript, but the first one names the chat and starts a native session.
-pub(crate) const HAS_MESSAGES: &str = "(claude_session_id IS NOT NULL
-    OR COALESCE(title, '') <> '' OR context_lost_at IS NOT NULL
-    OR EXISTS (SELECT 1 FROM chat_native_sessions n
-        WHERE n.chat_id = chats.id AND n.native_session_id IS NOT NULL))";
+// A title and even a native session can exist before the first prompt.
+pub(crate) const HAS_MESSAGES: &str = "(total_tokens_input > 0 OR total_tokens_output > 0
+    OR EXISTS (SELECT 1 FROM chat_segments s WHERE s.chat_id = chats.id
+        AND (s.turn_count > 0 OR s.first_message_id IS NOT NULL OR s.last_message_id IS NOT NULL)))";
 
 /// When a chat's first message started its task. A chat already under way
 /// counts as started, so the upgrade moves no task.

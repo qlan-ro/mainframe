@@ -126,7 +126,7 @@ function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; st
           project={multi ? projects.find((p) => p.id === todo.project_id) : undefined}
           onCycle={(t) => void move(port, t.id, nextTodoStatus(t.status), t.project_id)}
           onEdit={(t) => openEdit({ projectId: t.project_id, todoId: t.id })}
-          onStart={(t) => void startSession(t.id, t.project_id, t.status)}
+          onStart={(t) => void startSession(t.id, t.project_id)}
         />
       ))}
     </>

@@ -41,7 +41,8 @@ fn an_upgrade_leaves_the_tasks_of_chats_under_way_and_still_starts_a_draft_s() {
     for (id, title, session) in [
         ("draft", None, None),
         ("named", Some("Fix it"), None),
-        ("sent", None, Some("native")),
+        ("initialized", None, Some("native")),
+        ("sent", None, Some("active")),
     ] {
         add_todo(&old, id, "open");
         old.execute(
@@ -52,6 +53,11 @@ fn an_upgrade_leaves_the_tasks_of_chats_under_way_and_still_starts_a_draft_s() {
         )
         .unwrap();
     }
+    old.execute(
+        "UPDATE chats SET total_tokens_output = 3 WHERE id = 'sent'",
+        [],
+    )
+    .unwrap();
     run_migrations(&old, LATEST_VERSION).unwrap();
     drop(old);
 
@@ -61,7 +67,8 @@ fn an_upgrade_leaves_the_tasks_of_chats_under_way_and_still_starts_a_draft_s() {
         status(db.connection(), id)
     };
     assert_eq!(after_a_message("draft"), "in_progress");
-    assert_eq!(after_a_message("named"), "open");
+    assert_eq!(after_a_message("named"), "in_progress");
+    assert_eq!(after_a_message("initialized"), "in_progress");
     assert_eq!(after_a_message("sent"), "open");
 }
 
@@ -100,11 +107,22 @@ fn only_an_open_private_task_moves_and_only_the_first_time() {
 fn a_link_imported_for_a_chat_under_way_moves_no_task() {
     let (db, project) = memory_db();
     let sql = db.connection();
-    for (id, title, after) in [("draft", None, "in_progress"), ("sent", Some("T"), "open")] {
+    for (id, title, after) in [
+        ("draft", None, "in_progress"),
+        ("named", Some("T"), "in_progress"),
+        ("sent", None, "open"),
+    ] {
         add_todo(sql, id, "open");
         let chat = db.chats.create(&new_chat(&project)).unwrap().id;
         let name = "UPDATE chats SET title = ?2 WHERE id = ?1";
         sql.execute(name, params![chat, title]).unwrap();
+        if id == "sent" {
+            sql.execute(
+                "UPDATE chat_segments SET first_message_id = 'm' WHERE chat_id = ?",
+                [&chat],
+            )
+            .unwrap();
+        }
         let link = [(chat.clone(), format!("todo:{id}"))];
         assert_eq!(db.chats.import_task_keys(&link).unwrap().len(), 1);
         db.chats.start_task(&chat).unwrap();

@@ -77,6 +77,12 @@ function outgoing(host: ChatActionHost, message: AppendMessage, { text, uploadIt
   const running = host.getState().runState.type === 'running';
   const sendMeta = sendMetaOf(message, running && !matchCommandInvocation(text));
   const chat = host.getState().chatConfig;
+  const place = scope(host.getDaemonId(), host.getPort());
+  const taskKey = chat?.taskKey;
+  const linked =
+    chat && !chat.taskStartedAt && !host.getState().messages.length && taskKey?.startsWith('issue:')
+      ? { setup: { taskKey, adapterId: chat.adapterId, projectId: chat.projectId ?? undefined }, cloud: place.cloud }
+      : {};
   const fields = {
     chat: host.getDaemonId(),
     message: { text, ...(uploadItems.length > 0 && { attachments: uploadItems }), sendMeta },
@@ -87,8 +93,8 @@ function outgoing(host: ChatActionHost, message: AppendMessage, { text, uploadIt
   const own = sendKeyOf(message);
   const record =
     known === undefined
-      ? getRecord(add(scope(fields.chat, host.getPort()), { ...fields, ...(own && { id: own, key: own }) }))
-      : change(known, ['sending'], () => fields);
+      ? getRecord(add(place, { ...linked, ...fields, ...(own && { id: own, key: own }) }))
+      : change(known, ['sending'], (r) => ({ ...(!r.setup?.taskKey && linked), ...fields }));
   return { record, queueing: running && sendMeta.delivery !== 'steer' && host.showsQueue() };
 }
 
