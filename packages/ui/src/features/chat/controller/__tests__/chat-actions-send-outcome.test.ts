@@ -11,7 +11,8 @@ vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
 import { uploadAttachments } from '../../../../lib/api/attachments';
 import { useHeldQueue } from '../../composer/queue/held-queue-store';
 import { getUnsent, holdUnsent, unsentMetadata } from '../../composer/unsent/unsent-store';
-import { sendChatMessage } from '../chat-actions';
+import { mfToast } from '@/lib/toast';
+import { retryChatMessage, sendChatMessage } from '../chat-actions';
 import { CHAT, makeHost } from './chat-action-kit';
 import { makeCompleteAttachment, makeMsg } from './acp-test-kit';
 
@@ -123,4 +124,21 @@ it('holds a draft’s first message a Stop withdrew after an edit elsewhere, as 
   expect(rig.pending()).toBeUndefined();
   expect(getUnsent(id)).toBeUndefined();
   expect(held()).toMatchObject([{ messageId: 'q-1', content: 'hi there' }]);
+});
+
+it('keeps a message whose upload fails as one not sent, and Retry sends it', async () => {
+  const rig = makeHost();
+  const draft = { text: 'look', items: [], attachments: [], references: {} };
+  const sent = [makeCompleteAttachment('a.png')];
+  const id = holdUnsent({ threadId: CHAT, draft, sent, existingSession: true });
+  const message = { ...makeMsg('look', sent), metadata: unsentMetadata(id) } as unknown as AppendMessage;
+  vi.mocked(uploadAttachments).mockRejectedValueOnce(new Error('The worker is offline.'));
+
+  // A workspace tab sends straight through the controller, with nothing around it to record the failure.
+  await expect(sendChatMessage(rig.host, message)).rejects.toThrow('offline');
+
+  expect(getUnsent(id)?.failure).toMatchObject({ delivery: 'none' });
+  expect(mfToast.error).toHaveBeenCalledOnce();
+  await retryChatMessage(rig.host, rig.pending()!.clientId);
+  expect(rig.prompts()).toEqual([['look', { attachmentIds: ['att-1'] }]]);
 });

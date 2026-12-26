@@ -19,6 +19,7 @@ import { sendIdentity, sendMetaOf } from './steer';
 import { restoreSentCapture } from '../composer/draft-content/draft-content-store';
 import { toUploadItems } from '../composer/attachment-adapter';
 import { failUnsent, getUnsent, markPrompted, markRetrying, unsentIdOf } from '../composer/unsent/unsent-store';
+import { reportUnsent } from '../composer/unsent/report-unsent';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { inTranscript, type ShownHeld } from '../composer/queue/held-batch';
 import {
@@ -138,6 +139,8 @@ async function deliver(host: ChatActionHost, sent: SentMessage, unsentId: string
     if (restored.length > 0 && restored.length === sentIds.length) {
       host.dispatch({ type: 'local.message.attachments_restored', clientId: pending.clientId });
     }
+    failUnsent(unsentId, error);
+    reportUnsent(unsentId);
     throw error;
   }
 }
