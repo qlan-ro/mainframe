@@ -20,6 +20,8 @@ interface ReviewContentsProps {
   withdraws?: string;
   /** The composer holds a message that won't go along. */
   unsent?: boolean;
+  /** That message has files, which only wait in memory for the chat to arrive. */
+  unsentFiles?: boolean;
   nextStep?: string;
   /** Something was changed, and the answer for that is on its way. */
   checking?: boolean;
@@ -37,7 +39,7 @@ function UnsentMessage() {
 }
 
 export function ReviewContents(props: ReviewContentsProps) {
-  const { review, rows, unseen, withdraws, unsent, nextStep, checking = false, keeping } = props;
+  const { review, rows, unseen, withdraws, unsent, unsentFiles, nextStep, checking = false, keeping } = props;
   return (
     <div className="flex min-w-0 flex-col gap-5" aria-busy={checking} data-testid="hand-off-contents">
       <ProblemAlert problem={sizeProblem(review.git)} />
@@ -48,6 +50,11 @@ export function ReviewContents(props: ReviewContentsProps) {
         </p>
       )}
       {unsent && <UnsentMessage />}
+      {unsentFiles && (
+        <p className="text-sm" data-testid="hand-off-unsent-files">
+          If you quit Mainframe before the chat arrives, your unsent message loses its attachments.
+        </p>
+      )}
       <TravelReview {...review} rows={rows} nextStep={nextStep} keeping={keeping} checking={checking} />
     </div>
   );

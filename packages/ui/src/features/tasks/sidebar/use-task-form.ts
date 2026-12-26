@@ -58,7 +58,7 @@ const toInput = ({ labelList, labelDraft: _, ...fields }: TaskFields, labels = l
     .split(',')
     .map((a) => a.trim())
     .filter(Boolean),
-  milestone: fields.milestone.trim() || undefined,
+  milestone: fields.milestone.trim(),
 });
 
 /** Images waiting for the task they belong to, and why the last one was refused. */
@@ -119,7 +119,8 @@ export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Optio
       if (id) await update(port, id, input, projectId);
       else {
         const { resolution: _, ...fieldsToCreate } = input;
-        id = (await create(port, { ...fieldsToCreate, requestId }, projectId)).id;
+        const milestone = input.milestone || undefined;
+        id = (await create(port, { ...fieldsToCreate, milestone, requestId }, projectId)).id;
         setCreated(id);
       }
       for (const { id: fileId, ...file } of pending) {

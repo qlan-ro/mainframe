@@ -58,6 +58,8 @@ impl ChatStore for FakeDeps {
             // chat tests need `chats_get("new")` to find it afterward.
             let mut chat = test_chat("new");
             chat.bound_project_path = new_chat.bound_project_path.clone();
+            chat.worktree_path = new_chat.worktree_path.clone();
+            chat.branch_name = new_chat.branch_name.clone();
             self.store.insert(chat.clone());
             chat
         })

@@ -66,6 +66,7 @@ function Contents({ handOff, withdraws }: { handOff: HandOff; withdraws?: string
           rows={shown.plan.rows}
           nextStep={shown.kind === 'worker' ? shown.plan.nextStep : undefined}
           unsent={shown.kind === 'member' && shown.plan.unsent}
+          unsentFiles={shown.kind === 'worker' && shown.files}
           withdraws={withdraws}
           checking={checking}
           keeping={keeping}

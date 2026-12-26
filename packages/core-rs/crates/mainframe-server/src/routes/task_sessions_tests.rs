@@ -109,3 +109,23 @@ async fn a_repeated_request_for_a_session_finds_the_one_it_made() {
     assert!(client.send(&archive, "{}").await.0.is_success());
     assert_ne!(create(&client).await, first, "an archived session is over");
 }
+
+#[tokio::test]
+async fn a_session_is_never_stored_without_its_worktree() {
+    let client = RouteClient::start(AppCtx::test_ctx()).await;
+    let project = create_project(&client.ctx, "worktree").await;
+    let crash = "CREATE TRIGGER crash BEFORE UPDATE OF worktree_path ON chats
+        BEGIN SELECT RAISE(ABORT, 'crash'); END";
+    let db = &client.ctx.core.db;
+    db.call(move |db| Ok(db.connection().execute_batch(crash)?))
+        .await
+        .unwrap();
+    let body = json!({
+        "projectId": project.id, "adapterId": "claude", "requestId": "start-1",
+        "worktreePath": "/work/trees/fix", "branchName": "fix",
+    });
+    client.send("POST /api/chats", body.clone()).await;
+    let chat = client.data("POST /api/chats", &body).await;
+    let place = json!([chat["worktreePath"], chat["branchName"]]);
+    assert_eq!(place, json!(["/work/trees/fix", "fix"]));
+}

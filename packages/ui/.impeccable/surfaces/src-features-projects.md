@@ -70,6 +70,7 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 - A new file that can hold secrets has Keep it here in its warning. It then stands under Stays here, with Undo and where it stays. A tracked one can't stay behind, and the warning says what to do.
 - Where the project is missing, the button first says Clone.
 - The dialog closes when the move starts. A line takes the message box's place and says what happens, with Cancel until the chat is handed over. It asks to keep Mainframe open, because a move doesn't go on after quitting. The sidebar says Moving.
+- Quitting during a move keeps the text of an unsent message, but not its attachments. When it has some, one line above the review says so.
 - When it doesn't work, the message box returns with the reason above it, Dismiss and Try again. The row needs you. Try again opens the dialog with the same choice.
 - When the chat arrives, the app stays where the person is. The original says so, or a notification offers Open.
 - In an offer to a person, an unsent message doesn't go along. A warning above the review says so.
@@ -83,4 +84,4 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 - Filter opens a submenu for each available field. Each selection appears beside Filter and can be cleared there.
 - Open a task to read its description, labels, dependencies and images. Status, type and priority save immediately. Edit opens the full form. Start session leaves the message unsent. The worker remembers which sessions belong to the task.
 - On a saved task, choose Won’t fix, Duplicate or Invalid under Status to move the task to Done. Its card shows the reason in place of priority. Reopening clears the reason and keeps the task type. GitHub calls both Won’t fix and Invalid “Not planned”.
-- Quick task saves the text, project and remaining images separately for each worker, even across restarts. Enter in a single title creates it. Paste a list and press ⌘↵ to create the tasks together. A failed save keeps the unfinished work.
+- Quick task saves the text, project and remaining images separately for each worker, even across restarts. Enter in a single title creates it. Paste a list and press ⌘↵ to create the tasks together. A failed save keeps the unfinished work. When the saved draft can't be opened, Quick task still opens, says so, and keeps what is written until Mainframe quits.

@@ -11,9 +11,9 @@ import { isWorkspace } from '../project-workers/workspace-access';
 import { confirmWorkerBinding } from '../sessions/run-on/worker-bindings';
 import { fetcher, projectWorker, type MoveDestination } from './destinations';
 import { fixedWorker, type FixedWorker } from './fixed-worker';
-import type { EarlierChoice } from './hand-off-request';
+import type { EarlierChoice, Suggestion } from './hand-off-request';
 import { rememberHandOffWorker } from './last-worker';
-import { askSource, isRefusal, receiptOf } from './move-flow';
+import { askSource, isRefusal, receiptOf, type Verdict } from './move-flow';
 import { acceptMoveRequest } from './move-requests';
 import { clearMove, moveOf, updateMove } from './moves';
 import { activateReviewed, ChangedCheckout } from './open-continuation';
@@ -118,19 +118,33 @@ async function discardCopy(record: MoveRecord, known?: MoveDestination) {
   moveRecords.drop(record.moveId);
 }
 
-export const failMove = (record: MoveRecord, problem: Problem, choice?: Partial<EarlierChoice>) =>
-  updateMove(record, {
-    kind: 'failed',
-    problem,
-    again: { workerId: record.deviceId, projectId: record.projectId, ...choice },
-  });
+/** What the person chose for the move, to start it again. */
+export const choiceOf = ({ deviceId, projectId, adapterId, leftOut }: MoveRecord): EarlierChoice => ({
+  workerId: deviceId,
+  projectId,
+  adapterId,
+  leftOut,
+});
+
+export const failMove = (record: MoveRecord, problem: Problem, suggestion?: Suggestion) =>
+  updateMove(record, { kind: 'failed', problem, again: { ...choiceOf(record), suggestion } });
 
 const CUT_SHORT: Problem = { title: 'The connection dropped before the chat moved.', detail: '' };
+
+/** A source that refuses to answer for a move it was never asked to commit can't commit it any more either. */
+async function verdictOn(record: MoveRecord): Promise<Verdict> {
+  try {
+    return await askSource(originalWorker(record).moves, record);
+  } catch (error) {
+    if (record.phase === 'staging' && isRefusal(error)) return { kind: 'cancelled' };
+    throw error;
+  }
+}
 
 /** The record after the source had its say. */
 async function decided(record: MoveRecord): Promise<MoveRecord> {
   if (record.phase === 'committed' || record.phase === 'cancelled') return record;
-  const verdict = await askSource(originalWorker(record).moves, record);
+  const verdict = await verdictOn(record);
   const next: MoveRecord =
     verdict.kind === 'committed'
       ? { ...record, phase: 'committed' }
@@ -160,6 +174,9 @@ export function explainStop(record: MoveRecord, error: unknown): boolean {
       record,
       lasting ? { kind: 'held', problem: describeProblem(error) } : { kind: 'arriving', waiting: true },
     );
-  else if (lasting && now?.phase === 'committing') failMove(record, describeProblem(error));
+  else if (lasting && now?.phase === 'committing') {
+    failMove(record, describeProblem(error));
+    moveRecords.drop(record.moveId);
+  }
   return lasting;
 }

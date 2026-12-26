@@ -225,12 +225,13 @@ describe('reinitializeDraftAdapter', () => {
     expect(state()).toEqual({ status: 'ready', ready: true, draft: SNAPSHOT });
   });
 
-  it('takes the new adapter’s settings, and keeps the worktree and temporary', async () => {
+  it('takes the new adapter’s settings, and keeps the worktree, the task and temporary', async () => {
     const chosen = {
       worktreePath: '/repo/.worktrees/feature',
       branchName: 'feature',
       pendingWorktree: { baseBranch: 'main', branchName: 'feature-next' },
       temporary: true,
+      taskKey: 'todo:t1' as const,
     };
     open({ ...SNAPSHOT, ...chosen });
     getProviderSettings.mockResolvedValue({ codex: { defaultMode: 'yolo', defaultEffort: 'high' } });

@@ -16,7 +16,7 @@ import { runMove, type MoveOutcome, type MovePlan } from './move-flow';
 import { clearMove, isUnderWay, moveOf, showMove, updateMove, type MoveState } from './moves';
 import { moveRecords, type MoveRecord } from './recovery';
 import { describeProblem, type Problem } from './review-rules';
-import { explainStop, failMove, originalWorker, settleMove } from './settle-move';
+import { choiceOf, explainStop, failMove, originalWorker, settleMove } from './settle-move';
 import { knownLabel } from './worker-identity';
 
 export interface MoveJob {
@@ -78,6 +78,8 @@ const recordOf = ({ plan, to, localId, shared, suggestion }: MoveJob): MoveRecor
   deviceId: to.id,
   cloudProjectId: to.grant?.worker.projectId ?? shared?.project.id,
   requestId: suggestion?.requestId,
+  adapterId: plan.adapterId,
+  leftOut: plan.leftOut?.length ? plan.leftOut : undefined,
   unsent: unsentText(plan.chatId) || undefined,
 });
 
@@ -116,16 +118,11 @@ async function transfer(job: MoveJob, record: MoveRecord, stop: AbortController)
 }
 
 /** What the person sees at once. The record says what is left to do. */
-function show({ plan, suggestion }: MoveJob, record: MoveRecord, outcome: MoveOutcome) {
+function show({ suggestion }: MoveJob, record: MoveRecord, outcome: MoveOutcome) {
   if (outcome.kind === 'committed') return moveRecords.save({ ...record, phase: 'committed' });
   if (outcome.kind === 'unknown') return updateMove(record, { kind: 'checking' });
   moveRecords.save({ ...record, unsent: undefined, told: true });
-  if (outcome.error !== undefined)
-    failMove(record, describeProblem(outcome.error), {
-      adapterId: plan.adapterId,
-      leftOut: plan.leftOut,
-      suggestion,
-    });
+  if (outcome.error !== undefined) failMove(record, describeProblem(outcome.error), suggestion);
 }
 
 const destinationLabel = ({ workerId }: MoveRecord) =>
@@ -134,13 +131,12 @@ const destinationLabel = ({ workerId }: MoveRecord) =>
 const CLOSED: Problem = { title: 'Mainframe closed before the chat moved.', detail: '' };
 
 function showSaved(record: MoveRecord) {
-  const { moveId, sourceId, chatId, phase, projectId, deviceId, told } = record;
+  const { moveId, sourceId, chatId, phase, told } = record;
   if (phase === 'cancelled' || told) return;
   const to = destinationLabel(record);
-  const again = { workerId: deviceId, projectId };
   const state: MoveState =
     phase === 'staging'
-      ? { kind: 'failed', problem: CLOSED, again }
+      ? { kind: 'failed', problem: CLOSED, again: choiceOf(record) }
       : phase === 'committing'
         ? { kind: 'checking' }
         : { kind: 'arriving', waiting: false };
