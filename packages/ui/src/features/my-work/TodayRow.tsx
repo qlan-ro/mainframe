@@ -30,7 +30,14 @@ interface RowActionProps {
 function RowAction({ hint, label, testId, onClick, icon: Icon }: RowActionProps) {
   return (
     <Hint label={hint}>
-      <Button variant="ghost" size="icon-xs" aria-label={label} data-testid={testId} onClick={onClick}>
+      <Button
+        className="invisible first:visible group-hover/row:visible group-focus-within/row:visible [@media(hover:none)]:visible"
+        variant="ghost"
+        size="icon-xs"
+        aria-label={label}
+        data-testid={testId}
+        onClick={onClick}
+      >
         <Icon />
       </Button>
     </Hint>

@@ -104,7 +104,7 @@ function StartDraft({ id, projectId, text, started, detail, port }: Props & { po
       className={
         detail
           ? undefined
-          : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100'
+          : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
       }
       busy={busy}
       size={detail ? 'default' : 'xs'}

@@ -114,7 +114,7 @@ export function OverviewRow(props: OverviewRowProps) {
         className={cn(
           'relative z-2 flex items-center gap-0.5',
           (onOpen || labelFor) &&
-            'hidden has-[[data-session-link]]:flex group-focus-within/row:flex group-hover/row:flex',
+            'hidden has-[[data-session-link]]:flex group-focus-within/row:flex group-hover/row:flex [@media(hover:none)]:flex',
         )}
       >
         {actions}
