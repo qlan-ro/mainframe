@@ -60,15 +60,12 @@ export function ComposerVoiceButton({ live = false }: { live?: boolean }) {
   );
 }
 
-export function VoiceField() {
+export function useVoiceField() {
   const { here } = useVoiceChat();
-  const empty = useAuiState((s) => !s.composer.text);
+  const empty = useAuiState((s) => !s.composer?.text);
   if (!here || !empty) return null;
   return (
-    <div
-      data-voice-field=""
-      className="pointer-events-none absolute inset-x-1 top-1 text-composer-input text-muted-foreground"
-    >
+    <div className="pointer-events-none col-start-1 row-start-1 px-1 pt-1 text-composer-input text-muted-foreground">
       <VoiceWords field />
     </div>
   );
