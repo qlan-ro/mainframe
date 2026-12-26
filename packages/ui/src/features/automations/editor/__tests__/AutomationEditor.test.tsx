@@ -70,7 +70,7 @@ it('creates a new automation once it has a name and a step, in the only project 
   const sent = open(undefined, { projects: [BETA] });
   expect(screen.getByTestId('automations-editor-name')).toHaveValue('');
   expect(save()).toHaveTextContent('Create');
-  expect(save()).toBeDisabled();
+  expect(save()).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByText('2 to fix')).toBeInTheDocument();
 
   await userEvent.type(screen.getByTestId('automations-editor-name'), 'My automation');
@@ -140,21 +140,21 @@ it.each([
   '%s cannot be saved without a project',
   async (_name, issue, steps) => {
     open(steps);
-    expect(save()).toBeEnabled();
+    expect(save()).not.toHaveAttribute('aria-disabled');
     await click('automations-editor-project-all');
     expect(issues()).toHaveTextContent(issue);
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
   },
 );
 
 it.each(['/srv/log.md', '~/log.md', '$today/log.md'])('a file step at %s can be saved without a project', (path) => {
   open([read(path)], { projectId: null });
-  expect(save()).toBeEnabled();
+  expect(save()).not.toHaveAttribute('aria-disabled');
 });
 
 it('a global automation with a command step can be moved into the only project there is', async () => {
   const sent = open([COMMAND], { projects: [BETA], projectId: null });
-  expect(save()).toBeDisabled();
+  expect(save()).toHaveAttribute('aria-disabled', 'true');
   await click('automations-editor-project-beta');
   await saveAndClose();
   expect(sent).toMatchObject([{ scope: 'project', projectId: 'beta' }]);
@@ -165,7 +165,7 @@ it('warns about a $name no step defines without blocking Save, and stops once it
   open([{ ...NOTIFY, message: ['Ship $nope'] }]);
   const warning = 'This step uses $nope, but no earlier step defines it.';
   expect(screen.getByTestId('automations-step-n1')).toHaveTextContent(warning);
-  expect(save()).toBeEnabled();
+  expect(save()).not.toHaveAttribute('aria-disabled');
 
   await click('automations-step-setup-n1');
   await userEvent.clear(screen.getByTestId('automations-step-config-n1-message'));
@@ -217,11 +217,11 @@ it.each([
   open([NOTIFY], { rejection: new ApiRequestError('nope', [{ stepId, message }]) });
   await userEvent.click(save());
   await waitFor(() => expect(screen.getByTestId(place)).toHaveTextContent(message));
-  expect(save()).toBeDisabled();
+  expect(save()).toHaveAttribute('aria-disabled', 'true');
 
   await userEvent.type(screen.getByTestId('automations-editor-name'), '!');
   expect(screen.getByTestId(place)).not.toHaveTextContent(message);
-  expect(save()).toBeEnabled();
+  expect(save()).not.toHaveAttribute('aria-disabled');
 });
 
 it.each([
@@ -232,7 +232,7 @@ it.each([
   open([NOTIFY], { rejection });
   const before = issues().textContent;
   await userEvent.click(save());
-  await waitFor(() => expect(save()).toBeEnabled());
+  await waitFor(() => expect(save()).not.toHaveAttribute('aria-disabled'));
   expect(mfToast.error).toHaveBeenLastCalledWith('Could not save the automation', { description });
   expect(issues().textContent).toBe(before);
 });
@@ -248,14 +248,14 @@ it('a one-off is ready with the date it starts with, and cannot be created with 
   await click('automations-when-add-once');
   const date = screen.getByLabelText<HTMLInputElement>('Date and time');
   const at = date.value;
-  await waitFor(() => expect(save()).toBeEnabled());
+  await waitFor(() => expect(save()).not.toHaveAttribute('aria-disabled'));
   fireEvent.change(date, { target: { value: '2000-01-01T09:00' } });
   await waitFor(() => expect(issues()).toHaveTextContent('This time has passed'));
-  expect(save()).toBeDisabled();
+  expect(save()).toHaveAttribute('aria-disabled', 'true');
 
   fireEvent.change(date, { target: { value: '' } });
   expect(issues()).toHaveTextContent('Pick a date and time for the one-off run.');
-  expect(save()).toBeDisabled();
+  expect(save()).toHaveAttribute('aria-disabled', 'true');
 
   fireEvent.change(date, { target: { value: at } });
   await saveAndClose();

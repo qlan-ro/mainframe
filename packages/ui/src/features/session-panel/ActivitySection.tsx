@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useUiPrefs, isSessionPanelSectionOpen } from '@/store/ui-prefs';
 import { ActivityBatch, activityGroups, glance } from './ActivityGroups';
 /**
@@ -69,9 +70,9 @@ function LoadEarlierRow() {
         labelClassName="text-muted-foreground"
       />
       {history.error && (
-        <p role="alert" className="px-4 text-xs text-fail">
-          {history.error}
-        </p>
+        <div className="px-4">
+          <FieldMessage error={history.error} />
+        </div>
       )}
     </>
   );

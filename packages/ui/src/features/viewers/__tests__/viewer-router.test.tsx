@@ -75,6 +75,6 @@ it('says why a file cannot be shown, without reading anything when no project is
   expect(await screen.findByText(/denied\.png/)).toBeVisible();
   getFileForView.mockClear();
   projectId = null;
-  expect(await within(open('/abs/photo.png').container).findByText('No project context for this file')).toBeVisible();
+  expect(await within(open('/abs/photo.png').container).findByText(/No project context for this file/)).toBeVisible();
   expect(getFileForView).not.toHaveBeenCalled();
 });

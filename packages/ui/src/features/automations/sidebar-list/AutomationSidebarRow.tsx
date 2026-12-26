@@ -62,11 +62,12 @@ function useActions(row: AutomationRowVm) {
   const toggle = () => perform(() => store().setEnabled(row.id, !enabled));
   const remove = () =>
     requestConfirm({
-      title: 'Delete automation?',
+      title: 'Delete this automation?',
       name: row.name,
-      body: 'This stops active runs and deletes the automation, its history and all its run sessions.',
+      body: 'This stops active runs and deletes the automation, its history and all its run sessions. You can’t undo this.',
       destructive: true,
-      confirmLabel: 'Delete',
+      confirmLabel: 'Delete automation',
+      pendingLabel: 'Deleting…',
       action: async () => {
         await gateway.deleteAutomation(row.id);
         store().removeDefinition(row.id);

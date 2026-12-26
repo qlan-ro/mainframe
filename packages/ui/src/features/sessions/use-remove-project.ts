@@ -40,10 +40,11 @@ function copyOn({ places }: SidebarProject): string | undefined {
 function question(project: SidebarProject, computer: string | undefined) {
   const { name, cloud } = project;
   return {
-    title: computer ? `Remove "${name}" from ${computer}?` : `Remove "${name}"?`,
+    title: computer ? `Remove this project from ${computer}?` : 'Remove this project?',
+    name,
     body: [
       'Its sessions are stopped and deleted, along with its artifact drafts, its own bots and its instructions.',
-      'This cannot be undone. Files on disk are not affected.',
+      'Files on disk stay. You can’t undo this.',
       whatRemains(project),
       cloud && 'What it shares through Mainframe Cloud stays.',
       computer && 'Its copies on other computers stay.',
@@ -62,32 +63,25 @@ export function useRemoveProject(
   return useCallback(
     async (project: SidebarProject) => {
       const computer = copyOn(project);
-      const confirmed = await requestConfirm({
-        ...question(project, computer),
-        confirmLabel: 'Remove',
-        destructive: true,
-        testid: 'sessions-remove-project-dialog',
-      });
-      if (!confirmed) return;
-
       // Before the list reloads without them.
       const chatIds = chatIdsOf(project.id);
-      try {
-        await removeProject(port, project.id);
-        // Done here too: a socket that is down when the daemon sends `chat.ended` never gets it.
-        useHeldQueue.getState().clearProject(project.id, chatIds);
-        for (const chatId of chatIds) dropUnsentOf(chatId);
-        removeProjectFromList(project.id);
-        useSidebarPrefs.getState().forgetProject(project.id);
-        mfToast.success(computer ? `Project removed from ${computer}` : 'Project removed', {
-          description: computer ? `${project.name}. Its copies on other computers stay.` : project.name,
-        });
-      } catch (error) {
-        console.warn('[sessions] remove project failed', error);
-        mfToast.error('Failed to remove project', {
-          description: error instanceof Error ? error.message : String(error),
-        });
-      }
+      const confirmed = await requestConfirm({
+        ...question(project, computer),
+        confirmLabel: 'Remove project',
+        pendingLabel: 'Removing…',
+        destructive: true,
+        testid: 'sessions-remove-project-dialog',
+        action: () => removeProject(port, project.id),
+      });
+      if (!confirmed) return;
+      // Done here too: a socket that is down when the daemon sends `chat.ended` never gets it.
+      useHeldQueue.getState().clearProject(project.id, chatIds);
+      for (const chatId of chatIds) dropUnsentOf(chatId);
+      removeProjectFromList(project.id);
+      useSidebarPrefs.getState().forgetProject(project.id);
+      mfToast.success(computer ? `Project removed from ${computer}` : 'Project removed', {
+        description: computer ? `${project.name}. Its copies on other computers stay.` : project.name,
+      });
     },
     [port, removeProjectFromList, chatIdsOf],
   );

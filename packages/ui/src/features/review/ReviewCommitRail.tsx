@@ -122,9 +122,8 @@ function StoppedAgain({ conflicts }: { conflicts: readonly string[] }) {
   );
 }
 
-function submitLabel(rebasing: boolean, emptyMerge: boolean, busy: boolean, fileCount: number | null): string {
-  if (rebasing) return busy ? 'Continuing…' : 'Continue rebase';
-  if (busy) return 'Committing…';
+function submitLabel(rebasing: boolean, emptyMerge: boolean, fileCount: number | null): string {
+  if (rebasing) return 'Continue rebase';
   if (emptyMerge) return 'Finish merge';
   return fileCount === null ? 'Commit' : `Commit ${countFiles(fileCount)}`;
 }
@@ -134,6 +133,7 @@ export function ReviewCommitRail(props: ReviewCommitRailProps) {
   const rebasing = activeOperation === 'rebase';
   const emptyMerge = activeOperation === 'merge' && fileCount === 0;
   const canCommit = message.trim().length > 0 && (Boolean(fileCount) || emptyMerge);
+  const missing = message.trim() ? 'Tick a file first' : 'Write a commit message first';
   const title = (finished ? finished.kind : activeOperation) === 'rebase' ? 'Rebase' : 'Commit';
 
   return (
@@ -172,13 +172,16 @@ export function ReviewCommitRail(props: ReviewCommitRailProps) {
           <Button
             className="mb-2"
             data-testid="review-commit-submit"
-            disabled={busy || !props.ready || !(rebasing || canCommit)}
+            busy={busy}
+            disabledReason={
+              !props.ready ? 'The changes can’t be read right now' : rebasing || canCommit ? undefined : missing
+            }
             onClick={props.onSubmit}
           >
             <Check strokeWidth={2.4} aria-hidden />
-            {submitLabel(rebasing, emptyMerge, busy, fileCount)}
+            {submitLabel(rebasing, emptyMerge, fileCount)}
           </Button>
-          <Button size="sm" variant="outline" data-testid="review-commit-cancel" onClick={props.onCancel}>
+          <Button variant="outline" data-testid="review-commit-cancel" onClick={props.onCancel}>
             {rebasing ? 'Close' : 'Cancel'}
           </Button>
         </>

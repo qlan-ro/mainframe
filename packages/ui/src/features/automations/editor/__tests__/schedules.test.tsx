@@ -32,7 +32,7 @@ it('an automation whose one-off has run can still be renamed', async () => {
   const sent = open([NOTIFY], { triggers: [RAN] });
   expect(await screen.findByText('This time has passed.')).toBeInTheDocument();
   await userEvent.type(screen.getByTestId('automations-editor-name'), '!');
-  expect(save()).toBeEnabled();
+  expect(save()).not.toHaveAttribute('aria-disabled');
   await userEvent.click(save());
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]).toMatchObject({ name: 'Daily standup!', definition: { triggers: [RAN] } });
@@ -46,7 +46,7 @@ it('another past date is refused, on the date itself', async () => {
   fireEvent.change(date, { target: { value: '2000-01-02T09:00' } });
   await waitFor(() => expect(date).toBeInvalid());
   expect(date).toHaveAccessibleDescription('This time has passed. Pick a future date and time.');
-  expect(save()).toBeDisabled();
+  expect(save()).toHaveAttribute('aria-disabled', 'true');
 });
 
 it.each<[string, SchedulePattern, boolean]>([
@@ -71,5 +71,5 @@ it('a check that fails says so and leaves the save to the daemon', async () => {
   };
   useAutomationsStore.setState((s) => ({ gateway: { ...s.gateway, previewSchedule } }));
   expect(await screen.findByText('Couldn’t check the next run.')).toBeInTheDocument();
-  expect(save()).toBeEnabled();
+  expect(save()).not.toHaveAttribute('aria-disabled');
 });

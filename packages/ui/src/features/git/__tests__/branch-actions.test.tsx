@@ -295,3 +295,12 @@ it.each([
   );
   expect(git.gitMerge).toHaveBeenCalledTimes(merges);
 });
+
+it('keeps the rename form open with the reason when git refuses the name', async () => {
+  git.gitRenameBranch.mockRejectedValueOnce(new Error('fatal: a branch named feat/signup already exists'));
+  await renderPopover();
+  run('rename');
+  expect(await screen.findByRole('alert')).toHaveTextContent('a branch named feat/signup already exists');
+  expect(get('rename-input')).toHaveValue('feat/signup');
+  expect(raised).toEqual([]);
+});

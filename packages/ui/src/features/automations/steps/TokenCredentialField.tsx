@@ -102,9 +102,9 @@ export function TokenCredentialField({
           className="h-8"
         />
         <Button
-          size="sm"
           data-testid={`${testId}-save`}
-          disabled={busy || !token.trim()}
+          busy={busy}
+          disabledReason={token.trim() ? undefined : 'Paste a token first'}
           onClick={() => void connect()}
         >
           Save

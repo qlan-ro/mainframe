@@ -10,10 +10,10 @@
  * project there is nothing to scope to, so the card says so instead of
  * rendering an empty list that reads as "no tasks".
  */
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useEffect, useState } from 'react';
 import { Paperclip, Plus, X } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
-import { LoadError } from '@/features/settings/panes/shared/LoadState';
 import { StateRow } from '@/features/shared/StateRow';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -83,14 +83,9 @@ function QuickAddRow({ port, projectId }: { port: number; projectId: string }) {
       </div>
       {quick.pending.length > 0 && <AttachmentCountChip count={quick.pending.length} onClear={quick.clearPending} />}
       {quick.error && (
-        <p
-          ref={bringIntoView}
-          role="alert"
-          data-testid="session-panel-tasks-error"
-          className="ml-6 text-xs wrap-anywhere text-fail"
-        >
-          {quick.error}
-        </p>
+        <div ref={bringIntoView} data-testid="session-panel-tasks-error" className="ml-6">
+          <FieldMessage error={quick.error} />
+        </div>
       )}
     </div>
   );
@@ -100,14 +95,20 @@ function LoadStatus({ entry, empty, onRetry }: { entry: TodosEntry; empty: boole
   if (entry.error !== null) {
     return (
       <div className="px-4 py-1">
-        <LoadError message="Couldn’t load tasks." onRetry={onRetry} testId="session-panel-tasks-retry" />
+        <StateRow
+          state="failed"
+          message="Couldn’t load the tasks"
+          reason={entry.error}
+          onRetry={onRetry}
+          testId="session-panel-tasks-retry"
+        />
       </div>
     );
   }
   if (!empty || entry.loaded) return null;
   return (
     <PanelEmpty data-testid="session-panel-tasks-loading">
-      <StateRow state="loading" message="Loading tasks…" />
+      <StateRow state="loading" message="Loading tasks…" onRetry={onRetry} testId="session-panel-tasks-retry" />
     </PanelEmpty>
   );
 }

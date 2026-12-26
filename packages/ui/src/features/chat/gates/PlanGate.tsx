@@ -184,7 +184,7 @@ function ReviseRow({
           size="sm"
           className={cn(GATE_BUTTON, GATE_PRIMARY)}
           data-testid="chat-plan-send-feedback"
-          disabled={feedback.trim() === ''}
+          disabledReason={feedback.trim() ? undefined : 'Write what to change first'}
           onClick={onSend}
         >
           Send feedback

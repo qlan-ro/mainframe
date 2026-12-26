@@ -170,16 +170,16 @@ it('commits with the typed message, showing progress, a failure and the committe
   git.gitCommit.mockReturnValueOnce(new Promise((_, reject) => (fail = reject))).mockResolvedValue({ commit: 'abc' });
   await openReview();
   expect(byId('commit-submit')).toHaveTextContent('Commit 2 files');
-  expect(byId('commit-submit')).toBeDisabled();
+  expect(byId('commit-submit')).toHaveAttribute('aria-disabled', 'true');
   await userEvent.type(byId('commit-input'), '   ');
-  expect(byId('commit-submit')).toBeDisabled();
+  expect(byId('commit-submit')).toHaveAttribute('aria-disabled', 'true');
 
   await click('commit-suggestion-feat');
   await userEvent.type(byId('commit-input'), 'do the thing');
   await click('commit-submit');
   expect(git.gitCommit).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'feat: do the thing', 'tree-1', 'chat-1');
-  expect(byId('commit-submit')).toHaveTextContent('Committing…');
-  expect(byId('commit-submit')).toBeDisabled();
+  expect(byId('commit-submit')).toHaveAttribute('aria-busy', 'true');
+  expect(byId('commit-submit')).toHaveAttribute('aria-disabled', 'true');
 
   await act(async () => fail(new Error('nothing to commit')));
   expect(byId('commit-error')).toHaveTextContent('nothing to commit');

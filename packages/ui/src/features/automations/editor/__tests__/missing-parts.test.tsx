@@ -82,7 +82,7 @@ it('lists every missing part of a new automation and blocks Create until all are
     'Notify me: Write the message to send.',
     'If … otherwise: Add a condition.',
   ]);
-  expect(save()).toBeDisabled();
+  expect(save()).toHaveAttribute('aria-disabled', 'true');
 
   await follow('Ask agent: Write what the agent should do.');
   await userEvent.keyboard('Triage');
@@ -97,7 +97,7 @@ it('lists every missing part of a new automation and blocks Create until all are
   fireEvent.change(document.activeElement!, { target: { value: '2027-01-01T09:00' } });
 
   expect(await screen.findByText('Looks good · ready to create')).toBeInTheDocument();
-  expect(save()).toBeEnabled();
+  expect(save()).not.toHaveAttribute('aria-disabled');
 });
 
 it.each<[string, AutomationStep, string, string]>([
@@ -174,7 +174,7 @@ it('an empty step that is added to a saved automation blocks Save, and the old o
   await click('automations-recipe-root-add');
   await click('automations-recipe-root-add-verb-notify');
   expect(screen.getByText('1 to fix')).toBeInTheDocument();
-  expect(save()).toBeDisabled();
+  expect(save()).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByTestId('automations-step-issues-a1')).toHaveAttribute('data-level', 'warning');
 });
 

@@ -1,4 +1,5 @@
 /** Adds the origin's project to this worker by cloning its repository. */
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import type { CloneProgress } from '@qlan-ro/mainframe-types';
@@ -113,21 +114,19 @@ export function CloneMissing({
           {PHASE[progress.phase]} {progress.percent != null && `${progress.percent}%`}
         </p>
       )}
-      {error && (
-        <p role="alert" className="text-fail">
-          {error}
-        </p>
-      )}
+      <FieldMessage error={error ?? undefined} />
       <Actions>
         <Button
           type="submit"
-          size="sm"
           data-testid="run-on-clone-start"
-          disabled={busy || !url.trim() || !folder.trim()}
+          busy={busy}
+          disabledReason={
+            !url.trim() ? 'Enter the repository first' : !folder.trim() ? 'Enter a folder first' : undefined
+          }
         >
-          {busy ? 'Cloning…' : 'Clone'}
+          {error ? 'Try again' : 'Clone'}
         </Button>
-        <Button size="sm" variant="outline" data-testid="run-on-clone-cancel" onClick={busy ? stop : onClose}>
+        <Button variant="outline" data-testid="run-on-clone-cancel" onClick={busy ? stop : onClose}>
           Cancel
         </Button>
         {!busy && back}
