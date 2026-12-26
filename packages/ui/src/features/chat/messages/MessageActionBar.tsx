@@ -1,22 +1,16 @@
-'use client';
-
-/**
- * MessageActionBar — Copy, Read aloud, Fork and More for an agent's reply; Copy and More
- * for the user's own message (T1b). Native ActionBarPrimitive: the footer it
- * sits in owns showing and hiding. Reload, Edit and Feedback are NOT rendered:
- * they need daemon endpoints or agent capabilities we don't have.
- *
- * More quotes the message into the composer and exports it as Markdown.
- */
-
 import { useContext, useEffect, useRef, useState, type FC } from 'react';
-import { ActionBarPrimitive, ActionBarMorePrimitive } from '@assistant-ui/react';
+import { ActionBarPrimitive } from '@assistant-ui/react';
 import { useIsMessageRunning, useMessageId, useMessageSelector } from '../view-model/message-data';
-import { CheckIcon, CopyIcon, DownloadIcon, MoreHorizontalIcon, QuoteIcon } from 'lucide-react';
+import { TriangleAlert, CheckIcon, CopyIcon, DownloadIcon, MoreHorizontalIcon, QuoteIcon } from 'lucide-react';
 import { downloadMarkdown } from './transcript-markdown';
 import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
-import { cn } from '@/lib/utils';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu';
 import { quoteSource } from '../thread/quote-source';
 import { useQuoteMessage } from './use-quote-message';
 import { useTurnSelector } from './turn/turn-context';
@@ -36,45 +30,46 @@ const COPIED_MS = 3000;
 /** Copies the whole reply, which the primitive can't: it knows one message. */
 const CopyButton: FC = () => {
   const replyText = useReplyText();
-  const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState('');
+  const copied = status === 'Copied';
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(replyText());
-    } catch (error) {
-      console.warn('[MessageActionBar] clipboard write failed', error);
-      return;
+      setStatus('Copied');
+    } catch {
+      setStatus('Copy failed');
     }
-    setCopied(true);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(false), COPIED_MS);
+    timer.current = setTimeout(() => setStatus(''), COPIED_MS);
   };
   const hasText = useMessageSelector((message) =>
     message.content.some((part) => part.type === 'text' && part.text.length > 0),
   );
   return (
-    <ActionIconButton
-      tooltip="Copy"
-      aria-label="Copy message"
-      data-testid="chat-message-copy"
-      data-copied={copied ? 'true' : undefined}
-      disabled={!hasText}
-      onClick={() => void copy()}
-    >
-      {copied ? <CheckIcon /> : <CopyIcon />}
-    </ActionIconButton>
+    <span className="relative inline-flex">
+      <ActionIconButton
+        tooltip={status ? '' : 'Copy'}
+        aria-label="Copy message"
+        data-testid="chat-message-copy"
+        data-copied={status ? String(copied) : undefined}
+        disabled={!hasText}
+        onClick={() => void copy()}
+      >
+        {copied ? <CheckIcon /> : status ? <TriangleAlert className="text-fail" /> : <CopyIcon />}
+      </ActionIconButton>
+      <span
+        role="status"
+        className="absolute top-full left-1/2 z-10 -translate-x-1/2 rounded-md bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-md empty:sr-only"
+      >
+        {status}
+      </span>
+    </span>
   );
 };
 
 // ── More overflow ────────────────────────────────────────────────────────────
-
-const ITEM_CLASS = cn(
-  'flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5',
-  'text-sm transition-colors focus:bg-muted focus:text-foreground focus-visible:focus-line-inset',
-  'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-  "[&_svg:not([class*='size-'])]:size-4",
-);
 
 function QuoteItem() {
   const quote = useQuoteMessage();
@@ -84,15 +79,14 @@ function QuoteItem() {
   const replyText = useReplyText();
   const hasText = content.some((part) => part.type === 'text' && part.text.trim());
   return (
-    <ActionBarMorePrimitive.Item
+    <DropdownMenuItem
       data-testid="chat-message-quote"
       disabled={!hasText}
       onSelect={() => quote(replyText(), quoteSource({ role, createdAt }))}
-      className={ITEM_CLASS}
     >
       <QuoteIcon className="shrink-0" />
       Quote in reply
-    </ActionBarMorePrimitive.Item>
+    </DropdownMenuItem>
   );
 }
 
@@ -105,8 +99,8 @@ const exportReply = (text: string) =>
 const MoreMenu: FC<{ user: boolean; bookmark: ReturnType<typeof useTurnBookmarkAction> }> = ({ user, bookmark }) => {
   const replyText = useReplyText();
   return (
-    <ActionBarMorePrimitive.Root>
-      <ActionBarMorePrimitive.Trigger asChild>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <ActionIconButton
           tooltip="More"
           aria-label="More actions"
@@ -115,31 +109,22 @@ const MoreMenu: FC<{ user: boolean; bookmark: ReturnType<typeof useTurnBookmarkA
         >
           <MoreHorizontalIcon />
         </ActionIconButton>
-      </ActionBarMorePrimitive.Trigger>
+      </DropdownMenuTrigger>
 
-      <ActionBarMorePrimitive.Content
-        side="bottom"
-        align={user ? 'end' : 'start'}
-        className={cn(
-          'z-50 min-w-36 overflow-hidden rounded-md border border-border p-1',
-          'bg-popover text-popover-foreground shadow-md',
-          'data-[state=open]:animate-in data-[state=closed]:animate-out',
-          'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
-          'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
-        )}
-      >
+      <DropdownMenuContent side="bottom" align={user ? 'end' : 'start'} className="w-max">
+        {!user && <ReadAloudAction menu />}
         <QuoteItem />
-        {bookmark && <TurnBookmarkMenuItem action={bookmark} className={ITEM_CLASS} />}
+        {bookmark && !bookmark.pressed && <TurnBookmarkMenuItem action={bookmark} />}
         {!user && (
           <ActionBarPrimitive.ExportMarkdown asChild onExport={() => exportReply(replyText())}>
-            <ActionBarMorePrimitive.Item data-testid="chat-message-export" className={ITEM_CLASS}>
+            <DropdownMenuItem data-testid="chat-message-export">
               <DownloadIcon className="shrink-0" />
               Export as Markdown
-            </ActionBarMorePrimitive.Item>
+            </DropdownMenuItem>
           </ActionBarPrimitive.ExportMarkdown>
         )}
-      </ActionBarMorePrimitive.Content>
-    </ActionBarMorePrimitive.Root>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 
@@ -169,7 +154,7 @@ export const MessageActionBar: FC<{ user?: boolean }> = ({ user = false }) => {
       <CopyButton />
       {!user && <ReadAloudAction />}
       {!user && <AssistantForkAction />}
-      {bookmark && <TurnBookmarkButton action={bookmark} />}
+      {bookmark?.pressed && <TurnBookmarkButton action={bookmark} />}
       <MoreMenu user={user} bookmark={bookmark} />
     </ActionBarPrimitive.Root>
   );

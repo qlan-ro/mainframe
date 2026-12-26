@@ -96,11 +96,14 @@ it('reads the whole answer aloud, stops, and offers it on the agent’s reply on
     prompt('Go', 'u1'),
     assistant([bash('a', 'ls'), text('All **done**.')], 'a1', { stamps: stamps('u1', ['work', 'answer']) }),
   ]);
+  expect(screen.queryByTestId('chat-message-read')).toBeNull();
+  fireEvent.keyDown(footerOf('a1').getByTestId('chat-message-more'), { key: 'Enter' });
+  await screen.findByTestId('chat-message-read');
   await act(async () => screen.getByTestId('chat-message-read').click());
   expect(spoken).toEqual(['All done.']);
   await act(async () => screen.getByTestId('chat-message-read-stop').click());
   expect(cancel).toHaveBeenCalled();
-  expect(screen.getAllByTestId('chat-message-read')).toHaveLength(1);
+  expect(screen.queryByTestId('chat-message-read')).toBeNull();
   vi.unstubAllGlobals();
 });
 
@@ -131,4 +134,15 @@ it('says what the turn took and cost, on focus, wherever in the turn it was reco
   act(() => time.focus());
   expect(await screen.findByTestId('chat-message-time-detail')).toHaveTextContent(/Took 2m 14s.*Cost \$0\.250/);
   expect(time).toHaveFocus();
+});
+
+it('announces a clipboard failure instead of leaving a stale success', async () => {
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error());
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  show(ended);
+  const copy = footerOf('a1').getByTestId('chat-message-copy');
+  fireEvent.click(copy);
+  expect(await screen.findByText('Copied')).toHaveAttribute('role', 'status');
+  fireEvent.click(copy);
+  expect(await screen.findByText('Copy failed')).toHaveAttribute('role', 'status');
 });
