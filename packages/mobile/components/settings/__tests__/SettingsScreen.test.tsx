@@ -79,7 +79,11 @@ vi.mock('../../../lib/api', () => ({
   updateGeneralSettings: vi.fn(),
 }));
 vi.mock('../../../lib/switch-server', () => ({
-  switchServer: async (id: string) => useServersStore.getState().setActive(id),
+  disconnectWorker: (id: string) => useServersStore.getState().setDisconnected(id, true),
+  switchServer: async (id: string) => {
+    useServersStore.getState().setDisconnected(id, false);
+    useServersStore.getState().setActive(id);
+  },
   removeWorker: vi.fn().mockResolvedValue(true),
 }));
 vi.mock('../../ui/sheet', () => ({
@@ -170,16 +174,26 @@ describe('SettingsScreen', () => {
     expect(push).toHaveBeenCalledWith({ pathname: '/(tabs)/settings/worker/[id]', params: { id: 's2' } });
   });
 
-  it('opens repair on the worker page and lets a disconnected worker reconnect', () => {
+  it('opens repair on the worker page', () => {
     useServersStore.getState().setStatus('s1', 'needs-repair');
-    const page = render(<WorkerSettings />);
+    render(<WorkerSettings />);
     fireEvent.click(screen.getByRole('button', { name: 'Pair again Studio' }));
     expect(screen.getByTestId('repair-address')).toHaveValue('studio.mainframe.dev');
-    page.unmount();
-    useServersStore.setState({ disconnected: ['s1'], activeId: null });
+  });
+
+  it('stops and starts using a worker with one switch on its page', () => {
     render(<WorkerSettings />);
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Studio' }));
-    expect(useServersStore.getState().activeId).toBe('s1');
+    const use = () => screen.getByRole('switch', { name: 'Use on this phone' });
+    expect(use()).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(use());
+    expect(useServersStore.getState().disconnected).toEqual(['s1']);
+    expect(use()).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('button', { name: /connect/i })).toBeNull();
+
+    useServersStore.setState({ activeId: null });
+    fireEvent.click(use());
+    expect(useServersStore.getState()).toMatchObject({ activeId: 's1', disconnected: [] });
+    expect(use()).toHaveAttribute('aria-checked', 'true');
   });
 
   it('opens Mainframe Cloud from Settings when configured', () => {
@@ -239,7 +253,7 @@ describe('SettingsScreen', () => {
 
     expect(await screen.findByText('2 of 3 on')).toBeVisible();
     expect(screen.getByRole('button', { name: /^Usage\s*Claude 61% used$/ })).toBeVisible();
-    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: /^Updates\s*Codex 0\.98\.0 ready$/ }));
     expect(push).toHaveBeenCalledWith({
       pathname: '/(tabs)/settings/worker/[id]/[section]',
