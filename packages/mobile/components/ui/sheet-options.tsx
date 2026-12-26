@@ -28,7 +28,7 @@ export function SheetOptions<T>({ items, noun, name, select, children }: Options
           value={query}
           onChangeText={setQuery}
           onSubmitEditing={() => {
-            if (first !== undefined) select(first);
+            if (filter && first !== undefined) select(first);
           }}
           className="min-h-11 border-b-hairline border-mv-border px-4 text-mv-16 text-mv-text"
         />

@@ -51,7 +51,7 @@ const PROJECTS = [
   { id: 'p2', name: 'mobile', path: '/home/example/mobile' },
 ];
 
-describe('NewSessionSheet', () => {
+describe('NewSessionSheet search', () => {
   it('filters only above eight projects and opens the first match on Go', () => {
     const onSelect = vi.fn();
     const projects = Array.from({ length: 9 }, (_, i) => ({
@@ -70,12 +70,17 @@ describe('NewSessionSheet', () => {
     expect(view.getByText('No projects found')).toBeTruthy();
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '  ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: 'UDI' } });
     expect(view.queryByText('Home1')).toBeNull();
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('7');
   });
+});
 
+describe('NewSessionSheet', () => {
   it('renders one row per project', () => {
     const { getByTestId } = render(
       <NewSessionSheet visible onClose={vi.fn()} projects={PROJECTS} onSelect={vi.fn()} />,

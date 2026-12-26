@@ -94,7 +94,7 @@ function ProjectSearch({
               .closest('[role=menu]')
               ?.querySelector<HTMLElement>('[role=menuitemradio]');
             if (event.key === 'ArrowDown') first?.focus();
-            else if (found) first?.click();
+            else if (query.trim() && found) first?.click();
           }
         }}
       />
