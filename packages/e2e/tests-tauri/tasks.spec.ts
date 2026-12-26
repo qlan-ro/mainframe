@@ -379,11 +379,12 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-card-3')).toHaveCount(0);
     await expect(page.getByTestId('tasks-filter-remove-priority')).toBeVisible();
 
-    await page.getByTestId('tasks-filter-clear').click();
+    await page.getByTestId('tasks-filter').click();
+    await page.getByTestId('tasks-filter-clear-all').click();
     await expect(page.getByTestId('tasks-card-1')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-3')).toBeVisible();
     await expect(page.getByTestId('tasks-card-5')).toBeVisible();
-    await expect(page.getByTestId('tasks-filter-clear')).toHaveCount(0);
+    await expect(page.getByTestId('tasks-filter-remove-priority')).toHaveCount(0);
 
     await closeBoard(page);
   });

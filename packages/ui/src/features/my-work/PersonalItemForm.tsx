@@ -1,5 +1,7 @@
 import { FadeLabel } from '@/components/ui/fade-label';
-import { useTodayMatches } from './use-today-matches';
+import { Suggestions, useSuggestions } from '@/components/ui/suggestions';
+import { TaskStatusIcon } from '../projects/page/TaskStatusIcon';
+import { useTodayMatches, type TodayMatch } from './use-today-matches';
 import { useState, type Ref } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -23,20 +25,21 @@ export function PersonalItemForm({ item, items = [], pick, projects, save, cance
   const [projectId, setProjectId] = useState(item?.projectId ?? null);
   const testId = item ? `my-work-edit-${item.id}` : 'my-work-add';
 
-  const [index, highlight] = useState(-1);
   const matches = useTodayMatches(
     item ? '' : title,
-    projects.filter((p) => !projectId || p.id === projectId).map((p) => p.id),
+    projects.filter((p) => !projectId || p.id === projectId),
     items,
   );
-  function choose(entry: TodayItem) {
-    pick?.(entry);
-    setTitle('');
-    setProjectId(null);
-    highlight(-1);
-  }
+  const field = useSuggestions({
+    items: matches,
+    idOf: (match) => match.item.id,
+    pick: (match) => {
+      pick?.(match.item);
+      setTitle('');
+      setProjectId(null);
+    },
+  });
   function submit() {
-    if (matches[index]) return choose(matches[index].item);
     if (!title.trim()) return;
     const { id, done } = item ?? { id: crypto.randomUUID(), done: false };
     save({ kind: 'personal', id, done, title: title.trim(), projectId });
@@ -45,19 +48,11 @@ export function PersonalItemForm({ item, items = [], pick, projects, save, cance
     setProjectId(null);
   }
 
-  return (
+  const form = (
     <form
       className="flex flex-wrap items-center gap-2 py-1"
       onKeyDown={(event) => {
         if (event.key === 'Escape') cancel?.();
-        if (
-          matches.length &&
-          event.target instanceof HTMLInputElement &&
-          ['ArrowDown', 'ArrowUp'].includes(event.key)
-        ) {
-          event.preventDefault();
-          highlight(Math.max(-1, Math.min(matches.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1))));
-        }
       }}
       onSubmit={(event) => {
         event.preventDefault();
@@ -71,9 +66,10 @@ export function PersonalItemForm({ item, items = [], pick, projects, save, cance
         aria-label={item ? 'Item title' : 'New item for today'}
         placeholder={item || items.length > 0 ? 'Add an item' : 'Plan something for today'}
         value={title}
+        {...(item ? {} : field.inputProps)}
         onChange={(event) => {
           setTitle(event.target.value);
-          highlight(-1);
+          field.typed();
         }}
         data-testid={`${testId}-title`}
       />
@@ -92,20 +88,35 @@ export function PersonalItemForm({ item, items = [], pick, projects, save, cance
           )}
         </span>
       )}
-      {matches.map(({ title: name, item: entry }, i) => (
-        <Button
-          type="button"
-          key={entry.id}
-          data-testid={'my-work-match-' + entry.id}
-          variant="ghost"
-          aria-current={index === i}
-          className="w-full justify-start aria-current:bg-muted"
-          onClick={() => choose(entry)}
-        >
-          <FadeLabel>{name}</FadeLabel>
-        </Button>
-      ))}
     </form>
+  );
+  if (item) return form;
+  return (
+    <Suggestions
+      list={field.list}
+      label="Open tasks"
+      heading="Open tasks"
+      testIdOf={(match) => 'my-work-match-' + match.item.id}
+      row={(match) => <TaskMatch {...match} />}
+    >
+      {form}
+    </Suggestions>
+  );
+}
+
+function TaskMatch({ title, status, owner, project }: TodayMatch) {
+  const detail = 'text-meta text-muted-foreground @md/suggestions:w-28 @md/suggestions:text-right';
+  return (
+    <>
+      <TaskStatusIcon status={status} />
+      <span className="flex min-w-0 flex-1 flex-col @md/suggestions:flex-row @md/suggestions:items-center @md/suggestions:gap-3">
+        <FadeLabel className="flex-1">{title}</FadeLabel>
+        <span className="flex min-w-0 gap-3">
+          <FadeLabel className={detail}>{owner}</FadeLabel>
+          <FadeLabel className={detail}>{project}</FadeLabel>
+        </span>
+      </span>
+    </>
   );
 }
 

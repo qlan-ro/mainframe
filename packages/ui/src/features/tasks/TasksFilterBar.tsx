@@ -1,12 +1,11 @@
 /**
  * TasksFilterBar — search + project/type/priority/label filters + sort for Tasks.
  *
- * Composed from: search Input, FilterMenu (type/priority/labels), a Clear button,
+ * Composed from: search Input, FilterMenu (type/priority/labels) with its chips,
  * and SortMenu. Props-driven; the store owns state via useTodosStore.
  */
 import React from 'react';
 import { Search, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SortMenu } from '@/components/ui/sort-menu';
 import type { Todo, TodoType, TodoPriority } from '@/lib/api/todos';
@@ -135,19 +134,6 @@ export function TasksFilterBar(props: Props): React.ReactElement {
             { label: 'Label', options: labelOptions, selected: filters.labels, onChange: handleLabelChange },
           ]}
         />
-        {/* Clear button */}
-        {active && (
-          <Button
-            variant="ghost"
-            size="sm"
-            data-testid="tasks-filter-clear"
-            className="text-accent-ink"
-            onClick={clearAll}
-          >
-            <X />
-            Clear
-          </Button>
-        )}
 
         <div className="ml-auto flex shrink-0 items-center gap-3">
           {children}

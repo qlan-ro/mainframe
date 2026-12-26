@@ -67,7 +67,12 @@ describe('ProjectIssues', () => {
     const comment = vi
       .fn()
       .mockRejectedValueOnce(new CloudError(503, 'offline', 'Offline'))
-      .mockResolvedValueOnce({ ...sampleComment, id: 'com-2', body: 'Ready for review' });
+      .mockResolvedValueOnce({
+        ...sampleComment,
+        id: 'com-2',
+        authorId: ownerProject.membershipId,
+        body: 'Ready for review',
+      });
     const api = createMockCloudApi({ comment });
     const onChanged = vi.fn();
 
@@ -79,12 +84,13 @@ describe('ProjectIssues', () => {
     await user.click(screen.getByRole('button', { name: sampleIssue.title }));
 
     expect(await screen.findByTestId(`cloud-issues-comment-${sampleComment.id}`)).toHaveTextContent(
-      'Looks good to me.',
+      /^Olivia.*Looks good to me\.$/,
     );
 
     await user.click(screen.getByTestId('cloud-issues-edit-status'));
     await user.click(await screen.findByRole('option', { name: 'In progress' }));
     await user.click(screen.getByTestId('cloud-issues-edit-assignee'));
+    expect(await screen.findByRole('option', { name: 'James (you)' })).toBeVisible();
     await user.click(await screen.findByRole('option', { name: 'Unassigned' }));
     expect(api.updateIssue).toHaveBeenNthCalledWith(1, ownerProject.id, sampleIssue.id, {
       status: 'in_progress',
@@ -102,7 +108,7 @@ describe('ProjectIssues', () => {
     expect(input).toHaveValue('Ready for review');
 
     await user.click(screen.getByTestId('cloud-issues-comment-submit'));
-    expect(await screen.findByTestId('cloud-issues-comment-com-2')).toHaveTextContent('Ready for review');
+    expect(await screen.findByTestId('cloud-issues-comment-com-2')).toHaveTextContent(/^You.*Ready for review$/);
     expect(input).toHaveValue('');
     expect(comment.mock.calls[0]?.[3]).toBe(comment.mock.calls[1]?.[3]);
   });

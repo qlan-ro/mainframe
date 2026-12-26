@@ -10,7 +10,8 @@ import type { ProjectSetup } from './ExistingSetup';
 import { CopyInvitation } from './CopyInvitation';
 import { InviteDialog } from './InviteDialog';
 import { TeamActionDialog } from './TeamActionDialog';
-import { InvitationRows, MemberRows } from './TeamRows';
+import { InvitationRows } from './InvitationRows';
+import { MemberRows } from './TeamRows';
 import { useRoster, useTeamAction } from './use-team';
 
 export interface TeamSettingsProps {
@@ -118,21 +119,15 @@ function Team({ api, saved, project, devices, onChanged, created }: TeamProps) {
         <p className="text-sm text-muted-foreground">The member list hasn’t been opened on this device yet.</p>
       )}
       <InvitationRows
-        member={project.membershipId}
+        api={api}
+        project={project}
         links={roster.links}
-        act={act}
-        replace={(id) => (
-          <CopyInvitation
-            replace={id}
-            link={roster.copies.get(id)}
-            project={project}
-            api={api}
-            created={() => {
-              reload();
-              onChanged();
-            }}
-          />
-        )}
+        copies={roster.copies}
+        act={ask}
+        created={() => {
+          reload();
+          onChanged();
+        }}
       />
       {members.length > 0 && (
         <MemberRows members={members} project={project} act={act} devices={api ? devices : undefined} />

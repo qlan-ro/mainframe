@@ -80,7 +80,7 @@ vi.mock('../../daemon/use-switch-to-worker', () => ({
   },
 }));
 
-it('drops folders on worker change, finds a sibling and switches only after creation', async () => {
+it('drops folders on worker change, says which project already links a match and switches only after creation', async () => {
   const local = getActiveDaemon();
   const user = userEvent.setup();
   let created: unknown;
@@ -89,7 +89,12 @@ it('drops folders on worker change, finds a sibling and switches only after crea
     if (hostname !== 'studio.example' && pathname.endsWith('/recent-folders'))
       return result({ folders: [{ path: '/local/notes', lastUsedAt: '2026-01-03T00:00:00Z' }] });
     if (hostname !== 'studio.example') return result([]);
-    if (pathname.endsWith('/projects')) return result([{ name: 'Library', path: '/code/library' }]);
+    if (pathname.endsWith('/projects'))
+      return result([
+        { id: 'library', name: 'Library', path: '/code/library' },
+        { id: 'atlas', name: 'Atlas', path: '/code/atlas', kind: 'named' },
+      ]);
+    if (pathname.endsWith('/projects/atlas/folders')) return result(['/code/atlas', '/code/tools']);
     if (pathname.endsWith('/browse') && searchParams.get('path') === '/code')
       return result({ path: '/code', entries: [{ name: 'tools', path: '/code/tools', type: 'directory' }] });
     if (pathname.endsWith('/named')) {
@@ -113,8 +118,12 @@ it('drops folders on worker change, finds a sibling and switches only after crea
     await user.click(await screen.findByTestId('project-worker'));
     await user.click(await screen.findByTestId('project-worker-studio'));
     expect(screen.queryByTestId('project-folder-remove-0')).toBeNull();
-    fireEvent.change(get('project-name'), { target: { value: 'tool' } });
-    await user.click(await screen.findByTestId('project-match-0'));
+    await user.clear(get('project-name'));
+    await user.type(get('project-name'), 'tool');
+    const match = await screen.findByRole('option', { name: /In Atlas/ });
+    expect(match).toHaveTextContent('tools/codeIn Atlas');
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(get('project-name')).toHaveValue('tools');
     expect(getActiveDaemon().id).toBe(local.id);
     await user.click(get('project-create'));
     await waitFor(() => expect(getActiveDaemon().id).toBe('studio'));

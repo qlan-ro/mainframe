@@ -1,4 +1,4 @@
-import { useSessionRequest } from '../needs-you/use-session-request';
+import { useSessionRequest } from './use-session-request';
 import { useStartingTask, useTaskStart } from './use-task-start';
 import { patchDraftConfig } from '../sessions/runtime/draft-config';
 import { draftOfRequest } from '../sessions/runtime/new-thread-coordinator';

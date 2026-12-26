@@ -29,7 +29,7 @@ impl ChatShared {
             || serde_json::to_vec(&request.input).map_or(true, |bytes| bytes.len() > 500);
         chat.requires_full_review = full.then_some(true);
         chat.waiting_reason = Some(reason.into());
-        chat.waiting_text = mainframe_services::push::request_line(&request);
+        chat.waiting_text = mainframe_services::push::request_text(&request);
     }
 
     fn has_pending(&self, chat_id: &str) -> bool {

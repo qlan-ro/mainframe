@@ -67,18 +67,17 @@ describe('TasksFilterBar — filters', () => {
     ).toEqual(['Bug1', 'Feature1', 'Question']);
   });
 
-  it('shows no Clear, no count pill and no Label menu when nothing is filtered and no labels exist', async () => {
+  it('shows no Clear and no Label menu when nothing is filtered and no labels exist', async () => {
     renderBar();
     await userEvent.click(screen.getByTestId('tasks-filter'));
-    expect(screen.queryByTestId('tasks-filter-clear')).toBeNull();
-    expect(screen.queryByTestId('tasks-filter-type-count')).toBeNull();
+    expect(screen.queryByTestId('tasks-filter-clear-all')).toBeNull();
     expect(screen.queryByTestId('tasks-filter-label')).toBeNull();
   });
 
   it('shows Clear for a type-only filter and the Label menu once labels exist', async () => {
     renderBar({ ...EMPTY, types: ['bug'] }, ['auth', 'ui']);
     await userEvent.click(screen.getByTestId('tasks-filter'));
-    expect(screen.getByTestId('tasks-filter-clear')).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Clear filters' })).toBeVisible();
     expect(screen.getByTestId('tasks-filter-label')).toBeTruthy();
   });
 
@@ -90,7 +89,8 @@ describe('TasksFilterBar — filters', () => {
       projects: ['proj-1'],
       search: 'fix',
     });
-    await userEvent.click(screen.getByTestId('tasks-filter-clear'));
+    await userEvent.click(screen.getByTestId('tasks-filter'));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Clear filters' }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith(EMPTY);
   });
 });

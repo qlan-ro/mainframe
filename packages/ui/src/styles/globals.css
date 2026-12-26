@@ -134,6 +134,12 @@
   mask-image: linear-gradient(to right, black calc(100% - 1.25rem), transparent);
 }
 
+@utility truncate-fade-start {
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(to left, black calc(100% - 1.25rem), transparent);
+}
+
 @utility focus-line {
   outline: 2px solid var(--focus);
   outline-offset: 2px;

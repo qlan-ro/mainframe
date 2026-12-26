@@ -5,6 +5,7 @@ import { useProjectsStore } from '@/store/projects';
 import { useRecentDirectories } from '@/store/recent-directories';
 import { workerApi } from '../../projects/placement/worker-client';
 import { folderName } from '../../projects/folder-name';
+import { readEach, useLinkedFolders } from './use-linked-folders';
 
 export function useFolderSuggestions(workerId: string, query: string, enabled = true) {
   const localProjects = useProjectsStore((s) => s.projects);
@@ -46,11 +47,15 @@ export function useFolderSuggestions(workerId: string, query: string, enabled = 
       ...projects.map((p) => p.path).filter(Boolean),
     ]),
   ];
-  const siblings = useSiblings(workerId, paths, !!query.trim());
-  const matches = [...new Set([...paths, ...siblings])].filter((path) =>
+  const searching = !!query.trim();
+  const siblings = useSiblings(workerId, paths, searching);
+  const linked = useLinkedFolders(workerId, projects, enabled && searching);
+  const matches = [...new Set([...paths, ...linked.flatMap(([, folders]) => folders), ...siblings])].filter((path) =>
     folderName(path).toLowerCase().includes(query.trim().toLowerCase()),
   );
-  return { projects, paths, matches };
+  const projectOf = (path: string) =>
+    projects.find((p) => p.path === path || linked.some(([id, folders]) => id === p.id && folders.includes(path)));
+  return { projects, paths, matches, projectOf };
 }
 
 function useSiblings(workerId: string, paths: string[], enabled: boolean) {
@@ -63,15 +68,11 @@ function useSiblings(workerId: string, paths: string[], enabled: boolean) {
     const timer = setTimeout(async () => {
       const api = await workerApi(workerId).catch(() => null);
       if (!api || !live) return;
-      const queue: string[] = JSON.parse(key);
-      const found: string[] = [];
-      async function search() {
-        while (live && queue.length) {
-          const listing = await api!.folders.openFolder(0, queue.shift()!, { includeFiles: false }).catch(() => null);
-          if (listing) found.push(...listing.entries.map((e) => e.path));
-        }
-      }
-      await Promise.all([search(), search()]);
+      const found = await readEach(
+        JSON.parse(key) as string[],
+        () => live,
+        async (parent) => (await api.folders.openFolder(0, parent, { includeFiles: false })).entries.map((e) => e.path),
+      );
       if (live) set({ workerId, key, paths: found });
     }, 180);
     return () => {

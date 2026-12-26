@@ -77,11 +77,14 @@ interface ListProps<T> {
   unfoldOn?: string;
   /** For rows without an icon, so "Show all" starts where their text does. */
   plain?: boolean;
+  /** How many rows show while folded. */
+  first?: number;
   children: (item: T) => ReactNode;
 }
 
-/** Five rows, then "Show all". */
-export function OverviewList<T>({ label, testId, items, unfoldOn, plain, children }: ListProps<T>) {
+/** The first rows, then "Show all". */
+export function OverviewList<T>(props: ListProps<T>) {
+  const { label, testId, items, unfoldOn, plain, first = FIRST_ROWS, children } = props;
   const [folded, setFolded] = useState<{ at?: string } | null>({ at: unfoldOn });
   const all = folded === null || folded.at !== unfoldOn;
   const setAll = (next: boolean) => setFolded(next ? null : { at: unfoldOn });
@@ -89,8 +92,8 @@ export function OverviewList<T>({ label, testId, items, unfoldOn, plain, childre
   const Chevron = all ? ChevronUp : ChevronDown;
   return (
     <>
-      <ul aria-label={label}>{(all ? items : items.slice(0, FIRST_ROWS)).map(children)}</ul>
-      {items.length > FIRST_ROWS && (
+      {(all || first > 0) && <ul aria-label={label}>{(all ? items : items.slice(0, first)).map(children)}</ul>}
+      {items.length > first && (
         <button
           type="button"
           data-testid={`${testId}-show-all`}

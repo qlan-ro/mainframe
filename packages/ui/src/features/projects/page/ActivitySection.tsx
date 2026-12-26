@@ -1,7 +1,7 @@
 import { formatCompactTime } from '../../sessions/compact-time';
 import { useNow } from '@/lib/use-now';
 import type { ActivityEntry } from './activity';
-import { OverviewList } from './OverviewSection';
+import { OverviewList, OverviewSection } from './OverviewSection';
 import { OverviewRow } from './OverviewRow';
 
 interface Props {
@@ -13,11 +13,8 @@ export function ActivitySection({ entries, open }: Props) {
   const now = useNow();
   if (!entries.length) return null;
   return (
-    <details className="py-4" data-testid="project-activity">
-      <summary data-testid="project-activity-toggle" className="cursor-pointer text-title font-semibold">
-        Activity
-      </summary>
-      <OverviewList label="Activity" testId="project-activity" items={entries} plain>
+    <OverviewSection title="Activity" testId="project-activity">
+      <OverviewList label="Activity" testId="project-activity" items={entries} first={0} plain>
         {(entry) => (
           <OverviewRow
             key={entry.id}
@@ -26,7 +23,9 @@ export function ActivitySection({ entries, open }: Props) {
               <>
                 <span className="font-medium">{entry.who}</span>{' '}
                 <span className="text-muted-foreground">{entry.did}</span> {entry.what}{' '}
-                {entry.excerpt && <span className="text-muted-foreground">{entry.excerpt}</span>}
+                {entry.excerpt && (
+                  <span className="text-muted-foreground @max-[34rem]/overview:hidden">“{entry.excerpt}”</span>
+                )}
               </>
             }
             lanes={[{ id: 'time', text: formatCompactTime(entry.at, now), className: 'w-10' }]}
@@ -34,6 +33,6 @@ export function ActivitySection({ entries, open }: Props) {
           />
         )}
       </OverviewList>
-    </details>
+    </OverviewSection>
   );
 }

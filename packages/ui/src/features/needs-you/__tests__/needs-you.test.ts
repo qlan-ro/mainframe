@@ -89,8 +89,8 @@ const names = {
 it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
   [
     'a permission on a chat that has not been opened',
-    { sessions: [session({ hasPending: true, waitingReason: 'permission', waitingText: 'Read the brief' })] },
-    [['Check the export', 'Read the brief', 'Fieldnotes']],
+    { sessions: [session({ hasPending: true, waitingReason: 'permission', waitingText: 'git push' })] },
+    [['Check the export', 'Wants to run git push', 'Fieldnotes']],
   ],
   [
     'a plan to review',
@@ -247,7 +247,7 @@ it('lists sessions that wait on other workers, by their own project, including o
   const items = needsYou({ sessions: [], elsewhere: waitingElsewhere(workers, 'here'), interactions: [] });
   expect(items.map((item) => Object.values(describeNeed(item, names)))).toEqual([
     ['Check the export', 'Waiting for you on Studio', 'Garden'],
-    ['Check the export', 'Studio · Which report?', 'Garden'],
+    ['Check the export', 'Studio · Asks: Which report?', 'Garden'],
     ['Check the export', 'Studio is offline', 'Garden'],
   ]);
   expect(neededIn(items, 'local', undefined, () => undefined)).toEqual([]);

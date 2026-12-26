@@ -1,6 +1,8 @@
 import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Input } from '@/components/ui/input';
 import { Check, ChevronRight } from 'lucide-react';
+import { folderName, folderParent } from '../../projects/folder-name';
 
 interface RecentDirsProps {
   query: string;
@@ -10,14 +12,6 @@ interface RecentDirsProps {
   picked?: string[];
   existing?: string[];
   onPick: (path: string) => void;
-}
-
-/** Splits an absolute (or ~-rooted) path into its basename and parent for display. */
-function splitPath(path: string): { name: string; parent: string } {
-  const segments = path.split('/').filter(Boolean);
-  const name = segments.length > 0 ? segments[segments.length - 1]! : path;
-  const parent = path.slice(0, path.length - name.length).replace(/\/+$/, '') || '/';
-  return { name, parent };
 }
 
 export function RecentDirs({ query, filter, navigate, paths, picked, existing, onPick }: RecentDirsProps) {
@@ -40,7 +34,7 @@ export function RecentDirs({ query, filter, navigate, paths, picked, existing, o
         {query ? (paths.length ? 'Matching folders' : 'No matching folders.') : 'Recent folders and projects'}
       </p>
       {paths.map((path) => {
-        const { name, parent } = splitPath(path);
+        const name = folderName(path);
         return (
           <div key={path} className="flex items-center pr-2">
             <button
@@ -56,10 +50,12 @@ export function RecentDirs({ query, filter, navigate, paths, picked, existing, o
             >
               {picked?.includes(path) && <Check />}
               {existing?.includes(path) && 'In this project'}
-              <span className="max-w-64 truncate font-medium text-muted-foreground group-hover:text-accent-foreground">
+              <FadeLabel className="max-w-64 shrink-0 font-medium text-muted-foreground group-hover:text-accent-foreground">
                 {name}
-              </span>
-              <span className="truncate font-mono text-xs text-muted-foreground/70">{parent}</span>
+              </FadeLabel>
+              <FadeLabel fadeStart className="font-mono text-xs text-muted-foreground/70">
+                {folderParent(path)}
+              </FadeLabel>
             </button>
             <Button
               size="icon"

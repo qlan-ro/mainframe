@@ -58,7 +58,8 @@ test.describe('§tasks-projects', () => {
     await expect(card(page, 'Sort the cables')).toHaveCount(0);
     await expect(page.getByTestId('tasks-card-project-1')).toHaveCount(0);
 
-    await page.getByTestId('tasks-filter-clear').click();
+    await page.getByTestId('tasks-filter').click();
+    await page.getByTestId('tasks-filter-clear-all').click();
     await expect(card(page, 'Sort the cables')).toBeVisible();
   });
 
