@@ -92,6 +92,23 @@ it.each<[string, AutomationFormField]>([
   expect(respondInteraction).toHaveBeenCalledExactlyOnceWith('ix-1', { more: 'done' });
 });
 
+it('a skipped field that was hidden and shown again waits for an answer or a skip', async () => {
+  ask(LINK);
+  await userEvent.click(screen.getByRole('radio', { name: 'link existing' }));
+  await press('Next');
+  await press('Skip');
+  await press('Back');
+  await press('Back');
+  await userEvent.click(screen.getByRole('radio', { name: 'skip' }));
+  await userEvent.click(screen.getByRole('radio', { name: 'link existing' }));
+  await press('Next');
+  expect(screen.getByRole('textbox', { name: 'ADO item ID' })).toBeVisible();
+  expect(button('Next')).toBeDisabled();
+  await userEvent.type(screen.getByRole('textbox', { name: 'ADO item ID' }), '42');
+  await press('Next');
+  expect(screen.getByRole('checkbox', { name: 'urgent' })).toBeVisible();
+});
+
 it('skipping the last optional field sends the rest', async () => {
   const { respondInteraction } = ask([NOTES]);
   await press('Skip');
