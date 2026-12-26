@@ -47,8 +47,8 @@ function describeKeys() {
     chordHint('chat.text-reset'),
   ];
   const change = [larger, smaller].filter(Boolean).join(' and ');
-  const uses = [change && `${change} to change it`, reset && `${reset} to reset`].filter(Boolean).join(' or ');
-  return 'Only the conversation and message box.' + (uses && ` Use ${uses}.`);
+  const uses = [change && `Change it with ${change}.`, reset && `Reset it with ${reset}.`].filter(Boolean);
+  return ['Only the chat.', ...uses].join(' ');
 }
 
 export function useChatTextEffect() {

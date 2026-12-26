@@ -40,9 +40,7 @@ it.each([
   onPlatform(platform);
   const user = userEvent.setup();
   render(<Control />);
-  expect(screen.getByText(new RegExp('Use .* to change it'))).toHaveTextContent(
-    `Use ${change} to change it or ${reset} to reset.`,
-  );
+  expect(screen.getByText(/Change it/)).toHaveTextContent(`Change it with ${change}. Reset it with ${reset}.`);
   await user.click(screen.getByRole('textbox'));
   await user.keyboard('-=0');
   selected('Normal');
@@ -81,7 +79,7 @@ it('leaves ⌘0 to an action the person bound there, and stops naming a key that
   expect(openReview).toHaveBeenCalledOnce();
   selected('Large');
   act(() => useKeybindingsStore.setState({ overrides: { 'chat.text-reset': null } }));
-  expect(screen.getByText(/to change it\.$/)).toBeInTheDocument();
+  expect(screen.getByText(/Change it with ⌘\+ and ⌘−\.$/)).toBeInTheDocument();
   fireEvent.keyDown(document.body, { code: 'Digit0', key: '0', metaKey: true });
   selected('Large');
 });
