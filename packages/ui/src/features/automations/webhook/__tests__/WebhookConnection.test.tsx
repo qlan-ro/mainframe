@@ -7,7 +7,7 @@ import type { AutomationSummary, WebhookRegistration, WebhookTrigger } from '../
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import type { AutomationsGateway } from '../../data/gateway';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
-import { useAutomationsNav } from '../../data/use-automations-nav';
+import { resetAutomationsNav, useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { WebhookTriggerCard } from '../../editor/WebhookTriggerCard';
 
@@ -40,7 +40,10 @@ function setup(
 const part = (name: string) => screen.findByTestId(`trig-webhook-${name}`);
 const card = () => screen.getByTestId('trig-webhook');
 
-beforeEach(() => useAutomationsNav.setState({ webhooksToConnect: [] }));
+const justSaved = (automationId: string) =>
+  useAutomationsNav.getState().closeEditorToConnect(automationId, [TRIGGER.id]);
+
+beforeEach(resetAutomationsNav);
 afterEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -56,7 +59,7 @@ it.each([
 });
 
 it('connects a webhook that was just saved, and shows its address and secret with Copy', async () => {
-  useAutomationsNav.setState({ webhooksToConnect: ['t1'] });
+  justSaved('auto-1');
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   const registerWebhook = vi.fn(async () => WITH_SECRET);
@@ -73,7 +76,7 @@ it('connects a webhook that was just saved, and shows its address and secret wit
 });
 
 it('keeps the secret out of both stores', async () => {
-  useAutomationsNav.setState({ webhooksToConnect: ['t1'] });
+  justSaved('auto-1');
   setup({ registerWebhook: async () => WITH_SECRET });
   expect(await part('secret')).toHaveTextContent('whsec_test');
   for (const store of [useAutomationsNav, useAutomationsStore])
@@ -81,7 +84,7 @@ it('keeps the secret out of both stores', async () => {
 });
 
 it('says a webhook that failed to connect isn’t connected yet, and Try again connects it', async () => {
-  useAutomationsNav.setState({ webhooksToConnect: ['t1'] });
+  justSaved('auto-1');
   const registerWebhook = vi
     .fn<AutomationsGateway['registerWebhook']>()
     .mockRejectedValueOnce(new Error('The daemon is busy.'))
@@ -96,6 +99,7 @@ it('says a webhook that failed to connect isn’t connected yet, and Try again c
 });
 
 it('asks the daemon about a webhook saved earlier, and never connects it by itself', async () => {
+  justSaved('auto-2');
   const registerWebhook = vi.fn(async () => WITH_SECRET);
   setup({ registerWebhook, getAutomation: async () => stored(TRIGGER) });
   expect(await part('retry')).toBeEnabled();

@@ -57,14 +57,14 @@ interface AutomationsNavState {
   /** Closes without asking: the draft was saved. */
   closeEditor: () => void;
   /**
-   * Webhook triggers saved a moment ago that still have to connect. The page
+   * Webhook triggers saved a moment ago that still have to connect, by automation. The page
    * that shows them does it, so a signing secret never leaves that page.
    */
-  webhooksToConnect: string[];
+  webhooksToConnect: Record<string, string[]>;
   /** Closes the saved editor on the automation's own page, which connects these webhook triggers. */
   closeEditorToConnect: (automationId: string, triggerIds: string[]) => void;
   /** Whether this trigger was waiting to connect. It no longer is after the call. */
-  takeWebhookToConnect: (triggerId: string) => boolean;
+  takeWebhookToConnect: (automationId: string, triggerId: string) => boolean;
   /** Closes on the person's request, asking first when there is something to lose. */
   cancelEditor: () => void;
   openDescribe: () => void;
@@ -99,21 +99,23 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
     },
     openEditor: (editorTarget) => leaveEditor({ editorTarget, describeOpen: false }),
     closeEditor: () => set({ editorTarget: null, editorDirty: false, parkedEditor: null }),
-    webhooksToConnect: [],
-    closeEditorToConnect: (detailsAutomationId, webhooksToConnect) =>
-      set({
+    webhooksToConnect: {},
+    closeEditorToConnect: (detailsAutomationId, triggerIds) =>
+      set((s) => ({
         editorTarget: null,
         editorDirty: false,
         parkedEditor: null,
         describeOpen: false,
         detailsAutomationId,
         selectedRunId: null,
-        webhooksToConnect,
-      }),
-    takeWebhookToConnect: (triggerId) => {
-      const waiting = get().webhooksToConnect;
+        webhooksToConnect: { ...s.webhooksToConnect, [detailsAutomationId]: triggerIds },
+      })),
+    takeWebhookToConnect: (automationId, triggerId) => {
+      const { webhooksToConnect } = get();
+      const waiting = webhooksToConnect[automationId] ?? [];
       if (!waiting.includes(triggerId)) return false;
-      set({ webhooksToConnect: waiting.filter((id) => id !== triggerId) });
+      const left = waiting.filter((id) => id !== triggerId);
+      set({ webhooksToConnect: { ...webhooksToConnect, [automationId]: left } });
       return true;
     },
     cancelEditor: () => leaveEditor({ editorTarget: null }),
@@ -143,7 +145,7 @@ export function resetAutomationsNav(): void {
     describeOpen: false,
     detailsAutomationId: null,
     selectedRunId: null,
-    webhooksToConnect: [],
+    webhooksToConnect: {},
   });
 }
 

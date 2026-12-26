@@ -23,7 +23,7 @@ const saves: { id?: string; input: AutomationCreateInput; answer: () => Promise<
 beforeEach(() => {
   saves.length = 0;
   nav().closeEditor();
-  useAutomationsNav.setState({ detailsAutomationId: null, selectedRunId: null, webhooksToConnect: [] });
+  useAutomationsNav.setState({ detailsAutomationId: null, selectedRunId: null, webhooksToConnect: {} });
   useAutomationsStore.setState({ catalog: CATALOG, scopeProjectId: null });
 });
 
@@ -72,7 +72,11 @@ it('saves a new automation once: what follows changes the one that was made', as
   await click('automations-editor-save');
   expect(saves.map(({ id }) => id)).toEqual([undefined, 'made']);
   await saves[1]!.answer();
-  expect(nav()).toMatchObject({ editorTarget: null, detailsAutomationId: 'made', webhooksToConnect: ['hook'] });
+  expect(nav()).toMatchObject({
+    editorTarget: null,
+    detailsAutomationId: 'made',
+    webhooksToConnect: { made: ['hook'] },
+  });
 });
 
 it('keeps what was typed before a visit to another view, and closes the editor that has nothing newer', async () => {

@@ -42,16 +42,12 @@ export function settleSave(save: EndedSave): void {
   const nav = useAutomationsNav.getState();
   if (nav.editorTarget !== target) return;
   const triggers = new Set(stored.definition.triggers.map((trigger) => trigger.id));
-  const earlier = nav.webhooksToConnect.filter((id) => triggers.has(id));
-  const webhooksToConnect = [...new Set([...earlier, ...save.webhooks])];
+  const earlier = (nav.webhooksToConnect[stored.id] ?? []).filter((id) => triggers.has(id));
+  const toConnect = [...new Set([...earlier, ...save.webhooks])];
+  useAutomationsNav.setState({ webhooksToConnect: { ...nav.webhooksToConnect, [stored.id]: toConnect } });
   const parkedEditor = newerThan(save, onScreen?.target === target ? onScreen : nav.parkedEditor);
   if (parkedEditor) {
-    useAutomationsNav.setState({
-      editorTarget: parkedEditor.target,
-      parkedEditor,
-      editorDirty: true,
-      webhooksToConnect,
-    });
-  } else if (webhooksToConnect.length > 0) nav.closeEditorToConnect(stored.id, webhooksToConnect);
+    useAutomationsNav.setState({ editorTarget: parkedEditor.target, parkedEditor, editorDirty: true });
+  } else if (toConnect.length > 0) nav.closeEditorToConnect(stored.id, toConnect);
   else nav.closeEditor();
 }

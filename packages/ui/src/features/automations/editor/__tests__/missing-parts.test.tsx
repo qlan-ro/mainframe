@@ -59,7 +59,7 @@ function open(
   useAutomationsNav.setState({
     editorTarget: mode === 'edit' ? { mode, automationId: 'auto-1' } : { mode, draft: input },
     detailsAutomationId: null,
-    webhooksToConnect: [],
+    webhooksToConnect: {},
     parkedEditor: null,
     editorDirty: false,
   });
@@ -213,8 +213,8 @@ it("puts the daemon's complaint about a trigger on that trigger", async () => {
 });
 
 it.each([
-  ['Create opens a new automation whose webhook has to connect', 'new' as const, ['w1']],
-  ['Save leaves a webhook alone that was saved before', 'edit' as const, []],
+  ['Create opens a new automation whose webhook has to connect', 'new' as const, { 'auto-1': ['w1'] }],
+  ['Save leaves a webhook alone that was saved before', 'edit' as const, {}],
 ])('%s', async (_name, mode, webhooksToConnect) => {
   open(mode, [notify('n1')], { triggers: [HOOK], gateway: { getAutomation: async () => ({}) as never } });
   await userEvent.click(save());
@@ -231,6 +231,6 @@ it('Save connects a webhook added to a saved automation', async () => {
   await click('automations-when-add');
   await click('automations-when-add-webhook');
   await userEvent.click(save());
-  await waitFor(() => expect(useAutomationsNav.getState().webhooksToConnect).toHaveLength(1));
+  await waitFor(() => expect(useAutomationsNav.getState().webhooksToConnect['auto-1']).toHaveLength(1));
   expect(useAutomationsNav.getState()).toMatchObject({ editorTarget: null, detailsAutomationId: 'auto-1' });
 });

@@ -46,7 +46,7 @@ const STATE: [string, () => unknown, unknown][] = [
   ['open automation', () => useAutomationsNav.getState().detailsAutomationId, null],
   ['open run', () => useAutomationsNav.getState().selectedRunId, null],
   ['open editor', () => useAutomationsNav.getState().editorTarget, null],
-  ['webhooks to connect', () => useAutomationsNav.getState().webhooksToConnect, []],
+  ['webhooks to connect', () => useAutomationsNav.getState().webhooksToConnect, {}],
 ];
 const FRESH = Object.fromEntries(STATE.map(([name, , fresh]) => [name, fresh]));
 const read = () => Object.fromEntries(STATE.map(([name, get]) => [name, get()]));

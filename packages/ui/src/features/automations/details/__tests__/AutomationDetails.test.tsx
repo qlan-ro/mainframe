@@ -8,7 +8,7 @@ import type { AutomationRunSummary, AutomationSummary } from '../../contract';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import type { AutomationsGateway } from '../../data/gateway';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
-import { useAutomationsNav } from '../../data/use-automations-nav';
+import { resetAutomationsNav, useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { AutomationsHeaderSlot } from '../../header-slot';
 import { RunHistory } from '../RunHistory';
@@ -82,7 +82,8 @@ function open(gateway: Partial<AutomationsGateway> = {}) {
 }
 
 beforeEach(() => {
-  useAutomationsNav.setState({ editorTarget: null, detailsAutomationId: 'auto-1', selectedRunId: null });
+  resetAutomationsNav();
+  nav().openDetails('auto-1');
   useAutomationsStore.setState({ catalog: [], scopeProjectId: null });
   seed(AUTOMATION);
   vi.mocked(requestConfirm).mockReset();
@@ -218,10 +219,18 @@ it('opens finished steps folded on recent and older runs, and stays on Overview 
 it('shows a webhook that was just saved on the overview, not the latest run', async () => {
   const hook = { id: 'w1', kind: 'webhook' as const, hookId: 'hook-1' };
   seed({ ...AUTOMATION, definition: { triggers: [hook], steps: [] } }, [run('r1', 500)]);
-  useAutomationsNav.setState({ webhooksToConnect: ['w1'] });
+  nav().closeEditorToConnect('auto-1', ['w1']);
   open({ registerWebhook: async () => ({ hookId: 'hook-1', url: 'http://127.0.0.1/hook-1', lastDeliveryAt: null }) });
   expect(await screen.findByTestId('automations-webhook-w1-url')).toHaveTextContent('http://127.0.0.1/hook-1');
   expect(nav().selectedRunId).toBeNull();
+});
+
+it('shows the latest run while a webhook of another automation still has to connect', async () => {
+  seed(AUTOMATION, [run('r1', 500)]);
+  nav().closeEditorToConnect('auto-2', ['w1']);
+  nav().openDetails('auto-1');
+  open();
+  await waitFor(() => expect(screen.getByTestId('automations-runs-row-r1')).toHaveAttribute('aria-pressed', 'true'));
 });
 
 describe('run status in words', () => {
