@@ -15,6 +15,7 @@ it('connects Cloud through device sign-in without touching personal workers, and
   await waitFor(() => expect(open).toHaveBeenCalledWith(`${CLOUD}/device`));
   expect(setStringAsync).toHaveBeenCalledWith(screen.getByTestId('cloud-sign-in-code').textContent);
   fireEvent.click(await screen.findByText('Garden', undefined, { timeout: 3000 }));
+  view.rerender(<Stack />);
   expect(
     await screen.findByRole(
       'button',
@@ -28,6 +29,8 @@ it('connects Cloud through device sign-in without touching personal workers, and
   expect(screen.queryByText('Shared')).toBeNull();
   expect(screen.getByRole('button', { name: 'Sign in to Mainframe Cloud' })).toBeVisible();
   await waitFor(() => expect(world.cloud.state.auth.refresh).toBe(''));
+  fireEvent.click(screen.getByTestId('nav-bar-back'));
+  view.rerender(<Stack />);
   expect(screen.getByText('Private garden')).toBeVisible();
   route.params = { projectId: 'garden', membershipId: 'm-james', botId: 'atlas' };
   view.rerender(<Stack />);
@@ -48,7 +51,9 @@ it('shows a chat someone handed over, and declines it', async () => {
     { ...offer, id: 'o2', status: 'pending', title: 'Not mine', recipientId: 'm-olivia' },
   ] as typeof world.cloud.state.offers;
   const alert = vi.spyOn(Alert, 'alert');
-  await signIn();
+  await signIn(false);
+  expect(await screen.findByText('Needs you')).toBeVisible();
+  expect(screen.getAllByText('Fix the pump')).toHaveLength(2);
   await openRow(/Garden, Fix the pump, Olivia handed you this chat/);
   expect(screen.queryByText('Not mine')).toBeNull();
   const [title, message, buttons] = alert.mock.lastCall as unknown as [

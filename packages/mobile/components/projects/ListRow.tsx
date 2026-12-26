@@ -1,7 +1,8 @@
 import { Spin } from '../ui/spin';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
 interface ListRowProps {
+  waiting?: boolean;
   running?: boolean;
   title: string;
   detail: string;
@@ -13,7 +14,7 @@ interface ListRowProps {
   testID: string;
 }
 
-export function ListRow({ running, title, detail, warning, context, onPress, testID }: ListRowProps) {
+export function ListRow({ waiting, running, title, detail, warning, context, onPress, testID }: ListRowProps) {
   const status = [warning, detail].filter(Boolean).join(' · ');
   return (
     <Pressable
@@ -23,6 +24,7 @@ export function ListRow({ running, title, detail, warning, context, onPress, tes
       onPress={onPress}
       className="min-h-11 flex-row items-center gap-3 px-4 py-3"
     >
+      {(waiting || warning === 'Needs you') && <View className="size-2 rounded-full bg-mv-amber" />}
       <Text numberOfLines={1} className="min-w-0 flex-1 text-mv-15 font-medium text-mv-text">
         {title}
       </Text>

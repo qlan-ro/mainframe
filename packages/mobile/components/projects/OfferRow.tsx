@@ -20,15 +20,24 @@ function decide(offer: CloudHandoffOffer, ask: string) {
 }
 
 /** A chat a member hands to this person. Taking it over needs a worker's files, so it happens on the computer. */
-export function OfferRow({ entry, offer }: { entry: SharedProject; offer: CloudHandoffOffer }) {
+export function OfferRow({
+  entry,
+  offer,
+  summary,
+}: {
+  summary?: boolean;
+  entry: SharedProject;
+  offer: CloudHandoffOffer;
+}) {
   const from = memberName(entry.members, offer.ownerId) ?? 'A former member';
   const ask = offer.status === 'pending' ? `${from} handed you this chat` : `Finish taking over from ${from}`;
   return (
     <ListRow
-      testID={`offer-${offer.id}`}
+      waiting
+      testID={`${summary ? 'waiting-' : ''}offer-${offer.id}`}
       title={offer.title}
-      warning={ask}
-      detail=""
+      warning={summary ? undefined : ask}
+      detail={summary ? entry.project.name : ''}
       context={entry.project.name}
       onPress={() => decide(offer, ask)}
     />

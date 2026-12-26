@@ -72,7 +72,8 @@ function sharedRow({ entry, bot, waiting }: Active, summary = false) {
       context={entry.project.name}
       title={bot.name}
       detail={summary ? entry.project.name : ''}
-      warning={waiting ? 'Needs you' : undefined}
+      waiting={waiting}
+      warning={waiting && !summary ? 'Needs you' : undefined}
       running={!waiting}
       testID={'active-' + bot.id}
       onPress={() => openSharedBot(entry, bot)}
@@ -93,20 +94,6 @@ export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; se
     [],
   );
   const shared = Object.values(active);
-  const waiting = groups.flatMap((g) =>
-    g.rows
-      .filter((r) => r.worker.state === 'connected' && r.conversation.status === 'needs-you')
-      .map((row) => (
-        <ConversationRow
-          key={row.worker.server.id + row.conversation.chatId}
-          row={row}
-          group={g.name}
-          showWorker={false}
-          summary
-        />
-      )),
-  );
-  const bots = shared.filter((b) => b.waiting);
   return (
     <>
       {groups.flatMap((g) =>
@@ -114,19 +101,10 @@ export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; se
           entry.bots.map((bot) => <Follow key={entry.project.id + bot.id} entry={entry} bot={bot} report={report} />),
         ),
       )}
-      {waiting.length + bots.length > 0 && (
-        <Group header="Needs you">
-          {waiting}
-          {bots.map((b) => sharedRow(b, true))}
-        </Group>
-      )}
+      <Waiting groups={groups} shared={shared} />
       {groups.map((g) => (
         <Group key={g.key} testID={'project-summary-' + g.key}>
-          <Pressable accessibilityRole="button" className="min-h-11 justify-center px-4" onPress={() => select(g.key)}>
-            <Text numberOfLines={1} className="text-mv-16 font-semibold text-mv-text">
-              {g.name}
-            </Text>
-          </Pressable>
+          <ProjectLink group={g} select={select} />
           {g.rows
             .filter(
               (r) =>
@@ -147,6 +125,58 @@ export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; se
           {shared.filter((b) => g.shared.includes(b.entry)).map((b) => sharedRow(b))}
         </Group>
       ))}
+    </>
+  );
+}
+
+function ProjectLink({ group, select }: { group: ProjectGroup; select: (key: string) => void }) {
+  const offline =
+    group.targets.some((t) => t.worker.state === 'offline') || group.rows.some((r) => r.worker.state === 'offline');
+  const note = [group.shared.length > 0 && 'Shared', offline && 'Offline'].filter(Boolean).join(' · ');
+  return (
+    <Pressable
+      accessibilityRole="button"
+      className="min-h-11 flex-row items-center gap-3 px-4"
+      onPress={() => select(group.key)}
+    >
+      <Text numberOfLines={1} className="flex-1 text-mv-16 font-semibold text-mv-text">
+        {group.name}
+      </Text>
+      {note && <Text className="text-mv-13 text-mv-text-3">{note}</Text>}
+    </Pressable>
+  );
+}
+
+function Waiting({ groups, shared }: { groups: ProjectGroup[]; shared: Active[] }) {
+  const waiting = groups.flatMap((g) =>
+    g.rows
+      .filter((r) => r.worker.state === 'connected' && r.conversation.status === 'needs-you')
+      .map((row) => (
+        <ConversationRow
+          key={row.worker.server.id + row.conversation.chatId}
+          row={row}
+          group={g.name}
+          showWorker={false}
+          summary
+        />
+      )),
+  );
+  const offers = groups.flatMap((g) =>
+    g.shared.flatMap((entry) =>
+      entry.offers.map((offer) => <OfferRow summary key={offer.id} entry={entry} offer={offer} />),
+    ),
+  );
+  const bots = shared.filter((b) => b.waiting);
+  return (
+    <>
+      {' '}
+      {waiting.length + bots.length + offers.length > 0 && (
+        <Group header="Needs you">
+          {waiting}
+          {offers}
+          {bots.map((b) => sharedRow(b, true))}
+        </Group>
+      )}
     </>
   );
 }

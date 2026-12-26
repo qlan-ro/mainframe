@@ -53,6 +53,7 @@ export function ConversationRow({
     <ListRow
       testID={`${summary ? 'waiting' : 'conversation'}-${worker.server.id}-${chatId}`}
       title={title}
+      waiting={warningOf(row) === 'Needs you'}
       running={worker.state === 'connected' && conversation.status === 'running'}
       context={group}
       detail={summary ? group : detailOf(row, showWorker, now)}

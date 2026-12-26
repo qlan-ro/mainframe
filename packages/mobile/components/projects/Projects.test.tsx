@@ -1,9 +1,10 @@
 import { fetchWorker, session, status, world } from '../conversations/__tests__/worker-fixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import ProjectScreen from '../../app/(tabs)/projects/[project]';
 import ProjectsScreen from '../../app/(tabs)/projects';
 import ConversationScreen from '../../app/conversation';
-import WorkersScreen from '../../app/workers';
+import { router } from 'expo-router';
 import { useServersStore } from '../../store/servers';
 
 const rowsIn = (testID: string) =>
@@ -13,13 +14,20 @@ it('joins one project across workers: coordinator, bots, then sessions by recenc
   world.sameName = true;
   world.sessions = [session('scratch', 'Loose idea', 0, { projectId: 'mainframe-no-project', noProject: true })];
   const view = render(<ProjectsScreen />);
+  const push = vi.spyOn(router, 'push');
   fireEvent.click(await screen.findByText('Personal'));
+  view.rerender(<ProjectScreen />);
+  expect(push).toHaveBeenCalledWith({ pathname: '/(tabs)/projects/[project]', params: { project: 'personal' } });
   expect(rowsIn('project-group-personal')).toHaveLength(2);
   fireEvent.click(screen.getByTestId('nav-bar-back'));
+  view.rerender(<ProjectsScreen />);
   fireEvent.click(await screen.findByText('Other sessions'));
+  view.rerender(<ProjectScreen />);
   expect(rowsIn('project-group-other')[0]).toMatch(/^Other sessions, Loose idea/);
   fireEvent.click(screen.getByTestId('nav-bar-back'));
+  view.rerender(<ProjectsScreen />);
   fireEvent.click(await screen.findByText('Garden'));
+  view.rerender(<ProjectScreen />);
   await screen.findByRole('button', { name: /Plan from north/ });
   await screen.findByRole('button', { name: /Plan from south/ });
   expect(rowsIn('project-group-name:garden').map((label) => label?.split(',')[1]?.trim())).toEqual([
@@ -41,8 +49,9 @@ it('joins one project across workers: coordinator, bots, then sessions by recenc
 it('shows a project’s five latest sessions until asked for the rest', async () => {
   world.offline = 'south';
   world.sessions = Array.from({ length: 6 }, (_, n) => session(`s${n}`, `Bed ${n}`, 20 + n));
-  render(<ProjectsScreen />);
+  const page = render(<ProjectsScreen />);
   fireEvent.click(await screen.findByText('Garden north'));
+  page.rerender(<ProjectScreen />);
   expect(await screen.findByRole('button', { name: /Bed 5/ })).toBeVisible();
   expect(screen.queryByRole('button', { name: /Bed 0/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Show 2 more in Garden north' }));
@@ -54,15 +63,12 @@ it('disconnects one worker, blocks only its chats and connects it again from the
   const list = render(<ProjectsScreen />);
   await screen.findByText('Garden south');
   list.unmount();
-  const workers = render(<WorkersScreen />);
-  fireEvent.click(screen.getByRole('button', { name: 'Disconnect south' }));
-  expect(screen.getByRole('button', { name: 'Connect south' })).toBeVisible();
-  workers.unmount();
-
+  useServersStore.getState().setDisconnected('south', true);
   fetchWorker.mockClear();
   const view = render(<ProjectsScreen />);
-  expect(await screen.findByText('south is disconnected. Connect')).toBeVisible();
+  expect(screen.queryByText('south is disconnected. Connect')).toBeNull();
   fireEvent.click(await screen.findByText('Garden south'));
+  view.rerender(<ProjectScreen />);
   const blocked = screen.getByRole('button', { name: /Garden south, Iris, Disconnected/ });
   await waitFor(() => expect(fetchWorker).toHaveBeenCalled());
 
@@ -114,7 +120,16 @@ it.each([
   world.offline = 'south';
   world.empty = 'Attic';
   world.sessions = Array.from({ length: listed }, (_, n) => session(`s${n}`, `Bed ${n}`, 0));
-  render(<ProjectsScreen />);
+  const page = render(<ProjectsScreen />);
   fireEvent.click(await screen.findByText('Attic'));
+  page.rerender(<ProjectScreen />);
   expect(await screen.findByText(text)).toBeVisible();
+});
+
+it('offers a way back to a worker when all are disconnected and no projects are cached', async () => {
+  useServersStore.setState({ disconnected: ['north', 'south'] });
+  const push = vi.spyOn(router, 'push');
+  render(<ProjectsScreen />);
+  fireEvent.click(await screen.findByText('Connect north'));
+  expect(push).toHaveBeenCalledWith({ pathname: '/(tabs)/settings/worker/[id]', params: { id: 'north' } });
 });
