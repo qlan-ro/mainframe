@@ -275,6 +275,7 @@ it.each([
   await ready();
   fireEvent.contextMenu(await rowOf('den', 'c1'));
   await user.click(await screen.findByTestId(`worker-session-ctx-${action}`));
+  if (action === 'archive') await pass(6100);
   await waitFor(() => expect(den.changes).toEqual([request.replace('?', '')]));
   expect([...local.changes, ...studio.changes]).toEqual([]);
   if (action === 'archive') await waitFor(() => expect(titles()).not.toContain('Den research'));

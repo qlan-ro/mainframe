@@ -148,6 +148,7 @@ export interface WorkerApi {
     replaceCoordinator(projectId: string, input: CoordinatorReplacement): Promise<ProjectBot>;
   };
   open(projectId: string, botId: string, adapterId?: string): Promise<Chat>;
+  archiveCheck(chatId: string): Promise<{ path: string; reason: string | null; keepBranch: boolean }>;
   chat(chatId: string): Promise<Chat>;
   messages(chatId: string): Promise<ChatHistoryPayload>;
   sessions: WorkerSessionsApi;
@@ -216,6 +217,13 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       replaceCoordinator: (projectId, input) => change(bots.replaceCoordinator(0, projectId, input)),
     },
     open: (projectId, botId, adapterId) => call(bots.open(0, projectId, botId, { adapterId })),
+    archiveCheck: (id) =>
+      call(
+        http.request<{ path: string; reason: string | null; keepBranch: boolean }>(
+          'GET',
+          chatUrl(id) + '/archive-check',
+        ),
+      ),
     chat: (chatId) => call(http.request<Chat>('GET', chatUrl(chatId))),
     messages: (chatId) => call(http.request<ChatHistoryPayload>('GET', `${chatUrl(chatId)}/messages`)),
     sessions: workerSessionsApi(http, target, call),

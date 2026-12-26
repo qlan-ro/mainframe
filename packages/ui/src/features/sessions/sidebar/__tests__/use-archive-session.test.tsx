@@ -41,7 +41,7 @@ it.each<[name: string, answer: ArchiveChoice, archives: unknown[]]>([
 ])('asks about the worktree first, then follows the answer: %s', async (_name, answer, archives) => {
   archive.mockImplementation(() => takeArchiveChoice('chat-1'));
   await row('/wt/c1', false).click();
-  expect(asked()).toEqual({ remoteId: 'chat-1' });
+  expect(asked()).toMatchObject({ remoteId: 'chat-1', worktreePath: '/wt/c1' });
   expect(archive).not.toHaveBeenCalled();
 
   await act(async () => useArchivePrompt.getState().resolve(answer));

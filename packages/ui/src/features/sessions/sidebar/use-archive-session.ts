@@ -1,40 +1,8 @@
-/**
- * useArchiveSession — the sidebar row's archive action.
- *
- * Asks about the worktree first (only when there IS one), then hands the answer
- * to the adapter through the confirm bridge and lets aui run the archive. Order
- * matters: aui switches the active thread away optimistically as soon as
- * archive() is called, so the question has to be settled before that — otherwise
- * the selection moves while the dialog is still open, and a cancel leaves the
- * user on an empty draft instead of the session they chose to keep.
- *
- * A temporary chat (todo #346) skips the ask entirely — it never has a worktree
- * question — and stages a discard instead of a worktree choice; the adapter's
- * `archiveWithStagedChoice` reads that flag and calls `discardChat` instead of
- * `archiveChat`, since the daemon 409s an archive of a temporary chat.
- *
- * Routed through `threadListItem.delete()`, not `.archive()`: aui's `archive()` only flags the local entry
- * `status: 'archived'` and keeps it in `threadData` forever, so a discarded
- * chat — gone server-side — would linger as a "restorable" archived row
- * (404s on Restore), stay in the Spotlight palette, and never prune its layout
- * entry. `delete()` removes the entry from `threadData`/`threadIdMap`
- * outright, which is what a discard actually is.
- *
- * The temporary-discard branch guards against a double-click's second call:
- * staging alone isn't enough — for a
- * NON-active row, aui's `delete()` removes the row from local state
- * SYNCHRONOUSLY and the adapter consumes the staged flag on its way to
- * `discardChat`, both before the first call's network request ever settles.
- * By the time a fast second click runs, the flag is already gone, so it would
- * stage and call `delete()` again against a row aui no longer has — which
- * throws, surfacing a spurious error toast for a discard that already
- * succeeded. `discardsStarted` (module-level, keyed by remoteId) guards the
- * whole call instead of the staged flag's take/consume timing: once a discard
- * is under way for a remoteId, every other call for it is a no-op until this
- * one's `delete()` SETTLES. A failure clears the entry so a genuine retry
- * (the user clicking again after seeing the error, not a double-click) still
- * goes through.
- */
+import { archiveAfterUndo } from './undo-archive';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { sessionRows } from '../runtime/session-rows';
+import type { SessionItem } from '../view-model/chat-to-thread-custom';
+import { sessionStatus } from '../view-model/session-status';
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { mfToast } from '@/lib/toast';
@@ -58,6 +26,7 @@ export function useArchiveSession(
   remoteId: string,
   worktreePath: string | null | undefined,
   temporary: boolean,
+  item?: SessionItem,
 ): () => void {
   const aui = useAui();
 
@@ -85,10 +54,38 @@ export function useArchiveSession(
         return;
       }
       let choice = { deleteWorktree: false };
-      if (worktreePath != null) {
-        const answer = await requestWorktreeArchiveChoice(remoteId, worktreePath);
+      const busy = !!item && (sessionStatus(item.custom) !== 'idle' || !!item.custom.isRunning);
+      if (worktreePath != null || busy) {
+        const answer = await requestWorktreeArchiveChoice(
+          remoteId,
+          worktreePath ?? undefined,
+          undefined,
+          item?.title,
+          busy,
+        );
         if (answer === 'cancel') return;
         choice = answer;
+      }
+      if (item && !busy && !worktreePath) {
+        const worker = getActiveDaemon().id;
+        await archiveAfterUndo(worker, remoteId, item.title, async () => {
+          const latest = sessionRows.all().get(remoteId)?.custom;
+          if (
+            getActiveDaemon().id !== worker ||
+            latest?.worktreePath ||
+            latest?.isRunning ||
+            (latest?.displayStatus && latest.displayStatus !== 'idle')
+          ) {
+            mfToast.warning('The session changed. It wasn’t archived.');
+            return;
+          }
+          try {
+            await aui.threads.item({ id: item.id }).archive();
+          } catch {
+            mfToast.error('Couldn’t archive this session. Try again.');
+          }
+        });
+        return;
       }
       stageArchiveChoice(remoteId, choice);
       try {
@@ -102,5 +99,5 @@ export function useArchiveSession(
         takeArchiveChoice(remoteId);
       }
     })();
-  }, [remoteId, worktreePath, temporary, aui]);
+  }, [remoteId, worktreePath, temporary, aui, item]);
 }

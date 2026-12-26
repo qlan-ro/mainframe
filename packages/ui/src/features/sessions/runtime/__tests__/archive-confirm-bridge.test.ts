@@ -7,7 +7,7 @@ const answer = (choice: ArchiveChoice) => useArchivePrompt.getState().resolve(ch
 
 it.each<ArchiveChoice>([{ deleteWorktree: true }, 'cancel'])('asks for the chat and hands over %j', async (choice) => {
   const asked = requestWorktreeArchiveChoice('chat-1', '/wt/c1');
-  expect(pending()).toEqual({ remoteId: 'chat-1' });
+  expect(pending()).toMatchObject({ remoteId: 'chat-1', worktreePath: '/wt/c1' });
   answer(choice);
   expect(pending()).toBeNull();
   expect(await asked).toEqual(choice);
@@ -18,7 +18,7 @@ it('cancels the first ask when a second one replaces it', async () => {
   const first = requestWorktreeArchiveChoice('chat-1', '/wt/c1');
   const second = requestWorktreeArchiveChoice('chat-2', '/wt/c1');
   expect(await first).toBe('cancel');
-  expect(pending()).toEqual({ remoteId: 'chat-2' });
+  expect(pending()).toMatchObject({ remoteId: 'chat-2', worktreePath: '/wt/c1' });
   answer({ deleteWorktree: false });
   expect(await second).toEqual({ deleteWorktree: false });
 });

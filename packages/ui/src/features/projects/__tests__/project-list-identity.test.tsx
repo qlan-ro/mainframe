@@ -27,7 +27,13 @@ it('archives the session its menu was opened on, after activity moved it up the 
 
   await update({ chats: GAMMA_MOVED_UP });
   expect(listed()).toEqual(['gamma', 'alpha', 'beta']);
-  await userEvent.click(screen.getByTestId('sessions-ctx-archive'));
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByTestId('sessions-ctx-archive'));
+    await act(async () => vi.advanceTimersByTimeAsync(6100));
+  } finally {
+    vi.useRealTimers();
+  }
 
   await waitFor(() => expect(list.archived).toEqual(['gamma']));
 });
