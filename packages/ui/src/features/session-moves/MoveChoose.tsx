@@ -74,7 +74,7 @@ function Landing({ worker, choice, disabled }: { worker: string; choice: Choice;
       <Button
         variant="ghost"
         size="xs"
-        className="-mr-2 text-accent-ink"
+        className="-mr-2"
         aria-label="Change project or provider"
         disabled={disabled}
         onClick={() => {

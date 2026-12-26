@@ -237,5 +237,20 @@ export function useTakeOver(offer: CloudHandoffOffer, account: Account | undefin
     if (client && refusal) await client.trust(refusal.peer).then(retry);
   };
   const device = refusal && { refusal, trust, retry };
-  return { dest, client, failed: link.failed, arrived, here, step, cloning, error, device, connect, copy, finish };
+  const refused = !!error && error !== FILES_CHANGED;
+  return {
+    dest,
+    client,
+    failed: link.failed,
+    arrived,
+    here,
+    step,
+    cloning,
+    error,
+    refused,
+    device,
+    connect,
+    copy,
+    finish,
+  };
 }

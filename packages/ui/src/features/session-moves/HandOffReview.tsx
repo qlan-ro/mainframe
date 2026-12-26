@@ -6,6 +6,7 @@ import { TriangleAlert } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { LeftBehind } from '../sessions/new-thread/unsent-in-chat';
 import { ProblemAlert } from './ProblemAlert';
 import { sizeProblem } from './review-rules';
@@ -82,12 +83,13 @@ export function ReviewContents(props: ReviewContentsProps) {
 interface HandOffReviewProps extends ReviewContentsProps {
   to: string;
   busy: boolean;
+  failed: boolean;
   confirm: () => void;
   cancel: () => void;
 }
 
 /** The accepted chat once more, before it goes to the person who has it coming. */
-export function HandOffReview({ to, busy, confirm, cancel, ...contents }: HandOffReviewProps) {
+export function HandOffReview({ to, busy, failed, confirm, cancel, ...contents }: HandOffReviewProps) {
   return (
     <>
       <div className="min-h-0 min-w-0 overflow-auto scroll-fade-y" data-testid="hand-off-review-body">
@@ -97,8 +99,14 @@ export function HandOffReview({ to, busy, confirm, cancel, ...contents }: HandOf
         <Button variant="outline" onClick={cancel} data-testid="hand-off-cancel">
           Cancel
         </Button>
-        <Button disabled={busy || !!sizeProblem(contents.review.git)} onClick={confirm} data-testid="hand-off-confirm">
-          Hand off to {to}
+        <Button
+          busy={busy}
+          disabled={!!sizeProblem(contents.review.git)}
+          onClick={confirm}
+          className="min-w-0 max-w-full"
+          data-testid="hand-off-confirm"
+        >
+          <FadeLabel>{failed ? 'Try again' : `Hand off to ${to}`}</FadeLabel>
         </Button>
       </DialogFooter>
     </>

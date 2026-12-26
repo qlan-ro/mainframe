@@ -54,14 +54,14 @@ function useLanding({ name, localId, account, offer }: OfferFacts, { client, des
   const shared = { id: offer.projectId, membershipId: offer.recipientId };
   const { options, failed } = useDestinationOptions(client, localId);
   const [picked, setPicked] = useState<Picked>({});
-  const { choice, ...shown } = workerChoice(options, picked, {
+  const { choice, missing, ...shown } = workerChoice(options, picked, {
     name,
     folder: repositoryFolder(name),
     project: (account && dest && boundProject(account, shared, dest.id)) ?? undefined,
     adapter: options?.adapters[0]?.id,
   });
   const fields = { name, options, ...shown, onPick: (next: Picked) => setPicked({ ...picked, ...next }) };
-  return { fields, failed: lost ?? failed, choice, reset: () => setPicked({}) };
+  return { fields, failed: lost ?? failed, choice, missing, reset: () => setPicked({}) };
 }
 
 /** Starts on the worker an earlier try used, where the chat may be waiting already, or on the only one there is. */
@@ -111,13 +111,11 @@ function progressText(
   return undefined;
 }
 
-const BUTTON: Partial<Record<TakeOverStep, string>> = { checking: 'Checking…', waiting: 'Waiting…' };
-
 export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) {
   const { offer, from, account, localId } = facts;
   const { dest, step, here } = takeOver;
   const workers = useOwnWorkers(localId);
-  const { fields, failed, choice, reset } = useLanding(facts, takeOver);
+  const { fields, failed, choice, missing, reset } = useLanding(facts, takeOver);
   const source = useSourceState(account, offer, step === 'waiting');
   const offline = source?.presence === 'offline' && !here;
   const held = here || offer.status !== 'accepted' ? undefined : heldUp(source, from);
@@ -152,11 +150,13 @@ export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) 
           {step ? 'Close' : 'Cancel'}
         </Button>
         <Button
-          disabled={!choice || !!step || offline}
+          busy={!!step}
+          disabled={!choice || offline}
+          disabledReason={offline || failed ? undefined : dest ? missing : 'Choose a worker first'}
           onClick={() => choice && void takeOver.copy(choice)}
           data-testid="take-over-accept"
         >
-          {step ? (BUTTON[step] ?? 'Copying…') : offer.status === 'accepted' ? 'Continue' : 'Accept and copy'}
+          {takeOver.refused && !step ? 'Try again' : offer.status === 'accepted' ? 'Continue' : 'Accept and copy'}
         </Button>
       </DialogFooter>
     </>

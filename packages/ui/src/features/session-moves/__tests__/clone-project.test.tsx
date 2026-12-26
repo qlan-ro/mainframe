@@ -96,9 +96,9 @@ it('finds the same clone again after its answer was lost, and starts another aft
   const { worker } = await openMissing({ 'POST /api/projects/clones': () => answers.shift() });
   press('Clone');
   expect(await screen.findByRole('alert')).toHaveTextContent('Studio server is offline');
-  press('Clone');
+  press('Try again');
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Sign in to Git on that worker.'));
-  press('Clone');
+  press('Try again');
   await ready('Studio server');
   const ids = worker.calls
     .filter((call) => call.key === 'POST /api/projects/clones')

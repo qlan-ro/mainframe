@@ -7,7 +7,6 @@ import { useState } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
 import type { MoveRequest } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
 import {
   GATE_BODY_INSET,
   GATE_BUTTON,
@@ -33,18 +32,15 @@ function HandOffButton({ request, busy }: { request: MoveRequest; busy: boolean 
   const action = useHandOffAction(request.chatId);
   const reason = action?.reason;
   return (
-    <Hint label={reason}>
-      <Button
-        className={`${GATE_BUTTON} ${GATE_PRIMARY} aria-disabled:opacity-50`}
-        aria-disabled={reason ? true : undefined}
-        aria-label={reason ? `Hand off. ${reason}` : undefined}
-        disabled={busy || !action}
-        onClick={reason ? undefined : () => action?.run({ requestId, target, nextStep })}
-        data-testid="move-request-hand-off"
-      >
-        Hand off…
-      </Button>
-    </Hint>
+    <Button
+      className={`${GATE_BUTTON} ${GATE_PRIMARY}`}
+      disabled={busy || !action}
+      disabledReason={reason}
+      onClick={() => action?.run({ requestId, target, nextStep })}
+      data-testid="move-request-hand-off"
+    >
+      Hand off…
+    </Button>
   );
 }
 
@@ -77,17 +73,13 @@ export default function MoveRequestCard({ request }: { request: MoveRequest }) {
           To hand it off, open this chat in Mainframe on your computer.
         </p>
       )}
-      {failed && (
-        <p role="alert" className={`${GATE_BODY_INSET} pr-4 pb-2 text-meta/[1.45] text-fail`}>
-          Couldn’t save your answer. Try again.
-        </p>
-      )}
       <GateActions>
         {!touch && <HandOffButton request={request} busy={busy} />}
         <Button
           variant="outline"
           className={`${GATE_BUTTON} ${GATE_OUTLINE}`}
-          disabled={busy}
+          busy={busy}
+          error={failed ? 'Couldn’t save your answer.' : undefined}
           onClick={() => void decline()}
           data-testid="move-request-not-now"
         >

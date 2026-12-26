@@ -51,9 +51,13 @@ export function TakeOverDialog({ offer: opened, close }: { offer: CloudHandoffOf
   const ended = !isOpenOffer(offer) && !taken;
   return (
     <Dialog open onOpenChange={(open) => !open && takeOver.step !== 'finishing' && close()}>
-      <DialogContent className="flex max-h-[85vh] flex-col gap-4 wrap-anywhere" data-testid="take-over-dialog">
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[85vh] flex-col gap-4 wrap-anywhere"
+        data-testid="take-over-dialog"
+      >
         <DialogHeader>
-          <DialogTitle className="pr-6">Take over “{offer.title}”</DialogTitle>
+          <DialogTitle fade>Take over “{offer.title}”</DialogTitle>
           <DialogDescription>
             {ended
               ? endedText(facts, elsewhere)
@@ -76,6 +80,7 @@ export function TakeOverDialog({ offer: opened, close }: { offer: CloudHandoffOf
             facts={facts}
             taken={taken}
             busy={takeOver.step === 'finishing'}
+            failed={takeOver.refused}
             finish={() => void takeOver.finish(arrived)}
             close={close}
           />

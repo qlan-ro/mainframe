@@ -12,6 +12,7 @@ import type { CheckRequest } from './hand-off-request';
 import { HandOffReview } from './HandOffReview';
 import { isEndedOffer, useOffersStore } from './offers';
 import { ProblemAlert } from './ProblemAlert';
+import { StateRow } from '@/features/shared/StateRow';
 import { useCheck } from './use-check';
 
 function useEnded({ offer }: CheckRequest['sent']) {
@@ -22,17 +23,13 @@ function useEnded({ offer }: CheckRequest['sent']) {
 function NothingToShow({ busy, retry, close }: { busy: boolean; retry?: () => void; close: () => void }) {
   return (
     <>
-      {busy && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Reading the chat…
-        </p>
-      )}
+      {busy && <StateRow state="loading" message="Reading the chat…" />}
       <DialogFooter>
         <Button variant="outline" onClick={close} data-testid="hand-off-check-close">
           Close
         </Button>
         {retry && (
-          <Button disabled={busy} onClick={retry} data-testid="hand-off-check-again">
+          <Button busy={busy} onClick={retry} data-testid="hand-off-check-again">
             Try again
           </Button>
         )}
@@ -43,14 +40,18 @@ function NothingToShow({ busy, retry, close }: { busy: boolean; retry?: () => vo
 
 export function CheckDialog({ request, close }: { request: CheckRequest; close: () => void }) {
   const { offer, to } = request.sent;
-  const { checked, error, busy, look, confirm } = useCheck(request, close);
+  const { checked, error, failed, busy, look, confirm } = useCheck(request, close);
   const ended = useEnded(request.sent);
   const shown = !ended && checked;
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent className="flex max-h-[85vh] flex-col gap-4 wrap-anywhere" data-testid="hand-off-check-dialog">
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[85vh] flex-col gap-4 wrap-anywhere"
+        data-testid="hand-off-check-dialog"
+      >
         <DialogHeader>
-          <DialogTitle className="pr-6">Check “{offer.title}”</DialogTitle>
+          <DialogTitle fade>Check “{offer.title}”</DialogTitle>
           <DialogDescription>
             {ended
               ? 'This offer is over. The chat is still yours.'
@@ -65,6 +66,7 @@ export function CheckDialog({ request, close }: { request: CheckRequest; close: 
             rows={checked.rows}
             unseen={checked.review.unseen}
             busy={busy}
+            failed={failed}
             confirm={() => void confirm(checked)}
             cancel={close}
           />

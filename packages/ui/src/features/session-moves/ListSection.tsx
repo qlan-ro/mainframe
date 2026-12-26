@@ -5,7 +5,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 
 type Listing<T> = { total: number; items: T[] };
 
-export const ITEM = 'text-xs font-medium text-muted-foreground';
+export const ITEM = 'text-xs font-medium text-foreground';
 const SHORT = 3;
 
 /** One line that opens what it stands for. */
@@ -14,7 +14,7 @@ export function Fold({ title, testId, children }: { title: string; testId: strin
     <Collapsible retain={false} className="min-w-0">
       <CollapsibleTrigger
         data-testid={testId}
-        className={`${ITEM} group/fold flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:focus-line`}
+        className={`${ITEM} group/fold flex items-center gap-1 rounded-sm focus-visible:focus-line`}
       >
         {title}
         <ChevronRight className="size-3 group-data-[state=open]/fold:rotate-90" aria-hidden />

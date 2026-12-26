@@ -28,9 +28,9 @@ export function ReviewCheckout({ change, busy, close, confirm }: Props) {
         if (!open && !busy) close();
       }}
     >
-      <DialogContent className="flex max-h-[85vh] flex-col wrap-anywhere">
+      <DialogContent showCloseButton={false} className="flex max-h-[85vh] flex-col wrap-anywhere">
         <DialogHeader>
-          <DialogTitle>Files changed on {workerInSentence(change.label)}</DialogTitle>
+          <DialogTitle fade>Files changed on {workerInSentence(change.label)}</DialogTitle>
           <DialogDescription>
             Review the current worktree before opening the continuation. Your edits will stay in place.
           </DialogDescription>
@@ -61,7 +61,7 @@ export function ReviewCheckout({ change, busy, close, confirm }: Props) {
           <Button variant="outline" disabled={busy} onClick={close}>
             Cancel
           </Button>
-          <Button disabled={busy || partial} onClick={() => void confirm(git.manifest.fingerprint)}>
+          <Button busy={busy} disabled={partial} onClick={() => void confirm(git.manifest.fingerprint)}>
             Use these files
           </Button>
         </DialogFooter>

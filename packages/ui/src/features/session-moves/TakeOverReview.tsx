@@ -13,12 +13,13 @@ interface TakeOverReviewProps {
   /** The chat is this person's already and only has to be opened. */
   taken: boolean;
   busy: boolean;
+  failed: boolean;
   finish: () => void;
   close: () => void;
 }
 
 /** The files as they are on the recipient's worker, before an agent can touch them. */
-export function TakeOverReview({ arrived, facts, taken, busy, finish, close }: TakeOverReviewProps) {
+export function TakeOverReview({ arrived, facts, taken, busy, failed, finish, close }: TakeOverReviewProps) {
   const { offer, account, from } = facts;
   const { git, path, leftOut = [] } = arrived.checkout;
   const clean = !git.staged.total && !git.unstaged.total;
@@ -52,8 +53,8 @@ export function TakeOverReview({ arrived, facts, taken, busy, finish, close }: T
         <Button variant="outline" onClick={close} disabled={busy} data-testid="take-over-later">
           Not now
         </Button>
-        <Button disabled={busy} onClick={finish} data-testid="take-over-finish">
-          {busy ? 'Opening…' : taken ? 'Open chat' : 'Take over'}
+        <Button busy={busy} onClick={finish} data-testid="take-over-finish">
+          {failed && !busy ? 'Try again' : taken ? 'Open chat' : 'Take over'}
         </Button>
       </DialogFooter>
     </>
