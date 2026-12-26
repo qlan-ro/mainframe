@@ -271,3 +271,8 @@ export async function getPlatform(): Promise<'macos' | 'windows' | 'linux' | 'br
   if (os === 'macos' || os === 'windows' || os === 'linux') return os;
   return 'browser';
 }
+
+export async function tunnelKeepAwake(enabled?: boolean): Promise<boolean | null> {
+  if (!IS_TAURI) return null;
+  return invoke<boolean | null>('tunnel_keep_awake', { enabled });
+}

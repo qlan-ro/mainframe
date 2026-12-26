@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { SettingsSection } from '../shared/SettingsSection';
 import { ActivePortTunnelsSection } from './ActivePortTunnelsSection';
 import { DevicesSection } from './DevicesSection';
+import { KeepAwake } from './KeepAwake';
 import { PairingSection } from './PairingSection';
 import { TunnelControl } from './TunnelControl';
 import { useTunnelStatus, type UseTunnelStatusResult } from './use-tunnel-status';
@@ -41,6 +42,7 @@ export function RemoteAccessPane({ port }: RemoteAccessPaneProps): React.ReactEl
         description="Use Mainframe from your phone. Paired devices reach this computer through a Cloudflare tunnel."
       >
         <TunnelControl tunnel={tunnel} port={port} />
+        <KeepAwake />
       </SettingsSection>
       <SettingsSection title="Devices">
         <PairingSection

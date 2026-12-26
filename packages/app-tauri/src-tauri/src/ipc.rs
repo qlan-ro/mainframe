@@ -36,6 +36,7 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sy
         commands::fs::open_path,
         commands::fs::read_file_base64,
         commands::fs::get_platform,
+        tunnel_keep_awake,
         commands::download::save_download,
         terminal::terminal_create,
         terminal::terminal_write,
@@ -101,4 +102,21 @@ fn get_daemon_failure() -> Option<String> {
 #[tauri::command]
 fn owns_daemon(pid: u32) -> bool {
     crate::DAEMON.owns(pid)
+}
+
+#[tauri::command]
+fn tunnel_keep_awake(app: tauri::AppHandle, enabled: Option<bool>) -> Option<bool> {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::Manager;
+        Some(
+            app.state::<crate::tunnel_awake::Preference>()
+                .update(enabled),
+        )
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, enabled);
+        None
+    }
 }

@@ -22,6 +22,8 @@ pub(super) fn setup(
     launch_daemon(app.handle().clone(), env_boot);
     #[cfg(target_os = "macos")]
     crate::computer_helper::start(app.handle(), port);
+    #[cfg(target_os = "macos")]
+    app.manage(crate::tunnel_awake::start(port));
 
     #[cfg(target_os = "macos")]
     crate::quit::install_native_quit(app.handle());
