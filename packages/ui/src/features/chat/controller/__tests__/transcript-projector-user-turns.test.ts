@@ -2,7 +2,7 @@
  * The user turns `TranscriptProjector` adds after the confirmed transcript: steers the agent has not
  * picked up yet, then the optimistic sends. Plain queued messages are rows in the composer instead.
  */
-import { add, drop } from '@/features/chat/outbox/outbox';
+import { add, change, drop } from '@/features/chat/outbox/outbox';
 import { expect, it } from 'vitest';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
@@ -187,10 +187,10 @@ it.each<[string, unknown, string, { remedy?: string }?]>([
 
 it('drops a failed send from the transcript only once the message box says it failed', () => {
   const draft = { text: 'text p1', items: [], attachments: [], references: {} };
-  const unsentId = add({ id: 'p1', threadId: 'chat-1', draft });
+  const unsentId = add({ id: 'p1', chat: 'chat-1', draft });
   const events = [sending('p1', 1), sending('p2', 2), failed('p1', 'no'), failed('p2', 'no')];
   expect(project(...events).map(({ id }) => id)).toEqual(['local:p1', 'local:p2']);
-  failUnsent(unsentId, new Error('no'));
+  change(unsentId, ['sending'], () => ({ state: 'failed', reason: 'no' }));
   expect(project(...events).map(({ id }) => id)).toEqual(['local:p2']);
   drop(unsentId);
   expect(project(...events).map(({ id }) => id)).toEqual(['local:p1', 'local:p2']);

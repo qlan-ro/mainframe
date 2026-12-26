@@ -12,7 +12,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { useFileReferences } from '../file-reference/file-reference-store';
 import { accept, change, claim, drop } from './outbox';
-import type { OutboxRecord, OutboxState } from './record';
+import { givenBack, type OutboxRecord, type OutboxState } from './record';
 import { restoreWhole, type DraftComposer, type RestorableDraft } from './restore-draft';
 import { draftOfSent, type LoadedFile } from './sent-text';
 import { liveWindows } from './windows';
@@ -139,14 +139,10 @@ async function asked(host: BoxHost, record: OutboxRecord): Promise<OutboxRecord 
   const verdict = await verdictOn(host, record);
   const { id } = record;
   if (verdict.kind === 'back') {
-    const text = verdict.message?.content;
-    const edited = text !== undefined && text !== record.message?.text;
-    return change(id, ASKING, ({ message }) => ({
+    const { message } = verdict;
+    return change(id, ASKING, (asking) => ({
       ...{ state: 'returned', key: crypto.randomUUID(), written: undefined, maybe: undefined },
-      ...(edited && {
-        draft: undefined,
-        message: { ...message, text, attachments: undefined, attachmentIds: verdict.message?.attachmentIds },
-      }),
+      ...(message && givenBack(asking, message)),
     }));
   }
   if (verdict.kind === 'unsure') change(id, ASKING, () => ({ state: 'uncertain', maybe: true }));

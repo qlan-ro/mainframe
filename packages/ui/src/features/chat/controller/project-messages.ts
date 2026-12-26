@@ -154,7 +154,7 @@ function shownElsewhere(
   ...shown: ReadonlySet<string>[]
 ): boolean {
   if (pending.status === 'failed') {
-    return unsent.some(({ id, bubble }) => !bubble && id === pending.clientId);
+    return unsent.some(({ id, bubble, state }) => !bubble && state !== 'sending' && id === pending.clientId);
   }
   if (pending.status !== 'pending') return false;
   const { messageId } = pending;

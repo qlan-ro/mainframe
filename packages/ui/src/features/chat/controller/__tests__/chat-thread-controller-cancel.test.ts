@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** Stop: one `session/cancel` for every provider, and when the chat reads as idle. */
 import { recordsOf } from '@/features/chat/outbox/outbox';
-import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { shownHeld } from '@/features/chat/outbox/held-rows';
+import { heldRows, hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
@@ -19,7 +20,6 @@ import { deferred } from './acp-plane-kit';
 import { CHAT_ID, makeChat, makeController, makeMsg, type ControllerRig } from './acp-test-kit';
 
 const ADAPTERS = ['claude', 'codex', 'mock'];
-const heldRows = () => recordsOf(CHAT_ID);
 const runState = ({ ctrl }: ControllerRig) => ctrl.getState().runState;
 /** What each later read of the chat says. */
 const chatReads = (...reads: Array<Parameters<typeof makeChat>[0]>) => {
@@ -143,17 +143,17 @@ it.each(['codex', 'claude'])(
 );
 
 it('gives back the rows Send now has not sent', async () => {
-  const store = useHeldQueue.getState();
-  store.hold(CHAT_ID, ref('m1'));
-  store.hold(CHAT_ID, { ...ref('m2'), timestamp: '2026-11-24T10:00:02.000Z' });
-  store.claimOne(CHAT_ID, 'm1', 'p1');
-  store.startSending(CHAT_ID, 'm1', 'p1', 'key-m1');
+  hold(CHAT_ID, ref('m1'));
+  hold(CHAT_ID, { ...ref('m2'), timestamp: '2026-11-24T10:00:02.000Z' });
+  const before = heldRows(CHAT_ID);
   const rig = await loaded('claude', false);
 
+  const press = rig.ctrl.sendHeld('m1', recordsOf(CHAT_ID).map(shownHeld));
   await rig.ctrl.cancel();
+  await press;
 
-  expect(heldRows()).toMatchObject([{ messageId: 'm1', claim: { started: true } }, { messageId: 'm2' }]);
-  expect(heldRows()[1]).not.toHaveProperty('claim');
+  expect(rig.acpClient.promptCalls).toEqual([]);
+  expect(heldRows(CHAT_ID)).toEqual(before);
 });
 
 const CHILD = `${CHAT_ID}/agent/a1`;

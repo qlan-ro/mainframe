@@ -230,8 +230,8 @@ export class AcpChatController {
     this.plane.history.returnToTail();
     emitUserSent([this.threadId, this.daemonId]);
   }
-  public retryMessage(clientId: string, remedy?: PromptRemedy): Promise<void> {
-    return retryChatMessage(this.actionHost, clientId, { remedy });
+  public async retryMessage(clientId: string, remedy?: PromptRemedy): Promise<void> {
+    await retryChatMessage(this.actionHost, clientId, { remedy });
   }
   withholdSends = () => this.stop.withhold();
   public cancel(): Promise<void> {

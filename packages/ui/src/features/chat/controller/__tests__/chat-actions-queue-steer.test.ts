@@ -135,7 +135,7 @@ function rows(...ids: string[]): ChatStateEvent {
 }
 
 const notice = {
-  description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
+  description: 'The agent couldn’t steer this message with attachments, so it waits for its next turn.',
 };
 const steerRefused = {
   code: -31001,
@@ -148,7 +148,7 @@ it.each([
   {
     name: 'cannot land, so it is queued instead',
     outcome: { kind: 'refused', error: steerRefused } as const,
-    toasts: [['Message queued', notice]],
+    toasts: [['Trying again without steering', notice]],
   },
 ])('steers with attachments; when the steer $name it says so', async ({ outcome, toasts }) => {
   const rig = makeHost({ running: true });
@@ -175,5 +175,6 @@ it.each([
   await sendChatMessage(host, { ...makeMsg(text), metadata: outboxMetadata(id) } as unknown as AppendMessage);
 
   expect(prompts()).toEqual([]);
-  expect(getRecord(id)?.failure).toEqual({ reason, delivery: 'none' });
+  expect(getRecord(id)).toMatchObject({ state: 'failed', reason, draft });
+  expect(Object.keys(host.getState().pendingUserMessages)).toEqual([]);
 });

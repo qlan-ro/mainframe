@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** A Stop that overtakes a send of this window before its prompt is written: the send never goes out, and comes back once. */
 import { add, getRecord, outboxMetadata, recordsOf } from '@/features/chat/outbox/outbox';
-import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { heldRows, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
 import { PROMPT_REFUSED } from '@qlan-ro/mainframe-types';
@@ -30,7 +30,7 @@ import {
   type ControllerRig,
 } from './acp-test-kit';
 
-const heldRows = () => recordsOf(CHAT_ID);
+const held = () => heldRows(CHAT_ID);
 const written = ({ acpClient }: ControllerRig) => acpClient.promptCalls.map(({ text }) => text);
 const pending = ({ ctrl }: ControllerRig) => Object.values(ctrl.getState().pendingUserMessages);
 
@@ -71,7 +71,8 @@ it.each([
 
   expect(written(rig)).toEqual([]);
   expect(rig.acpClient.cancelCalls).toEqual([CHAT_ID]);
-  expect(heldRows()).toMatchObject([{ content: 'later', attachmentIds: ['att-1'] }]);
+  expect(held()).toMatchObject([{ content: 'later', attachmentIds: ['att-1'], state: 'returned' }]);
+  expect(recordsOf(CHAT_ID)).toHaveLength(1);
   expect(pending(rig)).toEqual([]);
   expect(rig.ctrl.getState().runState.type).not.toBe('running');
 });
@@ -92,7 +93,7 @@ it.each([
 
   expect(uploadAttachments).not.toHaveBeenCalled();
   expect(written(rig)).toEqual([]);
-  expect(heldRows()).toEqual([]);
+  expect(held()).toEqual([]);
   const [failed] = pending(rig);
   expect(failed).toMatchObject({ status: 'failed', text, attachments: [{ name: 'a.png' }] });
   expect(failed).not.toHaveProperty('deliveryUnknown');
@@ -112,16 +113,17 @@ it.each([
 
 it('a draft’s first message a Stop overtook goes back to its composer once, never sent', async () => {
   const draft = { text: 'first', items: [], attachments: [], references: {} };
-  const id = add({ chat: CHAT_ID, draft });
+  const id = add({ chat: CHAT_ID, draft, first: true });
   const rig = await loaded(false);
   const message = { ...makeMsg('first', [makeCompleteAttachment('a.png')]), metadata: outboxMetadata(id) };
 
   await stopDuringUpload(rig, message as unknown as AppendMessage);
 
   expect(written(rig)).toEqual([]);
-  expect(getRecord(id)?.failure).toEqual({ reason: 'It was taken back before the agent got it.', delivery: 'none' });
+  expect(getRecord(id)).toMatchObject({ state: 'failed', reason: 'It was taken back before the agent got it.' });
   expect(pending(rig)).toMatchObject([{ status: 'failed', attachmentIds: ['att-1'] }]);
-  expect(heldRows()).toEqual([]);
+  expect(recordsOf(CHAT_ID)).toHaveLength(1);
+  expect(held()).toEqual([]);
 });
 
 it('keeps what is sent after the Stop, and writes it once', async () => {
@@ -137,7 +139,7 @@ it('keeps what is sent after the Stop, and writes it once', async () => {
   await overtaken;
 
   expect(written(rig)).toEqual(['after']);
-  expect(heldRows().map(({ content }) => content)).toEqual(['before']);
+  expect(held().map(({ content }) => content)).toEqual(['before']);
 });
 
 it('a Retry a Stop overtook fails again as it was, under the same key, and sends nothing', async () => {
@@ -159,6 +161,7 @@ it('a Retry a Stop overtook fails again as it was, under the same key, and sends
   expect(pending(rig)).toMatchObject([
     { status: 'failed', deliveryUnknown: true, idempotencyKey: failed!.idempotencyKey },
   ]);
+  expect(recordsOf(CHAT_ID)).toMatchObject([{ state: 'uncertain', message: { text: 'ship it' } }]);
 });
 
 it('a steer the agent refused after a Stop is held, not sent again as a queued prompt', async () => {
@@ -174,6 +177,7 @@ it('a steer the agent refused after a Stop is held, not sent again as a queued p
   await flushMicrotasks();
 
   expect(written(rig)).toEqual(['also this']);
-  expect(heldRows()).toMatchObject([{ content: 'also this' }]);
+  expect(held()).toMatchObject([{ content: 'also this', state: 'returned' }]);
+  expect(recordsOf(CHAT_ID)).toHaveLength(1);
   expect(pending(rig)).toEqual([]);
 });

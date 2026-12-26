@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** What a Stop gives back to the composer's queue, and sending it again row by row. */
-import { recordsOf } from '@/features/chat/outbox/outbox';
-import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { heldRecords, shownHeld } from '@/features/chat/outbox/held-rows';
+import { change, purgeChat, recordsOf } from '@/features/chat/outbox/outbox';
+import { heldIds, heldRows, hold as holdIn, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NotSentError, PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
 import { PROMPT_REFUSED, type PromptDraft } from '@qlan-ro/mainframe-types';
@@ -11,10 +12,10 @@ import { assertLive } from '../send-attempt';
 import { CHAT, makeHost, ref, type HostRig } from './chat-action-kit';
 import { deferred } from './acp-plane-kit';
 
-const rows = () => recordsOf(CHAT);
+const rows = () => heldRows(CHAT);
 const held = () => rows().map((row) => row.messageId);
 const hold = (id: string, second: number, overrides?: Parameters<typeof ref>[2]) =>
-  hold(CHAT, ref(id, second, overrides));
+  holdIn(CHAT, ref(id, second, overrides));
 const texts = ({ prompts }: HostRig) => prompts().map(([text]) => text);
 let warn: ReturnType<typeof vi.spyOn>;
 
@@ -30,15 +31,7 @@ afterEach(() => {
 });
 
 /** One press for every row shown, as the phone sends them. */
-const sendAll = (rig: HostRig) =>
-  sendHeldMessages(
-    rig.host,
-    'm1',
-    rows()
-      .map((row) => settled(row, Date.now()))
-      .filter((row) => !row.claim)
-      .map(shownHeld),
-  );
+const sendAll = (rig: HostRig) => sendHeldMessages(rig.host, 'm1', heldRecords(rig.host.getState()).map(shownHeld));
 
 /** Runs `meanwhile` as each prompt is written, then writes it as the rig does. */
 function whileWriting(rig: HostRig, meanwhile: () => void) {
@@ -49,12 +42,13 @@ function whileWriting(rig: HostRig, meanwhile: () => void) {
   });
 }
 
-it('sends the rows of a press once each, dropping each once its prompt is written', async () => {
+it('sends the rows of a press once each, keeping each until the daemon has it', async () => {
   for (const [second, id] of ['m2', 'm3'].entries()) hold(id, second);
   hold('m4', 4, { attachmentIds: ['a1'] });
   const rig = makeHost();
   const heldDuring: string[][] = [];
   whileWriting(rig, () => heldDuring.push(held()));
+  const all = heldIds(CHAT);
 
   await sendHeldMessages(rig.host, 'unknown');
   expect(rig.prompts()).toEqual([]);
@@ -65,8 +59,10 @@ it('sends the rows of a press once each, dropping each once its prompt is writte
     ['text m3', {}],
     ['text m4', { attachmentIds: ['a1'] }],
   ]);
-  expect(heldDuring).toEqual([['m2', 'm3', 'm4'], ['m3', 'm4'], ['m4']]);
-  expect(held()).toEqual([]);
+  expect(heldDuring).toEqual([['m3', 'm4'], ['m4'], []]);
+  expect(heldIds(CHAT)).toEqual(all);
+  for (const index of [0, 1, 2]) await rig.settle(index, { kind: 'inserted', messageId: `in-${index}` });
+  expect(heldIds(CHAT)).toEqual([]);
 });
 
 const refusal = (reason: string, extra: object = { neverDelivered: true }) => ({
@@ -113,12 +109,10 @@ it.each<[string, { message?: string }, string, string?]>([
     expect(rows()).toEqual([]);
     await rig.settle(0, { kind: 'refused', error });
 
-    expect(rows()).toEqual([expect.objectContaining({ messageId: 'm1', refused })]);
-    expect(rows()[0]).not.toHaveProperty('unconfirmed');
-    expect(rows()[0]).not.toHaveProperty('claim');
+    expect(rows()).toMatchObject([{ messageId: 'm1', content: 'text m1', state: 'failed', refused }]);
     const said = (error as { data?: { '_mainframe.dev'?: { reason: string } } }).data?.['_mainframe.dev'];
     const raw = said?.reason ?? (error as { message: string }).message;
-    expect(warn).toHaveBeenCalledWith('[chat] held message refused', { chatId: CHAT, messageId: 'm1', raw });
+    expect(warn).toHaveBeenCalledWith('[chat] a message was not confirmed', { chatId: CHAT, id: 'm1', raw });
   },
 );
 
@@ -133,16 +127,16 @@ it('keeps a row whose prompt could not be written, with the reason', async () =>
   await expect(sendAll(rig)).rejects.toBe(lost);
 
   expect(rows()).toEqual([
-    expect.objectContaining({ messageId: 'm1', refused: 'the connection to the daemon was lost.' }),
+    expect.objectContaining({ messageId: 'm1', state: 'failed', refused: 'the connection to the daemon was lost.' }),
   ]);
-  expect(rows()[0]).not.toHaveProperty('claim');
 });
 
 const row = (id: string, second: number) => ({
   messageId: id,
   content: `text ${id}`,
   timestamp: ref(id, second).timestamp,
-  daemon: 'local',
+  key: expect.any(String),
+  state: 'returned',
 });
 
 it.each<[string, object]>([
@@ -165,28 +159,12 @@ it.each<[string, object]>([
     await rig.settle(0, outcome as Parameters<HostRig['settle']>[1]);
     await rig.settle(1, { kind: 'inserted', messageId: 'message:0:top:m3' });
 
-    expect(rows()).toMatchObject([row('m1', 1), { ...row('m2', 2), unconfirmed: true }]);
+    expect(rows()).toMatchObject([row('m1', 1), { ...row('m2', 2), state: 'uncertain' }]);
     expect(rows()[0]).toEqual(row('m1', 1));
     await sendHeldMessages(rig.host, 'm2');
     expect(rig.keys()[2]).toBe(rig.keys()[0]);
   },
 );
-
-it.each([
-  ['left as it was', 'its first', 'text m1', true],
-  ['reworded', 'a new', 'text m1, reworded', false],
-])('sends a maybe delivered row %s under %s key', async (_what, _key, content, sameKey) => {
-  hold('m1', 1);
-  const rig = makeHost();
-  await sendAll(rig);
-  await rig.settle(0, { kind: 'uncertain', error: new PromptConnectionLost() });
-
-  expect(useHeldQueue.getState().edit(CHAT, 'm1', content)).toBe(true);
-  await sendAll(rig);
-
-  expect(texts(rig)).toEqual(['text m1', content]);
-  expect(rig.keys()[1] === rig.keys()[0]).toBe(sameKey);
-});
 
 it.each([
   ['a Stop withdrew', 'session_cancel', ['m1', 'm2']],
@@ -202,7 +180,7 @@ it.each([
   for (const index of [0, 1]) await rig.settle(index, { kind: 'withdrawn', reason, error: { code: -32800 } });
 
   expect(held()).toEqual(back);
-  for (const kept of rows()) expect(kept).not.toHaveProperty('unconfirmed');
+  for (const kept of rows()) expect(kept.state).toBe('returned');
   if (back.length) await sendAll(rig);
   expect(texts(rig)).toEqual(back.length ? ['text m1', 'text m2', 'text m1', 'text m2'] : ['text m1', 'text m2']);
 });
@@ -223,62 +201,55 @@ it('gives back a row a Stop withdrew as the daemon last queued it, where the row
   const edited = draft('q1', 'text m1, reworded', ['a2']);
   await rig.settle(0, { kind: 'withdrawn', reason: 'session_cancel', draft: edited, error: {} });
 
-  expect(rows()).toEqual([
-    {
-      messageId: 'q1',
-      content: 'text m1, reworded',
-      attachmentIds: ['a2'],
-      timestamp: ref('m1', 1).timestamp,
-      daemon: 'local',
-    },
-    { messageId: 'q2', content: 'text m2', timestamp: ref('m2', 2).timestamp, daemon: 'local' },
-  ]);
+  expect(rows()).toEqual([{ ...row('m1', 1), content: 'text m1, reworded', attachmentIds: ['a2'] }, row('m2', 2)]);
 });
 
 it('sends nothing more once the chat is gone', async () => {
   hold('m1', 1);
   hold('m2', 2);
   const rig = makeHost();
-  whileWriting(rig, () => useHeldQueue.getState().clearChat(CHAT));
+  whileWriting(rig, () => purgeChat(CHAT));
 
   await sendAll(rig);
 
   expect(texts(rig)).toEqual(['text m1']);
 });
 
-/** What a Stop does to the held rows: a press that has not sent them yet gives them back. */
-const stop = ({ host }: HostRig) => useHeldQueue.getState().releaseUnsent(host.getDaemonId());
+/** Stops as `ChatStop` makes them: a send that began before one is not live any more. */
+function stoppable(rig: HostRig) {
+  let stops = 0;
+  rig.host.beginSend = () => {
+    const at = stops;
+    return { live: () => at === stops, revision: 0 };
+  };
+  return () => void (stops += 1);
+}
 
-it.each<[string, (rig: HostRig) => unknown, boolean, string[]]>([
-  ['a Stop and a second press', stop, true, ['text m1', 'text m2']],
-  [
-    'a second press, the first one’s claim having run out',
-    () => vi.setSystemTime(Date.now() + CLAIM_MS),
-    true,
-    ['text m1', 'text m2'],
-  ],
-  ['a Stop', stop, false, []],
-])('sends each row once at most when the session loads after %s', async (_name, meanwhile, pressAgain, sent) => {
-  vi.useFakeTimers({ toFake: ['Date'] });
+it.each([
+  ['a second press', false, true, ['text m1', 'text m2']],
+  ['a Stop', true, false, []],
+])('sends each row once at most when the session loads after %s', async (_name, stops, pressAgain, sent) => {
   hold('m1', 1);
   hold('m2', 2);
   const before = rows();
   const rig = makeHost();
+  const stop = stoppable(rig);
   const loaded = deferred<void>();
   rig.host.load = () => loaded.promise;
   const presses = [sendAll(rig)];
-  await meanwhile(rig);
+  if (stops) stop();
   if (pressAgain) presses.push(sendAll(rig));
 
   loaded.resolve();
   await Promise.all(presses);
 
-  expect(texts(rig)).toEqual(sent);
+  expect(texts(rig).sort()).toEqual(sent);
   expect(rows()).toEqual(sent.length ? [] : before);
 });
 
-it('gives the rows back as they were when the session does not load', async () => {
-  hold('m1', 1);
+it('keeps the rows, and says why, when the session does not load', async () => {
+  hold('m1', 1, { attachmentIds: ['a1'] });
+  hold('m2', 2);
   const before = rows();
   const rig = makeHost();
   rig.host.load = () => Promise.reject(new Error('daemon gone'));
@@ -286,7 +257,7 @@ it('gives the rows back as they were when the session does not load', async () =
   await expect(sendAll(rig)).rejects.toThrow('daemon gone');
 
   expect(rig.prompts()).toEqual([]);
-  expect(rows()).toEqual(before);
+  expect(rows()).toEqual([{ ...before[0], state: 'failed', refused: 'Daemon gone' }, before[1]]);
 });
 
 it('stops sending when the user switches daemons', async () => {
@@ -308,25 +279,15 @@ it('stops sending when the user switches daemons', async () => {
 
 /** A Stop as `ChatStop` makes one, overtaking a prompt that waits on the session's catch-up as the plane does. */
 function stoppedWhileCatchingUp(rig: HostRig) {
-  let stops = 0;
   const caughtUp = deferred<void>();
-  rig.host.beginSend = () => {
-    const at = stops;
-    return { live: () => at === stops, revision: 0 };
-  };
+  const stop = stoppable(rig);
   const write = rig.sendPrompt.getMockImplementation()!;
   rig.sendPrompt.mockImplementation(async (text, meta, key, live) => {
     await caughtUp.promise;
     assertLive(live);
     return write(text, meta, key, live);
   });
-  return {
-    stop: () => {
-      stops += 1;
-      stop(rig);
-    },
-    catchUp: () => caughtUp.resolve(),
-  };
+  return { stop, catchUp: () => caughtUp.resolve() };
 }
 
 it.each<[string, (rig: HostRig) => Promise<void>]>([
@@ -362,7 +323,7 @@ it.each<[string, (rig: HostRig) => Promise<void>]>([
       ['text m1', { attachmentIds: ['a1'] }],
       ['text m2', {}],
     ]);
-    if (was[0]!.idempotencyKey) expect(rig.keys()[rig.keys().length - 2]).toBe(was[0]!.idempotencyKey);
+    expect(rig.keys()[rig.keys().length - 2]).toBe(was[0]!.key);
     expect(held()).toEqual([]);
   },
 );

@@ -11,10 +11,10 @@ import { uploadAttachments } from '@/lib/api/attachments';
 import { unarchiveNativeSession } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
 import { accept, change, drop, getRecord, isHere } from '../outbox/outbox';
-import type { OutboxRecord } from '../outbox/record';
+import { givenBack, type OutboxRecord } from '../outbox/record';
 import { reportUnsent } from '../outbox/report-unsent';
 import type { ChatActionHost } from './chat-actions';
-import { sendFailureReason, sendRefusal, sendRemedyOf } from './describe-send-error';
+import { sendErrorMessage, sendFailureReason, sendRefusal, sendRemedyOf } from './describe-send-error';
 import { keyedMessageId } from './keyed-message-id';
 import { assertLive, StoppedBeforeWrite, type SendAttempt } from './send-attempt';
 
@@ -25,8 +25,12 @@ export interface Delivery {
   /** Behind a running turn: a queue row shows it. */
   readonly queueing?: boolean;
   readonly remedy?: PromptRemedy;
-  /** Of the batch it goes out with. */
+  /** Of the batch, or the refused steer, it goes out with. */
   readonly attempt?: SendAttempt;
+  /** What a retry started from. */
+  readonly before?: OutboxRecord;
+  /** The reader is at the new message already. */
+  readonly quiet?: boolean;
 }
 
 export function bubbleOf({ id, chat, key, at, message, maybe }: OutboxRecord, queueing = false): PendingUserMessage {
@@ -51,9 +55,9 @@ function show(host: ChatActionHost, record: OutboxRecord, queueing?: boolean): v
 export async function deliver(host: ChatActionHost, first: OutboxRecord, how: Delivery = {}): Promise<void> {
   const { id } = first;
   show(host, first, how.queueing);
-  if (!first.queued) host.dispatch({ type: 'run.started', optimistic: true });
+  if (!first.queued && !how.attempt) host.dispatch({ type: 'run.started', optimistic: true });
   const attempt = how.attempt ?? host.beginSend();
-  host.announceUserSend();
+  if (!how.quiet) host.announceUserSend();
   try {
     if (how.remedy === 'unarchive_native_session') await unarchiveNativeSession(host.getPort(), host.getDaemonId());
     await host.load();
@@ -67,13 +71,27 @@ export async function deliver(host: ChatActionHost, first: OutboxRecord, how: De
     if (!record) return host.dispatch({ type: 'local.message.reconciled', clientId: id });
     await write(host, record, attempt, how.queueing);
   } catch (error) {
-    const files = getRecord(id)?.message;
-    if (error instanceof StoppedBeforeWrite && (!files?.attachments?.length || files.attachmentIds?.length)) {
-      return withdraw(host, id, { kind: 'withdrawn', reason: 'session_cancel', error });
-    }
-    fail(host, id, error, false);
-    if (!(error instanceof StoppedBeforeWrite)) throw error;
+    if (error instanceof StoppedBeforeWrite) return overtaken(host, id, error, how.before);
+    const failed = fail(host, id, error, false);
+    // Whoever pressed Send now says it.
+    if (failed && !how.before) reportUnsent(failed);
+    throw error;
   }
+}
+
+/** A Stop came before the write. A new send comes back like one the Stop withdrew; a retry stays where it was. */
+function overtaken(host: ChatActionHost, id: string, error: StoppedBeforeWrite, before?: OutboxRecord): void {
+  if (before?.queued) {
+    const { state, reason, remedy, stopped } = before;
+    change(id, ['sending'], () => ({ state, reason, remedy, stopped, written: undefined }));
+    return;
+  }
+  const { attachments, attachmentIds } = getRecord(id)?.message ?? {};
+  if (!before && (!attachments?.length || attachmentIds?.length)) {
+    return withdraw(host, id, { kind: 'withdrawn', reason: 'session_cancel', error });
+  }
+  const failed = fail(host, id, error, false);
+  if (failed && !before) reportUnsent(failed);
 }
 
 function learnPrivacy(host: ChatActionHost, id: string): void {
@@ -102,12 +120,14 @@ async function write(host: ChatActionHost, record: OutboxRecord, attempt: SendAt
     host.dispatch({ type: 'local.attachments.queued', previews: previewsById(attachmentIds, attachments) });
   }
   void submission.outcome.then((outcome) => {
-    settle(host, record, outcome, steerOnly);
+    const refused = outcome.kind === 'refused' && sendRefusal(outcome.error) !== undefined;
+    if (refused && steerOnly) return queueInstead(host, record.id, attempt);
+    settle(host, record, outcome, refused);
     host.settleAnswered(attempt, record.maybe === true);
   });
 }
 
-function settle(host: ChatActionHost, sent: OutboxRecord, outcome: PromptOutcome, steerOnly: boolean): void {
+function settle(host: ChatActionHost, sent: OutboxRecord, outcome: PromptOutcome, refused: boolean): void {
   const { id } = sent;
   if (outcome.kind === 'inserted') {
     host.dispatch({ type: 'local.message.inserted', clientId: id });
@@ -116,21 +136,22 @@ function settle(host: ChatActionHost, sent: OutboxRecord, outcome: PromptOutcome
     return;
   }
   if (outcome.kind === 'withdrawn') return withdraw(host, id, outcome);
-  const refused = outcome.kind === 'refused' && sendRefusal(outcome.error) !== undefined;
-  if (refused && steerOnly) return queueInstead(host, id);
   // Not sent again by itself: another device may have stopped or removed it meanwhile.
-  fail(host, id, outcome.error, !refused);
+  const failed = fail(host, id, outcome.error, !refused);
+  if (failed && !failed.queued) reportUnsent(failed);
 }
 
-export function fail(host: ChatActionHost, id: string, error: unknown, unanswered: boolean): void {
-  const failed = change(id, ['sending'], ({ maybe }) => ({
+function fail(host: ChatActionHost, id: string, error: unknown, unanswered: boolean): OutboxRecord | undefined {
+  const failed = change(id, ['sending'], ({ maybe, queued }) => ({
     state: unanswered || maybe ? 'uncertain' : 'failed',
-    reason: sendFailureReason(error),
+    // A queue row writes "Not sent:" before it.
+    reason: (queued ? sendRefusal(error) : undefined) ?? sendFailureReason(error),
     remedy: sendRemedyOf(error),
     written: undefined,
     ...(unanswered && { maybe: true }),
   }));
-  if (!failed) return;
+  if (!failed) return undefined;
+  console.warn('[chat] a message was not confirmed', { chatId: failed.chat, id, raw: sendErrorMessage(error) });
   if (failed.queued) host.dispatch({ type: 'local.message.reconciled', clientId: id });
   else {
     const pending = bubbleOf(failed);
@@ -138,34 +159,35 @@ export function fail(host: ChatActionHost, id: string, error: unknown, unanswere
     const deliveryUnknown = failed.state === 'uncertain';
     host.dispatch({ type: 'local.message.failed', clientId: id, error, stage, pending, deliveryUnknown });
   }
-  reportUnsent(failed);
+  return failed;
 }
 
 /** Out of the daemon's queue. A Stop's comes back, as the daemon last queued it: edits from any device included. */
 function withdraw(host: ChatActionHost, id: string, outcome: Extract<PromptOutcome, { kind: 'withdrawn' }>): void {
   const { reason, draft, error } = outcome;
   const record = getRecord(id);
-  const edited = draft !== undefined && draft.content !== record?.message?.text;
+  const edited = record && draft && givenBack(record, draft);
   if (INTENDED.has(reason)) {
     // The pencil's own withdrawal: the record is on its way to a message box.
     if (record?.state === 'sending') drop(id);
   } else if (record?.first && !edited) {
-    return fail(host, id, error, false);
+    const failed = fail(host, id, error, false);
+    if (failed) reportUnsent(failed);
+    return;
   } else {
-    change(id, ['sending'], ({ message }) => ({
+    change(id, ['sending'], ({ queued }) => ({
       ...{ state: 'returned', queued: true, stopped: true, bubble: undefined, written: undefined, maybe: undefined },
-      ...(draft && { key: crypto.randomUUID(), messageId: draft.messageId, at: Date.parse(draft.timestamp) }),
-      ...(edited && {
-        draft: undefined,
-        message: { ...message, text: draft.content, attachments: undefined, attachmentIds: draft.attachmentIds },
-      }),
+      ...(draft && { key: crypto.randomUUID(), messageId: draft.messageId }),
+      // One sent again from a queue row goes back to where that row stood.
+      ...(draft && !queued && { at: Date.parse(draft.timestamp) }),
+      ...edited,
     }));
   }
   host.dispatch({ type: 'local.message.reconciled', clientId: id });
 }
 
 /** The agent could not take the steer: it is held for the next turn instead, under a new key. */
-function queueInstead(host: ChatActionHost, id: string): void {
+function queueInstead(host: ChatActionHost, id: string, attempt: SendAttempt): void {
   const next = change(id, ['sending'], ({ message }) => ({
     key: crypto.randomUUID(),
     messageId: undefined,
@@ -178,7 +200,7 @@ function queueInstead(host: ChatActionHost, id: string): void {
       description: 'The agent couldn’t steer this message with attachments, so it waits for its next turn.',
     });
   }
-  deliver(host, next, { queueing: host.showsQueue() }).catch((error: unknown) =>
+  deliver(host, next, { queueing: host.showsQueue(), attempt, quiet: true }).catch((error: unknown) =>
     console.warn('[chat] could not queue a refused steer', { id, error }),
   );
 }

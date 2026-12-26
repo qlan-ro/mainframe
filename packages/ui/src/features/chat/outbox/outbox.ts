@@ -54,6 +54,14 @@ function fresh(id: string): OutboxRecord | undefined {
   return undefined;
 }
 
+/** Reads what other windows stored, before a choice about several records. */
+export function refresh(): void {
+  for (const { id } of [...all(), ...readAll()]) {
+    const record = fresh(id);
+    if (record && record !== remembered(id)) remember(record);
+  }
+}
+
 const accountOf = (worker: string) =>
   isWorkspace(worker) ? (useCloudAccount.getState().account?.profile.id ?? '') : '';
 

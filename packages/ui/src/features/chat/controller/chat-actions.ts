@@ -9,9 +9,9 @@ import {
 import { mfToast } from '@/lib/toast';
 import { matchCommandInvocation } from '../commands/command-registry';
 import { parseSendInput, type SendInput } from './parse-send-input';
-import { add, change, claim, getRecord, isHere, outboxIdOf } from '../outbox/outbox';
+import { add, change, claim, getRecord, isHere, outboxIdOf, recordsOf, refresh } from '../outbox/outbox';
 import { heldRecords, sameBatch, shownHeld, type ShownHeld } from '../outbox/held-rows';
-import { deliver, fail, type Delivery } from './deliver';
+import { deliver, type Delivery } from './deliver';
 import type { SendAttempt } from './send-attempt';
 import { sendKeyOf, sendMetaOf } from './steer';
 import type { ChatStateEvent, ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
@@ -63,7 +63,12 @@ export async function sendChatMessage(
   const missing = refuseIfDirectoryMissing(host);
   if (missing && inTranscript) return;
   const { record, queueing } = outgoing(host, message, input, inTranscript);
-  if (missing) return fail(host, record.id, new Error('The working directory is missing.'), false);
+  // Its chat went, and it with it.
+  if (!record) return;
+  if (missing) {
+    change(record.id, ['sending'], () => ({ state: 'failed', reason: 'The working directory is missing.' }));
+    return;
+  }
   await deliver(host, record, { queueing });
 }
 
@@ -78,27 +83,35 @@ function outgoing(host: ChatActionHost, message: AppendMessage, { text, uploadIt
     ...(chat && { temporary: chat.temporary === true, projectId: chat.projectId ?? undefined }),
     ...(bubble && { bubble: true as const }),
   };
-  const known = change(outboxIdOf(message), ['sending', 'failed'], () => ({ ...fields, state: 'sending' }));
+  const known = outboxIdOf(message);
   const own = sendKeyOf(message);
-  const record = known ?? getRecord(add({ ...fields, ...(own && { id: own, key: own }) }))!;
+  const record =
+    known === undefined
+      ? getRecord(add({ ...fields, ...(own && { id: own, key: own }) }))
+      : change(known, ['sending'], () => fields);
   return { record, queueing: running && sendMeta.delivery !== 'steer' && host.showsQueue() };
 }
 
 const RESENDABLE = ['failed', 'uncertain', 'returned'] as const;
 
-/** Sends a record again as it is: the same key and files, so a daemon that has it answers with its message. */
+/**
+ * Sends a record again as it is: the same key and files, so a daemon that has it answers with its message. Resolves
+ * whether it was there to send.
+ */
 export async function retryChatMessage(
   host: ChatActionHost,
   id: string,
-  how: Pick<Delivery, 'remedy' | 'attempt'> = {},
-): Promise<void> {
-  await claim(id, RESENDABLE, async (found) => {
-    if (!isHere(found, host.getDaemonId()) || !found.message || found.lost?.length) return;
-    if (refuseIfDirectoryMissing(host)) return;
+  how: Pick<Delivery, 'remedy' | 'attempt' | 'quiet'> = {},
+): Promise<boolean> {
+  const went = await claim(id, RESENDABLE, async (found) => {
+    if (!isHere(found, host.getDaemonId()) || !found.message || found.lost?.length) return false;
+    if (refuseIfDirectoryMissing(host)) return false;
     const again = { state: 'sending', reason: undefined, remedy: undefined, stopped: undefined } as const;
     const record = change(id, RESENDABLE, () => again);
-    if (record) await deliver(host, record, how);
+    if (record) await deliver(host, record, { ...how, before: found });
+    return record !== undefined;
   });
+  return went ?? false;
 }
 
 /**
@@ -110,12 +123,19 @@ export async function sendHeldMessages(
   id: string,
   seen?: readonly ShownHeld[],
 ): Promise<'changed' | void> {
+  refresh();
+  // Another press is on its way, and what goes out keeps its order.
+  if (recordsOf(host.getDaemonId()).some(({ queued, state, written }) => queued && state === 'sending' && !written))
+    return;
   const rows = heldRecords(host.getState());
   if (seen && !sameBatch(rows.map(shownHeld), seen)) return 'changed';
   const attempt = host.beginSend();
+  let quiet = false;
   for (const row of seen ? rows : rows.filter((record) => record.id === id)) {
     if (!attempt.live()) return;
-    await retryChatMessage(host, row.id, { attempt });
+    const went = await retryChatMessage(host, row.id, { attempt, quiet });
+    if (!went && getRecord(row.id)) return;
+    quiet = went || quiet;
   }
 }
 

@@ -1,17 +1,15 @@
 // @vitest-environment jsdom
 /** A phone's Send on held rows sends exactly the batch it showed, or nothing when that batch changed. */
-import { change, drop, recordsOf } from '@/features/chat/outbox/outbox';
-import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { PREFIX } from '@/features/chat/outbox/disk';
+import { change, drop, getRecord } from '@/features/chat/outbox/outbox';
+import { heldRows, hold as holdIn, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { sendHeldMessages } from '../chat-actions';
 import { CHAT, makeHost, ref } from './chat-action-kit';
 
-const STORAGE_KEY = 'mf:held-queue';
-const rows = () => recordsOf(CHAT);
+const rows = () => heldRows(CHAT);
 const hold = (id: string, second: number, options?: { unconfirmed?: boolean; attachmentIds?: string[] }) =>
-  useHeldQueue
-    .getState()
-    .hold(CHAT, ref(id, second, { attachmentIds: options?.attachmentIds }), { unconfirmed: options?.unconfirmed });
+  holdIn(CHAT, ref(id, second, { attachmentIds: options?.attachmentIds }), { unconfirmed: options?.unconfirmed });
 const shown = (id: string, extra: { unconfirmed?: boolean; attachmentIds?: string[] } = {}) => ({
   messageId: id,
   content: `text ${id}`,
@@ -47,12 +45,12 @@ it.each<[string, () => void]>([
   ['a Stop recovered a stopped image behind it', () => hold('b', 2, { attachmentIds: ['img'] })],
   ['a later row that may have been sent joined it', () => hold('b', 2, { unconfirmed: true })],
   ['the shown row now may have been sent', () => hold('a', 1, { unconfirmed: true })],
-  ['the shown row was edited', () => useHeldQueue.getState().edit(CHAT, 'a', 'changed')],
+  ['the shown row was edited', () => change('a', ['returned'], () => ({ message: { text: 'changed' } }))],
   ['the shown row was removed', () => drop('a')],
-])('sends nothing and claims nothing when %s', async (_what, change) => {
+])('sends nothing and claims nothing when %s', async (_what, meanwhile) => {
   hold('a', 1);
   const rig = makeHost();
-  change();
+  meanwhile();
   const before = rows();
 
   expect(await sendHeldMessages(rig.host, 'a', [shown('a')])).toBe('changed');
@@ -63,10 +61,8 @@ it.each<[string, () => void]>([
 
 it('checks the batch against what another window stored, not this window’s stale copy', async () => {
   hold('a', 1);
-  const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
-  const b = { ...stored.state.byChat[CHAT][0], messageId: 'b', content: 'text b', timestamp: ref('b', 2).timestamp };
-  stored.state.byChat[CHAT].push({ ...b, unconfirmed: true });
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+  const b = { ...getRecord('a')!, id: 'b', key: 'key-b', at: Date.parse(ref('b', 2).timestamp), by: 'other-window' };
+  localStorage.setItem(PREFIX + 'b', JSON.stringify({ ...b, state: 'uncertain', message: { text: 'text b' } }));
   const rig = makeHost();
 
   expect(await sendHeldMessages(rig.host, 'a', [shown('a')])).toBe('changed');
@@ -83,5 +79,4 @@ it('does not send a held row the transcript already shows as queued', async () =
 
   expect(rig.prompts()).toEqual([['text a', {}]]);
   expect(rows().map(({ messageId }) => messageId)).toEqual(['queued']);
-  expect(rows()[0]).not.toHaveProperty('claim');
 });

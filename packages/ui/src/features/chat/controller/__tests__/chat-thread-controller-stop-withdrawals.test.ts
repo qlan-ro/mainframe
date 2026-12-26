@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** What a Stop gives back: each prompt it withdrew comes back once, to the window that sent it. */
-import { recordsOf } from '@/features/chat/outbox/outbox';
-import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { readAll } from '@/features/chat/outbox/disk';
+import { heldRows, hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MainframeCapabilities, PromptDraft, QueuedMessageRef } from '@qlan-ro/mainframe-types';
 
@@ -17,9 +17,9 @@ import { CHAT_ID, flushMicrotasks, makeChat, makeController, makeMsg, userMessag
 const SENT_AT = '2026-11-24T10:00:05.000Z';
 const QUEUED_AT = '2026-11-24T10:00:06.000Z';
 const QUEUE: MainframeCapabilities = { queuedPrompts: true };
-const heldRows = () => recordsOf(CHAT_ID);
+const held = () => heldRows(CHAT_ID);
 /** What a reload would find. */
-const storedRows = () => JSON.parse(localStorage.getItem('mf:held-queue') ?? '{}').state?.byChat?.[CHAT_ID] ?? [];
+const storedRows = () => readAll().sort((a, b) => a.at - b.at);
 const draft = (messageId: string, content: string): PromptDraft => ({ messageId, content, timestamp: QUEUED_AT });
 /** How the daemon answers a prompt a Stop withdrew; `draft` when it agreed to send copies. */
 const withdrawn = (copy?: PromptDraft) => ({
@@ -61,7 +61,7 @@ it.each(['claude', 'codex', 'mock'])(
     const { ctrl, acpClient } = await running(adapterId);
     await ctrl.sendHeld('b');
     await ctrl.sendHeld('c');
-    expect(heldRows()).toEqual([]);
+    expect(held()).toEqual([]);
     acpClient.emitQueueState(CHAT_ID, [queued('qb', 'B, reworded', 8), queued('qc', 'C', 9)]);
 
     await ctrl.cancel();
@@ -70,18 +70,20 @@ it.each(['claude', 'codex', 'mock'])(
     acpClient.emitQueueState(CHAT_ID, []);
     await flushMicrotasks();
 
-    const back = [
-      { messageId: 'qb', content: 'B, reworded' },
-      { messageId: 'qc', content: 'C' },
-    ];
-    expect(heldRows()).toMatchObject(back);
-    expect(storedRows()).toMatchObject(back);
+    expect(held()).toMatchObject([
+      { messageId: 'b', content: 'B, reworded' },
+      { messageId: 'c', content: 'C' },
+    ]);
+    expect(storedRows()).toMatchObject([
+      { id: 'b', state: 'returned', message: { text: 'B, reworded' } },
+      { id: 'c', state: 'returned', message: { text: 'C' } },
+    ]);
   },
 );
 
 it.each([
   ['its own words when the daemon sends no copies', null, { content: 'after this', timestamp: SENT_AT }],
-  ['the daemon’s copy', QUEUE, { messageId: 'q-1', content: 'after this, edited', timestamp: QUEUED_AT }],
+  ['the daemon’s copy', QUEUE, { content: 'after this, edited', timestamp: QUEUED_AT }],
 ])('gives back what this window queued and a Stop withdrew: %s', async (_name, capabilities, row) => {
   const rig = await running('claude', capabilities);
   await rig.ctrl.sendMessage(makeMsg('after this'));
@@ -91,7 +93,7 @@ it.each([
   rig.acpClient.promptCalls[0]!.refuse(withdrawn(draft('q-1', 'after this, edited')));
   await flushMicrotasks();
 
-  expect(heldRows()).toEqual([expect.objectContaining(row)]);
+  expect(held()).toEqual([expect.objectContaining(row)]);
   expect(rig.ctrl.getState().pendingUserMessages).toEqual({});
 });
 
@@ -109,7 +111,7 @@ it.each([
   } else rig.acpClient.promptCalls[0]!.refuse(withdrawn());
   await flushMicrotasks();
 
-  expect(heldRows().map((row) => row.content)).toEqual(back);
+  expect(held().map((row) => row.content)).toEqual(back);
   expect(rig.ctrl.getState().pendingUserMessages).toEqual({});
 });
 
@@ -131,5 +133,5 @@ it('keeps a send made while a Stop winds down, and runs it once the stopped turn
   expect(acpClient.cancelCalls).toEqual([CHAT_ID]);
   expect(acpClient.promptCalls.map(({ text }) => text)).toEqual(['next']);
   expect(ctrl.getState().pendingUserMessages).toEqual({});
-  expect(heldRows()).toEqual([]);
+  expect(held()).toEqual([]);
 });

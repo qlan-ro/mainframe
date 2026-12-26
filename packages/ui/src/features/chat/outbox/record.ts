@@ -1,6 +1,6 @@
 /** A message the daemon does not have yet, and what of it may be written to disk. States and rules: `outbox.ts`. */
 import type { Attachment } from '@assistant-ui/react';
-import type { PromptRemedy } from '@qlan-ro/mainframe-types';
+import type { PromptRemedy, QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import type { PendingUserMessage } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 import type { DraftItem } from '../composer/draft-content/draft-content-store';
@@ -135,6 +135,17 @@ export function parsed(json: string | null): OutboxRecord | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** What the daemon gave back differs, by an edit from any device, from what went out. Undefined: it does not. */
+export function givenBack(
+  { message }: OutboxRecord,
+  back: Pick<QueuedMessageRef, 'content' | 'attachmentIds'>,
+): Partial<OutboxRecord> | undefined {
+  const { content: text, attachmentIds } = back;
+  const files = (ids: readonly string[] = []) => ids.join('\n');
+  if (text === message?.text && files(attachmentIds) === files(message.attachmentIds)) return undefined;
+  return { draft: undefined, message: { ...message, text, attachments: undefined, attachmentIds } };
 }
 
 /** Its window went: what it was doing stopped halfway. */
