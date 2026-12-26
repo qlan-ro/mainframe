@@ -240,3 +240,12 @@ it('closes the new-branch dialog on cancel, and keeps it open when git refuses t
   expect(get('new-branch-dialog')).toBeInTheDocument();
   expect(onBranchChanged).not.toHaveBeenCalled();
 });
+
+it('keeps the branch name and leaves the busy folder alone when switching is declined', async () => {
+  const mayCheckout = vi.fn().mockResolvedValue(false);
+  await renderPopover({ mayCheckout });
+  run('new-branch-from');
+  await waitFor(() => expect(mayCheckout).toHaveBeenCalledWith('feat/new'));
+  expect(git.gitCreateBranch).not.toHaveBeenCalled();
+  expect(get('new-branch-name')).toHaveValue('feat/new');
+});

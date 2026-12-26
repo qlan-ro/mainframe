@@ -122,13 +122,14 @@ export function BranchPopover({
 
   const handleCreate = useCallback(
     async (name: string, startPoint: string) => {
+      if (mayCheckout && !(await mayCheckout(name))) return;
       const ok = await handleCreateBranch(name, startPoint);
       if (ok) {
         onBranchChanged?.();
         setDialog(null);
       }
     },
-    [handleCreateBranch, onBranchChanged],
+    [handleCreateBranch, mayCheckout, onBranchChanged],
   );
 
   const handleRenameSubmit = useCallback(
