@@ -22,6 +22,7 @@
  * several projects at once now (multi-project), so each todo carries its
  * OWN project — there is no single "the" project to bind the hook to.
  */
+import { rememberSession, taskKey } from './task-sessions';
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { getAttachment, listAttachments, moveTodo, startTodoSession, type TodoStatus } from '@/lib/api/todos';
@@ -52,6 +53,7 @@ export function useStartTodoSession(
 
   return useCallback(
     async (todoId: string, projectId: string, currentStatus?: TodoStatus): Promise<void> => {
+      const key = taskKey(todoId);
       if (currentStatus === 'open') {
         await moveTodo(port, todoId, 'in_progress');
         await useTodosStore.getState().load(port, projectId);
@@ -60,6 +62,7 @@ export function useStartTodoSession(
         startTodoSession(port, todoId, projectId),
         loadImages(port, todoId),
       ]);
+      rememberSession(key, chatId);
       // Reload the thread list so the new remote chat appears before switching.
       await aui.threads.reload();
       // chatId IS the remoteId; switchToThread resolves it via threadIdMap.

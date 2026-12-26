@@ -49,5 +49,5 @@ it('calls the type by its name', () => {
       <TaskCard todo={TODO} onEdit={vi.fn()} onDelete={vi.fn()} onStartSession={vi.fn()} />
     </TooltipProvider>,
   );
-  expect(screen.getByText('Won’t fix')).toBeVisible();
+  expect(screen.getByText(/Won’t fix/)).toBeVisible();
 });

@@ -1,21 +1,9 @@
-/**
- * TaskCard — kanban board card for a single Todo.
- *
- * Draggable: writes todo.id to dataTransfer as 'todo-id' (numbers repeat across projects).
- * The card opens its task. Start session, Edit and Delete show on hover or keyboard focus.
- * Memoized with React.memo.
- *
- * Port of packages/app-electron/src/renderer/components/todos/TodoCard.tsx,
- * rebuilt on app-tauri shadcn/ui + warm-chrome theme tokens.
- */
 import React from 'react';
-import { Paperclip, Clock } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
-import { Hint } from '@/components/ui/hint';
+
 import type { Project } from '@qlan-ro/mainframe-types';
-import type { Todo } from '@/lib/api/todos';
-import { relativeTime } from './relative-time';
-import { typeTint, priorityTint, priorityDotClass } from './task-palettes';
+import type { Todo, TodoStatus } from '@/lib/api/todos';
 import { TaskCardActions } from './TaskCardActions';
 import { PRIORITY_NAMES, TYPE_NAMES } from './task-names';
 import { TaskProjectBadge } from './TaskProjectBadge';
@@ -28,6 +16,7 @@ interface Props {
   /** Set only when Tasks has more than one project in scope — renders the
    *  card's project avatar; omitted (incl. single-project) renders none. */
   project?: Project;
+  onMove?: (id: string, status: TodoStatus) => void;
   onEdit: (todo: Todo) => void;
   onDelete: (id: string) => void;
   onStartSession: (todo: Todo) => void;
@@ -37,58 +26,14 @@ export const TaskCard = React.memo(function TaskCard({
   todo,
   attachmentCount,
   project,
+  onMove,
   onEdit,
   onDelete,
   onStartSession,
 }: Props): React.ReactElement {
+  const [menu, onMenu] = React.useState(false);
   const [isDragging, setIsDragging] = React.useState(false);
   const linked = useGitHubSyncStore((s) => s.link !== null);
-
-  const handleDragStart = (e: React.DragEvent<HTMLDivElement>) => {
-    e.dataTransfer.setData('todo-id', todo.id);
-
-    // The browser's default drag ghost is a static snapshot taken at dragstart,
-    // before React repaints — so `isDragging`'s opacity-50 below never reaches
-    // the thing actually following the cursor, only the card's resting spot.
-    // A styled clone passed to setDragImage is the only way to make the moving
-    // ghost itself look lifted. Guarded: not every environment implements it.
-    if (typeof e.dataTransfer.setDragImage === 'function') {
-      const rect = e.currentTarget.getBoundingClientRect();
-      const inner = e.currentTarget.cloneNode(true) as HTMLElement;
-      inner.style.boxSizing = 'border-box';
-      inner.style.width = `${rect.width}px`;
-      inner.style.height = `${rect.height}px`;
-      inner.style.margin = '0';
-      inner.style.transform = 'rotate(-2deg)';
-
-      // setDragImage snapshots exactly the passed element's own (un-rotated)
-      // layout box — a rotated card's corners visually overflow that box and
-      // get clipped by the capture itself, reading as a non-rectangular shape.
-      // Wrapping with slack padding gives the tilted corners room so nothing's
-      // cut off; the wrapper (not the card) is what's passed to setDragImage.
-      const PAD = 16;
-      const wrapper = document.createElement('div');
-      wrapper.style.position = 'fixed';
-      wrapper.style.top = '-9999px';
-      wrapper.style.left = '-9999px';
-      wrapper.style.width = `${rect.width + PAD * 2}px`;
-      wrapper.style.height = `${rect.height + PAD * 2}px`;
-      wrapper.style.padding = `${PAD}px`;
-      wrapper.style.boxSizing = 'border-box';
-      wrapper.style.opacity = '0.85';
-      wrapper.style.pointerEvents = 'none';
-      wrapper.appendChild(inner);
-      document.body.appendChild(wrapper);
-      // Force a synchronous layout before the browser snapshots the wrapper
-      // for the drag image — without this it can be captured mid-collapse
-      // (wrong size, rounded corners not yet clipped).
-      void wrapper.offsetWidth;
-      e.dataTransfer.setDragImage(wrapper, PAD + 16, PAD + 16);
-      setTimeout(() => wrapper.remove(), 0);
-    }
-
-    setIsDragging(true);
-  };
 
   const handleDragEnd = () => setIsDragging(false);
 
@@ -98,8 +43,15 @@ export const TaskCard = React.memo(function TaskCard({
       role="button"
       tabIndex={0}
       draggable
-      onDragStart={handleDragStart}
+      onDragStart={(e) => {
+        dragCard(todo, e);
+        setIsDragging(true);
+      }}
       onDragEnd={handleDragEnd}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu(true);
+      }}
       onClick={() => onEdit(todo)}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
@@ -112,81 +64,57 @@ export const TaskCard = React.memo(function TaskCard({
         isDragging && 'opacity-50',
       )}
     >
-      {/* Row 1: #number + project avatar (multi-project only) + title + type badge, which wraps on a narrow card */}
-      <div className="flex min-w-0 flex-wrap items-start gap-1.5">
-        <span className="shrink-0 font-mono text-xs font-medium text-accent-ink leading-5">#{todo.number}</span>
-        {project != null && (
-          <span className="mt-0.5 inline-flex">
-            <TaskProjectBadge project={project} testId={`tasks-card-project-${todo.number}`} />
-          </span>
-        )}
-        <span className="min-w-24 flex-1">
-          <span
-            className={cn(
-              'text-sm font-semibold leading-snug line-clamp-2',
-              todo.status === 'done' ? 'line-through text-muted-foreground' : 'text-foreground',
-            )}
-          >
-            {todo.title}
-          </span>
-        </span>
-        <span className={cn('shrink-0 text-xs font-medium px-1.5 py-0.5 rounded leading-4', typeTint(todo.type))}>
-          {TYPE_NAMES[todo.type]}
-        </span>
-      </div>
-
-      {/* Dependencies line */}
-      {todo.dependencies.length > 0 && (
-        <div className="text-xs text-muted-foreground">
-          Depends on {todo.dependencies.map((n) => `#${n}`).join(', ')}
-        </div>
-      )}
-
-      {/* Row 2: priority pill + right-aligned updated timestamp */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span
-          className={cn(
-            'inline-flex items-center gap-1 text-xs font-medium px-1.5 py-0.5 rounded leading-4',
-            priorityTint(todo.priority),
-          )}
-        >
-          <span
-            className={cn('w-1.5 h-1.5 rounded-full shrink-0 inline-block', priorityDotClass(todo.priority))}
-            aria-hidden
-          />
-          {PRIORITY_NAMES[todo.priority]}
-        </span>
-        <Hint label={`Updated ${new Date(todo.updated_at).toLocaleDateString()}`}>
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground shrink-0 whitespace-nowrap">
-            <Clock size={12} aria-hidden />
-            {relativeTime(todo.updated_at)}
-          </span>
-        </Hint>
-      </div>
-
-      {/* Row 3: labels + attachments + hover actions */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <div className="flex flex-wrap items-center gap-1 min-w-0">
-          {todo.labels.map((l) => (
-            <span key={l} className="text-xs bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
-              {l}
-            </span>
-          ))}
-          {attachmentCount != null && attachmentCount > 0 && (
-            <span className="flex items-center gap-0.5 text-xs text-muted-foreground">
-              <Paperclip size={12} />
-              {attachmentCount}
-            </span>
-          )}
-        </div>
-
-        <div className="ml-auto flex items-center gap-1 shrink-0">
-          {/* GitHub pairing — absent entirely until the project is linked */}
-          {linked && <PairGlyph todo={todo} />}
-
-          <TaskCardActions todo={todo} onEdit={onEdit} onDelete={onDelete} onStartSession={onStartSession} />
-        </div>
+      <FadeLabel className={cn('text-sm font-medium', todo.status === 'done' && 'line-through text-muted-foreground')}>
+        {todo.title}
+      </FadeLabel>
+      <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+        {project && <TaskProjectBadge project={project} testId={`tasks-card-project-${todo.number}`} />}
+        <FadeLabel className="flex-1">
+          {[
+            '#' + todo.number,
+            todo.type !== 'feature' && TYPE_NAMES[todo.type],
+            todo.priority !== 'medium' && PRIORITY_NAMES[todo.priority],
+            ...todo.labels,
+            attachmentCount && attachmentCount + ' attached',
+            todo.dependencies.length > 0 && 'Depends on ' + todo.dependencies.map((n) => '#' + n).join(', '),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </FadeLabel>
+        {linked && <PairGlyph todo={todo} />}
+        <TaskCardActions {...{ todo, menu, onMenu, onMove, onDelete, onStartSession }} />
       </div>
     </div>
   );
 });
+
+function dragCard(todo: Todo, e: React.DragEvent<HTMLDivElement>) {
+  e.dataTransfer.setData('todo-id', todo.id);
+
+  if (typeof e.dataTransfer.setDragImage === 'function') {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const inner = e.currentTarget.cloneNode(true) as HTMLElement;
+    inner.style.boxSizing = 'border-box';
+    inner.style.width = `${rect.width}px`;
+    inner.style.height = `${rect.height}px`;
+    inner.style.margin = '0';
+    inner.style.transform = 'rotate(-2deg)';
+
+    const PAD = 16;
+    const wrapper = document.createElement('div');
+    wrapper.style.position = 'fixed';
+    wrapper.style.top = '-9999px';
+    wrapper.style.left = '-9999px';
+    wrapper.style.width = `${rect.width + PAD * 2}px`;
+    wrapper.style.height = `${rect.height + PAD * 2}px`;
+    wrapper.style.padding = `${PAD}px`;
+    wrapper.style.boxSizing = 'border-box';
+    wrapper.style.opacity = '0.85';
+    wrapper.style.pointerEvents = 'none';
+    wrapper.appendChild(inner);
+    document.body.appendChild(wrapper);
+    void wrapper.offsetWidth;
+    e.dataTransfer.setDragImage(wrapper, PAD + 16, PAD + 16);
+    setTimeout(() => wrapper.remove(), 0);
+  }
+}

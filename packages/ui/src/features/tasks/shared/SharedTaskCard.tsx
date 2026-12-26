@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clock, Users } from 'lucide-react';
+import { IssueSession } from './IssueSession';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
@@ -20,8 +20,15 @@ export function SharedTaskCard({ task, multi, onOpen }: Props) {
   const { issue, project, projectId, assignee } = task;
   const testId = `tasks-shared-${issue.id}`;
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          onOpen(task);
+        }
+      }}
       data-testid={testId}
       draggable
       onDragStart={(event) => {
@@ -37,7 +44,6 @@ export function SharedTaskCard({ task, multi, onOpen }: Props) {
       )}
     >
       <span className="flex w-full min-w-0 items-start gap-1.5">
-        <Users role="img" aria-label="Shared" className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
         {multi && (
           <span className="mt-0.5 inline-flex">
             <TaskProjectBadge project={{ id: projectId, name: project.name }} testId={`${testId}-project`} />
@@ -45,7 +51,7 @@ export function SharedTaskCard({ task, multi, onOpen }: Props) {
         )}
         <span
           className={cn(
-            'line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-semibold',
+            'truncate min-w-0 flex-1 text-sm leading-snug font-semibold',
             issue.status === 'done' ? 'text-muted-foreground line-through' : 'text-foreground',
           )}
         >
@@ -54,13 +60,13 @@ export function SharedTaskCard({ task, multi, onOpen }: Props) {
       </span>
       <span className="flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <FadeLabel className="flex-1">{assignee}</FadeLabel>
+        <IssueSession project={project} issue={issue} />
         <Hint label={`Updated ${new Date(issue.updatedAt).toLocaleDateString()}`}>
           <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
-            <Clock size={12} aria-hidden />
             {relativeTime(issue.updatedAt)}
           </span>
         </Hint>
       </span>
-    </button>
+    </div>
   );
 }

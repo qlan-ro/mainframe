@@ -214,7 +214,7 @@ test.describe('§tasks', () => {
     await openBoard(page);
 
     await page.getByTestId('tasks-card-1').hover();
-    await page.getByTestId('tasks-card-edit-1').click();
+    await page.getByTestId('tasks-card-1').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Fix the login redirect');
 
     await selectOption(page, 'tasks-edit-type', 'Enhancement');
@@ -240,7 +240,7 @@ test.describe('§tasks', () => {
 
     // Reopen to confirm persistence.
     await page.getByTestId('tasks-card-1').hover();
-    await page.getByTestId('tasks-card-edit-1').click();
+    await page.getByTestId('tasks-card-1').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Fix the login redirect');
     await expect(page.getByTestId('tasks-edit-assignees')).toHaveValue('alice, bob');
     await expect(page.getByTestId('tasks-edit-milestone')).toHaveValue('v1.0');
@@ -261,7 +261,7 @@ test.describe('§tasks', () => {
     await openBoard(page);
 
     await page.getByTestId('tasks-card-1').hover();
-    await page.getByTestId('tasks-card-edit-1').click();
+    await page.getByTestId('tasks-card-1').click();
     await page.getByTestId('tasks-dep-input').click();
     await page.getByTestId('tasks-dep-opt-2').click();
     await expect(page.getByTestId('tasks-dep-pill-2')).toBeVisible();
@@ -270,7 +270,7 @@ test.describe('§tasks', () => {
 
     // Reopen — dependency persisted.
     await page.getByTestId('tasks-card-1').hover();
-    await page.getByTestId('tasks-card-edit-1').click();
+    await page.getByTestId('tasks-card-1').click();
     await expect(page.getByTestId('tasks-dep-pill-2')).toBeVisible({ timeout: 5_000 });
     await page.getByTestId('tasks-dep-remove-2').click();
     await expect(page.getByTestId('tasks-dep-pill-2')).toHaveCount(0);
@@ -279,7 +279,7 @@ test.describe('§tasks', () => {
 
     // Reopen — removal persisted.
     await page.getByTestId('tasks-card-1').hover();
-    await page.getByTestId('tasks-card-edit-1').click();
+    await page.getByTestId('tasks-card-1').click();
     await expect(page.getByTestId('tasks-dep-pill-2')).toHaveCount(0, { timeout: 5_000 });
     await page.getByTestId('tasks-edit-cancel').click();
 
@@ -293,7 +293,7 @@ test.describe('§tasks', () => {
     await openBoard(page);
 
     await page.getByTestId('tasks-card-1').hover();
-    await page.getByTestId('tasks-card-edit-1').click();
+    await page.getByTestId('tasks-card-1').click();
 
     await expect(attachmentTiles(page)).toHaveCount(0);
     const chooserPromise = page.waitForEvent('filechooser');
@@ -392,7 +392,7 @@ test.describe('§tasks', () => {
     // TaskCard's own hover-action buttons (`tasks-card-start-<n>` etc.) share the
     // `tasks-card-` prefix with the card root (`tasks-card-<n>`) — exclude them.
     const cards = openColumn.locator(
-      '[data-testid^="tasks-card-"]:not([data-testid^="tasks-card-start-"]):not([data-testid^="tasks-card-edit-"]):not([data-testid^="tasks-card-delete-"])',
+      '[data-testid^="tasks-card-"]:not([data-testid^="tasks-card-start-"]):not([data-testid^="tasks-card-menu-"]):not([data-testid^="tasks-card-delete-"])',
     );
     await expect(cards).toHaveCount(3, { timeout: 10_000 });
 
@@ -488,6 +488,7 @@ test.describe('§tasks', () => {
     // Delete the fixture so the later delete tests keep their active counts.
     await openBoard(page);
     await page.getByTestId('tasks-card-6').hover();
+    await page.getByTestId('tasks-card-menu-6').click();
     await page.getByTestId('tasks-card-delete-6').click();
     await page.getByTestId('tasks-delete-confirm-confirm').click();
     await expect(page.getByTestId('tasks-card-6')).toHaveCount(0, { timeout: 5_000 });
@@ -504,6 +505,7 @@ test.describe('§tasks', () => {
     await openBoard(page);
 
     await page.getByTestId('tasks-card-2').hover();
+    await page.getByTestId('tasks-card-menu-2').click();
     await page.getByTestId('tasks-card-delete-2').click();
     await page.getByTestId('tasks-delete-confirm-confirm').click();
     await expect(page.getByTestId('tasks-card-2')).toHaveCount(0, { timeout: 5_000 });
@@ -517,7 +519,7 @@ test.describe('§tasks', () => {
     await openBoard(page);
 
     await page.getByTestId('tasks-card-4').hover();
-    await page.getByTestId('tasks-card-edit-4').click();
+    await page.getByTestId('tasks-card-4').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Beta enhancement idea');
     await page.getByTestId('tasks-edit-delete').click();
     await page.getByTestId('tasks-delete-confirm-confirm').click();

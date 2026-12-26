@@ -102,6 +102,7 @@ export function TaskColumn({
             key={todo.id}
             todo={todo}
             project={multi ? projects.find((p) => p.id === todo.project_id) : undefined}
+            onMove={onDrop}
             onEdit={onEdit}
             onDelete={onDelete}
             onStartSession={onStartSession}
