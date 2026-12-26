@@ -202,3 +202,15 @@ it.each(['inserted', 'withdrawn'] as const)(
     expect(status).toBe(kind === 'inserted' ? 'in_progress' : 'open');
   },
 );
+
+it('keeps the last edit and files when Stop still lists a message it already returned', async () => {
+  const rig = makeHost({ running: true });
+  await sendChatMessage(rig.host, makeMsg('before'));
+  const mine = await keyedMessageId(CHAT, rig.keys()[0]!);
+  rig.host.dispatch({ type: 'queued.snapshot', refs: [ref(mine, 1)] });
+  await rig.settle(0, withdrawn('session_cancel', edited(mine, 'after')));
+
+  await holdParked(rig.host);
+
+  expect(held()).toMatchObject([{ messageId: mine, content: 'after', attachmentIds: ['att-1', 'att-2'] }]);
+});

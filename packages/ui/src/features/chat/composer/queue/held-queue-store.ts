@@ -123,8 +123,10 @@ export const useHeldQueue = create<HeldQueueState>()(
       return {
         byChat: {},
         hold: (chatId, ref, { temporary = false, timestamp = ref.timestamp, projectId, ...sent } = {}) =>
-          update(chatId, (rows) =>
-            merged(rows, [
+          update(chatId, (rows) => {
+            // A stale queue snapshot after Stop must not replace the message the daemon already returned.
+            if (sent.back?.stopped && rows.some((row) => row.messageId === ref.messageId)) return rows;
+            return merged(rows, [
               {
                 messageId: ref.messageId,
                 content: ref.content,
@@ -138,8 +140,8 @@ export const useHeldQueue = create<HeldQueueState>()(
                 ...(sent.idempotencyKey && { idempotencyKey: sent.idempotencyKey }),
                 ...(sent.back && { back: sent.back }),
               },
-            ]),
-          ),
+            ]);
+          }),
         amend: (chatId, messageId, change) =>
           update(chatId, (rows) => rows.map((row) => (row.messageId === messageId ? { ...row, ...change } : row))),
         takeForField: (chatId, alive, hidden) => {
