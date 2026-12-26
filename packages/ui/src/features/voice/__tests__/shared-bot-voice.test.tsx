@@ -92,7 +92,7 @@ function Chat({ in: context }: { in: ReturnType<typeof scope> }) {
 }
 
 const box = () => screen.getByTestId<HTMLTextAreaElement>('shared-bot-input');
-const button = () => screen.findByRole('button', { name: 'Talk to Designer' });
+const button = () => screen.findByRole('button', { name: 'Dictate a message' });
 const status = {
   hasKey: true,
   activeSessionId: null,
