@@ -122,7 +122,6 @@ it('says what waits in a folded project that lists nothing, and opens it', async
   useSidebarPrefs.setState({ activityInFolded: false });
   await show({ chats: { alpha: { ...WEB, hasPending: true }, beta: { ...API, displayStatus: 'working' } } });
   expect(listed()).toEqual([]);
-  expect(screen.getByTestId('project-status-web')).toHaveTextContent('Needs you');
   fireEvent.click(screen.getByRole('button', { name: 'Needs you in Web. Open alpha' }));
   await waitFor(() => expect(list.mainId).toBe('alpha'));
 });

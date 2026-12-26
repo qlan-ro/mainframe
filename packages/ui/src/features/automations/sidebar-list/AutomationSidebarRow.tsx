@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Button, RowActions } from '@/components/ui/button';
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from '@/components/ui/context-menu';
-import { StateWord } from '@/features/shared/StateWord';
+import { StateIcon } from '@/features/shared/StateWord';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { mfToast } from '@/lib/toast';
 import { useNow } from '@/lib/use-now';
@@ -17,11 +17,11 @@ function Status({ row }: { row: AutomationRowVm }) {
   const now = useNow(row.status === 'scheduled');
   switch (row.status) {
     case 'needs-you':
-      return <AskState chatId={row.agentId} />;
+      return <AskState chatId={row.agentId} icon />;
     case 'running':
-      return <StateWord state="working" />;
+      return <StateIcon state="working" />;
     case 'failed':
-      return <StateWord state="failed" />;
+      return <StateIcon state="failed" />;
     case 'disabled':
       return 'Off';
     case 'idle':

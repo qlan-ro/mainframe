@@ -14,7 +14,7 @@ import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs'
 import type { MovedTo } from '@qlan-ro/mainframe-types';
 import { CloudOffIcon } from 'lucide-react';
 import { ShortcutIndexBadge } from '@/features/shortcuts/ShortcutIndexBadge';
-import { StateWord } from '../shared/StateWord';
+import { StateIcon } from '../shared/StateWord';
 import { cn } from '@/lib/utils';
 import { useNow } from '@/lib/use-now';
 import type { ChatState } from '../projects/project-tree';
@@ -82,7 +82,7 @@ function Value({ move, waitingReason, failed, state, offline, updatedAt, person,
   if (offline) return <Glyph label="Offline" icon={<CloudOffIcon aria-hidden />} />;
   if (state === 'running') return <Glyph label="Running" icon={<Spinner aria-hidden className="text-live" />} />;
   if (state === 'needs-you') return <WaitingSession waitingReason={waitingReason} updatedAt={updatedAt} />;
-  if (failed && state === 'unread') return <StateWord state="failed" />;
+  if (failed && state === 'unread') return <StateIcon state="failed" />;
   if (state === 'unread')
     return <Glyph label="Unread" icon={<span aria-hidden className="mx-1 size-2 rounded-full bg-accent-fill" />} />;
   if (moved?.to.startsWith(MEMBER_LINK)) return <Holder projectId={projectId} link={moved.to} />;

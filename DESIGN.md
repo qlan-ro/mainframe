@@ -589,7 +589,7 @@ When Thinking takes over a command group, its Trace disclosure keeps the title's
 ### Navigation
 - **Workspace tabs** show filenames without icons. Add parent folders to distinguish duplicate names and a trailing dot for unsaved edits. Keep the active tab visible. The More menu lists overflow tabs and flags failures or requests for input.
 - **Session tabs:** 32 px, 9 px radius, 13 px text, 180 px default width shrinking to 96 px. An 8 px status dot leads (`idle-dot` idle, Live Blue running, amber ring for needs you). The selected tab uses the neutral tab fill. Close is a 24 px icon button.
-- **Sidebar rows** use a 28 px height and 8 px radius. Fade long titles. Keep the state visible on hover, with a blue spinner during work, an amber prompt when waiting and Failed in muted rose until read. Hover or focus reveals Pin on the left and Archive on the right. Tags live in the session menu. Tab from the row reaches the hover card’s links.
+- **Sidebar rows** use a 28 px height and 8 px radius. Fade long titles. Keep the state visible on hover, with a blue spinner during work, an amber icon when waiting (shield for Permission, question mark for Question, check for Plan) and a muted rose cross after a failure until read. Sidebar rows show no state words. The hover card says them. Hover or focus reveals Pin on the left and Archive on the right. Tags live in the session menu. Tab from the row reaches the hover card’s links.
 - **Sidebar group headers** use 12 px medium labels. The Projects heading names active filters and lets you clear them. View groups sessions by project, status or day. Project tools appear on hover or keyboard focus.
 - **Rail:** 38 px buttons with 10 px radius and 20 px icons. Pressed takes `chip`.
 
@@ -628,7 +628,7 @@ Exception: the HTML file preview keeps the engine's own scrollbars. It is a sand
 ### Tooltips and toasts
 Wait 500 ms once for tooltips and hover cards, then open adjacent ones immediately. Show keyboard hints on focus and reveal registered shortcuts while ⌘ is held. Fade clipped names and show the full name on focus or hover. Skip labels that only repeat visible text.
 
-Use Permission, Question or Plan in amber when work needs someone. Show a spinner while working and Failed in muted rose. Keep loading, failure and empty messages on one row. Give the reason and keep Retry in place as Retrying…. Offer Retry after ten seconds of loading. Skip empty copy when the next action is obvious. Keep render failures within the affected pane, say that everything else keeps working and put diagnostics behind Copy details.
+Use Permission, Question or Plan in amber when work needs someone, as an icon in the sidebar and as a word elsewhere. Show a spinner while working and Failed in muted rose. Keep loading, failure and empty messages on one row. Give the reason and keep Retry in place as Retrying…. Offer Retry after ten seconds of loading. Skip empty copy when the next action is obvious. Keep render failures within the affected pane, say that everything else keeps working and put diagnostics behind Copy details.
 
 A settings switch responds to clicks on its description and the space around it. Selecting text or using a link leaves the switch alone.
 

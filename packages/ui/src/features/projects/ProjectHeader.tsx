@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { SidebarGroupLabel } from '@/components/ui/sidebar';
+import { StateIcon } from '../shared/StateWord';
 import { cn } from '@/lib/utils';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useSharedWork } from '../cloud/workspace';
@@ -77,7 +78,12 @@ function Summary({ group, name, openChat }: Pick<Props, 'group' | 'openChat'> & 
         data-state-of={summary.state}
         onClick={() => openChat(summary.first)}
       >
-        {summary.state === 'needs-you' && text}
+        {summary.state === 'needs-you' && (
+          <>
+            <StateIcon state="needs-you" />
+            {summary.count > 1 && <span className="tabular-nums">{summary.count}</span>}
+          </>
+        )}
         {summary.state === 'running' && (
           <Loader2 className="size-4! animate-spin text-live motion-reduce:animate-none" />
         )}

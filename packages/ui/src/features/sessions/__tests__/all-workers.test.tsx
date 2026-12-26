@@ -91,7 +91,7 @@ it('counts what waits on every worker it can reach, on Home and in a folded proj
   den.update({ id: 'c1', displayStatus: 'waiting' });
   show();
   await waitFor(() => expect(screen.getByTestId('sidebar-home-waiting')).toHaveTextContent('2 waiting'));
-  expect(screen.getByTestId('project-status-p-local')).toHaveTextContent('2 waiting');
+  expect(screen.getByTestId('project-status-p-local')).toHaveAccessibleName(/^2 waiting in /);
 
   act(() => studio.goOffline());
   await waitFor(() => expect(screen.getByTestId('sidebar-home-waiting')).toHaveTextContent('1 waiting'));

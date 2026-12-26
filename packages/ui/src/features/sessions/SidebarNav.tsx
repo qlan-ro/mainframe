@@ -4,7 +4,7 @@ import { useIndexHintsStore } from '../shortcuts/index-hints';
 import { shortcutAction } from '../shortcuts/action-store';
 import { DraftSessionRow } from './DraftSessionRow';
 import type { DraftRowState } from './sidebar/use-draft-row';
-import { House, Plus, ListChecks, SquarePen, type LucideIcon } from 'lucide-react';
+import { CircleAlert, House, Plus, ListChecks, SquarePen, type LucideIcon } from 'lucide-react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
@@ -55,8 +55,13 @@ function HomeRow() {
           <span className="text-meta text-muted-foreground">{chord}</span>
         ) : (
           waiting > 0 && (
-            <span data-testid="sidebar-home-waiting" className="shrink-0 text-meta text-warning tabular-nums">
-              {waiting} waiting
+            <span
+              data-testid="sidebar-home-waiting"
+              className="flex shrink-0 items-center gap-1 text-meta text-warning tabular-nums"
+            >
+              <CircleAlert aria-hidden className="size-3.5" />
+              {waiting}
+              <span className="sr-only"> waiting</span>
             </span>
           )
         )

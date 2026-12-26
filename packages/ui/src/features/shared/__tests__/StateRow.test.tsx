@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { StateRow } from '../StateRow';
-import { StateWord } from '../StateWord';
+import { StateIcon, StateWord } from '../StateWord';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -53,4 +53,16 @@ it('names the specific decision and gives work a nonvisual label', () => {
   expect(screen.getByText('Permission')).toBeVisible();
   rerender(<StateWord state="working" />);
   expect(screen.getByRole('status', { name: 'Working' })).toBeVisible();
+});
+
+it.each([
+  ['permission', 'Permission'],
+  ['question', 'Question'],
+  ['plan', 'Plan'],
+  ['failed', 'Failed'],
+  ['needs-you', 'Needs you'],
+] as const)('shows %s as an icon and says %s to a screen reader', (state, label) => {
+  const { container } = render(<StateIcon state={state} />);
+  expect(container.querySelector('svg')).toBeInTheDocument();
+  expect(screen.getByText(label)).toHaveClass('sr-only');
 });
