@@ -49,6 +49,7 @@ test.describe('§overlay-scrollbars', () => {
     expect(await area.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
     expect(await area.evaluate((el) => el.offsetWidth - el.clientWidth)).toBe(0);
 
+    await page.mouse.move(5, 5);
     await expect(thumb(page)).toHaveCount(0);
     await pane.hover();
     await expect(thumb(page)).toHaveCount(1);
@@ -107,7 +108,11 @@ test.describe('§overlay-scrollbars', () => {
 
     // With the thumb on show, the panel's outermost pixels still resize it, beside the thumb and past it.
     for (const place of ['beside', 'past'] as const) {
-      await row.hover();
+      const edge = await area.evaluate((el) => {
+        const { x, y, height } = el.getBoundingClientRect();
+        return { x: x + 2, y: y + height / 2 };
+      });
+      await page.mouse.move(edge.x, edge.y);
       await expect(thumb(page)).toHaveCount(1);
       const shown = (await thumb(page).boundingBox())!;
       const rail = (await page.locator('[data-slot="sidebar-rail"]').boundingBox())!;

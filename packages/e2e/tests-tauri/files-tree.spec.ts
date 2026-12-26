@@ -267,7 +267,7 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     await workspace(page).openFilePicker();
     const dialog = page.getByTestId('file-picker-dialog');
     await expect(dialog).toBeVisible({ timeout: 5_000 });
-    await expect(dialog.getByText('Type to search files')).toBeVisible();
+    await expect(dialog.getByTestId('file-picker-input')).toHaveAttribute('placeholder', 'Search project files…');
   });
 
   test('the file picker searches by name, supports arrow-key navigation, and opens the selected file with Enter', async () => {

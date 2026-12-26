@@ -87,10 +87,10 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(widget).toHaveCount(0);
   });
 
-  test('Escape keeps unsaved text for the next edit', async () => {
+  test('Escape keeps an unsaved note on another line for the next edit', async () => {
     const { page } = app;
     const editorCode = page.getByTestId('editor-code');
-    await editorCode.locator('.cm-comment-gutter-add').nth(1).click();
+    await editorCode.locator('.cm-comment-gutter-add').nth(4).click();
     const widget = widgetLocator(page);
     await expect(widget).toBeVisible({ timeout: 5_000 });
 
@@ -187,8 +187,8 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await firstLine.click({ button: 'right' });
     await expect(page.getByTestId('editor-context-menu-content')).toBeVisible({ timeout: 5_000 });
 
-    await expect(page.getByTestId('editor-context-menu-go-to-def')).toHaveAttribute('data-disabled');
-    await expect(page.getByTestId('editor-context-menu-find-refs')).toHaveAttribute('data-disabled');
+    await expect(page.getByTestId('editor-context-menu-go-to-def')).toBeDisabled();
+    await expect(page.getByTestId('editor-context-menu-find-refs')).toBeDisabled();
     await page.keyboard.press('Escape');
   });
 
