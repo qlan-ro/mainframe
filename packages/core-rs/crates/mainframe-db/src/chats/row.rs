@@ -83,6 +83,7 @@ chat_row! {
     scratch_path: Option<String> = "scratch_path",
     parent_chat_id: Option<String> = "parent_chat_id",
     task_key: Option<String> = "task_key",
+    task_started_at: Option<String> = "task_started_at",
     side_chat_id: Option<String> = "(SELECT s.id FROM chats s \
         WHERE s.parent_chat_id = chats.id AND s.temporary = 1 AND s.deleted_at IS NULL)",
     created_by_chat_id: Option<String> = "created_by_chat_id",
@@ -138,10 +139,10 @@ impl ChatRow {
         let moved = self.take_moved();
         let orchestration = self.take_orchestration();
         let tuning = self.take_tuning();
-        let no_project = self.project_id == NO_PROJECT_ID;
         Chat {
             id: self.id,
             adapter_id: self.adapter_id,
+            no_project: self.project_id == NO_PROJECT_ID,
             project_id: self.project_id,
             title: self.title,
             vendor_session_id: self.vendor_session_id,
@@ -174,12 +175,12 @@ impl ChatRow {
             detected_prs: Some(parse_json_array("detected_prs", self.detected_prs)),
             automation_run_id: self.automation_run_id,
             temporary: self.temporary != 0,
-            no_project,
             context_lost_at: self.context_lost_at,
             vendor_session_ephemeral: self.vendor_session_ephemeral.is_some_and(|n| n != 0),
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),
             task_key: self.task_key,
+            task_started_at: self.task_started_at,
             side_chat_id: self.side_chat_id,
             moved,
             orchestration,

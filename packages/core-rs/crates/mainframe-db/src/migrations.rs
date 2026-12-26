@@ -47,6 +47,7 @@ mod v91_credential_sessions;
 mod v93_todo_resolution;
 mod v95_chat_requests;
 mod v96_archive_time;
+pub(crate) mod v98_task_started;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -258,6 +259,8 @@ const MIGRATIONS: &[Migration] = &[
     column!(94, "session_moves", "left_out", "TEXT"),
     Migration::new(95, v95_chat_requests::up),
     Migration::new(96, v96_archive_time::up),
+    column!(97, "chats", "last_answer", "TEXT"),
+    Migration::new(98, v98_task_started::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

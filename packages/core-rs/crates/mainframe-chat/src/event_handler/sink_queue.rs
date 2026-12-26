@@ -90,6 +90,7 @@ impl SessionSinkImpl {
                 messages.strip_queued_and_move_to_end(&self.chat_id, &id);
             }
         }
+        self.shared.message_inserted(&self.chat_id);
         self.emit_display();
         if starts_turn {
             if self.shared.deps.idle_run_begin(&self.chat_id, uuid).is_ok() {
@@ -154,6 +155,7 @@ impl SessionSinkImpl {
         }
 
         if display_changed {
+            self.shared.message_inserted(&self.chat_id);
             self.emit_display();
         }
 
