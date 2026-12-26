@@ -13,8 +13,9 @@ import { connectLive } from '../platform/live-connection';
 import { startRecording } from '../platform/recorder';
 import { voiceApi } from '../voice-client';
 import { VoiceHost, VoiceSetupDialog } from '../VoiceHost';
+import { DictationButtons, DictationLine } from '../Dictation';
 import { VoicePanel } from '../VoicePanel';
-import { askForVoice, startVoice, useVoiceIsHere, useVoiceUi, voiceEngine } from '../voice-session';
+import { askForVoice, startVoice, useDictating, useVoiceIsHere, useVoiceUi, voiceEngine } from '../voice-session';
 import { VOICE_DEFAULTS, useVoicePrefs } from '../voice-prefs';
 import { fakeChat } from './fake-chat';
 
@@ -230,6 +231,60 @@ describe('dictation', () => {
       ],
     });
     await waitFor(() => expect(device.log).toEqual(['microphone on', 'microphone off']));
+  });
+});
+
+describe('dictation from the microphone', () => {
+  const sent = vi.fn();
+  function Box({ chat }: { chat: ReturnType<typeof fakeChat> }) {
+    const dictating = useDictating();
+    const here = useVoiceIsHere(chat.subject.key);
+    return (
+      <TooltipProvider>
+        <form data-testid="chat-composer">
+          {dictating ? <DictationLine /> : here && <VoicePanel inline name="Release bot" />}
+          <textarea data-testid="chat-composer-input" onKeyDown={sent} />
+          {dictating && <DictationButtons />}
+        </form>
+      </TooltipProvider>
+    );
+  }
+  const dictate = async () => {
+    const chat = fakeChat();
+    render(<Box chat={chat} />);
+    await act(() => startVoice({ ...chat.subject, dictate: true }, 'exact'));
+    expect(screen.getByRole('status')).toHaveTextContent('Recording');
+  };
+  const over = () => waitFor(() => expect(voiceEngine.getSnapshot().phase).toBe('off'));
+
+  it.each(['button', 'field'])('ends with the words in the draft on Enter in the %s', async (from) => {
+    await dictate();
+    if (from === 'field') act(() => screen.getByTestId('chat-composer-input').focus());
+    await userEvent.keyboard('{Enter}');
+    await over();
+    expect(useVoiceUi.getState().drafts['chat-1']).toBe('Run the tests');
+    expect(sent).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('voice-dictation')).toBeNull();
+  });
+
+  it('ends without words on Esc', async () => {
+    await dictate();
+    await userEvent.keyboard('{Escape}');
+    await over();
+    expect(voiceApi.transcribe).not.toHaveBeenCalled();
+    expect(useVoiceUi.getState().drafts).toEqual({});
+    expect(device.log).toEqual(['microphone on', 'microphone off']);
+  });
+
+  it('stays to say what went wrong, and ends once a second try brings the words', async () => {
+    vi.mocked(voiceApi.transcribe).mockRejectedValueOnce(
+      new ApiRequestError('no', [], 502, 'voice_provider_unavailable'),
+    );
+    await dictate();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    await over();
+    expect(useVoiceUi.getState().drafts['chat-1']).toBe('Run the tests');
   });
 });
 

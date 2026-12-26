@@ -98,19 +98,17 @@ export function DictationButtons() {
           </InputGroupButton>
         </ComposerHint>
       )}
-      <ComposerHint label="Finish dictation">
-        <InputGroupButton
-          ref={done}
-          size="sm"
-          data-testid="voice-dictation-done"
-          aria-label="Finish dictation"
-          aria-disabled={!microphoneOn}
-          className={cn(ROUND, microphoneOn ? FILLED : IDLE)}
-          onClick={finish}
-        >
-          <CheckIcon className="size-4" />
-        </InputGroupButton>
-      </ComposerHint>
+      <InputGroupButton
+        ref={done}
+        size="sm"
+        data-testid="voice-dictation-done"
+        aria-label="Finish dictation"
+        aria-disabled={!microphoneOn}
+        className={cn(ROUND, microphoneOn ? FILLED : IDLE)}
+        onClick={finish}
+      >
+        <CheckIcon className="size-4" />
+      </InputGroupButton>
     </div>
   );
 }

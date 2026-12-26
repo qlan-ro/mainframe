@@ -71,6 +71,8 @@ describe('once the chat has messages', () => {
     renderToolbar();
     await openModelMenu();
     MODEL.pick();
+    expect(modelRow('sonnet')).toHaveTextContent('in use');
+    expect(modelRow('opus')).not.toHaveTextContent('in use');
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(menuOpen()).toBe(false);
     await openModelMenu();

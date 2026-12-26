@@ -21,7 +21,7 @@ import { PickerList, type PickerListProps } from './PickerList';
 import { PickerStrip } from './PickerStrip';
 import { PickerTune } from './PickerTune';
 import { pickerKeyDown } from './picker-keys';
-import { rowKey, type PickerRow } from './picker-catalog';
+import { heldRowKey, type PickerRow } from './picker-catalog';
 import type { ModelPickerProps } from './picker-props';
 import { FAVOURITES, usePickerView, type PickerView } from './use-picker-view';
 import { usePickerPick } from './use-picker-pick';
@@ -74,7 +74,7 @@ function PickerBody(original: ModelPickerProps) {
   };
   const { said, toggleFavourite } = useFavouriteToggle(view, light, focusSearch);
   useOpeningFocus(root, searchField);
-  const running = rowKey(original.chat.adapterId, runningId);
+  const running = heldRowKey(original.adapter, view.activeId, runningId);
   const inUse = original.warning?.pending && running !== view.selectedKey ? running : null;
   const keyDeps = { view, pending: pending != null, pick: choose, light, toggleFavourite, focusSearch };
 
