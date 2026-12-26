@@ -12,6 +12,7 @@ import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
+import { sendRemedyOf } from '../../controller/describe-send-error';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { serializeComposition } from '../segments/serialize-composition';
@@ -27,11 +28,13 @@ function Notice({
   entry,
   onRestore,
   onRetry,
+  unarchive,
   onDiscard,
 }: {
   entry: UnsentMessage;
   onRestore: () => void;
   onRetry?: () => void;
+  unarchive: boolean;
   onDiscard: () => void;
 }) {
   const failure = entry.failure!;
@@ -58,10 +61,10 @@ function Notice({
           {failure.reason}
         </span>
       </span>
-      <span className="ml-auto flex shrink-0 items-center gap-1">
+      <span className="ml-auto flex flex-wrap items-center gap-1">
         {onRetry && (
           <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-retry" onClick={onRetry}>
-            Send now
+            {unarchive ? 'Unarchive and send' : 'Send now'}
           </Button>
         )}
         <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-restore" onClick={onRestore}>
@@ -131,15 +134,19 @@ export function UnsentNotices() {
         const failed = Object.values(extras?.state.pendingUserMessages ?? {}).find(
           (message) => message.unsentId === entry.id && message.status === 'failed',
         );
+        const remedy = sendRemedyOf(failed?.error);
         const retry =
-          extras && failed
+          extras && failed && !failed.attachmentsRestored
             ? () => {
                 if (!getUnsent(entry.id)?.failure) return;
-                void extras.retryMessage(failed.clientId).catch(() => mfToast.error('Could not send the message'));
+                void extras
+                  .retryMessage(failed.clientId, remedy)
+                  .catch(() => mfToast.error('Could not send the message'));
               }
             : undefined;
         return (
           <Notice
+            unarchive={remedy === 'unarchive_native_session'}
             onRetry={retry}
             key={entry.id}
             entry={entry}
