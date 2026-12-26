@@ -54,7 +54,14 @@ export function useTakeBack() {
   // `hidden` may change what is due, so the queue and the conversation count too.
   const due = held.filter((row) => wantsField(row, new Set(held.map(({ back }) => back?.by ?? ''))));
   const orphans = held.some(({ back }) => back?.by !== undefined) && !held.some(ownedBack);
-  const signature = [...due.map((row) => row.messageId), orphans, sentIds].join('|');
+  const queued = Object.values(extras?.state.interactions.queued ?? {}).map((row) => row.messageId);
+  const signature = JSON.stringify([
+    chatId,
+    due.map((row) => [row.messageId, row.back?.state]),
+    orphans,
+    sentIds,
+    queued,
+  ]);
   useEffect(() => {
     if (loaded && (due.length > 0 || orphans)) void collect();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `signature` stands for what is due

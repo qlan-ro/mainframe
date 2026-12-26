@@ -145,3 +145,15 @@ it('gives back the quotes of a message nobody edited', async () => {
   await waitFor(() => expect(fieldNow().text).toBe('tail'));
   expect(useComposerSegments.getState().byThread['chat-1']?.committed).toEqual([quote]);
 });
+
+it('returns a stopped message after its queue removal catches up with the withdrawal', async () => {
+  mockChat.queued = queue(ref('m1', 1));
+  store().hold('chat-1', ref('m1', 1));
+  const { update } = renderRows();
+  await act(async () => {});
+  expect(fieldNow().text).toBe('');
+  mockChat.queued = {};
+  update();
+  await waitFor(() => expect(fieldNow().text).toBe('text m1'));
+  expect(screen.getByTestId('composer-stopped')).toHaveTextContent('Not sent');
+});
