@@ -9,6 +9,7 @@ import { useTunnelFallback } from './use-tunnel-fallback';
 import { readScoped, resolvePreviewUrl } from './resolve-preview-url';
 import { PreviewToolbar } from './PreviewToolbar';
 import { PreviewBodyState } from './PreviewBodyState';
+import { PickHint } from './PickHint';
 import { ConsolePane } from '@/features/run/ConsolePane';
 import { mfToast } from '@/lib/toast';
 import { useSandboxStore } from '@/store/sandbox';
@@ -128,13 +129,13 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
         inspectActive={inspectActive}
         handle={handle}
       />
+      {inspectActive && <PickHint testId="preview-inspect-active-indicator" />}
       <div ref={containerRef} className="relative min-h-0 flex-1">
         <PreviewBodyState
           status={status}
           configName={config}
           port={port}
           device={device}
-          inspectActive={inspectActive}
           anchorRef={anchorRef}
           onStart={handleStart}
           tunnelPending={pendingTunnel}

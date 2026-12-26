@@ -68,6 +68,9 @@ it('follows the webview through its history and reloads the page it is on', () =
   expect(get('input')).toHaveValue(`${SEED}/deep/page`);
   fireEvent.click(get('reload'));
   expect(handle.navigate).toHaveBeenCalledExactlyOnceWith(`${SEED}/deep/page`);
+  fireEvent.contextMenu(get('reload'));
+  fireEvent.click(get('reload-item'));
+  expect(handle.navigate).toHaveBeenCalledTimes(2);
 });
 
 it('shows a new seed, and keeps the last one when its seed goes away', () => {

@@ -120,6 +120,9 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
             </span>
           </ContextMenuTrigger>
           <ContextMenuContent>
+            <ContextMenuItem data-testid="preview-url-reload-item" disabled={!canAct} onSelect={handleReload}>
+              Reload
+            </ContextMenuItem>
             <ContextMenuItem
               data-testid="preview-url-clear-cache"
               disabled={!canAct || !handle?.clearCache}
@@ -138,7 +141,7 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
         disabled={!enabled}
         spellCheck={false}
         autoComplete="off"
-        placeholder="localhost:…"
+        placeholder="Type an address"
         aria-invalid={invalid}
         onChange={(e) => {
           setDraft(e.target.value);

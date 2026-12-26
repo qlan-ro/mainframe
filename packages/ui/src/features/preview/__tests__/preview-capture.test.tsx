@@ -21,6 +21,8 @@ beforeEach(async () => {
 });
 it('adds successive picks directly to the draft until Escape', async () => {
   fireEvent.click(picker());
+  // The native page view covers the body, so a hint in there is never seen.
+  expect(get('body-running')).not.toContainElement(get('inspect-active-indicator'));
   await act(async () => element());
   expect(native.handle.capture).toHaveBeenCalledWith({ x: 0, y: 0, w: 800, h: 600 });
   expect(mocks.addToDraft).toHaveBeenCalledWith([

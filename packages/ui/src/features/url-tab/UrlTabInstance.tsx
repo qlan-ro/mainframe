@@ -13,6 +13,7 @@ import { usePreviewGeometry } from '@/features/preview/use-preview-geometry';
 import { usePreviewVisibility } from '@/features/preview/use-preview-visibility';
 import { usePreviewOcclusion } from '@/features/preview/use-preview-occlusion';
 import { usePreviewCapture } from '@/features/preview/use-preview-capture';
+import { PickHint } from '@/features/preview/PickHint';
 import { useLayoutStore } from '@/store/layout';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useAddressFocus } from './address-focus';
@@ -95,11 +96,11 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
         inspectActive={inspectActive}
       />
       {dns.recheck && <UrlTabDnsNotice onRecheck={dns.recheck} checking={dns.checking} />}
+      {inspectActive && <PickHint testId="url-tab-inspect-active-indicator" />}
       <div ref={containerRef} className="relative min-h-0 flex-1">
         <UrlTabBodyState
           target={target}
           device={device}
-          inspectActive={inspectActive}
           anchorRef={anchorRef}
           onRetry={retry}
           suggestions={<AddressSuggestions project={effectiveProjectId} onOpen={commit} />}

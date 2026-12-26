@@ -49,7 +49,8 @@ it('has the browsing and capture controls, and none that run a process (AC5)', (
 
   expect(screen.queryByTestId('url-tab-inspect-active-indicator')).toBeNull();
   fireEvent.click(screen.getByTestId('preview-toolbar-inspect'));
-  expect(screen.getByTestId('url-tab-inspect-active-indicator')).toBeInTheDocument();
+  const hint = screen.getByTestId('url-tab-inspect-active-indicator');
+  expect(screen.getByTestId('url-tab-body-loaded')).not.toContainElement(hint);
 });
 
 it.each([

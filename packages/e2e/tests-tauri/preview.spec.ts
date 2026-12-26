@@ -163,7 +163,7 @@ test.describe('§preview — running lifecycle', () => {
     // the wrapping Hint's TooltipTrigger; see PreviewCaptureCluster.tsx).
     await expect(inspectBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('preview-inspect-active-indicator')).toBeVisible();
-    await expect(page.getByTestId('preview-inspect-active-indicator')).toContainText('Click or drag');
+    await expect(page.getByTestId('preview-inspect-active-indicator')).toContainText('Click an element or drag');
 
     await inspectBtn.click();
     await expect(inspectBtn).toHaveAttribute('aria-pressed', 'false');

@@ -12,38 +12,21 @@ interface UrlTabBodyStateProps {
   target: UrlTabTarget;
   suggestions?: ReactNode;
   device: 'desktop' | 'mobile';
-  inspectActive: boolean;
   anchorRef: RefObject<HTMLDivElement | null>;
   onRetry: () => void;
 }
 
-function LoadedBody({
-  device,
-  inspectActive,
-  anchorRef,
-}: Pick<UrlTabBodyStateProps, 'device' | 'inspectActive' | 'anchorRef'>) {
-  const inspectFrame = inspectActive ? 'outline outline-[2px] outline-primary -outline-offset-2' : '';
-  const inspectBadge = inspectActive ? (
-    <div
-      data-testid="url-tab-inspect-active-indicator"
-      className="absolute top-2 left-2 z-10 rounded-sm bg-accent-fill px-1.5 py-0.5 font-mono text-xs font-semibold text-primary-foreground"
-    >
-      Click or drag · Enter for page · Esc to finish
-    </div>
-  ) : null;
-
+function LoadedBody({ device, anchorRef }: Pick<UrlTabBodyStateProps, 'device' | 'anchorRef'>) {
   return (
     <div data-testid="url-tab-body-loaded" className="absolute inset-0">
       {device === 'desktop' ? (
-        <div className={`absolute inset-0 overflow-hidden rounded-md border border-border ${inspectFrame}`}>
+        <div className="absolute inset-0 overflow-hidden rounded-md border border-border">
           <div ref={anchorRef} className="absolute inset-0" />
-          {inspectBadge}
         </div>
       ) : (
         <div className="flex h-full items-center justify-center">
-          <div className={`relative h-full w-full max-w-[390px] overflow-hidden ${inspectFrame}`}>
+          <div className="relative h-full w-full max-w-[390px] overflow-hidden">
             <div ref={anchorRef} className="size-full" />
-            {inspectBadge}
           </div>
         </div>
       )}
@@ -87,16 +70,9 @@ function FailedBody({
   );
 }
 
-export function UrlTabBodyState({
-  target,
-  device,
-  inspectActive,
-  anchorRef,
-  onRetry,
-  suggestions,
-}: UrlTabBodyStateProps) {
+export function UrlTabBodyState({ target, device, anchorRef, onRetry, suggestions }: UrlTabBodyStateProps) {
   if (target.kind === 'direct' || target.kind === 'tunnelled') {
-    return <LoadedBody device={device} inspectActive={inspectActive} anchorRef={anchorRef} />;
+    return <LoadedBody device={device} anchorRef={anchorRef} />;
   }
 
   if (target.kind === 'pending') {
