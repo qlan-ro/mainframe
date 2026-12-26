@@ -145,7 +145,7 @@ export async function dismissPersistentToasts(page: Page): Promise<void> {
 }
 
 export async function launchDraftProject() {
-  const app = await launchTauriApp({ recordingKey: 'messaging' });
+  const app = await launchTauriApp({ recordingKey: 'multi-chat' });
   const project = await createTauriProject(app.page);
   const existingChatId = await createTauriChat(app.page, project.projectId, 'default');
   return { app, project, existingChatId };

@@ -59,6 +59,7 @@ test.describe('§sidebar-chrome', () => {
     const { page } = app;
     await openView(page, 'advisor');
     await expect(page.getByTestId('advisor-surface')).toBeVisible();
+    await page.mouse.move(5, 5);
     await page.getByTestId('sidebar-back').click();
     await expect(page.locator('[data-slot="sidebar"][data-view="chats"]')).toBeVisible();
     await expect(composerInput(page)).toBeVisible();

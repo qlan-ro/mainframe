@@ -191,7 +191,10 @@ test.describe('§45 Sessions panel', () => {
     const rows = page.getByTestId('sessions-row');
     const countBefore = await rows.count();
 
-    const archived = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/archive'));
+    const archived = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/archive-idle'),
+    );
     await rows.first().hover();
     await page
       .getByTestId('sessions-row-action-archive')

@@ -124,6 +124,7 @@ async function expectTagInViewMenu(page: Page, name: string, listed: boolean): P
 
 /** Rows carry no tag marks; the row's hover card lists what is applied. */
 async function expectRowTags(page: Page, row: Locator, applied: string[], absent: string[] = []): Promise<void> {
+  await page.getByTestId('sidebar-settings').focus();
   await page.mouse.move(0, 0);
   await expect(hoverCards(page)).toHaveCount(0, { timeout: 5_000 });
   await row.hover();
@@ -131,6 +132,7 @@ async function expectRowTags(page: Page, row: Locator, applied: string[], absent
   const tags = page.getByTestId('sessions-meta-card-tags');
   for (const name of applied) await expect(tags.getByText(name, { exact: true })).toBeVisible({ timeout: 10_000 });
   for (const name of absent) await expect(tags.getByText(name, { exact: true })).toHaveCount(0, { timeout: 10_000 });
+  await page.getByTestId('sidebar-settings').focus();
   await page.mouse.move(0, 0);
   await expect(hoverCards(page)).toHaveCount(0, { timeout: 5_000 });
 }
