@@ -1,3 +1,4 @@
+import { FadingName } from '../../ui/fading-name';
 import { useContext, useState, type ComponentType } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { CircleAlert, Clock, Copy, Pause, Pencil, X } from 'lucide-react-native';
@@ -142,6 +143,7 @@ function QueuedMessage(props: QueuedMessageProps) {
   const paused = queueHead && 'pauseReason' in row && row.pauseReason;
   const status = failed ?? (editing ? 'Editing' : paused ? 'Paused' : null);
   const images = row.attachmentIds?.length ?? 0;
+  const style = { color: t.text, fontSize: 14, lineHeight: 19 };
   const summary = row.content.trim() ? preview(row) : images > 1 ? `${images} images` : 'Image attachment';
   return (
     <>
@@ -156,9 +158,13 @@ function QueuedMessage(props: QueuedMessageProps) {
         style={{ minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12, paddingVertical: 12, gap: 8 }}
       >
         <Text style={{ color: t.text3, fontSize: 13 }}>{index + 1}</Text>
-        <Text numberOfLines={open ? undefined : 1} style={{ flex: 1, color: t.text, fontSize: 14, lineHeight: 19 }}>
-          {open && row.content.trim() ? row.content : summary}
-        </Text>
+        {open ? (
+          <Text style={[style, { flex: 1 }]}>{row.content.trim() ? row.content : summary}</Text>
+        ) : (
+          <FadingName fill surface="raised" style={style}>
+            {summary}
+          </FadingName>
+        )}
         {status && <Text style={{ color: failed ? t.red : t.text3, fontSize: 12 }}>{status}</Text>}
       </Pressable>
       {open && <MessageDetails {...props} />}
