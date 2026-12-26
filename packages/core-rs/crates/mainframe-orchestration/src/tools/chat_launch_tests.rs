@@ -97,7 +97,8 @@ async fn inherit_shares_the_callers_worktree_and_bad_paths_are_rejected() {
         shared,
         LaunchWorkspace::Shared {
             worktree_path: Some("/wt".into()),
-            branch_name: None
+            branch_name: None,
+            folders: None,
         }
     );
     let bad = json!({ "workspace": { "mode": "existing_worktree", "worktreePath": "/bad" } });

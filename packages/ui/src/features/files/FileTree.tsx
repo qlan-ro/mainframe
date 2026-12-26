@@ -21,6 +21,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RotateCw, X } from 'lucide-react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { useLayoutStore } from '@/store/layout';
 import { activeFileTab } from '@/store/run-pane-file-tabs';
@@ -32,6 +33,7 @@ import { FileTreeNode } from './FileTreeNode';
 import { useFileTreeReveal } from './use-file-tree-reveal';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
 import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
+import { placeKey } from '@/lib/place-key';
 import { useFileTreeMemory } from '@/store/file-tree-memory';
 import { FileTreeMemoryRoot, usePruneFileTreeListing } from './use-file-tree-memory';
 import { FileTreeScrollContent } from './FileTreeScrollContent';
@@ -44,32 +46,29 @@ interface FileTreeProps {
   port: number;
   projectId: string;
   chatId?: string;
+  draftFolder: string | undefined;
   /** Renders the panel-close control next to Refresh — the tree's
    *  project-name row IS the docked Files sidebar's header (no separate row). */
   onCollapse?: () => void;
 }
 
+const placeOf = ({ port, projectId, chatId, draftFolder }: FileTreeProps) =>
+  placeKey(port, projectId, chatId, draftFolder);
+
 export function FileTree(props: FileTreeProps) {
-  const base = useActiveBasesStore(({ bases, tree }) => {
-    if (tree && (tree.projectId !== props.projectId || tree.chatId !== props.chatId || tree.port !== props.port)) {
-      return undefined;
-    }
-    return bases.worktreePath ?? bases.projectPath;
-  });
+  const place = placeOf(props);
+  const base = useActiveBasesStore(({ bases, tree }) =>
+    tree && placeOf(tree) !== place ? undefined : (bases.worktreePath ?? bases.projectPath),
+  );
   const root = base ? daemonScopedKey(base) : undefined;
   return (
     <FileTreeMemoryRoot value={root}>
-      <FileTreeView
-        key={JSON.stringify([root, props.port, props.projectId, props.chatId])}
-        {...props}
-        base={base}
-        root={root}
-      />
+      <FileTreeView key={JSON.stringify([root, place])} {...props} base={base} root={root} />
     </FileTreeMemoryRoot>
   );
 }
 
-function useFileTreeRows(port: number, projectId: string, chatId?: string) {
+function useFileTreeRows({ port, projectId, chatId, draftFolder }: FileTreeProps) {
   const [roots, setRoots] = useState<FileTreeEntry[] | null>(null);
   const [error, setError] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -78,12 +77,13 @@ function useFileTreeRows(port: number, projectId: string, chatId?: string) {
     port,
     projectId,
     chatId,
+    draftFolder,
   );
   const displayedRoots = listings?.get('.') ?? roots;
 
   useEffect(() => {
     let cancelled = false;
-    getFileTree(port, projectId, '.', chatId)
+    getFileTree(port, projectId, '.', folderScope(chatId, draftFolder))
       .then((entries) => {
         if (!cancelled) setRoots(entries);
       })
@@ -95,7 +95,7 @@ function useFileTreeRows(port: number, projectId: string, chatId?: string) {
     return () => {
       cancelled = true;
     };
-  }, [port, projectId, chatId, refreshKey]);
+  }, [port, projectId, chatId, draftFolder, refreshKey]);
 
   const refresh = useCallback(() => {
     refreshListings();
@@ -123,13 +123,10 @@ function useCollapseFileTree(root: string | undefined, clearReveal: () => void) 
 
 type FileTreeViewProps = FileTreeProps & { base?: string; root?: string };
 
-function FileTreeView({ port, projectId, chatId, onCollapse, base, root }: FileTreeViewProps) {
+function FileTreeView(props: FileTreeViewProps) {
+  const { port, projectId, chatId, draftFolder, onCollapse, base, root } = props;
   const activeTabPath = useLayoutStore((s) => activeFileTab(s.run)?.path ?? null);
-  const { displayedRoots, error, refresh, revealPath, listings, onVerifiedRow, clearReveal } = useFileTreeRows(
-    port,
-    projectId,
-    chatId,
-  );
+  const { displayedRoots, error, refresh, revealPath, listings, onVerifiedRow, clearReveal } = useFileTreeRows(props);
   const { collapseAll, collapseKey, scrollReset } = useCollapseFileTree(root, clearReveal);
 
   if (error && displayedRoots === null) {
@@ -155,6 +152,7 @@ function FileTreeView({ port, projectId, chatId, onCollapse, base, root }: FileT
               port={port}
               projectId={projectId}
               chatId={chatId}
+              draftFolder={draftFolder}
               base={base}
               revealPath={revealPath}
               listings={listings}

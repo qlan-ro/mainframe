@@ -210,21 +210,26 @@ async fn later_explicit_selection_wins_over_a_slow_inheritance_resolution() {
 
 #[tokio::test]
 async fn does_not_persist_or_emit_when_every_setting_rejects() {
-    let session = Arc::new(FakeSession {
-        set_model_ok: false,
-        ..FakeSession::spawned()
-    });
-    let cell = cell_with(session);
-    let deps = Setup::new(cell);
-    let manager = Harness::new(deps);
+    let (model, mode) = (Some("new-model".into()), Some(ExecutionMode::Yolo));
+    for (model, mode, plan, reason) in [
+        (model, None, None, "set_model failed: timeout"),
+        (None, mode, None, "set_permission_mode failed"),
+        (None, None, Some(true), "set_plan_mode failed"),
+    ] {
+        let session = FakeSession::with_activity(true, None);
+        let manager = Harness::new(Setup::new(cell_with(session)));
 
-    manager
-        .update_chat_config("c1", None, Some("new-model".to_string()), None, None)
-        .await
-        .unwrap_err();
+        let refused = manager
+            .update_chat_config("c1", None, model, mode, plan)
+            .await
+            .unwrap_err();
 
-    assert!(manager.updates().is_empty());
-    assert!(manager.deps.events().is_empty());
+        assert_eq!(refused.to_string(), reason);
+        assert!(
+            manager.updates().is_empty() && manager.deps.events().is_empty(),
+            "{reason}"
+        );
+    }
 }
 
 #[tokio::test]

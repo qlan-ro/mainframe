@@ -10,6 +10,7 @@
  * until the tab exists, so a rejected add has nothing to dispose.
  */
 import { normalizePreviewUrl } from '@/features/preview/normalize-url';
+import { requestAddressFocus } from '@/features/url-tab/address-focus';
 import { urlTabId, urlTabTitle } from '@/features/url-tab/url-tab-id';
 import { onSurfaceIntent } from './surface-intents';
 import { useActiveBasesStore } from './active-bases-store';
@@ -36,12 +37,13 @@ function openUrlTab(raw: string | undefined, paneId: string | undefined, title: 
     return;
   }
 
+  const id = urlTabId(url);
   const { scopeKey } = useActiveBasesStore.getState();
   // addRunTab dedups a `url` tab by normalized url + scope and places Run in
   // the layout, so opening the same URL twice focuses the first tab.
   const added = useLayoutStore.getState().addRunTab(
     {
-      id: urlTabId(url),
+      id,
       kind: 'url',
       title: blank ? 'New tab' : title || urlTabTitle(url),
       url,
@@ -49,5 +51,6 @@ function openUrlTab(raw: string | undefined, paneId: string | undefined, title: 
     },
     paneId,
   );
+  if (added && blank) requestAddressFocus(id);
   if (!added) console.warn('[url-tab-intent] target pane closed before the URL tab was added', url);
 }

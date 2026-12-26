@@ -16,7 +16,7 @@ use mainframe_types::setup_advisor::{ProjectFingerprint, SetupAdvisorReport};
 
 use crate::ctx::AppCtx;
 use crate::respond::{fail, ok};
-use crate::routes::files::resolve_base;
+use crate::routes::git_scope::resolve_work_scope;
 use crate::setup_advisor;
 
 /// How long the fingerprint gets before the request gives up on it. The scan
@@ -26,8 +26,8 @@ use crate::setup_advisor;
 const FINGERPRINT_BUDGET: Duration = Duration::from_secs(15);
 
 async fn handle_automation_recommendations(ctx: &AppCtx, id: &str) -> Response {
-    let base_path = match resolve_base(ctx, id, None).await {
-        Ok(b) => b,
+    let base_path = match resolve_work_scope(ctx, id, None, None).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
 

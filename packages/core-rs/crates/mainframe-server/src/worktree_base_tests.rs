@@ -68,16 +68,22 @@ async fn orchestration_launch_persists_the_creation_base() {
     ) {
         return;
     }
-    let (ctx, project_id, _repo) = project().await;
+    let (ctx, project_id, repo) = project().await;
+    let unusual = "fix/#123+@types-căutare";
+    let created = std::process::Command::new("git")
+        .args(["branch", unusual])
+        .current_dir(repo.path())
+        .status();
+    assert!(created.unwrap().success());
     let port = DaemonOrchestrationPort::new(
         ctx.chat.chat_manager.clone(),
         ctx.core.db.clone(),
         ctx.core.adapter_registry.clone(),
         ctx.core.broadcast.clone(),
     );
-    let launched = port
-        .launch_chat(LaunchRequest {
-            project_id,
+    let launch = |base: &str, branch: &str| {
+        port.launch_chat(LaunchRequest {
+            project_id: project_id.clone(),
             adapter_id: "claude".into(),
             model: None,
             effort: None,
@@ -86,17 +92,22 @@ async fn orchestration_launch_persists_the_creation_base() {
             plan_mode: false,
             title: None,
             workspace: LaunchWorkspace::NewWorktree {
-                base_branch: "release".into(),
-                branch_name: "launch/review".into(),
+                base_branch: base.into(),
+                branch_name: branch.into(),
+                folders: None,
             },
             created_by_chat_id: "caller".into(),
             parent_chat_id: None,
         })
-        .await
-        .unwrap();
-    let chat = stored_chat(&ctx, &launched.id).await;
-    assert_eq!(chat.branch_name.as_deref(), Some("launch/review"));
-    assert_eq!(chat.base_branch.as_deref(), Some("release"));
+    };
+    for (base, branch) in [("release", "launch/review"), (unusual, "launch/unusual")] {
+        let launched = launch(base, branch).await.unwrap();
+        let chat = stored_chat(&ctx, &launched.id).await;
+        assert_eq!(chat.branch_name.as_deref(), Some(branch));
+        assert_eq!(chat.base_branch.as_deref(), Some(base));
+    }
+    let missing = launch("fix/#124", "launch/missing").await.unwrap_err();
+    assert!(missing.to_string().contains("does not exist"), "{missing}");
 }
 
 #[tokio::test]

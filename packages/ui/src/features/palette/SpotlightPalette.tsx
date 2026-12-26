@@ -105,7 +105,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const port = useDaemonPort();
   const history = useSessionHistory(port, parsed.mode === 'file' && parsed.term !== '');
   const sessions = history ?? withoutTaskChats(threadItemsToSessionItems(threadItems));
-  const { projectId, projectPath, chatId } = useActiveIdentity();
+  const { projectId, projectPath, chatId, draftFolder } = useActiveIdentity();
   const destinations = useDestinations();
   const { projects } = destinations;
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
@@ -116,6 +116,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     projectId,
     projectPath,
     chatId,
+    draftFolder,
     sessions,
     projectNames,
     switchToThread: (id) => {

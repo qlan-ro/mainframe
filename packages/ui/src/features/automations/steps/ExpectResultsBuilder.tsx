@@ -13,6 +13,7 @@
 import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Plus, X } from 'lucide-react';
+import { onFirstClick } from '@/lib/first-click';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { AutomationExpectedOutput } from '../contract';
 import { OptionsEditor } from './OptionsEditor';
@@ -119,7 +120,7 @@ export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResult
             <button
               type="button"
               data-testid={`${testId}-remove-${i}`}
-              onClick={() => removeRow(i)}
+              onClick={onFirstClick(() => removeRow(i))}
               aria-label="Remove expected result"
               className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
             >

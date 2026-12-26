@@ -21,11 +21,15 @@ export interface TriggerCategory {
   label: string;
 }
 
+export type TriggerEntry = TriggerCategory | TriggerItem;
+
 /** Synchronous view over a data source. Async sources bridge through a cache. */
 export interface TriggerAdapter {
   categories(): readonly TriggerCategory[];
   categoryItems(categoryId: string): readonly TriggerItem[];
   search?(query: string): readonly TriggerItem[];
+  /** True while results for the query are still to come, so what `search` returns is not all of it. */
+  isSearching?(query: string): boolean;
 }
 
 /** Renders a picked item as the literal text inserted into the composer. */

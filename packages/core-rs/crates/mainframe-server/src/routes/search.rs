@@ -20,7 +20,7 @@ use crate::input_error::InputError;
 use crate::respond::fail_with;
 use crate::respond::{fail, ok};
 use crate::ripgrep::{RipgrepOptions, search_with_ripgrep};
-use crate::routes::files::resolve_base;
+use crate::routes::git_scope::resolve_query_scope;
 use mainframe_runtime::fs::is_within_base;
 
 const MAX_RESULTS: usize = 200;
@@ -111,8 +111,8 @@ async fn content_search(
     };
     let include_ignored = qget(&q, "includeIgnored") == Some("true");
 
-    let raw_base = match resolve_base(&ctx, &id, qget(&q, "chatId")).await {
-        Ok(b) => b,
+    let raw_base = match resolve_query_scope(&ctx, &id, &q).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
     let base = match tokio::fs::canonicalize(&raw_base).await {

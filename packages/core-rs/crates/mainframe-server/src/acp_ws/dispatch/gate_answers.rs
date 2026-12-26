@@ -78,7 +78,10 @@ async fn apply_control_response(
                 // transport failure must not strand the CLI on a gate the
                 // client believes it already answered.
                 hub.release_gate(&pending.chat_id, &request_id);
-                if matches!(err, PermissionError::BackgroundWork(_)) {
+                if matches!(
+                    err,
+                    PermissionError::BackgroundWork(_) | PermissionError::ModeRefused(_)
+                ) {
                     // The client let go of the request when it answered.
                     connection.deliver_gate(&pending.chat_id, &pending.request);
                 } else {

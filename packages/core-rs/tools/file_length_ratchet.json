@@ -23,8 +23,8 @@
   "mainframe-display/src/tool_grouping.rs": 390,
   "mainframe-plugins/src/manager.rs": 300,
   "mainframe-server/src/acp_ws/hub/fanout.rs": 172,
-  "mainframe-server/src/routes/files.rs": 382,
-  "mainframe-server/src/routes/git_write.rs": 393,
+  "mainframe-server/src/routes/files.rs": 369,
+  "mainframe-server/src/routes/git_write.rs": 366,
   "mainframe-server/src/websocket.rs": 311,
   "mainframe-server/tests/chat_fork.rs": 332,
   "mainframe-server/tests/routes_auth.rs": 381,
@@ -32,5 +32,5 @@
   "mainframe-server/tests/skills_cli_unit.rs": 878,
   "mainframe-server/tests/support/mod.rs": 348,
   "mainframe-server/tests/workflow_runs_history.rs": 391,
-  "mainframe-types/src/adapter.rs": 411
+  "mainframe-types/src/adapter.rs": 394
 }

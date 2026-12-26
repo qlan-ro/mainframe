@@ -2,6 +2,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
+  BRANCHES,
   click,
   confirm,
   get,
@@ -94,6 +95,15 @@ it.each<[action: string, api: 'gitPull' | 'gitPush' | 'gitMerge' | 'gitUpdateAll
   expect(git[api]).toHaveBeenCalledTimes(1);
   expect(raised).toEqual(toasts);
   expect(git.getGitBranches).toHaveBeenCalledTimes(action === 'push' ? 1 : 2);
+});
+
+it('shows a rebase that stopped without a conflict as in progress, though its request failed', async () => {
+  git.gitRebase.mockRejectedValue(new Error('The rebase stopped.'));
+  await renderPopover();
+  git.getGitBranches.mockResolvedValue({ ...BRANCHES, activeOperation: 'rebase' });
+  run('rebase');
+  expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent('Rebase in progress');
+  expect(raised).toEqual(['error: The rebase stopped.']);
 });
 
 it('refuses to pull a branch that tracks no remote', async () => {

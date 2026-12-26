@@ -1,9 +1,10 @@
 /** The user turn's attachment tiles: files by type and size, images with the capture they came from. */
 import { it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { fileExtMeta } from '../file-ext-colors';
+import { PASTED_TEXT_MEDIA_TYPE } from '../../pasted-text';
 import { UserAttachments } from '../UserAttachments';
 
 const state = vi.hoisted(() => ({ attachment: {}, meta: {} }));
@@ -22,7 +23,7 @@ vi.mock('../../view-model/message-data', async (original) => ({
 
 /** Draws the one attachment and returns its tile. */
 function show(type: 'file' | 'image', name: string, meta: MainframeMessageMeta = {}) {
-  Object.assign(state, { attachment: { name, type }, meta });
+  Object.assign(state, { attachment: { id: 'a1', name, type }, meta });
   render(<UserAttachments />);
   return screen.getByTestId(`chat-user-attachment-${name}`);
 }
@@ -67,4 +68,13 @@ it.each([
   const tile = show('image', 'shot.png', { captures });
   expect(tile.querySelector('img')).toHaveAttribute('src', 'data:img');
   expect(tile.querySelector('[data-slot="attachment-content"]')).toBeNull();
+});
+
+it('offers the preview of a pasted text only once the daemon has it', () => {
+  const pasted = { id: 'a1', name: 'Pasted text.txt', kind: 'file' as const, mediaType: PASTED_TEXT_MEDIA_TYPE };
+  show('file', pasted.name, { attachmentPreviews: [pasted], pending: true });
+  expect(screen.queryByTestId('chat-pasted-text-preview')).toBeNull();
+  cleanup();
+  show('file', pasted.name, { attachmentPreviews: [pasted] });
+  expect(screen.getByTestId('chat-pasted-text-preview')).toBeInTheDocument();
 });

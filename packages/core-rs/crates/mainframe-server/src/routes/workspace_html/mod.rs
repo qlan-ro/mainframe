@@ -21,6 +21,7 @@ use crate::ctx::AppCtx;
 use crate::net::is_loopback_request;
 use crate::respond::{ApiError, fail, ok};
 use crate::routes::files::is_html;
+use crate::routes::git_scope::{ResolvedGitScope, resolve_work_scope};
 
 mod assets;
 mod css;
@@ -48,6 +49,14 @@ struct Request {
     project_id: Option<String>,
     #[serde(default, deserialize_with = "identifier")]
     chat_id: Option<String>,
+    /// The folder picked for a session not sent yet.
+    #[serde(default, deserialize_with = "present")]
+    folder: Option<String>,
+}
+
+/// A `null` is refused: read as absent, it would open the project's first folder.
+fn present<'de, D: Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(input).map(Some)
 }
 
 fn identifier<'de, D: Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
@@ -135,17 +144,15 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
 type Body<T> = Result<Json<Object<T>>, JsonRejection>;
 
 impl Request {
-    async fn scope(
-        &self,
-        ctx: &AppCtx,
-    ) -> Result<Option<mainframe_services::workspace::ScopePath>, ApiError> {
+    async fn scope(&self, ctx: &AppCtx) -> Result<Option<ResolvedGitScope>, ApiError> {
         let path = Path::new(&self.path);
         if self.path.len() > 4096 || self.path.contains('\0') || !is_html(path) {
             return Err(invalid());
         }
+        let (chat, folder) = (self.chat_id.as_deref(), self.folder.as_deref());
         match &self.project_id {
-            Some(id) => Ok(Some(ctx.resolve_scope(id, self.chat_id.as_deref()).await?)),
-            None if path.is_absolute() && self.chat_id.is_none() => Ok(None),
+            Some(id) => resolve_work_scope(ctx, id, chat, folder).await.map(Some),
+            None if path.is_absolute() && chat.is_none() && folder.is_none() => Ok(None),
             None => Err(invalid()),
         }
     }

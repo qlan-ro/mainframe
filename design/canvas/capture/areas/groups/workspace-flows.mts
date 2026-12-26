@@ -130,6 +130,16 @@ const reviews = [
   ),
   state('session', async (p) => p.getByTestId('review-scope-session').click(), scopes),
   state('branchEmpty', async (p) => p.getByTestId('review-scope-branch').click(), scopes),
+  state(
+    'rebase',
+    async (p) => {
+      const listed = [{ path: 'index.ts', status: 'M', staged: false }];
+      await stub(p, /\/git\/status(\?|$)/, { files: listed, treeState: 'rebase', activeOperation: 'rebase' });
+      await p.getByTestId('review-scope-uncommitted').click();
+      await p.getByTestId('review-commit-hint').waitFor();
+    },
+    scopes,
+  ),
 ];
 export function addWorkspaceFlows(area: CaptureArea) {
   addFlow(area, 'Workspace-Flow', 'Workspace navigation', seed, views);

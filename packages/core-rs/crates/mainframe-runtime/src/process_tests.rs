@@ -19,6 +19,15 @@ async fn captures_both_streams_and_nonzero_status() {
 }
 
 #[tokio::test]
+async fn input_larger_than_a_pipe_reaches_the_child() {
+    let input = vec![b'x'; 1024 * 1024];
+    let output = run_captured_with_input(script("cat"), None, input.clone())
+        .await
+        .unwrap();
+    assert!(output.stdout == input, "{} bytes", output.stdout.len());
+}
+
+#[tokio::test]
 async fn each_stream_has_its_own_limit() {
     let output = run_captured_limited(script("printf abcd; printf efgh >&2"), None, 4)
         .await

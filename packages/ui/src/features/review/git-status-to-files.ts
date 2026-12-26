@@ -15,6 +15,7 @@ export interface ReviewFile {
   status: 'added' | 'modified' | 'deleted' | 'renamed';
   /** Source path of a rename — where the diff reads the original from. */
   oldPath?: string;
+  version?: string;
   additions: number;
   deletions: number;
 }
@@ -27,6 +28,7 @@ export function gitStatusToFiles(files: GitStatusFile[], stat?: WorkingStat): Re
       path: f.path,
       status: gitStatusKind(f.status),
       ...(f.oldPath ? { oldPath: f.oldPath } : {}),
+      ...(f.version ? { version: f.version } : {}),
       additions: c?.additions ?? 0,
       deletions: c?.deletions ?? 0,
     };

@@ -96,6 +96,8 @@ fn stage(
 ) -> Stage {
     Stage {
         source: None,
+        // It starts under the recipient's own defaults.
+        state: None,
         move_id: offer_id.clone(),
         adapter_id,
         title: parcel.title,

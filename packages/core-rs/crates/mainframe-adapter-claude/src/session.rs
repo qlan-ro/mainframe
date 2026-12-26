@@ -49,6 +49,7 @@ pub struct ClaudeSession {
     pub control: Arc<ControlRequestChannel>,
     pub(crate) base_permission_mode: Mutex<String>,
     pub(crate) permission_report: Mutex<PermissionReport>,
+    plan_guard: Mutex<plan_guard::PlanGuard>,
     executable: Mutex<String>,
     /// The model Mainframe chose; `None` leaves it to the CLI.
     chosen_model: Mutex<Option<String>>,
@@ -108,6 +109,7 @@ impl ClaudeSession {
             control,
             base_permission_mode: Mutex::new("default".to_string()),
             permission_report: Mutex::new(PermissionReport::default()),
+            plan_guard: Mutex::default(),
             executable: Mutex::new("claude".to_string()),
             chosen_model: Mutex::default(),
             applied_effort: Default::default(),
@@ -220,8 +222,12 @@ mod interrupt;
 pub use interrupt::INTERRUPT_FALLBACK;
 #[path = "session_lifecycle.rs"]
 mod lifecycle;
+#[path = "session_permission_mode.rs"]
+mod permission_mode;
 #[cfg(test)]
 mod permission_response_tests;
+#[path = "session_plan_guard.rs"]
+mod plan_guard;
 #[path = "session_process.rs"]
 mod process;
 #[path = "session_prompt.rs"]

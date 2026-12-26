@@ -131,3 +131,17 @@ it('clears the old project’s lists while the new one’s are in flight', async
   await act(async () => settle([next]));
   expect(result.current.skills).toEqual([next]);
 });
+
+it.each([
+  ['loaded', () => {}, false],
+  ['still loading', () => void vi.mocked(getSkills).mockReturnValue(new Promise(() => {})), true],
+])('offers nothing of a project left for No project, its lists %s', async (_name, arrange, loading) => {
+  arrange();
+  const draft = { port: PORT, state: { chatId: '__LOCALID_9', chatConfig: undefined } };
+  setDraftConfig('__LOCALID_9', { projectId: 'p1', adapterId: 'claude' });
+  extras = draft;
+  const { result } = renderHook(useChatSkills, { wrapper: SkillsProvider });
+  await waitFor(() => expect(result.current).toMatchObject({ agents: [AGENT], loading }));
+  act(() => setDraftConfig('__LOCALID_9', { projectId: null, adapterId: 'claude' }));
+  expect(result.current).toMatchObject({ skills: [], agents: [], loading: false });
+});

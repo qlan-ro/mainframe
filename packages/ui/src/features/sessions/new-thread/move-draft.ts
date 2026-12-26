@@ -15,7 +15,7 @@ import {
 import { mfToast } from '@/lib/toast';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 import { getDraftConfig, patchDraftConfig, setDraftConfig, type DraftCfg } from '../runtime/draft-config';
-import { isCreatePending } from '../runtime/new-thread-coordinator';
+import { abandonCreateForLocal, isCreatePending } from '../runtime/new-thread-coordinator';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { draftGeneration } from './draft-generation';
 import { placeName, samePlace, type DraftPlace } from './draft-place';
@@ -58,6 +58,7 @@ export function announceRemoved(bound: BoundContent, place: string | undefined, 
 export function applySetup(threadId: string, setup: DraftCfg): void {
   if (getDraftConfig(threadId)?.projectId === setup.projectId) {
     const { boundProjectPath, inputFolders, worktreePath, branchName, pendingWorktree, temporary } = setup;
+    abandonCreateForLocal(threadId);
     patchDraftConfig(threadId, {
       boundProjectPath,
       inputFolders,

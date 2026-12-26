@@ -32,7 +32,7 @@ import { useProjects } from './use-projects';
 import { activeSessionCustom } from './view-model/chat-to-thread-custom';
 import { useActiveDraftConfig } from './use-active-draft-config';
 import { useDiscardedDraftStore } from './new-thread/discarded-drafts';
-import { resolveActiveScope, bridgeScopeGap, type ScopeCache } from './view-model/draft-identity';
+import { resolveActiveScope, bridgeScopeGap, type ActiveScope, type ScopeCache } from './view-model/draft-identity';
 
 export interface ActiveIdentity {
   projectName: string;
@@ -47,10 +47,24 @@ export interface ActiveIdentity {
   worktreePath?: string;
   /** Absolute path to the active project root (for path normalization). */
   projectPath?: string;
+  /** The folder on screen while there is no chat yet to resolve it from: send it wherever a `chatId` would go. */
+  draftFolder?: string;
   /** Worktree isolation for the branch chip — true for a pending pre-send choice too. */
   isWorktree: boolean;
   /** True for a non-project chat, or a draft explicitly set to "No project" (todo #346). */
   noProject: boolean;
+}
+
+function useBridgedScope(localId: string | null, raw: ActiveScope): ActiveScope {
+  // An explicitly discarded (✕) slot must not be bridged — the user may stay
+  // parked on it, and the gap-bridge alone can't tell that from a first send.
+  const discarded = useDiscardedDraftStore((s) => localId != null && s.ids.has(localId));
+  const cacheRef = useRef<ScopeCache | null>(null);
+  const bridged = bridgeScopeGap(cacheRef.current, localId, raw, discarded);
+  useEffect(() => {
+    cacheRef.current = bridged.cache;
+  });
+  return bridged.scope;
 }
 
 export function useActiveIdentity(): ActiveIdentity {
@@ -65,17 +79,7 @@ export function useActiveIdentity(): ActiveIdentity {
   const chatId = sideChatId ?? boundChatId;
   const localId = useAuiState((s) => s.threadListItem?.id ?? null);
   const draft = useActiveDraftConfig();
-
-  // An explicitly discarded (✕) slot must not be bridged — the user may stay
-  // parked on it, and the gap-bridge alone can't tell that from a first send.
-  const discarded = useDiscardedDraftStore((s) => localId != null && s.ids.has(localId));
-
-  const cacheRef = useRef<ScopeCache | null>(null);
-  const bridged = bridgeScopeGap(cacheRef.current, localId, resolveActiveScope(custom, draft), discarded);
-  useEffect(() => {
-    cacheRef.current = bridged.cache;
-  });
-  const scope = bridged.scope;
+  const scope = useBridgedScope(localId, resolveActiveScope(custom, draft));
 
   // A real chat's `noProject` comes off its own Chat object (the daemon's
   // `chat.updated` broadcast), never re-derived from the sentinel project id.
@@ -91,10 +95,33 @@ export function useActiveIdentity(): ActiveIdentity {
   const projectId = noProject ? undefined : scope.projectId;
   const { branchName, adapterId, worktreePath } = scope;
   const projectPath = scope.boundProjectPath ?? project?.path;
+  const draftFolder = chatId || !projectId ? undefined : (worktreePath ?? projectPath);
   const isWorktree = scope.isWorktree ?? false;
   // Field-stable: consumers pass it on and key effects off it.
   return useMemo(
-    () => ({ projectName, branchName, projectId, adapterId, chatId, worktreePath, projectPath, isWorktree, noProject }),
-    [projectName, branchName, projectId, adapterId, chatId, worktreePath, projectPath, isWorktree, noProject],
+    () => ({
+      projectName,
+      branchName,
+      projectId,
+      adapterId,
+      chatId,
+      worktreePath,
+      projectPath,
+      draftFolder,
+      isWorktree,
+      noProject,
+    }),
+    [
+      projectName,
+      branchName,
+      projectId,
+      adapterId,
+      chatId,
+      worktreePath,
+      projectPath,
+      draftFolder,
+      isWorktree,
+      noProject,
+    ],
   );
 }

@@ -2,12 +2,12 @@ use std::{
     future::Future,
     io,
     pin::Pin,
-    process::{ExitStatus, Output},
+    process::{ExitStatus, Output, Stdio},
     time::Duration,
 };
 
 use tokio::{
-    io::{AsyncRead, AsyncReadExt},
+    io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
     process::{Child, Command},
     sync::oneshot,
 };
@@ -54,7 +54,33 @@ pub async fn run_captured_limited(
     timeout: Option<Duration>,
     stream_limit: usize,
 ) -> Result<Output, ExecError> {
-    let child = spawn_piped(command).map_err(ExecError::Spawn)?;
+    let child = spawn_piped(command, Stdio::null()).map_err(ExecError::Spawn)?;
+    capture(child, timeout, stream_limit).await
+}
+
+/// [`run_captured`] with `input` as the child's stdin.
+pub async fn run_captured_with_input(
+    command: Command,
+    timeout: Option<Duration>,
+    input: Vec<u8>,
+) -> Result<Output, ExecError> {
+    let mut child = spawn_piped(command, Stdio::piped()).map_err(ExecError::Spawn)?;
+    if let Some(mut pipe) = child.stdin.take() {
+        tokio::spawn(async move {
+            // A child that fails early closes its stdin; its exit status says why.
+            if let Err(error) = pipe.write_all(&input).await {
+                tracing::debug!(%error, "captured child left input unread");
+            }
+        });
+    }
+    capture(child, timeout, usize::MAX).await
+}
+
+async fn capture(
+    child: Child,
+    timeout: Option<Duration>,
+    stream_limit: usize,
+) -> Result<Output, ExecError> {
     let run = supervise(child, timeout, stream_limit, Overflow::Fail).await?;
     Ok(Output {
         status: run.ended?,
@@ -72,7 +98,7 @@ pub async fn run_captured_prefix(
     timeout: Duration,
     limit: usize,
 ) -> io::Result<RetainedOutput> {
-    let child = spawn_piped(command)?;
+    let child = spawn_piped(command, Stdio::null())?;
     let run = supervise(child, Some(timeout), limit, Overflow::Discard).await?;
     let (timed_out, exit_code) = match run.ended {
         Ok(status) => (false, status.code()),
@@ -104,11 +130,11 @@ struct Run {
     stderr: Vec<u8>,
 }
 
-fn spawn_piped(mut command: Command) -> io::Result<Child> {
+fn spawn_piped(mut command: Command, stdin: Stdio) -> io::Result<Child> {
     command
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
+        .stdin(stdin)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
 }

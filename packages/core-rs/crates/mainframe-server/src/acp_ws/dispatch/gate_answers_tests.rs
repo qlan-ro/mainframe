@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::super::super::facade_conn::rpc_id_string;
 use super::*;
+use mainframe_adapter_api::AdapterError;
 
 fn control_request(request_id: &str) -> ControlRequest {
     ControlRequest {
@@ -118,26 +119,32 @@ async fn a_failed_apply_leaves_the_gate_answerable() {
 
 /// A client drops the request it answered, so it is asked again.
 #[tokio::test]
-async fn an_answer_refused_for_background_work_asks_the_client_again() {
-    struct Refusing;
+async fn an_answer_the_chat_refused_asks_the_client_again() {
+    struct Refusing(fn() -> PermissionError);
     impl GatePort for Refusing {
         fn respond_to_permission<'a>(
             &'a self,
             _chat_id: &'a str,
             _response: ControlResponse,
         ) -> mainframe_types::BoxFuture<'a, Result<(), PermissionError>> {
-            Box::pin(async { Err(PermissionError::BackgroundWork("Claude".to_string())) })
+            Box::pin(async { Err((self.0)()) })
         }
     }
-    let (hub, connection, rpc_id, mut frames) = receiving_a_gate();
-    let asked = frames.try_recv().unwrap();
+    for refusal in [
+        || PermissionError::BackgroundWork("Claude".to_string()),
+        || PermissionError::ModeRefused(AdapterError::Unavailable("Update the agent.")),
+    ] {
+        let (hub, connection, rpc_id, mut frames) = receiving_a_gate();
+        let asked = frames.try_recv().unwrap();
+        let ports = Refusing(refusal);
 
-    handle_gate_answer(reply(&rpc_id, allow_once()), &hub, &Refusing, &connection).await;
-    assert_eq!(frames.try_recv().unwrap(), asked);
+        handle_gate_answer(reply(&rpc_id, allow_once()), &hub, &ports, &connection).await;
+        assert_eq!(frames.try_recv().unwrap(), asked, "{}", refusal());
 
-    let ports = FlakyPort::new(0);
-    handle_gate_answer(reply(&rpc_id, allow_once()), &hub, &ports, &connection).await;
-    assert_eq!(ports.call_count(), 1);
+        let ports = FlakyPort::new(0);
+        handle_gate_answer(reply(&rpc_id, allow_once()), &hub, &ports, &connection).await;
+        assert_eq!(ports.call_count(), 1);
+    }
 }
 
 /// Whatever approves nothing still answers the provider, once, with a deny:

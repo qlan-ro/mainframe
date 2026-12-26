@@ -78,6 +78,7 @@ let closeSocket = () => {};
 vi.mock('@/lib/lsp', () => ({
   lspClientManager: {
     hasClient: () => mockConnected,
+    holdFolder: () => () => {},
     ensureClient: vi.fn(async () => {
       lspCallOrder.push('ensureClient');
       mockConnected = true;
@@ -235,12 +236,8 @@ describe('EditorTab — routing and LSP', () => {
       render(<EditorTab tabId="t" path="/project/src/index.ts" />);
       await screen.findByTestId('cm-editor-mock');
       await waitFor(() => {
-        expect(lspClientManager.ensureDocumentOpen).toHaveBeenCalledWith('proj-1', 'typescript', {
-          filePath: '/project/src/index.ts',
-          languageId: 'typescript',
-          version: 1,
-          text: 'content',
-        });
+        const doc = { filePath: '/project/src/index.ts', languageId: 'typescript', version: 1, text: 'content' };
+        expect(lspClientManager.ensureDocumentOpen).toHaveBeenCalledWith('proj-1', 'typescript', doc, undefined);
       });
       expect(lspCallOrder).toEqual(calls);
       expect(lastCm().extraExtensions).toEqual([{ _fakeLspMarker: true }]);

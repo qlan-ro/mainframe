@@ -17,6 +17,16 @@ it('patches a draft that exists, and neither creates one nor touches another', (
   expect(getDraftConfig('__LOCALID_z')).toBeUndefined();
 });
 
+it.each([
+  ['another folder', { boundProjectPath: '/docs' }, undefined],
+  ['a worktree', { worktreePath: '/wt', branchName: 'x' }, undefined],
+  ['the same folder', { model: 'default' }, 'gpt-api'],
+])('keeps the model read from the CLI’s config only in its own folder: a patch to %s', (_place, patch, cliModel) => {
+  setDraftConfig('__LOCALID_x', { projectId: 'p1', adapterId: 'codex', boundProjectPath: '/api', cliModel: 'gpt-api' });
+  patchDraftConfig('__LOCALID_x', patch);
+  expect(getDraftConfig('__LOCALID_x')?.cliModel).toBe(cliModel);
+});
+
 // A fresh value on every read re-rendered ChatSurface until React threw #185.
 it('keeps the identity of an idle initialization and of an unchanged ready set', () => {
   const ready = useNewThreadReady.getState;

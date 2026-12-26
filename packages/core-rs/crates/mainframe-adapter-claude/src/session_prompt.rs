@@ -99,22 +99,15 @@ impl ClaudeSession {
             );
             return Err(AdapterError::NotSpawned(self.id.clone()));
         };
+        if super::plan_guard::grants_asking_mode(&response) {
+            self.set_plan_guard(true)?;
+        }
         let behavior_str = if response.behavior == ControlBehavior::Allow {
             "allow"
         } else {
             "deny"
         };
-        let inner = permission_inner(&response, behavior_str);
-        let payload = json!({
-            "type": "control_response",
-            "response": {
-                "subtype": "success",
-                "request_id": response.request_id,
-                "response": inner,
-            },
-        });
-        let json_str = payload.to_string();
-
+        let bytes = permission_line(&response, behavior_str);
         tracing::info!(
             session_id = %self.id,
             request_id = %response.request_id,
@@ -122,8 +115,6 @@ impl ClaudeSession {
             behavior = %behavior_str,
             "writing permission response to stdin"
         );
-        let mut bytes = json_str.into_bytes();
-        bytes.push(b'\n');
         let Some(answers) = crate::question_answers::take(&mut response) else {
             return self.queue_stdin(&tx, bytes);
         };
@@ -203,6 +194,18 @@ impl ClaudeSession {
             _ => Err(super::controls::control_failure(raw.as_ref(), "stop_task")),
         }
     }
+}
+
+fn permission_line(response: &ControlResponse, behavior_str: &str) -> Vec<u8> {
+    let payload = json!({
+        "type": "control_response",
+        "response": {
+            "subtype": "success",
+            "request_id": response.request_id,
+            "response": permission_inner(response, behavior_str),
+        },
+    });
+    format!("{payload}\n").into_bytes()
 }
 
 fn permission_inner(response: &ControlResponse, behavior_str: &str) -> Value {

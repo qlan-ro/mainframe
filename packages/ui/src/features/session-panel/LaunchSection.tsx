@@ -7,9 +7,8 @@
  * the selection (bold). There is deliberately no select-without-starting —
  * selection follows the run.
  *
- * `chatId` is mandatory on start and stop: the daemon derives the effective
- * worktree path from it, and the scope key is itself chatId-dependent, so a
- * stop issued without one looks up a different manager and finds no process.
+ * This panel's own rule: its rows act once the session has a chat. Before that
+ * they only list what the picked folder has.
  */
 import { useRef } from 'react';
 import { Eye, LoaderCircle, Terminal } from 'lucide-react';
@@ -138,9 +137,9 @@ function NoRows({ state, onRetry }: { state: LaunchConfigsState; onRetry: () => 
 }
 
 export function LaunchSection({ port }: { port: number }) {
-  const { projectId, chatId } = useActiveIdentity();
+  const { projectId, chatId, draftFolder } = useActiveIdentity();
   const { configs, configsState, scopeStatuses, selectedConfigName, handleActivate, handleStop, refetch } =
-    useLaunchActions(port, projectId, chatId);
+    useLaunchActions(port, projectId, chatId, draftFolder);
   const rows = deriveLaunchRows(configs, scopeStatuses, selectedConfigName);
 
   return (

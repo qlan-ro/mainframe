@@ -30,7 +30,7 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 const basePath = identity.worktreePath;
 
 async function pick(path: string, absolute: string) {
-  useActiveBasesStore.setState({ tree: { ...identity, port: 4321, daemonId: local.id } });
+  useActiveBasesStore.setState({ tree: { ...identity, draftFolder: undefined, port: 4321, daemonId: local.id } });
   const entry = { name: path.split('/').pop(), type: 'file', path };
   const contained = absolute.startsWith(basePath + '/');
   const relative = contained ? absolute.slice(basePath.length + 1) : '../' + absolute.split('/').pop();

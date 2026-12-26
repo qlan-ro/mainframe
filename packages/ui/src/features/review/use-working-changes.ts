@@ -16,7 +16,8 @@
  * `getSessionDiff`) rather than reading git.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getBranchDiffs, getGitBranch, getGitStatus, getWorkingStat, type GitScope } from '@/lib/api/git';
+import type { GitOperation } from '@qlan-ro/mainframe-types';
+import { getBranchDiffs, getGitBranch, getGitWorkingTree, getWorkingStat, type GitScope } from '@/lib/api/git';
 import { getSessionFiles } from '@/lib/api/files';
 import { gitStatusKind } from '@/lib/git-status-kind';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
@@ -30,6 +31,8 @@ export interface WorkingChangeFile {
   status?: ReviewFile['status'];
   /** Source path of a rename — where the diff reads the original from. */
   oldPath?: string;
+  /** `uncommitted` only: differs once the file's content may have changed. */
+  version?: string;
   /** Absent for scopes with no per-file stat (`session`, `branch`). */
   additions?: number;
   deletions?: number;
@@ -43,6 +46,10 @@ interface ChangesPayload {
   /** `branch` scope only — the comparison line's other half. */
   baseBranch: string | null;
   mergeBase: string | null;
+  /** `uncommitted` only: names the tree `files` was read from, for a commit of exactly those. */
+  treeState?: string;
+  /** Not known for `session`. */
+  activeOperation?: GitOperation;
 }
 
 export interface WorkingChanges extends ChangesPayload {
@@ -57,7 +64,7 @@ export interface UseWorkingChangesOptions {
   projectId: string | null | undefined;
   chatId?: string;
   /** Where an unsent session will run: it has no chat to find its checkout by. */
-  draftFolder?: string;
+  draftFolder: string | undefined;
   /** Defaults to `uncommitted` — the scope every existing consumer wanted. */
   scope?: ChangeScope;
   /** Defaults to true; the review modal only fetches while it is open. */
@@ -96,13 +103,15 @@ async function fetchUncommitted(
   checkout: string | GitScope | undefined,
   withBranch: boolean,
 ): Promise<ChangesPayload> {
-  const [statusFiles, stat, branchRes] = await Promise.all([
-    getGitStatus(port, projectId, checkout),
+  const [tree, stat, branchRes] = await Promise.all([
+    getGitWorkingTree(port, projectId, checkout),
     getWorkingStat(port, projectId, checkout).catch(() => undefined),
     withBranch ? getGitBranch(port, projectId, checkout).catch(() => ({ branch: null })) : { branch: null },
   ]);
   return {
-    files: gitStatusToFiles(statusFiles, stat),
+    files: gitStatusToFiles(tree.files, stat),
+    treeState: tree.treeState,
+    activeOperation: tree.activeOperation,
     totalAdditions: stat?.totalAdditions,
     totalDeletions: stat?.totalDeletions,
     branch: branchRes.branch,
@@ -130,6 +139,7 @@ async function fetchBranch(port: number, projectId: string, checkout?: string | 
     branch: data.branch,
     baseBranch: data.baseBranch,
     mergeBase: data.mergeBase,
+    activeOperation: data.activeOperation,
   };
 }
 

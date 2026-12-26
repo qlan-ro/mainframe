@@ -32,7 +32,8 @@ beforeEach(() => {
   document.head.append(style);
   vi.mocked(getFileTree).mockResolvedValue([{ name: 'child.ts', path: 'src/child.ts', type: 'file' }]);
   vi.mocked(emitSurfaceIntent).mockClear();
-  const common = { depth: 0, port: 1, projectId: 'p', base: '/workspace', revealPath: null, activeFilePath: null };
+  const place = { port: 1, projectId: 'p', draftFolder: undefined, base: '/workspace' };
+  const common = { ...place, depth: 0, revealPath: null, activeFilePath: null };
   render(entries.map((entry) => <FileTreeNode key={entry.path} entry={entry} {...common} />));
 });
 

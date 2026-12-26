@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::DbError;
 
+pub const MAX_EXCERPT_CHARS: usize = 180;
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bookmark {

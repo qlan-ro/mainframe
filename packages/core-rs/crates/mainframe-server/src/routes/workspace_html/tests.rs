@@ -13,6 +13,7 @@ fn request(path: &Path, purpose: Purpose) -> Request {
         path: path.to_str().unwrap().into(),
         project_id: None,
         chat_id: None,
+        folder: None,
     }
 }
 

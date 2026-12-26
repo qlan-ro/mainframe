@@ -167,11 +167,13 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
     async (branch: string) =>
       withBusy(async () => {
         if (!(await confirmDirtyTree())) return;
-        const result = await gitRebase(port, projectId, branch, scope);
-        if (result.status !== 'conflict') {
-          mfToast.success('Rebase complete');
+        try {
+          const result = await gitRebase(port, projectId, branch, scope);
+          if (result.status !== 'conflict') mfToast.success('Rebase complete');
+        } finally {
+          // A rebase that stops without a conflict fails the request and is still in progress.
+          await loadBranches();
         }
-        await loadBranches();
       }),
     [port, projectId, scope, confirmDirtyTree, loadBranches, withBusy],
   );

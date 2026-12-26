@@ -55,7 +55,7 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
-    use crate::routes::route_test_support::send_and_disconnect;
+    use crate::routes::route_test_support::{RouteClient, send_and_disconnect};
     use crate::test_support::git_fixture::ran_in_git_fixture;
 
     /// Holds the commit until `resume` appears, or the repository is gone.
@@ -85,9 +85,13 @@ until [ -e .git/resume ] || [ ! -e .git/underway ]; do sleep 0.05; done
         fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
         fs::write(repo.path().join("notes.txt"), "mine").unwrap();
 
+        let client = RouteClient::start(ctx).await;
+        let status = format!("GET /api/projects/{project}/git/status");
+        let tree_state = client.data(&status, "").await["treeState"].take();
+        let body = json!({ "message": "mine", "treeState": tree_state });
         let route = format!("POST /api/projects/{project}/git/commit");
         let underway = || folder.join("underway").exists();
-        send_and_disconnect(&ctx, &route, json!({ "message": "mine" }), underway).await;
+        send_and_disconnect(&client.ctx, &route, body, underway).await;
         fs::write(folder.join("resume"), "").unwrap();
 
         let committed = async || git(&["log", "-1", "--format=%s"]) == "mine\n";

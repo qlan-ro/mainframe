@@ -20,6 +20,9 @@ pub enum PermissionError {
          Wait for them to finish, or approve the plan without Clear context."
     )]
     BackgroundWork(String),
+    /// The running session can't switch to the mode the plan was approved with.
+    #[error(transparent)]
+    ModeRefused(AdapterError),
     /// The ACP facade was built without a chat manager to route answers to.
     #[error("chat manager unavailable")]
     ManagerUnavailable,

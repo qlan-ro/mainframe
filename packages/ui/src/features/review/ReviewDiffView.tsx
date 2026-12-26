@@ -32,7 +32,7 @@ interface ReviewDiffViewProps {
   port: number;
   projectId: string;
   chatId?: string;
-  draftFolder?: string;
+  draftFolder: string | undefined;
   file: string;
   source: DiffSource;
   /** The changed files, a new list on every reload: the diff is read again then. */
@@ -99,6 +99,7 @@ export function ReviewDiffView({
       .catch((err: unknown) => {
         if (!cancelled) {
           console.warn('[ReviewDiffView] Failed to load diff', file, err);
+          setDiff(null);
           setError('Failed to load diff. Please try again.');
         }
       });

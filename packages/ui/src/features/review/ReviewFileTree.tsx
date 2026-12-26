@@ -41,6 +41,8 @@ interface ReviewFileTreeProps {
   viewedFiles?: Set<string>;
   loading?: boolean;
   failed?: boolean;
+  /** There is no branch to compare until the rebase in progress is finished. */
+  comparisonWaits?: boolean;
   onRetry: () => void;
 }
 
@@ -62,7 +64,12 @@ function StatMeter({ path, additions, deletions }: { path: string; additions: nu
 }
 
 /** What the list says while it has no files to show. */
-function NoFiles({ loading, failed, onRetry }: Pick<ReviewFileTreeProps, 'loading' | 'failed' | 'onRetry'>) {
+function NoFiles({
+  loading,
+  failed,
+  comparisonWaits,
+  onRetry,
+}: Pick<ReviewFileTreeProps, 'loading' | 'failed' | 'comparisonWaits' | 'onRetry'>) {
   if (failed) {
     return (
       <div data-testid="review-load-error">
@@ -73,7 +80,9 @@ function NoFiles({ loading, failed, onRetry }: Pick<ReviewFileTreeProps, 'loadin
   if (loading) return <LoadingLine label="Loading changes…" />;
   return (
     <div data-testid="review-file-tree-empty" className="text-xs text-muted-foreground">
-      No changes to review
+      {comparisonWaits
+        ? 'A rebase is in progress. The branch’s changes show here once it is finished.'
+        : 'No changes to review'}
     </div>
   );
 }
@@ -85,6 +94,7 @@ export function ReviewFileTree({
   viewedFiles,
   loading,
   failed,
+  comparisonWaits,
   onRetry,
 }: ReviewFileTreeProps) {
   return (
@@ -92,7 +102,7 @@ export function ReviewFileTree({
       <div className="shrink-0 px-3.5 pb-1.5 pt-3 text-xs font-medium text-muted-foreground">Changed files</div>
       {files.length === 0 ? (
         <div className="px-3.5 py-4">
-          <NoFiles loading={loading} failed={failed} onRetry={onRetry} />
+          <NoFiles loading={loading} failed={failed} comparisonWaits={comparisonWaits} onRetry={onRetry} />
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
@@ -106,6 +116,7 @@ export function ReviewFileTree({
                 key={f.path}
                 type="button"
                 data-testid={`review-file-row-${f.path}`}
+                aria-current={isSelected || undefined}
                 onClick={() => onSelectFile(f.path)}
                 className={`mb-px flex w-full items-center gap-2.5 rounded-md border-none px-2.5 py-1.5 text-left ${
                   isSelected ? 'bg-chrome-selected' : 'bg-transparent hover:bg-accent'

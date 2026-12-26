@@ -1,71 +1,31 @@
-import { beforeEach, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useOverlaysStore } from '@/store/overlays';
 import { onSurfaceIntent } from '@/store/surface-intents';
-import { ReviewPanel } from '../ReviewPanel';
-
-const git = vi.hoisted(() => ({
-  getGitStatus: vi.fn(),
-  getWorkingStat: vi.fn(),
-  getGitBranch: vi.fn(),
-  getBranchDiffs: vi.fn(),
-  getWorkingDiff: vi.fn(),
-  gitCommit: vi.fn(),
-}));
-const files = vi.hoisted(() => ({ getSessionFiles: vi.fn(), getSessionDiff: vi.fn() }));
-const identity = vi.hoisted(() => ({ current: {} }));
-
-vi.mock('@/lib/api/git', () => git);
-vi.mock('@/lib/api/files', async (orig) => ({ ...(await orig<object>()), ...files }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
-vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => identity.current }));
-vi.mock('@/features/chat/runtime/use-active-thread-id', () => ({ useActiveThreadId: () => 'chat-1' }));
-vi.mock('@/features/editor/inline-comments/use-send-review', () => ({ useSendReview: () => vi.fn() }));
-vi.mock('@/features/editor/CmDiffEditor', () => ({
-  CmDiffEditor: (props: { original: string; modified: string }) => (
-    <div data-testid="diff">
-      {props.original} → {props.modified}
-    </div>
-  ),
-}));
-
-const byId = (id: string) => screen.getByTestId(`review-${id}`);
-const missing = (id: string | RegExp) => expect(screen.queryByTestId(id)).toBeNull();
-const click = (id: string) => userEvent.click(byId(id));
-const setOpen = (open: boolean) => act(() => useOverlaysStore.getState().setReviewOpen(open));
-// Radix tabs activate on mouse-down, not on click.
-const chooseScope = (scope: string) => fireEvent.mouseDown(byId(`scope-${scope}`));
-const rows = () => screen.getAllByTestId(/^review-file-row-/).map((row) => row.textContent);
-
-async function openReview() {
-  render(<ReviewPanel />);
-  setOpen(true);
-  await screen.findByTestId('diff');
-}
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  setOpen(false);
-  identity.current = { projectId: 'proj-1', chatId: 'chat-1', noProject: false };
-  git.getGitStatus.mockResolvedValue([
-    { path: 'src/a.ts', status: 'M' },
-    { path: 'README.md', status: '??' },
-  ]);
-  const stat = { path: 'src/a.ts', additions: 18, deletions: 7 };
-  git.getWorkingStat.mockResolvedValue({ files: [stat], totalAdditions: 18, totalDeletions: 7 });
-  git.getGitBranch.mockResolvedValue({ branch: 'feat/x' });
-  git.getWorkingDiff.mockResolvedValue({ original: 'old', modified: 'new', diff: '', source: 'git' });
-});
+import {
+  byId,
+  chooseScope,
+  click,
+  files,
+  git,
+  missing,
+  openReview,
+  refocus,
+  renderPanel,
+  rows,
+  session,
+  setOpen,
+} from './review-panel-fixture';
 
 it('reads nothing until it opens, then shows the working tree against HEAD, first file selected', async () => {
-  render(<ReviewPanel />);
+  renderPanel();
   missing('review-modal');
-  expect(git.getGitStatus).not.toHaveBeenCalled();
+  expect(git.getGitWorkingTree).not.toHaveBeenCalled();
 
   setOpen(true);
   expect(await screen.findByTestId('diff')).toHaveTextContent('old → new');
-  expect(git.getGitStatus).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'chat-1');
+  expect(git.getGitWorkingTree).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'chat-1');
   expect(files.getSessionFiles).not.toHaveBeenCalled();
   expect(git.getBranchDiffs).not.toHaveBeenCalled();
   expect(git.getWorkingDiff).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'src/a.ts', { chatId: 'chat-1' });
@@ -78,8 +38,8 @@ it('reads nothing until it opens, then shows the working tree against HEAD, firs
   ]);
   expect(screen.getByText('Changed files')).toBeInTheDocument();
   expect(rows()).toEqual(['Ma.tssrc', 'AREADME.md']);
-  expect(byId('file-row-src/a.ts')).toHaveClass('bg-chrome-selected');
-  expect(byId('file-row-README.md')).not.toHaveClass('bg-chrome-selected');
+  expect(byId('file-row-src/a.ts')).toHaveAttribute('aria-current', 'true');
+  expect(byId('file-row-README.md')).not.toHaveAttribute('aria-current');
   expect(byId('file-counts').textContent).toBe('2 files · +18 −7');
   expect(byId('file-toolbar-stat').textContent).toBe('+18−7');
   expect(screen.getAllByTestId(/^review-file-stat-/)).toHaveLength(2);
@@ -89,7 +49,7 @@ it('reads the open diff again when the files are read again, showing the old one
   await openReview();
   let arrive!: (diff: object) => void;
   git.getWorkingDiff.mockReturnValueOnce(new Promise((done) => (arrive = done)));
-  await act(async () => window.dispatchEvent(new Event('focus')));
+  await refocus();
   await waitFor(() => expect(git.getWorkingDiff).toHaveBeenCalledTimes(2));
   expect(screen.getByTestId('diff')).toHaveTextContent('old → new');
   await act(async () => arrive({ original: 'old', modified: 'edited again' }));
@@ -174,6 +134,36 @@ it('counts the viewed files, marks them in the list and warns about the rest', a
   missing('review-commit-unviewed-warning');
 });
 
+it('takes a file that changed for not viewed, and leaves the others viewed', async () => {
+  await openReview();
+  await click('viewed-toggle');
+  await click('file-row-README.md');
+  await click('viewed-toggle');
+  expect(byId('viewed-counter')).toHaveTextContent('2/2 viewed');
+
+  const changed = [
+    { path: 'src/a.ts', status: 'M', version: 'a-2' },
+    { path: 'README.md', status: '??', version: 'readme-1' },
+  ];
+  git.getGitWorkingTree.mockResolvedValue({ files: changed, treeState: 'tree-2' });
+  await refocus();
+  expect(byId('viewed-counter')).toHaveTextContent('1/2 viewed');
+  expect(byId('commit-unviewed-warning')).toHaveTextContent('1 file not viewed');
+  expect(screen.getByText('a.ts')).not.toHaveClass('line-through');
+  expect(within(byId('file-row-README.md')).getByText('README.md')).toHaveClass('line-through');
+
+  await click('file-row-src/a.ts');
+  await click('viewed-toggle');
+  expect(byId('viewed-counter')).toHaveTextContent('2/2 viewed');
+
+  // `git rm --cached` lists the file twice.
+  const untracked = [...changed, { path: 'README.md', status: 'D', version: 'readme-1' }];
+  git.getGitWorkingTree.mockResolvedValue({ files: untracked, treeState: 'tree-3' });
+  await refocus();
+  expect(byId('viewed-counter')).toHaveTextContent('3/3 viewed');
+  missing('review-commit-unviewed-warning');
+});
+
 it('commits with the typed message, showing progress, a failure and the committed state', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   let fail!: (error: Error) => void;
@@ -187,13 +177,13 @@ it('commits with the typed message, showing progress, a failure and the committe
   await click('commit-suggestion-feat');
   await userEvent.type(byId('commit-input'), 'do the thing');
   await click('commit-submit');
-  expect(git.gitCommit).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'feat: do the thing', 'chat-1');
+  expect(git.gitCommit).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'feat: do the thing', 'tree-1', 'chat-1');
   expect(byId('commit-submit')).toHaveTextContent('Committing…');
   expect(byId('commit-submit')).toBeDisabled();
 
   await act(async () => fail(new Error('nothing to commit')));
   expect(byId('commit-error')).toHaveTextContent('nothing to commit');
-  git.getGitStatus.mockResolvedValue([]);
+  git.getGitWorkingTree.mockResolvedValue({ files: [], treeState: 'tree-2' });
   git.getWorkingStat.mockResolvedValue({ files: [], totalAdditions: 0, totalDeletions: 0 });
   await click('commit-submit');
   expect(screen.getByText('Changes committed')).toBeInTheDocument();
@@ -204,22 +194,20 @@ it('commits with the typed message, showing progress, a failure and the committe
   expect(useOverlaysStore.getState().reviewOpen).toBe(false);
 });
 
-it.each([
-  ['the folder', { projectPath: '/repos/docs' }, '/repos/docs'],
-  ['the worktree', { projectPath: '/repos/docs', worktreePath: '/wt/docs' }, '/wt/docs'],
-])('reads and commits in %s chosen for an unsent session', async (_place, chosen, folder) => {
-  identity.current = { projectId: 'proj-1', noProject: false, ...chosen };
+it('reads and commits in the folder chosen for an unsent session', async () => {
+  const folder = '/repos/docs';
+  session.identity = { projectId: 'proj-1', noProject: false, draftFolder: folder };
   git.getBranchDiffs.mockResolvedValue({ branch: 'feat/x', baseBranch: null, mergeBase: null, files: [] });
   git.gitCommit.mockResolvedValue({ commit: 'abc' });
   await openReview();
-  for (const read of [git.getGitStatus, git.getWorkingStat, git.getGitBranch]) {
+  for (const read of [git.getGitWorkingTree, git.getWorkingStat, git.getGitBranch]) {
     expect(read).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', { folder });
   }
   expect(git.getWorkingDiff).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'src/a.ts', { folder });
 
   await userEvent.type(byId('commit-input'), 'docs: x');
   await click('commit-submit');
-  expect(git.gitCommit).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'docs: x', { folder });
+  expect(git.gitCommit).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'docs: x', 'tree-1', { folder });
 
   chooseScope('branch');
   await waitFor(() => expect(git.getBranchDiffs).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', { folder }));
@@ -241,8 +229,8 @@ it.each([
 it('says it is loading, then that it failed, without counts, and loads again on Retry', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   let fail!: (error: Error) => void;
-  git.getGitStatus.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
-  render(<ReviewPanel />);
+  git.getGitWorkingTree.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  renderPanel();
   setOpen(true);
   const unknown = () => {
     missing('review-file-tree-empty');
@@ -274,17 +262,21 @@ it.each([
   stop();
 });
 
-it('says when a diff could not be loaded', async () => {
+it('says when a diff could not be loaded again, instead of showing the old one, until it can', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  git.getWorkingDiff.mockRejectedValue(new Error('network error'));
-  render(<ReviewPanel />);
-  setOpen(true);
-  expect(await screen.findByText(/failed to load diff/i)).toBeInTheDocument();
+  await openReview();
+  git.getWorkingDiff.mockRejectedValueOnce(new Error('network error'));
+  await refocus();
+  expect(screen.getByText(/failed to load diff/i)).toBeInTheDocument();
+  missing('diff');
+  await refocus();
+  expect(screen.getByTestId('diff')).toHaveTextContent('old → new');
+  expect(screen.queryByText(/failed to load diff/i)).toBeNull();
 });
 
 it('asks git for nothing in a chat without a project (#346)', async () => {
-  identity.current = { projectId: undefined, chatId: 'chat-1', noProject: true };
-  render(<ReviewPanel />);
+  session.identity = { projectId: undefined, chatId: 'chat-1', noProject: true };
+  renderPanel();
   setOpen(true);
   expect(screen.getByText('No changes to review')).toBeInTheDocument();
   for (const read of [...Object.values(git), ...Object.values(files)]) expect(read).not.toHaveBeenCalled();

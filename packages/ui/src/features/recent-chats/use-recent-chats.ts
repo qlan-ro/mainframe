@@ -5,11 +5,10 @@ import { takeTurn, useOpening } from '@/features/sessions/navigation-turn';
 import { hasColumnGuest } from '@/features/sessions/new-thread/column-guest';
 import { useOpenWorkerSession } from '@/features/sessions/sidebar/use-open-worker-session';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
+import { isModalOpen } from '@/features/shortcuts/eligibility';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { log, onCloseTabMenu } from '@/lib/tauri/bridge';
 import { recentChat, useRecentChats } from './recent-chats';
-
-const OPEN_DIALOG = '[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]';
 
 function useStep(): (direction: 1 | -1) => void {
   const { threads } = useAui();
@@ -36,7 +35,7 @@ function useStep(): (direction: 1 | -1) => void {
 /** ⌘W is the native menu's Previous Chat item, so it arrives as an event and not as a key. */
 function useCloseMenu(onClose: () => void): void {
   const close = useEffectEvent(() => {
-    if (document.querySelector(OPEN_DIALOG) == null) onClose();
+    if (!isModalOpen()) onClose();
   });
   useEffect(() => {
     let disposed = false;

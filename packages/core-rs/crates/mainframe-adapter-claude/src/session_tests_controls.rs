@@ -207,10 +207,8 @@ async fn live_auto_uses_its_control_response() {
             &*sink,
         );
         if response == "success" {
-            assert_eq!(
-                s.permission_report.lock_recover().effective,
-                Some(PermissionMode::Auto)
-            );
+            let lifted = &read_json(&mut rx)["request"]["settings"];
+            assert_eq!(*lifted, json!({ "useAutoModeDuringPlan": null }));
         }
         pending.await.unwrap().unwrap();
         assert_eq!(

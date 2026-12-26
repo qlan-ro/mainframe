@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { onFirstClick } from '@/lib/first-click';
 
 export interface ConfirmDialogSuppress {
   label: string;
@@ -66,6 +67,9 @@ export function ConfirmDialog({
   suppress,
   testid = 'confirm-dialog',
 }: ConfirmDialogProps) {
+  // The dialog can open under the pointer, between the two clicks of a double click.
+  const cancel = onFirstClick(onCancel);
+  const confirm = onFirstClick(onConfirm);
   // Rendered closed rather than early-returning null: unmounting a Radix
   // modal while it is still open leaves `pointer-events: none` on <body>.
   // Driving `open` lets Radix close (and clean up) before anything unmounts.
@@ -90,7 +94,7 @@ export function ConfirmDialog({
             data-testid={`${testid}-cancel`}
             onClick={(e) => {
               e.preventDefault();
-              onCancel();
+              cancel(e);
             }}
           >
             {cancelLabel}
@@ -100,7 +104,7 @@ export function ConfirmDialog({
             variant={destructive ? 'destructive' : 'default'}
             onClick={(e) => {
               e.preventDefault();
-              onConfirm();
+              confirm(e);
             }}
           >
             {confirmLabel}
