@@ -35,7 +35,7 @@ export function LinkAddress({ address, children }: LinkAddressProps) {
         }}
       >
         <div className="flex w-full items-center gap-2">
-          <span className="min-w-0 truncate">{address}</span>
+          <span className="min-w-0 whitespace-normal wrap-anywhere">{address}</span>
           <button
             type="button"
             data-testid="chat-link-copy-url"

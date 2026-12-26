@@ -1,3 +1,4 @@
+import { OrderedList, QuoteListItem, useQuotableItem } from './QuoteListItem';
 /**
  * Markdown list rendering: native markers, and a task-list checkbox that reads
  * as a state rather than as a disabled control (T1b).
@@ -10,32 +11,43 @@ import { cn } from '@/lib/utils';
 
 export function MarkdownUl({ className, ...props }: ComponentProps<'ul'>) {
   return (
-    <ul
-      className={cn(
-        'aui-md-ul my-2 list-disc pl-5.5 [&.contains-task-list]:list-none [&.contains-task-list]:pl-0',
-        className,
-      )}
-      {...props}
-    />
+    <OrderedList value={false}>
+      <ul
+        className={cn(
+          'aui-md-ul my-2 list-disc pl-5.5 [&.contains-task-list]:list-none [&.contains-task-list]:pl-0',
+          className,
+        )}
+        {...props}
+      />
+    </OrderedList>
   );
 }
 
 export function MarkdownOl({ className, ...props }: ComponentProps<'ol'>) {
-  return <ol className={cn('aui-md-ol my-2 list-decimal pl-5.5', className)} {...props} />;
+  return (
+    <OrderedList value>
+      <ol className={cn('aui-md-ol my-2 list-decimal pl-5.5', className)} {...props} />
+    </OrderedList>
+  );
 }
 
-export function MarkdownLi({ className, ...props }: ComponentProps<'li'>) {
+export function MarkdownLi({ className, children, ...props }: ComponentProps<'li'>) {
+  const quotable = useQuotableItem();
   return (
     <li
       className={cn(
         'aui-md-li mt-1',
+        quotable && 'group/point relative pr-7',
         // A done task is struck through. The box is in the item, or in its first paragraph in a loose list.
         className?.includes('task-list-item') &&
           'aui-md-li-task has-[>[data-checked=true],>p>[data-checked=true]]:text-muted-foreground has-[>[data-checked=true],>p>[data-checked=true]]:line-through',
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      {quotable && <QuoteListItem />}
+    </li>
   );
 }
 

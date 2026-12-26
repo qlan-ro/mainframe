@@ -41,7 +41,7 @@ it.each([false, true])('wraps code and fades tables by default only on touch (%s
     <TooltipProvider>
       <MarkdownBody
         text={[
-          '```text\nA long line\n```',
+          '```text\nA long line\nb\nc\nd\n```',
           `[${url}](${url})`,
           '| A | B |\n| --- | --- |\n| 1 | 2 |',
           '![Garden](https://example.test/garden.png)',

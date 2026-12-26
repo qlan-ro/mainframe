@@ -90,3 +90,20 @@ it('a selection in an agent’s step or prompt is of the message that started it
   expect(sourceOf(screen.getByTestId('chat-agent-prompt'))).toBe('n2');
   expect(sourceOf(screen.getByTestId('chat-agent-result'))).toBe('n2');
 });
+
+it('quotes a single numbered point with the keyboard', async () => {
+  render(
+    <TurnFixture
+      rootId="points"
+      messages={[
+        prompt('Choices?', 'u1'),
+        assistant([text('1. First\n2. **Second** option')], 'a1', { stamps: stamps('u1', ['answer']) }),
+      ]}
+    />,
+  );
+  const [first, second] = screen.getAllByTestId('chat-quote-list-item');
+  first!.focus();
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(second).toHaveFocus();
+  expect(liveQuote()?.text).toBe('Second option');
+});
