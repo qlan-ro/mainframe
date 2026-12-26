@@ -29,7 +29,7 @@ export function DeleteRow({ project, api }: { project: CloudProject; api: CloudA
         <Button
           type="button"
           variant="destructive"
-          disabled={!api}
+          disabledReason={api ? undefined : 'Reconnect to Mainframe Cloud first'}
           onClick={() => ask({ kind: 'delete' })}
           data-testid="cloud-team-delete-project"
         >

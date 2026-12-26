@@ -129,10 +129,12 @@ function PublishReview(props: Props) {
             size="sm"
             variant={conflict || pending?.overwrite ? 'destructive' : 'default'}
             data-testid="published-submit"
-            disabled={action.busy || published || (!pending && (!destination.value || archived))}
+            busy={action.busy}
+            disabled={published || (!pending && archived)}
+            disabledReason={pending || destination.value ? undefined : 'Choose where to publish first'}
             onClick={publish}
           >
-            {action.busy ? 'Publishing…' : button}
+            {button}
           </Button>
         </DialogFooter>
       </DialogContent>

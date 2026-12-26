@@ -89,11 +89,15 @@ interface ButtonProps {
 export function PublishButton({ disabled, hint, onClick }: ButtonProps) {
   return (
     <Hint label={hint}>
-      <span className="inline-flex">
-        <Button size="xs" data-testid="draft-publish" disabled={disabled} onClick={onClick}>
-          Publish…
-        </Button>
-      </span>
+      <Button
+        size="xs"
+        data-testid="draft-publish"
+        disabled={disabled}
+        disabledReason={disabled ? hint : undefined}
+        onClick={onClick}
+      >
+        Publish…
+      </Button>
     </Hint>
   );
 }

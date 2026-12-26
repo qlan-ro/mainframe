@@ -80,7 +80,12 @@ export function PersonalItemForm({ item, items = [], pick, projects, save, cance
         <span className="flex min-w-0 items-center gap-2">
           <ProjectSelect projects={projects} projectId={projectId} changeProject={setProjectId} testId={testId} />
           {!item && (
-            <Button type="submit" variant="outline" disabled={!title.trim()} data-testid={testId}>
+            <Button
+              type="submit"
+              variant="outline"
+              disabledReason={title.trim() ? undefined : 'Write something first'}
+              data-testid={testId}
+            >
               Add
             </Button>
           )}

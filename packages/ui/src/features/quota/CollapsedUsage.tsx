@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Progress } from '@/components/ui/progress';
 import { ProviderLogo } from '@/features/shared/ProviderLogo';
 import { cn } from '@/lib/utils';
@@ -67,7 +68,7 @@ function PickerUsage({ items, label }: { items: UsageWindow[]; label: string }) 
       <span className="sr-only">{label}</span>
       {items.map((item) => (
         <span key={item.key} aria-hidden className="flex min-w-0 flex-1 items-center gap-1">
-          <span className="truncate">{item.label}</span>
+          <FadeLabel>{item.label}</FadeLabel>
           <Progress
             value={item.usedPercent}
             className={cn(

@@ -51,6 +51,7 @@ export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; r
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
+        showCloseButton={false}
         data-testid="voice-setup"
         className="sm:max-w-md"
         // The panel takes the focus when voice starts.
@@ -77,7 +78,11 @@ export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; r
             <Button type="button" variant="outline" data-testid="voice-setup-cancel" onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" data-testid="voice-setup-start" disabled={needsKey}>
+            <Button
+              type="submit"
+              data-testid="voice-setup-start"
+              disabledReason={needsKey ? 'Enter your OpenAI key first' : undefined}
+            >
               {keepsRecording ? 'Transcribe the recording' : subject.dictate ? 'Start dictation' : 'Start talking'}
             </Button>
           </DialogFooter>

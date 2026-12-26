@@ -116,17 +116,14 @@ export function PairingSection({ port, address, offReason, onPaired }: Props) {
           variant="outline"
           data-testid={active ? 'pairing-regenerate-code' : 'pairing-generate-code'}
           busy={busy}
+          error={error ? 'Couldn’t make a pairing code' : undefined}
           disabled={!!offReason}
           onClick={generate}
         >
           {active ? 'Generate new' : 'Generate pairing code'}
         </Button>
       </SettingRow>
-      {error && (
-        <p role="alert" className="text-meta text-fail">
-          Could not generate a pairing code. Try again.
-        </p>
-      )}
+
       {active && !offReason && (
         <div className="flex flex-wrap items-center gap-4">
           {link && <QRCodeSVG value={link} marginSize={4} size={160} title="Scan to pair with Mainframe" />}

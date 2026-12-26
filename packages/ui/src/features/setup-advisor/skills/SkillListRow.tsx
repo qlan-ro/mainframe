@@ -16,6 +16,7 @@
  * the action *does*, not just how it looks: an installed row's button becomes
  * Uninstall. `focusWithin` keeps that reachable without a pointer.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
 import { BadgeCheck } from 'lucide-react';
 import type { SkillsCliScope } from '@qlan-ro/mainframe-types';
@@ -62,7 +63,7 @@ export function SkillListRow({ row, running, disabled, onInstall, onUninstall }:
       </span>
       {row.isOfficial ? <BadgeCheck className="size-3.5 shrink-0 text-accent-ink" aria-label="Official" /> : null}
       {row.source ? (
-        <span className="min-w-0 max-w-[28%] truncate font-mono text-meta text-muted-foreground">{row.source}</span>
+        <FadeLabel className="max-w-[28%] font-mono text-meta text-muted-foreground">{row.source}</FadeLabel>
       ) : null}
       {/* Fixed width so the counts right-align into a column instead of raggedly trailing each source. */}
       <span className="w-[44px] shrink-0 text-right text-xs tabular-nums text-muted-foreground">

@@ -20,12 +20,12 @@ export function GeneralPane() {
   return (
     <div data-testid="settings-pane-general" className="flex flex-col">
       <section className="flex flex-col gap-1 border-t border-border py-5 first:border-t-0 first:pt-0 [&:not(:has(button))]:hidden">
-        <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
+        <h3 className="text-label font-medium text-muted-foreground">Appearance</h3>
         <AppearanceControls />
       </section>
 
       <section className="flex flex-col gap-1 border-t border-border py-5 first:border-t-0 first:pt-0 [&:not(:has(button))]:hidden">
-        <h3 className="text-sm font-semibold text-foreground">
+        <h3 className="text-label font-medium text-muted-foreground">
           Updates <Version />
         </h3>
         <UpdateChannelRow />

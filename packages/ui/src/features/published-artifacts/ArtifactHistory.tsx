@@ -140,7 +140,7 @@ function HistoryList({ versions, current, latestVersion, members, busy, onOpen, 
             size="xs"
             variant="outline"
             data-testid={`published-version-${item.version}`}
-            disabled={item.version === current}
+            disabledReason={item.version === current ? 'This version is on screen' : undefined}
             onClick={() => onOpen(item.version)}
           >
             {item.version === current ? 'Open now' : 'Open'}

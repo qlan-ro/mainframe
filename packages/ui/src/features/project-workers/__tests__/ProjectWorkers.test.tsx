@@ -180,7 +180,7 @@ it('revokes and grants a live membership on one worker, replaying an uncertain r
   const dialog = within(screen.getByRole('alertdialog'));
   expect(dialog.getByText(/Shared links they created/)).toBeVisible();
   await user.click(dialog.getByRole('button', { name: 'Remove access' }));
-  await user.click(await dialog.findByRole('button', { name: 'Retry' }));
+  await user.click(await dialog.findByRole('button', { name: 'Try again' }));
   await user.click(await screen.findByRole('button', { name: 'Allow Rae' }));
   expect(screen.getByRole('alertdialog')).toHaveTextContent(/Whoever runs the server has to start it there before Rae/);
   await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Allow' }));
@@ -215,6 +215,7 @@ it('requires a new review after a stale revision and removes a worker only once 
   expect(screen.getByText(/Published project material stays available/)).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(retired()).toEqual([]);
+  await user.keyboard('{Escape}');
   await pick(user, 'Remove from project…');
   await user.click(confirm());
   expect(await screen.findByRole('alert')).toHaveTextContent(/make your change again/);
@@ -329,7 +330,7 @@ describe('a worker this Mac installed over SSH', () => {
     const { calls, personalWorkers } = installed('2.9.0');
     await user.click(await screen.findByRole('button', { name: 'Manage Build server' }));
     await user.click(screen.getByRole('menuitem', { name: 'Update worker…' }));
-    const dialog = within(screen.getByRole('alertdialog', { name: 'Update Build server?' }));
+    const dialog = within(screen.getByRole('alertdialog', { name: 'Update worker?' }));
     expect(dialog.getByText(/Running work on this worker stops, for your teammates too/)).toBeVisible();
     expect(calls).toEqual([]);
 
@@ -338,9 +339,10 @@ describe('a worker this Mac installed over SSH', () => {
     expect(await dialog.findByRole('alert')).toHaveTextContent(outdated.message);
     expect(calls).toEqual([]);
 
-    await user.click(dialog.getByRole('button', { name: 'Update worker' }));
+    await user.click(dialog.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(calls).toEqual(['install native', 'start native']);
+    await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Manage Build server' }));
     expect(screen.queryByRole('menuitem', { name: 'Update worker…' })).toBeNull();
   });

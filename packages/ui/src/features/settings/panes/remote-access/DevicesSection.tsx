@@ -1,10 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, RowActions } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
-import { LoadError, LoadingLine } from '../shared/LoadState';
+import { StateRow } from '@/features/shared/StateRow';
 import { SettingRow } from '../shared/SettingRow';
-import { SaveError, saveErrorMessage } from '../shared/SaveError';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { getDevices, removeDevice } from '../../../../lib/api/remote-access';
 import type { Device } from '@qlan-ro/mainframe-types';
@@ -14,22 +13,32 @@ interface DevicesSectionProps {
 }
 
 export function DevicesSection({ port }: DevicesSectionProps): React.ReactElement {
-  const { devices, loadFailed, removeError, load, remove } = useDevices(port);
+  const { devices, loadFailed, load, remove } = useDevices(port);
 
   return (
     <div data-testid="settings-remote-access-devices-section">
       {loadFailed ? (
-        <LoadError message="Could not load paired devices." onRetry={load} testId="remote-access-devices-retry" />
+        <StateRow
+          state="failed"
+          message="Couldn’t load paired devices"
+          reason="Mainframe didn’t answer"
+          onRetry={load}
+          testId="remote-access-devices-retry"
+        />
       ) : devices === null ? (
-        <LoadingLine label="Loading devices…" />
+        <StateRow
+          state="loading"
+          message="Loading devices…"
+          onRetry={load}
+          testId="remote-access-devices-loading-retry"
+        />
       ) : devices.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No paired devices.</p>
+        <StateRow state="empty" message="No paired devices" />
       ) : (
         devices.map((device) => (
-          <DeviceRow key={device.deviceId} device={device} onRemove={(target) => void remove(target)} />
+          <DeviceRow key={device.deviceId} device={device} onRemove={(anchor) => void remove(device, anchor)} />
         ))
       )}
-      <SaveError message={removeError} />
     </div>
   );
 }
@@ -38,8 +47,6 @@ function useDevices(port: number) {
   /** null until the daemon first answers. */
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [removeError, setRemoveError] = useState<string | null>(null);
-
   const load = useCallback(() => {
     setLoadFailed(false);
     getDevices(port)
@@ -53,46 +60,49 @@ function useDevices(port: number) {
   useEffect(load, [load]);
 
   const remove = useCallback(
-    async ({ deviceId, deviceName }: Device) => {
-      setRemoveError(null);
-      const confirmed = await requestConfirm({
-        title: `Remove ${deviceName}?`,
+    async ({ deviceId, deviceName }: Device, anchor: HTMLElement) => {
+      const removed = await requestConfirm({
+        anchor,
+        title: 'Remove device?',
+        name: deviceName,
         body: 'It loses access to Mainframe until you pair it again.',
-        confirmLabel: 'Remove',
+        action: () => removeDevice(port, deviceId),
+        confirmLabel: 'Remove device',
+        pendingLabel: 'Removing…',
         destructive: true,
         testid: 'remote-access-device-remove-confirm',
       });
-      if (!confirmed) return;
-      setDevices((prev) => prev && prev.filter((d) => d.deviceId !== deviceId));
-      try {
-        await removeDevice(port, deviceId);
-      } catch (err) {
-        console.warn('[settings/DevicesSection] failed to remove device', err);
-        setRemoveError(`Could not remove ${deviceName}: ${saveErrorMessage(err)}`);
-        load();
-      }
+      if (removed) setDevices((prev) => prev && prev.filter((d) => d.deviceId !== deviceId));
     },
-    [port, load],
+    [port],
   );
 
-  return { devices, loadFailed, removeError, load, remove };
+  return { devices, loadFailed, load, remove };
 }
 
-function DeviceRow({ device, onRemove }: { device: Device; onRemove: (device: Device) => void }): React.ReactElement {
+function DeviceRow({
+  device,
+  onRemove,
+}: {
+  device: Device;
+  onRemove: (anchor: HTMLElement) => void;
+}): React.ReactElement {
   return (
     <SettingRow label={device.deviceName} description={`Paired ${new Date(device.createdAt).toLocaleDateString()}`}>
-      <Hint label="Remove device">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          data-testid={`remote-access-device-remove-${device.deviceId}`}
-          onClick={() => onRemove(device)}
-          aria-label={`Remove ${device.deviceName}`}
-          className="text-muted-foreground hover:text-destructive"
-        >
-          <Trash2 />
-        </Button>
-      </Hint>
+      <RowActions>
+        <Hint label="Remove device">
+          <Button
+            variant="ghost"
+            size="icon"
+            data-testid={`remote-access-device-remove-${device.deviceId}`}
+            onClick={(event) => onRemove(event.currentTarget)}
+            aria-label={`Remove ${device.deviceName}`}
+            className="text-muted-foreground hover:text-destructive"
+          >
+            <Trash2 />
+          </Button>
+        </Hint>
+      </RowActions>
     </SettingRow>
   );
 }

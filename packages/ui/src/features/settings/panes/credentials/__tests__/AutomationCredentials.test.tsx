@@ -1,9 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { it, expect, vi, afterEach } from 'vitest';
+import { beforeEach, it, expect, vi, afterEach } from 'vitest';
 import { connect, credential, FakeWorker } from '@/features/credentials/__tests__/fake-worker';
 import { resetHostForTesting } from '@/lib/host';
 import { CredentialsPane } from '../CredentialsPane';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+
+beforeEach(() => void render(<ConfirmDialogHost />));
 
 afterEach(() => {
   vi.unstubAllGlobals();

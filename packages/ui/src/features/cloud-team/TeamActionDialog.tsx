@@ -1,9 +1,9 @@
+import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { invitationName } from './invitation-names';
 import type { CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -93,14 +93,12 @@ export function TeamActionDialog({
           <AlertDialogCancel disabled={busy} data-testid="cloud-team-action-cancel">
             {leave?.transferred ? 'Stay a member' : 'Cancel'}
           </AlertDialogCancel>
-          <AlertDialogAction
+          <Button
             variant={action?.kind === 'transfer' ? 'default' : 'destructive'}
-            disabled={busy || !!(chooseOwner && !leave.successor)}
+            busy={busy}
+            disabledReason={chooseOwner && !leave.successor ? 'Choose the new owner first' : undefined}
             data-testid="cloud-team-action-confirm"
-            onClick={(event) => {
-              event.preventDefault();
-              onConfirm();
-            }}
+            onClick={onConfirm}
           >
             {busy
               ? copy?.pending
@@ -109,7 +107,7 @@ export function TeamActionDialog({
                 : leave?.transferred
                   ? 'Retry leaving'
                   : copy?.confirm}
-          </AlertDialogAction>
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

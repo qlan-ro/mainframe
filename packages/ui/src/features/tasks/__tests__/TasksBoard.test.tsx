@@ -132,7 +132,7 @@ describe('TasksBoard — tasks that did not load', () => {
   it('shows the error in place of the columns when nothing loaded', async () => {
     mockError = 'offline';
     renderBoard(['proj-1']);
-    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load tasks.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load tasks');
     expect(screen.queryByText('Nothing here')).toBeNull();
     mockLoad.mockClear();
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -165,7 +165,7 @@ describe('TasksBoard — project scope', () => {
 
     await userEvent.click(screen.getByTestId('tasks-card-menu-2'));
     await userEvent.click(screen.getByTestId('tasks-card-delete-2'));
-    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete “todo-b”?');
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete task?');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(mockRemove).not.toHaveBeenCalled();
 
@@ -313,7 +313,7 @@ describe('TasksBoard — project filter and shared tasks', () => {
     mockTodos = [TODO_A];
     mockError = 'offline';
     renderBoard(['proj-1', 'proj-2']);
-    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load every task.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load every task');
     expect(screen.getByTestId('tasks-card-1')).toBeVisible();
     mockLoad.mockClear();
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));

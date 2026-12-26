@@ -63,10 +63,11 @@ function SaveActions({ editor }: { editor: DraftEditor }) {
         size="xs"
         variant="outline"
         data-testid="artifact-library-save"
-        disabled={!dirty || saving || conflict !== null}
+        busy={saving}
+        disabledReason={conflict ? 'Choose which version to keep first' : dirty ? undefined : 'Everything is saved'}
         onClick={() => void save()}
       >
-        {saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}
+        {dirty ? 'Save' : 'Saved'}
       </Button>
     </>
   );

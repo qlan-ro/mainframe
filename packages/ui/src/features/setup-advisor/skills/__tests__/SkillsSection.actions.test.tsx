@@ -62,9 +62,8 @@ describe('SkillsSection — install from a row', () => {
       await press(`skills-row-scope-${key}-${scope}`);
 
       expect(api.installSkills).toHaveBeenCalledExactlyOnceWith('proj-a', source, ['pdf'], scope, adapterId);
-      expect(rowAction(key)).toHaveTextContent('Installing');
       expect(rowAction(key)).toHaveAttribute('aria-busy', 'true');
-      expect(rowAction(key)).toBeDisabled();
+      expect(rowAction(key)).toHaveAttribute('aria-disabled', 'true');
       for (const other of others) {
         expect(rowAction(other)).toBeDisabled();
         expect(rowAction(other)).not.toHaveAttribute('aria-busy');
@@ -101,7 +100,7 @@ describe('SkillsSection — uninstall', () => {
 
     await press(`skills-row-action-${SHADCN_KEY}`);
     expect(api.uninstallSkills).toHaveBeenCalledExactlyOnceWith('proj-a', ['shadcn'], scope, adapterId);
-    expect(rowAction(SHADCN_KEY)).toHaveTextContent('Removing');
+    expect(rowAction(SHADCN_KEY)).toHaveAttribute('aria-busy', 'true');
     expect(rowAction(SHADCN_KEY)).toHaveAttribute('aria-busy', 'true');
 
     mockManifest([]);
@@ -122,14 +121,9 @@ describe('SkillsSection — uninstall', () => {
   });
 
   it.each([
-    ['project', ['project'], 'Uninstall "release-notes" in this project?', ''],
-    ['global', ['global'], 'Uninstall "release-notes" for all projects?', ''],
-    [
-      'global',
-      ['project', 'global'],
-      'Uninstall "release-notes" for all projects?',
-      ' The copy in this project stays.',
-    ],
+    ['project', ['project'], 'Uninstall skill in this project?', ''],
+    ['global', ['global'], 'Uninstall skill for all projects?', ''],
+    ['global', ['project', 'global'], 'Uninstall skill for all projects?', ' The copy in this project stays.'],
   ] as const)('asks before deleting a hand-made skill (%s of %j)', async (scope, scopes, title, stays) => {
     const key = 'local:release-notes';
     const dialog = `skills-uninstall-confirm-${key}`;
@@ -140,7 +134,7 @@ describe('SkillsSection — uninstall', () => {
 
     await uninstall();
     expect(screen.getByRole('alertdialog', { name: title })).toHaveAccessibleDescription(
-      `Its files are deleted for good. It has no source, so it can't be installed again.${stays}`,
+      `release-notes Its files are deleted for good. It has no source, so it can’t be installed again.${stays}`,
     );
     await press(`${dialog}-cancel`);
     expect(api.uninstallSkills).not.toHaveBeenCalled();

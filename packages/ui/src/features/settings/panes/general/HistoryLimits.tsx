@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useEffect, useState } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -77,13 +78,14 @@ function useDaily({ port, id }: Context) {
             'Then delete older items daily on ' +
             workerInSentence(getActiveDaemon().label) +
             '. You cannot undo this.',
+          action: () => removeRows(port, id, days, rows),
+          pendingLabel: n ? 'Deleting…' : 'Turning on…',
           destructive: true,
           confirmLabel: n ? 'Delete ' + n + ' and turn on' : 'Turn on',
           testid: 'cleanup-enable',
         }))
       )
         return;
-      await removeRows(port, id, days, rows);
       if (getActiveDaemon().id === id) saveLimit(id, group, result(days, rows));
     } catch {
       setError(true);
@@ -120,11 +122,7 @@ export function Daily(ctx: Context) {
             </div>
           ))}
       </div>
-      {error && (
-        <p role="alert" className="text-fail">
-          Couldn’t save this limit. Check history before trying again.
-        </p>
-      )}
+      <FieldMessage error={error ? 'Couldn’t save this limit. Check history before trying again.' : undefined} />
     </>
   );
 }

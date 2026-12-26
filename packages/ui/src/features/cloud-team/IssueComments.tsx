@@ -1,3 +1,6 @@
+import { SectionHeader } from '@/components/ui/section-header';
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef, useState } from 'react';
 import type { CloudApi, CloudComment, CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
@@ -79,7 +82,7 @@ export function IssueComments({
 
   return (
     <div className="grid gap-3" data-testid="cloud-issues-comments">
-      <h3 className="text-sm font-medium">Comments</h3>
+      <SectionHeader className="p-0">Comments</SectionHeader>
       <CommentList status={status} loadError={loadError} comments={comments} members={members} />
       <CommentForm
         draft={draft}
@@ -107,18 +110,10 @@ function CommentList({
   members: readonly CloudMember[];
 }) {
   if (status === 'loading') {
-    return (
-      <p role="status" className="text-meta text-muted-foreground">
-        Loading comments…
-      </p>
-    );
+    return <StateRow state="loading" message="Loading comments…" />;
   }
   if (status === 'error') {
-    return (
-      <p role="alert" className="text-sm text-fail">
-        {loadError}
-      </p>
-    );
+    return <FieldMessage error={loadError} />;
   }
   if (comments.length === 0) return null;
   return (
@@ -180,19 +175,20 @@ function CommentForm({
         onChange={(event) => onDraftChange(event.target.value)}
       />
       {submitError && (
-        <p role="alert" className="text-sm text-fail" data-testid="cloud-issues-comment-error">
-          {submitError}
-        </p>
+        <div data-testid="cloud-issues-comment-error">
+          <FieldMessage error={submitError} />
+        </div>
       )}
       <div className="flex justify-end">
         <Button
           type="submit"
           size="sm"
           variant="outline"
-          disabled={!draft.trim() || submitting}
+          busy={submitting}
+          disabledReason={draft.trim() ? undefined : 'Write a comment first'}
           data-testid="cloud-issues-comment-submit"
         >
-          {submitting ? 'Posting…' : 'Comment'}
+          {submitError ? 'Try again' : 'Comment'}
         </Button>
       </div>
     </form>

@@ -215,7 +215,7 @@ it.each([
   await cloud.sync([STUDIO]);
   await user.type(screen.getByLabelText('Server'), 'dev@box');
   await user.type(screen.getByLabelText(/Name/), 'Build box');
-  expect(screen.getByRole('button', { name: 'Set up worker' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Set up worker' })).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('Try it opens the owner’s workspace and a session in its project', async () => {
@@ -244,7 +244,7 @@ it('takes no web address for a project’s worker, which would be paired for one
   await user.type(screen.getByLabelText('Server'), 'https://box.example');
   await user.type(screen.getByLabelText('Name'), 'Build box');
   expect(screen.getByLabelText('Server')).toHaveAccessibleDescription(/project’s worker needs an SSH login/);
-  expect(screen.getByRole('button', { name: 'Set up worker' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Set up worker' })).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('without SSH, goes straight to pairing by URL, under this computer’s name', async () => {

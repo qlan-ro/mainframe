@@ -141,7 +141,7 @@ it('waits for the sign-in, checks it again, and continues with what is signed in
   await start(user);
   await waitFor(() => expect(screen.getByTestId('worker-providers-claude-action')).toBeEnabled());
   expect(stepState('signin')).toBe('waiting');
-  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Continue' })).toHaveAttribute('aria-disabled', 'true');
 
   await user.click(screen.getByTestId('worker-providers-claude-action'));
   await screen.findByTestId('terminal');

@@ -1,7 +1,8 @@
+import { Button } from '@/components/ui/button';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useState } from 'react';
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -47,9 +48,9 @@ export function TrustDeviceDialog({ name = 'your teammate', code, trusted, onTru
         </AlertDialogHeader>
         <DeviceCode code={code} />
         {failed && (
-          <p role="alert" className="text-sm text-fail" data-testid="device-trust-error">
-            Couldn’t save this. Try again.
-          </p>
+          <div data-testid="device-trust-error">
+            <FieldMessage error="Couldn’t save this. Try again." />
+          </div>
         )}
         <AlertDialogFooter>
           {!trusted && (
@@ -57,16 +58,9 @@ export function TrustDeviceDialog({ name = 'your teammate', code, trusted, onTru
               Cancel
             </AlertDialogCancel>
           )}
-          <AlertDialogAction
-            disabled={busy}
-            data-testid="device-trust-confirm"
-            onClick={(event) => {
-              event.preventDefault();
-              void trust();
-            }}
-          >
-            {trusted ? 'Done' : 'Trust this device'}
-          </AlertDialogAction>
+          <Button busy={busy} data-testid="device-trust-confirm" onClick={() => void trust()}>
+            {failed ? 'Try again' : trusted ? 'Done' : 'Trust this device'}
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

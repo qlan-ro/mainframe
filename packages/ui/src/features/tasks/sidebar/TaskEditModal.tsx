@@ -72,8 +72,13 @@ function ModalFooter({ todo, retry, saving, canSave, onDelete, onStartSession }:
           Cancel
         </Button>
       </DialogClose>
-      <Button type="submit" data-testid="tasks-edit-save" disabled={!canSave || saving}>
-        {saving ? 'Saving…' : retry ? 'Retry' : todo ? 'Save changes' : 'Create task'}
+      <Button
+        type="submit"
+        data-testid="tasks-edit-save"
+        busy={saving}
+        disabledReason={canSave ? undefined : 'Give the task a title first'}
+      >
+        {retry ? 'Retry' : todo ? 'Save changes' : 'Create task'}
       </Button>
     </DialogFooter>
   );
@@ -118,6 +123,7 @@ export function TaskEditModal({
   return (
     <Dialog open onOpenChange={(next) => !next && leave()}>
       <DialogContent
+        showCloseButton={false}
         resizeKey="tasks-sidebar-edit"
         className="flex max-h-[85vh] flex-col sm:max-w-lg"
         onInteractOutside={keepOpen}

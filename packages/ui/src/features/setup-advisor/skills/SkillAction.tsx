@@ -11,7 +11,7 @@
  * button takes no focus, which would put uninstall out of reach of the
  * keyboard entirely. What you click is always what the label says.
  */
-import { Check, Loader2, Trash2 } from 'lucide-react';
+import { Check, Trash2 } from 'lucide-react';
 import type { SkillsCliScope } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -46,9 +46,8 @@ export function SkillAction(props: SkillActionProps) {
 
   if (running) {
     return (
-      <Button type="button" variant="ghost" size="sm" data-testid={testId} aria-busy disabled>
-        <Loader2 className="animate-spin" aria-hidden />
-        {row.scopes.length > 0 ? 'Removing' : 'Installing'}
+      <Button type="button" variant="ghost" size="sm" data-testid={testId} busy>
+        {row.scopes.length > 0 ? 'Remove' : 'Install'}
       </Button>
     );
   }

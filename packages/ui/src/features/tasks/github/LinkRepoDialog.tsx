@@ -6,6 +6,8 @@
  * sibling dialogs this one does not read `dialog` — the board mounts it only
  * while the link dialog is open, so every open refetches the remotes.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateRow } from '@/features/shared/StateRow';
 import React from 'react';
 import {
   Dialog,
@@ -15,7 +17,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
 import { Button } from '@/components/ui/button';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { listGitHubRemotes, type GitHubRemote } from '@/lib/api/git';
@@ -28,7 +29,7 @@ function RemoteRow({ remote }: { remote: GitHubRemote }): React.ReactElement {
   return (
     <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-accent">
       <RadioGroupItem data-testid={`tasks-github-remote-${remote.name}`} value={remote.name} className="shrink-0" />
-      <span className="min-w-0 flex-1 truncate text-sm text-foreground">{`${remote.owner}/${remote.repo}`}</span>
+      <FadeLabel className="flex-1 text-sm text-foreground">{`${remote.owner}/${remote.repo}`}</FadeLabel>
       <span className="shrink-0 font-mono text-xs text-muted-foreground">{remote.name}</span>
     </label>
   );
@@ -46,8 +47,10 @@ function RemoteList({ remotes, error, onRetry, selected, onSelect }: RemoteListP
   if (error !== null) {
     return (
       <div className="px-2 py-4">
-        <LoadError
-          message={`Couldn’t load the repositories: ${error}`}
+        <StateRow
+          state="failed"
+          message="Couldn’t load the repositories"
+          reason={error}
           onRetry={onRetry}
           testId="tasks-github-remotes-retry"
         />
@@ -57,7 +60,12 @@ function RemoteList({ remotes, error, onRetry, selected, onSelect }: RemoteListP
   if (remotes === null) {
     return (
       <div className="px-2 py-4">
-        <LoadingLine label="Loading repositories…" />
+        <StateRow
+          state="loading"
+          message="Loading repositories…"
+          onRetry={onRetry}
+          testId="tasks-github-remotes-loading-retry"
+        />
       </div>
     );
   }
@@ -163,7 +171,11 @@ export function LinkRepoDialog(): React.ReactElement {
         if (!next) closeDialog();
       }}
     >
-      <DialogContent data-testid="tasks-github-link-dialog" className="flex max-h-[85vh] flex-col">
+      <DialogContent
+        showCloseButton={false}
+        data-testid="tasks-github-link-dialog"
+        className="flex max-h-[85vh] flex-col"
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle>Link a GitHub repository</DialogTitle>
           <DialogDescription>
@@ -214,7 +226,11 @@ export function LinkRepoDialog(): React.ReactElement {
           <Button data-testid="tasks-github-link-cancel" variant="outline" onClick={closeDialog}>
             Cancel
           </Button>
-          <Button data-testid="tasks-github-link-confirm" disabled={!canConfirm} onClick={() => void confirm()}>
+          <Button
+            data-testid="tasks-github-link-confirm"
+            disabledReason={canConfirm ? undefined : 'Choose a repository first'}
+            onClick={() => void confirm()}
+          >
             Link repository
           </Button>
         </DialogFooter>

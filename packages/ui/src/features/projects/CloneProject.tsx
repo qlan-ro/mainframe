@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -89,16 +90,17 @@ export function CloneProject({ done, cancel, initialName, workerId, busy, setBus
           </div>
         )}
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-fail wrap-anywhere">
-          {error}
-        </p>
-      )}
+      <FieldMessage error={error} />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" data-testid="project-clone-back" onClick={busy ? stop : cancel}>
           {busy ? 'Cancel clone' : 'Back'}
         </Button>
-        <Button type="submit" data-testid="project-clone-start" disabled={!ready} busy={busy}>
+        <Button
+          type="submit"
+          data-testid="project-clone-start"
+          disabledReason={ready ? undefined : 'Fill in the address, name and folder first'}
+          busy={busy}
+        >
           Clone
         </Button>
       </div>

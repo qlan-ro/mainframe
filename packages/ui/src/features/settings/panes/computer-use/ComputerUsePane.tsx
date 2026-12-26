@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef, useState } from 'react';
 import type { ComputerState } from '@qlan-ro/mainframe-types';
 import { useComputerHost } from '@/features/computer-use/use-computer';
@@ -8,7 +9,6 @@ import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { errorMessage } from '@/lib/error-message';
 import { useAdapters } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
-import { LoadError, LoadingLine } from '../shared/LoadState';
 import { saveErrorMessage } from '../shared/SaveError';
 import { ToggleRow } from '../shared/ToggleRow';
 import { AlwaysAllowedApps } from './AlwaysAllowedApps';
@@ -43,13 +43,18 @@ export function ComputerUsePane({ port }: { port: number }) {
   const { host, error, refresh } = useComputerHost();
   if (error)
     return (
-      <LoadError
-        message={`Could not load Computer Use. ${errorMessage(error)}`}
-        onRetry={() => void refresh()}
+      <StateRow
+        state="failed"
+        message="Couldn’t load Computer Use"
+        reason={errorMessage(error)}
+        onRetry={refresh}
         testId="computer-use-retry"
       />
     );
-  if (!host) return <LoadingLine label="Loading Computer Use…" />;
+  if (!host)
+    return (
+      <StateRow state="loading" message="Loading Computer Use…" onRetry={refresh} testId="computer-use-loading-retry" />
+    );
   if (!host.supported)
     return (
       <p className="text-sm text-muted-foreground" data-testid="computer-use-unsupported">

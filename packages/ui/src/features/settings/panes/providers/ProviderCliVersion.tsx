@@ -1,7 +1,6 @@
 import { RowMenu } from '../shared/SettingRow';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { RotateCw } from 'lucide-react';
 import type { CliInstallMethod, ProviderCliStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { useProviderCliStatus, applyProviderCliStatus, applyProviderCliUpdateStarted } from '@/store/cli-update';
@@ -86,7 +85,11 @@ function ProgramMenu({ adapterId, edit, focusEdited, path, check, busy }: MenuPr
       }}
     >
       {check && (
-        <DropdownMenuItem disabled={busy} data-testid={'settings-' + adapterId + '-cli-check-button'} onSelect={check}>
+        <DropdownMenuItem
+          disabledReason={busy ? 'Mainframe is checking or updating now' : undefined}
+          data-testid={'settings-' + adapterId + '-cli-check-button'}
+          onSelect={check}
+        >
           Check for updates
         </DropdownMenuItem>
       )}
@@ -220,15 +223,8 @@ function UpdateAction({ status, adapterId, handleUpdate }: VersionProps & { hand
   return (
     <>
       {status.updateAvailable && status.canUpdate && (
-        <Button data-testid={`settings-${adapterId}-cli-update-button`} onClick={handleUpdate} disabled={running}>
-          {running ? (
-            <span className="flex items-center gap-1.5">
-              <RotateCw className="animate-spin" size={14} />
-              Updating…
-            </span>
-          ) : (
-            `Update to ${status.latestVersion}`
-          )}
+        <Button data-testid={`settings-${adapterId}-cli-update-button`} onClick={handleUpdate} busy={running}>
+          Update to {status.latestVersion}
         </Button>
       )}
     </>

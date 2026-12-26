@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -45,17 +46,23 @@ function useManual({ port, id, done }: ManualProps) {
   const [days, setDays] = useState(90);
   const [selected, setSelected] = useState<Group[]>([]);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState(false);
+
   const { data, error, refresh } = usePreview(port, days);
   const rows = groups.flatMap((g, i) => (selected.includes(g) ? (data?.[i] ?? []) : []));
   const n = total(rows);
-  async function submit() {
+  async function submit(anchor: HTMLElement) {
     setBusy(true);
-    setFailure(false);
+
     try {
       const title = 'Delete ' + describe(rows) + '?';
+      const remove = () =>
+        removeRows(port, id, days, rows).catch(() => {
+          refresh();
+          throw new Error('The cleanup stopped. Some of this may be gone already.');
+        });
       if (
         !(await requestConfirm({
+          anchor,
           title,
           body:
             'Across all projects on ' +
@@ -63,35 +70,35 @@ function useManual({ port, id, done }: ManualProps) {
             ', older than ' +
             days +
             ' days. You cannot undo this.',
+          action: remove,
+          pendingLabel: 'Deleting…',
           confirmLabel: 'Delete history',
           destructive: true,
           testid: 'cleanup-confirm',
         }))
       )
         return;
-      await removeRows(port, id, days, rows);
       done('Deleted ' + describe(rows) + '.');
-    } catch {
-      setFailure(true);
-      setSelected([]);
-      refresh();
     } finally {
       setBusy(false);
     }
   }
-  return { days, setDays, selected, setSelected, busy, failure, data, error, refresh, rows, n, submit };
+  return { days, setDays, selected, setSelected, busy, data, error, refresh, rows, n, submit };
 }
 function Counts({ state }: { state: ReturnType<typeof useManual> }) {
   const { error, data, refresh, selected, setSelected, busy } = state;
   return (
     <>
-      {' '}
       {error ? (
-        <Button variant="outline" data-testid="cleanup-retry" onClick={refresh}>
-          Retry counts
-        </Button>
+        <StateRow
+          state="failed"
+          message="Couldn’t count the history"
+          reason="Mainframe didn’t answer"
+          onRetry={refresh}
+          testId="cleanup-retry"
+        />
       ) : !data ? (
-        <p role="status">Counting history…</p>
+        <StateRow state="loading" message="Loading the counts…" onRetry={refresh} testId="cleanup-loading-retry" />
       ) : (
         <div className="divide-y border-y">
           {groups.map((g, i) => {
@@ -122,7 +129,7 @@ function Counts({ state }: { state: ReturnType<typeof useManual> }) {
 function Manual(props: ManualProps) {
   const state = useManual(props);
   const { close } = props;
-  const { days, setDays, setSelected, busy, failure, refresh, rows, n, submit } = state;
+  const { days, setDays, setSelected, busy, refresh, rows, n, submit } = state;
   return (
     <>
       <div className="flex items-center justify-between">
@@ -141,16 +148,18 @@ function Manual(props: ManualProps) {
       </div>
       <Counts state={state} />
       {n > 0 && <p>This deletes {describe(rows)}. You can’t undo it.</p>}
-      {failure && (
-        <p role="alert" className="text-fail">
-          Cleanup stopped. Some items may have been deleted. Check the new counts.
-        </p>
-      )}
+
       <DialogFooter className="flex-row justify-end">
         <Button variant="outline" data-testid="cleanup-cancel" disabled={busy} onClick={close}>
           Cancel
         </Button>
-        <Button variant="destructive" data-testid="cleanup-delete" disabled={!n} busy={busy} onClick={submit}>
+        <Button
+          variant="destructive"
+          data-testid="cleanup-delete"
+          disabledReason={n ? undefined : 'Choose what to delete first'}
+          busy={busy}
+          onClick={(event) => void submit(event.currentTarget)}
+        >
           Delete {n} {n === 1 ? 'item' : 'items'}…
         </Button>
       </DialogFooter>

@@ -7,7 +7,7 @@ interface Props {
   description: string;
   children: ReactNode;
   aside?: string | false;
-  next: { label: string; busy?: boolean; disabled: boolean; run: () => void };
+  next: { label: string; busy?: boolean; disabled: boolean; reason?: string; run: () => void };
 }
 
 /** One page of questions. Enter continues, as in any form. */
@@ -28,7 +28,12 @@ export function WizardPage({ title, description, children, aside, next }: Props)
         {children}
         <DialogFooter>
           {aside && <p className="self-center text-meta text-muted-foreground sm:mr-auto">{aside}</p>}
-          <Button type="submit" busy={next.busy} disabled={!next.busy && next.disabled} data-testid="worker-setup-next">
+          <Button
+            type="submit"
+            busy={next.busy}
+            disabledReason={next.disabled ? (next.reason ?? 'Fill in this page first') : undefined}
+            data-testid="worker-setup-next"
+          >
             {next.label}
           </Button>
         </DialogFooter>

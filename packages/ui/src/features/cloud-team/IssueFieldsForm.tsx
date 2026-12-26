@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import type { IssueFields } from './use-issue-edit';
 import { useState } from 'react';
 import { DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -146,9 +147,9 @@ export function IssueFieldsForm({
         </div>
       </div>
       {saveError && (
-        <p role="alert" className="text-sm text-fail" data-testid="cloud-issues-edit-error">
-          {saveError}
-        </p>
+        <div data-testid="cloud-issues-edit-error">
+          <FieldMessage error={saveError} />
+        </div>
       )}
       {(changed || editing) && (
         <div className="flex justify-end gap-2">
@@ -166,14 +167,15 @@ export function IssueFieldsForm({
           <Button
             type="button"
             size="sm"
-            disabled={!changed || !title.trim() || saving}
+            busy={saving}
+            disabledReason={!changed ? 'Nothing changed' : title.trim() ? undefined : 'The task needs a title'}
             onClick={() => {
               onSave();
               setEditing(undefined);
             }}
             data-testid="cloud-issues-edit-save"
           >
-            {saving ? 'Saving…' : 'Save changes'}
+            {saveError ? 'Try again' : 'Save changes'}
           </Button>
         </div>
       )}

@@ -3,6 +3,9 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ExternalClientsPane } from '../ExternalClientsPane';
 import { createExternalMcpClient, getExternalMcpClients, revokeExternalMcpClient } from '@/lib/api/external-mcp';
 import { getProjects } from '@/lib/api/projects';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+
+beforeEach(() => void render(<ConfirmDialogHost />));
 
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
 vi.mock('@/lib/api/external-mcp');
@@ -33,9 +36,9 @@ it('adds a read-only client by default, shows its key once, and revokes it only 
   render(<ExternalClientsPane port={32084} />);
   expect(screen.getByRole('heading', { name: 'External clients' })).toBeVisible();
   const add = await screen.findByRole('button', { name: 'Add client' });
-  expect(add).toBeDisabled();
+  expect(add).toHaveAttribute('aria-disabled', 'true');
   fireEvent.change(screen.getByLabelText('Client name'), { target: { value: 'Voice' } });
-  expect(add).toBeDisabled();
+  expect(add).toHaveAccessibleDescription('Choose a project first');
   fireEvent.click(screen.getByRole('checkbox', { name: 'Demo' }));
   fireEvent.click(add);
   expect(await screen.findByLabelText('Client key')).toHaveAttribute('type', 'password');
@@ -50,7 +53,7 @@ it('adds a read-only client by default, shows its key once, and revokes it only 
   expect(screen.queryByLabelText('Client key')).not.toBeInTheDocument();
   expect(screen.getByTestId('external-clients-row-client-one')).toHaveTextContent('Read only');
 
-  fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Revoke…' }));
   expect(revokeExternalMcpClient).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
   await waitFor(() => expect(screen.queryByTestId('external-clients-row-client-one')).not.toBeInTheDocument());
@@ -66,8 +69,7 @@ it('offers prompt answering only to control clients and sends the choice', async
   fireEvent.change(await screen.findByLabelText('Client name'), { target: { value: 'Voice' } });
   fireEvent.click(screen.getByRole('checkbox', { name: 'Demo' }));
   expect(screen.queryByRole('checkbox', { name: 'Answer prompts' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('combobox', { name: 'Access' }));
-  fireEvent.click(await screen.findByRole('option', { name: 'Control chats' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Control chats' }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'Answer prompts' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add client' }));
   await waitFor(() =>
@@ -88,8 +90,8 @@ it('offers prompt answering only to control clients and sends the choice', async
 it('offers retry after a load failure', async () => {
   vi.mocked(getExternalMcpClients).mockRejectedValueOnce(new Error('unavailable'));
   render(<ExternalClientsPane port={32084} />);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load clients');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the clients');
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(await screen.findByRole('button', { name: 'Add client' })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: 'Add client' })).toHaveAttribute('aria-disabled', 'true');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

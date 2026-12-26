@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { Credential, CredentialGrant } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
+import { Button, RowActions } from '@/components/ui/button';
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Name } from '@/features/credentials/Name';
 import { problemText } from '@/features/credentials/problems';
@@ -87,11 +89,7 @@ export function GrantsDialog({ credential, grants, names, worker, canApprove, on
               : 'Nobody yet. An agent that needs it asks, and Mainframe shows you the request.'}
           </DialogDescription>
         </DialogHeader>
-        {problem && (
-          <p role="alert" className="text-sm text-fail">
-            {problem}
-          </p>
-        )}
+        <FieldMessage error={problem} />
         {grants.length > 0 && (
           <ul className="-mx-1 max-h-80 divide-y divide-border overflow-y-auto px-1">
             {grants.map((grant) => (
@@ -122,23 +120,23 @@ interface RowProps {
 function GrantRow({ grant, names, busy, onAlways, onRemove }: RowProps) {
   const id = `credentials-grant-${grant.id}`;
   return (
-    <li className="flex items-center justify-between gap-4 py-3" data-testid={id}>
-      <div className="min-w-0">
+    <li className="group flex items-center justify-between gap-4 py-3" data-testid={id}>
+      <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">
           <Holder holder={grantHolder(grant, names)} />
         </p>
-        <p className="mt-0.5 text-xs wrap-anywhere text-muted-foreground">{grantScope(grant, names)}</p>
+        <FadeLabel className="mt-0.5 text-xs text-muted-foreground">{grantScope(grant, names)}</FadeLabel>
       </div>
-      <div className="flex shrink-0 flex-wrap justify-end gap-2">
+      <RowActions>
         {onAlways && (
-          <Button variant="outline" size="sm" disabled={busy} data-testid={`${id}-always`} onClick={onAlways}>
+          <Button variant="ghost" size="xs" disabled={busy} data-testid={`${id}-always`} onClick={onAlways}>
             Allow in every chat
           </Button>
         )}
-        <Button variant="outline" size="sm" disabled={busy} data-testid={`${id}-remove`} onClick={onRemove}>
+        <Button variant="ghost" size="xs" disabled={busy} data-testid={`${id}-remove`} onClick={onRemove}>
           Remove
         </Button>
-      </div>
+      </RowActions>
     </li>
   );
 }

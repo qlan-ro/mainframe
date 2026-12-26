@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';
 import { MuteButton } from './VoiceControls';
 import { UnconfirmedWords } from './UnconfirmedWords';
@@ -35,7 +36,7 @@ export function VoiceBar() {
               className="flex min-w-0 items-center gap-2 rounded-full pr-1.5 text-sm hover:text-foreground focus-visible:focus-line"
             >
               <VoiceStateIcon phase={snapshot.phase} tone={view.tone} />
-              <span className="min-w-0 truncate font-medium">{subject.name}</span>
+              <FadeLabel className="font-medium">{subject.name}</FadeLabel>
               <span role="status" className="shrink-0 text-muted-foreground">
                 {view.label}
               </span>

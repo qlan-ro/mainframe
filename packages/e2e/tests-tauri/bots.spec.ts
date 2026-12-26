@@ -115,10 +115,11 @@ test.describe('§bots', () => {
     const { page } = app;
     const section = page.getByTestId('delegation');
     await expect(section).toContainText('Nothing starts until you approve it.');
+    await page.getByTestId('delegation-group').click();
     await page.getByTestId('delegation-manual').click();
     await expect(section).toContainText('never suggests work for your other bots');
     await page.getByTestId('project-settings-back').click();
     await openCoordinatorSettings(page);
-    await expect(page.getByTestId('delegation-manual')).toHaveAttribute('data-state', 'on');
+    await expect(page.getByTestId('delegation-group')).toContainText('Manual');
   });
 });

@@ -32,7 +32,7 @@ function Previews() {
   const prefs = useUiPrefs.getState();
   return (
     <section className="mt-4 border-t pt-4 [&:not(:has(button))]:hidden">
-      <h3 className="text-title font-semibold">Previews</h3>
+      <h3 className="text-label font-medium text-muted-foreground">Previews</h3>
       <p className="mt-0.5 text-meta text-muted-foreground">
         Still being tried out. Each one is off until you turn it on.
       </p>

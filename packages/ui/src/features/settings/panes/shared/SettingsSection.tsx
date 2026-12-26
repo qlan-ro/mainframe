@@ -1,3 +1,4 @@
+import { SectionHeader } from '@/components/ui/section-header';
 import { SearchRows } from '../../settings-search';
 import { useContext, type ReactNode } from 'react';
 
@@ -22,9 +23,9 @@ export function SettingsSection({ title, titleId, description, testId, children 
         data-testid={testId}
       >
         <div>
-          <h2 id={titleId} className="text-sm font-semibold text-foreground">
-            {title}
-          </h2>
+          <SectionHeader className="p-0">
+            <span id={titleId}>{title}</span>
+          </SectionHeader>
           {description && <p className="mt-1 max-w-xl text-xs text-muted-foreground">{description}</p>}
         </div>
         {children}

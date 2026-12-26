@@ -9,6 +9,9 @@ import { VOICE_DEFAULTS, useVoicePrefs } from '@/features/voice/voice-prefs';
 import { voiceEngine } from '@/features/voice/voice-session';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { VoicePane } from '../VoicePane';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+
+beforeEach(() => void render(<ConfirmDialogHost />));
 
 const STUDIO: DaemonMeta = { id: 'studio', kind: 'remote', label: 'Studio', host: 'studio.example' };
 const LAN: DaemonMeta = { id: 'lan', kind: 'remote', label: 'Lab', host: '192.168.1.5:31500', scheme: 'http' };

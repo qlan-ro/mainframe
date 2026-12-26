@@ -136,10 +136,9 @@ function Dependencies({ todo }: { todo: Todo }) {
 }
 
 function TaskFooter({ port, todo, busy, start, edit, close }: Props & { busy: boolean }) {
-  async function destroy() {
-    const removed = await confirmDeleteTask(todo, () =>
-      useTodosStore.getState().remove(port, todo.id, todo.project_id),
-    );
+  async function destroy(anchor: HTMLElement) {
+    const remove = () => useTodosStore.getState().remove(port, todo.id, todo.project_id);
+    const removed = await confirmDeleteTask(todo, remove, anchor);
     if (removed) close();
   }
   return (
@@ -151,7 +150,7 @@ function TaskFooter({ port, todo, busy, start, edit, close }: Props & { busy: bo
         aria-label="Delete task"
         data-testid="tasks-read-delete"
         disabled={busy}
-        onClick={() => void destroy()}
+        onClick={(event) => void destroy(event.currentTarget)}
       >
         <Trash2 />
       </Button>

@@ -1,3 +1,5 @@
+import { Segmented } from '@/components/ui/segmented';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useId, useState, type ReactNode } from 'react';
 import type { Credential, CredentialAccess, CredentialChange } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -11,7 +13,6 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAsk } from './use-ask';
 
@@ -81,7 +82,7 @@ export function CredentialForm({ kind, credential, worker, inFile, onClose }: Pr
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent data-testid="credentials-form">
+      <DialogContent showCloseButton={false} data-testid="credentials-form">
         <DialogHeader>
           <DialogTitle>{COPY[kind].title}</DialogTitle>
           <DialogDescription>
@@ -100,11 +101,7 @@ export function CredentialForm({ kind, credential, worker, inFile, onClose }: Pr
           {named && <NameField value={name} onChange={setName} problem={nameProblem} />}
           {ruled && <HostsField value={hosts} onChange={setHosts} problem={hostProblem} />}
           {ruled && <AccessField value={access} onChange={setAccess} />}
-          {problem && !nameProblem && !hostProblem && (
-            <p role="alert" className="text-sm text-fail">
-              {problem.text}
-            </p>
-          )}
+          {problem && !nameProblem && !hostProblem && <FieldMessage error={problem.text} />}
         </form>
         <DialogFooter className="items-center">
           <p className="mr-auto text-xs text-muted-foreground">
@@ -116,7 +113,8 @@ export function CredentialForm({ kind, credential, worker, inFile, onClose }: Pr
           <Button
             type="submit"
             form="credentials-form"
-            disabled={!complete || busy}
+            busy={busy}
+            disabledReason={complete ? undefined : 'Fill in every field first'}
             data-testid="credentials-form-submit"
           >
             Continue
@@ -193,20 +191,25 @@ function HostsField({ value, onChange, problem }: FieldProps<string>) {
   );
 }
 
+const ACCESS = [
+  { id: 'read', label: 'Read only', testId: 'credentials-access-read' },
+  { id: 'read_write', label: 'Read and write', testId: 'credentials-access-read_write' },
+] as const;
+
 function AccessField({ value, onChange }: FieldProps<CredentialAccess>) {
   const id = useId();
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id}>Access</Label>
-      <Select value={value} onValueChange={(next) => onChange(next === 'read_write' ? 'read_write' : 'read')}>
-        <SelectTrigger id={id} aria-describedby={`${id}-hint`} data-testid="credentials-access" className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="read">Read only</SelectItem>
-          <SelectItem value="read_write">Read and write</SelectItem>
-        </SelectContent>
-      </Select>
+      <span className="text-sm font-medium">Access</span>
+      <Segmented
+        label="Access"
+        options={ACCESS}
+        value={value}
+        onChange={onChange}
+        describedBy={`${id}-hint`}
+        className="justify-self-start"
+        testId="credentials-access"
+      />
       <Hint id={`${id}-hint`}>
         {value === 'read'
           ? 'GET and HEAD requests. Some services change things on GET too.'

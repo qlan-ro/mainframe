@@ -101,7 +101,7 @@ it('creates a shared bot in one request, and retries it without making a second 
   });
   await userEvent.click(await everyone('Shop server'));
   expect(await screen.findByText(/^Right now that’s Olivia\. They can all read every chat with it/)).toBeVisible();
-  expect(screen.queryByRole('combobox', { name: 'Available in' })).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'All my projects' })).toBeNull();
   expect(screen.getByRole('combobox', { name: 'Runs on' })).toHaveTextContent('Shop server');
   await userEvent.click(screen.getByTestId('bot-create'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Network down');

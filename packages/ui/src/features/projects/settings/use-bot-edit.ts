@@ -133,6 +133,11 @@ export function useBotEdit(row: BotRow, origin: Origin, projectName: string, don
     busy,
     changed: !!draft && changed,
     ready,
+    missing: !draft?.name.trim()
+      ? 'The bot needs a name'
+      : changed
+        ? 'Wait for the skills, or remove the missing ones'
+        : undefined,
     error,
     reload,
     clear,

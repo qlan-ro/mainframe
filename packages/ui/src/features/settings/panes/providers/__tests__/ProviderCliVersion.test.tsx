@@ -59,7 +59,7 @@ it.each<[string, boolean, Partial<ProviderCliStatus>, Record<string, string | Re
     'running',
     false,
     run({}),
-    { 'update-button': 'Updating…', output: 'Fetching…' },
+    { 'update-button': 'Update to 2.0.0', output: 'Fetching…' },
     ['manual-command', 'update-result'],
   ],
   [
@@ -93,5 +93,5 @@ it.each<[string, boolean, Partial<ProviderCliStatus>, Record<string, string | Re
   for (const [name, text] of Object.entries(shown)) expect(byId(name)).toHaveTextContent(text);
   for (const name of hidden) expect(byId(name)).toBeNull();
   const start = byId('update-button') as HTMLButtonElement | null;
-  expect(start !== null && !start.disabled).toBe(canStart);
+  expect(start !== null && start.getAttribute('aria-disabled') !== 'true').toBe(canStart);
 });

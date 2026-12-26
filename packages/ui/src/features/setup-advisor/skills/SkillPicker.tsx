@@ -5,6 +5,7 @@
  * output can't be parsed — a manual skill-name field. The degraded path never
  * prints a command for the user to run by hand; the CLI still does the work.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Check, Loader2 } from 'lucide-react';
 import type { SkillsCliProbe } from '@qlan-ro/mainframe-types';
 import { Input } from '@/components/ui/input';
@@ -93,9 +94,9 @@ export function SkillPicker({
               className={cn('size-3.5 shrink-0', isSelected ? 'text-accent-ink' : 'text-transparent')}
               aria-hidden
             />
-            <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{skill.name}</span>
+            <FadeLabel className="flex-1 text-sm font-medium text-foreground">{skill.name}</FadeLabel>
             {skill.description ? (
-              <span className="min-w-0 flex-[2] truncate text-xs text-muted-foreground">{skill.description}</span>
+              <FadeLabel className="flex-[2] text-xs text-muted-foreground">{skill.description}</FadeLabel>
             ) : null}
           </button>
         );

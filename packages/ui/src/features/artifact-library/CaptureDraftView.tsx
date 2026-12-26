@@ -92,8 +92,14 @@ export function CaptureDraftView(props: CaptureDraftViewProps) {
         >
           Cancel
         </Button>
-        <Button type="submit" size="sm" data-testid="artifact-library-capture-submit" disabled={!draft.ready}>
-          {draft.submitting ? 'Creating…' : 'Create draft'}
+        <Button
+          type="submit"
+          size="sm"
+          data-testid="artifact-library-capture-submit"
+          busy={draft.submitting}
+          disabledReason={draft.ready || draft.submitting ? undefined : 'Give it a title and choose a file first'}
+        >
+          Create draft
         </Button>
       </footer>
     </form>

@@ -56,7 +56,10 @@ export function SettingRow(props: SettingRowProps) {
     <div
       data-setting-row=""
       data-testid={testId}
-      className={cn('group/row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3', onOpen && OPENS)}
+      className={cn(
+        'group group/row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3',
+        onOpen && OPENS,
+      )}
     >
       <div className="min-w-0 flex-1 basis-40">
         <RowLabel {...props} />

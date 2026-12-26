@@ -1,3 +1,5 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef } from 'react';
 import type { SharedBot, SharedBotSettings } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { Button } from '@/components/ui/button';
@@ -6,7 +8,6 @@ import { useBotNavigation } from '@/features/projects/settings/use-bot-navigatio
 import { useAdapters } from '@/store/adapters';
 import { CloudAway } from '../cloud/CloudAway';
 import { describeModel } from '../projects/settings/bot-rows';
-import { Failure } from '../projects/settings/Failure';
 import { useDiscardGuard } from '../shared/use-discard-guard';
 import { audienceText, type Audience, type Scope } from './audience';
 import { SharedBotFields } from './SharedBotFields';
@@ -76,27 +77,43 @@ export function SharedBotPage({ bot, scope, audience, close, saved }: Props) {
       <CloudAway />
       {draft && <SharedBotFields edit={edit} draft={draft} audience={audience} />}
       {!draft && !error && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading {bot.name}…
-        </p>
+        <StateRow
+          state="loading"
+          message={`Loading ${bot.name}…`}
+          onRetry={edit.retry}
+          testId="shared-bot-edit-loading-retry"
+        />
       )}
       {latest && <Conflict latest={latest} edit={edit} audience={audience} />}
-      <Failure>{!latest && error}</Failure>
+      {error && !latest && !draft && (
+        <StateRow
+          state="failed"
+          message={`Couldn’t load ${bot.name}`}
+          reason={error}
+          onRetry={edit.retry}
+          testId="shared-bot-edit-retry"
+        />
+      )}
+      {draft && !latest && <FieldMessage error={error} />}
       <div className="sticky bottom-0 flex justify-end gap-2 bg-background py-3">
-        {error && !latest && !draft && (
-          <Button variant="ghost" className="sm:mr-auto" data-testid="shared-bot-edit-retry" onClick={edit.retry}>
-            Retry
-          </Button>
-        )}
         <Button variant="outline" disabled={busy} data-testid="shared-bot-edit-cancel" onClick={() => leave()}>
           Cancel
         </Button>
         <Button
-          disabled={!edit.dirty || !draft?.name.trim() || busy || !!latest}
+          busy={busy}
+          disabledReason={
+            latest
+              ? 'Choose which version to keep first'
+              : !edit.dirty
+                ? 'Nothing changed'
+                : draft?.name.trim()
+                  ? undefined
+                  : 'The bot needs a name'
+          }
           data-testid="shared-bot-edit-save"
           onClick={() => void edit.save()}
         >
-          {busy ? 'Saving…' : 'Save'}
+          {error && draft ? 'Try again' : 'Save'}
         </Button>
       </div>
     </div>

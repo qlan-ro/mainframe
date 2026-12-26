@@ -6,6 +6,7 @@
  * `Command` already are, so the port keeps only the domain rules: never depend
  * on yourself, never twice on the same task.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useMemo, useState } from 'react';
 import { PlusIcon, XIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -88,7 +89,7 @@ export function DependencyPicker({ currentNumber, allTodos, value, onChange }: D
                     }}
                   >
                     <span className="text-muted-foreground">#{todo.number}</span>
-                    <span className="truncate">{todo.title}</span>
+                    <FadeLabel>{todo.title}</FadeLabel>
                   </CommandItem>
                 ))}
               </CommandList>

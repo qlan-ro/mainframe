@@ -136,9 +136,7 @@ export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Optio
   }
 
   async function destroy() {
-    if (!todo || !(await confirmDeleteTask(todo))) return;
-    await remove(port, todo.id, projectId);
-    onClose();
+    if (todo && (await confirmDeleteTask(todo, () => remove(port, todo.id, projectId)))) onClose();
   }
 
   const changed = pending.length > 0 || JSON.stringify(fields) !== JSON.stringify(initial);

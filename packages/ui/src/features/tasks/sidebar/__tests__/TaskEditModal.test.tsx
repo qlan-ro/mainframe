@@ -174,7 +174,7 @@ describe('TaskEditModal — leaving', () => {
     const onClose = vi.fn();
     renderModal({ todo: TODO, onClose });
     await userEvent.click(screen.getByTestId('tasks-edit-delete'));
-    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete “Long task”?');
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete task?');
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
     expect(todosApi.deleteTodo).not.toHaveBeenCalled();
 

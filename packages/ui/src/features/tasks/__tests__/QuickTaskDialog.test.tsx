@@ -131,7 +131,7 @@ describe('QuickTaskDialog', () => {
     render(<QuickTaskHarness />);
     expect(screen.queryByTestId('tasks-quick-bug')).toBeNull();
     expect(screen.queryByTestId('tasks-quick-priority-critical')).toBeNull();
-    expect(screen.getByTestId('tasks-quick-create')).toBeDisabled();
+    expect(screen.getByTestId('tasks-quick-create')).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.change(screen.getByTestId('tasks-quick-title'), { target: { value: 'Long task' } });
     await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));

@@ -108,7 +108,11 @@ export function ImportIssuesDialog(): React.ReactElement | null {
         if (!open) closeDialog();
       }}
     >
-      <DialogContent data-testid="tasks-github-import-dialog" className="flex max-h-[85vh] flex-col">
+      <DialogContent
+        showCloseButton={false}
+        data-testid="tasks-github-import-dialog"
+        className="flex max-h-[85vh] flex-col"
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle>Import issues</DialogTitle>
           <DialogDescription>
@@ -166,7 +170,7 @@ export function ImportIssuesDialog(): React.ReactElement | null {
           </Button>
           <Button
             data-testid="tasks-github-import-confirm"
-            disabled={chosen.length === 0}
+            disabledReason={chosen.length === 0 ? 'Choose an issue first' : undefined}
             onClick={() => void runImport()}
           >
             {`Import ${issueCount(chosen.length)}`}

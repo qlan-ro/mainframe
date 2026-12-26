@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { QUOTA_PROVIDERS, visibleQuotaProviders } from '@qlan-ro/mainframe-client-core/side-band/quota';
 import { useState } from 'react';
 import { RotateCw, X } from 'lucide-react';
@@ -25,9 +26,7 @@ function Limit({ item, now }: { item: UsageWindow; now: number }) {
   const close = item.usedPercent >= USAGE_WARNING_PERCENT;
   return (
     <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(2rem,1fr)_2.5rem_7rem] items-center gap-2 text-xs tabular-nums">
-      <span className="truncate" title={item.label}>
-        {item.label}
-      </span>
+      <FadeLabel>{item.label}</FadeLabel>
       <span className="relative">
         <Progress
           aria-label={item.providerLabel + ' ' + item.label + ' usage'}
@@ -98,7 +97,7 @@ function RefreshUsageButton() {
       size="icon-xs"
       data-testid="sidebar-usage-refresh"
       aria-label="Refresh usage"
-      title="Refresh usage"
+
       className="text-muted-foreground"
       disabled={pending}
       onClick={refresh}
@@ -154,9 +153,9 @@ export function UsagePill({ provider }: { provider?: string } = {}) {
           {summary.length > 0 ? (
             <CollapsedUsage items={summary} picker={!!provider} now={now} />
           ) : (
-            <span className="truncate text-meta text-muted-foreground">
+            <FadeLabel className="text-meta text-muted-foreground">
               {seeded ? 'Usage unknown' : 'Loading usage'}
-            </span>
+            </FadeLabel>
           )}
         </Button>
       </PopoverTrigger>

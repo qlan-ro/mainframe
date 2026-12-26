@@ -1,3 +1,4 @@
+import { askBeside } from '@/features/settings/panes/shared/ask-beside';
 import type { ReactNode } from 'react';
 import { MoreHorizontalIcon, RefreshCwIcon, ShareIcon, Trash2Icon } from 'lucide-react';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
@@ -31,29 +32,20 @@ interface ActionProps {
   blocked?: string;
   destructive?: boolean;
   testId: string;
-  onSelect: () => void;
+  onSelect: (event: Event) => void;
   children: ReactNode;
 }
 
 function Action({ icon, blocked, destructive, testId, onSelect, children }: ActionProps) {
-  if (!blocked)
-    return (
-      <DropdownMenuItem
-        variant={destructive ? 'destructive' : 'default'}
-        data-testid={testId}
-        onSelect={() => onSelect()}
-      >
-        {icon}
-        {children}
-      </DropdownMenuItem>
-    );
   return (
-    <DropdownMenuItem disabled className="items-start data-disabled:opacity-100">
-      <span className="opacity-50">{icon}</span>
-      <span className="grid gap-0.5">
-        <span className="opacity-50">{children}</span>
-        <span className="max-w-56 text-xs text-muted-foreground">{blocked}</span>
-      </span>
+    <DropdownMenuItem
+      variant={destructive ? 'destructive' : 'default'}
+      disabledReason={blocked}
+      data-testid={testId}
+      onSelect={onSelect}
+    >
+      {icon}
+      {children}
     </DropdownMenuItem>
   );
 }
@@ -100,7 +92,7 @@ function Actions({ row, role, ask, share }: MenuProps & { share: (bot: ProjectBo
         destructive
         blocked={blocked}
         testId={`bot-remove-${id}`}
-        onSelect={() => ask({ what: 'remove', row })}
+        onSelect={(event) => ask({ what: 'remove', row, anchor: askBeside(event) })}
       >
         Remove…
       </Action>

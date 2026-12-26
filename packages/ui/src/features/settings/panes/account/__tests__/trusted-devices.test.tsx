@@ -6,6 +6,9 @@ import { useCloudAccount, type Account } from '@/features/cloud/account';
 import { useKnownCloud } from '@/features/cloud/known';
 import { jamesMember, oliviaMember, ownerProject } from '@/features/cloud-team/__tests__/fixtures';
 import { app, click, network } from './account-harness';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+
+beforeEach(() => void render(<ConfirmDialogHost />));
 
 const local = vi.hoisted(() => ({ trusted: vi.fn(), distrust: vi.fn() }));
 vi.mock('@/features/cloud/relay-device', () => ({ relayDevice: local }));
@@ -88,15 +91,16 @@ it('lists the devices another worker trusts, which can only be removed there', a
   expect(row).toHaveTextContent('Unknown person’s device');
   expect(row).toHaveTextContent('On Studio Mac');
   await openMenu('trusted-device-studio-key-phone');
-  const item = screen.getByRole('menuitem', { name: /Remove.*Only possible in Mainframe on Studio Mac/ });
+  const item = screen.getByRole('menuitem', { name: 'Remove…' });
   expect(item).toHaveAttribute('aria-disabled', 'true');
+  expect(item).toHaveAccessibleDescription(/Only possible in Mainframe on Studio Mac/);
 });
 
 it('says which worker didn’t answer and asks it again', async () => {
   local.trusted.mockRejectedValueOnce(new Error('down'));
   render(app());
   expect(await screen.findByTestId('trusted-devices-failed')).toHaveTextContent(
-    'Couldn’t read the devices on this Mac.',
+    'Couldn’t read the devices on this Mac',
   );
   await click('trusted-devices-retry');
   expect(await screen.findByTestId('trusted-device-local-key-laptop')).toBeVisible();

@@ -1,8 +1,9 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
-import { OverviewError, OverviewLoading, OverviewSection, SectionLink, FIRST_ROWS } from './OverviewSection';
+import { OverviewSection, SectionLink, FIRST_ROWS } from './OverviewSection';
 import { OverviewRow } from './OverviewRow';
 import type { OpenTask } from './project-tasks';
 import { TaskStatusIcon } from './TaskStatusIcon';
@@ -60,11 +61,17 @@ export function TasksSection({
     >
       {children}
       {failed && (
-        <OverviewError testId="project-task-retry" retry={retry}>
-          Couldn’t load every task.
-        </OverviewError>
+        <StateRow
+          state="failed"
+          message="Couldn’t load every task"
+          reason="no answer"
+          onRetry={retry}
+          testId="project-task-retry"
+        />
       )}
-      {loading && !tasks.length && <OverviewLoading label="Loading tasks" />}
+      {loading && !tasks.length && (
+        <StateRow state="loading" message="Loading tasks…" onRetry={retry} testId="project-task-loading-retry" />
+      )}
       {tasks.length > 0 && (
         <ul aria-label={working ? 'Tasks in progress' : 'Open tasks'}>
           {(working && all ? tasks : tasks.slice(0, FIRST_ROWS)).map((task) => (

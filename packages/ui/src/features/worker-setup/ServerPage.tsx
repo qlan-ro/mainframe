@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { hasProvider, isAddress, serverReady, type EditDraft, type SetupDraft } from './draft';
@@ -78,11 +79,7 @@ function Name({ draft, edit, disabled }: Pick<Props, 'draft' | 'edit'> & { disab
 function ByAddress({ draft, edit, pairing }: Pick<Props, 'draft' | 'edit'> & { pairing: Pairing }) {
   return (
     <>
-      {pairing.error && (
-        <p role="alert" className="text-meta text-fail">
-          {pairing.error}
-        </p>
-      )}
+      <FieldMessage error={pairing.error} />
       {pairing.verified && (
         <div className="grid gap-2">
           <div className="flex flex-wrap items-start gap-4">
@@ -109,11 +106,7 @@ function ToSetUp({ draft, edit, owned, ssh, lost }: Omit<Props, 'next'>) {
         <Name draft={draft} edit={edit} />
         {asks && <WhoCanUse draft={draft} edit={edit} owned={owned} />}
       </div>
-      {lost && (
-        <p role="alert" className="text-sm text-fail">
-          Your access to that project changed or couldn’t be confirmed. Choose again.
-        </p>
-      )}
+      {lost && <FieldMessage error="Your access to that project changed or couldn’t be confirmed. Choose again." />}
       {project && ssh && <ServerKind draft={draft} edit={edit} />}
       {project && draft.via === 'prepared' ? (
         <MemberAccess draft={draft} edit={edit} />

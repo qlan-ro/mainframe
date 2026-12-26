@@ -58,7 +58,7 @@ describe('LinkRepoDialog', () => {
     expect(screen.queryByTestId('tasks-github-credential-connected')).toBeNull();
 
     await userEvent.click(originRadio);
-    expect(confirm()).toBeDisabled();
+    expect(confirm()).toHaveAttribute('aria-disabled', 'true');
 
     await userEvent.type(screen.getByTestId('tasks-github-credential-input'), 'ghp_live_abc');
     await userEvent.click(screen.getByTestId('tasks-github-credential-save'));
@@ -72,7 +72,7 @@ describe('LinkRepoDialog', () => {
     render(<LinkRepoDialog />);
     expect((await screen.findByTestId('tasks-github-credential-connected')).textContent).toContain('connected');
     expect(screen.queryByTestId('tasks-github-credential-input')).toBeNull();
-    expect(confirm()).toBeDisabled();
+    expect(confirm()).toHaveAttribute('aria-disabled', 'true');
 
     await userEvent.click(await screen.findByTestId('tasks-github-remote-origin'));
     expect(confirm()).toBeEnabled();
@@ -104,7 +104,7 @@ describe('LinkRepoDialog', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading repositories…');
     expect(screen.queryByText(/No GitHub remotes/)).toBeNull();
     fail(new Error('offline'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the repositories: offline');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the repositories · offline');
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByTestId('tasks-github-remote-origin')).toBeInTheDocument();
   });
