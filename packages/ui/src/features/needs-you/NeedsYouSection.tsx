@@ -1,3 +1,4 @@
+import { useSessionRequest } from './use-session-request';
 import {
   ArrowRightLeft,
   BotMessageSquare,
@@ -74,22 +75,41 @@ export function NeedsYouSection({ items, acrossProjects = false }: Props) {
       {items.length === 0 && <OverviewNote>Nothing needs you right now.</OverviewNote>}
       <OverviewList label={TITLE} testId="needs-you" items={items}>
         {(item) => {
-          const { title: text, ask, project } = describeNeed(item, names);
-          const Icon = ICONS[item.kind];
-          const asked = { id: 'ask', text: ask, className: acrossProjects ? 'w-60' : 'max-w-72' };
           return (
-            <OverviewRow
-              key={`${item.kind}:${item.id}`}
-              testId={`needs-you-${item.kind}-${item.id}`}
-              icon={<Icon aria-hidden />}
-              title={text}
-              titleClassName={offline(item) ? 'text-muted-foreground' : undefined}
-              lanes={acrossProjects ? [asked, projectLane(project ?? '')] : [asked]}
-              onOpen={() => open(item)}
-            />
+            <NeedRow key={item.kind + item.id} item={item} names={names} open={open} acrossProjects={acrossProjects} />
           );
         }}
       </OverviewList>
     </OverviewSection>
+  );
+}
+
+function NeedRow({
+  item,
+  names,
+  open,
+  acrossProjects,
+}: {
+  item: NeedsYouItem;
+  names: Parameters<typeof describeNeed>[1];
+  open: (item: NeedsYouItem) => void;
+  acrossProjects: boolean;
+}) {
+  const local = item.kind === 'session' && !item.elsewhere ? item.session : undefined;
+  const request = useSessionRequest(local?.remoteId ?? local?.id ?? '');
+  const offline = (i: NeedsYouItem) => i.kind === 'session' && i.elsewhere?.offline;
+  const { title: text, ask, project } = describeNeed(item, names);
+  const Icon = ICONS[item.kind];
+  const asked = { id: 'ask', text: request.ask || ask, className: acrossProjects ? 'w-60' : 'max-w-72' };
+  return (
+    <OverviewRow
+      key={`${item.kind}:${item.id}`}
+      testId={`needs-you-${item.kind}-${item.id}`}
+      icon={<Icon aria-hidden />}
+      title={text}
+      titleClassName={offline(item) ? 'text-muted-foreground' : undefined}
+      lanes={acrossProjects ? [asked, projectLane(project ?? '')] : [asked]}
+      onOpen={() => open(item)}
+    />
   );
 }

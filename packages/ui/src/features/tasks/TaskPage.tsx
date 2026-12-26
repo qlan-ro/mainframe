@@ -54,7 +54,7 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
             {todo.body}
           </ReactMarkdown>
           {sessions?.map((id) => (
-            <SessionLink key={id} id={id} />
+            <SessionLink key={id} id={id} close={close} />
           ))}
         </div>
         <DialogFooter>

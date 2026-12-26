@@ -1,3 +1,4 @@
+import { useSessionRequest } from '../needs-you/use-session-request';
 import { useState } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
@@ -12,8 +13,10 @@ import { useOpenNewThreadDraft } from '../sessions/new-thread/use-open-new-threa
 import { StateWord } from '../shared/StateWord';
 import { rememberSession, taskKey, useTaskSessions } from './task-sessions';
 
-export function SessionLink({ id }: { id: string }) {
-  const item = threadItemsToSessionItems(useThreadItems()).find((entry) => entry.remoteId === id);
+export function SessionLink({ id, close }: { id: string; close?: () => void }) {
+  const request = useSessionRequest(id);
+  const entry = useThreadItems().find((item) => item.remoteId === id);
+  const item = entry && threadItemsToSessionItems([entry])[0];
   const unread = useUnreadStore((s) => s.unread.has(id));
   const status = item?.custom && sessionStatus(item.custom);
   return (
@@ -23,13 +26,20 @@ export function SessionLink({ id }: { id: string }) {
       data-testid={`task-open-session-${id}`}
       onClick={(event) => {
         event.stopPropagation();
-        if (!openSessionById(id)) mfToast.error('Couldn’t open this session');
+        if (openSessionById(id)) close?.();
+        else mfToast.error('Couldn’t open this session');
       }}
     >
       {status === 'running' ? (
         <StateWord state="working" />
       ) : status === 'needs-you' ? (
-        'Needs you'
+        request.state ? (
+          <StateWord state={request.state} />
+        ) : (
+          'Needs you'
+        )
+      ) : request.failed ? (
+        <StateWord state="failed" />
       ) : unread ? (
         'New reply'
       ) : (
@@ -45,6 +55,7 @@ interface Props {
   text: string;
   started?: () => Promise<void>;
   detail?: boolean;
+  close?: () => void;
 }
 
 export function TaskSession(props: Props) {
@@ -54,7 +65,7 @@ export function TaskSession(props: Props) {
   if (!props.detail && ids?.[0]) return <SessionLink id={ids[0]} />;
   return (
     <>
-      {props.detail && ids?.map((id) => <SessionLink key={id} id={id} />)}
+      {props.detail && ids?.map((id) => <SessionLink key={id} id={id} close={props.close} />)}
       <StartDraft {...props} />
     </>
   );

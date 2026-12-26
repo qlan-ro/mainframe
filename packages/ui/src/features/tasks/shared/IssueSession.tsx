@@ -22,6 +22,7 @@ export function IssueSession({ project, issue, close }: Assignment & { close?: (
       id={`issue:${project.membershipId}:${issue.id}`}
       projectId={projectId}
       detail={!!close}
+      close={close}
       text={[issue.title, issue.description].filter(Boolean).join('\n\n')}
       started={started}
     />

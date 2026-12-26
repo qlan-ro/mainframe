@@ -34,7 +34,7 @@ export function TaskCardActions({ todo, menu, onMenu, onMove, onDelete, onStartS
       ) : (
         <span className="group-hover:hidden group-focus-within:hidden">{relativeTime(todo.updated_at)}</span>
       )}
-      <div className="flex items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+      <div className="flex items-center max-w-0 overflow-hidden group-hover:max-w-none group-focus-within:max-w-none">
         {!session && todo.status !== 'done' && (
           <Button
             size="xs"
