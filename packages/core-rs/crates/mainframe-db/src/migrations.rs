@@ -44,6 +44,7 @@ mod v82_credentials;
 mod v83_remote_handoff_proposals;
 mod v88_removed_projects;
 mod v91_credential_sessions;
+mod v96_archive_time;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -248,6 +249,12 @@ const MIGRATIONS: &[Migration] = &[
         "INTEGER NOT NULL DEFAULT 0"
     ),
     Migration::new(91, v91_credential_sessions::up),
+    // Reserved for the task and sidebar migrations on the integration branch.
+    Migration::new(92, |_| Ok(())),
+    Migration::new(93, |_| Ok(())),
+    Migration::new(94, |_| Ok(())),
+    Migration::new(95, |_| Ok(())),
+    Migration::new(96, v96_archive_time::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

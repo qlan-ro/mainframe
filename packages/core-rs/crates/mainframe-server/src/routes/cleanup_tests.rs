@@ -37,7 +37,8 @@ async fn cleanup_rechecks_pins_and_requires_explicit_confirmation() {
         &client,
         "UPDATE chats SET status='archived',updated_at='2001-01-01';
         INSERT INTO chats(id,adapter_id,project_id,status,created_at,updated_at)
-        SELECT 'cold',adapter_id,project_id,status,created_at,updated_at FROM chats",
+        SELECT 'cold',adapter_id,project_id,status,created_at,updated_at FROM chats;
+        UPDATE chats SET archived_at='2001-01-01' WHERE status='archived'",
     )
     .await;
     let result = client.data(PREVIEW, request("archived")).await;
@@ -59,6 +60,7 @@ async fn cleanup_keeps_a_chat_that_waits_for_its_recipient() {
         &client,
         "INSERT INTO chats(id,adapter_id,project_id,status,created_at,updated_at)
         SELECT 'cold',adapter_id,project_id,'archived','2001-01-01','2001-01-01' FROM chats;
+        UPDATE chats SET archived_at='2001-01-01' WHERE id='cold';
         INSERT INTO outgoing_handoffs(chat_id,project_id,owner_id,recipient_id,fingerprint,offer_id,created_at)
         VALUES ('cold','northwind','ana','bo','f','offer','2001-01-01')",
     )
@@ -128,6 +130,7 @@ WITH sample(id,run,parent,status) AS (VALUES
  ('fork',NULL,'fork-base','active'))
 INSERT INTO chats(id,adapter_id,project_id,status,created_at,updated_at,automation_run_id,parent_chat_id)
 SELECT id,'claude',(SELECT id FROM projects LIMIT 1),status,'2001-01-01','2001-01-01',run,parent FROM sample;
+UPDATE chats SET archived_at='2001-01-01' WHERE id='child';
 INSERT INTO delegated_tasks (id,parent_chat_id,child_chat_id,status,depth,delivery,created_at,updated_at)
  VALUES ('t','root','child','completed',1,'delivered','2001-01-01','2001-01-01');";
 
@@ -184,4 +187,36 @@ async fn cleanup_groups_linked_chats_and_detects_missing_runs_by_id() {
     ] {
         client.data(&format!("GET /api/chats/{id}"), "").await;
     }
+}
+
+#[tokio::test]
+async fn a_newly_archived_old_session_gets_the_full_retention_period() {
+    let (client, _, _) = RouteClient::with_chat().await;
+    seed(
+        &client,
+        "INSERT INTO chats(id,adapter_id,project_id,status,created_at,updated_at)
+        SELECT 'cold',adapter_id,project_id,'active','2001-01-01','2001-01-01' FROM chats;
+        UPDATE chats SET status='archived' WHERE id='cold'",
+    )
+    .await;
+    assert_eq!(client.data(PREVIEW, request("archived")).await["chats"], 0);
+    seed(
+        &client,
+        "UPDATE chats SET archived_at='2001-01-01' WHERE id='cold'",
+    )
+    .await;
+    assert_eq!(client.data(PREVIEW, request("archived")).await["chats"], 1);
+    seed(
+        &client,
+        "UPDATE chats SET updated_at=CURRENT_TIMESTAMP WHERE id='cold'",
+    )
+    .await;
+    assert_eq!(client.data(PREVIEW, request("archived")).await["chats"], 0);
+    seed(
+        &client,
+        "UPDATE chats SET status='active', updated_at='2001-01-01' WHERE id='cold';
+        UPDATE chats SET status='archived' WHERE id='cold'",
+    )
+    .await;
+    assert_eq!(client.data(PREVIEW, request("archived")).await["chats"], 0);
 }

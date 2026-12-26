@@ -255,3 +255,6 @@ fn existing_named_sessions_keep_the_folder_available_at_upgrade() {
     );
     assert_eq!(rows, vec!["draft unset", "sent /first"]);
 }
+
+#[path = "migrations_settings.rs"]
+mod settings;
