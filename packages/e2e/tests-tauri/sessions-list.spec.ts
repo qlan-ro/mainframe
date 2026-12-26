@@ -128,15 +128,14 @@ test.describe('§sessions-list Long list', () => {
 
     await row.hover();
     await expect(row.getByTestId('sessions-row-action-archive')).toBeVisible();
-    await expect(row.getByTestId('sessions-row-action-tags')).toBeHidden();
+    await expect(row.getByRole('button', { name: /tags/i })).toBeHidden();
     await expect
       .poll(async () => (await row.getByTestId('sessions-row-title').boundingBox())!.width)
       .toBeGreaterThan(80);
-    // The value is off screen, not gone: it is still in the row's name.
-    expect((await row.getByTestId('sessions-row-status').boundingBox())!.width).toBeLessThanOrEqual(1);
-    await expect(row.getByTestId('sessions-row-status')).toContainText(/\w/);
+    await expect(row.getByTestId('sessions-row-status')).toHaveCount(0);
 
     await page.mouse.move(0, 0);
+    await expect(row.getByTestId('sessions-row-relative-time')).toContainText(/\w/);
     await expect
       .poll(async () => (await row.getByTestId('sessions-row-status').boundingBox())!.width)
       .toBeGreaterThan(10);

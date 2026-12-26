@@ -86,15 +86,16 @@ test.describe('§sidebar-view folded projects', () => {
     const { page } = app;
     await sessionsSidebar(page).row(plain).click();
     await page.getByTestId(`project-fold-${project.projectId}`).click();
-    await expect(page.getByTestId(`project-current-${project.projectId}`)).toHaveText('Out of the way');
+    await expect(sessionsSidebar(page).row(plain).getByTestId('sessions-row-title')).toHaveText('Out of the way');
   });
 
-  test('folded projects show nothing at all with their activity turned off', async () => {
+  test('a folded project keeps only its open session when activity is off', async () => {
     const { page } = app;
     await openViewMenu(page);
     await page.getByTestId('sidebar-view-activity').click();
     await closeMenus(page);
-    await expect(rows(page)).toHaveCount(0);
+    await expect(titles(page)).toHaveText(['Out of the way']);
+    await expect(sessionsSidebar(page).row(plain)).toHaveAttribute('data-active', 'true');
   });
 
   test('an open project without sessions leads to its bots', async () => {

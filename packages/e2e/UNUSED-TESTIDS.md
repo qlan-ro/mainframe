@@ -1,14 +1,16 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-12-26._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e references
+(640). Unused: 1629._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
 > buttons via getByRole), so this lists selector gaps, not necessarily untested behavior. `${…}`
 > marks templated id families.
 
-## chat (153)
+## chat (180)
 
+- `chat-agent-batch-`
 - `chat-agent-earlier-${…}`
 - `chat-agent-earlier-steps-${…}`
 - `chat-agent-history-retry-${…}`
@@ -16,7 +18,9 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `chat-agent-message-attribution`
 - `chat-agent-message-card-${…}`
 - `chat-agent-model`
+- `chat-agent-preview`
 - `chat-agent-progress`
+- `chat-agent-request-`
 - `chat-agent-steps`
 - `chat-ask-answer-notes`
 - `chat-ask-answer-preview`
@@ -26,6 +30,8 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `chat-ask-progress`
 - `chat-ask-question`
 - `chat-ask-status`
+- `chat-attachment-download`
+- `chat-attachment-retry`
 - `chat-background-output-${…}`
 - `chat-background-output-error`
 - `chat-background-output-truncated`
@@ -39,11 +45,9 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `chat-completed-${…}`
 - `chat-composer-agent-outbox-cancel-${…}`
 - `chat-composer-agent-outbox-chip`
-- `chat-composer-edit-cancel`
-- `chat-composer-edit-save`
-- `chat-composer-edit-toolbar`
 - `chat-composer-frame`
 - `chat-composer-lexical`
+- `chat-composer-live`
 - `chat-composer-toolbar`
 - `chat-composer-voice`
 - `chat-context-not-preserved-${…}`
@@ -54,6 +58,8 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `chat-coordinator-fork-submit`
 - `chat-degraded-continue`
 - `chat-degraded-error`
+- `chat-dropped-${…}`
+- `chat-dropped-copy-`
 - `chat-edit-raw`
 - `chat-edit-unavailable`
 - `chat-error-block`
@@ -62,12 +68,14 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `chat-fileref-${…}`
 - `chat-fileref-open-${…}`
 - `chat-fileref-reveal-${…}`
+- `chat-find-result-`
 - `chat-finished-${…}`
 - `chat-finished-opener`
 - `chat-footnote-link`
-- `chat-header`
+- `chat-header-bot-settings`
 - `chat-header-note`
 - `chat-header-share-project`
+- `chat-history-details`
 - `chat-history-spinner`
 - `chat-image-${…}`
 - `chat-image-zoom-dialog`
@@ -91,8 +99,17 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `chat-message-session-chip-${…}`
 - `chat-moved-note-${…}`
 - `chat-native-message-actions`
+- `chat-notice`
+- `chat-open-attachment-${…}`
+- `chat-output-location`
 - `chat-pasted-text-preview`
+- `chat-permission-diff`
+- `chat-permission-edits`
+- `chat-permission-folder`
+- `chat-permission-note`
+- `chat-permission-stats`
 - `chat-plan-revise-cancel`
+- `chat-prompt-sender-${…}`
 - `chat-provider-keeps-transcript-${…}`
 - `chat-provider-switch-logo-${…}`
 - `chat-question-context`
@@ -101,12 +118,18 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `chat-queue-resume`
 - `chat-queue-send-now`
 - `chat-queued-bubble`
-- `chat-queued-copy`
 - `chat-queued-retry`
+- `chat-queued-send-now`
+- `chat-quote-in-main`
+- `chat-quote-list-item`
 - `chat-read-only-note`
 - `chat-read-reminder`
+- `chat-recover-`
 - `chat-reply-placeholder`
 - `chat-row-open-file-${…}`
+- `chat-segment-retry`
+- `chat-selection-side-chat`
+- `chat-sent-quote`
 - `chat-step-text`
 - `chat-task-stop-${…}`
 - `chat-thought-${…}`
@@ -115,6 +138,7 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `chat-thread-fade-top`
 - `chat-thread-load-error`
 - `chat-thread-load-retry`
+- `chat-thread-loading-retry`
 - `chat-thread-running`
 - `chat-thread-running-elapsed`
 - `chat-thread-running-tasks`
@@ -132,9 +156,13 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `chat-turn-bookmark`
 - `chat-turn-bookmark-menu`
 - `chat-turn-status`
+- `chat-unknown-command`
 - `chat-user-attachment-${…}`
 - `chat-user-attachments`
+- `chat-user-message-remove`
+- `chat-user-message-retry`
 - `chat-user-message-send-error`
+- `chat-user-message-send-failed`
 - `chat-user-message-unarchive`
 - `chat-user-snippet-${…}`
 - `chat-user-snippet-copy-${…}`
@@ -163,7 +191,7 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `chat-workflow-upnext-${…}`
 - `chat-workflow-upnext-toggle`
 
-## automations (85)
+## automations (93)
 
 - `automations-blank-build`
 - `automations-blank-describe`
@@ -190,26 +218,31 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `automations-editor-issue-${…}`
 - `automations-editor-issues`
 - `automations-editor-project`
-- `automations-editor-project-${…}`
-- `automations-editor-project-name`
+- `automations-editor-project-`
+- `automations-editor-project-all`
 - `automations-editor-save`
 - `automations-empty`
 - `automations-empty-new`
 - `automations-file-item${…}`
+- `automations-group-`
 - `automations-if-add-condition-${…}`
 - `automations-if-add-otherwise-${…}`
 - `automations-if-match-all`
 - `automations-if-match-any`
 - `automations-if-remove-otherwise-${…}`
+- `automations-if-remove-otherwise-confirm-${…}`
 - `automations-library`
 - `automations-loop-max-${…}`
 - `automations-loop-mode-${…}`
 - `automations-loop-recipe-${…}`
+- `automations-older-runs`
 - `automations-parallel-add-branch-${…}`
 - `automations-parallel-branch-${…}`
 - `automations-parallel-branch-remove-${…}`
 - `automations-parallel-recipe-${…}`
 - `automations-parallel-remove-confirm-${…}`
+- `automations-quick-`
+- `automations-recent-runs`
 - `automations-recipe-root`
 - `automations-repeat-concurrency-${…}`
 - `automations-repeat-concurrency-caveat-${…}`
@@ -223,10 +256,9 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `automations-run-error`
 - `automations-run-load`
 - `automations-run-not-found`
-- `automations-run-step-${…}`
 - `automations-run-timeline`
+- `automations-run-upcoming-${…}`
 - `automations-runs`
-- `automations-runs-column`
 - `automations-runs-empty`
 - `automations-runs-overview`
 - `automations-runs-row-${…}`
@@ -234,23 +266,123 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `automations-section-details`
 - `automations-section-editor`
 - `automations-sidebar`
-- `automations-sidebar-row-project-${…}`
+- `automations-sidebar-row-project-`
 - `automations-sidebar-row-status`
 - `automations-skill-item${…}`
 - `automations-step-${…}`
+- `automations-step-above-`
 - `automations-step-config-${…}`
-- `automations-step-delete-${…}`
-- `automations-step-grip-${…}`
+- `automations-step-delete-`
+- `automations-step-delete-confirm-${…}`
+- `automations-step-down-`
+- `automations-step-inside-${…}`
 - `automations-step-issues-${…}`
-- `automations-step-setup-${…}`
-- `automations-step-title-${…}`
-- `automations-trigger-${…}`
+- `automations-step-menu-`
+- `automations-step-setup-`
+- `automations-step-up-`
+- `automations-trigger-`
 - `automations-webhook-${…}`
+- `automations-when`
 - `automations-when-add`
-- `automations-when-add-${…}`
+- `automations-when-add-`
 - `automations-when-add-menu`
 
-## artifact (83)
+## composer (92)
+
+- `composer-activity-gate-toggle`
+- `composer-activity-open`
+- `composer-activity-row-open`
+- `composer-activity-stalled`
+- `composer-activity-stop`
+- `composer-activity-strip`
+- `composer-activity-toggle`
+- `composer-adapter-switch-blocked-${…}`
+- `composer-add-command`
+- `composer-attachment-preview`
+- `composer-attachments`
+- `composer-audience`
+- `composer-bot-item-${…}`
+- `composer-branch-create`
+- `composer-branch-manage`
+- `composer-branch-menu`
+- `composer-branch-more`
+- `composer-branch-worktree-${…}`
+- `composer-busy-worktree`
+- `composer-capture-tile`
+- `composer-chip-${…}`
+- `composer-command-item-${…}`
+- `composer-computer`
+- `composer-computer-dismiss`
+- `composer-computer-stop`
+- `composer-computer-strip`
+- `composer-context-breakdown-bar`
+- `composer-context-category-${…}`
+- `composer-context-compact`
+- `composer-context-header`
+- `composer-context-overhead`
+- `composer-draft-strip`
+- `composer-dropzone`
+- `composer-file-notes`
+- `composer-file-reference`
+- `composer-file-reference-input`
+- `composer-file-reference-remove`
+- `composer-folder-menu`
+- `composer-folder-option-${…}`
+- `composer-folder-picker`
+- `composer-input-folder-option`
+- `composer-input-folders`
+- `composer-mention-session-${…}`
+- `composer-model-add-provider`
+- `composer-model-announcement`
+- `composer-model-caption`
+- `composer-model-current`
+- `composer-model-favourite-${…}`
+- `composer-model-favourites`
+- `composer-model-footer`
+- `composer-model-group-${…}`
+- `composer-model-list`
+- `composer-model-locked`
+- `composer-model-none`
+- `composer-model-older-header`
+- `composer-model-permission-popover`
+- `composer-model-permission-select`
+- `composer-model-picker`
+- `composer-model-search`
+- `composer-note-add`
+- `composer-note-edit`
+- `composer-note-remove-${…}`
+- `composer-notes-remove-${…}`
+- `composer-permission-announcement`
+- `composer-permission-planning-note`
+- `composer-permission-popover`
+- `composer-permission-section`
+- `composer-permission-slider`
+- `composer-provider-blocked`
+- `composer-quote-text`
+- `composer-reference-file`
+- `composer-run-on`
+- `composer-run-on-${…}`
+- `composer-run-on-menu`
+- `composer-segment`
+- `composer-segment-input`
+- `composer-selection-note`
+- `composer-temporary`
+- `composer-tuning-warning`
+- `composer-tuning-warning-cancel`
+- `composer-tuning-warning-confirm`
+- `composer-tuning-warning-suppress`
+- `composer-unsent-copy`
+- `composer-unsent-discard`
+- `composer-unsent-reason`
+- `composer-unsent-restore`
+- `composer-unsent-unsaved`
+- `composer-where`
+- `composer-worktree-busy`
+- `composer-worktree-open-folder`
+- `composer-worktree-retry`
+- `composer-worktree-suggestion`
+
+## artifact (89)
 
 - `artifact-agent-change`
 - `artifact-agent-compare`
@@ -265,8 +397,11 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `artifact-card-result`
 - `artifact-close`
 - `artifact-cloud-away`
+- `artifact-compare`
 - `artifact-copy-link`
 - `artifact-draft-changes`
+- `artifact-draft-loading-retry`
+- `artifact-draft-menu-${…}`
 - `artifact-draft-result`
 - `artifact-edit`
 - `artifact-file`
@@ -282,7 +417,7 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `artifact-library-capture-entrypoint-${…}`
 - `artifact-library-capture-error`
 - `artifact-library-capture-file-${…}`
-- `artifact-library-capture-files-error`
+- `artifact-library-capture-files-retry`
 - `artifact-library-capture-remove-${…}`
 - `artifact-library-capture-search`
 - `artifact-library-capture-selected`
@@ -307,6 +442,7 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `artifact-library-list-empty`
 - `artifact-library-list-error`
 - `artifact-library-list-retry`
+- `artifact-library-loading-retry`
 - `artifact-library-markdown-preview`
 - `artifact-library-open-capture`
 - `artifact-library-save`
@@ -334,89 +470,99 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `artifact-run-retry`
 - `artifact-source`
 - `artifact-title`
+- `artifact-version-`
+- `artifact-versions`
 - `artifact-view-${…}`
 
-## composer (77)
+## project (85)
 
-- `composer-activity-gate-toggle`
-- `composer-activity-open`
-- `composer-activity-row-open`
-- `composer-activity-stalled`
-- `composer-activity-stop`
-- `composer-activity-strip`
-- `composer-activity-toggle`
-- `composer-adapter-switch-blocked-${…}`
-- `composer-attachment-preview`
-- `composer-attachments`
-- `composer-audience`
-- `composer-bot-item-${…}`
-- `composer-branch-manage`
-- `composer-branch-menu`
-- `composer-branch-more`
-- `composer-branch-worktree-${…}`
-- `composer-capture-tile`
-- `composer-changes-popover`
-- `composer-chip-${…}`
-- `composer-command-item-${…}`
-- `composer-context-breakdown-bar`
-- `composer-context-category-${…}`
-- `composer-context-compact`
-- `composer-context-header`
-- `composer-draft-strip`
-- `composer-dropzone`
-- `composer-file-reference`
-- `composer-file-reference-input`
-- `composer-file-reference-remove`
-- `composer-folder-menu`
-- `composer-folder-option-${…}`
-- `composer-folder-picker`
-- `composer-input-folder-option`
-- `composer-input-folders`
-- `composer-mention-session-${…}`
-- `composer-model-add-provider`
-- `composer-model-announcement`
-- `composer-model-caption`
-- `composer-model-current`
-- `composer-model-favourite-${…}`
-- `composer-model-favourites`
-- `composer-model-footer`
-- `composer-model-group-${…}`
-- `composer-model-list`
-- `composer-model-locked`
-- `composer-model-none`
-- `composer-model-older-header`
-- `composer-model-permission-popover`
-- `composer-model-permission-select`
-- `composer-model-permissions`
-- `composer-model-permissions-chip`
-- `composer-model-picker`
-- `composer-model-search`
-- `composer-note-edit`
-- `composer-permission-announcement`
-- `composer-permission-planning-note`
-- `composer-permission-popover`
-- `composer-permission-section`
-- `composer-permission-slider`
-- `composer-provider-blocked`
-- `composer-quote-text`
-- `composer-reference-file`
-- `composer-run-on`
-- `composer-run-on-${…}`
-- `composer-run-on-menu`
-- `composer-segment`
-- `composer-segment-input`
-- `composer-temporary`
-- `composer-tuning-warning`
-- `composer-unsent`
-- `composer-unsent-copy`
-- `composer-unsent-discard`
-- `composer-unsent-reason`
-- `composer-unsent-restore`
-- `composer-where`
-- `composer-worktree-busy`
-- `composer-worktree-open-folder`
+- `project-activity-${…}`
+- `project-avatar`
+- `project-bots-add`
+- `project-bots-empty`
+- `project-bots-home-${…}`
+- `project-bots-settings-${…}`
+- `project-clone`
+- `project-clone-back`
+- `project-clone-change`
+- `project-clone-folder`
+- `project-clone-name`
+- `project-clone-start`
+- `project-clone-url`
+- `project-consult`
+- `project-folders`
+- `project-folders-loading-retry`
+- `project-folders-retry`
+- `project-hide-${…}`
+- `project-instructions`
+- `project-instructions-budget`
+- `project-instructions-cancel`
+- `project-instructions-followed`
+- `project-instructions-input`
+- `project-instructions-keep`
+- `project-instructions-load-retry`
+- `project-instructions-loading-retry`
+- `project-instructions-open`
+- `project-instructions-own`
+- `project-instructions-retry`
+- `project-instructions-share-own`
+- `project-instructions-text`
+- `project-instructions-use-latest`
+- `project-instructions-waiting`
+- `project-join-link`
+- `project-knowledge`
+- `project-knowledge-add`
+- `project-knowledge-confirm`
+- `project-knowledge-input`
+- `project-knowledge-load-retry`
+- `project-knowledge-own`
+- `project-knowledge-remove-${…}`
+- `project-library`
+- `project-match-`
+- `project-memory-edit`
+- `project-memory-off`
+- `project-menu-${…}`
+- `project-more-${…}`
+- `project-note-`
+- `project-note-edit-`
+- `project-note-lost`
+- `project-pin-${…}`
+- `project-remote-bot-${…}`
+- `project-reveal-${…}`
+- `project-rule-`
+- `project-session-`
+- `project-session-${…}`
+- `project-settings-retry`
+- `project-shared-bot-voice`
+- `project-sharing-retry`
+- `project-sign-in`
+- `project-status-${…}`
+- `project-task-${…}`
+- `project-task-loading-retry`
+- `project-task-new`
+- `project-task-retry`
+- `project-voice`
+- `project-worker`
+- `project-workers`
+- `project-workers-access`
+- `project-workers-access-${…}`
+- `project-workers-add`
+- `project-workers-check-${…}`
+- `project-workers-empty`
+- `project-workers-grant-${…}`
+- `project-workers-loading-retry`
+- `project-workers-member-${…}`
+- `project-workers-menu-${…}`
+- `project-workers-refresh`
+- `project-workers-retire-${…}`
+- `project-workers-row-${…}`
+- `project-workers-section`
+- `project-workers-update`
+- `project-workers-update-${…}`
+- `project-working`
+- `project-working-all`
 
-## cloud (72)
+## cloud (78)
 
 - `cloud-access-ended`
 - `cloud-away`
@@ -425,6 +571,7 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `cloud-issues-comment-input`
 - `cloud-issues-comment-submit`
 - `cloud-issues-comments`
+- `cloud-issues-comments-retry`
 - `cloud-issues-conflict`
 - `cloud-issues-conflict-overwrite`
 - `cloud-issues-conflict-reload`
@@ -438,25 +585,27 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `cloud-issues-detail-dialog`
 - `cloud-issues-detail-error`
 - `cloud-issues-detail-loading`
+- `cloud-issues-edit-`
 - `cloud-issues-edit-assignee`
-- `cloud-issues-edit-description`
+- `cloud-issues-edit-cancel`
 - `cloud-issues-edit-error`
 - `cloud-issues-edit-save`
 - `cloud-issues-edit-status`
-- `cloud-issues-edit-title`
+- `cloud-issues-read-`
 - `cloud-join-open`
 - `cloud-menu`
 - `cloud-saved-notice`
 - `cloud-saved-sign-in`
 - `cloud-sign-in`
 - `cloud-sign-out`
+- `cloud-sign-out-confirm`
 - `cloud-sign-out-everywhere`
-- `cloud-sign-out-everywhere-confirm`
-- `cloud-sign-out-everywhere-dialog`
+- `cloud-sync-loading-retry`
 - `cloud-team-action-cancel`
 - `cloud-team-action-confirm`
 - `cloud-team-action-dialog`
 - `cloud-team-action-error`
+- `cloud-team-copy-`
 - `cloud-team-delete-project`
 - `cloud-team-delete-row`
 - `cloud-team-invite-cancel`
@@ -474,9 +623,9 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `cloud-team-join-link`
 - `cloud-team-join-submit`
 - `cloud-team-leave`
-- `cloud-team-leave-row`
 - `cloud-team-load-error`
 - `cloud-team-loading`
+- `cloud-team-loading-retry`
 - `cloud-team-manage-${…}`
 - `cloud-team-member-${…}`
 - `cloud-team-pending-${…}`
@@ -484,142 +633,31 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `cloud-team-preview-shared`
 - `cloud-team-private-notes`
 - `cloud-team-remove-${…}`
+- `cloud-team-replace-`
 - `cloud-team-retry`
+- `cloud-team-self`
 - `cloud-team-settings`
 - `cloud-team-setup`
 - `cloud-team-share-instructions`
+- `cloud-team-successor`
 - `cloud-team-transfer-${…}`
 - `cloud-team-withdraw-${…}`
 
-## project (61)
-
-- `project-avatar`
-- `project-bots-add`
-- `project-bots-empty`
-- `project-bots-home-${…}`
-- `project-consult`
-- `project-folders`
-- `project-folders-retry`
-- `project-hide-${…}`
-- `project-instructions`
-- `project-instructions-budget`
-- `project-instructions-cancel`
-- `project-instructions-followed`
-- `project-instructions-input`
-- `project-instructions-keep`
-- `project-instructions-own`
-- `project-instructions-retry`
-- `project-instructions-share-own`
-- `project-instructions-text`
-- `project-instructions-use-latest`
-- `project-instructions-waiting`
-- `project-join-link`
-- `project-knowledge`
-- `project-knowledge-add`
-- `project-knowledge-confirm`
-- `project-knowledge-input`
-- `project-knowledge-own`
-- `project-knowledge-remove-${…}`
-- `project-library`
-- `project-memory-edit`
-- `project-memory-off`
-- `project-menu-${…}`
-- `project-pin-${…}`
-- `project-remote-bot-${…}`
-- `project-session-${…}`
-- `project-settings-retry`
-- `project-shared-bot-voice`
-- `project-sign-in`
-- `project-status-${…}`
-- `project-task-${…}`
-- `project-task-new`
-- `project-task-retry`
-- `project-voice`
-- `project-workers-access`
-- `project-workers-access-${…}`
-- `project-workers-add`
-- `project-workers-cancel`
-- `project-workers-check-${…}`
-- `project-workers-confirm`
-- `project-workers-confirmation`
-- `project-workers-empty`
-- `project-workers-grant-${…}`
-- `project-workers-member-${…}`
-- `project-workers-menu-${…}`
-- `project-workers-refresh`
-- `project-workers-retire-${…}`
-- `project-workers-row-${…}`
-- `project-workers-section`
-- `project-workers-update-${…}`
-- `project-workers-update-cancel`
-- `project-workers-update-confirm`
-- `project-workers-update-dialog`
-
-## shared (53)
-
-- `shared-bot-ask`
-- `shared-bot-audience`
-- `shared-bot-edit-${…}`
-- `shared-bot-edit-cancel`
-- `shared-bot-edit-conflict`
-- `shared-bot-edit-instructions`
-- `shared-bot-edit-keep`
-- `shared-bot-edit-model`
-- `shared-bot-edit-model-${…}`
-- `shared-bot-edit-model-default`
-- `shared-bot-edit-name`
-- `shared-bot-edit-new-readers`
-- `shared-bot-edit-retry`
-- `shared-bot-edit-save`
-- `shared-bot-edit-use-latest`
-- `shared-bot-input`
-- `shared-bot-loading`
-- `shared-bot-lost`
-- `shared-bot-offline`
-- `shared-bot-open-${…}`
-- `shared-bot-readonly`
-- `shared-bot-remove`
-- `shared-bot-request-failed`
-- `shared-bot-request-loading`
-- `shared-bot-request-retry`
-- `shared-bot-send`
-- `shared-bot-send-error`
-- `shared-bot-settings-${…}`
-- `shared-bot-stop`
-- `shared-bot-stopped`
-- `shared-bot-view`
-- `shared-bot-voice`
-- `shared-bot-waiting`
-- `shared-bot-waits-${…}`
-- `shared-bots-waiting`
-- `shared-home-${…}`
-- `shared-project-${…}`
-- `shared-projects`
-- `shared-projects-retry`
-- `shared-row-${…}`
-- `shared-session`
-- `shared-session-${…}`
-- `shared-session-check-device`
-- `shared-session-fork`
-- `shared-session-fork-error`
-- `shared-session-forked`
-- `shared-session-live`
-- `shared-session-open-fork`
-- `shared-session-row-${…}`
-- `shared-sessions`
-- `shared-sessions-retry`
-- `shared-tool-${…}`
-- `shared-transcript`
-
-## tasks (54)
+## tasks (76)
 
 - `tasks-board-loading`
 - `tasks-board-retry`
 - `tasks-delete-confirm`
 - `tasks-edit-body`
+- `tasks-edit-priority`
 - `tasks-edit-project`
+- `tasks-edit-status-`
 - `tasks-empty-clear`
 - `tasks-empty-new`
+- `tasks-filter-`
+- `tasks-filter-clear-search`
+- `tasks-filter-options-`
+- `tasks-filter-remove-`
 - `tasks-github-banner`
 - `tasks-github-banner-dismiss`
 - `tasks-github-banner-report`
@@ -648,6 +686,7 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `tasks-github-publish-dialog`
 - `tasks-github-publish-labels`
 - `tasks-github-remote-${…}`
+- `tasks-github-remotes-loading-retry`
 - `tasks-github-remotes-retry`
 - `tasks-github-report-copy-${…}`
 - `tasks-github-report-dialog`
@@ -658,29 +697,105 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `tasks-label-ask`
 - `tasks-label-create`
 - `tasks-label-opt-${…}`
+- `tasks-new-avatar`
+- `tasks-new-project`
+- `tasks-new-title`
+- `tasks-quick-change-project`
+- `tasks-quick-clear`
+- `tasks-quick-match-`
+- `tasks-quick-one`
 - `tasks-quick-project`
+- `tasks-quick-remove-`
+- `tasks-read`
+- `tasks-read-delete`
+- `tasks-read-dependency-`
+- `tasks-read-start`
+- `tasks-shared-`
 - `tasks-shared-${…}`
+- `tasks-shared-menu-`
 - `tasks-sidebar-edit-${…}`
 - `tasks-sidebar-empty`
 - `tasks-sidebar-loading`
+- `tasks-sidebar-loading-retry`
 - `tasks-sidebar-no-match`
 - `tasks-sidebar-retry`
 - `tasks-sidebar-row-project-${…}`
 - `tasks-sidebar-start-${…}`
 
-## bot (51)
+## shared (61)
 
-- `bot-about-${…}`
+- `shared-bot-ask`
+- `shared-bot-audience`
+- `shared-bot-edit-${…}`
+- `shared-bot-edit-cancel`
+- `shared-bot-edit-conflict`
+- `shared-bot-edit-instructions`
+- `shared-bot-edit-keep`
+- `shared-bot-edit-loading-retry`
+- `shared-bot-edit-model`
+- `shared-bot-edit-model-${…}`
+- `shared-bot-edit-model-default`
+- `shared-bot-edit-name`
+- `shared-bot-edit-new-readers`
+- `shared-bot-edit-retry`
+- `shared-bot-edit-save`
+- `shared-bot-edit-use-latest`
+- `shared-bot-input`
+- `shared-bot-loading`
+- `shared-bot-lost`
+- `shared-bot-offline`
+- `shared-bot-open-${…}`
+- `shared-bot-purpose`
+- `shared-bot-readonly`
+- `shared-bot-remove`
+- `shared-bot-request-failed`
+- `shared-bot-request-loading`
+- `shared-bot-request-loading-retry`
+- `shared-bot-request-retry`
+- `shared-bot-send`
+- `shared-bot-send-error`
+- `shared-bot-settings-`
+- `shared-bot-stop`
+- `shared-bot-stopped`
+- `shared-bot-view`
+- `shared-bot-voice`
+- `shared-bot-waiting`
+- `shared-bot-waits-${…}`
+- `shared-bots-loading-retry`
+- `shared-bots-retry`
+- `shared-bots-waiting`
+- `shared-chat-settings`
+- `shared-home-${…}`
+- `shared-project-${…}`
+- `shared-projects`
+- `shared-projects-retry`
+- `shared-row-${…}`
+- `shared-session`
+- `shared-session-${…}`
+- `shared-session-check-device`
+- `shared-session-fork`
+- `shared-session-fork-error`
+- `shared-session-forked`
+- `shared-session-live`
+- `shared-session-open-fork`
+- `shared-session-row-${…}`
+- `shared-sessions`
+- `shared-sessions-loading-retry`
+- `shared-sessions-retry`
+- `shared-steps-`
+- `shared-tool-`
+- `shared-transcript`
+
+## bot (54)
+
 - `bot-audience`
 - `bot-audience-open-workers`
 - `bot-cancel`
 - `bot-chat-empty`
-- `bot-edit-${…}`
 - `bot-edit-cancel`
-- `bot-edit-instructions`
+- `bot-edit-loading-retry`
 - `bot-edit-memory`
 - `bot-edit-name`
-- `bot-edit-open-${…}`
 - `bot-edit-provider`
 - `bot-edit-reload`
 - `bot-edit-save`
@@ -688,17 +803,23 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `bot-exchange-${…}`
 - `bot-mention-note`
 - `bot-menu-${…}`
+- `bot-open-chat`
 - `bot-provider`
 - `bot-provider-${…}`
+- `bot-purpose`
 - `bot-remove`
 - `bot-remove-${…}`
+- `bot-row-`
 - `bot-row-${…}`
 - `bot-scope`
+- `bot-scope-all`
+- `bot-scope-project`
 - `bot-share-${…}`
 - `bot-skill-${…}`
 - `bot-skill-remove-${…}`
 - `bot-skills`
 - `bot-skills-add`
+- `bot-skills-loading-retry`
 - `bot-skills-option-${…}`
 - `bot-skills-retry`
 - `bot-template-copy-${…}`
@@ -722,8 +843,58 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `bot-worker`
 - `bot-workspace`
 
-## worker (44)
+## session (46)
 
+- `session-action-project`
+- `session-action-share`
+- `session-handed-off-note`
+- `session-menu-project`
+- `session-menu-search`
+- `session-menu-share`
+- `session-menu-side-chat`
+- `session-more`
+- `session-move-again`
+- `session-move-dismiss`
+- `session-move-failed`
+- `session-moved-note`
+- `session-moved-open`
+- `session-moving`
+- `session-moving-cancel`
+- `session-panel-activity-jump-${…}`
+- `session-panel-activity-loading`
+- `session-panel-activity-retry`
+- `session-panel-activity-stop-${…}`
+- `session-panel-activity-toggle`
+- `session-panel-agents-`
+- `session-panel-attachments-more`
+- `session-panel-bookmark-jump`
+- `session-panel-bookmark-remove`
+- `session-panel-bookmarks`
+- `session-panel-context-file-${…}`
+- `session-panel-launch-empty`
+- `session-panel-launch-loading`
+- `session-panel-launch-restart-`
+- `session-panel-launch-retry`
+- `session-panel-launch-spinner-${…}`
+- `session-panel-mentions-all`
+- `session-panel-none`
+- `session-panel-output-retry`
+- `session-panel-output-running`
+- `session-panel-section-prs`
+- `session-panel-sections`
+- `session-panel-skills-loading`
+- `session-panel-skills-retry`
+- `session-panel-summary-pr-${…}`
+- `session-panel-tasks-attachments`
+- `session-panel-tasks-attachments-clear`
+- `session-panel-tasks-error`
+- `session-panel-tasks-loading`
+- `session-panel-tasks-retry`
+- `session-panel-workflow-phaseless`
+
+## worker (46)
+
+- `worker-fix-`
 - `worker-library-discard`
 - `worker-library-kept`
 - `worker-library-retry`
@@ -755,6 +926,7 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `worker-setup-prepare-help`
 - `worker-setup-project-${…}`
 - `worker-setup-provider-${…}`
+- `worker-setup-remove-${…}`
 - `worker-setup-resume-${…}`
 - `worker-setup-retry`
 - `worker-setup-signed-in`
@@ -777,7 +949,6 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `voice-bar-mute`
 - `voice-bar-open`
 - `voice-caption`
-- `voice-default`
 - `voice-detail`
 - `voice-discard`
 - `voice-end`
@@ -791,9 +962,10 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `voice-key-show-window`
 - `voice-key-step`
 - `voice-keys`
-- `voice-mode-exact`
-- `voice-mode-live`
+- `voice-lines`
 - `voice-mute`
+- `voice-no-sound`
+- `voice-open-microphone-settings`
 - `voice-panel`
 - `voice-reading-rate`
 - `voice-reading-rate-${…}`
@@ -811,75 +983,12 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `voice-unconfirmed`
 - `voice-usage`
 
-## settings (28)
-
-- `settings-chat-chip-composer`
-- `settings-chat-history-turns-group`
-- `settings-chat-show-mentioned-files`
-- `settings-chat-steps-group`
-- `settings-config-conflicts-warning`
-- `settings-default-provider-group`
-- `settings-keybinding-conflict-${…}`
-- `settings-keybinding-record-${…}`
-- `settings-keybinding-reset-${…}`
-- `settings-keybinding-row-${…}`
-- `settings-keybinding-steal-${…}`
-- `settings-keybindings-group-${…}`
-- `settings-keybindings-reset-all`
-- `settings-load-retry`
-- `settings-notify-attention-request-toggle`
-- `settings-notify-delegated-chat-results-toggle`
-- `settings-notify-plugin-toggle`
-- `settings-notify-worktree-offers-toggle`
-- `settings-pane-chat`
-- `settings-pane-credentials`
-- `settings-pane-external-clients`
-- `settings-pane-keybindings`
-- `settings-pane-notifications`
-- `settings-pane-providers`
-- `settings-pane-remote-access`
-- `settings-pane-voice`
-- `settings-remote-access-port-tunnels-section`
-- `settings-request-toast-${…}`
-
-## session (31)
-
-- `session-action-share`
-- `session-handed-off-note`
-- `session-moved-note`
-- `session-moved-open`
-- `session-panel-activity-jump-${…}`
-- `session-panel-activity-loading`
-- `session-panel-activity-retry`
-- `session-panel-activity-stop-${…}`
-- `session-panel-attachments-more`
-- `session-panel-bookmark-jump`
-- `session-panel-bookmark-remove`
-- `session-panel-bookmarks`
-- `session-panel-context-file-${…}`
-- `session-panel-launch-empty`
-- `session-panel-launch-loading`
-- `session-panel-launch-retry`
-- `session-panel-launch-spinner-${…}`
-- `session-panel-mentions-all`
-- `session-panel-none`
-- `session-panel-output-running`
-- `session-panel-section-prs`
-- `session-panel-sections`
-- `session-panel-skills-loading`
-- `session-panel-skills-retry`
-- `session-panel-summary-pr-${…}`
-- `session-panel-tasks-attachments`
-- `session-panel-tasks-attachments-clear`
-- `session-panel-tasks-error`
-- `session-panel-tasks-loading`
-- `session-panel-tasks-retry`
-- `session-panel-workflow-phaseless`
-
-## credentials (30)
+## credentials (33)
 
 - `credentials-accept-plaintext`
 - `credentials-access`
+- `credentials-access-read`
+- `credentials-access-read_write`
 - `credentials-add`
 - `credentials-cannot-approve`
 - `credentials-check-again`
@@ -891,6 +1000,7 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `credentials-form-submit`
 - `credentials-grants`
 - `credentials-hosts`
+- `credentials-loading-retry`
 - `credentials-locked`
 - `credentials-locked-retry`
 - `credentials-name`
@@ -908,6 +1018,42 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `credentials-row-${…}`
 - `credentials-signer-retry`
 - `credentials-stop-plaintext`
+
+## settings (33)
+
+- `settings-`
+- `settings-chat-chip-composer`
+- `settings-chat-show-mentioned-files`
+- `settings-chat-text-`
+- `settings-config-conflicts-warning`
+- `settings-keybinding-conflict-${…}`
+- `settings-keybinding-record-${…}`
+- `settings-keybinding-reset-${…}`
+- `settings-keybinding-row-${…}`
+- `settings-keybinding-steal-${…}`
+- `settings-keybindings-group-${…}`
+- `settings-keybindings-reset-all`
+- `settings-load-retry`
+- `settings-notify-`
+- `settings-notify-attention-request-toggle`
+- `settings-notify-delegated-chat-results-toggle`
+- `settings-notify-plugin-toggle`
+- `settings-notify-worktree-offers-toggle`
+- `settings-pane-chat`
+- `settings-pane-computer-use`
+- `settings-pane-credentials`
+- `settings-pane-external-clients`
+- `settings-pane-history`
+- `settings-pane-keybindings`
+- `settings-pane-notifications`
+- `settings-pane-providers`
+- `settings-pane-remote-access`
+- `settings-pane-voice`
+- `settings-remote-access-port-tunnels-section`
+- `settings-request-toast-${…}`
+- `settings-result-`
+- `settings-search`
+- `settings-updates-channel-retry`
 
 ## run (29)
 
@@ -941,20 +1087,51 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `run-on-worker-revision`
 - `run-terminal-${…}`
 
+## workspace (29)
+
+- `workspace-agent-export`
+- `workspace-agent-history-${…}`
+- `workspace-agent-report-${…}`
+- `workspace-agent-retry-${…}`
+- `workspace-agent-run-retry-${…}`
+- `workspace-agent-steps-omitted-${…}`
+- `workspace-agent-stop-${…}`
+- `workspace-chat-export`
+- `workspace-chat-retry-${…}`
+- `workspace-chat-unlisted-${…}`
+- `workspace-close-files`
+- `workspace-close-others`
+- `workspace-close-tab`
+- `workspace-more`
+- `workspace-more-${…}`
+- `workspace-more-search`
+- `workspace-pane-close-${…}`
+- `workspace-pane-launch-retry-${…}`
+- `workspace-pane-open-url-${…}`
+- `workspace-pane-reopen`
+- `workspace-pane-set-up-launch-${…}`
+- `workspace-picker-launch-retry`
+- `workspace-picker-launch-stop-${…}`
+- `workspace-picker-recent-${…}`
+- `workspace-picker-reopen`
+- `workspace-picker-set-up-launch`
+- `workspace-tab-state-${…}`
+- `workspace-tab-title-${…}`
+- `workspace-tab-unsaved-${…}`
+
 ## sessions (26)
 
 - `sessions-archive-cancel`
+- `sessions-ctx-copy-id`
 - `sessions-ctx-fork`
-- `sessions-ctx-side-chat`
+- `sessions-discard-confirm`
 - `sessions-draft-row-title`
 - `sessions-firstrun-join`
-- `sessions-firstrun-no-project`
 - `sessions-import-back`
 - `sessions-meta-card-delegated-by`
 - `sessions-meta-card-fork-count`
 - `sessions-meta-card-forked-from`
 - `sessions-meta-card-label-${…}`
-
 - `sessions-meta-card-provider`
 - `sessions-meta-card-started-by`
 - `sessions-meta-card-temporary`
@@ -964,11 +1141,40 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `sessions-row-holder`
 - `sessions-row-moved`
 - `sessions-row-provider-logo`
+- `sessions-status-filter-${…}`
 - `sessions-tag-popover-error`
-- `sessions-welcome-recent-retry`
-- `sessions-welcome-tasks`
+- `sessions-welcome-no-project`
+- `sessions-welcome-project-${…}`
 - `sessions-welcome-tasks-retry`
 - `sessions-welcome-tile`
+
+## hand (25)
+
+- `hand-off-change`
+- `hand-off-check-again`
+- `hand-off-check-close`
+- `hand-off-check-dialog`
+- `hand-off-checking`
+- `hand-off-clone`
+- `hand-off-folder`
+- `hand-off-keep-here`
+- `hand-off-kept`
+- `hand-off-kept-undo-${…}`
+- `hand-off-landing`
+- `hand-off-list-`
+- `hand-off-next-step`
+- `hand-off-person-note`
+- `hand-off-project-clone`
+- `hand-off-provider-${…}`
+- `hand-off-recheck`
+- `hand-off-reconnect`
+- `hand-off-stays`
+- `hand-off-to-${…}`
+- `hand-off-unknown-target`
+- `hand-off-unseen`
+- `hand-off-unsent`
+- `hand-off-unsent-files`
+- `hand-off-withdraws`
 
 ## skills (24)
 
@@ -979,7 +1185,6 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `skills-browse-no-results`
 - `skills-browse-search`
 - `skills-browse-search-error`
-- `skills-browse-skeleton`
 - `skills-row-${…}`
 - `skills-row-action-${…}`
 - `skills-row-scope-${…}`
@@ -996,34 +1201,35 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `skills-section-skill-picker-spinner`
 - `skills-section-source`
 - `skills-section-source-error`
+- `skills-uninstall-confirm-${…}`
 
-## workspace (23)
+## approval (23)
 
-- `workspace-agent-export`
-- `workspace-agent-history-${…}`
-- `workspace-agent-report-${…}`
-- `workspace-agent-retry-${…}`
-- `workspace-agent-run-retry-${…}`
-- `workspace-agent-steps-omitted-${…}`
-- `workspace-agent-stop-${…}`
-- `workspace-chat-export`
-- `workspace-chat-retry-${…}`
-- `workspace-chat-unlisted-${…}`
-- `workspace-pane-close-${…}`
-- `workspace-pane-open-url-${…}`
-- `workspace-pane-set-up-launch-${…}`
-- `workspace-picker-launch-retry`
-- `workspace-picker-launch-stop-${…}`
-- `workspace-picker-recent-${…}`
-- `workspace-picker-set-up-launch`
-- `workspace-tab-state-${…}`
-- `workspace-tab-stop-${…}`
-- `workspace-tab-title-${…}`
-- `workspace-tab-unsaved-${…}`
-- `workspace-url-entry`
-- `workspace-url-entry-input`
+- `approval-address`
+- `approval-approve`
+- `approval-before`
+- `approval-close`
+- `approval-decline`
+- `approval-duration`
+- `approval-ended`
+- `approval-every-session`
+- `approval-grantee`
+- `approval-ids`
+- `approval-new-key`
+- `approval-open-session`
+- `approval-problem`
+- `approval-request`
+- `approval-rules`
+- `approval-storage`
+- `approval-title`
+- `approval-value`
+- `approval-warning-delegated`
+- `approval-warning-held`
+- `approval-warning-key`
+- `approval-warning-plaintext`
+- `approval-worker`
 
-## published (22)
+## published (23)
 
 - `published-${…}`
 - `published-add-comment`
@@ -1041,6 +1247,7 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `published-issue`
 - `published-item-${…}`
 - `published-link-issue`
+- `published-loading-retry`
 - `published-new-folder`
 - `published-note`
 - `published-restore-${…}`
@@ -1048,105 +1255,51 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `published-submit`
 - `published-version-${…}`
 
-## approval (21)
+## computer (17)
 
-- `approval-approve`
-- `approval-before`
-- `approval-chat`
-- `approval-close`
-- `approval-decline`
-- `approval-duration`
-- `approval-ended`
-- `approval-grantee`
-- `approval-ids`
-- `approval-new-key`
-- `approval-problem`
-- `approval-request`
-- `approval-rules`
-- `approval-storage`
-- `approval-title`
-- `approval-value`
-- `approval-warning-delegated`
-- `approval-warning-held`
-- `approval-warning-key`
-- `approval-warning-plaintext`
-- `approval-worker`
+- `computer-use-app-${…}`
+- `computer-use-apps-empty`
+- `computer-use-apps-loading-retry`
+- `computer-use-apps-retry`
+- `computer-use-enabled`
+- `computer-use-helper`
+- `computer-use-loading-retry`
+- `computer-use-model`
+- `computer-use-model-popover`
+- `computer-use-model-same`
+- `computer-use-model-trigger`
+- `computer-use-open-${…}`
+- `computer-use-remove-${…}`
+- `computer-use-retry`
+- `computer-use-setup`
+- `computer-use-try-again`
+- `computer-use-unsupported`
 
-## hand (17)
-
-- `hand-off-check-again`
-- `hand-off-check-close`
-- `hand-off-check-dialog`
-- `hand-off-close`
-- `hand-off-done`
-- `hand-off-folder`
-- `hand-off-next-step`
-- `hand-off-person-note`
-- `hand-off-project-clone`
-- `hand-off-provider-${…}`
-- `hand-off-reconnect`
-- `hand-off-retry`
-- `hand-off-to-${…}`
-- `hand-off-unknown-target`
-- `hand-off-unseen`
-- `hand-off-unsent`
-- `hand-off-withdraws`
-
-## preview (15)
-
-- `preview-annotation-backdrop`
-- `preview-annotation-cancel`
-- `preview-annotation-input-${…}`
-- `preview-annotation-item-${…}`
-- `preview-annotation-list`
-- `preview-annotation-popover`
-- `preview-annotation-submit`
-- `preview-body-tunnel-failed`
-- `preview-device-toggle`
-- `preview-instance-${…}`
-- `preview-toolbar-capture`
-- `preview-toolbar-region`
-- `preview-tunnel-pending`
-- `preview-url-back`
-- `preview-url-forward`
-
-## external (14)
+## external (17)
 
 - `external-clients-access`
+- `external-clients-access-control`
+- `external-clients-access-read`
 - `external-clients-add`
 - `external-clients-answer-prompts`
-- `external-clients-confirm-${…}`
 - `external-clients-done`
 - `external-clients-form`
 - `external-clients-key`
+- `external-clients-loading-retry`
 - `external-clients-mode`
 - `external-clients-name`
 - `external-clients-project-${…}`
+- `external-clients-retry`
 - `external-clients-revoke-${…}`
 - `external-clients-row-${…}`
 - `external-session-branch`
 - `external-session-worktree`
 
-## share (14)
+## url (16)
 
-- `share-access`
-- `share-audience`
-- `share-cancel`
-- `share-dialog`
-- `share-error`
-- `share-load-error`
-- `share-load-retry`
-- `share-loading`
-- `share-member-${…}`
-- `share-member-list`
-- `share-no-members`
-- `share-stop`
-- `share-submit`
-- `share-title-note`
-
-## url (14)
-
-- `url-tab-annotation-backdrop`
+- `url-recent-${…}`
+- `url-retry-page`
+- `url-server-${…}`
 - `url-tab-body-blank`
 - `url-tab-body-failed`
 - `url-tab-body-invalid`
@@ -1160,6 +1313,87 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `url-tab-instance-${…}`
 - `url-tab-retry`
 - `url-tab-toolbar`
+
+## share (15)
+
+- `share-access`
+- `share-audience`
+- `share-cancel`
+- `share-dialog`
+- `share-error`
+- `share-load-error`
+- `share-load-retry`
+- `share-loading`
+- `share-loading-retry`
+- `share-member-${…}`
+- `share-member-list`
+- `share-no-members`
+- `share-stop`
+- `share-submit`
+- `share-title-note`
+
+## review (14)
+
+- `review-commit-error`
+- `review-commit-hint`
+- `review-diff-retry`
+- `review-file-status-${…}`
+- `review-file-toolbar-stat`
+- `review-load-error`
+- `review-load-retry`
+- `review-note-${…}`
+- `review-note-edit-${…}`
+- `review-note-remove-${…}`
+- `review-notes-apart`
+- `review-notes-hint`
+- `review-rebase-stopped`
+- `review-session-diff-fallback`
+
+## title (13)
+
+- `title-bar-actions`
+- `title-bar-appearance`
+- `title-bar-more-advisor`
+- `title-bar-more-shortcuts`
+- `title-bar-update`
+- `title-bar-update-app`
+- `title-bar-update-cli-`
+- `title-bar-update-dot`
+- `title-bar-update-losses`
+- `title-bar-update-menu`
+- `title-bar-update-settings`
+- `title-bar-update-wait`
+- `title-bar-workspace`
+
+## cleanup (12)
+
+- `cleanup-`
+- `cleanup-cancel`
+- `cleanup-confirm`
+- `cleanup-daily`
+- `cleanup-days`
+- `cleanup-delete`
+- `cleanup-enable`
+- `cleanup-limit-`
+- `cleanup-loading-retry`
+- `cleanup-now`
+- `cleanup-preview`
+- `cleanup-retry`
+
+## editor (12)
+
+- `editor-comment-widget-notice`
+- `editor-comment-widget-remove`
+- `editor-context-menu`
+- `editor-note-add-${…}`
+- `editor-note-remove-${…}`
+- `editor-references-panel`
+- `editor-references-panel-close`
+- `editor-references-row-${…}`
+- `editor-retry`
+- `editor-tab`
+- `editor-tab-deleted-on-disk`
+- `editor-tab-readonly`
 
 ## take (12)
 
@@ -1176,6 +1410,35 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `take-over-worker`
 - `take-over-worker-${…}`
 
+## viewer (12)
+
+- `viewer-csv-preview-toggle`
+- `viewer-csv-source`
+- `viewer-csv-source-toggle`
+- `viewer-filter`
+- `viewer-retry`
+- `viewer-shell-open`
+- `viewer-shell-reveal-finder`
+- `viewer-unsupported`
+- `viewer-unsupported-card`
+- `viewer-unsupported-icon-chip`
+- `viewer-unsupported-open`
+- `viewer-unsupported-reveal`
+
+## image (11)
+
+- `image-add`
+- `image-cancel`
+- `image-context-menu`
+- `image-copy`
+- `image-lightbox-counter`
+- `image-lightbox-current`
+- `image-lightbox-next`
+- `image-lightbox-prev`
+- `image-note`
+- `image-region`
+- `image-select`
+
 ## placement (11)
 
 - `placement-assistant-worker`
@@ -1190,52 +1453,13 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `placement-project-dialog`
 - `placement-project-otherwise`
 
-## review (11)
-
-- `review-commit-error`
-- `review-file-status-${…}`
-- `review-file-toolbar-stat`
-- `review-load-error`
-- `review-load-retry`
-- `review-note-${…}`
-- `review-note-edit-${…}`
-- `review-note-remove-${…}`
-- `review-notes-apart`
-- `review-notes-hint`
-- `review-session-diff-fallback`
-
-## editor (10)
-
-- `editor-comment-widget-notice`
-- `editor-comment-widget-remove`
-- `editor-comment-widget-send`
-- `editor-context-menu`
-- `editor-references-panel`
-- `editor-references-panel-close`
-- `editor-references-row-${…}`
-- `editor-tab`
-- `editor-tab-deleted-on-disk`
-- `editor-tab-readonly`
-
-## title (10)
-
-- `title-bar-actions`
-- `title-bar-appearance`
-- `title-bar-more-advisor`
-- `title-bar-update`
-- `title-bar-update-app`
-- `title-bar-update-cli-${…}`
-- `title-bar-update-dot`
-- `title-bar-update-menu`
-- `title-bar-update-settings`
-- `title-bar-workspace`
-
-## consult (9)
+## consult (10)
 
 - `consult-build-revision`
 - `consult-draft`
 - `consult-draft-${…}`
 - `consult-draft-remove`
+- `consult-drafts-retry`
 - `consult-history`
 - `consult-history-${…}`
 - `consult-reload`
@@ -1254,17 +1478,63 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `coordinator-replace-confirm`
 - `coordinator-replace-open`
 
-## viewer (9)
+## git (9)
 
-- `viewer-csv-preview-toggle`
-- `viewer-csv-source`
-- `viewer-csv-source-toggle`
-- `viewer-shell-reveal-finder`
-- `viewer-unsupported`
-- `viewer-unsupported-card`
-- `viewer-unsupported-icon-chip`
-- `viewer-unsupported-open`
-- `viewer-unsupported-reveal`
+- `git-conflict-file-${…}`
+- `git-dismiss-push`
+- `git-merge-ask`
+- `git-merge-cancel`
+- `git-new-branch-cancel`
+- `git-new-branch-start-option-${…}`
+- `git-rename-cancel`
+- `git-submenu-open-session`
+- `git-submenu-rebase`
+
+## remote (9)
+
+- `remote-access-awake-retry`
+- `remote-access-device-remove-${…}`
+- `remote-access-device-remove-confirm`
+- `remote-access-devices-loading-retry`
+- `remote-access-devices-retry`
+- `remote-access-keep-awake`
+- `remote-access-port-tunnel-stop-${…}`
+- `remote-access-tunnel-retry`
+- `remote-consult-reload`
+
+## search (9)
+
+- `search-card-plain-body`
+- `search-palette-bot-row-${…}`
+- `search-palette-conversation-row-${…}`
+- `search-palette-footer`
+- `search-palette-loading`
+- `search-palette-project-row-${…}`
+- `search-palette-retry`
+- `search-palette-retry-sessions`
+- `search-palette-symbol-row-${…}`
+
+## directory (8)
+
+- `directory-picker-browse`
+- `directory-picker-filter`
+- `directory-picker-load-error-${…}`
+- `directory-picker-node-empty-${…}`
+- `directory-picker-node-loading-${…}`
+- `directory-picker-retry-${…}`
+- `directory-picker-search`
+- `directory-picker-up`
+
+## html (8)
+
+- `html-location`
+- `html-open-in-browser`
+- `html-open-source`
+- `html-preview-${…}`
+- `html-preview-frame`
+- `html-preview-result`
+- `html-reload`
+- `html-retry`
 
 ## device (7)
 
@@ -1276,25 +1546,43 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `device-trust-error`
 - `device-waiting-${…}`
 
-## html (7)
+## preview (7)
 
-- `html-location`
-- `html-open-in-browser`
-- `html-open-source`
-- `html-preview-${…}`
-- `html-preview-frame`
-- `html-preview-result`
-- `html-reload`
+- `preview-body-tunnel-failed`
+- `preview-instance-${…}`
+- `preview-tunnel-pending`
+- `preview-url-back`
+- `preview-url-clear-cache`
+- `preview-url-forward`
+- `preview-url-reload-item`
 
-## search (7)
+## sidebar (7)
 
-- `search-card-plain-body`
-- `search-palette-bot-row-${…}`
-- `search-palette-failed`
-- `search-palette-footer`
-- `search-palette-loading`
-- `search-palette-project-row-${…}`
-- `search-palette-symbol-row-${…}`
+- `sidebar-account-initial`
+- `sidebar-empty-action`
+- `sidebar-filter-clear`
+- `sidebar-quick-task`
+- `sidebar-retry`
+- `sidebar-usage-details`
+- `sidebar-usage-refresh`
+
+## daemon (6)
+
+- `daemon-add-error`
+- `daemon-add-insecure`
+- `daemon-add-storage-error`
+- `daemon-dialog-cancel`
+- `daemon-pair-insecure`
+- `daemon-pair-unreachable`
+
+## files (6)
+
+- `files-change-${…}`
+- `files-changed`
+- `files-changes`
+- `files-match-${…}`
+- `files-retry`
+- `files-search-retry`
 
 ## handoff (6)
 
@@ -1305,14 +1593,14 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `handoff-offline`
 - `handoff-reload`
 
-## image (6)
+## my (6)
 
-- `image-context-menu`
-- `image-copy`
-- `image-lightbox-counter`
-- `image-lightbox-current`
-- `image-lightbox-next`
-- `image-lightbox-prev`
+- `my-instructions-edit`
+- `my-work-assignment-${…}`
+- `my-work-match-`
+- `my-work-memory`
+- `my-work-retry`
+- `my-work-today-${…}`
 
 ## offer (6)
 
@@ -1323,46 +1611,37 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `offer-take-back`
 - `offer-try-again`
 
-## remote (6)
+## credential (5)
 
-- `remote-access-device-remove-${…}`
-- `remote-access-device-remove-confirm`
-- `remote-access-devices-retry`
-- `remote-access-port-tunnel-stop-${…}`
-- `remote-access-tunnel-retry`
-- `remote-consult-reload`
+- `credential-decline-`
+- `credential-review-`
+- `credential-toast-later`
+- `credential-toast-open`
+- `credential-toast-review`
 
-## automation (5)
+## csv (5)
 
-- `automation-recommender-copy-${…}`
-- `automation-recommender-evidence-toggle`
-- `automation-recommender-loading`
-- `automation-recommender-retry`
-- `automation-recommender-tab-${…}`
+- `csv-add-comment`
+- `csv-edit-comment`
+- `csv-note-add-${…}`
+- `csv-note-marker-${…}`
+- `csv-row-`
 
-## daemon (5)
+## request (5)
 
-- `daemon-add-error`
-- `daemon-add-insecure`
-- `daemon-add-storage-error`
-- `daemon-dialog-cancel`
-- `daemon-pair-insecure`
+- `request-toast-${…}`
+- `request-toast-later`
+- `request-toast-open-session`
+- `request-toast-pick-${…}`
+- `request-toast-waiting`
 
-## git (5)
+## task (5)
 
-- `git-branch-group-${…}`
-- `git-new-branch-cancel`
-- `git-new-branch-start-option-${…}`
-- `git-rename-cancel`
-- `git-submenu-rebase`
-
-## my (5)
-
-- `my-instructions-edit`
-- `my-work-assignment-${…}`
-- `my-work-memory`
-- `my-work-retry`
-- `my-work-today-${…}`
+- `task-open-session-${…}`
+- `task-result-dismiss`
+- `task-result-retry`
+- `task-start-`
+- `task-start-${…}`
 
 ## toast (5)
 
@@ -1372,12 +1651,26 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `toast-details-copy`
 - `toast-details-dialog`
 
-## cleanup (4)
+## account (4)
 
-- `cleanup-confirm`
-- `cleanup-days`
-- `cleanup-preview`
-- `cleanup-scope`
+- `account-add-worker`
+- `account-attention`
+- `account-sign-in`
+- `account-worker-`
+
+## advisor (4)
+
+- `advisor-check-`
+- `advisor-detail-`
+- `advisor-setup`
+- `advisor-surface-pick`
+
+## automation (4)
+
+- `automation-key-`
+- `automation-recommender-copy-`
+- `automation-recommender-loading`
+- `automation-recommender-retry`
 
 ## error (4)
 
@@ -1385,6 +1678,13 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `error-state-reload`
 - `error-state-retry`
 - `error-state-root`
+
+## instruction (4)
+
+- `instruction-changes`
+- `instruction-changes-retry`
+- `instruction-dismiss`
+- `instruction-notice`
 
 ## mac (4)
 
@@ -1400,12 +1700,19 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `move-request-not-now`
 - `move-request-result`
 
-## sidebar (4)
+## overview (4)
 
-- `sidebar-account-initial`
-- `sidebar-footer`
-- `sidebar-usage-details`
-- `sidebar-usage-refresh`
+- `overview-artifact-${…}`
+- `overview-artifacts`
+- `overview-artifacts-loading-retry`
+- `overview-artifacts-retry`
+
+## provider (4)
+
+- `provider-check-retry`
+- `provider-docs-`
+- `provider-open-sign-in-`
+- `provider-setup-`
 
 ## tool (4)
 
@@ -1413,6 +1720,19 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `tool-request`
 - `tool-result-expand-full`
 - `tool-result-image-${…}`
+
+## trusted (4)
+
+- `trusted-device-remove`
+- `trusted-devices-failed`
+- `trusted-devices-loading-retry`
+- `trusted-devices-retry`
+
+## bots (3)
+
+- `bots-back`
+- `bots-loading-retry-${…}`
+- `bots-retry-${…}`
 
 ## content (3)
 
@@ -1428,9 +1748,9 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 
 ## file (3)
 
-- `file-picker-loading`
 - `file-tree-collapse-all`
 - `file-tree-keep-open-${…}`
+- `file-tree-retry-${…}`
 
 ## gate (3)
 
@@ -1438,23 +1758,17 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `gate-head-tile`
 - `gate-head-title`
 
-## instruction (3)
-
-- `instruction-changes`
-- `instruction-dismiss`
-- `instruction-notice`
-
 ## named (3)
 
 - `named-tunnel-clear-config`
 - `named-tunnel-clear-confirm`
 - `named-tunnel-toggle`
 
-## overview (3)
+## pasted (3)
 
-- `overview-artifact-${…}`
-- `overview-artifacts`
-- `overview-artifacts-retry`
+- `pasted-text-insert`
+- `pasted-text-preview`
+- `pasted-text-retry`
 
 ## setup (3)
 
@@ -1468,11 +1782,11 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `shortcuts-cheat-sheet-group-${…}`
 - `shortcuts-cheat-sheet-row-${…}`
 
-## trusted (3)
+## terminal (3)
 
-- `trusted-device-remove`
-- `trusted-devices-failed`
-- `trusted-devices-retry`
+- `terminal-bottom`
+- `terminal-new-session`
+- `terminal-quote`
 
 ## tunnel (3)
 
@@ -1485,25 +1799,10 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `app-shell-root`
 - `app-waiting-daemon`
 
-## credential (2)
+## dialog (2)
 
-- `credential-toast-later`
-- `credential-toast-review`
-
-## csv (2)
-
-- `csv-note-add-${…}`
-- `csv-note-marker-${…}`
-
-## directory (2)
-
-- `directory-picker-load-error-${…}`
-- `directory-picker-node-loading-${…}`
-
-## find (2)
-
-- `find-in-path-error`
-- `find-in-path-loading`
+- `dialog-close`
+- `dialog-resize-grabber-${…}`
 
 ## home (2)
 
@@ -1514,6 +1813,11 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 
 - `idle-compaction-${…}`
 - `idle-compaction-enabled`
+
+## launch (2)
+
+- `launch-copy-unsent`
+- `launch-retry`
 
 ## md (2)
 
@@ -1535,20 +1839,10 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `pairing-code-copy`
 - `pairing-regenerate-code`
 
-## pasted (2)
-
-- `pasted-text-insert`
-- `pasted-text-preview`
-
 ## reading (2)
 
 - `reading-bar`
 - `reading-stop`
-
-## request (2)
-
-- `request-toast-${…}`
-- `request-toast-session-group`
 
 ## save (2)
 
@@ -1560,19 +1854,25 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `smart-action-instruction-append`
 - `smart-action-instruction-new-session`
 
-## task (2)
+## tour (2)
 
-- `task-result-dismiss`
-- `task-result-retry`
+- `tour-open`
+- `tour-skip-btn`
+
+## unsaved (2)
+
+- `unsaved-archive-confirm`
+- `unsaved-move-confirm`
 
 ## usage (2)
 
-- `usage-logo-${…}`
-- `usage-provider-${…}`
+- `usage-logo-`
+- `usage-provider-`
 
-## advisor (1)
+## welcome (2)
 
-- `advisor-surface-pick`
+- `welcome-project-create`
+- `welcome-project-search`
 
 ## assigned (1)
 
@@ -1582,21 +1882,21 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 
 - `away-session`
 
-## bots (1)
-
-- `bots-retry-${…}`
-
 ## column (1)
 
 - `column-guest`
+
+## comment (1)
+
+- `comment-jump-`
 
 ## confirm (1)
 
 - `confirm-dialog`
 
-## dialog (1)
+## delete (1)
 
-- `dialog-resize-grabber-${…}`
+- `delete-`
 
 ## discard (1)
 
@@ -1605,6 +1905,14 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 ## embed (1)
 
 - `embed-file`
+
+## find (1)
+
+- `find-in-path-retry`
+
+## fork (1)
+
+- `fork-history-toggle`
 
 ## hide (1)
 
@@ -1622,6 +1930,10 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 
 - `markdown-preview-link`
 
+## menu (1)
+
+- `menu-`
+
 ## needs (1)
 
 - `needs-you-${…}`
@@ -1634,9 +1946,21 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 
 - `permission-mode-mismatch`
 
+## picker (1)
+
+- `picker-usage`
+
 ## plaintext (1)
 
 - `plaintext-consent`
+
+## publish (1)
+
+- `publish-`
+
+## remove (1)
+
+- `remove-worker-replacement`
 
 ## retry (1)
 
@@ -1654,6 +1978,10 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 
 - `side-chat-empty`
 
+## start (1)
+
+- `start-`
+
 ## step (1)
 
 - `step-slider-thumb`
@@ -1670,9 +1998,17 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 
 - `trigger-field-popover`
 
+## unlink (1)
+
+- `unlink-`
+
 ## user (1)
 
 - `user-question`
+
+## versions (1)
+
+- `versions-retry`
 
 ## view (1)
 

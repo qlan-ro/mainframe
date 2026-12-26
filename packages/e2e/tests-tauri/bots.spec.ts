@@ -53,7 +53,9 @@ test.describe('§bots', () => {
     await openBotList(page);
     await expect(page.getByRole('list', { name: 'Your bots' })).toHaveCount(0);
     await page.getByTestId(`project-new-bot-${project.projectId}`).click();
-    await expect(page.getByTestId('bot-create')).toBeDisabled();
+    const create = page.getByTestId('bot-create');
+    await expect(create).toBeDisabled();
+    await expect(create).toHaveAccessibleDescription('Fill in the name and provider first');
     await page.getByTestId('bot-name').fill('Librarian');
     await page.getByTestId('bot-instructions').fill('Answer briefly.');
     await page.getByTestId('bot-create').click();

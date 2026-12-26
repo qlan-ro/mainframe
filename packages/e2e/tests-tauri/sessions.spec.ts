@@ -14,7 +14,7 @@
  *   sidebar-view                  — the View menu's trigger, on the Projects line
  *   sessions-more-archived        — View menu row: Archived sessions
  *   sessions-more-import          — View menu row: Import external sessions
- *   sessions-row-action-pin/-tags/-archive — hover actions, mounted on row hover
+ *   sessions-row-action-pin/-archive — hover actions, mounted on row hover
  *                                   (SessionRowHoverActions.tsx). There is no
  *                                   `sessions-row-action-rename`: Rename is
  *                                   context-menu-only.
@@ -31,7 +31,7 @@
  *   import-session-btn            — Import button on each external-session row
  *   sessions-welcome / welcome-project — the projectless draft's welcome screen and
  *                                   its project picker (see the note below)
- *   sessions-archive-keep-worktree   — ArchiveWorktreeDialog "Archive, keep worktree" button
+ *   sessions-archive-keep-worktree   — ArchiveWorktreeDialog "Archive" button
  *   sessions-archive-delete-worktree — ArchiveWorktreeDialog "Archive and delete worktree" button
  *   sessions-import-load-more     — ImportSessionList paging sentinel (IntersectionObserver),
  *                                   hung on the windowed list's FOOTER — see the pagination
@@ -170,7 +170,7 @@ test.describe('§45 Sessions panel', () => {
     await firstRow.waitFor({ timeout: 10_000 });
 
     // The inline rename hover action was removed (SessionRowHoverActions.tsx —
-    // hover keeps pin/tags/archive only); Rename lives in the right-click
+    // hover keeps pin/archive only); Rename lives in the right-click
     // context menu (SessionContextMenu, D11).
     await firstRow.click({ button: 'right' });
     await page.getByTestId('sessions-ctx-rename').click();
@@ -198,7 +198,8 @@ test.describe('§45 Sessions panel', () => {
       .first()
       .evaluate((el) => (el as HTMLElement).click());
 
-    // A chat with NO worktree has nothing to decide, so it archives with no prompt.
+    const notice = page.locator('[data-sonner-toast]').filter({ hasText: 'Session archived' });
+    await expect(notice.getByRole('button', { name: 'Undo' })).toBeVisible();
     await expect(rows).toHaveCount(countBefore - 1, { timeout: 10_000 });
     await expect(page.getByTestId('sessions-archive-confirm-dialog')).toHaveCount(0);
     expect((await archived).ok()).toBe(true);

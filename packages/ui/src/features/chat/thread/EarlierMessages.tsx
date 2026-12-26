@@ -99,6 +99,7 @@ function OwnedBoundary({
       ref={box}
       tabIndex={-1}
       data-testid="chat-history-boundary"
+      aria-busy={loading}
       data-state={state}
       className="flex h-12 items-center justify-center gap-2 text-xs text-muted-foreground outline-none focus-visible:focus-line"
       aria-live={state === 'error' ? undefined : 'polite'}

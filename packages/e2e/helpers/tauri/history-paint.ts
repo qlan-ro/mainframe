@@ -27,7 +27,7 @@ export async function installHistoryPaintProbe(page: Page): Promise<void> {
         if (kind === 'page')
           return (
             document.querySelector('[data-testid="chat-message-list"]')?.getAttribute('data-loaded-count') === count &&
-            document.querySelector('[data-testid="chat-history-boundary"]')?.getAttribute('aria-busy') !== 'true' &&
+            document.querySelector('[data-testid="chat-history-boundary"]')?.getAttribute('aria-busy') === 'false' &&
             Boolean(document.querySelector('[data-testid="chat-message-list"] [data-message-id]'))
           );
         const tail = Array.from(document.querySelectorAll('[data-testid="chat-user-message"]')).find((node) =>

@@ -7,7 +7,7 @@
  * Testid reference:
  *   chat-assistant-message     — assistant turn root
  *   chat-assistant-message-fork — the turn's "Fork from here" button
- *   chat-header-parent-link    — the fork's link back to its parent
+ *   session-menu-parent        — the fork tab menu opens its parent
  *   workspace-conversation-chat-<chatId> — a chat tab's body in the workspace
  *   chat-composer-input        — composer textarea (the conversation's, and one per chat tab)
  */
@@ -70,9 +70,13 @@ test.describe('§fork-from-message (fork-capable mock)', () => {
     await button.click();
 
     // The fork opens as a workspace tab; the parent stays the conversation.
-    await expect(forkTab(page).getByTestId('chat-header-parent-link')).toContainText('Forked from', {
-      timeout: 15_000,
-    });
+    await expect(forkTab(page)).toBeVisible({ timeout: 15_000 });
+    await page.locator('[data-testid^="workspace-actions-chat-"]').click();
+    const parent = page.getByTestId('session-menu-parent');
+    await expect(parent).toHaveText('Open parent session');
+    await expect(parent).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await expect(parent).toBeHidden();
 
     // The parent is untouched: both prompts (and the fork point itself) still
     // show in its own transcript.
@@ -137,7 +141,8 @@ test.describe('§fork-from-message (mock without fork)', () => {
     const { page } = app;
     const button = await forkButton(page, 0);
     await expect(button).toBeDisabled();
-    await button.locator('..').hover();
+    await expect(button).toHaveAccessibleDescription("Forking isn't available for Mock CLI chats yet");
+    await button.hover();
     await expect(page.getByRole('tooltip')).toContainText("Forking isn't available for Mock CLI chats yet");
   });
 });

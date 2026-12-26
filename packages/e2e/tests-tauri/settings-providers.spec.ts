@@ -44,7 +44,7 @@ test.describe('§settings providers', () => {
 
     await page.getByTestId('settings-claude-program').focus();
     await page.getByTestId('settings-claude-program').click();
-    await page.getByText('Change program…').click();
+    await page.getByTestId('settings-claude-change-program').click();
     const input = page.getByTestId('settings-claude-executable-path-input');
     const original = await input.inputValue();
     await input.fill('/usr/local/bin/claude-e2e');
@@ -55,7 +55,7 @@ test.describe('§settings providers', () => {
     if (!(await input.isVisible())) {
       await page.getByTestId('settings-claude-program').focus();
       await page.getByTestId('settings-claude-program').click();
-      await page.getByText('Change program…').click();
+      await page.getByTestId('settings-claude-change-program').click();
     }
     await expect(page.getByTestId('settings-claude-executable-path-input')).toHaveValue('/usr/local/bin/claude-e2e');
     await input.fill(original);
@@ -153,11 +153,7 @@ test.describe('§settings tuning inheritance', () => {
 async function setMockDefaults(page: Page) {
   await openTab(page, 'providers');
   const providerItem = page.getByTestId('settings-provider-header-mock-cli');
-  if (!(await providerItem.isVisible({ timeout: 5_000 }).catch(() => false))) {
-    await closeSettings(page);
-    test.skip(true, 'mock-cli adapter not registered in this environment (needs E2E_MODE=mock)');
-    return;
-  }
+  await expect(providerItem).toBeVisible({ timeout: 10_000 });
   if ((await providerItem.getAttribute('aria-expanded')) !== 'true') await providerItem.click();
   await page.getByTestId('settings-pane-provider-mock-cli').waitFor({ timeout: 10_000 });
 

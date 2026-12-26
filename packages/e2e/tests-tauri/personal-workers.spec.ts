@@ -126,10 +126,11 @@ test.describe('§personal-workers', () => {
     const lose = (route: Route) => route.abort();
     await page.route(`${ORIGIN}/health`, lose);
     try {
-      await expect(page.getByTestId('daemon-unreachable')).toContainText(`${HOST} is offline`, { timeout: 30_000 });
+      const offline = page.getByRole('status').filter({ hasText: `${HOST} is offline` });
+      await expect(offline).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId(`worker-session-local-${chatId}`)).toBeVisible();
       await page.getByTestId('daemon-unreachable-switchlocal').click();
-      await expect(page.getByTestId('daemon-unreachable')).toHaveCount(0);
+      await expect(offline).toHaveCount(0);
     } finally {
       await page.unroute(`${ORIGIN}/health`, lose);
     }

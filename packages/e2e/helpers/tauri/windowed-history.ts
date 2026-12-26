@@ -61,6 +61,7 @@ export class HistoryWire {
   pageRequests = 0;
   /** Windows asked for around one message, which is how a jump far back loads. */
   aroundRequests = 0;
+  readonly searchTotals = new Map<string, number>();
   resumeBytes = 0;
   holdPage = false;
   private pageIds = new Set<string>();
@@ -105,6 +106,7 @@ export class HistoryWire {
   }
 
   private connect(client: WebSocketRoute): void {
+    const searches = new Map<string, string>();
     this.clients.add(client);
     assertOwnDaemon();
     const server = client.connectToServer();
@@ -116,7 +118,7 @@ export class HistoryWire {
       const frame = JSON.parse(message.toString()) as {
         id?: unknown;
         method?: string;
-        params?: { capabilities?: MainframeMeta };
+        params?: { capabilities?: MainframeMeta; query?: string };
       };
       if (this.legacy && frame.method === 'initialize') {
         const meta = frame.params?.capabilities?._meta?.['_mainframe.dev'];
@@ -130,12 +132,15 @@ export class HistoryWire {
       }
       const page = frame.method === '_mainframe.dev/history_page';
       const around = frame.method === '_mainframe.dev/history_around';
+      if (frame.method === '_mainframe.dev/history_search' && frame.params?.query) {
+        searches.set(String(frame.id), frame.params.query);
+      }
       if (page) this.pageRequests++;
       if (around) this.aroundRequests++;
       if (page || around) this.pageIds.add(String(frame.id));
       server.send(this.legacy ? JSON.stringify(frame) : message);
     });
-    server.onMessage((message) => this.receive(client, message));
+    server.onMessage((message) => this.receive(client, message, searches));
   }
 
   private holds(id: string): boolean {
@@ -149,13 +154,19 @@ export class HistoryWire {
     else client.send(bytes);
   }
 
-  private receive(client: WebSocketRoute, message: string | Buffer): void {
+  private receive(client: WebSocketRoute, message: string | Buffer, searches: Map<string, string>): void {
     if (typeof message !== 'string') return this.receiveBinary(client, message);
     const frame = JSON.parse(message) as {
       id?: unknown;
       method?: string;
       params?: { sessionId?: string; update?: { sessionUpdate?: string } };
     };
+    const query = searches.get(String(frame.id));
+    if (query && !frame.method) {
+      searches.delete(String(frame.id));
+      const total = (frame as { result?: { total?: number } }).result?.total;
+      if (total !== undefined) this.searchTotals.set(query, total);
+    }
     const sessionId = frame.params?.sessionId;
     if (frame.params?.update?.sessionUpdate === 'replay_complete' && sessionId) {
       this.replaysCompleted.set(sessionId, (this.replaysCompleted.get(sessionId) ?? 0) + 1);

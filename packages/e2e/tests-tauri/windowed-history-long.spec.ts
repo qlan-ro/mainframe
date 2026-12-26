@@ -85,7 +85,9 @@ test.describe('a long loaded history', () => {
     await page.getByTestId('thread-find-input').fill('ancient landmark');
     await expect(page.getByTestId('find-bar')).toContainText('1 of 1');
     await page.getByTestId('thread-find-next').click();
-    await expect(page.getByText('Needle turn 2 ancient landmark', { exact: true })).toBeVisible();
+    await expect(
+      page.getByTestId('chat-thread-viewport').getByText('Needle turn 2 ancient landmark', { exact: true }),
+    ).toBeVisible();
     await expect(card).not.toBeInViewport();
     const pages = wire.pageRequests;
     await page.getByTestId('thread-find-input').fill('Tool summary 249/3');
@@ -100,7 +102,7 @@ test.describe('a long loaded history', () => {
   });
 });
 
-test('an older daemon sends the whole transcript, and find shows no results rather than some', async () => {
+test('an older daemon sends the whole transcript and Find explains why search is unavailable', async () => {
   const seed = await seedWindowedHistory();
   const wire = new HistoryWire();
   wire.legacy = true;
@@ -119,7 +121,10 @@ test('an older daemon sends the whole transcript, and find shows no results rath
     await expect(page.getByText('Needle turn 249', { exact: true })).toBeInViewport();
     await page.keyboard.press('ControlOrMeta+f');
     await page.getByTestId('thread-find-input').fill('ancient landmark');
-    await expect(page.getByTestId('find-bar')).toContainText('No results in messages');
+    const bar = page.getByTestId('find-bar');
+    await expect(bar.getByRole('alert')).toHaveText('Search needs a newer daemon');
+    await expect(bar).toContainText('No results in messages');
+    await expect(bar.getByTestId('thread-find-next')).toBeDisabled();
     expect(wire.pageRequests).toBe(0);
   } finally {
     if (app) await closeTauriApp(app);

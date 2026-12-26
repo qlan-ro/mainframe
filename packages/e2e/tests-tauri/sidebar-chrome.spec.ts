@@ -42,12 +42,13 @@ test.describe('§sidebar-chrome', () => {
     await openChats(page);
   });
 
-  test('the ⋯ menu holds only Automations and Setup Advisor', async () => {
+  test('the ⋯ menu lists Automations, Setup Advisor and keyboard shortcuts in order', async () => {
     const { page } = app;
     await page.getByTestId('title-bar-more').click();
     await expect(page.getByTestId('title-bar-more-menu').getByRole('menuitem')).toHaveText([
-      'Automations',
-      'Setup Advisor',
+      /^Automations\s*Run work on a schedule or event$/,
+      /^Setup Advisor\s*Check your tools and configuration$/,
+      /^Keyboard shortcuts\s*See the keys for each action/,
     ]);
     await page.getByTestId('title-bar-more-automations').click();
     await expect(page.getByTestId('automations-view')).toBeVisible();

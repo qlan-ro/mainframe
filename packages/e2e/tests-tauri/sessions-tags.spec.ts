@@ -16,13 +16,11 @@
  *   TagRecolorPanel.tsx     — palette swatch picker
  *   TagRegistryList.tsx     — asks before a delete
  *   features/sessions/tags/validate-tag-name.ts — client-side name validation
- *   SessionRow.tsx          — row hover action `sessions-row-action-tags`
  *   SessionContextMenu.tsx  — row context-menu item `sessions-ctx-tags`
  *   SessionMetaCard.tsx     — the applied tags, on the row's hover card
  *   view-menu/SessionOptions.tsx — the View menu's tag chips
  *
  * Testid reference (all verified against source above):
- *   sessions-row-action-tags        — row hover action that opens the popover
  *   sessions-ctx-tags                — row right-click context-menu item that opens the popover
  *   sessions-tag-popover             — popover content root
  *   sessions-tag-popover-search      — search/create-name input (cmdk CommandInput)
@@ -168,39 +166,21 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     await closeTauriApp(app);
   });
 
-  test('opens the tag popover from the row hover action', async () => {
+  test.beforeEach(async () => {
+    await resetLayers(app.page);
+  });
+
+  test('opens the tag popover from the session title menu', async () => {
     const { page } = app;
-    const row = sessionsSidebar(page).row(chatId);
-
-    await openViaContextMenu(page, row);
+    await page.getByTestId('chat-header-title').click();
+    await page.getByTestId('sessions-ctx-tags').click();
     await expect(page.getByTestId('sessions-tag-popover-search')).toBeVisible();
-
     await closePopover(page);
   });
 
-  // Attempted fix (commit 3368d065): the Tags row-context-menu action never
-  // opened the popover — `onTags` fired synchronously inside the Radix
-  // `ContextMenuItem` `onSelect` callback instead of deferring past the
-  // ctx-menu's own rAF focus-restore, unlike `onRename`. `SessionRow.tsx` now
-  // defers via `setTimeout(0)`, on the theory that a macrotask always runs
-  // after the ctx-menu's rAF-scheduled focus restore.
-  //
-  // TODO(bug): still doesn't open. Verified in isolation (clean single-worker
-  // run, no port contention) at both the original 5s timeout and a 20s probe
-  // timeout — `sessions-tag-popover` never appears, deterministically, not a
-  // slow race. The setTimeout(0)-after-rAF ordering assumption doesn't hold
-  // here; re-investigating the actual event ordering is out of this pass's
-  // scope (would require product-code changes in packages/ui). Reported to
-  // the orchestrator.
   test('opens the tag popover from the row context menu', async () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
-
-    test.skip(
-      true,
-      'TODO(bug): Tags row-context-menu action still does not open the popover — setTimeout(0) defer (commit 3368d065) does not close the race against the ctx-menu rAF focus-restore in this environment (confirmed deterministic non-open at both 5s and 20s)',
-    );
-
     await openViaContextMenu(page, row);
     await expect(page.getByTestId('sessions-tag-popover-search')).toBeVisible();
 
@@ -353,13 +333,13 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     await page.getByTestId('sessions-tag-registry-delete').click();
 
     const confirmDialog = page.getByTestId('sessions-tag-delete-confirm');
+    await expect(confirmDialog).toHaveRole('alertdialog');
     await expect(confirmDialog).toBeVisible({ timeout: 5_000 });
     await expect(confirmDialog).toContainText(TAG_B);
 
     await page.getByTestId('sessions-tag-delete-confirm-cancel').click();
     await expect(confirmDialog).toHaveCount(0, { timeout: 5_000 });
 
-    // Popover re-opens (confirmDelete cleared, target unchanged) with the row intact.
     await expect(page.getByTestId(`sessions-tag-registry-row-${TAG_B}`)).toBeVisible({ timeout: 5_000 });
 
     await closePopover(page);
@@ -377,6 +357,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     await page.getByTestId('sessions-tag-registry-delete').click();
 
     const confirmDialog = page.getByTestId('sessions-tag-delete-confirm');
+    await expect(confirmDialog).toHaveRole('alertdialog');
     await expect(confirmDialog).toBeVisible({ timeout: 5_000 });
     await page.getByTestId('sessions-tag-delete-confirm-confirm').click();
     await expect(confirmDialog).toHaveCount(0, { timeout: 5_000 });

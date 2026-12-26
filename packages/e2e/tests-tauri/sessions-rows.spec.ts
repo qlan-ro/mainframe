@@ -21,7 +21,7 @@
  *   sessions-row-status              — the trailing value; `data-status` is
  *                                       'idle' | 'running' | 'needs-you'
  *   sessions-row-title               — the title; `data-unread="true"` while a response is unseen
- *   sessions-row-relative-time       — time label, present only while idle; it STAYS PUT on hover
+ *   sessions-row-relative-time       — time label, replaced by actions on hover or focus
  *                                       (the actions insert in front of it and the truncating
  *                                       title gives way instead)
  *   sessions-row-action-pin/-tags/-archive — hover-action buttons, MOUNTED on row hover rather
@@ -121,6 +121,8 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     const { page } = app;
     const rowX = sessionsSidebar(page).row(chatIdX);
 
+    await page.mouse.move(0, 0);
+    await page.getByTestId('chat-composer-input').focus();
     await expect(rowX.getByTestId('sessions-row-status')).toHaveAttribute('data-status', 'idle');
     await expect(rowX.getByTestId('sessions-row-relative-time')).toBeVisible();
     await expect(rowX.getByTestId('sessions-row-title')).not.toHaveAttribute('data-unread');
@@ -133,7 +135,7 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     const { page } = app;
     const rowX = sessionsSidebar(page).row(chatIdX);
     const relTime = rowX.getByTestId('sessions-row-relative-time');
-    const tagsBtn = rowX.getByTestId('sessions-row-action-tags');
+    const tagsBtn = rowX.getByRole('button', { name: /tags/i });
     // The inline Rename hover button was dropped by design (the context menu owns
     // Rename — SessionRowHoverActions.tsx) and a Pin/Unpin button added as the
     // primary pin entry point.
@@ -157,8 +159,9 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     await expect(archiveBtn).toBeVisible();
     await expect(relTime).toBeHidden();
 
-    // Reset hover so it doesn't bleed into later tests.
     await page.mouse.move(0, 0);
+    await expect(relTime).toBeVisible();
+    await expect(archiveBtn).toHaveCount(0);
     await expect(tagsBtn).toHaveCount(0);
   });
 
@@ -325,11 +328,13 @@ test.describe('§sessions-rows Running + needs-you during a gate-held run', () =
     await closeTauriApp(app);
   });
 
-  test('shows a spinner while the CLI processes, then "needs you" once the permission gate lands', async () => {
+  test('shows a spinner while the CLI processes, then "Permission" once the permission gate lands', async () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
     const status = row.getByTestId('sessions-row-status');
 
+    await page.mouse.move(0, 0);
+    await page.getByTestId('chat-composer-input').focus();
     await expect(status).toHaveAttribute('data-status', 'idle');
 
     await sendMessage(page, 'Create a file at /tmp/mf-e2e-test.txt with content "hello"');
@@ -341,7 +346,7 @@ test.describe('§sessions-rows Running + needs-you during a gate-held run', () =
     // The same onPermission handler that surfaces the gate also emits the
     // chat.updated that flips displayStatus to 'waiting' — no race here.
     await expect(status).toHaveAttribute('data-status', 'needs-you', { timeout: 5_000 });
-    await expect(status).toHaveText('Needs you');
+    await expect(status).toHaveText('Permission');
 
     // Clean up: deny so the mock session ends cleanly before teardown.
     await page.locator('[data-testid="chat-permission-option-reject-once"]').click();
