@@ -1,3 +1,7 @@
+import { useNow } from '@/lib/use-now';
+import { useAdaptersStore } from '@/store/adapters';
+import { formatCompactTime } from '../sessions/compact-time';
+import { StateRow } from '../shared/StateRow';
 import { useAui } from '@assistant-ui/react';
 import type { BotDirectory, Project } from '@qlan-ro/mainframe-types';
 import { useDelayedVisible } from '@/lib/use-delayed-visible';
@@ -29,13 +33,17 @@ import { useStartingTab } from './page/use-starting-tab';
 
 type Page = ReturnType<typeof useProjectPage>;
 
-function Tasks({ projectId, page }: { projectId: string; page: Page }) {
-  const { todos, sessions, news } = page;
-  const openTodo = useTasksModal((s) => s.openEdit);
+function useSessionRows(sessions: Page['sessions']) {
   const unread = useUnreadStore((s) => s.unread);
   const aui = useAui();
   const running = sessions.filter((s) => sessionStatus(s.custom) === 'running');
-  const answers = sessions.filter((s) => sessionStatus(s.custom) === 'idle' && unread.has(s.remoteId ?? s.id));
+  const now = useNow();
+  const providers = useAdaptersStore((s) => s.byId);
+  const answers = sessions
+    .filter((s) => sessionStatus(s.custom) === 'idle' && (s.custom.failedAt || unread.has(s.remoteId ?? s.id)))
+    .sort(
+      (a, b) => Number(!!b.custom.failedAt) - Number(!!a.custom.failedAt) || b.custom.updatedAt - a.custom.updatedAt,
+    );
   const rows = (list: typeof sessions, working: boolean) =>
     list.length > 0 && (
       <ul>
@@ -44,12 +52,30 @@ function Tasks({ projectId, page }: { projectId: string; page: Page }) {
             key={s.id}
             testId={'project-session-' + s.id}
             icon={working ? <StateWord state="working" /> : undefined}
+            actions={
+              !working && s.custom.failedAt ? (
+                <span data-session-link="">
+                  <StateWord state="failed" />
+                </span>
+              ) : undefined
+            }
+            lanes={[
+              { id: 'agent', text: providers[s.custom.adapterId]?.name ?? s.custom.adapterId, className: 'max-w-36' },
+              { id: 'time', text: formatCompactTime(s.custom.updatedAt, now), className: 'w-10' },
+            ]}
             title={s.title || 'Untitled session'}
             onOpen={() => void aui.threads.switchToThread(s.remoteId ?? s.id)}
           />
         ))}
       </ul>
     );
+  return { rows, running, answers };
+}
+
+function Tasks({ projectId, page }: { projectId: string; page: Page }) {
+  const { todos, sessions, news } = page;
+  const openTodo = useTasksModal((s) => s.openEdit);
+  const { rows, running, answers } = useSessionRows(sessions);
   return (
     <SharedIssues localId={projectId}>
       {(shared) => {
@@ -141,6 +167,15 @@ export function ProjectOverview({ project, directory, conversation }: Props) {
         }
       />
 
+      {page.shareFailure && (
+        <StateRow
+          state="failed"
+          message="Couldn’t load shared sessions"
+          reason={page.shareFailure.reason}
+          onRetry={page.shareFailure.retry}
+          testId="project-sharing-retry"
+        />
+      )}
       <ActivitySection entries={activity} open={openActivity} />
       <OpenArtifact onChanged={artifacts.reload} />
     </OverviewPage>

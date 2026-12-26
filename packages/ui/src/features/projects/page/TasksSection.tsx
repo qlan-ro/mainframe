@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
@@ -27,7 +27,6 @@ interface Props {
   openAll: () => void;
 }
 
-/** The first open tasks of a project. The rest are on the Tasks page, so this list doesn't unfold. */
 export function TasksSection({
   tasks,
   actionFor,
@@ -40,6 +39,12 @@ export function TasksSection({
   create,
   openAll,
 }: Props) {
+  const [all, setAll] = useState(false);
+  const more = tasks.length > FIRST_ROWS && (
+    <SectionLink testId="project-working-all" onClick={() => setAll(!all)}>
+      {all ? 'Show fewer' : 'All ' + tasks.length + ' in progress'}
+    </SectionLink>
+  );
   const action = (
     <>
       {tasks.length > 0 && (
@@ -58,7 +63,7 @@ export function TasksSection({
     <OverviewSection
       title={working ? 'Working now' : 'Up next'}
       testId={working ? 'project-working' : 'project-tasks'}
-      action={working ? undefined : action}
+      action={working ? more : action}
     >
       {children}
       {failed && (
@@ -70,7 +75,7 @@ export function TasksSection({
       {!working && !loading && !failed && !tasks.length && <OverviewNote>Nothing up next.</OverviewNote>}
       {tasks.length > 0 && (
         <ul aria-label={working ? 'Tasks in progress' : 'Open tasks'}>
-          {tasks.slice(0, FIRST_ROWS).map((task) => (
+          {(working && all ? tasks : tasks.slice(0, FIRST_ROWS)).map((task) => (
             <OverviewRow
               key={task.id}
               testId={`project-task-${task.id}`}
