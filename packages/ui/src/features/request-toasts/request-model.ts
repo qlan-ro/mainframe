@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { STATE_WORDS } from '@/features/shared/StateWord';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export const gateKinds = {
@@ -9,6 +10,13 @@ export const gateKinds = {
 
 export type GateKind = keyof typeof gateKinds;
 export type RequestKind = GateKind | 'worktree';
+
+/** As the sidebar and Home say it. */
+export const gateWords: Record<GateKind, string> = {
+  tool: STATE_WORDS.permission,
+  question: STATE_WORDS.question,
+  plan: STATE_WORDS.plan,
+};
 
 const nouns: Record<RequestKind, string> = {
   tool: 'tool request',

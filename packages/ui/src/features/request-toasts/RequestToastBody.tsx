@@ -10,7 +10,7 @@ import { buildAskUserQuestionResponse, buildOptionResponse } from '../chat/gates
 import type { ReplyFn } from '../chat/gates/gate-types';
 import { grantLines, readSuggestions } from '../chat/gates/permission-grants';
 import { visibleLine } from '../chat/gates/visible-text';
-import { gateKind, gateKinds, requestSummary, simpleQuestion, type RequestKind } from './request-model';
+import { gateKind, gateKinds, gateWords, requestSummary, simpleQuestion, type RequestKind } from './request-model';
 
 interface Action {
   id: string;
@@ -266,7 +266,9 @@ function WaitingList({ requests, select }: Pick<QueueProps, 'requests' | 'select
           <span className="min-w-0 flex-1">
             <FadeLabel>{item.session}</FadeLabel>
           </span>
-          <span className="text-meta text-muted-foreground">{item.title}</span>
+          <span className="text-meta text-muted-foreground">
+            {item.asks === 'worktree' ? item.title : gateWords[item.asks]}
+          </span>
         </button>
       ))}
     </div>
