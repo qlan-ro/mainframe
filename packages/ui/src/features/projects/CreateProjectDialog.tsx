@@ -1,3 +1,4 @@
+import { CloneProject } from './CloneProject';
 import { useState, type FormEvent } from 'react';
 import { FolderPlus, X } from 'lucide-react';
 import {
@@ -30,12 +31,13 @@ import { preferredWorker, setCoordinatorWorker, usePlacement, type Origin } from
 import { explainMissing } from './placement/worker-client';
 
 interface FoldersProps {
+  clone: () => void;
   folders: string[];
   change: (paths: string[]) => void;
   disabled: boolean;
 }
 
-function FolderLinks({ folders, change, disabled }: FoldersProps) {
+function FolderLinks({ folders, change, disabled, clone }: FoldersProps) {
   const pick = useDirectoryPicker((s) => s.pickDirectory);
   async function add() {
     const path = await pick({
@@ -48,7 +50,12 @@ function FolderLinks({ folders, change, disabled }: FoldersProps) {
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium">Project folders</span>
+        <span className="text-sm font-medium mr-auto">Project folders</span>
+        {!folders.length && (
+          <Button variant="ghost" type="button" data-testid="project-clone" disabled={disabled} onClick={clone}>
+            Clone…
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -103,18 +110,21 @@ function useCreateProject(close: () => void) {
       const project = await createNamedProject(port, name, folders).catch((e: unknown) =>
         explainMissing(getActiveDaemon().label, e),
       );
-      startCoordinatorHere({ workerId: daemon, projectId: project.id });
-      if (daemon !== getActiveDaemon().id) return;
-      await reloadProjects(port);
-      if (daemon !== getActiveDaemon().id) return;
-      close();
-      await openHome(project.id);
+      await done(project.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t create project.');
       setBusy(false);
     }
   }
-  return { create, busy, error };
+  async function done(id: string) {
+    startCoordinatorHere({ workerId: daemon, projectId: id });
+    if (daemon !== getActiveDaemon().id) return;
+    await reloadProjects(port);
+    if (daemon !== getActiveDaemon().id) return;
+    close();
+    await openHome(id);
+  }
+  return { create, busy, error, done };
 }
 
 type FormProps = ReturnType<typeof useCreateProject> & { close: () => void; join: () => void };
@@ -146,7 +156,8 @@ function FormActions({ ready, busy, close, join }: ActionsProps) {
   );
 }
 
-function ProjectForm({ create, busy, error, close, join }: FormProps) {
+function ProjectForm({ create, busy, error, close, join, done }: FormProps) {
+  const [cloning, clone] = useState(false);
   const [name, setName] = useState('');
   const [folders, setFolders] = useState<string[]>([]);
   const worker = getActiveDaemon();
@@ -169,6 +180,7 @@ function ProjectForm({ create, busy, error, close, join }: FormProps) {
     if (added) setName((typed) => (typed.trim() ? typed : folderName(added)));
     setFolders(paths);
   }
+  if (cloning) return <CloneProject initialName={name} cancel={() => clone(false)} done={done} />;
   function submit(event: FormEvent) {
     event.preventDefault();
     void create(name.trim(), folders);
@@ -217,7 +229,7 @@ function ProjectForm({ create, busy, error, close, join }: FormProps) {
           </Button>
         );
       })}
-      <FolderLinks folders={folders} change={link} disabled={busy} />
+      <FolderLinks clone={() => clone(true)} folders={folders} change={link} disabled={busy} />
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         {folders[0]
           ? 'Sessions start in ' + folderName(folders[0]) + '.'
