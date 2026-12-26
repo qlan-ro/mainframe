@@ -39,7 +39,7 @@ export function RequestPreviews() {
       .finally(() => setSaving(false));
   };
   return (
-    <Group footer="Session names, commands and questions pass through Expo and Apple or Google. They may appear on your lock screen.">
+    <Group footer="Session names, commands, questions and file names pass through Expo and Apple or Google. They may appear on your lock screen.">
       <GroupRow
         label="Show request details on this phone"
         toggle

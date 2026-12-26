@@ -26,7 +26,7 @@ impl ChatPermissionHandler {
         let key = format!("{chat_id}/{}", response.request_id);
         let lock = self.answers.get(&key);
         let Ok(_guard) = lock.try_lock() else {
-            return Ok(());
+            return Err(PermissionError::AlreadyAnswering);
         };
         if self
             .shared
@@ -215,7 +215,7 @@ impl ChatPermissionHandler {
         behavior: ControlBehavior,
         command: Option<&str>,
     ) -> bool {
-        use mainframe_services::push::{review_only, short_command};
+        use mainframe_services::push::{NoticeChoice, notice_choice};
         let Some(active) = self.shared.active(chat_id) else {
             return false;
         };
@@ -236,9 +236,13 @@ impl ChatPermissionHandler {
         let Ok(_guard) = lock.try_lock() else {
             return false;
         };
-        let allowed = match behavior {
-            ControlBehavior::Allow => command.is_some() && short_command(&request) == command,
-            ControlBehavior::Deny => command.is_none() && review_only(&request),
+        let folder = self.shared.session_folder(chat_id);
+        let allowed = match (behavior, notice_choice(&request, folder.as_deref())) {
+            (ControlBehavior::Allow, NoticeChoice::Command(whole)) => command == Some(whole),
+            (ControlBehavior::Deny, NoticeChoice::Command(_) | NoticeChoice::Reject) => {
+                command.is_none()
+            }
+            _ => false,
         };
         if !allowed
             || self

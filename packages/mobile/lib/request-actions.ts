@@ -22,19 +22,19 @@ export function notificationDecision({ categoryIdentifier, data, body }: Content
   const chatId = pushTargetChatId(data);
   const workerId = pushWorkerId(data);
   const requestId = data?.requestId;
+  const command = data?.command;
   if (!chatId || !workerId || typeof requestId !== 'string' || !requestId) return;
   if (categoryIdentifier !== COMMAND && categoryIdentifier !== REVIEW) return;
   if (
     action === 'allow-once' &&
     (categoryIdentifier !== COMMAND ||
       data.kind !== 'command' ||
-      !body ||
-      body.length > 80 ||
-      /[^ -~]/.test(body) ||
-      body !== data.command)
+      typeof command !== 'string' ||
+      !/^[ -~]{1,80}$/.test(command) ||
+      body !== `Wants to run: ${command}`)
   )
     return;
-  return { workerId, chatId, requestId, action, ...(action === 'allow-once' ? { command: body } : {}) };
+  return { workerId, chatId, requestId, action, ...(action === 'allow-once' ? { command } : {}) };
 }
 
 export async function replyToRequest(content: Content, action: 'allow-once' | 'reject') {

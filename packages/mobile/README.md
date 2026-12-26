@@ -187,22 +187,27 @@ The app talks to a Mainframe daemon over two channels:
 
 ## Phone layout and worker integration
 
-Sessions puts requests and unseen failures above pinned sessions. A short request opens the shared transcript in a sheet. The sheet follows the next waiting session when the worker clears the first one. Write a message reveals the draft without answering. Tap a project for its full list or to start a new session. Open a connected worker in Settings to use it for Sessions and see its notification, usage and update controls.
+Sessions puts requests and unseen failures above pinned sessions. A short request opens the shared transcript in a sheet. The sheet follows the next waiting session when the worker clears the first one. Write a message reveals the draft without answering. Tap a project for its full list or to start a new session. Open a connected worker in Settings to use it for Sessions. Its page has one line each for Push to phone, Usage and Updates, and each opens a page of its own.
 
 The worker can supply these optional fields on each chat snapshot. Omit a field to clear it.
 
 - `waitingReason` takes `permission`, `question` or `plan`. Plans and requests with `requiresFullReview: true` open in the full session.
 - `failedAt` identifies the latest failed turn with an ISO timestamp. Clear it on the next turn. Opening the session marks that failure as seen on this phone, even after switching workers or restarting.
 
-To pair, tap Scan the code and point the camera at the computer’s QR code. The link format is `mainframe://pair?address=<encoded HTTPS origin>&code=<six letters or digits>`. The phone keeps the code in memory and shows the address for confirmation before contacting the worker. Manual entry remains available. The in-app scanner uses expo-camera and requires a new native build.
+To pair, tap Scan the code and point the camera at the QR code from the computer’s Remote access or from `mainframe pair`. The link format is `mainframe://pair?address=<encoded HTTPS origin>&code=<six letters or digits>`. The phone keeps the code in memory and shows the address for confirmation before contacting the worker. Manual entry remains available. The in-app scanner uses expo-camera and requires a new native build.
 
 ### Request notifications
 
 The worker uses the paired device identity from the authenticated connection. Each notice carries a fresh request ID so an answer cannot apply to a later request that reuses a provider ID.
 
 - `GET` and `PUT /api/device/request-previews` return `{ enabled: boolean }` in the usual data envelope. PUT takes the same object. Default to off. The phone shows the switch only when the worker returns a saved value.
-- With previews on, use the session title and the question or command as the notification body. For iOS, use category `mfCommand` only for a complete printable ASCII Bash command of at most 80 characters with no extra inputs or provider-specific choices. Send `workerId`, `chatId`, optional `taskChatId`, `requestId`, `kind: "command"` and the exact `command` in the data. Use `mfReview` for edits and longer commands with Reject only. Questions and plans open in the session.
-- `POST /api/device/request-answer` takes `workerId`, the target `chatId`, `requestId`, `action` (`allow-once` or `reject`) and the exact `command` for approval. Verify device consent, worker identity, current request, action eligibility and command before consuming the request once. Reply with `{ success: true }` or refuse stale or mismatched answers. The phone opens the session on failure. Android opens the session for all decisions.
+- The body says in plain words what the agent wants: `Wants to run: <command>`, `Wants to change <file name>`, `Asks: <question>`, `Has a plan for you to review` or `Wants to use a tool`. It never carries a folder or a tool's code name. With previews off, the body leaves out the command, file and question.
+- With previews on, the title is the session's name, and iOS gets buttons only when the notice shows everything the person decides on:
+  - `mfCommand` (Allow once, Reject) needs the whole command in at most 80 printable ASCII characters. Send `workerId`, `chatId`, optional `taskChatId`, `requestId`, `kind: "command"` and the exact `command` in the data.
+  - `mfReview` (Reject) is for a longer command and for edits.
+  - A request with any other input has no buttons. Harmless inputs are `description` and `timeout` for Claude's Bash, and for Codex's command `reason` and a `cwd` equal to the session's own folder. Running in the background, leaving the sandbox, extra permissions, network access and typing into a running command all open the session, as do questions, plans and other tools.
+  - For Codex, Allow once answers `accept` and Reject answers `decline`. A notice never answers for the whole session.
+- `POST /api/device/request-answer` takes `workerId`, the target `chatId`, `requestId`, `action` (`allow-once` or `reject`) and the exact `command` for approval. Verify device consent, worker identity, current request, action eligibility and command before consuming the request once. Reply with `{ success: true }` or refuse stale or mismatched answers. While one answer is on its way, a second one from any device is refused, and that device is told that its answer wasn't used. The phone opens the session on failure. Android opens the session for all decisions.
 
 ## Mainframe Cloud
 

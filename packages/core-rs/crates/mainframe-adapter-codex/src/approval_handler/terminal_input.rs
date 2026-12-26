@@ -73,7 +73,15 @@ pub(super) fn command_request(params: &Value) -> CommandRequest {
         .unwrap_or_default()
         .to_string();
     let mut input = HashMap::new();
-    for key in ["command", "cwd", "reason"].into_iter().chain(
+    // The last two widen what an approval grants, so whoever decides must see that they are there.
+    let keys = [
+        "command",
+        "cwd",
+        "reason",
+        "additionalPermissions",
+        "networkApprovalContext",
+    ];
+    for key in keys.into_iter().chain(
         ["kind", "itemId", "approvalId"]
             .into_iter()
             .filter(|_| terminal),

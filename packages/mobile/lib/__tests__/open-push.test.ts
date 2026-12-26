@@ -188,7 +188,7 @@ it('answers at the active address of the sender and confirms delivery', async ()
   const servers = useServersStore.getState().servers.map((server) => ({ ...server, workerId: 'w' }));
   useServersStore.setState({ servers, activeId: 'south' });
   const data = { workerId: 'w', chatId: 'a', requestId: 'r', kind: 'command', command: 'pwd' };
-  await replyToRequest({ categoryIdentifier: 'mfCommand', data, body: 'pwd' }, 'allow-once');
+  await replyToRequest({ categoryIdentifier: 'mfCommand', data, body: 'Wants to run: pwd' }, 'allow-once');
   expect(delivered).toEqual(['south/api/device/request-answer']);
   expect(useToastStore.getState().message).toBe('Allowed once');
 });
