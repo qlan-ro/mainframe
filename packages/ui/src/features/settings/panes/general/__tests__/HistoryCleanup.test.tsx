@@ -4,10 +4,12 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { useRecentChats } from '@/features/recent-chats/recent-chats';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
+import { handoffDraft, takeStash } from '@/features/chat/runtime/draft-stash';
 import { HistoryCleanup } from '../HistoryCleanup';
 
 afterEach(() => {
   vi.restoreAllMocks();
+  takeStash('offloaded');
   localStorage.clear();
   useRecentChats.setState(useRecentChats.getInitialState(), true);
   useDraftContent.setState({ byThread: {} });
@@ -56,6 +58,7 @@ it('counts all kinds and rechecks open sessions and drafts after confirmation', 
   await user.click(screen.getByRole('checkbox', { name: 'Completed tasks' }));
   await user.click(screen.getByRole('button', { name: 'Delete 5 items…' }));
   useRecentChats.setState({ chats: [{ workerId: 'local', id: 'just-opened' }] });
+  handoffDraft('offloaded', { text: 'unfinished', attachments: [] });
   useDraftContent.setState({
     byThread: { draft: [{ kind: 'capture', id: '1', note: 'keep', type: 'screenshot', imageDataUrl: '' }] },
   });
@@ -67,7 +70,7 @@ it('counts all kinds and rechecks open sessions and drafts after confirmation', 
       days: 90,
       preview: scope,
       confirm: true,
-      protectedIds: ['just-opened', 'draft'],
+      protectedIds: ['just-opened', 'offloaded', 'draft'],
     })),
   );
 });

@@ -1,5 +1,8 @@
 import { apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { hasStash, stashedChats } from '@/features/chat/runtime/draft-stash';
+import { writtenNow } from '@/features/chat/composer/unsent/open-composers';
+import { useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { recentIds } from '@/features/recent-chats/recent-chats';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
@@ -34,6 +37,9 @@ function protectedIds() {
   return [
     ...new Set([
       ...recentIds(),
+      ...stashedChats().filter(hasStash),
+      ...writtenNow().map(({ threadId }) => threadId),
+      ...Object.keys(useFileReferences.getState().byThread),
       ...Object.keys(useHeldQueue.getState().byChat),
       ...Object.keys(useComposerSegments.getState().byThread),
       ...Object.keys(useDraftContent.getState().byThread),
