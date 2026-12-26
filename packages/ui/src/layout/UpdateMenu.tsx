@@ -114,6 +114,7 @@ function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
   const ready = app.state === 'downloaded';
   const sessions = busy + ' ' + (busy === 1 ? 'session' : 'sessions');
   const { detail, action } = appLabels(app, !!busy);
+  const unknown = ready && busy === null;
   return (
     <>
       {ready && (busy || waiting) ? (
@@ -135,7 +136,7 @@ function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
       ) : null}
       <DropdownMenuItem
         data-testid="title-bar-update-app"
-        disabledReason={ready && busy === null ? (unreachable ? QUIT_TO_FINISH : 'Waiting for this Mac') : undefined}
+        disabledReason={unknown ? (unreachable ? QUIT_TO_FINISH : 'Waiting for this Mac') : undefined}
         disabled={app.state === 'downloading'}
         onSelect={(event) => {
           event.preventDefault();
@@ -147,7 +148,7 @@ function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
           Mainframe<span className="block text-xs text-muted-foreground">{detail}</span>
           {ready && !!busy && <span className="block text-xs text-muted-foreground">{'Stops ' + sessions}</span>}
         </span>
-        <span className="text-xs text-primary">{action}</span>
+        {!unknown && <span className="text-xs text-primary">{action}</span>}
       </DropdownMenuItem>
     </>
   );

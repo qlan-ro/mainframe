@@ -35,3 +35,7 @@ Keep the avatar last in the footer. Describe account problems above it. Open a s
 ## Updates
 
 Mainframe downloads updates automatically. Show progress and offer retry on failure. Allow restart now or after local sessions finish. CLI updates always need a click and do not make the button urgent.
+
+A restart goes ahead only if the sessions it would stop are still the ones it named, and nothing new starts between that check and the restart. A message sent then is refused with the reason, and stays where it was written. When running sessions can't be checked, say that quitting and reopening Mainframe finishes the update. A failed update points to Settings, General, Updates.
+
+After the restart, each unsent draft is back in its own session once, with its files. One that a closed window left behind comes back the same way.
