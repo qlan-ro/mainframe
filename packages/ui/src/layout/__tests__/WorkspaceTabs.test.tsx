@@ -3,6 +3,7 @@ import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@t
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { claimTerminalFocus } from '@/features/terminal/terminal-focus';
 import { editorBufferKey, htmlBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
@@ -101,40 +102,45 @@ it('selects a tab on click, keeps a preview on double-click, and closes a backgr
   expect(pane().active).toBe('peek');
 });
 
-it('opens a launch config, a terminal or a typed URL from the +, in its own pane', () => {
-  const receive = vi.fn();
+it('opens a launch config, a terminal or a blank URL tab from the +, in its own pane', async () => {
+  const field = document.body.appendChild(document.createElement('input'));
+  const receive = vi.fn(() => field.focus());
   const unsubscribe = onSurfaceIntent(receive);
   launch.configs = [config('Web', true), config('Sleeper')];
-  launch.scopeStatuses = { Sleeper: 'running' };
+  launch.scopeStatuses = { Web: 'failed', Sleeper: 'running' };
   openTabs(SHELL);
   render();
 
   openMenu();
-  expect(screen.getByTestId('workspace-pane-launch-Web-pane-1')).toHaveTextContent('Webpreview');
-  expect(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1')).toHaveTextContent('Sleeperrunning');
+  expect(screen.getByTestId('workspace-pane-launch-Web-pane-1')).toHaveTextContent('WebFailed');
+  expect(
+    within(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1')).getByLabelText('Working'),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1'));
   expect(launch.handleActivate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sleeper' }));
 
   openMenu();
   fireEvent.click(screen.getByTestId('workspace-pane-new-terminal-pane-1'));
-  expect(receive).toHaveBeenLastCalledWith({ type: 'new-terminal', paneId: 'pane-1' });
+  await waitFor(() => expect(receive).toHaveBeenLastCalledWith({ type: 'new-terminal', paneId: 'pane-1' }));
 
   openMenu();
   fireEvent.click(screen.getByTestId('workspace-pane-open-url-pane-1'));
-  expect(screen.queryByTestId('workspace-tab-shell')).toBeNull();
-  const input = screen.getByTestId('workspace-url-entry-input');
-  fireEvent.change(input, { target: { value: 'localhost:5173' } });
-  fireEvent.keyDown(input, { key: 'Enter' });
-  expect(receive).toHaveBeenLastCalledWith({ type: 'open-url-tab', url: 'http://localhost:5173/', paneId: 'pane-1' });
+  await waitFor(() => expect(receive).toHaveBeenLastCalledWith({ type: 'open-url-tab', paneId: 'pane-1' }));
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  await act(async () => new Promise((settled) => setTimeout(settled, 20)));
+  expect(field).toHaveFocus();
+  field.remove();
   expect(pill('shell')).toBeInTheDocument();
   unsubscribe();
 });
 
-it('offers the + alone with nothing open, and to set up launch configs when the project has none', async () => {
+it('offers the + with the first tab and a setup action when the project has no launches', async () => {
   render();
   expect(screen.queryByRole('tablist')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Open in workspace' })).toBeNull();
+  act(() => openTabs(SHELL));
   openMenu();
-  expect(screen.getByTestId('workspace-add-menu-empty')).toHaveAccessibleName('New tab');
+  expect(screen.getByTestId('workspace-add-menu-pane-1')).toHaveAccessibleName('New tab');
   fireEvent.click(screen.getByRole('menuitem', { name: 'Set up launch configurations' }));
   await waitFor(() => expect(setUp).toHaveBeenCalledOnce());
 });
@@ -212,14 +218,13 @@ it.each<[string, KeyboardEventInit, boolean]>([
   expect(tabIds()).toEqual(['shell', 'web']);
 });
 
-it('scrolls to the selected tab, and to the next one when the selection moves', () => {
-  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
-  const scrolled = () => scroll.mock.contexts.map((tab) => (tab as HTMLElement).dataset.testid);
-  openTabs(SHELL, WEB);
+it('shows the shortest distinct folder for each matching file name', () => {
+  openTabs(
+    ...['one/src', 'two/src'].map((id): RunTab => ({ id, kind: 'code', title: 'index.ts', path: id + '/index.ts' })),
+  );
   render();
-  expect(scrolled()).toEqual(['workspace-tab-shell']);
-  act(() => useLayoutStore.getState().activateRunTab('pane-1', 'web'));
-  expect(scrolled()).toEqual(['workspace-tab-shell', 'workspace-tab-web']);
+  expect(title('one/src')).toHaveTextContent('one/src/index.ts');
+  expect(title('two/src')).toHaveTextContent('two/src/index.ts');
 });
 
 it('marks a file tab with unsaved edits until they are saved, an HTML file by where the daemon found it', () => {
@@ -237,4 +242,23 @@ it('marks a file tab with unsaved edits until they are saved, an HTML file by wh
   expect(marked()).toEqual(['workspace-tab-unsaved-ts', 'workspace-tab-unsaved-html']);
   act(() => keys.forEach((key) => setBuffer(key, 'x', false)));
   expect(marked()).toEqual([]);
+});
+
+it.each([
+  ['its ×', () => fireEvent.click(screen.getByTestId('workspace-tab-close-shell'))],
+  [
+    'Close in its menu',
+    () => {
+      fireEvent.contextMenu(pill('shell'));
+      fireEvent.click(screen.getByTestId('workspace-close-tab'));
+    },
+  ],
+])('%s asks before it ends a terminal', async (_, close) => {
+  openTabs(SHELL, WEB);
+  render();
+  close();
+  expect(useConfirmBridge.getState().pending?.body).toContain('zsh');
+  expect(tabIds()).toEqual(['shell', 'web']);
+  await act(async () => useConfirmBridge.getState().resolve(true));
+  expect(tabIds()).toEqual(['web']);
 });

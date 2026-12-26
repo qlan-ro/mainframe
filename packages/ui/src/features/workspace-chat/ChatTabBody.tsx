@@ -1,22 +1,14 @@
+import { ForkCreatedAt } from '@/features/chat/thread/ForkHistory';
 import { exportConversation } from '@/features/chat/messages/transcript-markdown';
 import { ConversationExportButton } from './ConversationExportButton';
-/**
- * ChatTabBody — a chat of the session list in a workspace tab (W9): a fork, a
- * delegated task, or another session shown beside the conversation. The whole
- * chat: transcript, gates and composer, each resolving to this chat because
- * `threadListItem` and `thread` are rebound (`use-conversation-thread`).
- *
- * Nothing here closes the tab. A chat that left the list says so and waits for
- * the user, and one that became the conversation itself steps aside: the chat
- * column owns its composer now.
- */
 import { useEffect, useRef, useState } from 'react';
 import { isTerminalTaskStatus } from '@qlan-ro/mainframe-types';
 import { AuiProvider, useAui, useAuiState } from '@assistant-ui/react';
-import { ArrowLeftToLine, Bot, MessageSquare, Split } from 'lucide-react';
+import { ArrowLeftToLine } from 'lucide-react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { ConversationMenu } from './ConversationMenu';
 import { agentOutcome } from '@/features/chat/messages/turn/agent-outcome';
 import { findByChatId } from '@/features/chat/orchestration/use-session-items';
 import { TaskChatSteps } from '@/features/chat/orchestration/TaskChatSteps';
@@ -32,9 +24,9 @@ import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
 import { cancelDelegatedTask } from '@/lib/api/background-tasks';
 import { useAdaptersStore } from '@/store/adapters';
 import { useLayoutStore } from '@/store/layout';
-import type { ChatTabRole, RunTab } from '@/store/run-pane';
-import { ConversationHeader, StopButton } from './ConversationHeader';
-import { ChatHeaderParentLink } from '@/features/chat/thread/ChatHeaderParentLink';
+import type { RunTab } from '@/store/run-pane';
+import { ConversationFooter, StopButton } from './ConversationFooter';
+
 import { DraftKeeper } from './DraftKeeper';
 import { useDeclareConversation } from './mounted-conversations';
 import { useCaretToColumn } from './tab-focus';
@@ -44,12 +36,6 @@ import { OwnFiles } from './OwnFiles';
 
 /** How long a chat may take to reach a loaded session list (a new fork's reload) before its tab calls it gone. */
 const LISTING_GRACE_MS = 5_000;
-
-const GLYPH: Record<Exclude<ChatTabRole, 'side'>, React.ReactNode> = {
-  fork: <Split aria-hidden className="rotate-90" />,
-  task: <Bot aria-hidden className="fill-current/25" />,
-  session: <MessageSquare aria-hidden />,
-};
 
 export interface ChatTabBodyProps {
   tab: RunTab;
@@ -123,33 +109,20 @@ function TaskControls({ chatId, title, custom }: { chatId: string; title: string
   );
 }
 
-/** "Delegated task · Codex" names the provider too (T1c); a fork names its parent. */
-function useKindLine(role: ChatTabRole, custom: SessionCustom | undefined): React.ReactNode {
-  const provider = useAdaptersStore((s) => (custom ? s.byId[custom.adapterId]?.name : undefined));
-  if (role === 'task') return ['Delegated task', provider ?? custom?.adapterId].filter(Boolean).join(' · ');
-  if (role === 'fork') return <ChatHeaderParentLink />;
-  return provider ?? 'Session';
-}
-
 function PromoteChat({ chatId, itemId }: { chatId: string; itemId: string }) {
   const aui = useAui();
   return (
-    <Hint label="Open in the chat column">
-      <Button
-        data-testid={`workspace-chat-promote-${chatId}`}
-        aria-label="Open in the chat column"
-        variant="ghost"
-        size="icon-sm"
-        className="text-muted-foreground"
-        onClick={() => aui.threads.switchToThread(itemId)}
-      >
-        <ArrowLeftToLine className="size-4" />
-      </Button>
-    </Hint>
+    <DropdownMenuItem
+      data-testid={`workspace-chat-promote-${chatId}`}
+      onSelect={() => aui.threads.switchToThread(itemId)}
+    >
+      <ArrowLeftToLine />
+      Open in the chat column
+    </DropdownMenuItem>
   );
 }
 
-function ThreadHeader({
+function ThreadActions({
   tab,
   chatId,
   itemId,
@@ -162,24 +135,29 @@ function ThreadHeader({
 }) {
   const title = useAuiState((s) => s.threadListItem?.title) || tab.title;
   const custom = useAuiState((s) => s.threadListItem?.custom as SessionCustom | undefined);
-  const role = tab.role === 'side' ? 'session' : (tab.role ?? 'session');
+  const provider = useAdaptersStore((s) => (custom ? s.byId[custom.adapterId]?.name : undefined));
   return (
-    <ConversationHeader
-      testId={`workspace-chat-header-${chatId}`}
-      glyph={GLYPH[role]}
-      title={title}
-      kind={useKindLine(role, custom)}
-    >
-      {custom?.delegation != null && <TaskControls chatId={chatId} title={title} custom={custom} />}
-      {custom?.delegation == null && <SideChatToggle />}
-      <ConversationExportButton
-        label="Export chat as Markdown"
-        testId="workspace-chat-export"
-        load={() => exportConversation(controller)}
-        name="chat"
-      />
-      <PromoteChat chatId={chatId} itemId={itemId} />
-    </ConversationHeader>
+    <>
+      <ConversationMenu tabId={tab.id}>
+        {custom?.delegation == null && <SideChatToggle menuItem={DropdownMenuItem} />}
+        <ConversationExportButton
+          label="Export chat as Markdown"
+          testId="workspace-chat-export"
+          load={() => exportConversation(controller)}
+          name="chat"
+        />
+        <PromoteChat chatId={chatId} itemId={itemId} />
+      </ConversationMenu>
+      {custom?.delegation && (
+        <ConversationFooter
+          testId={`workspace-chat-footer-${chatId}`}
+          title={title}
+          kind={['Delegated task', provider ?? custom.adapterId].filter(Boolean).join(' · ')}
+        >
+          <TaskControls chatId={chatId} title={title} custom={custom} />
+        </ConversationFooter>
+      )}
+    </>
   );
 }
 
@@ -188,6 +166,18 @@ function SideChatFollower({ chatId }: { chatId: string }): null {
   const sessionId = useLayoutStore((s) => s.activeSessionId);
   useSideChatTab({ parentChatId: chatId, sessionId });
   return null;
+}
+
+function WorkspaceThread() {
+  const createdAt = useAuiState((s) => {
+    const custom = s.threadListItem?.custom as SessionCustom | undefined;
+    return custom?.parentChatId && !custom.delegation ? custom.createdAt : undefined;
+  });
+  return (
+    <ForkCreatedAt.Provider value={createdAt}>
+      <ChatThread />
+    </ForkCreatedAt.Provider>
+  );
 }
 
 function Conversation({ tab, chatId, itemId, active }: ChatTabBodyProps & { itemId: string }) {
@@ -201,11 +191,11 @@ function Conversation({ tab, chatId, itemId, active }: ChatTabBodyProps & { item
     <AuiProvider extends={aui} config={config}>
       <DraftKeeper chatId={itemId} />
       <SideChatFollower chatId={chatId} />
-      <ThreadHeader controller={controller} tab={tab} chatId={chatId} itemId={itemId} />
+      <ThreadActions controller={controller} tab={tab} chatId={chatId} itemId={itemId} />
       <OwnFiles chatId={chatId}>
         <div ref={threadRef} className="min-h-0 flex-1">
           <ConsultScope conversation={chatId}>
-            <ChatThread />
+            <WorkspaceThread />
           </ConsultScope>
         </div>
       </OwnFiles>
@@ -218,15 +208,12 @@ function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
   if (!useIsConnected()) return <Notice chatId={chatId} text="Waiting for the connection…" />;
   return (
     <>
-      <ConversationHeader
-        testId={`workspace-chat-header-${chatId}`}
-        glyph={GLYPH.task}
-        title={tab.title}
-        kind="Delegated task"
-      >
+      <ConversationFooter testId={`workspace-chat-footer-${chatId}`} title={tab.title} kind="Delegated task">
         {status !== 'unknown' && <TaskStatusLabel chatId={chatId} status={status} />}
-        <PromoteChat chatId={chatId} itemId={chatId} />
-      </ConversationHeader>
+        <ConversationMenu tabId={tab.id}>
+          <PromoteChat chatId={chatId} itemId={chatId} />
+        </ConversationMenu>
+      </ConversationFooter>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         <TaskChatSteps
           chatId={chatId}

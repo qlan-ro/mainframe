@@ -1,3 +1,5 @@
+import { terminalText } from '@qlan-ro/mainframe-client-core/api/terminal-text';
+import { LaunchInput } from './LaunchInput';
 import { useRef, useEffect } from 'react';
 import { View, FlatList } from 'react-native';
 import { Text } from '../ui/text';
@@ -38,8 +40,8 @@ function LogLine({ entry }: { entry: LogEntry }) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
-    <Text selectable style={{ color: logLineColor(t, entry), fontFamily: MV_MONO, fontSize: 11.5, lineHeight: 17 }}>
-      {entry.text}
+    <Text selectable style={{ color: logLineColor(t, entry), fontFamily: MV_MONO, fontSize: 12, lineHeight: 17 }}>
+      {terminalText(entry.text).replace(/\n$/, '')}
     </Text>
   );
 }
@@ -108,6 +110,7 @@ export function ConsolePage({ scope, configName }: ConsolePageProps) {
             contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 14 }}
           />
         )}
+        {isRunning && <LaunchInput key={JSON.stringify([scope, configName])} scope={scope} name={configName} />}
       </View>
     </View>
   );

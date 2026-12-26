@@ -40,7 +40,6 @@ export function resetDaemonScopedStores(): void {
   useActiveBasesStore.setState({ bases: {}, scopeKey: null, tree: null });
 
   useSandboxStore.setState({
-    captures: [],
     processStatuses: {},
     logsOutput: [],
     selectedConfigByScope: {},

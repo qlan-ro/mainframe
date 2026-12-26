@@ -18,7 +18,7 @@ import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 import { sendFailureReason, sendRefusal, sendRemedyOf } from '../../controller/describe-send-error';
 import type { DraftItem } from '../draft-content/draft-content-store';
 import type { Composition } from '../segments/segment-model';
-import { afterRestart, merged, written } from './unsent-record';
+import { afterRestart, merged, packed, unpacked, written, type StoredEntry } from './unsent-record';
 
 /** A composer's content as it was submitted. Never changed after. */
 export interface SubmittedDraft {
@@ -27,6 +27,8 @@ export interface SubmittedDraft {
   readonly items: readonly DraftItem[];
   readonly attachments: readonly Attachment[];
   readonly references: Readonly<Record<string, string>>;
+  /** After a restart: its files and captures are with the daemon, and the entry's `message` names them. */
+  readonly uploaded?: true;
 }
 
 export interface UnsentMessage {
@@ -34,7 +36,7 @@ export interface UnsentMessage {
   readonly id: string;
   readonly threadId: string;
   readonly daemonId: string;
-  /** What Edit puts back. Without it (a send with no composer, or files a restart lost) Edit starts from `message`. */
+  /** What Edit puts back. Without it (a send with no composer) Edit starts from `message`. */
   readonly draft?: SubmittedDraft;
   /** The draft's setup when it was submitted: where its captures and annotations belong. */
   readonly setup?: DraftCfg;
@@ -69,9 +71,9 @@ export const useUnsentMessages = create<UnsentState>()(
     name: STORAGE_KEY,
     storage: guardedStorage(),
     version: 1,
-    partialize: ({ entries }) => ({ entries: entries.flatMap(written) }),
+    partialize: ({ entries }) => ({ entries: entries.flatMap(written).map(packed) }),
     merge: (stored, current) => ({
-      entries: merged((stored as UnsentState | undefined)?.entries ?? [], current.entries),
+      entries: merged((stored as { entries: StoredEntry[] } | undefined)?.entries.map(unpacked) ?? [], current.entries),
     }),
   }),
 );

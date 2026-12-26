@@ -24,7 +24,6 @@ import { useDraftContent } from '@/features/chat/composer/draft-content/draft-co
 import { sessionReferencesFor } from '@/features/chat/composer/sessions/session-reference-store';
 import { failUnsent, holdUnsent, useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
-import { useSandboxStore } from '@/store/sandbox';
 import { chatControllerRegistry } from '../../runtime/chat-controller-registry';
 import { setDraftConfig, type DraftCfg } from '../../runtime/draft-config';
 import { createForLocal, isCreatePending } from '../../runtime/new-thread-coordinator';
@@ -42,7 +41,7 @@ it('takes prose, quotes and files along, says what it left, and Undo brings it a
   expect(toasts.info).toHaveBeenCalledExactlyOnceWith(
     'Draft changed',
     expect.objectContaining({
-      description: 'Removed 1 capture, 1 code note and 1 session mention',
+      description: 'Removed 1 code note and 1 session mention',
       action: expect.objectContaining({ label: 'Undo' }),
     }),
   );
@@ -57,7 +56,6 @@ it('takes prose, quotes and files along, says what it left, and Undo brings it a
     items: ['n'],
   });
   expect(Object.fromEntries(sessionReferencesFor(main()))).toEqual({ Prior: '/logs/prior.jsonl' });
-  expect(useSandboxStore.getState().captures).toHaveLength(1);
   expect(useNewThreadReady.getState().isReady(main())).toBe(true);
 });
 

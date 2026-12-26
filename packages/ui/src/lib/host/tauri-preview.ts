@@ -75,6 +75,13 @@ export function mountTauriPreview(container: HTMLElement, url: string, _opts?: P
     },
     compositesAboveDom: true,
     navigate: (next: string): Promise<void> => enqueue(() => preview.previewNavigate(tabId, next)),
+    retryIfBlank: (next) =>
+      enqueue(() =>
+        preview.previewEval(
+          tabId,
+          `if (location.href === 'about:blank') location.replace(${JSON.stringify(next)}); else window.__mfReportCurrent?.()`,
+        ),
+      ),
     goHistory: (direction) =>
       enqueue(() =>
         preview.previewEval(tabId, direction === -1 ? 'window.history.back()' : 'window.history.forward()'),
@@ -101,45 +108,55 @@ export function mountTauriPreview(container: HTMLElement, url: string, _opts?: P
       enqueue(() => preview.previewEval(tabId, `window.__mfInspectCancel && window.__mfInspectCancel()`)),
     onInspect: (cb: (result: InspectResult) => void): Unsubscribe => {
       let unlisten: (() => void) | null = null;
+      let disposed = false;
       void preview
         .onInspectResult((result) => {
-          if (result.tabId === tabId) cb(result);
+          if (!disposed && result.tabId === tabId) cb(result);
         })
         .then((fn) => {
-          unlisten = fn;
+          if (disposed) fn?.();
+          else unlisten = fn;
         })
         .catch((e) => console.warn('[preview] tauri onInspect', e));
-      return () => unlisten?.();
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
     },
-    startRegionSelect: (): Promise<void> =>
-      enqueue(() =>
-        preview.previewEval(tabId, `window.__mfRegionSelectInstall && window.__mfRegionSelectInstall('${tabId}')`),
-      ),
-    cancelRegionSelect: (): Promise<void> =>
-      enqueue(() => preview.previewEval(tabId, `window.__mfRegionSelectCancel && window.__mfRegionSelectCancel()`)),
     onRegionSelect: (cb: (result: RegionSelectResult) => void): Unsubscribe => {
       let unlisten: (() => void) | null = null;
+      let disposed = false;
       void preview
         .onRegionSelectResult((result) => {
-          if (result.tabId === tabId) cb(result);
+          if (!disposed && result.tabId === tabId) cb(result);
         })
         .then((fn) => {
-          unlisten = fn;
+          if (disposed) fn?.();
+          else unlisten = fn;
         })
         .catch((e) => console.warn('[preview] tauri onRegionSelect', e));
-      return () => unlisten?.();
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
     },
     onNavigate: (cb: (url: string) => void): Unsubscribe => {
       let unlisten: (() => void) | null = null;
+      let disposed = false;
       void preview
         .onNavigateResult((result) => {
-          if (result.tabId === tabId) cb(result.url);
+          if (!disposed && result.tabId === tabId) cb(result.url);
         })
         .then((fn) => {
+          if (disposed) return fn?.();
           unlisten = fn;
+          return enqueue(() => preview.previewEval(tabId, 'window.__mfReportCurrent?.()'));
         })
         .catch((e) => console.warn('[preview] tauri onNavigate', e));
-      return () => unlisten?.();
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
     },
     refit: setBounds,
     reanchor: (el: HTMLElement): void => {

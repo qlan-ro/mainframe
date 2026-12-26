@@ -1,6 +1,7 @@
 /** Takes every unsent message of the active worker, before a switch empties its composers and their stores. */
 import { fileOf } from '../composer/attachment-adapter';
 import { joinText, putRest, takeRest } from '../composer/draft-content/draft-rest';
+import { NOTHING_BOUND } from '../composer/draft-content/bound-content';
 import { useDraftContent } from '../composer/draft-content/draft-content-store';
 import { useComposerSegments } from '../composer/segments/segment-store';
 import { writtenNow, type Written } from '../composer/unsent/open-composers';
@@ -27,7 +28,7 @@ export function takeDrafts(onScreen: string | undefined): Map<string, DraftStash
   ]);
   const drafts = new Map<string, DraftStash>();
   for (const id of ids) {
-    const held: DraftStash = { text: '', attachments: [], rest: takeRest(id, id === onScreen) };
+    const held: DraftStash = { text: '', attachments: [], rest: takeRest(id) };
     const parts = [takeStash(id), ...composers.filter(({ threadId }) => threadId === id).map(stashOf)];
     const draft = parts.reduce<DraftStash>((whole, part) => (part ? joinDrafts(whole, part) : whole), held);
     if (!isEmptyDraft(draft)) drafts.set(id, draft);
@@ -38,9 +39,9 @@ export function takeDrafts(onScreen: string | undefined): Map<string, DraftStash
 /** Puts a stashed message into a composer, with what was typed there before it arrived. */
 export function putDraft(threadId: string, composer: DraftComposer, { text, attachments, rest }: DraftStash): void {
   if (rest) {
-    const { items, references, waiting } = rest.bound;
+    const { items, references } = rest.bound;
     restoreDraft(threadId, composer, { text, composition: rest.composition, items, references, attachments: [] });
-    putRest(threadId, { ...rest, bound: { items: [], references: {}, waiting } });
+    putRest(threadId, { ...rest, bound: NOTHING_BOUND });
   } else composer.setText(joinText(composer.getState().text, text));
   addAttachments(composer, attachments);
 }

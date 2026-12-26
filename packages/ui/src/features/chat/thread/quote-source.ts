@@ -20,6 +20,11 @@ export function quoteSource({ role, createdAt }: QuotedMessage, now: Date = new 
   return createdAt ? `${from}${when(createdAt, now)}` : from;
 }
 
+/** For text picked in a launch or a terminal, which carries no time of its own. */
+export function outputSource(name: string, now: Date = new Date()): string {
+  return `From the output of ${name}${when(now, now)}`;
+}
+
 /** The message a selection starts in. */
 export function selectedMessageId(selection: Selection | null): string | undefined {
   const node = selection?.anchorNode;

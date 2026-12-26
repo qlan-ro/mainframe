@@ -1,18 +1,3 @@
-/**
- * ReviewPanel — Cmd+Shift+R modal for reviewing working-tree changes.
- *
- * Three columns mirroring the prototype ReviewModal (07-review.jsx): the
- * changed-file list (ReviewFileTree), the per-file diff with its toolbar
- * (ReviewDiffPane), and, in the Uncommitted scope, the commit composer
- * (ReviewCommitRail): a commit takes every uncommitted file it lists. Comments stay on
- * their lines as notes, as in the Diff tab, until the bar along the bottom
- * (ReviewNotesBar) sends them all in one message.
- *
- * The header's scope switcher (Session · Uncommitted · Branch) is the modal's
- * only data-source control: it drives `useWorkingChanges`, which owns all three
- * fetches and one invalidation policy. Row clicks still select into this modal's
- * own diff pane; the workspace-diff route is the pane's "Open in workspace".
- */
 import { useEffect, useMemo, useState } from 'react';
 // Fixed-width columns as in v1 — resizable panels land with the review
 // surface port.
@@ -22,12 +7,13 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
+import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 import { ReviewFileTree } from './ReviewFileTree';
 import { ReviewDiffPane } from './ReviewDiffPane';
 import { ReviewCommitRail } from './ReviewCommitRail';
 import { ReviewNotesBar } from './ReviewNotesBar';
 import { ReviewPanelHeader } from './ReviewPanelHeader';
-import { reviewSessionKey } from './review-notes-store';
+import { noteSessionKey } from '@/features/editor/inline-comments/pending-notes-store';
 import { DEFAULT_SCOPE } from './review-scope-view';
 import { useReviewCommit } from './use-review-commit';
 import { useReviewNotes } from './use-review-notes';
@@ -50,7 +36,7 @@ export function ReviewPanel() {
 
   const port = useDaemonPort();
   const { projectId, chatId, draftFolder, noProject } = useActiveIdentity();
-  const notesSession = reviewSessionKey(useActiveThreadId(), projectId);
+  const notesSession = noteSessionKey(useActiveThreadId(), projectId);
 
   const [scope, setScope] = useState<ChangeScope>(DEFAULT_SCOPE);
   const {
@@ -67,15 +53,7 @@ export function ReviewPanel() {
     refetch,
   } = useWorkingChanges({ port, projectId, chatId, draftFolder, scope, enabled: reviewOpen, noProject });
 
-  const notes = useReviewNotes({
-    session: notesSession,
-    port,
-    projectId,
-    chatId,
-    draftFolder,
-    files,
-    open: reviewOpen,
-  });
+  const notes = useReviewNotes({ files, open: reviewOpen });
 
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const { viewed, viewedCount, toggleViewed, clearViewed } = useViewedFiles(files);
@@ -175,21 +153,26 @@ export function ReviewPanel() {
           </div>
 
           <div className="min-w-0 flex-1">
-            <ReviewDiffPane
-              port={port}
-              projectId={projectId ?? ''}
-              chatId={chatId}
-              draftFolder={draftFolder}
-              file={selectedFile}
-              source={diffSource(scope, mergeBase, selected?.oldPath)}
-              files={files}
-              additions={selected?.additions}
-              deletions={selected?.deletions}
-              viewed={selectedFile ? viewed.has(selectedFile) : false}
-              onToggleViewed={() => selected && toggleViewed(selected)}
-              onOpenInWorkspace={openInWorkspace}
-              notesSession={notesSession}
-            />
+            <MfErrorBoundary
+              part={selectedFile ?? 'the changes'}
+              file
+              resetKey={JSON.stringify([notesSession, scope, selectedFile])}
+            >
+              <ReviewDiffPane
+                port={port}
+                projectId={projectId ?? ''}
+                chatId={chatId}
+                draftFolder={draftFolder}
+                file={selectedFile}
+                source={diffSource(scope, mergeBase, selected?.oldPath)}
+                files={files}
+                additions={selected?.additions}
+                deletions={selected?.deletions}
+                viewed={selectedFile ? viewed.has(selectedFile) : false}
+                onToggleViewed={() => selected && toggleViewed(selected)}
+                onOpenInWorkspace={openInWorkspace}
+              />
+            </MfErrorBoundary>
           </div>
 
           {scope === 'uncommitted' && (
@@ -207,7 +190,14 @@ export function ReviewPanel() {
           )}
         </div>
 
-        <ReviewNotesBar session={notesSession} files={fileCount === null ? null : files} {...notes} />
+        <ReviewNotesBar
+          onJump={(note) => {
+            handleClose();
+            emitSurfaceIntent({ type: 'open-file', path: note.filePath, line: note.startLine });
+          }}
+          files={fileCount === null ? null : files}
+          notes={notes}
+        />
       </DialogContent>
     </Dialog>
   );

@@ -13,7 +13,6 @@
  */
 import { lazy, Suspense } from 'react';
 import { isHtmlFile } from '@/lib/files/file-ref';
-import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 import { PreviewInstance } from '@/features/preview/PreviewInstance';
 import { WorkspaceHtmlTab } from '@/features/url-tab/WorkspaceHtmlTab';
 import { UrlTabInstance } from '@/features/url-tab/UrlTabInstance';
@@ -28,6 +27,7 @@ import { WorkspaceFilesPanel } from '@/features/files/WorkspaceFilesPanel';
 import { WorkspaceEmptyState } from '../WorkspaceEmptyState';
 import { WorkspaceTabStrip } from '../WorkspaceTabStrip';
 import { EditorTabBody } from './EditorTabBody';
+import { WorkspaceTabBoundary } from './WorkspaceTabBoundary';
 import { useScopedRun } from './use-scoped-run';
 import { isConversationTab, type RunPane, type RunTab } from '@/store/run-pane';
 
@@ -57,20 +57,16 @@ function WorkspaceTabBody({ tab, active, visible, scopeKey, projectId }: TabBody
   if (tab.kind === 'artifact' && tab.artifact)
     return (
       <div className="absolute inset-0" hidden={!active}>
-        <MfErrorBoundary part="the artifact" hidden={!active}>
-          <Suspense fallback={null}>
-            <ArtifactTab target={tab.artifact} tabId={tab.id} />
-          </Suspense>
-        </MfErrorBoundary>
+        <Suspense fallback={null}>
+          <ArtifactTab target={tab.artifact} tabId={tab.id} />
+        </Suspense>
       </div>
     );
   if (tab.kind === 'terminal') {
     return (
-      <MfErrorBoundary>
-        <Suspense fallback={null}>
-          <TerminalInstance terminalId={tab.id} visible={active && visible} />
-        </Suspense>
-      </MfErrorBoundary>
+      <Suspense fallback={null}>
+        <TerminalInstance terminalId={tab.id} visible={active && visible} />
+      </Suspense>
     );
   }
   if (tab.kind === 'preview') {
@@ -127,18 +123,24 @@ function WorkspaceFileBody({ tab, active }: Pick<TabBodyProps, 'tab' | 'active'>
 
 function WorkspacePaneView({ pane, primary, visible, scopeKey, projectId }: WorkspacePaneViewProps) {
   return (
-    <div data-testid={`workspace-pane-${pane.id}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      tabIndex={-1}
+      data-workspace-pane={pane.id}
+      data-testid={`workspace-pane-${pane.id}`}
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+    >
       {!primary && <WorkspaceTabStrip pane={pane} />}
       <div className="relative min-h-0 flex-1">
         {pane.tabs.map((t) => (
-          <WorkspaceTabBody
-            key={t.id}
-            tab={t}
-            active={t.id === pane.active}
-            visible={visible}
-            scopeKey={scopeKey}
-            projectId={projectId}
-          />
+          <WorkspaceTabBoundary key={t.id} tab={t} active={t.id === pane.active}>
+            <WorkspaceTabBody
+              tab={t}
+              active={t.id === pane.active}
+              visible={visible}
+              scopeKey={scopeKey}
+              projectId={projectId}
+            />
+          </WorkspaceTabBoundary>
         ))}
       </div>
     </div>

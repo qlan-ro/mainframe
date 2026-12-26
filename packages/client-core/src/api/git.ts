@@ -15,7 +15,6 @@ import type {
   RebaseResult,
   DeleteBranchResult,
   DeleteWorktreeResult,
-  UpdateAllResult,
 } from '@qlan-ro/mainframe-types';
 import type { CreateQuery } from './http-port';
 import { gitCommits, gitWorkingTree } from './git-working-tree';
@@ -124,6 +123,14 @@ function remoteOperations(http: Http, createQuery: CreateQuery, projGit: (port: 
 }
 
 function branchChanges(http: Http, projGit: (port: number, projectId: string) => string) {
+  const gitPreviewMerge = (
+    port: number,
+    projectId: string,
+    branch: string,
+    scope?: string | GitScope,
+  ): Promise<string[]> =>
+    http.request('POST', `${projGit(port, projectId)}/preview-merge`, { branch, ...gitScopeBody(scope) });
+
   const gitMerge = (port: number, projectId: string, branch: string, scope?: string | GitScope): Promise<MergeResult> =>
     http.request('POST', `${projGit(port, projectId)}/merge`, { branch, ...gitScopeBody(scope) });
 
@@ -159,10 +166,7 @@ function branchChanges(http: Http, projGit: (port: number, projectId: string) =>
   ): Promise<DeleteBranchResult> =>
     http.request('POST', `${projGit(port, projectId)}/delete-branch`, { name, ...opts });
 
-  const gitUpdateAll = (port: number, projectId: string, scope?: string | GitScope): Promise<UpdateAllResult> =>
-    http.request('POST', `${projGit(port, projectId)}/update-all`, gitScopeBody(scope));
-
-  return { gitMerge, gitRebase, gitAbort, gitRenameBranch, gitDeleteBranch, gitUpdateAll };
+  return { gitPreviewMerge, gitMerge, gitRebase, gitAbort, gitRenameBranch, gitDeleteBranch };
 }
 
 function worktreeManagement(

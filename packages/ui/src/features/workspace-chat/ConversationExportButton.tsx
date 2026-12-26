@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { DownloadIcon } from 'lucide-react';
 import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
-import { Button } from '@/components/ui/button';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { downloadMarkdown } from '@/features/chat/messages/transcript-markdown';
 
 export function ConversationExportButton({
@@ -28,17 +28,16 @@ export function ConversationExportButton({
     }
   };
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      title={label}
-      aria-label={label}
+    <DropdownMenuItem
       data-testid={testId}
       disabled={busy}
-      onClick={() => void run()}
+      onSelect={(event) => {
+        event.preventDefault();
+        void run();
+      }}
     >
       <DownloadIcon />
-    </Button>
+      {label}
+    </DropdownMenuItem>
   );
 }

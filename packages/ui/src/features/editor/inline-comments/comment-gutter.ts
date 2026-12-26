@@ -19,4 +19,4 @@ export {
 } from './comment-gutter-state';
 
 export type { CommentGutterCallbacks } from './comment-gutter-markers';
-export { CommentGutterMarker, AddCommentMarker, buildCommentGutter } from './comment-gutter-markers';
+export { AddCommentMarker, buildCommentGutter } from './comment-gutter-markers';

@@ -12,10 +12,18 @@ import { formatCaptures } from '@/features/run/format-captures';
 import { SANDBOX_CAPTURE_SENTINEL } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import type { DraftCapture, DraftCodeNote, DraftItem } from './draft-content-store';
 
+const notices = {
+  here: '',
+  changed: '\n\n(This code has changed since the comment was written. The quote is the old code.)',
+  gone: '\n\n(This code is no longer in the file.)',
+};
 function withCodeNotes(body: string, notes: readonly DraftCodeNote[]): string {
   const byFile = new Map<string, LineCommentInput[]>();
-  for (const { filePath, startLine, endLine, lineContent, note } of notes) {
-    byFile.set(filePath, [...(byFile.get(filePath) ?? []), { startLine, endLine, lineContent, comment: note }]);
+  for (const { filePath, startLine, endLine, lineContent, note, locationState } of notes) {
+    byFile.set(filePath, [
+      ...(byFile.get(filePath) ?? []),
+      { startLine, endLine, lineContent, comment: note + notices[locationState ?? 'here'] },
+    ]);
   }
   return formatReviews(
     [...byFile].map(([filePath, items]) => ({ filePath, items })),

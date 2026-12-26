@@ -1,35 +1,8 @@
-/**
- * InlineCommentWidget — the React card rendered inside a CM6 block decoration.
- *
- * Mounted via createPortal into a DOM node that CM6's decoration system
- * injects below the annotated line. The parent (CmEditor with comment support)
- * owns the portal host element and manages add/edit/delete state through
- * useInlineComments.
- *
- * Anatomy:
- *   Header row: "Comment" + range label (mono)
- *   Snippet block (when lineContent provided): a standalone Code Block of SnippetLines
- *   Card: shadow-md, focus line when editing (focus-within:focus-line-inset)
- *   Textarea: ⌘↩ to submit
- *   Footer: "⌘↩ to add" hint + Remove + Cancel + "Add comment" + Send
- *
- * Props:
- *   text          — current textarea value (controlled)
- *   lineNumber    — 1-based line number of the annotated line (optional display)
- *   endLine       — 1-based end line for a multi-line range (optional)
- *   lineContent   — preview of the annotated code line(s) (optional context)
- *   onTextChange  — controlled input handler
- *   onSave        — called on ⌘↩ or "Add comment" button click (when text is non-empty)
- *   onClose       — called on Escape or Cancel button click
- *   notice        — a line above the text, such as that the code has changed
- *   onDelete      — if provided, shows Remove
- *   onSend        — if provided, shows a Send button that fires when text is non-empty
- */
 import { useEffect, useRef } from 'react';
-import { Send } from 'lucide-react';
 import { SnippetLines, rangeLabel } from '@/features/chat/messages/code-snippet';
 import { CodeBlock } from '@/components/ui/code-block';
 import { Button } from '@/components/ui/button';
+
 import { Textarea } from '@/components/ui/textarea';
 
 export interface InlineCommentWidgetProps {
@@ -42,7 +15,6 @@ export interface InlineCommentWidgetProps {
   onSave: () => void;
   onClose: () => void;
   onDelete?: () => void;
-  onSend?: () => void;
 }
 
 export function InlineCommentWidget({
@@ -55,7 +27,6 @@ export function InlineCommentWidget({
   onSave,
   onClose,
   onDelete,
-  onSend,
 }: InlineCommentWidgetProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -68,20 +39,17 @@ export function InlineCommentWidget({
     onSave();
   };
 
-  const handleSend = () => {
-    if (!text.trim()) return;
-    onSend?.();
-  };
-
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     // ⌘↩ or Ctrl+↩ to submit
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
+      e.stopPropagation();
       handleSave();
       return;
     }
     if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       onClose();
     }
   };
@@ -95,14 +63,7 @@ export function InlineCommentWidget({
       className="flex whitespace-normal py-[5px] pl-[14px] pr-[14px] font-sans"
     >
       <div className="flex-1 overflow-hidden rounded-md border border-border bg-card shadow-md focus-within:focus-line-inset">
-        {/* Header */}
-        <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-1.5">
-          <span className="text-xs font-semibold text-muted-foreground">Comment</span>
-          {lineLabel !== null && <span className="font-mono text-xs text-muted-foreground">{lineLabel}</span>}
-        </div>
-
-        {/* Code snippet preview: a standalone Code Block, capped as the docs' Height example caps one. */}
-        {lineContent && (
+        {notice && lineContent && (
           <div data-testid="editor-comment-widget-snippet" className="border-b border-border p-2">
             <CodeBlock size="sm">
               <SnippetLines
@@ -136,24 +97,15 @@ export function InlineCommentWidget({
 
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border px-2.5 py-1.5">
-          <span className="mr-auto font-mono text-xs text-muted-foreground">⌘↩ to add</span>
+          <span className="mr-auto font-mono text-xs text-muted-foreground">{lineLabel}</span>
           {onDelete !== undefined && (
             <Button data-testid="editor-comment-widget-remove" variant="ghost" size="xs" onClick={onDelete}>
               Remove
             </Button>
           )}
-          <Button data-testid="editor-comment-widget-cancel" variant="outline" size="xs" onClick={onClose}>
-            Cancel
-          </Button>
           <Button data-testid="editor-comment-widget-save" size="xs" onClick={handleSave} disabled={!text.trim()}>
-            Add comment
+            Add to message
           </Button>
-          {onSend !== undefined && (
-            <Button data-testid="editor-comment-widget-send" size="xs" onClick={handleSend} disabled={!text.trim()}>
-              <Send data-icon="inline-start" aria-hidden />
-              Send
-            </Button>
-          )}
         </div>
       </div>
     </div>

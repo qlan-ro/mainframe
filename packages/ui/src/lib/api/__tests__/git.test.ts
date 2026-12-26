@@ -105,6 +105,12 @@ describe('git routes', () => {
       init: post({ branch: 'feat/x' }),
     },
     {
+      name: 'gitPreviewMerge in a chat',
+      call: () => git.gitPreviewMerge(PORT, ID, 'main', 'chat-8'),
+      url: `${G}/preview-merge`,
+      init: post({ branch: 'main', chatId: 'chat-8' }),
+    },
+    {
       name: 'gitMerge in a chat',
       call: () => git.gitMerge(PORT, ID, 'main', 'chat-8'),
       url: `${G}/merge`,
@@ -146,13 +152,6 @@ describe('git routes', () => {
       call: () => git.gitDeleteBranch(PORT, ID, 'feat/done', { force: true, remote: true, chatId: 'chat-11' }),
       url: `${G}/delete-branch`,
       init: post({ name: 'feat/done', force: true, remote: true, chatId: 'chat-11' }),
-    },
-    { name: 'gitUpdateAll', call: () => git.gitUpdateAll(PORT, ID), url: `${G}/update-all`, init: post({}) },
-    {
-      name: 'gitUpdateAll in a chat',
-      call: () => git.gitUpdateAll(PORT, ID, 'chat-12'),
-      url: `${G}/update-all`,
-      init: post({ chatId: 'chat-12' }),
     },
     {
       name: 'getProjectWorktrees extracts the worktrees',

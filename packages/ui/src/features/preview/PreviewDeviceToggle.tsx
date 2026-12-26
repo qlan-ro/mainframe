@@ -1,44 +1,32 @@
-import { Frame, Smartphone } from 'lucide-react';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Smartphone } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
-interface PreviewDeviceToggleProps {
-  device: 'desktop' | 'mobile';
-  onChange: (d: 'desktop' | 'mobile') => void;
-}
+type Device = 'mobile' | 'desktop';
 
-/**
- * Desktop ⇄ mobile viewport switch. One-of-N exclusive, so it is the v2 Tabs
- * List+Trigger recipe (no TabsContent — the panel it switches is the webview,
- * which the surface owns). `activationMode="manual"`: `onChange` writes, and
- * automatic activation would fire again on focus.
- */
-export function PreviewDeviceToggle({ device, onChange }: PreviewDeviceToggleProps) {
+export function PreviewDeviceToggle({ device, onChange }: { device: Device; onChange: (device: Device) => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [width, setWidth] = useState(390);
+  useLayoutEffect(() => {
+    const panel = ref.current?.parentElement;
+    if (!panel) return;
+    const observer = new ResizeObserver(() => setWidth(Math.min(390, panel.clientWidth || 390)));
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
+  const phone = device === 'mobile';
   return (
-    <Tabs
-      data-testid="preview-device-toggle"
-      value={device}
-      onValueChange={(v) => onChange(v as 'desktop' | 'mobile')}
-      activationMode="manual"
-      className="shrink-0"
+    <Button
+      ref={ref}
+      size="xs"
+      variant="ghost"
+      data-testid="preview-device-mobile"
+      aria-label="Phone view"
+      aria-pressed={phone}
+      onClick={() => onChange(phone ? 'desktop' : 'mobile')}
     >
-      <TabsList className="gap-px rounded-md p-0.5 group-data-horizontal/tabs:h-6">
-        <TabsTrigger
-          data-testid="preview-device-desktop"
-          value="desktop"
-          aria-label="Desktop view"
-          className="px-2 [&_svg:not([class*='size-'])]:size-3"
-        >
-          <Frame />
-        </TabsTrigger>
-        <TabsTrigger
-          data-testid="preview-device-mobile"
-          value="mobile"
-          aria-label="Mobile view"
-          className="px-2 [&_svg:not([class*='size-'])]:size-3"
-        >
-          <Smartphone />
-        </TabsTrigger>
-      </TabsList>
-    </Tabs>
+      <Smartphone />
+      {phone && width}
+    </Button>
   );
 }

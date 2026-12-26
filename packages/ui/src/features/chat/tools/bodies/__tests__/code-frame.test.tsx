@@ -131,7 +131,7 @@ it('previews distant changes and adds a keyboard-selected line to the draft', ()
   expect(added).toHaveFocus();
   fireEvent.click(added);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep the original ending' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add to message' }));
   expect(useDraftContent.getState().byThread.draft).toEqual([
     expect.objectContaining({
       filePath: 'guide.txt',

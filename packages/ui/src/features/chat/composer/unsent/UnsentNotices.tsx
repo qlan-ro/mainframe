@@ -23,13 +23,25 @@ import { restoreDraft, type RestorableDraft } from './restore-draft';
 import { dropUnsent, getUnsent, useUnsentMessages, type UnsentMessage } from './unsent-store';
 
 function textOf({ draft, message }: UnsentMessage): string {
-  if (!draft) return visibleMessageText(message?.text ?? '');
+  const sent = visibleMessageText(message?.text ?? '');
+  if (!draft) return sent;
   const { text, composition } = draft;
-  return serializeComposition(composition?.committed ?? [], { quote: composition?.liveQuote?.text ?? null, text });
+  const typed = serializeComposition(composition?.committed ?? [], {
+    quote: composition?.liveQuote?.text ?? null,
+    text,
+  });
+  // Comments alone have no typed text.
+  return typed || sent;
 }
 
-/** What Edit puts back when only what went out is left. */
-async function draftOfMessage({ message }: UnsentMessage, port: number | undefined): Promise<RestorableDraft> {
+/** What Edit puts back when only what went out is left, or its files are only with the daemon. */
+async function draftOfMessage(entry: UnsentMessage, port: number | undefined): Promise<RestorableDraft> {
+  const sent = await draftSent(entry, port);
+  const { draft } = entry;
+  return draft ? { ...draft, items: [...sent.items, ...draft.items], attachments: sent.attachments } : sent;
+}
+
+async function draftSent({ message }: UnsentMessage, port: number | undefined): Promise<RestorableDraft> {
   if (!message) return draftOfSent('', []);
   const { text, chatId, attachmentIds, attachments = [] } = message;
   if (attachments.length === 0 && attachmentIds?.length && port !== undefined) {
@@ -137,7 +149,7 @@ export function UnsentNotices() {
   };
 
   const restore = async (entry: UnsentMessage) => {
-    if (entry.draft) return putBack(entry, entry.draft);
+    if (entry.draft && !entry.draft.uploaded) return putBack(entry, entry.draft);
     try {
       putBack(entry, await draftOfMessage(entry, extras?.port));
     } catch (error) {
@@ -164,7 +176,7 @@ export function UnsentNotices() {
     }
     // The draft runs elsewhere now: what belongs to the old place stays there, as when it moved.
     restoreDraft(threadId, aui.composer, { ...draft, items: [], references: {} });
-    sayRemoved(threadId, { items: draft.items, references: draft.references, waiting: [] }, setup);
+    sayRemoved(threadId, { items: draft.items, references: draft.references }, setup);
   };
 
   return (

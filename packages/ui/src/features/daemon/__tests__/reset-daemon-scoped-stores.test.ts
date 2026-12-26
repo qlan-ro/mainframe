@@ -21,7 +21,6 @@ import { resetDaemonScopedStores } from '../reset-daemon-scoped-stores';
 const STATE: [string, () => unknown, unknown][] = [
   ['file bases', () => useActiveBasesStore.getState().bases, {}],
   ['launch scope', () => useActiveBasesStore.getState().scopeKey, null],
-  ['preview captures', () => useSandboxStore.getState().captures, []],
   ['process statuses', () => useSandboxStore.getState().processStatuses, {}],
   ['process logs', () => useSandboxStore.getState().logsOutput, []],
   ['launch configs', () => useSandboxStore.getState().selectedConfigByScope, {}],
@@ -55,7 +54,6 @@ const read = () => Object.fromEntries(STATE.map(([name, get]) => [name, get()]))
 function fillFromOtherDaemon() {
   useActiveBasesStore.getState().setActiveBases({ worktreePath: '/projects/app' }, 'p1:/projects/app');
   const sandbox = useSandboxStore.getState();
-  sandbox.addCapture({ type: 'screenshot', imageDataUrl: 'data:image/png;base64,A' });
   sandbox.setProcessStatus('p1:/projects/app', 'web', 'running');
   sandbox.appendLog('p1:/projects/app', 'web', 'started', 'stdout');
   sandbox.setSelectedConfig('p1:/projects/app', 'dev');

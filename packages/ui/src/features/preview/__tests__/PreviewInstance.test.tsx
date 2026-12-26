@@ -15,21 +15,20 @@ afterEach(() => {
 it.each([
   ['a chat', { chatId: 'chat-1' }, 'chat-1'],
   ['the folder picked before the first message', { draftFolder: '/wt' }, { folder: '/wt' }],
-])('runs a stopped config, and stops or restarts a running one, in %s', async (_place, place, scope) => {
+])('runs a stopped config, and restarts a running one, in %s', async (_place, place, scope) => {
   mocks.place = place;
   const call = [31415, 'proj', 'web', scope];
   renderPreview();
   expect(query('run-stop')).not.toBeInTheDocument();
-  fireEvent.click(get('run-start'));
+  fireEvent.click(get('body-cta'));
   expect(mocks.start).toHaveBeenCalledExactlyOnceWith(...call);
 
   await setStatus('running');
   expect(query('run-start')).not.toBeInTheDocument();
-  fireEvent.click(get('run-stop'));
-  expect(mocks.stop).toHaveBeenCalledExactlyOnceWith(...call);
-  fireEvent.click(get('run-restart'));
+  expect(query('run-stop')).toBeNull();
+  fireEvent.click(screen.getByTestId('run-console-restart'));
   await waitFor(() => expect(mocks.start).toHaveBeenCalledTimes(2));
-  expect(mocks.stop).toHaveBeenCalledTimes(2);
+  expect(mocks.stop).toHaveBeenCalledExactlyOnceWith(...call);
 });
 
 it('keeps a webview up only while its own process runs, re-anchored when the device frame changes', async () => {
@@ -46,7 +45,7 @@ it('keeps a webview up only while its own process runs, re-anchored when the dev
   });
   const desktopFrame = mount.mock.calls[0]![0];
   expect(get('body-running')).toContainElement(desktopFrame);
-  fireEvent.mouseDown(get('device-mobile'));
+  fireEvent.click(get('device-mobile'));
   expect(native.handle.reanchor).toHaveBeenCalledTimes(1);
   const phoneFrame = native.handle.reanchor.mock.calls[0]![0];
   expect(phoneFrame).not.toBe(desktopFrame);

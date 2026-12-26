@@ -1,13 +1,5 @@
-/**
- * A Claude workflow agent in its Agent tab (R13, W8): the header with its title,
- * kind and status, then its prompt, its steps from its own transcript, and its
- * result, live while it runs. Where its history is partial or missing the tab
- * says so plainly (`workflow-agent-view`). There is no Stop: a workflow's agents
- * have no task of their own, only the run does, and the run's Stop stays on its
- * Activity row.
- */
 import { useMemo, type ReactNode } from 'react';
-import { Bot } from 'lucide-react';
+
 import type { ClaudeWorkflowAgent, ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
@@ -17,7 +9,7 @@ import { HistoricalAgentSteps } from '@/features/chat/messages/turn/HistoricalAg
 import { TranscriptScopeProvider } from '@/features/chat/messages/turn/transcript-scope';
 import { OwnChatStateProvider } from '@/features/chat/runtime/own-chat-state';
 import { sessionRuns } from './agent-status';
-import { AgentStatusLabel, ConversationHeader } from './ConversationHeader';
+import { AgentStatusLabel, ConversationFooter } from './ConversationFooter';
 import { OwnFiles } from './OwnFiles';
 import { SubagentScroller } from './SubagentScroller';
 import { ProseBlock, TextBlock } from './SubagentTextBlocks';
@@ -74,14 +66,13 @@ export function WorkflowAgentDetail({ chatId, state, run, agent, testKey, active
   const title = agent.label || 'Workflow agent';
   return (
     <>
-      <ConversationHeader
-        testId={`workspace-agent-header-${testKey}`}
-        glyph={<Bot aria-hidden />}
+      <ConversationFooter
+        testId={`workspace-agent-footer-${testKey}`}
         title={title}
         kind={workflowAgentKind(run, agent)}
       >
         {status && <AgentStatusLabel status={status} testId={`workspace-agent-status-${testKey}`} />}
-      </ConversationHeader>
+      </ConversationFooter>
       <SubagentScroller label={title}>
         <Scope chatId={chatId} state={state}>
           <AgentBody chatId={chatId} run={run} agent={agent} testKey={testKey} read={read} />
