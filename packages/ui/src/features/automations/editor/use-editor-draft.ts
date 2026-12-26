@@ -10,11 +10,12 @@
  * are parked in the nav store and picked up when it returns. After a switch of
  * worker they wait for the worker they were made on.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useProjects } from '@/features/sessions/use-projects';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { AutomationSummary } from '../contract';
+import { sameEditorState, setEditorOnScreen } from '../data/settle-save';
 import { useAutomationsNav, type ParkedEditor } from '../data/use-automations-nav';
 import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
 import type { ValidationIssue } from '../domain/validate';
@@ -29,12 +30,16 @@ function useMirroredScope(projectId: string | null): void {
   useEffect(() => () => setScopeProjectId(null), []);
 }
 
-function useParkOnLeave(unsaved: Omit<ParkedEditor, 'target' | 'workerId'> | null): void {
+function useParkOnLeave({ opened, state }: Pick<ParkedEditor, 'opened' | 'state'>, dirty: boolean): void {
   const target = useAutomationsNav((s) => s.editorTarget);
   const [workerId] = useState(() => getActiveDaemon().id);
   const latest = useRef<ParkedEditor | null>(null);
   // A switch of worker takes the target away before the editor goes.
-  if (target) latest.current = unsaved && { ...unsaved, workerId, target };
+  if (target) latest.current = dirty ? { opened, state, workerId, target } : null;
+  useLayoutEffect(() => {
+    setEditorOnScreen(target && { opened, state, workerId, target });
+    return () => setEditorOnScreen(null);
+  }, [opened, state, workerId, target]);
   useEffect(() => () => useAutomationsNav.getState().parkEditor(workerId, latest.current), [workerId]);
 }
 
@@ -68,9 +73,11 @@ export function useEditorDraft() {
   /** The daemon's verdict on the last save. Any edit retires it: that draft no longer exists. */
   const [saveIssues, setSaveIssues] = useState<ValidationIssue[]>([]);
 
-  // Only a new target re-seeds the draft, never a store update to the open one.
+  // Only a new target re-seeds the draft, never a store update to the open one. A save that
+  // ended while more was typed changes the target too, and leaves the draft as it is.
   useEffect(() => {
-    if (resumed) return;
+    const { parkedEditor } = useAutomationsNav.getState();
+    if (parkedEditor && parkedEditor.target === editorTarget) return setOpened(parkedEditor.opened);
     const next = openingState();
     setOpened(next);
     setState(next);
@@ -79,9 +86,9 @@ export function useEditorDraft() {
 
   useMirroredScope(state.projectId);
 
-  const dirty = JSON.stringify(state) !== JSON.stringify(opened);
+  const dirty = !sameEditorState(state, opened);
   useEffect(() => setEditorDirty(dirty), [dirty, setEditorDirty]);
-  useParkOnLeave(dirty ? { opened, state } : null);
+  useParkOnLeave({ opened, state }, dirty);
 
   return {
     ...state,

@@ -31,8 +31,14 @@ export interface ParkedEditor {
 const EDITOR = 'automation-editor';
 const waiting = createShelf<ParkedEditor>();
 
-/** The draft that waits on this worker was saved after all. */
-export const dropWaitingEditor = (workerId: string): void => void waiting.take(workerId, EDITOR);
+/** The one editor whose changes wait for each worker. */
+export const waitingEditor = {
+  peek: (workerId: string) => waiting.peek(workerId, EDITOR),
+  replace(workerId: string, editor: ParkedEditor | null) {
+    if (editor) waiting.keep(workerId, EDITOR, editor);
+    else waiting.take(workerId, EDITOR);
+  },
+};
 
 interface AutomationsNavState {
   editorTarget: AutomationsEditorTarget | null;
@@ -85,8 +91,7 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
     parkedEditor: null,
     parkEditor: (workerId, editor) => {
       if (workerId !== getActiveDaemon().id) {
-        if (editor) waiting.keep(workerId, EDITOR, editor);
-        else dropWaitingEditor(workerId);
+        waitingEditor.replace(workerId, editor);
         return;
       }
       const parkedEditor = editor && editor.target === get().editorTarget ? editor : null;
