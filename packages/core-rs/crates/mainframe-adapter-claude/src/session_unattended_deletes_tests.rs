@@ -106,6 +106,13 @@ fn a_delete_runs_only_when_its_text_names_every_path() {
         ("rm -rf", false),
         ("rm --files=x APP/dist", false),
         ("rm -rf APP/dist > log", false),
+        ("rm -rf APP/dist &>/dev/null", false),
+        ("rm -rf APP/dist &>>log", false),
+        ("make &>/dev/null; rm -rf APP/dist & ls", true),
+        ("ln -sfn HOME/app-old APP/dist; echo ${(f)F}; rm -rf APP/dist/", false),
+        ("/bin/ln -s HOME APP/dist && rm -rf APP/dist/x", false),
+        ("ln -s HOME/app-old APP/dist; echo ${(f)F}", true),
+        ("ls ln-old; rm -rf APP/dist", true),
         ("rm -rf APP/one; rm -rf $X", false),
         ("rm -rf APP/one dist", false),
         ("rm(){ echo no; }; rm -rf APP/dist", false),
@@ -163,6 +170,51 @@ fn a_delete_stays_strictly_inside_the_project_or_a_temp_folder() {
         ("rm -rf /", false),
         ("rm -rf /x", false),
     ]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_delete_leaves_git_checkouts_alone() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let machine = Machine::new();
+    let trees = machine.app.join(".worktrees");
+    for folder in [
+        trees.join("a/src"),
+        machine.temp.join("clone/.git"),
+        machine.temp.join("plain/deep/clone/.git"),
+        machine.temp.join("links"),
+        machine.temp.join("locked"),
+        machine.temp.join("around/locked"),
+    ] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    std::fs::write(trees.join("a/.git"), "gitdir: x").unwrap();
+    std::fs::write(machine.temp.join("file"), "").unwrap();
+    symlink(trees.join("a"), machine.temp.join("links/a")).unwrap();
+    let lock = |mode| {
+        for folder in ["locked", "around/locked"] {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(machine.temp.join(folder), mode).unwrap();
+        }
+    };
+    lock(0o000);
+    machine.check(&[
+        ("rm -rf APP/.worktrees", false),
+        ("rm -rf APP/.worktrees/a", false),
+        ("rm -rf APP/.worktrees/a/", false),
+        ("rm -rf APP/dist APP/.worktrees/a", false),
+        ("rm -rf APP/.worktrees/a/src", true),
+        ("rm -rf APP/.worktrees/gone", true),
+        ("rm -rf TEMP/clone", false),
+        ("rm -rf TEMP/plain/deep", false),
+        ("rm -rf TEMP/links/a/", false),
+        ("rm -rf TEMP/links/a", true),
+        ("rm -rf TEMP/links", true),
+        ("rm TEMP/file", true),
+        ("rm -rf TEMP/locked", false),
+        ("rm -rf TEMP/around", false),
+    ]);
+    lock(0o755);
 }
 
 #[test]

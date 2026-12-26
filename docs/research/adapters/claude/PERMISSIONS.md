@@ -310,16 +310,21 @@ top of a safety check, so it answers that request.
 
 A delete is one of the words `rm`, `rmdir`, `unlink`, `shred`, `srm` or `-delete`
 anywhere in the command, also in quotes, comments and heredocs. A longer word such as
-`--rm` or `--delete` doesn't count. Mainframe allows the command when both hold for
-every delete in it:
+`--rm` or `--delete` doesn't count. Mainframe refuses a command that has a delete and
+also the word `ln`, because a link made first could lead the delete elsewhere. It
+allows the command when all of these hold for every delete in it:
 
 - It starts a simple command, followed only by plain flags and one or more absolute,
   literal paths. Quotes are fine. A variable, backtick, `~`, wildcard, brace,
-  backslash, `..` or redirect is not.
+  backslash, `..` or redirect (also `&>`) is not.
 - Each path lies inside the chat's working folder or a temp folder (`/tmp`,
   `/private/tmp`, the user's own) once symlinks are resolved. The folder itself, a
   folder that holds it, and the working folder's `.git` don't count. A working
   folder that is `/`, the home folder or a parent of it is not a safe place.
+- No path is a git checkout or worktree, or a folder with one directly in it, because
+  another agent's uncommitted work may be there. Mainframe looks for a `.git` file or
+  folder in the target and in each folder directly in it, in temp folders too. It
+  doesn't look deeper or follow links. If it can't look, it refuses.
 
 If the reason contains "Dangerous rm" or the code is `wide_removal`, but the text
 shows no delete, the delete is unclear and Mainframe refuses. The reason can only make
@@ -329,8 +334,9 @@ chained command doesn't bypass a rule it hid.
 
 This guards against accidents. It is not a wall. Mainframe only sees what the CLI
 reports, and `find -delete`, `eval` and a script that deletes run without a request
-(see [Wide deletes](#wide-deletes)). A delete that uses other words, such as Python's
-`shutil.rmtree`, isn't recognised in a command the CLI does report.
+(see [Wide deletes](#wide-deletes)). A delete that uses other words isn't recognised in
+a command the CLI does report. Examples are Python's `shutil.rmtree`, `rimraf`,
+`rsync --delete`, `git clean` and PowerShell's `Remove-Item`.
 
 #### Wide deletes
 

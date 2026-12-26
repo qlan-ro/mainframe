@@ -1,7 +1,8 @@
 //! Whether a shell command's deletes are spelled out and stay in a safe folder. A guard
 //! against accidents, not a wall. It reads just enough shell to refuse when in doubt.
 
-use std::io::ErrorKind;
+use std::fs::Metadata;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 const DELETES: [&str; 5] = ["rm", "rmdir", "unlink", "shred", "srm"];
@@ -13,21 +14,25 @@ const BLANK: [char; 2] = [' ', '\t'];
 
 /// `flagged`: Claude Code said the command holds a dangerous delete.
 pub(super) fn may_run(command: &str, flagged: bool, places: &Places) -> bool {
-    let named = delete_words(command);
+    let named = count_words(command, |word| DELETES.contains(&word) || word == "-delete");
     if named == 0 {
         return !flagged;
+    }
+    // A link made first could lead the delete elsewhere.
+    if count_words(command, |word| word == "ln") > 0 {
+        return false;
     }
     let spelled_out = spelled_out_deletes(command);
     spelled_out.len() == named && spelled_out.iter().flatten().all(|path| places.hold(path))
 }
 
-/// Delete words anywhere in the text, quotes and heredocs included.
-fn delete_words(command: &str) -> usize {
+/// Matching words anywhere in the text, quotes and heredocs included.
+fn count_words(command: &str, matches: impl Fn(&str) -> bool) -> usize {
     let in_word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-');
     // In quoted code `\nrm` is a line break and then `rm`.
     let text = command.replace("\\n", " ").replace("\\t", " ");
     text.split(|c| !in_word(c))
-        .filter(|word| DELETES.contains(word) || *word == "-delete")
+        .filter(|word| matches(word))
         .count()
 }
 
@@ -117,6 +122,9 @@ fn literal_paths(mut arguments: &str) -> Option<Vec<String>> {
     let mut paths = Vec::new();
     loop {
         let next = arguments.trim_start_matches(BLANK);
+        if next.starts_with("&>") {
+            return None;
+        }
         if next.is_empty() || next.starts_with(['\n', ';', '&', '|', ')']) {
             return (!paths.is_empty()).then_some(paths);
         }
@@ -187,6 +195,34 @@ impl Places {
         self.safe.iter().any(|folder| target.starts_with(folder))
             && !self.kept.iter().any(|kept| kept.starts_with(&target))
             && !self.git.iter().any(|git| target.starts_with(git))
+            && holds_no_checkout(&target).unwrap_or(false)
+    }
+}
+
+/// Whether neither the target nor a folder directly in it is a git checkout or worktree.
+fn holds_no_checkout(target: &Path) -> io::Result<bool> {
+    let is_folder = found(target)?.is_some_and(|target| target.is_dir());
+    if !is_folder {
+        return Ok(true);
+    }
+    if found(&target.join(".git"))?.is_some() {
+        return Ok(false);
+    }
+    for child in target.read_dir()? {
+        let child = child?;
+        if child.file_type()?.is_dir() && found(&child.path().join(".git"))?.is_some() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// What is at the path, without following a link there. `None` when nothing is.
+fn found(path: &Path) -> io::Result<Option<Metadata>> {
+    match path.symlink_metadata() {
+        Ok(metadata) => Ok(Some(metadata)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
 }
 

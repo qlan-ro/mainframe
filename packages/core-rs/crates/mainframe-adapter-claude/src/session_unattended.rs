@@ -9,7 +9,7 @@ mod deletes;
 
 /// The tools whose input is a shell `command`.
 const SHELL_TOOLS: [&str; 3] = ["Bash", "Monitor", "PowerShell"];
-const REFUSAL: &str = "Mainframe did not run this. It deletes files, and Mainframe can't tell which ones before it runs. Nothing was changed. Write the delete again with full, literal paths, without variables, wildcards or loops, as a separate command. If the path is outside the project and temp folders, ask the person to delete it.";
+const REFUSAL: &str = "Mainframe did not run this. It contains a delete, and Mainframe can't tell that it is safe. Nothing was changed. Write the delete again as a separate command with full, literal paths, on one line, without variables, wildcards, loops, links, comments or redirects. If the path is outside the project and temp folders, or is the project folder itself, its .git or a git worktree, ask the person to delete it. If the command only mentions a delete, write that text with a file tool or leave it out.";
 
 /// How sure Mainframe is that the CLI runs in `bypassPermissions`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
