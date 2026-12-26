@@ -38,15 +38,14 @@ export function SharedBotRows({ entry, bot }: { entry: SharedProject; bot: Share
   const others = (sessions ?? []).filter((s) => s.kind !== 'direct' || s.membershipId !== mine);
   const base = `shared-bot-${entry.project.id}-${bot.id}`;
   const row = { title: bot.name, context: entry.project.name };
+  const waiting = !offline && !!sessions?.some((s) => s.waiting && s.kind === 'direct' && s.membershipId === mine);
   return (
     <>
       <ListRow
         {...row}
         testID={base}
-        warning={
-          warning ??
-          (sessions?.some((s) => s.waiting && s.kind === 'direct' && s.membershipId === mine) ? 'Needs you' : undefined)
-        }
+        waiting={waiting}
+        warning={waiting ? 'Needs you' : warning}
         detail={ownDetail(sessions, mine)}
         onPress={() => openSharedBot(entry, bot)}
       />

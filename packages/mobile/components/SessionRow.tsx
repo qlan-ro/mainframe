@@ -4,7 +4,7 @@ import { View, TouchableOpacity, Pressable, type AccessibilityActionEvent } from
 import { Text } from './ui/text';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useRef } from 'react';
-import { Archive, Timer } from 'lucide-react-native';
+import { Archive, Pin, PinOff, Timer } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../theme/tokens';
 import { togglePin } from '../lib/archive-session';
@@ -39,7 +39,7 @@ interface SessionRowProps {
   testID?: string;
 }
 
-const ARCHIVE_ACTION_WIDTH = 76;
+const ACTION_WIDTH = 76;
 const INDENT = 22;
 
 export function SessionRow({ session, last, onPress, onLongPress, onArchive, onAnswer, testID }: SessionRowProps) {
@@ -61,6 +61,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
     .filter(Boolean)
     .join(' · ');
   const depth = session.depth ?? 0;
+  const PinIcon = session.pinned ? PinOff : Pin;
   const archiveLabel = session.temporary ? 'Discard session' : 'Archive session';
   // A screen reader can neither swipe the row nor hold it down, so both ways in are named actions.
   const runAction = ({ nativeEvent }: AccessibilityActionEvent) =>
@@ -75,20 +76,22 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
       {!session.temporary && (
         <Pressable
           accessibilityRole="button"
-          className="w-16 items-center justify-center bg-mv-window-bg"
+          className="items-center justify-center bg-mv-window-bg"
+          style={{ width: ACTION_WIDTH }}
           onPress={() => {
             swipeableRef.current?.close();
             togglePin(session.id);
           }}
         >
-          <Text style={{ color: t.accentInk }}>{session.pinned ? 'Unpin' : 'Pin'}</Text>
+          <PinIcon color={t.text2} size={20} />
+          <Text style={{ fontSize: 12, color: t.text2 }}>{session.pinned ? 'Unpin' : 'Pin'}</Text>
         </Pressable>
       )}
       <Pressable
         testID={`${id}-archive`}
         onPress={() => onArchive(() => swipeableRef.current?.close())}
         style={{
-          width: ARCHIVE_ACTION_WIDTH,
+          width: ACTION_WIDTH,
           backgroundColor: t.chipBg,
           alignItems: 'center',
           justifyContent: 'center',
@@ -107,7 +110,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
       <ReanimatedSwipeable
         ref={swipeableRef}
         renderRightActions={renderRightActions}
-        rightThreshold={ARCHIVE_ACTION_WIDTH / 2}
+        rightThreshold={ACTION_WIDTH / 2}
         friction={2}
         overshootRight={false}
       >

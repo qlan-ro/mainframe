@@ -5,7 +5,7 @@ import type { VoiceView } from '../../lib/voice/voice-view';
 import { Btn } from '../ui/btn';
 import { Text } from '../ui/text';
 import { MuteButton } from './VoiceControls';
-import { UnconfirmedWords, useVoiceShown, useVoiceView } from './VoicePanel';
+import { UnconfirmedWords, useVoiceShown, useVoiceView, voiceFrame } from './VoicePanel';
 import { VoiceStateIcon } from './VoiceStateIcon';
 
 type SessionProps = { subject: VoiceSubject; snapshot: VoiceSnapshot; view: VoiceView };
@@ -65,17 +65,17 @@ export function VoiceBar({ bottom }: { bottom: number }) {
   return session && !shown ? <VoiceBarCard bottom={bottom} {...session} /> : null;
 }
 
-function Row(session: SessionProps) {
+function Row({ framed, ...session }: SessionProps & { framed?: boolean }) {
   useVoiceShown();
   return (
-    <View testID="voice-elsewhere" className="border-b-hairline border-mv-border px-4 py-1">
+    <View testID="voice-elsewhere" className={`px-4 py-1 ${voiceFrame(framed)}`}>
       <Session {...session} />
     </View>
   );
 }
 
-/** The same row inside another chat's message box, where a floating one would cover Send. */
-export function VoiceElsewhere() {
+/** The same row with another chat's message box, where a floating one would cover Send. */
+export function VoiceElsewhere({ framed }: { framed?: boolean }) {
   const session = useSession();
-  return session && <Row {...session} />;
+  return session && <Row framed={framed} {...session} />;
 }

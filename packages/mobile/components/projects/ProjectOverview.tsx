@@ -1,5 +1,5 @@
 import { FadingName } from '../ui/fading-name';
-import { useEffect, useState, useCallback } from 'react';
+import { Children, Fragment, useEffect, useState, useCallback, type ReactNode } from 'react';
 import { Alert, Pressable } from 'react-native';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { useSharedSessions } from '../../hooks/useSharedBots';
@@ -11,7 +11,7 @@ import type { ProjectGroup } from '../../lib/project-groups';
 import { useServersStore } from '../../store/servers';
 import { newSessionAdapterId } from '../../store/adapters';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
-import { Group, GroupRow } from '../ui/group';
+import { Divider, Group, GroupRow } from '../ui/group';
 import { Text } from '../ui/text';
 import { ConversationRow } from './ProjectGroupList';
 import { openSharedBot } from './SharedBotRows';
@@ -82,6 +82,15 @@ function sharedRow({ entry, bot, waiting }: Active, summary = false) {
   );
 }
 
+function Divided({ children }: { children: ReactNode }) {
+  return Children.toArray(children).map((row, index) => (
+    <Fragment key={index}>
+      {index > 0 && <Divider />}
+      {row}
+    </Fragment>
+  ));
+}
+
 export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; select: (key: string) => void }) {
   const [active, setActive] = useState<Record<string, Active>>({});
   const report = useCallback<Report>(
@@ -105,25 +114,27 @@ export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; se
       <Waiting groups={groups} shared={shared} />
       {groups.map((g) => (
         <Group key={g.key} testID={'project-summary-' + g.key}>
-          <ProjectLink group={g} select={select} />
-          {g.rows
-            .filter(
-              (r) =>
-                r.worker.state === 'connected' &&
-                (r.conversation.status === 'needs-you' || r.conversation.status === 'running'),
-            )
-            .map((row) => (
-              <ConversationRow
-                key={row.worker.server.id + row.conversation.chatId}
-                row={row}
-                group={g.name}
-                showWorker={g.rows.some((r) => r !== row && r.conversation.title === row.conversation.title)}
-              />
-            ))}
-          {g.shared.flatMap((entry) =>
-            entry.offers.map((offer) => <OfferRow key={offer.id} entry={entry} offer={offer} />),
-          )}
-          {shared.filter((b) => g.shared.includes(b.entry)).map((b) => sharedRow(b))}
+          <Divided>
+            <ProjectLink group={g} select={select} />
+            {g.rows
+              .filter(
+                (r) =>
+                  r.worker.state === 'connected' &&
+                  (r.conversation.status === 'needs-you' || r.conversation.status === 'running'),
+              )
+              .map((row) => (
+                <ConversationRow
+                  key={row.worker.server.id + row.conversation.chatId}
+                  row={row}
+                  group={g.name}
+                  showWorker={g.rows.some((r) => r !== row && r.conversation.title === row.conversation.title)}
+                />
+              ))}
+            {g.shared.flatMap((entry) =>
+              entry.offers.map((offer) => <OfferRow key={offer.id} entry={entry} offer={offer} />),
+            )}
+            {shared.filter((b) => g.shared.includes(b.entry)).map((b) => sharedRow(b))}
+          </Divided>
         </Group>
       ))}
     </>
@@ -143,7 +154,7 @@ function ProjectLink({ group, select }: { group: ProjectGroup; select: (key: str
       <FadingName fill className="text-mv-16 font-semibold text-mv-text">
         {group.name}
       </FadingName>
-      {note && <Text className="text-mv-13 text-mv-text-3">{note}</Text>}
+      {note !== '' && <Text className="text-mv-13 text-mv-text-3">{note}</Text>}
     </Pressable>
   );
 }
@@ -171,9 +182,11 @@ function Waiting({ groups, shared }: { groups: ProjectGroup[]; shared: Active[] 
   if (!waiting.length && !bots.length && !offers.length) return null;
   return (
     <Group header="Needs you">
-      {waiting}
-      {offers}
-      {bots.map((b) => sharedRow(b, true))}
+      <Divided>
+        {waiting}
+        {offers}
+        {bots.map((b) => sharedRow(b, true))}
+      </Divided>
     </Group>
   );
 }

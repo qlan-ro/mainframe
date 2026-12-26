@@ -13,6 +13,8 @@ vi.mock('lucide-react-native', () => {
     Plus: Icon,
     PlayCircle: Icon,
     Archive: Icon,
+    Pin: Icon,
+    PinOff: Icon,
     FileText: Icon,
     ChevronDown: Icon,
     ChevronRight: Icon,
