@@ -14,10 +14,12 @@ const aboutText = (row: BotRow) => row.about || (row.state === 'loading' ? row.b
 
 /** Who can use the bot and where it runs. */
 export function BotPlace({ row }: { row: BotRow }) {
-  const audience = row.everywhere ? `${row.audience}, in all projects` : row.audience;
+  const audience = row.shared ? row.audience : row.everywhere ? 'In all projects' : undefined;
+  const worker = row.worker === 'This Mac' && !row.shared ? undefined : row.worker;
+  if (!audience && !worker && !STATE[row.state]) return null;
   return (
     <FadeLabel className="max-w-full text-xs text-muted-foreground">
-      {[audience, row.worker, STATE[row.state]].filter(Boolean).join(' · ')}
+      {[audience, worker, STATE[row.state]].filter(Boolean).join(' · ')}
     </FadeLabel>
   );
 }
@@ -27,32 +29,46 @@ interface OtherBotsProps {
   /** The project's shared bots aren't read yet, so an empty list may not be the whole one. */
   incomplete: boolean;
   open: (row: BotRow) => void;
-  menu: (row: BotRow) => ReactNode;
   children: ReactNode;
 }
-
-/** Every bot besides the coordinator. A row opens its chat. */
-export function OtherBots({ rows, incomplete, open, menu, children }: OtherBotsProps) {
+function Group({ rows, open, shared }: { rows: BotRow[]; open: (row: BotRow) => void; shared: boolean }) {
+  if (!rows.length) return null;
   return (
-    <SettingGroup title="Other bots">
+    <SettingGroup title={shared ? 'Shared bots' : 'Your bots'}>
+      {shared && (
+        <p className="text-meta text-muted-foreground">
+          Everyone who can use a shared bot can read all its conversations.
+        </p>
+      )}
       {rows.map((row) => (
         <SettingRow
           key={row.key}
           label={row.name}
-          description={aboutText(row) && <FadeLabel className="block">{aboutText(row)}</FadeLabel>}
-          testId={`bot-row-${row.id}`}
+          description={
+            row.kind === 'coordinator'
+              ? 'Coordinator'
+              : aboutText(row) && <FadeLabel className="block">{aboutText(row)}</FadeLabel>
+          }
+          testId={'bot-row-' + row.id}
           onOpen={() => open(row)}
         >
           <BotPlace row={row} />
-          {menu(row)}
         </SettingRow>
       ))}
-      {!rows.length && !incomplete && (
-        <p className="py-3 text-sm text-muted-foreground" data-testid="project-bots-empty">
+    </SettingGroup>
+  );
+}
+export function OtherBots({ rows, incomplete, open, children }: OtherBotsProps) {
+  return (
+    <>
+      <Group rows={rows.filter((row) => !row.shared)} open={open} shared={false} />
+      <Group rows={rows.filter((row) => row.shared)} open={open} shared />
+      {!rows.some((row) => row.kind !== 'coordinator') && !incomplete && (
+        <p className="text-body text-muted-foreground" data-testid="project-bots-empty">
           No other bots yet. Each bot keeps its own instructions, memory and conversations.
         </p>
       )}
       {children}
-    </SettingGroup>
+    </>
   );
 }

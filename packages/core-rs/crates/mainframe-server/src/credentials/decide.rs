@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use mainframe_automations::credentials::{CredentialError, SecretValue};
 use mainframe_db::DatabaseManager;
-use mainframe_db::credential_grants::{self, NewGrant};
+
 use mainframe_db::credentials::{self as records, NewCredential};
 use mainframe_types::credential::{Credential, CredentialGrant, CredentialStorage};
 use mainframe_types::time::now_ms;
@@ -28,6 +28,8 @@ pub struct SentValue {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Approval {
+    #[serde(default)]
+    pub every_session: bool,
     #[serde(default)]
     pub key_id: Option<String>,
     /// Base64 Ed25519 signature over [`super::approval_bytes`].
@@ -72,12 +74,19 @@ impl CredentialService {
         Ok(())
     }
 
-    /// Checks `change` and keeps it, with a `value` already entered, until a
-    /// person decides.
     pub async fn ask(
         &self,
         change: Change,
         sent: Option<SentValue>,
+    ) -> Result<PendingRequest, CredentialFailure> {
+        self.ask_for(change, sent, None).await
+    }
+
+    pub(super) async fn ask_for(
+        &self,
+        change: Change,
+        sent: Option<SentValue>,
+        send: Option<(String, String)>,
     ) -> Result<PendingRequest, CredentialFailure> {
         let source = match &sent {
             Some(_) if !change.takes_value() => return Err(CredentialFailure::ValueUnexpected),
@@ -106,6 +115,10 @@ impl CredentialService {
         if change.takes_value() {
             fields.storage = Some(self.storage_for_new().await?);
         }
+        if let (Some(grant), Some((preview, target))) = (&mut fields.grant, send) {
+            grant.send = Some(preview);
+            grant.target = Some(target);
+        }
         let request = self.pending.add(fields, change, value, now_ms())?;
         self.follow(&request);
         Ok(request)
@@ -129,7 +142,9 @@ impl CredentialService {
         let service = Arc::clone(self);
         let task = tokio::spawn(async move {
             let chat = request.chat_id().map(str::to_string);
-            let applied = service.apply(request, approval.value, &key_id).await;
+            let applied = service
+                .apply(request, approval.value, &key_id, approval.every_session)
+                .await;
             service.settled(chat.as_deref());
             applied
         });
@@ -138,7 +153,6 @@ impl CredentialService {
         })?
     }
 
-    /// The id of the key that signed.
     async fn verify(
         &self,
         request: &PendingRequest,
@@ -156,7 +170,8 @@ impl CredentialService {
             return Err(CredentialFailure::SignatureMissing);
         };
         let public_key = self.key_named(key_id).await?;
-        let bytes = canonical::approval_bytes(request, approval.value.as_ref());
+        let bytes =
+            canonical::approval_bytes(request, approval.value.as_ref(), approval.every_session);
         canonical::verify(&public_key, &bytes, signature)?;
         Ok(key_id.clone())
     }
@@ -166,6 +181,7 @@ impl CredentialService {
         request: PendingRequest,
         sent: Option<SecretValue>,
         key_id: &str,
+        every: bool,
     ) -> Result<Applied, CredentialFailure> {
         let _turn = self.changes.lock().await;
         // An approval that held the lock before may have replaced the key.
@@ -174,22 +190,8 @@ impl CredentialService {
             self.pending
                 .take(&request.id, now_ms(), Decision::Approved)?;
         let (id, value) = (request.credential_id().to_string(), held.or(sent));
-        let (new_id, source) = (id.clone(), request.fields.value);
-        let device = request.fields.value_from.clone();
-        let mut current = self
-            .query(move |db| {
-                let mut fields = change.check(db, &new_id, source)?;
-                if let Some(device) = device {
-                    fields.value_from = sender(db, &device.device_id)?;
-                }
-                Ok(fields)
-            })
-            .await?;
-        // Checked before the request was used up; the store enforces it.
-        current.storage = request.fields.storage;
-        if current != request.fields {
-            return Err(CredentialFailure::RequestStale);
-        }
+        let mut current = self.recheck(&request, change).await?;
+        super::record::select_scope(&mut current, every)?;
         let grant = match current.action {
             Action::Create => self.create(current, value).await.map(|()| None)?,
             Action::ReplaceValue => {
@@ -197,7 +199,7 @@ impl CredentialService {
                 None
             }
             Action::Rename | Action::ChangeRules | Action::Grant | Action::ReplaceKey => {
-                self.record(current).await?
+                self.record(current, request.id.clone()).await?
             }
         };
         tracing::info!(
@@ -212,6 +214,34 @@ impl CredentialService {
             Some(self.describe_one(&id).await?)
         };
         Ok(Applied { credential, grant })
+    }
+
+    async fn recheck(
+        &self,
+        request: &PendingRequest,
+        change: Change,
+    ) -> Result<CheckedFields, CredentialFailure> {
+        let (new_id, source) = (request.credential_id().to_owned(), request.fields.value);
+        let device = request.fields.value_from.clone();
+        let mut current = self
+            .query(move |db| {
+                let mut fields = change.check(db, &new_id, source)?;
+                if let Some(device) = device {
+                    fields.value_from = sender(db, &device.device_id)?;
+                }
+                Ok(fields)
+            })
+            .await?;
+        // Checked before the request was used up; the store enforces it.
+        current.storage = request.fields.storage;
+        if let (Some(grant), Some(asked)) = (&mut current.grant, &request.fields.grant) {
+            grant.send.clone_from(&asked.send);
+            grant.target.clone_from(&asked.target);
+        }
+        if current != request.fields {
+            return Err(CredentialFailure::RequestStale);
+        }
+        Ok(current)
     }
 
     /// The row comes first: without its value it shows up as unusable and can
@@ -262,38 +292,5 @@ impl CredentialService {
         let id = id.to_string();
         self.query(move |db| Ok(records::note_value_replaced(db.connection(), &id)?))
             .await
-    }
-
-    /// Applies a change that touches the database only.
-    async fn record(
-        &self,
-        fields: CheckedFields,
-    ) -> Result<Option<CredentialGrant>, CredentialFailure> {
-        self.query(move |db| {
-            let db = db.connection();
-            if let Some(key) = &fields.new_public_key {
-                records::replace_signing_key(db, key)?;
-                return Ok(None);
-            }
-            let credential = fields.credential.ok_or(CredentialFailure::NotFound)?;
-            if fields.action == Action::Rename {
-                records::rename(db, &credential.id, &credential.name)?;
-                return Ok(None);
-            }
-            let Some(grant) = &fields.grant else {
-                records::set_rules(db, &credential.id, &credential.hosts, credential.access)?;
-                return Ok(None);
-            };
-            let new = NewGrant {
-                credential_id: &credential.id,
-                grantee: &grant.grantee,
-                access: grant.access,
-                duration: grant.duration,
-                chat_id: grant.chat_id.as_deref(),
-            };
-            Ok(Some(credential_grants::insert(db, &new)?))
-        })
-        .await
-        .inspect(|grant| self.settle_covered(grant.as_ref()))
     }
 }

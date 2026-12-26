@@ -12,6 +12,7 @@ import { WorkerLinks } from '@/features/projects/WorkerLinks';
 import { ReleaseForks } from '@/features/cloud/release-forks';
 import { lazy, Suspense, useEffect } from 'react';
 import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
+import { SettingsTitle } from '@/features/settings/SettingsTitle';
 import { ListChecks, ScanSearch, Settings, type LucideIcon } from 'lucide-react';
 import { BoltIcon } from '@/components/ui/glyphs';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
@@ -92,7 +93,7 @@ function AuxiliaryHeader() {
     >
       <SidebarToggle />
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate text-sm font-semibold">{label}</span>
+      <h1 className="min-w-0 truncate text-sm font-semibold">{view === 'settings' ? <SettingsTitle /> : label}</h1>
     </header>
   );
 }

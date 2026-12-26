@@ -45,7 +45,14 @@ fn only_the_approval_window_can_see_or_decide_a_request() {
     let id = serde_json::json!({ "requestId": "req-1" });
     for label in ["main", "preview-1"] {
         let window = window(label);
-        for command in ["show", "approve", "decline", "dismiss"] {
+        for command in [
+            "show",
+            "approve",
+            "decline",
+            "dismiss",
+            "open_session",
+            "fit",
+        ] {
             let refused = get_ipc_response(&window, call(command, id.clone()));
             let reason = refused.unwrap_err().to_string();
             assert!(

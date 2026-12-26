@@ -21,7 +21,7 @@ export function CredentialList({ data, canApprove, canStore, onAction }: Props) 
   if (!data.list.length)
     return (
       <p className="py-6 text-sm text-muted-foreground" data-testid="credentials-empty">
-        No credentials yet. Add one, and an agent that needs it asks you before the first use.
+        No agent credentials yet. Add one, and an agent that needs it asks you before the first use.
       </p>
     );
   return (

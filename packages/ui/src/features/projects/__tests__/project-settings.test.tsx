@@ -37,16 +37,18 @@ it('covers Home without closing its conversation, and gives the focus back on th
   expect(ask).toHaveFocus();
 });
 
-it('keeps an edit of the instructions when saving fails and when the person leaves the page', async () => {
+it('keeps an edit of the instructions when saving fails and when the person cancels discarding it', async () => {
   fake.save.mockRejectedValueOnce(new Error('Studio is offline'));
   show();
   await openSettings();
   expect(screen.queryByTestId('save-instructions')).toBeNull();
+  fireEvent.click(screen.getByTestId('project-instructions-open'));
   fireEvent.change(instructions(), { target: { value: 'Use British spelling' } });
   fireEvent.click(screen.getByText('Save instructions'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Studio is offline');
-  leave();
-  await openSettings();
+  fireEvent.click(screen.getByTestId('project-instructions-cancel'));
+  expect(useConfirmBridge.getState().pending?.body).toMatch(/not saved/);
+  act(() => useConfirmBridge.getState().resolve(false));
   expect(instructions()).toHaveValue('Use British spelling');
 
   const saved = { ...directory, revision: 4, projectInstructions: 'Use British spelling' };
@@ -67,6 +69,7 @@ it.each([
   fake.save.mockRejectedValueOnce(new Error('Revision changed'));
   show();
   await openSettings();
+  fireEvent.click(screen.getByTestId('project-instructions-open'));
   fireEvent.change(instructions(), { target: { value: 'Mine' } });
   fake.list.mockResolvedValue({ ...directory, revision: 4, projectInstructions: 'Theirs' });
   fireEvent.click(screen.getByText('Save instructions'));
@@ -94,9 +97,19 @@ it('adds and removes notes that a private project keeps on this Mac', async () =
   fireEvent.change(within(knowledge).getByRole('textbox'), { target: { value: 'The launch date is 14 March.' } });
   fireEvent.click(within(knowledge).getByRole('button', { name: 'Add note' }));
   expect(await within(knowledge).findByText('The launch date is 14 March.')).toBeVisible();
+  const start = () => fireEvent.click(screen.getByText('The launch date is 14 March.'));
+  const field = () => screen.getByLabelText('Edit note');
+  start();
+  fireEvent.change(field(), { target: { value: 'Discard' } });
+  fireEvent.keyDown(field(), { key: 'Escape' });
+  start();
+  expect(field()).toHaveValue('The launch date is 14 March.');
+  fireEvent.change(field(), { target: { value: '21 March' } });
+  fireEvent.keyDown(field(), { key: 'Enter' });
+  await screen.findByText('21 March');
   leave();
   await openSettings();
-  fireEvent.click(screen.getByRole('button', { name: 'Remove note: The launch date is 14 March.' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove note: 21 March' }));
   fireEvent.click(await screen.findByTestId('project-knowledge-confirm-confirm'));
   await waitFor(() => expect(screen.getByTestId('project-knowledge')).toHaveTextContent('No notes yet.'));
 });
@@ -114,6 +127,7 @@ it('edits the person’s own instructions and memory apart from the project’s'
   await openSettings();
   expect(screen.queryByText('My instructions')).toBeNull();
   showTab('Bots');
+  fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
   fireEvent.click(await screen.findByTestId('my-instructions-edit'));
   const mine = await screen.findByRole('textbox', { name: 'My instructions' });
   expect(mine).toHaveValue('Private');

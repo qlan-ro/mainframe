@@ -56,7 +56,7 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
     );
   if (!projectId || !data || !bot || !project) return children;
   return (
-    <WithProjectSettings project={project} home={bot.coordinator}>
+    <WithProjectSettings project={project}>
       <BotThread name={bot.name}>
         {bot.coordinator ? (
           <PageFrame

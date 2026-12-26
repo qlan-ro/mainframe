@@ -26,11 +26,17 @@ export function readLocalKnowledge(id: string, accountId = notesOwner()): string
   }
 }
 
-function saveLocal(id: string, text: string) {
+export function saveLocal(id: string, text: string, previous?: string) {
   if (getActiveDaemon().kind !== 'local') throw new Error('Open the local project on its worker to save this note.');
   const rows = readLocalKnowledge(id);
-  if (rows.includes(text)) return;
-  rows.push(text);
+  if (previous !== undefined) {
+    const index = rows.indexOf(previous);
+    if (index < 0 || rows.includes(text)) throw new Error('Check the latest notes.');
+    rows[index] = text;
+  } else {
+    if (rows.includes(text)) return;
+    rows.push(text);
+  }
   if (rows.length > 100 || utf8Bytes(rows.join('')) > TURN_CONTEXT_LIMITS.projectKnowledge)
     throw new Error('Project knowledge is full.');
   localStorage.setItem(localKey(id), JSON.stringify(rows));

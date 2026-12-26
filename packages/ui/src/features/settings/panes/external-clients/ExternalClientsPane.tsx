@@ -1,3 +1,4 @@
+import { SettingsSection } from '../shared/SettingsSection';
 import { Button } from '@/components/ui/button';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { ClientForm } from './ClientForm';
@@ -7,9 +8,15 @@ import { useExternalClients } from './use-external-clients';
 
 export function ExternalClientsPane({ port }: { port: number }) {
   const local = useDaemonIsLocal();
-  if (!local)
-    return <p className="text-sm text-muted-foreground">Manage external clients in Mainframe on the host Mac.</p>;
-  return <LocalClients key={port} port={port} />;
+  return (
+    <SettingsSection title="External clients">
+      {local ? (
+        <LocalClients key={port} port={port} />
+      ) : (
+        <p className="text-sm text-muted-foreground">Manage external clients in Mainframe on the host Mac.</p>
+      )}
+    </SettingsSection>
+  );
 }
 
 function LocalClients({ port }: { port: number }) {

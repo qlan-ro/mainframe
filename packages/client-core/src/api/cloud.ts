@@ -101,6 +101,7 @@ export function createCloudApi(transport: CloudTransport, device?: Device) {
     promote: ({ id, name }: { id: string; name: string }) =>
       request<CloudProject>('/v1/projects', 'POST', { id, name }),
     project: (id: string) => request<CloudProject>(project(id)),
+    renameProject: (id: string, name: string) => request<CloudProject>(project(id), 'PUT', { name }),
     deleteProject: (id: string) => request<null>(project(id), 'DELETE'),
     coordinator: (id: string) => request<CloudCoordinator>(`${project(id)}/coordinator`),
     replaceCoordinator: (id: string, name: string, revision: number) =>

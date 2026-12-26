@@ -32,7 +32,7 @@ impl DaemonCredentialUse {
         let (url, method) = (request.url.clone(), request.method.clone());
         let value = self
             .service
-            .resolve_in(chat_id, &credential, &url, &method)
+            .resolve_in(chat_id, &credential, &request)
             .await;
         let value = match value {
             Ok(value) => value,
@@ -136,8 +136,26 @@ impl CredentialUse for DaemonCredentialUse {
         call: &CredentialCall,
     ) -> BoxFuture<'_, Result<Approval, PortError>> {
         let (chat_id, name, access) = (chat_id.to_string(), call.credential.clone(), call.access());
+        let outgoing = Outgoing::new(call.clone());
         Box::pin(async move {
-            let standing = self.service.ask_in(&chat_id, &name, access).await;
+            let mut request = outgoing?;
+            let target = request.target;
+            if let Some(query) = request.url.query() {
+                let masked = query
+                    .split('&')
+                    .map(|pair| {
+                        let key = pair.split_once('=').map_or("", |(name, _)| name);
+                        format!("{key}=***")
+                    })
+                    .collect::<Vec<_>>()
+                    .join("&");
+                request.url.set_query(Some(&masked));
+            }
+            let preview = format!("{} {}", request.method, request.url);
+            let standing = self
+                .service
+                .ask_in(&chat_id, &name, access, (preview, target))
+                .await;
             Ok(match standing.map_err(not_asked)? {
                 Standing::Waiting => Approval::Waiting,
                 Standing::Approved => Approval::Approved,

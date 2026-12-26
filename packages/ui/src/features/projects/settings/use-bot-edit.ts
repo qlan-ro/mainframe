@@ -10,7 +10,10 @@ import { workerProject } from '../placement/open-placed';
 import type { Origin } from '../placement/placement-store';
 import { workerApi, workerLabel } from '../placement/worker-client';
 import { editOf, moveBot, saveBot } from './bot-actions';
+import { botDrafts } from './bot-drafts';
 import type { BotRow } from './bot-rows';
+
+const usePrivateDraft = botDrafts<ProjectBot, BotEdit>();
 
 const reasonOf = (e: unknown, fallback: string) => (e instanceof Error && e.message) || fallback;
 
@@ -18,7 +21,7 @@ const reasonOf = (e: unknown, fallback: string) => (e instanceof Error && e.mess
 function useCurrentBot(row: BotRow) {
   const { workerId, projectId } = row.place!;
   const [bot, setBot] = useState<ProjectBot>();
-  const [draft, setDraft] = useState<BotEdit>();
+
   const [error, setError] = useState('');
   const [reads, reread] = useState(0);
   useEffect(() => {
@@ -30,7 +33,6 @@ function useCurrentBot(row: BotRow) {
         if (!live) return;
         if (!found) return setError(`${row.name} is no longer on ${workerInSentence(row.worker)}.`);
         setBot(found);
-        setDraft(editOf(found));
       })
       .catch((e: unknown) => live && setError(reasonOf(e, `Couldn’t load ${row.name}.`)));
     return () => {
@@ -39,11 +41,11 @@ function useCurrentBot(row: BotRow) {
   }, [workerId, projectId, row.id, row.name, row.worker, reads]);
   function reload() {
     setBot(undefined);
-    setDraft(undefined);
+
     setError('');
     reread((n) => n + 1);
   }
-  return { bot, draft, setDraft, error, setError, reload };
+  return { bot, error, setError, reload };
 }
 
 function useSkillsOn(
@@ -63,12 +65,38 @@ function useSkillsOn(
   );
 }
 
+function usePrivateEdit(row: BotRow) {
+  const { workerId, projectId } = row.place!;
+  const current = useCurrentBot(row);
+  const { edit, remember, clear } = usePrivateDraft(JSON.stringify([workerId, projectId, row.id]), workerId);
+  const bot = edit?.base ?? current.bot;
+  const draft = edit?.draft ?? (bot && editOf(bot));
+  const worker = edit?.worker ?? workerId;
+  function change(next: BotEdit, target: string) {
+    if (!bot) return;
+    if (target === workerId && JSON.stringify(editOf(bot)) === JSON.stringify(next)) clear();
+    else remember(bot, next, target);
+  }
+  return {
+    ...current,
+    bot,
+    draft,
+    worker,
+    clear,
+    setWorker: (target: string) => draft && change(draft, target),
+    setDraft: (next: BotEdit) => change(next, worker),
+    reload: () => {
+      clear();
+      current.reload();
+    },
+  };
+}
+
 export function useBotEdit(row: BotRow, origin: Origin, projectName: string, done: () => void) {
   const port = useDaemonPort();
   const adapters = useAdapters();
   const preferred = useSettingsStore((s) => s.general.defaultAdapterId);
-  const { bot, draft, setDraft, error, setError, reload } = useCurrentBot(row);
-  const [worker, setWorker] = useState(row.place!.workerId);
+  const { bot, draft, setDraft, worker, setWorker, clear, error, setError, reload } = usePrivateEdit(row);
   const [busy, setBusy] = useState(false);
   const adapterId = bot?.adapterId ?? resolveDefaultAdapterId(preferred, adapters);
   const available = useSkillsOn({ row, origin, projectName, worker, adapterId }, !!draft?.skills.length);
@@ -88,6 +116,7 @@ export function useBotEdit(row: BotRow, origin: Origin, projectName: string, don
       } else {
         await saveBot(row, origin, bot, next);
       }
+      clear();
       done();
     } catch (e) {
       setError(reasonOf(e, `Couldn’t save ${row.name}.`));
@@ -106,6 +135,7 @@ export function useBotEdit(row: BotRow, origin: Origin, projectName: string, don
     ready,
     error,
     reload,
+    clear,
     save,
   };
 }

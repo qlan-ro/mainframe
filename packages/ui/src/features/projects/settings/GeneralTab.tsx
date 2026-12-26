@@ -10,7 +10,7 @@ import { SettingsSection } from '../../settings/panes/shared/SettingsSection';
 import { LocalInstructions } from '../LocalInstructions';
 import { useFollowsShared } from '../shared-copy';
 import { OwnInstructions } from './OwnInstructions';
-import { ProjectFolders } from './ProjectFolders';
+import { ProjectFolders, RuleFiles } from './ProjectFolders';
 import { ProjectKnowledge } from './ProjectKnowledge';
 import type { Waiting } from './use-waiting';
 
@@ -30,7 +30,11 @@ function Instructions({ project, directory, access, reload }: Props) {
       title="Project instructions"
       titleId={titleId}
       testId="project-instructions"
-      description="How every bot in this project works, the coordinator included."
+      description={
+        access || follows
+          ? 'Bots and sessions in this project follow these instructions.'
+          : 'Only bots follow these instructions, including the coordinator.'
+      }
     >
       {!access && follows ? (
         <p data-testid="project-instructions-followed" className="text-sm text-muted-foreground">
@@ -78,6 +82,7 @@ export function GeneralTab(props: Props) {
   const { project, access, waiting } = props;
   return (
     <>
+      <ProjectFolders project={project} access={access} waiting={!!waiting} />
       {waiting ? (
         <SettingsSection title="Project instructions and knowledge" testId="project-instructions-waiting">
           <Unavailable waiting={waiting} />
@@ -85,10 +90,10 @@ export function GeneralTab(props: Props) {
       ) : (
         <>
           <Instructions {...props} />
+          <RuleFiles project={project} />
           <ProjectKnowledge projectId={project.id} access={access} />
         </>
       )}
-      <ProjectFolders project={project} />
       <DeleteSharedProject localId={project.id} />
     </>
   );

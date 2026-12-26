@@ -1,11 +1,11 @@
 import { useId } from 'react';
-import { Segmented } from '@/components/ui/segmented';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SettingRow } from './SettingRow';
 
 interface PickerRowProps<T extends string> {
   label: string;
   description?: string;
-  options: { id: T; label: string }[];
+  options: readonly { id: T; label: string; description?: string }[];
   current: T;
   prefix: string;
   disabled?: boolean;
@@ -23,18 +23,46 @@ export function PickerRow<T extends string>({
   error,
   onSelect,
 }: PickerRowProps<T>) {
-  const descriptionId = useId();
+  const id = useId();
+  const selected = options.find((item) => item.id === current);
   return (
-    <SettingRow label={label} description={description} descriptionId={descriptionId} error={error}>
-      <Segmented
-        label={label}
-        describedBy={description ? descriptionId : undefined}
-        testId={`${prefix}-group`}
-        options={options.map((option) => ({ ...option, testId: `${prefix}-${option.id}` }))}
+    <SettingRow
+      label={label}
+      description={selected?.description ?? description}
+      descriptionId={id}
+      keywords={[description, ...options.flatMap((item) => [item.label, item.description])].join(' ')}
+      error={error && 'Still ' + (selected?.label ?? current) + '. ' + error}
+    >
+      <Select
         value={current}
         disabled={disabled}
-        onChange={onSelect}
-      />
+        onValueChange={(value) => {
+          const option = options.find((item) => item.id === value);
+          if (option) onSelect(option.id);
+        }}
+      >
+        <SelectTrigger
+          size="sm"
+          aria-label={label}
+          aria-describedby={id}
+          data-testid={prefix + '-group'}
+          className="max-w-full"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((item) => (
+            <SelectItem
+              key={item.id}
+              value={item.id}
+              description={item.description}
+              data-testid={prefix + '-' + item.id}
+            >
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </SettingRow>
   );
 }

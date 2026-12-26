@@ -1,17 +1,24 @@
-import { useState } from 'react';
-import { HistoryCleanup } from './HistoryCleanup';
+import { useEffect, useState } from 'react';
+import { useHost } from '@/lib/host';
 import type { UpdateChannel } from '@qlan-ro/mainframe-types';
 import { recheckAppUpdate } from '../../../../store/app-update';
 import { useSettingsStore } from '../../../../store/settings';
 import { updateGeneralSettings } from '../../../../lib/api/settings';
-import { SettingsWorker } from '../../SettingsWorker';
-import { HistoryReleaseSettings } from './HistoryReleaseSettings';
-import { IdleCompactionSettings } from './IdleCompactionSettings';
 import { AppearanceControls } from './AppearanceControls';
-import { LinkSettings } from './LinkSettings';
 import { PickerRow } from '../shared/PickerRow';
 import { saveErrorMessage } from '../shared/SaveError';
-import { WorktreeDirectorySettings } from './WorktreeDirectorySettings';
+
+function Version() {
+  const host = useHost();
+  const [version, set] = useState('');
+  useEffect(() => {
+    void host.app
+      .getInfo()
+      .then((info) => set(info.version))
+      .catch(() => set('Version unavailable'));
+  }, [host]);
+  return <span className="text-meta font-normal text-muted-foreground">{version}</span>;
+}
 
 const UPDATE_CHANNEL_OPTIONS: { id: UpdateChannel; label: string }[] = [
   { id: 'stable', label: 'Stable' },
@@ -38,27 +45,15 @@ export function GeneralPane({ port }: { port: number }) {
 
   return (
     <div data-testid="settings-pane-general" className="flex flex-col">
-      <section className="flex flex-col gap-1 border-t border-border py-5 first:border-t-0 first:pt-0">
+      <section className="flex flex-col gap-1 border-t border-border py-5 first:border-t-0 first:pt-0 [&:not(:has(button))]:hidden">
         <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
         <AppearanceControls />
       </section>
 
-      <LinkSettings />
-
-      <div className="border-t border-border py-5 empty:hidden">
-        <SettingsWorker />
-      </div>
-      <WorktreeDirectorySettings port={port} />
-
-      <section className="flex flex-col gap-1 border-t border-border py-5">
-        <h3 className="text-sm font-semibold text-foreground">Chats</h3>
-        <IdleCompactionSettings port={port} />
-        <HistoryReleaseSettings port={port} />
-      </section>
-      <HistoryCleanup port={port} />
-
-      <section className="flex flex-col gap-1 border-t border-border py-5 first:border-t-0 first:pt-0">
-        <h3 className="text-sm font-semibold text-foreground">Updates</h3>
+      <section className="flex flex-col gap-1 border-t border-border py-5 first:border-t-0 first:pt-0 [&:not(:has(button))]:hidden">
+        <h3 className="text-sm font-semibold text-foreground">
+          Updates <Version />
+        </h3>
         <PickerRow
           label="Channel"
           description="Pre-release gets new versions earlier, before they are fully tested."

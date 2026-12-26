@@ -17,6 +17,7 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_ANSWER_BYTES: u64 = 1024 * 1024;
 
 pub struct Approval<'a> {
+    pub every_session: bool,
     pub key_id: String,
     pub signature: String,
     pub value: Option<&'a Secret>,
@@ -65,6 +66,7 @@ struct Chat {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ApprovalBody<'a> {
+    every_session: bool,
     key_id: &'a str,
     signature: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -197,6 +199,7 @@ impl Daemon for HttpDaemon {
 
     fn approve(&self, id: &str, approval: Approval<'_>) -> Result<(), Failure> {
         let body = ApprovalBody {
+            every_session: approval.every_session,
             key_id: &approval.key_id,
             signature: &approval.signature,
             value: approval.value.map(Secret::expose),

@@ -90,6 +90,7 @@ pub struct Credential {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GranteeKind {
+    EverySession,
     Project,
     Bot,
 }
@@ -98,13 +99,14 @@ impl GranteeKind {
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::EverySession => "every_session",
             Self::Project => "project",
             Self::Bot => "bot",
         }
     }
 }
 
-/// `Once` and `Chat` name one chat. `Always` is for a bot only.
+/// `Once` and `Chat` name one chat. `Always` is for a bot or every session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GrantDuration {

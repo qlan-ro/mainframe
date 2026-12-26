@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand';
 import type { CredentialChange, CredentialRequest, CredentialRequestEnded } from '@qlan-ro/mainframe-types';
+import { getChat } from '@/lib/api/chats';
 import { credentialsApi } from '@/lib/api/credentials';
 import { useActiveWorkerId } from '@/features/projects/placement/worker-client';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -73,6 +74,17 @@ async function settle(workerId: string, id: string) {
 export async function syncRequests(): Promise<void> {
   const workerId = getActiveDaemon().id;
   const waiting = await credentialsApi.requests();
+  const known = useCredentialRequests.getState();
+  const seenIds = new Set(known.workerId === workerId ? known.items.map(({ request }) => request.id) : []);
+  if (getActiveDaemon().id !== workerId) return;
+  await Promise.all(
+    waiting.map(async (request) => {
+      const chatId = request.grant?.chatId;
+      if (!chatId || seenIds.has(request.id)) return;
+      const chat = await getChat(0, chatId).catch(() => null);
+      if (request.grant) request.grant.sessionName = chat?.title || 'Untitled session';
+    }),
+  );
   const ids = new Set(waiting.map((request) => request.id));
   let left: string[] = [];
   update(workerId, (items) => {

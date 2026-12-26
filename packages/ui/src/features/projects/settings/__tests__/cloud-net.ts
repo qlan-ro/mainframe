@@ -88,6 +88,13 @@ export async function signIn(role: 'owner' | 'member') {
         ? saveSettings(request.body as typeof cloud.settings)
         : { status: 200, body: { data: cloud.settings } };
     if (request.method !== 'GET') cloud.writes.push(request);
+    if (request.path.endsWith('/entries/launch') && request.method === 'PUT') {
+      const { previous, text } = request.body as { previous: string; text: string };
+      const entry = cloud.knowledge.entries[0] as { text: string };
+      if (previous !== entry.text) return { status: 409, body: { code: 'stale_entry', error: 'The note changed.' } };
+      entry.text = text;
+      return { status: 200, body: { data: structuredClone(cloud.knowledge) } };
+    }
     if (request.path.endsWith('/instructions')) {
       const { instructions } = request.body as { instructions: string };
       cloud.knowledge = { ...cloud.knowledge, instructions, revision: cloud.knowledge.revision + 1 };

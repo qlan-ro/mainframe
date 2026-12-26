@@ -16,19 +16,12 @@ export function QuickTunnelSection({ tunnel }: QuickTunnelSectionProps): React.R
 
   return (
     <div data-testid="settings-remote-access-quick-tunnel-section">
-      <SettingRow
-        label="Quick tunnel"
-        description="Goes through trycloudflare.com and has a new address each time it starts."
-      >
-        <TunnelToggle
-          tunnel={tunnel}
-          variant="outline"
-          testId="quick-tunnel-toggle"
-          onClick={() => void handleToggle()}
-        />
-      </SettingRow>
-      <TunnelStatusRow state={tunnel.state} url={tunnel.url} onRetryVerify={tunnel.retryVerify} />
-      {tunnel.state === 'error' && tunnel.errorMsg && <p className="text-xs text-fail">{tunnel.errorMsg}</p>}
+      <TunnelToggle tunnel={tunnel} testId="quick-tunnel-toggle" onClick={() => void handleToggle()} />
+      <SettingRow label="Address" description="The temporary address changes each time you connect." />
+      <div role="status">
+        <TunnelStatusRow state={tunnel.state} url={tunnel.url} onRetryVerify={tunnel.retryVerify} />
+        {tunnel.state === 'error' && tunnel.errorMsg && <p className="text-xs text-fail">{tunnel.errorMsg}</p>}
+      </div>
     </div>
   );
 }

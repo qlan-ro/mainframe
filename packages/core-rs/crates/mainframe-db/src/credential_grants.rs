@@ -42,6 +42,7 @@ impl FromRow for GrantRow {
         let project: Option<String> = row.get(2)?;
         let bot: Option<String> = row.get(3)?;
         let (kind, id) = match (project, bot) {
+            (None, None) => (GranteeKind::EverySession, row.get(1)?),
             (Some(id), None) => (GranteeKind::Project, id),
             (None, Some(id)) => (GranteeKind::Bot, id),
             _ => return Err(DbError::Invariant("A grant names one grantee.".into())),
@@ -103,6 +104,7 @@ pub fn grantee_details(
     grantee: &Grantee,
 ) -> Result<Option<GranteeDetails>, DbError> {
     let sql = match grantee.kind {
+        GranteeKind::EverySession => return Ok(None),
         GranteeKind::Project => "SELECT name, id, name FROM projects WHERE id = ?",
         GranteeKind::Bot => {
             "SELECT b.name, p.id, p.name FROM project_bots b JOIN projects p ON p.id = b.project_id
@@ -120,29 +122,39 @@ pub fn grantee_details(
         .optional()?)
 }
 
-/// Stores the grant in place of one with the same grantee, duration and chat.
+/// Stores the grant in place of one with the same grantee, duration, chat and target.
 pub fn insert(db: &Connection, new: &NewGrant<'_>) -> Result<CredentialGrant, DbError> {
+    insert_for(db, new, nanoid::nanoid!(), None)
+}
+
+pub fn insert_for(
+    db: &Connection,
+    new: &NewGrant<'_>,
+    id: String,
+    target: Option<&str>,
+) -> Result<CredentialGrant, DbError> {
     let (project, bot) = match new.grantee.kind {
+        GranteeKind::EverySession => (None, None),
         GranteeKind::Project => (Some(&new.grantee.id), None),
         GranteeKind::Bot => (None, Some(&new.grantee.id)),
     };
-    let id = nanoid::nanoid!();
     let tx = db.unchecked_transaction()?;
     tx.execute(
         "DELETE FROM credential_grants WHERE credential_id = ?1 AND project_id IS ?2
-         AND bot_id IS ?3 AND duration = ?4 AND chat_id IS ?5",
+         AND bot_id IS ?3 AND duration = ?4 AND chat_id IS ?5 AND target IS ?6",
         params![
             new.credential_id,
             project,
             bot,
             SqlEnum(new.duration),
-            new.chat_id
+            new.chat_id,
+            target
         ],
     )?;
     tx.execute(
         "INSERT INTO credential_grants
-             (id, credential_id, project_id, bot_id, access, duration, chat_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+             (id, credential_id, project_id, bot_id, access, duration, chat_id, created_at, target)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             id,
             new.credential_id,
@@ -151,7 +163,8 @@ pub fn insert(db: &Connection, new: &NewGrant<'_>) -> Result<CredentialGrant, Db
             SqlEnum(new.access),
             SqlEnum(new.duration),
             new.chat_id,
-            now_iso8601()
+            now_iso8601(),
+            target
         ],
     )?;
     tx.commit()?;
@@ -169,18 +182,32 @@ pub fn list(db: &Connection, credential_id: &str) -> Result<Vec<CredentialGrant>
     Ok(rows.into_iter().map(|row| row.0).collect())
 }
 
-/// The grants this chat may use, lasting ones before a single use. A bot's
-/// chat uses the bot's grants only: a project grant never named the bot.
+/// Access available without a particular method and address.
 pub fn usable_by(
     db: &Connection,
     credential_id: &str,
     chat: &ChatIdentity,
 ) -> Result<Vec<CredentialGrant>, DbError> {
+    usable_for(db, credential_id, chat, None)
+}
+
+pub fn usable_for(
+    db: &Connection,
+    credential_id: &str,
+    chat: &ChatIdentity,
+    target: Option<&str>,
+) -> Result<Vec<CredentialGrant>, DbError> {
     let sql = format!(
-        "{SELECT} WHERE credential_id = ?1 AND ((project_id = ?2 AND ?3 IS NULL) OR bot_id = ?3) \
-         AND (chat_id IS NULL OR chat_id = ?4) ORDER BY duration = 'once', created_at"
+        "{SELECT} WHERE credential_id = ?1 AND ((project_id IS NULL AND bot_id IS NULL) OR (project_id = ?2 AND ?3 IS NULL) OR bot_id = ?3) \
+         AND (chat_id IS NULL OR chat_id = ?4) AND (target IS NULL OR target = ?5) ORDER BY duration = 'once', created_at"
     );
-    let params = params![credential_id, chat.project_id, chat.bot_id, chat.chat_id];
+    let params = params![
+        credential_id,
+        chat.project_id,
+        chat.bot_id,
+        chat.chat_id,
+        target
+    ];
     let rows = query_all::<GrantRow>(db, &sql, params)?;
     Ok(rows.into_iter().map(|row| row.0).collect())
 }

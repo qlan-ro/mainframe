@@ -1,122 +1,93 @@
-/**
- * One recommendation row: title, signal chip + why, a payload strip, and the
- * row's own copy/copy-failure transient state. The strip must never let the
- * clipboard surprise the user, so it says what the copy hands them: a file
- * payload (`targetPath` set) names its destination rather than showing the
- * first line of a JSON or Markdown body, and a command that spans lines says
- * how many are hidden behind the truncated preview. A `third-party` rule
- * renders its source repo + install count in a visually distinct
- * (warning-toned) chip — the design gate's condition for shipping aggregator
- * sources; first-party/vendor-official get a plain attribution line instead so
- * third-party never blends in.
- */
 import { useState } from 'react';
-import { Copy, Check } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { Badge } from '@/components/ui/badge';
+import { Check } from 'lucide-react';
+import type { AutomationRecommendation as Rec } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import type { AutomationRecommendation } from '@qlan-ro/mainframe-types';
+import { Checkbox } from '@/components/ui/checkbox';
 import { copyCommand } from './copy-command';
+import { needsCredentials, guidance } from './setup-steps';
 
-const EM_DASH = '—';
-const COPY_FAILED_REVERT_MS = 1500;
-
-interface RecommendationRowProps {
-  rec: AutomationRecommendation;
+interface Props {
+  rec: Rec;
   copied: boolean;
   onCopied: () => void;
+  selected?: boolean;
+  toggle?: () => void;
 }
 
-function SourceAttribution({ rec }: { rec: AutomationRecommendation }) {
-  if (!rec.source) return null;
-  const label = `${rec.source.repo} · ${rec.source.installs.toLocaleString()} installs`;
-  if (rec.provenance === 'third-party') {
-    return (
-      <p className="mt-1">
-        <Badge variant="outline" className="border-warning-border bg-warning-surface text-xs text-warning">
-          Third-party · {label}
-        </Badge>
-      </p>
-    );
-  }
-  return <p className="mt-1 text-xs text-muted-foreground">{label}</p>;
-}
-
-function PayloadPreview({ rec }: { rec: AutomationRecommendation }) {
-  if (rec.targetPath) {
-    return (
-      <span className="min-w-0 truncate text-xs text-muted-foreground">
-        Paste into <span className="select-text font-mono text-foreground">{rec.targetPath}</span>
-      </span>
-    );
-  }
-
-  const lines = rec.command.split('\n');
-  const hidden = lines.length - 1;
-  return (
-    <>
-      <span className="min-w-0 select-text truncate font-mono text-xs">{lines[0] ?? rec.command}</span>
-      {hidden > 0 && (
-        <span className="flex-shrink-0 text-xs text-muted-foreground">
-          +{hidden} more {hidden === 1 ? 'line' : 'lines'}
-        </span>
-      )}
-    </>
-  );
-}
-
-export function RecommendationRow({ rec, copied, onCopied }: RecommendationRowProps) {
+function Copy({ rec, copied, onCopied }: Props) {
   const [failed, setFailed] = useState(false);
-
-  async function handleCopy() {
+  async function copy() {
     try {
       await copyCommand(rec.command);
       setFailed(false);
       onCopied();
     } catch {
       setFailed(true);
-      setTimeout(() => setFailed(false), COPY_FAILED_REVERT_MS);
+      setTimeout(() => setFailed(false), 1500);
     }
   }
-
   return (
-    <div className="px-4 py-3">
-      <p className="font-medium text-foreground">{rec.title}</p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        <Badge variant="secondary" className="px-1.5 py-0 font-mono text-xs font-normal">
-          {rec.signal}
-        </Badge>
-        {` ${EM_DASH} ${rec.why}`}
+    <Button data-testid={'automation-recommender-copy-' + rec.id} variant="outline" size="xs" onClick={copy}>
+      {failed ? 'Copy failed' : copied ? 'Copied' : 'Copy'}
+    </Button>
+  );
+}
+
+export function RecommendationRow(props: Props) {
+  const { rec, selected, toggle } = props;
+  const [open, setOpen] = useState(false);
+  if (rec.configuredAt)
+    return (
+      <p className="flex flex-wrap items-center gap-2 px-2 py-2 text-body">
+        <Check className="size-4 text-success" />
+        {rec.title}
+        <span className="break-all text-meta text-muted-foreground">Set up in {rec.configuredAt}</span>
       </p>
-      <SourceAttribution rec={rec} />
-      <div className="mt-2 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2 py-1.5">
-        <PayloadPreview rec={rec} />
-        <Button
-          variant="outline"
-          size="sm"
-          data-testid={`automation-recommender-copy-${rec.id}`}
-          onClick={() => void handleCopy()}
-          className={cn('ml-auto h-7 shrink-0', copied && !failed && 'border-transparent bg-success/10 text-success')}
+    );
+  const manual = needsCredentials(rec);
+  return (
+    <div className="rounded-md px-2 py-1.5 text-body hover:bg-accent">
+      <div className="flex items-start gap-2">
+        {!manual && toggle && (
+          <Checkbox
+            className="mt-0.5"
+            data-testid={'advisor-check-' + rec.id}
+            aria-label={rec.title}
+            checked={selected}
+            onCheckedChange={toggle}
+          />
+        )}
+        <button
+          type="button"
+          className="min-w-0 flex-1 text-left break-words focus-visible:focus-line"
+          data-testid={'advisor-detail-' + rec.id}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
         >
-          {failed ? 'Copy failed' : copied ? <CopiedLabel /> : <CopyLabel />}
-        </Button>
+          <span className="font-medium">{rec.title}</span>
+          {rec.provenance === 'third-party' && <span className="ml-2 text-meta text-warning">Third-party</span>}
+          {manual && <span className="ml-2 text-meta text-warning">Needs credentials. Run it yourself.</span>}
+          <span className="block text-meta text-muted-foreground">{rec.why}</span>
+        </button>
+        {manual && !open && <Copy {...props} />}
       </div>
+      {open && <Details {...props} />}
     </div>
   );
 }
 
-function CopiedLabel() {
+function Details(props: Props) {
+  const { rec } = props;
   return (
-    <>
-      <Check size={12} /> Copied
-    </>
-  );
-}
-
-function CopyLabel() {
-  return (
-    <>
-      <Copy size={12} /> Copy
-    </>
+    <div className="mt-2 space-y-2 text-meta">
+      <p className="break-words text-muted-foreground">Found {rec.signal}</p>
+      <p>{guidance(rec)}</p>
+      <div className="flex items-start gap-2 rounded-md border bg-background p-2">
+        <pre className="max-h-44 min-w-0 flex-1 overflow-auto font-mono break-all whitespace-pre-wrap select-text">
+          {rec.command}
+        </pre>
+        <Copy {...props} />
+      </div>
+    </div>
   );
 }

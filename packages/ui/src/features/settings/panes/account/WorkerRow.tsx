@@ -1,10 +1,12 @@
+import { useEffect } from 'react';
+import { guardedLocalStorage } from '@/lib/guarded-storage';
 import { CpuIcon, LockIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
-import { Badge } from '@/components/ui/badge';
+import { Hint } from '@/components/ui/hint';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { DAEMON_STATUS, DaemonGlyph } from '@/features/daemon/daemon-status';
-import { cn } from '@/lib/utils';
+
 import { AccountRow, RowMenu } from './AccountRow';
 import type { ProviderState } from './use-provider-states';
 import type { WorkerState } from './use-worker-states';
@@ -22,6 +24,7 @@ interface WorkerRowProps extends WorkerActions {
   state: WorkerState;
   /** Absent until they are known. */
   providers?: ProviderState;
+  onCheck?: () => void;
 }
 
 function WorkerMenu({ d, onRename, onRepair, onRemove, onProviders }: Omit<WorkerRowProps, 'state' | 'providers'>) {
@@ -51,20 +54,18 @@ function WorkerMenu({ d, onRename, onRepair, onRemove, onProviders }: Omit<Worke
   );
 }
 
-const PROVIDERS: Record<ProviderState, { word: string; wordClass: string }> = {
-  ready: { word: 'Ready', wordClass: 'text-success' },
-  'signed-out': { word: 'Needs sign-in', wordClass: 'text-warning' },
-  none: { word: 'No AI provider', wordClass: 'text-warning' },
-};
-
-function StateBadge({ state, providers }: Pick<WorkerRowProps, 'state' | 'providers'>) {
-  if (state === 'unknown') return null;
-  const { word, wordClass } = state === 'connected' && providers ? PROVIDERS[providers] : DAEMON_STATUS[state];
-  return (
-    <Badge variant="secondary" className={cn(wordClass)}>
-      {word}
-    </Badge>
-  );
+function WorkerStatus({ d, state, providers }: Pick<WorkerRowProps, 'd' | 'state' | 'providers'>) {
+  const key = 'mf:worker-answer:' + d.id;
+  useEffect(() => {
+    if (state === 'connected' && d.kind === 'remote') guardedLocalStorage.setItem(key, String(Date.now()));
+  }, [key, state, d.kind]);
+  if (state === 'connected' && providers) return providers.fix ? providers.names : 'Connected · ' + providers.names;
+  if (state !== 'unknown' && state !== 'unreachable') return DAEMON_STATUS[state].word;
+  const last = Number(guardedLocalStorage.getItem(key));
+  const status = state === 'unknown' ? 'Not checked' : 'Offline';
+  if (!last || !Number.isFinite(last)) return status;
+  const date = new Date(last).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return status + ' · Last answered ' + date;
 }
 
 export function WorkerRow({ state, providers, ...row }: WorkerRowProps) {
@@ -74,14 +75,29 @@ export function WorkerRow({ state, providers, ...row }: WorkerRowProps) {
       data-testid={`worker-row-${d.id}`}
       icon={<DaemonGlyph kind={d.kind} />}
       title={d.label}
-      description={d.host === d.label ? undefined : d.host}
+      description={
+        <Hint label={d.host}>
+          <span>
+            <WorkerStatus d={d} state={state} providers={providers} />
+          </span>
+        </Hint>
+      }
     >
+      {row.onCheck && (state === 'unknown' || state === 'unreachable') && (
+        <Button variant="outline" size="xs" data-testid={`worker-row-${d.id}-check`} onClick={row.onCheck}>
+          Check again
+        </Button>
+      )}
       {state === 'needs-repair' && (
         <Button variant="outline" size="xs" data-testid={`worker-row-${d.id}-pair`} onClick={() => onRepair(d)}>
           Pair again…
         </Button>
       )}
-      <StateBadge state={state} providers={providers} />
+      {state === 'connected' && providers?.fix && row.onProviders && (
+        <Button variant="outline" size="xs" data-testid={'worker-fix-' + d.id} onClick={() => row.onProviders?.(d)}>
+          {providers.fix}
+        </Button>
+      )}
       <WorkerMenu {...row} />
     </AccountRow>
   );

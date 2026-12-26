@@ -39,6 +39,12 @@ test.describe('§bots', () => {
     await openProjectPage(page, project.projectId);
     await page.getByTestId('chat-header-project-settings').click();
     await page.getByTestId('project-settings-bots').click();
+    const bots = page.getByTestId('project-bots');
+    await bots
+      .getByTestId(/^bot-row-/)
+      .filter({ has: page.getByText('Coordinator', { exact: true }) })
+      .getByRole('button')
+      .click();
     await expect(page.getByTestId('coordinator-settings')).toBeInViewport();
   }
 
@@ -69,14 +75,16 @@ test.describe('§bots', () => {
     await expect(page.getByTestId('sessions-row')).toHaveCount(0);
   });
 
-  test('project settings list both bots with their audience', async () => {
+  test('project settings group both private bots', async () => {
     const { page } = app;
     await openProjectPage(page, project.projectId);
     await page.getByTestId('chat-header-project-settings').click();
     await page.getByTestId('project-settings-bots').click();
     const rows = page.getByTestId('project-settings-page').getByTestId(/^bot-row-(?!.*-open$)/);
     await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: 'Librarian' })).toContainText('Only you');
+    await expect(page.getByText('Your bots', { exact: true })).toBeVisible();
+    await rows.filter({ hasText: 'Librarian' }).getByRole('button', { name: 'Librarian' }).click();
+    await expect(page.getByTestId('bot-edit-instructions')).toHaveValue('Answer briefly.');
     await page.getByTestId('project-settings-back').click();
     await expect(page.getByTestId('project-settings-page')).toHaveCount(0);
   });

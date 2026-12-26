@@ -1,3 +1,4 @@
+import { SessionRequests } from '@/features/credentials/SessionRequests';
 import { useAuiState } from '@assistant-ui/react';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
@@ -29,8 +30,10 @@ function ThreadFooterInput({ variant }: { variant: ChatThreadVariant }) {
 
 export function DesktopThreadComposer({ variant, readOnly }: { variant: ChatThreadVariant; readOnly: boolean }) {
   const directoryMissing = useDirectoryMissing();
+  const chatId = useSideAwareThreadId();
   return (
     <div className="flex min-h-0 flex-col">
+      <SessionRequests chatId={chatId} />
       {readOnly ? (
         <p data-testid="chat-read-only-note" className="py-2 text-center text-xs text-muted-foreground">
           Delegated task transcript · read-only

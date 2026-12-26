@@ -1,6 +1,8 @@
-import { useCallback, useState } from 'react';
+import { RowMenu } from '../shared/SettingRow';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { useCallback, useState, type ReactNode } from 'react';
 import { RotateCw } from 'lucide-react';
-import type { CliInstallMethod } from '@qlan-ro/mainframe-types';
+import type { CliInstallMethod, ProviderCliStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { useProviderCliStatus, applyProviderCliStatus, applyProviderCliUpdateStarted } from '@/store/cli-update';
 import { checkProviderCliUpdate, updateProviderCli } from '@/lib/api/cli-update';
@@ -8,6 +10,8 @@ import { ProviderCliOutput } from './ProviderCliOutput';
 import { ProviderCliManualCommand } from './ProviderCliManualCommand';
 
 interface ProviderCliVersionProps {
+  header?: (version: ReactNode) => ReactNode;
+  edit?: () => void;
   port: number;
   adapterId: string;
 }
@@ -21,27 +25,17 @@ const INSTALL_METHOD_LABEL: Record<CliInstallMethod, string> = {
   unknown: 'unknown install',
 };
 
-/**
- * Settings → Providers version/update row (todo #405). Rendered by `ProvidersPane`
- * only when the daemon reports a `ProviderCliStatus` for this adapter — an adapter
- * the daemon doesn't know how to update shows no version section at all.
- *
- * The update itself runs on the daemon host; this component only starts it (POST
- * cli/update) and renders `update.state`/`update.output` as the always-on
- * `provider.cli.updated` subscriber (store/cli-update.ts) replays them.
- */
-export function ProviderCliVersion({ port, adapterId }: ProviderCliVersionProps) {
+function useUpdate(port: number, adapterId: string) {
   const status = useProviderCliStatus(adapterId);
   const [checking, setChecking] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [showOutput, setShowOutput] = useState(false);
 
   const handleCheck = useCallback(() => {
     setChecking(true);
     setActionError(null);
     checkProviderCliUpdate(adapterId, port)
       .then(applyProviderCliStatus)
-      .catch((err: unknown) => console.warn('[settings/ProviderCliVersion] check failed', err))
+      .catch(() => setActionError('Could not check for updates. Try again.'))
       .finally(() => setChecking(false));
   }, [adapterId, port]);
 
@@ -55,73 +49,46 @@ export function ProviderCliVersion({ port, adapterId }: ProviderCliVersionProps)
       });
   }, [adapterId, port]);
 
-  if (!status) return null;
-
-  const running = status.update?.state === 'running';
-  const succeeded = status.update?.state === 'succeeded';
-  const failed = status.update?.state === 'failed';
-
-  return (
-    <div
-      data-testid={`settings-${adapterId}-cli-version`}
-      className="flex flex-col gap-2 rounded-md border border-border bg-card p-3"
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
-          <div className="flex items-center gap-2 text-sm">
-            <span data-testid={`settings-${adapterId}-cli-installed`} className="text-foreground">
-              Installed {status.installedVersion ?? '—'}
-            </span>
-            <span data-testid={`settings-${adapterId}-cli-latest`} className="text-muted-foreground">
-              {status.updateAvailable && status.latestVersion
-                ? `Latest ${status.latestVersion}`
-                : status.latestVersion
-                  ? 'Up to date'
-                  : 'Latest unknown'}
-            </span>
-          </div>
-          <span className="text-xs text-muted-foreground">{INSTALL_METHOD_LABEL[status.installMethod]}</span>
-          {status.checkFailed && (
-            <span className="text-xs text-muted-foreground">Couldn&rsquo;t check for updates</span>
-          )}
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          data-testid={`settings-${adapterId}-cli-check-button`}
-          onClick={handleCheck}
-          disabled={checking || running}
-        >
-          {checking ? (
-            <span className="flex items-center gap-1.5">
-              <RotateCw className="animate-spin" size={14} />
-              Checking…
-            </span>
-          ) : (
-            'Check for updates'
-          )}
-        </Button>
-      </div>
-
-      {status.updateAvailable && status.canUpdate && (
-        <Button
-          size="sm"
-          className="self-start"
-          data-testid={`settings-${adapterId}-cli-update-button`}
-          onClick={handleUpdate}
-          disabled={running}
-        >
-          {running ? (
-            <span className="flex items-center gap-1.5">
-              <RotateCw className="animate-spin" size={14} />
-              Updating…
-            </span>
-          ) : (
-            `Update to ${status.latestVersion}`
-          )}
-        </Button>
+  return { status, checking, actionError, handleCheck, handleUpdate };
+}
+export function ProviderCliVersion({ port, adapterId, edit, header }: ProviderCliVersionProps) {
+  const { status, checking, actionError, handleCheck, handleUpdate } = useUpdate(port, adapterId);
+  const menu = (
+    <RowMenu label="Program options" testId={'settings-' + adapterId + '-program'}>
+      {edit && (
+        <DropdownMenuItem data-testid={'settings-' + adapterId + '-change-program'} onSelect={edit}>
+          Change program…
+        </DropdownMenuItem>
       )}
+      {status && (
+        <DropdownMenuItem
+          disabled={checking || status.update?.state === 'running'}
+          data-testid={'settings-' + adapterId + '-cli-check-button'}
+          onSelect={handleCheck}
+        >
+          Check for updates
+        </DropdownMenuItem>
+      )}
+    </RowMenu>
+  );
+  if (!status && !header) return null;
+  const version = status && <VersionDetails status={status} adapterId={adapterId} />;
+  return (
+    <div data-testid={status && `settings-${adapterId}-cli-version`} className="group/row flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {header ? header(version) : version}
+        {checking && <span role="status">Checking…</span>}
+        {status && <UpdateAction adapterId={adapterId} status={status} handleUpdate={handleUpdate} />}
+        {menu}
+      </div>
+      {status && <UpdateDetails status={status} adapterId={adapterId} actionError={actionError} />}
+    </div>
+  );
+}
 
+function UpdateDetails({ status, adapterId, actionError }: VersionProps & { actionError: string | null }) {
+  return (
+    <>
       {status.updateAvailable && !status.canUpdate && (
         <ProviderCliManualCommand
           adapterId={adapterId}
@@ -132,8 +99,20 @@ export function ProviderCliVersion({ port, adapterId }: ProviderCliVersionProps)
 
       {actionError && <p className="text-xs text-fail">{actionError}</p>}
 
-      {running && status.update && <ProviderCliOutput adapterId={adapterId} output={status.update.output} />}
+      <UpdateResult status={status} adapterId={adapterId} />
+    </>
+  );
+}
 
+type VersionProps = { status: ProviderCliStatus; adapterId: string };
+function UpdateResult({ status, adapterId }: VersionProps) {
+  const [showOutput, setShowOutput] = useState(false);
+  const running = status.update?.state === 'running';
+  const succeeded = status.update?.state === 'succeeded';
+  const failed = status.update?.state === 'failed';
+  return (
+    <>
+      {running && status.update && <ProviderCliOutput adapterId={adapterId} output={status.update.output} />}
       {succeeded && status.update && (
         <div data-testid={`settings-${adapterId}-cli-update-result`} className="flex flex-col gap-1">
           <p className="text-xs text-success">Updated to {status.update.versionAfter ?? status.latestVersion}</p>
@@ -143,6 +122,7 @@ export function ProviderCliVersion({ port, adapterId }: ProviderCliVersionProps)
           {status.update.output && (
             <button
               type="button"
+              data-testid={'settings-' + adapterId + '-show-output'}
               onClick={() => setShowOutput((v) => !v)}
               className="self-start text-xs text-muted-foreground transition-colors hover:text-foreground"
             >
@@ -152,7 +132,6 @@ export function ProviderCliVersion({ port, adapterId }: ProviderCliVersionProps)
           {showOutput && <ProviderCliOutput adapterId={adapterId} output={status.update.output} />}
         </div>
       )}
-
       {failed && status.update && (
         <div data-testid={`settings-${adapterId}-cli-update-result`} className="flex flex-col gap-2">
           <p className="text-xs text-fail">{status.update.error ?? 'The update failed.'}</p>
@@ -166,6 +145,46 @@ export function ProviderCliVersion({ port, adapterId }: ProviderCliVersionProps)
           )}
         </div>
       )}
-    </div>
+    </>
+  );
+}
+
+function VersionDetails({ status, adapterId }: VersionProps) {
+  return (
+    <span className="text-meta text-muted-foreground">
+      <span data-testid={`settings-${adapterId}-cli-installed`}>Installed {status.installedVersion ?? '—'}</span>
+      {' · '}
+      {INSTALL_METHOD_LABEL[status.installMethod]}
+      {' · '}
+      <span data-testid={`settings-${adapterId}-cli-latest`}>
+        {status.updateAvailable && status.latestVersion
+          ? `Latest ${status.latestVersion}`
+          : status.checkFailed
+            ? 'Couldn’t check for updates'
+            : status.latestVersion
+              ? 'Up to date'
+              : 'Latest unknown'}
+      </span>
+    </span>
+  );
+}
+
+function UpdateAction({ status, adapterId, handleUpdate }: VersionProps & { handleUpdate: () => void }) {
+  const running = status.update?.state === 'running';
+  return (
+    <>
+      {status.updateAvailable && status.canUpdate && (
+        <Button data-testid={`settings-${adapterId}-cli-update-button`} onClick={handleUpdate} disabled={running}>
+          {running ? (
+            <span className="flex items-center gap-1.5">
+              <RotateCw className="animate-spin" size={14} />
+              Updating…
+            </span>
+          ) : (
+            `Update to ${status.latestVersion}`
+          )}
+        </Button>
+      )}
+    </>
   );
 }

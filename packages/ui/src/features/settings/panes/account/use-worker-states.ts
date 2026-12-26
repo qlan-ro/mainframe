@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import type { DaemonStatus } from '@/features/daemon/daemon-status';
 import { daemonOrigin, verifyDaemon } from '@/features/daemon/pair-daemon';
+import { workerProviders } from '@/features/daemon/worker-providers';
 import { isPersonalSsh } from '@/features/daemon/personal-worker';
 import { useDaemonStatus } from '@/features/daemon/use-daemon-status';
 
@@ -25,15 +26,32 @@ function useAnswers(workers: DaemonMeta[]): Record<string, boolean> {
   return answers;
 }
 
-export function useWorkerStates(workers: DaemonMeta[], activeId: string): (d: DaemonMeta) => WorkerState {
+export function useWorkerStates(workers: DaemonMeta[], activeId: string) {
   const statusOf = useDaemonStatus();
   const answers = useAnswers(workers);
-  return (d) => {
+  const [checked, setChecked] = useState<Record<string, WorkerState>>({});
+  const check = async (d: DaemonMeta) => {
+    const key = JSON.stringify([d.id, d.host]);
+    const update = (state: WorkerState) => setChecked((old) => ({ ...old, [key]: state }));
+    update('connecting');
+    try {
+      const ok = isPersonalSsh(d.id)
+        ? await workerProviders(d).then(() => true)
+        : (await verifyDaemon(daemonOrigin(d))).ok;
+      update(ok ? 'connected' : 'unreachable');
+    } catch {
+      update('unreachable');
+    }
+  };
+  const stateOf = (d: DaemonMeta): WorkerState => {
     const status = statusOf(d.id);
     if (d.id === activeId || d.kind === 'local' || status === 'needs-repair') return status;
+    const latest = checked[JSON.stringify([d.id, d.host])];
+    if (latest) return latest;
     if (isPersonalSsh(d.id)) return 'unknown';
     const answered = answers[d.id];
     if (answered === undefined) return 'connecting';
     return answered ? 'connected' : 'unreachable';
   };
+  return { stateOf, check };
 }

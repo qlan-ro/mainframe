@@ -184,3 +184,13 @@ export function coordinatorWorker(p: Placement, origin: Origin): string {
   );
   return placedHere ? origin.workerId : preferredWorker(p, origin);
 }
+
+export function replaceWorkerDefaults(id: string, replacement: string) {
+  save((p) => ({
+    defaultWorker: p.defaultWorker === id ? replacement : p.defaultWorker,
+    assistantWorker: p.assistantWorker === id ? replacement : p.assistantWorker,
+    coordinators: Object.fromEntries(
+      Object.entries(p.coordinators).map(([key, value]) => [key, value === id ? replacement : value]),
+    ),
+  }));
+}

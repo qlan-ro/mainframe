@@ -17,12 +17,12 @@ export type SettingsTab =
   | 'keybindings'
   | 'notifications'
   | 'remote-access'
-  | 'external-clients'
+  | 'history'
   | 'computer-use'
-  | 'credentials'
-  | 'about';
+  | 'credentials';
 
 interface SettingsState {
+  search: string;
   activeTab: SettingsTab;
   selectedProvider: string | null;
   providers: Record<string, ProviderConfig>;
@@ -59,12 +59,13 @@ function mergeGeneral(current: GeneralConfig, patch: GeneralConfigPatch): Genera
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
+  search: '',
   activeTab: 'general',
   selectedProvider: null,
   providers: {},
   general: structuredClone(GENERAL_DEFAULTS),
   loading: false,
-  setActiveTab: (tab) => set({ activeTab: tab }),
+  setActiveTab: (tab) => set({ activeTab: tab, search: '' }),
   setSelectedProvider: (id) => set({ selectedProvider: id }),
   setProviderConfig: (adapterId, config) => set((s) => ({ providers: { ...s.providers, [adapterId]: config } })),
   loadProviders: (providers) => set({ providers }),

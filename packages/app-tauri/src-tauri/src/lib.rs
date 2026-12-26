@@ -25,6 +25,8 @@ mod quit;
 mod shell_env;
 mod sidecar;
 mod terminal;
+#[cfg(target_os = "macos")]
+mod tunnel_awake;
 mod updater;
 #[cfg(target_os = "macos")]
 mod window_placement;

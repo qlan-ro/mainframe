@@ -110,6 +110,16 @@ export function SharedBotFields({ edit, draft, audience }: FieldsProps) {
         />
       </Label>
       <div className="grid gap-2">
+        <Label htmlFor="shared-bot-purpose">What it is for</Label>
+        <Input
+          id="shared-bot-purpose"
+          data-testid="shared-bot-purpose"
+          disabled={field.disabled}
+          maxLength={200}
+          value={draft.purpose ?? ''}
+          onChange={(event) => change({ purpose: event.target.value })}
+        />
+        <p className="text-meta text-muted-foreground">Everyone who can use this bot sees this line.</p>
         <Label htmlFor="shared-bot-edit-instructions">Instructions</Label>
         <Textarea
           id="shared-bot-edit-instructions"

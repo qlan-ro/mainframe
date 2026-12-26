@@ -1,22 +1,10 @@
-/**
- * AdvisorSurface — the body's Setup Advisor view (the `SidebarInset` content
- * while `sidebarView` is 'advisor', D1/D8). The project's recommendations or
- * skills section, or a pick list when neither a pick nor the open session
- * names a project.
- *
- * Replaces the old `SetupAdvisorHost` dialog: loads the report on mount and
- * whenever the resolved project changes (mount IS "fresh open" now, since
- * this only renders while the view is active), dropping the stale report
- * first via `clearForProjectSwitch` — the store's `_loadSeq` guard already
- * makes a late response from the old project a no-op, and clearing keeps the
- * store from holding a report nobody can render).
- */
-import { useEffect, useRef } from 'react';
+import { useSetupDraft } from './use-setup-draft';
+import { useEffect } from 'react';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { ProjectPickList } from '@/features/project-scope/ProjectPickList';
 import { useAdvisorProject } from './use-advisor-project';
 import { useSetupAdvisor } from './use-setup-advisor';
-import { selectCopiedCount, useSetupAdvisorStore } from './use-setup-advisor-store';
+import { useSetupAdvisorStore } from './use-setup-advisor-store';
 import { SetupAdvisorSheet } from './SetupAdvisorSheet';
 import { SkillsSection } from './skills/SkillsSection';
 
@@ -27,25 +15,15 @@ export function AdvisorSurface() {
   const section = useSetupAdvisor((s) => s.section);
   const setProject = useSetupAdvisor((s) => s.setProject);
   const { projects, projectId } = useAdvisorProject();
-  // The active session's adapter, not the scoped project's — the advisor's
-  // Skills section only uses it to pick a default CLI skill location.
   const { adapterId } = useActiveIdentity();
   const { report, reportProjectId, loading, error, copiedByProject, load, clearForProjectSwitch, markCopied } =
     useSetupAdvisorStore();
-  const copiedCount = useSetupAdvisorStore(selectCopiedCount);
-
-  const prevProjectId = useRef<string | null>(null);
+  const openDraft = useSetupDraft();
   useEffect(() => {
-    if (projectId == null) {
-      prevProjectId.current = null;
-      return;
-    }
-    if (projectId !== prevProjectId.current) {
-      clearForProjectSwitch();
-      void load(projectId);
-    }
-    prevProjectId.current = projectId;
-  }, [projectId, load, clearForProjectSwitch]);
+    if (!projectId) return;
+    clearForProjectSwitch();
+    void load(projectId);
+  }, [projectId, section, load, clearForProjectSwitch]);
 
   if (projectId == null) {
     return (
@@ -62,22 +40,25 @@ export function AdvisorSurface() {
   }
 
   const copiedIds = copiedByProject[projectId] ?? EMPTY_COPIED;
-  // The clearing effect runs after commit, so on a project switch this render
-  // still sees the old project's report. Gating on the id it was fetched for
-  // keeps those rows from ever appearing under the new project's name.
   const reportForProject = reportProjectId === projectId ? report : null;
 
   return (
     <div data-testid="advisor-surface" className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {section === 'skills' ? (
-        <SkillsSection projectId={projectId} adapterId={adapterId} />
+        <SkillsSection
+          projectId={projectId}
+          adapterId={adapterId}
+          suggestions={reportForProject?.recommendations}
+          projectName={projects.find((p) => p.id === projectId)?.name}
+        />
       ) : (
         <SetupAdvisorSheet
           report={reportForProject}
           loading={loading}
           error={error}
           copiedIds={copiedIds}
-          copiedCount={copiedCount}
+          key={projectId}
+          onSetup={(prefill) => openDraft(projectId, prefill)}
           onCopy={(recId) => markCopied(projectId, recId)}
           onRetry={() => void load(projectId)}
         />

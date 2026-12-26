@@ -1,5 +1,7 @@
 /** What the owner of a shared project does with its shared bots, from Project settings. */
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
+import { useProjectSettings } from '../../project-settings-store';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { refreshSharedBots } from '../../../shared-bots/bots';
@@ -22,8 +24,7 @@ async function openEdit(bot: Partial<typeof cloud.bot> = {}) {
   Object.assign(cloud.bot, bot);
   showSettings();
   const row = await screen.findByTestId('bot-row-shared');
-  await userEvent.click(within(row).getByTestId('bot-menu-shared'));
-  await userEvent.click(await screen.findByTestId('bot-edit-open-shared'));
+  await userEvent.click(within(row).getByTestId('bot-row-shared-open'));
   return screen.findByRole('textbox', { name: 'Instructions' });
 }
 const readers = () => screen.queryByTestId('shared-bot-edit-new-readers');
@@ -35,11 +36,13 @@ it('changes a shared bot, and keeps everything the owner didn’t touch', async 
   expect(screen.getByTestId('shared-bot-edit-save')).toBeDisabled();
   await userEvent.type(instructions, ' Use sentence case.');
   expect(readers()).toBeNull();
+  await userEvent.type(screen.getByLabelText('What it is for'), 'Review designs');
   await save();
   await waitFor(() => expect(screen.queryByTestId('shared-bot-edit-shared')).toBeNull());
   expect(cloud.writes[0]?.body).toEqual({
     revision: 1,
     name: 'Designer',
+    purpose: 'Review designs',
     instructions: 'Follow the brand guide. Use sentence case.',
     model: 'opus',
     audience: 'project',
@@ -92,7 +95,8 @@ it('removes a shared bot once the owner has seen its latest state', async () => 
   showSettings();
   const row = await screen.findByTestId('bot-row-shared');
   cloud.bot.revision = 2;
-  await userEvent.click(within(row).getByTestId('bot-menu-shared'));
+  await userEvent.click(within(row).getByTestId('bot-row-shared-open'));
+  await userEvent.click(await screen.findByTestId('bot-menu-shared'));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove…' }));
   expect(screen.getByTestId('shared-bot-remove')).toHaveTextContent('can still read its conversations');
   await userEvent.click(screen.getByTestId('shared-bot-remove-confirm'));
@@ -102,4 +106,21 @@ it('removes a shared bot once the owner has seen its latest state', async () => 
   await waitFor(() => expect(screen.queryByTestId('shared-bot-remove')).toBeNull());
   await act(async () => void (await refreshSharedBots('p')));
   expect(screen.queryByTestId('bot-row-shared')).toBeNull();
+});
+
+it.each(['shared', 'iris'])('keeps unsaved edits when leaving %s through the sidebar', async (id) => {
+  await signIn('owner');
+  const view = showSettings();
+  await userEvent.click(await screen.findByTestId(`bot-row-${id}-open`));
+  fireEvent.change(await screen.findByLabelText('Instructions'), { target: { value: 'My draft' } });
+  if (id === 'iris') fireEvent.change(screen.getByLabelText('Memory'), { target: { value: 'Remember this' } });
+  view.unmount();
+  act(() => useProjectSettings.getState().open('p', 'bots'));
+  showSettings();
+  await userEvent.click(await screen.findByTestId(`bot-row-${id}-open`));
+  expect(await screen.findByLabelText('Instructions')).toHaveValue('My draft');
+  if (id === 'iris') expect(screen.getByLabelText('Memory')).toHaveValue('Remember this');
+  fireEvent.keyDown(screen.getByLabelText('Instructions'), { key: 'Escape' });
+  act(() => useConfirmBridge.getState().resolve(true));
+  await screen.findByTestId(`bot-row-${id}`);
 });

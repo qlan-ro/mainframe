@@ -8,11 +8,11 @@ export const ProjectSettingsPage = loadOnOpen(
   ({ project }) => useProjectSettings.getState().close(project.id),
 );
 
-/** A bot's workspace. On Home, Project settings covers it while the conversation and its draft stay mounted. */
-export function WithProjectSettings(props: { project: Project; home: boolean; children: ReactNode }) {
-  const { project, home, children } = props;
+/** A bot's workspace. Project settings covers it while the conversation and its draft stay mounted. */
+export function WithProjectSettings(props: { project: Project; children: ReactNode }) {
+  const { project, children } = props;
   const close = useProjectSettings((s) => s.close);
-  const asked = useProjectSettings((s) => home && s.projectId === project.id);
+  const asked = useProjectSettings((s) => s.projectId === project.id);
   // The conversation stays until the page can take its place.
   const shown = ProjectSettingsPage.useReady(asked, () => close(project.id)) && asked;
   usePreload(ProjectSettingsPage);

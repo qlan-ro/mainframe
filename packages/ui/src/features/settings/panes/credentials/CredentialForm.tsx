@@ -23,7 +23,10 @@ const COPY: Record<FormKind, { title: string; text: string }> = {
     text: 'Mainframe adds the value to an agent’s requests to these hosts.',
   },
   rename: { title: 'Rename credential', text: 'Whoever can use it now still can.' },
-  rules: { title: 'Change hosts and access', text: 'Whoever can use it now keeps access, under the new rules.' },
+  rules: {
+    title: 'Change hosts and access',
+    text: 'Changing sites or access removes existing permissions. Agents will have to ask again.',
+  },
 };
 
 /** Host names as typed, one per line. A pasted address is reduced to its host. */

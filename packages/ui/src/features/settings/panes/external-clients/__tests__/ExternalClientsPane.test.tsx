@@ -31,6 +31,7 @@ beforeEach(() => {
 
 it('adds a read-only client by default, shows its key once, and revokes it only after confirming', async () => {
   render(<ExternalClientsPane port={32084} />);
+  expect(screen.getByRole('heading', { name: 'External clients' })).toBeVisible();
   const add = await screen.findByRole('button', { name: 'Add client' });
   expect(add).toBeDisabled();
   fireEvent.change(screen.getByLabelText('Client name'), { target: { value: 'Voice' } });

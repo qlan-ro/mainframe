@@ -1,3 +1,4 @@
+import { Dialog, DialogContent, DialogTrigger, DialogTitle } from '@/components/ui/dialog';
 import { useState, useEffect, useCallback } from 'react';
 import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -109,15 +110,32 @@ export function NamedTunnelSection({
           onClear={handleClear}
         />
       ) : (
-        <NamedTunnelSetup
-          token={token}
-          url={url}
-          saveError={saveError}
-          togglingStart={tunnel.togglingAction === 'start'}
-          onTokenChange={setToken}
-          onUrlChange={setUrl}
-          onSave={handleSaveAndStart}
-        />
+        <>
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button variant="outline" data-testid="named-tunnel-open">
+                Use your own address…
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogTitle>Use your own address</DialogTitle>
+              <NamedTunnelSetup
+                token={token}
+                url={url}
+                saveError={saveError}
+                togglingStart={tunnel.togglingAction === 'start'}
+                onTokenChange={setToken}
+                onUrlChange={setUrl}
+                onSave={handleSaveAndStart}
+              />
+            </DialogContent>
+          </Dialog>
+          {saveError && !token && (
+            <p role="alert" className="text-meta text-fail">
+              {saveError}
+            </p>
+          )}
+        </>
       )}
     </div>
   );
@@ -138,7 +156,8 @@ function NamedTunnelConfigured({
 }): React.ReactElement {
   return (
     <>
-      <SettingRow label="Named tunnel" description="Keeps its address each time it starts.">
+      <TunnelToggle tunnel={tunnel} testId="named-tunnel-toggle" onClick={onStartStop} />
+      <SettingRow label="Address" description="Keeps its address each time it starts.">
         <div className="flex items-center gap-2">
           <Button
             size="sm"
@@ -148,9 +167,8 @@ function NamedTunnelConfigured({
             disabled={tunnel.togglingAction === 'stop'}
             className="text-muted-foreground"
           >
-            Clear configuration
+            Use a temporary address…
           </Button>
-          <TunnelToggle tunnel={tunnel} variant="default" testId="named-tunnel-toggle" onClick={onStartStop} />
         </div>
       </SettingRow>
       {tunnel.state === 'idle' || tunnel.state === 'error' ? (
@@ -190,7 +208,7 @@ function NamedTunnelSetup({
   return (
     <>
       <SettingRow
-        label="Named tunnel"
+        label="Address"
         description="Keeps its address each time it starts. It needs a connector token from Cloudflare."
       />
       <div className="flex flex-col gap-3 pb-1">

@@ -1,7 +1,6 @@
 import { supportsGraphite } from '@/layout/GraphiteEffect';
 import { useTheme, type ThemeMode, type UiScale } from '../../../../store/theme';
 import { useChatTextSetting } from '@/features/shared/chat-text';
-import { useUiPrefs, type FinishedWork } from '@/store/ui-prefs';
 import { PickerRow } from '../shared/PickerRow';
 
 const MODES: { id: ThemeMode; label: string }[] = [
@@ -14,11 +13,6 @@ const UI_SIZES: { id: UiScale; label: string }[] = [
   { id: 'compact', label: 'Compact' },
   { id: 'normal', label: 'Normal' },
   { id: 'large', label: 'Large' },
-];
-
-const FINISHED_WORK: { id: FinishedWork; label: string }[] = [
-  { id: 'fold', label: 'Fold' },
-  { id: 'open', label: 'Keep open' },
 ];
 
 function GraphiteSetting() {
@@ -45,11 +39,7 @@ export function AppearanceControls() {
   const uiScale = useTheme((s) => s.uiScale);
   const setMode = useTheme((s) => s.setMode);
   const setUiScale = useTheme((s) => s.setUiScale);
-  const finishedWork = useUiPrefs((s) => s.finishedWork);
-  const setFinishedWork = useUiPrefs((s) => s.setFinishedWork);
-
   const chatText = useChatTextSetting();
-
   return (
     <div className="flex flex-col">
       <PickerRow
@@ -70,14 +60,6 @@ export function AppearanceControls() {
         onSelect={setMode}
       />
       <GraphiteSetting />
-      <PickerRow
-        label="Finished work"
-        description="Fold hides the steps of a finished turn behind one line."
-        options={FINISHED_WORK}
-        current={finishedWork}
-        prefix="settings-appearance-finished-work"
-        onSelect={setFinishedWork}
-      />
     </div>
   );
 }

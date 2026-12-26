@@ -1,128 +1,96 @@
-import { useId, useState } from 'react';
-import {
-  HISTORY_TURNS_MAX,
-  HISTORY_TURNS_MIN,
-  clampHistoryTurns,
-  useUiPrefs,
-  type EnterWhileRunning,
-  type TranscriptScroller,
-} from '@/store/ui-prefs';
-import { Input } from '@/components/ui/input';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { alternateEnterLabel } from '@/features/chat/composer/send/delivery-hint';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { PickerRow } from '../shared/PickerRow';
-import { SettingRow } from '../shared/SettingRow';
 import { ToggleRow } from '../shared/ToggleRow';
+import { LinkSettings } from '../general/LinkSettings';
 
-const ENTER_OPTIONS: { id: EnterWhileRunning; label: string }[] = [
-  { id: 'queue', label: 'When the agent finishes' },
-  { id: 'steer', label: 'Send now' },
-];
-
-const SCROLLERS: { id: TranscriptScroller; label: string }[] = [
-  { id: 'plain', label: 'Plain transcript list' },
-  { id: 'shadcn', label: 'shadcn Message Scroller' },
-];
-
-function enterHelp(mode: EnterWhileRunning, alternate: string): string {
-  return mode === 'queue'
-    ? `Enter sends when the agent finishes. ${alternate} adds the message to the running turn instead.`
-    : `Enter adds the message to the running turn without stopping it. ${alternate} sends it when the agent finishes instead.`;
+function Steps() {
+  const running = useUiPrefs((s) => s.showRunningSteps);
+  const finished = useUiPrefs((s) => s.finishedWork);
+  return (
+    <PickerRow
+      label="Show the agent’s steps"
+      prefix="settings-chat-steps"
+      current={finished === 'open' ? 'always' : running ? 'running' : 'click'}
+      options={[
+        { id: 'click', label: 'On click', description: 'Open a turn to see its steps.' },
+        { id: 'running', label: 'While running', description: 'Fold the steps when the turn ends.' },
+        { id: 'always', label: 'Always', description: 'Keep steps open after the turn ends.' },
+      ]}
+      onSelect={(value) =>
+        useUiPrefs.setState({ showRunningSteps: value !== 'click', finishedWork: value === 'always' ? 'open' : 'fold' })
+      }
+    />
+  );
 }
 
-function HistoryTurnsRow() {
-  const id = useId();
-  const turns = useUiPrefs((s) => s.historyTurns);
-  const setTurns = useUiPrefs((s) => s.setHistoryTurns);
-  // What the field holds while it is being typed in; null shows the saved count.
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = () => {
-    if (draft !== null) setTurns(clampHistoryTurns(draft.trim() === '' ? turns : Number(draft)));
-    setDraft(null);
-  };
+function Previews() {
+  const chips = useUiPrefs((s) => s.chipComposer);
+  const files = useUiPrefs((s) => s.showMentionedFiles);
+  const scroll = useUiPrefs((s) => s.transcriptScroller);
+  const prefs = useUiPrefs.getState();
   return (
-    <SettingRow
-      label="Turns to load at a time"
-      htmlFor={id}
-      descriptionId={`${id}-description`}
-      description={`A chat opens on its last ${turns} turns, and each older page adds as many. Whole turns only, from ${HISTORY_TURNS_MIN} to ${HISTORY_TURNS_MAX}. A change applies to the next chat you open or page you load.`}
-    >
-      <Input
-        id={id}
-        type="number"
-        inputMode="numeric"
-        min={HISTORY_TURNS_MIN}
-        max={HISTORY_TURNS_MAX}
-        step={1}
-        value={draft ?? String(turns)}
-        aria-describedby={`${id}-description`}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
-        }}
-        className="w-20 flex-none"
-        data-testid="settings-chat-history-turns"
+    <section className="mt-4 border-t pt-4 [&:not(:has(button))]:hidden">
+      <h3 className="text-title font-semibold">Previews</h3>
+      <ToggleRow
+        label="Mentions and commands as chips"
+        description="Backspace removes a whole mention or command."
+        checked={chips}
+        onChange={prefs.setChipComposer}
+        testId="settings-chat-chip-composer"
       />
-    </SettingRow>
+      <ToggleRow
+        label="Show files in the chat"
+        description="Preview images and HTML pages below replies."
+        checked={files}
+        onChange={prefs.setShowMentionedFiles}
+        testId="settings-chat-show-mentioned-files"
+      />
+      <ToggleRow
+        label="New chat scrolling"
+        description="Try the new scroller in this session."
+        checked={scroll === 'shadcn'}
+        onChange={(on) => prefs.setTranscriptScroller(on ? 'shadcn' : 'plain')}
+        testId="settings-chat-scroller"
+      />
+    </section>
   );
 }
 
 export function ChatPane() {
   const enter = useUiPrefs((s) => s.enterWhileRunning);
-  const setEnter = useUiPrefs((s) => s.setEnterWhileRunning);
-  const chips = useUiPrefs((s) => s.chipComposer);
-  const setChips = useUiPrefs((s) => s.setChipComposer);
-  const showRunningSteps = useUiPrefs((s) => s.showRunningSteps);
-  const setShowRunningSteps = useUiPrefs((s) => s.setShowRunningSteps);
-  const showMentionedFiles = useUiPrefs((s) => s.showMentionedFiles);
-  const setShowMentionedFiles = useUiPrefs((s) => s.setShowMentionedFiles);
-  const scroller = useUiPrefs((s) => s.transcriptScroller);
-  const setScroller = useUiPrefs((s) => s.setTranscriptScroller);
+  const turns = useUiPrefs((s) => s.historyTurns);
+  const alternate = alternateEnterLabel(isMacPlatform());
   return (
     <div data-testid="settings-pane-chat" className="flex flex-col">
-      <section className="flex flex-col gap-1">
-        <h3 className="text-sm font-semibold text-foreground">Composer</h3>
-        <PickerRow
-          label="Enter while running"
-          description={enterHelp(enter, alternateEnterLabel(isMacPlatform()))}
-          options={ENTER_OPTIONS}
-          current={enter}
-          prefix="settings-chat-enter-running"
-          onSelect={setEnter}
-        />
-        <ToggleRow
-          label="Mentions and commands as chips (preview)"
-          description="A picked file, command or session becomes one chip. The caret steps over it and Backspace deletes it whole. The text sent to the agent does not change."
-          checked={chips}
-          onChange={setChips}
-          testId="settings-chat-chip-composer"
-        />
-      </section>
-      <section className="mt-6 flex flex-col gap-1">
-        <h3 className="text-sm font-semibold text-foreground">Transcript</h3>
-        <HistoryTurnsRow />
-        <ToggleRow
-          label="Show steps while a turn runs"
-          checked={showRunningSteps}
-          onChange={setShowRunningSteps}
-          testId="settings-chat-show-running-steps"
-        />
-        <ToggleRow
-          label="Show files in the chat (preview)"
-          description="The HTML pages and images a reply mentions appear under it. When off, click a file's path to open it."
-          checked={showMentionedFiles}
-          onChange={setShowMentionedFiles}
-          testId="settings-chat-show-mentioned-files"
-        />
-        <PickerRow
-          label="Transcript scroller"
-          options={SCROLLERS}
-          current={scroller}
-          onSelect={setScroller}
-          prefix="settings-chat-scroller"
-        />
-      </section>
+      <PickerRow
+        label="Enter while running"
+        prefix="settings-chat-enter-running"
+        current={enter}
+        options={[
+          {
+            id: 'queue',
+            label: 'When the agent finishes',
+            description: 'Wait for the agent to finish. ' + alternate + ' adds to the running turn.',
+          },
+          { id: 'steer', label: 'Send now', description: 'Add to the running turn. ' + alternate + ' waits instead.' },
+        ]}
+        onSelect={useUiPrefs.getState().setEnterWhileRunning}
+      />
+      <PickerRow
+        label="Turns to load at a time"
+        prefix="settings-chat-history-turns"
+        current={String(turns)}
+        description="How much history to load when you open a session."
+        options={[...new Set([2, 5, 10, 20, 30, 50, turns])]
+          .sort((a, b) => a - b)
+          .map((n) => ({ id: String(n), label: String(n) }))}
+        onSelect={(v) => useUiPrefs.getState().setHistoryTurns(Number(v))}
+      />
+      <Steps />
+      <LinkSettings />
+      <Previews />
     </div>
   );
 }
