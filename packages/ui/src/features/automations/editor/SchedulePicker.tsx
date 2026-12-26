@@ -112,10 +112,10 @@ export function SchedulePicker({ trigger, onChange, errorId, testId }: ScheduleP
 function Frequency({ value, choose, testId }: { value: string; choose: (id: string) => void; testId: string }) {
   return (
     <Select value={value} onValueChange={choose}>
-      <SelectTrigger size="sm" aria-label="Frequency" data-testid={`${testId}-frequency`}>
+      <SelectTrigger size="sm" className="w-40 max-w-full" aria-label="Frequency" data-testid={`${testId}-frequency`}>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent className="w-auto max-w-72 min-w-(--radix-select-trigger-width)">
+      <SelectContent>
         {!frequencies.some(([id]) => id === value) && <SelectItem value={value}>Every {value} hours</SelectItem>}
         {frequencies.map(([id, label]) => (
           <SelectItem key={id} value={id} data-testid={`${testId}-frequency-option-${id}`}>

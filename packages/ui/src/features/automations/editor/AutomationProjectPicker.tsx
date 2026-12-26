@@ -17,13 +17,18 @@ export function AutomationProjectPicker({ projects, listed, value, onChange }: A
     <div className="flex max-w-full items-center gap-2">
       in
       <Select value={value ?? 'all'} onValueChange={(id) => onChange(id === 'all' ? null : id)}>
-        <SelectTrigger size="sm" aria-label="Project" data-testid="automations-editor-project" className="max-w-48">
+        <SelectTrigger
+          size="sm"
+          aria-label="Project"
+          data-testid="automations-editor-project"
+          className="w-48 max-w-full"
+        >
           <span className="flex min-w-0 items-center gap-1.5">
             <FolderOpen className="text-muted-foreground" aria-hidden />
             <SelectValue />
           </span>
         </SelectTrigger>
-        <SelectContent className="w-auto max-w-72 min-w-(--radix-select-trigger-width)">
+        <SelectContent>
           <SelectItem value="all" data-testid="automations-editor-project-all">
             All projects
           </SelectItem>

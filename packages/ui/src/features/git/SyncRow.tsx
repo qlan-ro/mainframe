@@ -51,7 +51,17 @@ export function SyncRow(props: SyncRowProps) {
   return (
     <DropdownMenuItem
       data-testid="git-sync"
-      disabled={props.busy || !run}
+      disabledReason={
+        props.busy
+          ? 'Another Git action is running.'
+          : !run
+            ? props.checking
+              ? 'Wait for Git to finish checking.'
+              : props.branch
+                ? 'There are no commits to pull or push.'
+                : 'No branch is selected.'
+            : undefined
+      }
       onSelect={(event) => {
         event.preventDefault();
         run?.();

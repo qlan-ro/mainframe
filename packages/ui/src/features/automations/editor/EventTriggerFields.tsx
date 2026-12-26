@@ -67,10 +67,10 @@ interface EventNameProps {
 function EventName({ event, onChange, testId }: EventNameProps) {
   return (
     <Select value={event} onValueChange={(next) => onChange(next as AutomationEventName)}>
-      <SelectTrigger size="sm" aria-label="Event" data-testid={testId} className="max-w-full">
+      <SelectTrigger size="sm" aria-label="Event" data-testid={testId} className="w-60 max-w-full">
         <SelectValue />
       </SelectTrigger>
-      <SelectContent className="w-auto max-w-72 min-w-(--radix-select-trigger-width)">
+      <SelectContent>
         {EVENTS.map(({ value, label }) => (
           <SelectItem key={value} value={value} data-testid={`${testId}-option-${value.replace('.', '-')}`}>
             {label}
@@ -96,11 +96,11 @@ function Source({ session, sourceId, sources, onChange, testId }: SourceProps) {
         size="sm"
         aria-label={session ? 'Project' : 'Automation'}
         data-testid={testId}
-        className="max-w-[min(15rem,100%)]"
+        className="w-48 max-w-full"
       >
         <SelectValue />
       </SelectTrigger>
-      <SelectContent className="w-auto max-w-72 min-w-(--radix-select-trigger-width)">
+      <SelectContent>
         <SelectItem value={ANY_SOURCE} data-testid={`${testId}-option-any`}>
           {session ? 'Any project' : 'Any automation'}
         </SelectItem>
