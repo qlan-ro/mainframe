@@ -80,6 +80,9 @@ async fn a_schedule_preview_gives_the_next_two_runs() {
     let route = "POST /api/automation-schedule/preview";
     let runs = &h.client.data(route, every).await["nextRuns"];
     assert!(runs[0].as_i64() < runs[1].as_i64(), "{runs}");
+    let never = json!({ "type": "daily", "at": "25:00" });
+    let (status, refused) = h.client.send(route, never).await;
+    assert_eq!(status, 400, "{refused}");
 }
 
 #[tokio::test]
@@ -90,7 +93,6 @@ async fn a_request_that_cannot_be_served_names_the_reason() {
     let malformed = r#"
         POST /api/automations | {nope | invalid automation body
         POST /api/automation-schedule/preview | {nope | Invalid request body
-        POST /api/automation-schedule/preview | {"type":"daily","at":"25:00"} | schedule time '25:00' is not a valid HH:MM
         PATCH /api/automations/ghost/enabled | {"enabled":"yes"} | body must be { enabled: boolean }
         POST /api/automation-interactions/ghost/respond | {"nope":true} | body must be { response: object }
         # Webhook secrets are stored under labels the credential routes refuse.

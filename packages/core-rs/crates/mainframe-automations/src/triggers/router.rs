@@ -41,6 +41,25 @@ pub struct EventTriggerBinding {
     pub automation_filter: Option<String>,
 }
 
+impl EventTriggerBinding {
+    fn accepts_source_of(&self, event: &CuratedEvent) -> bool {
+        let unset_or = |filter: &Option<String>, id: &String| {
+            filter.as_ref().is_none_or(|filter| filter == id)
+        };
+        match event {
+            CuratedEvent::SessionFinished { project_id, .. } => {
+                self.automation_filter.is_none() && unset_or(&self.project_filter, project_id)
+            }
+            // An automation matching its own completion would re-fire forever,
+            // each run with a fresh dedup source.
+            CuratedEvent::AutomationCompleted { automation_id, .. } => {
+                self.automation_id != *automation_id
+                    && unset_or(&self.automation_filter, automation_id)
+            }
+        }
+    }
+}
+
 pub struct EventTriggerMatch {
     pub automation_id: String,
     pub trigger_id: String,
@@ -104,31 +123,9 @@ pub(crate) fn match_event_triggers(
         }
     };
 
-    let source_automation = match event {
-        CuratedEvent::AutomationCompleted { automation_id, .. } => Some(automation_id.as_str()),
-        CuratedEvent::SessionFinished { .. } => None,
-    };
     bindings
         .iter()
-        .filter(|binding| binding.event == wanted)
-        .filter(|binding| match event {
-            CuratedEvent::SessionFinished { project_id, .. } => binding
-                .project_filter
-                .as_ref()
-                .is_none_or(|id| id == project_id),
-            _ => true,
-        })
-        // The chaining selectors read "another automation finishes/fails": an
-        // automation matching its own completion would re-fire forever, each
-        // run with a fresh dedup source.
-        .filter(|binding| source_automation != Some(binding.automation_id.as_str()))
-        .filter(
-            |binding| match (&binding.automation_filter, source_automation) {
-                (Some(filter), Some(source)) => filter == source,
-                (Some(_), None) => false,
-                (None, _) => true,
-            },
-        )
+        .filter(|binding| binding.event == wanted && binding.accepts_source_of(event))
         .map(|binding| EventTriggerMatch {
             automation_id: binding.automation_id.clone(),
             trigger_id: binding.trigger_id.clone(),
