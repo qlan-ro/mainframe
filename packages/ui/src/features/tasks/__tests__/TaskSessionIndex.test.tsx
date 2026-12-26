@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { TaskSessionIndex } from '../TaskSessionIndex';
@@ -10,7 +10,10 @@ import { importTaskSessions } from '../import-task-sessions';
 const request = vi.hoisted(() => vi.fn());
 const useItems = create<{ items: unknown[] }>(() => ({ items: [] }));
 vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: () => useItems((s) => s.items) }));
-vi.mock('@/features/cloud/workspace', () => ({ useSharedWork: () => null }));
+const useWork = create<{ snapshot?: { projects: unknown[] } }>(() => ({}));
+vi.mock('@/features/cloud/workspace', () => ({ useSharedWork: () => useWork() }));
+const toast = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('@assistant-ui/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@assistant-ui/react')>()),
   useAui: () => ({ threads: { reload: vi.fn() } }),
@@ -80,5 +83,20 @@ it('imports old links once for this worker after a failed attempt and waits for 
     [{ chatId: 'two', taskKey: 'issue:cloud:i' }],
   ]);
   expect(JSON.parse(localStorage.getItem(name)!).state.sessions).toEqual({ [other]: ['three'] });
+  localStorage.removeItem(name);
+});
+
+it('says once that the import failed, however often the team’s projects refresh', async () => {
+  const name = 'mf-task-sessions';
+  const sessions = { [JSON.stringify(['local', 'private'])]: ['one'] };
+  localStorage.setItem(name, JSON.stringify({ state: { sessions } }));
+  request.mockReset().mockRejectedValue(new Error('offline'));
+  render(<Board />);
+  for (const calls of [1, 2, 3]) {
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(calls));
+    act(() => useWork.setState({ snapshot: { projects: [] } }));
+  }
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(4));
+  expect(toast.error).toHaveBeenCalledOnce();
   localStorage.removeItem(name);
 });
