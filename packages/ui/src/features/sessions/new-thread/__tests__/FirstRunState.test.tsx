@@ -42,7 +42,7 @@ const ATLAS = { id: 'p1', name: 'atlas' };
 
 it('starts without a project and explains where the agent works', async () => {
   await show();
-  expect(screen.getByText(/has no repository/)).toBeVisible();
+  expect(screen.getByText('No project: the agent works without a repository')).toBeVisible();
   expect(selectProject).toHaveBeenCalledExactlyOnceWith(null);
 });
 

@@ -31,7 +31,6 @@ export function ComposerContext() {
   const percent = reportedPercent ?? (draft ? 0 : null);
   const aui = useAui();
   const port = useKnownDaemonPort();
-  const tokenDescription = useId();
   if (percent == null) return null;
 
   const usage = state?.contextUsage;
@@ -39,27 +38,18 @@ export function ComposerContext() {
     usage == null ? undefined : `${formatTokenCount(usage.totalTokens)} / ${formatTokenCount(usage.maxTokens)} tokens`;
   const compact = () => aui.thread.append({ role: 'user', content: [{ type: 'text', text: COMPACT_COMMAND }] });
   return (
-    <>
-      {tokens && (
-        <span id={tokenDescription} hidden>
-          {tokens}
-        </span>
-      )}
-      <ContextCard
-        percent={percent}
-        tokens={tokens}
-        descriptionId={tokens ? tokenDescription : undefined}
-        compact={compact}
-        source={{ port, chatId: state?.chatId?.startsWith('__LOCALID_') ? undefined : state?.chatId, totals: usage }}
-      />
-    </>
+    <ContextCard
+      percent={percent}
+      tokens={tokens}
+      compact={compact}
+      source={{ port, chatId: state?.chatId?.startsWith('__LOCALID_') ? undefined : state?.chatId, totals: usage }}
+    />
   );
 }
 
 type ContextCardProps = {
   percent: number;
   tokens?: string;
-  descriptionId?: string;
   compact: () => void;
   /** Where the breakdown comes from: fetched when the card opens, once a turn. */
   source: BreakdownSource;
@@ -79,7 +69,7 @@ function useCanCompact(): boolean {
   return reported ? matchCommandInvocation(COMPACT_COMMAND, commands) != null : adapterId === 'claude';
 }
 
-function ContextCard({ percent, tokens, descriptionId, compact, source }: ContextCardProps) {
+function ContextCard({ percent, tokens, compact, source }: ContextCardProps) {
   const [open, setVisible] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const dismiss = () => {
@@ -90,17 +80,17 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
   const action = useRef<HTMLButtonElement>(null);
   const displayPercent = Math.round(percent);
   const full = percent >= COMPACT_AT;
+  const label = `Context ${displayPercent}% used${tokens ? ` · ${tokens}` : ''}`;
   const canCompact = useCanCompact() && source.chatId != null;
   const tone = full ? 'text-crit!' : percent >= WARN_AT ? 'text-warning!' : QUIET;
 
   return (
     <Popover open={open} onOpenChange={setVisible}>
-      <ComposerHint label={`Context ${displayPercent}% used`}>
+      <ComposerHint label={label}>
         <PopoverTrigger asChild>
           <Button
             ref={trigger}
-            aria-label={`Context ${displayPercent}% used`}
-            aria-describedby={descriptionId}
+            aria-label={label}
             variant="ghost"
             size="icon"
             data-testid="composer-context-percent"

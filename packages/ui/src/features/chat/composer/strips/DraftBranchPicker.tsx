@@ -10,9 +10,8 @@
  */
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useMemo, useRef, useState } from 'react';
-import { ChevronDown, FolderGit2, FolderPlus, Timer } from 'lucide-react';
+import { ChevronDown, FolderGit2, FolderPlus, Monitor, Timer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { BranchIcon } from '@/components/ui/glyphs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { BranchPopover } from '@/features/git/BranchPopover';
@@ -33,7 +32,7 @@ import { requestGitConfirm } from '@/features/git/git-confirm';
 import { useFolderSessions } from './use-folder-sessions';
 import { useBranchData } from './use-branch-data';
 
-const ENV_ICON = { local: BranchIcon, temporary: Timer, 'new-worktree': FolderPlus, worktree: FolderGit2 } as const;
+const ENV_ICON = { local: Monitor, temporary: Timer, 'new-worktree': FolderPlus, worktree: FolderGit2 } as const;
 
 interface BranchProps {
   localId: string;
@@ -54,7 +53,7 @@ function useBranchPicker({ localId, projectId, draft }: BranchProps) {
   const projectPath = useProjectsStore((s) => s.projects.find((candidate) => candidate.id === projectId)?.path);
   const selectedFolder = draft.boundProjectPath;
   const actualFolder = selectedFolder ?? projectPath;
-  const { active, label } = useFolderSessions(projectId, projectPath);
+  const { active, lastUse } = useFolderSessions(projectId, projectPath);
   const busy = active(actualFolder);
   const [open, setOpen] = useState(false);
   const [managing, setManaging] = useState(false);
@@ -76,7 +75,7 @@ function useBranchPicker({ localId, projectId, draft }: BranchProps) {
     localId,
     selectedFolder,
     busy,
-    label,
+    lastUse,
     open,
     setOpen,
     managing,
@@ -177,7 +176,7 @@ function branchMenu(
   pickBranch: ReturnType<typeof branchActions>['pickBranch'],
   actions: ReturnType<typeof worktreeActions>,
 ) {
-  const { data, worktrees, env, checked, canUseGit, label, current, set, setOpen } = picker;
+  const { data, worktrees, env, checked, canUseGit, lastUse, current, set, setOpen } = picker;
   const { openManager, toggleNewWorktree, toggleTemporary } = actions;
   return (
     <PopoverContent
@@ -193,7 +192,7 @@ function branchMenu(
         env={env}
         checked={checked}
         canUseGit={canUseGit}
-        sessionAt={label}
+        lastUse={lastUse}
         onCreateWorktree={(branchName) => {
           if (!canUseGit || !current) return;
           set({ kind: 'new-worktree', base: env.kind === 'new-worktree' ? env.base : current, branchName });
@@ -239,15 +238,22 @@ export function DraftBranchPicker(props: BranchProps) {
         {branchMenu(picker, pickBranch, actions)}
       </Popover>
       {picker.offer && picker.current && picker.canUseGit && (
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          data-testid="composer-busy-worktree"
-          onClick={actions.toggleNewWorktree}
-        >
-          Use a new worktree
-        </Button>
+        <span data-busy-note className="ml-auto flex h-7 min-w-0 items-center gap-2 pr-2 pl-2 text-body">
+          <FadeLabel className="text-muted-foreground">
+            <span role="status">
+              {picker.busy.length} {picker.busy.length === 1 ? 'session is' : 'sessions are'} working in this folder
+            </span>
+          </FadeLabel>
+          <Button
+            type="button"
+            variant="link"
+            data-testid="composer-busy-worktree"
+            className="h-6 px-0 text-body"
+            onClick={actions.toggleNewWorktree}
+          >
+            Use a new worktree
+          </Button>
+        </span>
       )}
     </>
   );

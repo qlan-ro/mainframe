@@ -43,9 +43,14 @@ export function PendingTuning({ warning, contextTokens, modelLocked }: ModelPick
       className="flex flex-wrap items-center gap-2 border-t border-picker-hair px-3 py-2 text-meta text-picker-sub"
     >
       <span role="status" className="flex-1">
-        Resending{tokens ? ` (${tokens} tokens)` : ' the conversation'} may cost more
+        Next message re-sends {tokens ? `${tokens} tokens` : 'the conversation'}
       </span>
-      <Button variant="ghost" data-testid="composer-tuning-warning-cancel" onClick={warning.cancel}>
+      <Button
+        variant="outline"
+        className="text-picker-ink"
+        data-testid="composer-tuning-warning-cancel"
+        onClick={warning.cancel}
+      >
         Cancel
       </Button>
       <Button

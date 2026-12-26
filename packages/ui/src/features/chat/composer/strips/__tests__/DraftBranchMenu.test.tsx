@@ -24,7 +24,7 @@ const menu = (branches: BranchInfo[] | null, env: DraftEnvironment = LOCAL) => (
     }}
     worktrees={[]}
     onLocal={vi.fn()}
-    sessionAt={() => undefined}
+    lastUse={() => ({ working: false })}
     onCreateWorktree={create}
     env={env}
     checked="main"

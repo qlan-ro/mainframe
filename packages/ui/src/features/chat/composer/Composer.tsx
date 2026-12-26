@@ -25,7 +25,6 @@ import { ComposerContext } from './config-toolbar/ComposerContext';
 import { ComposerCardProvider } from './composer-card-context';
 import { ComposerAddMenu } from './attachments/ComposerAddMenu';
 import { useLongTextPaste } from './attachments/use-long-text-paste';
-import { DraftTask } from '@/features/sessions/new-thread/DraftTask';
 import { ComposerAttachments } from './attachments/ComposerAttachmentStrip';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { KnowledgeAudience } from '@/features/projects/KnowledgeAudience';
@@ -45,7 +44,12 @@ import { useWaitsOnAnswer } from './send/use-waits-on-answer';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { ComputerStrip } from './strips/ComputerRow';
 import { TopStrip } from './strips/TopStrip';
-import { ComposerVoiceButton, ComposerVoicePanel, useVoiceField } from '@/features/voice/ComposerVoice';
+import {
+  ComposerVoiceButton,
+  ComposerVoicePanel,
+  useDictationButtons,
+  useVoiceField,
+} from '@/features/voice/ComposerVoice';
 
 /** What an empty field says (C7). Mid-run it is the only place the delivery choice shows (C9). */
 function usePlaceholder(hasLiveQuote: boolean, side: boolean): string {
@@ -100,6 +104,7 @@ function ComposerCard({
   const enterWhileRunning = useEnterMode();
   const canSteer = useCanSteer();
   const words = useVoiceField();
+  const dictation = useDictationButtons();
   const voice = variant !== 'side' && words;
   const placeholder = usePlaceholder(hasLiveQuote, variant === 'side');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -179,7 +184,6 @@ function ComposerCard({
               {variant !== 'side' && <ComposerVoicePanel />}
               <QueuedRows />
               <KnowledgeAudience />
-              {threadId && <DraftTask threadId={threadId} />}
               <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
               {threadId && <ComposerSegments threadId={threadId} />}
             </InputGroupAddon>
@@ -216,6 +220,7 @@ function ComposerCard({
                     {variant !== 'side' && <ComposerVoiceButton />}
                     <SendControls
                       live={canSend && variant !== 'side' && <ComposerVoiceButton live />}
+                      instead={variant !== 'side' && dictation}
                       submit={submit}
                       pending={pending}
                       needsProject={needsProject}

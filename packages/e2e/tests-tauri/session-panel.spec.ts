@@ -500,7 +500,7 @@ test.describe('§bottom-strip — under the composer', () => {
     const branch = page.getByTestId('composer-branch');
     await expect(branch).toBeVisible({ timeout: 15_000 });
     await expect(branch).toContainText('main');
-    await expect(page.getByTestId('composer-worktree-trigger')).toContainText('Local');
+    await expect(page.getByTestId('composer-worktree-trigger')).toContainText('Your folder');
     // It IS the branch manager (git-branch.spec.ts drives it): a plain element
     // would mean the entry point regressed.
     await expect(branch).toHaveRole('button');
@@ -562,7 +562,7 @@ test.describe('§session-panel — context percentage (composer)', () => {
     await sendMessage(page, 'Explain what TypeScript generics are in two sentences.');
     await waitForIdle(page, 60_000);
 
-    await expect(percentage).toHaveAccessibleName(/^Context \d+% used$/, { timeout: 15_000 });
+    await expect(percentage).toHaveAccessibleName(/^Context \d+% used/, { timeout: 15_000 });
     const value = Number.parseInt((await percentage.getAttribute('aria-label'))?.replace(/\D+/g, '') ?? '', 10);
     expect(value).toBeGreaterThan(0);
     expect(value).toBeLessThanOrEqual(100);

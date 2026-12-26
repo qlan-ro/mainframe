@@ -138,9 +138,11 @@ it('groups notes by full path and edits the selected line only', () => {
   add(CODE, { ...CODE, startLine: 8, endLine: 8, note: 'earlier' } as NewDraftItem);
   strip();
   fireEvent.click(screen.getByTestId('composer-code-tile'));
+  expect(screen.queryByTestId('composer-note-input')).toBeNull();
+  fireEvent.click(screen.getByText('earlier'));
   fireEvent.change(screen.getByLabelText('Note on line 8'), { target: { value: 'updated' } });
   expect(notes()).toEqual(['Keep resets_at', 'updated']);
-  fireEvent.click(screen.getAllByText('Remove')[0]!);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove note on line 8' }));
   expect(notes()).toEqual(['Keep resets_at']);
 });
 

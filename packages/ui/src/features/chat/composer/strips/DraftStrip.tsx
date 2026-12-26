@@ -46,7 +46,7 @@ export function DraftStrip() {
   const [open, setOpen] = useState(false);
 
   return (
-    <div data-testid="composer-draft-strip" className={cn(TOP_STRIP, 'gap-1')}>
+    <div data-testid="composer-draft-strip" className={cn(TOP_STRIP, 'gap-1 has-[[data-busy-note]]:flex-wrap')}>
       {focused && <ProjectShortcut open={() => setOpen(true)} />}
       <WelcomeProjectPicker
         projectId={draft?.projectId}

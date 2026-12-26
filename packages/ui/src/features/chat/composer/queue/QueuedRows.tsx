@@ -68,7 +68,7 @@ function IconAction({
         data-testid={testId}
         aria-label={`${label} queued message`}
         onClick={onClick}
-        className="opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 size-6 rounded-sm text-muted-foreground hover:bg-sidebar-accent"
+        className="size-6 rounded-sm text-muted-foreground hover:bg-sidebar-accent"
       >
         {children}
       </Button>
@@ -97,15 +97,20 @@ function rowActions(row: QueueRow) {
           {row.action.label}
         </Button>
       )}
-      {row.onEdit && (
-        <IconAction label="Edit" testId="chat-queued-edit" onClick={row.onEdit}>
-          <PencilIcon className="size-4" />
-        </IconAction>
-      )}
-      {row.onRemove && (
-        <IconAction label="Remove" testId="chat-queued-cancel" onClick={row.onRemove}>
-          <XIcon className="size-4" />
-        </IconAction>
+      {(row.onEdit || row.onRemove) && (
+        // Out of the layout, not `hidden`, so Tab still reaches them.
+        <span className="absolute right-0.5 flex shrink-0 items-center gap-2 opacity-0 group-focus-within/row:static group-focus-within/row:opacity-100 group-hover/row:static group-hover/row:opacity-100">
+          {row.onEdit && (
+            <IconAction label="Edit" testId="chat-queued-edit" onClick={row.onEdit}>
+              <PencilIcon className="size-4" />
+            </IconAction>
+          )}
+          {row.onRemove && (
+            <IconAction label="Remove" testId="chat-queued-cancel" onClick={row.onRemove}>
+              <XIcon className="size-4" />
+            </IconAction>
+          )}
+        </span>
       )}
     </>
   );
@@ -122,8 +127,10 @@ function Row({ row, number, alone }: { row: QueueRow; number: number; alone: boo
       data-failed={row.failure ? true : undefined}
       data-sending={row.sending || undefined}
       className={cn(
-        'group/row flex min-h-8 min-w-0 items-center gap-2 rounded-md py-0.5 pr-0.5 pl-2.5 text-body motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1',
-        row.failure ? 'bg-fail/6 ring-1 ring-fail/28 ring-inset' : 'bg-queue-well',
+        'group/row relative flex min-h-8 min-w-0 items-center gap-2 rounded-md py-0.5 pr-2.5 pl-2.5 hover:pr-0.5 focus-within:pr-0.5 text-body motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1',
+        row.failure
+          ? 'bg-fail/6 ring-1 ring-fail/28 ring-inset'
+          : 'bg-queue-well hover:bg-sidebar-accent focus-within:bg-sidebar-accent',
       )}
     >
       {row.sending && <Spinner aria-hidden role="presentation" className="size-3.5 shrink-0 text-live" />}

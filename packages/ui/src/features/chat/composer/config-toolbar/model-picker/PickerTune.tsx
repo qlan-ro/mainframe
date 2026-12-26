@@ -34,8 +34,5 @@ export function PickerTune({ props, view, busy }: { props: ModelPickerProps; vie
   }
   if (!tuned) return <PickNote>{props.note?.()}</PickNote>;
   const provider = view.sources.find((source) => source.id === view.activeId)?.name ?? 'The CLI';
-  const group = view.sources.find(
-    (source) => source.adapterId === view.activeId && source.models.some((m) => m.id === view.currentModelId),
-  )?.group;
-  return <EffortSection props={props} model={tuned} provider={provider} group={group} busy={busy} />;
+  return <EffortSection props={props} model={tuned} provider={provider} busy={busy} />;
 }

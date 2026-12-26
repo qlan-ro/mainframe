@@ -2,6 +2,7 @@ import { pathWithin } from '@/lib/files/file-ref';
 import { useWorkingFolder } from '../tools/chat-file-bases';
 import { editsText, EditStats, RequestedEdits } from './RequestedEdits';
 import { editsTitle, requestedEdits, visibleEdits, type RequestedEdit } from './requested-edits';
+import { hasHiddenDetails } from './hidden-details';
 import { requestSummary } from './request-summary';
 import { folderWarning, RequestedFolder, requestedFolder } from './RequestedFolder';
 import { useRef, useState } from 'react';
@@ -275,7 +276,9 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
           </p>
         )}
         {folder && <RequestedFolder folder={folder} />}
-        <DetailsDisclosure text={detailsText} open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
+        {hasHiddenDetails(details, { command, edits }) && (
+          <DetailsDisclosure text={detailsText} open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
+        )}
         {offersAlways && <GrantList grants={grants} />}
         <OmittedList omitted={omitted} offersAlways={offersAlways} />
         <OptionsFooter

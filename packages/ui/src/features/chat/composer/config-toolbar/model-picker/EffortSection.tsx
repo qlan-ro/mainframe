@@ -11,7 +11,6 @@ import { useState, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import type { AdapterModel, EffortLevel } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
-import { PickerMark } from './PickerMark';
 import { StepSlider, type SliderLook } from './StepSlider';
 import { currentEffort, defaultEffort, effortLevels, effortName, effortOrigin } from './picker-effort';
 import type { ModelPickerProps } from './picker-props';
@@ -20,7 +19,6 @@ interface EffortSectionProps {
   props: ModelPickerProps;
   model: AdapterModel;
   provider: string;
-  group?: string;
   busy: boolean;
 }
 
@@ -31,7 +29,7 @@ const Keys = () => (
   </>
 );
 
-export function EffortSection({ props, model, provider, group, busy }: EffortSectionProps) {
+export function EffortSection({ props, model, provider, busy }: EffortSectionProps) {
   const { chat, providerDefaults } = props;
   const [asking, setAsking] = useState(false);
   const levels = effortLevels(model);
@@ -59,7 +57,7 @@ export function EffortSection({ props, model, provider, group, busy }: EffortSec
         busy && 'pointer-events-none opacity-50',
       )}
     >
-      <EffortHeading mark={{ adapterId: chat.adapterId, group }} label={model.label} side={levels.length > 1 && side} />
+      <EffortHeading label={model.label} side={levels.length > 1 && side} />
       {levels.length < 2 ? (
         <NoLevels testId={`composer-model-${model.id}-effort`} levels={levels} />
       ) : (
@@ -106,21 +104,17 @@ function ResetEffort({ props, model, origin, busy }: ResetEffortProps) {
 }
 
 interface EffortHeadingProps {
-  mark: { adapterId: string; group?: string };
   label: string;
   /** Who set the level, or how to give it up; false when the model has no scale. */
   side: ReactNode;
 }
 
-function EffortHeading({ mark, label, side }: EffortHeadingProps) {
+function EffortHeading({ label, side }: EffortHeadingProps) {
   return (
     <div className="mb-[7px] flex h-5 items-center gap-2 text-meta text-picker-sub">
-      <span className="flex min-w-0 flex-1 items-center gap-[5px]">
-        <PickerMark mark={mark} size={15} className="text-picker-mark" />
-        <FadeLabel data-testid="composer-model-caption" className="text-row font-medium">
-          {label}
-        </FadeLabel>
-      </span>
+      <FadeLabel data-testid="composer-model-caption" className="min-w-0 flex-1 text-row font-medium">
+        <span className="text-picker-ink">Effort</span> for {label}
+      </FadeLabel>
       {side !== false && (
         <span data-testid="composer-model-effort-origin" className="shrink-0">
           {side}

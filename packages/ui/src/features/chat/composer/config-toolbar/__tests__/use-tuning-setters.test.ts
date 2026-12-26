@@ -23,7 +23,8 @@ const { chats, session, patchDraftConfig, toast } = vi.hoisted(() => ({
 vi.mock('@/lib/api/chats', () => chats);
 vi.mock('@/lib/daemon/acp-session-config', () => session);
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
-vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig }));
+vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig, getDraftConfig: () => ({}) }));
+vi.mock('@/features/sessions/new-thread/unplaced-draft', () => ({ chooseUnplaced: vi.fn() }));
 vi.mock('@/features/sessions/new-thread/initialize-draft', () => ({ reinitializeDraftAdapter: vi.fn() }));
 
 import { useTuningSetters, type TuningSetterContext } from '../use-tuning-setters';
