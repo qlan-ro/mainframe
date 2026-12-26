@@ -89,6 +89,11 @@ export function ShortcutsCheatSheet({ entries = SHORTCUTS, dev = import.meta.env
           {sections.map(({ group, rows }) => (
             <section key={group} aria-label={group} data-testid={`shortcuts-cheat-sheet-group-${group.toLowerCase()}`}>
               <h3 className="px-2 pt-2 pb-1 text-label/[1.45] font-medium text-muted-foreground">{group}</h3>
+              {isMac && group === 'Sessions' && rows.some(({ entry }) => entry.id === 'sessions.tab-next') && (
+                <div className="flex justify-between px-2 py-1 text-body">
+                  Previous chat or close focused workspace tab<kbd className="font-sans text-title">⌘W</kbd>
+                </div>
+              )}
               {rows.map((binding) => (
                 <ShortcutRow key={binding.entry.id} binding={binding} isMac={isMac} />
               ))}

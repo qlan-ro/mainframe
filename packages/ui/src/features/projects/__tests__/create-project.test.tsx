@@ -11,7 +11,6 @@ import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { useProjectsStore } from '@/store/projects';
 import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
-import type { DraftRowState } from '@/features/sessions/sidebar/use-draft-row';
 
 const openHome = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/projects', () => ({ createNamedProject: vi.fn(), getProjects: vi.fn() }));
@@ -26,7 +25,6 @@ import { SessionsSection } from '@/features/sessions/SessionsSection';
 
 const northwind: Project = { id: 'nw', name: 'Northwind', path: '/nw', createdAt: '', lastOpenedAt: '' };
 const local = getActiveDaemon();
-const draft = { model: null } as unknown as DraftRowState;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -43,7 +41,6 @@ function show(projects: Project[]) {
           <SessionsSection
             projects={projects}
             groups={[]}
-            draft={draft}
             tags={{ names: [], synthetic: [], registry: {} as TagRegistry }}
           />
         </SidebarProvider>
@@ -67,9 +64,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it('offers the View menu and the "+" without hover, and "Create your first project" once the list is known to be empty', () => {
+it('offers one way to create the first project', () => {
   show([]);
-  for (const id of ['sidebar-view', 'project-add']) expect(screen.getByTestId(id)).not.toHaveClass('opacity-0');
+  for (const id of ['sidebar-view', 'project-add']) expect(screen.queryByTestId(id)).toBeNull();
   fireEvent.click(screen.getByTestId('project-create-first'));
   expect(screen.getByRole('dialog', { name: 'Create project' })).toBeInTheDocument();
 });
@@ -150,7 +147,7 @@ it.each([
 
 it('keeps what was typed on an Escape meant for the folder picker over it', () => {
   show([]);
-  fireEvent.click(screen.getByTestId('project-add'));
+  fireEvent.click(screen.getByTestId('project-create-first'));
   const name = screen.getByTestId('project-name');
   fireEvent.change(name, { target: { value: 'Northwind' } });
   act(() => useDirectoryPicker.setState({ pending: { mode: 'directory' } }));

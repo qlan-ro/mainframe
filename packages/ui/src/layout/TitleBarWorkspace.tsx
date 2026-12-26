@@ -1,3 +1,4 @@
+import { SurfaceRail } from './SurfaceRail';
 /**
  * TitleBarWorkspace — the title bar's workspace segment (W1, W2): the primary
  * pane's tabs, the `+`, then the Files toggle at the segment's right end (W3).
@@ -43,6 +44,7 @@ export function TitleBarWorkspace() {
       {/* Plain div under the drag region: the empty part of the segment drags the window. */}
       <div className="h-full min-w-3 flex-1 @max-[23rem]/trailing:min-w-0" />
       <FilesToggle />
+      <SurfaceRail id="chat" /> <SurfaceRail />
     </div>
   );
 }

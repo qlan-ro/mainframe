@@ -1,3 +1,4 @@
+import { SurfaceRail } from '../layout/SurfaceRail';
 import { useHome } from '@/features/projects/use-home';
 import { useShortcutAction as useNavShortcut } from '@/features/shortcuts/action-store';
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
@@ -94,6 +95,8 @@ function AuxiliaryHeader() {
       <SidebarToggle />
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <span className="min-w-0 truncate text-sm font-semibold">{label}</span>
+      <div className="flex-1" />
+      <SurfaceRail />
     </header>
   );
 }

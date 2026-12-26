@@ -82,12 +82,10 @@ it('goes Home from "No project" without folding or unfolding it', async () => {
   expect(screen.queryByTestId(`project-bots-${NO_PROJECT}`)).toBeNull();
 });
 
-it('lists a new session first in its project, and unfolds the project once it is sent', async () => {
+it('keeps drafts out of the list and unfolds the project after the first message', async () => {
   const chats = { alpha: { ...WEB, pinned: true }, beta: WEB };
-  const { update } = await show({ chats, draft: 'web' });
-  const draft = screen.getByTestId('sessions-draft-row');
-  expect(draft).toHaveTextContent('New session, Web,now');
-  expect(row('alpha')!.compareDocumentPosition(draft)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  const { update } = await show({ chats });
+  expect(screen.queryByTestId('sessions-draft-row')).toBeNull();
   expect(listed()).toEqual(['alpha']);
 
   let sent = '';
@@ -102,12 +100,13 @@ it('offers bots, a new session and pinning on a folded project as on an open one
   useSidebarPrefs.setState({ folded: { api: false } });
   await show({ chats: { alpha: API } });
   for (const id of ['web', 'api'])
-    for (const tool of ['bots', 'session', 'pin'])
+    for (const tool of ['bots', 'session', 'more'])
       expect(screen.getByTestId(`project-${tool}-${id}`)).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('project-bots-web'));
   expect(showBots).toHaveBeenCalledExactlyOnceWith('web');
 
-  fireEvent.click(screen.getByTestId('project-pin-api'));
+  fireEvent.click(screen.getByTestId('project-more-api'));
+  fireEvent.click(await screen.findByTestId('project-pin-api'));
   const names = () => screen.getAllByTestId(/^project-home-/).map((el) => el.dataset.testid);
   await waitFor(() => expect(names()).toEqual(['project-home-api', 'project-home-web']));
 });

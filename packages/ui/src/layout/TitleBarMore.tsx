@@ -1,5 +1,6 @@
-/** The title bar's ⋯ menu (D61): only the views that nothing else on screen opens. */
-import { Ellipsis, ScanSearch } from 'lucide-react';
+import { toggleCheatSheet } from '@/features/shortcuts/cheat-sheet-store';
+import { chordHint } from '@/features/shortcuts/chord-hint';
+import { Keyboard, Ellipsis, ScanSearch } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,19 +18,36 @@ export function TitleBarMore() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <TitleBarButton testId="title-bar-more" data-tut="automations" label="More">
+        <TitleBarButton
+          testId="title-bar-more"
+          data-tut="automations"
+          label="Automations, Setup Advisor and keyboard shortcuts"
+        >
           <Ellipsis className="size-4" />
         </TitleBarButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="center" className="w-52" data-testid="title-bar-more-menu">
+      <DropdownMenuContent align="center" className="w-72" data-testid="title-bar-more-menu">
         <DropdownMenuItem data-testid="title-bar-more-automations" onSelect={() => setView('automations')}>
           <BoltIcon />
-          Automations
+          <span>
+            Automations<span className="block text-meta text-muted-foreground">Run work on a schedule or event</span>
+          </span>
           {waiting > 0 && <span className="ml-auto text-xs text-warning tabular-nums">{waiting} waiting</span>}
         </DropdownMenuItem>
         <DropdownMenuItem data-testid="title-bar-more-advisor" onSelect={() => setView('advisor')}>
           <ScanSearch />
-          Setup Advisor
+          <span>
+            Setup Advisor
+            <span className="block text-meta text-muted-foreground">Check your tools and configuration</span>
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuItem data-testid="title-bar-more-shortcuts" onSelect={toggleCheatSheet}>
+          <Keyboard />
+          <span>
+            Keyboard shortcuts
+            <span className="block text-meta text-muted-foreground">See the keys for each action</span>
+          </span>
+          <span className="ml-auto">{chordHint('app.cheat-sheet')}</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

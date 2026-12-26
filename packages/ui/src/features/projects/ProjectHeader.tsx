@@ -1,7 +1,7 @@
 /** A project's name in the sidebar: opens its Home. Its tools show on hover, over the name's right end. */
 import type { ReactNode } from 'react';
-import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
-import { useHost } from '@/lib/host';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { getHost } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
 import { useProjectSettings } from './project-settings-store';
 import {
@@ -163,8 +163,8 @@ function HeadMenu({
   children,
 }: Pick<Props, 'group' | 'remove'> & { name: string; children: ReactNode }) {
   const { project } = group;
-  const local = useDaemonIsLocal();
-  const host = useHost();
+  const local = getActiveDaemon().kind === 'local';
+
   const { setProjectPinned, setProjectsHidden } = useSidebarPrefs.getState();
   return (
     <ContextMenu>
@@ -188,8 +188,8 @@ function HeadMenu({
               <ContextMenuItem
                 data-testid={`project-reveal-${group.id}`}
                 onSelect={() =>
-                  void host.fs
-                    .showItemInFolder(project.path)
+                  void getHost()
+                    .fs.showItemInFolder(project.path)
                     .catch(() => mfToast.error('Couldn’t reveal the project folder'))
                 }
               >

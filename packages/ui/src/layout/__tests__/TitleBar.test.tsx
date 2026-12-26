@@ -7,7 +7,7 @@ vi.mock('../UpdateButton', () => ({ UpdateButton: () => null }));
 
 import { SidebarToggle, TitleBar } from '../TitleBar';
 
-it('ends with the surfaces, More, Search and the theme, and hands the surfaces over once the sidebar is hidden', () => {
+it('keeps the sidebar switch before the menu, search and theme in both layouts', () => {
   const receive = vi.fn();
   const unsubscribe = onSurfaceIntent(receive);
   const change = vi.fn();
@@ -24,9 +24,14 @@ it('ends with the surfaces, More, Search and the theme, and hands the surfaces o
       .getAllByRole('button')
       .map((button) => button.ariaLabel);
   const { rerender } = render(bar(true));
-  expect(labels(screen.getByTestId('title-bar'))).toEqual(['Chat', 'Workspace', 'More', 'Search', 'Switch to dark']);
-  expect(screen.getByTestId('title-bar-actions').parentElement).toHaveStyle({ paddingLeft: '80px' });
-  expect(labels(screen.getByRole('main'))).toEqual(['Hide sidebar']);
+  expect(labels(screen.getByTestId('title-bar'))).toEqual([
+    'Hide sidebar',
+    'Automations, Setup Advisor and keyboard shortcuts',
+    'Search',
+    'Switch to dark',
+  ]);
+  expect(screen.getByTestId('title-bar-actions').parentElement).toHaveStyle({ paddingLeft: '84px' });
+  expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   expect(receive).toHaveBeenCalledWith({ type: 'open-search-palette' });
   unsubscribe();
@@ -34,8 +39,13 @@ it('ends with the surfaces, More, Search and the theme, and hands the surfaces o
   expect(change).toHaveBeenLastCalledWith(false);
 
   rerender(bar(false));
-  expect(screen.queryByTestId('title-bar-actions')).toBeNull();
-  expect(labels(screen.getByRole('main'))).toEqual(['Chat', 'Workspace', 'Show sidebar']);
+  expect(within(screen.getByTestId('title-bar')).queryByRole('button')).toBeNull();
+  expect(labels(screen.getByRole('main'))).toEqual([
+    'Show sidebar',
+    'Automations, Setup Advisor and keyboard shortcuts',
+    'Search',
+    'Switch to dark',
+  ]);
   const show = screen.getByRole('button', { name: 'Show sidebar' });
   expect(show.parentElement).toHaveStyle({ paddingLeft: '80px' });
   fireEvent.click(show);
