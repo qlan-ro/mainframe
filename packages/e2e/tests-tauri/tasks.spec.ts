@@ -410,23 +410,13 @@ test.describe('§tasks', () => {
     // Default sort = number descending (newest first): #5, #4, #3.
     await expect(cards).toHaveText([/#5/, /#4/, /#3/]);
 
-    // SortMenu is a native DropdownMenu whose radio items `preventDefault()` on
-    // select (SortMenu.tsx), so it stays open across picks — one trigger click,
-    // then both picks in place. Re-clicking the trigger would toggle the open
-    // menu SHUT, and the second option would never be there to click.
-    await page.getByTestId('tasks-sort-menu').click();
-    // Picking the already-active key flips its direction: #3, #4, #5.
-    await page.getByTestId('tasks-sort-option-number').click();
+    await page.getByTestId('tasks-sort').click();
+    await page.getByTestId('tasks-sort-number-asc').click();
     await expect(cards).toHaveText([/#3/, /#4/, /#5/]);
 
-    // First pick of Priority defaults to ascending (critical=0 first): #5, #3, #4.
-    await page.getByTestId('tasks-sort-option-priority').click();
+    await page.getByTestId('tasks-sort').click();
+    await page.getByTestId('tasks-sort-priority-asc').click();
     await expect(cards).toHaveText([/#5/, /#3/, /#4/]);
-
-    // Close deterministically — a modal DropdownMenu left open puts
-    // `pointer-events: none` on the document and breaks the next click.
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('tasks-sort-option-priority')).toHaveCount(0, { timeout: 5_000 });
 
     await closeBoard(page);
   });

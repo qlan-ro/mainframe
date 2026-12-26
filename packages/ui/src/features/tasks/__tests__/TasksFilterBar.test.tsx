@@ -111,21 +111,18 @@ describe('TasksFilterBar — projects', () => {
   });
 });
 
-describe('TasksFilterBar — sort menu', () => {
-  it('labels the trigger with the current key and direction', () => {
-    renderBar(EMPTY, [], { key: 'priority', dir: 'asc' });
-    expect(screen.getByTestId('tasks-sort-menu').textContent).toContain('Priority ↑');
-  });
-
-  it.each<[TodoSort, TodoSort['key'], TodoSort]>([
-    [{ key: 'number', dir: 'desc' }, 'type', { key: 'type', dir: 'asc' }],
-    [{ key: 'priority', dir: 'asc' }, 'updated', { key: 'updated', dir: 'desc' }],
-    [{ key: 'priority', dir: 'asc' }, 'priority', { key: 'priority', dir: 'desc' }],
-    [{ key: 'number', dir: 'desc' }, 'number', { key: 'number', dir: 'asc' }],
-  ])('from %o, picking %s emits a new key default or toggles the active one', async (sort, key, expected) => {
-    const { onSortChange } = renderBar(EMPTY, [], sort);
-    await userEvent.click(screen.getByTestId('tasks-sort-menu'));
-    await userEvent.click(screen.getByTestId(`tasks-sort-option-${key}`));
-    expect(onSortChange).toHaveBeenCalledExactlyOnceWith(expected);
-  });
+it('names each order of the tasks in words, and picks one in a click', async () => {
+  const { onSortChange } = renderBar(EMPTY, [], { key: 'number', dir: 'desc' });
+  const menu = screen.getByRole('combobox', { name: 'Sort order' });
+  expect(menu).toHaveTextContent('Newest first');
+  await userEvent.click(menu);
+  expect(screen.getAllByRole('option').map((order) => order.textContent)).toEqual([
+    'Newest first',
+    'Oldest first',
+    'Recently updated',
+    'Most urgent first',
+    'By type',
+  ]);
+  await userEvent.click(screen.getByRole('option', { name: 'Most urgent first' }));
+  expect(onSortChange).toHaveBeenCalledExactlyOnceWith({ key: 'priority', dir: 'asc' });
 });
