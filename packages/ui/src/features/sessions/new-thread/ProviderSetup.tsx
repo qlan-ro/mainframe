@@ -19,6 +19,12 @@ async function localSetup() {
   return { api: createProviderSetupApi(http), port, canRun: !!token };
 }
 
+function setupStatus({ run, installed }: LocalProviderStatus) {
+  if (run?.state === 'running')
+    return run.step === 'sign-in' ? 'Finish signing in through your browser' : 'Installing…';
+  return installed ? 'Needs sign-in' : 'Not installed';
+}
+
 function InstallRow({
   row,
   api,
@@ -48,26 +54,21 @@ function InstallRow({
   };
   return (
     <div className="flex items-center gap-3 px-2 py-1">
-      <div className="min-w-0 flex-1">
-        <p className="text-body font-medium">{provider === 'claude' ? 'Claude Code' : 'Codex'}</p>
-        <p role="status" className="text-meta text-muted-foreground wrap-anywhere">
-          {run?.error ??
-            blocked ??
-            (running
-              ? cancel
-                ? 'Finish signing in in your browser'
-                : 'Installing…'
-              : installed
-                ? 'Installed'
-                : 'Not installed')}
-        </p>
-      </div>
+      <ProviderStatus row={row} />
       {blocked || !canRun ? (
-        <Button variant="outline" onClick={() => void getHost().shell.openExternal(row.docsUrl)}>
+        <Button
+          data-testid={`provider-docs-${provider}`}
+          variant="outline"
+          onClick={() => void getHost().shell.openExternal(row.docsUrl)}
+        >
           Setup instructions
         </Button>
       ) : (
-        <Button disabled={busy || (running && !cancel)} onClick={() => void start()}>
+        <Button
+          data-testid={`provider-setup-${provider}`}
+          disabled={busy || (running && !cancel)}
+          onClick={() => void start()}
+        >
           {label}
         </Button>
       )}
@@ -75,7 +76,7 @@ function InstallRow({
   );
 }
 
-function SetupList({ onBegin }: { onBegin: () => void }) {
+function useProviderCheck(onBegin: () => void) {
   const [setup, setSetup] = useState<Awaited<ReturnType<typeof localSetup>>>();
   const [rows, setRows] = useState<LocalProviderStatus[]>([]);
   const [failed, setFailed] = useState(false);
@@ -111,11 +112,21 @@ function SetupList({ onBegin }: { onBegin: () => void }) {
     setRows((prev) => prev.map((item) => (item.provider === row.provider ? row : item)));
     retry((n) => n + 1);
   };
+  return { failed, retry, setup, rows, update };
+}
+
+function SetupList({ onBegin }: { onBegin: () => void }) {
+  const { failed, retry, setup, rows, update } = useProviderCheck(onBegin);
   if (failed)
     return (
-      <Button variant="outline" onClick={() => retry((n) => n + 1)}>
-        Check providers again
-      </Button>
+      <div>
+        <p role="alert" className="text-body text-fail">
+          Couldn’t check which providers are installed.
+        </p>
+        <Button data-testid="provider-check-retry" variant="outline" onClick={() => retry((n) => n + 1)}>
+          Check providers again
+        </Button>
+      </div>
     );
   if (!setup || rows.some((row) => row.account === 'signed-in') || !rows.length) return null;
   return (
@@ -135,4 +146,27 @@ export function ProviderSetup() {
   return (started || missing) && getActiveDaemon().kind !== 'remote' ? (
     <SetupList onBegin={() => setStarted(true)} />
   ) : null;
+}
+
+function ProviderStatus({ row }: { row: LocalProviderStatus }) {
+  const { provider, run, blocked } = row;
+  const signInUrl = run?.state === 'running' && run.step === 'sign-in' ? run.signInUrl : undefined;
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="text-body font-medium">{provider === 'claude' ? 'Claude Code' : 'Codex'}</p>
+      <p role="status" className="text-meta text-muted-foreground wrap-anywhere">
+        {run?.error ?? blocked ?? setupStatus(row)}
+      </p>
+      {signInUrl && (
+        <Button
+          data-testid={`provider-open-sign-in-${provider}`}
+          variant="outline"
+          size="xs"
+          onClick={() => void getHost().shell.openExternal(signInUrl)}
+        >
+          Open sign-in page
+        </Button>
+      )}
+    </div>
+  );
 }

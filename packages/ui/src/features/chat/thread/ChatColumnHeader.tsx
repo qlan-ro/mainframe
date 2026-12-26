@@ -5,6 +5,8 @@ import { cloudConfigured } from '@/features/cloud/account';
 import { useProjectPeople } from '@/features/cloud/use-project-people';
 import { useDirectBot } from '@/features/projects/bot-directory';
 import { useProjectSettings } from '@/features/projects/project-settings-store';
+import { useAuiState } from '@assistant-ui/react';
+import { useDraftSurface } from '@/features/sessions/new-thread/use-draft-surface';
 import { SessionPanelToggle } from '@/features/session-panel/SessionPanelToggle';
 import { useHasSessionDetails } from '@/features/session-panel/use-has-session-details';
 import { SessionActions } from '@/features/session-actions/SessionActions';
@@ -63,6 +65,7 @@ function ProjectTools({ projectId, chatId }: { projectId: string; chatId?: strin
 
 function SessionHeader() {
   const title = useConversationTitle();
+  const { firstRun } = useDraftSurface(useAuiState((s) => s.threads.mainThreadId));
   const details = useHasSessionDetails(title.chatId);
   return (
     <>
@@ -79,7 +82,7 @@ function SessionHeader() {
       {title.kind === 'project' && title.projectId && (
         <ProjectTools projectId={title.projectId} chatId={title.chatId} />
       )}
-      {details && <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />}
+      {!firstRun && details && <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />}
       <PageHeaderTools />
     </>
   );
