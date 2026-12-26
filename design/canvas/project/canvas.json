@@ -162,7 +162,7 @@
       "title": "Chat — composer, from draft to stop",
       "w": 2772,
       "x": 0,
-      "y": 3460
+      "y": 5739
     },
     "Chat-ComposerMenus.dc.html": {
       "h": 3284,
@@ -170,7 +170,7 @@
       "title": "Chat — composer menus",
       "w": 2772,
       "x": 0,
-      "y": 4291
+      "y": 9583
     },
     "Chat-SessionPanel-ActivitySection.dc.html": {
       "h": 2800,
@@ -226,7 +226,7 @@
       "title": "iPhone transcript",
       "w": 2748,
       "x": 8000,
-      "y": 500
+      "y": 720
     },
     "Chat-Thread.dc.html": {
       "h": 4706,
@@ -478,7 +478,7 @@
       "title": "Workspace — empty, process and URL entry",
       "w": 3024,
       "x": 0,
-      "y": 7336
+      "y": 8256
     },
     "Workspace-SessionPanel.dc.html": {
       "h": 2060,
@@ -518,7 +518,7 @@
       "title": "Chat — composer focus and gates",
       "w": 2772,
       "x": 0,
-      "y": 7631
+      "y": 13287
     },
     "Chat-States-Failures.dc.html": {
       "h": 1040,
@@ -542,7 +542,7 @@
       "title": "Workspace — review could not load",
       "w": 1536,
       "x": 0,
-      "y": 9503
+      "y": 9876
     },
     "Settings-Errors.dc.html": {
       "h": 748,
@@ -566,7 +566,7 @@
       "title": "Tasks — field focus and errors",
       "w": 3024,
       "x": 0,
-      "y": 16824
+      "y": 17796
     },
     "Foundations-Tokens.dc.html": {
       "h": 2309,
@@ -582,7 +582,7 @@
       "title": "Workspace — tabs in the title bar",
       "w": 2172,
       "x": 0,
-      "y": 10751
+      "y": 11124
     },
     "Settings-Chat.dc.html": {
       "h": 1784,
@@ -590,7 +590,7 @@
       "title": "Settings — Chat",
       "w": 1536,
       "x": 0,
-      "y": 17444
+      "y": 18756
     },
     "Settings-General-Links.dc.html": {
       "h": 748,
@@ -598,7 +598,7 @@
       "title": "Settings — links and finished work",
       "w": 2390,
       "x": 0,
-      "y": 19388
+      "y": 21948
     },
     "Workspace-Chats.dc.html": {
       "h": 4004,
@@ -622,7 +622,7 @@
       "title": "Chat — steering with attachments",
       "w": 1536,
       "x": 0,
-      "y": 10211
+      "y": 15307
     },
     "Chat-States-Live.dc.html": {
       "h": 2888,
@@ -637,7 +637,7 @@
       "page": "shell",
       "title": "Pending requests",
       "w": 900,
-      "x": 3050,
+      "x": 3232,
       "y": 7950
     },
     "Chat-RequestToastsGrouped.dc.html": {
@@ -645,7 +645,7 @@
       "page": "shell",
       "title": "Requests from one session",
       "w": 1064,
-      "x": 4060,
+      "x": 4340,
       "y": 7950
     },
     "Settings-RequestToasts.dc.html": {
@@ -662,7 +662,7 @@
       "title": "Chat · questions from the agent",
       "w": 2511,
       "x": 0,
-      "y": 12351
+      "y": 18499
     },
     "Chat-Thread-Questions.dc.html": {
       "h": 2060,
@@ -694,7 +694,7 @@
       "title": "Clean up history",
       "w": 3024,
       "x": 0,
-      "y": 20296
+      "y": 24168
     },
     "Shell-SidebarHistory.dc.html": {
       "h": 900,
@@ -702,7 +702,7 @@
       "title": "A project with a long history",
       "w": 1440,
       "x": 0,
-      "y": 9280
+      "y": 10248
     },
     "Projects-Home.dc.html": {
       "h": 2060,
@@ -726,7 +726,7 @@
       "title": "Bots",
       "w": 3024,
       "x": 0,
-      "y": 4440
+      "y": 6384
     },
     "Projects-Shared.dc.html": {
       "h": 3032,
@@ -734,7 +734,7 @@
       "title": "A shared project",
       "w": 3024,
       "x": 0,
-      "y": 6660
+      "y": 8604
     },
     "Projects-HandOff.dc.html": {
       "h": 2060,
@@ -742,7 +742,7 @@
       "title": "Hand off a chat",
       "w": 3024,
       "x": 0,
-      "y": 9852
+      "y": 11796
     },
     "Settings-Workers.dc.html": {
       "h": 2060,
@@ -750,7 +750,7 @@
       "title": "Settings — account and workers",
       "w": 3024,
       "x": 0,
-      "y": 21544
+      "y": 26388
     },
     "Settings-Credentials.dc.html": {
       "h": 1088,
@@ -758,7 +758,7 @@
       "title": "Settings — credentials",
       "w": 3024,
       "x": 0,
-      "y": 23764
+      "y": 29580
     },
     "Settings-Voice.dc.html": {
       "h": 1088,
@@ -766,7 +766,7 @@
       "title": "Settings — voice",
       "w": 3024,
       "x": 0,
-      "y": 25012
+      "y": 30828
     }
   },
   "createdOnFiles": {
@@ -786,11 +786,7 @@
     "view": "canvas",
     "page": "overview"
   },
-  "noteOrder": [
-    "proposalsHowTo",
-    "sessionPanelTitle",
-    "sessionPanelGuide"
-  ],
+  "noteOrder": ["proposalsHowTo", "sessionPanelTitle", "sessionPanelGuide"],
   "notes": {
     "proposalsHowTo": {
       "fill": "blue",

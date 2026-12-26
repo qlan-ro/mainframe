@@ -10,15 +10,19 @@ export const groups: CaptureGroup[] = [
     before,
     seed,
     states: [
-      menu('project', '**Project** (⌘;): recent first, then “No project”.', async ({ page, vars }) => {
-        await page.getByTestId('sidebar-action-new-thread').click();
-        await page.getByTestId('sessions-welcome').waitFor();
-        await page.getByTestId('welcome-project').click();
-        await page.getByTestId(`welcome-project-${vars['project']}`).click();
-        await page.getByTestId('composer-branch-picker').waitFor();
-        await page.getByTestId('welcome-project').click();
-      }),
-      menu('branch', '**Branch** (K7). Choose where to work, then find a branch.', async ({ page }) => {
+      menu(
+        'project',
+        '**Project.** Search recent projects, work without one or create a project.',
+        async ({ page, vars }) => {
+          await page.getByTestId('sidebar-action-new-thread').click();
+          await page.getByTestId('sessions-welcome').waitFor();
+          await page.getByTestId('welcome-project').click();
+          await page.getByTestId(`welcome-project-${vars['project']}`).click();
+          await page.getByTestId('composer-branch-picker').waitFor();
+          await page.getByTestId('welcome-project').click();
+        },
+      ),
+      menu('branch', '**Branch.** Search for a branch or type a new name.', async ({ page }) => {
         await page.getByTestId('composer-branch-picker').click();
         await page.getByTestId('composer-branch-option-main').waitFor();
       }),
@@ -27,7 +31,7 @@ export const groups: CaptureGroup[] = [
         await page.getByTestId('composer-branch-search').fill('fix/quota-window');
         await page.getByTestId('composer-branch-create').waitFor();
       }),
-      menu('branch-worktree', '**New worktree on**: name the branch it creates.', async ({ page }) => {
+      menu('branch-worktree', '**New worktree.** Choose a branch for the new folder.', async ({ page }) => {
         await page.getByTestId('composer-branch-picker').click();
         await page.getByTestId('composer-branch-new-worktree').click();
       }),
@@ -62,8 +66,7 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'model-session',
-        caption:
-          '**During a chat**, browse providers by icon. Choosing a model switches the chat to its provider (C5).',
+        caption: '**During a chat.** Choose a provider to see its models and what switching will share.',
         crop: around(420),
         wait: 500,
         setup: async ({ page, vars }) => {
@@ -93,7 +96,7 @@ export const groups: CaptureGroup[] = [
       ),
       menu(
         'branches',
-        '**Branch**: today’s branch menu, from the bottom strip.',
+        '**Branch.** Switch branches from the bottom of the chat.',
         async ({ page }) => {
           await page.getByTestId('composer-branch').click();
           await page.getByTestId('git-branch-popover').waitFor();
@@ -151,11 +154,21 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'attachment-steer-fallback',
-        caption: '**Steer fell back to the queue.** The queue row and the toast appear together.',
+        caption:
+          '**Queued with an image.** The agent couldn’t take the attachment mid-turn. The message waits for the next turn.',
         setup: async ({ page }) => {
           await field(page).press('Alt+Enter');
-          await page.getByText('Message queued', { exact: true }).waitFor();
-          await page.getByTestId('chat-queued-message').first().waitFor();
+          await page.getByTestId('chat-queued-message').filter({ hasText: 'Also cover the DST case' }).waitFor();
+          await parkPointer(page);
+        },
+      },
+      {
+        id: 'attachment-back',
+        caption: '**Edit a queued message.** The text and image return to the message box.',
+        setup: async ({ page }) => {
+          await page.getByText('Trying again without steering', { exact: true }).waitFor({ state: 'hidden' });
+          await page.getByTestId('chat-queued-edit').click();
+          await page.getByTestId('composer-attachment-tile').waitFor();
           await parkPointer(page);
         },
       },

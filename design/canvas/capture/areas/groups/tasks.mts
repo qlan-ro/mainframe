@@ -23,8 +23,7 @@ async function populated(ctx: CaptureContext) {
   await click(page, 'edit-save');
   await page.getByTestId('tasks-card-1').waitFor();
   await create(page, 'Document the callback URL');
-  await click(page, 'edit-status');
-  await page.getByRole('option', { name: 'In progress', exact: true }).click();
+  await click(page, 'edit-status-in_progress');
   await click(page, 'edit-save');
   await page.getByTestId('tasks-card-2').waitFor();
   await parkPointer(page);
@@ -34,22 +33,20 @@ function shot(id: string, caption: string, setup: (p: Page) => Promise<void>, cr
 }
 const details = [
   shot('edit-modal', 'New task', (p) => create(p, 'Check for duplicate callbacks')),
-  ...['type', 'priority', 'status'].map((key, i) =>
-    shot('edit-' + key, 'Choose ' + key, async (p) => {
-      if (i) await p.keyboard.press('Escape');
-      await click(p, 'edit-' + key);
-    }),
-  ),
-  shot('label-autocomplete', 'Complete a label', async (p) => {
+  shot('edit-type', 'Choose the task type', (p) => click(p, 'edit-type')),
+  shot('edit-priority', 'Set priority to High', async (p) => {
     await p.keyboard.press('Escape');
-    await p.locator('[data-testid="tasks-edit-status"]:focus').waitFor();
+    await click(p, 'edit-priority-high');
+  }),
+  shot('edit-status', 'Mark the task in progress', (p) => click(p, 'edit-status-in_progress')),
+  shot('label-autocomplete', 'Complete a label', async (p) => {
     await p.getByTestId('tasks-label-input').fill('auth');
   }),
   shot('dependency-picker', 'Choose a dependency', async (p) => {
     await click(p, 'dep-input');
     await p.getByTestId('tasks-dep-opt-1').waitFor();
   }),
-  shot('filter-priority', 'Filter by priority', async (p) => {
+  shot('filter-priority', 'Choose a task filter', async (p) => {
     await click(p, 'edit-title');
     await p.getByRole('button', { name: 'Cancel', exact: true }).click();
     await p.getByRole('button', { name: 'Discard' }).click();
@@ -57,12 +54,25 @@ const details = [
   }),
   shot('sort-menu', 'Sort tasks', async (p) => {
     await p.keyboard.press('Escape');
-    await click(p, 'sort-menu');
+    await click(p, 'sort');
   }),
   shot('quick-dialog', 'Quick task', async (p) => {
     await p.keyboard.press('Escape');
     await p.keyboard.press('Meta+Shift+T');
     await p.getByTestId('tasks-quick-dialog').waitFor();
+    if (await p.getByTestId('tasks-quick-project-pick').isVisible())
+      await p.locator('[data-testid^="tasks-quick-project-"]').filter({ hasText: 'atlas-web' }).last().click();
+    await p.getByTestId('tasks-quick-title').waitFor();
+  }),
+  shot('quick-resume', 'Reopen Quick task with the unfinished title intact', async (p) => {
+    await p.getByTestId('tasks-quick-title').fill('Review the callback logs');
+    await escape(p);
+    await p.keyboard.press('Meta+Shift+T');
+    await p.getByTestId('tasks-quick-title').waitFor();
+  }),
+  shot('quick-project', 'Choose another project without closing Quick task', async (p) => {
+    await click(p, 'quick-change-project');
+    await p.getByTestId('tasks-quick-project-pick').waitFor();
   }),
   shot('no-matches', 'No matching tasks', async (p) => {
     await escape(p);
