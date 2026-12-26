@@ -56,7 +56,7 @@ export function CredentialConnect({
   const connected = inUse && credentials.includes(service);
 
   async function disconnect(anchor: HTMLElement) {
-    await requestConfirm({
+    const disconnected = await requestConfirm({
       anchor,
       title: 'Disconnect this service?',
       name: displayName,
@@ -65,14 +65,14 @@ export function CredentialConnect({
       pendingLabel: 'Disconnecting…',
       destructive: true,
       testid: `${testId}-disconnect-confirm`,
-      action: async () => {
-        await gateway.deleteCredential(service).catch((err: unknown) => {
+      action: () =>
+        gateway.deleteCredential(service).catch((err: unknown) => {
           throw new Error(removalText(err, worker));
-        });
-        removeCredential(service);
-        onChange(undefined);
-      },
+        }),
     });
+    if (!disconnected) return;
+    removeCredential(service);
+    onChange(undefined);
   }
 
   if (connected) {

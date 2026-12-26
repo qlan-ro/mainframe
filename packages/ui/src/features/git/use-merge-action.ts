@@ -34,9 +34,8 @@ function confirmUnchecked(
   });
 }
 
-function confirmDirty(branch: string, current: string | undefined, worker: string, count: number): Promise<boolean> {
+function confirmDirty(branch: string, current: string | undefined, count: number): Promise<boolean> {
   return requestGitConfirm({
-    worker,
     title: `Merge this branch into ${current}?`,
     name: branch,
     body: `The branches have no conflicts. You have ${count} uncommitted file${count === 1 ? '' : 's'}. Git may stop if the merge would overwrite your work.`,
@@ -64,13 +63,15 @@ export function useMergeAction(props: MergeActionProps) {
         console.warn('[git] merge preview failed', error);
         return confirmUnchecked(branch, current, worker, error);
       }
+      if (getActiveDaemon().id !== worker) return false;
       if (files.length) {
         if (menu?.() === 'gone') toastPreview(branch, current);
         else preview(files);
         return false;
       }
       const dirty = await getGitStatus(port, projectId, scope);
-      return dirty.length === 0 || confirmDirty(branch, current, worker, dirty.length);
+      if (getActiveDaemon().id !== worker) return false;
+      return dirty.length === 0 || confirmDirty(branch, current, dirty.length);
     },
     [port, projectId, scope, current, menu],
   );

@@ -7,6 +7,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AutomationsGateway } from '../../data/gateway';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { CredentialConnect } from '../CredentialConnect';
@@ -71,6 +72,20 @@ it.each([
   expect(onChange).not.toHaveBeenCalled();
   expect(credentials()).toEqual([service]);
   expect(screen.getByTestId('cred-connected')).toBeInTheDocument();
+});
+
+it('keeps the next worker’s login of the same name when the worker is left during a disconnect', async () => {
+  const before = getActiveDaemon();
+  let deleted = () => {};
+  const onChange = renderConnect('notion', { deleteCredential: () => new Promise((done) => (deleted = done)) });
+  act(() => useAutomationsStore.setState({ credentials: ['notion'] }));
+  await userEvent.click(screen.getByTestId('cred-disconnect'));
+  await userEvent.click(screen.getByTestId('cred-disconnect-confirm-confirm'));
+  act(() => setActiveDaemon({ ...before, id: 'studio' }));
+  await act(async () => deleted());
+  act(() => setActiveDaemon(before));
+  expect(credentials()).toEqual(['notion']);
+  expect(onChange).not.toHaveBeenCalled();
 });
 
 it.each([

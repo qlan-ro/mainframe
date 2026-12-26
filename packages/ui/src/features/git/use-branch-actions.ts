@@ -13,6 +13,7 @@ import {
   gitRenameBranch,
 } from '@/lib/api/git';
 import type { GitScope, GitStatusFile } from '@/lib/api/git';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useBranchBusy } from './use-branch-busy';
 import { useBranchList } from './use-branch-list';
 import { gitReason, requestGitConfirm } from './git-confirm';
@@ -78,7 +79,9 @@ export function useBranchActions({ port, projectId, chatId, folder, menu }: Menu
 
   const confirmDirtyTree = useCallback(
     async (question: { title: string; name: string; confirmLabel: string }): Promise<boolean> => {
+      const worker = getActiveDaemon().id;
       const files = await getGitStatus(port, projectId, scope);
+      if (getActiveDaemon().id !== worker) return false;
       if (files.length === 0) return true;
       return requestGitConfirm({
         ...question,
