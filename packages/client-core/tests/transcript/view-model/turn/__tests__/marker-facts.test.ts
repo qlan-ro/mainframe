@@ -13,7 +13,7 @@ describe('what each pill says', () => {
     expect(facts('Skill', { skill: 'design', args: 'x' }, {}, { skill })).toMatchObject({
       label: 'Used skill',
       target: '/design',
-      receipt: '2 lines',
+
       body: { type: 'skill', path: '/s/SKILL.md', content: 'a\nb\n', args: 'x' },
     });
     expect(facts('Skill', { skill: 'design' }).body).toBeUndefined();
@@ -53,8 +53,8 @@ describe('what each pill says', () => {
       ),
     ).toMatchObject({
       label: 'Scheduled',
-      target: 'daily at 9',
-      receipt: 'recurring · session-only',
+      target: 'Post',
+      receipt: 'daily at 9 · session-only',
       body: { text: 'Post' },
     });
     expect(facts('CronCreate', { cron: '0 9 * * *', recurring: false }, { result: 'ok' })).toMatchObject({
@@ -112,7 +112,7 @@ describe('what each pill says', () => {
     expect(facts('PushNotification', { message: 'Done' }, { result: 'Sent to your phone' })).toMatchObject({
       label: 'Notified',
       target: 'Done',
-      receipt: 'sent',
+
       body: { type: 'note', text: 'Done', detail: 'Sent to your phone' },
     });
   });

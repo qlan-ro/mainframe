@@ -86,13 +86,11 @@ const cadence = (job: Record<string, unknown>) =>
 
 function skillMarker(part: ToolPart, { skill }: MarkerContext): Draft {
   const name = argText(part, 'skill') || (skill?.skillName ?? '');
-  const lines = skill?.content ? skill.content.replace(/\n$/, '').split('\n').length : 0;
   return {
     icon: 'skill',
     label: 'Used skill',
     target: `/${name.replace(/^\//, '')}`,
     mono: true,
-    receipt: lines ? `${lines} ${lines === 1 ? 'line' : 'lines'}` : undefined,
     body: skill?.content
       ? { type: 'skill', path: skill.path, content: skill.content, args: argText(part, 'args') }
       : note(argText(part, 'args')),
@@ -134,7 +132,12 @@ function scheduleMarker(part: ToolPart): Draft {
       return {
         icon: 'wakeup',
         label: 'Scheduled a wakeup',
-        target: `in ${delay(Number(record(part.args)?.delaySeconds) || 0)}`,
+        target: part.timing?.startedAt
+          ? new Date(part.timing.startedAt + 1000 * (Number(record(part.args)?.delaySeconds) || 0)).toLocaleTimeString(
+              undefined,
+              { hour: 'numeric', minute: '2-digit' },
+            )
+          : `in ${delay(Number(record(part.args)?.delaySeconds) || 0)}`,
         body: note(
           argText(part, 'prompt') || argText(part, 'reason'),
           argText(part, 'prompt') && argText(part, 'reason'),
@@ -145,13 +148,23 @@ function scheduleMarker(part: ToolPart): Draft {
       return {
         icon: 'cron-create',
         label: 'Scheduled',
-        target: displayText(job.humanSchedule ?? job.cron),
-        receipt: cadence(job),
+        target: displayText(job.prompt) || displayText(job.humanSchedule ?? job.cron),
+        receipt: [
+          job.prompt && displayText(job.humanSchedule ?? job.cron),
+          cadence(job).replace(/^recurring( · )?/, ''),
+        ]
+          .filter(Boolean)
+          .join(' · '),
         body: note(argText(part, 'prompt')),
       };
     }
     case 'CronDelete':
-      return { icon: 'cron-delete', label: 'Removed schedule', target: argText(part, 'id'), mono: true };
+      return {
+        icon: 'cron-delete',
+        label: 'Removed schedule',
+        target: argText(part, 'prompt'),
+        body: note(argText(part, 'id')),
+      };
     default: {
       const result = parsed(part);
       const entries = Array.isArray(result) ? result : record(result)?.jobs;
@@ -206,7 +219,6 @@ function notificationMarker(part: ToolPart): Draft {
     icon: 'notification',
     label: 'Notified',
     target: message,
-    receipt: 'sent',
     body: note(message, resolveResultText(part.result).text),
   };
 }

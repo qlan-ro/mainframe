@@ -1,3 +1,4 @@
+import { RowDisclosure } from '../../messages/turn/RowDisclosure';
 /** An event tool on the spine: its pill, or an answered question's card (T1g). */
 import { useContext, useMemo } from 'react';
 import { Activity, Bell, FolderGit2, type LucideIcon } from 'lucide-react';
@@ -76,6 +77,23 @@ function useMarkerFacts({ unit, part }: MarkerProps): { facts: MarkerFacts; dura
 
 function ToolMarker({ unit, part }: MarkerProps) {
   const { facts, duration } = useMarkerFacts({ unit, part });
+  if (facts.state === 'done' && ['Skill', 'CronDelete', 'Monitor'].includes(part.toolName)) {
+    const Icon = MARKER_ICONS[facts.icon];
+    return (
+      <RowDisclosure
+        rowKey={unit.key}
+        testId={'chat-marker-' + part.toolName.toLowerCase()}
+        name={[facts.label, facts.target].filter(Boolean).join(' ')}
+        verb={facts.label}
+        target={facts.target}
+        icon={<Icon />}
+        receipt={facts.receipt}
+        anchor={{ 'data-activity-id': part.toolCallId }}
+      >
+        {facts.body && <MarkerBodyView body={facts.body} id={part.toolCallId} />}
+      </RowDisclosure>
+    );
+  }
   return (
     <MarkerPill
       rowKey={unit.key}

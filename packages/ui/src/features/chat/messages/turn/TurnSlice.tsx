@@ -1,3 +1,4 @@
+import { EventRun, groupedEvent } from './EventRun';
 import { agentCall, AgentBatch } from './AgentBatch';
 import { useTraceExplored } from './use-trace-turn-state';
 import { BotThreadName } from '../bot-thread-context';
@@ -163,6 +164,14 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   const open = useTurnSelector((state) => running || state.open(slice.turnKey), true);
   const plain = useTranscriptScroll()?.owned === true;
   const steps = useSliceSteps(slice);
+  const monitoring = useTurnSelector(
+    ({ children }) =>
+      slice.work.some(
+        ({ part }) =>
+          part.type === 'tool-call' && part.toolName === 'Monitor' && children.background.has(part.toolCallId),
+      ),
+    false,
+  );
   const hidden = useHiddenSteps(steps, open, plain);
   const ended = useTurnSelector(({ model }) => endedIn(model, slice.turnKey, steps), '');
   useTraceExplored(slice.turnKey, steps, open);
@@ -172,6 +181,12 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i]!;
+    if (!running && groupedEvent(step) && groupedEvent(steps[i + 1]) && groupedEvent(steps[i + 2])) {
+      const start = i;
+      while (groupedEvent(steps[i + 1])) i++;
+      entries.push(<EventRun key={step.key} steps={steps.slice(start, i + 1)} />);
+      continue;
+    }
     if (agentCall(step) && steps[i + 1] && agentCall(steps[i + 1]!)) {
       const start = i;
       while (steps[i + 1] && agentCall(steps[i + 1]!)) i++;
@@ -186,6 +201,15 @@ function useEntries(slice: MessageSlice): ReactNode[] {
             </AgentBatch>
           </SliceWork>,
         );
+      continue;
+    }
+    if (
+      monitoring &&
+      step.type === 'single' &&
+      step.unit.part.type === 'tool-call' &&
+      step.unit.part.toolName === 'Monitor'
+    ) {
+      entries.push(<EventMarker key={step.key} unit={step.unit} part={step.unit.part} />);
       continue;
     }
     const mounted = open || hidden.includes(step.key);
