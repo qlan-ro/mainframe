@@ -12,7 +12,7 @@ interface MergeActionProps {
   scope: string | GitScope | undefined;
   current: string | undefined;
   loadBranches: () => Promise<void>;
-  withBusy: (action: () => Promise<void>) => Promise<boolean>;
+  withBusy: (title: string, action: () => Promise<void>) => Promise<boolean>;
 }
 
 function confirmUnchecked(branch: string, current: string | undefined, error: unknown): Promise<boolean> {
@@ -57,7 +57,7 @@ export function useMergeAction({ port, projectId, scope, current, loadBranches, 
 
   return useCallback(
     async (branch: string, preview?: (files: ConflictFile[]) => void) =>
-      withBusy(async () => {
+      withBusy(`Couldn’t merge ${branch}`, async () => {
         if (preview && !(await tryOut(branch, preview))) return;
         const result = await gitMerge(port, projectId, branch, scope);
         if (result.status !== 'conflict') {

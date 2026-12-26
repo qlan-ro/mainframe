@@ -86,7 +86,7 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
     (branch: string) => {
       const checkout = async (): Promise<boolean> => {
         let switched = false;
-        await withBusy(async () => {
+        await withBusy(`Couldn’t switch to ${branch}`, async () => {
           const question = { title: 'Switch to this branch?', name: branch, confirmLabel: 'Switch branch' };
           if (!(await confirmDirtyTree(question))) return;
           await gitCheckout(port, projectId, branch, scope);
@@ -103,7 +103,7 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
 
   const handlePull = useCallback(
     async (branch: string) =>
-      withBusy(async () => {
+      withBusy(`Couldn’t pull ${branch}`, async () => {
         const info = branches?.local.find((b) => b.name === branch);
         const slashIdx = info?.tracking?.indexOf('/') ?? -1;
         const remote = slashIdx > 0 ? info!.tracking!.slice(0, slashIdx) : undefined;
@@ -134,7 +134,7 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
 
   const handlePush = useCallback(
     async (branch: string) =>
-      withBusy(async () => {
+      withBusy(`Couldn’t push ${branch}`, async () => {
         const scopeOpts = folder ? { folder } : { chatId };
         const result = await gitPush(port, projectId, { branch, ...scopeOpts });
         if (result.status === 'rejected') {
@@ -152,7 +152,7 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
 
   const handleRebase = useCallback(
     async (branch: string) =>
-      withBusy(async () => {
+      withBusy(`Couldn’t rebase onto ${branch}`, async () => {
         const question = { title: 'Rebase onto this branch?', name: branch, confirmLabel: 'Rebase' };
         if (!(await confirmDirtyTree(question))) return;
         try {

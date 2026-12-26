@@ -5,6 +5,7 @@ import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-cont
 import { TerminalInstance } from '@/features/terminal/TerminalInstance';
 import { PROCESS_EXITED, disposeCachedTerminal, getCachedTerminal } from '@/features/terminal/terminal-cache-lifecycle';
 import { launchTerminal } from '@/lib/api/launch';
+import { failureDetails } from '@/lib/toast-failure';
 import { mfToast } from '@/lib/toast';
 import { useSandboxStore, type LogEntry } from '@/store/sandbox';
 import { isLaunchStatusLive } from './derive-launch-control';
@@ -46,8 +47,7 @@ function InputNotice({ failed, lost, setLost, retry }: ReturnType<typeof useInpu
       await navigator.clipboard.writeText(lost);
       setLost('');
     } catch (error) {
-      console.warn('[launch] could not copy the unsent input', error);
-      mfToast.error('Couldn’t copy the text');
+      mfToast.error('Couldn’t copy the text', failureDetails(error, 'The clipboard isn’t available.'));
     }
   }
   if (!failed && !lost) return null;

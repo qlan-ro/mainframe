@@ -92,7 +92,9 @@ export function useWorktreeActions({
   const handleDeleteWorktree = useCallback<WorktreeActions['handleDeleteWorktree']>(
     async (worktreeDirName, worktreePath, branchName, anchor) => {
       if (!worktreePath) {
-        mfToast.error(`Couldn’t find the folder of worktree '${worktreeDirName}'`);
+        mfToast.error(`Couldn’t delete worktree '${worktreeDirName}'`, {
+          description: 'Git didn’t return its folder path.',
+        });
         return false;
       }
       const unsaved = unsavedLostWith(worktreePath, undefined, sessionPathsOf(projectId, worktreePath, branchName));

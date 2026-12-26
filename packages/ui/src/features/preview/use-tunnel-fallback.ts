@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
+import { failureDetails } from '@/lib/toast-failure';
 import { mfToast } from '@/lib/toast';
 
 const TUNNEL_TIMEOUT_MS = 20_000;
@@ -52,7 +53,12 @@ export function useTunnelFallback({
     }
     if (tunnelFailed && !toastedRef.current) {
       toastedRef.current = true;
-      mfToast.error('Couldn’t open the tunnel to this page', { description: tunnelError ?? 'It took too long.' });
+      mfToast.error(
+        'Couldn’t open the tunnel to this page',
+        tunnelError
+          ? failureDetails(tunnelError, 'The worker couldn’t connect to Cloudflare.')
+          : { description: 'It took too long.' },
+      );
     }
   }, [tunnelFailed, tunnelError, status]);
 

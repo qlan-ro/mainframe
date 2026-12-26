@@ -6,13 +6,14 @@
  * on error — callers use the boolean to decide whether to proceed.
  */
 import { useCallback, useState } from 'react';
+import { failureDetails } from '@/lib/toast-failure';
 import { mfToast } from '@/lib/toast';
 
 export interface BranchBusy {
   busy: boolean;
   /** Shows the work as busy and leaves its failure to the caller, such as an open question. */
   runBusy: (fn: () => Promise<void>) => Promise<void>;
-  withBusy: (fn: () => Promise<void>) => Promise<boolean>;
+  withBusy: (title: string, fn: () => Promise<void>) => Promise<boolean>;
 }
 
 export function useBranchBusy(): BranchBusy {
@@ -28,12 +29,12 @@ export function useBranchBusy(): BranchBusy {
   }, []);
 
   const withBusy = useCallback(
-    async (fn: () => Promise<void>): Promise<boolean> => {
+    async (title: string, fn: () => Promise<void>): Promise<boolean> => {
       try {
         await runBusy(fn);
         return true;
       } catch (err) {
-        mfToast.error(err instanceof Error ? err.message : 'Git operation failed');
+        mfToast.error(title, failureDetails(err, 'Git didn’t finish the operation.'));
         return false;
       }
     },
