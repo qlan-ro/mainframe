@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { isPersonalSsh } from '@/features/daemon/personal-worker';
 import { workerProviders, PROVIDER_NAMES } from '@/features/daemon/worker-providers';
 import { markAuthFailure } from '@/lib/daemon/auth-failure-store';
 import { WorkerUnavailable, WorkerOffline, workerApi } from '@/features/projects/placement/worker-client';
 
-export type ProviderState = { names: string; fix?: 'Sign in' | 'Install' };
+export type ProviderState = { names: string; problem?: string; others?: string; fix?: 'Sign in' | 'Install' };
 
 /** Only a worker this Mac set up over SSH can say whether its providers are signed in. The others say what is installed. */
 async function providersOn(d: DaemonMeta): Promise<ProviderState | undefined> {
@@ -19,21 +19,27 @@ async function providersOn(d: DaemonMeta): Promise<ProviderState | undefined> {
   }
   const installed = (await workerProviders(d)).filter((p) => p.installed);
   if (!installed.length) return { names: 'No AI provider', fix: 'Install' };
-  const missing = installed.filter((p) => p.account === 'signed-out');
+  const missing = installed.filter((p) => p.account === 'signed-out').map((p) => PROVIDER_NAMES[p.provider]);
   const names = installed.map((p) => PROVIDER_NAMES[p.provider]).join(', ');
-  return missing.length
-    ? { names: 'Needs sign-in · ' + missing.map((p) => PROVIDER_NAMES[p.provider]).join(', '), fix: 'Sign in' }
-    : { names };
+  if (!missing.length) return { names };
+  const others = installed
+    .filter((p) => p.account !== 'signed-out')
+    .map((p) => PROVIDER_NAMES[p.provider] + (p.account === 'signed-in' ? ' is ready' : ''))
+    .join(', ');
+  const problem = missing.join(' and ') + (missing.length === 1 ? ' needs sign-in' : ' need sign-in');
+  return { names, problem, others, fix: 'Sign in' };
 }
 
 /** What is known about the providers of each worker that answers. Asked again once `paused` ends, as a dialog may have changed it. */
 export function useProviderStates(answering: DaemonMeta[], paused: boolean) {
-  const [known, setKnown] = useState<Record<string, ProviderState | undefined>>({});
   const asked = JSON.stringify(answering.map(({ id, host, kind }) => ({ id, host, kind })));
+  const request = useMemo(() => (paused ? null : (JSON.parse(asked) as DaemonMeta[])), [asked, paused]);
+  type States = Record<string, ProviderState | undefined>;
+  const [known, setKnown] = useState<{ request: typeof request; values: States }>();
   useEffect(() => {
-    if (paused) return;
+    if (!request) return;
     let live = true;
-    for (const d of JSON.parse(asked) as DaemonMeta[])
+    for (const d of request)
       void providersOn(d)
         .catch((error: unknown) => {
           if (
@@ -46,10 +52,17 @@ export function useProviderStates(answering: DaemonMeta[], paused: boolean) {
             markAuthFailure(d.id);
           return undefined;
         })
-        .then((state) => live && setKnown((all) => ({ ...all, [d.id]: state })));
+        .then(
+          (state) =>
+            live &&
+            setKnown((all) => ({
+              request,
+              values: { ...(all?.request === request ? all.values : {}), [d.id]: state },
+            })),
+        );
     return () => {
       live = false;
     };
-  }, [asked, paused]);
-  return known;
+  }, [request]);
+  return known?.request === request ? known.values : ({} as States);
 }

@@ -1,4 +1,3 @@
-import { FieldMessage } from '@/components/ui/field-feedback';
 import { useState } from 'react';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { PERMISSION_MODES, permissionLabel } from '@/features/chat/composer/config-toolbar/permission-modes';
@@ -16,7 +15,7 @@ function autoDescription(fallback: string[]) {
 
 export function SessionDefaults({ adapters, port }: { adapters: AdapterInfo[]; port: number }) {
   const providers = useSettingsStore((s) => s.providers);
-  const { busy, error, save } = useDefaults(port, adapters);
+  const { busy, errors, save } = useDefaults(port, adapters);
   const supported = adapters.some((a) => a.capabilities.autoMode);
   const first = adapters.find((a) => a.capabilities.autoMode) ?? adapters[0];
   if (!first) return null;
@@ -28,10 +27,11 @@ export function SessionDefaults({ adapters, port }: { adapters: AdapterInfo[]; p
   const fallback = adapters.filter((a) => !a.capabilities.autoMode).map((a) => a.name);
   const plan = adapters.filter((a) => a.capabilities.planMode).map((a) => providers[a.id]?.defaultPlanMode === 'true');
   return (
-    <section>
+    <section className="[&:not(:has([data-setting-row]))]:hidden">
       <h3 className="text-label font-medium text-muted-foreground">New sessions</h3>
       <PickerRow
         label="Permissions"
+        error={errors.permissions}
         prefix="settings-permissions"
         current={mixed ? 'mixed' : mode}
         options={[
@@ -50,17 +50,18 @@ export function SessionDefaults({ adapters, port }: { adapters: AdapterInfo[]; p
           if (defaultMode !== 'mixed') void save({ defaultMode });
         }}
       />
-      {!!plan.length && <PlanDefault plan={plan} busy={busy} save={save} />}
-      <FieldMessage error={error} />
+      {!!plan.length && <PlanDefault error={errors.plan} plan={plan} busy={busy} save={save} />}
     </section>
   );
 }
 
 function PlanDefault({
+  error,
   plan,
   busy,
   save,
 }: {
+  error?: string;
   plan: boolean[];
   busy: boolean;
   save: (change: ProviderConfig) => Promise<void>;
@@ -72,6 +73,7 @@ function PlanDefault({
     return (
       <PickerRow
         label={label}
+        error={error}
         description={description}
         current="mixed"
         prefix="settings-plan-mode"
@@ -89,6 +91,7 @@ function PlanDefault({
   return (
     <ToggleRow
       label={label}
+      error={error}
       description={description}
       checked={plan.every(Boolean)}
       disabled={busy}
@@ -100,14 +103,16 @@ function PlanDefault({
 
 function useDefaults(port: number, adapters: AdapterInfo[]) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [errors, setErrors] = useState<{ permissions?: string; plan?: string }>({});
   async function save(change: ProviderConfig) {
     setBusy(true);
-    setError(undefined);
+    const key = change.defaultPlanMode ? 'plan' : 'permissions';
+    setErrors((old) => ({ ...old, [key]: undefined }));
     const failed: string[] = [];
     const sameWorker = sameWorkerCheck();
+    const targets = change.defaultPlanMode ? adapters.filter((a) => a.capabilities.planMode) : adapters;
     await Promise.all(
-      (change.defaultPlanMode ? adapters.filter((a) => a.capabilities.planMode) : adapters).map(async (a) => {
+      targets.map(async (a) => {
         const patch =
           change.defaultMode === 'auto' && !a.capabilities.autoMode ? { defaultMode: 'default' as const } : change;
         try {
@@ -122,12 +127,13 @@ function useDefaults(port: number, adapters: AdapterInfo[]) {
             : saved?.defaultPlanMode === 'true'
               ? 'on'
               : 'off';
-          failed.push('Not saved for ' + a.name + '. Still ' + current + '. ' + saveErrorMessage(reason));
+          const detail = targets.length === 1 ? '' : a.name + ' kept ' + current + '. ';
+          failed.push(detail + saveErrorMessage(reason));
         }
       }),
     );
-    if (failed.length) setError(failed.join(' '));
+    if (sameWorker() && failed.length) setErrors((old) => ({ ...old, [key]: failed.join(' ') }));
     setBusy(false);
   }
-  return { busy, error, save };
+  return { busy, errors, save };
 }

@@ -2,14 +2,20 @@ import type { AdapterModel, ProviderConfig, ProviderConfigUpdate } from '@qlan-r
 import { PickerRow } from '../shared/PickerRow';
 import type { ProviderSaveErrors } from './use-provider-config';
 
-const SUMMARY_OPTIONS = ['auto', 'concise', 'detailed', 'none'] as const;
-const PERSONALITY_OPTIONS = ['none', 'friendly', 'pragmatic'] as const;
 const INHERIT = 'inherit';
-
-const choices = <T extends string>(values: readonly T[]) => [
-  { id: INHERIT, label: 'Use CLI setting' } as const,
-  ...values.map((id) => ({ id, label: id.charAt(0).toUpperCase() + id.slice(1) })),
-];
+const SUMMARY_OPTIONS = [
+  { id: INHERIT, label: 'Use CLI setting', description: 'Use the summary setting from the Codex CLI.' },
+  { id: 'auto', label: 'Auto', description: 'Ask for the most detailed summary the model supports.' },
+  { id: 'concise', label: 'Concise', description: 'Ask for a short summary of the model’s reasoning.' },
+  { id: 'detailed', label: 'Detailed', description: 'Ask for a fuller account of how the model reached its answer.' },
+  { id: 'none', label: 'None', description: 'Skip the reasoning summary.' },
+] as const;
+const PERSONALITY_OPTIONS = [
+  { id: INHERIT, label: 'Use CLI setting', description: 'Use the personality setting from the Codex CLI.' },
+  { id: 'none', label: 'None', description: 'Leave out the model’s personality instructions.' },
+  { id: 'friendly', label: 'Friendly', description: 'Newer Codex versions use the model’s own tone for Friendly.' },
+  { id: 'pragmatic', label: 'Pragmatic', description: 'Newer Codex versions use the same tone as Friendly.' },
+] as const;
 
 interface CodexTuningDefaultsProps {
   adapterId: string;
@@ -26,9 +32,8 @@ export function CodexTuningDefaults({ adapterId, model, config, errors, onChange
       {model?.supportsPersonality && (
         <PickerRow
           label="Personality"
-          description="The tone Codex answers in."
           prefix={`settings-${adapterId}-personality`}
-          options={choices(PERSONALITY_OPTIONS)}
+          options={PERSONALITY_OPTIONS}
           current={config.personality ?? INHERIT}
           error={errors.personality}
           onSelect={(value) => onChange({ personality: value === INHERIT ? '' : value })}
@@ -36,9 +41,8 @@ export function CodexTuningDefaults({ adapterId, model, config, errors, onChange
       )}
       <PickerRow
         label="Reasoning summary"
-        description="How much of its reasoning Codex shows in the chat."
         prefix={`settings-${adapterId}-reasoning-summary`}
-        options={choices(SUMMARY_OPTIONS)}
+        options={SUMMARY_OPTIONS}
         current={config.reasoningSummary ?? INHERIT}
         error={errors.reasoningSummary}
         onSelect={(value) => onChange({ reasoningSummary: value === INHERIT ? '' : value })}

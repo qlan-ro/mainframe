@@ -1,15 +1,16 @@
+import { useWorkerChoices } from '@/features/projects/placement/WorkerSelect';
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { useAdapters } from '@/store/adapters';
+import { RemoteAccessPane } from './panes/remote-access/RemoteAccessPane';
 import { useSettingsStore, type SettingsTab } from '@/store/settings';
 import { needsWorkerValues, SETTINGS_TABS } from './settings-tabs';
 import { SettingsContent } from './SettingsContent';
-import { matches, matchesList, SearchRows } from './settings-search';
+import { matches, topics, SearchRows } from './settings-search';
 import { HistoryCleanup } from './panes/general/HistoryCleanup';
 import { HistoryReleaseSettings } from './panes/general/HistoryReleaseSettings';
 import { IdleCompactionSettings } from './panes/general/IdleCompactionSettings';
 import { WorktreeDirectorySettings } from './panes/general/WorktreeDirectorySettings';
-import { SessionDefaults } from './panes/providers/SessionDefaults';
+import { ExternalClientsPane } from './panes/external-clients/ExternalClientsPane';
 import { ReadingSettings } from './panes/voice/ReadingSettings';
 import { VoiceKeys } from './panes/voice/VoiceKeys';
 import { SettingsSection } from './panes/shared/SettingsSection';
@@ -27,7 +28,11 @@ function HistoryResults({ query, port }: SearchProps) {
       )}
       <IdleCompactionSettings port={port} />
       <HistoryReleaseSettings port={port} />
-      {matches(query, page, 'cleanup clean up delete archived sessions retention daily forever') && (
+      {matches(
+        query,
+        page,
+        'cleanup clean up delete archived sessions retention daily forever older than keep history automation runs completed tasks schedule',
+      ) && (
         <div data-setting-row="">
           <HistoryCleanup port={port} />
         </div>
@@ -36,45 +41,63 @@ function HistoryResults({ query, port }: SearchProps) {
   );
 }
 
-function ProviderDefaults({ port }: { port: number }) {
-  const adapters = useAdapters();
-  return <SessionDefaults adapters={adapters} port={port} />;
+function Connections({ query, port }: SearchProps) {
+  return (
+    <>
+      {matches(query, 'Connections', topics['remote-access']) && <RemoteAccessPane port={port} />}
+      {matches(
+        query,
+        'Connections',
+        'External clients client name projects access answer prompts maximum permission level create key revoke',
+      ) && (
+        <SearchRows.Provider value={null}>
+          <div data-setting-row="">
+            <ExternalClientsPane port={port} />
+          </div>
+        </SearchRows.Provider>
+      )}
+    </>
+  );
+}
+
+function VoiceResults({ query }: { query: string }) {
+  const workers = useWorkerChoices();
+  return (
+    <>
+      {workers.some((worker) => matches(query, 'Voice OpenAI key', worker.label)) && (
+        <SettingsSection title="OpenAI key">
+          <VoiceKeys />
+        </SettingsSection>
+      )}
+      <SettingsSection title="Reading aloud">
+        <ReadingSettings />
+      </SettingsSection>
+    </>
+  );
 }
 
 function controls(id: SettingsTab, label: string, props: SearchProps) {
   const { query, port } = props;
-  if (matchesList(id, label, query))
-    return (
-      <div data-setting-row="">
-        <SettingsContent port={port} activeTab={id} />
-      </div>
-    );
+  const content = <SettingsContent port={port} activeTab={id} />;
   switch (id) {
+    case 'remote-access':
+      return <Connections {...props} />;
+    case 'account':
+    case 'computer-use':
+    case 'credentials':
+      if (!matches(query, label, topics[id])) return null;
+      return id === 'credentials' ? <div data-setting-row="">{content}</div> : content;
     case 'providers':
-      return <ProviderDefaults port={port} />;
+    case 'keybindings':
+      return content;
     case 'history':
       return <HistoryResults {...props} />;
     case 'voice':
-      return (
-        <>
-          {matches(query, label, 'OpenAI key') && (
-            <div data-setting-row="">
-              <SettingsSection title="OpenAI key">
-                <VoiceKeys />
-              </SettingsSection>
-            </div>
-          )}
-          <SettingsSection title="Reading aloud">
-            <ReadingSettings />
-          </SettingsSection>
-        </>
-      );
+      return <VoiceResults query={query} />;
     case 'general':
     case 'chat':
     case 'notifications':
-      return <SettingsContent port={port} activeTab={id} />;
-    default:
-      return null;
+      return content;
   }
 }
 
@@ -102,9 +125,7 @@ export function SettingsResults({ waiting, ...props }: SearchProps & { waiting: 
                 <ChevronRight aria-hidden className="size-3.5 text-muted-foreground" />
               </button>
             </h3>
-            <SearchRows.Provider value={matchesList(id, label, query) ? null : { query, page: label }}>
-              {content}
-            </SearchRows.Provider>
+            <SearchRows.Provider value={{ query, page: label }}>{content}</SearchRows.Provider>
           </section>
         );
       })}

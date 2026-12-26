@@ -13,16 +13,8 @@ interface PickerRowProps<T extends string> {
   onSelect: (id: T) => void;
 }
 
-export function PickerRow<T extends string>({
-  label,
-  description,
-  options,
-  current,
-  prefix,
-  disabled,
-  error,
-  onSelect,
-}: PickerRowProps<T>) {
+export function PickerRow<T extends string>(props: PickerRowProps<T>) {
+  const { label, description, options, current, prefix, disabled, error, onSelect } = props;
   const id = useId();
   const selected = options.find((item) => item.id === current);
   return (
@@ -50,7 +42,12 @@ export function PickerRow<T extends string>({
         >
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent
+          align="end"
+          className={
+            options.some((item) => item.description) ? 'w-80 max-w-(--radix-select-content-available-width)' : undefined
+          }
+        >
           {options.map((item) => (
             <SelectItem
               key={item.id}

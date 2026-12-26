@@ -1,3 +1,4 @@
+import { SearchItem } from '../shared/SearchItem';
 import { useCallback, useState } from 'react';
 import { SettingsSection } from '../shared/SettingsSection';
 import { ActivePortTunnelsSection } from './ActivePortTunnelsSection';
@@ -49,9 +50,13 @@ export function RemoteAccessPane({ port }: RemoteAccessPaneProps): React.ReactEl
           port={port}
           offReason={pairingOffReason(tunnel)}
         />
-        <DevicesSection key={revision} port={port} />
+        <SearchItem words="Paired devices">
+          <DevicesSection key={revision} port={port} />
+        </SearchItem>
       </SettingsSection>
-      <ActivePortTunnelsSection port={port} />
+      <SearchItem words="Active port tunnels">
+        <ActivePortTunnelsSection port={port} />
+      </SearchItem>
     </div>
   );
 }

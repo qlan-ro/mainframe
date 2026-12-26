@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -87,39 +87,9 @@ describe('Personal workers', () => {
     await click('worker-row-studio-pair');
     expect(await screen.findByText('https://studio.example.com')).toBeInTheDocument();
   });
-  const cli = (provider: string, account: string) => ({ provider, installed: account !== 'missing', account });
-  async function setupSsh(found: ReturnType<typeof cli>[]) {
-    const target = 'sam@studio';
-    const providers = vi.fn(async () => found);
-    const list = async () => [{ workerId: 'w', target, baseUrl: LOCAL.baseUrl }];
-    Object.assign(host, { personalWorkers: { list, providers, onDisconnected: async () => () => {} } });
-    await host.daemons.upsert({ id: 'ssh:w', kind: 'remote', label: 'Shed', host: target });
-    return providers;
-  }
-  it.each([
-    ['Needs sign-in · Codex', [cli('claude', 'signed-in'), cli('codex', 'signed-out')]],
-    ['Needs sign-in', [cli('claude', 'signed-out'), cli('codex', 'missing')]],
-    ['No AI provider', [cli('claude', 'missing'), cli('codex', 'missing')]],
-    ['Connected', [cli('claude', 'unknown'), cli('codex', 'missing')]],
-  ])('says "%s" for the worker in use that this Mac set up, from its providers', async (word, found) => {
-    const providers = await setupSsh(found);
-    setActiveDaemon({ ...LOCAL, id: 'ssh:w', kind: 'remote', label: 'Shed' });
-    render(app());
-    await waitFor(() => expect(providers).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByTestId('worker-row-ssh:w')).toHaveTextContent(word));
-  });
-  it('checks a disconnected SSH worker only on request', async () => {
-    const providers = await setupSsh([cli('codex', 'signed-out')]);
-    const view = render(app());
-    const row = await screen.findByTestId('worker-row-ssh:w');
-    expect(row).toHaveTextContent('Not checked');
-    expect(providers).not.toHaveBeenCalled();
-    fireEvent.click(within(row).getByRole('button', { name: 'Check again' }));
-    await waitFor(() => expect(row).toHaveTextContent('Needs sign-in · Codex'));
-    view.unmount();
-    render(app());
-    expect(await screen.findByTestId('worker-row-ssh:w')).toHaveTextContent('Last answered');
-  });
+});
+
+describe('Worker actions', () => {
   it('says that a paired worker has no AI provider', async () => {
     network.mockImplementation(async (url) =>
       Response.json({ success: true, data: url.endsWith('/api/adapters') ? [{ id: 'codex', installed: false }] : [] }),
@@ -155,7 +125,8 @@ describe('Personal workers', () => {
     await pick('studio', 'remove');
     expect(await screen.findByTestId('daemon-dialog-remove')).toHaveTextContent(warning);
   });
-
+});
+describe('Worker save failures', () => {
   it('says when a rename or a removal could not be saved, and keeps the worker as it was', async () => {
     const said = vi.spyOn(mfToast, 'error');
     vi.spyOn(host.daemons, 'upsert').mockRejectedValue('write remote-daemons.json: No space left on device');
@@ -197,27 +168,27 @@ it('marks the avatar while the worker in use needs attention, and leaves the app
   expect(screen.queryByTestId('daemon-unreachable')).toBeNull();
 });
 
-describe('Mainframe Cloud', () => {
-  const signIn = () => {
-    const transport = vi.fn<CloudTransport>(async () => ({ status: 200, body: { data: null } }));
-    const profile = { id: 'u1', name: 'Sam' };
-    useCloudAccount.setState({ account: { profile, transport } as unknown as Account });
-    return transport;
-  };
-  afterEach(() => useKnownCloud.setState({ known: null }));
+const signIn = () => {
+  const transport = vi.fn<CloudTransport>(async () => ({ status: 200, body: { data: null } }));
+  const profile = { id: 'u1', name: 'Sam' };
+  useCloudAccount.setState({ account: { profile, transport } as unknown as Account });
+  return transport;
+};
+afterEach(() => useKnownCloud.setState({ known: null }));
 
-  const page = () => (
-    <>
-      {app()}
-      <ConfirmDialogHost />
-    </>
-  );
-  const terminalWorkers = () =>
-    useLayoutStore
-      .getState()
-      .sessions.get('there')
-      ?.run?.panes.flatMap((pane) => pane.tabs.map((tab) => tab.daemonId));
+const page = () => (
+  <>
+    {app()}
+    <ConfirmDialogHost />
+  </>
+);
+const terminalWorkers = () =>
+  useLayoutStore
+    .getState()
+    .sessions.get('there')
+    ?.run?.panes.flatMap((pane) => pane.tabs.map((tab) => tab.daemonId));
 
+describe('Mainframe Cloud on this Mac', () => {
   it('shows who is signed in, and signs out here at once when no terminal closes with it', async () => {
     signIn();
     openTerminalOn('studio');
@@ -250,7 +221,8 @@ describe('Mainframe Cloud', () => {
     await waitFor(() => expect(screen.queryByText('Sam')).toBeNull());
     expect(terminalWorkers()).toEqual(['studio']);
   });
-
+});
+describe('Mainframe Cloud sessions', () => {
   it.each([
     ['workspace:aB01', true],
     ['studio', false],

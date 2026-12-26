@@ -1,3 +1,4 @@
+import { SearchItem } from '../shared/SearchItem';
 import { useState } from 'react';
 import type { Credential } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -49,25 +50,31 @@ export function CredentialManager({ data, workerId, worker, onChanged }: Props) 
         <CannotApprove problem={data.blocked} status={data.status} worker={worker} onRetry={onChanged} />
       )}
       <StorageNotice status={data.status} worker={worker} overSsh={isPersonalSsh(workerId)} onChanged={onChanged} />
-      <RequestList workerId={workerId} worker={worker} canApprove={canApprove} />
-      <section className="grid gap-1">
-        <div className="flex items-center justify-between gap-4">
-          <SectionHeader className="p-0">Saved credentials</SectionHeader>
-          {canApprove && (
-            <Button
-              variant="outline"
-              disabledReason={canStore ? undefined : 'Mainframe can’t save values on this worker yet'}
-              data-testid="credentials-add"
-              onClick={() => setOpen({ action: 'create', credential: null })}
-            >
-              Add…
-            </Button>
-          )}
-        </div>
-        <FieldMessage error={problem?.text} />
-        <CredentialList data={data} canApprove={canApprove && !busy} canStore={canStore} onAction={act} />
-      </section>
-      <AutomationCredentials data={data} onRemove={(key, event) => act('remove', key, event)} />
+      <SearchItem words="Requests">
+        <RequestList workerId={workerId} worker={worker} canApprove={canApprove} />
+      </SearchItem>
+      <SearchItem words="Saved credentials add passwords tokens keys sites access grants">
+        <section className="grid gap-1">
+          <div className="flex items-center justify-between gap-4">
+            <SectionHeader className="p-0">Saved credentials</SectionHeader>
+            {canApprove && (
+              <Button
+                variant="outline"
+                disabledReason={canStore ? undefined : 'Mainframe can’t save values on this worker yet'}
+                data-testid="credentials-add"
+                onClick={() => setOpen({ action: 'create', credential: null })}
+              >
+                Add…
+              </Button>
+            )}
+          </div>
+          <FieldMessage error={problem?.text} />
+          <CredentialList data={data} canApprove={canApprove && !busy} canStore={canStore} onAction={act} />
+        </section>
+      </SearchItem>
+      <SearchItem words="For automations keys">
+        <AutomationCredentials data={data} onRemove={(key, event) => act('remove', key, event)} />
+      </SearchItem>
       <OpenDialog open={open} data={data} worker={worker} onChanged={onChanged} onClose={() => setOpen(null)} />
     </>
   );

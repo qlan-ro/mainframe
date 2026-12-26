@@ -1,3 +1,4 @@
+import { SearchItem } from '../shared/SearchItem';
 import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef, useState } from 'react';
 import type { ComputerState } from '@qlan-ro/mainframe-types';
@@ -85,20 +86,27 @@ function SupportedPane({ port, state }: { port: number; state: ComputerState }) 
   return (
     <div data-testid="settings-pane-computer-use" className="flex flex-col">
       <section className="flex flex-col gap-1 pb-5">
-        <ComputerSwitch port={port} mac={mac} enabled={enabled} onSwitched={setStarting} />
+        <SearchItem words="Let agents use apps on this Mac that Mac control screenshots">
+          <ComputerSwitch port={port} mac={mac} enabled={enabled} onSwitched={setStarting} />
+
+          <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted-foreground">
+            {[
+              pictures(standing?.missing ? undefined : standing?.receiver),
+              ...(enabled ? MODEL_FACTS : []),
+              ...FACTS,
+            ].map((fact) => (
+              <li key={fact}>{fact}</li>
+            ))}
+          </ul>
+        </SearchItem>
         {enabled && <ModelRow port={port} />}
-        <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted-foreground">
-          {[
-            pictures(standing?.missing ? undefined : standing?.receiver),
-            ...(enabled ? MODEL_FACTS : []),
-            ...FACTS,
-          ].map((fact) => (
-            <li key={fact}>{fact}</li>
-          ))}
-        </ul>
         {enabled && <HelperStatus state={state} app={app} starting={starting} mac={mac} />}
       </section>
-      {enabled && !AWAY.includes(state.state) && <AlwaysAllowedApps />}
+      {enabled && !AWAY.includes(state.state) && (
+        <SearchItem words="Always allowed apps">
+          <AlwaysAllowedApps />
+        </SearchItem>
+      )}
     </div>
   );
 }
