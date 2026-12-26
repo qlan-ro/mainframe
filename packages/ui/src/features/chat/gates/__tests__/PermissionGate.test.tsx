@@ -84,6 +84,18 @@ it('says what a Codex edit does to each file, and keeps the diffs in its details
   expect(JSON.parse(textOf('chat-permission-details-pre')!)).toEqual(input);
 });
 
+it.each([
+  ['file_change', { grantRoot: '/work/shared' }, true],
+  ['file_change', { grantRoot: null }, false],
+  ['Bash', { grantRoot: '/work/shared' }, false],
+])('says when a Codex edit asks for a whole folder: %s %j', (toolName, input, said) => {
+  show(gate(input, { toolName }));
+  const line = screen.queryByTestId('chat-permission-folder')?.textContent;
+  expect(line).toBe(
+    said ? 'Accepting may also let the agent write anywhere in /work/shared for this session.' : undefined,
+  );
+});
+
 it('hides, folds and reorders nothing in the words of a request', () => {
   // Right-to-left letters, a right-to-left override, a line break and two spaces.
   const words = '\u05E4\u05E8\u202E\nx  y';

@@ -43,6 +43,8 @@ pub trait AgentChatPort: Send + Sync {
     ) -> BoxFuture<'a, Result<(), SendError>>;
     /// Resolves once no restart holds messages back.
     fn restart_over(&self) -> BoxFuture<'_, ()>;
+    /// Remove a chat whose first prompt was refused.
+    fn discard_unsent<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()>;
     /// The last assistant text block — the step's `result` output and the A2
     /// parse input (without the push notification length cap).
     fn last_assistant_text<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, String>;
@@ -160,6 +162,14 @@ impl AgentChatPort for ChatManagerPort {
 
     fn restart_over(&self) -> BoxFuture<'_, ()> {
         Box::pin(self.chats.work_released())
+    }
+
+    fn discard_unsent<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Err(error) = self.chats.discard_unsent_chat(chat_id).await {
+                tracing::warn!(chat_id, %error, "unused automation chat was not removed");
+            }
+        })
     }
 
     fn last_assistant_text<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, String> {

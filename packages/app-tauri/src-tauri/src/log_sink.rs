@@ -135,7 +135,7 @@ where
             .unwrap_or_else(|_| r#"{"level":"ERROR","msg":"log serialization failed"}"#.into());
 
         // `fmt::Write` trait — the writer is a `&mut dyn fmt::Write`.
-        write!(writer, "{}\n", line)
+        writeln!(writer, "{}", line)
     }
 }
 

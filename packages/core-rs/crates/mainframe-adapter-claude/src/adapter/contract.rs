@@ -185,7 +185,9 @@ impl Adapter for ClaudeAdapter {
                 self.resolved_path.clone(),
             )
             .with_caches(
-                self.history_index.clone(),
+                self.history_index
+                    .as_ref()
+                    .map(|index| Arc::new(index.reader())),
                 self.original_prompts.clone(),
                 self.reported_commands.clone(),
             ),

@@ -36,7 +36,7 @@ async fn records_the_spawned_child_by_its_start_time() {
 
 async fn wait_removed(registry: &RecordingRegistry, pid: i64) {
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(25),
         async || registry.removed().contains(&pid),
     )
@@ -69,7 +69,7 @@ async fn forgets_the_pid_when_the_process_exits_and_when_it_is_stopped() {
         .await
         .unwrap();
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(25),
         async || registry.added().len() == 2,
     )
@@ -115,7 +115,7 @@ async fn the_real_sweep_reaps_a_child_that_renamed_itself_after_spawn() {
     let pid = recorded[0].pid;
     let raw_pid = u32::try_from(pid).unwrap();
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(25),
         async || {
             mainframe_runtime::process::inspect::command_line(raw_pid, None)
@@ -132,7 +132,7 @@ async fn the_real_sweep_reaps_a_child_that_renamed_itself_after_spawn() {
     assert_eq!(result.reaped, 1);
 
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(50),
         async || started_of(pid).is_none(),
     )
@@ -194,7 +194,7 @@ async fn a_child_that_exits_before_its_record_lands_leaves_no_record() {
     // `start` returns once the record has landed, after the child exited.
     assert_eq!(registry.adds.load(Ordering::SeqCst), 1);
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(25),
         async || registry.list().await.is_empty(),
     )

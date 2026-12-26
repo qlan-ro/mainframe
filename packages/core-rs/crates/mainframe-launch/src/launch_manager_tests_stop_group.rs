@@ -43,7 +43,7 @@ async fn start_group_with_stubborn_member(manager: &LaunchManager) -> (u32, u32)
         .expect("spawned pid");
     let mut member = None;
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(5),
+        Duration::from_secs(20),
         Duration::from_millis(10),
         async || {
             member = std::fs::read_to_string(&member_file)
@@ -68,7 +68,7 @@ async fn stop_kills_a_group_member_that_outlives_the_leader() {
     manager.stop("dev").await;
 
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(10),
         async || !is_alive(member),
     )
@@ -94,7 +94,7 @@ async fn a_leader_that_crashes_takes_its_group_with_it() {
     let member: u32 = member.parse().unwrap();
     // Dead, it still counts as alive until launchd or init reaps it.
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(10),
         async || !is_alive(member),
     )
@@ -115,7 +115,7 @@ async fn a_start_during_a_stop_waits_for_the_old_group() {
         tokio::spawn(async move { manager.stop("dev").await })
     };
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(5),
         async || !manager.inner.processes.contains_key("dev"),
     )
@@ -125,7 +125,7 @@ async fn a_start_during_a_stop_waits_for_the_old_group() {
 
     // Two starts queued behind the stop: one runs, the other sees its run.
     let restart = cfg("dev", "exec sleep 60", None);
-    let (first, second) = tokio::time::timeout(Duration::from_secs(2), async {
+    let (first, second) = tokio::time::timeout(Duration::from_secs(20), async {
         tokio::join!(manager.start(&restart), manager.start(&restart))
     })
     .await

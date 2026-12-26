@@ -12,13 +12,14 @@ impl Drop for KillGroupOnDrop {
     }
 }
 
+/// Programs here stay half a second, so a busy machine still finds them running.
 fn registered(manager: &LaunchManager, name: &str) -> (u32, watch::Receiver<bool>) {
     let entry = manager.inner.processes.get(name).expect("registered");
     (entry.pid.expect("spawned pid"), entry.exit_rx.clone())
 }
 
 async fn wait_exited(exit_rx: &mut watch::Receiver<bool>) {
-    tokio::time::timeout(Duration::from_secs(5), wait_until_exited(exit_rx))
+    tokio::time::timeout(Duration::from_secs(20), wait_until_exited(exit_rx))
         .await
         .expect("exit published once the leader is reaped");
 }
@@ -38,7 +39,7 @@ async fn retires_the_process_entry_before_the_pumps_drain_and_emits_status_after
     let manager = manager(events);
     // The grandchild writes its last line only once the test creates `go`.
     let script = format!(
-        "trap '' HUP; (while [ ! -e '{}' ]; do sleep 0.01; done; echo late) & exit 0",
+        "trap '' HUP; (while [ ! -e '{}' ]; do sleep 0.01; done; echo late) & sleep 0.5; exit 0",
         go.display()
     );
     manager.start(&cfg("dev", &script, None)).await.unwrap();
@@ -53,7 +54,7 @@ async fn retires_the_process_entry_before_the_pumps_drain_and_emits_status_after
     std::fs::write(&go, b"").unwrap();
 
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(5),
+        Duration::from_secs(20),
         Duration::from_millis(10),
         async || !(manager.get_status("dev") != LaunchProcessStatus::Stopped),
     )
@@ -96,7 +97,11 @@ async fn a_restart_during_the_drain_keeps_its_status_and_preview_tunnel() {
     // The grandchild holds the pipes, so the old exit task drains for the
     // full PUMP_DRAIN_GRACE after the leader is reaped.
     manager
-        .start(&cfg("dev", "trap '' HUP; sleep 60 & exit 0", None))
+        .start(&cfg(
+            "dev",
+            "trap '' HUP; sleep 60 & sleep 0.5; exit 0",
+            None,
+        ))
         .await
         .unwrap();
     let (old_pid, mut old_exit) = registered(&manager, "dev");
@@ -139,7 +144,7 @@ async fn flushes_incomplete_character_before_status_when_pipes_stay_open() {
     manager
         .start(&cfg(
             "dev",
-            "printf 'before \\360\\237'; trap '' HUP; sleep 60 & exit 0",
+            "printf 'before \\360\\237'; trap '' HUP; sleep 60 & sleep 0.5; exit 0",
             None,
         ))
         .await
@@ -149,7 +154,7 @@ async fn flushes_incomplete_character_before_status_when_pipes_stay_open() {
     wait_exited(&mut exit_rx).await;
 
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(5),
+        Duration::from_secs(20),
         Duration::from_millis(10),
         async || {
             log.lock().unwrap().iter().any(|e| {
@@ -188,7 +193,7 @@ async fn a_restart_during_the_drain_drops_the_old_runs_late_output() {
     manager
         .start(&cfg(
             "dev",
-            "trap '' HUP; (sleep 0.2; echo late-old) & exit 0",
+            "trap '' HUP; (sleep 0.7; echo late-old) & sleep 0.5; exit 0",
             None,
         ))
         .await

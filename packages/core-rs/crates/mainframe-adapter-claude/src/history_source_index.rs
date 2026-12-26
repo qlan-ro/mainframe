@@ -2,10 +2,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use mainframe_adapter_api::HistoryDependency;
 use mainframe_adapter_api::transcript_lookup::{FolderSessions, folder};
 use mainframe_runtime::sync::KeyedMutex;
+use mainframe_types::sync::LockExt as _;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,7 +110,10 @@ fn read_header(path: &Path) -> Option<Option<String>> {
 
 pub(crate) struct HistorySourceIndex {
     directory: PathBuf,
-    locks: KeyedMutex,
+    locks: Arc<KeyedMutex>,
+    /// When each folder was last forgotten. A reader opened before that saves nothing about it.
+    forgotten: Arc<Mutex<HashMap<String, Instant>>>,
+    opened: Instant,
     #[cfg(test)]
     header_reads: std::sync::atomic::AtomicUsize,
 }
@@ -116,10 +122,26 @@ impl HistorySourceIndex {
     pub(crate) fn new(directory: PathBuf) -> Self {
         Self {
             directory,
-            locks: KeyedMutex::default(),
+            locks: Arc::default(),
+            forgotten: Arc::default(),
+            opened: Instant::now(),
             #[cfg(test)]
             header_reads: std::sync::atomic::AtomicUsize::new(0),
         }
+    }
+
+    /// The same index for a session opened now.
+    pub(crate) fn reader(&self) -> Self {
+        Self {
+            locks: self.locks.clone(),
+            forgotten: self.forgotten.clone(),
+            ..Self::new(self.directory.clone())
+        }
+    }
+
+    fn may_save(&self, key: &str) -> bool {
+        let forgotten = self.forgotten.lock_recover();
+        forgotten.get(key).is_none_or(|at| self.opened > *at)
     }
 
     /// The other files in `directory` that carry `session`'s id, and whether every file there could be placed.
@@ -142,6 +164,7 @@ impl HistorySourceIndex {
         let key = key(&canonical.unwrap_or_else(|_| directory.to_owned()));
         let _guard = self.locks.acquire(&key).await;
         let path = self.directory.join(format!("{key}.json"));
+        self.forgotten.lock_recover().insert(key, Instant::now());
         if let Err(error) = tokio::fs::remove_file(path).await
             && error.kind() != std::io::ErrorKind::NotFound
         {
@@ -175,6 +198,7 @@ impl HistorySourceIndex {
         let listed = scan.sessions();
         if listed.complete
             && changed
+            && self.may_save(&key)
             && let Err(error) = self.save(&path, scan.index).await
         {
             tracing::warn!(error = %error, "history source index write failed");
