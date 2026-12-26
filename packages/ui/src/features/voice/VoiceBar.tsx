@@ -36,7 +36,7 @@ export function VoiceBar() {
                 onClick={open}
                 className="flex min-w-0 items-center gap-2 rounded-full pr-1.5 text-sm hover:text-foreground focus-visible:focus-line"
               >
-                <VoiceStateIcon phase={snapshot.phase} tone={view.tone} />
+                <VoiceStateIcon snapshot={snapshot} tone={view.tone} />
                 <FadeLabel className="font-medium">{subject.name}</FadeLabel>
                 <span role="status" className="shrink-0 text-muted-foreground">
                   {view.label}

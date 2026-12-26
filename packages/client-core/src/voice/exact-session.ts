@@ -55,6 +55,7 @@ export class ExactSession implements VoiceDriver {
         return;
       }
       this.recording = recording;
+      this.host.usage.recordingStarted(this.host.deps.clock.now());
       this.cancelLimit = this.host.deps.clock.schedule(() => void this.finish(), RECORDING_LIMIT_MS);
       this.host.changed();
     } catch (error) {
@@ -145,6 +146,7 @@ export class ExactSession implements VoiceDriver {
 
   private takeRecording(): ActiveRecording | null {
     const recording = this.recording;
+    if (recording) this.host.usage.recordingEnded(this.host.deps.clock.now());
     this.recording = null;
     this.cancelLimit();
     return recording;
@@ -161,7 +163,7 @@ export class ExactSession implements VoiceDriver {
     this.host.changed();
     try {
       const { text } = await this.host.deps.api.transcribe(audio);
-      this.host.usage.recorded(audio.durationMs);
+      this.host.usage.transcribed(audio.durationMs);
       await this.deliver(text.trim(), waits);
     } catch (error) {
       if (!this.closed) this.failed = audio;

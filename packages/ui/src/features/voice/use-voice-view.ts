@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { VoicePhase, VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
+import { useInputLevel } from './platform/input-level';
 import { voiceView, type VoiceView } from './voice-view';
 
 function subscribeOnline(listener: () => void) {
@@ -30,8 +31,15 @@ function useNoticeOver({ mode, phase, notice }: VoiceSnapshot): boolean {
   return passing && over !== null && over === notice;
 }
 
+/** Nothing was heard for a while when it was the person's turn to speak. */
+export function useNoSound({ phase, microphoneOn }: VoiceSnapshot): boolean {
+  const silent = useInputLevel((s) => s.reading?.silent === true);
+  return silent && microphoneOn && phase === 'listening';
+}
+
 export function useVoiceView(snapshot: VoiceSnapshot): VoiceView {
   const over = useNoticeOver(snapshot);
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
-  return voiceView(over ? { ...snapshot, notice: null } : snapshot, online);
+  const noSound = useNoSound(snapshot);
+  return voiceView(over ? { ...snapshot, notice: null } : snapshot, { online, noSound });
 }

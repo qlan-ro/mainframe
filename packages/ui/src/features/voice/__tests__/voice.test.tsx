@@ -131,9 +131,12 @@ describe('a Live session', () => {
     expect(connection.setMicrophone).toHaveBeenLastCalledWith(false);
     await userEvent.click(screen.getByRole('button', { name: 'Unmute' }));
     act(() => useInputLevel.setState({ reading: { level: 0, silent: true, name: 'Headset' } }));
-    expect(screen.getByText(/No sound from Headset/)).toBeVisible();
+    expect(state()).toBe('No sound');
+    expect(screen.getByTestId('voice-no-sound')).toHaveTextContent('Nothing comes from Headset.');
+    expect(screen.getByRole('button', { name: 'Open System Settings' })).toBeVisible();
     act(() => live.speaking(true));
-    expect(screen.queryByText(/No sound from Headset/)).toBeNull();
+    expect(state()).toBe('Listening');
+    expect(screen.queryByTestId('voice-no-sound')).toBeNull();
     act(() => useInputLevel.setState({ reading: undefined }));
     await userEvent.click(screen.getByRole('button', { name: 'Stop talking' }));
     expect(connection.stopPlayback).toHaveBeenCalled();
@@ -143,6 +146,27 @@ describe('a Live session', () => {
     expect(connection.setMicrophone).toHaveBeenLastCalledWith(false);
     says({ type: 'session.closed' });
     await waitFor(() => expect(connection.close).toHaveBeenCalled());
+  });
+
+  it('moves its lines with the input and says Listening while the agent works', async () => {
+    const chat = fakeChat();
+    render(<App chat={chat} />);
+    await act(() => startVoice(chat.subject, 'live'));
+    chat.change({ runState: { type: 'running' } as ChatThreadState['runState'] });
+    expect(screen.getByTestId('voice-panel')).toHaveAttribute('data-phase', 'working');
+    expect(state()).toBe('Listening');
+    const tallest = (level: number) => {
+      act(() => useInputLevel.setState({ reading: { level, silent: false, name: 'Headset' } }));
+      const lines = [...screen.getByTestId('voice-lines').children] as SVGElement[];
+      return Math.max(...lines.map((line) => Number(line.style.getPropertyValue('--voice-line'))));
+    };
+    const [quiet, spoken, loud] = [0, 0.02, 0.1].map(tallest) as [number, number, number];
+    expect(quiet).toBeLessThan(spoken);
+    expect(spoken).toBeLessThan(loud);
+    await userEvent.click(screen.getByRole('button', { name: 'Mute' }));
+    expect(state()).toBe('Muted');
+    expect(screen.queryByTestId('voice-lines')).toBeNull();
+    act(() => useInputLevel.setState({ reading: undefined }));
   });
 
   it('never answers an approval by voice', async () => {

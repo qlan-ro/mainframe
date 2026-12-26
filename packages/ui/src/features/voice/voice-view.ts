@@ -82,7 +82,9 @@ const EXACT: Partial<Record<VoicePhase, Look>> = {
 const FIXES: Partial<Record<VoicePhase, VoiceFix>> = { 'no-key': 'key', 'no-permission': 'microphone' };
 const RESUMABLE = new Set<VoicePhase>(['lost-connection', 'paused', 'no-permission']);
 
-function lookOf({ mode, phase, agentRunning }: VoiceSnapshot): Look {
+function lookOf({ mode, phase, agentRunning, microphoneOn }: VoiceSnapshot, noSound: boolean): Look {
+  if (noSound) return { label: 'No sound', tone: 'warning' };
+  if (mode === 'live' && microphoneOn) return LIVE.listening;
   if (mode === 'exact' && phase === 'working' && !agentRunning)
     return { label: 'Writing down your words', tone: 'live' };
   return (mode === 'exact' && EXACT[phase]) || LIVE[phase];
@@ -96,9 +98,12 @@ function lostLabel(notice: VoiceSnapshot['notice']): string {
 }
 
 /** Everything the panel and the bar say about the session. */
-export function voiceView(snapshot: VoiceSnapshot, online: boolean): VoiceView {
+export function voiceView(
+  snapshot: VoiceSnapshot,
+  { online, noSound }: { online: boolean; noSound: boolean },
+): VoiceView {
   const { phase, notice, canRetryRecording } = snapshot;
-  const look = lookOf(snapshot);
+  const look = lookOf(snapshot, noSound);
   const problem = notice ? PROBLEMS[notice] : undefined;
   const offline = phase === 'lost-connection' && !online;
   return {

@@ -1,7 +1,8 @@
 import { CircleAlertIcon, HandIcon, MicIcon, MicOffIcon, PauseIcon, Volume2Icon, type LucideIcon } from 'lucide-react';
-import type { VoicePhase } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
+import type { VoicePhase, VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
+import { VoiceLines } from './VoiceLines';
 import type { VoiceTone } from './voice-view';
 
 const ICONS: Partial<Record<VoicePhase, LucideIcon>> = {
@@ -18,8 +19,10 @@ const TONES: Record<VoiceTone, string> = {
   muted: 'text-muted-foreground',
 };
 
-export function VoiceStateIcon({ phase, tone }: { phase: VoicePhase; tone: VoiceTone }) {
+export function VoiceStateIcon({ snapshot, tone }: { snapshot: VoiceSnapshot; tone: VoiceTone }) {
+  const { phase, microphoneOn } = snapshot;
   const className = cn('size-4 shrink-0', TONES[tone]);
+  if (microphoneOn) return <VoiceLines className={className} />;
   if (phase === 'connecting' || phase === 'working') {
     return <Spinner role={undefined} aria-label={undefined} aria-hidden className={className} />;
   }
