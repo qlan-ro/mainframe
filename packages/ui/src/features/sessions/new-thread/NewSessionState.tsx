@@ -4,9 +4,9 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { CornerDownLeft, Loader2 } from 'lucide-react';
 import { ChecklistIcon } from '@/components/ui/glyphs';
 import { Check } from 'lucide-react';
-import { moveTodo, type Todo } from '@/lib/api/todos';
+import { showProjectTasks } from '@/features/tasks/show-project-tasks';
 import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
-import { useTodosStore } from '@/features/tasks/use-todos-store';
+
 import { draftEnvironment } from '@/features/chat/composer/strips/draft-environment';
 import { useFolderSessions } from '@/features/chat/composer/strips/use-folder-sessions';
 import { useProjectBranch } from '@/features/chat/composer/strips/project-branches';
@@ -21,7 +21,7 @@ import { useSelectDraftProject } from './use-select-draft-project';
 import { useThreadItems } from '../runtime/use-thread-items';
 import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
 import { sortProjectsByRecentActivity } from '../view-model/project-activity';
-import { useProjectTasks } from './use-project-tasks';
+import { useTaskOffers } from './use-task-offers';
 
 const Code = ({ children }: { children: string }) => (
   <code className="font-mono text-meta/4.5 text-ink-secondary wrap-anywhere">{children}</code>
@@ -138,20 +138,12 @@ function ListNote({
 function StartFromTask({ projectId }: { projectId: string }) {
   const threadId = useSideAwareThreadId();
   const selected = useDraftConfig(threadId)?.taskKey;
-  const { tasks, state, reload } = useProjectTasks(useDaemonPort(), projectId);
-  if (tasks.length === 0 && state === 'ready') return null;
+  const { tasks, state, reload, count } = useTaskOffers(projectId);
+  if (!count && state === 'ready') return null;
   const daemonId = getActiveDaemon().id;
-  const start = (todo: Todo) => {
+  const start = (task: (typeof tasks)[number]) => {
     if (!threadId || getActiveDaemon().id !== daemonId) return;
-    const taskKey = `todo:${todo.id}` as const;
-    const task = {
-      title: todo.title,
-      prompt: [`Work on task #${todo.number}: ${todo.title}`, todo.body?.trim()].filter(Boolean).join('\n'),
-      async accepted(port: number) {
-        await moveTodo(port, todo.id, 'in_progress');
-        if (getActiveDaemon().id === daemonId) await useTodosStore.getState().load(port, projectId);
-      },
-    };
+    const taskKey = task.key;
     patchDraftConfig(threadId, selected === taskKey ? { task: undefined, taskKey: undefined } : { taskKey, task });
     focusVisibleComposer();
   };
@@ -162,26 +154,31 @@ function StartFromTask({ projectId }: { projectId: string }) {
       )}
       {tasks.map((todo) => (
         <button
-          key={todo.id}
+          key={todo.key}
           type="button"
-          data-testid={`sessions-welcome-task-${todo.number}`}
+          data-testid={`sessions-welcome-task-${todo.id}`}
           className={ROW}
-          aria-pressed={selected === `todo:${todo.id}`}
+          aria-pressed={selected === todo.key}
           onClick={() => start(todo)}
         >
-          {selected === `todo:${todo.id}` ? (
+          {selected === todo.key ? (
             <Check aria-hidden className={ROW_ICON} />
           ) : (
             <ChecklistIcon aria-hidden className={ROW_ICON} />
           )}
           <span className="min-w-0 flex-1 truncate">{todo.title}</span>
-          <span className="shrink-0 text-meta/[1.45] text-muted-foreground tabular-nums">#{todo.number}</span>
+          <span className="shrink-0 text-meta/[1.45] text-muted-foreground tabular-nums">{todo.label}</span>
           <CornerDownLeft
             aria-hidden
             className="size-3 shrink-0 text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100"
           />
         </button>
       ))}
+      {count > tasks.length && (
+        <button type="button" className={ROW} onClick={() => showProjectTasks(projectId)}>
+          All {count} open
+        </button>
+      )}
     </Group>
   );
 }

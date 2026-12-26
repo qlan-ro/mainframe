@@ -4,8 +4,6 @@ import type { Todo } from '@/lib/api/todos';
 import { newestFirst } from '@/features/tasks/todos-filters';
 import { projectTodosKey, useTodosStore } from '@/features/tasks/use-todos-store';
 
-const SHOWN = 5;
-
 export interface ProjectTasks {
   tasks: readonly Todo[];
   /** Only with nothing to show: a list that failed to refresh still shows what it has. */
@@ -15,7 +13,7 @@ export interface ProjectTasks {
 
 /** A task someone already works on is not one to start. */
 export function tasksToStart(todos: readonly Todo[]): Todo[] {
-  return newestFirst(todos.filter((todo) => todo.status === 'open')).slice(0, SHOWN);
+  return newestFirst(todos.filter((todo) => todo.status === 'open'));
 }
 
 export function useProjectTasks(port: number, projectId: string | null): ProjectTasks {

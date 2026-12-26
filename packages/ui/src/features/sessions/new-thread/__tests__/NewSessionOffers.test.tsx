@@ -24,7 +24,7 @@ it('offers the five newest open tasks, and selects one task without changing the
   api.listTodos.mockResolvedValue([todo(18), todo(19), todo(20), todo(21), todo(22), ...closed, todo(24)]);
   draft();
   await show();
-  expect(rows('tasks')).toEqual(['Task 24#24', 'Task 22#22', 'Task 21#21', 'Task 20#20', 'Task 19#19']);
+  expect(rows('tasks')).toEqual(['Task 24#24', 'Task 22#22', 'Task 21#21', 'Task 20#20', 'Task 19#19', 'All 6 open']);
   expect(api.listTodos).toHaveBeenCalledWith(1, 'p1');
 
   click('task-24');
