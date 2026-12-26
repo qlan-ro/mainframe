@@ -31,6 +31,45 @@ function usePairing(port: number, onPaired: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [paired, setPaired] = useState(false);
+  usePairingCheck({ port, active, setRemaining, setActive, setPaired, onPaired });
+  async function generate() {
+    setBusy(true);
+    setError(false);
+    setPaired(false);
+    setActive(undefined);
+    try {
+      const devices = await getDevices(port);
+      const expires = Date.now() + 300000;
+      const result = await generatePairingCode(port);
+      const left = Math.ceil((expires - Date.now()) / 1000);
+      if (left <= 0) {
+        setError(true);
+        return;
+      }
+      setRemaining(left);
+      setActive({ code: result.pairingCode, expires, known: new Set(devices.map((d) => d.deviceId)) });
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { active, remaining, busy, error, paired, generate };
+}
+
+function usePairingCheck({
+  port,
+  active,
+  setRemaining,
+  setActive,
+  setPaired,
+  onPaired,
+}: Pick<Props, 'port' | 'onPaired'> & {
+  active: Pairing | undefined;
+  setRemaining: (seconds: number) => void;
+  setActive: (value: undefined) => void;
+  setPaired: (value: boolean) => void;
+}) {
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
@@ -60,25 +99,7 @@ function usePairing(port: number, onPaired: () => void) {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [active, port, onPaired]);
-  async function generate() {
-    setBusy(true);
-    setError(false);
-    setPaired(false);
-    setActive(undefined);
-    try {
-      const devices = await getDevices(port);
-      const expires = Date.now() + 300000;
-      const result = await generatePairingCode(port);
-      setRemaining(Math.ceil((expires - Date.now()) / 1000));
-      setActive({ code: result.pairingCode, expires, known: new Set(devices.map((d) => d.deviceId)) });
-    } catch {
-      setError(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { active, remaining, busy, error, paired, generate };
+  }, [active, port, onPaired, setRemaining, setActive, setPaired]);
 }
 
 export function PairingSection({ port, address, offReason, onPaired }: Props) {

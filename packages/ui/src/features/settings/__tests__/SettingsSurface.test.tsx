@@ -22,19 +22,22 @@ it('says when the saved settings could not be loaded, until a retry loads them',
   expect(screen.getByTestId('settings-worktree-dir-input')).toHaveValue('saved-dir');
 });
 
-it('finds steps by its old name and opens Chat from the result', async () => {
-  getGeneralSettings.mockResolvedValue(GENERAL_DEFAULTS);
-  await act(async () =>
-    render(
-      <>
-        <SettingsSidebar />
-        <SettingsSurface port={31534} />
-      </>,
-    ),
-  );
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'finished work' } });
-  expect(screen.getByRole('combobox', { name: /agent.s steps/ })).toBeVisible();
-  expect(screen.queryByText('Open links in')).toBeNull();
-  fireEvent.click(screen.getByTestId('settings-result-chat'));
-  expect(screen.getByText('Open links in')).toBeVisible();
-});
+it.each(['finished work', 'show steps', 'Show the agent’s steps'])(
+  'finds steps by %s and opens Chat',
+  async (value) => {
+    getGeneralSettings.mockResolvedValue(GENERAL_DEFAULTS);
+    await act(async () =>
+      render(
+        <>
+          <SettingsSidebar />
+          <SettingsSurface port={31534} />
+        </>,
+      ),
+    );
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
+    expect(screen.getByRole('combobox', { name: /agent.s steps/ })).toBeVisible();
+    expect(screen.queryByText('Open links in')).toBeNull();
+    fireEvent.click(screen.getByTestId('settings-result-chat'));
+    expect(screen.getByText('Open links in')).toBeVisible();
+  },
+);

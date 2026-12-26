@@ -1,5 +1,13 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useHost } from '@/lib/host';
+import type { UpdateChannel } from '@qlan-ro/mainframe-types';
+import { recheckAppUpdate } from '../../../../store/app-update';
+import { useSettingsStore } from '../../../../store/settings';
+import { updateGeneralSettings } from '../../../../lib/api/settings';
+import { AppearanceControls } from './AppearanceControls';
+import { PickerRow } from '../shared/PickerRow';
+import { saveErrorMessage } from '../shared/SaveError';
+
 function Version() {
   const host = useHost();
   const [version, set] = useState('');
@@ -11,14 +19,6 @@ function Version() {
   }, [host]);
   return <span className="text-meta font-normal text-muted-foreground">{version}</span>;
 }
-import { useState } from 'react';
-import type { UpdateChannel } from '@qlan-ro/mainframe-types';
-import { recheckAppUpdate } from '../../../../store/app-update';
-import { useSettingsStore } from '../../../../store/settings';
-import { updateGeneralSettings } from '../../../../lib/api/settings';
-import { AppearanceControls } from './AppearanceControls';
-import { PickerRow } from '../shared/PickerRow';
-import { saveErrorMessage } from '../shared/SaveError';
 
 const UPDATE_CHANNEL_OPTIONS: { id: UpdateChannel; label: string }[] = [
   { id: 'stable', label: 'Stable' },
@@ -45,12 +45,12 @@ export function GeneralPane({ port }: { port: number }) {
 
   return (
     <div data-testid="settings-pane-general" className="flex flex-col">
-      <section className="flex flex-col gap-1 border-t border-border py-5 first:border-t-0 first:pt-0">
+      <section className="flex flex-col gap-1 border-t border-border py-5 first:border-t-0 first:pt-0 [&:not(:has(button))]:hidden">
         <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
         <AppearanceControls />
       </section>
 
-      <section className="flex flex-col gap-1 border-t border-border py-5 first:border-t-0 first:pt-0">
+      <section className="flex flex-col gap-1 border-t border-border py-5 first:border-t-0 first:pt-0 [&:not(:has(button))]:hidden">
         <h3 className="text-sm font-semibold text-foreground">
           Updates <Version />
         </h3>

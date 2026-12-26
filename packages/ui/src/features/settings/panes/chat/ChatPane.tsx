@@ -31,7 +31,7 @@ function Previews() {
   const scroll = useUiPrefs((s) => s.transcriptScroller);
   const prefs = useUiPrefs.getState();
   return (
-    <section className="mt-4 border-t pt-4">
+    <section className="mt-4 border-t pt-4 [&:not(:has(button))]:hidden">
       <h3 className="text-title font-semibold">Previews</h3>
       <ToggleRow
         label="Mentions and commands as chips"

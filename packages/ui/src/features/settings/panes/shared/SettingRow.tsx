@@ -1,5 +1,5 @@
-import { useSettingsStore } from '@/store/settings';
-import type { ReactNode } from 'react';
+import { SearchRows } from '../../settings-search';
+import { useContext, type ReactNode } from 'react';
 import { MoreHorizontalIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -50,28 +50,8 @@ const OPENS =
  *  control moves below the text when they no longer fit side by side. */
 export function SettingRow(props: SettingRowProps) {
   const { description, descriptionId, error, testId, onOpen, children } = props;
-  const query = useSettingsStore((s) => s.search.trim().toLowerCase());
-  const aliases: Record<string, string> = {
-    'Show the agent’s steps': 'finished work',
-    'New chat scrolling': 'scroller',
-    'Turns to load at a time': 'history',
-    Mode: 'theme system light dark',
-    Channel: 'updates version stable prerelease',
-    'UI size': 'appearance compact normal large',
-    'Chat text': 'appearance',
-    'Sidebar material': 'appearance graphite',
-    'Enter while running': 'queue steer',
-    'Open links in': 'workspace browser',
-  };
-  if (
-    query &&
-    props.label in aliases &&
-    ![props.label, aliases[props.label], typeof description === 'string' ? description : '']
-      .join(' ')
-      .toLowerCase()
-      .includes(query)
-  )
-    return null;
+  const rows = useContext(SearchRows);
+  if (rows && !rows.has(props.label)) return null;
   return (
     <div
       data-testid={testId}
