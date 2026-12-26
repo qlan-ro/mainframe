@@ -39,7 +39,7 @@ function CloudGroup() {
 }
 
 function WorkerRow({ worker, onOpen, retry }: { worker: Worker; onOpen: () => void; retry: () => void }) {
-  const { server, state } = worker;
+  const { server } = worker;
   const { id, label } = server;
   const { active, status } = useWorkerStatus(worker);
   const t = useUniwind().theme === 'dark' ? MV_DARK : MV_LIGHT;

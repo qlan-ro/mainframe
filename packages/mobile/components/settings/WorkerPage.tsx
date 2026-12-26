@@ -67,6 +67,19 @@ export function useWorkerStatus({ server: { id }, state }: Worker) {
   return { active, status };
 }
 
+function ConnectionAction({ server, status, retry }: { server: Server; status: ConnStatus; retry?: () => void }) {
+  if (status === 'connecting' || (status === 'connected' && !retry)) return null;
+  return (
+    <View className="mb-5 items-center">
+      {status === 'connected' ? (
+        <Btn onPress={() => activate(server.id)}>Connect</Btn>
+      ) : (
+        <WorkerAction server={server} status={status} retry={retry} />
+      )}
+    </View>
+  );
+}
+
 export function WorkerPage({ worker, retry }: { worker: Worker; retry: () => void }) {
   const { server } = worker;
   const { active, status } = useWorkerStatus(worker);
@@ -90,13 +103,10 @@ export function WorkerPage({ worker, retry }: { worker: Worker; retry: () => voi
       <ScrollView contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}>
         <Group>
           <GroupRow label="Name" value={label} chevron onPress={() => show('name')} />
-          <GroupRow label="Address" mono value={host} chevron onPress={() => show('address')} />
+          <GroupRow label="Address" last={!enabled} mono value={host} chevron onPress={() => show('address')} />
           {enabled && <GroupRow label="Disconnect" onPress={() => disconnectWorker(id)} last />}
         </Group>
-        <View className="items-center">
-          <WorkerAction server={server} status={status} retry={active ? undefined : retry} />
-          {!active && status === 'connected' && <Btn onPress={() => activate(id)}>Connect</Btn>}
-        </View>
+        <ConnectionAction server={server} status={status} retry={active ? undefined : retry} />
         {active && <PushGroup />}
         {active && status === 'connected' && (
           <>
