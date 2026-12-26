@@ -5,7 +5,7 @@ import { useServersStore, type ServerStatus } from '../../../store/servers';
 import { AppState, Linking } from 'react-native';
 const permission = vi.hoisted(() => vi.fn(async () => ({ status: 'granted' })));
 vi.mock('expo-notifications', () => ({ getPermissionsAsync: permission }));
-import { PushGroup } from '../PushGroup';
+import { PhonePermission, PushGroup } from '../PushGroup';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('expo-router', async () => {
@@ -185,7 +185,7 @@ it('keeps a saved choice when a read from before it answers late', async () => {
 it('opens phone settings when blocked and checks again on return', async () => {
   permission.mockResolvedValueOnce({ status: 'denied' });
   const open = vi.spyOn(Linking, 'openSettings');
-  render(<PushGroup />);
+  render(<PhonePermission />);
   expect(await screen.findByText('Blocked on this phone')).toBeVisible();
   fireEvent.click(screen.getByText('Open Settings'));
   expect(open).toHaveBeenCalled();

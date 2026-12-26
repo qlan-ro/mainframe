@@ -1,32 +1,23 @@
-import { RequestPreviews } from './RequestPreviews';
+import { activate, useWorkerStatus, WorkerAction } from './WorkerPage';
+import { PhonePermission } from './PushGroup';
 import { useState } from 'react';
 import { View, Pressable, ScrollView } from 'react-native';
 import { Text } from '../ui/text';
-import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { ChevronRight } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { NavBar } from '../ui/nav-bar';
 import { Group, GroupRow, Divider } from '../ui/group';
 import { SegmentedControl } from '../ui/segmented';
-import { ServerChip, ConnDot, type ConnStatus } from '../ui/chips';
-import { STATUS_COPY, statusTone, useServerStatus } from '../daemon/status';
+import { ServerChip, ConnDot } from '../ui/chips';
+import { STATUS_COPY, statusTone } from '../daemon/status';
 import { AddServerSheet } from '../daemon/AddServerSheet';
-import { RenameSheet } from '../daemon/RenameSheet';
-import { RepairSheet } from '../daemon/RepairSheet';
-import { confirmRemoveServer } from '../daemon/RemoveConfirm';
-import { PushGroup } from './PushGroup';
-import { ProviderCliGroup } from './ProviderCliGroup';
-import { UsageGroup } from './UsageGroup';
 import { useSettingsStore } from '../../store/settings';
-import { useServersStore, type Server } from '../../store/servers';
 import { MV_DARK, MV_LIGHT, MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
 import { useWorkerProjects, type Worker } from '../../hooks/useWorkers';
 import { cloudOrigin, useCloudAccount } from '../../lib/cloud/account';
 import { useCloudSignIn } from '../../lib/cloud/sign-in';
 import { openScreen } from '../../lib/open-screen';
-import { switchServer, disconnectWorker } from '../../lib/switch-server';
-import { Btn } from '../ui/btn';
 
 function CloudGroup() {
   const { account, ended } = useCloudAccount();
@@ -47,54 +38,10 @@ function CloudGroup() {
   );
 }
 
-function activate(id: string) {
-  void switchServer(id).catch(() => {
-    const store = useServersStore.getState();
-    if (store.activeId === id && store.status[id] === 'connecting') store.setStatus(id, 'unreachable');
-  });
-}
-
-function WorkerAction({ server, status, retry }: { server: Server; status: ConnStatus; retry?: () => void }) {
-  const { id, label } = server;
-  const [repair, setRepair] = useState(false);
-  const action =
-    status === 'unreachable'
-      ? 'Retry'
-      : status === 'needs-repair'
-        ? 'Pair again'
-        : status === 'disconnected'
-          ? 'Connect'
-          : null;
-  function fix() {
-    if (status === 'needs-repair') setRepair(true);
-    else if (status === 'unreachable' && retry) retry();
-    else activate(id);
-  }
-  return (
-    <>
-      {action && (
-        <Btn small kind="tinted" accessibilityLabel={`${action} ${label}`} onPress={fix}>
-          {action}
-        </Btn>
-      )}
-      {repair && <RepairSheet visible server={server} onClose={() => setRepair(false)} />}
-    </>
-  );
-}
-
 function WorkerRow({ worker, onOpen, retry }: { worker: Worker; onOpen: () => void; retry: () => void }) {
   const { server, state } = worker;
   const { id, label } = server;
-  const active = useServersStore((s) => s.activeId === id);
-  const live = useServerStatus()(id);
-  const status: ConnStatus =
-    active || (state === 'loading' && live !== 'connected')
-      ? live
-      : state === 'loading'
-        ? 'connecting'
-        : state === 'offline'
-          ? 'unreachable'
-          : state;
+  const { active, status } = useWorkerStatus(worker);
   const t = useUniwind().theme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <>
@@ -103,7 +50,7 @@ function WorkerRow({ worker, onOpen, retry }: { worker: Worker; onOpen: () => vo
           testID={`settings-worker-${id}`}
           accessibilityRole="button"
           onPress={() => {
-            if (!active && status !== 'disconnected') activate(id);
+            if (!active && status === 'connected') activate(id);
             onOpen();
           }}
           className="min-w-0 flex-1 flex-row items-center gap-3 py-2.5"
@@ -205,61 +152,15 @@ function AppearanceGroup() {
   );
 }
 
-function WorkerPage({ server, back }: { server: Server; back: () => void }) {
-  const router = useRouter();
-  const [sheet, show] = useState<'name' | 'address'>();
-  const { id, label, host } = server;
-  const active = useServersStore((s) => s.activeId === id);
-  const status = useServerStatus()(id);
-  const enabled = status !== 'disconnected';
-  const remove = () =>
-    confirmRemoveServer(server, (anyLeft) => {
-      if (!anyLeft) router.replace('/welcome');
-    });
-  return (
-    <View className="flex-1 bg-mv-window-bg">
-      <NavBar back="Settings" onBackPress={back} title={label} sub={STATUS_COPY[status]} testID="settings-worker-nav" />
-      <ScrollView contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}>
-        <Group>
-          <GroupRow label="Name" value={label} chevron onPress={() => show('name')} />
-          <GroupRow label="Address" mono value={host} chevron onPress={() => show('address')} />
-          <GroupRow
-            label="Use on this phone"
-            toggle
-            toggleValue={enabled}
-            onToggleChange={(on) => (on ? activate(id) : disconnectWorker(id))}
-            last
-          />
-        </Group>
-        {active && <PushGroup />}
-        {active && status === 'connected' && (
-          <>
-            <RequestPreviews key={id} />
-            <UsageGroup />
-            <ProviderCliGroup />
-          </>
-        )}
-        <Group>
-          <GroupRow testID="settings-disconnect-row" label={`Remove ${label}`} danger last onPress={remove} />
-        </Group>
-      </ScrollView>
-      <RenameSheet visible={sheet === 'name'} server={server} onClose={() => show(undefined)} />
-      <RepairSheet visible={sheet === 'address'} server={server} onClose={() => show(undefined)} />
-    </View>
-  );
-}
-
 export function SettingsScreen() {
-  const [selected, open] = useState<string>();
-  const server = useServersStore((s) => s.servers.find((item) => item.id === selected));
-  if (server) return <WorkerPage key={server.id} server={server} back={() => open(undefined)} />;
   return (
     <View className="flex-1 bg-mv-window-bg">
       <NavBar large title="Settings" testID="settings-nav-bar" />
       <ScrollView contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}>
-        <ServersGroup open={open} />
+        <ServersGroup open={(id) => openScreen({ pathname: '/(tabs)/settings/worker/[id]', params: { id } })} />
         <CloudGroup />
         <Group header="This phone">
+          <PhonePermission />
           <AppearanceGroup />
           <Divider />
           <TranscriptGroup />

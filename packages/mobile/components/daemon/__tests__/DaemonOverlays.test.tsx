@@ -101,15 +101,21 @@ describe('DaemonOverlays', () => {
     expect(queryByTestId('daemon-overlays')).toBeNull();
   });
 
-  it.each(['/welcome', '/settings', '/projects', '/workers', '/conversation', '/cloud', '/invite', '/shared-bot'])(
-    'keeps %s usable when the worker is offline',
-    (path) => {
-      pathname.value = path;
-      useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
-      const { queryByTestId } = render(<DaemonOverlays />);
-      expect(queryByTestId('daemon-overlays')).toBeNull();
-    },
-  );
+  it.each([
+    '/welcome',
+    '/settings',
+    '/projects',
+    '/settings/worker/s2',
+    '/conversation',
+    '/cloud',
+    '/invite',
+    '/shared-bot',
+  ])('keeps %s usable when the worker is offline', (path) => {
+    pathname.value = path;
+    useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
+    const { queryByTestId } = render(<DaemonOverlays />);
+    expect(queryByTestId('daemon-overlays')).toBeNull();
+  });
 
   it('lets the user browse Projects when the active worker needs repair', () => {
     useServersStore.setState({ status: { s1: 'needs-repair', s2: 'connected' } });

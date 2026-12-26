@@ -25,7 +25,7 @@ function Problem({ testID, message, onRetry }: { testID: string; message: string
   );
 }
 
-function PhonePermission() {
+export function PhonePermission() {
   const [blocked, setBlocked] = useState(false);
   const [failed, setFailed] = useState(false);
   useFocusEffect(
@@ -54,9 +54,12 @@ function PhonePermission() {
   return (
     <>
       <View className="flex-row items-center gap-2 px-4 py-2">
-        <Text accessibilityRole="alert" className="flex-1 text-mv-14 text-mv-amber">
-          {failed ? 'Couldn’t open phone settings.' : 'Blocked on this phone'}
-        </Text>
+        <View className="flex-1">
+          <Text className="text-mv-15 text-mv-text">Notifications</Text>
+          <Text accessibilityRole="alert" className="text-mv-14 text-mv-text-2">
+            {failed ? 'Couldn’t open phone settings.' : 'Blocked on this phone'}
+          </Text>
+        </View>
         <Btn
           small
           kind="secondary"
@@ -83,7 +86,6 @@ function WorkerPushGroup({ server, status }: { server: Server; status: ConnStatu
       header="Push to phone"
       footer={`“An agent needs you” covers questions, plans, tool requests and calls for attention. Calls for attention also appear on the computer. These choices apply to every phone paired with ${server.label}.`}
     >
-      <PhonePermission />
       {values
         ? PUSH_CHOICES.map((choice, i) => (
             <View key={choice.id}>

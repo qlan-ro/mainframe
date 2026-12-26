@@ -5,7 +5,7 @@ import React from 'react';
 const push = vi.hoisted(() => vi.fn());
 const replace = vi.hoisted(() => vi.fn());
 
-vi.mock('expo-notifications', () => ({ getPermissionsAsync: async () => ({ status: 'granted' }) }));
+vi.mock('expo-notifications', () => ({ getPermissionsAsync: async () => ({ status: 'denied' }) }));
 vi.mock('expo/fetch', () => ({ fetch: vi.fn() }));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
@@ -28,6 +28,7 @@ vi.mock('expo-haptics', () => ({ notificationAsync: vi.fn(), NotificationFeedbac
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '2.0.0' } } }));
 vi.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({ id: 's1' }),
   useIsFocused: () => false,
   router: { push },
   useRouter: () => ({ replace }),
@@ -91,6 +92,7 @@ import { useSettingsStore } from '../../../store/settings';
 import { useServersStore } from '../../../store/servers';
 import { applyProviderCliStatus, resetProviderCliStatuses } from '../../../store/cli-update';
 import { applyProviderQuota, resetQuota } from '../../../store/quota';
+import WorkerSettings from '../../../app/(tabs)/settings/worker/[id]';
 import { SettingsScreen } from '../SettingsScreen';
 
 describe('SettingsScreen', () => {
@@ -105,8 +107,15 @@ describe('SettingsScreen', () => {
     useServersStore.setState({
       servers: [{ id: 's1', label: 'Studio', host: 'studio.mainframe.dev', pairedAt: 0 }],
       activeId: 's1',
+      disconnected: [],
       status: { s1: 'connected' },
     });
+  });
+
+  it('reports blocked notifications with no active worker', async () => {
+    useServersStore.setState({ activeId: null });
+    render(<SettingsScreen />);
+    expect(await screen.findByText('Blocked on this phone')).toBeVisible();
   });
 
   it('selects the segment matching the current appearance', () => {
@@ -151,10 +160,20 @@ describe('SettingsScreen', () => {
     expect(getByTestId('settings-worker-s1')).toHaveTextContent('Studio');
     expect(getByTestId('settings-worker-s2')).toHaveTextContent('Beast');
     fireEvent.click(getByTestId('settings-worker-s2'));
-    expect(getByTestId('settings-disconnect-row')).toHaveTextContent('Remove Beast');
-    expect(getByTestId('settings-push-offline')).toHaveTextContent('Connect to Beast');
-    fireEvent.click(getByTestId('settings-worker-nav-back'));
-    expect(getByTestId('settings-appearance-segmented')).toBeVisible();
+    expect(useServersStore.getState().activeId).toBe('s1');
+    expect(push).toHaveBeenCalledWith({ pathname: '/(tabs)/settings/worker/[id]', params: { id: 's2' } });
+  });
+
+  it('opens repair on the worker page and lets a disconnected worker reconnect', () => {
+    useServersStore.getState().setStatus('s1', 'needs-repair');
+    const page = render(<WorkerSettings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pair again Studio' }));
+    expect(screen.getByTestId('repair-address')).toHaveValue('studio.mainframe.dev');
+    page.unmount();
+    useServersStore.setState({ disconnected: ['s1'], activeId: null });
+    render(<WorkerSettings />);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Studio' }));
+    expect(useServersStore.getState().activeId).toBe('s1');
   });
 
   it('opens Mainframe Cloud from Settings when configured', () => {
@@ -180,8 +199,7 @@ describe('SettingsScreen', () => {
     const alert = vi.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
       buttons?.find(({ text }) => text === 'Remove')?.onPress?.();
     });
-    const { getByTestId } = render(<SettingsScreen />);
-    fireEvent.click(screen.getByTestId('settings-worker-s1'));
+    const { getByTestId } = render(<WorkerSettings />);
     const row = getByTestId('settings-disconnect-row');
     expect(row.textContent).toBe('Remove Studio');
     await act(async () => void fireEvent.click(row));
@@ -194,8 +212,7 @@ describe('SettingsScreen', () => {
   });
 
   it('hides the provider CLI and usage groups when the daemon reports neither', () => {
-    const { queryByTestId } = render(<SettingsScreen />);
-    fireEvent.click(screen.getByTestId('settings-worker-s1'));
+    const { queryByTestId } = render(<WorkerSettings />);
     expect(queryByTestId('settings-provider-cli-group')).toBeNull();
     expect(queryByTestId('settings-usage-group')).toBeNull();
   });
@@ -216,8 +233,7 @@ describe('SettingsScreen', () => {
       modelWindows: [],
       weekly: { kind: 'weekly', usedPercent: 20, resetsAt: Date.now() + 3_600_000 },
     });
-    const { getByTestId } = render(<SettingsScreen />);
-    fireEvent.click(screen.getByTestId('settings-worker-s1'));
+    const { getByTestId } = render(<WorkerSettings />);
     expect(getByTestId('settings-provider-cli-group')).toBeTruthy();
     expect(getByTestId('settings-usage-group')).toBeTruthy();
   });
