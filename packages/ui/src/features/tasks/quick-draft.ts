@@ -38,19 +38,22 @@ function workerDraft(worker: string) {
   const store = createStore(() => ({ draft: emptyDraft(), ready: !persist, saving: false, reading: 0 }));
   let db: IDBDatabase | undefined;
   let saved = Promise.resolve(true);
+  let pause: ReturnType<typeof setTimeout> | undefined;
   if (persist)
     void database()
       .then(async (connection) => {
+        const draft = await access(connection, worker);
         db = connection;
-        const draft = await access(db, worker);
         store.setState({ ready: true, draft: draft ?? emptyDraft() });
       })
-      .catch(() => mfToast.error('Couldn’t open the saved draft. Restart Mainframe to try again.'));
-  function change(part: Partial<Draft>) {
-    const draft = { ...store.getState().draft, ...part };
-    store.setState({ draft });
+      .catch(() => {
+        store.setState({ ready: true });
+        mfToast.error('Couldn’t open your saved draft. What you write now is kept until you quit Mainframe.');
+      });
+  function save() {
+    clearTimeout(pause);
     if (db)
-      saved = access(db, worker, draft).then(
+      saved = access(db, worker, store.getState().draft).then(
         () => true,
         () => {
           mfToast.error('Couldn’t save the draft. Keep Mainframe open and check available storage.');
@@ -59,7 +62,18 @@ function workerDraft(worker: string) {
       );
     return saved;
   }
-  return { store, change, worker };
+  const show = (part: Partial<Draft>) => store.setState({ draft: { ...store.getState().draft, ...part } });
+  function change(part: Partial<Draft>) {
+    show(part);
+    return save();
+  }
+  /** A save writes the images too, so it waits for a pause in the typing. */
+  function type(part: Partial<Draft>) {
+    show(part);
+    clearTimeout(pause);
+    pause = setTimeout(() => void save(), 400);
+  }
+  return { store, change, type, worker };
 }
 
 const drafts = new Map<string, ReturnType<typeof workerDraft>>();

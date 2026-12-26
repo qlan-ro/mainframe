@@ -64,6 +64,9 @@ pub struct NewChat {
     pub bound_project_path: Option<String>,
     /// Additional linked folders, validated with `bound_project_path`.
     pub input_folders: Vec<String>,
+    /// An existing worktree the chat runs in, with its branch.
+    pub worktree_path: Option<String>,
+    pub branch_name: Option<String>,
     /// See `Chat::task_key`.
     pub task_key: Option<String>,
     /// Names the request, so its repeat finds the chat it made.

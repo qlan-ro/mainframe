@@ -207,6 +207,7 @@ async fn create(
             input_folders,
             task_key: b.task_key,
             request_id: b.request_id,
+            ..NewChat::default()
         },
         b.worktree_path.as_deref(),
         b.branch_name.as_deref(),

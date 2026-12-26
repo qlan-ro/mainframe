@@ -13,16 +13,19 @@ import { create } from 'zustand';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { boundSummary } from '@/features/chat/composer/draft-content/bound-content';
 import {
+  joinText,
   NOTHING_LOCAL,
   proseOnly,
   type DraftRest,
   type LocalRest,
 } from '@/features/chat/composer/draft-content/draft-rest';
 import { closeUnsentDrafts, reopenUnsentDrafts } from '@/features/chat/composer/unsent/unsent-store';
-import { hasStash, parkDraft, type DraftStash } from '@/features/chat/runtime/draft-stash';
+import { hasStash, parkDraft, peekStash, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { putDraft, takeDrafts } from '@/features/chat/runtime/take-drafts';
 import { draftItemsOf } from '@/features/chat/composer/draft-content/draft-content-store';
+import type { Composition } from '@/features/chat/composer/segments/segment-model';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
+import { serializeComposition } from '@/features/chat/composer/segments/serialize-composition';
 import { writtenNow } from '@/features/chat/composer/unsent/open-composers';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { SwitchOptions } from '@/features/daemon/switch-options';
@@ -91,12 +94,27 @@ export function hasUnsentMessage(chatId: string): boolean {
   });
 }
 
-/** The words of that message, for a record that has to outlive the app. */
-export const unsentText = (chatId: string): string =>
-  writtenNow()
-    .filter(({ threadId, text }) => chatIdOf(threadId) === chatId && /\S/.test(text))
-    .map(({ text }) => text)
-    .join('\n\n');
+const wordsOf = (text: string, { committed, liveQuote }: Composition = { committed: [], liveQuote: null }) =>
+  serializeComposition(committed, { quote: liveQuote?.text ?? null, text });
+
+/** The words of that message with its quotes, for a record that has to outlive the app. */
+export function unsentText(chatId: string): string {
+  const segments = useComposerSegments.getState().byThread;
+  // A session's quotes stay when its composer goes.
+  const texts = new Map(segments[chatId] ? [[chatId, '']] : []);
+  for (const { threadId, text } of writtenNow())
+    if (chatIdOf(threadId) === chatId) texts.set(threadId, joinText(texts.get(threadId) ?? '', text));
+  const stashed = peekStash(chatId);
+  return joinText(
+    stashed ? wordsOf(stashed.text, stashed.rest?.composition) : '',
+    ...[...texts].map(([threadId, text]) => wordsOf(text, segments[threadId])),
+  );
+}
+
+/** Files are only in memory, so the ones in that message don't outlive the app. */
+export const hasUnsentFiles = (chatId: string): boolean =>
+  !!peekStash(chatId)?.attachments.length ||
+  writtenNow().some(({ threadId, attachments }) => attachments.length > 0 && chatIdOf(threadId) === chatId);
 
 const isUnsentDraft = (threadId: string | null | undefined): threadId is string =>
   threadId != null && isDraftSessionId(threadId) && !chatIdOf(threadId) && !isCreatePending(threadId);

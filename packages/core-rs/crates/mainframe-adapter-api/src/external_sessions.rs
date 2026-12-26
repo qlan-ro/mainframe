@@ -2,7 +2,7 @@ use crate::BoxFuture;
 use mainframe_types::{adapter::ExternalSessionPage, recent_folder::RecentFolder};
 
 /// The most folders one provider reads from its history for one request.
-pub const MAX_RECENT_FOLDERS: usize = 40;
+pub const MAX_RECENT_FOLDERS: usize = 200;
 
 pub trait ExternalSessions: Send + Sync {
     fn list(

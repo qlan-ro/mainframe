@@ -12,8 +12,8 @@ import type { Todo } from '@/lib/api/todos';
 
 vi.mock('@/lib/api/todos', () => ({
   listTodos: vi.fn().mockResolvedValue([]),
-  createTodo: vi.fn().mockResolvedValue({ id: 'new-task' }),
-  updateTodo: vi.fn().mockResolvedValue(undefined),
+  createTodo: vi.fn(async (_port: number, input: object) => ({ id: 'new-task', ...input })),
+  updateTodo: vi.fn(async (_port: number, id: string, input: object) => ({ id, ...input })),
   deleteTodo: vi.fn().mockResolvedValue(undefined),
   listAttachments: vi.fn().mockResolvedValue([]),
   uploadAttachment: vi.fn().mockResolvedValue(undefined),

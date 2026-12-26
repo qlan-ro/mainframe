@@ -4,6 +4,8 @@ use rusqlite::Connection;
 
 /// The triggers hold for every writer, `sqlite3` included: tools write
 /// `status` and `type` alone, and know nothing of the reason.
+/// A reason written as a type is the newest word on it, and one the task had
+/// since it was open gives way to the reason it closes with.
 const REASONS: &str = "
 UPDATE todos SET resolution = type, type = 'feature'
   WHERE status = 'done' AND type IN ('wont_fix', 'duplicate', 'invalid');
@@ -17,7 +19,9 @@ END;
 CREATE TRIGGER IF NOT EXISTS todos_reason_update AFTER UPDATE OF status, type ON todos
 WHEN NEW.status = 'done' AND NEW.type IN ('wont_fix', 'duplicate', 'invalid')
 BEGIN
-  UPDATE todos SET resolution = COALESCE(NEW.resolution, NEW.type), type = 'feature' WHERE id = NEW.id;
+  UPDATE todos SET type = 'feature', resolution =
+    CASE WHEN NEW.type = OLD.type THEN COALESCE(NEW.resolution, NEW.type) ELSE NEW.type END
+    WHERE id = NEW.id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS todos_reopened AFTER UPDATE OF status ON todos
