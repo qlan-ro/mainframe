@@ -1,7 +1,5 @@
-//! Route tests for `git_write.rs` — the commit + working-stat assertions (on
-//! real git repos, not a mocked `GitService`), plus branch listing/creation
-//! coverage. Real collaborators: a temp git repo per test, a real in-memory DB
-//! project row.
+//! Route tests for `git_write.rs`: branch listing, creation and abort on real
+//! git repos. Commits are in `routes_git_commit.rs`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -26,109 +24,6 @@ async fn post(server: &TestServer, path: &str, body: Value) -> reqwest::Response
         .send()
         .await
         .unwrap()
-}
-
-// ── POST /api/projects/:id/git/commit ────────────────────────────────────────
-
-#[tokio::test]
-async fn commit_returns_404_when_project_not_found() {
-    let server = spawn_test_server(None).await;
-    let res = post(
-        &server,
-        "/api/projects/nope/git/commit",
-        json!({ "message": "feat: something" }),
-    )
-    .await;
-    assert_eq!(res.status(), StatusCode::NOT_FOUND);
-    assert_eq!(res.json::<Value>().await.unwrap()["success"], false);
-}
-
-#[tokio::test]
-async fn commit_returns_400_when_message_empty() {
-    if git_fixture::ran_in_git_fixture(module_path!(), "commit_returns_400_when_message_empty") {
-        return;
-    }
-    let server = spawn_test_server(None).await;
-    let repo = init_repo();
-    let id = server.create_project(repo.path().to_str().unwrap()).await;
-    let res = post(
-        &server,
-        &format!("/api/projects/{id}/git/commit"),
-        json!({ "message": "" }),
-    )
-    .await;
-    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
-    assert_eq!(res.json::<Value>().await.unwrap()["success"], false);
-}
-
-#[tokio::test]
-async fn commit_returns_400_when_message_missing() {
-    if git_fixture::ran_in_git_fixture(module_path!(), "commit_returns_400_when_message_missing") {
-        return;
-    }
-    let server = spawn_test_server(None).await;
-    let repo = init_repo();
-    let id = server.create_project(repo.path().to_str().unwrap()).await;
-    let res = post(
-        &server,
-        &format!("/api/projects/{id}/git/commit"),
-        json!({}),
-    )
-    .await;
-    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
-    assert_eq!(res.json::<Value>().await.unwrap()["success"], false);
-}
-
-#[tokio::test]
-async fn commit_returns_success_with_commit_hash() {
-    if git_fixture::ran_in_git_fixture(module_path!(), "commit_returns_success_with_commit_hash") {
-        return;
-    }
-    let server = spawn_test_server(None).await;
-    let repo = init_repo();
-    std::fs::write(repo.path().join("new.txt"), "content\n").unwrap();
-    let id = server.create_project(repo.path().to_str().unwrap()).await;
-    let res = post(
-        &server,
-        &format!("/api/projects/{id}/git/commit"),
-        json!({ "message": "feat: add something" }),
-    )
-    .await;
-    assert_eq!(res.status(), StatusCode::OK);
-    let body: Value = res.json().await.unwrap();
-    assert_eq!(body["success"], true);
-    let commit = body["data"]["commit"].as_str().unwrap();
-    assert_eq!(commit.len(), 40, "full 40-char sha: {commit}");
-}
-
-#[tokio::test]
-async fn commit_returns_500_with_leaked_message_when_nothing_to_commit() {
-    if git_fixture::ran_in_git_fixture(
-        module_path!(),
-        "commit_returns_500_with_leaked_message_when_nothing_to_commit",
-    ) {
-        return;
-    }
-    // With a real repo the clean-tree commit fails at git itself (exit 1), so the
-    // leaked message is git's exec error — the contract under test is 500 +
-    // `success:false` + a leaked, non-opaque git message (NOT the "Internal
-    // server error" async_err handler).
-    let server = spawn_test_server(None).await;
-    let repo = init_repo(); // clean tree → commit fails
-    let id = server.create_project(repo.path().to_str().unwrap()).await;
-    let res = post(
-        &server,
-        &format!("/api/projects/{id}/git/commit"),
-        json!({ "message": "feat: something" }),
-    )
-    .await;
-    assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    let body: Value = res.json().await.unwrap();
-    assert_eq!(body["success"], false);
-    let error = body["error"].as_str().unwrap();
-    assert!(!error.is_empty(), "git error message is leaked, not opaque");
-    assert_ne!(error, "Internal server error", "message must be leaked");
-    assert!(error.contains("commit"), "leaked git failure: {error}");
 }
 
 // ── GET /api/projects/:id/git/branches ───────────────────────────────────────

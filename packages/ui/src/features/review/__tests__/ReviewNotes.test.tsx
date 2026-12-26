@@ -8,7 +8,7 @@ import { ReviewPanel } from '../ReviewPanel';
 import { useReviewNotesStore } from '../review-notes-store';
 
 const git = vi.hoisted(() => ({
-  getGitStatus: vi.fn(),
+  getGitWorkingTree: vi.fn(),
   getWorkingStat: vi.fn(),
   getGitBranch: vi.fn(),
   getBranchDiffs: vi.fn(),
@@ -63,7 +63,9 @@ beforeEach(async () => {
   useReviewNotesStore.setState({ bySession: {} });
   active.thread = 'chat-1';
   Object.assign(disk, { 'a.ts': 'a one\na two\na three', 'b.ts': 'b one\nb two' });
-  git.getGitStatus.mockImplementation(async () => Object.keys(disk).map((path) => ({ path, status: 'M' })));
+  git.getGitWorkingTree.mockImplementation(async () => ({
+    files: Object.keys(disk).map((path) => ({ path, status: 'M' })),
+  }));
   git.getWorkingStat.mockResolvedValue({ files: [], totalAdditions: 0, totalDeletions: 0 });
   git.getGitBranch.mockResolvedValue({ branch: 'feat/x' });
   git.getWorkingDiff.mockImplementation(async (_port: number, _project: string, file: string) => ({

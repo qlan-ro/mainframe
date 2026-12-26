@@ -7,6 +7,7 @@ withLocalDaemon();
 const ID = 'proj-abc';
 const G = `/api/projects/${ID}/git`;
 const post = (body: object) => send('POST', body);
+const TREE = { files: [{ path: 'a.ts', status: 'M' }], treeState: 'tree-1', activeOperation: 'rebase' };
 const WORKTREES = [{ path: '/repo/.git/worktrees/feat', branch: 'feat/my-feature' }];
 
 describe('git routes', () => {
@@ -68,6 +69,34 @@ describe('git routes', () => {
       call: () => git.gitPush(PORT, ID, { branch: 'main', remote: 'origin', chatId: 'chat-7' }),
       url: `${G}/push`,
       init: post({ branch: 'main', remote: 'origin', chatId: 'chat-7' }),
+    },
+    {
+      name: 'getGitWorkingTree keeps the state and the operation beside the files',
+      call: () => git.getGitWorkingTree(PORT, ID, 'chat-1'),
+      url: `${G}/status?chatId=chat-1`,
+      init: GET,
+      data: TREE,
+      result: TREE,
+    },
+    {
+      name: 'getGitStatus extracts the files',
+      call: () => git.getGitStatus(PORT, ID),
+      url: `${G}/status`,
+      init: GET,
+      data: TREE,
+      result: TREE.files,
+    },
+    {
+      name: 'gitCommit names the tree it was asked to commit',
+      call: () => git.gitCommit(PORT, ID, 'fix: x', 'tree-1', 'chat-1'),
+      url: `${G}/commit?chatId=chat-1`,
+      init: post({ message: 'fix: x', treeState: 'tree-1' }),
+    },
+    {
+      name: 'gitContinueRebase in a selected folder',
+      call: () => git.gitContinueRebase(PORT, ID, 'tree-1', { folder: '/wt/x' }),
+      url: `${G}/continue-rebase?folder=%2Fwt%2Fx`,
+      init: post({ treeState: 'tree-1' }),
     },
     {
       name: 'gitMerge',

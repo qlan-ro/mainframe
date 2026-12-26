@@ -189,10 +189,24 @@ it.each([
   },
 );
 
-it('says what to do when no open session works in the folder', async () => {
+it.each([
+  ['merge', 'Finish it in Review'],
+  ['rebase', 'Continue it in Review'],
+] as const)('points at Review to end a %s with no conflicts left', async (activeOperation, way) => {
+  git.getGitBranches.mockResolvedValueOnce({ ...BRANCHES, activeOperation });
+  render(popover());
+  expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent(way);
+});
+
+it.each([
+  ['merge', 'mark them with git add and commit.'],
+  ['rebase', 'mark them with git add and continue the rebase.'],
+] as const)('says how to end a %s when no open session works in the folder', async (activeOperation, way) => {
   git.getGitStatus.mockResolvedValueOnce([{ path: 'src/a.ts', status: 'UU' }]);
+  git.getGitBranches.mockResolvedValueOnce({ ...BRANCHES, activeOperation });
   render(popover());
   expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent('No session is open in this folder.');
+  expect(get('conflict-view')).toHaveTextContent(way);
   expect(query('conflict-ask-agent')).not.toBeInTheDocument();
   expect(get('conflict-abort')).toBeEnabled();
 });

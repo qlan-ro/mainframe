@@ -22,8 +22,8 @@ pub use remote::{
     GitHubRepoRef, RemoteUrl, github_repo_from_url, is_valid_repo_segment, parse_remote_urls,
     parse_remotes,
 };
-pub(crate) use status::porcelain_z_entries;
 pub use status::{StatusBuckets, parse_status_buckets, parse_status_lines};
+pub(crate) use status::{listed_entries, porcelain_z_entries};
 pub(crate) use summary::parse_numstat_z;
 pub(crate) use summary::{count_auto_merges, parse_diff_stat_summary};
 pub use worktree::{WorktreeEntry, parse_worktree_list};

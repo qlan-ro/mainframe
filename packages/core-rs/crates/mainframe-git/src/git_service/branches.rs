@@ -289,5 +289,9 @@ impl<E: GitExec> GitService<E> {
 mod tests;
 
 #[cfg(test)]
+#[path = "detached_tests.rs"]
+mod detached_tests;
+
+#[cfg(test)]
 #[path = "rename_tests.rs"]
 mod rename_tests;

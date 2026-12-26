@@ -90,6 +90,35 @@ async fn status_lists_new_files_inside_an_untracked_directory() {
 }
 
 #[tokio::test]
+async fn status_lists_a_rename_in_the_working_tree_as_one_entry() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "status_lists_a_rename_in_the_working_tree_as_one_entry",
+    ) {
+        return;
+    }
+    let server = spawn_test_server(None).await;
+    let repo = init_repo();
+    std::fs::write(repo.path().join("tracked.txt"), "one\n").unwrap();
+    run_git(repo.path(), &["add", "-A"]);
+    run_git(repo.path(), &["commit", "-qm", "tracked"]);
+    std::fs::write(repo.path().join("tracked.txt"), "two\n").unwrap();
+    std::fs::rename(repo.path().join("README.md"), repo.path().join("intro.md")).unwrap();
+    run_git(repo.path(), &["add", "-N", "intro.md"]);
+    let id = server.create_project(repo.path().to_str().unwrap()).await;
+
+    let (_, body) = get_json(&server, &format!("/api/projects/{id}/git/status")).await;
+    let files = &body["data"]["files"];
+    assert_eq!(
+        *files,
+        serde_json::json!([
+            { "status": "R", "path": "intro.md", "oldPath": "README.md", "version": files[0]["version"] },
+            { "status": "M", "path": "tracked.txt", "version": files[1]["version"] },
+        ])
+    );
+}
+
+#[tokio::test]
 async fn status_soft_errors_for_a_non_git_directory() {
     if git_fixture::ran_in_git_fixture(module_path!(), "status_soft_errors_for_a_non_git_directory")
     {

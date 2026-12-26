@@ -1,6 +1,6 @@
-//! The 13 git write/read-write endpoints (branches, checkout, commit, branch,
-//! fetch, pull, push, merge, rebase, abort, rename-branch, delete-branch,
-//! update-all).
+//! The 14 git write/read-write endpoints (branches, checkout, commit, branch,
+//! fetch, pull, push, merge, rebase, continue-rebase, abort, rename-branch,
+//! delete-branch, update-all).
 //!
 //! Every mutation goes through `GitService` (which owns the per-project write
 //! lock). Each route resolves the project FIRST (404), then validates the body
@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::ctx::AppCtx;
 use crate::input_error::InputError;
@@ -28,17 +28,15 @@ use crate::routes::git_scope::resolve_git_body;
 use super::git::{ChatIdQuery, git_error_message, resolve_git_path};
 
 mod branch_identity;
+mod commit;
 use branch_identity::{delete_branch, rename_branch};
+use commit::{commit, continue_rebase};
 
 // ── body schemas ─────────────────────────────────────────────────────────────
 
 #[derive(Debug, Deserialize)]
 struct CheckoutBody {
     branch: String,
-}
-#[derive(Debug, Deserialize)]
-struct CommitBody {
-    message: String,
 }
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -158,35 +156,6 @@ async fn checkout(
         ctx.core.git.for_project(path).checkout(&data.branch).await,
         "checkout",
     )
-}
-
-async fn commit(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-    Query(q): Query<ChatIdQuery>,
-    body: Bytes,
-) -> Response {
-    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
-        Ok(v) => v,
-        Err(r) => return r.into_response(),
-    };
-    let data: CommitBody = match body_of(val) {
-        Ok(d) => d,
-        Err(m) => return fail_with(&m),
-    };
-    if data.message.is_empty() {
-        return fail(StatusCode::BAD_REQUEST, "Commit message cannot be empty");
-    }
-    match ctx
-        .core
-        .git
-        .for_project(path)
-        .commit_all(&data.message)
-        .await
-    {
-        Ok(commit) => ok(json!({ "commit": commit })),
-        Err(e) => crate::respond::fail_internal("commit failed", &e, git_error_message(&e)),
-    }
 }
 
 async fn create_branch(
@@ -386,6 +355,10 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/projects/{id}/git/push", post(push))
         .route("/api/projects/{id}/git/merge", post(merge))
         .route("/api/projects/{id}/git/rebase", post(rebase))
+        .route(
+            "/api/projects/{id}/git/continue-rebase",
+            post(continue_rebase),
+        )
         .route("/api/projects/{id}/git/abort", post(abort))
         .route("/api/projects/{id}/git/rename-branch", post(rename_branch))
         .route("/api/projects/{id}/git/delete-branch", post(delete_branch))

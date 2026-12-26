@@ -9,7 +9,6 @@ import type {
   AbortResult,
   BranchListResult,
   FetchResult,
-  GitCheckoutStatus,
   PullResult,
   PushResult,
   MergeResult,
@@ -17,24 +16,23 @@ import type {
   DeleteBranchResult,
   DeleteWorktreeResult,
   UpdateAllResult,
-  WorkingStat,
 } from '@qlan-ro/mainframe-types';
-import type { createHttpClient } from './http';
 import type { CreateQuery } from './http-port';
+import { gitCommits, gitWorkingTree } from './git-working-tree';
 import {
   gitScopeBody,
   gitScopeQuery,
   type BranchDiffResponse,
+  type GitHttp as Http,
   type GitHubRemote,
   type GitScope,
   type GitStatusFile,
+  type GitWorkingTree,
   type WorkingDiff,
   type WorktreeEntry,
 } from './git-types';
 
-export type { BranchDiffResponse, GitHubRemote, GitScope, GitStatusFile, WorkingDiff, WorktreeEntry };
-
-type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>;
+export type { BranchDiffResponse, GitHubRemote, GitScope, GitStatusFile, GitWorkingTree, WorkingDiff, WorktreeEntry };
 
 export function createGitApi(http: Http, createQuery: CreateQuery) {
   function projGit(port: number, projectId: string): string {
@@ -42,78 +40,14 @@ export function createGitApi(http: Http, createQuery: CreateQuery) {
   }
 
   return {
-    ...workingTree(http, createQuery, projGit),
+    ...gitWorkingTree(http, createQuery, projGit),
+    ...gitCommits(http, createQuery, projGit),
     ...branches(http, createQuery, projGit),
     ...remoteOperations(http, createQuery, projGit),
     ...branchChanges(http, projGit),
     ...worktreeManagement(http, createQuery, projGit),
     ...worktreeOffers(http),
   };
-}
-
-interface GitStatusResponse {
-  files: GitStatusFile[];
-  error?: string;
-}
-
-function workingTree(http: Http, createQuery: CreateQuery, projGit: (port: number, projectId: string) => string) {
-  /** Working-tree changes for a project (empty list when not a git repo). */
-  async function getGitStatus(port: number, projectId: string, scope?: string | GitScope): Promise<GitStatusFile[]> {
-    const suffix = gitScopeQuery(createQuery, scope);
-    const data = await http.request<GitStatusResponse>('GET', `${projGit(port, projectId)}/status${suffix}`);
-    return data.files ?? [];
-  }
-
-  /**
-   * Diff for a single file: `original` is the file at `base` (default HEAD), read
-   * from `oldPath` for a rename; `modified` is the working-tree file. Returns the
-   * daemon's data as-is; a soft-error (untracked/clean file) yields empty strings
-   * with success:true.
-   */
-  async function getWorkingDiff(
-    port: number,
-    projectId: string,
-    file: string,
-    opts?: { base?: string; oldPath?: string; chatId?: string; folder?: string },
-  ): Promise<WorkingDiff> {
-    const qs = createQuery();
-    qs.set('file', file);
-    qs.set('source', 'git');
-    if (opts?.base) qs.set('base', opts.base);
-    if (opts?.oldPath) qs.set('oldPath', opts.oldPath);
-    if (opts?.chatId) qs.set('chatId', opts.chatId);
-    if (opts?.folder !== undefined) qs.set('folder', opts.folder);
-    return http.request<WorkingDiff>('GET', `${projGit(port, projectId)}/diff?${qs}`);
-  }
-
-  /** Per-file +/- counts for the working tree, plus repo-wide totals. */
-  const getWorkingStat = (port: number, projectId: string, scope?: string | GitScope): Promise<WorkingStat> =>
-    http.request('GET', `${projGit(port, projectId)}/working-stat${gitScopeQuery(createQuery, scope)}`);
-
-  /** Stage every change and commit with `message`; resolves with the new commit sha. */
-  const gitCommit = (
-    port: number,
-    projectId: string,
-    message: string,
-    scope?: string | GitScope,
-  ): Promise<{ commit: string }> =>
-    http.request('POST', `${projGit(port, projectId)}/commit${gitScopeQuery(createQuery, scope)}`, { message });
-
-  /** Exact revision, branch, upstream counts and dirty-file count for a project, folder or linked worktree. */
-  async function getGitCheckoutStatus(
-    port: number,
-    projectId: string,
-    opts?: { chatId?: string; folder?: string; worktreePath?: string },
-  ): Promise<GitCheckoutStatus> {
-    const qs = createQuery();
-    if (opts?.chatId) qs.set('chatId', opts.chatId);
-    if (opts?.folder !== undefined) qs.set('folder', opts.folder);
-    if (opts?.worktreePath) qs.set('worktreePath', opts.worktreePath);
-    const suffix = qs.toString() ? `?${qs}` : '';
-    return http.request<GitCheckoutStatus>('GET', `${projGit(port, projectId)}/checkout${suffix}`);
-  }
-
-  return { getGitStatus, getGitCheckoutStatus, getWorkingDiff, getWorkingStat, gitCommit };
 }
 
 function branches(http: Http, createQuery: CreateQuery, projGit: (port: number, projectId: string) => string) {

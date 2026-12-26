@@ -38,5 +38,6 @@ pub use git_parse::{
     parse_worktree_list,
 };
 pub use git_service::{
-    AbortResult, DetectedBaseBranch, GitExec, GitService, GitServiceError, RealGitExec,
+    AbortResult, DetectedBaseBranch, GitExec, GitService, GitServiceError, ListedFile, RealGitExec,
+    WorkingTree,
 };

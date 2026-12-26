@@ -3,8 +3,9 @@ import { act, renderHook } from '@testing-library/react';
 import { useReviewCommit } from '../use-review-commit';
 
 const gitCommit = vi.hoisted(() => vi.fn());
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
-vi.mock('@/lib/api/git', () => ({ gitCommit }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
+const gitContinueRebase = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/git', () => ({ gitCommit, gitContinueRebase }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 
 type Panel = Parameters<typeof useReviewCommit>[0];
@@ -37,12 +38,30 @@ it.each<[keyof typeof OUTCOMES, string, Panel[]]>([
   ['success', 'switching the session under it', [chat2]],
 ])('tells the %s of a commit in a toast, not in the panel, after %s', async (outcome, _after, steps) => {
   const { result, rerender } = renderHook((panel: Panel) => useReviewCommit(panel), { initialProps: chat1 });
-  act(() => void result.current.commit('fix: the page\n\nWhy it broke.', { fileCount: 2, totalLines: 25 }));
-  expect(result.current.committing).toBe(true);
+  act(() => result.current.commit('fix: the page\n\nWhy it broke.', 'tree-1', { fileCount: 2, totalLines: 25 }));
+  expect(result.current.busy).toBe(true);
   for (const step of steps) rerender(step);
 
   const { answer, said } = OUTCOMES[outcome];
   await act(async () => settle[outcome](answer));
   expect(toast[outcome]).toHaveBeenCalledExactlyOnceWith(...said);
-  expect(result.current).toMatchObject({ committed: null, error: null });
+  expect(result.current).toMatchObject({ finished: null, error: null });
 });
+
+it.each([
+  ['info', { status: 'conflict', conflicts: ['a.ts', 'b.ts'] }, 'stopped at another conflict', 'a.ts, b.ts'],
+  ['success', { status: 'success' }, 'Rebase finished', undefined],
+] as const)(
+  'tells in a %s toast how a rebase went after the panel closed',
+  async (tone, answer, title, description) => {
+    gitContinueRebase.mockResolvedValue(answer);
+    const { result, rerender } = renderHook((panel: Panel) => useReviewCommit(panel), { initialProps: chat1 });
+    act(() => result.current.continueRebase('tree-1'));
+    rerender(closed);
+    await act(async () => {});
+    const [said, options] = toast[tone].mock.calls[0]!;
+    expect(said).toContain(title);
+    expect(options?.description).toBe(description);
+    expect(toast.error).not.toHaveBeenCalled();
+  },
+);

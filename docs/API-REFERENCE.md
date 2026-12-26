@@ -267,15 +267,15 @@ the project's folders, or a linked worktree of one.
 
 | Method & Path | Purpose | Response |
 |---|---|---|
-| `GET /api/projects/{id}/git/status` | Working-tree status | Status summary |
+| `GET /api/projects/{id}/git/status` | Changed files, the operation in progress and `treeState`, an opaque fingerprint of what a commit made now would take. A file's `version` is opaque and differs once its content may have changed | `{ files: [{ status, path, oldPath?, version }], treeState, activeOperation?: 'merge' \| 'rebase' }` |
 | `GET /api/projects/{id}/git/working-stat` | Ahead/behind + dirty-file counts | Stat summary |
 | `GET /api/projects/{id}/git/branch` | Current branch name | Branch name |
-| `GET /api/projects/{id}/git/branch-diffs` | Per-branch diff stat summary | Diff summaries |
+| `GET /api/projects/{id}/git/branch-diffs` | Files the branch changed since its base; empty while a rebase is stopped | `{ branch, baseBranch, mergeBase, files, activeOperation? }` |
 | `GET /api/projects/{id}/git/diff` | Full diff | Diff text/structure |
 
 ### Git — Write
 
-Source: `routes/git_write.rs`, 13 endpoints. Every mutation runs through
+Source: `routes/git_write.rs`, 14 endpoints. Every mutation runs through
 `GitService`, which owns a per-project write lock, so writes against the same
 project serialize. See the [deviations table](#envelope-and-status-code-deviations)
 for the raw-error-message `500` this file uses on git failures.
@@ -284,13 +284,14 @@ for the raw-error-message `500` this file uses on git failures.
 |---|---|---|
 | `GET /api/projects/{id}/git/branches` | List branches | — |
 | `POST /api/projects/{id}/git/checkout` | Checkout a branch | `{ branch }` |
-| `POST /api/projects/{id}/git/commit` | Commit staged changes | `{ message }` |
+| `POST /api/projects/{id}/git/commit` | Commit exactly the files `git/status` lists. `409` when they no longer match `treeState`, or while a rebase is in progress | `{ message, treeState }` |
 | `POST /api/projects/{id}/git/branch` | Create a branch | `{ name, startPoint? }` |
 | `POST /api/projects/{id}/git/fetch` | Fetch from a remote | `{ remote? }` |
 | `POST /api/projects/{id}/git/pull` | Pull | `{ remote?, branch?, localBranch? }` |
 | `POST /api/projects/{id}/git/push` | Push | `{ branch?, remote? }` |
 | `POST /api/projects/{id}/git/merge` | Merge a branch | `{ branch }` |
 | `POST /api/projects/{id}/git/rebase` | Rebase onto a branch | `{ branch }` |
+| `POST /api/projects/{id}/git/continue-rebase` | Stage the listed files and continue a stopped rebase. `409` when they no longer match `treeState`, or when no rebase is in progress | `{ treeState }` |
 | `POST /api/projects/{id}/git/abort` | Abort an in-progress merge/rebase | — |
 | `POST /api/projects/{id}/git/rename-branch` | Rename a branch | `{ oldName, newName }` |
 | `POST /api/projects/{id}/git/delete-branch` | Delete a branch | `{ name }` |
