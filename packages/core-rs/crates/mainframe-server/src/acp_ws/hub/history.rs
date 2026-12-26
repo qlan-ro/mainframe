@@ -95,6 +95,16 @@ impl FacadeHub {
         }
     }
 
+    /// The oldest item the connection has loaded of a session with earlier
+    /// ones, when it is live there.
+    pub(crate) fn history_floor(
+        &self,
+        connection: &FacadeConnection,
+        chat_id: &str,
+    ) -> Option<String> {
+        floor_of(connection.locked_sessions().get(chat_id))
+    }
+
     pub(crate) fn stale_history_page(
         &self,
         connection: &FacadeConnection,
@@ -102,10 +112,7 @@ impl FacadeHub {
         id: Option<RequestId>,
     ) {
         let sessions = connection.locked_sessions();
-        let floor_item_id = match sessions.get(chat_id) {
-            Some(SessionSlot::Live(stream)) => stream.history_floor().map(str::to_string),
-            _ => None,
-        };
+        let floor_item_id = floor_of(sessions.get(chat_id));
         connection.send_json(&rpc::success_response(
             id,
             serde_json::json!(HistoryPageResult {
@@ -118,6 +125,13 @@ impl FacadeHub {
                 ..HistoryPageResult::default()
             }),
         ));
+    }
+}
+
+fn floor_of(slot: Option<&SessionSlot>) -> Option<String> {
+    match slot {
+        Some(SessionSlot::Live(stream)) => stream.history_floor().map(str::to_string),
+        _ => None,
     }
 }
 

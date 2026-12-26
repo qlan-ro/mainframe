@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
 use mainframe_acp::{ResumePort, rpc};
-use mainframe_types::acp::extensions::{
-    HistoryAroundParams, HistoryPageParams, HistorySearchParams, HistoryTrimParams,
-};
+use mainframe_types::acp::extensions::{HistoryAroundParams, HistoryPageParams, HistoryTrimParams};
 use mainframe_types::acp::jsonrpc::{JsonRpcRequest, JsonRpcResponse};
 use serde::de::DeserializeOwned;
 use tracing::error;
@@ -16,6 +14,8 @@ use mainframe_acp::history_window::tail_from;
 
 #[path = "history_rows.rs"]
 mod rows;
+#[path = "history_search.rs"]
+mod search;
 #[path = "subagent_history.rs"]
 mod subagent_history;
 
@@ -58,7 +58,7 @@ pub(super) fn start(
         {
             subagent_history::handle(request, &ctx, &connection).await;
         } else if request.method == "_mainframe.dev/history_search" {
-            search(request, &connection, port.as_ref()).await;
+            search::search(request, &ctx, &connection, port.as_ref()).await;
         } else if request.method == "_mainframe.dev/history_trim" {
             trim(request, &ctx, &connection);
         } else if request.method == "_mainframe.dev/history_around" {
@@ -73,40 +73,6 @@ fn parse<T: DeserializeOwned>(request: &JsonRpcRequest) -> Result<T, JsonRpcResp
     serde_json::from_value(request.params.clone().unwrap_or(serde_json::Value::Null)).map_err(
         |err| rpc::error_response(request.id.clone(), rpc::invalid_params(&err.to_string())),
     )
-}
-
-async fn search(request: JsonRpcRequest, connection: &FacadeConnection, port: &dyn ResumePort) {
-    let params: HistorySearchParams = match parse(&request) {
-        Ok(params) => params,
-        Err(error) => {
-            connection.send_json(&error);
-            return;
-        }
-    };
-    // A scan encodes every container, so it runs on a copy off the cache
-    // lock; the lock is shared by every chat's live emissions.
-    let chat_id = params.session_id.clone();
-    let snapshot = port.resume_snapshot(&chat_id).await;
-    let turn_rows = connection.is_turn_rows_opted_in();
-    let result = tokio::task::spawn_blocking(move || {
-        mainframe_acp::history_search::search_with(&snapshot.messages, &params.query, turn_rows)
-    })
-    .await;
-    let (result, detail) = match result {
-        Ok(result) => (Some(result), None),
-        Err(err) => (None, Some(err.to_string())),
-    };
-    reply(
-        connection,
-        request.id,
-        Reply {
-            chat_id: &chat_id,
-            what: "history search",
-            result,
-            frames: Vec::new(),
-            detail,
-        },
-    );
 }
 
 async fn around(
@@ -295,6 +261,9 @@ mod binary_tests;
 #[cfg(test)]
 #[path = "history_rows_tests.rs"]
 mod rows_tests;
+#[cfg(test)]
+#[path = "history_search_tests.rs"]
+mod search_tests;
 #[cfg(test)]
 #[path = "history_tests.rs"]
 mod tests;
