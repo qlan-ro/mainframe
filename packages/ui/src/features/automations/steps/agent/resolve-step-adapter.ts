@@ -1,10 +1,13 @@
 /**
- * Which provider an Agent step's chips describe. Shared by the model chip and
- * the permission chip: a step whose `adapterId` is unset still runs somewhere,
- * and the two chips disagreeing about where would be a visible bug.
+ * Which provider an Agent step's chips describe: the one its run uses. Undefined
+ * when that provider is not listed, since another one's defaults would be wrong.
  */
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 
+/** The daemon runs a step that names no provider on this one (`engine/agent.rs`). */
+const DEFAULT_ADAPTER_ID = 'claude';
+
 export function resolveStepAdapter(adapters: AdapterInfo[], adapterId: string | undefined): AdapterInfo | undefined {
-  return adapters.find((a) => a.id === adapterId) ?? adapters.find((a) => a.installed) ?? adapters[0];
+  const runsOn = adapterId ?? DEFAULT_ADAPTER_ID;
+  return adapters.find((a) => a.id === runsOn);
 }

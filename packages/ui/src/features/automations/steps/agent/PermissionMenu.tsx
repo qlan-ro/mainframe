@@ -1,15 +1,15 @@
 /**
  * PermissionMenu — the Agent card's execution-scope chip (todo #234 T15).
- * What the menu *offers* is narrower:
- * `auto` is the Claude CLI's own mode, so it appears only for a provider
- * whose adapter advertises `capabilities.autoMode` (todo #325). The active
- * mode is still resolved against the whole list, so a step carrying a mode
- * its provider cannot offer reads as that mode rather than silently
- * relabelling itself.
+ * It shows the mode the run gets. An unset mode is the provider's saved
+ * default. `auto` is the Claude CLI's own mode, so the menu offers it only for
+ * a provider whose adapter advertises `capabilities.autoMode` (todo #325), and
+ * a stored or saved `auto` reads as Interactive on any other, as the daemon
+ * runs it. The stored step stays as it is until the person picks.
  *
  * Names and help come from the composer's list.
  */
 import { Shield } from 'lucide-react';
+import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { PERMISSION_MODES, permissionLabel } from '@/features/chat/composer/config-toolbar/permission-modes';
 import {
   DropdownMenu,
@@ -26,33 +26,45 @@ import { resolveStepAdapter } from './resolve-step-adapter';
 export interface PermissionMenuProps {
   /** The step's provider — which modes it can offer. Unset resolves the same way the model chip does. */
   adapterId: string | undefined;
-  /** `AskAgentStep.permissionMode` is a bare wire `string`; anything off the mode list falls back to the first. */
+  /** `AskAgentStep.permissionMode` is a bare wire `string`; a set value off the mode list falls back to the first. */
   value: string | undefined;
+  /** The provider's saved defaults; undefined while they are unknown. */
+  saved: ProviderConfig | undefined;
+  onOpen: () => void;
   onChange: (patch: Pick<AskAgentStep, 'permissionMode'>) => void;
   testId: string;
 }
 
-export function PermissionMenu({ adapterId, value, onChange, testId }: PermissionMenuProps) {
-  const adapters = useAdapters();
-  const autoAllowed = resolveStepAdapter(adapters, adapterId)?.capabilities.autoMode === true;
-  const offered = PERMISSION_MODES.filter(({ id }) => id !== 'auto' || autoAllowed);
-  const active = PERMISSION_MODES.find(({ id }) => id === value)?.id ?? 'default';
-  const label = permissionLabel(active);
+/** The mode a run gets; undefined while the provider or its saved default is unknown. */
+function runMode(adapter: AdapterInfo | undefined, value: string | undefined, saved: ProviderConfig | undefined) {
+  if (value == null && !saved) return undefined;
+  const requested = value ?? saved?.defaultMode;
+  const mode = PERMISSION_MODES.find(({ id }) => id === requested)?.id ?? 'default';
+  if (mode !== 'auto' || adapter?.capabilities.autoMode === true) return mode;
+  return adapter && 'default';
+}
+
+export function PermissionMenu({ adapterId, value, saved, onOpen, onChange, testId }: PermissionMenuProps) {
+  const adapter = resolveStepAdapter(useAdapters(), adapterId);
+  const offered = PERMISSION_MODES.filter(({ id }) => id !== 'auto' || adapter?.capabilities.autoMode === true);
+  const active = runMode(adapter, value, saved);
+  const text = active ? permissionLabel(active) : 'Permission unknown';
+  const label = active ? `Permission: ${text}` : text;
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => open && onOpen()}>
       {/* Hint WRAPS the trigger — inside it, TooltipTrigger's asChild would
           swallow the menu's own ref and onClick. */}
-      <Hint label={`Permission: ${label}`}>
+      <Hint label={label}>
         <DropdownMenuTrigger asChild>
           <ChipButton
             icon={Shield}
-            label={`Permission: ${label}`}
+            label={label}
             testId={`${testId}-permission`}
             destructive={active === 'yolo'}
             caution={active === 'auto'}
           >
-            {label}
+            {text}
           </ChipButton>
         </DropdownMenuTrigger>
       </Hint>

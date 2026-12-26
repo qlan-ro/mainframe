@@ -35,7 +35,8 @@ pub(crate) struct Projection {
     pub(crate) stopped: bool,
 }
 
-fn visible(message: &ChatMessage) -> bool {
+/// Whether the transcript shows `message`.
+pub(crate) fn visible(message: &ChatMessage) -> bool {
     !message.metadata.as_ref().is_some_and(|meta| {
         ["queued", "provisional", "hidden", "isMeta"]
             .iter()

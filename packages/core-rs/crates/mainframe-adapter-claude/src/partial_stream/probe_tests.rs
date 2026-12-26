@@ -60,6 +60,7 @@ async fn a_failed_probe_is_repeated_and_a_successful_one_is_kept() {
     let supported = CliCapabilities {
         partial_messages: true,
         prompt_snapshot: true,
+        plan_ignores_bypass: true,
     };
 
     assert_eq!(probe().await, CliCapabilities::default());

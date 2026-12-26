@@ -13,6 +13,7 @@ use mainframe_git::{
     ContinuationPayload, DestinationAdvert, PreparedContinuation, prepare_continuation,
     recheck_source, source_remote,
 };
+use mainframe_types::moved_state::MovedSettings;
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -29,6 +30,8 @@ pub(super) struct Check {
 pub(super) struct Commit {
     check: Check,
     link: SourceMove,
+    /// The settings the destination was told. They must still be the chat's own.
+    settings: Option<MovedSettings>,
 }
 
 pub(super) async fn load(ctx: &AppCtx, id: &str) -> Result<Option<SourceMove>, ApiError> {
@@ -205,7 +208,11 @@ pub(super) async fn commit(
     Path(id): Path<String>,
     body: RequestJson<Commit>,
 ) -> Result<Response, ApiError> {
-    let Commit { check, link } = body.0?;
+    let Commit {
+        check,
+        link,
+        settings,
+    } = body.0?;
     check_link(&check, &link)?;
     if let Some(existing) = load(&ctx, &id).await? {
         if existing == link {
@@ -220,25 +227,29 @@ pub(super) async fn commit(
     recheck_source(&root, &check.advert, &link.fingerprint)
         .await
         .map_err(git_error)?;
-    let (record, chat) = (link.clone(), id.clone());
-    let cancelled = ctx
-        .core
-        .db
-        .call(move |db| session_moves::is_cancelled(db.connection(), &chat, &record.move_id))
-        .await?;
-    if !cancelled {
+    let (record, chat, told) = (link.clone(), id.clone(), settings.clone());
+    let cancelled = move |db: &DatabaseManager| {
+        state::unchanged(db, &chat, told.as_ref())?;
+        session_moves::is_cancelled(db.connection(), &chat, &record.move_id)
+    };
+    if !ctx.core.db.call(cancelled).await.map_err(refused)? {
         end_shares(&ctx, services.cloud.as_ref(), &id).await?;
     }
     let (record, chat) = (link.clone(), id.clone());
     settle(ctx, id, guard, move |db| {
+        state::unchanged(db, &chat, settings.as_ref())?;
         session_moves::commit(db.connection(), &chat, &record)
     })
     .await
-    .map_err(|e| match e {
-        DbError::Invalid(reason) => conflict(&reason),
-        other => ApiError::from(other),
-    })?;
+    .map_err(refused)?;
     Ok(ok(link))
+}
+
+fn refused(error: DbError) -> ApiError {
+    match error {
+        DbError::Invalid(reason) => conflict(&reason),
+        other => other.into(),
+    }
 }
 
 /// Records with `commit` that the chat moved and ends its provider session,
