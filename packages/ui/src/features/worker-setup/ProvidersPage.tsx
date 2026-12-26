@@ -20,20 +20,27 @@ export function ProvidersPage({ draft, edit, back, next }: Props) {
       back={back}
       next={{ label: 'Set up worker', disabled: none, run: next }}
     >
-      <div role="group" aria-label="AI providers" className="grid gap-3">
-        {PROVIDERS.map((p) => (
-          <Label key={p} htmlFor={`worker-setup-${p}`} className="flex items-center gap-2.5">
-            <Checkbox
-              id={`worker-setup-${p}`}
-              checked={draft.providers[p]}
-              onCheckedChange={(checked) => edit({ providers: { ...draft.providers, [p]: checked === true } })}
-              data-testid={`worker-setup-provider-${p}`}
-            />
-            {PROVIDER_NAMES[p]}
-          </Label>
-        ))}
-        {none && <p className="text-meta text-muted-foreground">Choose at least one provider.</p>}
-      </div>
+      <ProviderChoices draft={draft} edit={edit} />
     </WizardPage>
+  );
+}
+
+export function ProviderChoices({ draft, edit }: Pick<Props, 'draft' | 'edit'>) {
+  const none = !PROVIDERS.some((p) => draft.providers[p]);
+  return (
+    <div role="group" aria-label="AI providers" className="grid gap-3">
+      {PROVIDERS.map((p) => (
+        <Label key={p} htmlFor={`worker-setup-${p}`} className="flex items-center gap-2.5">
+          <Checkbox
+            id={`worker-setup-${p}`}
+            checked={draft.providers[p]}
+            onCheckedChange={(checked) => edit({ providers: { ...draft.providers, [p]: checked === true } })}
+            data-testid={`worker-setup-provider-${p}`}
+          />
+          {PROVIDER_NAMES[p]}
+        </Label>
+      ))}
+      {none && <p className="text-meta text-muted-foreground">Choose at least one provider.</p>}
+    </div>
   );
 }

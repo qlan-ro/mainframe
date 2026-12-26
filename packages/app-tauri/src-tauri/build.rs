@@ -16,7 +16,14 @@ fn main() {
         )
         .plugin(
             "credential-approval",
-            tauri_build::InlinedPlugin::new().commands(&["show", "approve", "decline", "dismiss"]),
+            tauri_build::InlinedPlugin::new().commands(&[
+                "show",
+                "approve",
+                "decline",
+                "dismiss",
+                "open_session",
+                "fit",
+            ]),
         );
     tauri_build::try_build(attributes).expect("failed to run tauri-build");
 }

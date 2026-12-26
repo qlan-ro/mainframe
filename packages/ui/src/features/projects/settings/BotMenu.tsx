@@ -1,11 +1,29 @@
-import { workerInSentence } from '@/lib/daemon/local-target';
 import type { ReactNode } from 'react';
-import { InfoIcon, PencilIcon, RefreshCwIcon, ShareIcon, Trash2Icon } from 'lucide-react';
+import { MoreHorizontalIcon, RefreshCwIcon, ShareIcon, Trash2Icon } from 'lucide-react';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { RowMenu } from '../../settings/panes/shared/SettingRow';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu';
+import { Button } from '@/components/ui/button';
+
 import type { Asked } from './BotDialogs';
 import type { BotRow } from './bot-rows';
+
+function RowMenu({ label, testId, children }: { label: string; testId: string; children: ReactNode }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" data-testid={testId} aria-label={label}>
+          <MoreHorizontalIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">{children}</DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 interface ActionProps {
   icon: ReactNode;
@@ -69,24 +87,9 @@ export function CoordinatorMenu({ row, role, ask }: MenuProps) {
 }
 
 function Actions({ row, role, ask, share }: MenuProps & { share: (bot: ProjectBot) => void }) {
-  const { id, bot, shared, blocked } = row;
-  if (shared && role !== 'owner')
-    return (
-      <Action icon={<InfoIcon />} testId={`bot-about-${id}`} onSelect={() => ask({ what: 'about', row })}>
-        About
-      </Action>
-    );
-  const gone = row.state === 'missing' ? `It’s no longer on ${workerInSentence(row.worker)}.` : undefined;
+  const { id, bot, blocked } = row;
   return (
     <>
-      <Action
-        icon={<PencilIcon />}
-        blocked={gone ?? blocked}
-        testId={`bot-edit-open-${id}`}
-        onSelect={() => ask({ what: 'edit', row })}
-      >
-        Edit…
-      </Action>
       {role === 'owner' && bot && (
         <Action icon={<ShareIcon />} testId={`bot-share-${id}`} onSelect={() => share(bot)}>
           Share template…
@@ -107,6 +110,7 @@ function Actions({ row, role, ask, share }: MenuProps & { share: (bot: ProjectBo
 
 export function BotMenu(props: MenuProps & { share: (bot: ProjectBot) => void }) {
   const { id, name } = props.row;
+  if (props.row.shared && props.role !== 'owner') return null;
   return (
     <RowMenu label={`More for ${name}`} testId={`bot-menu-${id}`}>
       <Actions {...props} />

@@ -31,7 +31,7 @@ import { ActiveDaemonProvider, useActiveDaemon } from '../features/daemon/active
 import { MoveRunner } from '../features/session-moves/MoveRunner';
 import { AppShell } from './AppShell';
 import { reseedOnReconnect } from './reseed-on-reconnect';
-import { ConnectionStatusProvider } from './ConnectionStatusContext';
+import { ConnectionStatusProvider, useConnectionStatus } from './ConnectionStatusContext';
 import { ConnectionOverlay } from './ConnectionOverlay';
 import { useDelayedVisible } from '@/lib/use-delayed-visible';
 import { OverlayScrollbars } from './OverlayScrollbars';
@@ -57,6 +57,7 @@ const ToastDetailsHost = lazy(() =>
  * is shown by OfflineWorker, over the open session alone.
  */
 function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
+  const { state } = useConnectionStatus();
   const { target } = useActiveDaemon();
 
   const parsedUrl = new URL(target.baseUrl);
@@ -64,6 +65,18 @@ function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
   // Fall back to the health-resolved port when the active target URL has port 0
   // (singleton not yet seeded by useConnectionState's first health success).
   const activePort = urlPort > 0 ? urlPort : fallbackPort;
+
+  useEffect(() => {
+    if (activePort <= 0 || state !== 'connected') return;
+    const run = () => {
+      if (!localStorage.getItem('history-limits:' + target.id)) return;
+      void import('@/features/settings/panes/general/history-limits').then(({ runDaily }) =>
+        runDaily(activePort, target.id),
+      );
+    };
+    const timer = window.setInterval(run, 60_000);
+    return () => window.clearInterval(timer);
+  }, [activePort, state, target.id]);
 
   // Daemon switch / first port: reset baseline + reseed.
   useEffect(() => {

@@ -1,22 +1,6 @@
-/**
- * SkillsList — the one list, installed first.
- *
- * The registry's states (loading, no results, catalog unreadable) replace only
- * the registry half. What you already have does not depend on skills.sh being
- * reachable, so those rows keep rendering underneath a failed catalog rather
- * than disappearing with it.
- *
- * Headers appear only once both halves exist. With nothing installed the list
- * is just the registry, and labelling that "From skills.sh" would be captioning
- * the only thing on screen.
- *
- * Nothing renders until the manifest's first read lands, even when the registry
- * has already answered: every row's action depends on whether that skill is
- * installed, so rendering early offers to install skills the user already has
- * and then silently corrects itself. Skeletons say "not yet" instead. Only the
- * first read blanks the list — a refresh keeps the rows and reports itself in
- * the search field.
- */
+import { useState } from 'react';
+import { RecommendationRow } from '../RecommendationRow';
+import type { AutomationRecommendation } from '@qlan-ro/mainframe-types';
 import type { SkillsCliScope } from '@qlan-ro/mainframe-types';
 import { SectionHeader } from '@/components/ui/section-header';
 import { SkillListRow } from './SkillListRow';
@@ -26,7 +10,8 @@ import type { CatalogStatus, SearchStatus } from './use-skills-browse-store';
 const SKELETON_ROWS = 5;
 
 interface SkillsListProps {
-  rows: SkillRows;
+  rows: SkillRows & { files: AutomationRecommendation[]; suggested: SkillRow[] };
+  projectName?: string;
   mode: 'catalog' | 'search';
   /** False until the manifest's first read lands — a refetch does not clear it. */
   manifestLoaded: boolean;
@@ -60,10 +45,20 @@ export function SkillsList(props: SkillsListProps) {
     />
   );
 
-  const showHeaders = rows.installed.length > 0 && (rows.available.length > 0 || registryLoading);
+  const hasSuggestions = !!(rows.files.length || rows.suggested.length);
+  const showHeaders = hasSuggestions || (rows.installed.length > 0 && (rows.available.length > 0 || registryLoading));
 
   return (
     <div className="flex flex-col gap-0.5">
+      {hasSuggestions && (
+        <>
+          <SectionHeader className="break-all">Suggested for {props.projectName ?? 'this project'}</SectionHeader>
+          {rows.suggested.map(renderRow)}
+          {rows.files.map((rec) => (
+            <SkillFile key={rec.id} rec={rec} />
+          ))}
+        </>
+      )}
       {rows.installed.length > 0 ? (
         <>
           {showHeaders ? <SectionHeader className="px-2 pt-0">Installed</SectionHeader> : null}
@@ -71,10 +66,17 @@ export function SkillsList(props: SkillsListProps) {
         </>
       ) : null}
 
-      {showHeaders ? <SectionHeader className="px-2">From skills.sh</SectionHeader> : null}
+      {showHeaders && (rows.available.length > 0 || registryLoading) ? (
+        <SectionHeader className="px-2">From skills.sh</SectionHeader>
+      ) : null}
       <RegistryHalf {...props} registryLoading={registryLoading} renderRow={renderRow} />
     </div>
   );
+}
+
+export function SkillFile({ rec }: { rec: AutomationRecommendation }) {
+  const [copied, setCopied] = useState(false);
+  return <RecommendationRow rec={rec} copied={copied} onCopied={() => setCopied(true)} />;
 }
 
 function RegistryHalf({
@@ -100,6 +102,7 @@ function RegistryHalf({
       return <Note testId="skills-browse-no-results">No skills match that search</Note>;
     }
   } else {
+    if (!rows.available.length && (rows.files.length || rows.suggested.length)) return null;
     if (catalogStatus === 'unavailable') {
       return <Note testId="skills-browse-catalog-unavailable">Search skills.sh to find a skill to install</Note>;
     }

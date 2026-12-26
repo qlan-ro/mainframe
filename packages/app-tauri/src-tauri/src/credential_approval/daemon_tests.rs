@@ -102,6 +102,7 @@ fn the_local_daemon_sees_the_app_token_only_when_the_key_is_registered() {
     assert_eq!(daemon.request("req-1"), Ok(create_request()));
     let value = Secret::from("s3cret".to_string());
     let approval = Approval {
+        every_session: false,
         key_id: "k".into(),
         signature: "sig".into(),
         value: Some(&value),
@@ -116,7 +117,7 @@ fn the_local_daemon_sees_the_app_token_only_when_the_key_is_registered() {
     assert_eq!(sent[2].line, approve);
     assert_eq!(header(&sent[2], "authorization"), None);
     let body: serde_json::Value = serde_json::from_str(&sent[2].body).unwrap();
-    let expected = serde_json::json!({ "keyId": "k", "signature": "sig", "value": "s3cret" });
+    let expected = serde_json::json!({ "everySession":false,"keyId": "k", "signature": "sig", "value": "s3cret" });
     assert_eq!(body, expected);
     for request in &sent {
         assert_eq!(header(request, "origin"), None, "{}", request.line);
@@ -135,6 +136,7 @@ fn a_paired_worker_sees_the_device_token_and_is_not_followed_elsewhere() {
     ]);
     let daemon = HttpDaemon::new(base, Auth::Device(token("device-token"))).unwrap();
     let approval = || Approval {
+        every_session: false,
         key_id: "k".into(),
         signature: "sig".into(),
         value: None,

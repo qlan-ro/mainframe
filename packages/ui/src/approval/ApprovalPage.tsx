@@ -39,7 +39,7 @@ function Ended({ code }: { code: string }) {
         <p className="text-sm text-ink-secondary">{problem.text}</p>
       </div>
       <footer className="flex justify-end border-t border-border px-5 py-3">
-        <Button variant="outline" size="sm" data-testid="approval-close" onClick={close}>
+        <Button variant="outline" data-testid="approval-close" onClick={close}>
           Close
         </Button>
       </footer>
@@ -54,52 +54,88 @@ interface OpenProps {
 }
 
 function OpenRequest({ approval, state, valueRef }: OpenProps) {
-  const { view, busy, problem } = state;
+  const { view, busy } = state;
+  const content = useFitWindow();
   const asks = view.request.value === 'with_approval';
   const { filled, onFill } = useFilled();
-  const expires = new Date(view.request.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return (
     <main className="flex h-full min-h-0 flex-col bg-background" data-testid="approval-request">
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-4">
-        <RequestDetails view={view}>
-          {asks && (
-            <ValueField
-              ref={valueRef}
-              voice={view.request.credential?.purpose === 'voice'}
-              inFile={view.request.storage === 'plaintext'}
-              disabled={busy !== null}
-              onFill={onFill}
-            />
-          )}
-        </RequestDetails>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={content} className="px-5 pt-5 pb-4">
+          <RequestDetails view={view}>
+            {asks && (
+              <ValueField
+                ref={valueRef}
+                voice={view.request.credential?.purpose === 'voice'}
+                inFile={view.request.storage === 'plaintext'}
+                disabled={busy !== null}
+                onFill={onFill}
+              />
+            )}
+          </RequestDetails>
+        </div>
       </div>
-      <footer className="grid gap-2 border-t border-border px-5 py-3">
-        {problem && (
-          <p role="alert" className="text-sm text-fail" data-testid="approval-problem">
-            {openProblem(problem, workerText(view.worker))}
-          </p>
-        )}
-        <div className="flex items-center justify-end gap-2">
-          <p className="mr-auto text-meta text-muted-foreground">Expires at {expires}</p>
+      <Actions approval={approval} state={state} missing={asks && !filled} />
+    </main>
+  );
+}
+
+function useFitWindow() {
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = content.current;
+    const footer = node?.parentElement?.nextElementSibling;
+    if (!node || !footer || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(
+      () => void approvalWindow.fit(node.offsetHeight + footer.clientHeight + 1).catch(() => undefined),
+    );
+    observer.observe(node);
+    observer.observe(footer);
+    return () => observer.disconnect();
+  }, []);
+  return content;
+}
+
+function Actions({ approval, state, missing }: Omit<OpenProps, 'valueRef'> & { missing: boolean }) {
+  const { view, busy, problem } = state;
+  const choice = view.request.grant?.duration === 'once' && !!view.request.grant.send;
+  const expires = new Date(view.request.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return (
+    <footer className="grid shrink-0 gap-2 border-t border-border px-5 py-3">
+      {problem && (
+        <p role="alert" className="text-sm text-fail" data-testid="approval-problem">
+          {openProblem(problem, workerText(view.worker))}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <p className="mr-auto text-meta text-muted-foreground">Expires at {expires}</p>
+        <Button
+          variant="outline"
+          disabled={busy !== null}
+          data-testid="approval-decline"
+          onClick={() => void approval.decline()}
+        >
+          Decline
+        </Button>
+        {choice && (
           <Button
             variant="outline"
-            size="sm"
-            disabled={busy !== null}
-            data-testid="approval-decline"
-            onClick={() => void approval.decline()}
+            data-testid="approval-every-session"
+            disabled={!approval.readable || busy !== null}
+            onClick={() => void approval.approve(true)}
           >
-            Decline
+            Allow in every session
           </Button>
-          <Button
-            size="sm"
-            disabled={!approval.readable || busy !== null || (asks && !filled)}
-            data-testid="approval-approve"
-            onClick={() => void approval.approve()}
-          >
-            {busy === 'approve' ? 'Approving…' : 'Approve'}
-          </Button>
-        </div>
-      </footer>
-    </main>
+        )}
+        <Button
+          size="default"
+          disabled={!approval.readable || busy !== null || missing}
+          data-testid="approval-approve"
+          onClick={() => void approval.approve()}
+        >
+          {busy === 'approve' ? 'Approving…' : choice ? 'Allow once' : 'Approve'}
+        </Button>
+      </div>
+    </footer>
   );
 }

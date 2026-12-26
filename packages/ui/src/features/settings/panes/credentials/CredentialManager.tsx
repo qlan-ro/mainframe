@@ -4,6 +4,10 @@ import { Button } from '@/components/ui/button';
 import { removalText } from '@/features/credentials/problems';
 import { isPersonalSsh } from '@/features/daemon/personal-worker';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
+import { providerDisplayName } from '@/features/automations/steps/provider-copy';
+import { deleteAutomationCredential } from '@/lib/api/automations';
+import { AutomationCredentials, removalWarning } from './AutomationCredentials';
 import { credentialsApi } from '@/lib/api/credentials';
 import { mfToast } from '@/lib/toast';
 import { CredentialForm } from './CredentialForm';
@@ -64,9 +68,7 @@ export function CredentialManager({ data, workerId, worker, onChanged }: Props) 
         )}
         <CredentialList data={data} canApprove={canApprove && !busy} canStore={canStore} onAction={act} />
       </section>
-      <p className="text-xs text-muted-foreground">
-        Automations keep their own credentials. You connect those in an automation’s steps.
-      </p>
+      <AutomationCredentials data={data} onRemove={(key) => act('remove', key)} />
       <OpenDialog open={open} data={data} worker={worker} onChanged={onChanged} onClose={() => setOpen(null)} />
     </>
   );
@@ -100,22 +102,30 @@ function OpenDialog({ open, data, worker, onChanged, onClose }: DialogProps) {
         />
       );
     case 'remove':
-      return <RemoveDialog credential={credential} worker={worker} onRemoved={onChanged} onClose={onClose} />;
+      return (
+        <RemoveDialog data={data} credential={credential} worker={worker} onRemoved={onChanged} onClose={onClose} />
+      );
   }
 }
 
 interface RemoveProps {
+  data: Credentials;
   credential: Credential;
   worker: string;
   onRemoved: () => void;
   onClose: () => void;
 }
 
-function RemoveDialog({ credential, worker, onRemoved, onClose }: RemoveProps) {
+function RemoveDialog({ data, credential, worker, onRemoved, onClose }: RemoveProps) {
+  const automation = credential.purpose === 'automation';
+  const name = automation ? providerDisplayName(credential.name) : credential.name;
   async function remove() {
     onClose();
     try {
-      await credentialsApi.remove(credential.id);
+      if (automation) {
+        await deleteAutomationCredential(credential.name);
+        useAutomationsStore.getState().removeCredential(credential.name);
+      } else await credentialsApi.remove(credential.id);
     } catch (error) {
       mfToast.error('The credential wasn’t removed', { description: removalText(error, worker) });
     }
@@ -126,11 +136,13 @@ function RemoveDialog({ credential, worker, onRemoved, onClose }: RemoveProps) {
       open
       destructive
       testid="credentials-remove"
-      title={`Remove “${credential.name}”?`}
+      title={`Remove “${name}”?`}
       body={
-        credential.purpose === 'voice'
-          ? 'Its value is deleted, and a running voice conversation ends.'
-          : 'Its value is deleted, and everyone who can use it loses access.'
+        automation
+          ? removalWarning(data, credential.name)
+          : credential.purpose === 'voice'
+            ? 'Its value is deleted, and a running voice conversation ends.'
+            : 'Its value is deleted, and everyone who can use it loses access.'
       }
       confirmLabel="Remove"
       onConfirm={() => void remove()}

@@ -80,7 +80,7 @@ describe('pairing a new daemon', () => {
   });
 
   it.each([
-    ['its name', 'Shed', 'Shed127.0.0.1:31600'],
+    ['its name', 'Shed', 'Shed'],
     ['its address once, without a name', ' ', '127.0.0.1:31600'],
   ])('lists the new worker by %s', async (_, name, row) => {
     render(app());

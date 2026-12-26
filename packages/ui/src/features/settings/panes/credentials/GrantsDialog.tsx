@@ -46,7 +46,13 @@ function useGrantChanges({ credential, worker, onRemoved, onClose }: Changes) {
 
   async function allowEveryChat({ grantee, access }: CredentialGrant) {
     setProblem(null);
-    const change = { action: 'grant', credentialId: credential.id, grantee, duration: 'always' } as const;
+    if (grantee.kind !== 'bot') return;
+    const change = {
+      action: 'grant',
+      credentialId: credential.id,
+      grantee: { kind: grantee.kind, id: grantee.id },
+      duration: 'always',
+    } as const;
     if (await request.ask({ ...change, access: credential.access === 'read' ? 'read' : access })) onClose();
   }
 

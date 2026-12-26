@@ -16,7 +16,13 @@ export function ToggleRow({ label, description, checked, onChange, testId, disab
   const id = useId();
   const descriptionId = `${id}-description`;
   return (
-    <SettingRow label={label} htmlFor={id} description={description} descriptionId={descriptionId} error={error}>
+    <SettingRow
+      label={label}
+      htmlFor={id}
+      description={description}
+      descriptionId={descriptionId}
+      error={error ? 'Still ' + (checked ? 'on' : 'off') + '. ' + error : null}
+    >
       <Switch
         id={id}
         disabled={disabled}

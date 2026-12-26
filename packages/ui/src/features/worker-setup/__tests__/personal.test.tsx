@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { TerminalHandlers } from '@qlan-ro/mainframe-types';
 import { resetHostForTesting } from '@/lib/host';
@@ -13,6 +13,7 @@ import {
   stepState,
   type User,
 } from './fixture';
+import { UnfinishedSetups } from '../UnfinishedSetups';
 import { openWorkerSetup } from '../view';
 import { SetupWizard } from '../WorkerSetupHost';
 
@@ -44,9 +45,8 @@ afterEach(() => {
 });
 
 async function start(user: User, login = 'dev@box') {
-  await user.type(screen.getByLabelText('SSH login'), login);
+  await user.type(screen.getByLabelText(/SSH login/), login);
   await user.type(screen.getByLabelText(/Worker name/), 'Build box');
-  await press(user, 'Continue');
   await press(user, 'Set up worker');
 }
 
@@ -77,7 +77,7 @@ it('never shows raw output from a failed command', async () => {
   expect(await screen.findByRole('alert')).not.toHaveTextContent('confidential');
 });
 
-it('closing lets the running step end, starts no other, and resumes there later without saving secrets', async () => {
+it('setup continues after closing without saving secrets', async () => {
   const { workers } = fakeServer();
   let installed!: () => void;
   workers.install.mockImplementationOnce(() => new Promise((done) => (installed = done)));
@@ -87,12 +87,8 @@ it('closing lets the running step end, starts no other, and resumes there later 
   await press(user, 'Finish later');
   expect(screen.queryByRole('dialog')).toBeNull();
   await act(async () => installed());
-  expect(workers.start).not.toHaveBeenCalled();
-  expect(localStorage.getItem('mf:worker-setups')).toContain('dev@box');
-
-  act(() => openWorkerSetup());
-  await press(user, 'Resume setup of Build box');
-  expect(await screen.findByText('Build box is ready')).toBeVisible();
+  await waitFor(() => expect(workers.start).toHaveBeenCalledOnce());
+  await waitFor(() => expect(saved()).toHaveLength(0));
   expect(workers.install).toHaveBeenCalledOnce();
   expect(localStorage.getItem('mf:worker-setups')).toBe('[]');
   expect(JSON.stringify({ ...localStorage })).not.toMatch(/239814|secret-token/);
@@ -115,11 +111,10 @@ it('goes back to the answers when the server was wrong and nothing was done', as
   await start(user, 'dev@typo');
   await screen.findByRole('alert');
   await press(user, 'Back');
-  const login = screen.getByLabelText('SSH login');
+  const login = screen.getByLabelText(/SSH login/);
   expect(login).toHaveValue('dev@typo');
   await user.clear(login);
   await user.type(login, 'dev@box');
-  await press(user, 'Continue');
   await press(user, 'Set up worker');
   expect(await screen.findByText('Build box is ready')).toBeVisible();
   expect(workers.checkServer.mock.lastCall?.[0]).toBe('dev@box');
@@ -184,4 +179,39 @@ it('refuses a login that is already paired', async () => {
   await start(renderWizard());
   expect(await screen.findByRole('alert')).toHaveTextContent('already paired');
   expect(workers.checkServer).not.toHaveBeenCalled();
+});
+
+it('keeps failure, retry and sign-in in the list until the person opens the steps', async () => {
+  const { workers, accounts } = fakeServer();
+  accounts.codex = { ...accounts.codex, account: 'signed-out' };
+  workers.install.mockRejectedValueOnce(nativeError);
+  const user = renderWizard({ background: true });
+  render(<UnfinishedSetups />);
+  await start(user);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(await screen.findByRole('alert')).toHaveTextContent(nativeError.message);
+  await press(user, 'Retry');
+  expect(await screen.findByText(/Sign in to Codex · Step 5 of 6/)).toBeVisible();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await press(user, /Sign in/);
+  expect(stepState('signin')).toBe('waiting');
+});
+
+it('pairs inside the server form and forgets the code when the address changes', async () => {
+  document.elementFromPoint ??= () => null;
+  const { host } = fakeServer();
+  const user = renderWizard();
+  const login = screen.getByLabelText(/SSH login/);
+  await user.type(login, 'https://studio.example');
+  await press(user, 'Check address');
+  await user.type(await screen.findByLabelText('Pairing code'), 'abc123');
+  await user.clear(login);
+  await user.type(login, 'https://box.example');
+  expect(screen.queryByLabelText('Pairing code')).toBeNull();
+  await press(user, 'Check address');
+  expect(await screen.findByLabelText('Pairing code')).toHaveValue('');
+  await user.type(screen.getByLabelText('Pairing code'), 'def456');
+  await press(user, 'Pair worker');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(await host.daemons.list()).toMatchObject([{ host: 'box.example' }]);
 });

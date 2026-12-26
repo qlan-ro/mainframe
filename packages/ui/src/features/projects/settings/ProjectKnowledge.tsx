@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { XIcon } from 'lucide-react';
 import { create } from 'zustand';
+import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudKnowledgeApi } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { Button } from '@/components/ui/button';
@@ -9,8 +10,16 @@ import { rememberKnowledge, type useProjectKnowledge } from '../../cloud/project
 import { SettingsSection } from '../../settings/panes/shared/SettingsSection';
 import { useFollowsShared } from '../shared-copy';
 import { KNOWLEDGE_LIMIT, readLocalKnowledge, removeLocalKnowledge, saveKnowledge } from '../knowledge-command';
+import { saveLocal } from '../knowledge-command';
+import { InlineEdit } from './InlineEdit';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Failure } from './Failure';
+
+class NoteConflict extends Error {
+  constructor(readonly previous: string) {
+    super(`This note changed to “${previous}”. Save again to replace it.`);
+  }
+}
 
 interface Note {
   id: string;
@@ -38,6 +47,24 @@ function useNotes({ projectId, access }: Props) {
     await saveKnowledge(projectId, text);
     setLocal(readLocalKnowledge(projectId));
   }
+  async function update(note: Note, text: string) {
+    if (access && !note.own) {
+      const api = createCloudKnowledgeApi(access.account.transport, access.project.id);
+      try {
+        rememberKnowledge(access, await api.update(note.id, note.text, text));
+      } catch (error) {
+        if (!(error instanceof CloudError && error.code === 'stale_entry')) throw error;
+        const latest = await api.get();
+        rememberKnowledge(access, latest);
+        const saved = latest.entries.find((entry) => entry.id === note.id);
+        if (!saved) throw error;
+        throw new NoteConflict(saved.text);
+      }
+      return;
+    }
+    saveLocal(projectId, text, note.text);
+    setLocal(readLocalKnowledge(projectId));
+  }
   async function remove(note: Note) {
     if (access && !note.own) {
       const api = createCloudKnowledgeApi(access.account.transport, access.project.id);
@@ -49,7 +76,7 @@ function useNotes({ projectId, access }: Props) {
   }
   const notes: Note[] | undefined = access ? shared : local.map((text) => ({ id: text, text, mine: true }));
   const own: Note[] = access ? local.map((text) => ({ id: `own:${text}`, text, mine: true, own: true })) : [];
-  return { notes, own, add, remove };
+  return { notes, own, add, update, remove };
 }
 
 /** Notes being written, by project. Kept in memory, so an outage or leaving the page loses nothing. */
@@ -68,7 +95,7 @@ function AddNote({ projectId, add }: { projectId: string; add: (text: string) =>
     setError('');
     try {
       await add(text.trim());
-      setText('');
+      if (useUnsentNotes.getState()[projectId] === text) setText('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t add this note.');
     }
@@ -109,14 +136,43 @@ function AddNote({ projectId, add }: { projectId: string; add: (text: string) =>
   );
 }
 
-function NoteList({ label, notes, ask }: { label: string; notes: Note[]; ask: (note: Note) => void }) {
+type NotesProps = { notes: Note[]; ask: (note: Note) => void; update: (note: Note, text: string) => Promise<void> };
+function NoteList({ label, notes, ask, update }: NotesProps & { label: string }) {
+  const [editing, edit] = useState<Note>();
+
   if (!notes.length) return <p className="text-sm text-muted-foreground">No notes yet.</p>;
   return (
     <ul aria-label={label} className="divide-y divide-border">
       {notes.map((note) => (
         <li key={note.id} className="group/row flex items-start justify-between gap-4 py-2">
-          <span className="min-w-0 py-0.5 text-sm break-words">{note.text}</span>
-          {note.mine && (
+          {!note.mine ? (
+            <span className="wrap-anywhere text-body">{note.text}</span>
+          ) : editing?.id === note.id ? (
+            <InlineEdit
+              label="Edit note"
+              testId={'project-note-' + note.id}
+              value={editing.text}
+              limit={KNOWLEDGE_LIMIT}
+              close={() => edit(undefined)}
+              save={async (text) => {
+                try {
+                  await update(editing, text);
+                } catch (error) {
+                  if (error instanceof NoteConflict) edit({ ...editing, text: error.previous });
+                  throw error;
+                }
+              }}
+            />
+          ) : (
+            <button
+              className="min-w-0 flex-1 rounded-md py-1 text-left text-body wrap-anywhere hover:bg-sidebar-accent focus-visible:focus-line-inset"
+              data-testid={'project-note-edit-' + note.id}
+              onClick={() => edit(note)}
+            >
+              {note.text}
+            </button>
+          )}
+          {note.mine && editing?.id !== note.id && (
             <Button
               variant="ghost"
               size="icon-xs"
@@ -134,7 +190,7 @@ function NoteList({ label, notes, ask }: { label: string; notes: Note[]; ask: (n
   );
 }
 
-function OwnNotes({ notes, ask }: { notes: Note[]; ask: (note: Note) => void }) {
+function OwnNotes({ notes, ask, update }: NotesProps) {
   if (!notes.length) return null;
   return (
     <div className="mt-3 grid gap-1" data-testid="project-knowledge-own">
@@ -142,14 +198,14 @@ function OwnNotes({ notes, ask }: { notes: Note[]; ask: (note: Note) => void }) 
       <p className="text-xs text-muted-foreground">
         Your notes from before this project was shared. Only your own bots read them.
       </p>
-      <NoteList label="Your own notes" notes={notes} ask={ask} />
+      <NoteList label="Your own notes" notes={notes} ask={ask} update={update} />
     </div>
   );
 }
 
 export function ProjectKnowledge(props: Props) {
   const { access } = props;
-  const { notes, own, add, remove } = useNotes(props);
+  const { notes, own, add, update, remove } = useNotes(props);
   const [removing, ask] = useState<Note>();
   const follows = useFollowsShared(props.projectId);
   const elsewhere = !access && getActiveDaemon().kind !== 'local';
@@ -158,11 +214,9 @@ export function ProjectKnowledge(props: Props) {
       title="Project knowledge"
       testId="project-knowledge"
       description={
-        <>
-          Short facts every bot in this project knows.
-          {(access || !follows) &&
-            ` ${access ? 'Everyone here can read them' : 'Kept on this Mac'}. You can also start a chat message with “Save to project knowledge:”.`}
-        </>
+        access || follows
+          ? 'Everyone in the project can read these. Bots and sessions use them.'
+          : 'Bots and your own sessions read these notes on this Mac.'
       }
     >
       {elsewhere ? (
@@ -173,9 +227,10 @@ export function ProjectKnowledge(props: Props) {
         </p>
       ) : notes ? (
         <>
-          <NoteList label="Project knowledge" notes={notes} ask={ask} />
+          <NoteList label="Project knowledge" notes={notes} ask={ask} update={update} />
           <AddNote projectId={props.projectId} add={add} />
-          <OwnNotes notes={own} ask={ask} />
+          <p className="text-meta text-muted-foreground">Or start a message with “Save to project knowledge:”.</p>
+          <OwnNotes notes={own} ask={ask} update={update} />
         </>
       ) : (
         <p role="status" className="text-sm text-muted-foreground">

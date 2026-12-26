@@ -62,7 +62,7 @@ it('persists every chosen preference and restores it in a fresh module', async (
     dialogSizes: { settings: { width: 900, height: 700 } },
   };
   expect(written()).toMatchObject(chosen);
-  expect((await reloadStore()).getState()).toMatchObject(chosen);
+  expect((await reloadStore()).getState()).toMatchObject({ ...chosen, showRunningSteps: true });
 });
 
 const clamped = {

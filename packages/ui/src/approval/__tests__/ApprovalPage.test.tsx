@@ -68,6 +68,30 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('approval page', () => {
+  it.each([
+    ['Allow once', false],
+    ['Allow in every session', true],
+  ] as const)('opens the session without answering, then chooses %s', async (label, every) => {
+    await open(
+      view({ action: 'grant', grant: { ...grant, duration: 'once', send: 'DELETE https://api.example.com/items/1' } }),
+    );
+    expect(screen.getByText('DELETE https://api.example.com/items/1')).toBeTruthy();
+    expect(screen.getByText(/Query values, headers and the request body/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Open session' }));
+    expect(calls('open_session')).toHaveLength(1);
+    expect(calls('approve')).toHaveLength(0);
+    const button = screen.getByRole('button', { name: label });
+    expect(button).toBeDisabled();
+    await wait(1500);
+    fireEvent.click(button);
+    await wait(0);
+    expect(calls('approve')[0]?.[1]).toEqual({
+      requestId: 'req-1',
+      value: null,
+      ...(every ? { everySession: true } : {}),
+    });
+  });
+
   it('offers Approve only after a moment, and never as the focused control', async () => {
     await open(view({ action: 'grant', grant }));
     expect(approve().disabled).toBe(true);
@@ -143,7 +167,7 @@ describe('approval page', () => {
       'a delegated chat',
       view({ action: 'grant', grant: { ...grant, delegated: true } }, { chatTitle: 'Fix login' }),
       'approval-request',
-      ['Another chat gave this chat its task', '“Fix login”', 'chat-1', 'Website'],
+      ['Another session assigned this task', '“Fix login”', 'chat-1', 'Website'],
     ],
     [
       'the old and the new rules',

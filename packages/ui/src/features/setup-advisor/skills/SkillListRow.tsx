@@ -53,10 +53,16 @@ export function SkillListRow({ row, running, disabled, onInstall, onUninstall }:
       onFocus={() => setFocusWithin(true)}
       onBlur={() => setFocusWithin(false)}
     >
-      <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{row.name}</span>
+      <span className="min-w-0 flex-1 text-body font-medium text-foreground break-words">
+        {row.name}
+        {row.thirdParty && <span className="block text-meta text-warning">Third-party</span>}
+        {row.reason && (
+          <span className="block text-meta font-normal whitespace-normal text-muted-foreground">{row.reason}</span>
+        )}
+      </span>
       {row.isOfficial ? <BadgeCheck className="size-3.5 shrink-0 text-accent-ink" aria-label="Official" /> : null}
       {row.source ? (
-        <span className="min-w-0 max-w-[180px] truncate font-mono text-xs text-muted-foreground">{row.source}</span>
+        <span className="min-w-0 max-w-[28%] truncate font-mono text-meta text-muted-foreground">{row.source}</span>
       ) : null}
       {/* Fixed width so the counts right-align into a column instead of raggedly trailing each source. */}
       <span className="w-[44px] shrink-0 text-right text-xs tabular-nums text-muted-foreground">

@@ -1,22 +1,29 @@
 import { useEffect, useState } from 'react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { isPersonalSsh } from '@/features/daemon/personal-worker';
-import { workerProviders } from '@/features/daemon/worker-providers';
+import { workerProviders, PROVIDER_NAMES } from '@/features/daemon/worker-providers';
 import { markAuthFailure } from '@/lib/daemon/auth-failure-store';
 import { WorkerUnavailable, WorkerOffline, workerApi } from '@/features/projects/placement/worker-client';
 
-export type ProviderState = 'ready' | 'signed-out' | 'none';
+export type ProviderState = { names: string; fix?: 'Sign in' | 'Install' };
 
 /** Only a worker this Mac set up over SSH can say whether its providers are signed in. The others say what is installed. */
 async function providersOn(d: DaemonMeta): Promise<ProviderState | undefined> {
   if (!isPersonalSsh(d.id)) {
     const adapters = await (await workerApi(d.id)).adapters();
-    return adapters.some(({ installed }) => installed) ? undefined : 'none';
+    const names = adapters
+      .filter((a) => a.installed)
+      .map((a) => a.name)
+      .join(', ');
+    return { names: names || 'No AI provider' };
   }
   const installed = (await workerProviders(d)).filter((p) => p.installed);
-  if (!installed.length) return 'none';
-  if (installed.some(({ account }) => account === 'signed-in')) return 'ready';
-  return installed.every(({ account }) => account === 'signed-out') ? 'signed-out' : undefined;
+  if (!installed.length) return { names: 'No AI provider', fix: 'Install' };
+  const missing = installed.filter((p) => p.account === 'signed-out');
+  const names = installed.map((p) => PROVIDER_NAMES[p.provider]).join(', ');
+  return missing.length
+    ? { names: 'Needs sign-in · ' + missing.map((p) => PROVIDER_NAMES[p.provider]).join(', '), fix: 'Sign in' }
+    : { names };
 }
 
 /** What is known about the providers of each worker that answers. Asked again once `paused` ends, as a dialog may have changed it. */

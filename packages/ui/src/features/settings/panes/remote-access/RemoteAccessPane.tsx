@@ -1,6 +1,8 @@
+import { useCallback, useState } from 'react';
 import { SettingsSection } from '../shared/SettingsSection';
 import { ActivePortTunnelsSection } from './ActivePortTunnelsSection';
 import { DevicesSection } from './DevicesSection';
+import { KeepAwake } from './KeepAwake';
 import { PairingSection } from './PairingSection';
 import { TunnelControl } from './TunnelControl';
 import { useTunnelStatus, type UseTunnelStatusResult } from './use-tunnel-status';
@@ -29,19 +31,25 @@ function pairingOffReason({ loading, loadFailed, state }: UseTunnelStatusResult)
 }
 
 export function RemoteAccessPane({ port }: RemoteAccessPaneProps): React.ReactElement {
+  const [revision, setRevision] = useState(0);
+  const paired = useCallback(() => setRevision((n) => n + 1), []);
   const tunnel = useTunnelStatus(port);
 
   return (
     <div data-testid="settings-pane-remote-access">
-      <SettingsSection
-        title="Tunnel"
-        description="Use Mainframe from your phone. Paired devices reach this computer through a Cloudflare tunnel."
-      >
+      <SettingsSection title="Tunnel">
         <TunnelControl tunnel={tunnel} port={port} />
+        <KeepAwake />
       </SettingsSection>
       <SettingsSection title="Devices">
-        <PairingSection port={port} offReason={pairingOffReason(tunnel)} />
-        <DevicesSection port={port} />
+        <PairingSection
+          key={tunnel.url ?? 'off'}
+          address={tunnel.url}
+          onPaired={paired}
+          port={port}
+          offReason={pairingOffReason(tunnel)}
+        />
+        <DevicesSection key={revision} port={port} />
       </SettingsSection>
       <ActivePortTunnelsSection port={port} />
     </div>

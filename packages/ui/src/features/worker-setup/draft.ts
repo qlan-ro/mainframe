@@ -2,7 +2,7 @@ import type { WorkerProvider } from '@qlan-ro/mainframe-types';
 import type { Owned } from './owned-projects';
 import { removeSetup, saveSetup, type WorkerSetup } from './setups';
 import { runSetup } from './run-setup';
-import { showSetup } from './view';
+import { showSetup, closeWorkerSetup, useSetupView } from './view';
 
 /** The wizard's answers before anything runs. */
 export type SetupDraft = {
@@ -94,6 +94,8 @@ export function startSetup(draft: SetupDraft, owned: Owned | undefined, previous
   const setup = same ? { ...previous, providers: fresh.providers } : fresh;
   if (previous) removeSetup(previous.id);
   saveSetup(setup);
-  showSetup(setup.id);
+  const { view } = useSetupView.getState();
+  if (!setup.project && view?.kind === 'wizard' && view.background) closeWorkerSetup();
+  else showSetup(setup.id);
   void runSetup(setup.id);
 }

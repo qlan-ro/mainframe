@@ -29,7 +29,7 @@ function Intro({ inFile }: { inFile: boolean }) {
       {inFile
         ? 'Passwords, tokens and keys for agents. Mainframe adds them to the requests itself.'
         : 'Passwords, tokens and keys that agents may use without seeing them.'}{' '}
-      You approve every new use in a separate window.
+      Approve one request or allow access in every session on this worker.
     </p>
   );
 }

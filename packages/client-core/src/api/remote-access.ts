@@ -83,6 +83,12 @@ function deviceManagement(http: Http) {
     return { pairingCode: d.pairingCode };
   }
 
+  async function pairingComplete(port: number, code: string): Promise<boolean> {
+    const url = `${http.apiBase(port)}/api/auth/pair-status?code=${encodeURIComponent(code)}`;
+    const status = obj(await http.request<unknown>('GET', url));
+    return status.paired === true;
+  }
+
   async function getDevices(port: number): Promise<Device[]> {
     const data = await http.request<unknown>('GET', `${http.apiBase(port)}/api/auth/devices`);
     if (!Array.isArray(data)) throw new Error('remote-access: bad devices list');
@@ -93,5 +99,5 @@ function deviceManagement(http: Http) {
     return http.requestEmpty('DELETE', `${http.apiBase(port)}/api/auth/devices/${deviceId}`);
   }
 
-  return { generatePairingCode, getDevices, removeDevice };
+  return { generatePairingCode, pairingComplete, getDevices, removeDevice };
 }

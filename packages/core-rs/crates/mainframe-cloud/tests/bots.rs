@@ -168,3 +168,46 @@ async fn version_six_projects_gain_shared_bots_after_upgrade() {
     let s = setup(&t).await;
     create(&t.james, &s).await.data();
 }
+
+#[tokio::test]
+async fn leaving_out_the_optional_purpose_keeps_it_and_an_empty_string_clears_it() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    let s = setup(&t).await;
+    let mut body = new_bot(&s, "purpose");
+    body["purpose"] = json!("Review designs");
+    let id = t.james.post(BOTS, body).await.str("id");
+    let path = format!("{BOTS}/{id}");
+    let mut edit = json!({"revision":1, "name":"New name", "instructions":"Review contrast.", "audience":"project"});
+    let saved = t.james.put(&path, edit.clone()).await;
+    assert_eq!(saved.data()["name"], "New name");
+    assert_eq!(saved.data()["purpose"], "Review designs");
+    edit["revision"] = json!(2);
+    edit["purpose"] = json!("");
+    assert!(
+        t.james
+            .put(&path, edit)
+            .await
+            .data()
+            .get("purpose")
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn upgrading_a_populated_version_27_store_preserves_shared_bots() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    let s = setup(&t).await;
+    let bot = create(&t.james, &s).await.data().clone();
+    let path = h.db_path();
+    drop((t, h.store));
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch("DROP TRIGGER purpose_recorded; DROP TRIGGER purpose_updated;
+        DROP TRIGGER note_updated; ALTER TABLE shared_bots DROP COLUMN purpose; PRAGMA user_version=27;").unwrap();
+    drop(db);
+    let store = mainframe_cloud::CloudStore::open(&path).unwrap();
+    let upgraded = Harness { dir: h.dir, store };
+    let james = upgraded.client(&person("James"));
+    assert_eq!(james.list(BOTS).await, vec![bot]);
+}

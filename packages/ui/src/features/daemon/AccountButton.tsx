@@ -39,7 +39,7 @@ function WorkerChoices({
   registry: UseDaemonRegistryResult;
   choose: (worker: DaemonMeta, repair: boolean) => void;
 }) {
-  const stateOf = useWorkerStates(registry.daemons, registry.activeId);
+  const { stateOf } = useWorkerStates(registry.daemons, registry.activeId);
   return (
     <>
       <p className="px-2 pt-2 text-xs text-muted-foreground">Workers</p>

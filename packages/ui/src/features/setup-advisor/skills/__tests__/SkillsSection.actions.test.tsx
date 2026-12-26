@@ -29,6 +29,8 @@ import {
   rowTexts,
   SHADCN,
 } from './harness';
+import { SkillsSection } from '../SkillsSection';
+import { makeRec } from '../../__tests__/fixtures';
 import { deferred } from '../../__tests__/fixtures';
 
 const SHADCN_KEY = 'shadcn/ui/shadcn';
@@ -176,4 +178,25 @@ describe('SkillsSection — CLI failure', () => {
       'npm ERR! code E404\nnpm ERR! 404 Not Found',
     );
   });
+});
+
+it('offers a third-party recommendation once and installs only the selected scope', async () => {
+  const suggested = makeRec({
+    id: 'pdf',
+    category: 'skills',
+    provenance: 'third-party',
+    title: 'Read PDFs',
+    source: { repo: 'acme/skills', installs: 1500 },
+    command: 'npx skills add acme/skills --skill pdf -a claude-code -g',
+  });
+  const file = makeRec({ id: 'local', category: 'skills', targetPath: '.claude/skills/local/SKILL.md' });
+  render(<SkillsSection projectId="p" suggestions={[suggested, file]} />);
+  await flush();
+  expect(screen.getByText('Third-party')).toBeVisible();
+  fireEvent.click(screen.getByText(file.title));
+  expect(screen.getByRole('button', { name: 'Copy' })).toBeVisible();
+  api.installSkills.mockReturnValue(new Promise(() => {}));
+  await pickScope(ACME_KEY, 'project');
+  expect(api.installSkills).toHaveBeenCalledWith('p', 'acme/skills', ['pdf'], 'project', undefined);
+  expect(rowAction(ACME_KEY)).toHaveAttribute('aria-busy', 'true');
 });

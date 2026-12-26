@@ -1,5 +1,6 @@
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 import { useRequestToastPreferences as preferences } from '@/features/request-toasts/request-toast-preferences';
 import { useSettingsStore } from '@/store/settings';
@@ -109,4 +110,31 @@ it.each([
   expect(delegated()).toHaveAttribute('aria-checked', String(results));
   expect(inMainframe('Tool request')).toHaveTextContent('Also as a toast');
   expect(inMainframe('Plan approval')).toHaveTextContent('In the session only');
+});
+
+it('restores a rejected phone choice without undoing a different save', async () => {
+  update.mockRejectedValueOnce(new Error('Offline'));
+  render(<NotificationsPane port={31534} />);
+  const toggle = screen.getByRole('switch', { name: 'Task complete' });
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole('switch', { name: 'Session error' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. Still on. Offline');
+  expect(toggle).toBeChecked();
+  expect(screen.getByRole('switch', { name: 'Session error' })).not.toBeChecked();
+});
+
+it('leaves the new worker’s phone choice alone when the previous worker rejects a save', async () => {
+  const previous = getActiveDaemon();
+  update.mockRejectedValueOnce(new Error('Offline'));
+  const view = render(<NotificationsPane port={31534} />);
+  try {
+    fireEvent.click(pushToPhone('Tool request'));
+    view.unmount();
+    setActiveDaemon({ ...previous, id: 'other' });
+    useSettingsStore.getState().patchGeneral({ notifications: { permission: { toolRequest: false } } });
+    await act(async () => render(<NotificationsPane port={31535} />));
+    expect(pushToPhone('Tool request')).not.toBeChecked();
+  } finally {
+    setActiveDaemon(previous);
+  }
 });

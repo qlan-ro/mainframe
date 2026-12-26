@@ -26,7 +26,6 @@
   "mainframe-server/src/routes/git_write.rs": 366,
   "mainframe-server/src/websocket.rs": 311,
   "mainframe-server/tests/chat_fork.rs": 332,
-  "mainframe-server/tests/routes_auth.rs": 381,
   "mainframe-server/tests/routes_tunnel_ports.rs": 303,
   "mainframe-server/tests/skills_cli_unit.rs": 878,
   "mainframe-server/tests/support/mod.rs": 348,

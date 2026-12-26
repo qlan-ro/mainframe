@@ -46,7 +46,7 @@ export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0B
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          Enter the worker’s HTTPS address. If you use a tunnel, choose its permanent URL in Remote access.
+          Enter the worker’s HTTPS address. If you use a tunnel, choose its permanent URL in Connections.
         </p>
       </div>
 
@@ -144,7 +144,7 @@ export function Step1Body({
         </InputOTP>
         <p className="text-xs text-muted-foreground">
           On the server, open{' '}
-          <strong className="font-semibold text-foreground">Remote access → Generate pairing code</strong> (or{' '}
+          <strong className="font-semibold text-foreground">Connections → Generate pairing code</strong> (or{' '}
           <code className="font-mono">mainframe-daemon pair</code>). It&apos;s valid for 5 minutes.
         </p>
       </div>

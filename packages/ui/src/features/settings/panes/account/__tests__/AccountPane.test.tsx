@@ -1,6 +1,5 @@
-/** The account page: the workers, the account and where private bots run. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -19,7 +18,6 @@ vi.mock('@/features/cloud/account', async (original) => ({
   cloudConfigured: () => true,
 }));
 
-/** A terminal in a session of that worker, which is not the one on screen. */
 function openTerminalOn(daemonId: string) {
   useLayoutStore
     .getState()
@@ -64,10 +62,10 @@ describe('Settings of one worker', () => {
 });
 
 describe('Personal workers', () => {
-  it('lists each worker with its address, and leaves this Mac without a menu', async () => {
+  it('lists each worker by name, and leaves this Mac without a menu', async () => {
     render(app());
-    expect(await screen.findByTestId('worker-row-studio')).toHaveTextContent('studio.example.com');
-    expect(screen.getByTestId('worker-row-local')).toHaveTextContent('127.0.0.1:31415');
+    expect(await screen.findByTestId('worker-row-studio')).toHaveTextContent('Studio Mac');
+    expect(screen.getByTestId('worker-row-local')).toHaveTextContent('This Mac');
     expect(screen.queryByTestId('worker-row-local-menu')).toBeNull();
     await openMenu('studio');
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
@@ -76,7 +74,6 @@ describe('Personal workers', () => {
       'Remove…',
     ]);
   });
-
   it('says which workers answer, and offers a new pairing where the token was refused', async () => {
     network.mockImplementation(async (url) => {
       if (url.includes('31500')) throw new TypeError('offline');
@@ -90,25 +87,39 @@ describe('Personal workers', () => {
     await click('worker-row-studio-pair');
     expect(await screen.findByText('https://studio.example.com')).toBeInTheDocument();
   });
-
   const cli = (provider: string, account: string) => ({ provider, installed: account !== 'missing', account });
-  it.each([
-    ['Ready', [cli('claude', 'signed-in'), cli('codex', 'signed-out')]],
-    ['Needs sign-in', [cli('claude', 'signed-out'), cli('codex', 'missing')]],
-    ['No AI provider', [cli('claude', 'missing'), cli('codex', 'missing')]],
-    ['Connected', [cli('claude', 'unknown'), cli('codex', 'missing')]],
-  ])('says "%s" for the worker in use that this Mac set up, from its providers', async (word, found) => {
+  async function setupSsh(found: ReturnType<typeof cli>[]) {
     const target = 'sam@studio';
     const providers = vi.fn(async () => found);
     const list = async () => [{ workerId: 'w', target, baseUrl: LOCAL.baseUrl }];
     Object.assign(host, { personalWorkers: { list, providers, onDisconnected: async () => () => {} } });
     await host.daemons.upsert({ id: 'ssh:w', kind: 'remote', label: 'Shed', host: target });
+    return providers;
+  }
+  it.each([
+    ['Needs sign-in · Codex', [cli('claude', 'signed-in'), cli('codex', 'signed-out')]],
+    ['Needs sign-in', [cli('claude', 'signed-out'), cli('codex', 'missing')]],
+    ['No AI provider', [cli('claude', 'missing'), cli('codex', 'missing')]],
+    ['Connected', [cli('claude', 'unknown'), cli('codex', 'missing')]],
+  ])('says "%s" for the worker in use that this Mac set up, from its providers', async (word, found) => {
+    const providers = await setupSsh(found);
     setActiveDaemon({ ...LOCAL, id: 'ssh:w', kind: 'remote', label: 'Shed' });
     render(app());
     await waitFor(() => expect(providers).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByTestId('worker-row-ssh:w')).toHaveTextContent(`Shed${target}${word}`));
+    await waitFor(() => expect(screen.getByTestId('worker-row-ssh:w')).toHaveTextContent(word));
   });
-
+  it('checks a disconnected SSH worker only on request', async () => {
+    const providers = await setupSsh([cli('codex', 'signed-out')]);
+    const view = render(app());
+    const row = await screen.findByTestId('worker-row-ssh:w');
+    expect(row).toHaveTextContent('Not checked');
+    expect(providers).not.toHaveBeenCalled();
+    fireEvent.click(within(row).getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(row).toHaveTextContent('Needs sign-in · Codex'));
+    view.unmount();
+    render(app());
+    expect(await screen.findByTestId('worker-row-ssh:w')).toHaveTextContent('Last answered');
+  });
   it('says that a paired worker has no AI provider', async () => {
     network.mockImplementation(async (url) =>
       Response.json({ success: true, data: url.endsWith('/api/adapters') ? [{ id: 'codex', installed: false }] : [] }),
@@ -123,12 +134,15 @@ describe('Personal workers', () => {
     fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Build box' } });
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
     await waitFor(() => expect(screen.getByTestId('worker-row-qa')).toHaveTextContent('Build box'));
+    usePlacement.setState({ defaultWorker: 'qa' });
     await pick('qa', 'remove');
+    await choose('remove-worker-replacement', 'Studio Mac');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /^Remove/ }));
     });
     await waitFor(() => expect(screen.queryByTestId('worker-row-qa')).toBeNull());
     expect((await host.daemons.list()).map((d) => d.id)).toEqual(['studio', 'lan']);
+    expect(usePlacement.getState().defaultWorker).toBe('studio');
   });
 
   it('says that a removal closes terminals only when that worker’s sessions have some', async () => {
@@ -165,7 +179,6 @@ describe('Personal workers', () => {
 });
 
 it('marks the avatar while the worker in use needs attention, and leaves the app usable when a remote one is lost', async () => {
-  // Active, but not listed by the registry.
   setActiveDaemon({ ...LOCAL, id: 'new', kind: 'remote', label: 'New Mac' });
   const { rerender } = render(app());
   const state = () => screen.getByTestId('sidebar-account').querySelector('[aria-label]')?.getAttribute('aria-label');
@@ -287,7 +300,7 @@ describe('Private bots', () => {
     usePlacement.setState({ pins: { [ASSISTANT]: { workerId: 'studio', projectId: 'p', chatId: 'c' } } });
     render(app());
     await screen.findByTestId('worker-row-studio');
-    expect(screen.getByTestId('placement-assistant-worker')).toBeDisabled();
+    expect(screen.queryByTestId('placement-assistant-worker')).toBeNull();
     expect(screen.getByText('Your chat started on Studio Mac and stays there.')).toBeInTheDocument();
   });
 });

@@ -14,6 +14,7 @@ import { useProjectSettings, type SettingsTab } from '../project-settings-store'
 import { useSharedAs } from '../shared-copy';
 import { BotsTab } from './BotsTab';
 import { GeneralTab } from './GeneralTab';
+import { navigate } from './use-bot-navigation';
 import { TabActionSlot } from './tab-action';
 import { useWaiting } from './use-waiting';
 
@@ -126,7 +127,8 @@ function usePageFocus() {
 
 /** Project settings, shown over the project's Home while its conversation stays mounted. */
 export function ProjectSettingsPage({ project }: { project: Project }) {
-  const { tab: asked, open, close } = useProjectSettings();
+  const asked = useProjectSettings((s) => s.tab);
+  const { open, close } = useProjectSettings.getState();
   const { tabs, tab } = useTabs(project.id, asked);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const { page, back } = usePageFocus();
@@ -144,13 +146,17 @@ export function ProjectSettingsPage({ project }: { project: Project }) {
           size="xs"
           className="-ml-2 max-w-full text-muted-foreground"
           data-testid="project-settings-back"
-          onClick={() => close()}
+          onClick={() => navigate(() => close())}
         >
           <ArrowLeftIcon />
           <FadeLabel>{project.name}</FadeLabel>
         </Button>
         <h1 className="mt-1 mb-4 text-lg font-semibold text-foreground">Project settings</h1>
-        <Tabs className="gap-0" value={tab} onValueChange={(next) => open(project.id, next as SettingsTab)}>
+        <Tabs
+          className="gap-0"
+          value={tab}
+          onValueChange={(next) => navigate(() => open(project.id, next as SettingsTab))}
+        >
           <TabLine tabs={tabs} slot={setSlot} />
           <TabActionSlot value={slot}>
             <Panels project={project} showGeneral={() => open(project.id, 'general')} />

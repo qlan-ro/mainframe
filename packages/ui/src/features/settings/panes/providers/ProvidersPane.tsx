@@ -4,10 +4,14 @@ import { cn } from '../../../../lib/utils';
 import { useSettingsStore } from '../../../../store/settings';
 import { useAdapters } from '../../../../store/adapters';
 import { updateGeneralSettings } from '../../../../lib/api/settings';
-import { providerDotColor } from '../../../shared/provider-avatar';
-import { SaveError, saveErrorMessage } from '../shared/SaveError';
-import { ProviderConfigForm } from './ProviderConfigForm';
+import { useLocalSetup } from '@/features/provider-setup/use-local-setup';
 import { ProviderCliVersion } from './ProviderCliVersion';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { SessionDefaults } from './SessionDefaults';
+import { saveErrorMessage } from '../shared/SaveError';
+import { ProviderConfigForm } from './ProviderConfigForm';
+import { SettingRow } from '../shared/SettingRow';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface ProvidersPaneProps {
@@ -36,27 +40,27 @@ function DefaultProviderPicker({ port }: { port: number }) {
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-4">
-        <span className="text-sm text-muted-foreground">Default provider</span>
-        <Select value={defaultAdapterId ?? AUTO} onValueChange={handleChange}>
-          <SelectTrigger size="sm" data-testid="settings-default-provider-select">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={AUTO} data-testid="settings-default-provider-option-auto">
-              Auto (first installed)
+    <SettingRow
+      label="Default provider"
+      description="Used when you start a session without choosing a provider."
+      error={saveError}
+    >
+      <Select value={defaultAdapterId ?? AUTO} onValueChange={handleChange}>
+        <SelectTrigger aria-label="Default provider" size="sm" data-testid="settings-default-provider-select">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={AUTO} data-testid="settings-default-provider-option-auto">
+            Auto (first installed)
+          </SelectItem>
+          {choices.map((a) => (
+            <SelectItem key={a.id} value={a.id} data-testid={`settings-default-provider-option-${a.id}`}>
+              {a.name}
             </SelectItem>
-            {choices.map((a) => (
-              <SelectItem key={a.id} value={a.id} data-testid={`settings-default-provider-option-${a.id}`}>
-                {a.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <SaveError message={saveError} />
-    </div>
+          ))}
+        </SelectContent>
+      </Select>
+    </SettingRow>
   );
 }
 
@@ -75,63 +79,65 @@ function cliStatus({ installed, executableSource }: AdapterInfo): CliStatus {
   return { text: executableSource === 'fallback' ? 'Installed' : 'Found on PATH', tone: 'ok' };
 }
 
-const DOT_TONE = { ok: 'bg-success', broken: 'bg-fail', absent: 'bg-muted-foreground' };
+type RowProps = { adapter: AdapterInfo; port: number; local?: ReturnType<typeof useLocalSetup> };
 
-/** Avatar tile + name + CLI status row that anchors each provider pane. */
-function ProviderHeader({ adapter }: { adapter: AdapterInfo }) {
+export function ProviderRow({ adapter, port, local }: RowProps) {
+  const { id, name } = adapter;
+  const open = useSettingsStore((s) => s.selectedProvider === id);
+  const select = useSettingsStore((s) => s.setSelectedProvider);
+  const [editing, setEditing] = useState(false);
+  const executable = useSettingsStore((s) => s.providers[id]?.resolvedExecutable);
   const { text, tone } = cliStatus(adapter);
+  const row = local?.rows.find((r) => r.provider === id);
+  const Chevron = open ? ChevronDown : ChevronRight;
+  const path = executable?.valid && adapter.installed ? executable.path : undefined;
+  const detail = path && executable?.version ? executable.version : text;
   return (
-    <div data-testid={`settings-provider-header-${adapter.id}`} className="flex items-center gap-3">
-      <span
-        // Brand hue inline: it is a literal in provider-avatar.ts, not a token.
-        style={{ backgroundColor: providerDotColor(adapter.id) ?? 'var(--muted-foreground)' }}
-        className="inline-flex size-[30px] shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white"
-      >
-        {adapter.name.charAt(0).toUpperCase()}
-      </span>
-      <div className="min-w-0">
-        <h3 className="text-base font-semibold text-foreground">{adapter.name}</h3>
-        <div className="flex items-center gap-1.5">
-          <span className={cn('size-1.5 rounded-full', DOT_TONE[tone])} />
-          <span role="status" className={cn('text-xs', tone === 'broken' ? 'text-fail' : 'text-muted-foreground')}>
-            {text}
-          </span>
-        </div>
-      </div>
-    </div>
+    <section className="border-t py-2">
+      <ProviderCliVersion
+        port={port}
+        adapterId={id}
+        edit={() => {
+          select(id);
+          setEditing(true);
+        }}
+        header={(version) => (
+          <button
+            className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left focus-visible:focus-line"
+            data-testid={'settings-provider-header-' + id}
+            aria-expanded={open}
+            onClick={() => {
+              setEditing(false);
+              select(open ? null : id);
+            }}
+          >
+            <Chevron size={14} className="shrink-0 text-muted-foreground" />
+            <span className="grid min-w-0 gap-1">
+              <FadeLabel className="text-title font-medium">{name}</FadeLabel>
+              <FadeLabel className={cn('text-meta', tone === 'broken' ? 'text-fail' : 'text-muted-foreground')}>
+                {tone === 'ok' && version ? version : detail}
+                {row?.installed && row.account === 'signed-out' && tone === 'ok' && ' · Needs sign-in'}
+                {path && ' · ' + path}
+              </FadeLabel>
+            </span>
+          </button>
+        )}
+      />
+      {open && <ProviderConfigForm port={port} adapter={adapter} editing={editing} local={local} />}
+    </section>
   );
 }
 
-/** Reads `selectedProvider` from the store, fetches the adapter list from the daemon,
- *  finds the matching AdapterInfo, and renders the form. */
 export function ProvidersPane({ port }: ProvidersPaneProps) {
-  const selectedProvider = useSettingsStore((s) => s.selectedProvider);
   const adapters = useAdapters();
-
-  const adapter = adapters.find((a) => a.id === selectedProvider);
-
+  const local = useLocalSetup();
   return (
-    <div data-testid="settings-pane-providers" className="flex flex-col gap-4">
+    <div data-testid="settings-pane-providers" className="flex flex-col gap-3">
+      <SessionDefaults adapters={adapters} port={port} />
       <DefaultProviderPicker port={port} />
-      {!selectedProvider && (
-        <p className="text-sm text-muted-foreground">Select a provider from the sidebar to configure it.</p>
-      )}
-      {selectedProvider && !adapter && adapters.length > 0 && (
-        <p className="text-sm text-muted-foreground">Provider &ldquo;{selectedProvider}&rdquo; not found.</p>
-      )}
-      {selectedProvider && adapter && (
-        <>
-          <ProviderHeader adapter={adapter} />
-          <ProviderCliVersion port={port} adapterId={selectedProvider} />
-          <ProviderConfigForm
-            key={adapter.id}
-            port={port}
-            adapterId={adapter.id}
-            label={adapter.name}
-            adapter={adapter}
-          />
-        </>
-      )}
+      {adapters.map((adapter) => (
+        <ProviderRow local={local} key={adapter.id} adapter={adapter} port={port} />
+      ))}
     </div>
   );
 }

@@ -1,3 +1,6 @@
+import { WorkerSessionsWarning } from './WorkerSessionsWarning';
+import { LOCAL_WORKER, usePlacement } from '@/features/projects/placement/placement-store';
+import { WorkerSelect, useWorkerChoices } from '@/features/projects/placement/WorkerSelect';
 /**
  * Rename and remove confirmations for a remote daemon. Both are small enough to
  * share one dialog; the kind picks the body.
@@ -67,6 +70,11 @@ function RenameBody({ target, onClose, onConfirm }: BodyProps) {
 }
 
 function RemoveBody({ target, onClose, onConfirm }: BodyProps) {
+  const choices = useWorkerChoices().filter((c) => c.id !== target.id);
+  const [replacement, setReplacement] = useState(LOCAL_WORKER);
+  const affected = usePlacement((s) =>
+    [s.defaultWorker, s.assistantWorker, ...Object.values(s.coordinators)].includes(target.id),
+  );
   const closesTerminals = hasTerminalsOf((workerId) => workerId === target.id);
   return (
     <>
@@ -79,11 +87,25 @@ function RemoveBody({ target, onClose, onConfirm }: BodyProps) {
         erases its token from this computer’s keychain. The server keeps running, and you can pair it again later.
         {closesTerminals && ' Terminals open in its sessions are closed, and what runs in them stops.'}
       </p>
+      <WorkerSessionsWarning id={target.id} />
+      {affected && (
+        <WorkerSelect
+          choices={choices}
+          label="New private bots"
+          value={replacement}
+          testId="remove-worker-replacement"
+          onChange={(id) => id && setReplacement(id)}
+        />
+      )}
       <DialogFooter>
         <Button variant="outline" data-testid="daemon-dialog-cancel" onClick={onClose}>
           Cancel
         </Button>
-        <Button variant="destructive" data-testid="daemon-dialog-confirm" onClick={() => onConfirm()}>
+        <Button
+          variant="destructive"
+          data-testid="daemon-dialog-confirm"
+          onClick={() => onConfirm(affected ? replacement : undefined)}
+        >
           Remove
         </Button>
       </DialogFooter>

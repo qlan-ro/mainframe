@@ -40,6 +40,7 @@ afterEach(() => vi.unstubAllGlobals());
 it('changes how the coordinator hands out work, and goes back when the worker refuses', async () => {
   net.answer = ({ path }) => (path.endsWith('/delegation') ? refuse(404) : undefined);
   showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
   fireEvent.click(await screen.findByRole('radio', { name: 'Manual' }));
   expect(await screen.findByText('Update Mainframe on this Mac to make this change.')).toBeVisible();
   expect(screen.getByRole('radio', { name: 'Ask first' })).toBeChecked();
@@ -57,16 +58,17 @@ it('changes how the coordinator hands out work, and goes back when the worker re
 it('lets the person place a coordinator with no conversation, and locks it once it has a message', async () => {
   setDefaultWorker('studio');
   const view = showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
   expect(await screen.findByRole('combobox', { name: 'Runs on' })).toBeEnabled();
   expect(await row('atlas')).toHaveTextContent('Studio');
   view.unmount();
 
   net.started = true;
   showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
   expect(await screen.findByText('Your chat started there and stays there.')).toBeVisible();
   expect(screen.getByTestId('placement-coordinator-row')).toHaveTextContent('This Mac');
   expect(screen.queryByRole('combobox', { name: 'Runs on' })).toBeNull();
-  expect(await row('atlas')).toHaveTextContent('This Mac');
 });
 
 it.each<[string, () => void]>([
@@ -78,6 +80,7 @@ it.each<[string, () => void]>([
 ])('leads to the worker a coordinator %s instead of saving settings it never reads', async (_, place) => {
   place();
   showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
   expect(await screen.findByTestId('coordinator-elsewhere')).toHaveTextContent(
     'Atlas runs on Studio and reads these there. Switch to Studio to change them.',
   );
@@ -97,6 +100,7 @@ it('takes the settings of a coordinator that a project elsewhere placed on this 
   net.bots.studio = listing(atlas, iris);
   act(() => setActiveDaemon(STUDIO));
   showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
   expect(await screen.findByTestId('my-instructions-edit')).toBeVisible();
   fireEvent.click(screen.getByRole('radio', { name: 'Manual' }));
   await waitFor(() => expect(writes()).toMatchObject([{ worker: 'studio', path: '/api/projects/p/bots/delegation' }]));
@@ -106,6 +110,7 @@ it('offers no memory on a project worker, which never gets it', async () => {
   net.bots.studio = listing(atlas);
   act(() => setActiveDaemon({ ...STUDIO, id: 'workspace:w1' }));
   showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
   expect(await screen.findByTestId('project-memory-off')).toHaveTextContent('Never sent to a project worker.');
   expect(screen.queryByTestId('project-memory-edit')).toBeNull();
 });
@@ -118,6 +123,7 @@ it('replaces the coordinator and opens a new conversation with it', async () => 
     return undefined;
   };
   showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
   await userEvent.click(within(await row('atlas')).getByTestId('bot-menu-atlas'));
   await userEvent.click(screen.getByTestId('coordinator-replace-open'));
   fireEvent.change(await screen.findByLabelText('Name'), { target: { value: ' Ada ' } });

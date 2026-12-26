@@ -4,6 +4,7 @@ import * as http from './http';
 
 export const {
   getProjects,
+  renameProject,
   removeProject,
   createProject,
   createNamedProject,

@@ -27,7 +27,8 @@ export function RequestTitle({ request }: { request: CredentialRequest }) {
         );
       return (
         <>
-          {grant?.grantee.kind === 'bot' ? <Name text={grant.granteeName} /> : 'A chat'} wants to use {name}
+          <Name text={grant?.sessionName || 'Untitled session'} quoted /> wants to use {name} ·{' '}
+          {grant?.access === 'read' ? 'Read only' : 'Read and write'}
         </>
       );
     case 'replace_key':

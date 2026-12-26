@@ -1,3 +1,6 @@
+import { Button } from '@/components/ui/button';
+import { useProjectSettings } from '../projects/project-settings-store';
+import { Brain } from 'lucide-react';
 import { WifiOffIcon } from 'lucide-react';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -54,6 +57,7 @@ interface Props {
 
 /** One conversation with a shared bot, filling the main column. */
 export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) {
+  const show = useProjectSettings((s) => s.showBot);
   const audience = useAudience(scope, bot.audienceRevision);
   const { state, ...actions } = useBotSession(scope, bot, sessionId);
   const voice = useSharedBotVoice(scope, localId, bot);
@@ -67,7 +71,20 @@ export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) 
       {...conversationProps(`shared-bot:${sessionId ?? bot.id}`)}
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
-      <GuestHeader kind="bot" projectId={localId} name={bot.name} note="Shared" />
+      <GuestHeader kind="bot" projectId={localId} name={bot.name} note="Shared">
+        {!bot.removedAt && (
+          <Button
+            size="icon"
+            variant="ghost"
+            data-testid="shared-chat-settings"
+            aria-label={bot.name + ' memory and settings'}
+            title="Memory and settings"
+            onClick={() => show(localId, 'shared:' + bot.id)}
+          >
+            <Brain />
+          </Button>
+        )}
+      </GuestHeader>
       {state.status === 'ready' ? (
         <div className="min-h-0 flex-1">
           <SharedBotThread

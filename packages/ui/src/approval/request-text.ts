@@ -2,8 +2,8 @@ import type { CredentialAccess, CredentialGrantDuration } from '@qlan-ro/mainfra
 import type { ApprovalView } from '@/lib/tauri/approval-window';
 
 export const ACCESS: Record<CredentialAccess, { name: string; text: string }> = {
-  read: { name: 'Read only', text: 'GET and HEAD requests to:' },
-  read_write: { name: 'Read and write', text: 'Every request, also ones that change or delete, to:' },
+  read: { name: 'Read only', text: 'GET and HEAD requests to' },
+  read_write: { name: 'Read and write', text: 'Includes changes and deletions on' },
 };
 
 /** The worker inside a sentence. */

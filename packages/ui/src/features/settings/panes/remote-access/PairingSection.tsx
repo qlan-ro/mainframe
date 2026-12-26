@@ -1,137 +1,147 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { RotateCw } from 'lucide-react';
-import { generatePairingCode } from '../../../../lib/api/remote-access';
-import { SettingRow } from '../shared/SettingRow';
-import { SaveError, saveErrorMessage } from '../shared/SaveError';
-import { CopyButton } from './CopyButton';
+import { useEffect, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { generatePairingCode, pairingComplete } from '@/lib/api/remote-access';
 import { Button } from '@/components/ui/button';
+import { SettingRow } from '../shared/SettingRow';
+import { CopyButton } from './CopyButton';
 
-const PAIRING_EXPIRY_MS = 5 * 60 * 1000;
-
-interface PairingSectionProps {
+interface Props {
   port: number;
-  /** Why pairing is off; null when it is on. */
+  address: string | null;
   offReason: string | null;
+  onPaired: () => void;
 }
 
-export function PairingSection({ port, offReason }: PairingSectionProps): React.ReactElement {
-  const [code, setCode] = useState<string | null>(null);
-  const [expiresAt, setExpiresAt] = useState<number | null>(null);
+interface Pairing {
+  code: string;
+  expires: number;
+}
+
+export function pairingLink(address: string | null, code: string) {
+  if (!address || !URL.canParse(address) || !/^[a-z0-9]{6}$/i.test(code)) return null;
+  const url = new URL(address);
+  if (url.protocol !== 'https:' || url.username || url.password) return null;
+  return 'mainframe://pair?address=' + encodeURIComponent(url.origin) + '&code=' + code;
+}
+
+function usePairing(port: number, onPaired: () => void) {
+  const [active, setActive] = useState<Pairing>();
   const [remaining, setRemaining] = useState(0);
-  const [generating, setGenerating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  // Cleanup the interval on unmount to avoid the "setState on unmounted component" footgun.
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!expiresAt) return;
-    const tick = () => {
-      const left = Math.max(0, expiresAt - Date.now());
-      setRemaining(left);
-      if (left === 0) {
-        setCode(null);
-        setExpiresAt(null);
-        if (timerRef.current) clearInterval(timerRef.current);
-      }
-    };
-    tick();
-    timerRef.current = setInterval(tick, 1000);
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [expiresAt]);
-
-  const handleGenerate = useCallback(async () => {
-    setGenerating(true);
-    setError(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const [paired, setPaired] = useState(false);
+  usePairingCheck({ port, active, setRemaining, setActive, setPaired, onPaired });
+  async function generate() {
+    setBusy(true);
+    setError(false);
+    setPaired(false);
+    setActive(undefined);
     try {
+      const expires = Date.now() + 300000;
       const result = await generatePairingCode(port);
-      setCode(result.pairingCode);
-      setExpiresAt(Date.now() + PAIRING_EXPIRY_MS);
-    } catch (err) {
-      console.warn('[settings/PairingSection] failed to generate pairing code', err);
-      setError(`Could not generate a pairing code: ${saveErrorMessage(err)}`);
+      const left = Math.ceil((expires - Date.now()) / 1000);
+      if (left <= 0) {
+        setError(true);
+        return;
+      }
+      setRemaining(left);
+      setActive({ code: result.pairingCode, expires });
+    } catch {
+      setError(true);
     } finally {
-      setGenerating(false);
+      setBusy(false);
     }
-  }, [port]);
+  }
+  return { active, remaining, busy, error, paired, generate };
+}
 
-  const minutes = Math.floor(remaining / 60000);
-  const seconds = Math.floor((remaining % 60000) / 1000);
-  const shown = code !== null && offReason === null;
+function usePairingCheck({
+  port,
+  active,
+  setRemaining,
+  setActive,
+  setPaired,
+  onPaired,
+}: Pick<Props, 'port' | 'onPaired'> & {
+  active: Pairing | undefined;
+  setRemaining: (seconds: number) => void;
+  setActive: (value: undefined) => void;
+  setPaired: (value: boolean) => void;
+}) {
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    let checking = false;
+    const timer = setInterval(() => {
+      const left = Math.ceil((active.expires - Date.now()) / 1000);
+      if (left <= 0) {
+        setActive(undefined);
+        return;
+      }
+      setRemaining(left);
+      if (checking || left % 2 !== 0) return;
+      checking = true;
+      void pairingComplete(port, active.code)
+        .then((complete) => {
+          if (cancelled || !complete) return;
+          setActive(undefined);
+          setPaired(true);
+          onPaired();
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          checking = false;
+        });
+    }, 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [active, port, onPaired, setRemaining, setActive, setPaired]);
+}
 
+export function PairingSection({ port, address, offReason, onPaired }: Props) {
+  const { active, remaining, busy, error, paired, generate } = usePairing(port, onPaired);
+  const link = active && pairingLink(address, active.code);
   return (
     <div data-testid="settings-remote-access-pairing-section">
-      <SettingRow label="Pair a device" description={offReason ?? 'Generate a code and enter it on your phone.'}>
-        {!shown && (
-          <Button
-            size="sm"
-            variant="outline"
-            data-testid="pairing-generate-code"
-            onClick={handleGenerate}
-            disabled={generating || offReason !== null}
-          >
-            {generating && <RotateCw className="animate-spin" />}
-            {generating ? 'Generating…' : 'Generate pairing code'}
-          </Button>
-        )}
-      </SettingRow>
-      {shown && (
-        <PairingCodeDisplay
-          code={code}
-          minutes={minutes}
-          seconds={seconds}
-          generating={generating}
-          onGenerate={handleGenerate}
-        />
-      )}
-      <SaveError message={error} />
-    </div>
-  );
-}
-
-function PairingCodeDisplay({
-  code,
-  minutes,
-  seconds,
-  generating,
-  onGenerate,
-}: {
-  code: string;
-  minutes: number;
-  seconds: number;
-  generating: boolean;
-  onGenerate: () => void;
-}): React.ReactElement {
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-center gap-3 p-4 bg-card border border-border rounded-md">
-        <span className="text-2xl font-mono font-bold text-foreground" style={{ letterSpacing: '0.3em' }}>
-          {code}
-        </span>
-        <CopyButton text={code} testId="pairing-code-copy" />
-      </div>
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">
-          Expires in {minutes}:{seconds.toString().padStart(2, '0')}
-        </span>
+      <SettingRow
+        label="Pair a device"
+        description={
+          offReason ??
+          (paired ? <span role="status">Paired</span> : 'Scan the QR code or enter the address and code on your phone.')
+        }
+      >
         <Button
-          variant="link"
-          size="sm"
-          data-testid="pairing-regenerate-code"
-          onClick={onGenerate}
-          disabled={generating}
-          className="h-auto p-0 text-xs"
+          variant="outline"
+          data-testid={active ? 'pairing-regenerate-code' : 'pairing-generate-code'}
+          busy={busy}
+          disabled={!!offReason}
+          onClick={generate}
         >
-          Generate new
+          {active ? 'Generate new' : 'Generate pairing code'}
         </Button>
-      </div>
+      </SettingRow>
+      {error && (
+        <p role="alert" className="text-meta text-fail">
+          Could not generate a pairing code. Try again.
+        </p>
+      )}
+      {active && !offReason && (
+        <div className="flex flex-wrap items-center gap-4">
+          {link && <QRCodeSVG value={link} marginSize={4} size={160} title="Scan to pair with Mainframe" />}
+          <div className="min-w-0 flex-1">
+            <p className="break-all text-body">{address}</p>
+            <div className="flex items-center gap-2">
+              <strong className="text-lg font-mono">{active.code}</strong>
+              <CopyButton text={active.code} testId="pairing-code-copy" />
+            </div>
+            <p className="text-meta text-muted-foreground">
+              Expires in {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

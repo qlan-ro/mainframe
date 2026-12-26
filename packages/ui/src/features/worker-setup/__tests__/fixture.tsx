@@ -150,7 +150,7 @@ function Shell() {
   );
 }
 
-export function renderWizard(options?: { projectId?: string }) {
+export function renderWizard(options?: { projectId?: string; background?: boolean }) {
   if (getActiveDaemon().id !== 'local') setActiveDaemon(LOCAL);
   render(
     <ActiveDaemonProvider initialTarget={LOCAL}>

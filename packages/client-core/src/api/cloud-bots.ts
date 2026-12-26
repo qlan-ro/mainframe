@@ -33,6 +33,7 @@ export type SharedBotSettings = SharedBot & { instructions: string };
 export type SharedBotEdit = {
   revision: number;
   name: string;
+  purpose?: string;
   instructions: string;
   model: string | null;
 } & ({ audience: 'project' } | { audience: 'selected'; membershipIds: string[] });
@@ -41,6 +42,7 @@ export type SharedBotEdit = {
 export type NewSharedBot = {
   workerId: string;
   name: string;
+  purpose?: string;
   /** Read by the bot and the project owner only. */
   instructions: string;
   skills: string[];
@@ -51,17 +53,17 @@ export type NewSharedBot = {
 
 export type SharedBotAccess = { ticket: string; expiresAt: string; botId: string };
 
-function createBody({ workerId, name, instructions, skills, adapterId, model, requestId }: NewSharedBot) {
+function createBody({ workerId, name, purpose, instructions, skills, adapterId, model, requestId }: NewSharedBot) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(workerId)) throw new Error('Choose a project worker.');
   if (/[/\\]/.test(name)) throw new Error('Use a display name for the shared bot.');
-  return { workerId, name: name.trim(), instructions, skills, adapterId, model, requestId };
+  return { workerId, purpose, name: name.trim(), instructions, skills, adapterId, model, requestId };
 }
 
 function editBody(input: SharedBotEdit) {
   const { revision, name, instructions, model, audience } = input;
   if (/[/\\]/.test(name)) throw new Error('Use a display name for the shared bot.');
   const membershipIds = input.audience === 'selected' ? input.membershipIds : [];
-  return { revision, name: name.trim(), instructions, model, audience, membershipIds };
+  return { revision, purpose: input.purpose, name: name.trim(), instructions, model, audience, membershipIds };
 }
 
 export function createCloudBotsApi(transport: CloudTransport, projectId: string) {

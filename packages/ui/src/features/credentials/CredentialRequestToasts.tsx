@@ -4,6 +4,7 @@ import { useActiveWorkerId } from '@/features/projects/placement/worker-client';
 import { openSettings } from '@/features/settings/open-settings';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { getHost } from '@/lib/host';
+import { openSessionById } from '@/lib/session-nav';
 import { mfToast } from '@/lib/toast';
 import { useSettingsStore } from '@/store/settings';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -50,6 +51,18 @@ function ToastBody({ request, onReview, onLater }: BodyProps) {
         {request ? <RequestOrigin request={request} /> : 'They need your approval before anything changes.'}
       </p>
       <div data-request-actions="" className="flex flex-wrap justify-end gap-1.5">
+        {request?.grant?.chatId && (
+          <button
+            type="button"
+            data-button=""
+            data-testid="credential-toast-open"
+            onClick={() => {
+              if (request.grant?.chatId) openSessionById(request.grant.chatId);
+            }}
+          >
+            Open session
+          </button>
+        )}
         <button type="button" data-button="" data-testid="credential-toast-review" onClick={onReview}>
           Review
         </button>

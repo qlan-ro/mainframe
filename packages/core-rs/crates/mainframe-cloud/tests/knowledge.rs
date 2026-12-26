@@ -236,3 +236,36 @@ async fn knowledge_counts_bytes_and_a_longer_text_from_before_still_loads() {
     let loaded = t.olivia.get(KNOWLEDGE).await;
     assert_eq!(loaded.data()["instructions"], json!(before));
 }
+
+#[tokio::test]
+async fn only_the_owner_can_rename_and_only_author_or_owner_can_edit_current_notes() {
+    let harness = Harness::new();
+    let t = team(&harness).await;
+    let rename = json!({"name":"New name"});
+    t.olivia
+        .put(NORTHWIND, rename.clone())
+        .await
+        .fails(StatusCode::FORBIDDEN, "owner_required");
+    assert_eq!(
+        t.james.put(NORTHWIND, rename).await.data()["name"],
+        "New name"
+    );
+    let created = t
+        .james
+        .post(ENTRIES, json!({"requestId":"note","text":"old"}))
+        .await;
+    let path = entry_path(created.data(), 0);
+    let edit = json!({"previous":"old","text":"new"});
+    t.olivia
+        .put(&path, edit.clone())
+        .await
+        .fails(StatusCode::FORBIDDEN, "author_or_owner_required");
+    assert_eq!(
+        texts(t.james.put(&path, edit.clone()).await.data()),
+        ["new"]
+    );
+    t.james
+        .put(&path, edit)
+        .await
+        .fails(StatusCode::CONFLICT, "stale_entry");
+}

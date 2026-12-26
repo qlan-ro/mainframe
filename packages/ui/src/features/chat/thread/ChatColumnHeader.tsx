@@ -1,11 +1,11 @@
 import { SurfaceRail, VisiblePanes } from '@/layout/SurfaceRail';
 import { useContext } from 'react';
-import { Settings2, UserRound, UsersRound } from 'lucide-react';
+import { Brain, Settings2, UserRound, UsersRound } from 'lucide-react';
 import { SidebarToggle } from '@/layout/TitleBar';
 import { TitleBarButton } from '@/layout/TitleBarButton';
 import { cloudConfigured } from '@/features/cloud/account';
 import { useProjectPeople } from '@/features/cloud/use-project-people';
-
+import { useDirectBot } from '@/features/projects/bot-directory';
 import { useProjectSettings } from '@/features/projects/project-settings-store';
 import { useNoProjects } from '@/features/sessions/new-thread/use-no-projects';
 import { SessionPanelToggle } from '@/features/session-panel/SessionPanelToggle';
@@ -53,6 +53,21 @@ function ProjectTools({ projectId }: { projectId: string }) {
   );
 }
 
+function BotSettings({ projectId, chatId }: { projectId: string; chatId?: string }) {
+  const bot = useDirectBot(chatId);
+  const show = useProjectSettings((s) => s.showBot);
+  if (!bot) return null;
+  return (
+    <TitleBarButton
+      testId="chat-header-bot-settings"
+      label={bot.name + ' memory and settings'}
+      onClick={() => show(projectId, 'own:' + bot.id)}
+    >
+      <Brain />
+    </TitleBarButton>
+  );
+}
+
 function SessionHeader() {
   const title = useConversationTitle();
   const panes = useContext(VisiblePanes);
@@ -71,6 +86,7 @@ function SessionHeader() {
         <SessionActions collapse={title.kind === 'session'} />
       </div>
       {title.kind === 'project' && title.projectId && <ProjectTools projectId={title.projectId} />}
+      {title.kind === 'bot' && title.projectId && <BotSettings projectId={title.projectId} chatId={title.chatId} />}
       {details && <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />}
       {!panes.workspace && <SurfaceRail />}
       <PageHeaderTools />

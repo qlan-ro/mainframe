@@ -1,3 +1,4 @@
+import { WorkerSessionsWarning } from './WorkerSessionsWarning';
 import { useState } from 'react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -56,6 +57,7 @@ export function PersonalWorkerDialog({ registry, repair, close }: Props) {
             worker restarts and its running work stops.
           </DialogDescription>
         </DialogHeader>
+        <WorkerSessionsWarning id={repair.id} repair />
         <form
           onSubmit={(event) => {
             event.preventDefault();

@@ -68,9 +68,12 @@ impl ChatLifecycleManager {
         let executable_path = self
             .provider_setting(&chat.adapter_id, "executablePath")
             .await;
-        let system_prompt = self
-            .provider_setting(&chat.adapter_id, "systemPrompt")
-            .await;
+        let system_prompt = if chat.adapter_id == "claude" {
+            self.provider_setting(&chat.adapter_id, "systemPrompt")
+                .await
+        } else {
+            None
+        };
         let small_fast_model = self
             .provider_setting(&chat.adapter_id, "cliproxySmallFastModel")
             .await;

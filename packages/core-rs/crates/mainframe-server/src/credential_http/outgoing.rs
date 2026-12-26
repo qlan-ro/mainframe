@@ -36,6 +36,7 @@ const RESERVED: [&str; 18] = [
 
 pub(crate) struct Outgoing {
     pub(crate) url: Url,
+    pub(crate) target: String,
     pub(crate) method: Method,
     pub(super) headers: HeaderMap,
     pub(super) body: Option<String>,
@@ -76,6 +77,18 @@ fn https_url(raw: &str) -> Result<Url, PortError> {
     Ok(url)
 }
 
+fn request_target(url: &Url, call: &CredentialCall) -> Result<String, PortError> {
+    use sha2::{Digest as _, Sha256};
+    let auth = match &call.auth {
+        CredentialAuth::Bearer => ("bearer", None, None),
+        CredentialAuth::Basic { username } => ("basic", username.as_ref(), None),
+        CredentialAuth::Header { name, prefix } => ("header", Some(name), prefix.as_ref()),
+    };
+    let parts = (&call.method, url.as_str(), &call.headers, &call.body, auth);
+    let bytes = serde_json::to_vec(&parts).map_err(|_| refuse("Cannot encode this request."))?;
+    Ok(hex::encode(Sha256::digest(bytes)))
+}
+
 impl Outgoing {
     pub(crate) fn new(call: CredentialCall) -> Result<Self, PortError> {
         let url = https_url(&call.url)?;
@@ -90,8 +103,10 @@ impl Outgoing {
                 .map_err(|_| refuse(format!("The value of {name} is not valid.")))?;
             headers.insert(name, value);
         }
+        let target = request_target(&url, &call)?;
         Ok(Self {
             url,
+            target,
             method: Method::from_bytes(call.method.as_bytes())
                 .map_err(|_| refuse("method is not valid."))?,
             headers,
