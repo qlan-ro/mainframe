@@ -1,8 +1,9 @@
-/** How a request names itself in one line. */
+/** How a request names itself in one line, spelled out. */
 import {
   artifactPermissionInput,
   describeArtifactCall,
 } from '@qlan-ro/mainframe-client-core/transcript/tools/cards/artifact-call';
+import { visibleLine, visibleName } from './visible-text';
 
 const ARTIFACT_TOOL = 'Artifact';
 
@@ -10,9 +11,10 @@ const ARTIFACT_TOOL = 'Artifact';
 export function requestSummary(toolName: string, input: Record<string, unknown>) {
   if (toolName !== ARTIFACT_TOOL) {
     const file = input.file_path ?? input.notebook_path;
-    return { name: typeof file === 'string' ? `${toolName}: ${file}` : toolName, details: input };
+    const tool = visibleName(toolName);
+    return { name: typeof file === 'string' ? `${tool}: ${visibleName(file)}` : tool, details: input };
   }
   const details = artifactPermissionInput(input);
   const { verb, label } = describeArtifactCall(details, '');
-  return { name: label ? `${verb}: ${label}` : verb, details };
+  return { name: visibleLine(label ? `${verb}: ${label}` : verb), details };
 }

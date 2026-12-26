@@ -15,7 +15,7 @@ import { gateEyebrow, type GateContext, type ReplyFn } from './gate-types';
 import { grantLines, readSuggestions, type GrantLine } from './permission-grants';
 import { OptionsFooter } from './PermissionOptions';
 import { useShownToEnd, type AllowedPart } from './use-shown-to-end';
-import { visibleLine, visibleText } from './visible-text';
+import { visibleText } from './visible-text';
 
 export type { ReplyFn } from './gate-types';
 
@@ -41,7 +41,7 @@ function ToolRequest({ toolName, command }: { toolName: string; command?: string
             className="stored-order min-w-0 font-mono text-control/[normal] font-semibold wrap-anywhere text-foreground"
             dir="ltr"
           >
-            {visibleLine(toolName)}
+            {toolName}
           </span>
         </div>
       )}
@@ -195,10 +195,10 @@ function allowedParts(
 ) {
   // What is allowed, as far as it is on show: Details once they are open, the rules only when they can be saved.
   const tool = command
-    ? { name: 'the command', text: `${visibleLine(name)}\n${visibleText(command)}` }
+    ? { name: 'the command', text: `${name}\n${visibleText(command)}` }
     : edits
       ? { name: 'the change', text: editsText(edits) }
-      : { name: 'the request', text: visibleLine(name) };
+      : { name: 'the request', text: name };
   const parts: AllowedPart[] = [{ id: 'tool', ...tool }];
   if (folder) parts.push({ id: 'folder', name: 'the folder', text: folderWarning(folder) });
   if (details !== undefined) parts.push({ id: 'details', name: 'the details', text: details });
@@ -253,6 +253,7 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
           tileClassName="bg-warning-surface text-warning"
           eyebrow={gateEyebrow('Permission required', context, { withTitle: action != null })}
           title={action ?? context?.title ?? 'Permission Required'}
+          titleSpelledOut={action != null}
           titleNote={command ? <CommandLines command={command} /> : edits && <EditStats edits={edits} />}
           titleClassName={action == null && context?.title == null ? 'gate-default-permission-title' : undefined}
         />

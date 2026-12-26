@@ -2,7 +2,6 @@ import { WholeDiff } from '../tools/bodies/WholeDiff';
 import { patchText } from '../tools/bodies/DiffBody';
 import { diffLines } from '../tools/bodies/diff-preview';
 import { editName, editStats, type RequestedEdit } from './requested-edits';
-import { visibleLine } from './visible-text';
 
 const NO_FILES = 'The agent didn’t say which files.';
 const EVERY_MATCH = 'Changes every match in this file.';
@@ -35,7 +34,7 @@ const changeText = (edit: RequestedEdit) =>
 /** Everything the block below shows, as plain text. */
 export function editsText(edits: readonly RequestedEdit[]): string {
   if (edits.length === 0) return NO_FILES;
-  return edits.map((edit) => `${visibleLine(editName(edit, (path) => path))}\n${changeText(edit)}`).join('\n\n');
+  return edits.map((edit) => `${editName(edit, (path) => path)}\n${changeText(edit)}`).join('\n\n');
 }
 
 export function EditStats({ edits }: { edits: readonly RequestedEdit[] }) {
@@ -86,7 +85,7 @@ export function RequestedEdits({
         <div key={index} className="flex flex-col gap-1.5">
           {edits.length > 1 && (
             <h4 dir="ltr" className="stored-order text-body font-medium wrap-anywhere">
-              {visibleLine(editName(edit, shorten))}
+              {editName(edit, shorten)}
               <EditStats edits={[edit]} />
             </h4>
           )}
