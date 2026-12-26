@@ -48,7 +48,6 @@ import { ReviewCommentCard } from './ReviewCommentCard';
 import { PlanApprovedMarker } from './PlanApprovedMarker';
 import { parsePlanUserMessage } from '@qlan-ro/mainframe-client-core/transcript/messages/plan-message';
 import { AgentMessageCard } from './AgentMessageCard';
-import { SendFailureNotice } from './SendFailureNotice';
 import { parseAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { userMessageWireId } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
 
@@ -82,6 +81,21 @@ function SlashPill({ kind, name }: SlashPillProps) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Main component
 // ─────────────────────────────────────────────────────────────────────────────
+
+function UserText({ text }: { text: string }) {
+  const body = (
+    <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={userMarkdownComponents}>
+      {text}
+    </Markdown>
+  );
+  return /^> /m.test(text) ? (
+    <div data-text-part className="aui-md min-w-0">
+      {body}
+    </div>
+  ) : (
+    <ReadMoreBubble>{body}</ReadMoreBubble>
+  );
+}
 
 function UserMessageImpl() {
   const meta = useMainframeMeta();
@@ -143,16 +157,8 @@ function UserMessageImpl() {
         {slashProps.userText}
       </ReadMoreBubble>
     ) : cleanText ? (
-      <ReadMoreBubble>
-        <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={userMarkdownComponents}>
-          {cleanText}
-        </Markdown>
-      </ReadMoreBubble>
+      <UserText text={cleanText} />
     ) : null;
-
-  // H5: surface send failures. `error` is set by projectPendingMessage when
-  // status === 'failed'; SendFailureNotice offers Retry (and the remedy).
-  const sendError = meta.error;
 
   // Capture context + attachments + image thumbs, stacked below the bubble.
   const extras = (
@@ -188,16 +194,6 @@ function UserMessageImpl() {
               {body && <UserBubble>{body}</UserBubble>}
               {extras}
             </>
-          )}
-
-          {sendError != null && (
-            <SendFailureNotice
-              error={sendError}
-              clientId={meta.clientId}
-              remedy={meta.remedy}
-              attachmentsRestored={meta.attachmentsRestored}
-              deliveryUnknown={meta.deliveryUnknown}
-            />
           )}
         </MessageContent>
       </Message>

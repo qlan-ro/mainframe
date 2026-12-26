@@ -1,3 +1,4 @@
+import { describeSendError, sendRemedyOf } from '../describe-send-error';
 /**
  * The user turns `TranscriptProjector` adds after the confirmed transcript: steers the agent has not
  * picked up yet, then the optimistic sends. Plain queued messages are rows in the composer instead.
@@ -74,7 +75,7 @@ it('shows a steer’s attachments from the local previews, or a placeholder, unt
   expect(stateAfter(...steered, notListedYet, queue()).queuedAttachmentPreviews).toEqual({ 'att-2': FILE });
 });
 
-it('shows the optimistic sends last, oldest first, and one that only queues once it failed', () => {
+it('shows the optimistic sends last, oldest first, and keeps failed queued sends out of the transcript', () => {
   const events = [
     confirmed('a1', 'assistant'),
     sending('steer', 2, { sendMeta: { delivery: 'steer' } }),
@@ -95,10 +96,10 @@ it('shows the optimistic sends last, oldest first, and one that only queues once
   expect(steered!.metadata.custom.mainframe).toEqual({ pending: true, clientId: 'steer', steered: true });
 
   const afterFailure = project(...events, failed('queues', new Error('boom')));
-  expect(afterFailure.map(({ id }) => id).slice(2)).toEqual(['local:plain', 'local:steer', 'local:queues']);
+  expect(afterFailure.map(({ id }) => id).slice(2)).toEqual(['local:plain', 'local:steer']);
 });
 
-it('shows a pending send’s files from the composer’s bytes, until it fails: a retry sends the text only', () => {
+it('shows a pending send’s files from the composer’s bytes, until it fails', () => {
   const pending = sending('p1', 1, { attachments: [IMAGE, FILE] });
   const [turn] = project(pending);
   expect(turn!.content).toEqual([{ type: 'text', text: 'text p1' }, IMAGE_PART]);
@@ -116,8 +117,7 @@ it('shows a pending send’s files from the composer’s bytes, until it fails: 
   });
 
   const [afterFailure] = project(pending, failed('p1', new Error('boom')));
-  expect(afterFailure!.content).toEqual([{ type: 'text', text: 'text p1' }]);
-  expect(afterFailure!.attachments).toEqual([]);
+  expect(afterFailure).toBeUndefined();
 });
 
 it.each<[string, ChatStateEvent[]]>([
@@ -186,11 +186,6 @@ it.each<[string, unknown, string, { restored?: boolean; remedy?: string }?]>([
   ],
   ['a refusal without one', refusal({ reason: 'boom' }), 'boom'],
 ])('says why a send failed: %s', (_why, error, sentence, { restored = false, remedy } = {}) => {
-  const events = [sending('p1', 1), failed('p1', error)];
-  if (restored) events.push({ type: 'local.message.attachments_restored', clientId: 'p1' });
-  const [turn] = project(...events);
-  expect(turn!.metadata.custom.mainframe).toEqual({
-    ...{ pending: true, clientId: 'p1', error: sentence },
-    ...{ remedy, attachmentsRestored: restored },
-  });
+  expect(describeSendError(error, { attachmentsRestored: restored })).toBe(sentence);
+  expect(sendRemedyOf(error)).toBe(remedy);
 });

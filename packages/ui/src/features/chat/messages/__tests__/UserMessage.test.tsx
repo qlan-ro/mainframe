@@ -1,4 +1,4 @@
-/** The user's turn: what its text, chips, metadata and a failed send draw. The runtime, footer and attachments are stubs. */
+/** The user's turn: what its text, chips, and metadata draw. The runtime, footer and attachments are stubs. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { HTMLAttributes } from 'react';
@@ -7,13 +7,13 @@ import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transc
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { UserMessage } from '../UserMessage';
 
-const state = vi.hoisted(() => ({ message: {}, skills: [] as object[], retry: vi.fn() }));
+const state = vi.hoisted(() => ({ message: {}, skills: [] as object[] }));
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (selector: (s: unknown) => unknown) => selector({ message: state.message }),
   MessagePrimitive: { Root: (props: HTMLAttributes<HTMLDivElement>) => <div {...props} /> },
 }));
 vi.mock('../../runtime/chat-extras', () => ({
-  useChatExtras: () => ({ retryMessage: state.retry }),
+  useChatExtras: () => undefined,
   useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
     select({ state: { chatConfig: { permissionMode: 'yolo' } } }),
 }));
@@ -42,7 +42,6 @@ const bubble = () => screen.getByTestId('chat-user-bubble');
 
 beforeEach(() => {
   state.skills = [];
-  state.retry.mockClear();
 });
 
 describe('UserMessage', () => {
@@ -69,7 +68,7 @@ describe('UserMessage', () => {
 
   it.each<[string, string, MainframeMessageMeta | undefined, string]>([
     ['the cleaned text over the raw one', 'raw', { cleanText: 'cleaned' }, 'cleaned'],
-    ['a file mention as text', 'see @Layout.tsx here', undefined, 'see @Layout.tsx here'],
+
     ['a slash word that does not lead as text', '**note** /not-a-command', undefined, 'note /not-a-command'],
     ['an optimistic echo without its reference lines', REFERENCED, undefined, 'look at Fix foo please'],
     ['a confirmed echo without them', REFERENCED, { cleanText: REFERENCED }, 'look at Fix foo please'],
@@ -144,33 +143,26 @@ describe('UserMessage', () => {
   });
 });
 
-describe('a failed send', () => {
-  const remedy = 'unarchive_native_session';
-  it.each<[string, MainframeMessageMeta, string[]]>([
-    ['offers Retry', { error: 'Not authorized' }, ['Retry']],
-    // A text-only retry would drop the attachments that are back in the composer.
-    ['offers nothing once its attachments were restored', { error: 'x', attachmentsRestored: true }, []],
-    ['offers Unarchive for an archived thread', { error: 'Archived', remedy }, ['Unarchive', 'Retry']],
-    ['drops Unarchive with restored attachments', { error: 'x', remedy, attachmentsRestored: true }, []],
-  ])('%s', (_what, meta, actions) => {
-    show('Hello', { pending: true, clientId: 'c1', ...meta });
-    expect(screen.getByTestId('chat-user-message-send-failed')).toHaveTextContent('Failed to send');
-    expect(screen.getByTestId('chat-user-message-send-error')).toHaveTextContent(meta.error!);
-    expect(screen.queryAllByRole('button').map((button) => button.textContent)).toEqual(actions);
-  });
+it('keeps the question visible while a long quote folds separately', () => {
+  show('> ' + 'long '.repeat(300) + '\n> end of quote\n\nExplain **this**');
+  expect(screen.queryByTestId('chat-user-readmore-toggle')).toBeNull();
+  expect(screen.getByText('this')).toBeVisible();
+  fireEvent.click(screen.getByTestId('chat-sent-quote'));
+  expect(screen.getByTestId('chat-sent-quote')).toHaveAttribute('aria-expanded', 'true');
+  expect(bubble()).toHaveTextContent('end of quote');
+});
 
-  it('retries by client id, with the remedy from Unarchive', () => {
-    show('Hello', { clientId: 'c1', error: 'Archived', remedy });
-    fireEvent.click(screen.getByTestId('chat-user-message-retry'));
-    expect(state.retry).toHaveBeenLastCalledWith('c1');
-    fireEvent.click(screen.getByTestId('chat-user-message-unarchive'));
-    expect(state.retry).toHaveBeenLastCalledWith('c1', remedy);
-  });
+it('links file mentions, including quoted names', () => {
+  show('see @Layout.tsx and @"src/with space.ts"');
+  expect(screen.getAllByRole('link').map((a) => a.getAttribute('data-file-path'))).toEqual([
+    'Layout.tsx',
+    'src/with space.ts',
+  ]);
+});
 
-  it('is not claimed for a send still pending, which has no footer: the queue owns its actions', () => {
-    show('Hello', { pending: true, queued: true, clientId: 'c1' });
-    expect(screen.queryByTestId('chat-user-message-send-failed')).toBeNull();
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.queryByTestId('footer-stub')).toBeNull();
-  });
+it('is not claimed for a send still pending, which has no footer: the queue owns its actions', () => {
+  show('Hello', { pending: true, queued: true, clientId: 'c1' });
+  expect(screen.queryByTestId('chat-user-message-send-failed')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByTestId('footer-stub')).toBeNull();
 });

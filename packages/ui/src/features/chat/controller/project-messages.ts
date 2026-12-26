@@ -15,7 +15,6 @@ import type {
   TranscriptMessageLike,
   TranscriptMessageStatus,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
-import { describeSendError, sendRemedyOf } from './describe-send-error';
 import type { ChatThreadState, PendingUserMessage } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import {
   projectLocalAttachments,
@@ -57,14 +56,6 @@ function projectPendingMessage(pending: PendingUserMessage): ProjectedUserMessag
           pending: true,
           ...(pending.sendMeta?.delivery === 'steer' && { steered: true }),
           clientId: pending.clientId,
-          ...(pending.status === 'failed'
-            ? {
-                error: describeSendError(pending.error, { attachmentsRestored: pending.attachmentsRestored === true }),
-                remedy: sendRemedyOf(pending.error),
-                attachmentsRestored: pending.attachmentsRestored === true,
-                ...(pending.deliveryUnknown && { deliveryUnknown: true }),
-              }
-            : {}),
         },
       },
     },
@@ -139,11 +130,13 @@ export function projectionInputs(state: ChatThreadState): readonly unknown[] {
   ];
 }
 
-/** A send still in flight that a queue row or the transcript already shows, by the message id its key derives. */
 function shownElsewhere(pending: PendingUserMessage, ...shown: ReadonlySet<string>[]): boolean {
-  if (pending.status !== 'pending') return false;
   const { messageId } = pending;
-  return pending.queueing === true || (messageId !== undefined && shown.some((ids) => ids.has(messageId)));
+  return (
+    pending.status === 'failed' ||
+    pending.queueing === true ||
+    (messageId !== undefined && shown.some((ids) => ids.has(messageId)))
+  );
 }
 
 /**
