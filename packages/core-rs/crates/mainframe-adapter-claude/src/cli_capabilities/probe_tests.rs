@@ -1,8 +1,3 @@
-//! The version-probe half of `partial_stream.rs`'s tests. Split out of
-//! `tests.rs` — the probe tests need none of the accumulation-test fixtures
-//! (`PartialRec`, `session()`, the event-shape builders), only `LogCapture` and
-//! `cli_capabilities`.
-
 use super::*;
 
 // The `OnceCell` cache keyed by executable is process-global and
@@ -68,4 +63,17 @@ async fn a_failed_probe_is_repeated_and_a_successful_one_is_kept() {
     assert_eq!(probe().await, supported);
     std::fs::remove_file(&version).unwrap();
     assert_eq!(probe().await, supported);
+}
+
+#[test]
+fn version_at_least_parses_triples() {
+    assert!(version_at_least("1.0.109", PARTIAL_MESSAGES_MIN_VERSION));
+    assert!(version_at_least("2.1.224", PARTIAL_MESSAGES_MIN_VERSION));
+    assert!(!version_at_least("1.0.108", PARTIAL_MESSAGES_MIN_VERSION));
+    assert!(!version_at_least("0.2.75", PARTIAL_MESSAGES_MIN_VERSION));
+    assert!(!version_at_least("garbage", PARTIAL_MESSAGES_MIN_VERSION));
+    assert!(!version_at_least(
+        "1.0.109-beta",
+        PARTIAL_MESSAGES_MIN_VERSION
+    ));
 }

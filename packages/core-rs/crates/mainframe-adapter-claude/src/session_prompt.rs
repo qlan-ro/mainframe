@@ -22,7 +22,7 @@ impl ClaudeSession {
         }
         Ok(())
     }
-    fn queue_stdin(&self, tx: &StdinTx, bytes: Vec<u8>) -> Result<(), AdapterError> {
+    pub(super) fn queue_stdin(&self, tx: &StdinTx, bytes: Vec<u8>) -> Result<(), AdapterError> {
         match tx.try_write(bytes) {
             Ok(()) => Ok(()),
             Err(StdinWriteError::Closed) => Err(AdapterError::NotSpawned(self.id.clone())),
@@ -99,7 +99,8 @@ impl ClaudeSession {
             );
             return Err(AdapterError::NotSpawned(self.id.clone()));
         };
-        if super::plan_guard::grants_asking_mode(&response) {
+        let granted = granted_modes(&response);
+        if granted.iter().any(|mode| *mode != PermissionMode::Plan) {
             self.set_plan_guard(true)?;
         }
         let behavior_str = if response.behavior == ControlBehavior::Allow {
@@ -107,7 +108,8 @@ impl ClaudeSession {
         } else {
             "deny"
         };
-        let bytes = permission_line(&response, behavior_str);
+        let inner = permission_inner(&response, behavior_str);
+        let bytes = permission_line(&response.request_id, inner);
         tracing::info!(
             session_id = %self.id,
             request_id = %response.request_id,
@@ -116,19 +118,32 @@ impl ClaudeSession {
             "writing permission response to stdin"
         );
         let Some(answers) = crate::question_answers::take(&mut response) else {
-            return self.queue_stdin(&tx, bytes);
+            return self.queue_answer(&tx, bytes, &granted);
         };
         // Claude can emit the result while the sidecar is still being written.
         let _pending = crate::question_answers::PendingAnswer::new(
             response.tool_use_id.clone(),
             answers.clone(),
         );
-        self.queue_stdin(&tx, bytes)?;
+        self.queue_answer(&tx, bytes, &granted)?;
         if crate::question_answers::save(response.tool_use_id, answers)
             .await
             .is_err()
         {
             tracing::warn!("could not save structured question answers");
+        }
+        Ok(())
+    }
+    fn queue_answer(
+        &self,
+        tx: &StdinTx,
+        bytes: Vec<u8>,
+        granted: &[PermissionMode],
+    ) -> Result<(), AdapterError> {
+        let _base = self.base_permission_mode.lock_recover();
+        self.queue_stdin(tx, bytes)?;
+        if !granted.is_empty() {
+            self.permission_report.lock_recover().bypass.sent(false);
         }
         Ok(())
     }
@@ -196,13 +211,29 @@ impl ClaudeSession {
     }
 }
 
-fn permission_line(response: &ControlResponse, behavior_str: &str) -> Vec<u8> {
+/// The modes the answer moves the CLI into. None of them is `auto` or `bypassPermissions`.
+fn granted_modes(response: &ControlResponse) -> Vec<PermissionMode> {
+    use mainframe_types::adapter::ControlUpdate::SetMode;
+    if response.behavior != ControlBehavior::Allow {
+        return Vec::new();
+    }
+    let updates = response.updated_permissions.iter().flatten();
+    let grantable = updates.filter(|update| update.grantable());
+    grantable
+        .filter_map(|update| match update {
+            SetMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect()
+}
+
+pub(super) fn permission_line(request_id: &str, inner: Value) -> Vec<u8> {
     let payload = json!({
         "type": "control_response",
         "response": {
             "subtype": "success",
-            "request_id": response.request_id,
-            "response": permission_inner(response, behavior_str),
+            "request_id": request_id,
+            "response": inner,
         },
     });
     format!("{payload}\n").into_bytes()

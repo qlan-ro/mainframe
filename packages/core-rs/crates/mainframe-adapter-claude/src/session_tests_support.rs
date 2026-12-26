@@ -60,7 +60,7 @@ fn build_args(
     super::spawn::build_args(
         options,
         super::spawn::persistent_target(options, resume),
-        crate::partial_stream::CliCapabilities {
+        crate::cli_capabilities::CliCapabilities {
             partial_messages: partial,
             plan_ignores_bypass: true,
             ..Default::default()
@@ -139,6 +139,9 @@ mod controls;
 
 #[path = "session_tests_plan_guard.rs"]
 mod plan_guard;
+
+#[path = "session_tests_unattended.rs"]
+mod unattended;
 
 #[path = "session_tests_lifecycle.rs"]
 mod lifecycle;

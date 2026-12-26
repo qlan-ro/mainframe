@@ -1,7 +1,7 @@
 use super::plan_guard::LaunchBypass;
 use super::*;
+use crate::cli_capabilities::{CliCapabilities, cli_capabilities};
 use crate::fork::ResumeTarget;
-use crate::partial_stream::{CliCapabilities, cli_capabilities};
 
 impl ClaudeSession {
     pub async fn spawn(

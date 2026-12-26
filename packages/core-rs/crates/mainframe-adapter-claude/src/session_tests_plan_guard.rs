@@ -2,7 +2,7 @@
 //! and what a live one gets when its mode changes.
 
 use super::*;
-use crate::partial_stream::CliCapabilities;
+use crate::cli_capabilities::CliCapabilities;
 use crate::session::plan_guard::LaunchBypass;
 use ExecutionMode::{AcceptEdits, Auto, Default as Interactive, Yolo};
 use mainframe_types::adapter::ControlDestination::Session;
