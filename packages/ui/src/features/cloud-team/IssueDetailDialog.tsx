@@ -56,14 +56,12 @@ export function IssueDetailDialog({
         data-testid="cloud-issues-detail-dialog"
         onInteractOutside={keepOpen}
       >
-        <DialogHeader className="pr-8">
-          <DialogTitle fade>{issue?.title ?? 'Shared task'}</DialogTitle>
-          <DialogDescription className="wrap-anywhere">
-            {issue
-              ? `${project.name} · ${formatShortDate(issue.createdAt)} · ${issue.authorId === project.membershipId ? 'You' : memberNameByMembership(members, issue.authorId)}`
-              : `In ${project.name}`}
-          </DialogDescription>
-        </DialogHeader>
+        {!issue && (
+          <DialogHeader className="pr-8">
+            <DialogTitle>Shared task</DialogTitle>
+            <DialogDescription>In {project.name}</DialogDescription>
+          </DialogHeader>
+        )}
         <CloudAway />
         {loadingIssue && (
           <p role="status" className="text-sm text-muted-foreground" data-testid="cloud-issues-detail-loading">
@@ -126,6 +124,7 @@ function IssueDetailBody({
       )}
       <IssueFieldsForm
         {...fields}
+        byline={`${project.name} · ${formatShortDate(issue.createdAt)} · ${issue.authorId === project.membershipId ? 'You' : memberNameByMembership(members, issue.authorId)}`}
         changed={edit.changed}
         onCancel={() => edit.apply(edit.base)}
         members={members}
@@ -143,7 +142,9 @@ function IssueDetailBody({
         </p>
       )}
       {!commentPending && !edit.changed && !saving && (
-        <IssueSession project={project} issue={edit.base} close={close} />
+        <div className="flex flex-wrap justify-end gap-2">
+          <IssueSession project={project} issue={edit.base} close={close} />
+        </div>
       )}
       <Separator />
       <IssueComments

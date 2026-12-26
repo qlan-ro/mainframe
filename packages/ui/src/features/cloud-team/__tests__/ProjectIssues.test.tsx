@@ -134,7 +134,9 @@ describe('ProjectIssues', () => {
       />,
     );
 
-    await user.click(await screen.findByTestId('cloud-issues-read-title'));
+    const heading = await screen.findByTestId('cloud-issues-read-title');
+    expect(screen.getByRole('heading', { name: sampleIssue.title })).toContainElement(heading);
+    await user.click(heading);
     const titleInput = await screen.findByTestId('cloud-issues-edit-title');
     await user.clear(titleInput);
     await user.type(titleInput, 'My edited title');

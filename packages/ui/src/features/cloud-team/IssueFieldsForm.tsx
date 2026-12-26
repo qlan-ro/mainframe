@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { AlertTriangleIcon } from 'lucide-react';
+import { DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { AlertTriangleIcon, Pencil } from 'lucide-react';
 import type { CloudIssue, CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ISSUE_STATUS_LABELS, memberNameByMembership, UNASSIGNED, type IssueStatus } from './cloud-errors';
 
 export function IssueFieldsForm({
+  byline,
   title,
   description,
   status,
@@ -25,6 +27,7 @@ export function IssueFieldsForm({
   onCancel,
   onSave,
 }: {
+  byline: string;
   title: string;
   description: string;
   status: IssueStatus;
@@ -48,26 +51,41 @@ export function IssueFieldsForm({
         const value = key === 'title' ? title : description;
         const Field = key === 'title' ? Input : Textarea;
         const change = key === 'title' ? onTitleChange : onDescriptionChange;
-        return editing === key ? (
-          <Field
-            key={key}
-            autoFocus
-            aria-label={key}
-            value={value}
-            disabled={saving}
-            data-testid={'cloud-issues-edit-' + key}
-            onChange={(e) => change(e.target.value)}
-          />
+        const field =
+          editing === key ? (
+            <Field
+              key={key}
+              autoFocus
+              aria-label={key}
+              value={value}
+              disabled={saving}
+              data-testid={'cloud-issues-edit-' + key}
+              onChange={(e) => change(e.target.value)}
+            />
+          ) : (
+            <button
+              key={key}
+              data-testid={'cloud-issues-read-' + key}
+              disabled={saving}
+              className="group w-full text-left whitespace-pre-wrap wrap-anywhere rounded hover:bg-muted focus-visible:focus-line"
+              onClick={() => setEditing(key)}
+            >
+              {value || (key === 'title' ? 'Add title' : 'Add description')}{' '}
+              <Pencil
+                aria-hidden
+                className="inline size-3 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+              />
+            </button>
+          );
+        return key === 'title' ? (
+          <DialogHeader className="pr-8" key={key}>
+            <DialogTitle>{field}</DialogTitle>
+            <DialogDescription className="wrap-anywhere">{byline}</DialogDescription>
+          </DialogHeader>
         ) : (
-          <button
-            key={key}
-            data-testid={'cloud-issues-read-' + key}
-            disabled={saving}
-            className="text-left text-sm whitespace-pre-wrap wrap-anywhere rounded hover:bg-muted focus-visible:focus-line"
-            onClick={() => setEditing(key)}
-          >
-            {value || 'Add description'}
-          </button>
+          <div key={key} className="text-sm">
+            {field}
+          </div>
         );
       })}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -119,8 +137,8 @@ export function IssueFieldsForm({
           {saveError}
         </p>
       )}
-      <div className="flex justify-end gap-2">
-        {changed && (
+      {(changed || editing) && (
+        <div className="flex justify-end gap-2">
           <Button
             data-testid="cloud-issues-edit-cancel"
             variant="outline"
@@ -132,20 +150,20 @@ export function IssueFieldsForm({
           >
             Cancel
           </Button>
-        )}
-        <Button
-          type="button"
-          size="sm"
-          disabled={!changed || !title.trim() || saving}
-          onClick={() => {
-            onSave();
-            setEditing(undefined);
-          }}
-          data-testid="cloud-issues-edit-save"
-        >
-          {saving ? 'Saving…' : 'Save changes'}
-        </Button>
-      </div>
+          <Button
+            type="button"
+            size="sm"
+            disabled={!changed || !title.trim() || saving}
+            onClick={() => {
+              onSave();
+              setEditing(undefined);
+            }}
+            data-testid="cloud-issues-edit-save"
+          >
+            {saving ? 'Saving…' : 'Save changes'}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
