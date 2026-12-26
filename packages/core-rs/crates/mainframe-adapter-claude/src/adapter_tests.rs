@@ -137,6 +137,38 @@ fn the_adapter_keeps_its_sessions_and_handles_plan_mode() {
     assert!(adapter.create_plan_mode_handler().is_some());
 }
 
+/// A search reads through a session it opened before the project was removed.
+#[tokio::test]
+async fn a_read_that_outlasts_the_removal_of_its_project_saves_no_list() {
+    let Some(claude) =
+        claude_folder("a_read_that_outlasts_the_removal_of_its_project_saves_no_list")
+    else {
+        return;
+    };
+    let cache = tempfile::tempdir().unwrap();
+    let adapter = ClaudeAdapter::default().with_history_cache_dir(cache.path().into());
+    write_transcript(&claude, "/removed", SESSION);
+    let open = || {
+        adapter.create_session(SessionOptions {
+            project_path: "/removed".into(),
+            chat_id: Some(SESSION.into()),
+            ..Default::default()
+        })
+    };
+    let saved = || std::fs::read_dir(cache.path()).unwrap().count();
+
+    let searching = open();
+    adapter
+        .forget_sessions(vec!["/removed".into()], Vec::new())
+        .await;
+    searching.load_history_background().await.unwrap();
+    assert_eq!(saved(), 0);
+
+    // The project was added again.
+    open().load_history_background().await.unwrap();
+    assert_eq!(saved(), 1);
+}
+
 #[tokio::test]
 async fn forgetting_sessions_deletes_the_saved_lists_of_their_folders() {
     let Some(claude) =
