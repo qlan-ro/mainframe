@@ -18,9 +18,10 @@ vi.mock('@assistant-ui/react', async (importOriginal) => ({
   useAui: () => ({ threadListItem: () => ({ initialize: vi.fn() }) }),
 }));
 const sendMessage = vi.fn();
-vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
-  chatControllerRegistry: { getOrCreate: () => ({ sendMessage, getState: () => ({}) }) },
-}));
+vi.mock('@/features/sessions/runtime/chat-controller-registry', () => {
+  const controller = () => ({ sendMessage, getState: () => ({}) });
+  return { chatControllerRegistry: { get: controller, getOrCreate: controller } };
+});
 
 let editor: ComponentProps<typeof CmEditorWithComments>;
 vi.mock('@/features/editor/inline-comments/CmEditorWithComments', () => ({
