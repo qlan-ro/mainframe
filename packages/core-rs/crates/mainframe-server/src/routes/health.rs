@@ -41,28 +41,3 @@ pub(crate) async fn get_health(State(ctx): State<Arc<AppCtx>>) -> Json<HealthRes
         strict_auth: ctx.core.strict_auth,
     })
 }
-
-#[derive(Serialize)]
-pub(crate) struct RestartWork {
-    pid: u32,
-    count: usize,
-}
-
-pub(crate) async fn restart_work(
-    State(ctx): State<Arc<AppCtx>>,
-) -> Result<Json<RestartWork>, axum::http::StatusCode> {
-    let unavailable = axum::http::StatusCode::SERVICE_UNAVAILABLE;
-    let runs = match &ctx.services.automations {
-        Some(engine) => engine.live_run_count().await.map_err(|_| unavailable)?,
-        None => return Err(unavailable),
-    };
-    let manager = ctx.chat.chat_manager.clone();
-    let sessions = tokio::task::spawn_blocking(move || manager.restart_work_count())
-        .await
-        .map_err(|_| unavailable)?
-        .map_err(|_| unavailable)?;
-    Ok(Json(RestartWork {
-        pid: std::process::id(),
-        count: runs + sessions,
-    }))
-}

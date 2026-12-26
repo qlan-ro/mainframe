@@ -72,6 +72,7 @@ pub mod provider_setup;
 pub mod quota;
 #[cfg(test)]
 mod refusals_tests;
+pub(crate) mod restart;
 #[cfg(test)]
 pub(crate) mod route_test_support;
 pub mod search;

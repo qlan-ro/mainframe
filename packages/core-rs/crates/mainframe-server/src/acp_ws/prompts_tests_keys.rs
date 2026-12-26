@@ -4,6 +4,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use mainframe_runtime::test_support::poll_until;
+
 use super::tests::{Session, answered_with, keyed};
 use super::*;
 
@@ -53,11 +55,7 @@ async fn a_retry_after_a_lost_reply_or_a_restart_answers_with_the_first_message(
     session.ctx.chat.prompts.connection_closed(&gone.connection);
     session.finish_turn();
     let inserted = async || session.inserted("next").await.len() == 1;
-    let waited = mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(5),
-        Duration::from_millis(5),
-        inserted,
-    );
+    let waited = poll_until(Duration::from_secs(5), Duration::from_millis(5), inserted);
     waited
         .await
         .expect("the prompt is inserted with nobody waiting");
@@ -74,4 +72,46 @@ async fn a_retry_after_a_lost_reply_or_a_restart_answers_with_the_first_message(
     restarted.prompt(retry, &client.connection, session.ctx.clone());
     assert_eq!(client.reply(3).await["result"], answered_with(&message));
     assert_eq!(session.agent_got(), ["work", "next"]);
+}
+
+#[tokio::test]
+async fn a_message_sent_as_the_app_restarts_is_refused_unread_and_goes_out_once_on_the_next_try() {
+    let session = Session::new().await;
+    let mut phone = session.client();
+    let manager = &session.ctx.chat.chat_manager;
+    manager.hold_work(Duration::from_secs(30));
+    session
+        .send(&phone, keyed(1, &session.chat, "next", "k1"))
+        .await;
+    let error = phone.reply(1).await["error"].take();
+    assert_eq!(error["data"]["_mainframe.dev"]["neverDelivered"], true);
+    let reason = "Mainframe is restarting to finish an update. Send the message again in a moment.";
+    assert_eq!(error["data"]["_mainframe.dev"]["reason"], reason);
+    assert!(session.agent_got().is_empty());
+    assert!(manager.working_sessions().unwrap().is_empty());
+
+    manager.release_work();
+    session
+        .send(&phone, keyed(2, &session.chat, "next", "k1"))
+        .await;
+    phone.reply(2).await;
+    assert_eq!(session.agent_got(), ["next"]);
+}
+
+#[tokio::test]
+async fn a_message_queued_as_the_app_restarts_waits_for_the_restart_to_be_called_off() {
+    let session = Session::new().await;
+    let manager = &session.ctx.chat.chat_manager;
+    session.busy().await;
+    session
+        .send(&session.client(), keyed(1, &session.chat, "next", "k1"))
+        .await;
+    session.wait_until_queued(1).await;
+    manager.hold_work(Duration::from_secs(30));
+    session.finish_turn();
+    let sent = async || session.agent_got() != ["work"];
+    let waited = poll_until(Duration::from_millis(200), Duration::from_millis(10), sent).await;
+    assert!(waited.is_err(), "the message went out during the hold");
+    manager.release_work();
+    session.wait_until_sent(2).await;
 }

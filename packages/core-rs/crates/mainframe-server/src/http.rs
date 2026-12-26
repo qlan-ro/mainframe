@@ -210,7 +210,7 @@ fn credential_routes() -> Router<Arc<AppCtx>> {
 
 fn http_routes() -> Router<Arc<AppCtx>> {
     Router::new()
-        .route("/api/restart-work", get(routes::health::restart_work))
+        .merge(routes::restart::router())
         .route("/health", get(routes::health::get_health))
         .merge(routes::auth::router())
         .merge(routes::device::router())

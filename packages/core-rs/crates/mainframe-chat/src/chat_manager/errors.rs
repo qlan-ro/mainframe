@@ -23,6 +23,8 @@ pub enum Invocation {
 /// Error surfaced by `sendMessage`/queue ops. The texts cross the wire.
 #[derive(Debug, thiserror::Error)]
 pub enum SendError {
+    #[error("Mainframe is restarting to finish an update. Send the message again in a moment.")]
+    Restarting,
     #[error("Queued message is gone")]
     QueuedMessageGone,
     /// Send now named a row that is no longer the queue head waiting for
@@ -83,7 +85,8 @@ impl SendError {
     /// unknown.
     pub fn never_delivered(&self) -> bool {
         match self {
-            Self::QueuedMessageGone
+            Self::Restarting
+            | Self::QueuedMessageGone
             | Self::SendNowStale
             | Self::NotRunning(_)
             | Self::SteerUnsupported(_)

@@ -64,6 +64,7 @@ impl ChatManager {
     ) -> Result<(), SendError> {
         let deadline = tokio::time::Instant::now() + wait;
         loop {
+            self.lifecycle.work_hold().ended().await;
             self.wait_for_queue_interrupt(chat_id, deadline).await?;
             let lock = self
                 .handoff_locks

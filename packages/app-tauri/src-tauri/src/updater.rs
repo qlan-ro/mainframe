@@ -2,10 +2,12 @@
 
 pub mod channel;
 pub mod error_classifier;
+mod restart_work;
+mod stall;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
-use tauri_plugin_updater::{Updater, UpdaterExt};
+use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 
 static STAGED: tokio::sync::Mutex<Option<String>> = tokio::sync::Mutex::const_new(None);
 
@@ -77,7 +79,7 @@ pub async fn updater_check(app: AppHandle) -> Result<UpdateStatus, String> {
     }
     emit_status(&app, UpdateStatus::Checking);
     let updater = resolve_updater(&app).await?;
-    match updater.check().await {
+    match find(&updater).await {
         Ok(Some(update)) => {
             let status = UpdateStatus::Available {
                 version: update.version.clone(),
@@ -90,8 +92,7 @@ pub async fn updater_check(app: AppHandle) -> Result<UpdateStatus, String> {
             emit_status(&app, status.clone());
             Ok(status)
         }
-        Err(e) => {
-            let message = e.to_string();
+        Err(message) => {
             // Suppress transient errors from the UI (parity with auto-updater.ts).
             if classify(&message) == UpdateErrorKind::Transient {
                 tracing::warn!(err = %message, "transient update check error (suppressed)");
@@ -115,69 +116,54 @@ pub async fn updater_download(app: AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let updater = resolve_updater(&app).await?;
-    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+    let Some(update) = find(&updater).await? else {
         return Err("no update available to download".to_string());
     };
     let version = update.version.clone();
-    let app2 = app.clone();
-    let mut received: u64 = 0;
-    let bytes = update
-        .download(
-            move |chunk_len, total| {
-                received += chunk_len as u64;
-                if let Some(total) = total {
-                    let percent = (received as f64 / total as f64) * 100.0;
-                    emit_status(&app2, UpdateStatus::Downloading { percent });
-                }
-            },
-            || {},
-        )
-        .await
-        .map_err(|e| e.to_string())?;
+    let bytes = fetch(&app, &update).await?;
     update.install(bytes).map_err(|e| e.to_string())?;
     *staged = Some(version.clone());
     emit_status(&app, UpdateStatus::Downloaded { version });
     Ok(())
 }
 
-#[derive(serde::Deserialize)]
-struct RestartWork {
-    pid: u32,
-    count: usize,
+/// Asks for the newest version. A connection that hangs is an error, so it can't keep `STAGED` locked.
+async fn find(updater: &Updater) -> Result<Option<Update>, String> {
+    match tokio::time::timeout(stall::LIMIT, updater.check()).await {
+        Ok(found) => found.map_err(|e| e.to_string()),
+        Err(_) => Err("update check timed out".into()),
+    }
+}
+
+async fn fetch(app: &AppHandle, update: &Update) -> Result<Vec<u8>, String> {
+    let (progress, seen) = tokio::sync::watch::channel(0u64);
+    let app = app.clone();
+    let on_chunk = move |chunk_len: usize, total: Option<u64>| {
+        progress.send_modify(|received| *received += chunk_len as u64);
+        if let Some(total) = total {
+            let percent = (*progress.borrow() as f64 / total as f64) * 100.0;
+            emit_status(&app, UpdateStatus::Downloading { percent });
+        }
+    };
+    let download = std::pin::pin!(update.download(on_chunk, || {}));
+    stall::unless_stalled(download, seen, stall::LIMIT)
+        .await
+        .ok_or("the update download stopped making progress")?
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn updater_live_work() -> Result<usize, String> {
-    tokio::task::spawn_blocking(|| {
-        let agent = ureq::Agent::config_builder()
-            .proxy(None)
-            .max_redirects(0)
-            .timeout_global(Some(std::time::Duration::from_secs(2)))
-            .build()
-            .new_agent();
-        let url = format!("http://127.0.0.1:{}/api/restart-work", crate::daemon_port());
-        let mut response = agent.get(&url).call().ok()?;
-        if !response.status().is_success() {
-            return None;
-        }
-        let work: RestartWork =
-            serde_json::from_str(&response.body_mut().read_to_string().ok()?).ok()?;
-        crate::DAEMON.owns(work.pid).then_some(work.count)
-    })
-    .await
-    .ok()
-    .flatten()
-    .ok_or_else(|| "Could not check running sessions".to_owned())
+    restart_work::count().await
 }
 
+/// Restarts only while the daemon agrees that `expected` pieces of work are running and refuses any more.
 #[tauri::command]
 pub async fn updater_install(app: AppHandle, expected: usize) -> Result<(), String> {
     if STAGED.lock().await.is_none() {
         return Err("No update is ready".into());
     }
-    if updater_live_work().await? != expected {
-        return Err("Running sessions changed".into());
-    }
+    restart_work::hold(expected).await?;
     crate::quit::restart(&app);
     Ok(())
 }

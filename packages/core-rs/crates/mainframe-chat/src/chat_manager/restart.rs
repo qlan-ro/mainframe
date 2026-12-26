@@ -1,8 +1,26 @@
 use super::*;
 use mainframe_types::sync::LockExt as _;
+use std::collections::HashSet;
 
 impl ChatManager {
-    pub fn restart_work_count(&self) -> Result<usize, SendError> {
+    /// Refuses input and keeps queues still until [`release_work`](Self::release_work), or for `limit`.
+    pub fn hold_work(&self, limit: std::time::Duration) {
+        self.lifecycle.work_hold().hold(limit);
+    }
+
+    pub fn release_work(&self) {
+        self.lifecycle.work_hold().release();
+    }
+
+    pub(super) fn refuse_while_restarting(&self) -> Result<(), SendError> {
+        if self.lifecycle.work_hold().is_held() {
+            return Err(SendError::Restarting);
+        }
+        Ok(())
+    }
+
+    /// What a restart would stop: the working sessions, each by its automation run when it has one.
+    pub fn working_sessions(&self) -> Result<HashSet<String>, SendError> {
         let mut busy = self.shared.credential_chats();
         let indexed = self.shared.deps.idle_queue_chat_ids()?;
         let active: Vec<_> = self
@@ -35,7 +53,11 @@ impl ChatManager {
             }
         }
         busy.extend(self.lifecycle.chats_in_flight());
-        Ok(busy.len())
+        let run_of = |id: &str| self.get_chat(id).and_then(|chat| chat.automation_run_id);
+        Ok(busy
+            .into_iter()
+            .map(|id| run_of(&id).unwrap_or(id))
+            .collect())
     }
 }
 
@@ -48,18 +70,18 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn restart_waits_for_a_queued_prompt_before_the_turn_starts() {
         let (manager, _, _) = fixture(IdleTestSession::new()).await;
-        assert_eq!(manager.restart_work_count().unwrap(), 0);
+        assert_eq!(manager.working_sessions().unwrap().len(), 0);
         manager
             .enqueue_maintenance_input("c", "next", None, None)
             .await
             .unwrap();
-        assert_eq!(manager.restart_work_count().unwrap(), 1);
+        assert_eq!(manager.working_sessions().unwrap().len(), 1);
         manager.shared.pause_maintenance_queue("c", "Stopped");
-        assert_eq!(manager.restart_work_count().unwrap(), 0);
+        assert_eq!(manager.working_sessions().unwrap().len(), 0);
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn restart_counts_an_active_side_chat_even_without_a_sidebar_entry() {
+    async fn restart_counts_a_hidden_side_chat_and_an_automations_chat_as_its_run() {
         let (manager, _, _) = fixture(IdleTestSession::new()).await;
         {
             let cell = manager.shared.active("c").unwrap();
@@ -67,7 +89,9 @@ mod tests {
             active.chat.temporary = true;
             active.chat.parent_chat_id = Some(Some("parent".into()));
             active.running_since_ms = Some(1);
+            active.chat.automation_run_id = Some("run".into());
         }
-        assert_eq!(manager.restart_work_count().unwrap(), 1);
+        let working = manager.working_sessions().unwrap();
+        assert_eq!(working.into_iter().collect::<Vec<_>>(), ["run"]);
     }
 }

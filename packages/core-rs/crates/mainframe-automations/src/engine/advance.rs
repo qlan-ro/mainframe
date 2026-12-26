@@ -42,7 +42,7 @@ pub struct InterpreterDeps {
 
 pub struct Interpreter {
     pub(crate) deps: InterpreterDeps,
-    locks: RunLocks,
+    pub(crate) locks: RunLocks,
 }
 
 impl Interpreter {
@@ -73,6 +73,7 @@ impl Interpreter {
     pub async fn advance(&self, run_id: &str) -> Result<(), StoreError> {
         let lock = self.locks.lease(run_id);
         let _guard = lock.lock().await;
+        let _advancing = self.locks.start_advancing(run_id).await;
         self.advance_inner(run_id).await
     }
 

@@ -24,14 +24,13 @@ pub struct RunStore {
 }
 
 impl RunStore {
-    pub(crate) async fn live_count(&self) -> Result<usize, StoreError> {
+    pub(crate) async fn running_ids(&self) -> Result<Vec<String>, StoreError> {
         self.db
             .call(|conn| {
-                Ok(conn.query_row(
-                    "SELECT COUNT(*) FROM automation_runs WHERE status IN ('running','waiting')",
-                    [],
-                    |row| row.get(0),
-                )?)
+                let mut stmt =
+                    conn.prepare("SELECT id FROM automation_runs WHERE status = 'running'")?;
+                let ids = stmt.query_map([], |row| row.get(0))?;
+                Ok(ids.collect::<Result<_, _>>()?)
             })
             .await
     }
