@@ -72,6 +72,8 @@ mod history;
 mod history_refresh;
 mod idle_maintenance;
 mod input_receipts;
+mod search;
+mod search_files;
 pub use input_receipts::{InputReceipt, SteerHandoff};
 mod initial_history;
 mod lifecycle_api;

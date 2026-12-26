@@ -270,3 +270,23 @@ mod refresh_mode;
 
 #[path = "chat_manager_tests_history_held_queue.rs"]
 mod held_queue;
+
+#[tokio::test]
+async fn deleting_a_session_removes_its_private_search_index() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, manager, _) = cold_manager(&dir).await;
+    let path = dir.path().join("cache/search/c1.idx");
+    let rows = manager
+        .index_conversation("c1", |rows| rows.len())
+        .await
+        .unwrap();
+    assert_eq!(rows, 1);
+    assert!(path.exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    assert!(manager.delete_chat("c1", async {}).await.unwrap());
+    assert!(!path.exists());
+}

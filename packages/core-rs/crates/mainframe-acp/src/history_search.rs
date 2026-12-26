@@ -106,48 +106,52 @@ fn searchable_text(item: &EncodedItem) -> Option<String> {
     )
 }
 
-#[derive(Default)]
-pub struct ConversationIndex(Vec<(String, String)>);
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub struct ConversationIndex(Vec<(bool, String)>);
 
 impl ConversationIndex {
     pub fn build(messages: &[DisplayMessage]) -> Self {
-        Self(
-            messages
-                .iter()
-                .filter(|m| {
-                    matches!(
-                        m.r#type,
-                        DisplayMessageType::User | DisplayMessageType::Assistant
-                    )
-                })
-                .flat_map(|m| encoder::encode_container(m, None))
-                .filter_map(|item| searchable_text(&item))
-                .map(|text| visible_prose_text(&text))
-                .filter(|text| !text.is_empty())
-                .map(|text| (text.to_lowercase(), text))
-                .collect(),
-        )
+        let mut entries = Vec::new();
+        for message in messages {
+            let from_user = match message.r#type {
+                DisplayMessageType::User => true,
+                DisplayMessageType::Assistant => false,
+                _ => continue,
+            };
+            for item in encoder::encode_container(message, None) {
+                if let Some(text) = searchable_text(&item) {
+                    let text = visible_prose_text(&text);
+                    if !text.is_empty() {
+                        entries.push((from_user, text));
+                    }
+                }
+            }
+        }
+        Self(entries)
     }
 
-    pub fn bytes(&self) -> usize {
-        self.0
-            .iter()
-            .map(|(key, text)| key.capacity() + text.capacity())
-            .sum::<usize>()
-            + self.0.capacity() * std::mem::size_of::<(String, String)>()
-    }
-
-    pub fn latest(&self, query: &str) -> Option<String> {
+    pub fn latest(&self, query: &str) -> Option<(&'static str, String)> {
         if query.is_empty() {
             return None;
         }
         let needle = query.to_lowercase();
-        self.0.iter().rev().find_map(|(key, text)| {
-            let at = key.rfind(&needle)?;
-            let offset = key[..at].chars().count();
+        self.0.iter().rev().find_map(|(user, text)| {
+            let at = text.to_lowercase().rfind(&needle)?;
+            let offset = text
+                .chars()
+                .scan(0, |bytes, ch| {
+                    *bytes += ch.to_lowercase().map(char::len_utf8).sum::<usize>();
+                    Some(*bytes)
+                })
+                .take_while(|end| *end <= at)
+                .count();
             let start = offset.saturating_sub(48);
             let snippet: String = text.chars().skip(start).take(152).collect();
-            Some(snippet.split_whitespace().collect::<Vec<_>>().join(" "))
+            let role = if *user { "user" } else { "assistant" };
+            Some((
+                role,
+                snippet.split_whitespace().collect::<Vec<_>>().join(" "),
+            ))
         })
     }
 }

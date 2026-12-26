@@ -172,27 +172,6 @@ impl ChatManager {
         }
     }
 
-    /// Search must not activate every session or restore its pending permissions.
-    pub async fn index_conversation<T: Send + 'static>(
-        &self,
-        chat_id: &str,
-        build: impl FnOnce(&[mainframe_types::display::DisplayMessage]) -> T + Send + 'static,
-    ) -> Result<T, AdapterError> {
-        let raw = match self.cached_messages(chat_id) {
-            Some(messages) => messages,
-            None => self.read_history(chat_id).await?.0,
-        };
-        let deps = self.shared.deps.clone();
-        let id = chat_id.to_owned();
-        tokio::task::spawn_blocking(move || {
-            let categories = deps.get_tool_categories(&id);
-            let rows = deps.prepare_messages_for_client(&id, &raw, categories.as_ref());
-            build(&rows)
-        })
-        .await
-        .map_err(|_| AdapterError::Message("Could not index this session".into()))
-    }
-
     /// Display history + transcript presence in one typed result, so the REST
     /// route (and the UI) can tell an empty thread from a deleted transcript.
     /// Reconciling here persists flag flips and broadcasts `chat.updated`.

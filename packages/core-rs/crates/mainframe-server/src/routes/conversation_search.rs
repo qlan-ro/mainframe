@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -14,7 +14,7 @@ use futures_util::{StreamExt, stream};
 use mainframe_acp::history_search::ConversationIndex;
 use serde::Deserialize;
 use serde_json::json;
-use tokio::sync::{Mutex, Semaphore};
+use tokio::sync::Semaphore;
 
 use crate::{
     ctx::AppCtx,
@@ -28,47 +28,8 @@ struct Search {
     query: String,
 }
 
-struct Entry {
-    id: String,
-    revision: String,
-    index: Arc<ConversationIndex>,
-}
-
-#[derive(Default)]
-struct Index {
-    entries: HashMap<String, Entry>,
-    order: VecDeque<String>,
-    bytes: usize,
-}
-
-impl Index {
-    fn insert(&mut self, entry: Entry) {
-        const LIMIT: usize = 32 * 1024 * 1024;
-        if entry.index.bytes() > LIMIT || entry.index.bytes() == 0 {
-            return;
-        }
-        if let Some(old) = self.entries.remove(&entry.id) {
-            self.bytes -= old.index.bytes();
-            self.order.retain(|id| id != &entry.id);
-        }
-        self.bytes += entry.index.bytes();
-        self.order.push_back(entry.id.clone());
-        self.entries.insert(entry.id.clone(), entry);
-        while self.bytes > LIMIT || self.entries.len() > 16384 {
-            if let Some(old) = self
-                .order
-                .pop_front()
-                .and_then(|id| self.entries.remove(&id))
-            {
-                self.bytes -= old.index.bytes();
-            }
-        }
-    }
-}
-
 const READERS: usize = 4;
 struct Searches {
-    cache: Mutex<Index>,
     slots: Semaphore,
 }
 impl Searches {
@@ -76,36 +37,15 @@ impl Searches {
         &self,
         ctx: &AppCtx,
         id: &str,
-        revision: String,
         query: &str,
-    ) -> Result<Option<String>, ()> {
+    ) -> Result<Option<(&'static str, String)>, ()> {
         let _slot = self.slots.acquire().await.map_err(|_| ())?;
-        let cached = self
-            .cache
-            .lock()
+        let index = ctx
+            .chat
+            .chat_manager
+            .index_conversation(id, ConversationIndex::build)
             .await
-            .entries
-            .get(id)
-            .filter(|e| e.revision == revision)
-            .map(|e| e.index.clone());
-        let index = match cached {
-            Some(index) => index,
-            None => {
-                let index = Arc::new(
-                    ctx.chat
-                        .chat_manager
-                        .index_conversation(id, ConversationIndex::build)
-                        .await
-                        .map_err(|_| ())?,
-                );
-                self.cache.lock().await.insert(Entry {
-                    id: id.to_owned(),
-                    revision,
-                    index: index.clone(),
-                });
-                index
-            }
-        };
+            .map_err(|_| ())?;
         let term = query.to_owned();
         tokio::task::spawn_blocking(move || index.latest(&term))
             .await
@@ -138,12 +78,12 @@ async fn search(
         Ok(rows) => rows,
         Err(error) => return ApiError::internal("search sessions", error).into_response(),
     };
-    let mut revisions: HashMap<_, _> = chats
+    let mut allowed: HashSet<_> = chats
         .into_iter()
         .filter(|c| c.automation_run_id.is_none())
-        .map(|c| (c.id, c.updated_at))
+        .map(|c| c.id)
         .collect();
-    let (hits, skipped) = match_sessions(&ctx, &index, ids, &mut revisions, &query).await;
+    let (hits, skipped) = match_sessions(&ctx, &index, ids, &mut allowed, &query).await;
     let elapsed = start.elapsed().as_millis();
     tracing::debug!(search_ms = %elapsed, matches = hits.len(), skipped, "conversation search");
     ok(json!({"hits": hits, "skipped": skipped, "elapsedMs": elapsed}))
@@ -153,7 +93,6 @@ pub(super) fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/chats/search/text", post(search))
         .layer(Extension(Arc::new(Searches {
-            cache: Mutex::default(),
             slots: Semaphore::new(READERS),
         })))
 }
@@ -162,23 +101,23 @@ async fn match_sessions(
     ctx: &AppCtx,
     index: &Searches,
     ids: Vec<String>,
-    revisions: &mut HashMap<String, String>,
+    allowed: &mut HashSet<String>,
     query: &str,
 ) -> (Vec<serde_json::Value>, usize) {
     let mut hits = Vec::new();
     let mut skipped = 0;
-    let sessions = ids
-        .into_iter()
-        .filter_map(|id| revisions.remove(&id).map(|revision| (id, revision)));
+    let sessions = ids.into_iter().filter(|id| allowed.remove(id));
     let mut results = stream::iter(sessions)
-        .map(|(id, revision)| async move {
-            let result = index.lookup(ctx, &id, revision, query).await;
+        .map(|id| async move {
+            let result = index.lookup(ctx, &id, query).await;
             (id, result)
         })
         .buffered(READERS);
     while let Some((id, result)) = results.next().await {
         match result {
-            Ok(Some(snippet)) => hits.push(json!({"id": id, "snippet": snippet})),
+            Ok(Some((role, snippet))) => {
+                hits.push(json!({"id": id, "role": role, "snippet": snippet}))
+            }
             Ok(None) => (),
             Err(()) => skipped += 1,
         }

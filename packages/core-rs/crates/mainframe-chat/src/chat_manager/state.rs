@@ -7,6 +7,7 @@ use mainframe_types::sync::LockExt as _;
 pub(crate) type SharedHook = Box<dyn FnOnce(&ChatShared) + Send>;
 
 pub(crate) struct ChatShared {
+    pub(super) search_files: super::search_files::SearchFiles,
     pub(crate) deps: Arc<dyn ChatManagerDeps>,
     pub(crate) maintenance: crate::idle_compaction::MaintenanceState,
     pub(crate) manager: std::sync::OnceLock<std::sync::Weak<ChatManager>>,
@@ -56,6 +57,7 @@ impl ChatShared {
     ) -> Arc<Self> {
         let history_cache = Arc::new(HistorySnapshotCache::new(deps.history_cache_dir().into()));
         Arc::new(Self {
+            search_files: super::search_files::SearchFiles::new(deps.history_cache_dir()),
             deps,
             maintenance: Default::default(),
             manager: Default::default(),
