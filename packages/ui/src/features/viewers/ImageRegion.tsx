@@ -39,7 +39,6 @@ const destination = (thread?: string) => ({ thread, current: thread ? watchPlace
 type Destination = ReturnType<typeof destination>;
 function useSelection() {
   const thread = useActiveThreadId();
-  const start = useRef<(Point & Destination) | null>(null);
   const [area, setArea] = useState<ReturnType<typeof rect>>();
   const [selected, setSelected] = useState<{ target: Destination; image: ReturnType<typeof crop> }>();
 
@@ -62,11 +61,12 @@ function useSelection() {
       mfToast.error('Could not copy this region. Try a smaller selection.');
     }
   }
-  return { thread, start, area, setArea, selected, point, pick };
+  return { thread, area, setArea, selected, point, pick };
 }
 
 export function ImageRegion({ close }: { close: () => void }) {
-  const { thread, start, area, setArea, selected, point, pick } = useSelection();
+  const { thread, area, setArea, selected, point, pick } = useSelection();
+  const start = useRef<(Point & Destination) | null>(null);
   const add = useAddToDraft();
   const [note, setNote] = useState('');
   function attach() {

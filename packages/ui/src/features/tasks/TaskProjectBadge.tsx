@@ -8,7 +8,7 @@
  */
 import { Hint } from '@/components/ui/hint';
 import { ProjectAvatar } from '@/features/sessions/ProjectAvatar';
-import { projectColor } from '@/features/sessions/sidebar/project-color';
+import { useProjectColors } from '@/features/sessions/sidebar/project-color';
 import type { Project } from '@qlan-ro/mainframe-types';
 
 interface Props {
@@ -17,6 +17,7 @@ interface Props {
 }
 
 export function TaskProjectBadge({ project, testId }: Props) {
+  const projectColor = useProjectColors();
   return (
     <Hint label={project.name}>
       <span data-testid={testId} className="inline-flex shrink-0">

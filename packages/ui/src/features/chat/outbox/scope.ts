@@ -1,5 +1,6 @@
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { workerDatabase } from '@/lib/daemon/worker-database';
+import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useSyncExternalStore } from 'react';
+import { workerDatabase, subscribeWorkerDatabase } from '@/lib/daemon/worker-database';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { useCloudAccount } from '@/features/cloud/account';
 import { draftGeneration } from '@/features/sessions/new-thread/draft-generation';
@@ -23,6 +24,14 @@ export function belongs(
     record.account === place.account &&
     (!record.database || !place.database || record.database === place.database)
   );
+}
+
+export function useOutboxPlace() {
+  const active = useSyncExternalStore(subscribeActiveDaemon, getActiveDaemon);
+  const worker = active.id;
+  const account = useCloudAccount((s) => (isWorkspace(worker) ? (s.account?.profile.id ?? '') : ''));
+  const database = useSyncExternalStore(subscribeWorkerDatabase, workerDatabase);
+  return { worker, account, database: worker === 'embed' ? active.baseUrl : database };
 }
 
 export function isHere(record: OutboxRecord, chat?: string): boolean {

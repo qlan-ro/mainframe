@@ -15,7 +15,7 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { Hint } from '@/components/ui/hint';
 import { ProjectAvatar } from '@/features/sessions/ProjectAvatar';
-import { projectColor } from '@/features/sessions/sidebar/project-color';
+import { useProjectColors } from '@/features/sessions/sidebar/project-color';
 import type { Project } from '@qlan-ro/mainframe-types';
 
 const CHIP_SIZE = 24;
@@ -26,12 +26,9 @@ interface Props {
   onChange: (projectId: string) => void;
 }
 
-export function TaskProjectChips({ projects, value, onChange }: Props) {
+function useProjectKeys(projects: Props['projects'], onChange: Props['onChange']) {
   // Keyed by project id, not array index — stable across a reorder.
   const buttonRefs = useRef(new Map<string, HTMLButtonElement>());
-
-  if (projects.length < 2) return null;
-  const selected = projects.find((p) => p.id === value);
 
   function selectAt(index: number) {
     const project = projects[(index + projects.length) % projects.length];
@@ -57,6 +54,14 @@ export function TaskProjectChips({ projects, value, onChange }: Props) {
     }
   }
 
+  return { buttonRefs, handleKeyDown };
+}
+
+export function TaskProjectChips({ projects, value, onChange }: Props) {
+  const projectColor = useProjectColors();
+  const { buttonRefs, handleKeyDown } = useProjectKeys(projects, onChange);
+  if (projects.length < 2) return null;
+  const selected = projects.find((p) => p.id === value);
   return (
     <div className="flex flex-col gap-1.5">
       <div

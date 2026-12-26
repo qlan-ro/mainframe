@@ -115,7 +115,7 @@ function Button(input: ButtonProps) {
     saved,
     error,
     disabledReason,
-    disabledReasonSide,
+    disabledReasonSide: side,
     disabled,
     ref,
     ...props
@@ -124,13 +124,7 @@ function Button(input: ButtonProps) {
   const reason = busy ? undefined : disabledReason;
   const hinted = (props as { 'data-slot'?: string })['data-slot'] === 'tooltip-trigger';
   const description = props['aria-describedby'];
-  const { attach, explanation, describedBy, show } = useButtonReason({
-    side: disabledReasonSide,
-    reason,
-    hinted,
-    description,
-    ref,
-  });
+  const { attach, explanation, describedBy, show } = useButtonReason({ side, reason, hinted, description, ref });
   const savedNow = useSavedMoment(!!saved && !busy && !error && !asChild);
   const look = savedNow && variant === 'default' ? 'outline' : variant;
   return (

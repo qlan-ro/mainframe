@@ -2,7 +2,7 @@ import { AlertTriangle } from 'lucide-react';
 import type { ChatDelegation, DetectedPr, TagColor } from '@qlan-ro/mainframe-types';
 import { Badge } from '@/components/ui/badge';
 import { NoProjectLabel } from '@/features/sessions/NoProjectLabel';
-import { projectColor } from '@/features/sessions/sidebar/project-color';
+import { useProjectColors } from '@/features/sessions/sidebar/project-color';
 import { TAG_CHIP_STYLE } from '@/features/sessions/tags/tag-colors';
 import { cn } from '@/lib/utils';
 import { worktreeBasename } from '@/features/sessions/sidebar/worktree-basename';
@@ -39,6 +39,7 @@ function ProjectRow({
   projectName?: string;
   noProject: boolean;
 }) {
+  const projectColor = useProjectColors();
   if (!noProject && (projectName == null || projectId == null)) return null;
   return (
     <div data-testid="sessions-meta-card-project" className="flex items-center gap-1.5 text-xs">
@@ -237,59 +238,46 @@ interface SessionMetaCardProps {
   forkCount?: number;
 }
 
-export function SessionMetaCard({
-  title,
-  activity,
-  projectId,
-  projectName,
-  noProject = false,
-  adapterId,
-  temporary = false,
-  worktreePath,
-  branchName,
-  worktreeMissing,
-  transcriptMissing,
-  detectedPrs,
-  tags,
-  colorOf,
-  parentState,
-  onOpenParent,
-  delegation,
-  startedBy,
-  forkCount = 0,
-}: SessionMetaCardProps) {
+function SessionTitle({ adapterId, title }: Pick<SessionMetaCardProps, 'adapterId' | 'title'>) {
+  return (
+    <span className="flex items-start gap-1.5">
+      {adapterId != null && (
+        <ProviderLogo
+          adapterId={adapterId}
+          muted
+          testId="sessions-meta-card-provider"
+          className="mt-0.5 size-3.5 shrink-0"
+        />
+      )}
+      <span
+        data-testid="sessions-meta-card-title"
+        className="line-clamp-3 min-w-0 font-semibold break-words text-popover-foreground"
+      >
+        {title}
+      </span>
+    </span>
+  );
+}
+
+export function SessionMetaCard(props: SessionMetaCardProps) {
+  const { title, adapterId, activity, temporary, forkCount = 0 } = props;
   return (
     <div data-testid="sessions-meta-card" className="flex flex-col gap-1.5">
-      <span className="flex items-start gap-1.5">
-        {adapterId != null && (
-          <ProviderLogo
-            adapterId={adapterId}
-            muted
-            testId="sessions-meta-card-provider"
-            className="mt-0.5 size-3.5 shrink-0"
-          />
-        )}
-        <span
-          data-testid="sessions-meta-card-title"
-          className="line-clamp-3 min-w-0 font-semibold break-words text-popover-foreground"
-        >
-          {title}
-        </span>
-      </span>
+      <SessionTitle adapterId={adapterId} title={title} />
       {activity}
-      <ProjectRow projectId={projectId} projectName={projectName} noProject={noProject} />
+      <ProjectRow projectId={props.projectId} projectName={props.projectName} noProject={props.noProject ?? false} />
       {temporary && <TemporaryRow />}
       <LineageRows
-        parentState={parentState}
-        delegation={delegation}
-        startedBy={startedBy}
-        onOpenParent={onOpenParent}
+        parentState={props.parentState}
+        delegation={props.delegation}
+        startedBy={props.startedBy}
+        onOpenParent={props.onOpenParent}
       />
       <ForkCountRow count={forkCount} />
-      <WorktreeOrBranchRow worktreePath={worktreePath} branchName={branchName} />
-      <PrRow detectedPrs={detectedPrs} />
-      <TagsRow tags={tags} colorOf={colorOf} />
-      <WarningRow worktreeMissing={worktreeMissing} transcriptMissing={transcriptMissing} />
+      <WorktreeOrBranchRow worktreePath={props.worktreePath} branchName={props.branchName} />
+      <PrRow detectedPrs={props.detectedPrs} />
+      <TagsRow tags={props.tags} colorOf={props.colorOf} />
+      <WarningRow worktreeMissing={props.worktreeMissing} transcriptMissing={props.transcriptMissing} />
     </div>
   );
 }

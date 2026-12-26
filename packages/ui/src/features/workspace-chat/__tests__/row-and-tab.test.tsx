@@ -52,7 +52,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
 }));
 vi.mock('@/lib/daemon/acp-clients', () => import('@/features/session-panel/__tests__/task-stop-kit'));
 vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
-  chatControllerRegistry: { getOrCreate: () => controller, get: () => undefined },
+  chatControllerRegistry: { subscribe: () => () => undefined, getOrCreate: () => controller, get: () => undefined },
 }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
   useDaemonPort: () => 31415,

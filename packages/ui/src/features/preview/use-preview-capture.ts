@@ -54,6 +54,17 @@ async function captureItem(handle: PreviewHandle, region?: Region, selector?: st
 const isOnPickButton = ({ target }: KeyboardEvent) =>
   target instanceof HTMLElement && target.closest('[data-testid="preview-toolbar-inspect"]') !== null;
 
+function listenForKeys(stop: () => void, take: () => Promise<void>) {
+  function key(event: KeyboardEvent) {
+    if (event.key === 'Escape') stop();
+    if (event.key !== 'Enter' || !isOnPickButton(event)) return;
+    event.preventDefault();
+    void take();
+  }
+  window.addEventListener('keydown', key);
+  return () => window.removeEventListener('keydown', key);
+}
+
 function startPicking(
   thread: string | undefined,
   handle: PreviewHandle,
@@ -93,20 +104,14 @@ function startPicking(
     if (!region) stop();
     else if (gate.admits()) void take(region);
   });
-  function key(event: KeyboardEvent) {
-    if (event.key === 'Escape') stop();
-    if (event.key !== 'Enter' || !isOnPickButton(event)) return;
-    event.preventDefault();
-    void take();
-  }
-  window.addEventListener('keydown', key);
+  const unlisten = listenForKeys(stop, take);
   gate.arm();
   return () => {
     alive = false;
     gate.close();
     inspect();
     region();
-    window.removeEventListener('keydown', key);
+    unlisten();
     void handle.cancelInspect?.().catch(() => undefined);
   };
 }

@@ -7,6 +7,7 @@ import type { DraftRowState } from './sidebar/use-draft-row';
 import { House, Plus, ListChecks, SquarePen, type LucideIcon } from 'lucide-react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useHome } from '../projects/use-home';
@@ -38,6 +39,7 @@ function NavRow({ icon: Icon, label, trailing, action, ...props }: NavRowProps) 
 }
 
 function HomeRow() {
+  const chord = useKeybindingsStore(() => chordHint('app.home'));
   const { open, selected } = useHome();
   const hints = useIndexHintsStore((s) => s.revealed);
   const waiting = useWaitingCount();
@@ -50,7 +52,7 @@ function HomeRow() {
       onClick={() => void open()}
       trailing={
         hints ? (
-          <span className="text-meta text-muted-foreground">{chordHint('app.home')}</span>
+          <span className="text-meta text-muted-foreground">{chord}</span>
         ) : (
           waiting > 0 && (
             <span data-testid="sidebar-home-waiting" className="shrink-0 text-meta text-warning tabular-nums">
@@ -110,13 +112,14 @@ export function SidebarNav({ draft, projectName }: { draft?: DraftRowState; proj
 }
 
 function NavKeys({ id }: { id: 'sessions.new' | 'app.tasks' }) {
+  const chord = useKeybindingsStore(() => chordHint(id));
   const shown = useIndexHintsStore((s) => s.revealed);
   return (
     <span
       className="shrink-0 text-meta text-muted-foreground opacity-0 group-hover/menu-item:opacity-100 group-focus-within/menu-item:opacity-100 data-[shown=true]:opacity-100"
       data-shown={shown}
     >
-      {chordHint(id)}
+      {chord}
     </span>
   );
 }

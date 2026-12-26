@@ -6,7 +6,7 @@ import { isDraftSessionId } from '@/store/layout-persist';
 import { erase, read, readAll, write } from './disk';
 import { forgetLegacy, importHeldQueue } from './import-held-queue';
 import { orphaned, type OutboxRecord, type OutboxState } from './record';
-import { belongs, isHere, scope, type Scope } from './scope';
+import { useOutboxPlace, belongs, isHere, scope, type Scope } from './scope';
 import { canWrite, opened, thisWindow, whileAbsent } from './windows';
 
 export { isHere, scope };
@@ -18,8 +18,10 @@ const all = () => useOutbox.getState().records;
 export const getRecord = (id?: string) => all().find((record) => record.id === id);
 export const recordsOf = (chat: string) => all().filter((record) => isHere(record, chat));
 export const recordsHere = () => all().filter((record) => isHere(record));
-export const useRecordsOf = (chat: string): readonly OutboxRecord[] =>
-  useOutbox(useShallow((s) => s.records.filter((record) => isHere(record, chat))));
+export function useRecordsOf(chat: string): readonly OutboxRecord[] {
+  const place = useOutboxPlace();
+  return useOutbox(useShallow((s) => s.records.filter((record) => record.chat === chat && belongs(record, place))));
+}
 
 function remember(record: OutboxRecord) {
   const others = all().filter(({ id }) => id !== record.id);
@@ -193,7 +195,6 @@ export function moveDraft(draft: string, chat: string, place = scope(draft)) {
 export function closeDrafts() {
   for (const r of recordsHere()) if (isDraftSessionId(r.chat)) moveDraft(r.chat, NO_DRAFT);
 }
-export const isClosedDraft = (r: OutboxRecord) => isHere(r, NO_DRAFT);
 
 export function reopenDrafts(draft: string, boxId?: string) {
   if (!isDraftSessionId(draft)) return;

@@ -50,7 +50,7 @@ async function buildRemoteTarget(meta: DaemonMeta): Promise<DaemonTarget> {
 let remotesSnapshot: DaemonMeta[] = [];
 let remotesLoaded = false;
 const remotesListeners = new Set<() => void>();
-function subscribeRemotes(cb: () => void): () => void {
+export function subscribeRemotes(cb: () => void): () => void {
   remotesListeners.add(cb);
   return () => {
     remotesListeners.delete(cb);
@@ -107,25 +107,7 @@ export async function daemonTarget(id: string, localPort = cachedLocalPort): Pro
   return meta && buildRemoteTarget(meta);
 }
 
-export function useDaemonRegistry(): UseDaemonRegistryResult {
-  const port = useDaemonPort();
-  const { target, switchTo: contextSwitchTo } = useActiveDaemon();
-  const remotes = useSyncExternalStore(subscribeRemotes, () => remotesSnapshot);
-
-  const reload = useCallback((): Promise<void> => reloadRemoteDaemons(), []);
-
-  useEffect(() => {
-    void reloadRemoteDaemons();
-  }, [port]);
-
-  useEffect(() => {
-    if (target.kind === 'local') cachedLocalPort = port;
-  }, [target.kind, port]);
-
-  const localPort = cachedLocalPort ?? port;
-
-  const daemons = useMemo<DaemonMeta[]>(() => [buildSyntheticLocal(localPort), ...remotes], [localPort, remotes]);
-
+function useEditWorkers(remotes: DaemonMeta[], reload: typeof reloadRemoteDaemons) {
   const add = useCallback(
     async (meta: DaemonMeta, token: string): Promise<void> => {
       await getHost().daemons.setToken(meta.id, token);
@@ -148,11 +130,20 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
     [remotes, reload],
   );
 
+  return { add, rename };
+}
+
+function useWorkerActions(
+  localPort: number,
+  activeId: string,
+  contextSwitchTo: ReturnType<typeof useActiveDaemon>['switchTo'],
+  reload: typeof reloadRemoteDaemons,
+) {
   const remove = useCallback(
     async (id: string): Promise<void> => {
       if (isPersonalSsh(id)) await disconnectPersonalWorker(id);
       await getHost().daemons.remove(id);
-      if (target.id === id) {
+      if (activeId === id) {
         await contextSwitchTo(buildLocalTarget(localPort), { carry: 'written' });
       }
       const gone = (workerId: string) => workerId === id;
@@ -160,7 +151,7 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
       closeTerminalsOf(gone);
       await reload();
     },
-    [target.id, localPort, contextSwitchTo, reload],
+    [activeId, localPort, contextSwitchTo, reload],
   );
 
   const switchTo = useCallback(
@@ -185,6 +176,30 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
     clearAuthFailure(id);
   }, []);
 
+  return { remove, switchTo, retoken };
+}
+
+export function useDaemonRegistry(): UseDaemonRegistryResult {
+  const port = useDaemonPort();
+  const { target, switchTo: contextSwitchTo } = useActiveDaemon();
+  const remotes = useSyncExternalStore(subscribeRemotes, () => remotesSnapshot);
+
+  const reload = useCallback((): Promise<void> => reloadRemoteDaemons(), []);
+
+  useEffect(() => {
+    void reloadRemoteDaemons();
+  }, [port]);
+
+  useEffect(() => {
+    if (target.kind === 'local') cachedLocalPort = port;
+  }, [target.kind, port]);
+
+  const localPort = cachedLocalPort ?? port;
+
+  const daemons = useMemo<DaemonMeta[]>(() => [buildSyntheticLocal(localPort), ...remotes], [localPort, remotes]);
+
+  const { add, rename } = useEditWorkers(remotes, reload);
+  const { remove, switchTo, retoken } = useWorkerActions(localPort, target.id, contextSwitchTo, reload);
   return {
     daemons,
     activeId: target.id,

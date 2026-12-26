@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { WifiOffIcon } from 'lucide-react';
 import { GuestHeader } from '../../chat/thread/GuestHeader';
 import { GuestNotice } from '../../chat/thread/GuestNotice';
-import { workerLabel } from '../../projects/placement/worker-client';
+import { useWorkerLabel } from '../../projects/placement/use-worker-label';
 import type { SessionRef } from '../navigation-turn';
 import { useWorkerSessions } from '../runtime/worker-sessions';
 import { useOpenWorkerSession } from '../sidebar/use-open-worker-session';
@@ -19,7 +19,7 @@ export function AwaySession({ away }: { away: SessionRef }) {
       }),
     [away, open, workerId],
   );
-  const worker = workerLabel(workerId);
+  const worker = useWorkerLabel(workerId);
   const title = entry?.bots[chatId]?.name ?? entry?.items.find(({ id }) => id === chatId)?.title;
   return (
     <div className="flex flex-col">
