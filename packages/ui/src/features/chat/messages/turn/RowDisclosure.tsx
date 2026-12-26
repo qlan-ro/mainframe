@@ -85,13 +85,13 @@ function FileTarget({ path }: { path: string }) {
   return (
     <>
       <span className="sr-only">{path}</span>
-      <span aria-hidden className="mf-tr-mono min-w-0 truncate text-foreground">
+      <span aria-hidden className="mf-tr-mono max-w-[calc(100%-3.5rem)] shrink-0 truncate text-foreground">
         {path.slice(slash + 1)}
       </span>
       {slash >= 0 && (
         <span
           aria-hidden
-          className="mf-tr-mono min-w-0 shrink-[999] overflow-hidden mask-r-from-[calc(100%-1rem)] pr-4 text-muted-foreground"
+          className="mf-tr-mono min-w-0 overflow-hidden mask-r-from-[calc(100%-1rem)] pr-4 text-muted-foreground"
         >
           {' '}
           {path.slice(0, slash || 1)}
