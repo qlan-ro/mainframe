@@ -128,7 +128,7 @@ test.describe('§sessions-list Long list', () => {
 
     await row.hover();
     await expect(row.getByTestId('sessions-row-action-archive')).toBeVisible();
-    await expect(row.getByTestId('sessions-row-action-tags')).toBeHidden();
+    await expect(row.getByRole('button', { name: /tags/i })).toBeHidden();
     await expect
       .poll(async () => (await row.getByTestId('sessions-row-title').boundingBox())!.width)
       .toBeGreaterThan(80);

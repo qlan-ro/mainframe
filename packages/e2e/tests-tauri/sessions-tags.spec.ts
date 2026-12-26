@@ -16,13 +16,11 @@
  *   TagRecolorPanel.tsx     — palette swatch picker
  *   TagRegistryList.tsx     — asks before a delete
  *   features/sessions/tags/validate-tag-name.ts — client-side name validation
- *   SessionRow.tsx          — row hover action `sessions-row-action-tags`
  *   SessionContextMenu.tsx  — row context-menu item `sessions-ctx-tags`
  *   SessionMetaCard.tsx     — the applied tags, on the row's hover card
  *   view-menu/SessionOptions.tsx — the View menu's tag chips
  *
  * Testid reference (all verified against source above):
- *   sessions-row-action-tags        — row hover action that opens the popover
  *   sessions-ctx-tags                — row right-click context-menu item that opens the popover
  *   sessions-tag-popover             — popover content root
  *   sessions-tag-popover-search      — search/create-name input (cmdk CommandInput)

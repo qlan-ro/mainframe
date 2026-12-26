@@ -133,7 +133,7 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     const { page } = app;
     const rowX = sessionsSidebar(page).row(chatIdX);
     const relTime = rowX.getByTestId('sessions-row-relative-time');
-    const tagsBtn = rowX.getByTestId('sessions-row-action-tags');
+    const tagsBtn = rowX.getByRole('button', { name: /tags/i });
     // The inline Rename hover button was dropped by design (the context menu owns
     // Rename — SessionRowHoverActions.tsx) and a Pin/Unpin button added as the
     // primary pin entry point.

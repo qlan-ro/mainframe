@@ -27,8 +27,9 @@ test.describe('§sessions-draft — empty state', () => {
     const { page } = app;
     await openUnpickedDraft(page);
     const welcome = page.getByTestId('sessions-welcome');
-    await expect(welcome).toContainText('Pick a project below', { timeout: 10_000 });
-    await expect(page.getByTestId('sessions-welcome-recent')).toHaveCount(0);
+    await expect(welcome).toContainText('Choose a project to get started.', { timeout: 10_000 });
+    await expect(page.getByTestId('sessions-welcome-projects')).toBeVisible();
+    await expect(page.getByTestId('sessions-welcome-tasks')).toHaveCount(0);
 
     await pickProjectFromWelcome(page, project.projectId);
 
@@ -36,7 +37,7 @@ test.describe('§sessions-draft — empty state', () => {
       timeout: 10_000,
     });
     await expect(page.getByTestId('sessions-welcome-where')).toHaveText('This Mac on main');
-    await expect(page.getByTestId('sessions-welcome-recent')).toHaveCount(0);
+    await expect(page.getByTestId('sessions-welcome-projects')).toHaveCount(0);
     await expect(page.getByTestId('sessions-welcome-task-2')).toContainText('Round the export totals');
   });
 
@@ -48,12 +49,16 @@ test.describe('§sessions-draft — empty state', () => {
     await expect(page.getByTestId('sessions-welcome-where')).toHaveText('New worktree from main');
   });
 
-  test('a task goes under what was typed, and replaces nothing', async () => {
+  test('linking a task keeps the draft intact', async () => {
     const { page } = app;
     const input = composer(page).input();
     await input.fill('Careful with the cache');
-    await page.getByTestId('sessions-welcome-task-1').click();
-    await expect(input).toHaveValue('Careful with the cache\n\nWork on task #1: Keep the retry timer');
+    const task = page.getByTestId('sessions-welcome-task-1');
+    await expect(task).toContainText('Keep the retry timer');
+    await task.click();
+    await expect(task).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Remove task' })).toBeVisible();
+    await composer(page).expectText('Careful with the cache');
     await expect(input).toBeFocused();
   });
 });
