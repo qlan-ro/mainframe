@@ -28,10 +28,15 @@ interface TextDialogProps {
   close: () => void;
 }
 
-function useSave({ save, close }: Pick<TextDialogProps, 'save' | 'close'>) {
+function useSave({ save, close, value }: TextDialogProps) {
+  const [text, setText] = useState(value);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  async function submit(text: string) {
+  function edit(next: string) {
+    setText(next);
+    setError('');
+  }
+  async function submit() {
     setBusy(true);
     setError('');
     try {
@@ -42,14 +47,13 @@ function useSave({ save, close }: Pick<TextDialogProps, 'save' | 'close'>) {
       setBusy(false);
     }
   }
-  return { busy, error, submit };
+  return { text, edit, busy, error, submit };
 }
 
 /** Edits one text the person keeps for themselves. */
 export function TextDialog(props: TextDialogProps) {
   const { title, label, description, value, maxBytes = Infinity, testId, close } = props;
-  const [text, setText] = useState(value);
-  const { busy, error, submit } = useSave(props);
+  const { text, edit, busy, error, submit } = useSave(props);
   const { leave, keepOpen } = useDiscardGuard({
     changed: text !== value,
     saving: busy,
@@ -72,7 +76,7 @@ export function TextDialog(props: TextDialogProps) {
             className="max-h-[50vh] min-h-32"
             disabled={busy}
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => edit(event.target.value)}
           />
         </div>
         {!error && <TextBudget text={text} limit={maxBytes} testId={`${testId}-budget`} />}
@@ -86,7 +90,7 @@ export function TextDialog(props: TextDialogProps) {
             disabled={!fitsBudget(text, maxBytes)}
             disabledReason={text === value ? 'Nothing changed' : undefined}
             data-testid={`${testId}-save`}
-            onClick={() => void submit(text)}
+            onClick={() => void submit()}
           >
             {error ? 'Try again' : 'Save'}
           </Button>
