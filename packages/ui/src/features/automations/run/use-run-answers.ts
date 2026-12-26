@@ -11,19 +11,24 @@ type Answers = KeptAnswers['answers'];
 const askedFields = (fields: AutomationFormField[], answers: Answers) =>
   fields.filter((f) => !f.showWhen || answers[f.showWhen.key] === f.showWhen.equals);
 
-export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmitted: () => void) {
-  const gateway = useAutomationsStore((s) => s.gateway);
-  const resolve = useAutomationsStore((s) => s.resolveInteraction);
-  const [kept] = useState(() => readAnswers(interaction.id));
+/** The answers and the question on screen, as they were when this question was last shown. */
+function useEntered({ id, runId }: AutomationInteractionSummary) {
+  const [kept] = useState(() => readAnswers(id));
   const [answers, setAnswers] = useState<Answers>(kept?.answers ?? {});
-  const [statuses, setStatuses] = useState<Record<string, QuestionnaireItemStatus>>({});
   const [item, select] = useState(kept?.item);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { id, runId } = interaction;
   useEffect(() => {
     if (item || Object.keys(answers).length) keepAnswers(id, { runId, answers, item });
   }, [id, runId, answers, item]);
+  return { answers, setAnswers, item, select };
+}
+
+export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmitted: () => void) {
+  const gateway = useAutomationsStore((s) => s.gateway);
+  const resolve = useAutomationsStore((s) => s.resolveInteraction);
+  const { answers, setAnswers, item, select } = useEntered(interaction);
+  const [statuses, setStatuses] = useState<Record<string, QuestionnaireItemStatus>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const fields = askedFields(interaction.fields, answers);
   const missing = (f: AutomationFormField) => f.required && !answers[f.key]?.length;
   const current = fields.find((f) => f.key === item) ?? fields[0];
@@ -42,8 +47,8 @@ export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmi
     setError(null);
     try {
       const given = fields.filter((f) => answers[f.key]?.length).map((f) => [f.key, answers[f.key]]);
-      await gateway.respondInteraction(id, Object.fromEntries(given));
-      resolve(id);
+      await gateway.respondInteraction(interaction.id, Object.fromEntries(given));
+      resolve(interaction.id);
       onSubmitted();
     } catch (err) {
       setError(err instanceof Error ? err.message : '');
