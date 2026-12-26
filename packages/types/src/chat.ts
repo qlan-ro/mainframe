@@ -9,6 +9,7 @@ import type { LeafContent } from './content.js';
 import type { ComputerQuestion } from './computer.js';
 import type { TaskKey } from './task.js';
 import type { AgentOutboxEntry, ChatDelegation } from './orchestration.js';
+import type { DiffHunk, ToolResultImage } from './tool-result.js';
 
 export type VendorSessionId = string;
 
@@ -244,21 +245,6 @@ export interface ChatMessage {
   metadata?: Record<string, unknown>;
 }
 
-export interface DiffHunk {
-  oldStart: number;
-  oldLines: number;
-  newStart: number;
-  newLines: number;
-  lines: string[];
-}
-
-/** Original base64 pixels, or empty data with a daemon-relative URI for deferred loading. */
-export interface ToolResultImage {
-  mediaType: string;
-  data: string;
-  uri?: string;
-}
-
 /**
  * `parentToolUseId` is set on a content block to indicate it originated from a
  * subagent stream event (CLI emits with `parent_tool_use_id`). The display
@@ -300,4 +286,5 @@ export type MessageContent =
 
 export type ToolResultMessageContent = Extract<MessageContent, { type: 'tool_result' }>;
 
+export type { DiffHunk, ToolResultImage } from './tool-result.js';
 export type { QueueCancelReason, QueueCancelResponse, QueuedMessageRef, QueuedMessageStatus } from './chat-queue.js';

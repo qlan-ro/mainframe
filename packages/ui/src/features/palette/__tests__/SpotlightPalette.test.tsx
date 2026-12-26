@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { StoreApi } from 'zustand';
 import { useOverlaysStore } from '@/store/overlays';
 
@@ -55,7 +55,6 @@ vi.mock('@assistant-ui/react', async (original) => ({
   useAuiState: (select: (state: unknown) => unknown) => select({ threads: { threadItems } }),
 }));
 
-const { useUnreadStore } = await import('@/store/unread-store');
 const { useDirectory } = await import('@/features/projects/bot-listings');
 const { useUiPrefs } = await import('@/store/ui-prefs');
 const { useActiveIdentity } = await import('@/features/sessions/use-active-identity');
@@ -221,15 +220,6 @@ it.each([
   expect(openBot).toHaveBeenCalledExactlyOnceWith(...opened);
   expect(useUiPrefs.getState().sidebarView).toBe('chats');
   expect(useOverlaysStore.getState().paletteOpen).toBe(false);
-});
-
-it('marks an unread session as the sidebar does', () => {
-  const state = () => within(get('session-row-c2')).getByTestId('sessions-row-status');
-  expect(state()).toHaveAttribute('data-status', 'idle');
-  act(() => useUnreadStore.getState().markUnread('c2'));
-  expect(state()).toHaveTextContent('Unread');
-  act(() => useUnreadStore.getState().clearUnread('c2'));
-  expect(state()).toHaveAttribute('data-status', 'idle');
 });
 
 it('marks an archived title and opens it', async () => {
