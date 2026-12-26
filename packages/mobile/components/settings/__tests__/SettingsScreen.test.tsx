@@ -223,7 +223,7 @@ describe('SettingsScreen', () => {
     const row = getByTestId('settings-disconnect-row');
     expect(row.textContent).toBe('Remove Studio');
     await act(async () => void fireEvent.click(row));
-    expect(alert).toHaveBeenCalledWith('Remove Studio?', expect.any(String), expect.any(Array));
+    expect(alert).toHaveBeenCalledWith('Remove worker?', expect.stringMatching(/^Studio\n/), expect.any(Array));
     expect(replace).not.toHaveBeenCalled();
 
     vi.mocked(removeWorker).mockResolvedValueOnce(false);

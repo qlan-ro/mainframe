@@ -18,7 +18,7 @@ const SERVER = { id: 's1', label: 'Studio', host: 'https://studio.mainframe.dev'
 
 describe('confirmRemoveServer', () => {
   beforeEach(() => {
-    vi.mocked(removeWorker).mockClear();
+    vi.clearAllMocks();
     vi.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
       const remove = buttons?.find((b) => b.text === 'Remove');
       remove?.onPress?.();
@@ -30,12 +30,25 @@ describe('confirmRemoveServer', () => {
     confirmRemoveServer(SERVER, onRemoved);
 
     expect(Alert.alert).toHaveBeenCalledWith(
-      'Remove Studio?',
-      expect.stringContaining('The worker keeps running'),
+      'Remove worker?',
+      expect.stringMatching(/^Studio\n.*The worker keeps running/s),
       expect.any(Array),
     );
     expect(removeWorker).toHaveBeenCalledWith('s1');
     await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledExactlyOnceWith(true));
+  });
+
+  it('offers another attempt when this phone cannot forget a worker', async () => {
+    vi.mocked(removeWorker).mockRejectedValueOnce(new Error('OSStatus -50'));
+    const done = vi.fn();
+    confirmRemoveServer(SERVER, done);
+    await vi.waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(2));
+    const [title, reason, buttons] = vi.mocked(Alert.alert).mock.calls[1]!;
+    expect(title).toContain('remove');
+    expect(reason).toContain('Studio');
+    expect(reason).not.toContain('OSStatus');
+    buttons?.find((b) => b.text === 'Try again')?.onPress?.();
+    await vi.waitFor(() => expect(done).toHaveBeenCalledExactlyOnceWith(true));
   });
 
   it('does not remove the server when Cancel is pressed', () => {

@@ -120,14 +120,18 @@ export async function restoreCloudAccount() {
 }
 
 /** Signs out here at once. Resolves false when Cloud could not be told. */
-export async function signOutOfCloud() {
+export async function signOutOfCloud(onFailure?: (retry: () => void) => void) {
   const session = clear(false);
-  return session
-    ? session.revoke().then(
-        () => true,
-        () => false,
-      )
-    : true;
+  async function notifyCloud(): Promise<boolean> {
+    try {
+      await session?.revoke();
+      return true;
+    } catch {
+      onFailure?.(() => void notifyCloud());
+      return false;
+    }
+  }
+  return notifyCloud();
 }
 
 /** Signs out here only once Cloud confirms every device is out. */

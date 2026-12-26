@@ -87,6 +87,19 @@ it('explains a refused sign-in and starts over with a new code', async () => {
   expect(cloud.auth.devices).toBe(2);
 });
 
+it('retries Cloud sign-out after the phone has cleared the account', async () => {
+  await signIn();
+  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
+  render(<CloudScreen />);
+  cloud.auth.down = true;
+  click('Sign out');
+  await waitFor(() => expect(alert.mock.lastCall?.[0]).toBe('Signed out on this phone'));
+  expect(screen.queryByText('James')).toBeNull();
+  cloud.auth.down = false;
+  alert.mock.lastCall![2]!.find(({ text }) => text === 'Try again')!.onPress!();
+  await waitFor(() => expect(cloud.auth.refresh).toBe(''));
+});
+
 it('signs out everywhere only after confirmation, and stays signed in when Cloud can’t be reached', async () => {
   await signIn();
   const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
@@ -100,8 +113,7 @@ it('signs out everywhere only after confirmation, and stays signed in when Cloud
   await waitFor(() => expect(alert.mock.lastCall![0]).toBe('Couldn’t sign out everywhere'));
   expect(screen.getByText('James')).toBeVisible();
   cloud.auth.down = false;
-  click('Sign out everywhere');
-  await confirm();
+  await act(async () => alert.mock.lastCall![2]!.find(({ text }) => text === 'Try again')!.onPress!());
   expect(await screen.findByRole('button', { name: 'Sign in to Mainframe Cloud' })).toBeVisible();
   expect(cloud.auth.refresh).toBe('');
 });
