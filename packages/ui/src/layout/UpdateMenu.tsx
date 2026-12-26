@@ -139,7 +139,7 @@ function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
           onAppAction();
         }}
       >
-        {ready ? <RefreshCw /> : app.state === 'error' ? <TriangleAlert className="text-fail" /> : <Download />}
+        {ready ? <RefreshCw /> : app.state === 'error' ? <TriangleAlert className="text-fail!" /> : <Download />}
         <span className="flex-1">
           Mainframe<span className="block text-xs text-muted-foreground">{detail}</span>
           {ready && !!busy && <span className="block text-xs text-muted-foreground">{'Stops ' + sessions}</span>}
@@ -190,7 +190,7 @@ function CliRow({ cli, name, error, report }: CliRowProps) {
       {running ? (
         <LoaderCircle className="animate-spin" />
       ) : failed || error ? (
-        <TriangleAlert className="text-fail" />
+        <TriangleAlert className="text-fail!" />
       ) : (
         <Download />
       )}
