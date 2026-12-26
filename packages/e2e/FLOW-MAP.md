@@ -271,7 +271,7 @@ other workers are stubbed or mirror it at another address._
 | D1 | Workers list | P0 | app running | sidebar-account, settings-nav-account, worker-row-${…} | this computer is always listed, with its connection |
 | D2 | Add a worker — address to pairing | P0 | workers open | worker-add, daemon-add-url, daemon-add-verify, daemon-add-device | back returns without pairing; an address that does not answer says so and can be retried |
 | D3 | Complete pairing | P0 | address verified | daemon-pair-code | the new worker is listed; the app stays on the worker it was on |
-| D6 | Switch worker | P0 | ≥1 added worker | settings-worker | on every settings page about one worker; Settings stays open |
+| D6 | Switch worker | P0 | ≥1 added worker | settings-worker | in the Settings sidebar above the worker pages |
 | D4 | Worker drops | P0 | worker in use unreachable | daemon-unreachable, daemon-unreachable-switchlocal | covers its session alone; switching to this computer recovers |
 | D5 | Rename or remove | P1 | ≥1 added worker | worker-row-${…}-menu, worker-row-${…}-rename, worker-row-${…}-remove, daemon-dialog-confirm | removing asks first |
 
@@ -284,13 +284,13 @@ are browsed in the session panel's Skills section._
 |---|------|-----|---------------|--------------|---------------|
 | SE1 | Open / leave | P0 | app running | sidebar-settings, sidebar-back | ⌘, opens it in the sidebar; Back and Escape return to the chats |
 | SE2 | Appearance | P1 | General tab | — | a token change applies live and persists across reload |
-| SE3 | Worktree dir | P1 | General tab | settings-worktree-dir-input, settings-worktree-dir-save | Save button shown only while dirty; value persists on reopen |
+| SE3 | Worktree dir | P1 | Worktrees and history | settings-worktree-dir-input, settings-worktree-dir-save | Save button shown only while dirty; value persists on reopen |
 | SE4 | Notification toggles | P1 | Notifications tab | settings-notify-${…}-toggle | a flipped toggle persists across reopen; a failed PATCH reverts it via resync (leaf-patch with resync-on-failure), not an optimistic-forever state |
-| SE5 | Providers | P1 | Providers tab | settings-nav-provider-${…}, settings-pane-provider-${…} | lists the claude adapter; executable path commits on blur; default session mode / model / system-prompt / plan-mode all persist on reopen |
-| SE6 | About | P2 | About tab | settings-pane-about | version and author come from the host bridge; no check-for-updates button in this build |
-| SE7 | Remote Access — named tunnel | P0 | Remote Access tab, no config | named-tunnel-token-input, named-tunnel-url-input, named-tunnel-save | Save disabled until both fields are filled |
+| SE5 | Providers | P1 | Providers | settings-nav-providers, settings-pane-providers, settings-provider-header-${…} | update in the closed row, session defaults persist, only Claude offers Ask with choices |
+| SE6 | Updates | P2 | General | settings-pane-general, settings-updates-channel-group | installed version and channel appear under Updates |
+| SE7 | Remote Access — named tunnel | P0 | Connections, no config | named-tunnel-token-input, named-tunnel-url-input, named-tunnel-save | Save disabled until both fields are filled |
 | SE8 | Remote Access — quick tunnel | P1 | no named config | quick-tunnel-toggle | present and enabled; starting it is out of scope for a mocked-CLI spec |
-| SE9 | Remote Access — pairing | P1 | tunnel ready | pairing-generate-code, pairing-code-copy | 5-minute countdown, gated on tunnel verification |
+| SE9 | Remote Access — pairing | P1 | tunnel ready | pairing-generate-code, pairing-code-copy | five-minute countdown after tunnel verification, a replacement code invalidates the first |
 | SE10 | Hide the sidebar | P1 | app running | sidebar-collapse, show-sidebar-button | ⌘B toggles from anywhere, as does the palette's Toggle sidebar |
 | SE11 | Tasks, Automations, Setup Advisor | P0 | app running | sidebar-action-tasks, title-bar-more, title-bar-more-automations, title-bar-more-advisor | each takes over the sidebar until Back |
 | SK1 | Skills in Context | P1 | session panel open | session-panel-skill-${…}, session-panel-skills-manage | the only place that lists a session's skills |

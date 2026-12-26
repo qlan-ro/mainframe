@@ -1,7 +1,6 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (2022) minus e2e references
-(666). Unused: 1356._
+_Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-12-26._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -557,7 +556,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2022) minus e2e ref
 - `project-workers-update-confirm`
 - `project-workers-update-dialog`
 
-## shared (55)
+## shared (53)
 
 - `shared-bot-ask`
 - `shared-bot-audience`
@@ -587,8 +586,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2022) minus e2e ref
 - `shared-bot-send`
 - `shared-bot-send-error`
 - `shared-bot-settings-${…}`
-- `shared-bot-settings-close`
-- `shared-bot-settings-open-${…}`
 - `shared-bot-stop`
 - `shared-bot-stopped`
 - `shared-bot-view`
@@ -726,7 +723,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2022) minus e2e ref
 - `bot-worker`
 - `bot-workspace`
 
-## worker (42)
+## worker (44)
 
 - `worker-library-discard`
 - `worker-library-kept`
@@ -747,28 +744,30 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2022) minus e2e ref
 - `worker-session-ctx-rename`
 - `worker-session-ctx-tags`
 - `worker-setup-back`
-- `worker-setup-by-url`
 - `worker-setup-dialog`
 - `worker-setup-discard-${…}`
 - `worker-setup-done`
 - `worker-setup-edit`
 - `worker-setup-later`
 - `worker-setup-menu-${…}`
+- `worker-setup-name`
 - `worker-setup-next`
 - `worker-setup-personal`
 - `worker-setup-prepare-help`
 - `worker-setup-project`
 - `worker-setup-project-${…}`
 - `worker-setup-provider-${…}`
-- `worker-setup-remove-${…}`
 - `worker-setup-resume-${…}`
 - `worker-setup-retry`
 - `worker-setup-signed-in`
 - `worker-setup-step-${…}`
+- `worker-setup-target`
 - `worker-setup-try`
 - `worker-setup-unfinished-${…}`
 - `worker-setup-via-prepared`
 - `worker-setup-via-ssh`
+- `worker-setup-view-${…}`
+- `worker-setup-why-${…}`
 - `worker-setup-without`
 
 ## voice (39)
@@ -813,13 +812,12 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2022) minus e2e ref
 - `voice-unconfirmed`
 - `voice-usage`
 
-## settings (32)
+## settings (30)
 
-- `settings-about-homedir`
 - `settings-chat-chip-composer`
-- `settings-chat-history-turns`
+- `settings-chat-history-turns-group`
 - `settings-chat-show-mentioned-files`
-- `settings-chat-show-running-steps`
+- `settings-chat-steps-group`
 - `settings-config-conflicts-warning`
 - `settings-default-provider-option-${…}`
 - `settings-default-provider-option-auto`
@@ -836,7 +834,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2022) minus e2e ref
 - `settings-notify-delegated-chat-results-toggle`
 - `settings-notify-plugin-toggle`
 - `settings-notify-worktree-offers-toggle`
-- `settings-pane-about`
 - `settings-pane-chat`
 - `settings-pane-credentials`
 - `settings-pane-external-clients`

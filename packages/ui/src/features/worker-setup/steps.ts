@@ -97,7 +97,7 @@ const providers: Run = async (setup) => {
   return {};
 };
 
-const signin: Run = async (setup) => {
+const signin: Run = async (setup): Promise<StepResult> => {
   const found = await workerProviders(workerRef(setup));
   const ready = (p: WorkerProvider) => found.some((s) => s.provider === p && s.account === 'signed-in');
   const waitingFor = setup.providers.filter((p) => !ready(p));

@@ -11,10 +11,10 @@ export async function openWorkers(page: Page): Promise<void> {
 
 export const localRow = (page: Page): Locator => page.getByTestId('worker-row-local');
 
-/** A paired worker's row, by its address: the id is made up while pairing. */
-export const workerRow = (page: Page, host: string): Locator =>
+/** A paired worker's row, by the label shown in the list. */
+export const workerRow = (page: Page, label: string): Locator =>
   page.locator('[data-slot="item"][data-testid^="worker-row-"]:not([data-testid="worker-row-local"])').filter({
-    hasText: host,
+    hasText: label,
   });
 
 /** The picker on a settings page about one worker. It names the one in use, once there is more than one. */

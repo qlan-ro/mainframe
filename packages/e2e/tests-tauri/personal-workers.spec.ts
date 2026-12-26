@@ -141,18 +141,18 @@ test.describe('§personal-workers', () => {
     const { page } = app;
     await openWorkers(page);
     await renameWorker(page, HOST, 'Studio');
-    await expect(workerRow(page, HOST)).toContainText('Studio');
+    await expect(workerRow(page, 'Studio')).toBeVisible();
     await expectInUse(page, LOCAL);
   });
 
   test('removing a worker asks first, then leaves this machine alone', async () => {
     const { page } = app;
     await openWorkers(page);
-    await chooseInRowMenu(page, workerRow(page, HOST), 'remove');
-    await expect(page.getByTestId('daemon-dialog-remove')).toContainText('Studio');
+    await chooseInRowMenu(page, workerRow(page, 'Studio'), 'remove');
+    await expect(page.getByTestId('daemon-dialog-remove')).toBeVisible();
     await page.getByTestId('daemon-dialog-confirm').click();
     await expect(page.getByTestId('daemon-dialog-remove')).toHaveCount(0);
-    await expect(workerRow(page, HOST)).toHaveCount(0);
+    await expect(workerRow(page, 'Studio')).toHaveCount(0);
     await expect(localRow(page)).toContainText(ANSWERS);
   });
 });

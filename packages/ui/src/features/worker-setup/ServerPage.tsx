@@ -158,7 +158,7 @@ function VerifiedAddress({ draft, edit, pairing }: Fields & { pairing: ReturnTyp
         </div>
       </div>
       <p className="text-meta text-muted-foreground">
-        On the server, open Remote access → Generate pairing code. Only pair with a server you trust.
+        On the server, open Connections → Generate pairing code. Only pair with a server you trust.
       </p>
     </div>
   );
