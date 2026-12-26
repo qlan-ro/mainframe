@@ -24,11 +24,11 @@ it('heads the pane with what the last check of the CLI found', async () => {
     act(() => applyAdapterModels('claude', [], 1, installed, undefined, undefined, source));
     return screen.getByTestId('settings-provider-header-claude').textContent;
   };
-  expect(check(true)).toBe('CClaudeFound on PATH');
-  expect(check(true, 'detected')).toBe('CClaudeFound on PATH');
-  expect(check(false, 'config')).toBe('CClaudeYour path does not work');
-  expect(check(true, 'config')).toBe('CClaudeUsing your path');
-  expect(check(false, 'fallback')).toBe('CClaudeNot installed');
+  expect(check(true)).toBe('ClaudeFound on PATH');
+  expect(check(true, 'detected')).toBe('ClaudeFound on PATH');
+  expect(check(false, 'config')).toBe('ClaudeYour path does not work');
+  expect(check(true, 'config')).toBe('ClaudeUsing your path');
+  expect(check(false, 'fallback')).toBe('ClaudeNot installed');
 });
 
 it('keeps showing a saved default provider whose CLI is missing', async () => {

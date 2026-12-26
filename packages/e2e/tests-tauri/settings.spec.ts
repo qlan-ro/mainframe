@@ -1,65 +1,3 @@
-/**
- * §settings — the Settings view of the sidebar and its panes.
- *
- * Spec: docs/plans/2026-07-03-tauri-e2e-test-plan.md #26 (Cluster D).
- * UI-only for chrome/general/notifications/providers/about/remote-access (no agent turn). The
- * tuning-inheritance scenario needs one mock-cli chat (skips gracefully if the adapter is absent).
- *
- * Source: packages/ui/src/features/settings/{SettingsSurface,SettingsSidebar,SettingsContent,
- * settings-tabs}, panes/general/{GeneralPane,AppearanceControls}, panes/notifications/NotificationsPane,
- * panes/about/AboutPane, panes/providers/{ProvidersPane,ProviderConfigForm,ModelDropdown,
- * SessionModeRadio,ProviderTuningDefaults}, panes/remote-access/{RemoteAccessPane,TunnelControl,
- * QuickTunnelSection,NamedTunnelSection,DevicesSection,PairingSection}.
- *
- * Testid reference (verified against source):
- *   sidebar-settings                     — the sidebar footer's button
- *   settings-surface                     — the body root
- *   settings-nav-<tab>                   — tab ids: general/providers/notifications/remote-access/about
- *                                           (no `settings-nav-keybindings` — S4 dropped the pane)
- *   settings-nav-provider-<adapterId>    — SettingsSidebar ProviderSubItems (providers tab only)
- *   settings-pane-<tab>                  — SettingsContent per-pane root
- *   settings-pane-provider-<adapterId>   — ProviderConfigForm root
- *   settings-provider-header-<adapterId> — ProvidersPane ProviderHeader
- *   settings-appearance-<axis>-<id>      — AppearanceControls PickerRow, now a
- *                                           `ToggleGroup type="single"`; only TWO axes
- *                                           survive: ui-scale/mode (see below)
- *   settings-updates-channel-<id>        — GeneralPane's own PickerRow (stable/prerelease)
- *   settings-worktree-dir-input / settings-worktree-dir-save
- *   settings-notify-<key>-toggle         — NotificationsPane ToggleRow switches
- *   settings-<adapterId>-executable-path-input
- *   settings-<adapterId>-system-prompt-toggle / settings-<adapterId>-plan-mode-toggle
- *   settings-<adapterId>-model-dropdown-trigger / settings-<adapterId>-model-option-<id>
- *   settings-<adapterId>-mode-option-<default|acceptEdits|yolo>
- *   settings-<adapterId>-default-effort / settings-<adapterId>-default-effort-option-<id|inherit>
- *   settings-about-version / settings-about-author / settings-about-homedir
- *   settings-remote-access-{named-tunnel,quick-tunnel,devices,pairing}-section
- *   named-tunnel-token-input / named-tunnel-url-input / named-tunnel-save
- *   quick-tunnel-toggle
- *   composer-model-select / composer-model-select-option-<id> /
- *   composer-model-<id>-effort-<level>   — packages/ui/src/features/chat/composer/config-toolbar
- *     (the names under the effort slider: `data-state="checked"` marks the level shown)
- *
- * Deliberately deleted by the v2 pass (do not re-assert):
- *   - the `scheme` and `window-style` appearance axes. `store/theme.ts` keeps only
- *     `mode` + `uiScale`, and `applyStoredTheme()` now REMOVES `data-scheme` from
- *     <html> unconditionally ("the ocean/velvet schemes are gone, and a value
- *     persisted by an older build must not linger on the root").
- *
- * Assertion contracts the v2 primitives changed:
- *   - Appearance options are Radix `ToggleGroupItem`s in a single-select group, so
- *     each is `role="radio"` + `aria-checked` and carries `data-state="on|off"`.
- *     The old `toHaveClass(/bg-accent/)` check is worse than useless here: the
- *     active fill ships as the Tailwind variant class `data-[state=on]:bg-accent`,
- *     which is present in `class` on EVERY option regardless of state, so the
- *     regex passed unconditionally.
- *   - Switch/radio rows (notifications, provider toggles, session mode) are v2
- *     `Switch`/`RadioGroupItem` — `aria-checked` still carries the state, unchanged.
- *
- * NOT found in source (noted, not asserted): AboutPane renders no copy buttons for
- * version/author/homedir (the plan text mentions "copy buttons" but only remote-access rows
- * use the shared CopyButton — see report).
- */
-
 import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
@@ -69,7 +7,7 @@ import { openModelPicker, pickModel } from '../helpers/tauri/model-picker.js';
 import { daemonFetch } from '../fixtures/daemon.js';
 import { openChats, openView } from '../helpers/tauri/navigation.js';
 
-type SettingsTab = 'general' | 'providers' | 'keybindings' | 'notifications' | 'remote-access' | 'about';
+type SettingsTab = 'general' | 'providers' | 'keybindings' | 'notifications' | 'remote-access' | 'history';
 
 async function providerSetting(adapterId: string, key: string): Promise<unknown> {
   const response = await daemonFetch('/api/settings/providers');
@@ -107,7 +45,8 @@ async function openTab(page: Page, tab: SettingsTab): Promise<void> {
 /** Shows Settings, the Providers tab, and a specific provider's sub-item + form. */
 async function openProviderPane(page: Page, adapterId: string): Promise<void> {
   await openTab(page, 'providers');
-  await page.getByTestId(`settings-nav-provider-${adapterId}`).click();
+  const row = page.getByTestId(`settings-provider-header-${adapterId}`);
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
   await page.getByTestId(`settings-pane-provider-${adapterId}`).waitFor({ timeout: 10_000 });
 }
 
@@ -146,7 +85,7 @@ test.describe('§settings', () => {
     // Show the surface ONCE, then navigate tabs in place — no overlay to
     // re-click through on a non-general tab (there is no dialog any more).
     await openSettings(page);
-    const tabs: SettingsTab[] = ['general', 'providers', 'keybindings', 'notifications', 'remote-access', 'about'];
+    const tabs: SettingsTab[] = ['general', 'providers', 'keybindings', 'notifications', 'remote-access', 'history'];
     for (const tab of tabs) {
       if (tab !== 'general') await page.getByTestId(`settings-nav-${tab}`).click();
       await expect(page.getByTestId(`settings-pane-${tab}`)).toBeVisible({ timeout: 10_000 });
@@ -164,7 +103,9 @@ test.describe('§settings', () => {
     const { page } = app;
     await openTab(page, 'general');
 
+    await page.getByTestId('settings-appearance-mode-group').click();
     await page.getByTestId('settings-appearance-mode-dark').click();
+    await page.getByTestId('settings-appearance-ui-scale-group').click();
     await page.getByTestId('settings-appearance-ui-scale-large').click();
 
     // Immediate reactive effect: mode → <html>.dark (ThemeEffect).
@@ -173,9 +114,8 @@ test.describe('§settings', () => {
     // ToggleGroup type="single" → role=radio + aria-checked. NOT toHaveClass: the
     // active fill is the variant class `data-[state=on]:bg-accent`, which every
     // option carries whether or not it is selected.
-    await expect(page.getByTestId('settings-appearance-mode-dark')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('settings-appearance-ui-scale-large')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('settings-appearance-ui-scale-normal')).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('settings-appearance-mode-group')).toHaveText('Dark');
+    await expect(page.getByTestId('settings-appearance-ui-scale-group')).toHaveText('Large');
 
     await closeSettings(page);
     // Full reload proves localStorage persistence, not just in-memory zustand state.
@@ -185,8 +125,8 @@ test.describe('§settings', () => {
     await expect(page.locator('html')).toHaveClass(/dark/);
 
     await openTab(page, 'general');
-    await expect(page.getByTestId('settings-appearance-mode-dark')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('settings-appearance-ui-scale-large')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('settings-appearance-mode-group')).toHaveText('Dark');
+    await expect(page.getByTestId('settings-appearance-ui-scale-group')).toHaveText('Large');
     await closeSettings(page);
   });
 
@@ -194,7 +134,7 @@ test.describe('§settings', () => {
 
   test('worktree-dir Save button appears only when dirty, and the value persists on reopen', async () => {
     const { page } = app;
-    await openTab(page, 'general');
+    await openTab(page, 'history');
 
     const input = page.getByTestId('settings-worktree-dir-input');
     const save = page.getByTestId('settings-worktree-dir-save');
@@ -207,7 +147,7 @@ test.describe('§settings', () => {
     await expect(save).toHaveCount(0, { timeout: 5_000 });
 
     await closeSettings(page);
-    await openTab(page, 'general');
+    await openTab(page, 'history');
     await expect(page.getByTestId('settings-worktree-dir-input')).toHaveValue('.mf-e2e-worktrees');
     await closeSettings(page);
   });
@@ -262,8 +202,8 @@ test.describe('§settings', () => {
   test('Providers nav lists the claude adapter and opens its config form', async () => {
     const { page } = app;
     await openTab(page, 'providers');
-    await expect(page.getByTestId('settings-nav-provider-claude')).toBeVisible({ timeout: 10_000 });
-    await page.getByTestId('settings-nav-provider-claude').click();
+    await expect(page.getByTestId('settings-provider-header-claude')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('settings-provider-header-claude').click();
     await expect(page.getByTestId('settings-provider-header-claude')).toBeVisible();
     await expect(page.getByTestId('settings-pane-provider-claude')).toBeVisible();
     await closeSettings(page);
@@ -283,17 +223,18 @@ test.describe('§settings', () => {
     await closeSettings(page);
   });
 
-  test('default session mode radio persists on reopen', async () => {
+  test('default session mode persists on reopen', async () => {
     const { page } = app;
     await openProviderPane(page, 'claude');
 
-    const yolo = page.getByTestId('settings-claude-mode-option-yolo');
+    const yolo = page.getByTestId('settings-permissions-group');
     await yolo.click();
-    await expect(yolo).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('settings-permissions-yolo').click();
+    await expect(yolo).toHaveText('Unattended');
 
     await closeSettings(page);
     await openProviderPane(page, 'claude');
-    await expect(page.getByTestId('settings-claude-mode-option-yolo')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('settings-permissions-group')).toHaveText('Unattended');
     await closeSettings(page);
   });
 
@@ -314,7 +255,7 @@ test.describe('§settings', () => {
     // alias — picking either is the clear-sentinel no-op) and skip whatever is
     // currently selected (picking the current value would assert nothing).
     const options = page.locator(
-      '[data-testid^="settings-claude-model-option-"]:not([data-testid="settings-claude-model-option-default"])',
+      '[data-testid^="composer-model-select-option-"]:not([data-testid="composer-model-select-option-default"])',
     );
     await expect(options.first()).toBeVisible({ timeout: 5_000 });
     const labels = await options.allTextContents();
@@ -323,6 +264,7 @@ test.describe('§settings', () => {
     const option = options.nth(pickIndex);
     const label = labels[pickIndex]!.trim();
     await option.click();
+    await page.keyboard.press('Escape');
 
     const trigger = page.getByTestId('settings-claude-model-dropdown-trigger');
     await expect(trigger).toContainText(label!);
@@ -338,7 +280,7 @@ test.describe('§settings', () => {
     await openProviderPane(page, 'claude');
 
     const systemPrompt = page.getByTestId('settings-claude-system-prompt-toggle');
-    const planMode = page.getByTestId('settings-claude-plan-mode-toggle');
+    const planMode = page.getByTestId('settings-plan-mode');
     await expect(systemPrompt).toHaveAttribute('aria-checked', 'false');
     await expect(planMode).toHaveAttribute('aria-checked', 'false');
     await systemPrompt.click();
@@ -349,29 +291,14 @@ test.describe('§settings', () => {
     await closeSettings(page);
     await openProviderPane(page, 'claude');
     await expect(page.getByTestId('settings-claude-system-prompt-toggle')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('settings-claude-plan-mode-toggle')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('settings-plan-mode')).toHaveAttribute('aria-checked', 'true');
     await closeSettings(page);
   });
 
-  // ─── About ──────────────────────────────────────────────────────────────────
-
-  test('About pane populates version and author from the host bridge', async () => {
+  test('General shows the installed version under Updates', async () => {
     const { page } = app;
-    await openTab(page, 'about');
-    // Browser mode resolves FakeHostBridge (lib/host/index.ts createHost), whose default
-    // app.getInfo() stub is { version: 'dev', author: 'mainframe', homedir: '' }. NOTE:
-    // TruncatedWithTooltip (components/ui/truncated-with-tooltip.tsx) `if (!text) return null`,
-    // so the homedir row's `settings-about-homedir` span does not render at all for an empty
-    // string — not asserted here (see report).
-    await expect(page.getByTestId('settings-about-version')).toHaveText('dev', { timeout: 10_000 });
-    await expect(page.getByTestId('settings-about-author')).toHaveText('mainframe');
-    await closeSettings(page);
-  });
-
-  test('About pane renders no check-for-updates button', async () => {
-    const { page } = app;
-    await openTab(page, 'about');
-    await expect(page.getByTestId('settings-about-check-updates')).toHaveCount(0);
+    await openTab(page, 'general');
+    await expect(page.getByText('dev', { exact: true })).toBeVisible();
     await closeSettings(page);
   });
 
@@ -397,6 +324,7 @@ test.describe('§settings', () => {
     const { page } = app;
     await openTab(page, 'remote-access');
 
+    await page.getByTestId('named-tunnel-open').click();
     const save = page.getByTestId('named-tunnel-save');
     await expect(save).toBeDisabled();
 
@@ -405,6 +333,7 @@ test.describe('§settings', () => {
 
     await page.getByTestId('named-tunnel-url-input').fill('https://mainframe-e2e.example.com');
     await expect(save).toBeEnabled();
+    await page.keyboard.press('Escape');
 
     // TODO(app-tauri): do not click Save — it calls tunnel.start(), which spawns a real
     // cloudflared process and reaches the network. Live tunnel start/stop is out of scope
@@ -457,27 +386,30 @@ test.describe('§settings tuning inheritance', () => {
     // Requires the mock-cli adapter (only registered under E2E_MODE=mock) with its
     // capability-declaring opus-tier model — mirrors composer.spec.ts's skip-gracefully pattern.
     await openTab(page, 'providers');
-    const providerItem = page.getByTestId('settings-nav-provider-mock-cli');
+    const providerItem = page.getByTestId('settings-provider-header-mock-cli');
     if (!(await providerItem.isVisible({ timeout: 5_000 }).catch(() => false))) {
       await closeSettings(page);
       test.skip(true, 'mock-cli adapter not registered in this environment (needs E2E_MODE=mock)');
       return;
     }
-    await providerItem.click();
+    if ((await providerItem.getAttribute('aria-expanded')) !== 'true') await providerItem.click();
     await page.getByTestId('settings-pane-provider-mock-cli').waitFor({ timeout: 10_000 });
 
     // Switch the provider default model to the opus-tier one (declares xhigh+max efforts).
     await page.getByTestId('settings-mock-cli-model-dropdown-trigger').click();
-    await page.getByTestId('settings-mock-cli-model-option-claude-opus-4-5-20251001').click();
+    await page.getByTestId('composer-model-select-option-claude-opus-4-5-20251001').click();
+    await page.keyboard.press('Escape');
     await expect.poll(() => providerSetting('mock-cli', 'defaultModel')).toBe('claude-opus-4-5-20251001');
     await closeSettings(page);
     await openProviderPane(page, 'mock-cli');
 
     // Set the provider default effort to 'high'.
-    const providerEffort = page.getByTestId('settings-mock-cli-default-effort');
+    const providerEffort = page.getByTestId('settings-mock-cli-model-dropdown-trigger');
     await expect(providerEffort).toBeVisible({ timeout: 5_000 });
     await providerEffort.click();
-    await page.getByTestId('settings-mock-cli-default-effort-option-high').click();
+    await page.getByTestId('composer-model-select-option-claude-opus-4-5-20251001').hover();
+    await page.getByTestId('composer-model-claude-opus-4-5-20251001-bar-high').click();
+    await page.keyboard.press('Escape');
     await expect.poll(() => providerSetting('mock-cli', 'defaultEffort')).toBe('high');
     await expect(providerEffort).toContainText(/high/i);
 
@@ -509,8 +441,10 @@ test.describe('§settings tuning inheritance', () => {
     // override having clobbered the provider default, which is what this test is for.
     await expect.poll(() => providerSetting('mock-cli', 'defaultEffort')).toBe('high');
     await openTab(page, 'providers');
-    await page.getByTestId('settings-nav-provider-mock-cli').click();
-    await expect(page.getByTestId('settings-mock-cli-default-effort')).toContainText(/high/i, { timeout: 10_000 });
+    await openProviderPane(page, 'mock-cli');
+    await expect(page.getByTestId('settings-mock-cli-model-dropdown-trigger')).toContainText(/high/i, {
+      timeout: 10_000,
+    });
     await closeSettings(page);
   });
 });

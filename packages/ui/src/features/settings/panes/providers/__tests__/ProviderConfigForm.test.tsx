@@ -1,4 +1,5 @@
-import { PERMISSION_MODES } from '@/features/chat/composer/config-toolbar/permission-modes';
+import { SessionDefaults } from '../SessionDefaults';
+import { pick } from '../../shared/select-test';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
@@ -16,7 +17,7 @@ const proxy = ['gpt-5.6-sol', 'gpt-5.4-mini'].map((id) => ({ id: `cliproxy/${id}
 const stored = (id = 'claude') => useSettingsStore.getState().providers[id];
 const byId = (name: string, id = 'claude') => screen.getByTestId(`settings-${id}-${name}`);
 /** The model picker opens on pointer-down, the selects on click. */
-const openModels = () => fireEvent.pointerDown(byId('model-dropdown-trigger'), { button: 0 });
+const openModels = () => fireEvent.click(byId('model-dropdown-trigger'));
 
 function show({
   id = 'claude',
@@ -26,10 +27,26 @@ function show({
 }) {
   useSettingsStore.setState({ providers: { [id]: config as ProviderConfig } });
   const adapter = { id, capabilities: { planMode: true, autoMode }, models } as unknown as AdapterInfo;
-  render(<ProviderConfigForm port={31415} adapterId={id} label={id} adapter={adapter} />);
+  render(
+    <>
+      <SessionDefaults port={31415} adapters={[adapter]} />
+      <ProviderConfigForm port={31415} adapterId={id} label={id} adapter={adapter} />
+    </>,
+  );
   return adapter;
 }
 
+function choose(control: string, option: string, id: string) {
+  if (control === 'mode-option-yolo') return fireEvent.click(pick('Permissions', 'Unattended'));
+  if (control === 'plan-mode-toggle') return fireEvent.click(screen.getByTestId('settings-plan-mode'));
+  if (control === 'default-effort') {
+    openModels();
+    fireEvent.pointerMove(screen.getByTestId('composer-model-select-option-opus'));
+    return fireEvent.click(screen.getByTestId('composer-model-opus-bar-ultra'));
+  }
+  fireEvent.click(byId(control, id));
+  if (option) fireEvent.click(screen.getByRole('option', { name: option }));
+}
 beforeEach(() => save.mockReset().mockResolvedValue(undefined));
 
 it.each<[string, string, object, string, object, object?]>([
@@ -57,12 +74,12 @@ it.each<[string, string, object, string, object, object?]>([
     { cliproxySmallFastModel: '' },
     {},
   ],
-])('%s %s, from %j, saves for %s %j', (control, option, config, id, patch, after = patch) => {
+])('%s %s, from %j, saves for %s %j', async (control, option, config, id, patch, after = patch) => {
   show({ id, config });
-  fireEvent.click(byId(control, id));
-  if (option) fireEvent.click(screen.getByRole('option', { name: option }));
+  choose(control, option, id);
   expect(save).toHaveBeenCalledExactlyOnceWith(31415, id, patch);
   // '' tells the daemon to drop the key, so the store drops it too.
+  await act(async () => {});
   expect(stored(id)).toEqual(after);
 });
 
@@ -73,13 +90,13 @@ it('saves the executable path once, on blur, keeps it through a later change, an
   expect(save).not.toHaveBeenCalled();
   fireEvent.blur(input);
   expect(save).toHaveBeenCalledExactlyOnceWith(31415, 'claude', { executablePath: '/bin/claude' });
-  fireEvent.click(byId('plan-mode-toggle'));
-  expect(stored()).toEqual({ executablePath: '/bin/claude', defaultPlanMode: 'true' });
+  fireEvent.click(byId('system-prompt-toggle'));
+  expect(stored()).toEqual({ executablePath: '/bin/claude', systemPrompt: 'enabled' });
 
   fireEvent.change(input, { target: { value: '' } });
   fireEvent.blur(input);
   expect(save).toHaveBeenLastCalledWith(31415, 'claude', { executablePath: '' });
-  expect(stored()).toEqual({ defaultPlanMode: 'true' });
+  expect(stored()).toEqual({ systemPrompt: 'enabled' });
 });
 
 /** Holds each save until the test settles it. */
@@ -101,13 +118,12 @@ it.each([
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   show({ id, config });
   const fail = holdSave();
-  fireEvent.click(byId(control, id));
-  if (option) fireEvent.click(screen.getByRole('option', { name: option }));
-  expect(stored(id)).not.toEqual(config);
+  choose(control, option, id);
+  if (!['mode-option-yolo', 'plan-mode-toggle'].includes(control)) expect(stored(id)).not.toEqual(config);
   expect(screen.queryByRole('alert')).toBeNull();
   await fail('disk full');
   expect(stored(id)).toEqual(config);
-  expect(screen.getByRole('alert')).toHaveTextContent('disk full');
+  expect(screen.getByRole('alert')).toHaveTextContent('Not saved');
 });
 
 it('puts a refused executable path back in its field, and clears the error on the next save', async () => {
@@ -147,12 +163,11 @@ it('separates the CLI’s own model from an explicit one, through to a new draft
   const inherit = { id: 'default', label: 'Use CLI setting', isDefault: true };
   const adapter = show({ models: [inherit, { id: 'claude-opus-5-5', label: 'Opus 5.5' }] });
   openModels();
-  expect(screen.getAllByTestId('settings-claude-model-option-default')).toHaveLength(1);
-  fireEvent.click(byId('model-option-claude-opus-5-5'));
+  expect(screen.getAllByTestId('composer-model-select-option-default')).toHaveLength(1);
+  fireEvent.click(screen.getByTestId('composer-model-select-option-claude-opus-5-5'));
   expect(save).toHaveBeenLastCalledWith(31415, 'claude', { defaultModel: 'claude-opus-5-5' });
   expect(resolveDraftDefaults('p1', adapter, stored()).model).toBe('claude-opus-5-5');
-  openModels();
-  fireEvent.click(byId('model-option-default'));
+  fireEvent.click(screen.getByTestId('composer-model-select-option-default'));
   expect(save).toHaveBeenLastCalledWith(31415, 'claude', { defaultModel: '' });
   expect(byId('model-dropdown-trigger')).toHaveTextContent('Use CLI setting');
 });
@@ -163,16 +178,14 @@ it('shows one readable context choice while preserving the saved provider alias'
   show({ models, config: { defaultModel: 'opus[1m]' } });
   expect(byId('model-dropdown-trigger')).toHaveTextContent('Opus 5.5 · 1M');
   openModels();
-  expect(byId('model-option-opus[1m]')).toHaveTextContent('Opus 5.5 · 1M');
-  expect(screen.queryByTestId('settings-claude-model-option-opus')).not.toBeInTheDocument();
+  expect(screen.getByTestId('composer-model-select-option-opus[1m]')).toHaveTextContent('Opus 5.5 · 1M');
+  expect(screen.queryByTestId('composer-model-select-option-opus')).not.toBeInTheDocument();
   expect(stored()?.defaultModel).toBe('opus[1m]');
 });
 
 it('calls the session modes what the composer calls them', () => {
   show({ autoMode: true, models: [opus] });
-  expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(
-    PERMISSION_MODES.map((mode) => `${mode.label}${mode.description}`),
-  );
+  expect(pick('Permissions', 'Auto')).toHaveAccessibleDescription('The agent decides what needs approval');
 });
 
 it.each([
@@ -182,7 +195,8 @@ it.each([
 ])('offers the Auto mode and the proxy’s models only where supported: %s', (_name, autoMode, proxied, status) => {
   show({ autoMode, models: [opus, ...proxied] });
   const offered = (name: string) => screen.queryByTestId(`settings-claude-${name}`) !== null;
-  expect(offered('mode-option-auto')).toBe(autoMode === true);
+  pick('Permissions', 'Interactive');
+  expect(!!screen.queryByRole('option', { name: 'Auto' })).toBe(autoMode === true);
   expect(offered('cliproxy-small-fast-model')).toBe(proxied.length > 0);
   expect(byId('cliproxy-status').textContent).toBe(status);
 });

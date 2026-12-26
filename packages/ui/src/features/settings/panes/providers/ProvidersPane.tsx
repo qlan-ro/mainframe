@@ -4,7 +4,7 @@ import { cn } from '../../../../lib/utils';
 import { useSettingsStore } from '../../../../store/settings';
 import { useAdapters } from '../../../../store/adapters';
 import { updateGeneralSettings } from '../../../../lib/api/settings';
-import { providerDotColor } from '../../../shared/provider-avatar';
+import { SessionDefaults } from './SessionDefaults';
 import { SaveError, saveErrorMessage } from '../shared/SaveError';
 import { ProviderConfigForm } from './ProviderConfigForm';
 import { ProviderCliVersion } from './ProviderCliVersion';
@@ -75,63 +75,45 @@ function cliStatus({ installed, executableSource }: AdapterInfo): CliStatus {
   return { text: executableSource === 'fallback' ? 'Installed' : 'Found on PATH', tone: 'ok' };
 }
 
-const DOT_TONE = { ok: 'bg-success', broken: 'bg-fail', absent: 'bg-muted-foreground' };
-
-/** Avatar tile + name + CLI status row that anchors each provider pane. */
-function ProviderHeader({ adapter }: { adapter: AdapterInfo }) {
+function ProviderRow({ adapter, port }: { adapter: AdapterInfo; port: number }) {
+  const { id, name } = adapter;
+  const selected = useSettingsStore((s) => s.selectedProvider);
+  const select = useSettingsStore((s) => s.setSelectedProvider);
+  const executable = useSettingsStore((s) => s.providers[id]?.resolvedExecutable);
   const { text, tone } = cliStatus(adapter);
+  const open = selected === id;
   return (
-    <div data-testid={`settings-provider-header-${adapter.id}`} className="flex items-center gap-3">
-      <span
-        // Brand hue inline: it is a literal in provider-avatar.ts, not a token.
-        style={{ backgroundColor: providerDotColor(adapter.id) ?? 'var(--muted-foreground)' }}
-        className="inline-flex size-[30px] shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white"
+    <section className="border-t py-2">
+      <button
+        className="grid w-full gap-1 py-2 text-left focus-visible:focus-line"
+        data-testid={'settings-provider-header-' + id}
+        aria-expanded={open}
+        onClick={() => select(open ? null : id)}
       >
-        {adapter.name.charAt(0).toUpperCase()}
-      </span>
-      <div className="min-w-0">
-        <h3 className="text-base font-semibold text-foreground">{adapter.name}</h3>
-        <div className="flex items-center gap-1.5">
-          <span className={cn('size-1.5 rounded-full', DOT_TONE[tone])} />
-          <span role="status" className={cn('text-xs', tone === 'broken' ? 'text-fail' : 'text-muted-foreground')}>
-            {text}
-          </span>
-        </div>
-      </div>
-    </div>
+        <span className="text-title font-medium">{name}</span>
+        <span className={cn('text-meta break-all', tone === 'broken' ? 'text-fail' : 'text-muted-foreground')}>
+          {executable?.valid ? [executable.version, executable.path].filter(Boolean).join(' · ') : text}
+        </span>
+      </button>
+      {open && (
+        <>
+          <ProviderCliVersion port={port} adapterId={id} />
+          <ProviderConfigForm port={port} adapterId={id} label={name} adapter={adapter} />
+        </>
+      )}
+    </section>
   );
 }
 
-/** Reads `selectedProvider` from the store, fetches the adapter list from the daemon,
- *  finds the matching AdapterInfo, and renders the form. */
 export function ProvidersPane({ port }: ProvidersPaneProps) {
-  const selectedProvider = useSettingsStore((s) => s.selectedProvider);
   const adapters = useAdapters();
-
-  const adapter = adapters.find((a) => a.id === selectedProvider);
-
   return (
-    <div data-testid="settings-pane-providers" className="flex flex-col gap-4">
+    <div data-testid="settings-pane-providers" className="flex flex-col gap-3">
+      <SessionDefaults adapters={adapters} port={port} />
       <DefaultProviderPicker port={port} />
-      {!selectedProvider && (
-        <p className="text-sm text-muted-foreground">Select a provider from the sidebar to configure it.</p>
-      )}
-      {selectedProvider && !adapter && adapters.length > 0 && (
-        <p className="text-sm text-muted-foreground">Provider &ldquo;{selectedProvider}&rdquo; not found.</p>
-      )}
-      {selectedProvider && adapter && (
-        <>
-          <ProviderHeader adapter={adapter} />
-          <ProviderCliVersion port={port} adapterId={selectedProvider} />
-          <ProviderConfigForm
-            key={adapter.id}
-            port={port}
-            adapterId={adapter.id}
-            label={adapter.name}
-            adapter={adapter}
-          />
-        </>
-      )}
+      {adapters.map((adapter) => (
+        <ProviderRow key={adapter.id} adapter={adapter} port={port} />
+      ))}
     </div>
   );
 }
