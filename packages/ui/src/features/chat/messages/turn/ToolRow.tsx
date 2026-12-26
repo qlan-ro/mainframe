@@ -2,6 +2,7 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { FileInput, GitCompare } from 'lucide-react';
 import { toFileRef } from '@/lib/files/file-ref';
+import { resolveToolDiff } from '@qlan-ro/mainframe-client-core/transcript/tools/shared/diff-data';
 import { ToolBody } from '../../tools/bodies/ToolBody';
 import { useFileBases } from '../../tools/chat-file-bases';
 import { useOpenFile } from '../../tools/chat-tool-context';
@@ -80,7 +81,14 @@ function FileActions({ part, kind, target, diff }: { part: ToolPart; kind: strin
         desktopOnly
         testId={`chat-row-open-file-${part.toolCallId}`}
         onClick={() => {
-          openFile(path);
+          const hunk =
+            diff && (kind === 'edit' || kind === 'write')
+              ? resolveToolDiff(kind === 'edit' ? 'Edit' : 'Write', part.args, part.result).hunks?.[0]
+              : undefined;
+          const changed = hunk?.lines.findIndex((line) => /^[+-]/.test(line)) ?? -1;
+          if (hunk && changed >= 0)
+            openFile(path, { source: true, line: Math.max(0, hunk.newStart + changed - 1), character: 0 });
+          else openFile(path);
           revealFile(path);
         }}
       >

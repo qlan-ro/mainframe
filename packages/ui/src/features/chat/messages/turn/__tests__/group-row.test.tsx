@@ -6,6 +6,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ToolCallMessagePart } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { onSurfaceIntent } from '@/store/surface-intents';
 import { assistant, bash, denied, failed, running, text, tool, user } from './fixtures';
 import { show } from './transcript-harness';
 
@@ -153,4 +154,26 @@ it.each([
   expect(line(row('b'))).toHaveAttribute('data-status', 'error');
   expect(screen.getByTestId('chat-row-b-receipt')).toHaveTextContent('exit 1');
   expect(screen.getByTestId('chat-row-b-body')).toHaveTextContent(compound);
+});
+
+it('opens an edit at the change after its leading context', () => {
+  const events: unknown[] = [];
+  onTestFinished(onSurfaceIntent((event) => events.push(event)));
+  const structuredPatch = [
+    { oldStart: 41, oldLines: 2, newStart: 41, newLines: 2, lines: [' context', '-before', '+after'] },
+  ];
+  show(
+    done(
+      tool({
+        toolName: 'Edit',
+        toolCallId: 'change',
+        args: { file_path: 'src/file.ts' },
+        result: { content: 'ok', structuredPatch },
+      }),
+    ),
+  );
+  fireEvent.click(screen.getByTestId('chat-row-open-file-change'));
+  expect(events).toContainEqual(
+    expect.objectContaining({ type: 'open-file', path: 'src/file.ts', source: true, line: 41, character: 0 }),
+  );
 });
