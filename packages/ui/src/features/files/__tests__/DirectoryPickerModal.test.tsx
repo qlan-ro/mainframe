@@ -57,7 +57,7 @@ it('picks a directory listed under home once its row is selected, then closes', 
   expect(get('confirm').textContent).toBe('Add folder');
 
   await click(get(`row-${PROJ}`));
-  expect(get('selected-path').textContent).toBe('proj');
+  expect(get('selected-path').textContent).toBe(PROJ);
   expect(get('path-input')).toHaveValue('~');
   await click(get('confirm'));
   await expect(picked).resolves.toBe(PROJ);
@@ -92,7 +92,7 @@ it('clears the previous file and listing as soon as navigation starts, even if i
   await press('Enter');
   expect(get('loading')).toBeVisible();
   expect(get('confirm')).toHaveAttribute('aria-disabled', 'true');
-  expect(get('selected-path').textContent).toBe('denied');
+  expect(get('selected-path').textContent).toBe('/denied');
   expect(rows()).toEqual([]);
 
   await act(async () => reject(new Error('EACCES')));
@@ -116,7 +116,7 @@ it.each([
   typePath(typed);
   await press('Enter');
   expect(get('empty')).toHaveTextContent('No folders here');
-  expect(get('selected-path').textContent).toBe('code');
+  expect(get('selected-path').textContent).toBe(picks);
   await click(get('confirm'));
   await expect(picked).resolves.toBe(picks);
 });
