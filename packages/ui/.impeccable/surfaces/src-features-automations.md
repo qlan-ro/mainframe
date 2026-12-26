@@ -7,17 +7,19 @@ related_targets: []
 
 # Automations
 
-Browse automations in the sidebar. Questions, requests for permission or plan approval, failures and active runs come first. Fold the groups for next runs, automations without a set time and those turned off. The worker supplies the next time. Run or stop on hover or focus. The context menu also offers Edit, Turn on or off, and Delete.
+Every time uses the clock of the person’s locale, as in chat.
 
-The selected automation shows Overview and five recent runs under its name. Older runs live on Overview. A run shows the steps to come. Finished steps fold to one line, with raw results under Details. Answer a question as in chat. Stop replaces Run now while viewing a live run. Open a failed step in the editor to see the reason until the step changes.
+Browse automations in the sidebar. Questions, requests for permission or plan approval, failures and active runs come first. Fold the groups for next runs, automations without a set time and those turned off. The worker supplies the next time. A run more than six days away shows its date. Run or stop on hover or focus. The context menu also offers Edit, Turn on or off, and Delete.
 
-Build the automation from top to bottom. Choose when and where it runs together, then add steps. Each trigger can start it independently. New session triggers start with the automation’s project. Existing triggers without a project still match any project, once per session. A one-off must be in the future.
+The selected automation shows Overview and five recent runs under its name. Older runs live on Overview. A run shows the steps to come, unless the automation was edited after the run started. Finished steps fold to one line and finished passes to one row; failed ones stay open. Results read as text or a list, and Details holds the recorded output only when the lines leave part of it out. What waits for the person is named Question, Permission or Plan, never “Needs you”. A question uses the chat’s question card. Skip shows for optional fields and drops what was entered. Stop replaces Run now while viewing a live run. Open a failed step in the editor to see the reason until the step changes.
+
+Build the automation from top to bottom. One trigger and the project read as one sentence: “Runs every day at 09:00 in atlas-web”. Several triggers stand under it, joined by “or”. Each trigger can start it independently. New session triggers start with the automation’s project. Existing triggers without a project still match any project, once per session. A one-off must be in the future, except one that is saved already and has not changed. A schedule says when it runs next, and one of every few hours says the run after it too.
 
 Click a trigger or step to open and close it. A new step opens ready for typing. Drag the step to reorder it or use its menu to move it, insert a step above it or remove it.
 
-- The title bar says New automation or Edit automation, and the name stands once, in its own field. A step shows its summary while it is closed. Open, its fields say the same.
+- The title bar says New automation or Edit automation, and the name stands once, in its own field. A step shows its summary while it is closed. Open, its fields say the same. A closed block shows its condition and how many problems wait inside.
 - Create stays off until every step and trigger is filled in. The bar at the bottom lists what is missing, one line each, with the name of the step or trigger. A line opens that card and focuses its first empty part.
-- An agent step, a command, or a file step with a short path needs a project. With "All projects" selected, the bar says so and Create stays off. The project picker also shows when the only project is not selected.
+- An agent step, a command, or a file step with a short path needs a project. With "All projects" selected, the bar says so and Create stays off. The project picker also shows when the only project is not selected, and calls a removed project “Unknown project”.
 - "Looks good" shows only when nothing is missing. Red blocks Create and Save. Amber asks for a look and lets the person save.
 - Removing a block or branch that holds steps asks first and gives the number of steps, nested ones included. An empty one goes at once. The editor has no undo.
 - Disconnecting a login in a step asks first and says who else uses it.

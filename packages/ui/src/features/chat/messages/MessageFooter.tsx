@@ -6,6 +6,7 @@
 import { useContext } from 'react';
 import { NativeMessageActions } from './native-message-actions';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { formatClock } from '@/lib/format-clock';
 import { cn } from '@/lib/utils';
 import { formatTurnDuration } from '../format-step';
 import { useMessageId, useMessageSelector } from '../view-model/message-data';
@@ -17,8 +18,6 @@ function formatCostUsd(usd: number): string {
   if (usd < 0.01) return `$${usd.toFixed(4)}`;
   return `$${usd.toFixed(3)}`;
 }
-
-export const formatClock = (date: Date) => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** What the turn the message is in took and cost, as the daemon read it of the whole turn. */
 function useTook(): { totalMs?: number; cost?: number } {

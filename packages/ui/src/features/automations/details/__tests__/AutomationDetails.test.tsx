@@ -145,8 +145,9 @@ it('"Run now" starts a run of this automation and selects it in recent runs', as
 });
 
 // The answer to "Run now" is a snapshot from before the run's first step.
-it('a run that already stopped to ask stays "Waiting" when the answer to "Run now" lands after its update', async () => {
+it('a run that already stopped to ask stays "Question" when the answer to "Run now" lands after its update', async () => {
   const waiting = { ...run('run-new', Date.now()), status: 'waiting' as const, finishedAt: null };
+  useAutomationsStore.setState({ interactions: [{ id: 'i1', runId: 'run-new', status: 'pending' } as never] });
   open({
     startRun: async () => {
       useAutomationsStore.getState().patchRun(waiting);
@@ -156,7 +157,7 @@ it('a run that already stopped to ask stays "Waiting" when the answer to "Run no
   await click('details-run');
   const row = await screen.findByTestId('automations-runs-row-run-new');
   await waitFor(() => expect(row).toHaveAttribute('aria-pressed', 'true'));
-  expect(row).toHaveTextContent('Waiting');
+  expect(row).toHaveTextContent('Question');
 });
 
 it('the switch disables an enabled automation', async () => {
@@ -201,8 +202,6 @@ it('opens finished steps folded on recent and older runs, and stays on Overview 
   expect(summary).toHaveAttribute('aria-expanded', 'false');
   await userEvent.click(summary);
   expect(screen.getByTestId('automations-run-step-s1-output')).toHaveTextContent('hi');
-  await click('run-step-s1-raw');
-  expect(screen.getByText('hi', { selector: 'pre' })).toBeVisible();
 
   await click('runs-row-r-old');
   expect(await screen.findByTestId('automations-run-step-s1')).toBeInTheDocument();
@@ -249,8 +248,8 @@ describe('run status in words', () => {
       '3m ago',
       'running, started 3m ago',
     ],
-    ["yesterday's run", YESTERDAY, {}, `yesterday, ${clock(YESTERDAY)}Done`, `done yesterday, ${clock(YESTERDAY)}`],
-    ['an old run', LAST_MONTH, {}, `Jul 3, ${clock(LAST_MONTH)}Done`, `done Jul 3, ${clock(LAST_MONTH)}`],
+    ["yesterday's run", YESTERDAY, {}, `yesterday ${clock(YESTERDAY)}Done`, `done yesterday ${clock(YESTERDAY)}`],
+    ['an old run', LAST_MONTH, {}, `Jul 3 ${clock(LAST_MONTH)}Done`, `done Jul 3 ${clock(LAST_MONTH)}`],
   ])('%s', (_name, startedAt, ending, row, header) => {
     seed(AUTOMATION, [{ ...run('r1', startedAt), ...ending }]);
     open();

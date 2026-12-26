@@ -1,15 +1,17 @@
-import { AgentState } from '../sidebar-list/AgentState';
-import { StateWord } from '@/features/shared/StateWord';
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { STATE_WORDS } from '@/features/shared/StateWord';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
+import { useAskReason } from '../data/use-ask-reason';
+import { AskState } from '../parts/AskState';
 import { STEP_STATUS_META, type RowState } from './status-meta';
 
 interface Props {
   testId: string;
   status: RowState;
+  /** The agent session that asks, when it is not the run itself. */
   agentId?: string;
   label: string;
   preview?: string;
@@ -20,18 +22,25 @@ interface Props {
   toggle?: () => void;
 }
 
+export function StateMark({ status, agentId, className }: Pick<Props, 'status' | 'agentId'> & { className?: string }) {
+  const { Icon, iconClass, label } = STEP_STATUS_META[status];
+  const reason = useAskReason(status === 'attention' ? agentId : undefined);
+  return (
+    <span
+      role="img"
+      aria-label={label ?? STATE_WORDS[reason]}
+      data-status={status}
+      className={cn('grid size-5 shrink-0 place-items-center', iconClass, className)}
+    >
+      {Icon ? <Icon size={15} aria-hidden /> : <Spinner aria-hidden className="size-4" />}
+    </span>
+  );
+}
+
 function RowTitle({ agentId, status, label, preview, keptGoing, trailing, open, toggle }: Props) {
-  const { Icon, iconClass, label: state } = STEP_STATUS_META[status];
   return (
     <>
-      <span
-        role="img"
-        aria-label={state}
-        data-status={status}
-        className={cn('grid size-5 shrink-0 place-items-center', iconClass)}
-      >
-        {Icon ? <Icon size={15} aria-hidden /> : <Spinner aria-hidden className="size-4" />}
-      </span>
+      <StateMark status={status} agentId={agentId} />
       {status === 'attention' ? (
         <span className="min-w-0 font-medium wrap-anywhere">{label}</span>
       ) : (
@@ -41,15 +50,17 @@ function RowTitle({ agentId, status, label, preview, keptGoing, trailing, open, 
       <span className="ml-auto flex shrink-0 items-center gap-2 text-meta">
         {status === 'failed' && <span className="text-fail">Failed</span>}
         {keptGoing && 'Kept going'}
-        {status === 'attention' && (agentId ? <AgentState chatId={agentId} /> : <StateWord state="question" />)}
+        {status === 'attention' && <AskState chatId={agentId} />}
         {trailing}
-        {toggle && (
-          <ChevronRight
-            size={14}
-            aria-hidden
-            className={cn('opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100', open && 'rotate-90')}
-          />
-        )}
+        <ChevronRight
+          size={14}
+          aria-hidden
+          className={cn(
+            'opacity-0',
+            toggle && 'group-hover:opacity-100 group-focus-visible:opacity-100',
+            open && 'rotate-90',
+          )}
+        />
       </span>
     </>
   );

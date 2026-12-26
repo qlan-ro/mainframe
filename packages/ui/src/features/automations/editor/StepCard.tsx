@@ -3,7 +3,7 @@ import { useContext } from 'react';
 import { IssueFocusContext } from './issue-focus';
 import { createElement, useState, type FC } from 'react';
 import { cn } from '@/lib/utils';
-import type { ActionCatalogEntry, AskMeStep, AutomationStep } from '../contract';
+import type { ActionCatalogEntry, AutomationStep } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
 import { AgentConfig } from '../steps/AgentConfig';
@@ -87,7 +87,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, ...controls 
       >
         <StepSummary hideEmpty={myIssues.length > 0} step={step} tokens={tokens} catalog={catalog} />
       </StepHeading>
-      <IssueStrip issues={myIssues} testId={`automations-step-issues-${step.id}`} />
+      <IssueStrip issues={myIssues} className="px-2 pb-2" testId={`automations-step-issues-${step.id}`} />
       {open && (
         <StepFields
           {...controls}
@@ -104,28 +104,12 @@ export function StepCard({ step, onChange, tokens, catalog, issues, ...controls 
 }
 
 function StepFields({ step, onChange, tokens, catalog, failure }: StepCardProps & { failure?: string | null }) {
-  const meta = VERB_META[step.kind];
-  function patchTitle(title: string) {
-    if (step.kind !== 'ask_me') return;
-    onChange({ ...step, title } satisfies AskMeStep);
-  }
-
   return (
     <div
       data-testid={`automations-step-config-${step.id}`}
       className="border-t-[0.5px] border-border pt-3 pr-3 pb-3 pl-3"
     >
       {failure && <p className="mb-2 break-words text-body text-fail">{failure}</p>}
-      {step.kind === 'ask_me' && (
-        <input
-          data-testid={'automations-step-title-' + step.id}
-          aria-label="Title"
-          aria-required
-          value={step.title}
-          onChange={(e) => patchTitle(e.target.value)}
-          placeholder={meta.label}
-        />
-      )}
       <StepConfig
         kind={step.kind}
         props={{ step, onChange, tokens, catalog, testId: `automations-step-config-${step.id}` }}

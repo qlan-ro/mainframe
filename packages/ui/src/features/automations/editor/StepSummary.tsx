@@ -20,6 +20,7 @@ import type {
   TokenRef,
   WaitStep,
 } from '../contract';
+import { cn } from '@/lib/utils';
 import { comparatorNeedsValue } from '../domain/comparators';
 import { isTokenPart } from '../domain/chip-parts';
 import type { TokenDescriptor } from '../domain/tokens';
@@ -49,17 +50,19 @@ export interface ConditionSummaryProps {
   tokens: TokenDescriptor[];
   lead?: string;
   tail?: string;
+  oneLine?: boolean;
 }
 
 /** A block's test as one sentence: `until ⟨Status⟩ is done and ⟨Count⟩ > 3 · at most 5 times`. */
-export function ConditionSummary({ conditions, match, tokens, lead, tail }: ConditionSummaryProps) {
+export function ConditionSummary({ conditions, match, tokens, lead, tail, oneLine }: ConditionSummaryProps) {
   const quiet = 'text-xs text-muted-foreground';
+  const line = cn('inline-flex max-w-full items-center gap-1', !oneLine && 'flex-wrap');
   return (
-    <span className="inline-flex max-w-full flex-wrap items-center gap-1 leading-6">
+    <span className={cn(line, 'leading-6')}>
       {lead && <span className={quiet}>{lead}</span>}
       {conditions.length === 0 && <span className={quiet}>No condition yet</span>}
       {conditions.map(({ token, comparator, value }, i) => (
-        <span key={i} className="inline-flex max-w-full flex-wrap items-center gap-1">
+        <span key={i} className={line}>
           {i > 0 && <span className={quiet}>{match === 'any' ? 'or' : 'and'}</span>}
           <TokenRefChip tokens={tokens} tokenRef={token} />
           <span className={quiet}>{COMPARATOR_LABELS[comparator]}</span>

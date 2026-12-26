@@ -9,7 +9,6 @@ import { EMPTY_LIBRARY } from '../../data/library-cache';
 import { Stop } from '../../details/DetailsHeaderActions';
 import { RunTrace } from '../RunTrace';
 
-vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
 vi.mock('@/lib/session-nav', () => ({ openSessionById: vi.fn() }));
 
 const AUTOMATION: AutomationSummary = {
@@ -62,7 +61,7 @@ function seed(runs: AutomationRunSummary[], gateway: Partial<AutomationsGateway>
 }
 
 beforeEach(() => {
-  useAutomationsStore.setState({ libraries: {}, interactions: [], catalog: [] });
+  useAutomationsStore.setState({ libraries: {}, interactions: [], waitingAgents: {}, catalog: [] });
 });
 
 it.each(['running', 'waiting'] as const)('a %s run can be cancelled, which refreshes its status', async (status) => {
@@ -85,6 +84,31 @@ it('shows the plan and the current step while the agent works', async () => {
   render(<RunTrace runId="run-1" onProgress={onProgress} />);
   expect(await screen.findByRole('img', { name: 'Upcoming' })).toBeInTheDocument();
   expect(onProgress).toHaveBeenCalledWith({ runId: 'run-1', label: 'running · step 1 of 2' });
+});
+
+it.each<[string, string, Partial<AutomationTimelineEntry>]>([
+  ['the run itself asks', 'Question · step 1 of 2', { kind: 'ask_me' }],
+  ['its agent asks for a permission', 'Permission · step 1 of 2', { chatId: 'chat-1' }],
+])('says what it waits for when %s', async (_name, label, asking) => {
+  const onProgress = vi.fn();
+  seed([run({ status: 'waiting', finishedAt: null })], {
+    getRunTimeline: async () => [entry('list-prs', { status: 'waiting', ...asking })],
+  });
+  useAutomationsStore.setState({ waitingAgents: { 'chat-1': 'run-1' } });
+  render(<RunTrace runId="run-1" onProgress={onProgress} />);
+  await waitFor(() => expect(onProgress).toHaveBeenLastCalledWith({ runId: 'run-1', label }));
+});
+
+it('promises no next steps once the automation was edited during the run', async () => {
+  const onProgress = vi.fn();
+  seed([run({ status: 'waiting', finishedAt: null })], {
+    getRunTimeline: async () => [entry('list-prs', { status: 'waiting' })],
+  });
+  useAutomationsStore.getState().patchDefinition({ ...AUTOMATION, updatedAt: 2000 });
+  render(<RunTrace runId="run-1" onProgress={onProgress} />);
+  expect(await screen.findByTestId('automations-run-step-list-prs')).toBeInTheDocument();
+  expect(screen.queryByRole('img', { name: 'Upcoming' })).not.toBeInTheDocument();
+  expect(onProgress).toHaveBeenLastCalledWith({ runId: 'run-1', label: 'running' });
 });
 
 it('refetches the timeline when a live update patches the open run', async () => {
@@ -148,7 +172,8 @@ it('labels passes with their items and folds completed passes until opened', asy
   ];
   seed([run()], { getRunTimeline });
   render(<RunTrace runId="run-1" />);
-  const pass = await screen.findByRole('button', { name: /Pass 1 · #42 Fix login/ });
+  await userEvent.click(await screen.findByRole('button', { name: /1 pass/ }));
+  const pass = screen.getByRole('button', { name: /Pass 1 · #42 Fix login/ });
   expect(screen.queryByText('Looks good')).toBeNull();
   await userEvent.click(pass);
   expect(screen.getByText('Looks good')).toBeInTheDocument();

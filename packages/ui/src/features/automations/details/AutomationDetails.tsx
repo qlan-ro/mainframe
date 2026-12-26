@@ -7,12 +7,12 @@ import { selectAutomationById, selectModalLibrary, useAutomationsStore } from '.
 import { runsForAutomation } from '../data/library-cache';
 import { useReloadLibrary } from '../data/use-automations-library';
 import { LoadState } from '../parts/LoadState';
-import { RUN_STATUS_LABEL } from '../library/LastRunPill';
 import { DetailsOverview } from './DetailsOverview';
 import { DetailsHeaderActions } from './DetailsHeaderActions';
 import { RunHistory } from './RunHistory';
-import { formatRunMoment } from './run-moment';
+import { formatRunMoment } from '../domain/moments';
 import { RunTrace } from '../run/RunTrace';
+import { RUN_STATUS_LABEL } from '../run/status-meta';
 import { AutomationsHeaderPortal } from '../header-slot';
 
 /** "failed 2m ago" once a run is over; "running, started 2m ago" until then. */

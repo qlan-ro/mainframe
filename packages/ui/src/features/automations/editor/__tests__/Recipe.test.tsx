@@ -1,5 +1,5 @@
 /** The step list: what each step can read from the ones before it, adding and removing steps, and the leaf step card. */
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import type { AutomationStep } from '../../contract';
@@ -124,7 +124,7 @@ it('clicking a row opens the step for edits and clicking again closes it', async
   expect(screen.queryByRole('textbox')).toBeNull();
   await click('automations-step-setup-q1');
   expect(step('n1')).toHaveTextContent('Notify me');
-  await userEvent.type(screen.getByTestId('automations-step-title-q1'), '!');
+  await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), '!');
 
   for (const id of ['r1', 'n1']) await click(`automations-step-setup-${id}`);
   expect(screen.getByTestId('automations-step-config-q1-add')).toBeInTheDocument();
@@ -146,4 +146,16 @@ it('moves a step and inserts a message above it with focus in the new field', as
   await click('root-above-a1-verb-notify');
   await userEvent.keyboard('Ready');
   expect(steps()).toMatchObject([{ id: 'a2' }, { kind: 'notify', message: ['Ready'] }, { id: 'a1' }]);
+});
+
+it('gives the focus back to the menu it came from when no step is picked', async () => {
+  renderRecipe([agent('a1')]);
+  await click('root-add');
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(screen.getByTestId('root-add')).toHaveFocus());
+
+  await click('automations-step-menu-a1');
+  await click('automations-step-above-a1');
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Step actions' })).toHaveFocus());
 });

@@ -5,7 +5,15 @@ import type { ValidationIssue } from '../domain/validate';
 
 export const hasError = (issues: ValidationIssue[]): boolean => issues.some((issue) => issue.level === 'error');
 
-export function IssueStrip({ issues, testId }: { issues: ValidationIssue[]; testId: string }) {
+export function IssueStrip({
+  issues,
+  testId,
+  className,
+}: {
+  issues: ValidationIssue[];
+  testId: string;
+  className?: string;
+}) {
   if (issues.length === 0) return null;
   const bad = hasError(issues);
   return (
@@ -13,7 +21,7 @@ export function IssueStrip({ issues, testId }: { issues: ValidationIssue[]; test
       id={testId}
       data-testid={testId}
       data-level={bad ? 'error' : 'warning'}
-      className={cn('flex flex-col gap-1 px-2 pb-1')}
+      className={cn('flex flex-col gap-1', className)}
     >
       {issues.map((issue, i) => (
         <span

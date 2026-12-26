@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Ellipsis } from 'lucide-react';
 import { Button, RowActions } from '@/components/ui/button';
 import {
@@ -29,14 +29,39 @@ interface Props extends Controls {
   children?: ReactNode;
 }
 
-function Actions({ id, index, count, move, insert, remove }: Props) {
+/** The menu that adds a step above stands in for the "…" button, which takes the focus back when nothing was picked. */
+function useAddAbove() {
   const [adding, setAdding] = useState(false);
-  if (adding) return <AddStepMenu {...insert} above onClose={() => setAdding(false)} />;
+  const returning = useRef(false);
+  return {
+    adding,
+    start: () => setAdding(true),
+    close(picked: boolean) {
+      returning.current = !picked;
+      setAdding(false);
+    },
+    menuButton(button: HTMLButtonElement | null) {
+      if (!button || !returning.current) return;
+      returning.current = false;
+      button.focus();
+    },
+  };
+}
+
+function Actions({ id, index, count, move, insert, remove }: Props) {
+  const { adding, start, close, menuButton } = useAddAbove();
+  if (adding) return <AddStepMenu {...insert} above onClose={close} />;
   return (
     <RowActions>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-xs" data-testid={'automations-step-menu-' + id} aria-label="Step actions">
+          <Button
+            ref={menuButton}
+            variant="ghost"
+            size="icon-xs"
+            data-testid={'automations-step-menu-' + id}
+            aria-label="Step actions"
+          >
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
@@ -55,7 +80,7 @@ function Actions({ id, index, count, move, insert, remove }: Props) {
           >
             Move down
           </DropdownMenuItem>
-          <DropdownMenuItem data-testid={'automations-step-above-' + id} onSelect={() => setAdding(true)}>
+          <DropdownMenuItem data-testid={'automations-step-above-' + id} onSelect={start}>
             Add step above…
           </DropdownMenuItem>
           <DropdownMenuItem data-testid={'automations-step-delete-' + id} variant="destructive" onSelect={remove}>

@@ -3,8 +3,9 @@ import { Button } from '@/components/ui/button';
 import { useNow } from '@/lib/use-now';
 import type { ActionCatalogEntry, AutomationInteractionSummary, AutomationTimelineEntry } from '../contract';
 import { RunInlineForm } from './RunInlineForm';
-import { RunRow } from './RunRow';
-import { RunResult, resultLines } from './RunResult';
+import { RunRow, StateMark } from './RunRow';
+import { readResult } from './run-result';
+import { RunResult } from './RunResult';
 import { formatDuration, isKeptGoing, nodeLabel, type StepNode } from './run-timeline';
 import type { RowState } from './status-meta';
 
@@ -26,56 +27,46 @@ export function rowState(entry: AutomationTimelineEntry, waitingChats?: Set<stri
 
 function Duration({ entry, live }: { entry: AutomationTimelineEntry; live: boolean }) {
   const now = useNow(live, 1000);
-  return (
-    <span className="text-muted-foreground tabular-nums">
-      {formatDuration(entry.startedAt, entry.finishedAt ?? (live ? now : undefined))}
-    </span>
-  );
+  const time = formatDuration(entry.startedAt, entry.finishedAt ?? (live ? now : undefined));
+  return time && <span className="text-muted-foreground tabular-nums">{time}</span>;
 }
 
 function Details({
   node,
   context,
   lines,
+  raw,
   id,
 }: {
   node: StepNode;
   context: RunRowContext;
   lines: string[];
+  raw?: string;
   id: string;
 }) {
   const { error, chatId } = node.entry;
   return (
     <>
       {lines.length > 0 && <RunResult lines={lines} testId={`${id}-output`} />}
-      <RawOutput raw={node.entry.outputPreview} id={id} />
-      {error && (
-        <div data-testid={`${id}-error`} className="text-body wrap-anywhere text-fail">
-          {error.split('\n')[0]}
-          {error.includes('\n') && (
-            <details>
-              <summary data-testid={`${id}-details`}>Details</summary>
-              <pre className="whitespace-pre-wrap">{error}</pre>
-            </details>
-          )}
-          {node.step && context.onEditStep && (
-            <Button
-              variant="outline"
-              size="xs"
-              className="ml-2"
-              data-testid={`${id}-edit`}
-              onClick={() => context.onEditStep?.(node.entry.stepId, error)}
-            >
-              Edit this step
-            </Button>
-          )}
-        </div>
-      )}
-      {chatId && (
-        <Button variant="outline" size="xs" data-testid={`${id}-chat`} onClick={() => context.onOpenChat(chatId)}>
-          Open session
-        </Button>
-      )}
+      <RawOutput raw={raw} id={id} />
+      {error && <StepError error={error} id={id} />}
+      <div className="flex flex-wrap gap-2 py-1 empty:hidden">
+        {error && node.step && context.onEditStep && (
+          <Button
+            variant="outline"
+            size="xs"
+            data-testid={`${id}-edit`}
+            onClick={() => context.onEditStep?.(node.entry.stepId, error)}
+          >
+            Edit this step
+          </Button>
+        )}
+        {chatId && (
+          <Button variant="outline" size="xs" data-testid={`${id}-chat`} onClick={() => context.onOpenChat(chatId)}>
+            Open session
+          </Button>
+        )}
+      </div>
     </>
   );
 }
@@ -83,9 +74,10 @@ function Details({
 interface Props {
   node: StepNode;
   context: RunRowContext;
-  prefix?: string;
+  /** The pass or branch this step belongs to. */
+  place?: string;
 }
-export function RunStepRow({ node, context, prefix = '' }: Props) {
+export function RunStepRow({ node, context, place }: Props) {
   const { entry } = node;
   const id = `automations-run-step-${node.ref}`;
   const state = rowState(entry, context.waitingChats);
@@ -96,45 +88,63 @@ export function RunStepRow({ node, context, prefix = '' }: Props) {
     state === 'attention'
       ? context.interactions.find((i) => i.id === entry.interactionId && i.status === 'pending')
       : undefined;
-  const lines = resultLines(node);
+  if (interaction) {
+    return (
+      <div data-testid={id} className="flex items-start gap-2 py-1.5">
+        <StateMark status={state} className="mt-3.5" />
+        <div className="min-w-0 flex-1">
+          <RunInlineForm
+            key={interaction.id}
+            interaction={interaction}
+            place={place}
+            onSubmitted={context.onInteractionSubmitted}
+            testId={`${id}-form`}
+          />
+        </div>
+      </div>
+    );
+  }
+  const { lines, raw } = readResult(node);
   const hasDetails = !!(lines.length || entry.error || entry.chatId);
   return (
     <RunRow
       testId={id}
       status={state}
       agentId={entry.chatId ?? undefined}
-      label={prefix + (interaction?.title || nodeLabel(node, context.catalog))}
+      label={(place ? place + ' · ' : '') + nodeLabel(node, context.catalog)}
       keptGoing={isKeptGoing(node)}
       open={open}
       toggle={hasDetails ? () => setChoice({ state, open: !open }) : undefined}
       preview={open ? undefined : lines[0]?.split('\n')[0]}
       trailing={<Duration entry={entry} live={state === 'running'} />}
     >
-      {interaction && (
-        <RunInlineForm
-          key={interaction.id}
-          interaction={interaction}
-          onSubmitted={context.onInteractionSubmitted}
-          testId={`${id}-form`}
-        />
-      )}
-      {open && hasDetails && <Details node={node} lines={lines} id={id} context={context} />}
+      {open && hasDetails && <Details node={node} lines={lines} raw={raw} id={id} context={context} />}
     </RunRow>
   );
 }
 
-function RawOutput({ raw, id }: { raw?: string; id: string }) {
+function StepError({ error, id }: { error: string; id: string }) {
   return (
-    <>
-      {' '}
-      {raw && (
-        <details className="text-meta text-muted-foreground">
-          <summary className="cursor-pointer focus-visible:focus-line-inset" data-testid={id + '-raw'}>
-            Details
-          </summary>
-          <pre className="whitespace-pre-wrap wrap-anywhere">{raw}</pre>
+    <div data-testid={`${id}-error`} className="text-body wrap-anywhere text-fail">
+      {error.split('\n')[0]}
+      {error.includes('\n') && (
+        <details>
+          <summary data-testid={`${id}-details`}>Details</summary>
+          <pre className="whitespace-pre-wrap">{error}</pre>
         </details>
       )}
-    </>
+    </div>
+  );
+}
+
+function RawOutput({ raw, id }: { raw?: string; id: string }) {
+  if (!raw) return null;
+  return (
+    <details className="text-meta text-muted-foreground">
+      <summary className="cursor-pointer focus-visible:focus-line-inset" data-testid={id + '-raw'}>
+        Details
+      </summary>
+      <pre className="whitespace-pre-wrap wrap-anywhere">{raw}</pre>
+    </details>
   );
 }

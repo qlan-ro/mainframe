@@ -38,7 +38,7 @@ function Days({
             aria-pressed={active}
             onClick={() => toggleDay(day)}
             className={cn(
-              'h-[28px] w-[34px] rounded-md border-[0.5px] text-xs font-medium',
+              'h-8 w-10 rounded-md border text-xs font-medium focus-visible:focus-line-inset',
               active
                 ? 'border-primary/40 bg-primary/10 text-accent-ink'
                 : 'border-border text-muted-foreground hover:bg-accent',
@@ -52,7 +52,7 @@ function Days({
   );
 }
 export interface SchedulePickerProps {
-  /** The element that says what is wrong with this trigger. */
+  /** The element that says what is wrong with this trigger, when something is. */
   errorId?: string;
   trigger: ScheduleTrigger;
   onChange: (next: ScheduleTrigger) => void;
@@ -74,20 +74,20 @@ export function SchedulePicker({ trigger, onChange, errorId, testId }: ScheduleP
   }
   const once = pattern.type === 'once';
   return (
-    <div className="flex flex-col gap-2">
+    <>
       <div className="flex flex-wrap items-center gap-2">
-        <Frequency value={value} choose={choose} testId={testId} />{' '}
+        <Frequency value={value} choose={choose} testId={testId} />
         {'at' in pattern && (
           <>
-            at
+            <span className="text-control text-muted-foreground">at</span>
             <Input
               type={once ? 'datetime-local' : 'time'}
               aria-label={once ? 'Date and time' : 'Time'}
               aria-required
-              aria-invalid={!pattern.at}
-              aria-describedby={!pattern.at ? errorId : undefined}
+              aria-invalid={!pattern.at || !!errorId}
+              aria-describedby={errorId}
               data-testid={`${testId}-${once ? 'once-at' : 'at'}`}
-              className="w-auto max-w-full"
+              className="h-8 w-auto max-w-full"
               value={pattern.at}
               onChange={(e) => {
                 if (once || e.target.value) emit({ ...pattern, at: e.target.value });
@@ -105,17 +105,17 @@ export function SchedulePicker({ trigger, onChange, errorId, testId }: ScheduleP
         />
         <span className="text-xs text-muted-foreground">If my Mac was off, run when it starts</span>
       </label>
-    </div>
+    </>
   );
 }
 
 function Frequency({ value, choose, testId }: { value: string; choose: (id: string) => void; testId: string }) {
   return (
     <Select value={value} onValueChange={choose}>
-      <SelectTrigger aria-label="Frequency" data-testid={`${testId}-frequency`}>
+      <SelectTrigger size="sm" aria-label="Frequency" data-testid={`${testId}-frequency`}>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className="w-auto max-w-72 min-w-(--radix-select-trigger-width)">
         {!frequencies.some(([id]) => id === value) && <SelectItem value={value}>Every {value} hours</SelectItem>}
         {frequencies.map(([id, label]) => (
           <SelectItem key={id} value={id} data-testid={`${testId}-frequency-option-${id}`}>

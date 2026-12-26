@@ -1,5 +1,5 @@
 /** The "When" section: the trigger list, its add menu and each trigger kind's own row. */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, expect, it } from 'vitest';
@@ -54,7 +54,8 @@ beforeEach(() => {
   const gateway = createFakeGateway({ getAutomation: async () => definitions[0]! });
   useAutomationsStore.setState({
     gateway,
-    scopeProjectId: null,
+    // The open editor's project. Nothing loads a list for one project alone.
+    scopeProjectId: 'proj-1',
     libraries: { all: { ...EMPTY_LIBRARY, definitions } },
   });
 });
@@ -167,4 +168,29 @@ it.each<[string, Event, string, string, Event, string | undefined]>([
   await click(`trigger-t1-event-${select}-option-${option}`);
   expect(triggers()).toEqual([saved]);
   expect(screen.queryByTestId('automations-trigger-t1-event-source')?.textContent).toBe(source);
+});
+
+it('names every trigger in the menu under what starts it', async () => {
+  setup([]);
+  await click('when-add');
+  const groups = screen.getAllByRole('group').map((group) => [
+    group.getAttribute('aria-label'),
+    within(group)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent),
+  ]);
+  expect(groups).toEqual([
+    ['On a schedule', ['Every day', 'Weekdays', 'On chosen days', 'Every few hours', 'Once']],
+    ['When something happens', ['A session finishes', 'Another automation finishes', 'Another automation fails']],
+    ['From another app', ['Webhooka call to its web address']],
+  ]);
+});
+
+it('keeps an open trigger open when a second one joins it', async () => {
+  setup([on('session.finished')]);
+  await click('trigger-t1-toggle');
+  await click('when-add');
+  await click('when-add-webhook');
+  expect(screen.getByTestId('automations-trigger-t1-toggle')).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText('or')).toBeInTheDocument();
 });

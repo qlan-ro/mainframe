@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import { vi } from 'vitest';
 import { useProjects } from '@/features/sessions/use-projects';
-import type { AutomationCreateInput, AutomationStep, AutomationSummary } from '../../contract';
+import type { AutomationCreateInput, AutomationStep, AutomationSummary, AutomationTrigger } from '../../contract';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
 import { useAutomationsNav } from '../../data/use-automations-nav';
@@ -23,11 +23,12 @@ export function open(
   {
     projects = [ALPHA, BETA],
     projectId = 'beta' as string | null,
+    triggers = [] as AutomationTrigger[],
     failure = undefined as { key: string; reason: string } | undefined,
     rejection = undefined as unknown,
   } = {},
 ) {
-  vi.mocked(useProjects).mockReturnValue({ projects } as never);
+  vi.mocked(useProjects).mockReturnValue({ projects, listed: true } as never);
   const sent: AutomationCreateInput[] = [];
   const store = async (input: AutomationCreateInput) => {
     if (rejection) throw rejection;
@@ -40,7 +41,7 @@ export function open(
     scope: projectId ? 'project' : 'global',
     projectId,
     enabled: true,
-    definition: { triggers: [], steps: steps ?? [] },
+    definition: { triggers, steps: steps ?? [] },
     createdAt: 0,
     updatedAt: 0,
   };

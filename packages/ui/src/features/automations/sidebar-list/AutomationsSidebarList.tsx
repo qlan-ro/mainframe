@@ -42,12 +42,13 @@ function useTimetable() {
   const detailsAutomationId = useAutomationsNav((s) => s.detailsAutomationId);
   const openEditor = useAutomationsNav((s) => s.openEditor);
   const openDetails = useAutomationsNav((s) => s.openDetails);
+  const refreshDefinitions = useAutomationsStore((s) => s.refreshDefinitions);
   useEffect(() => {
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void loadLibrary(null);
-    }, 30000);
+      if (document.visibilityState === 'visible') void refreshDefinitions();
+    }, 30_000);
     return () => clearInterval(timer);
-  }, [loadLibrary]);
+  }, [refreshDefinitions]);
   const rows = useMemo(
     () => deriveAutomationRows(library.definitions, library.runs, interactions, waitingAgents),
     [library.definitions, library.runs, interactions, waitingAgents],

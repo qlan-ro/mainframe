@@ -51,9 +51,9 @@ function EditorHeading({ draft, updateDraft }: Pick<Editor, 'draft' | 'updateDra
 function EditorBody({
   editor,
   issues,
-  times,
+  notes,
 }: {
-  times: Record<string, string>;
+  notes: Record<string, string>;
   editor: Editor;
   issues: ValidationIssue[];
 }) {
@@ -68,9 +68,14 @@ function EditorBody({
 
       <WhenCard
         picker={
-          <AutomationProjectPicker projects={editor.projects} value={editor.projectId} onChange={editor.setProjectId} />
+          <AutomationProjectPicker
+            projects={editor.projects}
+            listed={editor.listed}
+            value={editor.projectId}
+            onChange={editor.setProjectId}
+          />
         }
-        times={times}
+        notes={notes}
         projects={editor.projects}
         projectId={editor.projectId}
         triggers={triggers}
@@ -154,7 +159,7 @@ export function AutomationEditor() {
   const [focus, setFocus] = useState<IssueFocusRequest | null>(
     editorTarget?.mode === 'edit' ? (editorTarget.failure ?? null) : null,
   );
-  const schedules = useSchedules(draft.definition.triggers);
+  const schedules = useSchedules(draft.definition.triggers, existing?.definition);
   const issues = useMemo(
     () => [...draftIssues(draft, projectId, catalog, existing?.definition), ...saveIssues, ...schedules.issues],
     [draft, projectId, catalog, existing?.definition, saveIssues, schedules.issues],
@@ -182,7 +187,7 @@ export function AutomationEditor() {
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <IssueFocusContext value={focus}>
-          <EditorBody times={schedules.times} editor={editor} issues={issues} />
+          <EditorBody notes={schedules.notes} editor={editor} issues={issues} />
         </IssueFocusContext>
       </div>
       <EditorFooter issues={issues} definition={draft.definition} isNew={isNew} onOpen={(key) => setFocus({ key })} />

@@ -1,11 +1,15 @@
-import { useAutomationsStore, selectModalLibrary } from '../data/use-automations-store';
+import { ALL_SCOPE } from '../data/library-cache';
+import { selectLibrary, useAutomationsStore } from '../data/use-automations-store';
+import { formatDate, formatTimeOfDay } from '../domain/moments';
 import { summarizeTrigger } from '../domain/trigger-summary';
 import type { AutomationTrigger } from '../contract';
+
+const CLOCK = { time: formatTimeOfDay, date: formatDate };
 export type Projects = ReadonlyArray<{ id: string; name: string }>;
 export function TriggerLabel({ trigger: t, projects }: { trigger: AutomationTrigger; projects: Projects }) {
-  const { definitions } = useAutomationsStore(selectModalLibrary);
+  const { definitions } = useAutomationsStore(selectLibrary(ALL_SCOPE));
   if (t.kind !== 'event')
-    return t.kind === 'schedule' && t.schedule.type === 'once' && !t.schedule.at ? 'Once' : summarizeTrigger(t);
+    return t.kind === 'schedule' && t.schedule.type === 'once' && !t.schedule.at ? 'Once' : summarizeTrigger(t, CLOCK);
   if (t.event === 'session.finished') {
     const name = t.projectId ? (projects.find((p) => p.id === t.projectId)?.name ?? 'Unknown project') : 'any project';
     return `A session finishes in ${name}`;

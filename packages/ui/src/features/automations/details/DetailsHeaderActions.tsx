@@ -67,7 +67,7 @@ function useActions(automation: AutomationSummary) {
 function useDelete(automation: AutomationSummary) {
   const gateway = useAutomationsStore((s) => s.gateway);
   const removeDefinition = useAutomationsStore((s) => s.removeDefinition);
-  const closeDetails = useAutomationsNav((s) => s.closeDetails);
+  const forget = useAutomationsNav((s) => s.forget);
   const [deleting, setDeleting] = useState(false);
   async function handleDelete(): Promise<void> {
     if (deleting) return;
@@ -83,7 +83,7 @@ function useDelete(automation: AutomationSummary) {
     try {
       await gateway.deleteAutomation(automation.id);
       removeDefinition(automation.id);
-      closeDetails();
+      forget(automation.id);
     } catch (err) {
       mfToast.error('Could not delete the automation', { description: errorMessage(err) });
     } finally {
@@ -158,7 +158,7 @@ export function Stop({ id, started }: { id: string; started?: React.RefObject<nu
         if (!event.detail || (event.detail === 1 && (!started || event.timeStamp - started.current > 500))) void stop();
       }}
     >
-      <Square className="text-crit" fill="currentColor" aria-hidden />
+      <Square data-icon="inline-start" className="size-3 fill-current text-crit" aria-hidden />
       Stop
     </Button>
   );

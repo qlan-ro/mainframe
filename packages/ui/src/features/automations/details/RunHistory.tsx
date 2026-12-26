@@ -1,10 +1,24 @@
 import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
 import type { AutomationRunSummary } from '../contract';
-import { RUN_STATUS_LABEL } from '../library/LastRunPill';
+import { useAutomationsStore } from '../data/use-automations-store';
+import { AskState } from '../parts/AskState';
 import { LoadState } from '../parts/LoadState';
 import { StateWord } from '@/features/shared/StateWord';
-import { formatRunMoment } from './run-moment';
+import { formatRunMoment } from '../domain/moments';
+import { RUN_STATUS_LABEL } from '../run/status-meta';
+import { askOf, isLive, pendingRuns } from '../sidebar-list/automation-row-view';
+
+/** The same words as on the automation's own row. */
+function RunState({ run }: { run: AutomationRunSummary }) {
+  const interactions = useAutomationsStore((s) => s.interactions);
+  const agents = useAutomationsStore((s) => s.waitingAgents);
+  const ask = askOf(run, { questions: pendingRuns(interactions), agents });
+  if (ask) return <AskState chatId={ask.agentId} />;
+  if (isLive(run)) return <StateWord state="working" />;
+  if (run.status === 'failed') return <StateWord state="failed" />;
+  return <span className="text-muted-foreground">{RUN_STATUS_LABEL[run.status]}</span>;
+}
 
 function RunRow({
   run,
@@ -29,13 +43,7 @@ function RunRow({
       )}
     >
       <span className="min-w-0 flex-1 truncate">{formatRunMoment(run.startedAt, now)}</span>
-      {run.status === 'failed' ? (
-        <StateWord state="failed" />
-      ) : run.status === 'running' ? (
-        <StateWord state="working" />
-      ) : (
-        <span className="text-muted-foreground">{RUN_STATUS_LABEL[run.status]}</span>
-      )}
+      <RunState run={run} />
     </button>
   );
 }

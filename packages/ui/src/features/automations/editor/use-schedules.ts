@@ -1,56 +1,72 @@
+/** What the daemon says about each schedule in the open draft: when it runs next, or why it never will. */
 import { useEffect, useState } from 'react';
+import { useNow } from '@/lib/use-now';
+import type { AutomationDefinition, AutomationTrigger, ScheduleTrigger } from '../contract';
 import { useAutomationsStore } from '../data/use-automations-store';
-import type { AutomationTrigger } from '../contract';
+import { describeNextRuns } from '../domain/moments';
 import type { ValidationIssue } from '../domain/validate';
 
-export function useSchedules(triggers: AutomationTrigger[]) {
+type Answer = number[] | 'error';
+
+const isSchedule = (trigger: AutomationTrigger): trigger is ScheduleTrigger => trigger.kind === 'schedule';
+
+/** The next runs per schedule, asked again as time passes. */
+function useNextRuns(schedules: ScheduleTrigger[]): Record<string, Answer> {
   const gateway = useAutomationsStore((s) => s.gateway);
-  const [results, set] = useState<Record<string, number | null | 'error'>>({});
-  const schedules = triggers.filter((t) => t.kind === 'schedule');
-  const key = JSON.stringify(schedules);
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const key = JSON.stringify(schedules.map((t) => t.schedule));
   useEffect(() => {
-    if (!schedules.length) return;
+    const patterns = JSON.parse(key) as ScheduleTrigger['schedule'][];
+    if (!patterns.length) return;
     let active = true;
-    async function refresh() {
-      const pairs = await Promise.all(
-        schedules.map(async (t) => {
-          const value = await gateway.previewSchedule(t.schedule).then(
-            (r) => r.nextRunAt,
-            () => 'error' as const,
-          );
-          return [JSON.stringify(t), value] as const;
-        }),
+    const ask = (schedule: ScheduleTrigger['schedule']) =>
+      gateway.previewSchedule(schedule).then(
+        ({ nextRuns }): Answer => nextRuns,
+        (): Answer => 'error',
       );
-      if (active) set(Object.fromEntries(pairs));
+    async function refresh() {
+      const pairs = await Promise.all(patterns.map(async (p) => [JSON.stringify(p), await ask(p)] as const));
+      if (active) setAnswers(Object.fromEntries(pairs));
     }
     void refresh();
-    const timer = setInterval(refresh, 30000);
+    const timer = setInterval(() => void refresh(), 30_000);
     return () => {
       active = false;
       clearInterval(timer);
     };
   }, [gateway, key]);
+  return answers;
+}
+
+/** The daemon keeps a one-off that has run, as long as nobody changes its date. */
+function isSavedOneOff({ id, schedule }: ScheduleTrigger, saved?: AutomationDefinition): boolean {
+  const before = saved?.triggers.find((t) => t.id === id);
+  return (
+    schedule.type === 'once' &&
+    before?.kind === 'schedule' &&
+    before.schedule.type === 'once' &&
+    before.schedule.at === schedule.at
+  );
+}
+
+export function useSchedules(triggers: AutomationTrigger[], saved?: AutomationDefinition) {
+  const schedules = triggers.filter(isSchedule).filter(({ schedule }) => !('at' in schedule) || schedule.at);
+  const answers = useNextRuns(schedules);
+  const now = useNow(schedules.length > 0);
   const issues: ValidationIssue[] = [];
-  const times: Record<string, string> = {};
-  for (const t of schedules) {
-    const result = results[JSON.stringify(t)];
-    if (typeof result === 'number') {
-      times[t.id] = new Date(result).toLocaleString(undefined, {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } else if (t.schedule.type === 'once' && t.schedule.at) {
-      const msg =
-        result === null
-          ? 'This time has passed. Pick a future date and time.'
-          : result === 'error'
-            ? 'Couldn’t check the date.'
-            : 'Checking the date…';
-      issues.push({ stepId: null, triggerId: t.id, level: 'error', msg });
-    } else if (result === 'error') times[t.id] = 'unavailable';
+  const notes: Record<string, string> = {};
+  for (const trigger of schedules) {
+    const { id, schedule } = trigger;
+    const answer = answers[JSON.stringify(schedule)];
+    if (!answer) continue;
+    if (answer === 'error') notes[id] = 'Couldn’t check the next run.';
+    else if (answer.length > 0) {
+      notes[id] = describeNextRuns(schedule.type === 'every_n_hours' ? answer : answer.slice(0, 1), now);
+    } else if (isSavedOneOff(trigger, saved)) notes[id] = 'This time has passed.';
+    else {
+      const msg = 'This time has passed. Pick a future date and time.';
+      issues.push({ stepId: null, triggerId: id, level: 'error', msg });
+    }
   }
-  return { times, issues };
+  return { notes, issues };
 }

@@ -40,7 +40,7 @@ export function useEditorDraft() {
   const editKey = editorTarget?.mode === 'edit' ? editorTarget.automationId : null;
   const existing: AutomationSummary | undefined = useAutomationsStore(selectAutomationById(editKey));
 
-  const { projects } = useProjects();
+  const { projects, listed } = useProjects();
   const activeProjectId = useActiveIdentity().projectId ?? null;
 
   function openingState(): ParkedEditor['state'] {
@@ -82,6 +82,7 @@ export function useEditorDraft() {
     ...state,
     existing,
     projects,
+    listed,
     saveIssues,
     setSaveIssues,
     updateDraft(patch: (draft: DraftState) => DraftState) {

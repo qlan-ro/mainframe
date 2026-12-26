@@ -57,6 +57,8 @@ interface AutomationsNavState {
   /** Opens an automation's details. `runId` pins the column's initial selection — a toast's "View run" — omitted, the column defaults to the automation's most recent run itself. */
   openDetails: (automationId: string, runId?: string) => void;
   closeDetails: () => void;
+  /** Leaves every view of a deleted automation, its unsaved changes included. */
+  forget: (automationId: string) => void;
   /** Changes the run selection without leaving details: a run row click, Overview, or a fresh run replacing the one just viewed. */
   selectRun: (runId: string | null) => void;
 }
@@ -101,6 +103,11 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
     openDetails: (detailsAutomationId, runId) =>
       leaveEditor({ detailsAutomationId, editorTarget: null, describeOpen: false, selectedRunId: runId ?? null }),
     closeDetails: () => set({ detailsAutomationId: null, selectedRunId: null }),
+    forget: (automationId) => {
+      const { editorTarget, detailsAutomationId, closeEditor, closeDetails } = get();
+      if (editorTarget?.mode === 'edit' && editorTarget.automationId === automationId) closeEditor();
+      if (detailsAutomationId === automationId) closeDetails();
+    },
     selectRun: (selectedRunId) => set({ selectedRunId }),
   };
 });

@@ -1,4 +1,5 @@
 import { useContext, useState } from 'react';
+import { BlockSummary } from './BlockSummary';
 import { StepHeading, type Controls } from './StepHeading';
 import { innerSteps } from './confirm-step-loss';
 import { IssueFocusContext } from './issue-focus';
@@ -31,6 +32,26 @@ export interface BlockCardProps extends Controls {
   catalog: ActionCatalogEntry[];
   issues: ValidationIssue[];
   depth: number;
+}
+
+const issuesInside = (step: AutomationStep, issues: ValidationIssue[]): ValidationIssue[] =>
+  innerSteps(step).flatMap((inner) => [
+    ...issues.filter((issue) => issue.stepId === inner.id),
+    ...issuesInside(inner, issues),
+  ]);
+
+/** What a closed block hides: how many of its steps' problems wait inside. */
+function InnerIssues({ issues, stepId }: { issues: ValidationIssue[]; stepId: string }) {
+  const errors = issues.filter((issue) => issue.level === 'error').length;
+  if (issues.length === 0) return null;
+  return (
+    <p
+      data-testid={`automations-step-inside-${stepId}`}
+      className={cn('px-2 pb-2 text-xs font-semibold', errors > 0 ? 'text-fail' : 'text-warning')}
+    >
+      {errors > 0 ? `${errors} to fix inside` : `${issues.length} to check inside`}
+    </p>
+  );
 }
 
 function useBlock(step: BlockCardProps['step'], controls: Controls, issues: ValidationIssue[]) {
@@ -76,8 +97,10 @@ function Body({ step, onChange, tokens, catalog, issues, depth }: BlockCardProps
   }
 }
 export function BlockCard(props: BlockCardProps) {
-  const { step, onChange } = props;
+  const { step, onChange, tokens, catalog } = props;
   const { meta, open, setOpen, failure, myIssues, bad, ref } = useBlock(step, props, props.issues);
+  const inside = issuesInside(step, props.issues);
+  const count = innerSteps(step).length;
   async function remove() {
     if (await confirmBlockRemoval(step, meta.label)) onChange(null);
   }
@@ -89,7 +112,7 @@ export function BlockCard(props: BlockCardProps) {
       data-testid={`automations-step-${step.id}`}
       className={cn(
         'overflow-hidden rounded-lg border-[0.5px] focus-visible:focus-line-inset',
-        bad ? 'border-fail/55' : meta.borderClass,
+        bad || (!open && hasError(inside)) ? 'border-fail/55' : meta.borderClass,
         meta.cardTintClass ?? meta.tintClass,
       )}
     >
@@ -101,10 +124,12 @@ export function BlockCard(props: BlockCardProps) {
         toggle={() => setOpen(!open)}
         remove={() => void remove()}
       >
-        {innerSteps(step).length} {innerSteps(step).length === 1 ? 'step' : 'steps'}
+        <BlockSummary step={step} tokens={tokens} catalog={catalog} oneLine /> · {count}{' '}
+        {count === 1 ? 'step' : 'steps'}
       </StepHeading>
       {failure && <p className="px-2 text-body text-fail">{failure}</p>}
-      <IssueStrip issues={myIssues} testId={`automations-step-issues-${step.id}`} />
+      <IssueStrip issues={myIssues} className="px-2 pb-2" testId={`automations-step-issues-${step.id}`} />
+      {!open && <InnerIssues issues={inside} stepId={step.id} />}
       {open && (
         <div className={cn('pr-[10px] pb-[11px] pl-[12px]', myIssues.length > 0 && 'pt-[10px]')}>
           <div className={cn('flex flex-col gap-[11px] border-l-2 pl-[12px]', meta.borderClass)}>

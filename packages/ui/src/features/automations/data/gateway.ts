@@ -22,7 +22,8 @@ import type {
 export interface AutomationsGateway {
   /** Omitted/null returns every automation the caller can see; a projectId scopes the list to that project (contract: automations are project-scoped, todo #234 bullet 1). */
   listAutomations(projectId?: string | null): Promise<AutomationSummary[]>;
-  previewSchedule(pattern: SchedulePattern): Promise<{ nextRunAt: number | null }>;
+  /** The next two runs, none once a one-off has passed. A schedule the daemon cannot read is refused. */
+  previewSchedule(pattern: SchedulePattern): Promise<{ nextRuns: number[] }>;
   createAutomation(input: AutomationCreateInput): Promise<AutomationSummary>;
   getAutomation(id: string): Promise<AutomationSummary>;
   updateAutomation(id: string, input: AutomationCreateInput): Promise<AutomationSummary>;

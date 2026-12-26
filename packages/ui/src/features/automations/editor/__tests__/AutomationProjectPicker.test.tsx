@@ -33,3 +33,21 @@ it.each([
   const { container } = render(<AutomationProjectPicker projects={projects} value={value} onChange={vi.fn()} />);
   expect(container).toBeEmptyDOMElement();
 });
+
+it.each([
+  ['beside other projects', PROJECTS],
+  ['when no project is left', []],
+])('says that a removed project is unknown, and lets another be chosen %s', async (_name, projects) => {
+  const onChange = vi.fn();
+  render(<AutomationProjectPicker projects={projects} listed value="gone" onChange={onChange} />);
+  const picker = screen.getByRole('combobox', { name: 'Project' });
+  expect(picker).toHaveTextContent('Unknown project');
+  await userEvent.click(picker);
+  await userEvent.click(screen.getByRole('option', { name: 'All projects' }));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(null);
+});
+
+it('does not call a project unknown before the list has loaded', () => {
+  const { container } = render(<AutomationProjectPicker projects={[]} value="p1" onChange={vi.fn()} />);
+  expect(container).toBeEmptyDOMElement();
+});

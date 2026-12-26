@@ -10,17 +10,31 @@ export interface AutomationRowVm {
   agentId?: string;
 }
 
-function derive(
-  definition: AutomationSummary,
-  runs: AutomationRunSummary[],
-  pending: Set<string>,
-  agents: Record<string, string>,
-): AutomationRowVm {
+/** Runs that wait for the person: those with a question of their own, and those whose agent session asks. */
+export interface Asking {
+  questions: Set<string>;
+  /** The run of each agent session that asks, by chat id. */
+  agents: Record<string, string>;
+}
+
+export const pendingRuns = (interactions: AutomationInteractionSummary[]) =>
+  new Set(interactions.filter((i) => i.status === 'pending').map((i) => i.runId));
+
+/** What a run waits for, or `null` when it is over or works on its own. */
+export function askOf(run: AutomationRunSummary, { questions, agents }: Asking): { agentId?: string } | null {
+  if (!isLive(run)) return null;
+  const agentId = Object.keys(agents).find((chatId) => agents[chatId] === run.id);
+  return agentId || questions.has(run.id) ? { agentId } : null;
+}
+
+export const isLive = ({ status }: AutomationRunSummary) => status === 'waiting' || status === 'running';
+
+function derive(definition: AutomationSummary, runs: AutomationRunSummary[], waiting: Asking): AutomationRowVm {
   const { id, name, projectId, nextRunAt, enabled } = definition;
   const own = runs.filter((r) => r.automationId === id).sort((a, b) => b.startedAt - a.startedAt);
-  const live = own.filter((r) => r.status === 'waiting' || r.status === 'running');
-  const asking = live.find((r) => pending.has(r.id) || Object.values(agents).includes(r.id));
-  const agentId = asking && Object.keys(agents).find((key) => agents[key] === asking.id);
+  const live = own.filter(isLive);
+  const asking = live.find((r) => askOf(r, waiting));
+  const agentId = asking && askOf(asking, waiting)?.agentId;
   const last = own.find((r) => r.status === 'succeeded' || r.status === 'failed');
   const status = asking
     ? 'needs-you'
@@ -42,8 +56,8 @@ export function deriveAutomationRows(
   interactions: AutomationInteractionSummary[],
   agents: Record<string, string>,
 ) {
-  const pending = new Set(interactions.filter((i) => i.status === 'pending').map((i) => i.runId));
+  const waiting = { questions: pendingRuns(interactions), agents };
   return definitions
-    .map((d) => derive(d, runs, pending, agents))
+    .map((d) => derive(d, runs, waiting))
     .sort((a, b) => rank[a.status] - rank[b.status] || (a.status === 'scheduled' ? a.nextRunAt! - b.nextRunAt! : 0));
 }

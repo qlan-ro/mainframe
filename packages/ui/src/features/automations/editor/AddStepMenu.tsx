@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Hint } from '@/components/ui/hint';
 import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { ActionCatalogEntry, AutomationStep } from '../contract';
+import { AddButton } from '../parts/AddButton';
 import { gap } from './issue-focus';
 import { ADD_STEP_GROUPS, VERB_META } from './verb-meta';
 
@@ -15,36 +15,45 @@ export interface AddStepMenuProps {
   /** The block around this menu has no step yet and needs one. */
   missing?: boolean;
   above?: boolean;
-  onClose?: () => void;
+  onClose?: (picked: boolean) => void;
   testId: string;
 }
 
 function useMenu({ above, onClose, catalog, onAdd, onAddAction }: AddStepMenuProps) {
   const [open, setOpen] = useState(!!above);
   const [query, setQuery] = useState('');
+  const picked = useRef(false);
   const filtered = catalog.filter((a) => a.title.toLowerCase().includes(query.trim().toLowerCase()));
+
+  function changeOpen(next: boolean, chosen = false) {
+    picked.current = chosen;
+    setOpen(next);
+    if (next) return;
+    setQuery('');
+    onClose?.(chosen);
+  }
 
   function pick(kind: AutomationStep['kind']) {
     onAdd(kind);
-    setOpen(false);
-    onClose?.();
-    setQuery('');
+    changeOpen(false, true);
   }
 
   function pickAction(actionId: string) {
     onAddAction(actionId);
-    setOpen(false);
-    onClose?.();
-    setQuery('');
+    changeOpen(false, true);
   }
 
-  return { open, setOpen, query, setQuery, filtered, pick, pickAction };
+  /** The new step takes the focus; a menu closed without a pick gives it back. */
+  function returnFocus(event: Event) {
+    if (picked.current) event.preventDefault();
+  }
+
+  return { open, changeOpen, returnFocus, query, setQuery, filtered, pick, pickAction };
 }
 type Menu = ReturnType<typeof useMenu> & { testId: string };
 function Verbs({ testId, pick }: Menu) {
   return (
     <>
-      {' '}
       {ADD_STEP_GROUPS.map((group) => (
         <div key={group.label} className="mb-1">
           <div className="px-2 py-1 text-xs font-medium text-muted-foreground">{group.label}</div>
@@ -106,32 +115,19 @@ function Actions({ testId, query, setQuery, filtered, pickAction }: Menu) {
   );
 }
 export function AddStepMenu(props: AddStepMenuProps) {
-  const { catalog, testId, onClose, missing = false } = props;
+  const { catalog, testId, missing = false } = props;
   const menu = useMenu(props);
-  const { open, setOpen } = menu;
   return (
-    <Popover
-      open={open}
-      onOpenChange={(value) => {
-        setOpen(value);
-        if (!value) onClose?.();
-      }}
-    >
+    <Popover open={menu.open} onOpenChange={(open) => menu.changeOpen(open)}>
       <Hint label="Add a step">
         <PopoverTrigger asChild>
-          <button
-            type="button"
-            data-testid={testId}
-            {...gap(missing)}
-            className="inline-flex h-[30px] items-center gap-1.5 self-start rounded-md border border-dashed border-input px-3 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <Plus size={12} aria-hidden />
+          <AddButton data-testid={testId} {...gap(missing)}>
             Add step
-          </button>
+          </AddButton>
         </PopoverTrigger>
       </Hint>
       <PopoverContent
-        onCloseAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={menu.returnFocus}
         data-testid={`${testId}-menu`}
         align="start"
         className="max-h-96 w-72 overflow-y-auto p-1.5"

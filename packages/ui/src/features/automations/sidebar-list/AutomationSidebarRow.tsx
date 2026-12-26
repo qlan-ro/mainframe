@@ -5,16 +5,19 @@ import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } 
 import { StateWord } from '@/features/shared/StateWord';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { mfToast } from '@/lib/toast';
+import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { selectRunById, useAutomationsStore } from '../data/use-automations-store';
 import type { AutomationRowVm } from './automation-row-view';
-import { AgentState } from './AgentState';
+import { formatNextRun } from '../domain/moments';
+import { AskState } from '../parts/AskState';
 
 function Status({ row }: { row: AutomationRowVm }) {
+  const now = useNow(row.status === 'scheduled');
   switch (row.status) {
     case 'needs-you':
-      return row.agentId ? <AgentState chatId={row.agentId} /> : <StateWord state="question" />;
+      return <AskState chatId={row.agentId} />;
     case 'running':
       return <StateWord state="working" />;
     case 'failed':
@@ -24,12 +27,7 @@ function Status({ row }: { row: AutomationRowVm }) {
     case 'idle':
       return null;
     case 'scheduled':
-      return new Date(row.nextRunAt!).toLocaleString(undefined, {
-        weekday: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      });
+      return formatNextRun(row.nextRunAt!, now);
   }
 }
 
@@ -73,7 +71,7 @@ function useActions(row: AutomationRowVm) {
       action: async () => {
         await gateway.deleteAutomation(row.id);
         store().removeDefinition(row.id);
-        if (nav().detailsAutomationId === row.id) nav().closeDetails();
+        nav().forget(row.id);
       },
     });
   return { run, toggle, remove, busy, enabled };

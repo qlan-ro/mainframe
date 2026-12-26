@@ -13,7 +13,6 @@ import { EMPTY_LIBRARY } from '../../data/library-cache';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { RunTrace } from '../RunTrace';
 
-vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
 vi.mock('@/lib/session-nav', () => ({ openSessionById: vi.fn() }));
 
 const notify = (id: string, keepGoing = false): AutomationStep => ({ id, kind: 'notify', message: [], keepGoing });
@@ -92,6 +91,13 @@ async function show(
   });
   render(<RunTrace runId="run-1" />);
   await screen.findAllByRole('img');
+}
+
+/** Opens every folded row, also the ones inside a row just opened. */
+async function openAll() {
+  const closed = () =>
+    screen.queryAllByTestId(/-toggle$/).filter((toggle) => toggle.getAttribute('aria-expanded') === 'false');
+  for (let next = closed(); next.length > 0; next = closed()) await userEvent.click(next[0]!);
 }
 
 /** The drawn tree as indented lines: `ref status` per row, the label per group. */
@@ -191,8 +197,36 @@ it.each<[string, AutomationStep[], AutomationTimelineEntry[], Partial<Automation
   ],
 ])('draws %s', async (_name, steps, records, run, drawn) => {
   await show(steps, records, run);
-  for (const toggle of screen.queryAllByTestId(/-summary-toggle$/)) await userEvent.click(toggle);
+  await openAll();
   expect(outline()).toEqual(drawn);
+});
+
+it('folds finished passes into one timed row, and keeps the failed and the current one open', async () => {
+  const passes: [number, Status?][] = [[0], [10_000, 'failed'], [20_000], [102_000], [113_000, 'waiting']];
+  const records = passes.map(([startedAt, status], i) => ({
+    ...record(`a#${i}`, status),
+    startedAt,
+    finishedAt: status === 'waiting' ? undefined : startedAt + 10_000,
+  }));
+  await show([repeat('each', notify('a', true))], records, { status: 'waiting' });
+  expect(outline()).toEqual([
+    'each waiting',
+    '  each-done succeeded',
+    '  [Pass 2]',
+    '    a#1 failed',
+    '  [Pass 5]',
+    '    a#4 waiting',
+  ]);
+  const done = screen.getByRole('button', { name: /3 passes done/ });
+  expect(done).toHaveTextContent('1m 52s');
+  await userEvent.click(done);
+  expect(outline()).toContain('    [Pass 1]');
+});
+
+it('says how many passes a repeat will have', async () => {
+  const list = { ...record('list'), outputPreview: JSON.stringify({ prs: ['one', 'two', 'three'] }) };
+  await show([notify('list'), repeat('each', notify('a'))], [list, record('a#0', 'waiting')], { status: 'waiting' });
+  expect(screen.getByText('Repeat for each · Pass 1 of 3')).toBeInTheDocument();
 });
 
 it.each<[string, AutomationStep, string[], AutomationRunSummary['status'], string]>([
@@ -218,12 +252,7 @@ it('opens the failed step inside a block by itself', async () => {
 
 // No step failed in these, so only the run itself holds the reason.
 it.each([
-  [
-    'a loop that used up its passes',
-    [loop('poll', 2, notify('a'))],
-    ['a#0', 'a#1'],
-    ['Failed', 'Succeeded', 'Succeeded'],
-  ],
+  ['a loop that used up its passes', [loop('poll', 2, notify('a'))], ['a#0', 'a#1'], ['Failed', 'Succeeded']],
   ['a repeat that never got a list', [notify('a'), repeat('each', notify('b'))], ['a'], ['Succeeded']],
 ])('says why %s failed', async (_name, steps, refs, marks) => {
   const error = 'stopped without its condition being met';

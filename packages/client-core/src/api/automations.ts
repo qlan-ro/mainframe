@@ -77,7 +77,7 @@ function automationSettings(http: Http, b: () => string) {
 
   return {
     previewSchedule: (pattern: SchedulePattern) =>
-      http.request<{ nextRunAt: number | null }>('POST', `${b()}/automation-schedule/preview`, pattern),
+      http.request<{ nextRuns: number[] }>('POST', `${b()}/automation-schedule/preview`, pattern),
     listAutomations,
     createAutomation,
     getAutomation,
