@@ -1,13 +1,14 @@
-/** The project's own page and new sessions, wherever the project is. */
+/** The project's own page, its settings and new sessions, wherever the project is. */
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { startOnArrival } from '../sessions/new-thread/arriving-draft';
 import { endOpening, takeTurn } from '../sessions/navigation-turn';
-import type { ProjectPlace, SidebarProject } from '../sessions/sidebar/sidebar-projects';
+import { isHere, type ProjectPlace, type SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import { useSwitchToWorker } from '../daemon/use-switch-to-worker';
 import { useOpenBot } from './bot-directory';
 import { NO_PROJECT } from './no-project';
 import { openOnWorker } from './placement/open-placed';
+import { useProjectSettings } from './project-settings-store';
 import { ASSISTANT, coordinatorSlot, preferredWorker, usePlacement, type Origin } from './placement/placement-store';
 
 const firstOnline = (places: readonly ProjectPlace[] = []) => places.find((place) => place.online) ?? places[0];
@@ -43,6 +44,35 @@ export function useOpenProjectHome() {
       if (!isCurrent()) return;
       endOpening();
       mfToast.error('Couldn’t open conversation', {
+        description: error instanceof Error ? error.message : undefined,
+      });
+    }
+  };
+}
+
+/** Where the person has to switch to for the settings of a project the active worker doesn't have. */
+export const settingsPlace = (project: SidebarProject): ProjectPlace | undefined =>
+  isHere(project) ? undefined : firstOnline(project.places);
+
+/** The settings page covers the project's own page, so that opens first. */
+export function useOpenProjectSettings() {
+  const openHere = useOpenBot();
+  const switchToWorker = useSwitchToWorker();
+  return async (project: SidebarProject) => {
+    const { open } = useProjectSettings.getState();
+    const place = settingsPlace(project);
+    if (!place) {
+      void openHere(project.id);
+      return open(project.id);
+    }
+    const isCurrent = takeTurn();
+    try {
+      await openOnWorker(place, switchToWorker, isCurrent);
+      open(place.projectId);
+    } catch (error) {
+      if (!isCurrent()) return;
+      endOpening();
+      mfToast.error('Couldn’t open project settings', {
         description: error instanceof Error ? error.message : undefined,
       });
     }

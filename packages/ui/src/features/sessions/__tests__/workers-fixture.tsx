@@ -11,7 +11,7 @@ import { render } from '@testing-library/react';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { VirtuosoMockContext } from 'react-virtuoso';
 import { vi } from 'vitest';
-import type { Chat, DaemonEvent, Project } from '@qlan-ro/mainframe-types';
+import type { Chat, DaemonEvent, Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useComposerDraft } from '@/features/chat/runtime/use-composer-draft';
@@ -47,6 +47,7 @@ export class FakeWorker {
   online = true;
   projects: Project[] = [];
   chats: Chat[] = [];
+  bots: ProjectBot[] = [];
   /** Every change asked of it, as `METHOD path body`. */
   changes: string[] = [];
   reads = 0;
@@ -79,7 +80,9 @@ export class FakeWorker {
     if (path === '/api/projects/continuation-worker-id') return { id: this.baseUrl };
     if (path === '/api/projects') return this.projects;
     if (path === '/api/chats') return this.chats;
-    if (/\/bots$/.test(path)) return { bots: [], instructions: '' };
+    if (/\/bots$/.test(path)) return { bots: this.bots, instructions: '' };
+    const talkingTo = /\/bots\/([^/]+)\/conversation$/.exec(path)?.[1];
+    if (talkingTo) return this.chats.find((c) => c.id === this.bots.find((b) => b.id === talkingTo)?.chatId);
     if (path === '/api/tags') return [];
     const [, id, action] = /^\/api\/chats\/([^/]+)(?:\/(\w+))?$/.exec(path) ?? [];
     const chat = this.chats.find((c) => c.id === id);
@@ -255,7 +258,7 @@ function App({ extra }: { extra: ReactNode }) {
 
 export async function installWorkers() {
   for (const worker of Object.values(workers)) {
-    Object.assign(worker, { online: true, projects: [], chats: [], changes: [], reads: 0 });
+    Object.assign(worker, { online: true, projects: [], chats: [], bots: [], changes: [], reads: 0 });
     worker.sockets.clear();
   }
   useLastSessionStore.setState({ lastSessionId: null });
