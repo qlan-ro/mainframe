@@ -1,12 +1,9 @@
-/**
- * The "Recent" section shown at the top of the DirectoryPicker tree when
- * landing at the home root. Rows are recently-picked directories
- * (store/recent-directories); clicking one resolves the pick in one click.
- */
-import { FolderIcon } from 'lucide-react';
+import { Check } from 'lucide-react';
 
 interface RecentDirsProps {
   paths: string[];
+  picked?: string[];
+  existing?: string[];
   onPick: (path: string) => void;
 }
 
@@ -18,12 +15,14 @@ function splitPath(path: string): { name: string; parent: string } {
   return { name, parent };
 }
 
-export function RecentDirs({ paths, onPick }: RecentDirsProps) {
+export function RecentDirs({ paths, picked, existing, onPick }: RecentDirsProps) {
   if (paths.length === 0) return null;
 
   return (
     <div data-testid="directory-picker-recent" className="border-b pt-1 pb-1.5">
-      <p className="px-3.5 py-1 text-xs font-semibold tracking-wide text-muted-foreground/70 uppercase">Recent</p>
+      <p className="px-3.5 py-1 text-xs font-semibold tracking-wide text-muted-foreground/70 uppercase">
+        Recent folders and projects
+      </p>
       {paths.map((path) => {
         const { name, parent } = splitPath(path);
         return (
@@ -31,10 +30,13 @@ export function RecentDirs({ paths, onPick }: RecentDirsProps) {
             key={path}
             type="button"
             data-testid={`directory-picker-recent-${path}`}
+            disabled={existing?.includes(path)}
+            aria-pressed={picked?.includes(path)}
             onClick={() => onPick(path)}
             className="group flex w-full items-center gap-1.5 px-3.5 py-1 text-left hover:bg-accent hover:text-accent-foreground"
           >
-            <FolderIcon className="size-3.5 shrink-0 text-accent-ink" fill="currentColor" />
+            {picked?.includes(path) && <Check />}
+            {existing?.includes(path) && 'In this project'}
             <span className="shrink-0 truncate font-medium text-muted-foreground group-hover:text-accent-foreground">
               {name}
             </span>

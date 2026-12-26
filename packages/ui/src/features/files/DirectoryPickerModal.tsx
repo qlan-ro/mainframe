@@ -7,7 +7,9 @@
  * scroll region, not the stock form padding — the one deviation from the v2
  * dialog recipe here.
  */
-import { useSyncExternalStore } from 'react';
+import { FolderList } from './directory-picker/FolderList';
+import { useProjectsStore } from '@/store/projects';
+import { useState, useSyncExternalStore } from 'react';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -34,22 +36,41 @@ export function DirectoryPickerModal() {
   );
 
   const isDirectoryMode = pending?.mode !== 'file';
+  const projects = useProjectsStore((s) => s.projects);
+  const [selection, setSelection] = useState<{ request: typeof pending; paths: string[] }>();
+  const picked = selection?.request === pending ? selection.paths : [];
+  const multiple = !!pending?.onMultiple;
+  function choose(path: string) {
+    if (pending?.existing?.includes(path)) return;
+    const paths = picked.includes(path) ? picked.filter((p) => p !== path) : multiple ? [...picked, path] : [path];
+    setSelection({ request: pending, paths });
+  }
   const currentFolder = isDirectoryMode && rootPath.startsWith('/') && !loading && !rootError ? rootPath : null;
-  const target =
+  const single =
     selectedPath === null
       ? currentFolder
       : selectedType === (isDirectoryMode ? 'directory' : 'file')
         ? selectedPath
         : null;
 
+  const candidate = rootPath === HOME_PATH ? null : single;
+  const target = isDirectoryMode
+    ? (picked[0] ?? (selection?.request === pending || pending?.existing?.includes(candidate ?? '') ? null : candidate))
+    : single;
   function confirm(path: string) {
     if (getActiveDaemon().id !== worker.id) return;
+    if (multiple && picked.length > 1) {
+      for (const folder of picked) addRecent(folder, worker.id);
+      pending?.onMultiple?.(picked);
+      resolve(null);
+      return;
+    }
     if (isDirectoryMode) addRecent(path, worker.id);
     resolve(path);
   }
 
-  // A previously-picked directory is known-good — resolve it in one click.
-  const showRecent = isDirectoryMode && rootPath === HOME_PATH && !loading && !rootError && recents.length > 0;
+  const suggestions = [...new Set([...recents, ...projects.map((p) => p.path).filter(Boolean)])];
+  const showRecent = isDirectoryMode && rootPath === HOME_PATH && !loading && !rootError && suggestions.length > 0;
 
   return (
     <Dialog
@@ -64,13 +85,28 @@ export function DirectoryPickerModal() {
         closeButtonClassName="top-1.5"
       >
         <DialogHeader className="shrink-0 border-b px-4 py-3 pr-12">
-          <DialogTitle>{isDirectoryMode ? 'Select project directory' : 'Select file'}</DialogTitle>
+          <DialogTitle>
+            {isDirectoryMode ? `Add folder on ${worker.kind === 'local' ? 'this Mac' : worker.label}` : 'Select file'}
+          </DialogTitle>
         </DialogHeader>
 
-        <PathCrumbInput value={rootPath} onNavigate={navigate} />
+        <PathCrumbInput
+          value={rootPath}
+          onNavigate={(path) => {
+            setSelection(undefined);
+            navigate(path);
+          }}
+        />
 
         <div className="min-h-72 flex-1 overflow-y-auto">
-          {showRecent && <RecentDirs paths={recents} onPick={confirm} />}
+          {showRecent && (
+            <RecentDirs
+              paths={suggestions}
+              picked={picked}
+              existing={pending?.existing}
+              onPick={multiple ? choose : confirm}
+            />
+          )}
           {rootError && (
             <p data-testid="directory-picker-error" className="px-4 py-4 text-xs text-fail">
               {rootError}
@@ -86,7 +122,21 @@ export function DirectoryPickerModal() {
               {isDirectoryMode ? 'No folders here.' : 'This folder is empty.'}
             </p>
           )}
-          {tree.rootPaths.length > 0 && (
+          {isDirectoryMode && tree.rootPaths.length > 0 && (
+            <FolderList
+              key={rootPath}
+              paths={tree.rootPaths}
+              root={rootPath}
+              picked={picked}
+              existing={pending?.existing}
+              choose={choose}
+              navigate={(path) => {
+                if (!multiple) setSelection(undefined);
+                navigate(path);
+              }}
+            />
+          )}
+          {!isDirectoryMode && tree.rootPaths.length > 0 && (
             <FlatTreeView
               tree={tree}
               selectedPath={selectedPath}
@@ -100,9 +150,14 @@ export function DirectoryPickerModal() {
         <DialogFooter className="shrink-0 flex-row items-center justify-between border-t px-4 py-3 sm:justify-between">
           <span
             data-testid="directory-picker-selected-path"
+            dir="rtl"
             className="max-w-64 truncate font-mono text-xs text-muted-foreground"
           >
-            {selectedPath ?? rootPath}
+            <bdi dir="ltr">
+              {isDirectoryMode
+                ? (picked[picked.length - 1] ?? (rootPath === '~' ? '' : (selectedPath ?? rootPath)))
+                : (selectedPath ?? rootPath)}
+            </bdi>
           </span>
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" data-testid="directory-picker-cancel" onClick={() => resolve(null)}>
@@ -114,7 +169,7 @@ export function DirectoryPickerModal() {
               disabled={!target}
               onClick={() => target && confirm(target)}
             >
-              Select
+              {isDirectoryMode ? (picked.length > 1 ? `Add ${picked.length} folders` : 'Add folder') : 'Select'}
             </Button>
           </div>
         </DialogFooter>

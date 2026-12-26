@@ -112,7 +112,11 @@ function LinkedFolders({ projectId }: { projectId: string }) {
   const { paths, busy, error, change, retry } = useFolders(projectId);
   const pick = useDirectoryPicker((s) => s.pickDirectory);
   async function add() {
-    const path = await pick({ mode: 'directory' });
+    const path = await pick({
+      mode: 'directory',
+      existing: paths,
+      onMultiple: (added) => void change([...(paths ?? []), ...added]),
+    });
     if (paths && path && !paths.includes(path)) await change([...paths, path]);
   }
   return (
