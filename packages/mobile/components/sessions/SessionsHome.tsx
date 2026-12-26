@@ -1,9 +1,11 @@
+import { togglePin } from '../../lib/archive-session';
+import { lazy, Suspense } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 import { View, Pressable, FlatList, RefreshControl } from 'react-native';
 import { Text, TextInput } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
-import { Search, Plus, PlayCircle, Archive, FileText } from 'lucide-react-native';
+import { Search, Plus, PlayCircle, Archive, FileText, Pin, PinOff } from 'lucide-react-native';
 import { MV_DARK, MV_LIGHT, MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
 import { NavBar } from '../ui/nav-bar';
 import { Menu } from '../ui/menu';
@@ -15,6 +17,7 @@ import { SessionListRow } from './SessionListRow';
 import { SessionListControls, type SessionListControlProps } from './SessionListControls';
 import type { MobileSessionGroup } from '../../lib/session-list';
 
+const AnswerSheet = lazy(() => import('./AnswerSheet').then((m) => ({ default: m.AnswerSheet })));
 export interface SessionsHomeProps {
   activeSessions?: SessionRowVM[];
   recentSessions?: SessionRowVM[];
@@ -93,6 +96,7 @@ export function SessionsHome({
     if (searchOpen) onSearchChange('');
     setSearchOpen(!searchOpen);
   };
+  const [answer, setAnswer] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; pageY: number; temporary?: boolean } | null>(null);
   const openMenu = useCallback(
     (id: string, pageY: number, temporary?: boolean) => setMenu({ id, pageY, temporary }),
@@ -109,6 +113,9 @@ export function SessionsHome({
     [groups, activeSessions, recentSessions],
   );
 
+  const menuPinned = rows.some(({ session }) => session.id === menu?.id && session.pinned);
+  const MenuPin = menuPinned ? PinOff : Pin;
+
   const renderRow = useCallback(
     ({ item }: { item: ListRow }) => (
       <SessionListRow
@@ -118,6 +125,7 @@ export function SessionsHome({
         groupTestID={`${testID}-group-${item.group.toLowerCase()}`}
         onPress={onSessionPress}
         onLongPress={openMenu}
+        onAnswer={setAnswer}
         onArchive={onArchive}
       />
     ),
@@ -231,12 +239,32 @@ export function SessionsHome({
         }
       />
 
+      {answer && (
+        <Suspense>
+          <AnswerSheet
+            key={answer}
+            id={answer}
+            rows={rows.map((r) => r.session)}
+            select={setAnswer}
+            open={onSessionPress}
+          />
+        </Suspense>
+      )}
       <Menu
         testID={`${testID}-menu`}
         visible={menu !== null}
         anchorPageY={menu?.pageY ?? 0}
         onClose={() => setMenu(null)}
         rows={[
+          ...(menu && !menu.temporary
+            ? [
+                {
+                  label: menuPinned ? 'Unpin' : 'Pin',
+                  icon: <MenuPin size={18} color={t.text3} />,
+                  onPress: () => togglePin(menu.id),
+                },
+              ]
+            : []),
           ...(onRename && !menu?.temporary
             ? [
                 {
@@ -258,8 +286,8 @@ export function SessionsHome({
           { label: '', sep: true },
           {
             label: menu?.temporary ? 'Discard' : 'Archive',
-            danger: true,
-            icon: <Archive size={18} color={t.red} />,
+            danger: menu?.temporary,
+            icon: <Archive size={18} color={menu?.temporary ? t.red : t.text3} />,
             onPress: () => {
               if (menu) onArchive(menu.id, () => {});
             },

@@ -37,10 +37,17 @@
       "expo-asset",
       "expo-secure-store",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Mainframe uses the camera to scan pairing codes and take photos for chats.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Mainframe attaches photos from your library to agent chats.",
-          "cameraPermission": "Mainframe attaches photos you take to agent chats.",
+          "cameraPermission": "Mainframe uses the camera to scan pairing codes and take photos for chats.",
           "microphonePermission": "Mainframe uses the microphone when you start voice."
         }
       ],

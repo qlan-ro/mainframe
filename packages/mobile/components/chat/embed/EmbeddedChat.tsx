@@ -101,9 +101,8 @@ function ChatDock({
       {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar to close. */}
       <View style={search.searching ? styles.hidden : styles.dockBody}>
         <ComputerStrip {...computer} />
-        <ActiveTasksStrip chatId={chatId} />
         <ReadingBar chatId={chatId} />
-        {!readOnly && !stopped && <AgentOutboxChip chatId={chatId} />}
+        {(readOnly || stopped) && <ActiveTasksStrip chatId={chatId} />}
         {readOnly ? (
           <ReadOnlyFooter />
         ) : stopped ? (
@@ -113,7 +112,18 @@ function ChatDock({
         ) : (
           <>
             {offer && <OfferNote {...offer} />}
-            <EmbeddedComposer chatId={chatId} chat={chat} {...standing} onWrote={computer.dismiss} />
+            <EmbeddedComposer
+              activity={
+                <>
+                  <ActiveTasksStrip chatId={chatId} />
+                  <AgentOutboxChip chatId={chatId} />
+                </>
+              }
+              chatId={chatId}
+              chat={chat}
+              {...standing}
+              onWrote={computer.dismiss}
+            />
           </>
         )}
       </View>

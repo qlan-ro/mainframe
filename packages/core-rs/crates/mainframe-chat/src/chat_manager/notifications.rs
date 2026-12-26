@@ -1,6 +1,6 @@
 use super::ChatShared;
 use mainframe_services::push::StillWaiting;
-use mainframe_types::adapter::ControlRequest;
+use mainframe_types::adapter::{ControlBehavior, ControlRequest};
 use mainframe_types::events::{ChatNotificationKind, ChatNotificationLevel, DaemonEvent};
 use mainframe_types::sync::LockExt as _;
 use std::sync::Arc;
@@ -13,6 +13,18 @@ pub(crate) enum NotificationGate {
 }
 
 impl super::ChatManager {
+    pub async fn answer_notice(
+        &self,
+        chat_id: &str,
+        id: &str,
+        behavior: ControlBehavior,
+        command: Option<&str>,
+    ) -> bool {
+        self.permission_handler
+            .answer_notice(chat_id, id, behavior, command)
+            .await
+    }
+
     /// Tells the person something in the chat, as one line of Mainframe's own.
     pub fn notice(&self, chat_id: &str, text: &str) {
         self.permission_handler.notice(chat_id, text);
@@ -46,13 +58,27 @@ impl ChatShared {
             priority: "high".into(),
         };
         let request_id = request.request_id.clone();
+        let Some(id) = self
+            .permissions
+            .lock_recover()
+            .notice_id(chat_id, &request_id)
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        let title = self
+            .active(chat_id)
+            .and_then(|cell| cell.lock_recover().chat.title.clone())
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or_else(|| "Untitled session".into());
+        let notice = mainframe_services::push::RequestNotice::new(request, id.clone(), title);
         let still_waiting = self.still_waiting(chat_id, move |shared, chat_id| {
             let permissions = shared.permissions.lock_recover();
-            permissions.is_raised(chat_id, &request_id)
+            permissions.notice_id(chat_id, &request_id) == Some(id.as_str())
         });
         let gate = NotificationGate::Permission(request.tool_name.clone());
         self.when_notification_enabled(gate, move || {
-            shared.deps.send_push_while_waiting(push, still_waiting);
+            shared.deps.send_request(push, still_waiting, notice);
         });
     }
 

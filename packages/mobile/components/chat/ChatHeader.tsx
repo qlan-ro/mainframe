@@ -4,10 +4,11 @@ import { View, Pressable, StyleSheet } from 'react-native';
 import { Text } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
-import { ChevronLeft, Search } from 'lucide-react-native';
+import { ChevronLeft } from 'lucide-react-native';
 import { router } from 'expo-router';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { MV_LIGHT, MV_DARK } from '../../theme/tokens';
+import { SessionMenu } from './SessionMenu';
 import { Spin } from '../ui/spin';
 import { ChatWorktreeLine } from './ChatWorktreeLine';
 import { useChatsStore } from '../../store/chats';
@@ -93,17 +94,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
         </View>
 
         <View style={{ width: BUTTON_SIZE }}>
-          {onSearch ? (
-            <Pressable
-              testID="chat-header-search"
-              onPress={onSearch}
-              accessibilityRole="button"
-              accessibilityLabel="Find in chat"
-              className="h-11 w-11 items-center justify-center"
-            >
-              <Search color={t.accentInk} size={20} />
-            </Pressable>
-          ) : null}
+          <SessionMenu chat={opened || openedTask ? undefined : chat} onSearch={onSearch} />
         </View>
       </View>
     </View>

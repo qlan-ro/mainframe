@@ -144,7 +144,14 @@ function VoiceModeSwitch({ snapshot, subject }: { snapshot: VoiceSnapshot; subje
   );
 }
 
-type CardProps = { subject: VoiceSubject; snapshot: VoiceSnapshot; view: VoiceView };
+type CardProps = { subject: VoiceSubject; snapshot: VoiceSnapshot; view: VoiceView; framed?: boolean };
+
+/** Inside a message box voice ends in a line. Above one it is a card of its own. */
+export function voiceFrame(framed?: boolean) {
+  return framed
+    ? 'mx-3 mt-1.5 overflow-hidden rounded-2xl border-hairline border-mv-border bg-mv-content'
+    : 'border-b-hairline border-mv-border';
+}
 
 /** Holds the floating bar back, but not from a screen that is open under another. */
 export function useVoiceShown() {
@@ -156,20 +163,20 @@ export function useVoiceShown() {
   );
 }
 
-/** The voice session of the chat on screen, at the top of its message box. */
-export function VoicePanel({ subject }: { subject: VoiceSubject }) {
+/** The voice session of the chat on screen, in its message box or above it. */
+export function VoicePanel({ subject, framed }: { subject: VoiceSubject; framed?: boolean }) {
   const snapshot = useVoiceSnapshot();
   const view = useVoiceView(snapshot, subject.workerName);
   useVoiceShown();
-  return <VoiceCard {...{ subject, snapshot, view }} />;
+  return <VoiceCard {...{ subject, snapshot, view, framed }} />;
 }
 
-export function VoiceCard({ subject, snapshot, view }: CardProps) {
+export function VoiceCard({ subject, snapshot, view, framed }: CardProps) {
   return (
     <View
       testID="voice-panel"
       accessibilityLabel={`Voice with ${subject.name}`}
-      className="gap-2 border-b-hairline border-mv-border px-4 pb-2 pt-3"
+      className={`gap-2 px-4 pb-2 pt-3 ${voiceFrame(framed)}`}
     >
       <View className="flex-row items-center gap-2">
         <VoiceStateIcon phase={snapshot.phase} tone={view.tone} />

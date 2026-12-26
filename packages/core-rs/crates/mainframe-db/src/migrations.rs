@@ -239,6 +239,13 @@ const MIGRATIONS: &[Migration] = &[
     // The draft revision last published. Unknown for a draft published before this column.
     column!(87, "artifact_draft_bases", "published_revision", "INTEGER"),
     Migration::new(88, v88_removed_projects::up),
+    column!(89, "chats", "failed_at", "TEXT"),
+    column!(
+        90,
+        "devices",
+        "request_previews",
+        "INTEGER NOT NULL DEFAULT 0"
+    ),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

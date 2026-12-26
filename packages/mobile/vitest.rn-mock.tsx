@@ -13,7 +13,7 @@ type BaseProps = {
   [key: string]: unknown;
 };
 
-type TextInputProps = {
+type TextInputProps = Pick<React.InputHTMLAttributes<HTMLInputElement | HTMLTextAreaElement>, 'onFocus' | 'onBlur'> & {
   testID?: string;
   value?: string;
   onChangeText?: (text: string) => void;
@@ -229,54 +229,40 @@ export const FlatList = Object.assign(FlatListImpl, {
 
 // Multiline maps to <textarea> so tests can drive a real selection range: set
 // `selectionStart`/`selectionEnd` on the node, then fire `select`.
-export const TextInput = React.forwardRef<HTMLTextAreaElement | HTMLInputElement, TextInputProps>(
-  (
-    {
-      testID,
-      value,
-      onChangeText,
-      onSelectionChange,
-      style,
-      maxLength,
-      multiline,
-      editable,
-      placeholder,
-      maxFontSizeMultiplier,
-      accessibilityLabel,
-      onSubmitEditing,
+export const TextInput = React.forwardRef<HTMLTextAreaElement | HTMLInputElement, TextInputProps>((props, ref) => {
+  const { testID, value, onChangeText, onSelectionChange, style, maxLength, multiline, editable, placeholder } = props;
+  const { maxFontSizeMultiplier, accessibilityLabel, onSubmitEditing, onFocus, onBlur } = props;
+  const shared = {
+    onFocus,
+    onBlur,
+    'data-testid': testID,
+    'aria-label': accessibilityLabel,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter') onSubmitEditing?.();
     },
-    ref,
-  ) => {
-    const shared = {
-      'data-testid': testID,
-      'aria-label': accessibilityLabel,
-      onKeyDown: (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter') onSubmitEditing?.();
-      },
-      'data-max-font-scale': maxFontSizeMultiplier,
-      value: value ?? '',
-      placeholder,
-      readOnly: editable === false,
-      maxLength,
-      style: flattenStyle(style),
-      onChange: (e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => onChangeText?.(e.target.value),
-      onSelect: (e: React.SyntheticEvent<HTMLTextAreaElement | HTMLInputElement>) =>
-        onSelectionChange?.({
-          nativeEvent: {
-            selection: {
-              start: e.currentTarget.selectionStart ?? 0,
-              end: e.currentTarget.selectionEnd ?? 0,
-            },
+    'data-max-font-scale': maxFontSizeMultiplier,
+    value: value ?? '',
+    placeholder,
+    readOnly: editable === false,
+    maxLength,
+    style: flattenStyle(style),
+    onChange: (e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => onChangeText?.(e.target.value),
+    onSelect: (e: React.SyntheticEvent<HTMLTextAreaElement | HTMLInputElement>) =>
+      onSelectionChange?.({
+        nativeEvent: {
+          selection: {
+            start: e.currentTarget.selectionStart ?? 0,
+            end: e.currentTarget.selectionEnd ?? 0,
           },
-        }),
-    };
-    return multiline ? (
-      <textarea ref={ref as React.Ref<HTMLTextAreaElement>} {...shared} />
-    ) : (
-      <input ref={ref as React.Ref<HTMLInputElement>} {...shared} />
-    );
-  },
-);
+        },
+      }),
+  };
+  return multiline ? (
+    <textarea ref={ref as React.Ref<HTMLTextAreaElement>} {...shared} />
+  ) : (
+    <input ref={ref as React.Ref<HTMLInputElement>} {...shared} />
+  );
+});
 TextInput.displayName = 'TextInput';
 
 export { Keyboard, KeyboardAvoidingView, type KeyboardEvent } from './vitest.rn-keyboard-mock';

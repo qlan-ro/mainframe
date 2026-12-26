@@ -11,12 +11,12 @@ const NativeTextInputWrapper: NativeWrapper | null = requireOptionalNativeModule
   : null;
 
 interface PasteInputWrapperProps {
-  onPaste: (payload: PasteEventPayload) => void;
+  onPaste?: (payload: PasteEventPayload) => void;
   children: ReactElement;
 }
 
 /** Routes system Paste in the wrapped input to `onPaste`; renders the input bare where the module is absent. */
 export function PasteInputWrapper({ onPaste, children }: PasteInputWrapperProps) {
-  if (!NativeTextInputWrapper) return children;
+  if (!NativeTextInputWrapper || !onPaste) return children;
   return <NativeTextInputWrapper onPaste={onPaste}>{children}</NativeTextInputWrapper>;
 }

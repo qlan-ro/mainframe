@@ -1,11 +1,11 @@
+import { FadingName } from '../ui/fading-name';
+import { Spin } from '../ui/spin';
 import { Pressable, View } from 'react-native';
-import { ChevronRight, type LucideIcon } from 'lucide-react-native';
-import { useUniwind } from 'uniwind';
 import { Text } from '../ui/text';
-import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
-
 interface ListRowProps {
-  icon: LucideIcon;
+  /** The row waits for this person, so its warning is a request and not a problem. */
+  waiting?: boolean;
+  running?: boolean;
   title: string;
   detail: string;
   /** What waits for the person, or keeps the row from opening, such as an offline worker. Leads the detail. */
@@ -16,8 +16,7 @@ interface ListRowProps {
   testID: string;
 }
 
-export function ListRow({ icon: Icon, title, detail, warning, context, onPress, testID }: ListRowProps) {
-  const t = useUniwind().theme === 'dark' ? MV_DARK : MV_LIGHT;
+export function ListRow({ waiting, running, title, detail, warning, context, onPress, testID }: ListRowProps) {
   const status = [warning, detail].filter(Boolean).join(' · ');
   return (
     <Pressable
@@ -27,20 +26,21 @@ export function ListRow({ icon: Icon, title, detail, warning, context, onPress, 
       onPress={onPress}
       className="min-h-11 flex-row items-center gap-3 px-4 py-3"
     >
-      <Icon size={18} color={t.text3} />
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={2} className="text-mv-16 font-semibold text-mv-text">
-          {title}
-        </Text>
-        {status ? (
-          <Text numberOfLines={2} className="mt-0.5 text-mv-13 text-mv-text-2">
-            {warning ? <Text className="text-mv-amber">{warning}</Text> : null}
-            {warning && detail ? ' · ' : ''}
-            {detail}
+      <FadingName fill className="text-mv-15 font-medium text-mv-text">
+        {title}
+      </FadingName>
+      {(status || running) && (
+        <View className="flex-row items-center gap-1.5" style={{ maxWidth: '48%' }}>
+          {waiting && <View className="size-2 rounded-full bg-mv-amber" />}
+          {running && <Spin size={13} />}
+          <Text
+            numberOfLines={1}
+            className={`shrink text-mv-13 ${waiting && warning ? 'text-mv-amber' : 'text-mv-text-3'}`}
+          >
+            {status}
           </Text>
-        ) : null}
-      </View>
-      <ChevronRight size={15} color={t.text4} />
+        </View>
+      )}
     </Pressable>
   );
 }

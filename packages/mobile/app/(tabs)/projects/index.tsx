@@ -1,53 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { router } from 'expo-router';
+import { Pressable, ScrollView, View } from 'react-native';
 import { openScreen } from '../../../lib/open-screen';
-import { ProjectGroupList } from '../../../components/projects/ProjectGroupList';
-import { Group, GroupRow } from '../../../components/ui/group';
+import { useProjectDirectory } from '../../../components/projects/useProjectDirectory';
+import { ProjectOverview } from '../../../components/projects/ProjectOverview';
 import { NavBar } from '../../../components/ui/nav-bar';
 import { Text } from '../../../components/ui/text';
-import { useSharedDirectoryPolling } from '../../../hooks/useSharedBots';
-import { useWorkerProjects, type Worker } from '../../../hooks/useWorkers';
-import { cloudOrigin, useCloudAccount } from '../../../lib/cloud/account';
-import { useCloudSignIn } from '../../../lib/cloud/sign-in';
-import { projectGroups } from '../../../lib/project-groups';
+import type { Worker } from '../../../hooks/useWorkers';
+import { useCloudAccount } from '../../../lib/cloud/account';
+
 import { refreshSharedDirectory } from '../../../lib/shared-bots/directory';
 import { MV_TAB_BAR_CLEARANCE } from '../../../theme/tokens';
-
-function useCloudState() {
-  const { account, ended } = useCloudAccount();
-  const signingIn = useCloudSignIn((s) => s.status === 'waiting');
-  if (account) return account.profile.name;
-  if (signingIn) return 'Signing in…';
-  return ended ? 'Signed out' : 'Sign in';
-}
-
-function Connections({ workers }: { workers: Worker[] }) {
-  const cloudState = useCloudState();
-  const cloud = cloudOrigin() !== null;
-  const connected = workers.filter(({ state }) => state === 'connected').length;
-  return (
-    <Group testID="projects-connections">
-      <GroupRow
-        label="Workers"
-        value={workers.length ? `${connected} of ${workers.length} connected` : 'None paired'}
-        chevron
-        last={!cloud}
-        testID="projects-open-workers"
-        onPress={() => openScreen('/workers')}
-      />
-      {cloud && (
-        <GroupRow
-          label="Mainframe Cloud"
-          value={cloudState}
-          chevron
-          last
-          testID="projects-open-cloud"
-          onPress={() => openScreen('/cloud')}
-        />
-      )}
-    </Group>
-  );
-}
 
 function RetryLine({ children, onPress, testID }: { children: string; onPress: () => void; testID: string }) {
   return (
@@ -64,35 +26,16 @@ function retryCopy(workers: Worker[], incomplete: boolean) {
   return incomplete && 'Some conversations couldn’t load. Tap to retry.';
 }
 
-/** The spinner pushes the list down, so only a pull or the first load shows it. */
-function useRefreshControl(loading: boolean, empty: boolean, refresh: () => void) {
-  const [pulled, setPulled] = useState(false);
-  useEffect(() => {
-    if (!loading) setPulled(false);
-  }, [loading]);
-  const onRefresh = () => {
-    setPulled(true);
-    refresh();
-  };
-  return <RefreshControl refreshing={loading && (pulled || empty)} onRefresh={onRefresh} />;
-}
-
 function emptyCopy(workers: Worker[]) {
   if (!workers.length) return 'Add a worker to see its projects.';
-  return workers.every(({ state }) => state === 'disconnected')
-    ? 'Connect a worker to see its projects.'
-    : 'No projects yet. Create one in Mainframe on your computer.';
+  return 'No projects yet. Create one in Mainframe on your computer.';
 }
 
 export default function ProjectsScreen() {
-  const { workers, loading, incomplete, refresh } = useWorkerProjects();
-  const shared = useSharedDirectoryPolling();
-  const groups = useMemo(() => projectGroups(workers, shared.projects), [workers, shared.projects]);
+  const { workers, loading, incomplete, refresh, groups, shared, refreshControl } = useProjectDirectory();
+  const select = (project: string) => router.push({ pathname: '/(tabs)/projects/[project]', params: { project } });
+  const ended = useCloudAccount((s) => s.ended);
   const retry = retryCopy(workers, incomplete);
-  const refreshControl = useRefreshControl(loading, groups.length === 0 && !retry, () => {
-    refresh();
-    void refreshSharedDirectory();
-  });
   return (
     <View className="flex-1 bg-mv-window-bg">
       <NavBar testID="projects-nav-bar" large title="Projects" />
@@ -100,7 +43,12 @@ export default function ProjectsScreen() {
         contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}
         refreshControl={refreshControl}
       >
-        <Connections workers={workers} />
+        <WorkerActions workers={workers} empty={!groups.length && !loading && !retry} />
+        {ended && (
+          <RetryLine testID="projects-cloud" onPress={() => openScreen('/cloud')}>
+            Signed out of Mainframe Cloud. Sign in
+          </RetryLine>
+        )}
         {retry && (
           <RetryLine testID="projects-retry" onPress={refresh}>
             {retry}
@@ -111,15 +59,32 @@ export default function ProjectsScreen() {
             Shared projects couldn’t load. Tap to retry.
           </RetryLine>
         )}
-        {!loading && !retry && groups.length === 0 && (
-          <Text testID="projects-empty" className="px-5 pb-4 text-mv-15 text-mv-text-2">
-            {emptyCopy(workers)}
-          </Text>
-        )}
-        {groups.map((group) => (
-          <ProjectGroupList key={group.key} group={group} showWorker={workers.length > 1} />
-        ))}
+        <ProjectOverview groups={groups} select={select} />
       </ScrollView>
     </View>
+  );
+}
+
+function WorkerActions({ workers, empty }: { workers: Worker[]; empty: boolean }) {
+  const blocked = workers.find((w) => w.state === 'needs-repair');
+  const disconnected = workers.filter((w) => w.state === 'disconnected');
+  const openWorker = (id: string) => openScreen({ pathname: '/(tabs)/settings/worker/[id]', params: { id } });
+  if (blocked)
+    return (
+      <RetryLine testID="projects-worker" onPress={() => openWorker(blocked.server.id)}>
+        {blocked.server.label + ' needs pairing. Pair again'}
+      </RetryLine>
+    );
+  if (!empty) return null;
+  if (workers.length && disconnected.length === workers.length)
+    return disconnected.map(({ server }) => (
+      <RetryLine key={server.id} testID={'connect-' + server.id} onPress={() => openWorker(server.id)}>
+        {'Connect ' + server.label}
+      </RetryLine>
+    ));
+  return (
+    <Text testID="projects-empty" className="px-5 pb-4 text-mv-15 text-mv-text-2">
+      {emptyCopy(workers)}
+    </Text>
   );
 }

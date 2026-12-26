@@ -1,6 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, fireEvent, waitFor } from '@testing-library/react';
+import { act, screen, render, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
+
+const camera = vi.hoisted(() => vi.fn(async () => ({ granted: true })));
+vi.mock('expo-camera', () => ({
+  Camera: { requestCameraPermissionsAsync: camera },
+  CameraView: ({ onBarcodeScanned }: { onBarcodeScanned: (result: { data: string }) => void }) => (
+    <button onClick={() => onBarcodeScanned({ data: 'mainframe://pair?address=https://studio.example&code=ABC123' })}>
+      Read QR
+    </button>
+  ),
+}));
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
@@ -67,9 +77,35 @@ describe('AddServerSheet', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
 
+  it('shows the scanned address and waits for confirmation before contacting it', async () => {
+    const view = render(<AddServerSheet visible onClose={vi.fn()} />);
+    fireEvent.click(view.getByText('Scan the code'));
+    fireEvent.click(await view.findByText('Read QR'));
+    expect(view.getByText('https://studio.example')).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, data: { token: 'paired' } }) });
+    fireEvent.click(view.getByTestId('add-server-sheet-pair'));
+    await waitFor(() => expect(useServersStore.getState().servers[0]?.host).toBe('https://studio.example'));
+  });
+
+  it('offers typing when camera access is denied', async () => {
+    camera.mockResolvedValueOnce({ granted: false });
+    const view = render(<AddServerSheet visible onClose={vi.fn()} />);
+    fireEvent.click(view.getByText('Scan the code'));
+    expect(await view.findByText(/Camera access is off/)).toBeVisible();
+    fireEvent.click(view.getByText('Type it instead'));
+    expect(view.getByTestId('add-server-sheet-url-input')).toBeVisible();
+  });
+
+  function manual(onClose = vi.fn()) {
+    const view = render(<AddServerSheet visible onClose={onClose} />);
+    fireEvent.click(view.getByText('Type it instead'));
+    return view;
+  }
+
   it('advances to the code step once the URL verifies', async () => {
     fetchMock.mockResolvedValueOnce({ ok: true });
-    const { getByTestId, queryByTestId } = render(<AddServerSheet visible onClose={vi.fn()} />);
+    const { getByTestId, queryByTestId } = manual();
 
     fireEvent.change(getByTestId('add-server-sheet-url-input'), {
       target: { value: 'https://studio.mainframe.dev' },
@@ -82,7 +118,7 @@ describe('AddServerSheet', () => {
 
   it('shows an error when the URL is not reachable', async () => {
     fetchMock.mockResolvedValueOnce({ ok: false });
-    const { getByTestId } = render(<AddServerSheet visible onClose={vi.fn()} />);
+    const { getByTestId } = manual();
 
     fireEvent.change(getByTestId('add-server-sheet-url-input'), { target: { value: 'https://dead.example.com' } });
     fireEvent.click(getByTestId('add-server-sheet-verify'));
@@ -94,7 +130,7 @@ describe('AddServerSheet', () => {
     fetchMock.mockRejectedValueOnce(
       new Error('fetch failed: A server with the specified hostname could not be found.'),
     );
-    const { getByTestId } = render(<AddServerSheet visible onClose={vi.fn()} />);
+    const { getByTestId } = manual();
     fireEvent.change(getByTestId('add-server-sheet-url-input'), { target: { value: 'http:/' } });
     fireEvent.click(getByTestId('add-server-sheet-verify'));
     await waitFor(() =>
@@ -109,7 +145,7 @@ describe('AddServerSheet', () => {
       .mockResolvedValueOnce({ ok: true })
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ success: true, data: { token: 'tok-123' } }) });
     const onClose = vi.fn();
-    const { getByTestId } = render(<AddServerSheet visible onClose={onClose} />);
+    const { getByTestId } = manual(onClose);
 
     fireEvent.change(getByTestId('add-server-sheet-url-input'), {
       target: { value: 'https://studio.mainframe.dev' },
@@ -129,7 +165,7 @@ describe('AddServerSheet', () => {
 
   it('keeps the address, and nothing of the code step, when the sheet closes by a swipe', async () => {
     fetchMock.mockResolvedValueOnce({ ok: true });
-    const { getByTestId } = render(<AddServerSheet visible onClose={vi.fn()} />);
+    const { getByTestId } = manual();
     const url = 'https://studio.mainframe.dev';
     fireEvent.change(getByTestId('add-server-sheet-url-input'), { target: { value: url } });
     fireEvent.click(getByTestId('add-server-sheet-verify'));
@@ -137,6 +173,7 @@ describe('AddServerSheet', () => {
     fireEvent.change(getByTestId('pair-code-input-hidden'), { target: { value: 'ABC' } });
 
     act(() => sheet.close());
+    fireEvent.click(screen.getByText('Type it instead'));
     expect((getByTestId('add-server-sheet-url-input') as HTMLInputElement).value).toBe(url);
     fetchMock.mockResolvedValueOnce({ ok: true });
     fireEvent.click(getByTestId('add-server-sheet-verify'));

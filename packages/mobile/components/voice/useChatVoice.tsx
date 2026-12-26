@@ -9,9 +9,9 @@ import { VoiceButton } from './VoiceButton';
 import { VoiceSlot } from './VoiceSlot';
 
 /** A chat that offers no voice still shows the voice of another one. */
-export const ELSEWHERE = { panel: <VoiceElsewhere />, button: null, send: () => false, expect: () => {} };
+const ELSEWHERE = { panel: <VoiceElsewhere framed />, button: null, send: () => false, expect: () => {} };
 
-/** Voice for the chat on screen, once the chat and its worker are known. */
+/** Voice for the chat on screen, whose panel stands above the message box, once the chat and its worker are known. */
 export function useChatVoice(chat: Chat | undefined) {
   const opened = useContext(OpenedConversation);
   const server = useServersStore((s) => s.servers.find(({ id }) => id === s.activeId));
@@ -24,7 +24,7 @@ export function useChatVoice(chat: Chat | undefined) {
   }, [chat, server, bot, reopen]);
   if (!subject) return ELSEWHERE;
   return {
-    panel: <VoiceSlot subject={subject} />,
+    panel: <VoiceSlot framed subject={subject} />,
     button: <VoiceButton subject={subject} />,
     /** Sends typed text aloud. False when voice is not on here, or cannot take it now. */
     send: (text: string) => sendAloud(subject.id, text),

@@ -1,0 +1,51 @@
+import { showToast } from '../store/toast';
+import { Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import { pushTargetChatId, pushWorkerId } from './push-target';
+
+const COMMAND = 'mfCommand';
+const REVIEW = 'mfReview';
+const options = { isAuthenticationRequired: true, opensAppToForeground: true };
+
+export async function registerActions() {
+  if (Platform.OS !== 'ios') return;
+  const reject = { identifier: 'reject', buttonTitle: 'Reject', options: { ...options, isDestructive: true } };
+  await Notifications.setNotificationCategoryAsync(REVIEW, [reject]);
+  await Notifications.setNotificationCategoryAsync(COMMAND, [
+    { identifier: 'allow-once', buttonTitle: 'Allow once', options },
+    reject,
+  ]);
+}
+
+type Content = Pick<Notifications.NotificationContent, 'categoryIdentifier' | 'data' | 'body'>;
+export function notificationDecision({ categoryIdentifier, data, body }: Content, action: 'allow-once' | 'reject') {
+  const chatId = pushTargetChatId(data);
+  const workerId = pushWorkerId(data);
+  const requestId = data?.requestId;
+  if (!chatId || !workerId || typeof requestId !== 'string' || !requestId) return;
+  if (categoryIdentifier !== COMMAND && categoryIdentifier !== REVIEW) return;
+  if (
+    action === 'allow-once' &&
+    (categoryIdentifier !== COMMAND ||
+      data.kind !== 'command' ||
+      !body ||
+      body.length > 80 ||
+      /[^ -~]/.test(body) ||
+      body !== data.command)
+  )
+    return;
+  return { workerId, chatId, requestId, action, ...(action === 'allow-once' ? { command: body } : {}) };
+}
+
+export async function replyToRequest(content: Content, action: 'allow-once' | 'reject') {
+  const decision = notificationDecision(content, action);
+  if (!decision || Platform.OS !== 'ios') throw new Error('Open the session to answer.');
+  const { useServersStore } = await import('../store/servers');
+  const { workerClient } = await import('./worker-client');
+  const { sentBy } = await import('./open-push');
+  const server = sentBy(decision.workerId);
+  if (!server || useServersStore.getState().disconnected.includes(server.id)) throw new Error('Worker unavailable');
+  const { http } = await workerClient(server, 8000);
+  await http.requestEmpty('POST', http.apiBase() + '/api/device/request-answer', decision);
+  showToast(action === 'allow-once' ? 'Allowed once' : 'Request rejected');
+}
