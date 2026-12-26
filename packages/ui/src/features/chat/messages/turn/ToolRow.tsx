@@ -107,11 +107,10 @@ function Receipt({ facts, duration }: { facts: ToolRowFacts; duration?: string }
       <>
         <span className="text-mf-tr-ok">+{facts.diff.added}</span>{' '}
         <span className="text-mf-tr-del">−{facts.diff.removed}</span>
+        {duration && ` · ${duration}`}
       </>
     );
-  // Reads, searches and edits are near-instant; their size is the receipt.
-  const timed = facts.status !== 'success' || !['read', 'write', 'grep', 'glob', 'list'].includes(facts.kind);
-  return <>{receiptText(facts.receipt, timed ? duration : undefined)}</>;
+  return <>{receiptText(facts.receipt, duration)}</>;
 }
 
 const LATE_STATUS = { completed: 'success', failed: 'failed', stopped: 'stopped' } as const;
@@ -127,7 +126,11 @@ function lateEnded(call: ToolRowFacts, end: CompletionStatus): ToolRowFacts {
 }
 
 export function useToolRowPresentation({ unit, part }: Pick<ToolRowProps, 'unit' | 'part'>) {
-  const call = useToolFacts({ unit, part });
+  const raw = useToolFacts({ unit, part });
+  const call =
+    raw.status === 'success' && raw.receipt
+      ? { ...raw, receipt: raw.receipt.replace(/^(exit 0|\d+ lines?)$| · \d+ lines?$/, '') }
+      : raw;
   const startedAt = useBackgroundStart(part.toolCallId);
   const end = useLateEnd(part.toolCallId);
   const facts: ToolRowFacts =
@@ -137,7 +140,7 @@ export function useToolRowPresentation({ unit, part }: Pick<ToolRowProps, 'unit'
         ? lateEnded(call, end)
         : call;
   const { status, kind } = facts;
-  const duration = useStepDuration({ ...facts, running: status === 'running' });
+  const duration = useStepDuration({ ...facts, minimumMs: 10000, running: status === 'running' });
   const { target, filePath } = useRowTarget(part, facts);
   const hasReceipt = Boolean(facts.diff || facts.receipt || duration);
   return {

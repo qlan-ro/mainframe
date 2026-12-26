@@ -6,6 +6,7 @@
  */
 import type { ReactElement, ReactNode, Ref } from 'react';
 import { Slot } from 'radix-ui';
+import { isTouchTranscript } from '../../transcript-density';
 import { cn } from '@/lib/utils';
 import {
   TraceCollapsible,
@@ -85,6 +86,24 @@ function spokenStatus({ statusWord, verb }: RowDisclosureProps): string | undefi
 }
 
 /** The row's words: verb, target, where and receipt. */
+function FileTarget({ path }: { path: string }) {
+  const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+  return (
+    <>
+      <span className="sr-only">{path}</span>
+      <span aria-hidden className="mf-tr-mono text-foreground">
+        {path.slice(slash + 1)}
+      </span>
+      {slash >= 0 && (
+        <span aria-hidden className="mf-tr-mono text-muted-foreground">
+          {' '}
+          {path.slice(0, slash || 1)}
+        </span>
+      )}
+    </>
+  );
+}
+
 function RowLine(props: RowDisclosureProps) {
   const { target, where, receipt, status } = props;
   return (
@@ -96,7 +115,11 @@ function RowLine(props: RowDisclosureProps) {
         {target && (
           <>
             {' '}
-            <span className={cn(props.mono && 'mf-tr-mono')}>{target}</span>
+            {props.filePath ? (
+              <FileTarget path={target} />
+            ) : (
+              <span className={cn(props.mono && 'mf-tr-mono')}>{target}</span>
+            )}
           </>
         )}
       </TraceTitle>
@@ -117,7 +140,7 @@ function Line({ props, trigger }: { props: RowDisclosureProps; trigger?: ReactNo
       data-file-path={props.filePath}
       data-transcript-row-line
       className={cn(
-        'relative flex w-full min-w-0 items-center gap-1',
+        'group/step-line relative flex w-full min-w-0 items-center gap-1',
         props.thinkingCandidate ? 'min-h-6.5' : 'min-h-6',
       )}
     >
@@ -146,6 +169,11 @@ function DisclosureLine({ props }: { props: RowDisclosureProps }) {
           data-testid={`${props.testId}-toggle`}
           title={props.name}
           quietChevron={!!props.statusLine}
+          className={
+            props.tool && !isTouchTranscript()
+              ? '[&>[data-slot=trace-icon]]:opacity-0 group-hover/step-line:[&>[data-slot=trace-icon]]:opacity-100 group-focus-within/step-line:[&>[data-slot=trace-icon]]:opacity-100'
+              : undefined
+          }
         >
           {props.statusLine ?? <RowLine {...props} />}
         </TraceCollapsibleTrigger>
@@ -230,7 +258,9 @@ export function RowAction({
       onClick={busy ? undefined : onClick}
       className={cn(
         'size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:focus-line-inset [&_svg]:size-3.5',
-        hoverOnly ? 'hidden group-focus-within/row:grid group-hover/row:grid [@media(hover:none)]:grid' : 'grid',
+        hoverOnly
+          ? 'grid opacity-0 pointer-events-none group-focus-within/step-line:opacity-100 group-hover/step-line:opacity-100 group-hover/step-line:pointer-events-auto group-focus-within/step-line:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto'
+          : 'grid',
       )}
     >
       {children}

@@ -147,7 +147,7 @@ it.each([
   expect(group('r1')).toHaveAccessibleName('Done: Read 1 file, ran 1 command');
   expect(title(row('b'))).toBe(settled);
   expect(row('b')).toHaveAttribute('title', settled);
-  expect(screen.getByTestId('chat-row-b-receipt')).toHaveTextContent('exit 0');
+  expect(screen.queryByTestId('chat-row-b-receipt')).toBeNull();
   update(done(read('r1'), bash('b', compound, failed)));
   expect(row('b')).toHaveAttribute('title', failure);
   expect(line(row('b'))).toHaveAttribute('data-status', 'error');
