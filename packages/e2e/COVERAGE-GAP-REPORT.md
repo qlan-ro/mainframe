@@ -14,8 +14,8 @@ read in both directions._
 | Metric | Count |
 |---|---|
 | Defined | 2269 |
-| Referenced | 640 |
-| Unused | 1629 |
+| Referenced | 641 |
+| Unused | 1628 |
 | Dead selectors | 22 |
 
 ## Dead selectors
@@ -47,6 +47,7 @@ read in both directions._
 
 | Spec | Live | Dead |
 |---|---|---|
+| activity.ts | 1 | 0 |
 | app-tauri.ts | 0 | 0 |
 | automations-library.spec.ts | 24 | 0 |
 | bots.spec.ts | 27 | 3 |
@@ -81,15 +82,15 @@ read in both directions._
 | history-performance-wire.ts | 0 | 0 |
 | history-performance.ts | 13 | 0 |
 | home.spec.ts | 10 | 3 |
-| layout.spec.ts | 37 | 0 |
+| layout.spec.ts | 38 | 0 |
 | live-adapter.spec.ts | 1 | 0 |
 | mcp-delegate.spec.ts | 24 | 0 |
 | menus.ts | 0 | 0 |
 | model-picker.ts | 2 | 0 |
 | navigation.ts | 6 | 0 |
-| new-session-prefill.spec.ts | 16 | 0 |
-| overlay-scrollbars.spec.ts | 7 | 0 |
-| page-objects.ts | 18 | 0 |
+| new-session-prefill.spec.ts | 18 | 0 |
+| overlay-scrollbars.spec.ts | 8 | 0 |
+| page-objects.ts | 19 | 0 |
 | pages.ts | 7 | 0 |
 | personal-workers.spec.ts | 30 | 0 |
 | plan-clear-context.spec.ts | 6 | 1 |
@@ -107,9 +108,9 @@ read in both directions._
 | session-panel.ts | 1 | 0 |
 | sessions-draft-empty.spec.ts | 22 | 0 |
 | sessions-draft-helpers.ts | 11 | 0 |
-| sessions-draft-navigation.spec.ts | 12 | 0 |
+| sessions-draft-navigation.spec.ts | 13 | 0 |
 | sessions-draft.spec.ts | 18 | 0 |
-| sessions-list.spec.ts | 22 | 0 |
+| sessions-list.spec.ts | 23 | 0 |
 | sessions-rows.spec.ts | 34 | 0 |
 | sessions-tags.spec.ts | 46 | 0 |
 | sessions.spec.ts | 50 | 0 |
@@ -124,10 +125,10 @@ read in both directions._
 | tasks-projects.spec.ts | 19 | 1 |
 | tasks.spec.ts | 163 | 12 |
 | testids.ts | 0 | 0 |
-| title-bar.spec.ts | 14 | 0 |
+| title-bar.spec.ts | 16 | 0 |
 | todos.ts | 0 | 0 |
 | tool-cards-history.spec.ts | 12 | 2 |
-| tool-cards.spec.ts | 57 | 1 |
+| tool-cards.spec.ts | 59 | 1 |
 | transcript-work.spec.ts | 15 | 0 |
 | transcript.spec.ts | 31 | 0 |
 | transcript.ts | 0 | 0 |
@@ -160,8 +161,8 @@ read in both directions._
 | tasks | 118 | 76 |
 | shared | 61 | 61 |
 | bot | 59 | 54 |
-| session | 93 | 46 |
 | worker | 49 | 46 |
+| session | 93 | 45 |
 | voice | 39 | 39 |
 | credentials | 33 | 33 |
 | settings | 52 | 33 |

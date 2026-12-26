@@ -1,7 +1,7 @@
 # e2e — test-ids not referenced by any test
 
 _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e references
-(640). Unused: 1629._
+(641). Unused: 1628._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -843,55 +843,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `bot-worker`
 - `bot-workspace`
 
-## session (46)
-
-- `session-action-project`
-- `session-action-share`
-- `session-handed-off-note`
-- `session-menu-project`
-- `session-menu-search`
-- `session-menu-share`
-- `session-menu-side-chat`
-- `session-more`
-- `session-move-again`
-- `session-move-dismiss`
-- `session-move-failed`
-- `session-moved-note`
-- `session-moved-open`
-- `session-moving`
-- `session-moving-cancel`
-- `session-panel-activity-jump-${…}`
-- `session-panel-activity-loading`
-- `session-panel-activity-retry`
-- `session-panel-activity-stop-${…}`
-- `session-panel-activity-toggle`
-- `session-panel-agents-`
-- `session-panel-attachments-more`
-- `session-panel-bookmark-jump`
-- `session-panel-bookmark-remove`
-- `session-panel-bookmarks`
-- `session-panel-context-file-${…}`
-- `session-panel-launch-empty`
-- `session-panel-launch-loading`
-- `session-panel-launch-restart-`
-- `session-panel-launch-retry`
-- `session-panel-launch-spinner-${…}`
-- `session-panel-mentions-all`
-- `session-panel-none`
-- `session-panel-output-retry`
-- `session-panel-output-running`
-- `session-panel-section-prs`
-- `session-panel-sections`
-- `session-panel-skills-loading`
-- `session-panel-skills-retry`
-- `session-panel-summary-pr-${…}`
-- `session-panel-tasks-attachments`
-- `session-panel-tasks-attachments-clear`
-- `session-panel-tasks-error`
-- `session-panel-tasks-loading`
-- `session-panel-tasks-retry`
-- `session-panel-workflow-phaseless`
-
 ## worker (46)
 
 - `worker-fix-`
@@ -940,6 +891,54 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `worker-setup-who`
 - `worker-setup-why-${…}`
 - `worker-setup-without`
+
+## session (45)
+
+- `session-action-project`
+- `session-action-share`
+- `session-handed-off-note`
+- `session-menu-project`
+- `session-menu-search`
+- `session-menu-share`
+- `session-menu-side-chat`
+- `session-more`
+- `session-move-again`
+- `session-move-dismiss`
+- `session-move-failed`
+- `session-moved-note`
+- `session-moved-open`
+- `session-moving`
+- `session-moving-cancel`
+- `session-panel-activity-jump-${…}`
+- `session-panel-activity-loading`
+- `session-panel-activity-retry`
+- `session-panel-activity-stop-${…}`
+- `session-panel-agents-`
+- `session-panel-attachments-more`
+- `session-panel-bookmark-jump`
+- `session-panel-bookmark-remove`
+- `session-panel-bookmarks`
+- `session-panel-context-file-${…}`
+- `session-panel-launch-empty`
+- `session-panel-launch-loading`
+- `session-panel-launch-restart-`
+- `session-panel-launch-retry`
+- `session-panel-launch-spinner-${…}`
+- `session-panel-mentions-all`
+- `session-panel-none`
+- `session-panel-output-retry`
+- `session-panel-output-running`
+- `session-panel-section-prs`
+- `session-panel-sections`
+- `session-panel-skills-loading`
+- `session-panel-skills-retry`
+- `session-panel-summary-pr-${…}`
+- `session-panel-tasks-attachments`
+- `session-panel-tasks-attachments-clear`
+- `session-panel-tasks-error`
+- `session-panel-tasks-loading`
+- `session-panel-tasks-retry`
+- `session-panel-workflow-phaseless`
 
 ## voice (39)
 
@@ -1043,8 +1042,8 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `settings-pane-computer-use`
 - `settings-pane-credentials`
 - `settings-pane-external-clients`
+- `settings-pane-general`
 - `settings-pane-history`
-- `settings-pane-keybindings`
 - `settings-pane-notifications`
 - `settings-pane-providers`
 - `settings-pane-remote-access`
