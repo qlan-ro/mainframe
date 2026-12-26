@@ -23,7 +23,7 @@ export interface SpotlightRow {
   title: string;
   sub?: string;
   custom?: SessionItem['custom'];
-  preview?: { text: string; term: string };
+  preview?: { text: string; term: string; speaker: string };
   hint?: string;
   tag?: string;
   status?: string;
@@ -36,6 +36,7 @@ interface Args {
   projectId?: string;
   projectPath?: string;
   chatId?: string;
+  vendorSessionId?: string;
   draftFolder: string | undefined;
   sessions: SessionItem[];
   /** Project id → name, for a session row's `sub`. Absent entries (a no-project chat's scratch id) render no sub via `sessionProjectLabel`. */
@@ -82,8 +83,8 @@ function useGitChanges(
   };
 }
 
-function commandRows(term: string, { projectId, chatId }: Args): SpotlightRow[] {
-  return filterCommands(getPaletteCommands(projectId, chatId), term).map((c) => ({
+function commandRows(term: string, { projectId, vendorSessionId }: Args): SpotlightRow[] {
+  return filterCommands(getPaletteCommands(projectId, vendorSessionId), term).map((c) => ({
     type: 'command' as const,
     id: 'command:' + c.id,
     testid: `search-palette-command-row-${c.id}`,
@@ -149,7 +150,7 @@ function sessionRows(args: Args): SpotlightRow[] {
     )
     .sort((a, b) => (archived ? 0 : rank(a) - rank(b)) || b.custom.updatedAt - a.custom.updatedAt);
   const sorted = term || archived ? listed : openChatLast(listed, chatId);
-  return sorted.slice(0, archived ? undefined : term ? 10 : 8).map((s) => {
+  return sorted.slice(0, archived ? 101 : term ? 10 : 8).map((s) => {
     const id = s.remoteId ?? s.id;
     return {
       type: 'session',
@@ -217,7 +218,7 @@ export function useSpotlightResults(args: Args) {
   if (mode === 'sym') return { ...symbols, rows: symbolRows(symbols.symbols) };
   if (mode === 'chg') return files;
   const sessions = sessionRows(args);
-  if (mode === 'archived') return staticRows(sessions);
+  if (mode === 'archived') return { ...staticRows(sessions.slice(0, 100)), limited: sessions.length > 100 };
   const commands = term ? commandRows(term, args) : [];
   const starts = (r: SpotlightRow) => r.title.toLowerCase().startsWith(term.toLowerCase());
   const others = [...sessions, ...destinationRows(args.destinations, term), ...files.rows];

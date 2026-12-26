@@ -39,7 +39,7 @@ function scrollDiagnosticsCommand(): PaletteCommand {
   };
 }
 
-export function getPaletteCommands(projectId?: string, chatId?: string): PaletteCommand[] {
+export function getPaletteCommands(projectId?: string, vendorSessionId?: string): PaletteCommand[] {
   return [
     {
       id: 'new-session',
@@ -60,7 +60,7 @@ export function getPaletteCommands(projectId?: string, chatId?: string): Palette
       hint: chordHint('app.tasks') ?? undefined,
       run: () => shortcutAction('app.tasks')?.(0),
     },
-    ...(chatId ? [copySessionId(chatId)] : []),
+    ...(vendorSessionId ? [copySessionId(vendorSessionId)] : []),
     {
       id: 'review',
       label: 'Review changes…',
@@ -120,13 +120,13 @@ export function filterCommands(cmds: PaletteCommand[], term: string): PaletteCom
   );
 }
 
-function copySessionId(chatId: string): PaletteCommand {
+function copySessionId(vendorSessionId: string): PaletteCommand {
   return {
     id: 'copy-session-id',
     label: 'Copy Session ID',
     run: async () => {
       try {
-        await navigator.clipboard.writeText(chatId);
+        await navigator.clipboard.writeText(vendorSessionId);
         mfToast.success('Session ID copied');
       } catch {
         mfToast.error('Couldn’t copy the session ID');

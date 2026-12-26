@@ -29,6 +29,7 @@ interface Props {
   rows: SpotlightRow[];
   loading: boolean;
   failed: boolean;
+  limited?: boolean;
   picker?: boolean;
   onClose: () => void;
   notice?: React.ReactNode;
@@ -45,7 +46,18 @@ function sections(rows: SpotlightRow[], parsed: ParsedQuery) {
   return sections;
 }
 
-export function PaletteList({ parsed, query, setQuery, rows, loading, failed, picker, onClose, notice }: Props) {
+export function PaletteList({
+  parsed,
+  query,
+  setQuery,
+  rows,
+  loading,
+  limited,
+  failed,
+  picker,
+  onClose,
+  notice,
+}: Props) {
   const [selected, select] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const active = rows.some((row) => row.id === selected) ? selected : (rows[0]?.id ?? '');
@@ -86,7 +98,7 @@ export function PaletteList({ parsed, query, setQuery, rows, loading, failed, pi
           </InputGroupAddon>
         )}
       </CommandInput>
-      <Results {...{ notice, loading, empty, rows, parsed, confirm, failed }} />
+      <Results {...{ limited, notice, loading, empty, rows, parsed, confirm, failed }} />
       <Footer
         parsed={parsed}
         onClose={onClose}
@@ -100,6 +112,7 @@ export function PaletteList({ parsed, query, setQuery, rows, loading, failed, pi
 }
 
 function Results({
+  limited,
   notice,
   loading,
   empty,
@@ -107,7 +120,7 @@ function Results({
   parsed,
   confirm,
   failed,
-}: Pick<Props, 'notice' | 'loading' | 'rows' | 'parsed' | 'failed'> & {
+}: Pick<Props, 'limited' | 'notice' | 'loading' | 'rows' | 'parsed' | 'failed'> & {
   empty: string;
   confirm: (row: SpotlightRow) => void;
 }) {
@@ -126,6 +139,11 @@ function Results({
       {failed && rows.length > 0 && (
         <p role="status" className="px-3 py-2 text-meta text-muted-foreground">
           Couldn’t search all files.
+        </p>
+      )}
+      {limited && (
+        <p role="status" className="px-3 py-2 text-meta text-muted-foreground">
+          Showing 100 sessions. Narrow your search to see others.
         </p>
       )}
       {notice}

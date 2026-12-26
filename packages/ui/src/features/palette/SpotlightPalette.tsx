@@ -68,6 +68,8 @@ function SearchBody(props: BodyProps) {
     parsed,
     port,
     ...identity,
+    vendorSessionId: threadItemsToSessionItems(threadItems).find((s) => (s.remoteId ?? s.id) === identity.chatId)
+      ?.custom.vendorSessionId,
     draftFolder: identity.draftFolder,
     sessions,
     projectNames,

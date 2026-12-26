@@ -1,4 +1,3 @@
-/** The ⌘K palette end to end: what each mode lists, and what picking a row does. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { StoreApi } from 'zustand';
@@ -46,7 +45,7 @@ vi.mock('@/features/sessions/use-projects', () => ({
 }));
 const session = (id: string, title: string, custom: object) => ({ id, remoteId: id, title, status: 'regular', custom });
 const threadItems = [
-  session('c1', 'Build palette', { projectId: 'p' }),
+  session('c1', 'Build palette', { projectId: 'p', vendorSessionId: 'provider-1' }),
   session('c2', 'Fix the editor', { projectId: 'unknown' }),
   session('c3', 'Build a scratch chat', { projectId: 'mainframe-no-project', noProject: true }),
 ];
@@ -234,10 +233,14 @@ it('gives a matching command first place without a prefix', async () => {
 
 it('opens Find at the last match when a conversation snippet is chosen', async () => {
   const { useFindInChatStore } = await import('@/features/chat/find/find-in-chat-store');
-  request.mockResolvedValue({ hits: [{ id: 'c1', snippet: 'Retry after a timeout' }], skipped: 0, elapsedMs: 7 });
+  request.mockResolvedValue({
+    hits: [{ id: 'c1', role: 'assistant', snippet: 'Retry after a timeout' }],
+    skipped: 0,
+    elapsedMs: 7,
+  });
   type('timeout');
   const row = await screen.findByTestId(/^search-palette-conversation-row-/);
-  expect(row).toHaveTextContent('Retry after a timeout');
+  expect(row).toHaveTextContent('Agent · Retry after a timeout');
   fireEvent.click(row);
   expect(useFindInChatStore.getState()).toMatchObject({
     query: 'timeout',
@@ -265,4 +268,37 @@ it('lists a changed file once before other file matches and opens its diff', asy
   expect(rows()).toEqual(['a.tssrcM', 'a.tstest']);
   fireEvent.keyDown(get('input'), { key: 'Enter' });
   expect(emit).toHaveBeenCalledWith({ type: 'open-diff', path: 'src/a.ts' });
+});
+
+it('copies the provider session ID and omits the command before one exists', () => {
+  const writeText = vi.fn();
+  const old = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  try {
+    type('>copy session');
+    fireEvent.click(get('command-row-copy-session-id'));
+    expect(writeText).toHaveBeenCalledWith('provider-1');
+    act(() => workIn({ chatId: 'c2' }));
+    open();
+    type('>copy session');
+    expect(rows()).toEqual([]);
+  } finally {
+    if (old) Object.defineProperty(navigator, 'clipboard', old);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  }
+});
+
+it('limits archived results and invites a narrower search', async () => {
+  fireEvent.keyDown(get('input'), { key: 'Escape' });
+  listChats.mockResolvedValueOnce(
+    Array.from({ length: 101 }, (_, i) => ({
+      id: String(i),
+      title: 'Archived ' + i,
+      status: 'archived',
+      projectId: 'p',
+    })),
+  );
+  act(() => useOverlaysStore.getState().setPaletteOpen(true, 'archived'));
+  await screen.findByText(/narrow/i);
+  expect(rows()).toHaveLength(100);
 });

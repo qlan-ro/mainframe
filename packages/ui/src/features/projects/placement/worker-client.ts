@@ -100,12 +100,17 @@ async function targetOf(workerId: string): Promise<Target> {
 function timedFetch(label: string): ClientFetch {
   return async (url, init) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const signal = init.signal as AbortSignal | undefined;
+    const abort = () => controller.abort();
+    if (signal?.aborted) abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(abort, TIMEOUT_MS);
     try {
       return await fetch(url, { ...(init as RequestInit), signal: controller.signal });
     } catch {
       throw new WorkerOffline(label);
     } finally {
+      signal?.removeEventListener('abort', abort);
       clearTimeout(timer);
     }
   };

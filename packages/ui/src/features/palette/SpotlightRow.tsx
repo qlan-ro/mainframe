@@ -50,7 +50,7 @@ export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelec
         </span>
         {row.preview && (
           <span className="truncate text-meta text-muted-foreground">
-            <Snippet {...row.preview} />
+            {row.preview.speaker} · <Snippet {...row.preview} />
           </span>
         )}
       </div>

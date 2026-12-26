@@ -8,7 +8,7 @@ import { chatToSessionItem, type SessionItem } from '../sessions/view-model/chat
 import type { SpotlightRow } from './use-spotlight-results';
 
 interface Answer {
-  hits: { id: string; snippet: string }[];
+  hits: { id: string; snippet: string; role: 'user' | 'assistant' }[];
   skipped: number;
   elapsedMs: number;
 }
@@ -16,6 +16,7 @@ interface Match {
   workerId: string;
   session: SessionItem;
   snippet: string;
+  role: 'user' | 'assistant';
 }
 interface Page {
   matches: Match[];
@@ -36,20 +37,20 @@ async function searchWorker(
   try {
     const remote = local ? null : await workerApi(workerId);
     if (remote)
-      sessions = withoutTaskChats((await remote.sessions.history()).map(chatToSessionItem)).sort(
+      sessions = withoutTaskChats((await remote.sessions.history(signal)).map(chatToSessionItem)).sort(
         (a, b) => b.custom.updatedAt - a.custom.updatedAt,
       );
     for (let i = 0; i < sessions.length && matches.length < 8 && !signal.aborted; i += 24) {
       const batch = sessions.slice(i, i + 24);
       const ids = batch.map((s) => s.remoteId ?? s.id);
       const answer = remote
-        ? await remote.sessions.searchText(ids, query)
+        ? await remote.sessions.searchText(ids, query, signal)
         : await request<Answer>('POST', apiBase() + '/api/chats/search/text', { ids, query }, signal);
       if (signal.aborted) return;
       skipped += answer.skipped;
       for (const hit of answer.hits) {
         const session = batch[ids.indexOf(hit.id)];
-        if (session && matches.length < 8) matches.push({ session, workerId, snippet: hit.snippet });
+        if (session && matches.length < 8) matches.push({ session, workerId, snippet: hit.snippet, role: hit.role });
       }
       if (answer.hits.length) report({ matches: [...matches], done: false });
     }
@@ -65,19 +66,35 @@ async function searchWorker(
 }
 
 export function useConversations(term: string, sessions: SessionItem[] | undefined, revision: number) {
-  const workers = useWorkerSessions((s) => s.workers);
+  const workers = useWorkerSessions((s) =>
+    JSON.stringify(
+      Object.keys(s.workers)
+        .sort()
+        .map((id) => [id, s.workers[id]?.online]),
+    ),
+  );
   const [results, set] = useState<{ term: string; pages: Record<string, Page> }>({ term: '', pages: {} });
   useEffect(() => {
     if (!sessions || term.length < 2) return;
     const controller = new AbortController();
     const local = getActiveDaemon().id;
     const pages: Record<string, Page> = {};
+    const publish = () => {
+      set((old) => {
+        if (old.term !== term) return { term, pages: { ...pages } };
+        const next = { ...pages };
+        for (const [key, page] of Object.entries(next)) {
+          if (!page.done && !page.matches.length) next[key] = { ...page, matches: old.pages[key]?.matches ?? [] };
+        }
+        return { term, pages: next };
+      });
+    };
     const run = (id: string, items: SessionItem[]) => {
       pages[id] = { matches: [], done: false };
       void searchWorker(id, items, term, controller.signal, (page) => {
         if (controller.signal.aborted) return;
         pages[id] = page;
-        set({ term, pages: { ...pages } });
+        publish();
       });
     };
     const timer = setTimeout(() => {
@@ -85,12 +102,12 @@ export function useConversations(term: string, sessions: SessionItem[] | undefin
         local,
         [...sessions].sort((a, b) => b.custom.updatedAt - a.custom.updatedAt),
       );
-      for (const [id, worker] of Object.entries(workers)) {
+      for (const [id, online] of JSON.parse(workers) as [string, boolean][]) {
         if (id === local) continue;
-        if (!worker.online) pages[id] = { matches: [], done: true, notice: workerLabel(id) + ' is offline.' };
-        else run(id, worker.items);
+        if (!online) pages[id] = { matches: [], done: true, notice: workerLabel(id) + ' is offline.' };
+        else run(id, []);
       }
-      set({ term, pages: { ...pages } });
+      publish();
     }, 300);
     return () => {
       clearTimeout(timer);
@@ -111,14 +128,14 @@ export function conversationRows(
   projects: Map<string, string>,
   open: (worker: string, id: string, term: string) => void,
 ): SpotlightRow[] {
-  return matches.map(({ session, workerId, snippet }) => {
+  return matches.map(({ session, workerId, snippet, role }) => {
     const id = session.remoteId ?? session.id;
     return {
       type: 'conversation',
       id: `conversation:${workerId}:${id}`,
       testid: `search-palette-conversation-row-${workerId}-${id}`,
       title: session.title ?? 'Untitled',
-      preview: { term, text: snippet },
+      preview: { term, text: snippet, speaker: role === 'user' ? 'You' : 'Agent' },
       custom: session.custom,
       sub: workerId === getActiveDaemon().id ? projects.get(session.custom.projectId) : workerLabel(workerId),
       tag: session.status === 'archived' ? 'Archived' : undefined,
