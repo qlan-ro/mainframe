@@ -11,6 +11,7 @@ import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
 import { createArtifactPreviewsApi } from '@qlan-ro/mainframe-client-core/api/artifact-previews';
 import { createPrivateForkApi } from '@qlan-ro/mainframe-client-core/api/private-fork';
+import { createFilesApi } from '@qlan-ro/mainframe-client-core/api/files';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import { createSessionMovesApi, type MoveRemote } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
@@ -37,6 +38,7 @@ import type {
   NewProjectBot,
   Project,
   ProjectBot,
+  RecentFoldersResponse,
   ReleasedForks,
 } from '@qlan-ro/mainframe-types';
 import { useSyncExternalStore } from 'react';
@@ -136,7 +138,10 @@ export interface WorkerApi {
   /** The AI providers it knows, installed or not. */
   adapters(): Promise<AdapterInfo[]>;
   projects(): Promise<Project[]>;
-  createProject(name: string): Promise<Project>;
+  recentFolders(): Promise<RecentFoldersResponse>;
+  folders: Pick<ReturnType<typeof createFilesApi>, 'openFolder'>;
+  clones: Pick<ReturnType<typeof createSessionMovesApi>, 'startClone' | 'cloneStatus' | 'cancelClone'>;
+  createProject(name: string, folders?: string[]): Promise<Project>;
   directory(projectId: string): Promise<BotDirectory>;
   create(projectId: string, input: NewProjectBot): Promise<ProjectBot>;
   skills(projectId: string, adapterId: string): Promise<BotSkill[]>;
@@ -204,8 +209,12 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     pairing: `${target.baseUrl}\n${target.token ?? ''}`,
     endpoint: { baseUrl: target.baseUrl, token: target.token },
     adapters: () => call(createAdaptersApi(http, browserQuery).getAdapters(0)),
+    recentFolders: () =>
+      call(http.request<RecentFoldersResponse>('GET', `${http.apiBase()}/api/filesystem/recent-folders`)),
+    folders: createFilesApi(http, browserQuery),
     projects: () => call(projects.getProjects(0)),
-    createProject: (name) => change(projects.createNamedProject(0, name, [])),
+    clones: createSessionMovesApi(http, 0),
+    createProject: (name, folders = []) => change(projects.createNamedProject(0, name, folders)),
     directory: (projectId) => call(bots.list(0, projectId)),
     create: (projectId, input) => call(bots.create(0, projectId, input)),
     skills: (projectId, adapterId) => call(bots.skills(0, projectId, adapterId)),

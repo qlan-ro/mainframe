@@ -6,6 +6,7 @@ import { folderName } from '../../projects/folder-name';
 
 interface Props {
   root: string;
+  loading: boolean;
   paths: string[];
   picked: string[];
   existing?: string[];
@@ -13,12 +14,20 @@ interface Props {
   navigate: (path: string) => void;
 }
 
-export function FolderList({ root, paths, picked, existing, choose, navigate }: Props) {
+export function FolderList({ root, loading, paths, picked, existing, choose, navigate }: Props) {
   const [query, filter] = useState('');
   const parent = root.slice(0, root.lastIndexOf('/')) || '/';
   const matches = paths.filter((path) => folderName(path).toLowerCase().includes(query.toLowerCase()));
   return (
-    <div className="px-3 py-1">
+    <div
+      className="px-3 py-1"
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' || root === '~' || root === '/') return;
+        if (e.target instanceof HTMLInputElement && query) return;
+        e.preventDefault();
+        navigate(parent);
+      }}
+    >
       <div className="flex items-center gap-1">
         {root !== '~' && root !== '/' && (
           <Button
@@ -32,6 +41,7 @@ export function FolderList({ root, paths, picked, existing, choose, navigate }: 
           </Button>
         )}
         <Input
+          autoFocus
           value={query}
           onChange={(e) => filter(e.target.value)}
           placeholder="Filter folders"
@@ -67,7 +77,11 @@ export function FolderList({ root, paths, picked, existing, choose, navigate }: 
           </Button>
         </div>
       ))}
-      {!matches.length && <p className="text-sm text-muted-foreground">No matching folders.</p>}
+      {!loading && !matches.length && (
+        <p data-testid="directory-picker-empty" className="py-4 text-center text-sm text-muted-foreground">
+          {query ? 'No matching folders.' : 'No folders here.'}
+        </p>
+      )}
     </div>
   );
 }

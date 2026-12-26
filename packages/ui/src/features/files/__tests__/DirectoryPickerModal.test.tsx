@@ -266,3 +266,29 @@ it('adds several folders together and excludes ones already linked', async () =>
   await click(get('confirm'));
   expect(onMultiple).toHaveBeenCalledWith(['/b', '/c']);
 });
+
+it('keeps ticks through empty folders, keyboard navigation and a restart until confirmed', async () => {
+  browse.mockResolvedValueOnce([folder('/a'), folder('/b')]);
+  const view = render(<DirectoryPickerModal />);
+  const pick = () =>
+    act(async () => {
+      void useDirectoryPicker.getState().pickDirectory({ onMultiple: vi.fn(), scope: 'create' });
+    });
+  await pick();
+  await click(get('row-/a'));
+  typePath('/empty');
+  await press('Enter');
+  expect(get('up')).toBeVisible();
+  expect(get('filter')).toHaveFocus();
+  await act(async () => fireEvent.keyDown(get('filter'), { key: 'ArrowLeft' }));
+  expect(get('path-input')).toHaveValue('/');
+  await click(get('cancel'));
+  view.unmount();
+  browse.mockResolvedValueOnce([folder('/a'), folder('/b')]);
+  render(<DirectoryPickerModal />);
+  await pick();
+  expect(get('row-/a')).toHaveAttribute('aria-pressed', 'true');
+  await click(get('confirm'));
+  await pick();
+  expect(get('confirm')).toBeDisabled();
+});

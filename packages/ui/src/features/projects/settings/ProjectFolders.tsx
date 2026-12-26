@@ -114,6 +114,7 @@ function LinkedFolders({ projectId }: { projectId: string }) {
   async function add() {
     const path = await pick({
       mode: 'directory',
+      scope: 'project:' + projectId,
       existing: paths,
       onMultiple: (added) => void change([...(paths ?? []), ...added]),
     });
