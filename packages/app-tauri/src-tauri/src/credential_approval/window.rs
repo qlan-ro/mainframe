@@ -37,7 +37,7 @@ pub fn show(app: &AppHandle) -> Result<(), Failure> {
     }
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(PAGE.into()))
         .title("Mainframe")
-        .inner_size(440.0, 560.0)
+        .inner_size(510.0, 560.0)
         .min_inner_size(440.0, 320.0)
         .maximizable(false)
         .minimizable(false)

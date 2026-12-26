@@ -87,7 +87,8 @@ pub fn approval_bytes(request: &PendingRequest, value: Option<&SecretValue>) -> 
         .chain(credential_parts(fields.credential.as_ref()))
         .chain(value)
         .chain(grant_parts(fields.grant.as_ref()))
-        .chain([text(fields.new_public_key.as_ref())]);
+        .chain([text(fields.new_public_key.as_ref())])
+        .chain(fields.grant.as_ref().and_then(|g| g.send.clone()));
     let mut bytes = Vec::new();
     for part in parts {
         // Fields are far below 4 GiB: every one is bounded where it enters.

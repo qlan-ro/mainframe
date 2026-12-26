@@ -123,14 +123,21 @@ describe('changes', () => {
     expect(worker.credentials).toEqual([]);
   });
 
-  it('shows who can use a credential and removes that', async () => {
+  it.each<[string, CredentialGrant, string]>([
+    ['Finch', grant, 'Read only in “Fix login”'],
+    [
+      'Every session',
+      { ...grant, grantee: { kind: 'every_session', id: 'cred-1' }, duration: 'always', chatId: null },
+      'Every sessionRead only',
+    ],
+  ])('shows and revokes access for %s', async (holder, access, scope) => {
     connect(worker);
-    worker.grants = [grant];
+    worker.grants = [access];
     show();
-    expect(await screen.findByTestId('credentials-row-cred-1')).toHaveTextContent('Used by Finch');
+    expect(await screen.findByTestId('credentials-row-cred-1')).toHaveTextContent(`Used by ${holder}`);
     await choose('grants');
     const row = await screen.findByTestId('credentials-grant-grant-1');
-    await waitFor(() => expect(row).toHaveTextContent('Read only in “Fix login”'));
+    await waitFor(() => expect(row).toHaveTextContent(scope));
     fireEvent.click(within(row).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(screen.queryByTestId('credentials-grant-grant-1')).toBeNull());
     expect(worker.grants).toEqual([]);

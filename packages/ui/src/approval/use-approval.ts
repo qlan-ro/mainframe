@@ -43,7 +43,7 @@ export function useApproval(valueRef: RefObject<HTMLInputElement | null>) {
     };
   }, [expiresAt]);
 
-  async function answer(kind: 'approve' | 'decline') {
+  async function answer(kind: 'approve' | 'decline', every = false) {
     if (state.phase !== 'open') return;
     const { request } = state.view;
     setState({ ...state, busy: kind, problem: null });
@@ -51,7 +51,7 @@ export function useApproval(valueRef: RefObject<HTMLInputElement | null>) {
       if (kind === 'decline') await approvalWindow.decline(request.id);
       else {
         const typed = request.value === 'with_approval' ? (valueRef.current?.value.trim() ?? '') : null;
-        await approvalWindow.approve(request.id, typed);
+        await approvalWindow.approve(request.id, typed, every);
       }
       if (valueRef.current) valueRef.current.value = '';
     } catch (error) {
@@ -59,5 +59,5 @@ export function useApproval(valueRef: RefObject<HTMLInputElement | null>) {
     }
   }
 
-  return { state, readable, approve: () => answer('approve'), decline: () => answer('decline') };
+  return { state, readable, approve: (every = false) => answer('approve', every), decline: () => answer('decline') };
 }

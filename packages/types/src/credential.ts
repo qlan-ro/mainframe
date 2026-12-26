@@ -22,7 +22,7 @@ export interface Credential {
 }
 
 export interface CredentialGrantee {
-  kind: 'project' | 'bot';
+  kind: 'project' | 'bot' | 'every_session';
   id: string;
 }
 
@@ -103,6 +103,8 @@ export interface CredentialRequest {
         projectName: string;
         /** The chat works on a task another chat delegated to it. */
         delegated: boolean;
+        send?: string | null;
+        sessionName?: string;
       })
     | null;
   newPublicKey: string | null;

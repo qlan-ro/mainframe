@@ -34,18 +34,21 @@ fn on_screen(request: Request) -> (Desk, Arc<FakeDaemon>, Instant) {
 #[test]
 fn an_approved_request_is_signed_with_the_value_from_the_window() {
     let (desk, daemon, now) = on_screen(create_request());
-    assert_eq!(desk.approve("req-1", None, now), Err(Failure::ValueMissing));
     assert_eq!(
-        desk.approve("req-1", typed(""), now),
+        desk.approve("req-1", None, false, now),
+        Err(Failure::ValueMissing)
+    );
+    assert_eq!(
+        desk.approve("req-1", typed(""), false, now),
         Err(Failure::ValueMissing)
     );
     assert_eq!(daemon.signatures(), 0);
 
-    assert_eq!(desk.approve("req-1", typed("s3cret"), now), Ok(()));
+    assert_eq!(desk.approve("req-1", typed("s3cret"), false, now), Ok(()));
     let approved = daemon.state.lock().unwrap().approved_value.clone();
     assert_eq!(approved, Some(Some("s3cret".into())));
     assert_eq!(
-        desk.approve("req-1", typed("s3cret"), now),
+        desk.approve("req-1", typed("s3cret"), false, now),
         Err(Failure::NotOpen)
     );
 }
@@ -57,14 +60,17 @@ fn a_request_that_was_just_shown_or_never_shown_is_not_approved() {
     let start = Instant::now();
     desk.open(daemon.as_worker(), "req-1").unwrap();
     assert_eq!(
-        desk.approve("req-1", None, start + LATER),
+        desk.approve("req-1", None, false, start + LATER),
         Err(Failure::TooSoon)
     );
     desk.show(start + LATER).unwrap();
     let click = start + LATER + Duration::from_millis(300);
-    assert_eq!(desk.approve("req-1", None, click), Err(Failure::TooSoon));
+    assert_eq!(
+        desk.approve("req-1", None, false, click),
+        Err(Failure::TooSoon)
+    );
     assert_eq!(daemon.signatures(), 0);
-    assert_eq!(desk.approve("req-1", None, click + LATER), Ok(()));
+    assert_eq!(desk.approve("req-1", None, false, click + LATER), Ok(()));
 }
 
 #[test]
@@ -80,9 +86,15 @@ fn another_key_on_the_worker_signs_nothing() {
     // The same when the key is swapped while the request is on screen.
     let (desk, daemon, now) = on_screen(grant_request());
     daemon.change(|state| state.public_key = Some(OTHER.into()));
-    assert_eq!(desk.approve("req-1", None, now), Err(Failure::OtherKey));
+    assert_eq!(
+        desk.approve("req-1", None, false, now),
+        Err(Failure::OtherKey)
+    );
     assert_eq!(daemon.signatures(), 0);
-    assert_eq!(desk.approve("req-1", None, now), Err(Failure::NotOpen));
+    assert_eq!(
+        desk.approve("req-1", None, false, now),
+        Err(Failure::NotOpen)
+    );
 }
 
 #[test]
@@ -94,7 +106,10 @@ fn a_request_of_another_worker_signs_nothing() {
 
     let (desk, daemon, now) = on_screen(grant_request());
     daemon.change(|state| state.worker_id = "worker-2".into());
-    assert_eq!(desk.approve("req-1", None, now), Err(Failure::OtherWorker));
+    assert_eq!(
+        desk.approve("req-1", None, false, now),
+        Err(Failure::OtherWorker)
+    );
     assert_eq!(daemon.signatures(), 0);
 }
 
@@ -125,16 +140,22 @@ fn a_request_that_ended_or_changed_is_not_approved() {
     for code in ["request_expired", "request_used", "request_not_found"] {
         let (desk, daemon, now) = on_screen(grant_request());
         daemon.change(|state| state.ended = Some(code));
-        let approved = desk.approve("req-1", None, now);
+        let approved = desk.approve("req-1", None, false, now);
         assert_eq!(approved, Err(Failure::Refused(code.into())));
         assert_eq!(daemon.signatures(), 0, "{code}");
-        assert_eq!(desk.approve("req-1", None, now), Err(Failure::NotOpen));
+        assert_eq!(
+            desk.approve("req-1", None, false, now),
+            Err(Failure::NotOpen)
+        );
         assert_eq!(desk.close(), None, "{code} no longer waits");
     }
 
     let (desk, daemon, now) = on_screen(grant_request());
     daemon.change(|state| state.request.grant.as_mut().unwrap().grantee_name = "Wren".into());
-    assert_eq!(desk.approve("req-1", None, now), Err(Failure::Changed));
+    assert_eq!(
+        desk.approve("req-1", None, false, now),
+        Err(Failure::Changed)
+    );
     assert_eq!(daemon.signatures(), 0);
 }
 
@@ -142,7 +163,10 @@ fn a_request_that_ended_or_changed_is_not_approved() {
 fn a_declined_request_cannot_be_approved() {
     let (desk, daemon, now) = on_screen(grant_request());
     assert_eq!(desk.decline("req-1"), Ok(()));
-    assert_eq!(desk.approve("req-1", None, now), Err(Failure::NotOpen));
+    assert_eq!(
+        desk.approve("req-1", None, false, now),
+        Err(Failure::NotOpen)
+    );
     assert_eq!(daemon.signatures(), 0);
     assert_eq!(desk.close(), None);
 }
@@ -151,10 +175,10 @@ fn a_declined_request_cannot_be_approved() {
 fn a_refusal_that_can_be_fixed_keeps_the_request() {
     let (desk, daemon, now) = on_screen(create_request());
     daemon.change(|state| state.refuses = Some("keychain_locked"));
-    let refused = desk.approve("req-1", typed("v"), now);
+    let refused = desk.approve("req-1", typed("v"), false, now);
     assert_eq!(refused, Err(Failure::Refused("keychain_locked".into())));
     daemon.change(|state| state.refuses = None);
-    assert_eq!(desk.approve("req-1", typed("v"), now), Ok(()));
+    assert_eq!(desk.approve("req-1", typed("v"), false, now), Ok(()));
 }
 
 #[test]
@@ -167,7 +191,10 @@ fn a_request_on_screen_is_not_replaced_and_closing_leaves_it_waiting() {
     assert_eq!(again, Ok(Shown::Already));
 
     assert_eq!(desk.close().unwrap().request_id, "req-1");
-    assert_eq!(desk.approve("req-1", None, now), Err(Failure::NotOpen));
+    assert_eq!(
+        desk.approve("req-1", None, false, now),
+        Err(Failure::NotOpen)
+    );
     assert!(daemon.state.lock().unwrap().ended.is_none());
     assert_eq!(desk.open(other.as_worker(), "req-2"), Ok(Shown::Now));
 }
@@ -249,4 +276,21 @@ fn the_window_gets_the_old_rules_and_the_chat_title_without_what_is_unseen() {
     desk.open(daemon.as_worker(), "req-1").unwrap();
     let title = desk.show(Instant::now()).unwrap().chat_title;
     assert_eq!(title.as_deref(), Some("Fix login"));
+}
+
+#[test]
+fn the_mac_signs_every_session_only_for_an_agent_send() {
+    let mut request = grant_request();
+    let grant = request.grant.as_mut().unwrap();
+    grant.duration = super::wire::Duration::Once;
+    grant.send = Some("GET https://api.example.com/items".into());
+    let (desk, daemon, now) = on_screen(request);
+    assert_eq!(desk.approve("req-1", None, true, now), Ok(()));
+    assert_eq!(daemon.signatures(), 1);
+    let (desk, daemon, now) = on_screen(grant_request());
+    assert_eq!(
+        desk.approve("req-1", None, true, now),
+        Err(Failure::Changed)
+    );
+    assert_eq!(daemon.signatures(), 0);
 }

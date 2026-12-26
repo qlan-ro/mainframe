@@ -108,7 +108,8 @@ fn covers(grant: &CredentialGrant, asked: &Change) -> bool {
     };
     lasts
         && grant.credential_id == *credential_id
-        && grant.grantee == *grantee
+        && (grant.grantee.kind == mainframe_types::credential::GranteeKind::EverySession
+            || grant.grantee == *grantee)
         && grant.access.includes(*access)
 }
 

@@ -158,6 +158,7 @@ impl Desk {
         &self,
         request_id: &str,
         value: Option<Secret>,
+        every_session: bool,
         now: Instant,
     ) -> Result<(), Failure> {
         let _turn = self.turn.try_lock().map_err(|_| Failure::TooSoon)?;
@@ -176,9 +177,21 @@ impl Desk {
         let key = self
             .key_for_unchanged(&worker, &request)
             .map_err(|failure| self.end(request_id, failure))?;
+        let mut bytes = approval_bytes(&request, value.as_ref());
+        if every_session {
+            if !request
+                .grant
+                .as_ref()
+                .is_some_and(|g| g.send.is_some() && g.duration == super::wire::Duration::Once)
+            {
+                return Err(Failure::Changed);
+            }
+            bytes.extend_from_slice(b"every_session");
+        }
         let approval = Approval {
+            every_session,
             key_id: key.id(),
-            signature: key.sign(&approval_bytes(&request, value.as_ref())),
+            signature: key.sign(&bytes),
             value: value.as_ref(),
         };
         if let Err(failure) = worker.daemon.approve(request_id, approval) {

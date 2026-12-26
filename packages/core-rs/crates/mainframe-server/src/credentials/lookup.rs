@@ -100,6 +100,11 @@ pub(super) fn is_allowed_address(credential: &CredentialRecord, url: &Url) -> bo
 
 type Allowed = (CredentialRecord, CredentialGrant);
 
+pub(crate) fn target(method: &Method, url: &Url) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(format!("{method} {url}")))
+}
+
 fn authorize(
     db: &DatabaseManager,
     credential: Option<CredentialRecord>,
@@ -121,9 +126,14 @@ fn authorize(
     let Some(chat) = chat else {
         return Ok(Err(Refusal::NoGrant));
     };
-    let grant = credential_grants::usable_by(db, &credential.id, &chat)?
-        .into_iter()
-        .find(|grant| grant.access.allows_method(method));
+    let grant = credential_grants::usable_for(
+        db,
+        &credential.id,
+        &chat,
+        Some(&target(&asked.method, &asked.url)),
+    )?
+    .into_iter()
+    .find(|grant| grant.access.allows_method(method));
     if let Some(grant) = grant {
         return Ok(Ok((credential, grant)));
     }

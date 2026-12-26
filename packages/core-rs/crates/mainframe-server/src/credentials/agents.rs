@@ -82,6 +82,7 @@ impl CredentialService {
         chat_id: &str,
         credential: &str,
         access: CredentialAccess,
+        send: (String, String),
     ) -> Result<Standing, CredentialFailure> {
         let chat = self.identity(chat_id).await?;
         let chat = chat.ok_or(CredentialFailure::InvalidGrant("no such chat"))?;
@@ -99,7 +100,7 @@ impl CredentialService {
             credential_id: found.id,
             grantee: Grantee { kind, id },
             access,
-            duration: GrantDuration::Chat,
+            duration: GrantDuration::Once,
             chat_id: Some(chat.chat_id),
         };
         // An approval uses its request up before it stores the grant, and holds
@@ -108,7 +109,7 @@ impl CredentialService {
         if let Some(standing) = self.pending.standing(&change, now_ms()) {
             return Ok(standing);
         }
-        self.ask(change, None).await?;
+        self.ask_for(change, None, Some(send)).await?;
         Ok(Standing::Waiting)
     }
 }

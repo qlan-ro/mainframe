@@ -191,12 +191,13 @@ impl Daemon for FakeDaemon {
         assert_eq!(Some(approval.key_id), key_id(&key));
         let raw: [u8; 32] = STANDARD.decode(key).unwrap().try_into().unwrap();
         let signature = STANDARD.decode(approval.signature).unwrap();
+        let mut bytes = approval_bytes(&state.request, approval.value);
+        if approval.every_session {
+            bytes.extend_from_slice(b"every_session");
+        }
         VerifyingKey::from_bytes(&raw)
             .unwrap()
-            .verify(
-                &approval_bytes(&state.request, approval.value),
-                &Signature::from_slice(&signature).unwrap(),
-            )
+            .verify(&bytes, &Signature::from_slice(&signature).unwrap())
             .map_err(|_| refused("signature_invalid"))?;
         state.approved_value = Some(approval.value.map(|v| v.expose().to_string()));
         state.ended = Some("request_used");

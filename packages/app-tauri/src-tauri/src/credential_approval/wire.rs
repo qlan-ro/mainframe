@@ -88,6 +88,7 @@ pub struct Grantee {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Grant {
+    pub send: Option<String>,
     pub grantee: Grantee,
     pub grantee_name: String,
     pub project_id: String,
@@ -162,6 +163,7 @@ impl Request {
             shown.extend([&grant.grantee.id, &grant.grantee_name]);
             shown.extend([&grant.project_id, &grant.project_name]);
             shown.extend(&grant.chat_id);
+            shown.extend(&grant.send);
         }
         shown.extend(&self.new_public_key);
         let hosts = self.credential.as_ref().map_or(&[][..], |c| &c.hosts);

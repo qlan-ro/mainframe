@@ -78,6 +78,7 @@ pub fn approval_bytes(request: &Request, value: Option<&Secret>) -> Vec<u8> {
         .chain(stored)
         .chain(grant_parts(request.grant.as_ref()))
         .chain([text(request.new_public_key.as_ref())])
+        .chain(request.grant.as_ref().and_then(|g| g.send.clone()))
     {
         // An answer of the daemon is capped far below 4 GiB.
         let length = u32::try_from(part.len()).unwrap_or(u32::MAX);

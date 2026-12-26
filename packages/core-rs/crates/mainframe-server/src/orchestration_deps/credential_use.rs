@@ -136,8 +136,18 @@ impl CredentialUse for DaemonCredentialUse {
         call: &CredentialCall,
     ) -> BoxFuture<'_, Result<Approval, PortError>> {
         let (chat_id, name, access) = (chat_id.to_string(), call.credential.clone(), call.access());
+        let outgoing = Outgoing::new(call.clone());
         Box::pin(async move {
-            let standing = self.service.ask_in(&chat_id, &name, access).await;
+            let mut request = outgoing?;
+            let target = crate::credentials::target(&request.method, &request.url);
+            if request.url.query().is_some() {
+                request.url.set_query(Some("hidden"));
+            }
+            let preview = format!("{} {}", request.method, request.url);
+            let standing = self
+                .service
+                .ask_in(&chat_id, &name, access, (preview, target))
+                .await;
             Ok(match standing.map_err(not_asked)? {
                 Standing::Waiting => Approval::Waiting,
                 Standing::Approved => Approval::Approved,

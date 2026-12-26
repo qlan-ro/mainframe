@@ -49,6 +49,8 @@ fn the_documented_vectors_are_what_the_daemon_verifies() {
         value_from: None,
         storage: None,
         grant: Some(CheckedGrant {
+            send: None,
+            target: None,
             grantee: bot("bot-1"),
             grantee_name: "Finch".into(),
             project_id: "project-1".into(),

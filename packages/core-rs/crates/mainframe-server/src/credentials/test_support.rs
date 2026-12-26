@@ -36,9 +36,23 @@ impl Signer {
     }
 
     pub(crate) fn sign(&self, request: &PendingRequest, value: Option<&str>) -> Approval {
+        self.sign_scope(request, value, false)
+    }
+
+    pub(crate) fn sign_scope(
+        &self,
+        request: &PendingRequest,
+        value: Option<&str>,
+        every_session: bool,
+    ) -> Approval {
         let value = value.map(|value| SecretValue::new(value.into()));
-        let signature = self.0.sign(&approval_bytes(request, value.as_ref()));
+        let mut bytes = approval_bytes(request, value.as_ref());
+        if every_session {
+            bytes.extend_from_slice(b"every_session");
+        }
+        let signature = self.0.sign(&bytes);
         Approval {
+            every_session,
             key_id: Some(canonical::key_id(&self.public_key()).unwrap()),
             signature: Some(STANDARD.encode(signature)),
             value,

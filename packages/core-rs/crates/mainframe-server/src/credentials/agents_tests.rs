@@ -54,10 +54,14 @@ impl Agent {
 
     /// Signs the one waiting request and returns what it was for.
     async fn approve(&self) -> CheckedGrant {
+        self.choose(false).await
+    }
+
+    async fn choose(&self, every: bool) -> CheckedGrant {
         let [request] = &self.world.service.requests()[..] else {
             panic!("one request waits")
         };
-        let approval = self.world.app.sign(request, None);
+        let approval = self.world.app.sign_scope(request, None, every);
         let service = &self.world.service;
         service.approve(&request.id, approval).await.unwrap();
         request.fields.grant.clone().unwrap()
@@ -86,7 +90,7 @@ async fn a_chat_asks_once_and_sends_after_the_approval() {
     assert_eq!(grant.chat_id.as_deref(), Some(chat.as_str()));
     assert_eq!(
         (grant.access, grant.duration),
-        (CredentialAccess::Read, GrantDuration::Chat)
+        (CredentialAccess::Read, GrantDuration::Once)
     );
     assert_eq!(agent.asks(&chat, "GET").await, Approval::Approved);
     let sent = agent.tools.send(&chat, Agent::call("GET")).await.unwrap();
@@ -190,20 +194,7 @@ async fn a_bot_asks_for_itself_and_its_grant_reaches_no_other_chat() {
     assert!(agent.sends(&world.chat, "GET").await);
 }
 
-#[tokio::test]
-async fn a_removed_grant_ends_with_the_next_request() {
-    let agent = Agent::new().await;
-    let chat = agent.world.chat.clone();
-    agent.asks(&chat, "GET").await;
-    agent.approve().await;
-    assert!(agent.sends(&chat, "GET").await);
-    let service = &agent.world.service;
-    let id = service.list().await.unwrap()[0].id.clone();
-    let grant = service.grants(&id).await.unwrap()[0].id.clone();
-    service.remove_grant(&id, &grant).await.unwrap();
-    assert!(!agent.sends(&chat, "GET").await);
-    assert_eq!(agent.server.got().len(), 1);
-}
+mod scope;
 
 #[tokio::test]
 async fn a_call_nobody_can_approve_is_refused_without_asking() {
@@ -290,9 +281,9 @@ async fn the_list_says_what_this_chat_may_already_do() {
     };
     assert_eq!(approved().await, None);
     agent.asks(&chat, "GET").await;
-    agent.approve().await;
+    agent.choose(true).await;
     assert_eq!(approved().await, Some(CredentialAccess::Read));
     agent.asks(&chat, "PUT").await;
-    agent.approve().await;
+    agent.choose(true).await;
     assert_eq!(approved().await, Some(CredentialAccess::ReadWrite));
 }

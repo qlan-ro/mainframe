@@ -183,6 +183,8 @@ impl Change {
             None => None,
         };
         let grant = CheckedGrant {
+            send: None,
+            target: None,
             grantee: grantee.clone(),
             grantee_name: text::shown(&details.name, &grantee.id),
             project_name: text::shown(&details.project_name, &details.project_id),
@@ -265,6 +267,7 @@ fn check_grant(
     }
     let chat = chat.ok_or(InvalidGrant("no such chat"))?;
     let belongs = match grant.grantee.kind {
+        GranteeKind::EverySession => false,
         GranteeKind::Project => chat.project_id == grant.grantee.id,
         GranteeKind::Bot => chat.bot_id.as_ref() == Some(&grant.grantee.id),
     };

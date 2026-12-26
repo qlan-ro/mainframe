@@ -26,6 +26,7 @@ mod key;
 mod lookup;
 mod origin;
 mod pending;
+mod record;
 mod rules;
 mod storage;
 mod text;
@@ -41,6 +42,7 @@ pub(crate) use failure::storage_status;
 pub use fields::{
     Action, CheckedCredential, CheckedFields, CheckedGrant, ValueSender, ValueSource,
 };
+pub(crate) use lookup::target;
 pub use lookup::{Lookup, Refusal};
 pub(crate) use origin::{check_native, check_origin};
 pub use pending::PendingRequest;

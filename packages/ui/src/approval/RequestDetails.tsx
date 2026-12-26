@@ -16,6 +16,9 @@ export function RequestDetails({ view, children }: { view: ApprovalView; childre
         <p className="text-sm text-ink-secondary">
           <Consequence view={view} />
         </p>
+        {view.request.grant?.send && (
+          <code className="rounded-md bg-muted p-2 text-meta break-all">{view.request.grant.send}</code>
+        )}
       </header>
       <Warnings view={view} />
       <Facts view={view} />
@@ -44,7 +47,7 @@ function Title({ view }: { view: ApprovalView }) {
     case 'grant':
       return (
         <>
-          Let {grant?.grantee.kind === 'bot' ? <Name text={grant.granteeName} /> : 'this chat'} use {name}?
+          Let {grant?.grantee.kind === 'bot' ? <Name text={grant.granteeName} /> : 'this session'} use {name}?
         </>
       );
     case 'replace_key':
@@ -64,7 +67,7 @@ function Consequence({ view }: { view: ApprovalView }) {
     case 'replace_value':
       return 'Whoever can use it now keeps access and gets the new value.';
     case 'change_rules':
-      return 'Whoever can use it now keeps access, under the new rules.';
+      return 'Changing sites or access removes existing permissions. Agents will have to ask again.';
     case 'grant':
       return 'It can send requests with it. Mainframe adds the value itself.';
     case 'replace_key':

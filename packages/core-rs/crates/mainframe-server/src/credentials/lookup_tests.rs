@@ -155,7 +155,7 @@ async fn another_port_needs_its_own_place_among_the_hosts() {
     let finch = bot(&world.finch.0);
     world.grant(&id, finch, GrantDuration::Always, None).await;
     let rules = Change::ChangeRules {
-        credential_id: id,
+        credential_id: id.clone(),
         hosts: vec!["API.example.com:8443".into()],
         access: CredentialAccess::Read,
     };
@@ -166,6 +166,10 @@ async fn another_port_needs_its_own_place_among_the_hosts() {
         url: url(&format!("https://api.example.com:{port}/")),
         ..world.by_finch()
     };
+    assert_eq!(world.get(at(8443)).await, Err(Refusal::NeedsApproval));
+    world
+        .grant(&id, bot(&world.finch.0), GrantDuration::Always, None)
+        .await;
     assert_eq!(world.get(at(8443)).await, secret());
     assert_eq!(world.get(at(443)).await, Err(Refusal::WrongHost));
 }
