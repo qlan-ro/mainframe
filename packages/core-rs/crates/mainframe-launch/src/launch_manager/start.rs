@@ -120,13 +120,11 @@ impl LaunchManager {
         if let Some(config_env) = &config.env {
             env.extend(config_env.clone());
         }
-        let mut command = Command::new(&executable);
-        command
+        let command = Command::new(&executable)
             .args(&config.runtime_args)
             .current_dir(&inner.project_path)
             .env_clear()
-            .envs(&env)
-            .process_group(0);
+            .envs(&env);
         (executable, command)
     }
 
@@ -147,7 +145,11 @@ impl LaunchManager {
     /// its exit watcher. Call under the spawn gate.
     fn register(
         &self,
-        (child, terminal): (tokio::process::Child, pty::Terminal),
+        (child, terminal, output): (
+            tokio::process::Child,
+            pty::Terminal,
+            pty_process::OwnedReadPty,
+        ),
         config: &LaunchConfiguration,
         generation: u64,
         executable: String,
@@ -168,7 +170,7 @@ impl LaunchManager {
                 exit_rx,
             },
         );
-        let pump = pump_output(terminal, inner.clone(), name.clone(), generation);
+        let pump = pump_output(output, inner.clone(), name.clone(), generation);
         let (recorded_tx, recorded) = oneshot::channel();
         tokio::spawn(wait_for_exit_task(
             child,
@@ -178,6 +180,7 @@ impl LaunchManager {
                 name: name.clone(),
                 generation,
                 pid,
+                terminal,
                 status: status.clone(),
                 exit_tx,
                 recorded,

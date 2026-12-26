@@ -3,12 +3,12 @@ use tokio::io::AsyncReadExt as _;
 use super::*;
 
 pub(super) fn pump_output(
-    terminal: pty::Terminal,
+    output: pty_process::OwnedReadPty,
     inner: Arc<Inner>,
     name: String,
     generation: u64,
 ) -> tokio::task::JoinHandle<()> {
-    spawn_output_pump(terminal, move |data| {
+    spawn_output_pump(output, move |data| {
         // Both streams share the PTY, so only the program knows which text is an error.
         let stream = LaunchStream::Stdout;
         inner
@@ -99,6 +99,7 @@ pub(super) struct ExitWatch {
     pub(super) name: String,
     pub(super) generation: u64,
     pub(super) pid: Option<u32>,
+    pub(super) terminal: pty::Terminal,
     pub(super) status: Arc<Mutex<LaunchProcessStatus>>,
     pub(super) exit_tx: watch::Sender<bool>,
     /// Resolves once `start` has recorded the pid in the child registry.
@@ -124,11 +125,13 @@ pub(super) async fn wait_for_exit_task(
         name,
         generation,
         pid,
+        terminal,
         status,
         exit_tx,
         recorded,
     } = watch;
     let code = child.wait().await.ok().and_then(|s| s.code());
+    let ended_by_hand = terminal.interrupted_within(inner.timings.stop_grace);
     if code != Some(0) {
         end_crashed_group(&name, pid, &status, inner.timings.stop_grace).await;
     }
@@ -156,7 +159,7 @@ pub(super) async fn wait_for_exit_task(
         // status is published only while this start is still the latest.
         let mut guard = status.lock_recover();
         if *guard != LaunchProcessStatus::Stopped {
-            *guard = if code == Some(0) {
+            *guard = if code == Some(0) || ended_by_hand {
                 LaunchProcessStatus::Stopped
             } else {
                 LaunchProcessStatus::Failed

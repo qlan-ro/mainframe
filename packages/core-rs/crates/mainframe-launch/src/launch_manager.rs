@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use dashmap::DashMap;
 use mainframe_types::events::{DaemonEvent, LaunchStream};
 use mainframe_types::launch::{LaunchConfiguration, LaunchProcessStatus};
-use tokio::process::Command;
+use pty_process::Command;
 use tokio::sync::{oneshot, watch};
 use tokio::time::sleep;
 

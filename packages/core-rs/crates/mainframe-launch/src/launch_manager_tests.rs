@@ -142,6 +142,8 @@ mod preview_tunnel;
 mod start_stop;
 #[path = "launch_manager_tests_stop_group.rs"]
 mod stop_group;
+#[path = "launch_manager_tests_terminal.rs"]
+mod terminal;
 
 async fn wait_until(predicate: impl Fn() -> bool) {
     mainframe_runtime::test_support::poll_until(

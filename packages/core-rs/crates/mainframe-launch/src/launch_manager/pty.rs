@@ -1,87 +1,60 @@
 use super::{LaunchManager, LaunchProcessStatus, LockExt};
-use nix::pty::openpty;
-use rustix::fs::{OFlags, fcntl_setfl};
-use rustix::io::{FdFlags, fcntl_setfd};
-use rustix::termios::{Winsize, tcsetwinsize};
-use std::fs::File;
-use std::io::{self, Read, Write};
-use std::pin::Pin;
-use std::sync::Arc;
-use std::task::{Context, Poll, ready};
-use tokio::io::unix::AsyncFd;
-use tokio::io::{AsyncRead, ReadBuf};
-use tokio::process::{Child, Command};
+use pty_process::{Command, OwnedReadPty, OwnedWritePty, Size};
+use std::io;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::io::AsyncWriteExt as _;
+use tokio::process::Child;
+
+const INTERRUPT: u8 = 0x03;
+const INPUT_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Clone)]
 pub(super) struct Terminal {
-    master: Arc<AsyncFd<File>>,
+    input: Arc<tokio::sync::Mutex<OwnedWritePty>>,
+    interrupted: Arc<Mutex<Option<Instant>>>,
     run: String,
 }
 
 impl Terminal {
-    pub(super) fn spawn(mut command: Command) -> io::Result<(Child, Self)> {
-        let pair = openpty(None, None).map_err(io::Error::from)?;
-        fcntl_setfd(&pair.master, FdFlags::CLOEXEC)?;
-        fcntl_setfd(&pair.slave, FdFlags::CLOEXEC)?;
-        fcntl_setfl(&pair.master, OFlags::NONBLOCK)?;
-        #[expect(
-            deprecated,
-            reason = "The File owns one stable descriptor. AsyncFd::register requires unsafe code."
-        )]
+    /// The child leads its own session and process group on a new terminal.
+    pub(super) fn spawn(command: Command) -> io::Result<(Child, Self, OwnedReadPty)> {
+        let (pty, child_end) = pty_process::open().map_err(io::Error::other)?;
+        pty.resize(Size::new(24, 80)).map_err(io::Error::other)?;
+        let child = command.spawn(child_end).map_err(|error| match error {
+            pty_process::Error::Io(error) => error,
+            other => io::Error::other(other),
+        })?;
+        let (output, input) = pty.into_split();
         let terminal = Self {
-            master: Arc::new(AsyncFd::new(File::from(pair.master))?),
+            input: Arc::new(tokio::sync::Mutex::new(input)),
+            interrupted: Arc::default(),
             run: nanoid::nanoid!(),
         };
-        terminal.resize(80, 24)?;
-        let child = command
-            .stdin(pair.slave.try_clone()?)
-            .stdout(pair.slave.try_clone()?)
-            .stderr(pair.slave)
-            .spawn()?;
-        Ok((child, terminal))
+        Ok((child, terminal, output))
     }
 
-    fn resize(&self, cols: u16, rows: u16) -> io::Result<()> {
-        if cols == 0 || rows == 0 {
-            return Err(io::ErrorKind::InvalidInput.into());
-        }
-        let size = Winsize {
-            ws_row: rows,
-            ws_col: cols,
-            ws_xpixel: 0,
-            ws_ypixel: 0,
-        };
-        Ok(tcsetwinsize(self.master.get_ref(), size)?)
+    /// Whether ⌃C was typed within `window`, so an exit now is a stop and not a crash.
+    pub(super) fn interrupted_within(&self, window: Duration) -> bool {
+        self.interrupted
+            .lock_recover()
+            .is_some_and(|at| at.elapsed() <= window)
     }
 
-    async fn write(&self, mut bytes: &[u8]) -> io::Result<()> {
-        while !bytes.is_empty() {
-            let mut guard = self.master.writable().await?;
-            if let Ok(result) = guard.try_io(|fd| fd.get_ref().write(bytes)) {
-                let sent = result?;
-                if sent == 0 {
-                    return Err(io::ErrorKind::WriteZero.into());
-                }
-                bytes = &bytes[sent..];
+    async fn send(&self, data: &[u8], size: Option<(u16, u16)>) -> io::Result<()> {
+        let mut input = self.input.lock().await;
+        if let Some((cols, rows)) = size {
+            if cols == 0 || rows == 0 {
+                return Err(io::ErrorKind::InvalidInput.into());
             }
+            input
+                .resize(Size::new(rows, cols))
+                .map_err(io::Error::other)?;
         }
-        Ok(())
-    }
-}
-
-impl AsyncRead for Terminal {
-    fn poll_read(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<io::Result<()>> {
-        loop {
-            let mut guard = ready!(self.master.poll_read_ready(cx))?;
-            if let Ok(result) = guard.try_io(|fd| fd.get_ref().read(buf.initialize_unfilled())) {
-                buf.advance(result?);
-                return Poll::Ready(Ok(()));
-            }
+        if data.contains(&INTERRUPT) {
+            *self.interrupted.lock_recover() = Some(Instant::now());
         }
+        input.write_all(data).await
     }
 }
 
@@ -112,14 +85,8 @@ impl LaunchManager {
             .terminal(name)
             .filter(|terminal| terminal.run == run)
             .ok_or(io::ErrorKind::NotConnected)?;
-        if let Some((cols, rows)) = size {
-            terminal.resize(cols, rows)?;
-        }
-        tokio::time::timeout(
-            std::time::Duration::from_secs(3),
-            terminal.write(data.as_bytes()),
-        )
-        .await
-        .map_err(|_| io::ErrorKind::TimedOut)?
+        tokio::time::timeout(INPUT_TIMEOUT, terminal.send(data.as_bytes(), size))
+            .await
+            .map_err(|_| io::ErrorKind::TimedOut)?
     }
 }

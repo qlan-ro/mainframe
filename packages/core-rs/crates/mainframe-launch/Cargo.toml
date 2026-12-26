@@ -9,8 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-nix = { workspace = true, features = ["term"] }
-rustix = { workspace = true, features = ["fs", "termios"] }
+pty-process = { workspace = true }
 nanoid = { workspace = true }
 mainframe-runtime = { workspace = true }
 tokio = { workspace = true }

@@ -31,7 +31,7 @@ async fn start_group_with_stubborn_member(manager: &LaunchManager) -> (u32, u32)
     let dir = tempfile::tempdir().unwrap();
     let member_file = dir.path().join("member");
     let script = format!(
-        "sh -c 'trap \"\" TERM; echo $$ > {}; exec sleep 60' & wait",
+        "sh -c 'trap \"\" TERM HUP; echo $$ > {}; exec sleep 60' & wait",
         member_file.display()
     );
     manager.start(&cfg("dev", &script, None)).await.unwrap();
