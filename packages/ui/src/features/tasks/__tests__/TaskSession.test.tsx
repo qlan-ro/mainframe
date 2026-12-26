@@ -2,19 +2,15 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
 import { getChat } from '@/lib/api/chats';
 import { applySetupConfig } from '@/lib/daemon/acp-session-config';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
-import type { OpenNewThreadDraftArgs } from '../../sessions/new-thread/open-new-thread-draft';
-import { resetNewThreadDraft } from '../../sessions/new-thread/reset-new-thread-draft';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
-import { setDraftConfig } from '../../sessions/runtime/draft-config';
-import { createForLocal } from '../../sessions/runtime/new-thread-coordinator';
+import { seedAdapters } from '@/store/adapters';
 import { TaskSession } from '../TaskSession';
 
 const PORT = 31532;
-const DRAFT = '__LOCALID_task';
 const aui = vi.hoisted(() => ({ threads: {} as object, composer: {} as object }));
 vi.mock('@assistant-ui/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@assistant-ui/react')>()),
@@ -24,35 +20,17 @@ vi.mock('@/lib/api/chats');
 vi.mock('@/lib/daemon/acp-sessions');
 vi.mock('@/lib/daemon/acp-session-config');
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
-vi.mock('../../sessions/new-thread/use-open-new-thread-draft', () => ({ useOpenNewThreadDraft: () => open }));
+vi.mock('@/lib/api/settings', () => ({ getProviderSettings: async () => ({ claude: { defaultModel: 'opus' } }) }));
 
 let text: string;
 const switchToThread = vi.fn();
-const open = vi.fn(async ({ projectId, onPrefill }: OpenNewThreadDraftArgs) => {
-  resetNewThreadDraft(DRAFT);
-  setDraftConfig(DRAFT, {
-    projectId: projectId ?? null,
-    adapterId: 'claude',
-    model: 'opus',
-    permissionMode: 'default',
-    planMode: false,
-    effort: null,
-    fast: false,
-    ultracode: false,
-    adaptiveThinking: false,
-  });
-  onPrefill?.(DRAFT);
-});
 
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   text = '';
-  aui.threads = {
-    reload: async () => {},
-    switchToThread,
-    item: ({ id }: { id: string }) => ({ initialize: () => createForLocal(id, PORT) }),
-  };
+  seedAdapters([{ id: 'claude', name: 'Claude', installed: true, models: [{ id: 'opus' }] } as unknown as AdapterInfo]);
+  aui.threads = { reload: async () => {}, switchToThread };
   aui.composer = { getState: () => ({ text }), setText: (next: string) => void (text = next) };
   vi.mocked(createAcpSession).mockResolvedValue({ id: 'chat-1' } as Chat);
   vi.mocked(getChat).mockResolvedValue({ id: 'chat-1' } as Chat);

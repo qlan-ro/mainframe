@@ -72,11 +72,6 @@ export function isCreateInFlight(localId: string): boolean {
   return workflows.has(localId);
 }
 
-/** The draft whose chat was made for this request but isn't set up yet. Opening another draft would archive it. */
-export function draftOfRequest(requestId: string): string | undefined {
-  for (const [localId, { cfg }] of workflows) if (cfg.requestId === requestId) return localId;
-}
-
 function requireOwnedWorkflow(localId: string, workflow: CreateWorkflow): void {
   if (!workflow.abandoned && workflows.get(localId) === workflow) return;
   archiveAbandonedWorkflow(workflow);

@@ -41,6 +41,7 @@
  * the same status-flip inline; see its docstring for why this is safe
  * without an adapter round-trip.
  */
+import { useEffect, useRef } from 'react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { checkDraftNotes } from '@/features/review/use-place-draft-notes';
 import { draftGeneration } from '@/features/sessions/new-thread/draft-generation';
@@ -122,14 +123,18 @@ function keepUnsent(threadId: string, composer: Composer, body: string, files: P
 
 /** The files may have changed under the comments, so a send looks once more, and stops when the person left meanwhile. */
 function useCheckedNotes(threadId: string | undefined, submit: SubmitComposition): SubmitComposition {
-  const aui = useAui();
+  // The main composer's runtime stays the same object when another session opens, so it cannot tell.
+  const shown = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    shown.current = threadId;
+    return () => void (shown.current = undefined);
+  }, [threadId]);
   return (mode) => {
     const checking = threadId == null ? undefined : checkDraftNotes(threadId);
     if (threadId == null || !checking) return submit(mode);
-    const [runtime, generation] = [aui.composer.__internal_getRuntime?.(), draftGeneration(threadId)];
+    const generation = draftGeneration(threadId);
     void checking.then(() => {
-      if (runtime === aui.composer.__internal_getRuntime?.() && generation === draftGeneration(threadId))
-        return submit(mode);
+      if (shown.current === threadId && generation === draftGeneration(threadId)) return submit(mode);
       mfToast.error('Couldn’t send your message', {
         description: 'You left the chat. It is still in the message box.',
       });

@@ -5,6 +5,12 @@
 
 Typing in a line that has a comment no longer joins the lines below it.
 
+Starting a shared task leaves an unfinished new session as it was.
+
+Undo after removing the comments on a file no longer puts them into another message.
+
+A message no longer goes to another session when you open that session right after you press Send.
+
 The app keeps working when its local storage is full. Saved tabs of archived and deleted sessions are cleaned up.
 
 Opening a session on another worker no longer ends the commands running in your terminals.

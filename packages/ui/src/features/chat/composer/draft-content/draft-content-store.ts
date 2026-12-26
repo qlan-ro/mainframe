@@ -48,11 +48,14 @@ interface DraftContentState {
   ) => void;
   setNote: (threadId: string, itemId: string, note: string) => void;
   remove: (threadId: string, itemId: string) => void;
-  removeGroup: (threadId: string, ids: string[]) => () => void;
+  /** Answers with its undo, which is false once the message it was in has been sent, closed or moved. */
+  removeGroup: (threadId: string, ids: string[]) => () => boolean;
   clear: (threadId: string) => void;
 }
 
 const NO_ITEMS: readonly DraftItem[] = [];
+/** How often a thread's items were taken, also when it had none. */
+const clears = new Map<string, number>();
 
 export const useDraftContent = create<DraftContentState>((set) => {
   const update = (threadId: string, change: (items: readonly DraftItem[]) => readonly DraftItem[]) =>
@@ -92,15 +95,22 @@ export const useDraftContent = create<DraftContentState>((set) => {
       const before = draftItemsOf(threadId);
       const order = before.map((item) => item.id);
       const removed = before.filter((item) => ids.includes(item.id));
+      const message = clears.get(threadId);
       update(threadId, (current) => current.filter((item) => !ids.includes(item.id)));
-      return () =>
+      return () => {
+        if (clears.get(threadId) !== message) return false;
         update(threadId, (current) => {
           const kept = new Map(current.map((item) => [item.id, item]));
           for (const item of removed) if (!kept.has(item.id)) kept.set(item.id, item);
           return [...order.flatMap((id) => kept.get(id) ?? []), ...current.filter((item) => !order.includes(item.id))];
         });
+        return true;
+      };
     },
-    clear: (threadId) => update(threadId, (current) => (current.length === 0 ? current : NO_ITEMS)),
+    clear: (threadId) => {
+      clears.set(threadId, (clears.get(threadId) ?? 0) + 1);
+      update(threadId, (current) => (current.length === 0 ? current : NO_ITEMS));
+    },
   };
 });
 
