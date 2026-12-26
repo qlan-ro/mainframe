@@ -154,7 +154,7 @@ it.each(['Access denied', 'File not found'])('shows %s for the chosen file and r
   if (reason === 'Access denied') denied.add(notes);
   else disk.delete(notes);
   await act(async () => click('directory-picker-confirm'));
-  expect(await screen.findByText(reason)).toBeVisible();
+  expect(await screen.findByText('· ' + reason)).toBeVisible();
   expect(await screen.findByText(reason + ' ' + notes)).toBeVisible();
   const id = first().active;
   denied.clear();

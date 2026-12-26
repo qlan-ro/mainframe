@@ -1,8 +1,9 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { StateRow } from '@/features/shared/StateRow';
-import { FieldMessage } from '@/components/ui/field-feedback';
 import { FolderList } from './directory-picker/FolderList';
 import { useFolderSuggestions } from './directory-picker/use-folder-suggestions';
 import { useFolderTicks } from './directory-picker/use-folder-ticks';
+import { folderName } from '../projects/folder-name';
 import { workerLabel } from '../projects/placement/worker-client';
 import type { PickRequest } from './use-directory-picker';
 import { useState, useSyncExternalStore } from 'react';
@@ -34,10 +35,8 @@ function Picker({ pending }: { pending: PickRequest }) {
   const { paths, matches } = useFolderSuggestions(workerId, search, pending.mode === 'directory');
   const addRecent = useRecentDirectories((s) => s.addRecent);
 
-  const { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, select } = usePickerTree(
-    port,
-    pending,
-  );
+  const { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, retry, select } =
+    usePickerTree(port, pending);
 
   const isDirectoryMode = pending.mode !== 'file';
   const ticks = useFolderTicks(pending, workerId);
@@ -78,6 +77,8 @@ function Picker({ pending }: { pending: PickRequest }) {
     resolve(null);
   }
 
+  const chosen = selectedPath ?? rootPath;
+  const shown = isDirectoryMode ? (picked[picked.length - 1] ?? (rootPath === '~' ? '' : chosen)) : chosen;
   const showRecent = isDirectoryMode && rootPath === HOME_PATH && !browse && paths.length > 0;
 
   return (
@@ -115,8 +116,14 @@ function Picker({ pending }: { pending: PickRequest }) {
             />
           )}
           {!showRecent && rootError && (
-            <div data-testid="directory-picker-error" className="p-4">
-              <FieldMessage error={rootError} />
+            <div data-testid="directory-picker-error" className="px-4 py-2">
+              <StateRow
+                state="failed"
+                message="Couldn’t open this folder"
+                reason={rootError}
+                onRetry={() => navigate(rootPath)}
+                testId="directory-picker-retry"
+              />
             </div>
           )}
           {!showRecent && !rootError && loading && (
@@ -125,9 +132,9 @@ function Picker({ pending }: { pending: PickRequest }) {
             </div>
           )}
           {!isDirectoryMode && !rootError && !loading && tree.rootPaths.length === 0 && (
-            <p data-testid="directory-picker-empty" className="px-4 py-6 text-center text-xs text-muted-foreground">
-              This folder is empty.
-            </p>
+            <div data-testid="directory-picker-empty" className="px-4 py-2">
+              <StateRow state="empty" message="This folder is empty" />
+            </div>
           )}
           {isDirectoryMode && !showRecent && (
             <FolderList
@@ -148,22 +155,19 @@ function Picker({ pending }: { pending: PickRequest }) {
               emptyLabel="Empty"
               onSelect={select}
               onToggle={toggle}
+              onRetry={retry}
             />
           )}
         </div>
 
         <DialogFooter className="shrink-0 flex-row items-center justify-between border-t px-4 py-3 sm:justify-between">
-          <span
+          <FadeLabel
             data-testid="directory-picker-selected-path"
-            dir="rtl"
-            className="min-w-0 max-w-64 truncate font-mono text-xs text-muted-foreground"
+            tooltip={shown || undefined}
+            className="flex-1 font-mono text-xs text-muted-foreground"
           >
-            <bdi dir="ltr">
-              {isDirectoryMode
-                ? (picked[picked.length - 1] ?? (rootPath === '~' ? '' : (selectedPath ?? rootPath)))
-                : (selectedPath ?? rootPath)}
-            </bdi>
-          </span>
+            {folderName(shown)}
+          </FadeLabel>
           <div className="flex shrink-0 items-center gap-2">
             <Button variant="outline" data-testid="directory-picker-cancel" onClick={cancel}>
               Cancel

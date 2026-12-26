@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandList } from '@/components/ui/command';
@@ -29,6 +30,7 @@ interface Props {
   rows: SpotlightRow[];
   loading: boolean;
   failed: boolean;
+  retry: () => void;
   limited?: boolean;
   picker?: boolean;
   onClose: () => void;
@@ -54,6 +56,7 @@ export function PaletteList({
   loading,
   limited,
   failed,
+  retry,
   picker,
   onClose,
   notice,
@@ -70,11 +73,7 @@ export function PaletteList({
     row.run();
   };
   const empty =
-    picker && !loading && !failed
-      ? query
-        ? 'No matching files'
-        : 'Type to search files'
-      : emptyText(parsed, { loading, failed });
+    picker && !loading ? (query ? 'No matching files' : 'Type to search files') : emptyText(parsed, loading);
   return (
     <Command
       shouldFilter={false}
@@ -98,7 +97,7 @@ export function PaletteList({
           </InputGroupAddon>
         )}
       </CommandInput>
-      <Results {...{ limited, notice, loading, empty, rows, parsed, confirm, failed }} />
+      <Results {...{ limited, notice, loading, empty, rows, parsed, confirm, failed, retry }} />
       <Footer
         parsed={parsed}
         onClose={onClose}
@@ -120,13 +119,14 @@ function Results({
   parsed,
   confirm,
   failed,
-}: Pick<Props, 'limited' | 'notice' | 'loading' | 'rows' | 'parsed' | 'failed'> & {
+  retry,
+}: Pick<Props, 'limited' | 'notice' | 'loading' | 'rows' | 'parsed' | 'failed' | 'retry'> & {
   empty: string;
   confirm: (row: SpotlightRow) => void;
 }) {
   return (
     <CommandList className="max-h-[50vh]">
-      {!notice && (
+      {!notice && !(failed && !loading) && (
         <CommandEmpty data-testid={loading ? 'search-palette-loading' : 'search-palette-empty'}>{empty}</CommandEmpty>
       )}
       {sections(rows, parsed).map(({ label, rows: group }) => (
@@ -136,10 +136,16 @@ function Results({
           ))}
         </CommandGroup>
       ))}
-      {failed && rows.length > 0 && (
-        <p role="status" className="px-3 py-2 text-meta text-muted-foreground">
-          Couldn’t search all files.
-        </p>
+      {failed && !loading && (
+        <div className="px-3">
+          <StateRow
+            state="failed"
+            message={rows.length > 0 ? 'Couldn’t search all files' : 'Couldn’t search'}
+            reason="The worker didn’t answer"
+            onRetry={retry}
+            testId="search-palette-retry"
+          />
+        </div>
       )}
       {limited && (
         <p role="status" className="px-3 py-2 text-meta text-muted-foreground">
@@ -162,8 +168,8 @@ function Footer({
           <Button
             key={prefix}
             variant="ghost"
-            size="sm"
-            className="text-meta text-muted-foreground"
+            size="xs"
+            className="text-muted-foreground"
             onClick={() => {
               switchMode(prefix + parsed.term);
             }}
@@ -172,7 +178,7 @@ function Footer({
             {label}
           </Button>
         ))}
-      <Button variant="ghost" size="sm" className="ml-auto text-meta text-muted-foreground" onClick={onClose}>
+      <Button variant="ghost" size="xs" className="ml-auto text-muted-foreground" onClick={onClose}>
         Close
       </Button>
     </div>

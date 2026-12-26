@@ -60,8 +60,7 @@ async function searchWorker(
       notice: skipped ? `Some sessions on ${workerLabel(workerId)} couldn’t be read.` : undefined,
     });
   } catch {
-    if (!signal.aborted)
-      report({ matches, done: true, notice: `Couldn’t search conversations on ${workerLabel(workerId)}.` });
+    if (!signal.aborted) report({ matches, done: true, notice: `${workerLabel(workerId)} didn’t answer.` });
   }
 }
 

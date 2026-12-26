@@ -165,13 +165,13 @@ it('retries a failed parent path using only the access allowed by the clicked li
     .mockRejectedValueOnce(new Error('Denied'));
   const { main, split } = renderParentLinks();
   main();
-  await screen.findByText('Denied');
+  await screen.findByText('· Denied');
   const tab = activeFileTab(useLayoutStore.getState().run)!;
   split();
   expect(await screen.findByText('External')).toBeVisible();
   expect(activeFileTab(useLayoutStore.getState().run)?.id).toBe(tab.id);
   main();
-  expect(await screen.findByText('Denied')).toBeVisible();
+  expect(await screen.findByText('· Denied')).toBeVisible();
   expect(activeFileTab(useLayoutStore.getState().run)?.id).toBe(tab.id);
   expect(vi.mocked(getFileForView).mock.calls.map((call) => call[2])).toEqual([
     'src/../docs/a.md',
@@ -217,7 +217,7 @@ it.each([
   render(<Toaster />);
   const open = renderLink(path);
   open();
-  expect(await screen.findByText('Unavailable')).toBeVisible();
+  expect(await screen.findByText('· Unavailable')).toBeVisible();
   const toast = await screen.findByText('Unavailable ' + path);
   expect(toast).toBeVisible();
   const tab = activeFileTab(useLayoutStore.getState().run)!;

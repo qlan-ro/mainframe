@@ -6,6 +6,7 @@
  * states: load-error, empty (loaded, zero children), and Loading… (expanding,
  * children not yet arrived).
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { StateRow } from '@/features/shared/StateRow';
 import { ChevronDownIcon, ChevronRightIcon, FileIcon, FolderIcon } from 'lucide-react';
 import type { FlatNode, FlatTree } from '@/components/overlays/directory-picker/picker-tree-model';
@@ -71,7 +72,7 @@ function PickerRow({ node, selectedPath, onSelect, onToggle }: PickerRowProps) {
       ) : (
         <FileIcon className="size-3.5 shrink-0 text-muted-foreground" />
       )}
-      <span className="truncate">{entry.name}</span>
+      <FadeLabel>{entry.name}</FadeLabel>
     </button>
   );
 }
@@ -83,6 +84,8 @@ interface FlatTreeViewProps {
   emptyLabel: string;
   onSelect: (node: FlatNode) => void;
   onToggle: (node: FlatNode) => void;
+  /** Reads a folder that failed to open again. */
+  onRetry: (node: FlatNode) => void;
 }
 
 interface RenderRow {
@@ -115,7 +118,7 @@ function collectRows(tree: FlatTree): RenderRow[] {
   return rows;
 }
 
-export function FlatTreeView({ tree, selectedPath, emptyLabel, onSelect, onToggle }: FlatTreeViewProps) {
+export function FlatTreeView({ tree, selectedPath, emptyLabel, onSelect, onToggle, onRetry }: FlatTreeViewProps) {
   const rows = collectRows(tree);
 
   return (
@@ -124,13 +127,19 @@ export function FlatTreeView({ tree, selectedPath, emptyLabel, onSelect, onToggl
         <div key={node.entry.path}>
           <PickerRow node={node} selectedPath={selectedPath} onSelect={onSelect} onToggle={onToggle} />
           {node.expanded && node.loadError && (
-            <p
+            <div
               data-testid={`directory-picker-load-error-${node.entry.path}`}
-              className="px-3 py-0.5 text-xs text-fail"
+              className="px-2.5"
               style={{ paddingLeft: `${nodeStateIndent(node.depth)}px` }}
             >
-              Couldn’t open this folder
-            </p>
+              <StateRow
+                state="failed"
+                message="Couldn’t open this folder"
+                reason="The worker didn’t answer"
+                onRetry={() => onRetry(node)}
+                testId={`directory-picker-retry-${node.entry.path}`}
+              />
+            </div>
           )}
           {isLoadingChildren && (
             <div
@@ -142,13 +151,13 @@ export function FlatTreeView({ tree, selectedPath, emptyLabel, onSelect, onToggl
             </div>
           )}
           {isEmpty && (
-            <p
+            <div
               data-testid={`directory-picker-node-empty-${node.entry.path}`}
-              className="px-2.5 py-1 text-xs text-muted-foreground/70"
+              className="px-2.5"
               style={{ paddingLeft: `${nodeStateIndent(node.depth)}px` }}
             >
-              {emptyLabel}
-            </p>
+              <StateRow state="empty" message={emptyLabel} />
+            </div>
           )}
         </div>
       ))}

@@ -56,6 +56,7 @@ function useGitChanges(
   chatId: string | undefined,
   draftFolder: string | undefined,
   enabled: boolean,
+  again: number,
 ): { files: GitStatusFile[]; loading: boolean; failed: boolean } {
   const place = placeKey(port, projectId, chatId, draftFolder);
   const [answer, setAnswer] = useState<{ place: string; files: GitStatusFile[] | 'failed' } | null>(null);
@@ -74,7 +75,7 @@ function useGitChanges(
     return () => {
       cancelled = true;
     };
-  }, [place, enabled, port, projectId, chatId, draftFolder]);
+  }, [place, enabled, port, projectId, chatId, draftFolder, again]);
   const files = answer?.place === place ? answer.files : null;
   const failed = files === 'failed';
   return {
@@ -188,6 +189,7 @@ export function useFileResults(
   picker = false,
 ) {
   const scoped = mode === 'chg';
+  const [again, setAgain] = useState(0);
   const files = useFileSearch(
     port,
     projectId,
@@ -196,7 +198,7 @@ export function useFileResults(
     scoped || mode === 'file' ? term : '',
     scoped ? 1 : 2,
   );
-  const changes = useGitChanges(port, projectId, chatId, draftFolder, scoped);
+  const changes = useGitChanges(port, projectId, chatId, draftFolder, scoped, again);
   const first = changeRows(changes.files, term);
   const changed = new Set(first.map((r) => r.id));
   const others = filesOf(
@@ -207,6 +209,10 @@ export function useFileResults(
     rows: [...first, ...others],
     loading: files.loading || changes.loading,
     failed: files.failed || changes.failed,
+    retry: () => {
+      files.retry();
+      setAgain((count) => count + 1);
+    },
   };
 }
 
@@ -214,7 +220,7 @@ export function useSpotlightResults(args: Args) {
   const { mode, term } = args.parsed;
   const files = useFileResults(args);
   const symbols = useWorkspaceSymbols({ ...args, term, enabled: mode === 'sym' });
-  const staticRows = (rows: SpotlightRow[]) => ({ rows, loading: false, failed: false });
+  const staticRows = (rows: SpotlightRow[]) => ({ rows, loading: false, failed: false, retry: () => {} });
   if (mode === 'cmd') return staticRows(commandRows(term, args));
   if (mode === 'sym') return { ...symbols, rows: symbolRows(symbols.symbols) };
   if (mode === 'chg') return files;

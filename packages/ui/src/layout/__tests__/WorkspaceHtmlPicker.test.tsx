@@ -63,7 +63,7 @@ it.each([
   await pick(selected, target);
   expect(await screen.findByRole('alert')).toHaveTextContent('Access denied');
   expect(screen.queryByTestId('html-preview-frame')).toBeNull();
-  expect(native()).toBeDisabled();
+  expect(native()).toHaveAttribute('aria-disabled', 'true');
   source();
   await waitFor(() => expect(screen.getByTestId('editor-tab')).toHaveTextContent('Access denied'), { timeout: 5000 });
   expect(screen.queryByTestId('editor-code')).toBeNull();

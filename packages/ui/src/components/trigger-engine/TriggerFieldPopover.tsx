@@ -40,7 +40,7 @@ function TriggerLabel({ field, entry }: { field: TriggerField; entry: TriggerEnt
         {inline ? (
           <FadeLabel className="shrink-0 max-w-full text-control font-medium text-foreground">{entry.label}</FadeLabel>
         ) : (
-          <span className="min-w-0 truncate text-control font-medium text-foreground">{entry.label}</span>
+          <FadeLabel className="text-control font-medium text-foreground">{entry.label}</FadeLabel>
         )}
         {inline && isItem && entry.argumentHint && (
           <FadeLabel className="max-w-1/2 shrink-0 text-meta text-muted-foreground">{entry.argumentHint}</FadeLabel>
@@ -50,7 +50,7 @@ function TriggerLabel({ field, entry }: { field: TriggerField; entry: TriggerEnt
         )}
       </span>
       {!inline && isItem && entry.description != null && (
-        <span className="max-w-full truncate text-xs text-muted-foreground">{entry.description}</span>
+        <FadeLabel className="max-w-full text-xs text-muted-foreground">{entry.description}</FadeLabel>
       )}
     </>
   );

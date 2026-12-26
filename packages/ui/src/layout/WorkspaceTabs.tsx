@@ -35,12 +35,8 @@ function useFittingTabs(pane: RunPane | null) {
 export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
   const { projectId, chatId, draftFolder } = useActiveIdentity();
   const port = useDaemonPort();
-  const { configs, configsState, scopeStatuses, handleActivate, handleStop } = useLaunchActions(
-    port,
-    projectId,
-    chatId,
-    draftFolder,
-  );
+  const { configs, configsState, configsFailure, refetch, scopeStatuses, handleActivate, handleStop } =
+    useLaunchActions(port, projectId, chatId, draftFolder);
 
   const { rowRef, shown, hidden } = useFittingTabs(pane);
   if (!pane) return null;
@@ -74,6 +70,8 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
         paneId={pane?.id}
         configs={configs}
         configsState={configsState}
+        configsFailure={configsFailure}
+        refetch={refetch}
         scopeStatuses={scopeStatuses}
         onLaunch={handleActivate}
       />

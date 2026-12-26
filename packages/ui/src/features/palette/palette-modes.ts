@@ -25,9 +25,8 @@ export function parseQuery(raw: string): ParsedQuery {
 }
 
 /** What an empty result list says. */
-export function emptyText({ mode, term }: ParsedQuery, { loading, failed }: { loading: boolean; failed: boolean }) {
+export function emptyText({ mode, term }: ParsedQuery, loading: boolean) {
   if (loading) return 'Searching…';
-  if (failed) return 'Search failed';
   if (mode === 'sym' && !term) return 'Type a symbol name';
   if (mode === 'archived' && !term) return 'No archived sessions';
   if (mode === 'chg' && !term) return 'No changed files';

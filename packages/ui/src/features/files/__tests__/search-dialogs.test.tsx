@@ -92,7 +92,7 @@ describe('SpotlightPalette', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     searchFiles.mockRejectedValueOnce(new Error('offline'));
     await type('zzz');
-    expect(screen.getByText('Search failed')).toBeInTheDocument();
+    expect(screen.getByText('Couldn’t search')).toBeInTheDocument();
     expect(screen.queryByText('No matching files')).toBeNull();
   });
 
@@ -142,9 +142,10 @@ describe('FindInPathModal', () => {
     expect(screen.getByTestId('find-in-path-include-ignored')).toBeInTheDocument();
     searchContent.mockRejectedValueOnce(new Error('daemon error'));
     await type('fo');
-    expect(screen.getByTestId('find-in-path-error')).toHaveTextContent('Search failed');
+    expect(screen.getByTestId('find-in-path-error')).toHaveTextContent('Couldn’t search');
     searchContent.mockResolvedValueOnce([hit]);
-    await type('foo');
+    fireEvent.click(screen.getByTestId('find-in-path-retry'));
+    await debounce();
     expect(screen.queryByTestId('find-in-path-error')).toBeNull();
     fireEvent.click(row()!);
     expect(emit).toHaveBeenCalledExactlyOnceWith({

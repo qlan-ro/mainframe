@@ -21,7 +21,7 @@ it.each(['ready', 'failed'])('waits for the interactive report host to signal %s
   expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
   const sent = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {});
   fireEvent.load(frame);
-  expect(native()).toBeDisabled();
+  expect(native()).toHaveAttribute('aria-disabled', 'true');
   const port = sent.mock.calls[0]![1]!.transfer![0] as MessagePort;
   const received = new Promise((resolve) => {
     port.onmessage = ({ data }) => resolve(data);
@@ -31,7 +31,7 @@ it.each(['ready', 'failed'])('waits for the interactive report host to signal %s
   port.postMessage(result);
   port.close();
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
-  if (result === 'ready') expect(native()).toBeEnabled();
+  if (result === 'ready') expect(native()).not.toHaveAttribute('aria-disabled');
   else expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the interactive report');
 });
 

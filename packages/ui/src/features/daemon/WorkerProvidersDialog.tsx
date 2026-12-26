@@ -34,7 +34,7 @@ function Footer({ state, close }: { state: WorkerProvidersState; close: () => vo
         className="mr-auto"
         variant="outline"
         data-testid="worker-providers-refresh"
-        disabled={busy}
+        disabledReason={busy ? 'Wait for the install to finish' : undefined}
         busy={state.checking}
         onClick={() => void state.refresh()}
       >
@@ -43,7 +43,7 @@ function Footer({ state, close }: { state: WorkerProvidersState; close: () => vo
       <Button
         data-testid="worker-providers-done"
         variant={ready ? 'default' : 'outline'}
-        disabled={busy}
+        disabledReason={busy ? 'Wait for the install to finish' : undefined}
         onClick={leave}
       >
         {ready ? 'Done' : 'Skip for now'}

@@ -1,5 +1,5 @@
+import { Spinner } from '@/components/ui/spinner';
 import { useEffect, useRef, useState, type CSSProperties, type ComponentProps } from 'react';
-import { Loader2Icon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
 import { bootHoldElapsedMs, useBootRestoring } from '@/features/sessions/runtime/boot-restore';
@@ -35,7 +35,7 @@ function BootCover() {
       className="absolute inset-0 z-50 flex items-center justify-center bg-background"
     >
       <span data-testid="content-card-boot-spinner" data-boot-spinner style={spinnerStyle}>
-        <Loader2Icon className="size-6 animate-spin text-muted-foreground motion-reduce:animate-none" />
+        <Spinner className="size-6 text-muted-foreground" />
       </span>
     </div>
   );

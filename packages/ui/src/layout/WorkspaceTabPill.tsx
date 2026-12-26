@@ -102,7 +102,6 @@ function TabPill({
   return (
     <WorkspaceTabMenu pane={pane} tab={tab}>
       <div
-        title={tab.path ?? (parent && `Side chat beside ${parent}`)}
         data-testid={`workspace-tab-${tab.id}`}
         role="tab"
         {...TAB_KEYS_ATTR}
@@ -129,6 +128,7 @@ function TabPill({
         ) : (
           <FadeLabel
             data-testid={`workspace-tab-title-${tab.id}`}
+            tooltip={tab.path ?? (parent && `Side chat beside ${parent}`)}
             className={cn(!isActive && 'flex-1', tab.mode === 'preview' && 'italic')}
           >
             {title}

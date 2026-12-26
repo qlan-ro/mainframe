@@ -8,6 +8,7 @@
  *
  * data-testid: delegated to each body component.
  */
+import { CenteredState } from '@/features/shared/CenteredState';
 import { lazy, Suspense } from 'react';
 import type { RunTab } from '@/store/run-pane';
 
@@ -15,17 +16,16 @@ const EditorTab = lazy(() => import('@/features/editor/EditorTab').then((m) => (
 const DiffTab = lazy(() => import('@/features/editor/DiffTab').then((m) => ({ default: m.DiffTab })));
 const ViewerRouter = lazy(() => import('@/features/viewers/viewer-router').then((m) => ({ default: m.ViewerRouter })));
 
-function BodyFallback({ label }: { label: string }) {
-  return <div className="grid h-full place-items-center text-xs text-muted-foreground">{label}</div>;
-}
-
 export function EditorTabBody({ tab, active }: { tab: RunTab; active?: boolean }) {
   // A file tab always carries a path; a corrupt persisted tab without one says so
   // rather than mounting an editor on `undefined`.
-  if (!tab.path) return <BodyFallback label={`${tab.title} — no file path`} />;
+  if (!tab.path)
+    return (
+      <CenteredState state="empty" message={`${tab.title} has no file. Close this tab and open the file again.`} />
+    );
 
   return (
-    <Suspense fallback={<BodyFallback label="Loading…" />}>
+    <Suspense fallback={<CenteredState state="loading" message="Loading…" />}>
       {tab.kind === 'diff' ? (
         <DiffTab path={tab.path} original={tab.original} modified={tab.modified} />
       ) : tab.kind === 'viewer' ? (

@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { unseenFailure, useSeenFailures } from '../sessions/seen-failures';
 import { CommandItem, CommandShortcut } from '@/components/ui/command';
 import { SessionRowTrailing } from '../sessions/SessionRowStatus';
@@ -33,14 +34,8 @@ export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelec
     >
       <div>
         <span className="flex min-w-0 items-center gap-2">
-          <span title={row.title} className={`min-w-0 flex-1 truncate ${mono ? 'font-mono' : ''}`}>
-            {row.title}
-          </span>
-          {row.sub && (
-            <span title={row.sub} className="max-w-[40%] truncate text-meta text-muted-foreground">
-              {row.sub}
-            </span>
-          )}
+          <FadeLabel className={`flex-1 ${mono ? 'font-mono' : ''}`}>{row.title}</FadeLabel>
+          {row.sub && <FadeLabel className="max-w-[40%] text-meta text-muted-foreground">{row.sub}</FadeLabel>}
           {(row.status || row.tag) && (
             <span className="shrink-0 text-meta text-muted-foreground">{row.status ?? row.tag}</span>
           )}
@@ -57,9 +52,9 @@ export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelec
           {row.hint && <CommandShortcut>{row.hint}</CommandShortcut>}
         </span>
         {row.preview && (
-          <span className="truncate text-meta text-muted-foreground">
+          <FadeLabel className="text-meta text-muted-foreground">
             {row.preview.speaker} · <Snippet {...row.preview} />
-          </span>
+          </FadeLabel>
         )}
       </div>
     </CommandItem>

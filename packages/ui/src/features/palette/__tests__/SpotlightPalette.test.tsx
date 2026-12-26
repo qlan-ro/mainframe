@@ -146,9 +146,9 @@ it.each<[string, string, () => void]>([
   ['@', 'Type a symbol name', () => {}],
   ['#', 'No changed files', () => getGitStatus.mockResolvedValue([])],
   ['#zzz', 'No matches', () => {}],
-  ['#', 'Search failed', () => getGitStatus.mockRejectedValue(new Error('offline'))],
-  ['@Foo', 'Search failed', () => lsp.getWorkspaceSymbols.mockRejectedValue(new Error('no server'))],
-  ['zzz', 'Search failed', () => searchFiles.mockRejectedValue(new Error('offline'))],
+  ['#', 'Couldn’t search', () => getGitStatus.mockRejectedValue(new Error('offline'))],
+  ['@Foo', 'Couldn’t search', () => lsp.getWorkspaceSymbols.mockRejectedValue(new Error('no server'))],
+  ['zzz', 'Couldn’t search', () => searchFiles.mockRejectedValue(new Error('offline'))],
 ])('typing "%s" with nothing to list says "%s"', async (query, text, arrange) => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   arrange();

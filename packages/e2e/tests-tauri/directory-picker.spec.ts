@@ -103,7 +103,7 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
     await page.getByTestId(`directory-picker-enter-${srcPath}`).click();
     await expect(page.getByTestId(`directory-picker-row-${libPath}`)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('directory-picker-confirm')).toBeEnabled();
-    await expect(page.getByTestId('directory-picker-selected-path')).toHaveText(srcPath);
+    await expect(page.getByTestId('directory-picker-selected-path')).toHaveText(path.basename(srcPath));
   });
 
   test('expanding the empty nested directory shows the per-node Empty state', async () => {
@@ -112,7 +112,7 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
 
     const nodeEmpty = page.getByTestId('directory-picker-empty');
     await expect(nodeEmpty).toBeVisible({ timeout: 10_000 });
-    await expect(nodeEmpty).toHaveText('No folders here.');
+    await expect(nodeEmpty).toHaveText('No folders here');
   });
 
   test('navigating to a directory with no subfolders shows the root Empty state', async () => {
@@ -121,7 +121,7 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
 
     const rootEmpty = page.getByTestId('directory-picker-empty');
     await expect(rootEmpty).toBeVisible({ timeout: 10_000 });
-    await expect(rootEmpty).toHaveText('No folders here.');
+    await expect(rootEmpty).toHaveText('No folders here');
   });
 
   test('Cancel returns to the create dialog with no folder listed', async () => {

@@ -1,3 +1,5 @@
+import { StateRow } from '@/features/shared/StateRow';
+import { SectionHeader } from '@/components/ui/section-header';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,9 +39,13 @@ export function RecentDirs({ query, filter, navigate, paths, picked, existing, o
           Browse all folders…
         </Button>
       </div>
-      <p className="px-3.5 py-1 text-xs font-medium text-muted-foreground">
-        {query ? (paths.length ? 'Matching folders' : 'No folder has this in its name') : 'Recent folders and projects'}
-      </p>
+      {paths.length > 0 ? (
+        <SectionHeader className="px-3.5">{query ? 'Matching folders' : 'Recent folders and projects'}</SectionHeader>
+      ) : (
+        <div className="px-3.5">
+          <StateRow state="empty" message="No folder has this in its name" />
+        </div>
+      )}
       {paths.map((path) => {
         const { name, parent } = splitPath(path);
         return (
