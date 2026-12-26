@@ -79,6 +79,9 @@ pub struct Chat {
     pub display_status: Option<DisplayStatus>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiting_reason: Option<String>,
+    /// One line of what the open request asks. Derived on every read, never a stored column.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requires_full_review: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
