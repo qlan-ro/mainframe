@@ -1,7 +1,6 @@
 import { FieldMessage } from '@/components/ui/field-feedback';
-import { CloneProject } from './CloneProject';
 import { useState, type FormEvent } from 'react';
-import { FolderPlus, X } from 'lucide-react';
+import { Folder } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -17,84 +16,24 @@ import { cloudConfigured } from '@/features/cloud/account';
 import { JoinProject } from '@/features/cloud/JoinProject';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { useCreateProject } from './use-create-project';
-import { useFolderSuggestions } from '../files/directory-picker/use-folder-suggestions';
 import { WorkerSelect, useWorkerChoices } from './placement/WorkerSelect';
 
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Suggestions, useSuggestions } from '@/components/ui/suggestions';
+import { cloneStep } from '../session-moves/clone-project';
 import { folderName, folderParent } from './folder-name';
+import { shortPath, useHomeFolder } from './home-folder';
+import { ProjectFolderList } from './ProjectFolderList';
+import { RepositoryFields } from './RepositoryFields';
+import { useProjectClone } from './use-project-clone';
+import { useProjectDraft } from './use-project-draft';
+import type { CloneProgress } from '@qlan-ro/mainframe-types';
 
-interface FoldersProps {
-  workerId: string;
-  clone: () => void;
-  folders: string[];
-  change: (paths: string[]) => void;
-  disabled: boolean;
-}
-
-function FolderLinks({ folders, change, disabled, clone, workerId }: FoldersProps) {
-  const pick = useDirectoryPicker((s) => s.pickDirectory);
-  async function add() {
-    const path = await pick({
-      mode: 'directory',
-      workerId,
-      scope: 'create',
-      existing: folders,
-      onMultiple: (added) => void change([...(folders ?? []), ...added]),
-    });
-    if (path && !folders.includes(path)) change([...folders, path]);
-  }
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium mr-auto">Project folders</span>
-        {!folders.length && (
-          <Button variant="ghost" type="button" data-testid="project-clone" disabled={disabled} onClick={clone}>
-            Clone…
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          data-testid="project-folder-add"
-          disabled={disabled}
-          onClick={() => void add()}
-        >
-          <FolderPlus /> Add folder
-        </Button>
-      </div>
-      {folders.map((path, index) => (
-        <div className="group flex items-center gap-2" key={path}>
-          <FadeLabel className="max-w-40 text-sm">{folderName(path)}</FadeLabel>
-          <FadeLabel fadeStart className="flex-1 text-sm text-muted-foreground" title={path}>
-            {folderParent(path)}
-          </FadeLabel>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            data-testid={`project-folder-remove-${index}`}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-            aria-label={`Detach ${path}`}
-            disabled={disabled}
-            onClick={() => change(folders.filter((f) => f !== path))}
-          >
-            <X />
-          </Button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function FolderMatch({ path, usedBy }: { path: string; usedBy?: string }) {
+function FolderMatch({ path, usedBy, home }: { path: string; usedBy?: string; home?: string }) {
   return (
     <>
       <FadeLabel className="max-w-1/2 shrink-0">{folderName(path)}</FadeLabel>
-      <FadeLabel fadeStart className="flex-1 text-meta text-muted-foreground">
-        {folderParent(path)}
-      </FadeLabel>
+      <FadeLabel className="flex-1 text-meta text-muted-foreground">{shortPath(folderParent(path), home)}</FadeLabel>
       {usedBy && <FadeLabel className="max-w-2/5 shrink-0 text-meta text-muted-foreground">In {usedBy}</FadeLabel>}
     </>
   );
@@ -102,9 +41,16 @@ function FolderMatch({ path, usedBy }: { path: string; usedBy?: string }) {
 
 type FormProps = ReturnType<typeof useCreateProject> & { close: () => void; join: () => void };
 
-type ActionsProps = Pick<FormProps, 'busy' | 'close' | 'join'> & { ready: boolean };
+interface ActionsProps {
+  busy: boolean;
+  /** While a repository is cloned, this ends the clone and keeps the form. */
+  stop?: () => void;
+  missing?: string;
+  close: () => void;
+  join: () => void;
+}
 
-function FormActions({ ready, busy, close, join }: ActionsProps) {
+function FormActions({ missing, busy, stop, close, join }: ActionsProps) {
   return (
     <DialogFooter>
       {cloudConfigured() && (
@@ -119,87 +65,92 @@ function FormActions({ ready, busy, close, join }: ActionsProps) {
           Join with a link…
         </Button>
       )}
-      <Button type="button" data-testid="project-cancel" variant="outline" disabled={busy} onClick={close}>
+      <Button
+        type="button"
+        data-testid="project-cancel"
+        variant="outline"
+        disabled={busy && !stop}
+        onClick={stop ?? close}
+      >
         Cancel
       </Button>
-      <Button
-        data-testid="project-create"
-        type="submit"
-        busy={busy}
-        disabledReason={ready ? undefined : 'Give the project a name first'}
-      >
-        Create
+      <Button data-testid="project-create" type="submit" busy={busy} disabledReason={missing}>
+        {stop ? 'Cloning…' : 'Create'}
       </Button>
     </DialogFooter>
   );
 }
 
-function ProjectForm({ create, busy, error, close, join, done, workerId, chooseWorker, setBusy }: FormProps) {
-  const [cloning, clone] = useState(false);
-  const [name, setName] = useState('');
-  const [folders, setFolders] = useState<string[]>([]);
-  const choices = useWorkerChoices();
-  const query = !folders.length && !cloning ? name.trim() : '';
-  const suggestions = useFolderSuggestions(workerId, query);
-  const { projects, projectOf } = suggestions;
+interface DraftProps {
+  draft: ReturnType<typeof useProjectDraft>;
+  home?: string;
+  disabled: boolean;
+}
+
+function NameField({ draft, home, disabled }: DraftProps) {
+  const { name, type, choose, asked, suggestions } = draft;
   const field = useSuggestions({
-    items: query ? suggestions.matches.slice(0, 5) : [],
+    items: asked ? suggestions.matches.slice(0, 5) : [],
     idOf: (path) => path,
     pick: choose,
   });
+  return (
+    <Label className="grid gap-2">
+      Project name
+      <Suggestions
+        list={field.list}
+        label="Matching folders"
+        testIdOf={(_, i) => 'project-match-' + i}
+        row={(path) => <FolderMatch path={path} home={home} usedBy={suggestions.projectOf(path)?.name} />}
+      >
+        <Input
+          autoFocus
+          data-testid="project-name"
+          value={name}
+          {...field.inputProps}
+          onChange={(e) => {
+            type(e.target.value);
+            field.typed();
+          }}
+          disabled={disabled}
+        />
+      </Suggestions>
+    </Label>
+  );
+}
+
+function CloneRow({ folder, progress }: { folder: string; progress: CloneProgress }) {
+  return (
+    <p className="flex items-center gap-2 text-sm">
+      <FadeLabel className="max-w-1/2 shrink-0">{folderName(folder)}</FadeLabel>
+      <span role="status" className="text-muted-foreground tabular-nums">
+        {cloneStep(progress)}
+      </span>
+    </p>
+  );
+}
+
+function ProjectForm({ create, busy, error, close, join, done, workerId, chooseWorker, setBusy }: FormProps) {
+  const draft = useProjectDraft(workerId);
+  const { name, folders, cloning, repository } = draft;
+  const clone = useProjectClone(workerId, setBusy, done);
+  const home = useHomeFolder(workerId, true);
+  const choices = useWorkerChoices();
   function switchWorker(id?: string) {
     if (!id || workerId === id) return;
-    setFolders([]);
+    draft.setFolders([]);
     chooseWorker(id);
   }
-  function choose(path: string) {
-    setName(folderName(path));
-    setFolders([path]);
-  }
-  function link(paths: string[]) {
-    const added = paths.find((path) => !folders.includes(path));
-    if (added) setName((typed) => (typed.trim() ? typed : folderName(added)));
-    setFolders(paths);
-  }
-  if (cloning)
-    return (
-      <CloneProject
-        workerId={workerId}
-        projects={projects}
-        busy={busy}
-        setBusy={setBusy}
-        initialName={name}
-        cancel={() => clone(false)}
-        done={done}
-      />
-    );
   function submit(event: FormEvent) {
     event.preventDefault();
-    void create(name.trim(), folders);
+    if (draft.missing || busy) return;
+    if (!cloning) return void create(name.trim(), folders);
+    const { url, folder } = repository;
+    if (url) void clone.start({ url, folder: folder.trim(), name: name.trim() });
   }
   return (
     <form className="grid min-w-0 grid-cols-1 gap-4" onSubmit={submit}>
-      <Label className="grid gap-2">
-        Project name
-        <Suggestions
-          list={field.list}
-          label="Matching folders"
-          testIdOf={(_, i) => 'project-match-' + i}
-          row={(path) => <FolderMatch path={path} usedBy={projectOf(path)?.name} />}
-        >
-          <Input
-            autoFocus
-            data-testid="project-name"
-            value={name}
-            {...field.inputProps}
-            onChange={(e) => {
-              setName(e.target.value);
-              field.typed();
-            }}
-            disabled={busy}
-          />
-        </Suggestions>
-      </Label>
+      <NameField draft={draft} home={home} disabled={busy} />
       {choices.length > 1 && (
         <WorkerSelect
           label="Runs on"
@@ -210,15 +161,44 @@ function ProjectForm({ create, busy, error, close, join, done, workerId, chooseW
           disabled={busy}
         />
       )}
-      <FolderLinks workerId={workerId} clone={() => clone(true)} folders={folders} change={link} disabled={busy} />
-      <div className="wrap-anywhere text-sm text-muted-foreground">
-        {folders[0]
-          ? 'Sessions start in ' + folderName(folders[0]) + '.'
-          : 'Sessions start in a new folder in ~/Mainframe/Projects.'}
-      </div>
-      <FieldMessage error={error} />
-      <FormActions ready={!!name.trim()} busy={busy} close={close} join={join} />
+      <ProjectFolderList
+        workerId={workerId}
+        home={home}
+        cloning={cloning}
+        toggleClone={draft.toggleClone}
+        folders={folders}
+        change={draft.link}
+        disabled={busy}
+      >
+        {clone.progress ? (
+          <CloneRow folder={repository.folder} progress={clone.progress} />
+        ) : (
+          cloning && <RepositoryFields repository={repository} home={home} />
+        )}
+      </ProjectFolderList>
+      {!cloning && <StartsIn folder={folders[0]} />}
+      <FieldMessage error={clone.error || error} />
+      <FormActions
+        missing={draft.missing}
+        busy={busy}
+        stop={clone.progress ? clone.stop : undefined}
+        close={close}
+        join={join}
+      />
     </form>
+  );
+}
+
+function StartsIn({ folder }: { folder?: string }) {
+  return (
+    <p className="flex items-start gap-2 text-sm text-muted-foreground">
+      <Folder aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span className="wrap-anywhere">
+        {folder
+          ? `Sessions start in ${folderName(folder)}, the first folder.`
+          : 'Sessions start in a new folder in ~/Mainframe/Projects.'}
+      </span>
+    </p>
   );
 }
 
@@ -238,9 +218,7 @@ export function CreateProjectDialog({ close }: { close: () => void }) {
       >
         <DialogHeader>
           <DialogTitle>Create project</DialogTitle>
-          <DialogDescription>
-            Type a name, or add a folder to use its name. You can connect more folders later.
-          </DialogDescription>
+          <DialogDescription>Type a name, or use the name of a folder or repository.</DialogDescription>
         </DialogHeader>
         <ProjectForm {...project} close={close} join={() => setJoining(true)} />
       </DialogContent>

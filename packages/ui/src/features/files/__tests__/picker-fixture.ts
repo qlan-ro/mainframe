@@ -20,9 +20,11 @@ export const PROJ = '/Users/me/proj';
 export const folder = (path: string) => ({ name: path.split('/').pop()!, path, type: 'directory' });
 export const get = (id: string) => screen.getByTestId(`directory-picker-${id}`);
 export const query = (id: string) => screen.queryByTestId(`directory-picker-${id}`);
+/** Where a path is typed: over the open folder's when picking a file, else in the search field. */
+export const field = () => query('path-input') ?? get('search');
 export const click = (target: Element) => act(async () => fireEvent.click(target));
-export const press = (key: string) => act(async () => fireEvent.keyDown(get('path-input'), { key }));
-export const typePath = (value: string) => fireEvent.change(get('path-input'), { target: { value } });
+export const press = (key: string) => act(async () => fireEvent.keyDown(field(), { key }));
+export const typePath = (value: string) => fireEvent.change(field(), { target: { value } });
 export const rows = () => screen.queryAllByTestId(/^directory-picker-row-/).map((row) => row.textContent);
 
 beforeEach(() => {

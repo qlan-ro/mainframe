@@ -19,7 +19,7 @@ export function PersonalItemEdit({ item, checkbox, projects, save, cancel }: Pro
   const testId = `my-work-edit-${item.id}`;
   return (
     <form
-      className="-mx-2 flex min-h-7.5 items-center gap-2.5 rounded-[7px] px-2 text-body focus-line-inset"
+      className="-mx-2 flex min-h-7.5 items-center gap-2.5 rounded-[7px] px-2 text-body has-[input:focus-visible]:focus-line-inset"
       onKeyDown={(event) => {
         if (event.key === 'Escape') cancel();
       }}

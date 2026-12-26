@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { create as createStore } from 'zustand';
 import type { CloudApi, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { mfToast } from '@/lib/toast';
@@ -10,10 +10,7 @@ const COPIED_MS = 4000;
 const useCopied = createStore<{ id?: string }>(() => ({}));
 
 /** True for a moment after this link went to the clipboard, for its row to say so. */
-export function useJustCopied(id: string) {
-  useEffect(() => () => useCopied.setState((s) => (s.id === id ? { id: undefined } : s)), [id]);
-  return useCopied((s) => s.id === id);
-}
+export const useJustCopied = (id: string) => useCopied((s) => s.id === id);
 
 let fading: ReturnType<typeof setTimeout> | undefined;
 function markCopied(id: string) {

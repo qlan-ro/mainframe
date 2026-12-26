@@ -26,6 +26,17 @@ export async function projectRemote(
   return (await workerApi(of.workerId)).cloneSource(of.projectId);
 }
 
+const STEPS: Record<CloneProgress['phase'], string> = {
+  connecting: 'Connecting to the repository…',
+  receiving: 'Receiving files…',
+  resolving: 'Unpacking the repository…',
+  checkingOut: 'Writing the files…',
+};
+
+export function cloneStep({ phase, percent }: CloneProgress): string {
+  return STEPS[phase] + (percent === null ? '' : ` ${Math.round(percent)}%`);
+}
+
 const HIDDEN = /\/\.[^/]/;
 
 /** The folder name a clone gets: that of the project's own folder or repository address, else its name made safe. */

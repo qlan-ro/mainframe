@@ -109,19 +109,21 @@ describe('inviting', () => {
   });
 
   it('replaces a lost link from its row, which says the last day and keeps the name', async () => {
-    const { user, api } = setup();
+    const api = createMockCloudApi();
+    vi.mocked(api.pending).mockResolvedValue([{ ...pendingLink, id: 'inv-lost' }]);
+    const { user } = setup({ api });
     const next = { ...pendingLink, id: 'inv-2', expiresAt: '2027-01-02T12:00:00Z' };
     vi.mocked(api.invite).mockImplementation(async () => {
       vi.mocked(api.pending).mockResolvedValue([next]);
       return { ...next, link: invitationUrl, proof: '' };
     });
-    const row = await screen.findByTestId('cloud-team-pending-inv-1');
+    const row = await screen.findByTestId('cloud-team-pending-inv-lost');
     expect(row).toHaveTextContent(/^Invitation linkExpires Dec 30$/);
-    await user.type(screen.getByTestId('cloud-team-pending-inv-1-name'), 'Dana');
-    await choose(user, 'cloud-team-pending-inv-1-manage', 'cloud-team-replace-inv-1');
+    await user.type(screen.getByTestId('cloud-team-pending-inv-lost-name'), 'Dana');
+    await choose(user, 'cloud-team-pending-inv-lost-manage', 'cloud-team-replace-inv-lost');
     expect(await screen.findByTestId('cloud-team-pending-inv-2')).toHaveTextContent('Expires Jan 2');
     expect(screen.getByTestId('cloud-team-pending-inv-2-name')).toHaveValue('Dana');
-    expect(api.revoke).toHaveBeenCalledExactlyOnceWith(ownerProject.id, 'inv-1');
+    expect(api.revoke).toHaveBeenCalledExactlyOnceWith(ownerProject.id, 'inv-lost');
     expect(await navigator.clipboard.readText()).toBe(invitationUrl);
   });
 

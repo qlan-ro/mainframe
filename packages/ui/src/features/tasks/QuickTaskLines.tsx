@@ -58,7 +58,7 @@ export function QuickTaskLines({ lines, disabled, change, submit, makeOne }: Pro
         {lines.map((line, index) => (
           <li
             key={index}
-            className="group/line flex h-8.5 items-center gap-1 pr-1.5 pl-2.5 first:rounded-t-md last:rounded-b-md has-[input:focus]:focus-line-inset"
+            className="group/line flex h-8.5 items-center gap-1 pr-1.5 pl-2.5 first:rounded-t-md last:rounded-b-md has-[input:focus-visible]:focus-line-inset"
           >
             <input
               data-noring

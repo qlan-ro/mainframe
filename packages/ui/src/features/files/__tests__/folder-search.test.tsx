@@ -62,25 +62,25 @@ async function openPicker() {
   await act(async () => void useDirectoryPicker.getState().pickDirectory({}));
   await settle();
 }
-const found = () => screen.queryAllByTestId(/^directory-picker-recent-/).map((row) => row.dataset.testid!.slice(24));
+const found = () => screen.queryAllByTestId(/^directory-picker-row-/).map((row) => row.dataset.testid!.slice(21));
 
 it('shows a folder as soon as its project answers, and says it is still looking until all have', async () => {
   await openPicker();
   await search('quota');
   await settle();
   expect(asked).toEqual(['local one', 'local two']);
-  expect(get('recent')).toHaveTextContent('Loading folders…');
-  expect(get('recent')).not.toHaveTextContent('No folder has this in its name');
+  expect(get('start')).toHaveTextContent('Loading folders…');
+  expect(get('start')).not.toHaveTextContent('No folder has this in its name');
 
   await answer('local two', ['/code/two', '/lib/quota-two']);
   expect(found()).toEqual(['/lib/quota-two']);
   await answer('local one', ['/code/one', '/lib/quota-one']);
   await answer('local three', []);
   expect(found()).toEqual(['/lib/quota-two', '/lib/quota-one']);
-  expect(get('recent')).not.toHaveTextContent('Loading folders…');
+  expect(get('start')).not.toHaveTextContent('Loading folders…');
 
   await search('nowhere');
-  expect(get('recent')).toHaveTextContent('No folder has this in its name');
+  expect(get('start')).toHaveTextContent('No folder has this in its name');
 });
 
 it('asks once for as long as the picker is open, however often the field is cleared', async () => {
