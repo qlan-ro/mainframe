@@ -2,7 +2,7 @@ import type { LoadedAttachment } from '@/lib/api/attachments';
 import type { ParkedAt } from '../runtime/draft-stash';
 import { MISSING_AFTER_MOVE } from './report-unsent';
 import { messageOf } from './keep-box';
-import { drop, reserve, useOutbox } from './outbox';
+import { answerFields, consumeAnswer, drop, getRecord, reserve, useOutbox } from './outbox';
 import type { OutboxRecord } from './record';
 import { cloudId, scope, belongs } from './scope';
 
@@ -10,6 +10,7 @@ const GOES = ['failed', 'uncertain', 'returned', 'placed'] as const;
 type LoadFile = (chatId: string, id: string) => Promise<LoadedAttachment>;
 type Hold = NonNullable<ReturnType<typeof reserve>>;
 const moving = new Map<string, Hold[]>();
+export class MessageBusy extends Error {}
 const failure = () => new Error('Could not save your message.');
 
 export function releaseMove(id: string) {
@@ -24,6 +25,10 @@ export function holdMove(id: string, from: ParkedAt, cloud = cloudId()) {
   const held: Hold[] = [];
   moving.set(id, held);
   for (const row of rows) {
+    if (row.state === 'asking' || row.token) {
+      releaseMove(id);
+      throw new MessageBusy();
+    }
     if (row.state === 'accepted' || row.state === 'sending') continue;
     const act = reserve(row.id, GOES, () => ({}), true);
     if (!act) {
@@ -65,6 +70,13 @@ async function portable(r: OutboxRecord, load: LoadFile) {
   };
 }
 
+function stillMoving(act: Hold, r: OutboxRecord | undefined): r is OutboxRecord {
+  if (!r || !act.current()) return false;
+  if (r.answer !== 'sent' && r.answer !== 'removed') return true;
+  consumeAnswer(r.id, act.token);
+  return false;
+}
+
 export async function moveOutboxRecords(
   from: ParkedAt,
   to: ParkedAt,
@@ -76,8 +88,12 @@ export async function moveOutboxRecords(
   const held = moving.get(moveId) ?? holdMove(moveId, from, cloud);
   try {
     for (const act of held) {
-      const r = act.before;
-      const fields = await portable(r, load);
+      const before = getRecord(act.before.id);
+      if (!stillMoving(act, before)) continue;
+      let fields = await portable(before, load);
+      const r = getRecord(before.id);
+      if (!stillMoving(act, r)) continue;
+      if (before.message !== r.message) fields = await portable(r, load);
       if (!act.current()) continue;
       if (r.box && !fields.message.text && !fields.message.attachments && !fields.lost) {
         drop(r.id, GOES, act.token);
@@ -86,7 +102,9 @@ export async function moveOutboxRecords(
       const missing = fields.lost?.length && r.state !== 'placed';
       const moved = act.finish(
         {
+          ...answerFields(r),
           ...fields,
+          pending: undefined,
           worker,
           account,
           chat,

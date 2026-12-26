@@ -89,7 +89,7 @@ export type RestorableDraft = Omit<SubmittedDraft, 'attachments'> & {
 };
 
 /** Its files as new ones, read already, so that adding them neither waits nor fails. */
-const readFiles = (attachments: RestorableDraft['attachments']) =>
+export const readFiles = (attachments: RestorableDraft['attachments']) =>
   Promise.all(
     attachments.map(async (attachment) => {
       const file = attachment instanceof File ? attachment : fileOf(attachment);
@@ -97,22 +97,6 @@ const readFiles = (attachments: RestorableDraft['attachments']) =>
       return file ?? attachment;
     }),
   );
-
-/**
- * Adds a draft in one go, if the message box is still the one it was meant for once its files are read. False: nothing
- * of it is in the box.
- */
-export async function restoreWhole(
-  threadId: string,
-  composer: DraftComposer,
-  draft: RestorableDraft,
-  { place, current }: { place: 'above' | 'below'; current: () => boolean },
-): Promise<boolean> {
-  const attachments = await readFiles(draft.attachments);
-  if (!current()) return false;
-  restoreDraft(threadId, composer, { ...draft, attachments }, place);
-  return true;
-}
 
 /** `below`: after what the composer holds, for a message written later than its draft would be. */
 export function restoreDraft(

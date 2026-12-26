@@ -28,20 +28,27 @@ const LONGEST_WAIT_MS = 60_000;
 const idOf = async (record: OutboxRecord): Promise<string> =>
   record.messageId ?? keyedMessageId(record.chat, record.key);
 
-function delivered(r: OutboxRecord, queued = false) {
-  if (r.state === 'placed') {
-    if (!isHere(r)) return;
-    flushBox(r.chat);
-    const latest = getRecord(r.id);
-    if (!latest || latest.token) return;
-    if (latest.changed) {
-      change(r.id, ['placed'], () => ({ maybe: undefined }));
-      return;
-    }
-    emptyBox(r.chat);
-    if (!queued) mfToast.info('This message was already sent', { description: 'It is part of the conversation now.' });
+export function settleBox(r: OutboxRecord, answer: NonNullable<OutboxRecord['answer']> | 'queued') {
+  if (!isHere(r)) return;
+  flushBox(r.chat);
+  const latest = getRecord(r.id);
+  if (!latest || latest.token) return;
+  const sent = answer === 'sent';
+  if (latest.changed || (!sent && answer !== 'queued' && answer !== 'removed')) {
+    change(r.id, ['placed'], () => ({ maybe: answer === 'uncertain' ? true : undefined, pending: undefined }));
+    if (sent) mfToast.info('The earlier version was already sent.');
+    return;
   }
-  if (queued) foundInQueue(r);
+  emptyBox(r.chat);
+  if (sent) mfToast.info('This message was already sent', { description: 'It is part of the conversation now.' });
+  if (answer === 'removed') drop(r.id);
+  else if (answer === 'queued') foundInQueue(r);
+  else accept(r.id);
+}
+
+function delivered(r: OutboxRecord, queued = false) {
+  if (r.state === 'placed') settleBox(r, queued ? 'queued' : 'sent');
+  else if (queued) foundInQueue(r);
   else accept(r.id);
 }
 
@@ -78,12 +85,13 @@ async function ask(port: number, record: OutboxRecord): Promise<void> {
   if (now !== record || now.token) return;
   if (state === 'delivered' || state === 'queued') delivered(now, state === 'queued');
   // It was in the queue, so it is not on its way: another device removed it.
-  else if (state === 'not_found' && isLeftInQueue(now)) drop(now.id);
+  else if (state === 'not_found' && isLeftInQueue(now) && !now.pending) drop(now.id);
 }
 
 /** The daemon cannot reach Cloud, so the task of an accepted message is moved from here until Cloud has said it is. */
 async function startCloudTask(record: OutboxRecord): Promise<void> {
   const { id, setup, cloud } = record;
+  if (record.answer) return void drop(id);
   const { account } = useCloudAccount.getState();
   const [, project, issue] = setup?.taskKey?.split(':') ?? [];
   if (!account || account.profile.id !== cloud || !project || !issue) return;

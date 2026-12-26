@@ -100,7 +100,7 @@ it('keeps the message queued when its files cannot be loaded', async () => {
 });
 
 it.each([
-  ['with no recorded cancellation stays uncertain', 'not_found', [['m1', 'uncertain']]],
+  ['missing from the queue and conversation comes back', 'not_found', [['m1', 'placed']]],
   ['already delivered stays out', 'delivered', []],
 ])('after a restart halfway, a message %s', async (_what, state, remaining) => {
   takeQueued.mockResolvedValue({ outcome: 'not_found' });
@@ -109,7 +109,15 @@ it.each([
   await windowGone('m1');
   renderRows();
   await waitFor(() => expect(records()).toEqual(remaining));
-  expect(fieldNow().text).toBe('');
+  expect(fieldNow().text).toBe(state === 'not_found' ? 'text m1' : '');
+});
+
+it('brings the message back when the take-back fails but the daemon confirms nothing will send it', async () => {
+  queuedMessageStatus.mockResolvedValue({ state: 'not_found' });
+  mockChat.queued = queue(ref('m1', 1));
+  renderRows();
+  await press()(new Error('offline'));
+  await waitFor(() => expect(fieldNow().text).toBe('text m1'));
 });
 
 it('retries a pencil request that was still queued at reload', async () => {

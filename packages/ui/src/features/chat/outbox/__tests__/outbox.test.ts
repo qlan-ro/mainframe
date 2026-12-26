@@ -223,3 +223,14 @@ it('never reimports a removed row if the next legacy write failed', async () => 
   expect(recordsOf('c').map((r) => r.message?.text)).toEqual(['two']);
   expect(second).toMatchObject({ unsaved: true });
 });
+
+it.each([true, false])('keeps the assigned chat when a reserved draft finishes (commit %s)', async (commit) => {
+  const { reserve, moveDraft } = await import('../outbox');
+  const id = keep('__LOCALID_1');
+  const act = reserve(id, ['failed'])!;
+  moveDraft('__LOCALID_1', 'created');
+  if (commit) act.finish({ state: 'placed' });
+  else act.release();
+  expect(recordsOf('created')).toMatchObject([{ id }]);
+  expect(readAll()).toMatchObject([{ chat: 'created', id }]);
+});

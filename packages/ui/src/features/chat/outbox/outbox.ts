@@ -29,6 +29,12 @@ function remember(record: OutboxRecord) {
 type Fields = Partial<Omit<OutboxRecord, 'id' | 'by' | 'token'>>;
 export type NewRecord = Fields & { id?: string };
 
+export class OutboxSaveError extends Error {
+  constructor() {
+    super('Could not save your message.');
+  }
+}
+
 export function add({ worker, account, chat, cloud, database }: Scope, input: NewRecord, durable = false): string {
   const id = canWrite() && input.id && !getRecord(input.id) && !read(input.id) ? input.id : crypto.randomUUID();
   const setup = input.setup && { temporary: input.setup.temporary === true };
@@ -43,10 +49,10 @@ export function add({ worker, account, chat, cloud, database }: Scope, input: Ne
     account,
     chat,
     database,
-    cloud: input.setup?.taskKey?.startsWith('issue:') ? cloud : undefined,
+    cloud: input.setup?.taskKey?.startsWith('issue:') || input.cloud ? cloud : undefined,
     by: thisWindow(),
   });
-  if (durable && record.unsaved) throw new Error('Could not save your message.');
+  if (durable && record.unsaved) throw new OutboxSaveError();
   return remember(record).id;
 }
 
@@ -81,7 +87,9 @@ export function reserve(
   const current = () => getRecord(id)?.token === token;
   const finish = (fields: Fields, save = false) => change(id, [held.state], () => fields, token, save);
   const release = () => {
-    if (current()) remember(write({ ...before, cloud: getRecord(id)?.cloud }));
+    const now = getRecord(id);
+    if (!now || now.token !== token || consumeAnswer(id, token)) return;
+    remember(write({ ...before, cloud: now.cloud, chat: now.chat, messageId: now.messageId }));
   };
   return { before, held, token, current, finish, release };
 }
@@ -114,6 +122,8 @@ export function accept(id: string, token?: symbol) {
     [r.state],
     () => ({
       state: 'accepted',
+      pending: undefined,
+      answer: undefined,
       message: undefined,
       draft: undefined,
       original: undefined,
@@ -128,6 +138,25 @@ export function accept(id: string, token?: symbol) {
     token,
   );
   for (const watcher of watchers) watcher(r, true);
+}
+
+export function answerFields({ answer }: OutboxRecord) {
+  const common = { answer: undefined, written: undefined, inQueue: undefined };
+  if (answer === 'back')
+    return { ...common, state: 'returned', stopped: true, maybe: undefined, key: crypto.randomUUID() } as const;
+  if (answer === 'refused') return { ...common, state: 'failed', maybe: undefined } as const;
+  if (answer === 'uncertain') return { ...common, state: 'uncertain', maybe: true } as const;
+}
+
+export function consumeAnswer(id: string, token?: symbol) {
+  const r = getRecord(id);
+  if (!r?.answer || r.token !== token) return false;
+  if (r.answer === 'sent') accept(id, token);
+  else if (r.answer === 'removed') drop(id, undefined, token);
+  else change(id, [r.state], () => answerFields(r)!, token);
+  // A refused erase must not leave the row locked or make it sendable again.
+  if (getRecord(id)?.answer) change(id, [r.state], () => ({ state: 'accepted', cloud: undefined }), token);
+  return true;
 }
 
 export function purge(gone: (r: OutboxRecord) => boolean) {
@@ -146,11 +175,13 @@ export function setupInBox(chat: string) {
 export function moveDraft(draft: string, chat: string, place = scope(draft)) {
   for (const r of all())
     if (r.chat === draft && belongs(r, place) && r.state !== 'accepted')
-      change(r.id, [r.state], () => ({ chat, messageId: undefined }));
+      change(r.id, [r.state], () => ({ chat, messageId: undefined }), r.token, false, true);
 }
 export function closeDrafts() {
   for (const r of recordsHere()) if (isDraftSessionId(r.chat)) moveDraft(r.chat, NO_DRAFT);
 }
+export const isClosedDraft = (r: OutboxRecord) => isHere(r, NO_DRAFT);
+
 export function reopenDrafts(draft: string) {
   if (isDraftSessionId(draft)) moveDraft(NO_DRAFT, draft);
 }
@@ -202,7 +233,10 @@ export async function adoptOrphans(expire = false) {
         const mine = write({ ...orphaned(r), chat, by: thisWindow() });
         if (mine.unsaved) continue;
         if (expire && Date.now() - r.at > KEPT_MS && erase(r.id)) expired++;
-        else remember(mine);
+        else {
+          remember(mine);
+          if (mine.state !== 'asking') consumeAnswer(mine.id);
+        }
       }
     });
   return expired;

@@ -12,9 +12,9 @@ import { queuedMessageStatus, type QueueTakeBack } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
 import type { DraftCapture, DraftItem } from '../composer/draft-content/draft-content-store';
 import { useFileReferences } from '../file-reference/file-reference-store';
-import { accept, change, drop, getRecord, reserve, isHere } from './outbox';
-import { givenBack, type OutboxRecord, type OutboxState } from './record';
-import { restoreWhole, type DraftComposer, type RestorableDraft } from './restore-draft';
+import { accept, change, consumeAnswer, getRecord, OutboxSaveError, reserve, isHere, useOutbox } from './outbox';
+import { givenBack, type OutboxRecord } from './record';
+import { readFiles, restoreDraft, type DraftComposer, type RestorableDraft } from './restore-draft';
 import { draftOfSent, imageOf, type LoadedFile } from './sent-text';
 
 export interface BoxHost {
@@ -88,6 +88,12 @@ function fitted(threadId: string, { setup }: OutboxRecord, draft: RestorableDraf
   return { draft: { ...draft, text, items: [], references: {} }, then };
 }
 
+function reserveEdit(record: OutboxRecord) {
+  const act = reserve(record.id, [record.state], () => ({}), !record.unsaved || record.state === 'asking');
+  if (!act && getRecord(record.id) === record && !record.token) mfToast.error(new OutboxSaveError().message);
+  return act;
+}
+
 async function place(
   host: BoxHost,
   record: OutboxRecord,
@@ -95,15 +101,18 @@ async function place(
   loaded?: LoadedFiles,
 ): Promise<boolean> {
   const { threadId, composer, port } = host;
-  const act = reserve(record.id, [record.state], () => ({}), !record.unsaved);
+  const act = reserveEdit(record);
   if (!act) return false;
   try {
     // Removed meanwhile, it must not turn up in the box.
-    const current = () => host.current() && isHere(record) && act.current();
+    const current = () => host.current() && isHere(record) && act.current() && !getRecord(record.id)?.answer;
     let files: LoadedFile[] | undefined;
     const load = async () => (files = await filesOf(record, port, loaded));
     const { draft, then } = fitted(threadId, record, await draftOf(record, load));
-    if (!current() || !(await restoreWhole(threadId, composer, draft, { place: at, current }))) return false;
+    if (!current()) return false;
+    const ready = await readFiles(draft.attachments);
+    if (!current()) return false;
+    restoreDraft(threadId, composer, { ...draft, attachments: ready }, at);
     then?.();
     const reference = record.message?.sendMeta?.turnContext?.fileReference;
     if (reference) useFileReferences.getState().choose(threadId, { reference, workerId: record.worker });
@@ -153,15 +162,28 @@ export async function collect(host: BoxHost, records: readonly OutboxRecord[]): 
 
 type Verdict =
   | { kind: 'back'; message?: Pick<QueuedMessageRef, 'content' | 'attachmentIds'> }
-  | { kind: 'sent' | 'queued' | 'unsure' | 'gone' };
+  | { kind: 'sent' | 'queued' | 'unsure' | 'missing' };
+
+function waitForPrompt(id: string) {
+  if (!getRecord(id)?.pending) return;
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      off();
+      resolve();
+    };
+    const timer = setTimeout(done, 2_000);
+    const off = useOutbox.subscribe(() => {
+      if (!getRecord(id)?.pending) done();
+    });
+  });
+}
 
 async function verdictOn(host: BoxHost, record: OutboxRecord): Promise<Verdict> {
   const { chat, messageId = '' } = record;
-  let missing = false;
   try {
     const reply = await host.takeQueued(messageId);
     if (reply.outcome === 'cancelled') return { kind: 'back', message: reply.message };
-    missing = reply.outcome === 'not_found';
     if (reply.outcome === 'sent') return { kind: 'sent' };
   } catch (error) {
     console.warn('[outbox] taking a message back failed', { chat, messageId, error });
@@ -169,7 +191,10 @@ async function verdictOn(host: BoxHost, record: OutboxRecord): Promise<Verdict> 
   try {
     if (!isHere(record)) return { kind: 'unsure' };
     const { state } = await queuedMessageStatus(host.port, chat, messageId);
-    if (state === 'not_found' && missing && !record.resuming) return { kind: 'gone' };
+    if (state === 'not_found') {
+      await waitForPrompt(record.id);
+      return { kind: 'missing' };
+    }
     return { kind: state === 'delivered' ? 'sent' : state === 'queued' ? 'queued' : 'unsure' };
   } catch (error) {
     console.warn('[outbox] could not ask where a message stands', { chat, messageId, error });
@@ -177,49 +202,72 @@ async function verdictOn(host: BoxHost, record: OutboxRecord): Promise<Verdict> 
   }
 }
 
-const ASKING: readonly OutboxState[] = ['asking'];
-
 /** The daemon settles the race with delivery: only what it took out of its queue comes back. */
 async function asked(
   host: BoxHost,
   record: OutboxRecord,
-  act = reserve(record.id, ASKING, () => ({}), true),
+  act = reserveEdit(record),
 ): Promise<OutboxRecord | undefined> {
   if (!act) return;
-  const verdict = await verdictOn(host, record);
-  if (!act.current()) return;
   const { id } = record;
-  if (verdict.kind === 'back') {
-    const { message } = verdict;
-    return act.finish({
-      ...{ state: 'returned', key: crypto.randomUUID(), written: undefined, maybe: undefined },
-      ...(message && givenBack(record, message)),
-    });
+  try {
+    const verdict = await verdictOn(host, record);
+    const now = getRecord(id);
+    if (!now || !act.current()) return;
+    if (verdict.kind === 'sent' || now.answer === 'sent') {
+      accept(id, act.token);
+      mfToast.info('This message was already sent', { description: 'It is part of the conversation now.' });
+    } else if (verdict.kind !== 'back' && now.answer === 'removed') {
+      // A successful pencil request also withdraws its own prompt as removed.
+      consumeAnswer(id, act.token);
+    } else if (verdict.kind === 'back' || now.answer === 'back' || verdict.kind === 'missing') {
+      const message = verdict.kind === 'back' && verdict.message;
+      const pending = verdict.kind === 'missing' ? now.pending : undefined;
+      return act.finish({
+        state: 'returned',
+        key: pending ? now.key : crypto.randomUUID(),
+        written: undefined,
+        maybe: undefined,
+        pending,
+        answer: undefined,
+        stopped: now.answer === 'back' ? true : now.stopped,
+        ...(message && givenBack(now, message)),
+      });
+    } else if (verdict.kind === 'queued') {
+      act.finish({
+        state: 'sending',
+        inQueue: true,
+        written: true,
+        queued: undefined,
+        stopped: undefined,
+        answer: undefined,
+      });
+      mfToast.error('Could not take the message back', { description: 'It is still queued.' });
+    } else if (!consumeAnswer(id, act.token)) act.finish({ state: 'uncertain', maybe: true });
+  } finally {
+    act.release();
   }
-  if (verdict.kind === 'unsure') act.finish({ state: 'uncertain', maybe: true });
-  else if (verdict.kind === 'sent') accept(id, act.token);
-  else if (verdict.kind === 'gone') drop(id, ASKING, act.token);
-  else act.finish({ state: 'sending', inQueue: true, written: true, queued: undefined, stopped: undefined });
-  if (verdict.kind === 'sent') {
-    mfToast.info('This message was already sent', { description: 'It is part of the conversation now.' });
-  } else if (verdict.kind === 'queued') {
-    mfToast.error('Could not take the message back', { description: 'It is still queued.' });
-  }
-  return undefined;
 }
 
 /** The pencil on a queue row. Its files come first: a message that cannot be edited stays in the queue. */
 export async function takeBack(host: BoxHost, ref: QueuedMessageRef): Promise<void> {
   if (!host.current() || ref.chatId !== (host.chat ?? host.threadId)) return;
   const id = await host.askBack(ref);
-  const act = reserve(id, ASKING, () => ({}), true);
-  if (!act) return;
+  const record = getRecord(id);
+  if (record?.state !== 'asking') return;
+  const act = reserveEdit(record);
+  if (!act) {
+    if (!consumeAnswer(id))
+      change(id, ['asking'], () => ({ state: 'sending', inQueue: true, written: true, queued: undefined }));
+    return;
+  }
   try {
     if (!host.current() || !isHere(act.held)) return;
     const loaded = await loadFiles(host.port, ref.chatId, ref.attachmentIds ?? []);
     if (!act.current() || !host.current() || !isHere(act.held)) return;
     if (await asked(host, act.held, act)) await bringBack(host, id, loaded);
   } finally {
-    if (act.current()) act.finish({ state: 'sending', inQueue: true, written: true, queued: undefined });
+    if (act.current() && !consumeAnswer(id, act.token))
+      act.finish({ state: 'sending', inQueue: true, written: true, queued: undefined });
   }
 }

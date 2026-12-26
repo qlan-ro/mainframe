@@ -38,39 +38,52 @@ function messageBox() {
 
 /** Starts a window. What another one writes reaches it only when it looks: no storage event is delivered. */
 export async function openWindow() {
+  return (await loadWindow())();
+}
+
+export async function loadWindow() {
   vi.resetModules();
-  const { makeHost } = await import('../../controller/__tests__/chat-action-kit');
-  const { sendChatMessage, retryChatMessage } = await import('../../controller/chat-actions');
+  const { makeHost, ref } = await import('../../controller/__tests__/chat-action-kit');
+  const { sendChatMessage, retryChatMessage, sendHeldMessages } = await import('../../controller/chat-actions');
   const { makeMsg } = await import('../../controller/__tests__/acp-test-kit');
   const { askBack } = await import('../../controller/remove-queued');
   const { collect, editRecord, takeBack } = await import('../bring-back');
   const outbox = await import('../outbox');
   const { thisWindow } = await import('../windows');
-  await outbox.openOutbox();
-  const rig = makeHost({ chat: { id: CHAT, temporary: false } });
-  const box = messageBox();
-  const takeQueued = vi.fn<(id: string) => Promise<QueueTakeBack>>(async () => ({ outcome: 'cancelled' }));
-  const host: BoxHost = {
-    ...{ port: 1, threadId: CHAT, composer: box, current: () => true, takeQueued },
-    askBack: (ref) => askBack(rig.host, ref),
-  };
-  return {
-    ...{ outbox, rig, takeQueued },
-    pencil: (ref: Parameters<typeof takeBack>[1]) => takeBack(host, ref),
-    record: () => outbox.recordsOf(CHAT)[0],
-    clear: () => box.setText(''),
-    box: () => ({ text: box.getState().text, files: box.getState().attachments.map(({ name }) => name) }),
-    send: (message = makeMsg('ship it')) => sendChatMessage(rig.host, message),
-    /** "Send now" on its row. */
-    retry: (id: string) => retryChatMessage(rig.host, id),
-    /** "Remove" on its row. */
-    remove: (id: string) => outbox.drop(id, outbox.REMOVABLE),
-    edit: (id: string) => editRecord(host, id, 'above'),
-    /** Its message box is on screen. */
-    collect: () => collect(host, outbox.recordsOf(CHAT)),
-    /** It crashes: the browser frees what it had locked. */
-    die: () => {
-      held.delete(`mf:window:${thisWindow()}`);
-    },
+  const { keyedMessageId } = await import('../../controller/keyed-message-id');
+  const { submitBox } = await import('../keep-box');
+  const { saw, startReconciling } = await import('../reconcile');
+  const { holdMove, moveOutboxRecords } = await import('../move-records');
+  return async () => {
+    held.add('mf:window:' + thisWindow());
+    outbox.useOutbox.setState({ records: [] });
+    await outbox.openOutbox();
+    const rig = makeHost({ chat: { id: CHAT, temporary: false } });
+    const box = messageBox();
+    const takeQueued = vi.fn<(id: string) => Promise<QueueTakeBack>>(async () => ({ outcome: 'cancelled' }));
+    const host: BoxHost = {
+      ...{ port: 1, threadId: CHAT, composer: box, current: () => true, takeQueued },
+      askBack: (ref) => askBack(rig.host, ref),
+    };
+    return {
+      ...{ outbox, rig, takeQueued, keyedMessageId, ref, makeMsg, submitBox, saw, startReconciling },
+      ...{ holdMove, moveOutboxRecords, sendHeldMessages },
+      pencil: (ref: Parameters<typeof takeBack>[1]) => takeBack(host, ref),
+      record: () => outbox.recordsOf(CHAT)[0],
+      clear: () => box.setText(''),
+      box: () => ({ text: box.getState().text, files: box.getState().attachments.map(({ name }) => name) }),
+      send: (message = makeMsg('ship it')) => sendChatMessage(rig.host, message),
+      /** "Send now" on its row. */
+      retry: (id: string) => retryChatMessage(rig.host, id),
+      /** "Remove" on its row. */
+      remove: (id: string) => outbox.drop(id, outbox.REMOVABLE),
+      edit: (id: string) => editRecord(host, id, 'above'),
+      /** Its message box is on screen. */
+      collect: () => collect(host, outbox.recordsOf(CHAT)),
+      /** It crashes: the browser frees what it had locked. */
+      die: () => {
+        held.delete(`mf:window:${thisWindow()}`);
+      },
+    };
   };
 }
