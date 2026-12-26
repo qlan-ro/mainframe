@@ -103,8 +103,8 @@ impl ClaudeSession {
                 },
                 Some(self.effort_recorder(tuning.effort)),
             )
-            .await
-            .map_err(|error| self.not_written(error))?;
+            .map_err(|error| self.not_written(error))?
+            .await;
         if raw.is_none() {
             // Unanswered: the CLI may or may not have taken it.
             *self.applied_effort.lock_recover() = Some(None);

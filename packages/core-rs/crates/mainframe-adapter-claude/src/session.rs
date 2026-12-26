@@ -236,6 +236,8 @@ mod prompt;
 mod spawn;
 #[path = "session_state.rs"]
 mod state;
+#[path = "session_unattended.rs"]
+mod unattended;
 use controls::{execution_mode_cli, has_cancelled_flag, is_terminal_ctrl};
 pub use process::{ChildHandle, NullSink, Signal};
 #[cfg(test)]
@@ -247,6 +249,9 @@ pub(crate) use state::{child_call, emit_child};
 #[derive(Default)]
 pub(crate) struct PermissionReport {
     pub(crate) effective: Option<PermissionMode>,
+    bypass: unattended::Bypass,
+    /// The running CLI says when the person's own ask rule or hook matched too.
+    user_asks: bool,
     pub(crate) spawn_auto_pending: bool,
     sink: Option<Weak<dyn SessionSink>>,
 }

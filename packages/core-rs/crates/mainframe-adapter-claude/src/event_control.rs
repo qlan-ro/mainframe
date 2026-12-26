@@ -1,50 +1,59 @@
 use super::*;
-pub(super) fn handle_control_request_event(event: &Value, sink: &dyn SessionSink) {
+pub(super) fn handle_control_request_event(
+    session: &ClaudeSession,
+    event: &Value,
+    sink: &dyn SessionSink,
+) {
     let request = event.get("request");
     let is_can_use = request
         .and_then(|r| r.get("subtype"))
         .and_then(Value::as_str)
         == Some("can_use_tool");
     if let Some(request) = request.filter(|_| is_can_use) {
-        let input = request
-            .get("input")
-            .and_then(Value::as_object)
-            .map(|m| m.clone().into_iter().collect())
-            .unwrap_or_default();
-        let suggestions: Vec<ControlUpdate> = request
-            .get("permission_suggestions")
-            .map(read_suggestions)
-            .unwrap_or_default();
-        let perm_request = ControlRequest {
-            request_id: event
-                .get("request_id")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string(),
-            tool_name: request
-                .get("tool_name")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string(),
-            tool_use_id: request
-                .get("tool_use_id")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string(),
-            input,
-            suggestions,
-            decision_reason: request
-                .get("decision_reason")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            options: None,
-        };
-        sink.on_permission(perm_request);
+        let asked = read_request(event, request);
+        if !session.answer_safety_check(request, &asked) {
+            sink.on_permission(asked);
+        }
     } else {
         tracing::warn!(
             subtype = ?request.and_then(|r| r.get("subtype")),
             "Unhandled control_request subtype"
         );
+    }
+}
+fn read_request(event: &Value, request: &Value) -> ControlRequest {
+    let input = request
+        .get("input")
+        .and_then(Value::as_object)
+        .map(|m| m.clone().into_iter().collect())
+        .unwrap_or_default();
+    let suggestions: Vec<ControlUpdate> = request
+        .get("permission_suggestions")
+        .map(read_suggestions)
+        .unwrap_or_default();
+    ControlRequest {
+        request_id: event
+            .get("request_id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        tool_name: request
+            .get("tool_name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        tool_use_id: request
+            .get("tool_use_id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        input,
+        suggestions,
+        decision_reason: request
+            .get("decision_reason")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        options: None,
     }
 }
 pub(super) fn handle_control_cancel_request_event(event: &Value, sink: &dyn SessionSink) {

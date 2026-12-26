@@ -2,6 +2,7 @@ use super::*;
 pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     let subtype = event.get("subtype").and_then(Value::as_str);
     if matches!(subtype, Some("init" | "status")) {
+        session.note_reported_bypass(event);
         session.record_permission_mode(
             reported_permission_mode(&event["permissionMode"]),
             subtype == Some("init"),
