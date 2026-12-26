@@ -5,7 +5,7 @@
  */
 import type { ReactNode, RefObject } from 'react';
 import { Loader2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { StateRow } from '@/features/shared/StateRow';
 import type { UrlTabTarget } from './resolve-url-target';
 
 interface UrlTabBodyStateProps {
@@ -68,11 +68,22 @@ function FailureLine({ text }: { text: string }) {
   );
 }
 
-function RetryButton({ onRetry }: { onRetry: () => void }) {
+function FailedBody({
+  testId,
+  onRetry,
+  ...said
+}: {
+  testId: string;
+  message: string;
+  reason: string;
+  onRetry: () => void;
+}) {
   return (
-    <Button data-testid="url-tab-retry" variant="outline" size="sm" onClick={onRetry}>
-      Retry
-    </Button>
+    <div data-testid={testId} className="absolute inset-0 grid place-items-center bg-card">
+      <div className="w-[min(420px,90%)]">
+        <StateRow state="failed" {...said} onRetry={onRetry} testId="url-tab-retry" />
+      </div>
+    </div>
   );
 }
 
@@ -109,31 +120,34 @@ export function UrlTabBodyState({
 
   if (target.kind === 'failed') {
     return (
-      <MessageBody testId="url-tab-body-failed">
-        <FailureLine text={target.error} />
-        <RetryButton onRetry={onRetry} />
-      </MessageBody>
+      <FailedBody
+        testId="url-tab-body-failed"
+        message="Couldn’t open the page"
+        reason={target.error}
+        onRetry={onRetry}
+      />
     );
   }
 
   if (target.kind === 'stopped') {
     return (
-      <MessageBody testId="url-tab-body-stopped">
-        <FailureLine text={`The tunnel for port ${target.port} was stopped`} />
-        <RetryButton onRetry={onRetry} />
-      </MessageBody>
+      <FailedBody
+        testId="url-tab-body-stopped"
+        message={`The tunnel for port ${target.port} was stopped`}
+        reason="Retry starts a new one"
+        onRetry={onRetry}
+      />
     );
   }
 
   // kind === 'invalid' — the address bar above is the only way out. An EMPTY
   // address is a blank tab someone just opened (⌘T), not a broken one, so it
-  // gets a prompt rather than a failure.
+  // gets suggestions rather than a failure.
   if (target.url === '') {
     return (
-      <MessageBody testId="url-tab-body-blank">
-        <span className="text-xs text-muted-foreground">Type an address above to open a page</span>
+      <div data-testid="url-tab-body-blank" className="absolute inset-0 flex flex-col gap-2 overflow-auto bg-card p-2">
         {suggestions}
-      </MessageBody>
+      </div>
     );
   }
   return (

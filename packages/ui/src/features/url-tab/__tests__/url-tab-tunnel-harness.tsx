@@ -5,7 +5,7 @@
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
-import type { HostBridge, PreviewHandle } from '@qlan-ro/mainframe-types';
+import type { HostBridge, LaunchConfiguration, PreviewHandle } from '@qlan-ro/mainframe-types';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { HostProvider, resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
@@ -23,6 +23,16 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj-A', chatId: 'chat-1' }),
 }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+/** The project's launch configurations and what runs. Its folder is `/p/a`. */
+const launchFake = vi.hoisted(() => ({
+  configs: [] as Partial<LaunchConfiguration>[],
+  statuses: {} as Record<string, string>,
+}));
+export const launch = launchFake;
+vi.mock('@/lib/api/launch', () => ({
+  fetchLaunchConfigs: async () => launchFake.configs,
+  fetchLaunchStatuses: async () => ({ statuses: launchFake.statuses, tunnelUrls: {}, effectivePath: '/p/a' }),
+}));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: vi.fn() }));
 vi.mock('@/lib/api/tunnel-ports', () => ({
   listPortTunnels: vi.fn(),

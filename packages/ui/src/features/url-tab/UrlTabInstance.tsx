@@ -1,6 +1,6 @@
 import { AddressSuggestions, rememberAddress } from './AddressSuggestions';
 import { usePageResponse } from './use-page-response';
-import { Button } from '@/components/ui/button';
+import { StateRow } from '@/features/shared/StateRow';
 /**
  * A `url` workspace tab: the same native webview the preview tab drives, pointed at an
  * arbitrary address instead of a launch config (#281). Everything process-shaped
@@ -105,11 +105,16 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
           suggestions={<AddressSuggestions project={effectiveProjectId} onOpen={commit} />}
         />
         {response.failed && (
-          <div role="alert" className="absolute inset-0 flex items-center justify-center gap-2 bg-background text-sm">
-            <span className="truncate">{urlTabTitle(url)} hasn’t responded.</span>
-            <Button data-testid="url-retry-page" size="sm" variant="outline" onClick={response.retry}>
-              Retry
-            </Button>
+          <div className="absolute inset-0 grid place-items-center bg-background">
+            <div className="w-[min(420px,90%)]">
+              <StateRow
+                state="failed"
+                message={`${urlTabTitle(url)} hasn’t responded`}
+                reason="It may still be starting"
+                onRetry={response.retry}
+                testId="url-retry-page"
+              />
+            </div>
           </div>
         )}
       </div>
