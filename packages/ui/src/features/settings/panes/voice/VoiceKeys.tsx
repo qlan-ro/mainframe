@@ -31,6 +31,7 @@ async function remove(worker: WorkerChoice): Promise<void> {
 const askRemove = (worker: WorkerChoice, anchor: HTMLElement) =>
   requestConfirm({
     anchor,
+    worker: null,
     title: 'Remove voice key?',
     name: worker.label,
     body:

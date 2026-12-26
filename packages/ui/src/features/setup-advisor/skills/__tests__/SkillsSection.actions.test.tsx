@@ -3,7 +3,7 @@
  * and what the panel shows while it runs and after it fails.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { SkillsCliError } from '@qlan-ro/mainframe-client-core/api/skills-cli';
 
 vi.mock('@/lib/api/skills-cli');
@@ -11,6 +11,7 @@ vi.mock('@/lib/toast');
 
 import * as revalidation from '@/features/skills/use-skills-revalidation';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import {
   ACME_PDF,
@@ -193,6 +194,20 @@ it('offers a third-party recommendation once and installs only the selected scop
   await pickScope(ACME_KEY, 'project');
   expect(api.installSkills).toHaveBeenCalledWith('p', 'acme/skills', ['pdf'], 'project', undefined);
   expect(rowAction(ACME_KEY)).toHaveAttribute('aria-busy', 'true');
+});
+
+it('does not read the skills of the next worker for a removal that ends late', async () => {
+  const before = getActiveDaemon();
+  const pending = deferred<void>();
+  api.uninstallSkills.mockReturnValue(pending.promise);
+  await renderSkills();
+  await press(`skills-row-action-${SHADCN_KEY}`);
+  api.getSkillsCliManifest.mockClear();
+  cleanup();
+  setActiveDaemon({ ...before, id: 'studio' });
+  await flush(pending.resolve);
+  setActiveDaemon(before);
+  expect(api.getSkillsCliManifest).not.toHaveBeenCalled();
 });
 
 it('retries a failed hand-made skill removal inside the question', async () => {

@@ -42,7 +42,7 @@ export async function setWorkerSessionTags(workerId: string, chatId: string, nam
 async function remove(workerId: string, item: SessionItem): Promise<boolean> {
   const { id, custom, title } = item;
   if (custom.temporary) {
-    if (!(await confirmDiscardSession(item))) return false;
+    if (!(await confirmDiscardSession(item, workerId))) return false;
     await (await workerApi(workerId)).sessions.discard(id);
     return true;
   }

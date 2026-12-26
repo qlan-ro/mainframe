@@ -10,3 +10,5 @@ Run sessions on your own Linux server. Add worker installs Mainframe there over 
 With Mainframe Cloud, a project owner can add a worker for a shared project. That server also needs an HTTPS proxy, and the setup explains how to add one.
 
 On a remote worker, you can send one text file from your Mac along with a message, up to 128 KB.
+
+A question that is still open when you switch to another worker closes without doing anything. It never removes a key, branch or task from the worker you went to.

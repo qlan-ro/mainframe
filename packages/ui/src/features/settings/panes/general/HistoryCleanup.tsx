@@ -63,6 +63,7 @@ function useManual({ port, id, done }: ManualProps) {
       if (
         !(await requestConfirm({
           anchor,
+          worker: id,
           title,
           body:
             'Across all projects on ' +

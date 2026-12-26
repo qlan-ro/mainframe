@@ -24,9 +24,8 @@ export function ConfirmDialogHost() {
         request={pending}
         action={
           action &&
-          (() => {
-            start();
-            return action();
+          (async () => {
+            if (start(pending)) await action();
           })
         }
         onConfirm={() => {

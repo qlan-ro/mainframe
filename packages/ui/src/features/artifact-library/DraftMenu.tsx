@@ -12,7 +12,7 @@ import {
 import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { errorMessage } from './draft-files';
-import type { DraftSource } from './draft-source';
+import { questionWorker, type DraftSource } from './draft-source';
 
 interface Props {
   source: DraftSource;
@@ -24,6 +24,7 @@ interface Props {
 async function askDiscard({ source, draft, onDiscarded }: Props, anchor: HTMLElement) {
   const discarded = await requestConfirm({
     anchor,
+    worker: questionWorker(source),
     title: 'Discard draft?',
     name: draft.title,
     body: draft.base

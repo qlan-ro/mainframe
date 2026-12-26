@@ -78,6 +78,7 @@ function askRemove({ peers, owner, worker }: Device, anchor: HTMLElement) {
   const name = owner.name ?? 'this person';
   return requestConfirm({
     anchor,
+    worker: null,
     title: 'Remove trusted device?',
     name: titleOf(owner),
     body: `Everything it has open from ${workerInSentence(worker.label)} closes at once. To open something again, ${name} has to compare codes with you again. Their other devices stay trusted.`,

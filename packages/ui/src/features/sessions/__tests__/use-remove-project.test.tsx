@@ -139,6 +139,20 @@ it.each([
   expect(toast.error).not.toHaveBeenCalled();
 });
 
+it('drops what waited in a project whose removal ends on a worker already left, and leaves the next list alone', async () => {
+  const before = getActiveDaemon();
+  requestConfirm.mockImplementationOnce(async (question: { action: () => Promise<unknown> }) => {
+    const running = question.action();
+    setActiveDaemon({ ...before, id: 'studio' });
+    await running;
+    return false;
+  });
+  await remove();
+  setActiveDaemon(before);
+  expect(kept().unsent).toEqual(['elsewhere', 'elsewhere']);
+  expect(removeFromList).not.toHaveBeenCalled();
+});
+
 it('cancels deletion if the project worker changed accounts during confirmation', async () => {
   const { useCloudAccount } = await import('@/features/cloud/account');
   const original = useCloudAccount.getState().account;

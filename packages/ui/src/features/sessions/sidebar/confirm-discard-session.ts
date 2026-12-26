@@ -15,11 +15,12 @@ function whatGoes({ custom }: SessionItem): string {
   return `Its ${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]} are deleted for good.`;
 }
 
-/** Asks before a temporary session goes, unless it is empty and idle. True when it may go. */
-export async function confirmDiscardSession(item: SessionItem): Promise<boolean> {
+/** Asks before a temporary session goes, unless it is empty and idle. True when it may go. `workerId` names a worker other than the active one. */
+export async function confirmDiscardSession(item: SessionItem, workerId?: string): Promise<boolean> {
   const busy = archiveStopsWork(item);
   if (!busy && !holdsMessages(item)) return true;
   return requestConfirm({
+    worker: workerId ? null : undefined,
     title: 'Discard this session?',
     name: item.title,
     anchor: rowOf(item.id),

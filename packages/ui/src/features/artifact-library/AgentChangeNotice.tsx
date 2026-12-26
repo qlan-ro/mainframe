@@ -11,7 +11,7 @@ import { useAction } from '../published-artifacts/requests';
 import { formatCompactTime } from '../sessions/compact-time';
 import { ArtifactBanner } from './ArtifactBanner';
 import { isStaleRevisionError } from './draft-files';
-import type { DraftSource } from './draft-source';
+import { questionWorker, type DraftSource } from './draft-source';
 
 interface Props {
   source: DraftSource;
@@ -68,6 +68,7 @@ function useDecision({ source, draft, onDecided, onStale }: Props) {
   const askBoth = (anchor: HTMLElement) =>
     void requestConfirm({
       anchor,
+      worker: questionWorker(source),
       title: 'Undo the agent’s change and your edit?',
       body: 'The draft goes back to how it was before the agent changed it. The edit you saved after that is lost too.',
       action: () => attempt('undo'),
