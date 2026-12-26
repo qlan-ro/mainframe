@@ -1,11 +1,11 @@
-/** Which file an edit names. */
-import { expect, it, onTestFinished } from 'vitest';
+/** Which file an edit names, and what the card and its reader say when there are no lines to show. */
+import { expect, it, onTestFinished, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { screen } from '@testing-library/react';
 import type { FileBases } from '@/lib/files/file-ref';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { ChatFileBasesContext, ChatFileRevealContext } from '../../tools/chat-file-bases';
-import { gate, show } from './gate-fixture';
+import { gate, press, show, showRest } from './gate-fixture';
 
 const WORKTREE = '/repo/.worktrees/fix';
 const IN_WORKTREE = { worktreePath: WORKTREE, projectPath: '/repo' };
@@ -62,4 +62,44 @@ it('keeps the whole path in a tab whose folder is not known, whatever chat is op
   );
   show(gate(edit('/repo/src/a.ts'), { toolName: 'Edit' }), 0, tab);
   expect(title()).toBe('Edit /repo/src/a.ts');
+});
+
+/** Nothing is laid out, so every part is read in the dialog, one after the other. */
+function readNext(name: string) {
+  press(showRest()!);
+  const text = screen.getByRole('region', { name }).textContent;
+  press(screen.getByRole('button', { name: "I've read it" }));
+  return text;
+}
+
+const EMPTIES = 'Empties this file, or creates it empty if it doesn’t exist.';
+it.each([
+  ['a Write with nothing in it', 'Write', { file_path: '/repo/a.ts', content: '' }, 'Write /repo/a.ts', EMPTIES],
+  ['a file Codex adds with nothing in it', 'file_change', change('/repo/a.ts', 'add'), 'Create /repo/a.ts', EMPTIES],
+  ['a deleted empty file', 'file_change', change('/repo/a.ts', 'delete'), 'Delete /repo/a.ts', 'Deletes this file.'],
+  [
+    'a move alone',
+    'file_change',
+    change('/repo/a.ts', 'update', '\n\nMoved to: /repo/b.ts', '/repo/b.ts'),
+    'Move /repo/a.ts → /repo/b.ts',
+    'Moves this file. Its lines stay the same.',
+  ],
+  [
+    'an edit of every match into itself',
+    'Edit',
+    { ...edit('/repo/a.ts'), replace_all: true },
+    'Edit /repo/a.ts',
+    'No lines change.',
+  ],
+])('says what happens, on the card and in the reader, for %s', (_what, toolName, input, heading, said) => {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 0, 0));
+  show(gate(input, { toolName }));
+  expect(title()).toBe(heading);
+  expect(screen.getByTestId('chat-permission-edits').textContent).toBe(said);
+  expect(readNext('the change')).toBe(`${heading}\n${said}`);
+});
+
+it('names the notebook a cell edit changes', () => {
+  show(gate({ notebook_path: '/repo/quota.ipynb', new_source: '' }, { toolName: 'NotebookEdit' }));
+  expect(screen.getByText('NotebookEdit: /repo/quota.ipynb')).toBeVisible();
 });

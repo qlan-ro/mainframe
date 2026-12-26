@@ -6,9 +6,25 @@ import { visibleLine } from './visible-text';
 
 const NO_FILES = 'The agent didn’t say which files.';
 const EVERY_MATCH = 'Changes every match in this file.';
+// Claude writes and Codex adds a file over the one that is there, and neither says whether there is one.
+const EMPTIES = 'Empties this file, or creates it empty if it doesn’t exist.';
+
+/** What an edit with no lines to show does, by its verb. */
+const WITHOUT_LINES: Record<string, string> = {
+  Write: EMPTIES,
+  Create: EMPTIES,
+  Delete: 'Deletes this file.',
+  Move: 'Moves this file. Its lines stay the same.',
+};
+
+/** What the lines don't say. */
+function editNote({ verb, raw, hunks, everyMatch }: RequestedEdit): string | undefined {
+  if (raw === undefined && hunks.length === 0) return WITHOUT_LINES[verb] ?? 'No lines change.';
+  return everyMatch ? EVERY_MATCH : undefined;
+}
 
 const changeText = (edit: RequestedEdit) =>
-  (edit.everyMatch ? `${EVERY_MATCH}\n` : '') + (edit.raw ?? patchText(diffLines(edit.hunks)));
+  [editNote(edit), edit.raw ?? patchText(diffLines(edit.hunks))].filter(Boolean).join('\n');
 
 /** Everything the block below shows, as plain text. */
 export function editsText(edits: readonly RequestedEdit[]): string {
@@ -29,6 +45,11 @@ export function EditStats({ edits }: { edits: readonly RequestedEdit[] }) {
   );
 }
 
+function EditNote({ edit }: { edit: RequestedEdit }) {
+  const note = editNote(edit);
+  return note ? <p className="text-meta text-muted-foreground">{note}</p> : null;
+}
+
 function EditChange({ edit }: { edit: RequestedEdit }) {
   if (edit.raw !== undefined) {
     return (
@@ -40,7 +61,7 @@ function EditChange({ edit }: { edit: RequestedEdit }) {
       </pre>
     );
   }
-  if (edit.hunks.length === 0) return <p className="text-meta text-muted-foreground">No lines change.</p>;
+  if (edit.hunks.length === 0) return null;
   return <WholeDiff hunks={edit.hunks} path={edit.path} testId="chat-permission-diff" />;
 }
 
@@ -63,7 +84,7 @@ export function RequestedEdits({
               <EditStats edits={[edit]} />
             </h4>
           )}
-          {edit.everyMatch && <p className="text-meta text-muted-foreground">{EVERY_MATCH}</p>}
+          <EditNote edit={edit} />
           <EditChange edit={edit} />
         </div>
       ))}
