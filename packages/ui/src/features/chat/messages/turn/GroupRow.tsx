@@ -123,7 +123,23 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       statusWord={STATUS_WORDS[going ? 'running' : 'success']}
       status={going ? 'running' : undefined}
       icon={glyph(leadKind ? KIND_ICONS[leadKind] : ListChecks)}
-      verb={label}
+      verb={
+        !going && failed ? (
+          <>
+            {label.split(/(\d+ failed)/).map((chunk, i) =>
+              i === 1 ? (
+                <span key={chunk} data-group-failure>
+                  {chunk}
+                </span>
+              ) : (
+                chunk
+              ),
+            )}
+          </>
+        ) : (
+          label
+        )
+      }
       target={going ? live.target : undefined}
       // The settled label counts its failures and denials; the live one keeps them beside it, before its step's clock.
       receipt={going ? liveReceipt(counts, duration) : undefined}

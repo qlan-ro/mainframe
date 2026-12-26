@@ -1,4 +1,8 @@
 [data-transcript-density='touch'] {
+  & [data-group-failure] {
+    color: var(--fail);
+  }
+
   --touch-row-line: 1.3125rem;
   --touch-row-inset: calc((44px - var(--touch-row-line)) / 2);
 
