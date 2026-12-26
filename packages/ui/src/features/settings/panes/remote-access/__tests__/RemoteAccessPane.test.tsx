@@ -49,7 +49,7 @@ async function openPane() {
 }
 /** The saved configuration and the setup form exclude each other; a quick tunnel is offered only without the former. */
 function expectSaved(saved: boolean) {
-  const shown = ['named-tunnel-clear-config', 'named-tunnel-toggle', 'named-tunnel-save', 'quick-tunnel-toggle'].map(
+  const shown = ['named-tunnel-clear-config', 'named-tunnel-toggle', 'named-tunnel-open', 'quick-tunnel-toggle'].map(
     has,
   );
   expect(shown).toEqual([saved, saved, !saved, !saved]);
@@ -71,6 +71,7 @@ it('tells a running tunnel from a saved one, and keeps the form to save again (#
   const view = await openPane();
   expect(screen.queryByText('Remote access')).toBeNull();
   expectSaved(false);
+  await click('named-tunnel-open');
   fireEvent.change(screen.getByTestId('named-tunnel-token-input'), { target: { value: 'connector-token' } });
   fireEvent.change(screen.getByTestId('named-tunnel-url-input'), { target: { value: URL } });
   await click('named-tunnel-save');
@@ -150,12 +151,12 @@ it('starts a quick tunnel and follows it through every state the daemon reports'
 
 it('always shows pairing, and says why it is off until the tunnel works', async () => {
   await openPane();
-  const section = screen.getByTestId('settings-remote-access-pairing-section');
-  const button = screen.getByTestId('pairing-generate-code');
+  const section = () => screen.getByTestId('settings-remote-access-pairing-section');
+  const button = () => screen.getByTestId('pairing-generate-code');
   const status = (event: object) => act(() => ws.emit({ type: 'tunnel:status', label: 'daemon', url: URL, ...event }));
   const expectOff = (reason: string) => {
-    expect(section).toHaveTextContent(reason);
-    expect(button).toBeDisabled();
+    expect(section()).toHaveTextContent(reason);
+    expect(button()).toBeDisabled();
   };
   expectOff('Start a tunnel to pair a device.');
   status({ state: 'starting' });
@@ -163,8 +164,8 @@ it('always shows pairing, and says why it is off until the tunnel works', async 
   status({ state: 'dns_verified', dnsVerified: false });
   expectOff('Pairing is off until the tunnel address can be reached.');
   status({ state: 'dns_verified', dnsVerified: true });
-  expect(section).toHaveTextContent('Generate a code and enter it on your phone.');
-  expect(button).toBeEnabled();
+  expect(section()).toHaveTextContent('Scan the QR code or enter the address and code on your phone.');
+  expect(button()).toBeEnabled();
 });
 
 it('says why a pairing code could not be made, and clears it on the next try', async () => {
@@ -172,11 +173,16 @@ it('says why a pairing code could not be made, and clears it on the next try', a
   api.generatePairingCode.mockRejectedValueOnce(new Error('disk full'));
   await openPane();
   await click('pairing-generate-code');
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not generate a pairing code: disk full');
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not generate a pairing code. Try again.');
   api.generatePairingCode.mockResolvedValueOnce({ pairingCode: 'ABC123' });
   await click('pairing-generate-code');
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByText('ABC123')).toBeInTheDocument();
+  expect(screen.getByTitle('Scan to pair with Mainframe')).toBeInTheDocument();
+  api.getDevices.mockResolvedValue([{ deviceId: 'phone', deviceName: 'Phone', createdAt: '2026-01-01' }]);
+  expect(await screen.findByText('Paired', {}, { timeout: 4000 })).toBeVisible();
+  expect(screen.queryByText('ABC123')).toBeNull();
+  expect(await screen.findByText('Phone')).toBeVisible();
 });
 
 it('asks before it removes a paired device, then drops it from the list at once', async () => {
