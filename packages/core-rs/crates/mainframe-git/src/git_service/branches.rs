@@ -67,17 +67,14 @@ impl<E: GitExec> GitService<E> {
             });
         }
 
-        let active_operation = self.active_operation().await;
-        let operation_branches = match active_operation {
-            Some(operation) => self.operation_branches(operation, &info.current).await,
-            None => None,
-        };
+        let operation = self.active_operation().await;
+        let operation_branches = self.operation_branches(operation, &info.current).await;
         Ok(BranchListResult {
             current: info.current,
             local,
             remote,
             worktrees: worktrees.dir_names,
-            active_operation,
+            active_operation: operation,
             operation_branches,
         })
     }

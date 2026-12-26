@@ -26,9 +26,10 @@ impl<E: GitExec> GitService<E> {
     /// `None` when git's files don't say, since the operation is shown without it too.
     pub(super) async fn operation_branches(
         &self,
-        operation: ActiveOperation,
+        operation: Option<ActiveOperation>,
         current: &str,
     ) -> Option<OperationBranches> {
+        let operation = operation?;
         let git_dir = self.git_dir().await.ok()?;
         match operation {
             ActiveOperation::Merge => {
