@@ -223,7 +223,7 @@ it('labels its trigger with a tooltip, and tells it whether the menu is open', a
   const { rerender } = render(popover({ ...trigger, open: false }));
   const button = screen.getByRole('button', { name: 'main' });
   await userEvent.hover(button);
-  expect(screen.getByRole('tooltip')).toHaveTextContent('Switch branch');
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Switch branch');
   expect(button).toHaveAttribute('aria-expanded', 'false');
   expect(query('branch-popover')).not.toBeInTheDocument();
   expect(git.getGitBranches).not.toHaveBeenCalled();

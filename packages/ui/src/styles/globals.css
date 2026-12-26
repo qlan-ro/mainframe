@@ -263,3 +263,7 @@
     animation: none;
   }
 }
+
+[data-confirm-anchor] {
+  background-color: var(--muted);
+}

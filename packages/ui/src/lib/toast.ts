@@ -22,6 +22,7 @@
  *   mfToast({ type: 'info', title: 'Running…', chatId: 'chat-123' })
  */
 import * as React from 'react';
+import { toastFailure } from './toast-failure';
 import { toast } from 'sonner';
 import { ClampedDescription } from '@/components/ui/toast-parts';
 import { openSessionById } from '@/lib/session-nav';
@@ -67,7 +68,10 @@ const keptOpen = ({ label, onClick }: MfToastAction) => ({
 });
 
 function fire(input: MfToastInput, id: string = input.id ?? `mf-toast-${++nextId}`) {
-  const { type, title, description, chatId, action, details, duration = AUTO_DISMISS_MS } = input;
+  const { type, chatId, action, duration = AUTO_DISMISS_MS } = input;
+  const failure = type === 'error' ? toastFailure(input.title, input.description) : undefined;
+  const { title, description } = failure ?? input;
+  const details = input.details ?? failure?.details;
   const persistent = type === 'error' || type === 'permission';
   const primary =
     action ?? (chatId != null ? { label: 'Open session', onClick: () => openSessionById(chatId) } : undefined);

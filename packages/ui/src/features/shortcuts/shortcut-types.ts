@@ -37,6 +37,9 @@ export interface ShortcutDescriptor {
   chord: PlatformChord | readonly PlatformChord[];
   label: string;
   group: ShortcutGroup;
+  /** Characters that count with ⌘ (Ctrl off macOS) as well as `chord`, until it is rebound: + and − move between
+   *  keyboard layouts and have a second key on a number pad. */
+  keys?: readonly string[];
   /** Absent from production builds and the production cheat sheet. */
   dev?: boolean;
   /** Stands down when the keystroke came from inside the code editor. */
