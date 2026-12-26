@@ -255,11 +255,13 @@ describe('what fills the window', () => {
     expect(getContextBreakdown).toHaveBeenCalledTimes(2);
   });
 
-  it('is never asked for a local draft', async () => {
+  it('shows no Compact action or command warning and requests no breakdown before the first message', async () => {
     show({ id: '__LOCALID_draft', saved: null });
     await open();
 
     expect(header()).toHaveTextContent(/^Context0%$/);
+    expect(screen.queryByRole('button', { name: 'Compact conversation' })).toBeNull();
+    expect(screen.queryByText('This agent has no compact command')).toBeNull();
     expect(getContextBreakdown).not.toHaveBeenCalled();
   });
 });
