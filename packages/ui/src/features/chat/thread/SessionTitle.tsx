@@ -140,6 +140,7 @@ function NamedSession({ title, item }: { title: ConversationTitle; item: Session
         {...actions}
         pinned={item.custom.pinned}
         temporary={item.custom.temporary}
+        vendorSessionId={item.custom.vendorSessionId}
         onRename={() => schedule('rename')}
         onTags={() => schedule('tags')}
         onCloseAutoFocus={afterClose}

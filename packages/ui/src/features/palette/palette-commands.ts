@@ -9,6 +9,7 @@ import {
   setTraceEnabled,
   traceEnabled,
 } from '@/features/chat/thread/scroll-owner-trace';
+import { copySessionId } from '@/lib/clipboard/copy-session-id';
 import { mfToast } from '@/lib/toast';
 
 export interface PaletteCommand {
@@ -60,7 +61,9 @@ export function getPaletteCommands(projectId?: string, vendorSessionId?: string)
       hint: chordHint('app.tasks') ?? undefined,
       run: () => shortcutAction('app.tasks')?.(0),
     },
-    ...(vendorSessionId ? [copySessionId(vendorSessionId)] : []),
+    ...(vendorSessionId
+      ? [{ id: 'copy-session-id', label: 'Copy Session ID', run: () => void copySessionId(vendorSessionId) }]
+      : []),
     {
       id: 'review',
       label: 'Review changes…',
@@ -118,19 +121,4 @@ export function filterCommands(cmds: PaletteCommand[], term: string): PaletteCom
   return cmds.filter((c) =>
     c.hidden ? t.length >= HIDDEN_MIN_TERM && c.label.toLowerCase().includes(t) : c.label.toLowerCase().includes(t),
   );
-}
-
-function copySessionId(vendorSessionId: string): PaletteCommand {
-  return {
-    id: 'copy-session-id',
-    label: 'Copy Session ID',
-    run: async () => {
-      try {
-        await navigator.clipboard.writeText(vendorSessionId);
-        mfToast.success('Session ID copied');
-      } catch {
-        mfToast.error('Couldn’t copy the session ID');
-      }
-    },
-  };
 }

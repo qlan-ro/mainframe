@@ -6,6 +6,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
  * other row; its worker is named in the menu and to assistive tech. Nothing can
  * change on a worker that can't be reached, so an offline row only opens.
  */
+import { copySessionId } from '@/lib/clipboard/copy-session-id';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useRef, useState, type ReactNode } from 'react';
 import { ArchiveIcon, CopyIcon, PencilIcon, PinIcon, PinOffIcon, TagIcon } from 'lucide-react';
@@ -110,7 +111,7 @@ function Menu({ session, offline, onRename, children }: MenuProps) {
             {!offline && <ContextMenuSeparator />}
             <ContextMenuItem
               data-testid="worker-session-ctx-copy-id"
-              onSelect={() => void navigator.clipboard.writeText(vendorSessionId)}
+              onSelect={() => void copySessionId(vendorSessionId)}
             >
               <CopyIcon />
               Copy Session ID

@@ -7,7 +7,7 @@ vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threadListItem: { renam
 vi.mock('@/features/projects/bot-directory', () => ({ useOpenBot: () => fake.project }));
 vi.mock('../../orchestration/use-session-items', () => ({
   useSessionItems: () => [],
-  findSession: () => ({ status: 'regular', custom: { pinned: false, temporary: false } }),
+  findSession: () => ({ status: 'regular', custom: { pinned: false, temporary: false, vendorSessionId: 'agent-1' } }),
 }));
 vi.mock('@/features/sessions/sidebar/use-row-actions', () => ({
   useRowActions: () => ({ forkAvailability: { enabled: true } }),
@@ -40,4 +40,14 @@ it('opens each session ancestor directly', () => {
   expect(fake.parent).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByText('Project'));
   expect(fake.project).toHaveBeenCalledWith('p');
+});
+
+it('copies the session ID from the title’s menu', async () => {
+  const writeText = vi.fn();
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  show();
+  fireEvent.contextMenu(screen.getByTestId('chat-header-title'));
+  fireEvent.click(await screen.findByText('Copy Session ID'));
+  expect(writeText).toHaveBeenCalledWith('agent-1');
+  vi.unstubAllGlobals();
 });
