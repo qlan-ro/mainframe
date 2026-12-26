@@ -63,7 +63,11 @@ export function BotRequest({ ask, review, decide }: Props) {
   const request = { requestId: ask.id, toolUseId: ask.id, toolName: ask.toolName, input, suggestions: [] };
   return (
     <GateSlot>
-      <PermissionGate entry={{ requestId: ask.id, request, askedAt: 0, options: OPTIONS }} reply={reply} />
+      <PermissionGate
+        entry={{ requestId: ask.id, request, askedAt: 0, options: OPTIONS }}
+        reply={reply}
+        context={{ more: 0, elsewhere: true }}
+      />
     </GateSlot>
   );
 }

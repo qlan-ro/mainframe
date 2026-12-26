@@ -1,5 +1,5 @@
-import { toFileRef } from '@/lib/files/file-ref';
-import { useFileBases } from '../tools/chat-file-bases';
+import { pathWithin } from '@/lib/files/file-ref';
+import { useWorkingFolder } from '../tools/chat-file-bases';
 import { editsText, EditStats, RequestedEdits } from './RequestedEdits';
 import { editsTitle, requestedEdits, visibleEdits, type RequestedEdit } from './requested-edits';
 import { requestSummary } from './request-summary';
@@ -222,8 +222,8 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
   const command = commandOf(request.input);
   const requested = command ? null : requestedEdits(request.toolName, request.input);
   const edits = requested && visibleEdits(requested);
-  const bases = useFileBases();
-  const shorten = (path: string) => toFileRef(path, bases).relative;
+  const workingFolder = useWorkingFolder();
+  const shorten = (path: string) => pathWithin(context?.elsewhere ? undefined : workingFolder, path);
   const folder = requestedFolder(request.toolName, request.input);
   const action = command ? 'Run a command' : edits && editsTitle(edits, shorten);
   const [detailsOpen, setDetailsOpen] = useState(false);

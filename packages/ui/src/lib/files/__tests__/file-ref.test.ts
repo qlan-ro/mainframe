@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { toFileRef, type FileBases } from '../file-ref';
+import { pathWithin, toFileRef, type FileBases } from '../file-ref';
 
 const PROJECT = '/dev/app';
 const WORKTREE = '/dev/app/.worktrees/feat';
@@ -40,4 +40,15 @@ it.each<[string, string, FileBases]>([
     absolute: '/usr/lib/node.ts',
     isExternal: true,
   });
+});
+
+it.each([
+  ['a file in the folder', `${WORKTREE}/src/a.ts`, 'src/a.ts'],
+  ['a file in the folder above', `${PROJECT}/src/a.ts`, `${PROJECT}/src/a.ts`],
+  ['a folder whose name only starts the same', `${WORKTREE}-2/a.ts`, `${WORKTREE}-2/a.ts`],
+  ['the folder itself', WORKTREE, WORKTREE],
+  ['a backslash in a name', `${WORKTREE}/a\\b.ts`, 'a\\b.ts'],
+  ['a rest that would read as another absolute path', `${WORKTREE}//etc/hosts`, `${WORKTREE}//etc/hosts`],
+])('shortens only what lies in the folder: %s', (_name, path, shown) => {
+  expect(pathWithin(WORKTREE, path)).toBe(shown);
 });

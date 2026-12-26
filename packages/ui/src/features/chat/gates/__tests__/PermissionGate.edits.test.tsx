@@ -1,0 +1,65 @@
+/** Which file an edit names. */
+import { expect, it, onTestFinished } from 'vitest';
+import type { ReactNode } from 'react';
+import { screen } from '@testing-library/react';
+import type { FileBases } from '@/lib/files/file-ref';
+import { useActiveBasesStore } from '@/store/active-bases-store';
+import { ChatFileBasesContext, ChatFileRevealContext } from '../../tools/chat-file-bases';
+import { gate, show } from './gate-fixture';
+
+const WORKTREE = '/repo/.worktrees/fix';
+const IN_WORKTREE = { worktreePath: WORKTREE, projectPath: '/repo' };
+
+function workIn(bases: FileBases) {
+  useActiveBasesStore.setState({ bases });
+  onTestFinished(() => useActiveBasesStore.setState({ bases: {} }));
+}
+const title = () => screen.getByTestId('gate-head-title').textContent;
+const edit = (file_path: string) => ({ file_path, old_string: 'one', new_string: 'one' });
+const change = (path: string, type: string, diff = '', move_path: string | null = null) => ({
+  changes: [{ path, kind: { type, ...(type === 'update' && { move_path }) }, diff }],
+});
+
+it.each([
+  ['the worktree’s own file', 'Edit', edit(`${WORKTREE}/src/a.ts`), 'Edit src/a.ts'],
+  ['the same file in the main checkout', 'Edit', edit('/repo/src/a.ts'), 'Edit /repo/src/a.ts'],
+  ['a file in another worktree', 'Edit', edit(`${WORKTREE}-2/src/a.ts`), `Edit ${WORKTREE}-2/src/a.ts`],
+  [
+    'a file that leaves for the main checkout',
+    'file_change',
+    change(`${WORKTREE}/src/a.ts`, 'update', '', '/repo/src/a.ts'),
+    'Move src/a.ts → /repo/src/a.ts',
+  ],
+])('tells apart, from a chat in a worktree, %s', (_what, toolName, input, heading) => {
+  workIn(IN_WORKTREE);
+  show(gate(input, { toolName }));
+  expect(title()).toBe(heading);
+});
+
+it('names each of several files the same way', () => {
+  workIn(IN_WORKTREE);
+  const paths = ['/repo/src/a.ts', `${WORKTREE}/src/a.ts`];
+  const changes = paths.flatMap((path) => change(path, 'add', 'x\n').changes);
+  show(gate({ changes }, { toolName: 'file_change' }));
+  expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+    'Create /repo/src/a.ts +1 −0',
+    'Create src/a.ts +1 −0',
+  ]);
+});
+
+it('keeps the whole path for a task that works in a chat of its own', () => {
+  workIn({ projectPath: '/repo' });
+  show(gate(edit('/repo/src/a.ts'), { toolName: 'Edit', elsewhere: true }));
+  expect(title()).toBe('Edit /repo/src/a.ts');
+});
+
+it('keeps the whole path in a tab whose folder is not known, whatever chat is open beside it', () => {
+  workIn({ projectPath: '/repo' });
+  const tab = (chat: ReactNode) => (
+    <ChatFileRevealContext.Provider value={null}>
+      <ChatFileBasesContext.Provider value={null}>{chat}</ChatFileBasesContext.Provider>
+    </ChatFileRevealContext.Provider>
+  );
+  show(gate(edit('/repo/src/a.ts'), { toolName: 'Edit' }), 0, tab);
+  expect(title()).toBe('Edit /repo/src/a.ts');
+});
