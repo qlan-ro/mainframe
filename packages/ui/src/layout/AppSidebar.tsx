@@ -7,6 +7,7 @@
 import { lazy, Suspense } from 'react';
 import { Sidebar, SidebarRail, useSidebar } from '@/components/ui/sidebar';
 import { SessionSidebar } from '@/features/sessions/SessionSidebar';
+import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 import { useUiPrefs, type SidebarView } from '@/store/ui-prefs';
 import { AppSidebarFooter } from './AppSidebarFooter';
 import { BackRow } from './BackRow';
@@ -46,7 +47,9 @@ export function AppSidebar() {
     <Sidebar collapsible="offcanvas" data-view={view}>
       <div className="flex min-h-0 flex-1 flex-col" inert={!open}>
         {view !== 'chats' && <BackRow onClick={() => setView('chats')} />}
-        <SidebarViewBody view={view} />
+        <MfErrorBoundary part="the sidebar" resetKey={view}>
+          <SidebarViewBody view={view} />
+        </MfErrorBoundary>
         <AppSidebarFooter />
       </div>
       <SidebarRail />

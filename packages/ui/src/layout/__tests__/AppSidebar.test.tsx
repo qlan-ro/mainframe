@@ -9,7 +9,14 @@ import { useCloudAccount, type Account } from '@/features/cloud/account';
 import { useSettingsStore } from '@/store/settings';
 import { useUiPrefs, type SidebarView } from '@/store/ui-prefs';
 
-const { list } = vi.hoisted(() => ({ list: (name: string) => () => <p>{name}</p> }));
+const { list, broken } = vi.hoisted(() => {
+  const broken = new Set<string>();
+  const list = (name: string) => () => {
+    if (broken.has(name)) throw new Error('odd row');
+    return <p>{name}</p>;
+  };
+  return { list, broken };
+});
 vi.mock('@/features/sessions/SessionSidebar', () => ({ SessionSidebar: list('chats list') }));
 vi.mock('@/features/tasks/sidebar-list/TasksSidebarList', () => ({ TasksSidebarList: list('tasks list') }));
 vi.mock('@/features/automations/sidebar-list/AutomationsSidebarList', () => ({
@@ -45,7 +52,11 @@ const view = () => {
 };
 
 beforeEach(() => useSettingsStore.setState({ activeTab: 'general' }));
-afterEach(() => useCloudAccount.setState({ account: null }));
+afterEach(() => {
+  broken.clear();
+  vi.restoreAllMocks();
+  useCloudAccount.setState({ account: null });
+});
 
 it.each<[SidebarView, string]>([
   ['tasks', 'tasks list'],
@@ -58,6 +69,17 @@ it.each<[SidebarView, string]>([
   fireEvent.click(screen.getByRole('button', { name: 'All projects' }));
   expect(await screen.findByText('chats list')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'All projects' })).toBeNull();
+});
+
+it('keeps the way back and Settings in reach when a list breaks', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  broken.add('tasks list');
+  show('tasks');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t show the sidebar');
+  expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'All projects' }));
+  expect(await screen.findByText('chats list')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it('keeps Settings and the account apart in the footer', () => {
