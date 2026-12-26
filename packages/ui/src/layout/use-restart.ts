@@ -57,7 +57,7 @@ async function restart(expected: number, updates: ReturnType<typeof useHost>['up
       undo();
       mfToast.error('Couldn’t confirm running sessions. Check again before restarting.');
     } else {
-      mfToast.error('Couldn’t save every draft. Send or clear unsent messages before restarting.');
+      mfToast.error('Couldn’t check drafts. Reopen the update menu and try again.');
     }
   } finally {
     restarting = false;
@@ -65,11 +65,11 @@ async function restart(expected: number, updates: ReturnType<typeof useHost>['up
   }
 }
 
-export function useRestart(ready: boolean) {
-  const { updates } = useHost();
-  const { busy, unreachable, setBusy } = useLiveWork(ready);
-  const waiting = useWaiting();
-  const countdown = ready && waiting && busy === 0;
+function useCountdown(
+  countdown: boolean,
+  updates: ReturnType<typeof useHost>['updates'],
+  setBusy: (n: number | null) => void,
+) {
   useEffect(() => {
     if (!countdown) return;
     const changed = watchRestart();
@@ -106,6 +106,14 @@ export function useRestart(ready: boolean) {
       mfToast.dismiss(id);
     };
   }, [countdown, updates, setBusy]);
+}
+
+export function useRestart(ready: boolean) {
+  const { updates } = useHost();
+  const { busy, unreachable, setBusy } = useLiveWork(ready);
+  const waiting = useWaiting();
+  const countdown = ready && waiting && busy === 0;
+  useCountdown(countdown, updates, setBusy);
   return {
     busy,
     unreachable,

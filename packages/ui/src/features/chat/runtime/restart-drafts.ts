@@ -7,13 +7,14 @@ import { isDraftSessionId } from '@/store/layout-persist';
 import { isDraftOpening } from '@/features/sessions/new-thread/draft-opening';
 import { temporaryAt } from '@/features/sessions/new-thread/draft-privacy';
 import { waitingDrafts } from '@/features/sessions/new-thread/draft-carry';
-import { boxOf, chatIdOf, forStorage, writtenChats } from '@/features/sessions/new-thread/unsent-in-chat';
+import { chatIdOf, forStorage } from '@/features/sessions/new-thread/unsent-in-chat';
 import { movingDraft } from '../outbox/move-records';
 import { unfinishedDiffs } from '../tools/bodies/kept-diff-comments';
 import { forgetTyped, saveBox, saveParked } from '../outbox/keep-box';
 import { NO_DRAFT, scope, useOutbox } from '../outbox/outbox';
 import { lostNames, type OutboxRecord } from '../outbox/record';
-import { isEmptyDraft, parkedDrafts, type DraftStash } from './draft-stash';
+import { writtenNow } from '../outbox/open-composers';
+import { isEmptyDraft, parkedDrafts, joinDrafts, type DraftStash } from './draft-stash';
 import { restartLocation } from './restart-location';
 
 const records = () => useOutbox.getState().records;
@@ -22,16 +23,18 @@ export class RestartBlocked extends Error {}
 export function watchRestart() {
   const owner = watchOwner();
   const worker = getActiveDaemon().id;
-  const places = [...writtenThreads()]
-    .filter((id) => !isEmptyDraft(readDraft(id)))
-    .map((thread) => ({
-      current: watchPlace(thread),
-      location: restartLocation(worker, chatIdOf(thread) ?? thread),
-    }));
+  const places = draftsNow().flatMap(([thread, draft]) =>
+    isEmptyDraft(draft) ? [] : [{ thread, current: watchPlace(thread) }],
+  );
   return () => {
     if (!owner()) return 'The worker or account changed. Check the update menu before restarting.';
-    const changed = places.find((p) => p.location && !p.current());
-    if (changed) return `The draft in ${changed.location} changed. Check it before restarting.`;
+    for (const { thread, current } of places) {
+      if (current()) continue;
+      const draft = readDraft(thread);
+      if (isEmptyDraft(draft)) continue;
+      const location = restartLocation(worker, chatIdOf(thread) ?? thread, draft);
+      if (location) return `The draft in ${location} changed. Check it before restarting.`;
+    }
   };
 }
 
@@ -43,13 +46,33 @@ interface Box {
   temporary?: boolean;
 }
 
-function boxes(): Box[] {
+function draftsNow() {
+  const composers = writtenNow();
+  return [...writtenThreads(composers)].map(
+    (id) =>
+      [
+        id,
+        readDraft(
+          id,
+          composers.filter((c) => c.threadId === id),
+        ),
+      ] as const,
+  );
+}
+
+export function restartBoxes(): Box[] {
   const worker = getActiveDaemon().id;
+  const byChat = new Map<string, DraftStash>();
+  for (const [thread, draft] of draftsNow()) {
+    const chat = chatIdOf(thread) ?? thread;
+    const previous = byChat.get(chat);
+    byChat.set(chat, previous ? joinDrafts(previous, draft) : draft);
+  }
   return [
-    ...writtenChats().map((chat) => ({ worker, chat, draft: boxOf(chat), open: true })),
+    ...[...byChat].map(([chat, draft]) => ({ worker, chat, draft, open: true })),
     ...parkedDrafts().flatMap(([other, chat, draft]) => (other === worker ? [] : [{ worker: other, chat, draft }])),
     ...waitingDrafts().map(({ worker, message, temporary }) => ({ worker, chat: NO_DRAFT, draft: message, temporary })),
-  ].filter(({ draft }) => !isEmptyDraft(draft));
+  ];
 }
 
 const privateDraft = (where: string) =>
@@ -57,11 +80,12 @@ const privateDraft = (where: string) =>
 const cannotSave = (where: string) => `Couldn’t save the message in ${where}. Send it or clear it before restarting.`;
 
 function inspect({ worker, chat, draft, open, temporary }: Box) {
+  if (isEmptyDraft(draft)) return {};
   const where = restartLocation(worker, chat, draft);
   const opening = open && isDraftSessionId(chat) && isDraftOpening(chat);
   const privacy =
     chat === NO_DRAFT
-      ? temporary || draft.setup?.temporary === true
+      ? draft.setup?.temporary === true || temporary
       : (temporaryAt(chat, worker) ?? draft.parked?.temporary);
   if (!where) return { save: !opening && !draft.incomplete && privacy === false };
   if (opening) return { reason: `Wait for ${where} to finish opening before restarting.` };
@@ -80,7 +104,7 @@ function recordProblem(r: OutboxRecord, after: boolean) {
   if (after && r.unsaved) return cannotSave(where);
 }
 
-export function restartProblem(entries = boxes(), after = false) {
+export function restartProblem(entries: Box[], after = false) {
   const moving = movingDraft();
   if (moving) {
     const where = restartLocation(moving.workerId, moving.chatId);
@@ -121,7 +145,7 @@ function save(entry: Box) {
 }
 
 export function saveRestartDrafts(notify?: (files: string[]) => void): () => void {
-  const entries = boxes();
+  const entries = restartBoxes();
   const problem = restartProblem(entries);
   if (problem) throw new RestartBlocked(problem);
   const before = new Set(records().map(({ id }) => id));

@@ -16,13 +16,12 @@ import { proseOnly, type DraftRest, type LocalRest } from '@/features/chat/compo
 import {
   carryDraft,
   closeDrafts,
-  isClosedDraft,
   NO_DRAFT,
   placedIn,
   recordsHere,
   recordsOf,
   reopenDrafts,
-  useOutbox,
+  useRecordsOf,
 } from '@/features/chat/outbox/outbox';
 import { parkDraft, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { putDraft, takeDrafts } from '@/features/chat/runtime/take-drafts';
@@ -135,7 +134,7 @@ function carry(to: string, threadId: string, message: DraftStash, backTo?: LeftD
   push(to, {
     message: { ...message, setup: backTo?.setup, rest: { ...(backTo?.local ?? proseOnly()), composition } },
     setup: backTo?.setup,
-    temporary: wasTemporary(threadId),
+    temporary: wasTemporary(threadId) || temporaryAt(threadId),
     onScreen: true,
     carried: true,
     left,
@@ -177,7 +176,7 @@ export function leaveWorker(to: string, { carry: mode, backTo }: SwitchOptions =
       push(getActiveDaemon().id, {
         message,
         setup,
-        temporary: wasTemporary(threadId),
+        temporary: wasTemporary(threadId) || temporaryAt(threadId),
         onScreen: threadId === main,
         carried: isCarriedDraft(threadId),
       });
@@ -266,7 +265,7 @@ export function useDraftCarry(): void {
   }, [aui, mainThreadId, opening]);
 
   // They may arrive after the new session is on screen.
-  const closed = useOutbox((s) => s.records.some(isClosedDraft));
+  const closed = useRecordsOf(NO_DRAFT).length > 0;
   useEffect(() => {
     if (closed && isUnsentDraft(mainThreadId)) reopenClosed(mainThreadId);
   }, [mainThreadId, closed]);

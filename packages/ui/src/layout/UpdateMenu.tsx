@@ -1,4 +1,4 @@
-import { useId, useState, useLayoutEffect } from 'react';
+import { useId, useState } from 'react';
 import { Download, LoaderCircle, RefreshCw, Settings, TriangleAlert, Clock } from 'lucide-react';
 import type { ProviderCliStatus, UpdateStatus } from '@qlan-ro/mainframe-types';
 import {
@@ -127,17 +127,12 @@ function WaitRow({ restart, sessions, told }: Pick<Props, 'restart'> & { session
   );
 }
 
-/** Mounted when the menu opens, so it reads what is unsent then. */
-function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
+function AppRows({ app, restart, onAppAction, losses }: Omit<Props, 'clis'> & { losses?: string }) {
   const { busy, unreachable, waiting } = restart;
   const ready = app.state === 'downloaded';
   const sessions = busy + ' ' + (busy === 1 ? 'session' : 'sessions');
   const { detail, action } = appLabels(app, !!busy);
   const unknown = ready && busy === null;
-  const [losses, setLosses] = useState<string>();
-  useLayoutEffect(() => {
-    if (ready) setLosses(restartLosses());
-  }, [ready]);
   const lossesId = useId();
   const told = ready && losses ? { 'aria-describedby': lossesId } : {};
   return (
@@ -222,16 +217,17 @@ function CliRow({ cli, name, error, report }: CliRowProps) {
 }
 
 export function UpdateMenu({ app, clis, ...props }: Props) {
+  const [losses, setLosses] = useState<string>();
   const adapters = useAdapters();
   const nameOf = (id: string) => adapters.find((a) => a.id === id)?.name ?? id;
   const [errors, setErrors] = useState<Record<string, boolean>>({});
   const failed = app.state === 'error' || clis.some((c) => c.update?.state === 'failed' || errors[c.adapterId]);
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => setLosses(open ? restartLosses() : undefined)}>
       <Trigger restart={props.restart} app={app} clis={clis} failed={failed} nameOf={nameOf} />
       <DropdownMenuContent align="end" className="w-80" data-testid="title-bar-update-menu">
         <DropdownMenuLabel>Updates</DropdownMenuLabel>
-        {app.state !== 'checking' && app.state !== 'not-available' && <AppRows app={app} {...props} />}
+        {app.state !== 'checking' && app.state !== 'not-available' && <AppRows app={app} losses={losses} {...props} />}
         {clis.map((cli) => (
           <CliRow
             key={cli.adapterId}
