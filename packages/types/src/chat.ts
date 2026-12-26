@@ -7,6 +7,7 @@ import type { ProviderSwitchMarker } from './segment.js';
 import type { ExecutionMode, PermissionMode } from './settings.js';
 import type { LeafContent } from './content.js';
 import type { ComputerQuestion } from './computer.js';
+import type { TaskKey } from './task.js';
 import type { AgentOutboxEntry, ChatDelegation } from './orchestration.js';
 
 export type VendorSessionId = string;
@@ -97,7 +98,10 @@ export interface Chat {
   processState?: 'working' | 'idle' | null;
   displayStatus?: 'idle' | 'working' | 'waiting';
   waitingReason?: 'permission' | 'question' | 'plan';
+  /** One line of what the request asks: the question, command or file. Absent when it names nothing. */
+  waitingText?: string;
   requiresFullReview?: boolean;
+  /** When the last run failed. Cleared as soon as a new run starts. */
   failedAt?: string;
   isRunning?: boolean;
   /** Live background work (agents/bash/workflows) — derived per response, never persisted. */
@@ -147,6 +151,8 @@ export interface Chat {
    * parent". Survives archive/unarchive; never cascades from the parent.
    */
   parentChatId?: string | null;
+  /** The task this session was started for. Several sessions may share one. */
+  taskKey?: TaskKey;
   /**
    * The id of this chat's side chat (todo #344), derived on every DB read by a
    * correlated subquery — never stored. Absent when the chat has none.

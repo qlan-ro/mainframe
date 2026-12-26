@@ -32,6 +32,8 @@ export const NewSessionMetaSchema = z
     temporary: z.boolean().optional(),
     /** Further linked folders of `projectId` read beside `cwd`, which must then be one of its linked folders. */
     inputFolders: z.array(z.string()).optional(),
+    /** The task the session is for, as a `TaskKey`. The chat keeps it. */
+    taskKey: z.string().optional(),
   })
   .loose();
 export type NewSessionMeta = z.infer<typeof NewSessionMetaSchema>;

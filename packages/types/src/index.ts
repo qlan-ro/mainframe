@@ -8,6 +8,8 @@ export * from './cli-update.js';
 export * from './computer.js';
 export * from './content.js';
 export * from './tags.js';
+export * from './task.js';
+export * from './recent-folder.js';
 export * from './credential.js';
 export * from './device.js';
 export * from './chat.js';

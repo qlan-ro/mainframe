@@ -47,6 +47,8 @@ export const MovedFromSchema = z.object({
   fileCount: z.number(),
   /** The branch it got here, where that isn't the name it had. */
   branch: z.string().optional(),
+  /** New files that stayed on the worker it left, by choice. */
+  leftOut: z.array(z.string()).optional(),
 });
 export type MovedFrom = z.infer<typeof MovedFromSchema>;
 
