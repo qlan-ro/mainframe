@@ -144,7 +144,7 @@ test.describe('§settings', () => {
     await expect(page.getByTestId('settings-remote-access-named-tunnel-section')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('settings-remote-access-quick-tunnel-section')).toBeVisible();
     await expect(page.getByTestId('settings-remote-access-devices-section')).toBeVisible();
-    await expect(page.getByTestId('settings-remote-access-devices-section')).toContainText('No paired devices.');
+    await expect(page.getByTestId('settings-remote-access-devices-section')).toContainText('No paired devices');
 
     await expect(page.getByTestId('settings-remote-access-pairing-section')).toBeVisible();
     await expect(page.getByTestId('pairing-generate-code')).toBeDisabled();

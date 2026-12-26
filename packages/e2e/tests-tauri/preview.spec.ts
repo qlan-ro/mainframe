@@ -98,7 +98,7 @@ test.describe('§preview — running lifecycle', () => {
     // Run control swaps from "Run" to "Stop"/"Restart".
     await expect(page.locator('[data-testid^="workspace-tab-stop-"]').first()).toBeVisible();
     await expect(page.getByTestId('run-console-restart')).toBeVisible();
-    await expect(page.getByTestId('preview-run-start')).toHaveCount(0);
+    await expect(page.getByTestId('preview-body-cta')).toHaveCount(0);
 
     // URL bar reflects the resolved local URL and unlocks.
     await expect(page.getByTestId('preview-url-input')).toBeEnabled();

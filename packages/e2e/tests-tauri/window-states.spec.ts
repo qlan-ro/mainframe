@@ -60,7 +60,7 @@ test.describe('§window-states Connection notice', () => {
   test('a local outage leaves the window available while reconnecting', async () => {
     const { page } = app;
 
-    await expect(page.getByTestId('connection-overlay')).toHaveCount(0);
+    await page.getByTestId('sidebar-action-new-thread').click({ trial: true });
 
     // useConnectionState.ts derives `state` from a plain client-side
     // `fetch('http://127.0.0.1:<port>/health')` poll (POLL_INTERVAL_MS=2000) — there
@@ -74,7 +74,7 @@ test.describe('§window-states Connection notice', () => {
 
     const footer = page.getByTestId('sidebar-footer');
     await expect(footer).toContainText('Reconnecting…', { timeout: 15000 });
-    await expect(page.getByTestId('connection-overlay')).toHaveCount(0);
+    await page.getByTestId('sidebar-action-new-thread').click({ trial: true });
     await page.unroute('**/health');
     await expect(footer).not.toContainText('Reconnecting…', { timeout: 15000 });
     await expect(page.getByText('This Mac is offline. Reconnecting…')).toHaveCount(0);
