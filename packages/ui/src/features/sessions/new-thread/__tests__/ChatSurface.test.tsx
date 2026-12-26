@@ -166,6 +166,13 @@ it.each<[string, string[], () => void]>([
       fake.listed = false;
     },
   ],
+  [
+    'a session loaded before the draft list updates',
+    ['thread', 'panel'],
+    () => {
+      fake.chatId = 'chat-1';
+    },
+  ],
   ['a sent chat', ['thread', 'panel'], sentChat],
 ])('for %s shows %s', (_thread, pieces, arrange) => {
   arrange();

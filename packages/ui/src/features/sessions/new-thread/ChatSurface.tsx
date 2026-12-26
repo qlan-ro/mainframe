@@ -141,7 +141,7 @@ function OpenSession() {
 
   if (waiting) return <DraftInitializationView initialization={initialization} />;
   const empty = isNewLocal ? (
-    <ChatEmptyState key={mainThreadId} variant={firstRun ? 'firstrun' : 'welcome'} />
+    <ChatEmptyState key={`welcome-${mainThreadId}`} variant={firstRun ? 'firstrun' : 'welcome'} />
   ) : (
     <BotEmptyState />
   );
