@@ -181,6 +181,55 @@ fn searchable_text(item: &EncodedItem) -> Option<String> {
     Some(blocks.join("\n"))
 }
 
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub struct ConversationIndex(Vec<(bool, String)>);
+
+impl ConversationIndex {
+    pub fn build(messages: &[DisplayMessage]) -> Self {
+        let mut entries = Vec::new();
+        for message in messages {
+            let from_user = match message.r#type {
+                DisplayMessageType::User => true,
+                DisplayMessageType::Assistant => false,
+                _ => continue,
+            };
+            for item in encoder::encode_container(message, None) {
+                if let Some(text) = searchable_text(&item) {
+                    let text = visible_message_text(&text);
+                    if !text.is_empty() {
+                        entries.push((from_user, text));
+                    }
+                }
+            }
+        }
+        Self(entries)
+    }
+
+    pub fn latest(&self, query: &str) -> Option<(&'static str, String)> {
+        if query.is_empty() {
+            return None;
+        }
+        let needle = query.to_lowercase();
+        self.0.iter().rev().find_map(|(user, text)| {
+            let at = text.to_lowercase().rfind(&needle)?;
+            let offset = text
+                .chars()
+                .scan(0, |bytes, ch| {
+                    *bytes += ch.to_lowercase().map(char::len_utf8).sum::<usize>();
+                    Some(*bytes)
+                })
+                .take_while(|end| *end <= at)
+                .count();
+            let start = offset.saturating_sub(48);
+            let snippet: String = text.chars().skip(start).take(152).collect();
+            let role = if *user { "user" } else { "assistant" };
+            Some((
+                role,
+                snippet.split_whitespace().collect::<Vec<_>>().join(" "),
+            ))
+        })
+    }
+}
 #[cfg(test)]
 #[path = "history_search/tests.rs"]
 mod tests;

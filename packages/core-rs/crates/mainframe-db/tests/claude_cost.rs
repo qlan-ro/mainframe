@@ -12,6 +12,7 @@ use mainframe_types::segment::{
 fn turn(cost: Option<f64>) -> TurnResult {
     TurnResult {
         failed_at: None,
+        last_answer: Some("Checks passed".into()),
         pending_init: None,
         reported_cost: cost,
         tokens_input: 10,
@@ -45,6 +46,10 @@ fn upgrade_keeps_history_and_counts_the_first_reading_in_full() {
         .record_claude_result("old", "a", &turn(Some(2.0)))
         .unwrap();
     assert_eq!((result.charge, result.total_cost), (2.0, 9.0));
+    assert_eq!(
+        db.chats.get("old").unwrap().unwrap().last_answer.as_deref(),
+        Some("Checks passed")
+    );
     assert_eq!(db.segments.list_wire("old").unwrap()[0].total_cost, 9.0);
     db.chats.delete("old").unwrap();
     let left: i64 = db

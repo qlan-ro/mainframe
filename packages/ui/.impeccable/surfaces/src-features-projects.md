@@ -37,8 +37,8 @@ Home and every project's page are built alike: Overview and Chat in the header, 
 
 ## Bots
 
-- The bot tool on a project's name swaps the sidebar for that project's bots. New bot starts private to the person.
-- Each bot has one conversation per person. It isn't listed as a session: the project's name shows which bot is open.
+- The Bots button opens a menu beside the project: Your bots, then Shared bots, then Bot settings, which opens the project's settings on Bots. A row only says what differs: another worker, Offline, or In all projects. A shared bot's one-line purpose is its tooltip. New bot starts private to the person.
+- Each bot has one conversation per person. The open conversation has its own row even when the project is folded.
 - A bot's chat stays on its worker, so Hand off is off there and says so.
 - A shared bot's conversation is read by everyone in its audience. Name the readers before Send. Only the person who started a conversation can write in it, answer its requests and stop it. Others read along.
 - A removed bot's conversations stay readable and take no message. While its worker or access can't be checked, the conversation is hidden.

@@ -1,3 +1,4 @@
+import { useArchiving } from '../../sessions/sidebar/undo-archive';
 /**
  * The sessions bots answer in, each with the session that asked. An answer
  * lives in the asking session's transcript, as a delegated task's does, so its
@@ -65,10 +66,12 @@ function useAskers(asking: Asking, workerId: string) {
 
 /** Drops the consults whose asking session is still there to open them from, except one that waits for the person. */
 export function useWithoutConsults(workerId: string) {
+  const archiving = useArchiving();
   const asking = useConsultChats((s) => s.asking);
   const askers = useAskers(asking, workerId);
   return useCallback(
     (items: SessionItem[], loaded: readonly SessionItem[] = items): SessionItem[] => {
+      if (archiving.size) items = items.filter((item) => !archiving.has(keyOf(workerId, item.remoteId ?? item.id)));
       if (Object.keys(asking).length === 0) return items;
       const here = new Set(loaded.map(({ id, remoteId }) => remoteId ?? id));
       return items.filter(({ id, remoteId, custom }) => {
@@ -78,7 +81,7 @@ export function useWithoutConsults(workerId: string) {
         return !askers.get(asked.workerId)?.some((item) => item.id === asked.chatId);
       });
     },
-    [asking, askers, workerId],
+    [asking, askers, workerId, archiving],
   );
 }
 

@@ -20,6 +20,7 @@ vi.mock('@/features/session-actions/SessionActions', () => ({
   SessionActions: () => <button data-testid="session-actions" />,
 }));
 
+import { SidebarToggle } from '@/layout/TitleBar';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { followShare, stopFollowing } from '@/features/branch-view/navigation';
@@ -61,6 +62,7 @@ const show = (identity: object, column?: ReactNode) => {
   render(
     <TooltipProvider>
       <SidebarProvider open onOpenChange={onOpenChange}>
+        <SidebarToggle inside />
         <ChatColumnHeader />
         {column}
       </SidebarProvider>

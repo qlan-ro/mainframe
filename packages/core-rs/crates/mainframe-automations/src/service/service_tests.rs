@@ -16,7 +16,9 @@ use crate::engine::test_support::{
     CollectingSink, ask_agent_step, definition, fake_clock, notify_step, text,
 };
 use crate::error::StoreError;
-use crate::ports::{AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest};
+use crate::ports::{
+    AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest, AgentStartError,
+};
 use crate::store::RunStatus;
 use crate::testkit::{AnyFile, FakeAgentPort, FakeNotifier, FixedProjects};
 
@@ -70,7 +72,7 @@ async fn build_engine(
 struct ParkingAgent;
 
 impl AgentPort for ParkingAgent {
-    fn start(&self, _request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentPortError>> {
+    fn start(&self, _request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentStartError>> {
         Box::pin(async {
             Ok(AgentHandle {
                 chat_id: "chat-parked".to_string(),
@@ -103,12 +105,10 @@ struct AdoptingAgent {
 }
 
 impl AgentPort for AdoptingAgent {
-    fn start(&self, _request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentPortError>> {
+    fn start(&self, _request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentStartError>> {
         self.start_calls.fetch_add(1, Ordering::SeqCst);
         Box::pin(async {
-            Err(AgentPortError(
-                "reconcile must not start a new chat".to_string(),
-            ))
+            Err(AgentPortError("reconcile must not start a new chat".to_string()).into())
         })
     }
     fn watch<'a>(

@@ -53,7 +53,7 @@
  * Testid reference (verified against packages/ui/src):
  *   main-toolbar-search       — opens the spotlight palette (CommandDialog)
  *   search-palette-input      — its text field; a leading `#` selects Changes mode
- *   search-palette-mode-chip  — the mode chip ("Changes" in `#` mode)
+ *   search-palette-mode-chip  — the mode chip ("Files" in `#` mode)
  *   search-palette-change-row-<path> — a changed-file row; click emits a bare-path open-diff
  *   diff-tab                  — DiffTab root (also renders the "No diff available" / "Loading…" states)
  *   editor-diff               — CmDiffEditor host; MergeView mounts two `.cm-editor` panes inside
@@ -129,7 +129,7 @@ async function openDiffViaSpotlight(page: import('@playwright/test').Page, file:
   await page.getByTestId('main-toolbar-search').click();
   await page.getByTestId('search-palette-input').waitFor({ timeout: 10_000 });
   await page.getByTestId('search-palette-input').fill(`#${file}`);
-  await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Changes');
+  await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Files');
   const row = page.getByTestId(`search-palette-change-row-${file}`);
   await expect(row).toBeVisible({ timeout: 10_000 });
   await row.click();

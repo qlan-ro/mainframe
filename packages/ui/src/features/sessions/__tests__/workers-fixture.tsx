@@ -76,13 +76,17 @@ export class FakeWorker {
       : Response.json({ success: true, data });
   }
   private route(method: string, path: string): unknown {
+    if (path === '/api/projects/continuation-worker-id') return { id: this.baseUrl };
     if (path === '/api/projects') return this.projects;
     if (path === '/api/chats') return this.chats;
     if (/\/bots$/.test(path)) return { bots: [], instructions: '' };
     if (path === '/api/tags') return [];
     const [, id, action] = /^\/api\/chats\/([^/]+)(?:\/(\w+))?$/.exec(path) ?? [];
     const chat = this.chats.find((c) => c.id === id);
-    if (action === 'archive') return {};
+    if (action === 'archive' && chat) {
+      chat.status = 'archived';
+      return {};
+    }
     if (action === 'tags') return ['release'];
     return method === 'GET' && action ? undefined : chat;
   }

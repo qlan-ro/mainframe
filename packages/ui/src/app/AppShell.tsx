@@ -1,3 +1,6 @@
+import { SurfaceRail } from '../layout/SurfaceRail';
+import { useHome } from '@/features/projects/use-home';
+import { useShortcutAction as useNavShortcut } from '@/features/shortcuts/action-store';
 import { TaskSessionIndex } from '../features/tasks/TaskSessionIndex';
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
@@ -94,6 +97,8 @@ function AuxiliaryHeader() {
       <SidebarToggle />
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <h1 className="min-w-0 truncate text-sm font-semibold">{view === 'settings' ? <SettingsTitle /> : label}</h1>
+      <div className="flex-1" />
+      <SurfaceRail />
     </header>
   );
 }
@@ -170,6 +175,8 @@ function ShellRuntime({ port }: { port: number }) {
   // ⌘N, ⌘K, ⌘⇧R, ⌘,, ⌘B and ⌘/ — the chords whose owner is the always-mounted
   // shell. ⌘N resolves the same target as every other "+" entry point (pill →
   // active session's project → none) and opens the draft there.
+  const homeNavigation = useHome();
+  useNavShortcut('app.home', () => void homeNavigation.open());
   useAppShortcutActions({ onNewSession: useStartNewSession() });
 
   const identity = useActiveIdentity();

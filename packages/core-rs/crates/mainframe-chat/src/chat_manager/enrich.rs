@@ -89,6 +89,11 @@ impl ChatShared {
         }
         // The side chat's gate shows on its parent.
         let side_chat_waiting = chat.side_chat_id.as_deref().map(&waits);
+        chat.side_chat_running = chat.side_chat_id.as_deref().map(|id| {
+            self.active(id)
+                .is_some_and(|cell| super::shared::is_working(&cell.lock_recover().chat))
+                || !self.deps.tracker_list_live(id).is_empty()
+        });
         // Apart from `display_status`: no client can answer that panel.
         chat.computer_waiting = self.orchestration.computer_waiting(&chat.id);
         let live = self.deps.tracker_list_live(&chat.id);

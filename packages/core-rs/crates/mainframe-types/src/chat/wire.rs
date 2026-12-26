@@ -87,6 +87,8 @@ pub struct Chat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failed_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_answer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub is_running: Option<bool>,
     /// Live background work (agents/bash/workflows) — derived per response, never
     /// persisted.
@@ -180,6 +182,8 @@ pub struct Chat {
     /// `Some`. Never a stored column.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_chat_waiting: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_chat_running: Option<bool>,
     /// The chat carries on elsewhere and this original takes no more input.
     /// Derived on every read from the committed move, never a stored column.
     #[serde(default, skip_serializing_if = "Option::is_none")]

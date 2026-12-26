@@ -54,6 +54,7 @@ impl ChatManager {
     /// tracker and the workflow-run store, and notifies the chat-surface
     /// `ChatEnded`.
     pub(super) fn forget_live_chat(&self, chat: &Chat) {
+        self.shared.search_files.delete(&chat.id);
         self.lifecycle.orchestration().revoke(&chat.id);
         self.teardown.clear(&chat.id, TeardownMode::Discard);
         self.shared.deps.tracker_remove_chat(&chat.id);

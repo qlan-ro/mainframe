@@ -269,7 +269,7 @@ it.each([
   expect(useFindInChatStore.getState()).toMatchObject({ isOpen: true, query: 'needle' });
 });
 
-it('says the open session’s worker is offline inside the session alone, not over what has the column', () => {
+it('keeps the transcript readable during a disconnect and yields to a shared session', () => {
   const local = getActiveDaemon();
   setActiveDaemon({ id: 'studio', kind: 'remote', label: 'Studio', baseUrl: 'https://studio.example', token: 't' });
   sentChat();
@@ -278,13 +278,13 @@ it('says the open session’s worker is offline inside the session alone, not ov
       {surface()}
     </ConnectionStatusProvider>,
   );
-  expect(column()).toContainElement(screen.getByTestId('daemon-unreachable'));
-  expect(screen.getByTestId('thread').closest('[inert]')).not.toBeNull();
+  expect(screen.queryByTestId('daemon-unreachable')).toBeNull();
+  expect(screen.getByTestId('thread').closest('[inert]')).toBeNull();
   expect(screen.getByTestId('panel').closest('[inert]')).toBeNull();
 
   act(() => followShare({ localId: 'proj-a', share: makeShare() }));
   expect(screen.getByTestId('shared')).toBeVisible();
-  expect(screen.getByTestId('daemon-unreachable').closest('[inert]')).not.toBeNull();
+  expect(screen.getByTestId('thread').closest('[inert]')).not.toBeNull();
   act(leaveColumnGuest);
   setActiveDaemon(local);
 });

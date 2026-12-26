@@ -11,6 +11,7 @@ import { restoreDraft, type DraftComposer } from '../unsent/restore-draft';
 import { useHeldQueue, type HeldMessage } from './held-queue-store';
 import { ownedBack, WINDOW_ID } from './held-row';
 import { takeKeptDraft } from './kept-drafts';
+import { restoreFile } from './returning';
 import { draftOfSent, type LoadedFile } from './sent-text';
 
 export interface TakeBackHost {
@@ -75,10 +76,13 @@ function place(host: TakeBackHost, row: HeldMessage, message: Message, files: re
     attachmentIds: message.attachmentIds,
     refused: undefined,
     unconfirmed: undefined,
-    back: { state: 'field', stopped: row.back?.stopped, by: here ? WINDOW_ID : undefined },
+    back: { ...row.back, state: 'field', by: here ? WINDOW_ID : undefined },
   });
   if (!placed || !here) return false;
-  const draft = takeKeptDraft(messageId, message.content) ?? draftOfSent(message.content, files);
+  const saved = row.back?.files;
+  const draft = saved
+    ? { text: message.content, items: [], references: {}, attachments: saved.map(restoreFile) }
+    : (takeKeptDraft(messageId, message.content) ?? draftOfSent(message.content, files));
   restoreDraft(host.threadId, host.composer, draft, 'below');
   return true;
 }

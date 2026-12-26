@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArchiveIcon, PanelRight, PencilIcon, PinIcon, PinOffIcon, Split, TagIcon } from 'lucide-react';
+import { ArchiveIcon, CopyIcon, PanelRight, PencilIcon, PinIcon, PinOffIcon, Split, TagIcon } from 'lucide-react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -8,6 +8,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 
+import { copySessionId } from '@/lib/clipboard/copy-session-id';
 import type { ForkAvailability } from './view-model/fork-availability';
 
 interface SessionContextMenuProps {
@@ -30,6 +31,8 @@ interface SessionContextMenuProps {
   forkAvailability: ForkAvailability;
   onFork: () => void;
   extra?: ReactNode;
+  /** Given only where the menu is the open session's own; the sidebar's rows leave copying to search. */
+  vendorSessionId?: string;
   children: ReactNode;
 }
 
@@ -47,6 +50,7 @@ export function SessionContextMenu({
   forkAvailability,
   onFork,
   extra,
+  vendorSessionId,
   children,
 }: SessionContextMenuProps) {
   return (
@@ -93,6 +97,15 @@ export function SessionContextMenu({
           <ArchiveIcon />
           {temporary ? 'Discard' : 'Archive'}
         </ContextMenuItem>
+        {vendorSessionId && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem data-testid="sessions-ctx-copy-id" onSelect={() => void copySessionId(vendorSessionId)}>
+              <CopyIcon />
+              Copy Session ID
+            </ContextMenuItem>
+          </>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );

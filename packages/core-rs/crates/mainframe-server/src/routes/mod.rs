@@ -73,6 +73,7 @@ pub mod quota;
 pub(crate) mod recent_folders;
 #[cfg(test)]
 mod refusals_tests;
+pub(crate) mod restart;
 #[cfg(test)]
 pub(crate) mod route_test_support;
 pub mod search;

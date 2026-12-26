@@ -50,7 +50,8 @@ vi.mock('../../lib/lsp', () => ({ initLspPort: h.initLspPort, initAutoConnect: (
 vi.mock('@assistant-ui/react', async (original) => ({
   ...(await original<typeof import('@assistant-ui/react')>()),
   AssistantRuntimeProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
-  useAuiState: (select: (state: unknown) => unknown) => select({ threads: { threadItems: [], mainThreadId: null } }),
+  useAuiState: (select: (state: unknown) => unknown) =>
+    select({ thread: { isRunning: false, messages: [] }, threads: { threadItems: [], mainThreadId: null } }),
   useAui: () => ({ threads: { getState: () => ({ mainThreadId: 'main', threadItems: [] }) } }),
 }));
 vi.mock('../../features/sessions/runtime/use-sessions-thread-list', async () => {
@@ -141,13 +142,9 @@ it('never shows the startup card when the daemon answers inside the delay', asyn
   expect(screen.getByTestId('sidebar')).toBeInTheDocument();
 });
 
-it('covers the mounted shell with a reconnect notice while the local daemon is away', async () => {
+it('leaves the shell available while reconnecting', async () => {
   const view = await connect({ state: 'disconnected' });
-  const notice = screen.getByTestId('connection-overlay');
-  expect(notice).toHaveTextContent('Reconnecting to daemon…Your sessions are safe.');
-  await connect({ failure: 'The daemon stopped unexpectedly.' }, view);
-  expect(notice).toHaveTextContent('Reconnecting to daemon…The daemon stopped unexpectedly.');
-  expect(notice.querySelector('button')).toBeNull();
+  expect(screen.queryByTestId('connection-overlay')).toBeNull();
   expect(screen.getByTestId('sidebar')).toBeInTheDocument();
   await connect({ state: 'connected' }, view);
   expect(screen.queryByTestId('connection-overlay')).toBeNull();

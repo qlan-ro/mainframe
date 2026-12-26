@@ -1,4 +1,4 @@
-export type PaletteMode = 'file' | 'cmd' | 'sym' | 'chg';
+export type PaletteMode = 'file' | 'cmd' | 'sym' | 'chg' | 'archived';
 
 export interface ParsedQuery {
   mode: PaletteMode;
@@ -9,7 +9,7 @@ export interface ParsedQuery {
   placeholder: string;
 }
 
-const FILE_PLACEHOLDER = 'Search sessions, projects, bots, files…  · > commands  @ symbols  # changes';
+const FILE_PLACEHOLDER = 'Search sessions, projects, bots, files…';
 
 export function parseQuery(raw: string): ParsedQuery {
   if (raw.startsWith('>')) {
@@ -19,7 +19,7 @@ export function parseQuery(raw: string): ParsedQuery {
     return { mode: 'sym', term: raw.slice(1).trim(), chip: 'Symbols', placeholder: 'Go to symbol…' };
   }
   if (raw.startsWith('#')) {
-    return { mode: 'chg', term: raw.slice(1).trim(), chip: 'Changes', placeholder: 'Filter changed files…' };
+    return { mode: 'chg', term: raw.slice(1).trim(), chip: 'Files', placeholder: 'Search project files…' };
   }
   return { mode: 'file', term: raw.trim(), chip: null, placeholder: FILE_PLACEHOLDER };
 }
@@ -29,6 +29,7 @@ export function emptyText({ mode, term }: ParsedQuery, { loading, failed }: { lo
   if (loading) return 'Searching…';
   if (failed) return 'Search failed';
   if (mode === 'sym' && !term) return 'Type a symbol name';
+  if (mode === 'archived' && !term) return 'No archived sessions';
   if (mode === 'chg' && !term) return 'No changed files';
   return 'No matches';
 }

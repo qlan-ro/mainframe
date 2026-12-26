@@ -26,7 +26,7 @@
  *   search-palette-input                    — text field
  *   search-palette-mode-chip                — mode chip, only rendered for `>`/`@`/`#`
  *   search-palette-empty / -loading         — CommandEmpty, keyed by load state
- *   search-palette-footer                   — ↑↓/⏎/esc hint row
+ *   search-palette-footer                   — mode buttons
  *   search-palette-file-row-<path>          — default-mode file result
  *   search-palette-session-row-<remoteId>   — default-mode session result
  *   search-palette-command-row-<id>         — `>` command result (ids:
@@ -228,7 +228,7 @@ test.describe('§spotlight', () => {
     const { page } = app;
     await openPalette(page);
     await page.getByTestId('search-palette-input').fill('#notes');
-    await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Changes');
+    await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Files');
 
     const row = page.getByTestId(`search-palette-change-row-${DIRTY_FILE}`);
     await expect(row).toBeVisible({ timeout: 10_000 });

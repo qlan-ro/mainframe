@@ -191,3 +191,21 @@ it('ignores a late withdrawal when another window has the message in its field',
   expect(store().takeForField('chat-1', new Set(['other']), new Set())).toHaveLength(0);
   expect(store().takeForField('chat-1', new Set(), new Set())).toHaveLength(1);
 });
+
+it('returns what a closed window had in its field once, with its files, and leaves an open window its own', async () => {
+  const locks = {
+    query: async () => ({ held: [{ name: 'mf:window:open' }] }),
+    request: async (_: string, run: () => unknown) => run(),
+  };
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks }));
+  const files = [{ name: 'note.txt', type: 'text/plain', data: 'YQ==', lastModified: 1 }];
+  store().hold('chat-1', ref('m1', 1), { back: { state: 'field', by: 'closed', files } });
+  store().hold('chat-1', ref('m2', 2), { back: { state: 'field', by: 'open' } });
+  const { update } = renderRows();
+  await waitFor(() => expect(fieldNow()).toEqual({ text: 'text m1', files: ['note.txt'] }));
+  update();
+  await act(async () => {});
+  expect(fieldNow().text).toBe('text m1');
+  expect(store().byChat['chat-1']!.find((row) => row.messageId === 'm2')?.back?.by).toBe('open');
+  vi.unstubAllGlobals();
+});

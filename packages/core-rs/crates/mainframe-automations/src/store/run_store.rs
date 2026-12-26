@@ -24,6 +24,17 @@ pub struct RunStore {
 }
 
 impl RunStore {
+    pub(crate) async fn running_ids(&self) -> Result<Vec<String>, StoreError> {
+        self.db
+            .call(|conn| {
+                let mut stmt =
+                    conn.prepare("SELECT id FROM automation_runs WHERE status = 'running'")?;
+                let ids = stmt.query_map([], |row| row.get(0))?;
+                Ok(ids.collect::<Result<_, _>>()?)
+            })
+            .await
+    }
+
     pub fn new(db: AutomationDb) -> Self {
         Self { db }
     }

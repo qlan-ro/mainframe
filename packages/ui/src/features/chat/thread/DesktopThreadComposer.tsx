@@ -1,3 +1,4 @@
+import { RestoreSession } from '@/features/sessions/RestoreSession';
 import { SessionRequests } from '@/features/credentials/SessionRequests';
 import { useAuiState } from '@assistant-ui/react';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
@@ -31,6 +32,10 @@ function ThreadFooterInput({ variant }: { variant: ChatThreadVariant }) {
 export function DesktopThreadComposer({ variant, readOnly }: { variant: ChatThreadVariant; readOnly: boolean }) {
   const directoryMissing = useDirectoryMissing();
   const chatId = useSideAwareThreadId();
+  const archived = useAuiState((s) =>
+    s.threadListItem?.status === 'archived' ? s.threadListItem.remoteId : undefined,
+  );
+  if (archived && variant === 'main' && !readOnly) return <RestoreSession key={archived} chatId={archived} />;
   return (
     <div className="flex min-h-0 flex-col">
       <SessionRequests chatId={chatId} />

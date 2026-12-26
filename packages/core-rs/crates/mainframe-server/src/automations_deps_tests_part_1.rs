@@ -2,8 +2,9 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use mainframe_automations::ports::{
-    AgentOutcome, AgentPort, AgentRequest, AutomationEvent, CuratedEvent, EventSink, EventSource,
-    Notification, NotificationLinks, Notifier, RunSummary, RunTriggerSummary, WorktreeRequest,
+    AgentOutcome, AgentPort, AgentRequest, AgentStartError, AutomationEvent, CuratedEvent,
+    EventSink, EventSource, Notification, NotificationLinks, Notifier, RunSummary,
+    RunTriggerSummary, WorktreeRequest,
 };
 use mainframe_chat::chat_manager::SendError;
 use mainframe_chat::config_manager::ConfigError;
@@ -25,7 +26,7 @@ use super::chat_port::AgentChatPort;
 #[derive(Default)]
 struct FakeChatPort {
     calls: StdMutex<Vec<String>>,
-    fail_send: bool,
+    refusal: Option<fn() -> SendError>,
     busy: bool,
     /// Runs as the busy check reads the chat: lets a test end the turn in that gap.
     on_busy_check: Option<Box<dyn Fn() + Send + Sync>>,
@@ -75,15 +76,8 @@ impl AgentChatPort for FakeChatPort {
         content: &'a str,
     ) -> BoxFuture<'a, Result<(), SendError>> {
         self.record(format!("send:{chat_id}:{content}"));
-        let fail = self.fail_send;
-        let chat_id = chat_id.to_string();
-        Box::pin(async move {
-            if fail {
-                Err(SendError::NotRunning(chat_id))
-            } else {
-                Ok(())
-            }
-        })
+        let sent = self.refusal.map_or(Ok(()), |refusal| Err(refusal()));
+        Box::pin(async { sent })
     }
 
     fn last_assistant_text<'a>(&'a self, _chat_id: &'a str) -> BoxFuture<'a, String> {
@@ -287,13 +281,17 @@ async fn retry_sends_the_correction_into_the_same_chat() {
 }
 
 #[tokio::test]
-async fn failed_send_surfaces_and_clears_the_pending_receiver() {
-    let fake = Arc::new(FakeChatPort {
-        fail_send: true,
-        ..Default::default()
-    });
-    let (tx, _rx) = broadcast::channel(16);
-    let port = agent_port(fake, tx);
-    let err = port.start(request(Some("p1"))).await.unwrap_err();
-    assert_eq!(err.to_string(), "Chat chat_1 not running");
+async fn a_refused_prompt_fails_the_step_unless_a_restart_refused_it() {
+    let start = async |refusal: fn() -> SendError| {
+        let fake = Arc::new(FakeChatPort {
+            refusal: Some(refusal),
+            ..Default::default()
+        });
+        let port = agent_port(fake, broadcast::channel(16).0);
+        port.start(request(Some("p1"))).await.unwrap_err()
+    };
+    let error = start(|| SendError::NotRunning("chat_1".into())).await;
+    assert_eq!(error.to_string(), "Chat chat_1 not running");
+    let error = start(|| SendError::Restarting).await;
+    assert!(matches!(error, AgentStartError::Held));
 }

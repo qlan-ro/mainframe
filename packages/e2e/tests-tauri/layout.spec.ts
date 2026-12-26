@@ -111,10 +111,10 @@ test.describe('§20 layout — surface rail, floor, shortcuts', () => {
     await closeTauriApp(app);
   });
 
-  test('Chat is the only lit surface at boot and is disabled at the dynamic floor', async () => {
+  test('the chat toggle appears only inside the workspace', async () => {
     const { page } = app;
     await expect(page.getByTestId('chat-thread')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('surface-rail-chat')).toBeDisabled();
+    await expect(page.getByTestId('surface-rail-chat')).toHaveCount(0);
     await expect(page.getByTestId('surface-rail-workspace')).toBeEnabled();
     await expect(page.getByTestId('workspace-surface')).toHaveCount(0);
   });
@@ -134,7 +134,7 @@ test.describe('§20 layout — surface rail, floor, shortcuts', () => {
     const { page } = app;
     await page.keyboard.press('ControlOrMeta+Shift+W');
     await expect(page.getByTestId('workspace-surface')).toHaveCount(0);
-    await expect(page.getByTestId('surface-rail-chat')).toBeDisabled();
+    await expect(page.getByTestId('surface-rail-chat')).toHaveCount(0);
   });
 
   test('ControlOrMeta+Shift+W turns the workspace back on', async () => {

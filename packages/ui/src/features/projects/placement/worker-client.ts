@@ -102,12 +102,17 @@ async function targetOf(workerId: string): Promise<Target> {
 function timedFetch(label: string): ClientFetch {
   return async (url, init) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const signal = init.signal as AbortSignal | undefined;
+    const abort = () => controller.abort();
+    if (signal?.aborted) abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(abort, TIMEOUT_MS);
     try {
       return await fetch(url, { ...(init as RequestInit), signal: controller.signal });
     } catch {
       throw new WorkerOffline(label);
     } finally {
+      signal?.removeEventListener('abort', abort);
       clearTimeout(timer);
     }
   };
@@ -153,6 +158,7 @@ export interface WorkerApi {
     replaceCoordinator(projectId: string, input: CoordinatorReplacement): Promise<ProjectBot>;
   };
   open(projectId: string, botId: string, adapterId?: string): Promise<Chat>;
+  archiveCheck(chatId: string): Promise<{ path: string; reason: string | null; keepBranch: boolean }>;
   chat(chatId: string): Promise<Chat>;
   messages(chatId: string): Promise<ChatHistoryPayload>;
   sessions: WorkerSessionsApi;
@@ -225,6 +231,13 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       replaceCoordinator: (projectId, input) => change(bots.replaceCoordinator(0, projectId, input)),
     },
     open: (projectId, botId, adapterId) => call(bots.open(0, projectId, botId, { adapterId })),
+    archiveCheck: (id) =>
+      call(
+        http.request<{ path: string; reason: string | null; keepBranch: boolean }>(
+          'GET',
+          chatUrl(id) + '/archive-check',
+        ),
+      ),
     chat: (chatId) => call(http.request<Chat>('GET', chatUrl(chatId))),
     messages: (chatId) => call(http.request<ChatHistoryPayload>('GET', `${chatUrl(chatId)}/messages`)),
     sessions: workerSessionsApi(http, target, call),

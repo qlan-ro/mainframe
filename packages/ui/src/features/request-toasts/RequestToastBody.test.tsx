@@ -1,6 +1,7 @@
+import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { describeGate } from './RequestToastBody';
-import { requestSummary } from './request-model';
+import { describeGate, RequestGroupBody } from './RequestToastBody';
+import { requestSummary, type RequestKind } from './request-model';
 
 const question = { question: 'Which environment?', options: [{ label: 'Prod' }] };
 
@@ -55,4 +56,23 @@ it.each([
 
 it('names what a group holds by kind', () => {
   expect(requestSummary(['question', 'tool', 'tool', 'plan'])).toBe('2 tool requests, 1 question, 1 plan');
+});
+
+it('calls each waiting request what the sidebar calls it', () => {
+  const waiting = (asks: RequestKind, title: string) => {
+    const kind = asks === 'worktree' ? ('worktree' as const) : ('gate' as const);
+    return { key: asks, asks, title, kind, chatId: asks, session: asks, time: 0, description: '', actions: [] };
+  };
+  const [current, ...requests] = [
+    waiting('tool', 'Tool request'),
+    waiting('tool', 'Tool request'),
+    waiting('question', 'User question'),
+    waiting('plan', 'Plan approval'),
+    waiting('worktree', 'New worktree'),
+  ];
+  render(<RequestGroupBody current={current!} requests={requests} expanded toggle={vi.fn()} select={vi.fn()} />);
+  const words = requests.map(
+    ({ key }) => screen.getByTestId(`request-toast-pick-${key}`).lastElementChild?.textContent,
+  );
+  expect(words).toEqual(['Permission', 'Question', 'Plan', 'New worktree']);
 });

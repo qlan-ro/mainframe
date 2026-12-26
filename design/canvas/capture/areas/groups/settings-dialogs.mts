@@ -85,7 +85,7 @@ const dialogs: CaptureState[] = [
     await p.getByTestId('sessions-row').filter({ hasText: 'Trim the bundle' }).click({ button: 'right' });
     await click(p, 'sessions-ctx-archive');
   }),
-  dialog('dlg-archived', 'Archived sessions', 'sessions-archived-dialog', async (p) => {
+  dialog('dlg-archived', 'Archived sessions', 'search-palette', async (p) => {
     await escape(p);
     await sessionMenu(p, 'archived');
   }),

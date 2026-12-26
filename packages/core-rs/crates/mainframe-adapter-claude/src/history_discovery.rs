@@ -61,10 +61,7 @@ async fn discover_alongside(
 ) -> DiscoveredFiles {
     let mut all_files = vec![primary.clone()];
     let (siblings, mut complete) = match index {
-        Some(index) => match index.related_files(Path::new(directory), session).await {
-            Some(files) => (files, true),
-            None => (scan_siblings(directory, session).await.0, false),
-        },
+        Some(index) => index.related_files(Path::new(directory), session).await,
         None => scan_siblings(directory, session).await,
     };
     let self_name = format!("{session}.jsonl");

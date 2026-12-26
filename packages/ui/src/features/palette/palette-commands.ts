@@ -1,3 +1,4 @@
+import { shortcutAction } from '@/features/shortcuts/action-store';
 import { openFile } from '@/features/files/workspace-file-actions';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useCheatSheetStore } from '@/features/shortcuts/cheat-sheet-store';
@@ -8,6 +9,7 @@ import {
   setTraceEnabled,
   traceEnabled,
 } from '@/features/chat/thread/scroll-owner-trace';
+import { copySessionId } from '@/lib/clipboard/copy-session-id';
 import { mfToast } from '@/lib/toast';
 
 export interface PaletteCommand {
@@ -38,8 +40,30 @@ function scrollDiagnosticsCommand(): PaletteCommand {
   };
 }
 
-export function getPaletteCommands(projectId?: string, vendorId?: string): PaletteCommand[] {
+export function getPaletteCommands(projectId?: string, vendorSessionId?: string): PaletteCommand[] {
   return [
+    {
+      id: 'new-session',
+      label: 'New session',
+      hint: chordHint('sessions.new') ?? undefined,
+      run: () => shortcutAction('sessions.new')?.(0),
+    },
+    {
+      id: 'new-terminal',
+      label: 'New terminal',
+      hint: chordHint('workspace.new-terminal') ?? undefined,
+      run: () => emitSurfaceIntent({ type: 'new-terminal' }),
+    },
+    { id: 'home', label: 'Home', hint: chordHint('app.home') ?? undefined, run: () => shortcutAction('app.home')?.(0) },
+    {
+      id: 'tasks',
+      label: 'Tasks',
+      hint: chordHint('app.tasks') ?? undefined,
+      run: () => shortcutAction('app.tasks')?.(0),
+    },
+    ...(vendorSessionId
+      ? [{ id: 'copy-session-id', label: 'Copy Session ID', run: () => void copySessionId(vendorSessionId) }]
+      : []),
     {
       id: 'review',
       label: 'Review changes…',
@@ -48,7 +72,7 @@ export function getPaletteCommands(projectId?: string, vendorId?: string): Palet
     },
     {
       id: 'settings',
-      label: 'Open settings…',
+      label: 'Settings…',
       hint: chordHint('app.settings') ?? undefined,
       run: () => emitSurfaceIntent({ type: 'open-settings' }),
     },
@@ -58,16 +82,6 @@ export function getPaletteCommands(projectId?: string, vendorId?: string): Palet
       hint: chordHint('sessions.toggle-sidebar') ?? undefined,
       run: () => emitSurfaceIntent({ type: 'toggle-sidebar' }),
     },
-    ...(vendorId
-      ? [
-          {
-            id: 'copy-session-id',
-            label: 'Copy Session ID',
-            run: () =>
-              void navigator.clipboard.writeText(vendorId).catch(() => mfToast.error('Could not copy the session ID')),
-          },
-        ]
-      : []),
     ...(projectId ? [openFile] : []),
     { id: 'files', label: 'Toggle files', run: () => emitSurfaceIntent({ type: 'toggle-workspace-files' }) },
     {

@@ -258,6 +258,7 @@ const MIGRATIONS: &[Migration] = &[
     column!(94, "session_moves", "left_out", "TEXT"),
     Migration::new(95, v95_chat_requests::up),
     Migration::new(96, v96_archive_time::up),
+    column!(97, "chats", "last_answer", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

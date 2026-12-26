@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { recentIds } from '../recent-chats/recent-chats';
+import { useEffect, useState } from 'react';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useFileSearch, dirOf } from '@/features/files/use-file-search';
@@ -12,7 +13,7 @@ import type { ParsedQuery } from './palette-modes';
 import { getPaletteCommands, filterCommands } from './palette-commands';
 import { useWorkspaceSymbols } from './use-workspace-symbols';
 
-export type RowType = 'session' | 'project' | 'bot' | 'file' | 'command' | 'symbol' | 'change';
+export type RowType = 'conversation' | 'session' | 'project' | 'bot' | 'file' | 'command' | 'symbol' | 'change';
 
 export interface SpotlightRow {
   type: RowType;
@@ -21,6 +22,9 @@ export interface SpotlightRow {
   testid: string;
   title: string;
   sub?: string;
+  custom?: SessionItem['custom'];
+  sessionRef?: { workerId: string; id: string };
+  preview?: { text: string; term: string; speaker: string };
   hint?: string;
   tag?: string;
   status?: string;
@@ -33,11 +37,13 @@ interface Args {
   projectId?: string;
   projectPath?: string;
   chatId?: string;
+  vendorSessionId?: string;
   draftFolder: string | undefined;
   sessions: SessionItem[];
   /** Project id → name, for a session row's `sub`. Absent entries (a no-project chat's scratch id) render no sub via `sessionProjectLabel`. */
   projectNames?: ReadonlyMap<string, string>;
-  switchToThread: (id: string) => void;
+  switchToThread: (id: string, archived: boolean) => void;
+
   destinations: Destinations;
 }
 
@@ -78,10 +84,10 @@ function useGitChanges(
   };
 }
 
-function commandRows(term: string, projectId?: string, vendorId?: string): SpotlightRow[] {
-  return filterCommands(getPaletteCommands(projectId, vendorId), term).map((c) => ({
+function commandRows(term: string, { projectId, vendorSessionId }: Args): SpotlightRow[] {
+  return filterCommands(getPaletteCommands(projectId, vendorSessionId), term).map((c) => ({
     type: 'command' as const,
-    id: c.id,
+    id: 'command:' + c.id,
     testid: `search-palette-command-row-${c.id}`,
     title: c.label,
     hint: c.hint,
@@ -122,99 +128,100 @@ function sessionProjectLabel(session: SessionItem, projectNames: ReadonlyMap<str
   return projectNames.get(session.custom.projectId);
 }
 
-function fileModeRows(
-  sessions: SessionItem[],
-  projectNames: ReadonlyMap<string, string>,
-  files: ReturnType<typeof useFileSearch>['results'],
-  term: string,
-  switchToThread: (id: string) => void,
-  destinations: Destinations,
-  chatId: string | undefined,
-): SpotlightRow[] {
+function sessionRows(args: Args): SpotlightRow[] {
+  const {
+    sessions,
+    chatId,
+    destinations,
+    switchToThread,
+    parsed: { mode, term },
+    projectNames = new Map(),
+  } = args;
+  const archived = mode === 'archived';
+  const recent = new Map(recentIds().map((id, i) => [id, i]));
+  const rank = (s: SessionItem) => recent.get(s.remoteId ?? s.id) ?? Infinity;
   const t = term.toLowerCase();
-  const cap = term ? 10 : 5;
-  const ofBots = botChatIds(destinations.bots);
-  const listed = sessions.filter((s) => !ofBots.has(s.remoteId ?? s.id));
-  const sessionRows: SpotlightRow[] = (term ? listed : openChatLast(listed, chatId))
-    .filter((s) => (s.title ?? 'Untitled').toLowerCase().includes(t))
-    .slice(0, cap)
-    .map((s) => {
-      const targetId = s.remoteId ?? s.id;
-      return {
-        type: 'session' as const,
-        id: targetId,
-        testid: `search-palette-session-row-${targetId}`,
-        title: s.title ?? 'Untitled',
-        sub: sessionProjectLabel(s, projectNames),
-        run: () => switchToThread(targetId),
-      };
-    });
-  const fileRows: SpotlightRow[] = files.map((r) => ({
-    type: 'file' as const,
-    id: r.path,
-    testid: `search-palette-file-row-${r.path}`,
+  const bots = botChatIds(destinations.bots);
+  const listed = sessions
+    .filter((s) => !bots.has(s.remoteId ?? s.id) && (!archived || s.status === 'archived'))
+    .filter(
+      (s) =>
+        (s.title ?? 'Untitled').toLowerCase().includes(t) ||
+        (archived && sessionProjectLabel(s, projectNames)?.toLowerCase().includes(t)),
+    )
+    .sort((a, b) => (archived ? 0 : rank(a) - rank(b)) || b.custom.updatedAt - a.custom.updatedAt);
+  const sorted = term || archived ? listed : openChatLast(listed, chatId);
+  return sorted.slice(0, archived ? 101 : term ? 10 : 8).map((s) => {
+    const id = s.remoteId ?? s.id;
+    return {
+      type: 'session',
+      id,
+      testid: 'search-palette-session-row-' + id,
+      title: s.title ?? 'Untitled',
+      sub: sessionProjectLabel(s, projectNames),
+      tag: !archived && s.status === 'archived' ? 'Archived' : undefined,
+      custom: s.custom,
+      run: () => switchToThread(id, s.status === 'archived'),
+    };
+  });
+}
+
+function filesOf(files: ReturnType<typeof useFileSearch>['results'], picker: boolean): SpotlightRow[] {
+  return files.map((r) => ({
+    type: 'file',
+    id: 'file:' + r.path,
+    testid: (picker ? 'file-picker-row-' : 'search-palette-file-row-') + r.path,
     title: r.name,
     sub: dirOf(r.path),
     run: () => emitSurfaceIntent({ type: 'open-file', path: r.path, resolved: true }),
   }));
-  const elsewhere = destinationRows(destinations, term);
-  return term ? [...elsewhere, ...sessionRows, ...fileRows] : [...sessionRows, ...elsewhere];
 }
 
-export function useSpotlightResults({
-  parsed,
-  port,
-  projectId,
-  projectPath,
-  chatId,
-  draftFolder,
-  sessions,
-  projectNames = new Map(),
-  switchToThread,
-  destinations,
-}: Args): {
-  rows: SpotlightRow[];
-  loading: boolean;
-  failed: boolean;
-} {
-  const { mode, term } = parsed;
-
-  // All data hooks are called unconditionally; fetching is gated by mode/enabled.
-  const fileSearch = useFileSearch(port, projectId, chatId, draftFolder, mode === 'file' ? term : '');
-  const symbolSearch = useWorkspaceSymbols({
+export function useFileResults(
+  {
     port,
     projectId,
-    projectPath,
     chatId,
     draftFolder,
-    term,
-    enabled: mode === 'sym',
-  });
-  const changeSearch = useGitChanges(port, projectId, chatId, draftFolder, mode === 'chg');
-  const changes = changeSearch.files;
-
-  const rows = useMemo<SpotlightRow[]>(() => {
-    if (mode === 'cmd') {
-      const current = sessions.find((s) => (s.remoteId ?? s.id) === chatId);
-      return commandRows(term, projectId, current?.custom.vendorSessionId);
-    }
-    if (mode === 'sym') return symbolRows(symbolSearch.symbols);
-    if (mode === 'chg') return changeRows(changes, term);
-    return fileModeRows(sessions, projectNames, fileSearch.results, term, switchToThread, destinations, chatId);
-  }, [
-    mode,
-    term,
+    parsed: { mode, term },
+  }: Pick<Args, 'port' | 'projectId' | 'chatId' | 'draftFolder' | 'parsed'>,
+  picker = false,
+) {
+  const scoped = mode === 'chg';
+  const files = useFileSearch(
+    port,
     projectId,
-    sessions,
-    projectNames,
-    fileSearch.results,
-    symbolSearch.symbols,
-    changes,
-    switchToThread,
-    destinations,
     chatId,
-  ]);
+    draftFolder,
+    scoped || mode === 'file' ? term : '',
+    scoped ? 1 : 2,
+  );
+  const changes = useGitChanges(port, projectId, chatId, draftFolder, scoped);
+  const first = changeRows(changes.files, term);
+  const changed = new Set(first.map((r) => r.id));
+  const others = filesOf(
+    (files.loading ? [] : files.results).filter((r) => !changed.has(r.path)),
+    picker,
+  );
+  return {
+    rows: [...first, ...others],
+    loading: files.loading || changes.loading,
+    failed: files.failed || changes.failed,
+  };
+}
 
-  const search = { file: fileSearch, sym: symbolSearch, chg: changeSearch, cmd: null }[mode];
-  return { rows, loading: search?.loading ?? false, failed: search?.failed ?? false };
+export function useSpotlightResults(args: Args) {
+  const { mode, term } = args.parsed;
+  const files = useFileResults(args);
+  const symbols = useWorkspaceSymbols({ ...args, term, enabled: mode === 'sym' });
+  const staticRows = (rows: SpotlightRow[]) => ({ rows, loading: false, failed: false });
+  if (mode === 'cmd') return staticRows(commandRows(term, args));
+  if (mode === 'sym') return { ...symbols, rows: symbolRows(symbols.symbols) };
+  if (mode === 'chg') return files;
+  const sessions = sessionRows(args);
+  if (mode === 'archived') return { ...staticRows(sessions.slice(0, 100)), limited: sessions.length > 100 };
+  const commands = term ? commandRows(term, args) : [];
+  const starts = (r: SpotlightRow) => r.title.toLowerCase().startsWith(term.toLowerCase());
+  const others = [...sessions, ...destinationRows(args.destinations, term), ...files.rows];
+  return { ...files, rows: [...commands.filter(starts), ...others, ...commands.filter((r) => !starts(r))] };
 }

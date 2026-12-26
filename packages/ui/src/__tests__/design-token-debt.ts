@@ -50,7 +50,6 @@ export const DEBT: Record<string, Record<string, number>> = {
     "features/chat/composer/draft-content/DraftTile.tsx: letterSpacing: '0.02em'": 1,
     "features/editor/cm-setup.ts: fontSize: '12px'": 1,
     "features/editor/cm-setup.ts: lineHeight: '20px'": 2,
-    "features/tour/WsTourLabel.tsx: letterSpacing: '-0.15px'": 1,
     'embed/touch-content.css: font-size: 0.8125rem': 1,
     'embed/touch-content.css: font-size: 0.9375rem': 1,
     'embed/touch-content.css: font-size: 1.0625rem': 2,

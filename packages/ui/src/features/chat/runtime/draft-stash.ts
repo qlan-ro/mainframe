@@ -22,6 +22,7 @@ export interface DraftStash {
 
 const pending = new Set<string>();
 const stash = createShelf<DraftStash>();
+export const parkedDrafts = stash.entries;
 const waiters = new Map<string, Set<() => void>>();
 const workerId = () => getActiveDaemon().id;
 

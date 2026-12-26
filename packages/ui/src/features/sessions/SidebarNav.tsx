@@ -1,8 +1,12 @@
 /** The sidebar's fixed rows: Home, Tasks and New session, above the projects. */
 import type { ComponentProps, ReactNode } from 'react';
-import { House, ListChecks, SquarePen, type LucideIcon } from 'lucide-react';
+import { useIndexHintsStore } from '../shortcuts/index-hints';
+import { shortcutAction } from '../shortcuts/action-store';
+import { DraftSessionRow } from './DraftSessionRow';
+import type { DraftRowState } from './sidebar/use-draft-row';
+import { House, Plus, ListChecks, SquarePen, type LucideIcon } from 'lucide-react';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useHome } from '../projects/use-home';
@@ -14,9 +18,10 @@ interface NavRowProps extends ComponentProps<typeof SidebarMenuButton> {
   icon: LucideIcon;
   label: string;
   trailing?: ReactNode;
+  action?: ReactNode;
 }
 
-function NavRow({ icon: Icon, label, trailing, ...props }: NavRowProps) {
+function NavRow({ icon: Icon, label, trailing, action, ...props }: NavRowProps) {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -27,12 +32,14 @@ function NavRow({ icon: Icon, label, trailing, ...props }: NavRowProps) {
         <FadeLabel className="flex-1">{label}</FadeLabel>
         {trailing}
       </SidebarMenuButton>
+      {action}
     </SidebarMenuItem>
   );
 }
 
 function HomeRow() {
   const { open, selected } = useHome();
+  const hints = useIndexHintsStore((s) => s.revealed);
   const waiting = useWaitingCount();
   return (
     <NavRow
@@ -42,10 +49,14 @@ function HomeRow() {
       isActive={selected}
       onClick={() => void open()}
       trailing={
-        waiting > 0 && (
-          <span data-testid="sidebar-home-waiting" className="shrink-0 text-meta text-warning tabular-nums">
-            {waiting} waiting
-          </span>
+        hints ? (
+          <span className="text-meta text-muted-foreground">{chordHint('app.home')}</span>
+        ) : (
+          waiting > 0 && (
+            <span data-testid="sidebar-home-waiting" className="shrink-0 text-meta text-warning tabular-nums">
+              {waiting} waiting
+            </span>
+          )
         )
       }
     />
@@ -61,12 +72,12 @@ export function NewSessionRow() {
       data-testid="sidebar-action-new-thread"
       data-tut="new-session"
       onClick={useStartNewSession()}
-      trailing={<span className="shrink-0 text-meta text-muted-foreground">{chordHint('sessions.new')}</span>}
+      trailing={<NavKeys id="sessions.new" />}
     />
   );
 }
 
-export function SidebarNav() {
+export function SidebarNav({ draft, projectName }: { draft?: DraftRowState; projectName?: string }) {
   const setView = useUiPrefs((s) => s.setSidebarView);
   const openTasks = () => {
     takeTurn();
@@ -81,8 +92,31 @@ export function SidebarNav() {
         data-testid="sidebar-action-tasks"
         data-tut="kanban"
         onClick={openTasks}
+        trailing={<NavKeys id="app.tasks" />}
+        action={
+          <SidebarMenuAction
+            aria-label="Quick task"
+            data-testid="sidebar-quick-task"
+            showOnHover
+            onClick={() => shortcutAction('app.quick-task')?.(0)}
+          >
+            <Plus />
+          </SidebarMenuAction>
+        }
       />
-      <NewSessionRow />
+      {draft?.model ? <DraftSessionRow {...draft} projectName={projectName} /> : <NewSessionRow />}
     </SidebarMenu>
+  );
+}
+
+function NavKeys({ id }: { id: 'sessions.new' | 'app.tasks' }) {
+  const shown = useIndexHintsStore((s) => s.revealed);
+  return (
+    <span
+      className="shrink-0 text-meta text-muted-foreground opacity-0 group-hover/menu-item:opacity-100 group-focus-within/menu-item:opacity-100 data-[shown=true]:opacity-100"
+      data-shown={shown}
+    >
+      {chordHint(id)}
+    </span>
   );
 }

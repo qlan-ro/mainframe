@@ -50,11 +50,7 @@ export interface ProjectGroup {
   folded: boolean;
   /** Its own page is open. */
   open: boolean;
-  /** The open chat, while the group doesn't list it. */
-  current?: SessionTreeRow;
   summary?: ProjectSummary;
-  /** The new session being written, listed above the rows whatever is folded or hidden. */
-  draft: boolean;
   rows: ChatRow[];
   empty: boolean;
 }
@@ -74,6 +70,7 @@ export interface TreeInput {
   /** Chats from anywhere but the active worker, by project. */
   linked: ReadonlyMap<string, readonly LinkedTreeRow[]>;
   prefs: TreePrefs;
+  isFailed?: (item: SessionItem, worker?: string) => boolean;
   isUnread: (item: SessionItem) => boolean;
   isOffline: (item: SessionItem) => boolean;
   /** Its hand-off stopped, and the person has to look at it. */
@@ -84,8 +81,6 @@ export interface TreeInput {
   held?: string;
   /** The row of what the main column shows in place of the open chat. */
   guest?: string;
-  /** Where the new session being written goes: a project, or null for none. */
-  draft?: { projectId: string | null };
   /** Linked chats join the list by time, unless it is sorted by something else. */
   byTime: boolean;
 }
@@ -102,7 +97,7 @@ export const isPinned = (row: ChatRow) =>
 /** New projects start folded. No project starts open. */
 export const isFolded = (folded: TreePrefs['folded'], id: string) => folded[id] ?? id !== NO_PROJECT;
 
-function stateOf(item: SessionItem, unread: boolean): ChatState {
+export function stateOf(item: SessionItem, unread: boolean): ChatState {
   const status = sessionStatus(item.custom);
   return status === 'idle' && unread ? 'unread' : status;
 }
@@ -118,7 +113,7 @@ function nest(rows: readonly SessionTreeRow[]): SessionTreeRow[] {
   });
 }
 
-const timeOf = (row: ChatRow) => (row.kind === 'linked' ? row.updatedAt : row.item.custom.updatedAt);
+export const timeOf = (row: ChatRow) => (row.kind === 'linked' ? row.updatedAt : row.item.custom.updatedAt);
 
 /** Places linked chats by time among the pinned or the unpinned ones, never between a chat and its forks. */
 function withLinked(rows: readonly ChatRow[], linked: readonly LinkedTreeRow[], byTime: boolean): ChatRow[] {
@@ -193,10 +188,6 @@ function collect(input: TreeInput): Map<string, Members> {
   return members;
 }
 
-/** The group that lists the draft. A project that isn't known counts as none, as for a session. */
-const draftGroup = ({ draft, projects }: TreeInput) =>
-  draft && (projects.some(({ id }) => id === draft.projectId) ? draft.projectId! : NO_PROJECT);
-
 function buildGroup(
   input: TreeInput,
   id: string,
@@ -204,26 +195,37 @@ function buildGroup(
   members?: Members,
 ): ProjectGroup {
   const { prefs, active, held } = input;
+  const failed = (row: ChatRow) =>
+    row.state === 'unread' &&
+    (row.kind === 'session'
+      ? input.isFailed?.(row.item)
+      : row.session && input.isFailed?.(row.session.item, row.session.workerId));
   const sessions = nest(members?.sessions ?? []);
-  // A bot has no row of its own (D68), except while it is doing something.
-  const bots = prefs.activityInFolded ? (members?.bots ?? []).filter((row) => row.state !== 'idle') : [];
+  const bots = (members?.bots ?? []).filter(
+    (row) => isActive(row, active) || failed(row) || (prefs.activityInFolded && row.state !== 'idle'),
+  );
   const pinned = sessions.reduce((end, row, i) => (isPinned(row) || (row.depth > 0 && end === i) ? i + 1 : end), 0);
   const own = [...sessions.slice(0, pinned), ...bots, ...sessions.slice(pinned)];
   const all = withLinked(own, input.linked.get(id) ?? [], input.byTime);
   const folded = isFolded(prefs.folded, id);
-  const rows = folded && prefs.activityInFolded ? preview(all, [held, input.guest]) : folded ? [] : all;
+  const current = all.find((row) => isActive(row, active))?.key;
+  const rows = !folded
+    ? all
+    : prefs.activityInFolded
+      ? preview(all, [current, held, input.guest])
+      : all.filter((row) => row.key === current || row.key === input.guest || failed(row));
   const home = members?.home;
-  const hidden = folded && rows.length === 0 ? [...all, ...(prefs.activityInFolded ? [] : (members?.bots ?? []))] : [];
-  const chats = [...sessions, ...(members?.bots ?? [])];
+  const hidden =
+    folded && !prefs.activityInFolded
+      ? [...sessions, ...(members?.bots ?? []), ...(input.linked.get(id) ?? [])].filter((row) => !rows.includes(row))
+      : [];
   return {
     id,
     project,
     pinned: prefs.pinnedProjects.includes(id),
     folded,
     open: !!home && isActive(home, active),
-    current: rows.some((row) => isActive(row, active)) ? undefined : chats.find((row) => isActive(row, active)),
     summary: summarize(home ? [home, ...hidden] : hidden),
-    draft: id === draftGroup(input),
     rows,
     empty: all.length === 0,
   };
@@ -244,12 +246,10 @@ export function projectTree(input: TreeInput): ProjectGroup[] {
   const pinned = prefs.pinnedProjects.filter((id) => byId.has(id) || id === NO_PROJECT);
   const order = [...pinned, ...[...byId.keys(), NO_PROJECT].filter((id) => !pinned.includes(id))];
   const hidden = new Set(prefs.hiddenProjects);
-  const draft = draftGroup(input);
   return order
     .filter(
       (id) =>
-        id === draft ||
-        (!hidden.has(id) && (id !== NO_PROJECT || members.get(id)?.sessions.length || input.linked.get(id)?.length)),
+        !hidden.has(id) && (id !== NO_PROJECT || members.get(id)?.sessions.length || input.linked.get(id)?.length),
     )
     .map((id) => buildGroup(input, id, byId.get(id), members.get(id)));
 }

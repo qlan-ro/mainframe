@@ -41,6 +41,11 @@ pub(crate) struct HistoryFingerprint {
 }
 
 impl HistoryFingerprint {
+    /// For a cache that keeps its own format number and outlives an app update.
+    pub(crate) fn ignore_app_version(&mut self) {
+        self.daemon_version = env!("CARGO_PKG_VERSION").to_string();
+    }
+
     /// `None` when `sources` is empty (the adapter opted out — see the
     /// trait's own doc) or when any source can't be stat'd (deleted,
     /// permission error, or a pre-1970 mtime `SystemTime` can't subtract):

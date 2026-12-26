@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use mainframe_adapter_api::test_support::FakePages;
+use mainframe_adapter_api::transcript_lookup::{FolderSessions, folder};
 use mainframe_adapter_api::{BoxFuture, HistoryPageFuture, WindowRequest};
 use mainframe_types::chat::ChatMessage;
 
@@ -22,6 +23,8 @@ pub(crate) struct StubHistory {
     pub(crate) source: Option<PathBuf>,
     pub(crate) fail: std::sync::atomic::AtomicBool,
     pub(crate) loads: AtomicUsize,
+    /// How often the folder its sessions share was listed.
+    pub(crate) listings: AtomicUsize,
 }
 
 impl StubHistory {
@@ -100,11 +103,17 @@ pub(super) fn will_page(history: Option<&StubHistory>) -> BoxFuture<'static, boo
     Box::pin(async move { pages })
 }
 
-/// `history_sources` for a stub session: its pinned file, if any.
-pub(super) fn sources(history: Option<&StubHistory>) -> BoxFuture<'static, Vec<PathBuf>> {
-    let sources = history
-        .and_then(|history| history.source.clone())
-        .into_iter()
-        .collect();
-    Box::pin(async move { sources })
+/// `history_sources` for a stub session: its pinned file, if any, after listing the folder all of them share.
+pub(super) fn sources(history: Option<&StubHistory>) -> BoxFuture<'_, Vec<PathBuf>> {
+    Box::pin(async move {
+        let Some(history) = history else {
+            return Vec::new();
+        };
+        folder("/stub".into(), async {
+            history.listings.fetch_add(1, Ordering::SeqCst);
+            FolderSessions::default()
+        })
+        .await;
+        history.source.clone().into_iter().collect()
+    })
 }

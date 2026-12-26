@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { guardedStorage } from '@/lib/guarded-storage';
+import { onForgetWorkers } from '@/lib/unsent-shelf';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { sameBatch, shownHeld, type ShownHeld } from './held-batch';
@@ -12,7 +13,9 @@ import {
   ownedBack,
   pressed,
   released,
+  rowsWhere,
   settled,
+  takenOver,
   unsent,
   wantsField,
   WINDOW_ID,
@@ -22,7 +25,7 @@ import {
 
 export { CLAIM_MS, settled, type HeldMessage } from './held-row';
 
-const STORAGE_KEY = 'mf:held-queue';
+export const STORAGE_KEY = 'mf:held-queue';
 
 interface HeldQueueState {
   byChat: Readonly<Record<string, Rows>>;
@@ -139,19 +142,10 @@ export const useHeldQueue = create<HeldQueueState>()(
         takeForField: (chatId, alive, hidden) => {
           let taken: Rows = [];
           update(chatId, (rows) => {
-            if (rows.some((row) => wantsField(row, alive) && hidden.has(row.messageId))) return rows;
-            const next = rows.map((row) =>
-              wantsField(row, alive)
-                ? {
-                    ...row,
-                    back: {
-                      ...(row.back ?? { stopped: true as const }),
-                      state: row.back?.state === 'asking' ? ('asking' as const) : ('loading' as const),
-                      by: WINDOW_ID,
-                    },
-                  }
-                : row,
-            );
+            const worker = getActiveDaemon().id;
+            const due = (row: HeldMessage) => (row.daemon ?? 'local') === worker && wantsField(row, alive);
+            if (rows.some((row) => due(row) && hidden.has(row.messageId))) return rows;
+            const next = rows.map((row) => (due(row) ? takenOver(row) : row));
             taken = next.filter((row, index) => row !== rows[index]);
             return next;
           });
@@ -159,7 +153,12 @@ export const useHeldQueue = create<HeldQueueState>()(
         },
         forgetField: (chatId) => {
           if (!get().byChat[chatId]?.some(ownedBack)) return;
-          update(chatId, (rows) => rows.filter((row) => !(ownedBack(row) && row.back?.state === 'field')));
+          update(chatId, (rows) =>
+            rows.filter(
+              (row) =>
+                !(ownedBack(row) && (row.daemon ?? 'local') === getActiveDaemon().id && row.back?.state === 'field'),
+            ),
+          );
         },
         edit: (chatId, messageId, content) => {
           let edited = false;
@@ -256,15 +255,10 @@ export const useHeldQueue = create<HeldQueueState>()(
         clearProject: (projectId, knownChats) => {
           void useHeldQueue.persist?.rehydrate();
           const daemon = getActiveDaemon().id;
-          const entries = Object.entries(get().byChat).map(([chatId, rows]) => {
-            const remaining = rows.filter(
-              (row) =>
-                (row.daemon ?? 'local') !== daemon ||
-                (row.projectId ? row.projectId !== projectId : !knownChats.includes(chatId)),
-            );
-            return [chatId, remaining] as const;
-          });
-          set({ byChat: Object.fromEntries(entries.filter(([, rows]) => rows.length)) });
+          const kept = (row: HeldMessage, chatId: string) =>
+            (row.daemon ?? 'local') !== daemon ||
+            (row.projectId ? row.projectId !== projectId : !knownChats.includes(chatId));
+          set((s) => ({ byChat: rowsWhere(s.byChat, kept) }));
         },
         clearChat: (chatId) => update(chatId, () => []),
       };
@@ -273,13 +267,7 @@ export const useHeldQueue = create<HeldQueueState>()(
       name: STORAGE_KEY,
       storage: guardedStorage(),
       version: 1,
-      partialize: (s) => ({
-        byChat: Object.fromEntries(
-          Object.entries(s.byChat)
-            .map(([chatId, rows]) => [chatId, rows.filter((row) => !row.unsaved)] as const)
-            .filter(([, rows]) => rows.length > 0),
-        ),
-      }),
+      partialize: (s) => ({ byChat: rowsWhere(s.byChat, (row) => !row.unsaved) }),
       merge: (persisted, current) => ({
         ...current,
         byChat: withUnsaved((persisted as Partial<HeldQueueState> | undefined)?.byChat ?? {}, current.byChat),
@@ -287,6 +275,11 @@ export const useHeldQueue = create<HeldQueueState>()(
     },
   ),
 );
+
+onForgetWorkers((gone) => {
+  void useHeldQueue.persist?.rehydrate();
+  useHeldQueue.setState((s) => ({ byChat: rowsWhere(s.byChat, (row) => !gone(row.daemon ?? 'local')) }));
+});
 
 // Another window's change. `storage` never fires in the window that wrote.
 if (typeof window !== 'undefined') {

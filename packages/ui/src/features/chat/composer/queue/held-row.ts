@@ -19,7 +19,13 @@ export interface HeldMessage {
   /** The key its prompt went out under: sent again unchanged, it carries the same one. */
   idempotencyKey?: string;
   // Keep the row through the daemon reply and file downloads until its field is sent or cleared.
-  back?: { state: 'asking' | 'loading' | 'field'; by?: string; stopped?: true };
+  back?: {
+    state: 'asking' | 'loading' | 'field';
+    by?: string;
+    stopped?: true;
+    /** An unsent draft's own files, which the daemon doesn't have. */
+    files?: { name: string; type: string; data: string; lastModified: number }[];
+  };
 }
 
 export type Rows = readonly HeldMessage[];
@@ -64,6 +70,15 @@ export function wantsField(row: HeldMessage, alive: ReadonlySet<string>): boolea
   return !row.claim && row.refused === undefined && !row.unconfirmed;
 }
 
+/** Without the rows, and then the chats, that `keep` turns down. */
+export function rowsWhere(
+  byChat: Readonly<Record<string, Rows>>,
+  keep: (row: HeldMessage, chatId: string) => boolean,
+): Record<string, Rows> {
+  const kept = Object.entries(byChat).map(([id, rows]) => [id, rows.filter((row) => keep(row, id))] as const);
+  return Object.fromEntries(kept.filter(([, rows]) => rows.length > 0));
+}
+
 /** What another window stored, plus this window's own unsaved rows. */
 export function withUnsaved(stored: Readonly<Record<string, Rows>>, current: Readonly<Record<string, Rows>>) {
   const next: Record<string, Rows> = { ...stored };
@@ -72,4 +87,10 @@ export function withUnsaved(stored: Readonly<Record<string, Rows>>, current: Rea
     if (unsaved.length > 0) next[chatId] = merged(next[chatId] ?? [], unsaved);
   }
   return next;
+}
+
+/** This window is putting the row back in its field. A row still being asked for stays so. */
+export function takenOver(row: HeldMessage): HeldMessage {
+  const state = row.back?.state === 'asking' ? 'asking' : 'loading';
+  return { ...row, back: { ...(row.back ?? { stopped: true }), state, by: WINDOW_ID } };
 }

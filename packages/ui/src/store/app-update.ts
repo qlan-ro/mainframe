@@ -3,7 +3,31 @@ import { create } from 'zustand';
 import type { UpdateStatus } from '@qlan-ro/mainframe-types';
 import { getHost } from '@/lib/host';
 
-export const useAppUpdate = create<{ status: UpdateStatus }>(() => ({ status: { state: 'not-available' } }));
+interface AppUpdate {
+  status: UpdateStatus;
+  /** What failed was the download, so trying again means downloading again. */
+  downloadFailed?: boolean;
+}
+export const useAppUpdate = create<AppUpdate>(() => ({ status: { state: 'not-available' } }));
+
+export async function downloadAppUpdate(): Promise<void> {
+  if (useAppUpdate.getState().status.state === 'downloading') return;
+  useAppUpdate.setState({ status: { state: 'downloading', percent: 0 }, downloadFailed: false });
+  try {
+    await getHost().updates.download();
+  } catch (error) {
+    console.warn('[store/app-update] download failed', error);
+    if (useAppUpdate.getState().status.state !== 'downloading') return;
+    const message = error instanceof Error ? error.message : String(error);
+    useAppUpdate.setState({ status: { state: 'error', message }, downloadFailed: true });
+  }
+}
+
+/** A check hides a missing connection, so after a failed download it would look as if there were no update. */
+export function retryAppUpdate(): void {
+  if (useAppUpdate.getState().downloadFailed) void downloadAppUpdate();
+  else recheckAppUpdate();
+}
 
 /** Checks again, for a changed channel. A download under way or waiting for its restart is left alone. */
 export function recheckAppUpdate(): void {
@@ -19,7 +43,7 @@ export function installAppUpdateSubscriber(): () => void {
   let stopped = false;
   let unsubscribe: (() => void) | undefined;
   getHost()
-    .updates.onStatus((status) => useAppUpdate.setState({ status }))
+    .updates.onStatus((status) => useAppUpdate.setState({ status, downloadFailed: false }))
     .then((off) => {
       if (stopped) off();
       else unsubscribe = off;

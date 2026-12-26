@@ -25,7 +25,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it } from 'vitest';
 import { MarkdownBody } from '@/features/chat/parts/markdown-text';
 import { SmartLink } from '@/features/chat/smart-actions/SmartLink';
-import { FilePickerDialog } from '@/features/files/FilePickerDialog';
+import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { editorBufferKey, useEditorStore } from '@/store/editor';
@@ -126,7 +126,7 @@ it('opens one permanent preview from the tree, picker, reply path and Open file 
   useWorkspaceFilesPanel.getState().setOpen(true);
   render(
     <TooltipProvider>
-      <FilePickerDialog />
+      <SpotlightPalette />
       <MarkdownBody text={'/repo/wt/' + file} />
       {show()}
     </TooltipProvider>,

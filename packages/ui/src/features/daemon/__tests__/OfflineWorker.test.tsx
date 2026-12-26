@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
 import type { ConnectionState } from '@/app/useConnectionState';
@@ -33,15 +33,12 @@ const view = (state: ConnectionState, onPage = false) => (
       <ConnectionStatusProvider value={{ state, daemonStatus: 'ok' }}>
         <Registry />
         <TranscriptCoverProvider page={null} shown={onPage}>
-          <OfflineWorker>
-            <button>Send</button>
-          </OfflineWorker>
+          <OfflineWorker key={String(onPage)} />
         </TranscriptCoverProvider>
       </ConnectionStatusProvider>
     </DaemonPortProvider>
   </ActiveDaemonProvider>
 );
-const usable = () => screen.getByText('Send').closest('[inert]') === null;
 
 beforeEach(() => {
   setHostForTesting(new FakeHostBridge());
@@ -52,31 +49,25 @@ afterEach(() => {
   resetHostForTesting();
 });
 
-it('covers the session while its worker is lost, and goes to this Mac from there', async () => {
-  const { rerender } = render(view('connected'));
-  act(() => setActiveDaemon(STUDIO));
-  rerender(view('connecting'));
-  expect(usable()).toBe(true);
-  rerender(view('disconnected'));
-  expect(screen.getByTestId('daemon-unreachable')).toHaveTextContent(
-    'Studio is offlineIts sessions stay there and open again when Studio is back.Switch to this Mac',
-  );
-  expect(usable()).toBe(false);
-  fireEvent.click(screen.getByTestId('daemon-unreachable-switchlocal'));
-  await waitFor(() => expect(getActiveDaemon()).toEqual(LOCAL));
-});
-
-it('leaves an overview page readable and only says its messages won’t send', () => {
-  setActiveDaemon(STUDIO);
-  render(view('disconnected', true));
-  expect(usable()).toBe(true);
-  expect(screen.queryByTestId('daemon-unreachable')).toBeNull();
-  expect(screen.getByRole('status')).toHaveTextContent('Studio is offline.');
-  expect(screen.getByTestId('daemon-unreachable-switchlocal')).toBeVisible();
-});
-
-it('leaves a lost local worker to the app’s own reconnect screen', () => {
-  render(view('disconnected'));
-  expect(usable()).toBe(true);
-  expect(screen.queryByTestId('daemon-unreachable')).toBeNull();
+it.each([LOCAL, STUDIO])('warns only after ten seconds offline on $label', async (target) => {
+  vi.useFakeTimers();
+  try {
+    setActiveDaemon(target);
+    const { rerender } = render(view('disconnected'));
+    act(() => vi.advanceTimersByTime(9999));
+    expect(screen.queryByRole('status')).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByRole('status')).toHaveTextContent(target.label);
+    rerender(view('disconnected', true));
+    expect(screen.getByRole('status')).toHaveTextContent(target.kind === 'local' ? /send when/i : /won’t send/i);
+    if (target.kind === 'remote') {
+      vi.useRealTimers();
+      fireEvent.click(screen.getByTestId('daemon-unreachable-switchlocal'));
+      await waitFor(() => expect(getActiveDaemon()).toEqual(LOCAL));
+    }
+    rerender(view('connected'));
+    expect(screen.queryByRole('status')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

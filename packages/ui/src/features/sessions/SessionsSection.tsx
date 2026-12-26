@@ -1,12 +1,14 @@
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 /** The sidebar's projects under their own title line, or one project's bots in their place. */
+import { filterNames } from './filter/sidebar-filters';
 import { useState } from 'react';
-import { FolderPlus, Plus } from 'lucide-react';
+import { useAuiState } from '@assistant-ui/react';
+import { FolderPlus, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import type { SessionGroupResult } from '@/features/sessions/view-model/group-sessions';
-import type { DraftRowState } from '@/features/sessions/sidebar/use-draft-row';
 import { useProjectsStore } from '@/store/projects';
 import { useSessionFilters } from '@/store/session-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
@@ -15,6 +17,8 @@ import { CreateProjectDialog } from '../projects/CreateProjectDialog';
 import { ProjectTree } from '../projects/ProjectTree';
 import { SidebarScrollRegion } from '../shared/SidebarScrollRegion';
 import { useLinkedChats } from './sidebar/linked-chats';
+import { LoadFailure } from './filter/SidebarEmpty';
+import { useSessionListLoadState } from './runtime/list-load-state';
 import { isHere, type SidebarProject } from './sidebar/sidebar-projects';
 import { SharedProjectRows } from './SharedProjectRows';
 import { useSessionsFiltered, type TagChoices } from './view-menu/SessionOptions';
@@ -26,84 +30,100 @@ const HEAD = 42;
 interface SessionsSectionProps {
   projects: readonly SidebarProject[];
   groups: SessionGroupResult[];
-  draft: DraftRowState;
   tags: TagChoices;
+  hasSessions?: boolean;
 }
 
 function ProjectsLine({
   projects,
   tags,
   create,
-}: Pick<SessionsSectionProps, 'projects' | 'tags'> & { create: () => void }) {
+  hasSessions,
+}: Pick<SessionsSectionProps, 'projects' | 'tags' | 'hasSessions'> & { create: () => void }) {
+  const filters = useSessionFilters();
+  const archived = useAuiState((s) => !!s.threads.archivedThreadIds?.length);
+  const elsewhere = useLinkedChats((s) => Object.values(s.sources).some(({ rows }) => rows.some((r) => r.session)));
   const shown = useSidebarPrefs((s) => projects.filter((p) => !s.hiddenProjects.includes(p.id)).length);
   return (
     <div className="flex h-9 shrink-0 items-center gap-0.5 pt-1.5 pr-3.5 pl-4 text-meta font-semibold text-muted-foreground">
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
-        Projects
+        {filters.groupBy === 'project' ? 'Projects' : 'By ' + filters.groupBy}
         {shown < projects.length && (
-          <span data-testid="sidebar-projects-tally" className="font-normal tabular-nums">
+          <span data-testid="sidebar-projects-tally" className="shrink-0 font-normal tabular-nums">
             {shown} of {projects.length}
           </span>
         )}
+        <FilterSummary />
       </span>
-      <ViewMenu projects={projects} tags={tags} />
-      <Hint label="Create project">
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          className="text-muted-foreground"
-          aria-label="Create project"
-          data-testid="project-add"
-          data-tut="add-project"
-          onClick={create}
-        >
-          <Plus className="size-3.5" />
-        </Button>
-      </Hint>
+      {(projects.length > 0 || archived || hasSessions || elsewhere) && <ViewMenu projects={projects} tags={tags} />}
+      {projects.length > 0 && (
+        <Hint label="Create project">
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="text-muted-foreground"
+            aria-label="Create project"
+            data-testid="project-add"
+            data-tut="add-project"
+            onClick={create}
+          >
+            <Plus className="size-3.5" />
+          </Button>
+        </Hint>
+      )}
     </div>
   );
 }
 
-function NoMatches() {
-  return (
-    <div
-      data-testid="sidebar-sessions-empty"
-      className="flex flex-col items-center gap-1 px-2 py-6 text-center text-meta text-muted-foreground"
-    >
-      No sessions match these filters.
-      <Button variant="link" size="xs" onClick={useSessionFilters((s) => s.clearSessionFilters)}>
-        Clear filters
-      </Button>
-    </div>
-  );
-}
-
-export function SessionsSection({ projects, groups, draft, tags }: SessionsSectionProps) {
+export function SessionsSection({
+  projects,
+  groups,
+  tags,
+  hasSessions = groups.some((g) => g.items.length > 0),
+}: SessionsSectionProps) {
   const listed = useProjectsStore((s) => s.listed);
-  const sort = useSessionFilters((s) => s.sortMode);
   const filtered = useSessionsFiltered();
   const [creating, setCreating] = useState(false);
-  const [bots, setBots] = useState<string>();
+  const [bots, setBots] = useState<{ id: string; anchor: HTMLButtonElement }>();
   const create = () => setCreating(true);
-  const elsewhere = useLinkedChats((s) => Object.values(s.sources).some(({ rows }) => rows.some((r) => r.session)));
-  if (bots && projects.some((p) => p.id === bots && isHere(p)))
-    return <BotList id={bots} close={() => setBots(undefined)} />;
+  const failedProjects = useProjectsStore((s) => !s.listed && !s.loading);
+  const failedSessions = useSessionListLoadState((s) => s.failed && !s.loaded);
   return (
     <>
-      <ProjectsLine projects={projects} tags={tags} create={create} />
+      {bots && projects.some((p) => p.id === bots.id && isHere(p)) && (
+        <Popover
+          open
+          onOpenChange={(open) => {
+            if (!open) setBots(undefined);
+          }}
+        >
+          <PopoverAnchor virtualRef={{ current: bots.anchor }} />
+          <PopoverContent
+            side="right"
+            align="start"
+            aria-label="Project bots"
+            className="p-1"
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              bots.anchor.focus();
+            }}
+          >
+            <BotList id={bots.id} close={() => setBots(undefined)} />
+          </PopoverContent>
+        </Popover>
+      )}
+      <ProjectsLine projects={projects} tags={tags} create={create} hasSessions={hasSessions} />
       {creating && <CreateProjectDialog close={() => setCreating(false)} />}
       <SidebarScrollRegion className="@container/tree" tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEAD}>
         {listed && projects.length === 0 && <FirstProjectRow create={create} />}
-        {filtered && !elsewhere && groups.every((group) => group.items.length === 0) && <NoMatches />}
-        {(listed || projects.length > 0) && (
+        {(failedProjects || failedSessions) && <LoadFailure projects={failedProjects} />}
+        {(listed || projects.length > 0) && (!failedSessions || groups.length > 0 || projects.length > 0) && (
           <ProjectTree
             projects={projects}
             groups={groups}
-            sort={sort}
             filtered={filtered}
             colorOf={tags.registry.colorOf}
-            showBots={setBots}
-            draft={draft}
+            showBots={(id, anchor) => setBots({ id, anchor })}
           />
         )}
         {listed && !filtered && <SharedProjectRows projects={projects} />}
@@ -122,5 +142,25 @@ function FirstProjectRow({ create }: { create: () => void }) {
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
+  );
+}
+
+function FilterSummary() {
+  const filters = useSessionFilters();
+  const names = filterNames(filters).join(', ');
+  return (
+    names && (
+      <Button
+        variant="link"
+        size="xs"
+        className="min-w-0 shrink gap-1 px-0 font-normal text-accent-ink"
+        aria-label={'Clear filters: ' + names}
+        data-testid="sidebar-filter-clear"
+        onClick={filters.clearSessionFilters}
+      >
+        <FadeLabel tooltip={'Clear filters: ' + names}>{names}</FadeLabel>
+        <X className="size-3" />
+      </Button>
+    )
   );
 }

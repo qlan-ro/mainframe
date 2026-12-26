@@ -109,8 +109,8 @@ function pointTo(trigger: HTMLElement) {
 }
 
 it.each([
-  ['listed in another group', { listed: true }, '"alpha"'],
-  ['hidden by a filter', { listed: false }, '"alpha"'],
+  ['listed in another group', { listed: true }, 'alpha'],
+  ['hidden by a filter', { listed: false }, 'alpha'],
 ])('names and opens a parent %s', async (_where, where, name) => {
   const { user, line, link } = await openCard(where);
   expect(line).toHaveTextContent(name);
@@ -120,7 +120,7 @@ it.each([
 });
 
 it.each([
-  ['archived', () => getChat.mockResolvedValue({ status: 'archived', title: 'Old one' }), '"Old one" (archived)'],
+  ['archived', () => getChat.mockResolvedValue({ status: 'archived', title: 'Old one' }), 'Old one (archived)'],
   ['deleted', () => getChat.mockRejectedValue(new ApiRequestError('not found', [], 404)), 'a deleted chat'],
 ])('names an %s parent without a link, asking the daemon once for all its forks', async (_state, answer, name) => {
   answer();

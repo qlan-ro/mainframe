@@ -134,7 +134,7 @@ async fn ask_once(ctx: &AppCtx, chat_id: &str, key: &str, question: &str) -> Res
         .submit_prompt(chat_id, submission)
         .await
         .map_err(|error| match error {
-            SendError::NotIdle => ApiError::Conflict(error.to_string()),
+            SendError::NotIdle | SendError::Restarting => ApiError::Conflict(error.to_string()),
             error => failed(&error),
         })?;
     Ok(())

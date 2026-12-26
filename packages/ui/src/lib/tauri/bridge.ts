@@ -205,10 +205,13 @@ export async function downloadUpdate(): Promise<void> {
   await invoke('updater_download');
 }
 
-/** Installs the downloaded update. No-op in browser dev mode. */
-export async function installUpdate(): Promise<void> {
+export async function liveWork(): Promise<number> {
+  return invoke<number>('updater_live_work');
+}
+
+export async function installUpdate(expected: number): Promise<void> {
   if (!IS_TAURI) return;
-  await invoke('updater_install');
+  await invoke('updater_install', { expected });
 }
 
 /** Subscribes to update status events. Fires `not-available` immediately in browser dev mode. */

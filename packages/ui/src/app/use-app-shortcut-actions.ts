@@ -1,3 +1,4 @@
+import { takeTurn } from '@/features/sessions/navigation-turn';
 /**
  * The app-root half of the shortcut registry: the chords that work wherever
  * you are, because the shell that owns them is always mounted. Chat- and
@@ -14,6 +15,10 @@ import { toggleCheatSheet } from '@/features/shortcuts/cheat-sheet-store';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 
 export function useAppShortcutActions({ onNewSession }: { onNewSession: () => void }): void {
+  useShortcutAction('app.tasks', () => {
+    takeTurn();
+    useUiPrefs.getState().setSidebarView('tasks');
+  });
   useShortcutAction('sessions.new', onNewSession);
   useShortcutAction('app.search-palette', () => emitSurfaceIntent({ type: 'open-search-palette' }));
   useShortcutAction('app.review', () => emitSurfaceIntent({ type: 'open-review' }));

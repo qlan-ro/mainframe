@@ -69,6 +69,7 @@ const USER_FACING_PREFIXES = [
   'A file reference can’t be sent to a shared session,',
   'This session’s instructions couldn’t be read,',
   'Access to this project worker could not be confirmed,',
+  'Mainframe is restarting to finish an update. ',
 ];
 
 function refusalInWords(error: unknown, failure: PromptFailure | undefined): string {

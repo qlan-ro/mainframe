@@ -56,9 +56,10 @@ const ToastDetailsHost = lazy(() =>
  * in scope. It is suppressed when the active daemon is REMOTE — the remote case
  * is shown by OfflineWorker, over the open session alone.
  */
-function DaemonGatedShell({ fallbackPort, failure }: { fallbackPort: number; failure: string | null }) {
-  const { target } = useActiveDaemon();
+function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
   const { state } = useConnectionStatus();
+  const { target } = useActiveDaemon();
+
   const parsedUrl = new URL(target.baseUrl);
   const urlPort = parsedUrl.port ? Number(parsedUrl.port) : 0;
   // Fall back to the health-resolved port when the active target URL has port 0
@@ -76,10 +77,6 @@ function DaemonGatedShell({ fallbackPort, failure }: { fallbackPort: number; fai
     const timer = window.setInterval(run, 60_000);
     return () => window.clearInterval(timer);
   }, [activePort, state, target.id]);
-
-  // Only show the generic reconnect overlay for LOCAL daemon disconnects.
-  // REMOTE disconnects are handled by OfflineWorker.
-  const showReconnectOverlay = target.kind === 'local' && state !== 'connected';
 
   // Daemon switch / first port: reset baseline + reseed.
   useEffect(() => {
@@ -110,7 +107,6 @@ function DaemonGatedShell({ fallbackPort, failure }: { fallbackPort: number; fai
   return (
     <DaemonPortProvider port={activePort}>
       <AppShell key={target.id} port={activePort} />
-      <ConnectionOverlay open={showReconnectOverlay} subtitle={failure ?? undefined} />
     </DaemonPortProvider>
   );
 }
@@ -176,7 +172,7 @@ export function App() {
           {ready && port != null ? (
             <ActiveDaemonProvider>
               <MoveRunner />
-              <DaemonGatedShell fallbackPort={port} failure={failure} />
+              <DaemonGatedShell fallbackPort={port} />
             </ActiveDaemonProvider>
           ) : (
             // The window ground until the shell exists.

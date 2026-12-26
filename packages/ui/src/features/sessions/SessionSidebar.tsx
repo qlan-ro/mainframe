@@ -1,3 +1,4 @@
+import { unseenFailure, useSeenFailures } from './seen-failures';
 /**
  * The sidebar's Chats view: the fixed rows and the projects, fed by the daemon's
  * thread list. `layout/AppSidebar` owns the `Sidebar` shell and the footer.
@@ -9,10 +10,13 @@ import { useMemo } from 'react';
 import { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
 import { SidebarHeader } from '@/components/ui/sidebar';
 import { useStableList } from '@/lib/use-stable-list';
-import { useToday } from '@/lib/use-today';
 import { useSessionFilters } from '@/store/session-filters';
 import { ProjectSources } from '../projects/ProjectSources';
-import { applySessionFilters } from './filter/apply-session-filters';
+import { useUnreadStore } from '@/store/unread-store';
+import { stateOf } from '../projects/project-tree';
+import { matching, statusCounts } from './filter/sidebar-filters';
+import { useLinkedChats } from './sidebar/linked-chats';
+import { isSessionUnread } from './view-model/session-unread';
 import { hasSynthetic, tagsInUse } from './filter/tags-in-use';
 import { useDaemonPort } from './runtime/daemon-port-context';
 import { useLoadEverySession } from './runtime/use-load-every-session';
@@ -50,28 +54,25 @@ export function SessionSidebar() {
   // A reload hands back the same SessionItems for unchanged chats, so the list
   // keeps its identity — and every memo below — when nothing visible moved.
   const allItems = useStableList(useListedSessions(threadItems));
-  const { statusFilter, selectedTags, selectedSynthetic, sortMode } = useSessionFilters();
+  const filters = useSessionFilters();
   const { projects } = useProjects();
-  const items = useMemo(
-    () =>
-      applySessionFilters(allItems, { filterProjectIds: EVERY_PROJECT, statusFilter, selectedTags, selectedSynthetic }),
-    [allItems, statusFilter, selectedTags, selectedSynthetic],
-  );
+  const unread = useUnreadStore((s) => s.unread);
+  const seen = useSeenFailures();
+  const state = (item: SessionItem) => stateOf(item, unseenFailure(seen, item) || isSessionUnread(item, unread));
+  const sources = useLinkedChats((s) => s.sources);
+  const workers = Object.values(sources).flatMap((source) => source.rows.filter((r) => r.session));
+  const counts = statusCounts([...allItems.map(state), ...workers.map((r) => r.state)]);
+  const items = useStableList(matching(allItems, filters, (item) => item, state));
   const sortedProjects = useSidebarProjects(projects, allItems);
 
-  // Today's date, so the groups move on at midnight even when no session does.
-  const today = useToday();
-  const groups = useMemo(
-    () => arrangeSessions(items, sortMode, today, sortedProjects),
-    [items, sortMode, today, sortedProjects],
-  );
+  const groups = useMemo(() => arrangeSessions(items, 'project', undefined, sortedProjects), [items, sortedProjects]);
 
   // Fork lineage (todo #343): shared with every row via context rather than
   // per-row prop drilling. `unfilteredIds` distinguishes a parent hidden by a
   // filter from one absent from the loaded set entirely (archived/deleted).
   const lineage = useSessionLineageValue(allItems, groups);
   const draft = useDraftRow(allItems);
-  const tags = useTagChoices(allItems);
+  const tags = useTagChoices([...allItems, ...workers.map((r) => r.session!.item)]);
 
   return (
     <>
@@ -79,10 +80,15 @@ export function SessionSidebar() {
       <WorkerSources projects={sortedProjects} />
       <ShareSources projects={sortedProjects} />
       <SidebarHeader className="gap-0 pt-0 pb-0">
-        <SidebarNav />
+        <SidebarNav draft={draft} projectName={sortedProjects.find((p) => p.id === draft.model?.projectId)?.name} />
       </SidebarHeader>
       <SessionLineageProvider value={lineage}>
-        <SessionsSection projects={sortedProjects} groups={groups} draft={draft} tags={tags} />
+        <SessionsSection
+          projects={sortedProjects}
+          groups={groups}
+          hasSessions={allItems.length > 0}
+          tags={{ ...tags, counts }}
+        />
       </SessionLineageProvider>
     </>
   );

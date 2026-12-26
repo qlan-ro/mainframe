@@ -1,4 +1,5 @@
 'use client';
+import { useIsConnected } from '@/app/ConnectionStatusContext';
 
 /**
  * useSubmitComposition / useCanSubmit — the one submit path for the
@@ -106,11 +107,12 @@ function keepUnsent(threadId: string, composer: Composer, text: string) {
 }
 
 export function useSubmitComposition(): SubmitComposition {
+  const connected = useIsConnected();
   const aui = useAui();
   const threadId = useActiveThreadId();
 
   return (mode) => {
-    if (threadId == null || runOnBlocks(threadId)) return;
+    if (!connected || threadId == null || runOnBlocks(threadId)) return;
     const composer = aui.composer;
     const state = readLiveComposerState(composer);
     if (state.attachments.some(isAttachmentUnready)) return;
@@ -171,7 +173,12 @@ export function useCanSubmit(): boolean {
 
   const quoted = composition?.liveQuote != null;
   const committed = composition?.committed.some((segment) => segment.quote != null || /\S/.test(segment.text)) ?? false;
-  return !blocked && !runOnBlocked && (typed || quoted || committed || liveAttachmentCount > 0 || itemCount > 0);
+  return (
+    useIsConnected() &&
+    !blocked &&
+    !runOnBlocked &&
+    (typed || quoted || committed || liveAttachmentCount > 0 || itemCount > 0)
+  );
 }
 
 /**

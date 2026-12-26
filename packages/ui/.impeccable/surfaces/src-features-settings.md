@@ -37,7 +37,11 @@ At startup, wait for the first transcript paint before fetching skills, agents a
 
 The skills catalogue can include commands that a running session does not offer. In the composer, use the session’s slash list as soon as it arrives, even when the list is empty. Drafts use the project and provider catalogue until the session opens.
 
-With an active project, `>open file` offers "Open file…" and opens the same file picker as Workspace. A plain query still searches sessions and project files. Before the first message, the files, symbols and changes are those of the picked folder.
+With an active project, `>open file` offers "Open file…" and opens the same file picker as Workspace. Search groups recent sessions, projects and bots. A plain query also finds files, commands and snippets from conversations on connected workers. A command leads when its name starts with the query. A snippet opens Find on that match. The footer switches to Commands (>), Symbols (@) or Files (#). Files also opens from Search project files and ⌘P. Changed files come first and open their diff. Other files open normally.
+
+View → Archived sessions opens Search filtered to the archive. A title or project name narrows the list. Opening an archived result leaves it archived. Restore replaces the message box, with progress and a retry on failure.
+
+Before the first message, the files, symbols and changes are those of the picked folder.
 
 ## Project settings
 

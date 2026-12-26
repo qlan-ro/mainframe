@@ -33,12 +33,7 @@ function openMenu(props: { temporary?: boolean; fork?: ForkAvailability } = {}) 
 }
 
 it.each([
-  [
-    'a regular row',
-    false,
-    ['Pin', 'Rename', 'Tags', 'Open in Workspace', 'Fork', 'Archive'],
-    ['Pin', 'Tags', 'Archive'],
-  ],
+  ['a regular row', false, ['Pin', 'Rename', 'Tags', 'Open in Workspace', 'Fork', 'Archive'], ['Pin', 'Archive']],
   ['a temporary row', true, ['Rename', 'Open in Workspace', 'Fork', 'Discard'], ['Discard']],
 ])('%s offers its own actions, in order', (_row, temporary, menu, hover) => {
   openMenu({ temporary });

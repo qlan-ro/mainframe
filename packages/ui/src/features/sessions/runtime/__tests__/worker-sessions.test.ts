@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The sidebar projects every session again whenever an entry or its filter changes identity. */
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { useConsultChats, useWithoutConsults } from '../../../projects/consults/consult-chats';
 import type { SessionItem } from '../../view-model/chat-to-thread-custom';
@@ -19,6 +19,23 @@ const entry = (id: string) => useWorkerSessions.getState().workers[id];
 beforeEach(() => {
   useWorkerSessions.setState({ workers: {} });
   useConsultChats.setState({ asking: {} });
+});
+
+it('remembers the title on this device without request or answer text', () => {
+  vi.useFakeTimers();
+  try {
+    const row = item('a', 'Check the build');
+    row.custom.waitingText = 'pending request';
+    row.custom.lastAnswer = 'previous answer';
+    recordWorker('w', list(row));
+    vi.runOnlyPendingTimers();
+    const saved = localStorage.getItem('mf:worker-sessions');
+    expect(saved).toContain(row.title);
+    expect(saved).not.toContain('pending request');
+    expect(saved).not.toContain('previous answer');
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('keeps the entry of a worker that reports the same again', () => {

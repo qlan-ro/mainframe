@@ -1,14 +1,8 @@
 /** A project's name in the sidebar: opens its Home. Its tools show on hover, over the name's right end. */
 import type { ReactNode } from 'react';
-import { Bot, ChevronDown, ChevronRight, Cloud, CloudOff, Inbox, Loader2, Pin, Plus } from 'lucide-react';
+import { ProjectMenu } from './ProjectMenu';
+import { Ellipsis, Bot, ChevronDown, ChevronRight, Cloud, CloudOff, Inbox, Loader2, Pin, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from '@/components/ui/context-menu';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { SidebarGroupLabel } from '@/components/ui/sidebar';
@@ -22,7 +16,7 @@ import type { ChatRow, ProjectGroup, ProjectSummary } from './project-tree';
 
 export interface ProjectHeaderActions {
   openHome: (group: ProjectGroup) => void;
-  showBots: (id: string) => void;
+  showBots: (id: string, anchor: HTMLButtonElement) => void;
   startSession: (group: ProjectGroup) => void;
   openChat: (row: ChatRow) => void;
   remove: (project: SidebarProject) => void;
@@ -39,7 +33,7 @@ function Tool({
 }: {
   label: string;
   testId: string;
-  onClick: () => void;
+  onClick: React.MouseEventHandler<HTMLButtonElement>;
   children: ReactNode;
   'aria-pressed'?: boolean;
   'aria-expanded'?: boolean;
@@ -58,20 +52,6 @@ function Tool({
         {children}
       </Button>
     </Hint>
-  );
-}
-
-function PinTool({ group, name }: { group: ProjectGroup; name: string }) {
-  const setPinned = useSidebarPrefs((s) => s.setProjectPinned);
-  return (
-    <Tool
-      label={group.pinned ? `Unpin ${name}` : `Pin ${name}`}
-      testId={`project-pin-${group.id}`}
-      aria-pressed={group.pinned}
-      onClick={() => setPinned(group.id, !group.pinned)}
-    >
-      <Pin className={cn(group.pinned && 'fill-current')} />
-    </Tool>
   );
 }
 
@@ -129,7 +109,7 @@ function HomeButton({ group, name, openHome }: Pick<Props, 'group' | 'openHome'>
     <button
       type="button"
       data-testid={`project-home-${group.id}`}
-      data-active={group.open || !!group.current || undefined}
+      data-active={group.open || undefined}
       aria-label={group.project ? name : 'No project. Open Home'}
       className={cn(
         'flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-body font-medium text-sidebar-foreground outline-hidden focus-visible:focus-line-inset',
@@ -147,61 +127,8 @@ function HomeButton({ group, name, openHome }: Pick<Props, 'group' | 'openHome'>
           {shared && <Cloud aria-label="Shared project" className="size-3.5 shrink-0 text-muted-foreground" />}
           {offline && <CloudOff aria-label="Offline" className="size-3.5 shrink-0 text-muted-foreground" />}
         </span>
-        {group.current && (
-          <FadeLabel
-            data-testid={`project-current-${group.id}`}
-            className="text-meta font-normal text-muted-foreground"
-          >
-            {group.current.title}
-          </FadeLabel>
-        )}
       </span>
     </button>
-  );
-}
-
-function HeadMenu({
-  group,
-  name,
-  remove,
-  children,
-}: Pick<Props, 'group' | 'remove'> & { name: string; children: ReactNode }) {
-  const { project } = group;
-  const { setProjectPinned, setProjectsHidden } = useSidebarPrefs.getState();
-  return (
-    <ContextMenu>
-      {/* The scroll fade finds parked names by the label's own data-slot, which the trigger would replace. */}
-      <ContextMenuTrigger asChild>
-        <div>{children}</div>
-      </ContextMenuTrigger>
-      <ContextMenuContent data-testid={`project-menu-${group.id}`}>
-        <ContextMenuItem onSelect={() => setProjectPinned(group.id, !group.pinned)}>
-          {group.pinned ? 'Unpin' : 'Pin'} {name}
-        </ContextMenuItem>
-        {project && (
-          <>
-            <ContextMenuItem
-              data-testid={`project-hide-${group.id}`}
-              onSelect={() => setProjectsHidden([group.id], true)}
-            >
-              Hide from sidebar
-            </ContextMenuItem>
-            {isHere(project) && (
-              <>
-                <ContextMenuSeparator />
-                <ContextMenuItem
-                  variant="destructive"
-                  data-testid={`project-remove-${group.id}`}
-                  onSelect={() => remove(project)}
-                >
-                  Remove project…
-                </ContextMenuItem>
-              </>
-            )}
-          </>
-        )}
-      </ContextMenuContent>
-    </ContextMenu>
   );
 }
 
@@ -210,16 +137,20 @@ export function ProjectHeader({ group, foldable, openHome, showBots, startSessio
   const name = group.project?.name ?? 'No project';
   const here = !group.project || isHere(group.project);
   return (
-    <HeadMenu group={group} name={name} remove={remove}>
+    <ProjectMenu group={group} remove={remove}>
       <SidebarGroupLabel
         data-project-head=""
-        className="group/head h-auto min-h-8.5 rounded-none bg-sidebar px-2 pr-1.5 @max-[250px]/tree:pl-1.5"
+        className="group/head group-data-[state=open]/trigger:bg-sidebar-accent h-auto min-h-8.5 rounded-none bg-sidebar px-2 pr-1.5 @max-[250px]/tree:pl-1.5"
       >
         <div className="relative flex min-w-0 flex-1 items-center">
           <HomeButton group={group} name={name} openHome={openHome} />
           <div className="pointer-events-none absolute inset-y-0 right-1 flex items-center opacity-0 group-hover/head:pointer-events-auto group-hover/head:opacity-100 group-has-focus-visible/head:pointer-events-auto group-has-focus-visible/head:opacity-100">
             {here && group.project && (
-              <Tool label={`${name} bots`} testId={`project-bots-${group.id}`} onClick={() => showBots(group.id)}>
+              <Tool
+                label={`${name} bots`}
+                testId={`project-bots-${group.id}`}
+                onClick={(e) => showBots(group.id, e.currentTarget)}
+              >
                 <Bot />
               </Tool>
             )}
@@ -232,10 +163,35 @@ export function ProjectHeader({ group, foldable, openHome, showBots, startSessio
                 <Plus />
               </Tool>
             )}
-            {!group.pinned && <PinTool group={group} name={name} />}
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              data-testid={`project-more-${group.id}`}
+              aria-haspopup="menu"
+              aria-label={`More for ${name}`}
+              onClick={(e) => {
+                const button = e.currentTarget;
+                const rect = button.getBoundingClientRect();
+                button.closest('[data-project-trigger]')?.dispatchEvent(
+                  new MouseEvent('contextmenu', {
+                    bubbles: true,
+                    cancelable: true,
+                    clientX: rect.left,
+                    clientY: rect.bottom,
+                  }),
+                );
+              }}
+            >
+              <Ellipsis />
+            </Button>
           </div>
         </div>
-        {group.pinned && <PinTool group={group} name={name} />}
+        {group.pinned && (
+          <Pin
+            aria-label="Pinned"
+            className="size-3 fill-current group-hover/head:invisible group-has-focus-visible/head:invisible"
+          />
+        )}
         <Summary group={group} name={name} openChat={openChat} />
         {foldable && (
           <Tool
@@ -248,6 +204,6 @@ export function ProjectHeader({ group, foldable, openHome, showBots, startSessio
           </Tool>
         )}
       </SidebarGroupLabel>
-    </HeadMenu>
+    </ProjectMenu>
   );
 }

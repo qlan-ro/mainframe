@@ -11,7 +11,7 @@ import { inOrder } from './collection';
 import { inTranscript } from './held-batch';
 import { useHeldQueue, type HeldMessage } from './held-queue-store';
 import { ownedBack, wantsField, type Rows } from './held-row';
-import { liveWindows } from './live-windows';
+import { alone, liveWindows } from './live-windows';
 import { bringBack, editHeld, takeBack, type TakeBackHost } from './take-back';
 
 const NONE: Rows = [];
@@ -52,17 +52,14 @@ function useDestination(extras: Extras, chatId: string): Host {
 function useCollection(extras: Extras, chatId: string, held: Rows, host: Host) {
   const loaded = extras?.state.loadState.type === 'ready';
   const sentIds = useTranscriptIds(held.length > 0);
-  const collect = useEffectEvent(async (here: TakeBackHost, alive: ReadonlySet<string>) => {
-    if (!here.current() || !extras || !loaded) return;
+  const take = useEffectEvent((here: TakeBackHost, alive: ReadonlySet<string>): Rows => {
+    if (!here.current() || !extras || !loaded) return NONE;
     const hidden = new Set([...sentIds.split('\n'), ...inTranscript({ ...extras.state, messages: [] })]);
     const store = useHeldQueue.getState();
     // The daemon's own row is asked for; a plain one it still lists is not ours to bring back.
     const asking = (row: HeldMessage) => row.back?.state === 'asking';
     for (const row of store.byChat[chatId] ?? []) if (asking(row)) hidden.delete(row.messageId);
-    const rows = store.takeForField(chatId, alive, hidden);
-    if (rows.length === 0) return;
-    await bringBack(here, rows);
-    if (here.current()) focusVisibleComposer();
+    return store.takeForField(chatId, alive, hidden);
   });
   // `hidden` may change what is due, so the queue and the conversation count too.
   const windows = new Set(held.map(({ back }) => back?.by ?? ''));
@@ -79,7 +76,13 @@ function useCollection(extras: Extras, chatId: string, held: Rows, host: Host) {
   useEffect(() => {
     if (!loaded || (!due.length && !orphans.length)) return;
     const here = host();
-    if (here) void inOrder(chatId, async () => collect(here, await liveWindows()));
+    if (!here) return;
+    void inOrder(chatId, async () => {
+      const rows = await alone(async () => take(here, await liveWindows()));
+      if (rows.length === 0) return;
+      await bringBack(here, rows);
+      if (here.current()) focusVisibleComposer();
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `signature` stands for what is due
   }, [loaded, signature]);
 }

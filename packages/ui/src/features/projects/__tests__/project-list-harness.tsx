@@ -20,8 +20,6 @@ interface Scene {
   linked?: LinkedTreeRow[];
   offline?: boolean;
   filtered?: boolean;
-  /** The project a new session is being written for. */
-  draft?: string;
   /** The list measures its own rows, after `measureRows`. */
   measured?: boolean;
 }
@@ -30,7 +28,6 @@ const projects = ['web', 'api'].map((id) => ({ id, name: id === 'web' ? 'Web' : 
 const NOW = Date.now();
 const NONE: LinkedTreeRow[] = [];
 export const showBots = vi.fn();
-export const DRAFT = { selected: true, onSelect: vi.fn(), onDiscard: vi.fn() };
 
 /** Sends the first message of the thread on screen, which makes it a session. */
 export const sendFirst = () => client.threads!.item('main').initialize();
@@ -69,7 +66,7 @@ export function measureRows() {
 }
 
 const LAID_OUT = { viewportHeight: 900, itemHeight: 28 };
-const scene = ({ chats, linked = NONE, offline = false, filtered = false, draft, measured = false }: Scene) => (
+const scene = ({ chats, linked = NONE, offline = false, filtered = false, measured = false }: Scene) => (
   <VirtuosoMockContext.Provider value={measured ? undefined : LAID_OUT}>
     <ConnectionStatusProvider value={{ state: offline ? 'disconnected' : 'connected', daemonStatus: '' }}>
       <SessionRowProviders>
@@ -79,11 +76,9 @@ const scene = ({ chats, linked = NONE, offline = false, filtered = false, draft,
           <ProjectTree
             projects={projects}
             groups={arrangeSessions(itemsOf(chats), 'recent', NOW, projects)}
-            sort="recent"
             filtered={filtered}
             colorOf={() => 'blue'}
             showBots={showBots}
-            draft={draft === undefined ? undefined : { ...DRAFT, model: { newThreadId: 'new', projectId: draft } }}
           />
         </SidebarScrollRegion>
       </SessionRowProviders>

@@ -16,7 +16,7 @@ it.each<[string, Props, Record<string, string>]>([
   [
     'a fork that has a fork',
     { parentState: linked('Root'), forkCount: 1 },
-    { 'forked-from': 'Forked from"Root"', 'fork-count': 'Forked1x' },
+    { 'forked-from': 'Forked fromRoot', 'fork-count': 'Forked1x' },
   ],
   [
     'a delegated child',
@@ -24,9 +24,9 @@ it.each<[string, Props, Record<string, string>]>([
       parentState: linked('Release prep'),
       delegation: { taskId: 'task_1', role: 'review', status: 'waiting' },
     },
-    { 'delegated-by': 'Delegated by"Release prep" · review · waiting' },
+    { 'delegated-by': 'Delegated byRelease prep · review · waiting' },
   ],
-  ['a chat an agent started', { startedBy: '"Release prep"' }, { 'started-by': 'Started by"Release prep"' }],
+  ['a chat an agent started', { startedBy: '"Release prep"' }, { 'started-by': 'Started byRelease prep' }],
   ['a temporary session', { temporary: true }, { temporary: 'TypeTemporary, deleted when closed' }],
 ])('says on the card of %s what its row leaves out', (_chat, props, lines) => {
   render(

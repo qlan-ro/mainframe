@@ -1,16 +1,4 @@
-/**
- * The mounted confirm dialog that fulfills the archive bridge (D10).
- *
- * Raised only for worktree-backed sessions, and only BEFORE the archive runs:
- * the row awaits `requestWorktreeArchiveChoice`, which sets `pending` here; the
- * user's button choice calls resolve(choice), settling that promise. Cancelling
- * leaves the session — and the user's selection — exactly as they were. A
- * session with no worktree has nothing to decide and is archived without a
- * prompt.
- *
- * An AlertDialog with a third action rather than the ConfirmDialog recipe:
- * keep-vs-delete is a real choice, not a yes/no.
- */
+import { useEffect, useState } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,71 +9,106 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { useArchivePrompt } from '@/features/sessions/runtime/archive-confirm-bridge';
+import { Checkbox } from '@/components/ui/checkbox';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { workerApi } from '../projects/placement/worker-client';
+import { useArchivePrompt, type PendingArchiveRequest } from './runtime/archive-confirm-bridge';
+import { worktreeBasename } from './sidebar/worktree-basename';
 
-function WhatIsKept() {
+function useCheck(pending: PendingArchiveRequest) {
+  const [result, set] = useState<{ safe: boolean; message: string }>();
+  useEffect(() => {
+    if (!pending.worktreePath) return;
+    let live = true;
+    void workerApi(pending.workerId ?? getActiveDaemon().id)
+      .then((api) => api.archiveCheck(pending.remoteId))
+      .then((check) => {
+        if (!live) return;
+        if (check.path !== pending.worktreePath || (check.reason !== null && !check.reason)) throw new Error();
+        set({
+          safe: check.reason === null,
+          message: check.reason
+            ? `Keeping the worktree because ${check.reason}.`
+            : check.keepBranch
+              ? 'No unsaved work. The branch has unique commits and will stay.'
+              : 'No unsaved work.',
+        });
+      })
+      .catch(() => {
+        if (live) set({ safe: false, message: 'Couldn’t check the worktree. It will stay.' });
+      });
+    return () => {
+      live = false;
+    };
+  }, [pending]);
+  return result;
+}
+
+function Question({ pending }: { pending: PendingArchiveRequest }) {
+  const result = useCheck(pending);
+  const [checked, set] = useState(false);
+  const remove = checked && !!result?.safe;
+  const resolve = useArchivePrompt((s) => s.resolve);
   return (
-    <AlertDialogDescription asChild>
-      <div className="text-left">
-        <p>You can also delete its worktree. These are always kept:</p>
-        <ul className="mt-1.5 list-disc space-y-1 pl-4">
-          <li>The conversation, in Archived sessions</li>
-          <li>A worktree with uncommitted changes, or used by another open session</li>
-          <li>A branch with commits that are nowhere else</li>
-        </ul>
-      </div>
-    </AlertDialogDescription>
+    <AlertDialogContent data-testid="sessions-archive-confirm-dialog">
+      <AlertDialogHeader>
+        <AlertDialogTitle className="truncate-fade">Archive {pending.title || 'this session'}?</AlertDialogTitle>
+        <AlertDialogDescription>
+          {pending.busy && 'Archiving stops this session and its background tasks. '}
+          {pending.worktreePath && (
+            <span className="block break-words" role="status">
+              {worktreeBasename(pending.worktreePath)} · {result?.message ?? 'Checking worktree…'}
+            </span>
+          )}
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      {result?.safe && (
+        <label className="flex items-center gap-2 text-body">
+          <Checkbox
+            data-testid="sessions-archive-delete-check"
+            checked={checked}
+            onCheckedChange={(v) => set(v === true)}
+          />
+          Delete worktree
+        </label>
+      )}
+      <AlertDialogFooter>
+        <AlertDialogCancel
+          data-testid="sessions-archive-cancel"
+          onClick={(e) => {
+            e.preventDefault();
+            resolve('cancel');
+          }}
+        >
+          Cancel
+        </AlertDialogCancel>
+        <AlertDialogAction
+          data-testid={remove ? 'sessions-archive-delete-worktree' : 'sessions-archive-keep-worktree'}
+          variant={remove ? 'destructive' : 'default'}
+          onClick={(e) => {
+            e.preventDefault();
+            resolve({ deleteWorktree: remove });
+          }}
+        >
+          {remove ? 'Archive and delete worktree' : 'Archive'}
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
   );
 }
 
 export function ArchiveWorktreeDialog() {
-  const pending = useArchivePrompt((s) => s.pending);
-  const resolve = useArchivePrompt((s) => s.resolve);
-
-  // Rendered closed rather than early-returning null: unmounting a Radix
-  // modal while it is still open leaves `pointer-events: none` on <body>.
+  const { pending, resolve } = useArchivePrompt();
   return (
-    <AlertDialog open={pending != null} onOpenChange={(o) => !o && resolve('cancel')}>
-      <AlertDialogContent data-testid="sessions-archive-confirm-dialog" className="sm:max-w-lg">
-        <AlertDialogHeader>
-          <AlertDialogTitle>Archive this session?</AlertDialogTitle>
-          <WhatIsKept />
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          {/* preventDefault stops Radix's own close — otherwise onOpenChange
-              fires after the click and resolves the bridge a second time
-              (as 'cancel'). The store clearing `pending` closes the dialog. */}
-          <AlertDialogCancel
-            data-testid="sessions-archive-cancel"
-            onClick={(e) => {
-              e.preventDefault();
-              resolve('cancel');
-            }}
-          >
-            Cancel
-          </AlertDialogCancel>
-          <AlertDialogAction
-            data-testid="sessions-archive-keep-worktree"
-            className="bg-secondary text-secondary-foreground shadow-none hover:bg-secondary/80"
-            onClick={(e) => {
-              e.preventDefault();
-              resolve({ deleteWorktree: false });
-            }}
-          >
-            Archive, keep worktree
-          </AlertDialogAction>
-          <AlertDialogAction
-            data-testid="sessions-archive-delete-worktree"
-            variant="destructive"
-            onClick={(e) => {
-              e.preventDefault();
-              resolve({ deleteWorktree: true });
-            }}
-          >
-            Archive and delete worktree
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
+    <AlertDialog
+      open={!!pending}
+      onOpenChange={(open) => {
+        if (!open) resolve('cancel');
+      }}
+    >
+      {pending && (
+        <Question key={JSON.stringify([pending.workerId, pending.remoteId, pending.worktreePath])} pending={pending} />
+      )}
     </AlertDialog>
   );
 }

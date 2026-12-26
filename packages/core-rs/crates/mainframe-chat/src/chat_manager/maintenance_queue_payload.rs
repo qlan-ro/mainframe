@@ -14,6 +14,17 @@ impl ChatManager {
         title: &str,
         results: &[QueuedTaskResult],
     ) -> Result<(), SendError> {
+        self.after_hold(|| self.queue_task_result(chat_id, content, title, results))
+            .await
+    }
+
+    async fn queue_task_result(
+        &self,
+        chat_id: &str,
+        content: &str,
+        title: &str,
+        results: &[QueuedTaskResult],
+    ) -> Result<(), SendError> {
         let _send = self.lifecycle.begin_send(chat_id).await;
         let _input = self
             .handoff_locks
