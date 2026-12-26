@@ -2,6 +2,7 @@ import { useMenuReason } from './menu-reason';
 import * as React from 'react';
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
+import { holdForQuestion } from './use-dialog-anchor';
 import { ChevronRightIcon, CheckIcon } from 'lucide-react';
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
@@ -42,6 +43,7 @@ function ContextMenuContent({
           className,
         )}
         {...props}
+        onFocusOutside={holdForQuestion(props.onFocusOutside)}
       />
     </ContextMenuPrimitive.Portal>
   );
