@@ -58,7 +58,8 @@ export function useChatRuntimeHook(): AssistantRuntime {
 
   // A boolean about THIS chat only, for the same reason as `isActive`.
   const shownInTab = useMountedConversations((s) => s.composing.has(chatId));
-  const ownsComposer = isMain && !shownInTab;
+  const archived = useAuiState((s) => s.threadListItem.status === 'archived');
+  const ownsComposer = isMain && !shownInTab && !archived;
 
-  return useChatThreadRuntime(controller, port, { active: isActive, chatId, ownsComposer, shownInTab });
+  return useChatThreadRuntime(controller, port, { active: isActive, chatId, ownsComposer, shownInTab, archived });
 }

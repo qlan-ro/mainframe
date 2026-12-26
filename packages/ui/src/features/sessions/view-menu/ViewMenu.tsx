@@ -2,7 +2,7 @@
  * The one control for what the sidebar shows: projects, activity in folded ones,
  * session filters and order, and the way to archived and external sessions.
  *
- * The dialogs are siblings of the popover: closing it unmounts its content.
+ * The import dialog stays mounted when the popover closes.
  */
 import { useId, useMemo, useState } from 'react';
 import { ArchiveIcon, DownloadIcon, Settings2Icon, type LucideIcon } from 'lucide-react';
@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { useSessionFilters } from '@/store/session-filters';
 import { filterNames } from '../filter/sidebar-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
-import { ArchivedSessionsDialog } from '../ArchivedSessionsDialog';
+import { useOverlaysStore } from '@/store/overlays';
 import { ImportSessionsDialog } from '../ImportSessionsDialog';
 import { useDaemonPort } from '../runtime/daemon-port-context';
 import { isHere, type SidebarProject } from '../sidebar/sidebar-projects';
@@ -102,7 +102,8 @@ export function ViewMenu({ projects, tags }: Props) {
   const [dialog, setDialog] = useState<DialogId>();
   const openDialog = (next: DialogId) => {
     setOpen(false);
-    setDialog(next);
+    if (next === 'archived') useOverlaysStore.getState().setPaletteOpen(true, 'archived');
+    else setDialog(next);
   };
   return (
     <>
@@ -138,12 +139,6 @@ export function ViewMenu({ projects, tags }: Props) {
           />
         </PopoverContent>
       </Popover>
-      <ArchivedSessionsDialog
-        open={dialog === 'archived'}
-        onOpenChange={() => setDialog(undefined)}
-        port={port}
-        projects={here}
-      />
       <ImportSessionsDialog
         open={dialog === 'import'}
         onOpenChange={() => setDialog(undefined)}

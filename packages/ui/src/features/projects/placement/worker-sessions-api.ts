@@ -31,6 +31,15 @@ export function workerSessionsApi(
   const chats = createChatsApi(http, browserQuery, (url) => new URL(url).toString());
   const tags = createTagsApi(http);
   return {
+    history: () => call(chats.listChats(0, { includeTemporary: true })),
+    searchText: (ids: string[], query: string) =>
+      call(
+        http.request<{ hits: { id: string; snippet: string }[]; skipped: number; elapsedMs: number }>(
+          'POST',
+          http.apiBase() + '/api/chats/search/text',
+          { ids, query },
+        ),
+      ),
     rename: (chatId: string, adapterId: string, title: string) => setTitle(endpoint, adapterId, chatId, title),
     pin: (chatId: string, pinned: boolean) => call(chats.pinChat(0, chatId, pinned)),
     archive: (chatId: string, deleteWorktree: boolean) => call(chats.archiveChat(0, chatId, deleteWorktree)),

@@ -1,3 +1,4 @@
+import { shortcutAction } from '@/features/shortcuts/action-store';
 import { openFile } from '@/features/files/workspace-file-actions';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useCheatSheetStore } from '@/features/shortcuts/cheat-sheet-store';
@@ -38,8 +39,28 @@ function scrollDiagnosticsCommand(): PaletteCommand {
   };
 }
 
-export function getPaletteCommands(projectId?: string): PaletteCommand[] {
+export function getPaletteCommands(projectId?: string, chatId?: string): PaletteCommand[] {
   return [
+    {
+      id: 'new-session',
+      label: 'New session',
+      hint: chordHint('sessions.new') ?? undefined,
+      run: () => shortcutAction('sessions.new')?.(0),
+    },
+    {
+      id: 'new-terminal',
+      label: 'New terminal',
+      hint: chordHint('workspace.new-terminal') ?? undefined,
+      run: () => emitSurfaceIntent({ type: 'new-terminal' }),
+    },
+    { id: 'home', label: 'Home', hint: chordHint('app.home') ?? undefined, run: () => shortcutAction('app.home')?.(0) },
+    {
+      id: 'tasks',
+      label: 'Tasks',
+      hint: chordHint('app.tasks') ?? undefined,
+      run: () => shortcutAction('app.tasks')?.(0),
+    },
+    ...(chatId ? [copySessionId(chatId)] : []),
     {
       id: 'review',
       label: 'Review changes…',
@@ -48,7 +69,7 @@ export function getPaletteCommands(projectId?: string): PaletteCommand[] {
     },
     {
       id: 'settings',
-      label: 'Open settings…',
+      label: 'Settings…',
       hint: chordHint('app.settings') ?? undefined,
       run: () => emitSurfaceIntent({ type: 'open-settings' }),
     },
@@ -97,4 +118,19 @@ export function filterCommands(cmds: PaletteCommand[], term: string): PaletteCom
   return cmds.filter((c) =>
     c.hidden ? t.length >= HIDDEN_MIN_TERM && c.label.toLowerCase().includes(t) : c.label.toLowerCase().includes(t),
   );
+}
+
+function copySessionId(chatId: string): PaletteCommand {
+  return {
+    id: 'copy-session-id',
+    label: 'Copy Session ID',
+    run: async () => {
+      try {
+        await navigator.clipboard.writeText(chatId);
+        mfToast.success('Session ID copied');
+      } catch {
+        mfToast.error('Couldn’t copy the session ID');
+      }
+    },
+  };
 }

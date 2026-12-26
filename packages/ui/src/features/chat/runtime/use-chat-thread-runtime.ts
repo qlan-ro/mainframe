@@ -88,7 +88,7 @@ async function restoreAttachments(
 export function useChatThreadRuntime(
   controller: AcpChatController,
   port: number,
-  opts?: { active?: boolean; chatId?: string; ownsComposer?: boolean; shownInTab?: boolean },
+  opts?: { active?: boolean; chatId?: string; ownsComposer?: boolean; shownInTab?: boolean; archived?: boolean },
 ): AssistantRuntime {
   const state = useControllerState(controller); // uses controller.subscribeState (always)
 
@@ -166,6 +166,7 @@ export function useChatThreadRuntime(
   );
 
   const runtime = useExternalStoreRuntime<StoreMessage>({
+    isDisabled: opts?.archived,
     isLoading: state.loadState.type === 'loading',
     isRunning,
     messageRepository,

@@ -6,12 +6,10 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
 import { useSessionFilters } from '@/store/session-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
+import { useOverlaysStore } from '@/store/overlays';
 import { ViewMenu } from '../ViewMenu';
 
 vi.mock('../../runtime/daemon-port-context', () => ({ useDaemonPort: () => 1 }));
-vi.mock('../../ArchivedSessionsDialog', () => ({
-  ArchivedSessionsDialog: ({ open }: { open: boolean }) => (open ? <p>archived</p> : null),
-}));
 vi.mock('../../ImportSessionsDialog', () => ({
   ImportSessionsDialog: ({ open }: { open: boolean }) => (open ? <p>import</p> : null),
 }));
@@ -99,7 +97,9 @@ it.each([
   show();
   fireEvent.click(button());
   pick(id);
-  expect(screen.getByText(dialog)).toBeInTheDocument();
+  if (dialog === 'archived')
+    expect(useOverlaysStore.getState()).toMatchObject({ paletteOpen: true, paletteScope: 'archived' });
+  else expect(screen.getByText(dialog)).toBeInTheDocument();
   expect(screen.queryByTestId('sidebar-view-menu')).toBeNull();
 });
 

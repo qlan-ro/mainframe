@@ -7,7 +7,7 @@ import { chatControllerRegistry } from '../chat-controller-registry';
 import { useChatRuntimeHook } from '../use-chat-runtime-hook';
 
 const aui = vi.hoisted(() => ({
-  threadListItem: {} as { id: string; remoteId?: string },
+  threadListItem: {} as { id: string; remoteId?: string; status?: string },
   threads: { mainThreadId: '' },
 }));
 vi.mock('@assistant-ui/react', () => ({ useAuiState: (select: (s: typeof aui) => unknown) => select(aui) }));
@@ -36,7 +36,7 @@ it.each([
   aui.threads = { mainThreadId };
   composeInTabs(...tabs);
   renderHook(() => useChatRuntimeHook());
-  expect(lastOptions()).toEqual({ chatId: 'chat-9', ...expected });
+  expect(lastOptions()).toEqual({ archived: false, chatId: 'chat-9', ...expected });
 });
 
 it('keys the controller by the item’s stable id, and waits for a tab to go before it takes the composer back', () => {
@@ -46,7 +46,32 @@ it('keys the controller by the item’s stable id, and waits for a tab to go bef
   composeInTabs('__LOCALID_x');
   renderHook(() => useChatRuntimeHook());
   expect(chatControllerRegistry.getOrCreate).toHaveBeenCalledWith('__LOCALID_x', 31415, 'chat-5');
-  expect(lastOptions()).toEqual({ active: true, chatId: '__LOCALID_x', ownsComposer: false, shownInTab: true });
+  expect(lastOptions()).toEqual({
+    archived: false,
+    active: true,
+    chatId: '__LOCALID_x',
+    ownsComposer: false,
+    shownInTab: true,
+  });
   act(() => composeInTabs());
-  expect(lastOptions()).toEqual({ active: true, chatId: '__LOCALID_x', ownsComposer: true, shownInTab: false });
+  expect(lastOptions()).toEqual({
+    archived: false,
+    active: true,
+    chatId: '__LOCALID_x',
+    ownsComposer: true,
+    shownInTab: false,
+  });
+});
+
+it('keeps an archived transcript live for Find without claiming the composer', () => {
+  aui.threadListItem = { id: 'old', remoteId: 'old', status: 'archived' };
+  aui.threads = { mainThreadId: 'old' };
+  renderHook(() => useChatRuntimeHook());
+  expect(lastOptions()).toEqual({
+    chatId: 'old',
+    active: true,
+    archived: true,
+    ownsComposer: false,
+    shownInTab: false,
+  });
 });

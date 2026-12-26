@@ -62,7 +62,7 @@ const NO_ANSWER: Answer = { place: null, query: null, results: [], failed: false
 
 /**
  * Debounced project file search. Returns [] for queries shorter than `minLength`
- * chars (default 2; FilePickerDialog passes 1 for single-keystroke search).
+ * chars (default 2; Files mode passes 1 for single-keystroke search).
  */
 export function useFileSearch(
   port: number,
