@@ -9,9 +9,9 @@ import { refreshQuota } from '@/lib/api/quota';
 import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
 import { applyProviderQuota, useQuotaStore } from '@/store/quota';
-import { CollapsedUsage } from './CollapsedUsage';
+import { CollapsedUsage, UsageHint } from './CollapsedUsage';
 import { UsageDetails } from './UsageDetails';
-import { deriveUsageWindows, selectCollapsedUsageWindows, usageNote, type UsageWindow } from './quota-format';
+import { deriveUsageWindows, selectCollapsedUsageWindows, type UsageWindow } from './quota-format';
 
 function RefreshUsageButton() {
   const [pending, setPending] = useState(false);
@@ -63,7 +63,7 @@ export function UsagePill({ provider }: { provider?: string } = {}) {
   if (provider && !summary.length) return null;
   return (
     <Popover>
-      <Hint label={provider ? null : (usageNote(summary, now)?.hint ?? 'Usage')}>
+      <Hint label={provider ? null : <UsageHint items={summary} now={now} />}>
         <PopoverTrigger asChild>
           <Button
             variant="ghost"

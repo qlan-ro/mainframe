@@ -141,20 +141,14 @@ export function usagePace(item: UsageWindow, now: number): Pace {
   return { mark, forecast, untilFull };
 }
 
-/** The one time the footer shows: the first limit to run out, or the reset of the fullest one. */
+/** The one time the footer shows, beside its limit: the first to run out, or the reset of the fullest one. */
 export function usageNote(items: readonly UsageWindow[], now: number) {
   const soonest = soonestForecast(items, now);
-  if (soonest)
-    return {
-      text: soonest.forecast,
-      hint: `${soonest.item.providerLabel} ${soonest.forecast.toLowerCase()}`,
-      warning: true,
-    };
+  if (soonest) return { key: soonest.item.key, text: soonest.forecast, warning: true };
   const fullest = items.reduce<UsageWindow | undefined>(
     (a, b) => (a && a.usedPercent >= b.usedPercent ? a : b),
     undefined,
   );
   const text = formatRelativeReset(fullest?.resetsAt ?? null, now);
-  if (!fullest || !text) return undefined;
-  return { text, hint: `${fullest.providerLabel} resets ${text === 'now' ? text : 'in ' + text}`, warning: false };
+  return fullest && text ? { key: fullest.key, text, warning: false } : undefined;
 }

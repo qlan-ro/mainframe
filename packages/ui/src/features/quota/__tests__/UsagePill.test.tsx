@@ -55,17 +55,16 @@ it.each([
   expect(pill()).toHaveAccessibleName(`Claude ${summary}`);
 });
 
-it.each([
-  ['the reset it shows', 66, 4, 'Codex resets in 4d 1h'],
-  ['a limit about to run out', 90, 6, 'Codex full in 2h 34m'],
-])('explains %s in its tooltip', async (_, codex, days, hint) => {
+it('names each limit of the footer in its tooltip, and puts the time beside the fullest', async () => {
   show({
     claude: quota(undefined, used('weekly', 22, 4 * DAY)),
-    codex: quota(undefined, used('weekly', codex, days * DAY + HOUR)),
+    codex: quota(undefined, used('weekly', 66, 4 * DAY + HOUR)),
   });
   expect(pill().querySelector('[title]')).toBeNull();
+  expect(screen.getByText('66%').parentElement).toHaveTextContent('66%4d 1h');
   fireEvent.focus(pill());
-  expect(await screen.findByRole('tooltip')).toHaveTextContent(hint);
+  const tooltip = await screen.findByRole('tooltip');
+  expect(tooltip).toHaveTextContent('Claude · Weekly22%Codex · Weekly66%Resets in 4d 1h');
 });
 
 it('opens with the focus on the panel, so no button shows its tooltip', () => {
@@ -149,7 +148,7 @@ it.each([
 
 it('keeps healthy providers visible next to a forecast and suppresses stale forecasts', () => {
   show({ claude: quota(used('session', 90, 2 * HOUR)), codex: quota(used('session', 20, HOUR)) });
-  expect(pill()).toHaveTextContent('90%20%Full in 20m');
+  expect(pill()).toHaveTextContent('90%Full in 20m20%');
   act(() =>
     useQuotaStore.setState({ byId: { claude: quota(used('session', 90, 2 * HOUR), undefined, [], 12 * MINUTE) } }),
   );
