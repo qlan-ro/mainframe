@@ -12,6 +12,7 @@ pub fn get_mainframe_commands() -> Vec<CustomCommand> {
         name: "launch-config".to_string(),
         description: "Generate .mainframe/launch.json for this project".to_string(),
         source: "mainframe".to_string(),
+        argument_hint: Some("additional instructions (optional)".to_string()),
         prompt_template: Some(LAUNCH_CONFIG_PROMPT.to_string()),
     }]
 }

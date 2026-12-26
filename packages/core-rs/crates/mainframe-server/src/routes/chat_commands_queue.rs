@@ -1,5 +1,6 @@
-//! Queue controls: edits, Resume, Send now on a held queue, and per-row recovery.
+//! Queue controls: edits, taking a message back, Resume, Send now on a held queue, and per-row recovery.
 use super::*;
+use mainframe_chat::chat_manager::QueuedCancel;
 
 #[derive(Deserialize)]
 struct QueueEditBody {
@@ -39,6 +40,63 @@ pub(super) async fn queue_edit(
             format!("queue.edit failed chat_id={}", id),
             &err,
             err.to_string(),
+        ),
+    }
+}
+
+/// `{ "cancelled": true, "message": … }` with the message as the queue last
+/// held it, or `{ "cancelled": false, "reason": … }`. Only `sent` means the
+/// message reached the provider.
+fn queue_cancel_body(outcome: QueuedCancel) -> serde_json::Value {
+    let reason = match outcome {
+        QueuedCancel::Cancelled(message) => {
+            return serde_json::json!({ "cancelled": true, "message": message });
+        }
+        QueuedCancel::Sent => "sent",
+        QueuedCancel::Unknown => "unknown",
+        QueuedCancel::NotFound => "not_found",
+    };
+    serde_json::json!({ "cancelled": false, "reason": reason })
+}
+
+pub(super) async fn queue_cancel(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((id, message_id)): Path<(String, String)>,
+) -> Response {
+    match chat_exists(&ctx, &id).await {
+        Ok(false) => return crate::respond::ApiError::chat_not_found().into_response(),
+        Ok(true) => {}
+        Err(resp) => return resp.into_response(),
+    }
+    let cm = &ctx.chat.chat_manager;
+    match cm.cancel_queued_message_outcome(&id, &message_id).await {
+        Ok(outcome) => ok(queue_cancel_body(outcome)),
+        Err(err) => crate::respond::fail_internal(
+            format!("queue.cancel failed chat_id={}", id),
+            &err,
+            err.to_string(),
+        ),
+    }
+}
+
+/// `{ "state": "queued", "message": … }`, or a `state` of `delivered`,
+/// `unknown` or `not_found`.
+pub(super) async fn queue_status(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((id, message_id)): Path<(String, String)>,
+) -> Response {
+    match chat_exists(&ctx, &id).await {
+        Ok(false) => return crate::respond::ApiError::chat_not_found().into_response(),
+        Ok(true) => {}
+        Err(resp) => return resp.into_response(),
+    }
+    let manager = &ctx.chat.chat_manager;
+    match manager.queued_message_status(&id, &message_id).await {
+        Ok(status) => ok(status),
+        Err(err) => crate::respond::fail_internal(
+            format!("queue.status failed chat_id={id}"),
+            &err,
+            "Could not check whether the message was sent.",
         ),
     }
 }

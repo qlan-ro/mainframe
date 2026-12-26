@@ -167,7 +167,7 @@ it('shows what a Stop or a lost reply gave back, keeps its edits and removal her
   held.hold('first', row('in-after-all', 2));
   held.hold('first', row('on-its-way', 3));
   const controller = await openReadyChat();
-  held.claimFrom('first', 'on-its-way', 'press');
+  held.claimOne('first', 'on-its-way', 'press');
   held.hold('first', row('maybe-in', 4), { unconfirmed: true });
   controller.state.messages = [{ id: 'in-after-all' }];
   held.edit('first', 'back', 'back, reworded');

@@ -36,7 +36,22 @@ const area: CaptureArea = {
       width: 2800,
     },
   ],
-  groups: [...input, ...menus, ...focus],
+  groups: [
+    {
+      board: 'Chat-Composer',
+      launch: { suppressTour: false },
+      states: [
+        {
+          id: 'first-run',
+          caption: '**First run.** Write without a repository, create a project or join one.',
+          wait: 1500,
+        },
+      ],
+    },
+    ...input,
+    ...menus,
+    ...focus,
+  ],
 };
 
 addQuestions(area, false);

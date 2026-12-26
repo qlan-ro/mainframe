@@ -1,7 +1,16 @@
-import type { QueueCancelReason, QueueCancelResponse } from '@qlan-ro/mainframe-types';
+import type { QueueCancelReason, QueuedMessageRef, QueuedMessageStatus } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
 export type QueueCancelOutcome = 'cancelled' | QueueCancelReason;
+
+/** `message` is what the queue last held. A daemon from before it was returned sends none. */
+export type QueueTakeBack = { outcome: 'cancelled'; message?: QueuedMessageRef } | { outcome: QueueCancelReason };
+
+interface CancelReply {
+  cancelled?: boolean;
+  reason?: QueueCancelReason;
+  message?: QueuedMessageRef;
+}
 
 type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>;
 
@@ -40,14 +49,24 @@ function queueEditing(http: Http) {
    * message that reached the conversation is never offered). A refusal without a
    * reason (an older daemon) is `unknown`: only the daemon can say it was sent.
    */
-  async function cancelQueuedMessage(port: number, chatId: string, messageId: string): Promise<QueueCancelOutcome> {
-    const data = await http.request<Partial<QueueCancelResponse> | undefined>(
+  async function takeBackQueuedMessage(port: number, chatId: string, messageId: string): Promise<QueueTakeBack> {
+    const data = await http.request<CancelReply | undefined>(
       'DELETE',
-      `${http.apiBase(port)}/api/chats/${chatId}/queue/${messageId}`,
+      `${http.apiBase(port)}/api/chats/${chatId}/queue/${encodeURIComponent(messageId)}`,
     );
-    if (data?.cancelled !== false) return 'cancelled';
-    return data.reason ?? 'unknown';
+    if (data?.cancelled === false) return { outcome: data.reason ?? 'unknown' };
+    return { outcome: 'cancelled', ...(data?.message && { message: data.message }) };
   }
 
-  return { editQueuedMessage, cancelQueuedMessage };
+  const cancelQueuedMessage = async (port: number, chatId: string, messageId: string): Promise<QueueCancelOutcome> =>
+    (await takeBackQueuedMessage(port, chatId, messageId)).outcome;
+
+  /** Where a message stands: still queued, in the conversation, or in neither. Rejects when the daemon can't tell. */
+  const queuedMessageStatus = (port: number, chatId: string, messageId: string): Promise<QueuedMessageStatus> =>
+    http.request<QueuedMessageStatus>(
+      'GET',
+      `${http.apiBase(port)}/api/chats/${chatId}/queue/${encodeURIComponent(messageId)}`,
+    );
+
+  return { editQueuedMessage, cancelQueuedMessage, takeBackQueuedMessage, queuedMessageStatus };
 }

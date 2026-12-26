@@ -1,4 +1,3 @@
-/** Where a new session runs (K7): the branch, a worktree, or a temporary session. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -13,6 +12,7 @@ const { git, checkout, patch, abandon, branchActionsArgs, popoverFolder } = vi.h
   branchActionsArgs: vi.fn(),
   popoverFolder: vi.fn(),
 }));
+vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
 vi.mock('@/lib/api/git', () => git);
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig: (...a: unknown[]) => patch(...a) }));
@@ -57,7 +57,7 @@ const trigger = () => screen.getByTestId('composer-branch-picker');
 async function openPicker(draft?: Partial<DraftCfg>) {
   const app = render(picker(draft));
   fireEvent.click(trigger());
-  await screen.findByTestId('composer-branch-option-main');
+  await act(async () => {});
   return app;
 }
 const rows = (selector: string) =>
@@ -88,11 +88,9 @@ it('lists branches and the project’s other worktrees, and shares the current b
   git.getGitBranches.mockResolvedValue(branches('feat/x', 'main', 'feat/x'));
   await openPicker();
   expect(rows('[cmdk-item], [cmdk-group-heading]')).toEqual([
-    'composer-branch-new-worktree',
     'Switch your folder to a local branch',
     'composer-branch-option-feat/x',
     'composer-branch-option-main',
-    'composer-temporary-toggle',
     'Previous worktrees',
     'composer-branch-worktree-feat/old',
     'composer-branch-worktree-loose (detached)',
@@ -115,9 +113,9 @@ it('still leaves out the project checkout if the worktree list ever includes it'
 });
 
 it.each<[string, Partial<DraftCfg>, string[]]>([
-  ['main', {}, ['branch-option-main']],
-  ['Temporary', { temporary: true }, ['temporary-toggle']],
-  ['New worktree mine from main', { ...PENDING, temporary: true }, ['branch-new-worktree', 'branch-option-main']],
+  ['Your folder · main', {}, ['branch-option-main']],
+  ['Temporary', { temporary: true }, []],
+  ['New worktree mine from main', { ...PENDING, temporary: true }, ['branch-option-main']],
   ['feat/old worktree', ATTACHED, ['branch-worktree-feat/old']],
   ['detached worktree', { worktreePath: '/repo/.worktrees/loose' }, ['branch-worktree-loose (detached)']],
 ])('says where the session runs, %s, and checks it in the menu', async (text, draft, checked) => {
@@ -126,14 +124,13 @@ it.each<[string, Partial<DraftCfg>, string[]]>([
   expect(rows('[data-checked="true"]')).toEqual(checked.map((option) => `composer-${option}`));
 });
 
-// Code notes belong to the checkout: they go when the session moves out of it.
 it.each<[string, Partial<DraftCfg>, Partial<DraftCfg>, number]>([
   ['branch-new-worktree', {}, { pendingWorktree: { baseBranch: 'main', branchName: 'session-1' } }, 0],
   ['branch-worktree-feat/old', {}, ATTACHED, 0],
   ['temporary-toggle', {}, { temporary: true }, 1],
   ['temporary-toggle', PENDING, { temporary: true }, 0],
-  ['temporary-toggle', { temporary: true }, {}, 1],
-  ['branch-new-worktree', PENDING, {}, 0],
+  ['branch-local', { temporary: true }, {}, 1],
+  ['branch-local', PENDING, {}, 0],
   ['branch-option-feat/x', PENDING, { pendingWorktree: { baseBranch: 'feat/x', branchName: 'mine' } }, 1],
 ])('picking %s on %j moves the draft to %j', async (option, draft, next, notes) => {
   await openPicker(draft);
@@ -185,18 +182,17 @@ it('checks out another branch in place, and not the one already there', async ()
   expect(draftItemsOf('local-1')).toHaveLength(1);
 });
 
-it.each([
-  ['', 'false'],
-  ['a..b', 'true'],
-])('goes back to the suggested name while the field holds %j', async (value, invalid) => {
-  await openPicker(PENDING);
-  const name = screen.getByTestId('composer-worktree-branch-name');
-  fireEvent.change(name, { target: { value } });
-  const pendingWorktree = { baseBranch: 'main', branchName: 'session-1' };
-  expect(patch).toHaveBeenLastCalledWith('local-1', { ...NONE, pendingWorktree });
-  expect(name).toHaveAttribute('aria-invalid', invalid);
-  fireEvent.blur(name);
-  expect(name).toHaveValue('session-1');
+it('keeps the selected base and only changes the pending name on a valid pick', async () => {
+  await openPicker({ pendingWorktree: { baseBranch: 'feat/x', branchName: 'mine' } });
+  const search = screen.getByTestId('composer-branch-search');
+  fireEvent.change(search, { target: { value: 'a..b' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(patch).not.toHaveBeenCalled();
+  fireEvent.change(search, { target: { value: 'fix/navigation' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  const pendingWorktree = { baseBranch: 'feat/x', branchName: 'fix/navigation' };
+  expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', { ...NONE, pendingWorktree });
+  expect(checkout).not.toHaveBeenCalled();
 });
 
 it('says why the branches could not be read and disallows worktree creation', async () => {
@@ -204,7 +200,7 @@ it('says why the branches could not be read and disallows worktree creation', as
   render(picker());
   fireEvent.click(trigger());
   expect(await screen.findByText('not a git repository')).toBeInTheDocument();
-  expect(screen.getByTestId('composer-branch-new-worktree')).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByTestId('composer-branch-new-worktree')).toBeDisabled();
   expect(screen.getByTestId('composer-branch-manage')).toHaveAttribute('aria-disabled', 'true');
   pick('branch-new-worktree');
   expect(patch).not.toHaveBeenCalled();
@@ -274,4 +270,23 @@ it('uses the selected linked folder for branch reads, branch actions and worktre
   expect(branchActionsArgs).toHaveBeenLastCalledWith({ port: 31415, projectId: 'p1', folder: '/src/layout-print' });
   expect(popoverFolder).toHaveBeenLastCalledWith('/src/layout-print');
   expect(useProjectBranches.getState().byProject[projectBranchKey('p1', '/src/layout-print')]).toBe('layout-print');
+});
+
+it('offers a checked-out branch only as a worktree unless choosing a base', async () => {
+  git.getGitBranches.mockResolvedValue(branches('main', 'main', 'feat/old'));
+  const app = await openPicker();
+  expect(screen.queryByTestId('composer-branch-option-feat/old')).toBeNull();
+  expect(screen.getByTestId('composer-branch-worktree-feat/old')).toBeVisible();
+  app.rerender(picker(PENDING));
+  expect(screen.getByTestId('composer-branch-option-feat/old')).toBeVisible();
+});
+
+it('opens an exact worktree match instead of switching to a similar local branch', async () => {
+  git.getGitBranches.mockResolvedValue(branches('main', 'main', 'feat/old', 'feat/older'));
+  await openPicker();
+  const search = screen.getByTestId('composer-branch-search');
+  fireEvent.change(search, { target: { value: 'feat/old' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(checkout).not.toHaveBeenCalled();
+  expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', { ...NONE, ...ATTACHED });
 });

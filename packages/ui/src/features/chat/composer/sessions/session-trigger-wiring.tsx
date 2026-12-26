@@ -1,22 +1,9 @@
-/**
- * The `@`-trigger hooks that make a session row behave like a session (todo #240):
- * its own test id, its own glyph, and the label/path recording that ties the
- * inserted `@session[label]` token to the transcript path the send will emit.
- */
-import { MessageSquare } from 'lucide-react';
-import type { ReactNode } from 'react';
 import type { TriggerItem } from '@/components/trigger-engine/types';
 import { nextFreeLabel } from '@/features/chat/session-references/reference-label';
 import { useSessionReferences } from './session-reference-store';
 
 export function sessionItemTestId(item: TriggerItem): string | undefined {
   return item.type === 'session' ? `composer-mention-session-${item.id}` : undefined;
-}
-
-export function sessionItemGlyph(item: TriggerItem): ReactNode {
-  // Sized by class, not by prop: the CommandItem recipe forces `size-4` on any
-  // svg that carries no size class of its own.
-  return item.type === 'session' ? <MessageSquare className="size-3 shrink-0 text-muted-foreground" /> : null;
 }
 
 /**

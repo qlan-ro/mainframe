@@ -34,6 +34,7 @@ const PROVIDER_DEFAULT = 'default';
 export interface ModelPickOptions {
   /** Sent with the model as one change. */
   effort?: EffortLevel;
+  resetEffort?: boolean;
   /** The request goes out: straight away, or once the warning is confirmed. */
   onStart?: () => void;
   onSettled?: () => void;
@@ -88,7 +89,13 @@ async function followWithEffort(effort: EffortLevel | undefined, send: (effort: 
  * The reply lists options, not the chat record, so the controller reads the record again. The effort
  * goes out as soon as the session takes the model, without waiting for that re-read.
  */
-async function sendModel(chat: Chat, model: string, reconcile: Reconcile, effort?: EffortLevel): Promise<void> {
+async function sendModel(
+  chat: Chat,
+  model: string,
+  reconcile: Reconcile,
+  effort?: EffortLevel,
+  resetEffort?: boolean,
+): Promise<void> {
   let accepted = false;
   let follow: Promise<void> = Promise.resolve();
   const request = () =>
@@ -97,7 +104,13 @@ async function sendModel(chat: Chat, model: string, reconcile: Reconcile, effort
       return undefined;
     });
   const onAccepted = () => {
-    follow = followWithEffort(effort, (level) => sendEffort(chat, level));
+    follow = resetEffort
+      ? setSessionOption(chat.adapterId, chat.id, SESSION_CONFIG_IDS.effort, PROVIDER_DEFAULT)
+          .then(() => {})
+          .catch((err: unknown) => {
+            mfToast.error('Model changed, but its effort didn’t reset', { description: errorText(err) });
+          })
+      : followWithEffort(effort, (level) => sendEffort(chat, level));
   };
   try {
     if (reconcile) await reconcile(chat.id, request, onAccepted);
@@ -135,11 +148,11 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
   );
 
   const setModel = useCallback(
-    (model: string, { effort, onStart, onSettled }: ModelPickOptions = {}) => {
+    (model: string, { effort, resetEffort, onStart, onSettled }: ModelPickOptions = {}) => {
       if (!chat) return;
-      guard(effort ? { kind: 'both', model, effort } : { kind: 'model', to: model }, () => {
+      guard(effort ? { kind: 'both', model, effort } : { kind: 'model', to: model, resetEffort }, () => {
         onStart?.();
-        void sendModel(chat, model, reconcileModelResponse, effort).finally(onSettled);
+        void sendModel(chat, model, reconcileModelResponse, effort, resetEffort).finally(onSettled);
       });
     },
     [chat, guard, reconcileModelResponse],

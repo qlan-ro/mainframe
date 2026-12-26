@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 it('draws a command that still runs in the background on its own, with its time and its output', async () => {
-  vi.setSystemTime(10_000);
+  vi.setSystemTime(20_000);
   listTask({ kind: 'bash', toolUseId: 'cmd', startedAt: 5_000 });
   const command = bash('cmd', 'pnpm dev', {
     args: { command: 'pnpm dev', description: 'Serve', run_in_background: true },
@@ -34,7 +34,7 @@ it('draws a command that still runs in the background on its own, with its time 
   // A background command does not hold its turn open (T1e).
   expect(isOpen()).toBe(false);
   fireEvent.click(header());
-  await waitFor(() => expect(screen.getByTestId('chat-row-cmd')).toHaveTextContent(/Running.*Serve.*\b5s\b/));
+  await waitFor(() => expect(screen.getByTestId('chat-row-cmd')).toHaveTextContent(/Running.*Serve.*\b15s\b/));
   // Nor does it fold into a run with the calls before it.
   expect(screen.getByTestId('chat-row-build')).toBeVisible();
   expect(screen.queryByTestId('chat-step-group-build')).toBeNull();

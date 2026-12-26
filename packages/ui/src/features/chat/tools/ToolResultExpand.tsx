@@ -13,6 +13,7 @@
  * Props accept chatId/toolUseId explicitly so the component can be used
  * anywhere in the tool-card tree without requiring a full ChatRuntime.
  */
+import { OutputLocations } from './bodies/OutputLocations';
 import { useState, useEffect, type ReactNode } from 'react';
 import { useHost } from '@/lib/host';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -120,7 +121,7 @@ function ExpandedToolResult({
         className="text-xs wrap-break-word whitespace-pre-wrap text-foreground"
       >
         {lead}
-        {content}
+        <OutputLocations text={content} />
       </pre>
       <button data-testid="tool-result-expand-collapse" type="button" className={buttonClass} onClick={onCollapse}>
         Collapse
@@ -149,7 +150,9 @@ function ToolResultPreview({
       {renderPreview ? (
         renderPreview(content)
       ) : (
-        <pre className="mf-tr-mono whitespace-pre text-foreground">{content}</pre>
+        <pre className="mf-tr-mono whitespace-pre text-foreground">
+          <OutputLocations text={content} />
+        </pre>
       )}
       {state === 'error' ? (
         <span className="text-xs text-muted-foreground">full output no longer available</span>

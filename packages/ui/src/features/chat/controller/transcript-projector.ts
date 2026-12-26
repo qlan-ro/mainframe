@@ -30,7 +30,7 @@ import type {
   TranscriptToolCallPart,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
-import { StatusStampCache, projectTrailingMessages, stampServerStatuses } from './project-messages';
+import { StatusStampCache, projectTrailingMessages, unsentNow, stampServerStatuses } from './project-messages';
 
 interface Projected {
   readonly like: TranscriptMessageLike;
@@ -82,6 +82,7 @@ export class TranscriptProjector {
   projectMessages(
     state: ChatThreadState,
     messages: readonly TranscriptMessageLike[] = state.messages,
+    unsent = unsentNow(),
   ): TranscriptMessage[] {
     const likes = stampServerStatuses(messages, state, this.stamps);
     const next = new Map<string, Projected>();
@@ -92,14 +93,14 @@ export class TranscriptProjector {
     });
     this.previous = next;
     const serverIds = new Set(server.map((message) => message.id));
-    const trailing = projectTrailingMessages(state, serverIds).map((like) => normalizeMessage(like));
+    const trailing = projectTrailingMessages(state, serverIds, unsent).map((like) => normalizeMessage(like));
     return [...server, ...trailing];
   }
 
   /** The pre-built repository `useExternalStoreRuntime` imports — a linear parent chain in list order. */
-  projectRepository(state: ChatThreadState): ReturnType<typeof toAuiRepository> {
+  projectRepository(state: ChatThreadState, unsent = unsentNow()): ReturnType<typeof toAuiRepository> {
     // The main transcript shows the window around a jump target while there is one.
-    return toAuiRepository(this.projectMessages(state, state.windowMessages ?? state.messages));
+    return toAuiRepository(this.projectMessages(state, state.windowMessages ?? state.messages, unsent));
   }
 
   private normalize(like: TranscriptMessageLike): TranscriptMessage {

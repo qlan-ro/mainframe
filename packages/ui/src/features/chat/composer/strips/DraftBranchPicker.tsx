@@ -10,6 +10,7 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import { ChevronDown, FolderGit2, FolderPlus, Timer } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { BranchIcon } from '@/components/ui/glyphs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
@@ -26,6 +27,8 @@ import { draftEnvironment, environmentPatch, suggestBranchName, type DraftEnviro
 import { TriggerLabel } from './draft-branch-labels';
 import { DraftBranchMenu } from './DraftBranchMenu';
 import { useProjectBranch } from './project-branches';
+import { requestGitConfirm } from '@/features/git/git-confirm';
+import { useFolderSessions } from './use-folder-sessions';
 import { useBranchData } from './use-branch-data';
 
 const ENV_ICON = { local: BranchIcon, temporary: Timer, 'new-worktree': FolderPlus, worktree: FolderGit2 } as const;
@@ -43,9 +46,12 @@ export function DraftBranchPicker({
   const projectPath = useProjectsStore((s) => s.projects.find((candidate) => candidate.id === projectId)?.path);
   const selectedFolder = draft.boundProjectPath;
   const actualFolder = selectedFolder ?? projectPath;
+  const { active, label } = useFolderSessions(projectId, projectPath);
+  const busy = active(actualFolder);
   const [open, setOpen] = useState(false);
   const [managing, setManaging] = useState(false);
-  const data = useBranchData(port, projectId, selectedFolder, actualFolder, open);
+  const offer = busy.length > 0 && draftEnvironment(draft).kind === 'local';
+  const data = useBranchData(port, projectId, selectedFolder, actualFolder, open || offer);
   const { branch: current, reload } = useProjectBranch(port, projectId, actualFolder, selectedFolder);
   const { handleCheckout } = useBranchActions({ port, projectId, folder: selectedFolder });
   const anchor = useRef<HTMLButtonElement>(null);
@@ -68,9 +74,19 @@ export function DraftBranchPicker({
   );
   const checked = env.kind === 'new-worktree' ? env.base : env.kind === 'local' ? current : null;
 
-  const pickBranch = (name: string) => {
+  /** Asks before the files under a working agent change. */
+  const mayCheckout = async (name: string): Promise<boolean> =>
+    busy.length === 0 ||
+    requestGitConfirm({
+      title: 'Switch branches while an agent is working?',
+      body: `Switching to ${name} changes the files used by ${busy.map((item) => item.title || 'an active session').join(', ')}.`,
+      confirmLabel: 'Switch branch',
+    });
+
+  const pickBranch = async (name: string) => {
     if (env.kind === 'new-worktree') set({ ...env, base: name });
     else {
+      if (name !== current && busy.length > 0 && !(await mayCheckout(name))) return;
       if (env.kind === 'worktree') set({ kind: 'local' });
       if (name !== current) void handleCheckout(name).then(reload);
     }
@@ -87,13 +103,12 @@ export function DraftBranchPicker({
       worktrees.map((wt) => wt.path),
     );
   const toggleNewWorktree = () => {
-    if (env.kind === 'new-worktree') set({ kind: 'local' });
-    else if (canUseGit) {
+    if (canUseGit) {
       set({ kind: 'new-worktree', base: current ?? 'main', branchName: suggested() });
     }
   };
   const toggleTemporary = () => {
-    set({ kind: env.kind === 'temporary' ? 'local' : 'temporary' });
+    set({ kind: 'temporary' });
     setOpen(false);
   };
 
@@ -108,6 +123,7 @@ export function DraftBranchPicker({
         open={managing}
         onOpenChange={setManaging}
         onBranchChanged={reload}
+        mayCheckout={mayCheckout}
         agentComposer={runsHere ? composer : undefined}
       >
         <button ref={anchor} type="button" tabIndex={-1} aria-hidden className="pointer-events-none -mr-1 h-7 w-0" />
@@ -146,10 +162,15 @@ export function DraftBranchPicker({
             env={env}
             checked={checked}
             canUseGit={canUseGit}
-            suggested={suggested}
+            sessionAt={label}
+            onCreateWorktree={(branchName) => {
+              if (!canUseGit || !current) return;
+              set({ kind: 'new-worktree', base: env.kind === 'new-worktree' ? env.base : current, branchName });
+              setOpen(false);
+            }}
             onPickBranch={pickBranch}
+            onLocal={() => set({ kind: 'local' })}
             onToggleNewWorktree={toggleNewWorktree}
-            onNameBranch={(branchName) => env.kind === 'new-worktree' && set({ ...env, branchName })}
             onToggleTemporary={toggleTemporary}
             onPickWorktree={(branch, path) => {
               set({ kind: 'worktree', branch, path });
@@ -159,6 +180,17 @@ export function DraftBranchPicker({
           />
         </PopoverContent>
       </Popover>
+      {offer && current && canUseGit && (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          data-testid="composer-busy-worktree"
+          onClick={toggleNewWorktree}
+        >
+          Use a new worktree
+        </Button>
+      )}
     </>
   );
 }

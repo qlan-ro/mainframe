@@ -1,12 +1,5 @@
 'use client';
 
-/**
- * BranchSelect — existing-branch picker on the v2 `Select`, extracted from
- * `chat/composer/config-toolbar/WorktreeNewForm.tsx` so it can be reused
- * wherever an existing branch needs picking (e.g. the Automations Agent
- * step's worktree `baseBranch`, todo #234 bullet 4) rather than typed
- * free-text. `WorktreeNewForm` now imports this instead of a private copy.
- */
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export interface BranchSelectProps {

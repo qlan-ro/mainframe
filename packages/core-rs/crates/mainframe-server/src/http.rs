@@ -53,6 +53,7 @@ pub fn build_app_with(
         .merge(routes::artifact_preview::router())
         .merge(routes::bundle_previews::router())
         .merge(routes::branch_sources::router(&ctx))
+        .merge(routes::provider_setup::router(&ctx))
         .merge(routes::voice::router(&ctx));
 
     // Plugin routes — the PluginManager owns a parent router (listing + per-plugin

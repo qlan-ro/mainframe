@@ -1,15 +1,25 @@
+import { useContext } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useThreadMessages } from '../view-model/message-data';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useChatExtras } from '../runtime/chat-extras';
-import { indexAtPosition, useFindInChatStore, type FindMatch } from './find-in-chat-store';
+import { indexAtPosition, type createFindStore, FindContext, type FindMatch } from './find-in-chat-store';
+import { loadedSnippet } from './match-preview';
 import { showAbsorbedMatch } from './absorbed-match';
-import { matchInSight, paintDaemonMatch, messageElement, scrollToMatch, waitForMessage } from './daemon-highlights';
+import {
+  matchInSight,
+  paintMatches,
+  paintDaemonMatch,
+  messageElement,
+  scrollToMatch,
+  waitForMessage,
+} from './daemon-highlights';
 import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { ACTIVITY_JUMP_EVENT } from '@/features/session-panel/activity-source';
 import type { HistorySearchResult } from '@qlan-ro/mainframe-types';
 
 export function DaemonFind() {
+  const useFind = useContext(FindContext);
   const extras = useChatExtras();
   const chatId = extras?.state.chatId;
   const enabled = extras?.canSearchHistory === true;
@@ -28,7 +38,7 @@ export function DaemonFind() {
   useEffect(() => {
     // The plain list has no in-page find to fall back on.
     const unavailable = !enabled && usesMountedTranscript(useUiPrefs.getState());
-    useFindInChatStore.setState({
+    useFind.setState({
       daemon: enabled,
       serverTotal: null,
       matches: [],
@@ -37,10 +47,10 @@ export function DaemonFind() {
       error: unavailable ? 'Search needs a newer daemon' : null,
     });
     return () => {
-      useFindInChatStore.setState({ daemon: false, serverTotal: null });
+      useFind.setState({ daemon: false, serverTotal: null });
     };
-  }, [chatId, enabled]);
-  useDaemonSearch(enabled, chatId, revision, extras?.searchHistory);
+  }, [chatId, enabled, useFind]);
+  useDaemonSearch(enabled, chatId, revision, messages, extras?.searchHistory);
   useDaemonStep(enabled, chatId, messages, extras?.loadEarlier);
   return null;
 }
@@ -70,18 +80,22 @@ function useDaemonSearch(
   enabled: boolean,
   chatId: string | undefined,
   revision: number,
+  messages: readonly TranscriptMessage[],
   search: ((query: string) => Promise<HistorySearchResult>) | undefined,
 ) {
-  const query = useFindInChatStore((s) => s.query);
-  const refresh = useFindInChatStore((s) => s.refresh);
-  const open = useFindInChatStore((s) => s.isOpen);
+  const useFind = useContext(FindContext);
+  const query = useFind((s) => s.query);
+  const refresh = useFind((s) => s.refresh);
+  const open = useFind((s) => s.isOpen);
   const sequence = useRef(0);
   const appliedQuery = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchRef = useRef(search);
+  const messagesRef = useRef(messages);
   useEffect(() => {
     searchRef.current = search;
-  }, [search]);
+    messagesRef.current = messages;
+  }, [search, messages]);
   useEffect(() => {
     sequence.current++;
     return () => {
@@ -95,24 +109,24 @@ function useDaemonSearch(
     timer.current = setTimeout(async () => {
       const ordinal = ++sequence.current;
       timer.current = null;
-      useFindInChatStore.setState({ loading: true, error: null });
+      useFind.setState({ loading: true, error: null });
       try {
         const result = await searchRef.current!(query);
         if (ordinal !== sequence.current) return;
-        const current = useFindInChatStore.getState();
+        const current = useFind.getState();
         const previous =
           appliedQuery.current === `${chatId}\0${query}` ? current.matches[current.activeIndex] : undefined;
         appliedQuery.current = `${chatId}\0${query}`;
-        applySearchResult(result, chatId, previous);
+        applySearchResult(useFind, result, chatId, previous, messagesRef.current);
       } catch (error) {
         if (ordinal === sequence.current)
-          useFindInChatStore.setState({
+          useFind.setState({
             loading: false,
             error: error instanceof Error ? error.message : 'Search failed',
           });
       }
     }, 80);
-  }, [enabled, open, query, chatId, revision, refresh]);
+  }, [enabled, open, query, chatId, revision, refresh, useFind]);
 }
 
 function useDaemonStep(
@@ -121,12 +135,16 @@ function useDaemonStep(
   messages: readonly TranscriptMessage[],
   load: ((target?: string) => Promise<boolean>) | undefined,
 ) {
+  const useFind = useContext(FindContext);
   const messagesRef = useRef(messages);
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
-  const { isOpen, query, matches, activeIndex, navigation } = useFindInChatStore();
+  const { isOpen, query, matches, activeIndex, navigation } = useFind();
   const [paint, setPaint] = useState(0);
+  useEffect(() => {
+    if (enabled && isOpen && chatId) return paintMatches(chatId, query);
+  }, [enabled, isOpen, chatId, query, matches, paint]);
   const lastNavigation = useRef(navigation);
   const loadRef = useRef(load);
   useEffect(() => {
@@ -135,10 +153,12 @@ function useDaemonStep(
   useEffect(() => {
     if (navigation === lastNavigation.current) return;
     lastNavigation.current = navigation;
-    const match = matches[activeIndex];
+    const snapshot = useFind.getState();
+    const match = snapshot.matches[snapshot.activeIndex];
     if (!enabled || !isOpen || !chatId || !match) return;
     let cancelled = false;
     void revealMatch(
+      useFind,
       chatId,
       match,
       query,
@@ -150,15 +170,21 @@ function useDaemonStep(
     return () => {
       cancelled = true;
     };
-  }, [navigation, enabled, chatId, isOpen, query]);
+  }, [navigation, enabled, chatId, isOpen, query, useFind]);
   useEffect(() => {
     if (!enabled || !isOpen || !chatId) return;
-    const active = matches[activeIndex];
-    return paintDaemonMatch(chatId, query, active, hitsInItem(matches, active));
+    return paintDaemonMatch(chatId, query, matches[activeIndex]);
   }, [enabled, isOpen, chatId, query, matches, activeIndex, paint]);
 }
 
-function applySearchResult(result: HistorySearchResult, chatId: string | undefined, previous: FindMatch | undefined) {
+function applySearchResult(
+  useFind: ReturnType<typeof createFindStore>,
+  result: HistorySearchResult,
+  chatId: string | undefined,
+  previous: FindMatch | undefined,
+  messages: readonly TranscriptMessage[],
+) {
+  const { pendingPosition, navigation, query, unseen } = useFind.getState();
   const matches = result.matches.map((match) => ({
     messageId: match.containerId,
     itemId: match.itemId,
@@ -166,8 +192,8 @@ function applySearchResult(result: HistorySearchResult, chatId: string | undefin
     partIndex: 0,
     charStart: -1,
     charEnd: -1,
+    snippet: match.snippet ?? loadedSnippet(messages, match.containerId, query),
   }));
-  const { pendingPosition, navigation, query, unseen } = useFindInChatStore.getState();
   const restore = pendingPosition !== null && matches.length > 0;
   const activeIndex = restore
     ? indexAtPosition(pendingPosition, result.total, matches.length)
@@ -175,7 +201,7 @@ function applySearchResult(result: HistorySearchResult, chatId: string | undefin
   const active = matches[activeIndex];
   const held = previous && active?.itemId === previous.itemId && active?.occurrence === previous.occurrence;
   const outOfSight = !!chatId && !!active && !matchInSight(chatId, query, active, hitsInItem(matches, active));
-  useFindInChatStore.setState({
+  useFind.setState({
     matches,
     activeIndex,
     unseen: !restore && (held ? unseen : outOfSight),
@@ -189,6 +215,7 @@ function applySearchResult(result: HistorySearchResult, chatId: string | undefin
 }
 
 async function revealMatch(
+  useFind: ReturnType<typeof createFindStore>,
   chatId: string,
   match: FindMatch,
   query: string,
@@ -197,10 +224,10 @@ async function revealMatch(
   isCancelled: () => boolean,
   paint: () => void,
 ) {
-  useFindInChatStore.setState({ loading: true, error: null });
+  useFind.setState({ loading: true, error: null });
   try {
     if (load && !(await load(match.itemId))) {
-      useFindInChatStore.setState((state) => ({ refresh: state.refresh + 1 }));
+      useFind.setState((state) => ({ refresh: state.refresh + 1 }));
       return;
     }
     if (isCancelled()) return;
@@ -223,14 +250,13 @@ async function revealMatch(
     message.querySelector<HTMLButtonElement>('button[aria-label="Read more"]')?.click();
     requestAnimationFrame(() => {
       if (!isCancelled()) {
-        scrollToMatch(message, query, match, hitsInItem(useFindInChatStore.getState().matches, match));
+        scrollToMatch(message, query, match);
         paint();
       }
     });
   } catch (error) {
-    if (!isCancelled())
-      useFindInChatStore.setState({ error: error instanceof Error ? error.message : 'Could not show match' });
+    if (!isCancelled()) useFind.setState({ error: error instanceof Error ? error.message : 'Could not show match' });
   } finally {
-    if (!isCancelled()) useFindInChatStore.setState({ loading: false });
+    if (!isCancelled()) useFind.setState({ loading: false });
   }
 }

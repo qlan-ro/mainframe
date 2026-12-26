@@ -3,7 +3,7 @@
  * through the same per-chat controller the child's own thread uses (`chatControllerRegistry`), so opening the child afterwards finds it
  * warm. Its requests show above the parent's composer (`gates/use-gate-queue`).
  *
- * Mounted only while the card is expanded: the hook holds the controller's
+ * Mounted only while the card is expanded, or closed over a task that runs (`useTaskStep`): the hook holds the controller's
  * facade activation (`holdActive`), which attaches the
  * child's session on the shared per-adapter `/acp/{profile}` connection — a
  * `session/resume` on a socket the app already has, not a new one — and
@@ -23,6 +23,7 @@ import { useAgentWorld } from '../messages/turn/use-live-children';
 import { useControllerState } from '../runtime/use-chat-thread-runtime';
 import { useNativeThreadMessages } from '../runtime/use-native-thread-messages';
 import { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
+import { latestStep } from '../messages/turn/AgentPreview';
 import { latestMessages } from './task-chat-window';
 
 export interface TaskChatView {
@@ -38,9 +39,9 @@ export interface TaskChatView {
   world: AgentWorld;
 }
 
-export function useTaskChat(chatId: string, expanded = false): TaskChatView {
-  const port = useDaemonPort();
-  const controller = useChatController(chatId, port);
+/** The task's controller, attached to its stream while the caller is mounted. */
+function useAttachedTask(chatId: string) {
+  const controller = useChatController(chatId, useDaemonPort());
   // The hold also loads a cold controller (ChatActivation.ensureFacadeActive).
   useEffect(() => {
     const stop = controller.subscribeLive();
@@ -50,7 +51,17 @@ export function useTaskChat(chatId: string, expanded = false): TaskChatView {
       stop();
     };
   }, [controller]);
+  return controller;
+}
 
+/** What a running task does now, for its closed row. */
+export function useTaskStep(chatId: string): string | undefined {
+  const messages = useNativeThreadMessages(useControllerState(useAttachedTask(chatId)));
+  return useMemo(() => latestStep(messages), [messages]);
+}
+
+export function useTaskChat(chatId: string, expanded = false): TaskChatView {
+  const controller = useAttachedTask(chatId);
   const state = useControllerState(controller);
   const all = useNativeThreadMessages(state);
   const bounded = useMemo(() => latestMessages(all, expanded ? all.length : undefined), [all, expanded]);

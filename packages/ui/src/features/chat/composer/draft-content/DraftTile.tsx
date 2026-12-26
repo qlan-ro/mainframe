@@ -70,9 +70,7 @@ export function DraftTile({
           ) : (
             title
           )}
-          <AttachmentDescription
-            className={cn('mt-0', monoDetail ? 'font-mono text-[11px]/[1.3]' : 'text-caption/tight')}
-          >
+          <AttachmentDescription className={cn('mt-0', monoDetail ? 'font-mono text-xs/[1.3]' : 'text-caption/tight')}>
             <FadeLabel className={cn(FADE, 'block')}>{detail}</FadeLabel>
           </AttachmentDescription>
         </AttachmentContent>
@@ -130,7 +128,7 @@ export function RemoveTileButton({
       variant="ghost"
       size="icon-xs"
       aria-label={label}
-      className="relative z-20 size-6 rounded-sm text-muted-foreground hover:bg-sidebar-accent"
+      className="absolute top-2 right-1 z-20 size-6 bg-queue-well opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 rounded-sm text-muted-foreground hover:bg-sidebar-accent"
       {...props}
     >
       <XIcon className="size-4" />

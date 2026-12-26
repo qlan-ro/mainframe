@@ -13,7 +13,8 @@
 import { useEffect, useState } from 'react';
 import { Paperclip, Plus, X } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
-import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
+import { LoadError } from '@/features/settings/panes/shared/LoadState';
+import { StateRow } from '@/features/shared/StateRow';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useTodosStore, selectProjectTodos, type TodosEntry } from '@/features/tasks/use-todos-store';
@@ -106,7 +107,7 @@ function LoadStatus({ entry, empty, onRetry }: { entry: TodosEntry; empty: boole
   if (entry.loaded) return <PanelEmpty data-testid="session-panel-tasks-empty">No open project tasks</PanelEmpty>;
   return (
     <PanelEmpty data-testid="session-panel-tasks-loading">
-      <LoadingLine label="Loading tasks…" />
+      <StateRow state="loading" message="Loading tasks…" />
     </PanelEmpty>
   );
 }

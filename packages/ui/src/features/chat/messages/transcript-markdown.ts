@@ -31,7 +31,7 @@ export async function transcriptMarkdown(
   return sections.filter(Boolean).join('\n\n');
 }
 
-export async function exportConversation(controller: AcpChatController): Promise<string> {
+export async function loadConversation(controller: AcpChatController) {
   await controller.load();
   if (controller.getState().loadState.type !== 'ready') throw new Error('Chat history is unavailable');
   // The live window, even while the reader is in a window around a jump target.
@@ -42,7 +42,10 @@ export async function exportConversation(controller: AcpChatController): Promise
     if (next.hasMore && next.floorItemId === history.floorItemId) throw new Error('History did not advance');
     history = next;
   }
-  return transcriptMarkdown(controller.getState().messages.map(normalizeMessage), (id) =>
-    controller.subagentHistory.export(id),
-  );
+  return controller.getState();
+}
+
+export async function exportConversation(controller: AcpChatController): Promise<string> {
+  const state = await loadConversation(controller);
+  return transcriptMarkdown(state.messages.map(normalizeMessage), (id) => controller.subagentHistory.export(id));
 }

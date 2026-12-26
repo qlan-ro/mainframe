@@ -83,13 +83,13 @@ test.describe('a long loaded history', () => {
     await expect(card.getByTestId('tool-result-expand-collapse')).toBeVisible();
     await page.keyboard.press('ControlOrMeta+f');
     await page.getByTestId('thread-find-input').fill('ancient landmark');
-    await expect(page.getByTestId('find-bar')).toContainText('1/1');
+    await expect(page.getByTestId('find-bar')).toContainText('1 of 1');
     await page.getByTestId('thread-find-next').click();
     await expect(page.getByText('Needle turn 2 ancient landmark', { exact: true })).toBeVisible();
     await expect(card).not.toBeInViewport();
     const pages = wire.pageRequests;
     await page.getByTestId('thread-find-input').fill('Tool summary 249/3');
-    await expect(page.getByTestId('find-bar')).toContainText('1/1');
+    await expect(page.getByTestId('find-bar')).toContainText('1 of 1');
     await page.getByTestId('thread-find-next').click();
     await expect(card).toHaveAttribute('data-state', 'open');
     await expect(card.getByTestId('tool-result-expand-collapse')).toBeVisible();
@@ -119,7 +119,7 @@ test('an older daemon sends the whole transcript, and find shows no results rath
     await expect(page.getByText('Needle turn 249', { exact: true })).toBeInViewport();
     await page.keyboard.press('ControlOrMeta+f');
     await page.getByTestId('thread-find-input').fill('ancient landmark');
-    await expect(page.getByTestId('find-bar')).toContainText('0/0');
+    await expect(page.getByTestId('find-bar')).toContainText('No results in messages');
     expect(wire.pageRequests).toBe(0);
   } finally {
     if (app) await closeTauriApp(app);

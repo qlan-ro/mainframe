@@ -64,6 +64,13 @@ export const SHORTCUTS = [
     label: 'Toggle sessions sidebar',
     group: 'Sessions',
   },
+  {
+    id: 'chat.session-details',
+    chord: { code: 'KeyI', mod: true },
+    label: 'Toggle session details',
+    group: 'Chat',
+    editorYielding: true,
+  },
   { id: 'chat.find', chord: { code: 'KeyF', mod: true }, label: 'Find in chat', group: 'Chat', editorYielding: true },
   {
     id: 'chat.focus-composer',

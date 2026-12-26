@@ -2,6 +2,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 vi.mock('@assistant-ui/react', () => ({
@@ -57,7 +58,7 @@ beforeEach(() => {
 it('say what an element, a region and code lines are, with the rest in the tooltip', async () => {
   strip();
   expect(screen.getByTestId('composer-attachments')).toBeEmptyDOMElement();
-  act(() => add(ELEMENT, REGION, CODE, { ...CODE, endLine: 32 } as NewDraftItem));
+  act(() => add(ELEMENT, REGION, CODE));
 
   const [element, region] = screen.getAllByTestId('composer-capture-tile');
   expect(element).toHaveTextContent('Show the next reset');
@@ -66,7 +67,6 @@ it('say what an element, a region and code lines are, with the rest in the toolt
   expect(region).toHaveTextContent('screenshot1 · Region 640×180');
   const [code] = screen.getAllByTestId('composer-code-tile');
   expect(code).toHaveTextContent(/^rs.*Keep resets_at.*codex\.rs:32–38$/);
-  expect(screen.getByText('codex.rs:32')).toBeInTheDocument();
 
   fireEvent.focus(within(code!).getByTestId('composer-draft-item-remove'));
   expect(await screen.findByRole('tooltip')).toHaveTextContent('Keep resets_at · crates/quota/src/codex.rs:32–38');
@@ -103,7 +103,7 @@ it('take a first note from the keyboard, on the last of 50 captures', async () =
   expect(screen.getAllByTestId('composer-capture-tile')).toHaveLength(49);
 });
 
-it('edit a note from the pencil: a blank one counts as none, and Enter closes but ⇧↵ does not', async () => {
+it('edit a note from the tile: a blank one counts as none, and Enter closes but ⇧↵ does not', async () => {
   add(CODE);
   strip();
   fireEvent.click(screen.getByRole('button', { name: 'Edit the note on codex.rs:32–38' }));
@@ -132,4 +132,43 @@ it('bring the caret to their composer’s field when added, not when edited, rem
   expect(field).not.toHaveFocus();
   act(() => add(CODE));
   expect(field).toHaveFocus();
+});
+
+it('groups notes by full path and edits the selected line only', () => {
+  add(CODE, { ...CODE, startLine: 8, endLine: 8, note: 'earlier' } as NewDraftItem);
+  strip();
+  fireEvent.click(screen.getByTestId('composer-code-tile'));
+  fireEvent.change(screen.getByLabelText('Note on line 8'), { target: { value: 'updated' } });
+  expect(notes()).toEqual(['Keep resets_at', 'updated']);
+  fireEvent.click(screen.getAllByText('Remove')[0]!);
+  expect(notes()).toEqual(['Keep resets_at']);
+});
+
+it('opens new selections inline and returns to the message without grouping the typed note', () => {
+  add(CODE);
+  strip();
+  act(() => add({ ...CODE, note: '', lineContent: 'let reset = true;' }));
+  const input = screen.getByTestId('composer-note-input');
+  expect(input).toHaveFocus();
+  expect(screen.getAllByTestId('composer-code-tile')[1]).toContainElement(input);
+  expect(screen.getByLabelText('Selected lines')).toHaveTextContent('32let reset = true;');
+  fireEvent.change(input, { target: { value: 'Separate' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(screen.getByTestId('chat-composer-input')).toHaveFocus();
+  expect(screen.getByText('Separate')).toBeVisible();
+  expect(notes()).toEqual(['Keep resets_at', 'Separate']);
+});
+
+it('undo restores the removed group in place alongside newer notes and edits', async () => {
+  add(ELEMENT, CODE, REGION, { ...CODE, note: 'Second' });
+  strip();
+  render(<Toaster />);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove 2 notes on codex.rs' }));
+  expect(notes()).toEqual(['Show the next reset', '']);
+  act(() => {
+    useDraftContent.getState().setNote('t1', draftItemsOf('t1')[0]!.id, 'Changed');
+    add({ ...CODE, note: 'Third' });
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  expect(notes()).toEqual(['Changed', 'Keep resets_at', '', 'Second', 'Third']);
 });

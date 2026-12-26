@@ -84,6 +84,7 @@ describe('EditorContextMenu — Add to message', () => {
       {
         id: expect.any(String),
         kind: 'code',
+        selection: true,
         filePath: 'src/auth.ts',
         startLine: 2,
         endLine: 3,

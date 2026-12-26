@@ -52,7 +52,7 @@ function PlanBody({ plan }: { plan: string }) {
   return (
     <div
       data-gate-plan-body
-      className="aui-md max-h-[300px] overflow-auto border-t border-border px-4 py-3 text-transcript text-foreground [&_:is(h1,h2,h3,h4)]:mt-0! [&_:is(h1,h2,h3,h4)]:mb-1.5! [&_:is(h1,h2,h3,h4)]:text-transcript! [&_:is(h1,h2,h3,h4)]:font-semibold! [&_:is(h1,h2,h3,h4)]:text-foreground! [&_li]:my-0! [&_li+li]:mt-0.5! [&_ol]:my-0! [&_ol]:pl-5!"
+      className="aui-md scroll-fade-y max-h-[clamp(5rem,calc(45vh_-_12rem),19rem)] overflow-auto border-t border-border px-4 py-3 text-transcript text-foreground [&_:is(h1,h2,h3,h4)]:mt-0! [&_:is(h1,h2,h3,h4)]:mb-1.5! [&_:is(h1,h2,h3,h4)]:text-transcript! [&_:is(h1,h2,h3,h4)]:font-semibold! [&_:is(h1,h2,h3,h4)]:text-foreground! [&_li]:my-0! [&_li+li]:mt-0.5! [&_ol]:my-0! [&_ol]:pl-5!"
     >
       <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={markdownComponents}>
         {plan}
@@ -79,7 +79,7 @@ function ControlsPanel({
   autoAllowed?: boolean;
 }) {
   return (
-    <div className="mx-4 my-3 flex flex-wrap items-center gap-3 rounded-md border border-border bg-queue-well px-3 py-2.5">
+    <div className="mx-4 my-3 flex flex-wrap items-center gap-3 ">
       <PlanExecModeControl value={execMode} onChange={setExecMode} autoAllowed={autoAllowed} />
       <div className="flex-1" />
       <PlanClearContextCheck checked={clearContext} onChange={setClearContext} />
@@ -215,12 +215,27 @@ function usePlanDraft({ entry, chatId, composerMode, autoAllowed }: PlanGateProp
 // PlanGate
 // ---------------------------------------------------------------------------
 
+/** The plan's first `# ` heading outside a code block, taken out of the text only when it opens the plan. */
+export function planTitle(plan: string): { title?: string; body: string } {
+  let fenced = false;
+  const lines = plan.split('\n');
+  for (const [index, line] of lines.entries()) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    const title = fenced ? undefined : /^#\s+(.*\S)\s*$/.exec(line)?.[1];
+    if (!title) continue;
+    const opens = lines.slice(0, index).every((before) => before.trim() === '');
+    return { title, body: opens ? lines.slice(index + 1).join('\n') : plan };
+  }
+  return { body: plan };
+}
+
 export function PlanGate(props: PlanGateProps) {
   const { entry, reply, autoAllowed, chatId, composerMode, context } = props;
   const { execMode, clearContext, revising, feedback, change } = usePlanDraft(props);
 
   const plan = (entry.request.input.plan as string | undefined) ?? '';
 
+  const { title, body } = planTitle(plan);
   const unattended = useUnattendedGuard(chatId ?? null);
   const approveButton = useRef<HTMLButtonElement>(null);
 
@@ -245,10 +260,11 @@ export function PlanGate(props: PlanGateProps) {
         <GateHead
           icon={<SquareCheckIcon className="size-3.5" />}
           tileClassName="bg-primary/12 text-accent-ink"
-          eyebrow={gateEyebrow('Plan', context, { withTitle: true })}
-          title="Ready to implement"
+          eyebrow={gateEyebrow(title ? 'Ready to implement' : 'Plan', context, { withTitle: true })}
+          title={title || 'Ready to implement'}
+          titleClassName={title ? 'truncate' : undefined}
         />
-        {plan && <PlanBody plan={plan} />}
+        {body && <PlanBody plan={body} />}
         <ControlsPanel
           execMode={execMode}
           setExecMode={(mode) => change({ execMode: mode })}

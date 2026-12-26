@@ -173,6 +173,10 @@ pub struct HistoryMatch {
     /// `turnRows`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_id: Option<String>,
+    /// The words around the match, for one outside the messages the
+    /// connection has loaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snippet: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

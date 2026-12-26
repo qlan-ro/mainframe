@@ -25,6 +25,7 @@ import {
 
 export interface ChatHeaderParentLink {
   text: string;
+  name?: string;
   /** A delegated child reads "Delegated by" and draws the task glyph. */
   relation: LineageRelation;
   onActivate?: () => void;
@@ -58,6 +59,7 @@ export function useChatHeaderParentLink(): ChatHeaderParentLink | null {
   if (state == null) return null; // still resolving
   const relation = lineageRelation(custom ?? {});
   return {
+    name: state.kind === 'linked' ? state.title : undefined,
     text: parentLineageText(state, relation),
     relation,
     onActivate: parentLineageInteractive(state) ? activateParent : undefined,

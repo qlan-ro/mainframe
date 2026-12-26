@@ -27,6 +27,7 @@ export interface FakeHostOverrides {
     getInfo?: AppInfo;
     getHomedir?: string;
     getLocalVoiceToken?: string | null;
+    getLocalProviderSetupToken?: string | null;
     platform?: Platform;
   };
   fs?: {
@@ -91,6 +92,8 @@ export class FakeHostBridge implements HostBridge {
     getInfo: (): Promise<AppInfo> => Promise.resolve(this.overrides.app?.getInfo ?? DEFAULT_APP_INFO),
     getHomedir: (): Promise<string> => Promise.resolve(this.overrides.app?.getHomedir ?? ''),
     getLocalVoiceToken: (): Promise<string | null> => Promise.resolve(this.overrides.app?.getLocalVoiceToken ?? null),
+    getLocalProviderSetupToken: (): Promise<string | null> =>
+      Promise.resolve(this.overrides.app?.getLocalProviderSetupToken ?? null),
     platform: (): Promise<Platform> => Promise.resolve(this.overrides.app?.platform ?? 'browser'),
   };
 

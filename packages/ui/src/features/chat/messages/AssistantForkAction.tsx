@@ -1,4 +1,6 @@
 import { useContext, useMemo, type ComponentProps } from 'react';
+import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
+import { QuoteInMainChat } from '@/features/side-chat/QuoteInMainChat';
 import { NativeSessionNavigation } from '../thread/native-session-navigation';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
 import { useAuiState } from '@assistant-ui/react';
@@ -65,7 +67,6 @@ function ForkButton({
 }
 
 function useAssistantForkAction() {
-  const nested = useIsNestedTranscript();
   const ownId = useMessageId();
   // The footer can sit on an earlier message of the turn than its last: the fork keeps the whole turn.
   const messageId = useTurnSelector(({ model }) => {
@@ -91,7 +92,6 @@ function useAssistantForkAction() {
   const point = assistantForkPoint(messages, messageId);
 
   if (
-    nested ||
     messageStatus !== 'complete' ||
     chatId == null ||
     custom == null ||
@@ -111,6 +111,14 @@ function useAssistantForkAction() {
 }
 
 export function AssistantForkAction() {
+  const side = useSideChatScope();
+  const nested = useIsNestedTranscript();
+  if (nested) return null;
+  if (side) return <QuoteInMainChat parentChatId={side.parentChatId} />;
+  return <ForkAction />;
+}
+
+function ForkAction() {
   const coordinator = useCoordinatorForks();
   const action = useAssistantForkAction();
   if (!action) return null;

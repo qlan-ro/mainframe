@@ -87,12 +87,46 @@ fn a_view_excludes_hidden_turns_arguments_and_nested_work_and_forks_only_complet
         data["rows"],
         json!([
             {"id":"0","role":"user","text":"Read the note","complete":true},
-            {"id":"1","role":"tool","text":"Read\nFriday","complete":true},
+            {"id":"1","role":"tool","text":"Read\nFriday","complete":true,"failed":false},
             {"id":"2","role":"assistant","text":"See you Friday","complete":true},
             {"id":"3","role":"user","text":"And then?","complete":false},
             {"id":"4","role":"assistant","text":"Saturday","complete":false}
         ])
     );
+}
+
+#[test]
+fn a_shared_step_says_whether_it_failed_as_the_transcript_does() {
+    let shared = |result: Option<Value>, state: &str| {
+        let mut step = message(
+            "step",
+            "assistant",
+            json!([{"type":"tool_use","id":"t","name":"Bash","input":{}}]),
+        );
+        step.metadata = reply("r", "", Some(state), false).metadata;
+        let mut messages = vec![question("ask", "Run the tests"), step];
+        messages.extend(result.map(|result| message("out", "tool_result", json!([result]))));
+        let bytes = frame(&messages, false).bytes().unwrap();
+        serde_json::from_slice::<Value>(&bytes).unwrap()["rows"].clone()
+    };
+    let result = |is_error: bool, interrupted: bool| {
+        Some(json!({"type":"tool_result","toolUseId":"t","content":"out",
+            "isError":is_error,"interrupted":interrupted}))
+    };
+    for (case, rows, failed) in [
+        ("error", shared(result(true, false), "completed"), true),
+        ("success", shared(result(false, false), "completed"), false),
+        ("no result", shared(None, "completed"), false),
+        ("stopped", shared(result(true, true), "cancelled"), false),
+        (
+            "failed before a stop",
+            shared(result(true, false), "cancelled"),
+            true,
+        ),
+    ] {
+        assert_eq!(rows[1]["failed"], json!(failed), "{case}: {rows}");
+        assert!(rows[0].get("failed").is_none(), "{case}: {rows}");
+    }
 }
 
 #[test]

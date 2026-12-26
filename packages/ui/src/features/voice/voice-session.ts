@@ -10,7 +10,7 @@ import { startRecording } from './platform/recorder';
 import { keepOneVoice } from './one-voice';
 import { deviceSpeech, stopReading } from './read-aloud';
 import { voiceApi } from './voice-client';
-import { preferredMode, rememberMode, useVoicePrefs } from './voice-prefs';
+import { useVoicePrefs } from './voice-prefs';
 
 /** The conversation voice is started in. */
 export interface VoiceSubject {
@@ -19,6 +19,7 @@ export interface VoiceSubject {
   readonly name: string;
   /** A shared bot's chat, which others read. */
   readonly shared: boolean;
+  readonly dictate?: boolean;
   target(): VoiceTarget;
   /** Shows the chat again. */
   open(): void;
@@ -118,11 +119,27 @@ export function useVoiceIsHere(key: unknown): boolean {
 
 export async function startVoice(subject: VoiceSubject, mode: VoiceMode): Promise<void> {
   stopReading();
-  rememberMode(subject.shared, mode);
+
   const target = subject.target();
   if (subject.keepDraft) composers.set(target.id, subject.keepDraft);
   useVoiceUi.setState({ subject, caption: null, focus: 'panel', setup: null });
-  await voiceEngine.start(mode, target);
+  const draftOnly: VoiceTarget =
+    mode === 'exact' && !subject.shared
+      ? {
+          ...target,
+          async send(text) {
+            keepDraft(target.id, text);
+            return { kind: 'dropped' };
+          },
+        }
+      : target;
+  await voiceEngine.start(mode, draftOnly);
+  if (
+    subject.dictate &&
+    useVoiceUi.getState().subject?.key === subject.key &&
+    voiceEngine.getSnapshot().mode === 'exact'
+  )
+    await voiceEngine.record();
 }
 
 /** The voice button: nothing is recorded or connected before the person agreed once and a key is set. */
@@ -131,7 +148,7 @@ export async function askForVoice(subject: VoiceSubject): Promise<void> {
   // When the daemon cannot answer, starting shows why.
   const status = await voiceApi.status().catch(() => null);
   if (status && !status.hasKey) return useVoiceUi.setState({ setup: { subject, reason: 'key' } });
-  await startVoice(subject, preferredMode(subject.shared));
+  await startVoice(subject, subject.dictate || subject.shared ? 'exact' : 'live');
 }
 
 export async function endVoice(): Promise<void> {

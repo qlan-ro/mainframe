@@ -127,6 +127,7 @@ it('opens an agent on the model its call chose, its prompt, its steps as rows an
   const args = { subagent_type: 'code-reviewer', prompt: 'Review it' };
   show(turn(agent({ args: { ...args, model: 'opus' } }), agent({ toolCallId: 'plain', args, messages: [] })));
   fireEvent.click(header());
+  fireEvent.click(screen.getByTestId('chat-agent-batch-agent-toggle'));
   fireEvent.click(screen.getByTestId('chat-row-agent-toggle'));
   openAgentWork();
   expect(screen.getByTestId('chat-agent-model')).toHaveTextContent('Model opus');
@@ -142,6 +143,7 @@ it('keeps the same call in two agents apart', () => {
     agent({ toolCallId: id, messages: [assistant([bash('same', `echo ${id}`)], 'm')] as ThreadMessage[] });
   show(turn(inner('one'), inner('two')));
   fireEvent.click(header());
+  fireEvent.click(screen.getByTestId('chat-agent-batch-one-toggle'));
   fireEvent.click(screen.getByTestId('chat-row-one-toggle'));
   fireEvent.click(screen.getByTestId('chat-row-two-toggle'));
   openAgentWork();
@@ -149,4 +151,26 @@ it('keeps the same call in two agents apart', () => {
   fireEvent.click(first!);
   expect(first).toHaveAttribute('aria-expanded', 'true');
   expect(second).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('summarises siblings until the reader opens their list and request', () => {
+  useUiPrefs.setState({ finishedWork: 'open' });
+  show(turn(agent(), agent({ toolCallId: 'other' })));
+  fireEvent.click(screen.getByTestId('chat-agent-batch-agent-toggle'));
+  fireEvent.click(screen.getByTestId('chat-row-agent-toggle'));
+  expect(screen.getByTestId('chat-agent-prompt')).toHaveTextContent('Asked: Review it');
+});
+
+it('folds agents that have all ended down to the one that failed', () => {
+  useUiPrefs.setState({ finishedWork: 'open' });
+  const broken = agent({ toolCallId: 'broken', result: 'pnpm is not installed', isError: true });
+  show(turn(agent(), broken));
+  expect(screen.getByTestId('chat-agent-batch-agent-toggle')).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByTestId('chat-agent-batch-agent-receipt')).toHaveTextContent('1 done, 1 failed');
+  expect(screen.getByTestId('chat-row-broken')).toBeVisible();
+  expect(screen.queryByTestId('chat-row-agent')).toBeNull();
+  fireEvent.click(screen.getByTestId('chat-agent-batch-agent-toggle'));
+  expect(screen.getAllByTestId('chat-row-broken')).toHaveLength(1);
+  // One plain list: the task first, then who does it.
+  expect(screen.getByTestId('chat-row-agent-toggle')).toHaveTextContent(/Review the diffcode-reviewer/);
 });

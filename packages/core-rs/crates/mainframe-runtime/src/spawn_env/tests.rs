@@ -131,3 +131,15 @@ fn output_without_a_fenced_value_yields_nothing() {
     assert_eq!(fenced_path("<mf-path>unterminated"), None);
     assert_eq!(fenced_path("<mf-path>  </mf-path>"), None);
 }
+
+#[test]
+fn the_installers_folder_is_searched_last_and_once() {
+    let home = std::path::Path::new("/home/me");
+    let listed = |path| {
+        let resolved = ResolvedPath::from_value(path).with_installer_dir(home);
+        resolved.as_str().to_owned()
+    };
+    assert_eq!(listed("/usr/bin:/bin"), "/usr/bin:/bin:/home/me/.local/bin");
+    let known = "/home/me/.local/bin:/usr/bin";
+    assert_eq!(listed(known), known);
+}

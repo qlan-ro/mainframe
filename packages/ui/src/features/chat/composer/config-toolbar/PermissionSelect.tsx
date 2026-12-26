@@ -12,7 +12,7 @@
  * string.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Chat, ExecutionMode } from '@qlan-ro/mainframe-types';
 import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
@@ -67,6 +67,16 @@ export function permissionStatus(mode: ExecutionMode, planning: boolean): string
 
 export function PermissionSelect({ chat, control, className }: PermissionSelectProps) {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const button = trigger.current;
+    if (!open || !button) return;
+    const observer = new ResizeObserver(() => {
+      if (getComputedStyle(button).display === 'none') setOpen(false);
+    });
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [open]);
   const { mode, planning, requestHint } = permissionDisplay(chat);
   const status = permissionStatus(mode, planning);
   const description = requestHint ? `${status} · ${requestHint}` : status;
@@ -77,6 +87,7 @@ export function PermissionSelect({ chat, control, className }: PermissionSelectP
         <PopoverTrigger asChild>
           <button
             type="button"
+            ref={trigger}
             data-testid="composer-permission-mode-select"
             data-permissions-control
             data-planning={planning || undefined}

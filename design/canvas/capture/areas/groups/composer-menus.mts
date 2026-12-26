@@ -18,14 +18,15 @@ export const groups: CaptureGroup[] = [
         await page.getByTestId('composer-branch-picker').waitFor();
         await page.getByTestId('welcome-project').click();
       }),
-      menu(
-        'branch',
-        '**Branch** (K7): search, a new worktree, a few recent branches, then a temporary session.',
-        async ({ page }) => {
-          await page.getByTestId('composer-branch-picker').click();
-          await page.getByTestId('composer-branch-option-main').waitFor();
-        },
-      ),
+      menu('branch', '**Branch** (K7). Choose where to work, then find a branch.', async ({ page }) => {
+        await page.getByTestId('composer-branch-picker').click();
+        await page.getByTestId('composer-branch-option-main').waitFor();
+      }),
+      menu('branch-name', '**New branch.** A name without a match offers a new worktree.', async ({ page }) => {
+        await page.getByTestId('composer-branch-picker').click();
+        await page.getByTestId('composer-branch-search').fill('fix/quota-window');
+        await page.getByTestId('composer-branch-create').waitFor();
+      }),
       menu('branch-worktree', '**New worktree on**: name the branch it creates.', async ({ page }) => {
         await page.getByTestId('composer-branch-picker').click();
         await page.getByTestId('composer-branch-new-worktree').click();
@@ -86,7 +87,7 @@ export const groups: CaptureGroup[] = [
         '**Where it runs** (K8): isolate the session in a worktree.',
         async ({ page }) => {
           await page.getByTestId('composer-worktree-trigger').click();
-          await page.getByTestId('composer-worktree-tab-new').waitFor();
+          await page.getByTestId('composer-worktree-branch-name').waitFor();
         },
         260,
       ),
@@ -206,22 +207,22 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'editing',
-        caption: '**4. Editing a queued message** in the composer; it stays queued, and ⌘. still stops the turn.',
+        caption: '**4. Taking a message back.** The pencil returns it to the field.',
         crop: around(40),
         setup: async ({ page }) => {
           await page.getByTestId('chat-queued-edit').first().click();
-          await page.getByTestId('chat-composer-edit').waitFor();
+          await page.getByTestId('chat-queued-message').nth(1).waitFor({ state: 'detached' });
         },
       },
       {
         id: 'stopped',
-        caption:
-          '**5. Stopped** from the empty field. The first row says it was not sent, with Send now; the next waits behind it (C10).',
+        caption: '**5. Stopped** from the empty field. Both messages come back to the field.',
         crop: around(40),
         setup: async ({ page }) => {
-          await page.getByTestId('chat-composer-edit-cancel').click();
+          await page.keyboard.press('Enter');
+          await page.getByTestId('chat-queued-message').nth(1).waitFor();
           await page.getByTestId('chat-composer-cancel').click();
-          await page.getByTestId('chat-queued-send-now').waitFor();
+          await page.getByTestId('composer-stopped').waitFor();
           await page.getByTestId('chat-composer-cancel').waitFor({ state: 'detached' });
           await parkPointer(page);
         },

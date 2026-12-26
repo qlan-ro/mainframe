@@ -69,7 +69,6 @@ describe('UserMessage', () => {
 
   it.each<[string, string, MainframeMessageMeta | undefined, string]>([
     ['the cleaned text over the raw one', 'raw', { cleanText: 'cleaned' }, 'cleaned'],
-    ['a file mention as text', 'see @Layout.tsx here', undefined, 'see @Layout.tsx here'],
     ['a slash word that does not lead as text', '**note** /not-a-command', undefined, 'note /not-a-command'],
     ['an optimistic echo without its reference lines', REFERENCED, undefined, 'look at Fix foo please'],
     ['a confirmed echo without them', REFERENCED, { cleanText: REFERENCED }, 'look at Fix foo please'],
@@ -166,11 +165,28 @@ describe('a failed send', () => {
     fireEvent.click(screen.getByTestId('chat-user-message-unarchive'));
     expect(state.retry).toHaveBeenLastCalledWith('c1', remedy);
   });
+});
 
-  it('is not claimed for a send still pending, which has no footer: the queue owns its actions', () => {
-    show('Hello', { pending: true, queued: true, clientId: 'c1' });
-    expect(screen.queryByTestId('chat-user-message-send-failed')).toBeNull();
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.queryByTestId('footer-stub')).toBeNull();
-  });
+it('keeps the question visible while a long quote folds separately', () => {
+  show('> ' + 'long '.repeat(300) + '\n> end of quote\n\nExplain **this**');
+  expect(screen.queryByTestId('chat-user-readmore-toggle')).toBeNull();
+  expect(screen.getByText('this')).toBeVisible();
+  fireEvent.click(screen.getByTestId('chat-sent-quote'));
+  expect(screen.getByTestId('chat-sent-quote')).toHaveAttribute('aria-expanded', 'true');
+  expect(bubble()).toHaveTextContent('end of quote');
+});
+
+it('links file mentions, including quoted names', () => {
+  show('see @Layout.tsx and @"src/with space.ts"');
+  expect(screen.getAllByRole('link').map((a) => a.getAttribute('data-file-path'))).toEqual([
+    'Layout.tsx',
+    'src/with space.ts',
+  ]);
+});
+
+it('is not claimed for a send still pending, which has no footer: the queue owns its actions', () => {
+  show('Hello', { pending: true, queued: true, clientId: 'c1' });
+  expect(screen.queryByTestId('chat-user-message-send-failed')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByTestId('footer-stub')).toBeNull();
 });

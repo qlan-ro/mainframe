@@ -1,5 +1,6 @@
 use super::*;
 use crate::credentials::CredentialService;
+use crate::provider_setup::ProviderSetup;
 use crate::voice::{VoiceConfig, VoiceService};
 use crate::worker_role::personal_worker_from_env as from_env;
 
@@ -43,13 +44,15 @@ impl AppCtxBuilder {
             personal_worker: self.personal_worker.unwrap_or_else(from_env),
         };
         let credentials = required!(self, credentials);
+        let cli_updates = crate::cli_update::CliUpdateManager::for_daemon(&core);
         Ok(AppCtx {
             services: ServicesCtx {
                 attachments: services.attachments,
                 push: services.push,
                 watcher: services.watcher,
                 quota: required!(self, quota),
-                cli_updates: crate::cli_update::CliUpdateManager::for_daemon(&core),
+                provider_setup: ProviderSetup::for_daemon(&core, cli_updates.clone()),
+                cli_updates,
                 automations: required!(self, automations),
                 voice: voice_over(self.voice, Some(&credentials)),
                 credentials: Some(credentials),

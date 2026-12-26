@@ -288,4 +288,4 @@ export type MessageContent =
 
 export type ToolResultMessageContent = Extract<MessageContent, { type: 'tool_result' }>;
 
-export type { QueueCancelReason, QueueCancelResponse, QueuedMessageRef } from './chat-queue.js';
+export type { QueueCancelReason, QueueCancelResponse, QueuedMessageRef, QueuedMessageStatus } from './chat-queue.js';

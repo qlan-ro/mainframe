@@ -158,7 +158,7 @@ async function draw(scene: Scene, toolCallId = 'call-1'): Promise<Drawn> {
   const line = screen.getAllByTestId(`chat-row-${toolCallId}`)[0]!.firstElementChild!;
   const tab = screen.queryByTestId(`workspace-agent-status-${toolCallId}`);
   // Trace speaks the status as "Failed:", its space a node of its own.
-  const word = line.querySelector('.sr-only')!.textContent!.replace(/:\s*$/, '');
+  const word = line.querySelector('.sr-only')?.textContent?.replace(/:\s*$/, '') ?? '';
   const [row] = Object.entries(STATUS_WORDS).find(([, said]) => said === word)!;
   const rowStops = within(line as HTMLElement).queryAllByRole('button', { name: /^Stop / }).length;
   const tabStops = screen.queryAllByTestId(`workspace-agent-stop-${toolCallId}`).length;
@@ -250,8 +250,12 @@ it.each<[string, Scene, row: string, tab: string | null, stops?: [number, number
     [1, 1],
   ],
   ['left open by a session that is idle', { messages: inTurn(left), session: 'idle' }, 'unknown', null],
-  // The question is the gate's card, so the row is a plain running line (T1k); the tab still says it waits on you.
-  ['that itself asks to be allowed', { messages: inTurn(left, true), pending: 'call-1' }, 'running', 'needs-you'],
+  [
+    'that itself asks to be allowed',
+    { messages: inTurn(left, true), pending: 'call-1' },
+    'awaiting-approval',
+    'needs-you',
+  ],
   [
     'of a CLI that can’t stop one agent',
     { messages: inTurn(left, true), list, adapterId: 'codex' },
