@@ -3,7 +3,8 @@
 //! terminal-only commands already left out. The event carries names only. Their
 //! descriptions and argument hints come from the project's own command files,
 //! then from the list an `initialize` reply carries, which the model probe
-//! reads outside any project.
+//! reads outside any project. Without that list, a file of the person's own or
+//! what a built-in is known to do describes the name.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -13,7 +14,8 @@ use mainframe_types::sync::LockExt as _;
 use serde_json::Value;
 
 use crate::frontmatter::parse_frontmatter;
-use crate::skills::{argument_hint, read_dir_names};
+use crate::skills::{argument_hint, home_dir, read_dir_names};
+use crate::slash_builtins::builtin_command;
 
 /// The commands the last probe's `initialize` reply listed, shared by every session.
 pub(crate) type ReportedCommands = Arc<Mutex<Vec<ProviderCommand>>>;
@@ -23,13 +25,17 @@ pub(crate) type ReportedCommands = Arc<Mutex<Vec<ProviderCommand>>>;
 pub(crate) struct CommandDetails {
     pub(crate) reported: ReportedCommands,
     project: Mutex<Vec<ProviderCommand>>,
+    personal: Mutex<Vec<ProviderCommand>>,
 }
 
 impl CommandDetails {
-    /// Reads the project's `.claude/commands/*.md`, for the session about to start.
-    pub(crate) async fn read_project(&self, project_path: &str) {
-        let commands = project_commands(project_path).await;
-        *self.project.lock_recover() = commands;
+    /// Reads the `.claude/commands/*.md` of the project, then of the person, for
+    /// the session about to start.
+    pub(crate) async fn read_files(&self, project_path: &str) {
+        let project = command_files(Path::new(project_path)).await;
+        let personal = command_files(&home_dir()).await;
+        *self.project.lock_recover() = project;
+        *self.personal.lock_recover() = personal;
     }
 
     fn describe(&self, name: &str) -> ProviderCommand {
@@ -37,7 +43,11 @@ impl CommandDetails {
             let known = known.lock_recover();
             known.iter().find(|command| command.name == name).cloned()
         };
+        let described = |command: &ProviderCommand| !command.description.is_empty();
         find(&self.project)
+            .or_else(|| find(&self.reported).filter(described))
+            .or_else(|| find(&self.personal))
+            .or_else(|| builtin_command(name))
             .or_else(|| find(&self.reported))
             .unwrap_or_else(|| ProviderCommand {
                 name: name.to_owned(),
@@ -73,8 +83,8 @@ pub(crate) fn reported_commands(payload: Option<&Value>) -> Vec<ProviderCommand>
         .collect()
 }
 
-async fn project_commands(project_path: &str) -> Vec<ProviderCommand> {
-    let dir = Path::new(project_path).join(".claude/commands");
+async fn command_files(root: &Path) -> Vec<ProviderCommand> {
+    let dir = root.join(".claude/commands");
     let mut commands = Vec::new();
     for entry in read_dir_names(&dir).await.unwrap_or_default() {
         let Some(name) = entry.strip_suffix(".md") else {
@@ -137,7 +147,7 @@ mod tests {
         ] });
         let details = CommandDetails::default();
         *details.reported.lock_recover() = reported_commands(Some(&reply));
-        details.read_project(project.path().to_str().unwrap()).await;
+        details.read_files(project.path().to_str().unwrap()).await;
 
         let event = json!({ "slash_commands": ["compact", "cost", "deploy", "unknown"] });
         let commands = slash_commands(&event, &details).unwrap();
@@ -152,6 +162,39 @@ mod tests {
                 ("cost", "Show cost", None),
                 ("deploy", "Ship it", Some("[environment]")),
                 ("unknown", "", None),
+            ]
+        );
+    }
+
+    /// The CLI's list can arrive late, or not at all; its own commands still say what they do.
+    #[tokio::test]
+    async fn a_claude_command_known_only_by_name_still_says_what_it_does() {
+        let project = tempfile::tempdir().unwrap();
+        let own = home_dir().join(".claude/commands");
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::write(own.join("review.md"), "Check my spelling").unwrap();
+        let details = CommandDetails::default();
+        let reply = json!({ "commands": [{ "name": "context", "description": "" }] });
+        *details.reported.lock_recover() = reported_commands(Some(&reply));
+        details.read_files(project.path().to_str().unwrap()).await;
+
+        let event = json!({ "slash_commands": ["compact", "context", "review", "ship"] });
+        let commands = slash_commands(&event, &details).unwrap();
+        let listed: Vec<_> = commands
+            .iter()
+            .map(|c| (c.name.as_str(), c.description.as_str(), c.hint.as_deref()))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (
+                    "compact",
+                    "Free up context by summarizing the conversation so far",
+                    Some("optional custom summarization instructions")
+                ),
+                ("context", "Show current context usage", None),
+                ("review", "", None),
+                ("ship", "", None),
             ]
         );
     }

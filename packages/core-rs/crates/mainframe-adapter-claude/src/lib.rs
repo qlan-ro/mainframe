@@ -62,6 +62,7 @@ pub mod session;
 mod session_control;
 mod skill_path;
 pub mod skills;
+mod slash_builtins;
 mod slash_catalog;
 pub mod task_events;
 mod task_placement;
