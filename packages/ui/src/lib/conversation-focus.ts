@@ -74,6 +74,21 @@ function shows(chatId: string): boolean {
   return [...drawn].some((element) => element.closest('[inert]') === null);
 }
 
+/** What the main column shows, else the workspace tab in front. */
+function conversationInFront(): string | undefined {
+  const shown = [...document.querySelectorAll('[data-conversation]')].filter((el) => el.closest('[inert]') === null);
+  return conversationOf(shown.find((el) => el.closest('[data-conversation-tab]') === null) ?? shown[0] ?? null);
+}
+
+/** Whether the keyboard is in the conversation an element is drawn in, or nowhere while that is the active one. */
+export function hasKeyboard(element: Element): boolean {
+  const own = conversationOf(element);
+  const at = document.activeElement;
+  if (at !== null && at !== document.body) return conversationOf(at) === own;
+  const held = heldConversation();
+  return (held && shows(held) ? held : conversationInFront()) === own;
+}
+
 /** The chat worked in; null while that is another surface, undefined while no conversation has been. */
 export function heldConversation(): string | null | undefined {
   const at = document.activeElement;
