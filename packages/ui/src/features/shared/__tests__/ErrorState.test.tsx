@@ -73,6 +73,34 @@ it('keeps a failed tab inside its pane and hides the fallback on a background ta
   expect(screen.queryByText('Reload')).toBeNull();
 });
 
+it('says the rest keeps working, and that a file is safe only for a file', () => {
+  const { rerender } = render(<ErrorState embedded part="the sidebar" error={new Error('raw')} />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Everything else keeps working.');
+  expect(screen.getByRole('alert')).not.toHaveTextContent('file is safe');
+  rerender(<ErrorState embedded file part="orders.csv" error={new Error('raw')} />);
+  expect(screen.getByRole('alert')).toHaveTextContent('The file is safe and everything else keeps working.');
+});
+
+it('gives the next session a fresh try, and catches that one too when it fails', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(getHost(), 'log').mockImplementation(() => {});
+  const chat = (session: string, boom: boolean) => (
+    <MfErrorBoundary part="the chat" resetKey={session}>
+      <BoomChild boom={boom} />
+    </MfErrorBoundary>
+  );
+  const { rerender } = render(chat('broken', true));
+  rerender(chat('broken', false));
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  rerender(chat('good', false));
+  expect(screen.getByTestId('boom-child-ok')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+  rerender(chat('also broken', true));
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t show the chat');
+  rerender(chat('broken as well', true));
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t show the chat');
+});
+
 it('falls back to generic text, copies it alone without a component stack, and reverts the Copied label', async () => {
   vi.useFakeTimers();
   render(<ErrorState error={null} />);

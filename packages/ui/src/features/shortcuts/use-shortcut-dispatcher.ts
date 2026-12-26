@@ -10,7 +10,7 @@
  */
 import { useEffect } from 'react';
 import { shortcutAction } from './action-store';
-import { chordList, matchesChord, resolveChord } from './chord';
+import { chordList, matchesChord, matchesKeys, resolveChord } from './chord';
 import { isEligibleTarget } from './eligibility';
 import { isMacPlatform } from './platform';
 import { SHORTCUTS, visibleShortcuts } from './registry';
@@ -35,7 +35,9 @@ export function useShortcutDispatcher(): void {
 
     function onKeyDown(event: KeyboardEvent) {
       for (const { entry, chords } of entries) {
-        const index = chords.findIndex((chord) => matchesChord(event, chord));
+        const index = matchesKeys(event, entry.keys, isMac)
+          ? 0
+          : chords.findIndex((chord) => matchesChord(event, chord));
         if (index === -1) continue;
         if (!isEligibleTarget(event.target, entry, chords[index]!)) continue;
         const action = shortcutAction(entry.id);

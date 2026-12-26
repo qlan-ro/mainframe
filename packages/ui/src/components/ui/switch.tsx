@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Switch as SwitchPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
+import { FieldMessage } from './field-feedback';
 
 function Switch({ className, ...props }: React.ComponentProps<typeof SwitchPrimitive.Root>) {
   return (
@@ -27,8 +28,9 @@ export { Switch };
 export function SwitchRow({
   label,
   description,
+  error,
   ...props
-}: React.ComponentProps<typeof Switch> & { label: string; description?: string }) {
+}: React.ComponentProps<typeof Switch> & { label: string; description?: string; error?: string }) {
   const name = React.useId();
   const detail = React.useId();
   return (
@@ -37,13 +39,9 @@ export function SwitchRow({
         <span id={name} className="block text-control font-medium">
           {label}
         </span>
-        {description && (
-          <span id={detail} className="block text-xs text-muted-foreground">
-            {description}
-          </span>
-        )}
+        <FieldMessage id={detail} help={description} error={error} />
       </span>
-      <Switch aria-labelledby={name} aria-describedby={description ? detail : undefined} {...props} />
+      <Switch aria-labelledby={name} aria-describedby={error || description ? detail : undefined} {...props} />
     </label>
   );
 }

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
+import { holdForQuestion } from './use-dialog-anchor';
 function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
 }
@@ -27,6 +28,7 @@ function PopoverContent({
           className,
         )}
         {...props}
+        onFocusOutside={holdForQuestion(props.onFocusOutside)}
       />
     </PopoverPrimitive.Portal>
   );
