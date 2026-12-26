@@ -1,5 +1,4 @@
 import { ownedBack } from './held-row';
-import type { DraftStash } from '../../runtime/draft-stash';
 import { STORAGE_KEY, useHeldQueue, type HeldMessage } from './held-queue-store';
 
 type StoredFile = NonNullable<NonNullable<HeldMessage['back']>['files']>[number];
@@ -19,7 +18,7 @@ export function storeFile(file: File): Promise<StoredFile> {
   });
 }
 
-function restoreFile({ name, data, ...options }: StoredFile): File {
+export function restoreFile({ name, data, ...options }: StoredFile): File {
   return new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, options);
 }
 
@@ -42,8 +41,9 @@ export function saveReturning(drafts: [string, HeldMessage][]) {
   const byChat = { ...useHeldQueue.getState().byChat };
   for (const [id, row] of drafts) {
     const rows = byChat[id] ?? [];
-    const existing = rows.filter((other) => other.back && other.daemon === row.daemon);
-    if (existing.some((other) => !ownedBack(other) || !other.back?.files)) throw new Error('Already returning');
+    // Only what this window's field holds is in `row` too: another window's rows come back on their own.
+    const existing = rows.filter((other) => ownedBack(other) && (other.daemon ?? 'local') === row.daemon);
+    if (existing.some((other) => other.back?.state === 'asking')) throw new Error('Already returning');
     for (const old of existing) previous.push([id, old]);
     byChat[id] = [...rows.filter((other) => !existing.includes(other)), row];
   }
@@ -59,15 +59,4 @@ export function saveReturning(drafts: [string, HeldMessage][]) {
     throw new Error('Cannot save drafts');
   }
   return undo;
-}
-
-export function takeReturning(worker: string, chat: string): DraftStash | undefined {
-  const store = useHeldQueue.getState();
-  const rows = store.byChat[chat] ?? [];
-  const row = rows.find((r) => r.back?.files && !r.back.by && r.daemon === worker);
-  if (!row?.back?.files) return;
-  const attachments = row.back.files.map(restoreFile);
-  const taken = store.takeForField(chat, new Set(), new Set(), row.messageId);
-  if (!taken.some((r) => r.messageId === row.messageId)) return;
-  return { text: row.content, attachments };
 }

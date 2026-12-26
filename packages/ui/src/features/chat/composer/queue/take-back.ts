@@ -11,6 +11,7 @@ import { restoreDraft, type DraftComposer } from '../unsent/restore-draft';
 import { useHeldQueue, type HeldMessage } from './held-queue-store';
 import { WINDOW_ID } from './held-row';
 import { takeKeptDraft } from './kept-drafts';
+import { restoreFile } from './returning';
 import { draftOfSent, type LoadedFile } from './sent-text';
 
 export interface TakeBackHost {
@@ -63,7 +64,10 @@ async function ask(host: TakeBackHost, messageId: string): Promise<Verdict> {
 /** Puts a message no longer queued into the field, below what is there. */
 function place(host: TakeBackHost, row: HeldMessage, message: Message, files: readonly LoadedFile[]): void {
   const { messageId } = row;
-  const draft = takeKeptDraft(messageId, message.content) ?? draftOfSent(message.content, files);
+  const saved = row.back?.files;
+  const draft = saved
+    ? { text: message.content, items: [], references: {}, attachments: saved.map(restoreFile) }
+    : (takeKeptDraft(messageId, message.content) ?? draftOfSent(message.content, files));
   restoreDraft(host.threadId, host.composer, draft, 'below');
   useHeldQueue.getState().amend(host.chatId, messageId, {
     content: message.content,

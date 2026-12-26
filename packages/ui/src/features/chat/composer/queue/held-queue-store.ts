@@ -61,12 +61,7 @@ interface HeldQueueState {
   /** Changes a row as it stands; a key set to undefined goes. */
   amend: (chatId: string, messageId: string, change: Partial<HeldMessage>) => void;
   /** Takes over, in time order, every row that belongs in the field; `alive` are the windows still open, `hidden` the messages the daemon has. */
-  takeForField: (
-    chatId: string,
-    alive: ReadonlySet<string>,
-    hidden: ReadonlySet<string | undefined>,
-    only?: string,
-  ) => Rows;
+  takeForField: (chatId: string, alive: ReadonlySet<string>, hidden: ReadonlySet<string | undefined>) => Rows;
   /** The field was sent or cleared: what this window had put there is settled. */
   forgetField: (chatId: string) => void;
   /** False when there is no such row, or it is being sent. */
@@ -149,14 +144,11 @@ export const useHeldQueue = create<HeldQueueState>()(
           }),
         amend: (chatId, messageId, change) =>
           update(chatId, (rows) => rows.map((row) => (row.messageId === messageId ? { ...row, ...change } : row))),
-        takeForField: (chatId, alive, hidden, only) => {
+        takeForField: (chatId, alive, hidden) => {
           let taken: Rows = [];
           update(chatId, (rows) => {
             const next = rows.map((row) =>
-              (!only || (row.messageId === only && !row.back?.by)) &&
-              (row.daemon ?? 'local') === getActiveDaemon().id &&
-              wantsField(row, alive) &&
-              !hidden.has(row.messageId)
+              (row.daemon ?? 'local') === getActiveDaemon().id && wantsField(row, alive) && !hidden.has(row.messageId)
                 ? {
                     ...row,
                     back: { ...(row.back ?? { state: 'field' as const, stopped: true as const }), by: WINDOW_ID },

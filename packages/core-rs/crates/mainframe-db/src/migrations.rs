@@ -246,7 +246,7 @@ const MIGRATIONS: &[Migration] = &[
         "request_previews",
         "INTEGER NOT NULL DEFAULT 0"
     ),
-    column!(95, "chats", "last_answer", "TEXT"),
+    column!(97, "chats", "last_answer", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

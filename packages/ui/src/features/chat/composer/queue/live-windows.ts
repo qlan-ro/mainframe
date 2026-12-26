@@ -7,6 +7,12 @@ if (typeof navigator !== 'undefined' && navigator.locks) {
   void navigator.locks.request(`${PREFIX}${WINDOW_ID}`, () => new Promise<never>(() => {}));
 }
 
+/** One window at a time: two that take over a closed one's messages at once would both find them free. */
+export function alone<T>(run: () => Promise<T>): Promise<T> {
+  if (typeof navigator === 'undefined' || !navigator.locks) return run();
+  return navigator.locks.request('mf:take-messages', run);
+}
+
 export async function liveWindows(): Promise<ReadonlySet<string>> {
   if (typeof navigator === 'undefined' || !navigator.locks) return new Set();
   const { held = [] } = await navigator.locks.query();

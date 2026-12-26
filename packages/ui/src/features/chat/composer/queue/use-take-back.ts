@@ -10,7 +10,7 @@ import { useHasDraft } from '../segments/use-submit-composition';
 import { inTranscript } from './held-batch';
 import { useHeldQueue, type HeldMessage } from './held-queue-store';
 import { ownedBack, wantsField, type Rows } from './held-row';
-import { liveWindows } from './live-windows';
+import { alone, liveWindows } from './live-windows';
 import { bringBack, editHeld, takeBack, type TakeBackHost } from './take-back';
 
 const NONE: Rows = [];
@@ -38,7 +38,6 @@ export function useTakeBack() {
     extras && threadId ? { port: extras.port, chatId, threadId, composer, takeQueued: extras.takeQueued } : undefined;
 
   const collect = useEffectEvent(async () => {
-    const alive = await liveWindows();
     const here = host();
     if (!here || !extras) return;
     const hidden = new Set([...sentIds.split('\n'), ...inTranscript({ ...extras.state, messages: [] })]);
@@ -46,7 +45,7 @@ export function useTakeBack() {
     // The daemon's own row is asked for; a plain one it still lists is not ours to bring back.
     const asking = (row: HeldMessage) => row.back?.state === 'asking';
     for (const row of store.byChat[chatId] ?? []) if (asking(row)) hidden.delete(row.messageId);
-    const rows = store.takeForField(chatId, alive, hidden);
+    const rows = await alone(async () => store.takeForField(chatId, await liveWindows(), hidden));
     if (rows.length === 0) return;
     await bringBack(here, rows);
     focusVisibleComposer();

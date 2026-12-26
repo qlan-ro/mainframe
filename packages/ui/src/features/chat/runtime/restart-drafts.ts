@@ -8,16 +8,19 @@ import { useDraftContent } from '../composer/draft-content/draft-content-store';
 import { useUnsentMessages } from '../composer/unsent/unsent-store';
 import { writtenNow } from '../composer/unsent/open-composers';
 import { isEmptyRest } from '../composer/draft-content/draft-rest';
-import { useHeldQueue, type HeldMessage } from '../composer/queue/held-queue-store';
+import { settled, useHeldQueue, type HeldMessage } from '../composer/queue/held-queue-store';
 import { saveReturning, storeFile } from '../composer/queue/returning';
 import { isEmptyDraft, parkedDrafts, type DraftStash } from './draft-stash';
 import { stashOf } from './take-drafts';
 
 function unsafe() {
+  const now = Date.now();
   return (
     hasWaitingDrafts() ||
     useUnsentMessages.getState().entries.length ||
-    Object.values(useHeldQueue.getState().byChat).some((rows) => rows.some((row) => row.unsaved || row.claim)) ||
+    Object.values(useHeldQueue.getState().byChat).some((rows) =>
+      rows.some((row) => row.unsaved || settled(row, now).claim),
+    ) ||
     Object.values(useComposerSegments.getState().byThread).some((c) => c.liveQuote || c.committed.length) ||
     Object.values(useDraftContent.getState().byThread).some((items) => items.length) ||
     Object.values(useSessionReferences.getState().byThread).some((refs) => Object.keys(refs).length) ||
