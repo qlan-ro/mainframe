@@ -1,3 +1,4 @@
+import { createContext } from 'react';
 import { create } from 'zustand';
 
 export interface FindMatch {
@@ -81,52 +82,56 @@ function step(state: FindInChatState, offset: 1 | -1) {
   };
 }
 
-export const useFindInChatStore = create<FindInChatState>((set, get) => ({
-  serverTotal: null,
-  truncated: false,
-  loading: false,
-  error: null,
-  navigation: 0,
-  refresh: 0,
-  daemon: false,
-  isOpen: false,
-  query: '',
-  matches: [],
-  activeIndex: 0,
-  unseen: false,
-  pendingPosition: null,
+export const createFindStore = () =>
+  create<FindInChatState>((set, get) => ({
+    serverTotal: null,
+    truncated: false,
+    loading: false,
+    error: null,
+    navigation: 0,
+    refresh: 0,
+    daemon: false,
+    isOpen: false,
+    query: '',
+    matches: [],
+    activeIndex: 0,
+    unseen: false,
+    pendingPosition: null,
 
-  open: () => set({ isOpen: true }),
-  close: () =>
-    set({
-      isOpen: false,
-      query: '',
-      matches: [],
-      activeIndex: 0,
-      unseen: false,
-      serverTotal: null,
-      truncated: false,
-      loading: false,
-      error: null,
-      pendingPosition: null,
-    }),
-  setQuery: (query) =>
-    set({
-      query,
-      activeIndex: 0,
-      unseen: false,
-      matches: [],
-      serverTotal: null,
-      truncated: false,
-      pendingPosition: null,
-    }),
-  replay: (query, position) => {
-    if (get().query !== query) get().setQuery(query);
-    set({ isOpen: true, pendingPosition: position });
-  },
-  setMatches: (matches) => set((state) => retainActiveMatch(state, matches)),
-  setActiveIndex: (activeIndex) => set({ activeIndex }),
+    open: () => set({ isOpen: true }),
+    close: () =>
+      set({
+        isOpen: false,
+        query: '',
+        matches: [],
+        activeIndex: 0,
+        unseen: false,
+        serverTotal: null,
+        truncated: false,
+        loading: false,
+        error: null,
+        pendingPosition: null,
+      }),
+    setQuery: (query) =>
+      set({
+        query,
+        activeIndex: 0,
+        unseen: false,
+        matches: [],
+        serverTotal: null,
+        truncated: false,
+        pendingPosition: null,
+      }),
+    replay: (query, position) => {
+      if (get().query !== query) get().setQuery(query);
+      set({ isOpen: true, pendingPosition: position });
+    },
+    setMatches: (matches) => set((state) => retainActiveMatch(state, matches)),
+    setActiveIndex: (activeIndex) => set({ activeIndex }),
 
-  next: () => set((state) => step(state, 1)),
-  prev: () => set((state) => step(state, -1)),
-}));
+    next: () => set((state) => step(state, 1)),
+    prev: () => set((state) => step(state, -1)),
+  }));
+
+export const useFindInChatStore = createFindStore();
+export const FindContext = createContext(useFindInChatStore);

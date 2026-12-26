@@ -2,7 +2,7 @@ import type { FindMatch } from './find-in-chat-store';
 import { rangeFromOffsets } from './search-messages';
 
 export function messageElement(chatId: string, messageId: string): HTMLElement | undefined {
-  const viewport = [...document.querySelectorAll<HTMLElement>('[data-chat-column] [data-mf-chat-thread]')].find(
+  const viewport = [...document.querySelectorAll<HTMLElement>('[data-mf-chat-thread]')].find(
     (el) => el.dataset.mfChatId === chatId,
   );
   return [...(viewport?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [])].find(
@@ -44,7 +44,9 @@ function drawnMessage(chatId: string, messageId: string): HTMLElement | undefine
 /** Where the match's own text is drawn; undefined when the message does not draw every match of its item. */
 function matchRange(message: HTMLElement, query: string, match: FindMatch, itemHits: number): Range | undefined {
   const parts = [...message.querySelectorAll<HTMLElement>('[data-text-part]')].filter(
-    (part) => part.closest<HTMLElement>('[data-search-item-id]')?.dataset.searchItemId === match.itemId,
+    (part) =>
+      message.dataset.testid === 'chat-user-message' ||
+      part.closest<HTMLElement>('[data-search-item-id]')?.dataset.searchItemId === match.itemId,
   );
   const ranges: Range[] = [];
   for (const part of parts) {
@@ -97,11 +99,37 @@ export function paintDaemonMatch(
   if (!message || !match?.itemId || match.occurrence === undefined) return () => undefined;
   const active = matchRange(message, query, match, itemHits);
   const outline = message.style.outline;
-  if (active && typeof CSS !== 'undefined' && 'highlights' in CSS)
-    CSS.highlights.set('mf-find-active', new Highlight(active));
+  if (active && typeof CSS !== 'undefined' && 'highlights' in CSS) return paintRanges('mf-find-active', [active]);
   else message.style.outline = '2px solid var(--primary)';
   return () => {
     message.style.outline = outline;
-    if (typeof CSS !== 'undefined' && 'highlights' in CSS) CSS.highlights.delete('mf-find-active');
   };
+}
+
+function paintRanges(name: string, ranges: Range[]) {
+  const highlight = CSS.highlights.get(name) ?? new Highlight();
+  for (const range of ranges) highlight.add(range);
+  CSS.highlights.set(name, highlight);
+  return () => {
+    for (const range of ranges) highlight.delete(range);
+    if (!highlight.size) CSS.highlights.delete(name);
+  };
+}
+
+export function paintMatches(chatId: string, query: string) {
+  if (!query || typeof CSS === 'undefined' || !('highlights' in CSS)) return;
+  const root = [...document.querySelectorAll<HTMLElement>('[data-mf-chat-thread]')].find(
+    (el) => el.dataset.mfChatId === chatId,
+  );
+  if (!root) return;
+  const needle = query.toLowerCase();
+  const ranges: Range[] = [];
+  for (const node of root.querySelectorAll<HTMLElement>('[data-text-part]')) {
+    const text = (node.textContent ?? '').toLowerCase();
+    for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + 1)) {
+      const range = rangeFromOffsets(node, i, i + needle.length);
+      if (range) ranges.push(range);
+    }
+  }
+  return paintRanges('mf-find-match', ranges);
 }

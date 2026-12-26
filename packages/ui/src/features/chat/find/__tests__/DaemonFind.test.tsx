@@ -67,7 +67,7 @@ it.each([
   window.addEventListener('jump', onJump);
   f.load.mockImplementation(async () => (mountMessage('old'), true));
   render(ui);
-  expect(await screen.findByText('57/57')).toBeInTheDocument();
+  expect(await screen.findByText('57 of 57')).toBeInTheDocument();
   expect(f.load).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByTestId('thread-find-next'));
@@ -141,9 +141,13 @@ const apples = (total: number): HistorySearchResult => ({
 });
 
 it.each([
-  { name: 'first shows the counted match when it is out of sight', at: rect(-300, -280), positions: ['3/3', '1/3'] },
-  { name: 'first shows the counted match when its turn is folded', at: null, positions: ['3/3', '1/3'] },
-  { name: 'goes on from the counted match when it is on screen', at: rect(300, 320), positions: ['1/3', '2/3'] },
+  {
+    name: 'first shows the counted match when it is out of sight',
+    at: rect(-300, -280),
+    positions: ['3 of 3', '1 of 3'],
+  },
+  { name: 'first shows the counted match when its turn is folded', at: null, positions: ['3 of 3', '1 of 3'] },
+  { name: 'goes on from the counted match when it is on screen', at: rect(300, 320), positions: ['1 of 3', '2 of 3'] },
 ])('Enter $name', async ({ at, positions }) => {
   mountMessage('third');
   if (!at) document.querySelector('[data-text-part]')!.textContent = 'Worked for 3s';
@@ -152,7 +156,7 @@ it.each([
   f.search.mockResolvedValue(apples(3));
   f.load.mockResolvedValue(true);
   render(ui);
-  expect(await screen.findByText('3/3')).toBeInTheDocument();
+  expect(await screen.findByText('3 of 3')).toBeInTheDocument();
   for (const position of positions) {
     fireEvent.keyDown(screen.getByTestId('thread-find-input'), { key: 'Enter' });
     expect(screen.getByText(position)).toBeInTheDocument();
@@ -172,9 +176,9 @@ it('Enter first shows a counted match that is cut off behind Read more', async (
   f.search.mockResolvedValue(apples(3));
   f.load.mockResolvedValue(true);
   render(ui);
-  expect(await screen.findByText('3/3')).toBeInTheDocument();
+  expect(await screen.findByText('3 of 3')).toBeInTheDocument();
   fireEvent.keyDown(screen.getByTestId('thread-find-input'), { key: 'Enter' });
-  expect(screen.getByText('3/3')).toBeInTheDocument();
+  expect(screen.getByText('3 of 3')).toBeInTheDocument();
 });
 
 it('Enter goes on from a counted match that is on screen in the row standing for its message', async () => {
@@ -189,15 +193,15 @@ it('Enter goes on from a counted match that is on screen in the row standing for
   f.search.mockResolvedValue(apples(3));
   f.load.mockResolvedValue(true);
   render(ui);
-  expect(await screen.findByText('3/3')).toBeInTheDocument();
+  expect(await screen.findByText('3 of 3')).toBeInTheDocument();
   fireEvent.keyDown(screen.getByTestId('thread-find-input'), { key: 'Enter' });
-  expect(screen.getByText('1/3')).toBeInTheDocument();
+  expect(screen.getByText('1 of 3')).toBeInTheDocument();
 });
 
 it.each([
-  { name: 'the same count', position: 1, total: 2, shown: '1/2' },
-  { name: 'a lost match', position: 3, total: 2, shown: '2/2' },
-  { name: 'no matches left', position: 1, total: 0, shown: '0/0' },
+  { name: 'the same count', position: 1, total: 2, shown: '1 of 2' },
+  { name: 'a lost match', position: 3, total: 2, shown: '2 of 2' },
+  { name: 'no matches left', position: 1, total: 0, shown: 'No results in messages' },
 ])('a restarted page lands back on the replayed position with $name', async ({ position, total, shown }) => {
   useFindInChatStore.setState(useFindInChatStore.getInitialState());
   f.search.mockResolvedValue(apples(total));
@@ -215,6 +219,6 @@ it('lets typing replace a replayed position before the page answers', async () =
   render(ui);
   act(() => find().replay('apples', 1));
   act(() => find().setQuery('apple'));
-  expect(await screen.findByText('2/2')).toBeInTheDocument();
+  expect(await screen.findByText('2 of 2')).toBeInTheDocument();
   expect(f.load).not.toHaveBeenCalled();
 });

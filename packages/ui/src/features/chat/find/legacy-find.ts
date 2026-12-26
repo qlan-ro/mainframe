@@ -1,3 +1,4 @@
+import { useContext } from 'react';
 /**
  * The in-page find of the virtualized list: it reads the rows the DOM holds, so it only sees what
  * is loaded and mounted. Daemon search (`DaemonFind.tsx`) replaces it everywhere it is available,
@@ -7,7 +8,7 @@
  */
 import { useEffect } from 'react';
 import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
-import { useFindInChatStore } from './find-in-chat-store';
+import { FindContext } from './find-in-chat-store';
 import { searchMessages, rangeFromOffsets } from './search-messages';
 
 const DEBOUNCE_MS = 80;
@@ -66,8 +67,9 @@ function paintHighlights(matches: ReturnType<typeof searchMessages>, activeIndex
 }
 
 export function useLegacyFind() {
+  const store = useContext(FindContext);
   const plain = useUiPrefs(usesMountedTranscript);
-  const { query, isOpen, daemon, matches, activeIndex, setMatches } = useFindInChatStore();
+  const { query, isOpen, daemon, matches, activeIndex, setMatches } = store();
   useEffect(() => {
     if (!isOpen || daemon || plain) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
