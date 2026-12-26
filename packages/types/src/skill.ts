@@ -9,6 +9,8 @@ export interface Skill {
   filePath: string;
   content: string;
   invocationName?: string;
+  /** What to type after the name: the file's `argument-hint`. Codex has none. */
+  argumentHint?: string;
 }
 
 export interface AgentConfig {
