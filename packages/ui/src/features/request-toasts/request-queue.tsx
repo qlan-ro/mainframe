@@ -12,13 +12,13 @@ export function useRequestToastSync(requests: readonly RequestToast[]) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [generation, advance] = useState(0);
   useDismissOnUnmount(shown, timer);
-  const { current, waiting } = groupRequests(
-    requests.filter((item) => !later.has(item.key)),
-    selected,
-  );
   useEffect(() => {
     if (timer.current !== undefined) return;
     const previous = shown.current;
+    const { current, waiting } = groupRequests(
+      requests.filter((item) => !later.has(item.key)),
+      selected ?? previous?.key,
+    );
     if (previous && !requests.some((item) => item.key === previous.key)) {
       mfToast.dismiss(previous.id);
       shown.current = null;
@@ -38,7 +38,6 @@ export function useRequestToastSync(requests: readonly RequestToast[]) {
     // Sonner merges a reused id into the outgoing toast during its exit animation.
     const id = previous?.id ?? crypto.randomUUID();
     shown.current = { key: current.key, id };
-    if (selected !== current.key) select(current.key);
     const defer = () => {
       setLater((keys) => new Set(keys).add(current.key));
       select(undefined);
@@ -49,7 +48,7 @@ export function useRequestToastSync(requests: readonly RequestToast[]) {
     };
     const toggle = () => expand(expanded === current.key ? undefined : current.key);
     showRequest(id, current, waiting, expanded === current.key, defer, pick, toggle);
-  }, [current, waiting, requests, generation, expanded, selected]);
+  }, [later, requests, generation, expanded, selected]);
 }
 
 function showRequest(
