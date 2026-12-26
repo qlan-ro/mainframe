@@ -5,43 +5,15 @@ use mainframe_types::adapter::SessionResult;
 use mainframe_types::chat_text::with_ellipsis;
 use std::borrow::Cow;
 
+#[path = "failure_secrets.rs"]
+mod failure_secrets;
+
 const UNEXPLAINED: &str = "Session ended unexpectedly";
 const PAUSE_REASON_MAX_CHARS: usize = 60;
 
 /// Where raw output starts inside a line.
 const RAW: [&str; 5] = ["{", "[{", "<!", "<html", "```"];
 const TRACE: [&str; 4] = ["Traceback ", "thread '", "at ", "goroutine "];
-
-const SECRET_NAMES: [&str; 9] = [
-    "bearer",
-    "authorization",
-    "api-key",
-    "api_key",
-    "apikey",
-    "access_token",
-    "password",
-    "passwd",
-    "secret",
-];
-const SECRET_PREFIXES: [&str; 14] = [
-    "sk-",
-    "sk_",
-    "rk_",
-    "ghp_",
-    "gho_",
-    "ghu_",
-    "ghs_",
-    "ghr_",
-    "github_pat_",
-    "glpat-",
-    "xox",
-    "AKIA",
-    "AIza",
-    "eyJ",
-];
-const SHORTEST_TOKEN: usize = 12;
-/// Ids and model names are made of shorter runs.
-const OPAQUE_RUN: usize = 20;
 
 /// What the chat's error row says about this result.
 pub(super) fn error_text(data: &SessionResult) -> &str {
@@ -61,53 +33,7 @@ pub(super) fn failure_reason(error: &str) -> String {
     if line.is_empty() || TRACE.iter().any(|start| line.starts_with(start)) {
         return UNEXPLAINED.to_owned();
     }
-    super::truncate_push_body(&without_secrets(line))
-}
-
-fn without_secrets(line: &str) -> String {
-    let mut named = false;
-    let words = line.split_whitespace().map(|word| {
-        let bare = word.trim_matches(|c: char| !c.is_alphanumeric());
-        let lower = bare.to_ascii_lowercase();
-        let scheme = lower == "bearer" || (named && lower == "basic");
-        let names = scheme || SECRET_NAMES.contains(&lower.as_str());
-        let secret = named && !names;
-        named = scheme || (names && word.ends_with([':', '=']));
-        if secret || is_token(bare) {
-            return Cow::Owned(word.replacen(bare, "\u{2026}", 1));
-        }
-        without_assigned_secret(word)
-    });
-    words.collect::<Vec<_>>().join(" ")
-}
-
-fn is_token(word: &str) -> bool {
-    let opaque = |run: &str| {
-        run.len() >= OPAQUE_RUN
-            && run.contains(|c: char| c.is_ascii_digit())
-            && run.contains(|c: char| c.is_ascii_alphabetic())
-    };
-    let known = word.len() >= SHORTEST_TOKEN && SECRET_PREFIXES.iter().any(|p| word.starts_with(p));
-    known || word.split(|c: char| !c.is_ascii_alphanumeric()).any(opaque)
-}
-
-/// `key=value` keeps its name. An address loses its login and its query.
-fn without_assigned_secret(word: &str) -> Cow<'_, str> {
-    if let Some((scheme, rest)) = word.split_once("://") {
-        let end = rest.find(['?', '#']).unwrap_or(rest.len());
-        let host = rest[..end].find('/').unwrap_or(end);
-        let start = rest[..host].rfind('@').map_or(0, |at| at + 1);
-        return Cow::Owned(format!("{scheme}://{}", &rest[start..end]));
-    }
-    let assigned = word.split_once(['=', ':']).filter(|(name, value)| {
-        let name = name.trim_matches(|c: char| !c.is_alphanumeric());
-        let name = name.to_ascii_lowercase();
-        !value.is_empty() && SECRET_NAMES.iter().any(|secret| name.ends_with(secret))
-    });
-    match assigned {
-        Some((name, _)) => Cow::Owned(with_ellipsis(&word[..=name.len()])),
-        None => Cow::Borrowed(word),
-    }
+    super::truncate_push_body(&failure_secrets::without_secrets(line))
 }
 
 /// Why the queue waits, short enough for its row.
@@ -196,5 +122,64 @@ mod tests {
             assert_eq!(failure_reason(error), reason, "{error}");
         }
         assert_eq!(failure_reason(&long).chars().count(), 200);
+    }
+
+    #[test]
+    fn a_named_header_loses_its_value_however_it_is_written() {
+        for (error, reason) in [
+            ("Bad x-api-key: V given", "Bad x-api-key: … given"),
+            ("Bad x-api-key : V given", "Bad x-api-key : … given"),
+            ("Bad x-api-key :V given", "Bad x-api-key :… given"),
+            (
+                "Bad X-Goog-Api-Key = V given",
+                "Bad X-Goog-Api-Key = … given",
+            ),
+            ("ACME_API_KEY=V given", "ACME_API_KEY=… given"),
+            ("Bad API key: V given", "Bad API key: … given"),
+            ("x-auth-token: V given", "x-auth-token: … given"),
+            (
+                r#"Sent "x-api-key": "V" twice"#,
+                r#"Sent "x-api-key": "…" twice"#,
+            ),
+            (
+                r#"Sent \"x-api-key\" : \"V\" twice"#,
+                r#"Sent \"x-api-key\" : \"…\" twice"#,
+            ),
+            ("password = 'first V' given", "password = '… given"),
+            ("password='first V' given", "password=… given"),
+            ("Authorization: V given", "Authorization: … given"),
+            (
+                "Authorization: Token V given",
+                "Authorization: Token … given",
+            ),
+            (
+                "Authorization : Bearer V given",
+                "Authorization : Bearer … given",
+            ),
+            (
+                "Authorization=Bearer V given",
+                "Authorization=Bearer … given",
+            ),
+            ("authorization:Basic V given", "authorization:Basic … given"),
+            (
+                "proxy-authorization: Basic V given",
+                "proxy-authorization: Basic … given",
+            ),
+            (
+                r#"Authorization: Digest username="V", realm="a V", response="V" given"#,
+                r#"Authorization: Digest …", given"#,
+            ),
+            ("Cookie: first=V; second=V given", "Cookie: …; given"),
+            ("Invalid x-api-key", "Invalid x-api-key"),
+            ("ACME_API_KEY is not set", "ACME_API_KEY is not set"),
+            (
+                "max_tokens: 4096 is too many",
+                "max_tokens: 4096 is too many",
+            ),
+            ("Wrong password, try again", "Wrong password, try again"),
+        ] {
+            let error = error.replace('V', "example-key");
+            assert_eq!(failure_reason(&error), reason, "{error}");
+        }
     }
 }
