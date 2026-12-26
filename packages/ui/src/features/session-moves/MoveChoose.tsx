@@ -85,7 +85,11 @@ function TargetSelect(props: { targets: Targets; value?: string; disabled: boole
 function useTarget(request: HandOffRequest, targets: Targets, connect: MoveChooseProps['connect'], open?: string) {
   const [chosen, setChosen] = useState<string | undefined>(open && `worker:${open}`);
   const all = allTargets(targets);
-  const suggested = suggestedTarget(targets, request.suggestion?.target);
+  const suggested = request.suggestion?.target
+    ? suggestedTarget(targets, request.suggestion.target)
+    : targets.workers.length === 1
+      ? all.find((t) => t.kind === 'worker')
+      : undefined;
   const target = all.find((t) => targetId(t) === chosen) ?? (chosen ? undefined : suggested);
   const worker = target?.kind === 'worker' ? target.worker : undefined;
   const workerId = worker?.id;

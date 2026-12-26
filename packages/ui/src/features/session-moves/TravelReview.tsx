@@ -43,19 +43,37 @@ export function Section<T>({
 }) {
   if (!list.total) return null;
   const more = list.total - list.items.length;
+  const rows = (
+    <ul className="flex min-w-0 flex-col gap-0.5 font-mono text-xs">
+      {list.items.map((item, i) => (
+        <li key={i} className="wrap-anywhere">
+          {render(item)}
+        </li>
+      ))}
+      {more > 0 && <li className="font-sans text-muted-foreground">and {more} more</li>}
+    </ul>
+  );
+  const summary = (
+    <>
+      {title} · {list.total}
+    </>
+  );
+  if (list.total > 3)
+    return (
+      <details>
+        <summary
+          data-testid={'hand-off-list-' + title.toLowerCase().replace(/ /g, '-')}
+          className={ITEM + ' cursor-pointer'}
+        >
+          {summary}
+        </summary>
+        {rows}
+      </details>
+    );
   return (
     <section className="flex min-w-0 flex-col gap-1">
-      <h4 className={ITEM}>
-        {title} · {list.total}
-      </h4>
-      <ul className="flex min-w-0 flex-col gap-0.5 font-mono text-xs">
-        {list.items.map((item, i) => (
-          <li key={i} className="wrap-anywhere">
-            {render(item)}
-          </li>
-        ))}
-        {more > 0 && <li className="font-sans text-muted-foreground">and {more} more</li>}
-      </ul>
+      <h4 className={ITEM}>{summary}</h4>
+      {rows}
     </section>
   );
 }
