@@ -159,7 +159,12 @@ export function UnsentNotices() {
             key={entry.id}
             entry={entry}
             onRestore={() => restore(entry)}
-            onDiscard={() => settle(entry)}
+            onDiscard={() => {
+              if (!settle(entry)) return;
+              const here = getDraftConfig(threadId);
+              if (entry.setup?.taskKey && here && !here.task && here.taskKey === entry.setup.taskKey)
+                patchDraftConfig(threadId, { taskKey: undefined });
+            }}
           />
         );
       })}

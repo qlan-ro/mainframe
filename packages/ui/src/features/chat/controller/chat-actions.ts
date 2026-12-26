@@ -27,6 +27,7 @@ import {
   recoverStopped,
   submitSend,
   withAttachments,
+  withUploads,
   type KeyedPending,
   type SentMessage,
 } from './send-outcome';
@@ -143,10 +144,6 @@ async function deliver(host: ChatActionHost, sent: SentMessage, unsentId: string
     reportUnsent(unsentId);
     throw error;
   }
-}
-
-function withUploads(sent: SentMessage, attachmentIds: readonly string[] | undefined): SentMessage {
-  return attachmentIds?.length ? { ...sent, pending: { ...sent.pending, attachmentIds } } : sent;
 }
 
 export async function retryChatMessage(host: ChatActionHost, clientId: string, remedy?: PromptRemedy): Promise<void> {

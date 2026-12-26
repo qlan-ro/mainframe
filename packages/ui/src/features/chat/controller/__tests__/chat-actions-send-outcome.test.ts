@@ -175,7 +175,7 @@ it('marks what a Stop left parked for the field, but not a send of this window t
   expect(held()).toMatchObject([{ messageId: 'phone', back: { state: 'asking', stopped: true } }]);
 });
 
-it.each(['inserted', 'withdrawn'] as const)(
+it.each(['inserted', 'withdrawn', 'uncertain'] as const)(
   'starts the attached task only when the first prompt is accepted (%s)',
   async (kind) => {
     const rig = makeHost({ running: false });
@@ -198,6 +198,13 @@ it.each(['inserted', 'withdrawn'] as const)(
     const message = { ...makeMsg(task.prompt), metadata: unsentMetadata(id) };
     await sendChatMessage(rig.host, message as unknown as AppendMessage);
     expect(status).toBe('open');
+    if (kind === 'uncertain') {
+      await rig.settle(0, { kind, error: new Error('connection closed') });
+      expect(status).toBe('open');
+      await reconcileKnown(rig.host, new Set([await keyedMessageId(CHAT, rig.keys()[0]!)]));
+      expect(status).toBe('in_progress');
+      return;
+    }
     await rig.settle(0, kind === 'inserted' ? { kind, messageId: 'm1' } : withdrawn('session_cancel'));
     expect(status).toBe(kind === 'inserted' ? 'in_progress' : 'open');
   },

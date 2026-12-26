@@ -9,7 +9,8 @@ import {
 import { mfToast } from '@/lib/toast';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { keepDraft } from '../composer/queue/kept-drafts';
-import { dropUnsent, getUnsent } from '../composer/unsent/unsent-store';
+import { acceptUnsent } from './send-outcome';
+import { getUnsent } from '../composer/unsent/unsent-store';
 import type { ChatActionHost } from './chat-actions';
 import { keyedMessageId } from './keyed-message-id';
 
@@ -86,7 +87,7 @@ export async function reconcileKnown(host: ChatActionHost, messageIds: ReadonlyS
     if (status !== 'failed' || !idempotencyKey) continue;
     if (!messageIds.has(await keyedMessageId(host.getDaemonId(), idempotencyKey))) continue;
     host.dispatch({ type: 'local.message.reconciled', clientId });
-    dropUnsent(unsentId);
+    acceptUnsent(host, unsentId);
   }
 }
 

@@ -9,9 +9,14 @@ function SetupList({ onBegin }: { onBegin: () => void }) {
   const { setup, rows, failed, update, reload } = useLocalSetup(onBegin);
   if (failed)
     return (
-      <Button variant="outline" onClick={reload}>
-        Check providers again
-      </Button>
+      <div>
+        <p role="alert" className="text-body text-fail">
+          Couldn’t check which providers are installed.
+        </p>
+        <Button data-testid="provider-check-retry" variant="outline" onClick={reload}>
+          Check providers again
+        </Button>
+      </div>
     );
   if (!setup || rows.some((row) => row.account === 'signed-in') || !rows.length) return null;
   return (

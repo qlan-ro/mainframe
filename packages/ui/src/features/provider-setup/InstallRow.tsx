@@ -18,7 +18,7 @@ export function InstallRow({ checkAgain, ...props }: InstallProps & { checkAgain
   const notice =
     run?.error ??
     blocked ??
-    (running ? (run.step === 'sign-in' ? 'Finish signing in in your browser' : 'Installing…') : undefined);
+    (running ? (run.step === 'sign-in' ? 'Finish signing in through your browser' : 'Installing…') : undefined);
   const state = !installed ? 'Not installed' : account === 'signed-out' ? 'Needs sign-in' : 'Installed';
   const action = <SetupAction {...props} />;
   if (checkAgain)
@@ -57,6 +57,7 @@ function SetupAction({ row, api, canRun, update }: InstallProps) {
   const { provider, run, installed, blocked } = row;
   const running = run?.state === 'running';
   const cancel = running && run.step === 'sign-in';
+  const signInUrl = cancel ? run.signInUrl : undefined;
   const action = cancel ? api.cancelSignIn : installed ? api.signIn : api.install;
   const label = cancel ? 'Cancel sign-in' : running ? 'Installing…' : installed ? 'Sign in' : 'Install';
   const start = async () => {
@@ -71,19 +72,31 @@ function SetupAction({ row, api, canRun, update }: InstallProps) {
   };
   return blocked || !canRun ? (
     <Button
-      data-testid={'provider-setup-docs-' + provider}
+      data-testid={'provider-docs-' + provider}
       variant="outline"
       onClick={() => void getHost().shell.openExternal(row.docsUrl)}
     >
       Setup instructions
     </Button>
   ) : (
-    <Button
-      data-testid={'provider-setup-action-' + provider}
-      disabled={busy || (running && !cancel)}
-      onClick={() => void start()}
-    >
-      {label}
-    </Button>
+    <>
+      {signInUrl && (
+        <Button
+          data-testid={'provider-open-sign-in-' + provider}
+          variant="outline"
+          size="xs"
+          onClick={() => void getHost().shell.openExternal(signInUrl)}
+        >
+          Open sign-in page
+        </Button>
+      )}
+      <Button
+        data-testid={'provider-setup-' + provider}
+        disabled={busy || (running && !cancel)}
+        onClick={() => void start()}
+      >
+        {label}
+      </Button>
+    </>
   );
 }

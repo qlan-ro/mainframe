@@ -17,6 +17,7 @@ import { TASK_STOP_ADAPTER } from '@/features/session-panel/task-stop';
 import { delegatedTasksOf, type DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 import { useSessionItems } from '../../orchestration/use-session-items';
 import { isTurnOpen, useChatExtras } from '../../runtime/chat-extras';
+import { inOrder } from '../queue/collection';
 import { useHeldQueue } from '../queue/held-queue-store';
 import { focusComposerOf } from '../focus-composer';
 import { stopAgentTasks } from './stop-agent-tasks';
@@ -76,13 +77,11 @@ export function useComposerStop(): ComposerStop {
       ),
       ...delegated.map((row) => cancelDelegatedTask(chatId, row.taskId).then(() => 1)),
     ];
-    if (running)
-      work.push(
-        extras
-          .cancel()
-          .then(() => extras.holdParked())
-          .then(() => 0),
-      );
+    if (running) {
+      const stopped = extras.cancel().then(() => extras.holdParked());
+      work.push(stopped.then(() => 0));
+      void inOrder(chatId, () => stopped.catch(() => {}));
+    }
     void Promise.allSettled(work).then((results) => {
       const failed = results.find((r) => r.status === 'rejected');
       if (!failed) {
