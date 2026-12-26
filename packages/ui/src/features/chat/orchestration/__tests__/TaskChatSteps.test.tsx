@@ -133,12 +133,12 @@ it.each([
   const earlier = Array.from({ length: 24 }, (_, i) => assistant([text(`step ${i}`)], `a${i}`));
   show({ messages: [...earlier, user(again, 'follow-up')] }, { prompt: BRIEF });
   const prompt = within(screen.getByTestId('chat-agent-prompt'));
-  expect(prompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From another chat');
+  expect(prompt.queryByTestId('chat-agent-message-attribution')).toBeNull();
   expect(screen.queryAllByTestId('chat-agent-message-card-follow-up').map((card) => card.textContent)).toEqual(
     by.map((from) => expect.stringContaining(from)),
   );
-  await userEvent.click(prompt.getByRole('button', { name: 'Read more', expanded: false }));
-  expect(prompt.getByRole('button', { name: 'Show less', expanded: true })).toBeVisible();
+  await userEvent.click(prompt.getByText(/^Asked:/));
+  expect(screen.getByTestId('chat-agent-prompt')).toHaveAttribute('open');
   expect(screen.getAllByText(BRIEF)).toHaveLength(2);
 });
 

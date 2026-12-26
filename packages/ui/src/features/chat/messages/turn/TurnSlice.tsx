@@ -1,3 +1,4 @@
+import { agentCall, AgentBatch } from './AgentBatch';
 import { useTraceExplored } from './use-trace-turn-state';
 import { BotThreadName } from '../bot-thread-context';
 import { memo, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -169,7 +170,24 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   const opener = openerOf(slice);
   if (opener) entries.push(opener);
   if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
-  for (const step of steps) {
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]!;
+    if (agentCall(step) && steps[i + 1] && agentCall(steps[i + 1]!)) {
+      const start = i;
+      while (steps[i + 1] && agentCall(steps[i + 1]!)) i++;
+      const batch = steps.slice(start, i + 1);
+      if (open || batch.some((item) => hidden.includes(item.key)))
+        entries.push(
+          <SliceWork key={step.key} turnKey={slice.turnKey} open={open} retained={plain} className="py-0.5">
+            <AgentBatch steps={batch}>
+              {batch.flatMap((item) =>
+                stepEntries(slice, item, { open, mounted: true, ended, running, retained: plain }),
+              )}
+            </AgentBatch>
+          </SliceWork>,
+        );
+      continue;
+    }
     const mounted = open || hidden.includes(step.key);
     entries.push(...stepEntries(slice, step, { open, mounted, ended, running, retained: plain }));
   }

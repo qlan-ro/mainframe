@@ -26,7 +26,7 @@ import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/ma
 import { parseAgentMessage } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { boundedMessageComponents } from '../bounded-messages';
 import { MessageRenderBoundary } from '../MessageRenderBoundary';
-import { AgentMessageCard } from '../AgentMessageCard';
+
 import { AssistantMessage } from '../AssistantMessage';
 import { NestedTranscriptProvider } from '../nested-transcript-context';
 import type { AgentOutcome } from './agent-outcome';
@@ -209,7 +209,7 @@ function usePromptView(
 ) {
   return useMemo(() => {
     const first = startsLate || (bare && !prompt) ? undefined : promptMessage(messages, prompt);
-    const attributedPromptId = first && parseAgentMessage(rawUserText(first)) ? first.id : undefined;
+    const attributedPromptId = bare && first && parseAgentMessage(rawUserText(first)) ? first.id : undefined;
     const asked = attributedPromptId ? '' : prompt || (first ? userText(first) : '');
     const steps = [...nested.units].map(
       ([id, units]) => [id, own ? units.filter((unit) => !nested.answer.has(unit)) : units] as const,
@@ -222,20 +222,16 @@ function usePromptView(
 
 function StepPrompt({ props, asked }: { props: AgentStepsProps; asked: string }) {
   if (!asked || props.bare) return null;
-  if (props.promptFromChatId && props.prompt) {
-    return (
-      <div data-testid="chat-agent-prompt" className="flex min-w-0 flex-col">
-        <AgentMessageCard
-          messageId={props.toolCallId}
-          parsed={{ type: 'agent-message', message: { fromChatId: props.promptFromChatId, kind: 'task', body: asked } }}
-        />
-      </div>
-    );
-  }
   return (
-    <Block label={props.promptLabel ?? 'Prompt'} testId="chat-agent-prompt">
+    <details data-testid="chat-agent-prompt" className="min-w-0">
+      <summary
+        data-testid={'chat-agent-request-' + props.toolCallId}
+        className="cursor-pointer truncate text-[13px] text-muted-foreground focus-visible:focus-line-inset"
+      >
+        Asked: {asked}
+      </summary>
       <Prose text={asked} />
-    </Block>
+    </details>
   );
 }
 

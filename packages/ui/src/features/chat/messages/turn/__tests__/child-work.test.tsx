@@ -127,6 +127,7 @@ it('opens an agent on the model its call chose, its prompt, its steps as rows an
   const args = { subagent_type: 'code-reviewer', prompt: 'Review it' };
   show(turn(agent({ args: { ...args, model: 'opus' } }), agent({ toolCallId: 'plain', args, messages: [] })));
   fireEvent.click(header());
+  fireEvent.click(screen.getByTestId('chat-agent-batch-agent-toggle'));
   fireEvent.click(screen.getByTestId('chat-row-agent-toggle'));
   openAgentWork();
   expect(screen.getByTestId('chat-agent-model')).toHaveTextContent('Model opus');
@@ -142,6 +143,7 @@ it('keeps the same call in two agents apart', () => {
     agent({ toolCallId: id, messages: [assistant([bash('same', `echo ${id}`)], 'm')] as ThreadMessage[] });
   show(turn(inner('one'), inner('two')));
   fireEvent.click(header());
+  fireEvent.click(screen.getByTestId('chat-agent-batch-one-toggle'));
   fireEvent.click(screen.getByTestId('chat-row-one-toggle'));
   fireEvent.click(screen.getByTestId('chat-row-two-toggle'));
   openAgentWork();
@@ -149,4 +151,12 @@ it('keeps the same call in two agents apart', () => {
   fireEvent.click(first!);
   expect(first).toHaveAttribute('aria-expanded', 'true');
   expect(second).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('summarises siblings until the reader opens their list and request', () => {
+  useUiPrefs.setState({ finishedWork: 'open' });
+  show(turn(agent(), agent({ toolCallId: 'other' })));
+  fireEvent.click(screen.getByTestId('chat-agent-batch-agent-toggle'));
+  fireEvent.click(screen.getByTestId('chat-row-agent-toggle'));
+  expect(screen.getByTestId('chat-agent-prompt')).toHaveTextContent('Asked: Review it');
 });

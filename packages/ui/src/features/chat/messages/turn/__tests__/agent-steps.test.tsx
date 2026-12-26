@@ -94,13 +94,13 @@ describe('what its transcript holds', () => {
     expect(agent().getByTestId('chat-error-block')).toHaveTextContent('Provider disconnected');
   });
 
-  it('keeps the initial task prompt attributed inside the parent transcript', () => {
+  it('folds the task request without repeating the parent session', () => {
     const wrapped = `<mainframe-agent-message from="parent" kind="task">\n${PROMPT}\n</mainframe-agent-message>`;
     show([user(wrapped, 'p'), assistant([text('Ok.')], 'a')], { prompt: PROMPT });
     expect(agent().getAllByText(PROMPT)).toHaveLength(1);
     const taskPrompt = within(agent().getByTestId('chat-agent-prompt'));
-    expect(taskPrompt.getByTestId('chat-user-bubble')).toHaveTextContent(PROMPT);
-    expect(taskPrompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From another chat');
+    expect(taskPrompt.getByText('Asked: ' + PROMPT)).toBeVisible();
+    expect(taskPrompt.queryByTestId('chat-agent-message-attribution')).toBeNull();
     expect(screen.getByTestId('agent')).not.toHaveTextContent('mainframe-agent-message');
   });
 
@@ -126,7 +126,7 @@ describe('what its transcript holds', () => {
     const delivered = prompt(result('t1'), 'r', { turn: 'p', part: 1, absorbedBy: ['kid'] });
     show([asked, assistant([task], 'a'), delivered, assistant([text('Ok.')], 'a2')], { prompt: PROMPT });
     expect(agent().queryByTestId('chat-task-result-t1')).toBeNull();
-    expect(agent().queryByText('No races.')).toBeNull();
+    expect(agent().getByText('No races.')).toBeVisible();
     fireEvent.click(agent().getByTestId('chat-tool-delegate-task-card-toggle'));
     expect(await agent().findByText('No races.')).toBeVisible();
   });
