@@ -1,10 +1,6 @@
-/**
- * The question gate on shadcn Questionnaire (#472): what it shows of a question,
- * and the answers it sends in both shapes, `updatedInput.answers` (what the CLI
- * reads) and `questionAnswers` (what the daemon saves).
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
+import { compile } from 'tailwindcss';
 import type { GateSource } from '../use-gate-queue';
 import { arm, asker, click, composerDraft, gate, reply, show } from './gate-fixture';
 
@@ -254,10 +250,34 @@ describe('the keyboard when a question opens', () => {
     document.querySelectorAll('body > textarea, body > button').forEach((element) => element.remove());
   });
 
-  it('goes from an empty message box to the first answer', () => {
-    field();
+  it('moves from an empty message box to the first answer and back on a letter', () => {
+    const input = field();
     ask([FORMAT]);
-    expect(screen.getByRole('radio', { name: 'MP4' })).toHaveFocus();
+    const first = screen.getByRole('radio', { name: 'MP4' });
+    expect(first).toHaveFocus();
+
+    fireEvent.keyDown(first, { key: 'a' });
+    expect(input).toHaveFocus();
+  });
+
+  it.each([
+    ['shows', 'without', false],
+    ['hides', 'with', true],
+  ] as const)('%s shortcuts on a focused question %s a draft', async (_, _when, written) => {
+    composerDraft.written = written;
+    ask([FORMAT]);
+    screen.getByRole('radio', { name: 'MP4' }).focus();
+    const card = byId('chat-question-gate');
+    const { build } = await compile('@tailwind utilities;');
+    const sheet = document.createElement('style');
+    sheet.textContent = build([...card.classList]);
+    card.append(sheet);
+
+    for (const digit of ['1', '2']) {
+      const shortcut = screen.getByText(digit);
+      if (written) expect(shortcut).not.toBeVisible();
+      else expect(shortcut).toBeVisible();
+    }
   });
 
   it('stays with a message being written, and with anything else that has it', () => {
