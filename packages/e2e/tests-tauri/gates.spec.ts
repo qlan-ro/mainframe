@@ -139,7 +139,8 @@ test.describe('§permission gate details', () => {
     await page.locator('[data-testid="chat-permission-details-toggle"]').click();
     const pre = page.locator('[data-testid="chat-permission-details-pre"]');
     await expect(pre).toBeVisible({ timeout: 5_000 });
-    // Recording's onPermission input: {"file_path":"/tmp/mf-e2e-test.txt","content":"hello"}
+    // Recording's onPermission input: {"file_path":"/tmp/mf-e2e-test.txt","content":"hello","userModified":false}.
+    // The last field is what the card does not show, so it offers Details.
     await expect(pre).toContainText('/tmp/mf-e2e-test.txt');
     await expect(pre).toContainText('hello');
 

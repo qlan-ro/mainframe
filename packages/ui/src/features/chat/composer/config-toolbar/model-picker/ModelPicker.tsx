@@ -21,7 +21,7 @@ import { PickerList, type PickerListProps } from './PickerList';
 import { PickerStrip } from './PickerStrip';
 import { PickerTune } from './PickerTune';
 import { pickerKeyDown } from './picker-keys';
-import type { PickerRow } from './picker-catalog';
+import { rowKey, type PickerRow } from './picker-catalog';
 import type { ModelPickerProps } from './picker-props';
 import { FAVOURITES, usePickerView, type PickerView } from './use-picker-view';
 import { usePickerPick } from './use-picker-pick';
@@ -62,12 +62,8 @@ function PickerBody(original: ModelPickerProps) {
   const root = useRef<HTMLDivElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const view = usePickerView(props);
-  const { pending, pick, busy } = usePickerPick(
-    original,
-    view.activeId,
-    original.model?.id ?? original.chat.model ?? '',
-    () => view.setBrowse(null),
-  );
+  const runningId = original.model?.id ?? original.chat.model ?? '';
+  const { pending, pick, busy } = usePickerPick(original, view.activeId, runningId, () => view.setBrowse(null));
 
   const focusSearch = () => searchField.current?.focus();
   const light = (key: string | null, focus = false) => lightStop(view, root.current, key, focus);
@@ -78,6 +74,8 @@ function PickerBody(original: ModelPickerProps) {
   };
   const { said, toggleFavourite } = useFavouriteToggle(view, light, focusSearch);
   useOpeningFocus(root, searchField);
+  const running = rowKey(original.chat.adapterId, runningId);
+  const inUse = original.warning?.pending && running !== view.selectedKey ? running : null;
   const keyDeps = { view, pending: pending != null, pick: choose, light, toggleFavourite, focusSearch };
 
   return (
@@ -93,6 +91,7 @@ function PickerBody(original: ModelPickerProps) {
         props={props}
         view={view}
         pending={pending}
+        inUse={inUse}
         pick={choose}
         light={light}
         toggleFavourite={toggleFavourite}

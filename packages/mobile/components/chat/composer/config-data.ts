@@ -136,7 +136,7 @@ export const PERM_MODES: PermModeDef[] = [
   { id: 'default', label: 'Interactive', note: 'Approve every action', tint: 'green' },
   { id: 'acceptEdits', label: 'Auto-edits', note: 'Edits auto-applied; commands ask', tint: 'amber' },
   { id: 'auto', label: 'Auto', note: 'The agent decides what needs approval', tint: 'amber' },
-  { id: 'yolo', label: 'Unattended', note: 'Runs without prompts', tint: 'red' },
+  { id: 'yolo', label: 'Unattended', note: 'Edits, runs commands and goes online. Never asks', tint: 'red' },
 ];
 
 /** Codex runs commands inside the project folder on its own once edits are allowed. */

@@ -56,6 +56,7 @@ export function PermissionSection({ control, className }: { control: PermissionC
         pending={control.asking ? 'yolo' : null}
         resendsSame={control.resendsSame}
         onAsk={setAsked}
+        pointed={hover}
         onHover={setHover}
         describedBy={hintId}
         onCommit={(id) => control.onSelect(id as ExecutionMode)}

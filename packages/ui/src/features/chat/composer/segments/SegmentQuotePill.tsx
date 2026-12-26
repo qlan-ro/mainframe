@@ -1,7 +1,7 @@
 /**
  * SegmentQuotePill — the quote block on a committed segment or the pending
  * live segment (spec §2.2, C14): a 2 px rule, the quote on one line with the
- * whole of it in the tooltip, and where it is from. Plain-prop driven: the
+ * whole of it in the tooltip, and where it is from at its right. Plain-prop driven: the
  * native quote compound (`ComposerPrimitive.Quote/QuoteText/QuoteDismiss`)
  * renders the single `composer.quote` cell, and nothing writes that cell
  * anymore — the multi-quote segment model replaced it.
@@ -28,13 +28,13 @@ export function SegmentQuotePill({
       data-segment-id={segmentId}
       className="group/quote relative flex items-start gap-2 py-0.5 pr-0.5 pl-3 before:absolute before:inset-y-[3px] before:left-0 before:w-0.5 before:rounded-full before:bg-hairline-strong"
     >
-      <span className="flex min-w-0 flex-1 flex-col text-muted-foreground">
+      <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3 text-muted-foreground">
         <Popover>
           <PopoverTrigger asChild>
             <button
               type="button"
               data-testid="composer-quote-text"
-              className="block max-w-full text-left text-control/[19px] focus-visible:focus-line"
+              className="block min-w-0 text-left text-control/[19px] focus-visible:focus-line"
             >
               <FadeLabel contentClassName="max-h-[40vh] overflow-y-auto whitespace-pre-wrap">{quote}</FadeLabel>
             </button>
@@ -43,7 +43,7 @@ export function SegmentQuotePill({
             {quote}
           </PopoverContent>
         </Popover>
-        {source && <FadeLabel className="mt-px text-caption/[19px]">{source}</FadeLabel>}
+        {source && <FadeLabel className="shrink-0 text-caption/[19px]">{source}</FadeLabel>}
       </span>
       <Button
         type="button"

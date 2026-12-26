@@ -79,7 +79,7 @@ function ControlsPanel({
   autoAllowed?: boolean;
 }) {
   return (
-    <div className="mx-4 my-3 flex flex-wrap items-center gap-3 ">
+    <div className="flex flex-wrap items-center gap-3 border-t px-4 py-3">
       <PlanExecModeControl value={execMode} onChange={setExecMode} autoAllowed={autoAllowed} />
       <div className="flex-1" />
       <PlanClearContextCheck checked={clearContext} onChange={setClearContext} />
@@ -255,7 +255,7 @@ export function PlanGate(props: PlanGateProps) {
         <GateHead
           icon={<SquareCheckIcon className="size-3.5" />}
           tileClassName="bg-primary/12 text-accent-ink"
-          eyebrow={gateEyebrow(title ? 'Ready to implement' : 'Plan', context, { withTitle: true })}
+          eyebrow={gateEyebrow(title ? 'Plan · ready to implement' : 'Plan', context, { withTitle: true })}
           title={title || 'Ready to implement'}
           titleFades={!!title}
         />

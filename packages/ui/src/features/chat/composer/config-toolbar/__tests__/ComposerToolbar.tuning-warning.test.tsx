@@ -48,7 +48,10 @@ describe('once the chat has messages', () => {
       expect(dialog()).toHaveTextContent(
         `Changing model or reasoning effort will invalidate cached context, so your next message re-sends the conversation${row.size} as new input, contributing to your usage or cost.`,
       );
-    } else expect(dialog()).toHaveTextContent('Resending' + row.size + ' may cost more');
+    } else
+      expect(dialog()).toHaveTextContent(
+        `Next message re-sends ${row.size.replace(/[()]/g, '').trim() || 'the conversation'}`,
+      );
     click('cancel');
     expect(dialog()).toBeNull();
     expectNothingPatched();
@@ -101,7 +104,7 @@ describe('once the chat has messages', () => {
         fireEvent.click(screen.getByTestId('composer-model-opus-bar-max'));
       }
 
-      expect(dialog()).toHaveTextContent('may cost more');
+      expect(dialog()).toHaveTextContent('Next message re-sends');
       expectNothingPatched();
       click('confirm');
 

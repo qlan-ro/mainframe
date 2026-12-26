@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import type { VoiceMode } from '@qlan-ro/mainframe-types';
 import { addCaption, captionPiece, type CaptionPiece } from '@qlan-ro/mainframe-client-core/voice/captions';
 import type { Speech, VoiceClock, VoiceMedia, VoiceTarget } from '@qlan-ro/mainframe-client-core/voice/ports';
-import { VoiceEngine, type VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
+import { VoiceEngine, type VoicePhase, type VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 import { connectLive } from './platform/live-connection';
 import { startRecording } from './platform/recorder';
 import { keepOneVoice } from './one-voice';
@@ -87,7 +87,13 @@ const clock: VoiceClock = {
 /** Outlives a session: words can come back after the next one began. */
 const composers = new Map<string, NonNullable<VoiceSubject['keepDraft']>>();
 
+/** A dictation is over once its words are in the message box. */
+function endDictation(): void {
+  if (useVoiceUi.getState().subject?.dictate && voiceEngine.getSnapshot().phase !== 'off') void voiceEngine.end();
+}
+
 function keepDraft(targetId: string, text: string): void {
+  if (voiceEngine.getSnapshot().targetId === targetId) queueMicrotask(endDictation);
   const composer = composers.get(targetId);
   if (composer) return composer(text);
   useVoiceUi.setState(({ drafts }) => ({
@@ -104,7 +110,7 @@ export const voiceEngine = new VoiceEngine({
   keepDraft,
 });
 
-keepOneVoice(voiceEngine);
+keepOneVoice(voiceEngine, endDictation);
 
 export function useVoiceSnapshot(): VoiceSnapshot {
   return useSyncExternalStore(voiceEngine.subscribe, voiceEngine.getSnapshot);
@@ -115,6 +121,14 @@ export function useVoiceIsHere(key: unknown): boolean {
   const { phase } = useVoiceSnapshot();
   const subject = useVoiceUi((s) => s.subject);
   return phase !== 'off' && key !== undefined && subject?.key === key;
+}
+
+const DICTATING = new Set<VoicePhase>(['connecting', 'ready', 'listening', 'working']);
+
+/** Whether the voice that is on only writes words into the message box, and nothing is wrong with it. */
+export function useDictating(): boolean {
+  const { phase, notice } = useVoiceSnapshot();
+  return useVoiceUi((s) => s.subject?.dictate === true) && !notice && DICTATING.has(phase);
 }
 
 export async function startVoice(subject: VoiceSubject, mode: VoiceMode): Promise<void> {

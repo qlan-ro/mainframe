@@ -1,21 +1,19 @@
 import { Hint } from '@/components/ui/hint';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useInputLevel } from './platform/input-level';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
-import type { CaptionPiece } from '@qlan-ro/mainframe-client-core/voice/captions';
 import type { VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 import { Button } from '@/components/ui/button';
 
 import { applyFix, FIX_LABELS, retryVoice } from './voice-actions';
-import { useVoiceSnapshot, useVoiceUi, voiceEngine } from './voice-session';
+import { useVoiceSnapshot, useVoiceUi } from './voice-session';
 import { UnconfirmedWords } from './UnconfirmedWords';
 import { useNoSound, useVoiceView } from './use-voice-view';
+import { useVoiceTime } from './use-voice-time';
 import { VoiceControls } from './VoiceControls';
 import { VoiceStateIcon } from './VoiceStateIcon';
 import type { VoiceView } from './voice-view';
-
-const CAPTION_CHARS = 160;
 
 /** Waits a frame, as a chat that opens focuses its message box first, and stays away once the person typed or clicked. */
 function focusUnlessUsed(panel: RefObject<HTMLElement | null>): void {
@@ -32,46 +30,20 @@ function focusUnlessUsed(panel: RefObject<HTMLElement | null>): void {
     });
 }
 
-/** The end of a caption: the newest words are the ones to read. */
-function tail(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim();
-  if (line.length <= CAPTION_CHARS) return line;
-  return `…${line.slice(-CAPTION_CHARS).replace(/^\S*\s/, '')}`;
-}
-
-function VoiceDetail({ view, caption }: { view: VoiceView; caption: CaptionPiece | null }) {
-  if (view.detail) {
-    return (
-      <p data-testid="voice-detail" role={view.tone === 'fail' ? 'alert' : undefined} className="min-w-0 flex-1">
-        {view.detail}
-      </p>
-    );
-  }
+function VoiceDetail({ view }: { view: VoiceView }) {
   return (
-    <p data-testid="voice-caption" className="min-w-0 flex-1 wrap-anywhere">
-      {caption && (
-        <>
-          <span className="font-medium text-foreground">{caption.who === 'you' ? 'You' : 'Voice'}</span>{' '}
-          {tail(caption.text)}
-        </>
-      )}
+    <p data-testid="voice-detail" role={view.tone === 'fail' ? 'alert' : undefined} className="min-w-0">
+      {view.detail}
     </p>
   );
 }
 
 function VoiceUsage() {
-  const [usage, setUsage] = useState(() => voiceEngine.usage());
-  useEffect(() => {
-    const timer = setInterval(() => setUsage(voiceEngine.usage()), 1_000);
-    return () => clearInterval(timer);
-  }, []);
-  const seconds = Math.floor(usage.elapsedMs / 1_000);
-
-  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const { time, cost } = useVoiceTime();
   return (
     <Hint label="Voice time and its estimated cost">
-      <span data-testid="voice-usage" className="shrink-0 tabular-nums">
-        {time} · about ${usage.estimatedCostUsd.toFixed(2)}
+      <span data-testid="voice-usage" className="shrink-0 text-sm tabular-nums">
+        {time} · about {cost}
       </span>
     </Hint>
   );
@@ -96,6 +68,15 @@ function VoiceRemedies({ view }: { view: VoiceView }) {
   );
 }
 
+/** While something on screen shows the voice session, the bar does not. */
+export function useStandsForBar(on = true) {
+  useEffect(() => {
+    if (!on) return;
+    useVoiceUi.setState((s) => ({ panels: s.panels + 1 }));
+    return () => useVoiceUi.setState((s) => ({ panels: s.panels - 1 }));
+  }, [on]);
+}
+
 function usePanelPresence(name: string) {
   const panel = useRef<HTMLElement>(null);
   const focus = useVoiceUi((s) => s.focus);
@@ -103,10 +84,7 @@ function usePanelPresence(name: string) {
   useEffect(() => {
     useVoiceUi.setState(({ subject }) => (subject ? { subject: { ...subject, name } } : {}));
   }, [name]);
-  useEffect(() => {
-    useVoiceUi.setState((s) => ({ panels: s.panels + 1 }));
-    return () => useVoiceUi.setState((s) => ({ panels: s.panels - 1 }));
-  }, []);
+  useStandsForBar();
   useEffect(() => {
     if (focus !== 'panel') return;
     useVoiceUi.setState({ focus: null });
@@ -132,15 +110,16 @@ export function VoicePanel({ name, inline = false }: { name: string; inline?: bo
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <VoiceStateIcon snapshot={snapshot} tone={view.tone} />
-        <FadeLabel role="status" data-testid="voice-state" className="flex-1 text-sm text-foreground">
+        <FadeLabel role="status" data-testid="voice-state" className="text-sm text-foreground">
           {view.label}
         </FadeLabel>
-        <div className="flex shrink-0 items-center gap-1 @max-[400px]/composer:ml-auto">
+        <VoiceUsage />
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           <VoiceControls snapshot={snapshot} />
         </div>
       </div>
       <NoSound snapshot={snapshot} />
-      {inline ? view.detail && <VoiceDetail view={view} caption={null} /> : <VoiceWords />}
+      {view.detail ? <VoiceDetail view={view} /> : !inline && <VoiceWords />}
       {snapshot.audience && (
         <p data-testid="voice-audience" className="wrap-anywhere">
           {snapshot.audience.readers} can read what you send.
@@ -152,15 +131,18 @@ export function VoicePanel({ name, inline = false }: { name: string; inline?: bo
   );
 }
 
-export function VoiceWords({ field = false }: { field?: boolean }) {
-  const view = useVoiceView(useVoiceSnapshot());
+/** The newest spoken words, in one line. */
+export function VoiceWords() {
   const caption = useVoiceUi((s) => s.caption);
-  if (field && view.detail) return <VoiceUsage />;
   return (
-    <div className="flex min-h-5 items-end gap-3">
-      <VoiceDetail view={view} caption={caption} />
-      <VoiceUsage />
-    </div>
+    <FadeLabel fadeStart data-testid="voice-caption" className="min-h-5">
+      {caption && (
+        <>
+          <span className="sr-only">{caption.who === 'you' ? 'You' : 'Voice'} </span>
+          {caption.text.replace(/\s+/g, ' ').trim()}
+        </>
+      )}
+    </FadeLabel>
   );
 }
 
