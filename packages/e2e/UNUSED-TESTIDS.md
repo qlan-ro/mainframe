@@ -1,7 +1,7 @@
 # e2e — test-ids not referenced by any test
 
 _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e references
-(640). Unused: 1629._
+(642). Unused: 1627._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -1086,7 +1086,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `run-on-worker-revision`
 - `run-terminal-${…}`
 
-## workspace (29)
+## workspace (28)
 
 - `workspace-agent-export`
 - `workspace-agent-history-${…}`
@@ -1101,7 +1101,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `workspace-close-files`
 - `workspace-close-others`
 - `workspace-close-tab`
-- `workspace-more`
 - `workspace-more-${…}`
 - `workspace-more-search`
 - `workspace-pane-close-${…}`
@@ -1409,21 +1408,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `take-over-worker`
 - `take-over-worker-${…}`
 
-## viewer (12)
-
-- `viewer-csv-preview-toggle`
-- `viewer-csv-source`
-- `viewer-csv-source-toggle`
-- `viewer-filter`
-- `viewer-retry`
-- `viewer-shell-open`
-- `viewer-shell-reveal-finder`
-- `viewer-unsupported`
-- `viewer-unsupported-card`
-- `viewer-unsupported-icon-chip`
-- `viewer-unsupported-open`
-- `viewer-unsupported-reveal`
-
 ## image (11)
 
 - `image-add`
@@ -1451,6 +1435,20 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `placement-project-confirm`
 - `placement-project-dialog`
 - `placement-project-otherwise`
+
+## viewer (11)
+
+- `viewer-csv-preview-toggle`
+- `viewer-csv-source`
+- `viewer-csv-source-toggle`
+- `viewer-retry`
+- `viewer-shell-open`
+- `viewer-shell-reveal-finder`
+- `viewer-unsupported`
+- `viewer-unsupported-card`
+- `viewer-unsupported-icon-chip`
+- `viewer-unsupported-open`
+- `viewer-unsupported-reveal`
 
 ## consult (10)
 

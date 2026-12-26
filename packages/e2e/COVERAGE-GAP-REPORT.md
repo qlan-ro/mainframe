@@ -14,8 +14,8 @@ read in both directions._
 | Metric | Count |
 |---|---|
 | Defined | 2269 |
-| Referenced | 640 |
-| Unused | 1629 |
+| Referenced | 642 |
+| Unused | 1627 |
 | Dead selectors | 22 |
 
 ## Dead selectors
@@ -69,7 +69,7 @@ read in both directions._
 | facade-queued-prompt.spec.ts | 0 | 0 |
 | facade-reconnect-mid-stream.spec.ts | 1 | 0 |
 | facade-streaming-segments.spec.ts | 0 | 0 |
-| files-tree.spec.ts | 52 | 0 |
+| files-tree.spec.ts | 53 | 0 |
 | find-in-path.spec.ts | 50 | 5 |
 | focus-line.spec.ts | 5 | 0 |
 | fork-from-message.spec.ts | 22 | 0 |
@@ -112,7 +112,7 @@ read in both directions._
 | sessions-draft.spec.ts | 18 | 0 |
 | sessions-list.spec.ts | 23 | 0 |
 | sessions-rows.spec.ts | 34 | 0 |
-| sessions-tags.spec.ts | 46 | 0 |
+| sessions-tags.spec.ts | 48 | 0 |
 | sessions.spec.ts | 50 | 0 |
 | settings-providers.spec.ts | 36 | 0 |
 | settings.spec.ts | 30 | 0 |
@@ -125,14 +125,14 @@ read in both directions._
 | tasks-projects.spec.ts | 19 | 1 |
 | tasks.spec.ts | 163 | 12 |
 | testids.ts | 0 | 0 |
-| title-bar.spec.ts | 16 | 0 |
+| title-bar.spec.ts | 19 | 0 |
 | todos.ts | 0 | 0 |
 | tool-cards-history.spec.ts | 12 | 2 |
-| tool-cards.spec.ts | 59 | 1 |
+| tool-cards.spec.ts | 60 | 1 |
 | transcript-work.spec.ts | 15 | 0 |
 | transcript.spec.ts | 31 | 0 |
 | transcript.ts | 0 | 0 |
-| viewers.spec.ts | 55 | 0 |
+| viewers.spec.ts | 58 | 0 |
 | wait.ts | 3 | 0 |
 | window-states.spec.ts | 6 | 0 |
 | windowed-history-lifecycle.spec.ts | 28 | 0 |
@@ -167,7 +167,7 @@ read in both directions._
 | credentials | 33 | 33 |
 | settings | 52 | 33 |
 | run | 31 | 29 |
-| workspace | 58 | 29 |
+| workspace | 58 | 28 |
 | sessions | 83 | 26 |
 | hand | 35 | 25 |
 | skills | 24 | 24 |
@@ -182,9 +182,9 @@ read in both directions._
 | cleanup | 12 | 12 |
 | editor | 32 | 12 |
 | take | 12 | 12 |
-| viewer | 31 | 12 |
 | image | 13 | 11 |
 | placement | 11 | 11 |
+| viewer | 31 | 11 |
 | consult | 10 | 10 |
 | coordinator | 10 | 9 |
 | git | 40 | 9 |
