@@ -7,6 +7,11 @@ import ConversationScreen from '../../app/conversation';
 import { router } from 'expo-router';
 import { useServersStore } from '../../store/servers';
 
+const setSessionTitle = vi.hoisted(() => vi.fn(async (_id: string, title: string) => title));
+vi.mock('../../lib/acp-session', () => ({
+  connectFacade: async () => ({ setSessionTitle, disconnect() {} }),
+}));
+
 const rowsIn = (testID: string) =>
   [...screen.getByTestId(testID).querySelectorAll('button')].map((row) => row.getAttribute('aria-label'));
 
@@ -51,6 +56,25 @@ it('joins one project across workers: coordinator, bots, then sessions by recenc
   }
   await status('south', 'unreachable');
   expect(screen.queryByText('Rename')).toBeNull();
+});
+
+it('keeps a rename through a connection drop and saves it to the opened session', async () => {
+  const view = render(<ProjectsScreen />);
+  fireEvent.click(await screen.findByText('Garden south'));
+  view.rerender(<ProjectScreen />);
+  fireEvent.click(await screen.findByRole('button', { name: /Plan from south/ }));
+  view.rerender(<ConversationScreen />);
+  await waitFor(() => expect(useServersStore.getState().activeId).toBe('south'));
+  await status('south', 'connected');
+  fireEvent.click(await screen.findByRole('button', { name: 'Session menu' }));
+  fireEvent.click(screen.getByText('Rename'));
+  const input = () => screen.getByTestId('rename-session-sheet-input');
+  fireEvent.change(input(), { target: { value: 'A new plan' } });
+  await status('south', 'unreachable');
+  expect(input()).toHaveValue('A new plan');
+  await status('south', 'connected');
+  fireEvent.click(screen.getByTestId('rename-session-sheet-save'));
+  await waitFor(() => expect(setSessionTitle).toHaveBeenCalledExactlyOnceWith('plan-south', 'A new plan'));
 });
 
 it('shows a project’s five latest sessions until asked for the rest', async () => {

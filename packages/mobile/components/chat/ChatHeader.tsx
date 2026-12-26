@@ -69,7 +69,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
         {headerTitle(props, opened, session, t)}
 
         <View style={{ width: BUTTON_SIZE }}>
-          <SessionMenu key={menuChat?.id} chat={menuChat} onSearch={onSearch} />
+          <SessionMenu key={chat?.id} chat={menuChat} onSearch={onSearch} />
         </View>
       </View>
     </View>
