@@ -1,9 +1,9 @@
 import { Hint } from '@/components/ui/hint';
 import { StateRow } from '@/features/shared/StateRow';
-import { Input } from '@/components/ui/input';
+import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { WorkingChangeFile } from '@/features/review/use-working-changes';
-import { ChangedFiles, SearchFiles } from './FilesList';
+import { ChangedFiles, SearchFiles, useFindFile } from './FilesList';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
@@ -110,6 +110,7 @@ function FileTreeView(props: FileTreeViewProps) {
   const { collapseAll, collapseKey, scrollReset } = useCollapseFileTree(root, clearReveal);
 
   const [query, setQuery] = useState('');
+  const find = useFindFile({ ...props, query: query.trim() });
   const [choice, choose] = useState<'all' | 'changes'>();
   const reveal = onVerifiedRow ?? revealPath;
   const [lastReveal, setLastReveal] = useState({ reveal });
@@ -126,17 +127,21 @@ function FileTreeView(props: FileTreeViewProps) {
   return (
     <div data-testid="file-tree" className="flex min-h-0 flex-1 flex-col">
       <SidebarHeader className="gap-1 p-1.5">
-        <Input
-          type="search"
-          aria-label="Find a file"
-          data-testid="files-find"
-          placeholder="Find a file"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') setQuery('');
-          }}
-        />
+        <MenuSearchField>
+          <MenuSearchInput
+            type="search"
+            aria-label="Find a file"
+            data-testid="files-find"
+            placeholder="Find a file"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === 'Escape') setQuery('');
+              else if (query.trim()) find.handleKeyDown(event);
+            }}
+          />
+        </MenuSearchField>
         {!query.trim() && (
           <FileTreeHeader
             label={base ?? projectId}
@@ -152,7 +157,7 @@ function FileTreeView(props: FileTreeViewProps) {
         )}
       </SidebarHeader>
       {query.trim() ? (
-        <SearchFiles {...props} query={query.trim()} />
+        <SearchFiles find={find} />
       ) : (
         changed && (
           <ChangedFiles files={changes} active={activeTabPath} rootName={base ? lastSegment(base) : 'Project folder'} />

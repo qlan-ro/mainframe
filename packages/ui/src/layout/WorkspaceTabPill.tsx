@@ -28,6 +28,7 @@ import { ConversationTabDot, useConversationTitle } from '@/features/workspace-c
 import { workspaceTabAttr } from '@/features/workspace-chat/tab-focus';
 import { TabRename, useIsRenaming } from '@/features/workspace-chat/TabRename';
 import { UnsavedDot } from './UnsavedDot';
+import { useTabUnsaved } from './use-tab-unsaved';
 import { isConversationTab, type ChatTabRole, type RunPane, type RunTab } from '@/store/run-pane';
 
 const GLYPHS: Record<Exclude<RunTab['kind'], 'chat'>, typeof Eye> = {
@@ -67,11 +68,20 @@ interface WorkspaceTabPillProps {
 /** Reads the chat's title off the session list, which the other kinds have no need of. */
 function ConversationTabPill(props: WorkspaceTabPillProps) {
   const parent = useChatTitle(props.tab.role === 'side' ? (parentOfSideChat(props.tab.chatId ?? '') ?? '') : '');
-  return <TabPill {...props} parent={parent} title={useConversationTitle(props.tab)} />;
+  return (
+    <TabPill {...props} tooltip={parent && `Side chat beside ${parent}`} title={useConversationTitle(props.tab)} />
+  );
+}
+
+function FileTabPill(props: WorkspaceTabPillProps) {
+  const { tab, pane } = props;
+  const tooltip = useTabUnsaved(tab) ? `${tab.path}, unsaved` : tab.path;
+  return <TabPill {...props} title={fileTitle(tab, pane.tabs)} tooltip={tooltip} />;
 }
 
 export function WorkspaceTabPill(props: WorkspaceTabPillProps) {
   if (isConversationTab(props.tab)) return <ConversationTabPill {...props} />;
+  if (props.tab.path) return <FileTabPill {...props} />;
   return <TabPill {...props} title={fileTitle(props.tab, props.pane.tabs)} />;
 }
 
@@ -82,8 +92,8 @@ function TabPill({
   configs,
   scopeStatuses,
   onStop,
-  parent,
-}: WorkspaceTabPillProps & { title: string; parent?: string }) {
+  tooltip,
+}: WorkspaceTabPillProps & { title: string; tooltip?: string }) {
   const activateRunTab = useLayoutStore((s) => s.activateRunTab);
   const promoteFileTab = useLayoutStore((s) => s.promoteFileTab);
   const isActive = tab.id === pane.active;
@@ -128,7 +138,7 @@ function TabPill({
         ) : (
           <FadeLabel
             data-testid={`workspace-tab-title-${tab.id}`}
-            tooltip={tab.path ?? (parent && `Side chat beside ${parent}`)}
+            tooltip={tooltip}
             className={cn(!isActive && 'flex-1', tab.mode === 'preview' && 'italic')}
           >
             {title}

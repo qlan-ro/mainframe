@@ -13,26 +13,9 @@
  */
 import { SectionHeader } from '@/components/ui/section-header';
 import { StateRow } from '@/features/shared/StateRow';
-import { KIND_LABEL } from '@/lib/git-status-kind';
+import { ChangeBadge } from '@/features/shared/ChangeBadge';
 import { FadeLabel } from '@/components/ui/fade-label';
-import type { ReviewFile } from './git-status-to-files';
 import type { WorkingChangeFile } from './use-working-changes';
-
-/**
- * Square badge tint per semantic status (text + chip background).
- * Alpha matches the design's exact `${statusColor}1f` hex-alpha (~12.16%).
- * These are the app's ordinary status hues, not the diff engine's palette; the
- * v1 caution/diff tokens were only ever here because `warning` used to be a
- * destructive mix. Measured on the amber: the badge
- * letter reads at 10.2–12.0:1 on every tint in both themes, so no bespoke
- * add/del token is warranted.
- */
-const BADGE_CLASS: Record<ReviewFile['status'], string> = {
-  added: 'text-foreground bg-success/[12.16%]',
-  modified: 'text-foreground bg-warning-surface',
-  deleted: 'text-foreground bg-destructive/[12.16%]',
-  renamed: 'text-foreground bg-warning-surface',
-};
 
 interface ReviewFileTreeProps {
   files: WorkingChangeFile[];
@@ -133,14 +116,7 @@ export function ReviewFileTree({
                   isSelected ? 'bg-chrome-selected' : 'bg-transparent hover:bg-accent'
                 } ${isViewed && !isSelected ? 'opacity-55' : ''}`}
               >
-                {f.status && (
-                  <span
-                    data-testid={`review-file-status-${f.path}`}
-                    className={`inline-flex size-4 shrink-0 items-center justify-center rounded font-mono text-xs font-extrabold ${BADGE_CLASS[f.status]}`}
-                  >
-                    {KIND_LABEL[f.status]}
-                  </span>
-                )}
+                {f.status && <ChangeBadge data-testid={`review-file-status-${f.path}`} status={f.status} />}
                 <span className="flex min-w-0 flex-1 flex-col">
                   <FadeLabel
                     tooltip={f.path}

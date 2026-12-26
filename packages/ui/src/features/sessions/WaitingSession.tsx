@@ -13,7 +13,7 @@ interface Props {
 export function WaitingSession({ waitingReason, text, detail = false, updatedAt }: Props) {
   const now = useNow();
   if (!detail) return <StateIcon state={waitingReason ?? 'needs-you'} />;
-  const label = waitingReason ? <StateWord state={waitingReason} /> : <span className="text-warning">Needs you</span>;
+  const label = <StateWord state={waitingReason ?? 'needs-you'} />;
   return (
     <div className="text-meta text-muted-foreground">
       {label} · {formatCompactTime(updatedAt, now)}

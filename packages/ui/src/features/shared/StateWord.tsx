@@ -25,9 +25,11 @@ export function StateIcon({ state }: { state: WorkState | 'needs-you' }) {
   );
 }
 
-export function StateWord({ state }: { state: WorkState }) {
+export function StateWord({ state }: { state: WorkState | 'needs-you' }) {
   if (state === 'working') return <Spinner aria-label="Working" className="size-3.5 shrink-0 text-live" />;
   return (
-    <span className={state === 'failed' ? 'text-meta text-fail' : 'text-meta text-warning'}>{STATE_WORDS[state]}</span>
+    <span className={state === 'failed' ? 'text-meta text-fail' : 'text-meta text-warning'}>
+      {state === 'needs-you' ? 'Needs you' : STATE_WORDS[state]}
+    </span>
   );
 }

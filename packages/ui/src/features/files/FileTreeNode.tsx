@@ -7,7 +7,7 @@
 import { StateRow } from '@/features/shared/StateRow';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkingChangeFile } from '@/features/review/use-working-changes';
-import { FileStatus } from './FilesList';
+import { ChangeBadge } from '@/features/shared/ChangeBadge';
 import { ChevronRight, ChevronDown } from 'lucide-react';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { errorMessage } from '@/lib/error-message';
@@ -63,7 +63,7 @@ function FolderNode(props: NodeProps) {
   const indent = 6 + depth * 14;
   const fullPath = toFullPath(base, entry.path);
   const Icon = open ? ChevronDown : ChevronRight;
-  const name = props.joined ? props.joined.name + '/' + entry.name : entry.name;
+  const name = props.joined ? `${props.joined.name}/${entry.name}` : entry.name;
   const path = props.joined?.path ?? entry.path;
   const close = props.joined?.close ?? (() => setOpen(false));
   const only = children?.length === 1 ? children[0] : null;
@@ -91,7 +91,8 @@ function FolderNode(props: NodeProps) {
             contentClassName="file-tree-path-tooltip font-mono break-all"
             disableHoverableContent
           >
-            {name}
+            {props.joined && <span className="text-muted-foreground">{props.joined.name}/</span>}
+            {entry.name}
           </FadeLabel>
         </button>
       </FileTreeRowMenu>
@@ -115,8 +116,12 @@ function FolderNode(props: NodeProps) {
   );
 }
 
+/** As wide as a folder's arrow, so names of one level line up. */
+const ARROW_SLOT = 'flex w-4 shrink-0 justify-center';
+
 function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRow, statuses }: NodeProps) {
   const indent = 6 + depth * 14;
+  const status = statuses?.get(entry.path);
   const isRevealTarget = entry.path === revealPath;
   const isSelected = entry.path === activeFilePath;
   const rowRef = useRevealRow(isRevealTarget, onVerifiedRow);
@@ -142,7 +147,7 @@ function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRo
           .filter(Boolean)
           .join(' ')}
       >
-        <FileStatus status={statuses?.get(entry.path)} />
+        <span className={ARROW_SLOT}>{status && <ChangeBadge status={status} aria-label={status} />}</span>
         <FadeLabel
           tooltip={fullPath}
           tooltipSide="top"
