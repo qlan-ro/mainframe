@@ -75,7 +75,7 @@ export function ToastHost() {
         }}
         className="mx-6 flex-row items-center rounded-[20px] bg-mv-pop-bg px-4 py-2"
       >
-        <Text className="text-center text-mv-15 font-medium text-mv-text">{message}</Text>
+        <Text className="shrink text-center text-mv-15 font-medium text-mv-text">{message}</Text>
         {undo && (
           <Pressable
             accessibilityRole="button"

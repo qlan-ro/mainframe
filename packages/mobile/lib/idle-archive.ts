@@ -69,7 +69,7 @@ export function archiveIdle(server: Server, chat: Chat, undone?: () => void): vo
     if (isActive()) useChatsStore.getState().updateChat({ id: chat.id, status: 'archived' });
   };
   showToast(
-    'Session archived',
+    chat.sideChatId ? 'Session archived. Its side chat will be deleted and can’t be restored.' : 'Session archived',
     () => {
       settle();
       if (isActive()) undone?.();

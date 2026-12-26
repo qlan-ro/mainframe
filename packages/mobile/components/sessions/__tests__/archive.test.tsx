@@ -27,7 +27,7 @@ it('takes an idle session off the list at once, and archives it when the Undo ti
   swipe('Plans');
   await pass(5000);
   expect(row('Plans')).toBeNull();
-  expect(screen.getByTestId('toast')).toHaveTextContent('Session archived');
+  expect(screen.getByTestId('toast')).toHaveTextContent(/^Session archivedUndo$/);
   expect(archives()).toEqual([]);
   await pass(2000);
   expect(archives()).toEqual(['POST /api/chats/Plans/archive-idle']);
@@ -35,10 +35,11 @@ it('takes an idle session off the list at once, and archives it when the Undo ti
   expect(row('Notes')).toBeVisible();
 });
 
-it('loses nothing on Undo, the side chat included', async () => {
+it('says beside Undo that the side chat goes too, and loses nothing on Undo', async () => {
   await start([workerChat('Plans', { sideChatId: 'aside' }), sideChat]);
   swipe('Plans');
   await pass(3000);
+  expect(screen.getByTestId('toast')).toHaveTextContent('Its side chat will be deleted and can’t be restored.');
   await press('Undo');
   expect(row('Plans')).toBeVisible();
   await pass(20_000);
