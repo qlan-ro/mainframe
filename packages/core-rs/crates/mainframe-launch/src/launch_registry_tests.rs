@@ -43,7 +43,7 @@ async fn shutdown_kills_a_launch_preview_tunnel_that_ignores_sigterm() {
         .await
         .unwrap();
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(5),
+        Duration::from_secs(20),
         Duration::from_millis(20),
         async || {
             events

@@ -103,6 +103,7 @@ impl TerminalManager {
         }
     }
 
+    #[cfg(test)]
     pub fn count(&self) -> usize {
         self.drain_reaped();
         self.lock_sessions().len()
@@ -232,7 +233,7 @@ impl TerminalManager {
 
     pub fn kill_all(&self) {
         let mut guard = self.lock_sessions();
-        for (_, s) in guard.iter_mut() {
+        for s in guard.values_mut() {
             let _ = s.child.kill(); // kill first → readers EOF → on_exit fires
         }
         guard.clear();

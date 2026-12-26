@@ -24,7 +24,7 @@ async fn type_in(manager: &LaunchManager, run: &str, data: &str, size: Option<(u
 /// The script never reads its input, so only the terminal can turn ⌃C into a signal.
 #[tokio::test]
 async fn control_c_stops_the_program_and_its_children() {
-    let (manager, run) = started("sleep 60 & echo child=$! ready; sleep 60").await;
+    let (manager, run) = started("sleep 60 & echo child=$! ready; exec sleep 60").await;
     let text = output(&manager);
     let child = text.split("child=").nth(1).unwrap();
     let child: u32 = child.split_whitespace().next().unwrap().parse().unwrap();
@@ -33,6 +33,17 @@ async fn control_c_stops_the_program_and_its_children() {
 
     wait_until(|| manager.get_status("dev") == LaunchProcessStatus::Stopped).await;
     wait_until(|| !is_alive(child)).await;
+}
+
+/// A daemon started as a script's background job inherits an ignored SIGINT.
+#[test]
+fn an_ignored_sigint_is_not_handed_on_to_the_program() {
+    let status = std::process::Command::new("sh")
+        .args(["-c", "trap '' INT; exec \"$0\" control_c_stops_the_program"])
+        .arg(std::env::current_exe().unwrap())
+        .status()
+        .unwrap();
+    assert!(status.success());
 }
 
 #[tokio::test]
@@ -72,4 +83,14 @@ async fn a_program_can_ask_on_the_controlling_terminal() {
     let (manager, run) = started(script).await;
     type_in(&manager, &run, "secret\r", None).await;
     wait_until(|| output(&manager).contains("got=secret")).await;
+}
+
+#[test]
+fn a_terminal_macos_asks_to_open_again_is_opened_again() {
+    let mut answers = vec![Ok(7), Err(-6), Err(-6)];
+    let opened = super::super::pty::opened(|| {
+        let answer = answers.pop().unwrap();
+        answer.map_err(std::io::Error::from_raw_os_error)
+    });
+    assert_eq!(opened.unwrap(), 7);
 }
