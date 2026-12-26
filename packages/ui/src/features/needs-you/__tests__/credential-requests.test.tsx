@@ -59,7 +59,7 @@ afterEach(() => {
 
 it('lists a credential request until it is decided, and opens it in the approval window', async () => {
   const app = await show([agentRequest()]);
-  expect(rows()).toEqual(['Finch wants to use “Staging API”Waiting for your approvalWebsite']);
+  expect(rows()).toEqual(['“Fix login” wants to use “Staging API” · Read onlyWaiting for your approvalWebsite']);
   expect(screen.getByRole('status')).toHaveTextContent('1');
 
   fireEvent.click(screen.getByTestId('needs-you-credential-req-agent-open'));
@@ -92,7 +92,7 @@ it('says why a request cannot be opened', async () => {
 
 it('shows on a project’s page only what is asked for that project', async () => {
   await show([agentRequest(), request()], { project: 'project-1' });
-  expect(rows()).toEqual([expect.stringContaining('Finch wants to use')]);
+  expect(rows()).toEqual([expect.stringContaining('“Fix login” wants to use')]);
 });
 
 it('lists nothing in an app that cannot approve', async () => {

@@ -1,0 +1,81 @@
+import type { AutomationStep, Credential } from '@qlan-ro/mainframe-types';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { providerDisplayName } from '@/features/automations/steps/provider-copy';
+import { formatShortDate } from '@/features/cloud-team/cloud-errors';
+import { Name } from '@/features/credentials/Name';
+import { RowMenu } from '../shared/SettingRow';
+import type { Credentials } from './use-credentials';
+
+function uses(steps: AutomationStep[], label: string): boolean {
+  return steps.some((step) => {
+    switch (step.kind) {
+      case 'run_action':
+        return step.credential === label;
+      case 'parallel':
+        return step.branches.some((branch) => uses(branch, label));
+      case 'if':
+        return uses(step.then, label) || uses(step.otherwise, label);
+      case 'retry':
+      case 'repeat':
+      case 'loop':
+        return uses(step.steps, label);
+      default:
+        return false;
+    }
+  });
+}
+
+function consumers(data: Credentials, label: string) {
+  const names = data.automations?.filter((a) => uses(a.definition.steps, label)).map((a) => `“${a.name}”`);
+  if (label === 'github') names?.push('GitHub task sync');
+  return names?.join(', ');
+}
+
+function usage(data: Credentials, label: string) {
+  const names = consumers(data, label);
+  if (names === undefined) return 'Couldn’t check which automations use it';
+  return names ? 'Used by ' + names : 'No automation uses it';
+}
+
+export function removalWarning(data: Credentials, label: string) {
+  const names = consumers(data, label);
+  if (names === undefined) return 'This deletes the saved key. We couldn’t check which automations will stop.';
+  if (!names) return 'This deletes the saved key. No automation uses it.';
+  return `This deletes the saved key. Reconnect it to keep these running. ${names}`;
+}
+
+export function AutomationCredentials({ data, onRemove }: { data: Credentials; onRemove: (key: Credential) => void }) {
+  if (!data.keys.length) return null;
+  return (
+    <section className="grid gap-1">
+      <h2 className="text-body font-semibold">For automations</h2>
+      <ul className="divide-y divide-border">
+        {data.keys.map((key) => {
+          const name = providerDisplayName(key.name);
+          return (
+            <li key={key.id} className="group/row flex items-start justify-between gap-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-body font-medium">
+                  <Name text={name} />
+                </p>
+                <p className="mt-0.5 text-meta wrap-anywhere text-muted-foreground">
+                  {usage(data, key.name)} ·{' '}
+                  {key.lastUsedAt ? 'Last used ' + formatShortDate(key.lastUsedAt) : 'Not used yet'}
+                </p>
+              </div>
+              <RowMenu label={'More for ' + name} testId={'automation-key-' + key.id + '-menu'}>
+                <DropdownMenuItem
+                  variant="destructive"
+                  data-testid={'automation-key-' + key.id + '-remove'}
+                  onSelect={() => onRemove(key)}
+                >
+                  Remove…
+                </DropdownMenuItem>
+              </RowMenu>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
