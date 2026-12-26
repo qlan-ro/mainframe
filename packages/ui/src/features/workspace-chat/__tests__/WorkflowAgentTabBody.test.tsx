@@ -110,7 +110,7 @@ it('shows a live agent’s title, kind, prompt and steps, says it loads until th
   expect([text('history'), text('brief'), steps()]).toEqual([null, 'PromptReview…', null]);
   await settle();
   expect(screen.queryByRole('status')).toBeNull();
-  expect(text('header')).toBe('reviewerWorkflow agent · review · opusrunning');
+  expect(text('footer')).toBe('Workflow agent · review · opusrunning');
   expect(text('brief')).toBe('PromptReview the change');
   expect(steps()).toBe('wf_run-1 aaa111 going');
   expect(screen.queryByRole('button', { name: /stop/i })).toBeNull();

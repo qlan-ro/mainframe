@@ -27,6 +27,10 @@ async fn wait_exited(exit_rx: &mut watch::Receiver<bool>) {
 /// entry must go (and `exit_rx` fire) as soon as the leader is reaped, before
 /// the pumps finish; the terminal status follows the pumps' last chunk.
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS takes the terminal from a grandchild once the leader exits"
+)]
 async fn retires_the_process_entry_before_the_pumps_drain_and_emits_status_after() {
     let dir = tempfile::tempdir().unwrap();
     let go = dir.path().join("go");
@@ -34,7 +38,7 @@ async fn retires_the_process_entry_before_the_pumps_drain_and_emits_status_after
     let manager = manager(events);
     // The grandchild writes its last line only once the test creates `go`.
     let script = format!(
-        "(while [ ! -e '{}' ]; do sleep 0.01; done; echo late) & exit 0",
+        "trap '' HUP; (while [ ! -e '{}' ]; do sleep 0.01; done; echo late) & exit 0",
         go.display()
     );
     manager.start(&cfg("dev", &script, None)).await.unwrap();
@@ -92,7 +96,7 @@ async fn a_restart_during_the_drain_keeps_its_status_and_preview_tunnel() {
     // The grandchild holds the pipes, so the old exit task drains for the
     // full PUMP_DRAIN_GRACE after the leader is reaped.
     manager
-        .start(&cfg("dev", "sleep 60 & exit 0", None))
+        .start(&cfg("dev", "trap '' HUP; sleep 60 & exit 0", None))
         .await
         .unwrap();
     let (old_pid, mut old_exit) = registered(&manager, "dev");
@@ -135,7 +139,7 @@ async fn flushes_incomplete_character_before_status_when_pipes_stay_open() {
     manager
         .start(&cfg(
             "dev",
-            "printf 'before \\360\\237'; sleep 60 & exit 0",
+            "printf 'before \\360\\237'; trap '' HUP; sleep 60 & exit 0",
             None,
         ))
         .await
@@ -182,7 +186,11 @@ async fn a_restart_during_the_drain_drops_the_old_runs_late_output() {
     let (events, log) = recorder();
     let manager = manager(events);
     manager
-        .start(&cfg("dev", "(sleep 0.2; echo late-old) & exit 0", None))
+        .start(&cfg(
+            "dev",
+            "trap '' HUP; (sleep 0.2; echo late-old) & exit 0",
+            None,
+        ))
         .await
         .unwrap();
     let (old_pid, mut old_exit) = registered(&manager, "dev");

@@ -13,9 +13,8 @@
 import { useCallback, useMemo, useState } from 'react';
 import { AuiProvider, useAui } from '@assistant-ui/react';
 import { Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
-
+import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
+import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -27,14 +26,14 @@ import { discardChat } from '@/lib/api/chats';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { mfToast } from '@/lib/toast';
 import { useLayoutStore } from '@/store/layout';
-
+import { ConversationMenu } from './ConversationMenu';
 import { closeChatTab } from './conversation-tabs';
 import { DraftKeeper } from './DraftKeeper';
 import { useDeclareConversation } from './mounted-conversations';
 import { OwnFiles } from './OwnFiles';
 import { useConversationThread } from './use-conversation-thread';
 
-function DiscardButton({ chatId }: { chatId: string }) {
+function useDiscard({ chatId }: { chatId: string }) {
   const port = useDaemonPort();
   const [busy, setBusy] = useState(false);
   const discard = useCallback(async () => {
@@ -57,23 +56,15 @@ function DiscardButton({ chatId }: { chatId: string }) {
     }
   }, [port, chatId]);
   return (
-    <Hint label="Discard side chat">
-      <Button
-        data-testid={`side-chat-discard-${chatId}`}
-        aria-label="Discard side chat"
-        variant="ghost"
-        size="icon-sm"
-        disabled={busy}
-        className="text-muted-foreground"
-        onClick={() => void discard()}
-      >
-        <Trash2 className="size-4" />
-      </Button>
-    </Hint>
+    <DropdownMenuItem data-testid={`side-chat-discard-${chatId}`} disabled={busy} onSelect={() => void discard()}>
+      <Trash2 />
+      Discard side chat…
+    </DropdownMenuItem>
   );
 }
 
 export function SideChatTabBody({ chatId, active }: { chatId: string; active: boolean }) {
+  const discard = useDiscard({ chatId });
   const aui = useAui();
   const controller = useChatController(chatId, useDaemonPort());
   const config = useConversationThread(controller);
@@ -81,19 +72,23 @@ export function SideChatTabBody({ chatId, active }: { chatId: string; active: bo
   // After a restart the registry fills from the session list; until then the session on screen is the parent.
   const sessionId = useLayoutStore((s) => s.activeSessionId);
   const parentChatId = parentOfSideChat(chatId) ?? sessionId ?? '';
+  const parentTitle = useChatTitle(parentChatId);
 
   const scope = useMemo(() => ({ parentChatId, sideChatId: chatId }), [parentChatId, chatId]);
   return (
     <AuiProvider extends={aui} config={config}>
       <SideChatScopeProvider value={scope}>
         <DraftKeeper chatId={chatId} />
-        <div
+        <ConversationMenu tabId={`chat-${chatId}`}>
+          {parentTitle && <DropdownMenuLabel className="max-w-60 truncate">Beside “{parentTitle}”</DropdownMenuLabel>}
+          {discard}
+        </ConversationMenu>
+        <p
           data-testid={`side-chat-header-${chatId}`}
-          className="flex items-center justify-between gap-2 border-b px-3 py-1 text-xs text-muted-foreground"
+          className="shrink-0 border-b px-3 py-1.5 text-xs text-muted-foreground"
         >
-          <span>Works in the same folder. Only sees what you send here.</span>
-          <DiscardButton chatId={chatId} />
-        </div>
+          Works in the same folder. Only sees what you send here.
+        </p>
         <SideChatNotice parentChatId={parentChatId} />
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <OwnFiles chatId={parentChatId}>

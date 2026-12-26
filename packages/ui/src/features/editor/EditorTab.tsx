@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useRef, useState, type RefObject } from 'react';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
@@ -15,7 +15,6 @@ import type { EditorHistory } from './CmEditor';
 import { EditorContextMenu } from './context-menu/EditorContextMenu';
 import { DeletedOnDiskBanner, DiskConflictBanner, ReadOnlyBanner, SaveErrorBanner } from './editor-banners';
 import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
-import { SourceTabNotes, useFileNotes } from './inline-comments/use-file-notes';
 import { MarkdownEditorTab } from './MarkdownEditorTab';
 import { useEditorSource } from './use-editor-source';
 import { SaveStatusChip } from './SaveStatusChip';
@@ -24,22 +23,11 @@ import { useLspDocument } from './use-lsp-document';
 
 interface EditorTabProps {
   active?: boolean;
-  htmlIdentity?: string;
   tabId: string;
   path: string;
   openRequest?: number;
   /** When true, the editor is opened in read-only mode and a visual indicator is shown. */
   readOnly?: boolean;
-}
-
-function HtmlSourceNotes({ identity, children }: { identity?: string; children: ReactNode }) {
-  const notes = useFileNotes();
-  const [target, setTarget] = useState(identity);
-  if (target !== identity) {
-    setTarget(identity);
-    if (target) notes.clearAll();
-  }
-  return <SourceTabNotes value={notes}>{children}</SourceTabNotes>;
 }
 
 export function EditorTab(props: EditorTabProps) {
@@ -48,17 +36,16 @@ export function EditorTab(props: EditorTabProps) {
   const html = isHtmlFile(props.path);
   const historyRef = useRef<EditorHistory | null>(null);
   const key = JSON.stringify([bufferKey, identity.chatId, html ? props.path : null]);
-  const editor =
-    props.active === false ? null : (
-      <EditorFile
-        key={key}
-        {...props}
-        bufferKey={bufferKey}
-        identity={identity}
-        historyRef={html ? historyRef : undefined}
-      />
-    );
-  return html ? <HtmlSourceNotes identity={props.htmlIdentity}>{editor}</HtmlSourceNotes> : editor;
+  if (props.active === false) return null;
+  return (
+    <EditorFile
+      key={key}
+      {...props}
+      bufferKey={bufferKey}
+      identity={identity}
+      historyRef={html ? historyRef : undefined}
+    />
+  );
 }
 
 type EditorFileProps = EditorTabProps & {
@@ -210,6 +197,7 @@ function SourceEditor({ path, value, outsideProject, editor }: SourceProps) {
       >
         <CmEditorWithComments
           value={value}
+          liveText={buffer?.value ?? value}
           historyRef={editor.historyRef}
           documentKey={editor.documentKey}
           language={language}

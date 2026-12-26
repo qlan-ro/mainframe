@@ -7,7 +7,7 @@ import type { projectAccess } from '../cloud/workspace';
 import { reloadRemoteDaemons } from '../daemon/use-daemon-registry';
 import { isWorkspace } from '../project-workers/workspace-access';
 import { workerLabel } from '../projects/placement/worker-client';
-import { unsentText } from '../sessions/new-thread/draft-carry';
+import { unsentText } from '../sessions/new-thread/unsent-in-chat';
 import type { MoveDestination } from './destinations';
 import { fixedWorker } from './fixed-worker';
 import type { Suggestion } from './hand-off-request';

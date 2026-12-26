@@ -14,6 +14,9 @@ use crate::sql_types::{FromRow, SqlEnum, query_all, query_opt};
 const SELECT: &str = "SELECT id, credential_id, project_id, bot_id, access, duration, chat_id, \
      created_at FROM credential_grants";
 
+/// Nobody remembers an unused one-time grant for long, so it stops counting.
+const LIVE: &str = "(duration <> 'once' OR julianday(created_at) > julianday('now', '-1 hour'))";
+
 /// Who a chat is, as stored. A delegated child and a chat of a removed bot
 /// have no bot, so neither can use a grant made to one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,8 +143,11 @@ pub fn insert_for(
     };
     let tx = db.unchecked_transaction()?;
     tx.execute(
-        "DELETE FROM credential_grants WHERE credential_id = ?1 AND project_id IS ?2
-         AND bot_id IS ?3 AND duration = ?4 AND chat_id IS ?5 AND target IS ?6",
+        &format!(
+            "DELETE FROM credential_grants WHERE NOT {LIVE} OR (credential_id = ?1
+             AND project_id IS ?2 AND bot_id IS ?3 AND duration = ?4 AND chat_id IS ?5
+             AND target IS ?6)"
+        ),
         params![
             new.credential_id,
             project,
@@ -177,7 +183,7 @@ pub fn insert_for(
 }
 
 pub fn list(db: &Connection, credential_id: &str) -> Result<Vec<CredentialGrant>, DbError> {
-    let sql = format!("{SELECT} WHERE credential_id = ? ORDER BY created_at, rowid");
+    let sql = format!("{SELECT} WHERE credential_id = ? AND {LIVE} ORDER BY created_at, rowid");
     let rows = query_all::<GrantRow>(db, &sql, [credential_id])?;
     Ok(rows.into_iter().map(|row| row.0).collect())
 }
@@ -199,7 +205,7 @@ pub fn usable_for(
 ) -> Result<Vec<CredentialGrant>, DbError> {
     let sql = format!(
         "{SELECT} WHERE credential_id = ?1 AND ((project_id IS NULL AND bot_id IS NULL) OR (project_id = ?2 AND ?3 IS NULL) OR bot_id = ?3) \
-         AND (chat_id IS NULL OR chat_id = ?4) AND (target IS NULL OR target = ?5) ORDER BY duration = 'once', created_at"
+         AND (chat_id IS NULL OR chat_id = ?4) AND (target IS NULL OR target = ?5) AND {LIVE} ORDER BY duration = 'once', created_at"
     );
     let params = params![
         credential_id,

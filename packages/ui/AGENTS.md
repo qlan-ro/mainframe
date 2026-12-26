@@ -21,7 +21,7 @@ Do not look for an assistant-ui answer to transcript code.
 
 - The chat runtime is `useExternalStoreRuntime` fed by a per-chat controller. Not AssistantTransport.
 - No app-side message cache. The daemon is the single source of truth, and the controller holds only the per-chat projection. Drift is handled by the facade's resume replay, never by a client cache, a daemon `seq` or a REST refetch.
-- A message the daemon does not have yet has one owner, `features/chat/outbox/`, whatever sent it and whether it failed, came back after a Stop or is being edited. Call `outbox.add` before the composer clears and send with `outboxMetadata(id)`. A record leaves only when the daemon shows it has the message, when the person removes it, or when the message box it went back to is sent or cleared. Rows, bubbles and the phone only show records; none keeps a copy.
+- A message the daemon does not have yet has one owner, `features/chat/outbox/`, whatever sent it and whether it failed, came back after a Stop or is being edited. Call `outbox.add` before the composer clears and send with `outboxMetadata(id)`. A record leaves only when the daemon shows it has the message, when the person removes it, or when the message box it went back to is sent or cleared. A message in the daemon's queue shows from the daemon's list, and its record stays hidden so that taking it back returns its comments and quotes. Rows, bubbles and the phone only show records; none keeps a copy.
 - An optimistic send reconciles by the `messageId` in its `session/prompt` answer, never by text, count or time.
 
 ## Architecture
@@ -38,7 +38,7 @@ Do not look for an assistant-ui answer to transcript code.
 - Chat tabs never lose an unsent message. Closing a tab, hiding the workspace or switching session only takes the composer off screen. Exactly one composer owns a chat at a time.
 - Hiding is not closing. `toggleSurface('workspace')` keeps the panes and kills nothing. Kill-before-remove (`store/terminal-cleanup.ts`) and tunnel release belong to the real close paths: `closeRunTab`, `closePane` and `releaseRunScope`.
 - The floor is whichever surface is the last one showing, not chat. Either surface can be hidden until it is the last.
-- One chat surface. Its header names the open conversation, and the name opens search to switch. There is no row of session tabs. ⌘W and ⌃⇥ go back through the chats opened in this run (`features/recent-chats/`) and never close one. A second chat column was rejected: a session opens beside the conversation as a workspace tab. Surfaces never exchange tabs.
+- One chat surface. Its header names the open conversation, and the name opens search to switch. There is no row of session tabs. ⌘W and ⌃⇥ go back through the chats opened in this run (`features/recent-chats/`) and never close one. While the focus is in the workspace, ⌘W closes its open tab instead (`store/workspace-tab-actions.ts`), and a terminal asks first. A second chat column was rejected: a session opens beside the conversation as a workspace tab. Surfaces never exchange tabs.
 - The Files tree is a docked sidebar inside the workspace surface (`WorkspaceFilesPanel`). This was decided on 2026-08-15, reversing a floating panel that closed on an outside click. The panel pushes the content pane instead of covering it, keeps its open state per project or worktree scope, and closes only through its own toggle.
 
 ## Components and theme

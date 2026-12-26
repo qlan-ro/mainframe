@@ -55,7 +55,6 @@ import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-co
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { forgetWorkers } from '@/lib/unsent-shelf';
-import { useSandboxStore } from '@/store/sandbox';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { getDraftConfig, setDraftConfig, type DraftCfg } from '../../runtime/draft-config';
 import { useSessionsThreadList } from '../../runtime/use-sessions-thread-list';
@@ -170,7 +169,6 @@ export async function fill() {
     useComposerSegments.getState().append(id, { quote: 'quoted', liveText: '' });
     useDraftContent.getState().add(id, [codeNote('n')]);
     useSessionReferences.getState().record(id, 'Prior', '/logs/prior.jsonl');
-    useSandboxStore.getState().addCapture({ type: 'screenshot', imageDataUrl: 'data:image/png;base64,A' });
   });
   await act(async () => {
     await client.composer.addAttachment({ id: 'f', type: 'document', name: 'notes.txt', content: [NOTES] });
@@ -184,7 +182,6 @@ beforeEach(() => {
   listChats.mockResolvedValue([{ id: 'chat-9', title: 'Other', projectId: 'p9' } as Chat]);
   setActiveDaemon(LOCAL);
   resetOutbox();
-  useSandboxStore.setState({ captures: [] });
   useComposerSegments.setState({ byThread: {} });
   useDraftContent.setState({ byThread: {} });
 });

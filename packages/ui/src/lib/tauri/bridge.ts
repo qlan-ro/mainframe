@@ -14,6 +14,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { sendNotification, isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notification';
@@ -28,6 +29,7 @@ export interface AppInfo {
   version: string;
   author: string;
   homedir: string;
+  computerName?: string;
 }
 
 export async function getAppInfo(): Promise<AppInfo> {
@@ -111,6 +113,11 @@ export async function openExternal(url: string): Promise<void> {
 export function onCloseTabMenu(callback: () => void): Promise<UnlistenFn> {
   if (!IS_TAURI) return Promise.resolve(() => {});
   return listen('menu:close-tab', callback, { target: getCurrentWebview().label });
+}
+
+/** True while the app is in front, also when a web page inside it has the keyboard. */
+export async function isAppWindowFocused(): Promise<boolean> {
+  return IS_TAURI && getCurrentWindow().isFocused();
 }
 
 export function onDaemonStatus(callback: (status: string) => void): Promise<UnlistenFn> {

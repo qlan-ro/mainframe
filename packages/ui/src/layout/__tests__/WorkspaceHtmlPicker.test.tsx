@@ -118,7 +118,8 @@ it('keeps a literal picker name through preview, native open, source, reveal and
   source();
   const view = await editor();
   expect(pane().tabs.map((tab) => tab.path)).toEqual([literal, literal]);
-  fireEvent.click(screen.getByTestId('viewer-shell-reveal'));
+  fireEvent.keyDown(screen.getByTestId('viewer-menu'), { key: 'Enter' });
+  fireEvent.click(await screen.findByTestId('viewer-shell-reveal'));
   const row = await screen.findByTestId('file-tree-row-' + literal);
   await waitFor(() => expect(row).toHaveAttribute('data-highlighted', 'true'));
   act(() => emitSurfaceIntent({ type: 'open-file', path: literal, resolved: true, line: 3, character: 2 }));

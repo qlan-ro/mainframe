@@ -86,10 +86,13 @@ export function stashedChats(): string[] {
   return stash.ids(workerId());
 }
 
-export function hasStash(chatId: string): boolean {
+/** Without taking it. Undefined when nothing was written in it. */
+export function peekStash(chatId: string): DraftStash | undefined {
   const stashed = stash.peek(workerId(), chatId);
-  return stashed != null && !isEmptyDraft(stashed);
+  return stashed && !isEmptyDraft(stashed) ? stashed : undefined;
 }
+
+export const hasStash = (chatId: string): boolean => peekStash(chatId) !== undefined;
 
 /**
  * Pass a draft from the composer that stops showing a chat to the one that

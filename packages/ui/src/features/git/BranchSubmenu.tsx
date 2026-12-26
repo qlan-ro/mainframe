@@ -4,6 +4,7 @@
  * plus worktree affordances. Must render inside a DropdownMenuSub (BranchRow
  * owns the Sub + SubTrigger).
  */
+import type { useBranchSessions } from './use-branch-sessions';
 import { cn } from '@/lib/utils';
 import { ArrowDown, ArrowUp, Check, GitBranch, Pencil, Plus, Trash2 } from 'lucide-react';
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSubContent } from '@/components/ui/dropdown-menu';
@@ -24,10 +25,12 @@ export interface BranchRowActions {
     worktreePath: string | undefined,
     branchName: string | undefined,
   ) => void;
+  sessions: ReturnType<typeof useBranchSessions>;
   busy: boolean;
 }
 
 export interface BranchSubmenuProps {
+  openSession?: () => void;
   branch: string;
   isCurrent: boolean;
   isRemote?: boolean;
@@ -47,6 +50,7 @@ interface MenuItemDef {
   /** Why a disabled action is unavailable. */
   reason?: string;
   destructive?: boolean;
+  localOnly?: boolean;
 }
 
 type MenuEntry = MenuItemDef | { separator: true };
@@ -103,7 +107,6 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
   }
 
   const current = isCurrent ? 'This is the current branch' : undefined;
-  const inWorktree = isWorktree ? `Checked out in worktree ${worktree}` : undefined;
 
   const items: MenuEntry[] = [
     {
@@ -118,16 +121,17 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       icon: <Check />,
       testid: 'git-submenu-checkout',
       action: () => onCheckout(branch),
-      disabled: isCurrent || isWorktree || busy,
-      reason: current ?? inWorktree,
+      disabled: isCurrent || busy,
+      localOnly: true,
+      reason: current,
     },
     {
       label: 'Pull',
       icon: <ArrowDown />,
       testid: 'git-submenu-pull',
       action: () => onPull(branch),
-      disabled: isWorktree || busy,
-      reason: inWorktree,
+      disabled: busy,
+      localOnly: true,
     },
     { label: 'Push', icon: <ArrowUp />, testid: 'git-submenu-push', action: () => onPush(branch), disabled: busy },
     { separator: true },
@@ -153,25 +157,25 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       icon: <Pencil />,
       testid: 'git-submenu-rename',
       action: () => onRename(branch),
-      disabled: isWorktree || busy,
-      reason: inWorktree,
+      disabled: busy,
+      localOnly: true,
     },
     {
       label: 'Delete branch',
       icon: <Trash2 />,
       testid: 'git-submenu-delete',
       action: () => onDelete(branch, false),
-      disabled: isCurrent || isWorktree || busy,
-      reason: current ?? inWorktree,
+      disabled: isCurrent || busy,
+      localOnly: true,
+      reason: current,
       destructive: true,
     },
   ];
 
   if (isWorktree) {
-    items.push({ separator: true });
     if (actions.onNewSession) {
-      items.push({
-        label: 'New session on worktree',
+      items.unshift({
+        label: 'New session in this worktree',
         icon: <Plus />,
         testid: 'git-submenu-new-session',
         action: () => actions.onNewSession!(worktree, branch),
@@ -192,7 +196,14 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
 }
 
 export function BranchSubmenu(props: BranchSubmenuProps) {
-  const items = buildItems(props);
+  const items = buildItems(props).filter((item) => !props.worktree || 'separator' in item || !item.localOnly);
+  if (props.openSession)
+    items.unshift({
+      label: 'Open session',
+      icon: <Check />,
+      testid: 'git-submenu-open-session',
+      action: props.openSession,
+    });
 
   return (
     <DropdownMenuSubContent data-testid="git-submenu" className="min-w-[220px]">

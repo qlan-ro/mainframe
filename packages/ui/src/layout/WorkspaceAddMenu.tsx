@@ -1,19 +1,8 @@
-/**
- * WorkspaceAddMenu — the tabs' `+`: one native DropdownMenu covering everything
- * the merged surface can open (a file, a terminal, a URL, a launch config).
- *
- * data-testid:
- *   workspace-tab-strip-add-<paneId>        — the trigger
- *   workspace-add-menu-<paneId>             — the content
- *   workspace-pane-open-file-<paneId>       — Open file…
- *   workspace-pane-new-terminal-<paneId>    — New terminal
- *   workspace-pane-open-url-<paneId>        — URL… (swaps in the inline entry)
- *   workspace-pane-launch-<config>-<paneId> — a launch configuration: starts it, or opens a live one's console
- *   workspace-pane-set-up-launch-<paneId>   — Set up launch configurations, when the project has none
- * `<paneId>` reads `empty` while the workspace has no pane yet.
- */
+import { LaunchState } from './LaunchState';
+import { useReopenWorkspaceTab } from './use-reopen-workspace-tab';
+import { RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+
 import { Eye, Globe, Plus, Terminal } from 'lucide-react';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -28,7 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
 import { workspaceFileActions } from '@/features/files/workspace-file-actions';
-import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
+
 import type { LaunchConfigsState } from '@/features/run/use-launch-configs';
 import {
   SET_UP_LAUNCH_ICON,
@@ -39,16 +28,6 @@ import { NO_PROJECT_LAUNCH_LABEL } from '@/features/session-panel/launch-view';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { cn } from '@/lib/utils';
 import { emitSurfaceIntent } from '@/store/surface-intents';
-
-/** A row's trailing kind hint ("preview" / "process") — not a keyboard
- *  shortcut, so it stays a plain mono span rather than DropdownMenuShortcut. */
-function RowHint({ live, children }: { live: boolean; children: ReactNode }) {
-  return (
-    <span className={cn('shrink-0 font-mono text-xs font-normal', live ? 'text-live' : 'text-ink-secondary')}>
-      {children}
-    </span>
-  );
-}
 
 const NOTICE = 'px-2.5 py-4 text-center text-meta/[1.45] text-muted-foreground';
 
@@ -74,16 +53,17 @@ function LaunchItems({ paneId, projectId, configs, configsState, scopeStatuses, 
   }
   return configs.map((cfg) => {
     const status = scopeStatuses[cfg.name];
-    const live = isLaunchStatusLive(status);
+
     return (
       <DropdownMenuItem
+        className="group/launch"
         key={cfg.name}
         data-testid={`workspace-pane-launch-${cfg.name}-${paneId}`}
         onSelect={() => onLaunch(cfg)}
       >
         {cfg.preview ? <Eye /> : <Terminal />}
         <span className="min-w-0 flex-1 truncate">{cfg.name}</span>
-        <RowHint live={live}>{live ? status : cfg.preview ? 'preview' : 'process'}</RowHint>
+        <LaunchState status={status} />
       </DropdownMenuItem>
     );
   });
@@ -97,14 +77,14 @@ interface WorkspaceAddMenuProps {
   configsState: LaunchConfigsState;
   scopeStatuses: Record<string, LaunchProcessStatus>;
   onLaunch: (config: LaunchConfiguration) => void;
-  onOpenUrl: () => void;
 }
 
-export function WorkspaceAddMenu({ paneId: pane, projectId, onOpenUrl, ...launch }: WorkspaceAddMenuProps) {
+export function WorkspaceAddMenu({ paneId: pane, projectId, ...launch }: WorkspaceAddMenuProps) {
   const [open, setOpen] = useState(false);
   const setUp = useSetUpLaunchConfigs();
-  // The closing menu hands focus back to its trigger; the composer takes it after that.
-  const setUpOnClose = useRef(false);
+  // The closing menu hands focus back to its trigger, so what takes the focus itself waits for that.
+  const onClosed = useRef<(() => void) | null>(null);
+  const reopen = useReopenWorkspaceTab(pane);
   const paneId = pane ?? 'empty';
   const terminalChord = chordHint('workspace.new-terminal');
   const urlChord = chordHint('workspace.new-url-tab');
@@ -138,27 +118,38 @@ export function WorkspaceAddMenu({ paneId: pane, projectId, onOpenUrl, ...launch
         align="start"
         collisionPadding={8}
         onCloseAutoFocus={(event) => {
-          if (!setUpOnClose.current) return;
-          setUpOnClose.current = false;
+          const run = onClosed.current;
+          if (!run) return;
+          onClosed.current = null;
           event.preventDefault();
-          setUp();
+          run();
         }}
       >
         {workspaceFileActions(projectId).map(({ id, label, icon: Icon, run }) => (
           <DropdownMenuItem key={id} data-testid={`workspace-pane-${id}-${paneId}`} onSelect={() => void run()}>
             <Icon />
             <span className="min-w-0 flex-1 truncate">{label}</span>
+            {id === 'search-files' && (
+              <DropdownMenuShortcut aria-hidden>{chordHint('workspace.search-files')}</DropdownMenuShortcut>
+            )}
           </DropdownMenuItem>
         ))}
         <DropdownMenuItem
           data-testid={`workspace-pane-new-terminal-${paneId}`}
-          onSelect={() => emitSurfaceIntent({ type: 'new-terminal', paneId: pane })}
+          onSelect={() => {
+            onClosed.current = () => emitSurfaceIntent({ type: 'new-terminal', paneId: pane });
+          }}
         >
           <Terminal />
           <span className="min-w-0 flex-1 truncate">New terminal</span>
           {terminalChord != null && <DropdownMenuShortcut>{terminalChord}</DropdownMenuShortcut>}
         </DropdownMenuItem>
-        <DropdownMenuItem data-testid={`workspace-pane-open-url-${paneId}`} onSelect={onOpenUrl}>
+        <DropdownMenuItem
+          data-testid={`workspace-pane-open-url-${paneId}`}
+          onSelect={() => {
+            onClosed.current = () => emitSurfaceIntent({ type: 'open-url-tab', paneId: pane });
+          }}
+        >
           <Globe />
           <span className="min-w-0 flex-1 truncate">URL…</span>
           {urlChord != null && <DropdownMenuShortcut>{urlChord}</DropdownMenuShortcut>}
@@ -170,9 +161,18 @@ export function WorkspaceAddMenu({ paneId: pane, projectId, onOpenUrl, ...launch
           projectId={projectId}
           {...launch}
           onSetUp={() => {
-            setUpOnClose.current = true;
+            onClosed.current = setUp;
           }}
         />
+        {reopen && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem data-testid="workspace-pane-reopen" onSelect={reopen.run}>
+              <RotateCcw />
+              <span className="max-w-60 truncate">{reopen.label}</span>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

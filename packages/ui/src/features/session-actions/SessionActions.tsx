@@ -65,7 +65,7 @@ export function SessionActions({
     <>
       {menu && chatId && !own && <HandOff chatId={chatId} />}
       {chatId && !own && <Share chatId={chatId} menu={menu} specialist={!!bot} />}
-      {(!menu || narrow) && <SideChatToggle menu={menu} collapse={collapse} />}
+      {(!menu || narrow) && <SideChatToggle menuItem={menu ? ContextMenuItem : undefined} collapse={collapse} />}
     </>
   );
 }

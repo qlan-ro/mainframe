@@ -18,24 +18,22 @@ import {
   type DraftRest,
   type LocalRest,
 } from '@/features/chat/composer/draft-content/draft-rest';
-import { closeDrafts, reopenDrafts } from '@/features/chat/outbox/outbox';
-import { hasStash, parkDraft, type DraftStash } from '@/features/chat/runtime/draft-stash';
+import { carryDraft, closeDrafts, reopenDrafts } from '@/features/chat/outbox/outbox';
+import { parkDraft, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { putDraft, takeDrafts } from '@/features/chat/runtime/take-drafts';
-import { draftItemsOf } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
-import { writtenNow } from '@/features/chat/outbox/open-composers';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { SwitchOptions } from '@/features/daemon/switch-options';
 import { mfToast } from '@/lib/toast';
 import { createShelf } from '@/lib/unsent-shelf';
 import { isDraftSessionId } from '@/store/layout-persist';
-import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 import { clearDraftConfig, getDraftConfig, setDraftConfig, type DraftCfg } from '../runtime/draft-config';
 import { isCreatePending } from '../runtime/new-thread-coordinator';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { draftGeneration, endDraftGenerations } from './draft-generation';
 import { draftHasContent } from './draft-has-content';
 import { sayRemoved } from './move-draft';
+import { chatIdOf } from './unsent-in-chat';
 
 /** The place a new session left when it was taken to another worker, with what belongs there. */
 export interface LeftDraft {
@@ -74,30 +72,6 @@ export const isCarriedDraft = (threadId: string | null): boolean =>
 /** The boot selection must not leave a draft that was on screen when the person was last here. */
 export const isReopenedDraft = (threadId: string | null): boolean => threadId != null && threadId === onScreenId;
 
-function chatIdOf(threadId: string): string | undefined {
-  if (!isDraftSessionId(threadId)) return threadId;
-  const controller = chatControllerRegistry.get(threadId);
-  return controller?.hasRemoteId() ? controller.getDaemonId() : undefined;
-}
-
-/** Whether a message to this chat, on the active worker, was written and not sent. */
-export function hasUnsentMessage(chatId: string): boolean {
-  if (hasStash(chatId)) return true;
-  const segments = useComposerSegments.getState().byThread;
-  return writtenNow().some(({ threadId, text, attachments }) => {
-    if (chatIdOf(threadId) !== chatId) return false;
-    const { liveQuote, committed = [] } = segments[threadId] ?? {};
-    return /\S/.test(text) || attachments.length + committed.length + draftItemsOf(threadId).length > 0 || !!liveQuote;
-  });
-}
-
-/** The words of that message, for a record that has to outlive the app. */
-export const unsentText = (chatId: string): string =>
-  writtenNow()
-    .filter(({ threadId, text }) => chatIdOf(threadId) === chatId && /\S/.test(text))
-    .map(({ text }) => text)
-    .join('\n\n');
-
 const isUnsentDraft = (threadId: string | null | undefined): threadId is string =>
   threadId != null && isDraftSessionId(threadId) && !chatIdOf(threadId) && !isCreatePending(threadId);
 
@@ -117,10 +91,20 @@ export function watchDraft(threadId: string): () => boolean {
   return () => readSlots?.().mainThreadId === threadId && isAlive(threadId, generation);
 }
 
+function sayWaiting(rows: number): void {
+  if (rows === 0) return;
+  const place = workerInSentence(getActiveDaemon().label);
+  mfToast.info(
+    rows === 1 ? `A message that wasn’t sent stays on ${place}` : `${rows} messages that weren’t sent stay on ${place}`,
+    { description: 'You find it above the message box of a new session there.' },
+  );
+}
+
 function carry(to: string, threadId: string, message: DraftStash, backTo?: LeftDraft): LeftDraft {
   const { rest } = message;
   const { composition, ...local }: DraftRest = rest ?? NOTHING_LOCAL;
   const left: LeftDraft = { local, setup: getDraftConfig(threadId) };
+  sayWaiting(carryDraft(threadId, to));
   push(to, {
     message: { ...message, rest: { ...(backTo?.local ?? NOTHING_LOCAL), composition } },
     setup: backTo?.setup,

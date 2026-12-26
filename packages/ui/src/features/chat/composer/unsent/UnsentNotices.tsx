@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
 import { mfToast } from '@/lib/toast';
 import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
-import { drop, REMOVABLE } from '../../outbox/outbox';
+import { drop, REMOVABLE, useRecordsOf } from '../../outbox/outbox';
 import type { OutboxRecord } from '../../outbox/record';
 import { unsentTitle } from '../../outbox/report-unsent';
 import { useShownRecords } from '../../outbox/use-bring-back';
@@ -15,9 +15,15 @@ import { focusVisibleComposer } from '../focus-composer';
 import { serializeComposition } from '../segments/serialize-composition';
 
 function textOf({ draft, message }: OutboxRecord): string {
-  if (!draft) return visibleMessageText(message?.text ?? '');
+  const sent = visibleMessageText(message?.text ?? '');
+  if (!draft) return sent;
   const { text, composition } = draft;
-  return serializeComposition(composition?.committed ?? [], { quote: composition?.liveQuote?.text ?? null, text });
+  const typed = serializeComposition(composition?.committed ?? [], {
+    quote: composition?.liveQuote?.text ?? null,
+    text,
+  });
+  // Comments alone have no typed text.
+  return typed || sent || draft.items.map(({ note }) => note).join('\n\n');
 }
 
 const lostNote = (names: readonly string[]) =>
@@ -33,9 +39,9 @@ function Notice({
   onDiscard,
 }: {
   entry: OutboxRecord;
-  onRestore: () => void;
+  onRestore?: () => void;
   onRetry?: () => void;
-  unarchive: boolean;
+  unarchive?: boolean;
   onDiscard: () => void;
 }) {
   const text = textOf(entry);
@@ -72,9 +78,11 @@ function Notice({
             {unarchive ? 'Unarchive and send' : 'Send now'}
           </Button>
         )}
-        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-restore" onClick={onRestore}>
-          Edit
-        </Button>
+        {onRestore && (
+          <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-restore" onClick={onRestore}>
+            Edit
+          </Button>
+        )}
         {text !== '' && (
           <Button
             type="button"
@@ -90,6 +98,21 @@ function Notice({
           Remove
         </Button>
       </span>
+    </div>
+  );
+}
+
+const LEFT: readonly OutboxRecord['state'][] = ['failed', 'uncertain', 'returned', 'placed'];
+
+/** What was never sent to a chat that takes no messages any more: there is no box to put it in, so only to copy. */
+export function LeftMessages({ chatId }: { chatId: string }) {
+  const entries = useRecordsOf(chatId).filter(({ state }) => LEFT.includes(state));
+  if (entries.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1.5 pt-2">
+      {entries.map((entry) => (
+        <Notice key={entry.id} entry={entry} onDiscard={() => drop(entry.id, LEFT)} />
+      ))}
     </div>
   );
 }

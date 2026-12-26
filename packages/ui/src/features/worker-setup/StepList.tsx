@@ -17,7 +17,7 @@ type StepState = keyof typeof STATES;
 
 function stateOf(step: SetupStep, setup: WorkerSetup, run?: SetupRun): StepState {
   if (setup.done.includes(step)) return 'done';
-  if (!run || run.state === 'finished' || run.state === 'paused' || run.step !== step) return 'todo';
+  if (!run || run.state === 'finished' || run.step !== step) return 'todo';
   return run.state;
 }
 

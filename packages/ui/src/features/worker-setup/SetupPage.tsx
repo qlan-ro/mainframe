@@ -118,8 +118,8 @@ export function SetupPage(props: Props) {
         <>
           <StepList setup={setup} run={run} />
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={close}>
-              Finish later
+            <Button type="button" variant="outline" onClick={close} data-testid="worker-setup-close">
+              Continue in background
             </Button>
           </DialogFooter>
         </>

@@ -1,13 +1,13 @@
 import type { RefObject } from 'react';
 import { Play, Loader2 } from 'lucide-react';
 import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
+import { StateRow } from '@/features/shared/StateRow';
 
 interface PreviewBodyStateProps {
   status: LaunchProcessStatus | null;
   configName?: string;
   port?: number | null;
   device: 'desktop' | 'mobile';
-  inspectActive: boolean;
   anchorRef: RefObject<HTMLDivElement | null>;
   onStart: () => void;
   /** Remote-daemon preview: status is 'running' but the tunnel URL hasn't arrived yet. */
@@ -22,7 +22,6 @@ export function PreviewBodyState({
   configName,
   port,
   device,
-  inspectActive,
   anchorRef,
   onStart,
   tunnelPending,
@@ -91,29 +90,16 @@ export function PreviewBodyState({
   }
 
   if (status === 'running') {
-    const inspectFrame = inspectActive ? 'outline outline-[2px] outline-primary -outline-offset-2' : '';
-    const inspectBadge = inspectActive ? (
-      <div
-        data-testid="preview-inspect-active-indicator"
-        className="absolute top-2 left-2 z-10 rounded-sm bg-accent-fill px-1.5 py-0.5 font-mono text-xs font-semibold text-primary-foreground"
-      >
-        Click an element
-      </div>
-    ) : null;
     return (
       <div data-testid="preview-body-running" className="absolute inset-0">
         {device === 'desktop' ? (
-          <div className={`absolute inset-0 overflow-hidden rounded-md border border-border ${inspectFrame}`}>
+          <div className="absolute inset-0 overflow-hidden rounded-md border border-border">
             <div ref={anchorRef} className="absolute inset-0" />
-            {inspectBadge}
           </div>
         ) : (
           <div className="flex h-full items-center justify-center">
-            <div
-              className={`relative h-[420px] w-[230px] overflow-hidden rounded-[22px] border border-border shadow-md ${inspectFrame}`}
-            >
+            <div className="relative h-full w-full max-w-[390px] overflow-hidden">
               <div ref={anchorRef} className="size-full" />
-              {inspectBadge}
             </div>
           </div>
         )}
@@ -124,9 +110,14 @@ export function PreviewBodyState({
   // status === 'failed'
   return (
     <div data-testid="preview-body-failed" className="absolute inset-0 grid place-items-center bg-card">
-      <div className="flex items-center">
-        <span className="mr-2 size-2 rounded-full bg-fail" />
-        <span className="text-sm text-muted-foreground">Failed to start</span>
+      <div className="w-[min(420px,90%)]">
+        <StateRow
+          state="failed"
+          message={`${configName || 'The server'} stopped with an error`}
+          reason="Its output is in the console below"
+          onRetry={onStart}
+          testId="preview-retry"
+        />
       </div>
     </div>
   );

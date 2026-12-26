@@ -20,13 +20,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('ships unique, labelled ids with no chord claimed twice, and only the composer chords fixed', () => {
+it('ships unique, labelled ids with no chord claimed twice, and only the chords of a field fixed', () => {
   const entries: readonly ShortcutDescriptor[] = SHORTCUTS;
   expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length);
   expect(entries.filter((entry) => entry.label.trim() === '')).toEqual([]);
   expect(entries.filter((entry) => entry.fixed).map((entry) => entry.id)).toEqual([
     'composer.send-other-way',
     'composer.cycle-permission',
+    'workspace.comment',
   ]);
   expect(findChordConflicts(entries, true)).toEqual([]);
   expect(findChordConflicts(entries, false)).toEqual([]);

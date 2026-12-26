@@ -4,14 +4,17 @@
  */
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
-import { daemonSays, handle, mount, renderTab } from './url-tab-tunnel-harness';
+import { daemonSays, handle, launch, mount, renderTab } from './url-tab-tunnel-harness';
+import { rememberAddress } from '../AddressSuggestions';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { useLayoutStore } from '@/store/layout';
+import { useRecentAddresses } from '@/store/recent-addresses';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { subscribeToUrlTabIntents } from '@/store/url-tab-intent-subscriber';
 
 beforeEach(() => {
   vi.mocked(useDaemonIsLocal).mockReturnValue(true);
+  useRecentAddresses.setState({ places: {} });
 });
 
 it('loads a local address with no launch config and keeps one webview until it unmounts', () => {
@@ -24,7 +27,7 @@ it('loads a local address with no launch config and keeps one webview until it u
   expect(screen.getByTestId('url-tab-instance-t1')).toContainElement(screen.getByTestId('url-tab-body-loaded'));
 
   // The device toggle is the v2 Tabs recipe — triggers activate on mouse-down.
-  fireEvent.mouseDown(screen.getByTestId('preview-device-mobile'));
+  fireEvent.click(screen.getByTestId('preview-device-mobile'));
   expect(handle.reanchor).toHaveBeenCalled();
   expect(mount).toHaveBeenCalledTimes(1);
   expect(handle.destroy).not.toHaveBeenCalled();
@@ -37,15 +40,7 @@ it('has the browsing and capture controls, and none that run a process (AC5)', (
   renderTab('http://localhost:5173/');
 
   const toolbar = screen.getByTestId('url-tab-toolbar');
-  for (const id of [
-    'preview-url-input',
-    'preview-url-reload',
-    'preview-url-open-browser',
-    'preview-url-clear-cache',
-    'preview-toolbar-inspect',
-    'preview-toolbar-capture',
-    'preview-toolbar-region',
-  ]) {
+  for (const id of ['preview-url-input', 'preview-url-reload', 'preview-url-open-browser', 'preview-toolbar-inspect']) {
     expect(toolbar).toContainElement(screen.getByTestId(id));
   }
   for (const id of ['preview-run-start', 'preview-run-stop', 'preview-toolbar']) {
@@ -54,7 +49,8 @@ it('has the browsing and capture controls, and none that run a process (AC5)', (
 
   expect(screen.queryByTestId('url-tab-inspect-active-indicator')).toBeNull();
   fireEvent.click(screen.getByTestId('preview-toolbar-inspect'));
-  expect(screen.getByTestId('url-tab-inspect-active-indicator')).toBeInTheDocument();
+  const hint = screen.getByTestId('url-tab-inspect-active-indicator');
+  expect(screen.getByTestId('url-tab-body-loaded')).not.toContainElement(hint);
 });
 
 it.each([
@@ -136,4 +132,41 @@ it.each<[string, leave: (pane: string) => void]>([
   useLayoutStore.getState().activateRunTab('pane-1', id);
   renderTab('', { tabId: id });
   expect(document.body).toHaveFocus();
+});
+
+it('suggests the addresses typed in this project, and forgets one that carries a sign-in', () => {
+  rememberAddress('proj-A', 'https://docs.example.test/help?page=2#setup');
+  rememberAddress('proj-B', 'https://other.example.test/');
+  for (const secret of ['/?session=example', '/?access_token=example', '/#/done?id_token=example'])
+    rememberAddress('proj-A', 'https://private.example.test' + secret);
+  renderTab('');
+  expect(screen.getByText('Recent')).toBeVisible();
+  expect(screen.getByText('docs.example.test/help?page=2#setup')).toBeVisible();
+  expect(screen.queryByText(/other.example.test|private.example.test/)).toBeNull();
+});
+
+it('still suggests a typed address after a restart', async () => {
+  rememberAddress('proj-A', 'https://kept.example.test/');
+  const stored = localStorage.getItem('mf:recent-addresses')!;
+  useRecentAddresses.setState({ places: {} });
+  localStorage.setItem('mf:recent-addresses', stored);
+  await useRecentAddresses.persist.rehydrate();
+  renderTab('');
+  expect(screen.getByText('kept.example.test')).toBeVisible();
+});
+
+it('offers every running server of the project, whether or not it has a tab', async () => {
+  launch.configs = [
+    { name: 'web', port: 5173, url: null },
+    { name: 'storybook', port: 6006, url: null },
+    { name: 'worker', port: null, url: null },
+    { name: 'docs', port: 4000, url: null },
+  ];
+  launch.statuses = { web: 'running', storybook: 'running', worker: 'running', docs: 'stopped' };
+  renderTab('');
+  expect(await screen.findByText('Running now')).toBeVisible();
+  expect(screen.getAllByTestId(/^url-server-/).map((row) => row.textContent)).toEqual([
+    'weblocalhost:5173',
+    'storybooklocalhost:6006',
+  ]);
 });

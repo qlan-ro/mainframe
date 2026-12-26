@@ -7,14 +7,32 @@ import { useCloudAccount } from '@/features/cloud/account';
 import { refreshCloud } from '@/features/cloud/workspace';
 import { useTodosStore } from '@/features/tasks/use-todos-store';
 import { keyedMessageId } from '../controller/keyed-message-id';
-import { accept, adoptOrphans, drop, getRecord, onLeft, openOutbox, recordsHere, recordsOf, useOutbox } from './outbox';
-import type { OutboxRecord } from './record';
+import {
+  accept,
+  adoptOrphans,
+  change,
+  drop,
+  getRecord,
+  onLeft,
+  openOutbox,
+  recordsHere,
+  recordsOf,
+  useOutbox,
+} from './outbox';
+import { isLeftInQueue, type OutboxRecord } from './record';
 
 const FIRST_WAIT_MS = 2_000;
 const LONGEST_WAIT_MS = 60_000;
 
 const idOf = async (record: OutboxRecord): Promise<string> =>
   record.messageId ?? keyedMessageId(record.chat, record.key);
+
+/** A send without an answer arrived: it is in the daemon's queue. */
+function foundInQueue({ id, draft, bubble }: OutboxRecord): void {
+  if (!draft || bubble) return accept(id);
+  const left = { state: 'sending', written: true, by: '', queued: undefined, stopped: undefined } as const;
+  change(id, ['uncertain'], () => ({ ...left, reason: undefined, remedy: undefined }));
+}
 
 /**
  * The daemon showed these messages of `chat`. In its queue one proves only that a send without an answer arrived: a
@@ -24,14 +42,20 @@ export async function saw(chat: string, ids: ReadonlySet<string>, where: 'transc
   for (const record of recordsOf(chat)) {
     if (record.state === 'placed' || record.state === 'accepted') continue;
     if (where === 'queue' && record.state !== 'uncertain') continue;
-    if (ids.has(await idOf(record)) && getRecord(record.id)?.key === record.key) accept(record.id);
+    if (!ids.has(await idOf(record)) || getRecord(record.id)?.key !== record.key) continue;
+    if (where === 'queue') foundInQueue(record);
+    else accept(record.id);
   }
 }
 
 async function ask(port: number, record: OutboxRecord): Promise<void> {
   const { state } = await queuedMessageStatus(port, record.chat, await idOf(record));
-  if (state !== 'delivered' && state !== 'queued') return;
-  if (getRecord(record.id)?.state === 'uncertain') accept(record.id);
+  const now = getRecord(record.id);
+  if (!now || now.key !== record.key || (now.state !== 'uncertain' && !isLeftInQueue(now))) return;
+  if (state === 'delivered') accept(now.id);
+  else if (state === 'queued') foundInQueue(now);
+  // It was in the queue, so it is not on its way: another device removed it.
+  else if (state === 'not_found' && isLeftInQueue(now)) drop(now.id);
 }
 
 /** The daemon cannot reach Cloud, so the task of an accepted message is moved from here until Cloud has said it is. */
@@ -67,7 +91,7 @@ export function startReconciling(port: number): () => void {
     clearTimeout(timer);
     await adoptOrphans();
     if (getActiveDaemon().id !== worker) return;
-    const due = recordsHere().filter(waits);
+    const due = recordsHere().filter((record) => waits(record) || isLeftInQueue(record));
     known = due.map(({ id }) => id).join();
     await Promise.all(
       due.map((record) =>
@@ -85,7 +109,7 @@ export function startReconciling(port: number): () => void {
     wait = FIRST_WAIT_MS;
     void run();
   };
-  void openOnce().then(again);
+  void outboxOpened().then(again);
   const stops = [
     daemonWs.subscribeConnection(again),
     onLeft((record, accepted) => accepted && refreshTasks(port, record)),
@@ -103,7 +127,8 @@ export function startReconciling(port: number): () => void {
 }
 
 let opened: Promise<void> | undefined;
-function openOnce(): Promise<void> {
+/** Once what was stored at the start is read. */
+export function outboxOpened(): Promise<void> {
   return (opened ??= openOutbox().then((old) => {
     if (old > 0)
       mfToast.info(old === 1 ? 'An unsent message was removed' : `${old} unsent messages were removed`, {

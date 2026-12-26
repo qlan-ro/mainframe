@@ -7,6 +7,7 @@ import type { ProjectAccess } from '../../cloud/project-knowledge';
 import { useFollowsShared } from '../shared-copy';
 import { useProjectSettings } from '../project-settings-store';
 import { InlineEdit } from './InlineEdit';
+import { putDraft, saveDraft, useInlineDraft } from './inline-drafts';
 import { Fragment, useEffect, useState } from 'react';
 import { FolderPlusIcon, XIcon } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -164,6 +165,23 @@ function LinkedFolders({ projectId }: { projectId: string }) {
   );
 }
 
+function ProjectName(props: { projectId: string; name: string; save: (name: string) => Promise<void> }) {
+  const { projectId, name, save } = props;
+  const key = 'name:' + projectId;
+  const draft = useInlineDraft(key);
+  return (
+    <InlineEdit
+      label="Project name"
+      testId="project-name"
+      value={name}
+      text={draft?.text ?? name}
+      change={(text) => putDraft(key, text === name ? undefined : { text, base: name })}
+      cancel={() => putDraft(key)}
+      save={(text) => saveDraft(key, () => save(text))}
+    />
+  );
+}
+
 interface Props {
   project: Project;
   access: ProjectAccess | null;
@@ -184,7 +202,7 @@ export function ProjectFolders({ project, access, waiting }: Props) {
     <SettingsSection title="Project" testId="project-folders">
       <SettingRow label="Name" description="The folder keeps its name.">
         {editable ? (
-          <InlineEdit key={name} value={name} label="Project name" testId="project-name" save={save} />
+          <ProjectName projectId={project.id} name={name} save={save} />
         ) : (
           <span className="wrap-anywhere">{name}</span>
         )}
@@ -220,7 +238,7 @@ export function RuleFiles({ project }: Pick<Props, 'project'>) {
     };
   }, [project.id, project.path, port]);
   return files.map((name) => (
-    <SettingRow label={name} key={name} description="Instructions in the project folder.">
+    <SettingRow label={name} key={name} description="A file in the folder. Bots and your own sessions follow it too.">
       <Button
         size="xs"
         variant="outline"

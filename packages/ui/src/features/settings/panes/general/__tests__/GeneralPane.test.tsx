@@ -3,9 +3,8 @@ import { group, options, pick } from '../../shared/select-test';
 import { HistoryPane } from '../HistoryPane';
 import { LinkSettings } from '../LinkSettings';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { GENERAL_DEFAULTS, type UpdateStatus } from '@qlan-ro/mainframe-types';
-import { getHost } from '@/lib/host';
-import { useAppUpdate } from '@/store/app-update';
+import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useSettingsStore } from '@/store/settings';
 import { useTheme } from '@/store/theme';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -13,6 +12,8 @@ import { GeneralPane } from '../GeneralPane';
 
 const update = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/settings', () => ({ updateGeneralSettings: update }));
+
+vi.mock('@/lib/api/update-channel', () => ({ getUpdateChannel: async () => 'stable' }));
 
 /** Holds the next save until the test settles it. */
 function holdSave() {
@@ -31,7 +32,7 @@ beforeEach(() => {
   update.mockReset().mockResolvedValue(undefined);
   render(
     <>
-      <GeneralPane port={9999} />
+      <GeneralPane />
       <LinkSettings />
       <HistoryPane port={9999} />
     </>,
@@ -57,47 +58,6 @@ it.each([
   fireEvent.click(pick(name, from));
   expect(checked(name)).toEqual([from]);
   expect(update).not.toHaveBeenCalled();
-});
-
-it('saves the update channel', async () => {
-  expect(checked('Channel')).toEqual(['Stable']);
-  const option = pick('Channel', 'Pre-release (RC)');
-  await act(async () => fireEvent.click(option));
-  expect(update).toHaveBeenCalledExactlyOnceWith(9999, { updateChannel: 'prerelease' });
-  expect(checked('Channel')).toEqual(['Pre-release (RC)']);
-});
-
-it.each<[string, UpdateStatus, UpdateStatus]>([
-  ['replaces an offer', { state: 'available', version: '2.1.0-rc.1' }, { state: 'not-available' }],
-  ['keeps a running download', { state: 'downloading', percent: 40 }, { state: 'downloading', percent: 40 }],
-  [
-    'keeps a finished download',
-    { state: 'downloaded', version: '2.1.0-rc.1' },
-    { state: 'downloaded', version: '2.1.0-rc.1' },
-  ],
-])('%s of the old channel once the new one is saved', async (_name, before, after) => {
-  const check = vi.spyOn(getHost().updates, 'check').mockImplementation(async () => {
-    const status: UpdateStatus = { state: 'not-available' };
-    useAppUpdate.setState({ status });
-    return status;
-  });
-  act(() => useSettingsStore.getState().patchGeneral({ updateChannel: 'prerelease' }));
-  useAppUpdate.setState({ status: before });
-  const save = holdSave();
-  fireEvent.click(pick('Channel', 'Stable'));
-  expect(useAppUpdate.getState().status).toEqual(before);
-  await save.accept();
-  expect(useAppUpdate.getState().status).toEqual(after);
-  check.mockRestore();
-});
-
-it('keeps the old update channel and says why when saving a new one fails', async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const save = holdSave();
-  fireEvent.click(pick('Channel', 'Pre-release (RC)'));
-  await save.fail('Save unavailable');
-  expect(checked('Channel')).toEqual(['Stable']);
-  expect(screen.getByRole('alert')).toHaveTextContent('Still Stable. Save unavailable');
 });
 
 it('saves a changed worktree directory without undoing a toggle saved meanwhile', async () => {
@@ -179,4 +139,32 @@ it('offers the idle times, adds a stored one it does not offer, and returns to i
   await save.fail('Save unavailable');
   expect(checked(RELEASE)).toEqual(['15 min']);
   expect(screen.getByRole('alert')).toHaveTextContent('Save unavailable');
+});
+
+it.each<[string, () => void]>([
+  ['idle compaction', () => fireEvent.click(screen.getByTestId('idle-compaction-enabled'))],
+  ['the idle time', () => fireEvent.click(pick(RELEASE, 'Never'))],
+  [
+    'the worktree directory',
+    () => {
+      fireEvent.change(screen.getByTestId('settings-worktree-dir-input'), { target: { value: 'other' } });
+      fireEvent.click(screen.getByTestId('settings-worktree-dir-save'));
+    },
+  ],
+])('leaves the next worker’s values alone when the last one answers late about %s', async (_name, change) => {
+  const local = getActiveDaemon();
+  const save = holdSave();
+  change();
+  const next = structuredClone(GENERAL_DEFAULTS);
+  try {
+    act(() => {
+      setActiveDaemon({ ...local, id: 'next' });
+      useSettingsStore.getState().loadGeneral(next);
+    });
+    await save.accept();
+    expect(update).toHaveBeenCalledOnce();
+    expect(general()).toEqual(GENERAL_DEFAULTS);
+  } finally {
+    setActiveDaemon(local);
+  }
 });

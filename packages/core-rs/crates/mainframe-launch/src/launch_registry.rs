@@ -86,8 +86,20 @@ impl LaunchRegistry {
     }
 
     pub async fn stop_all(&self) {
-        let managers: Vec<Arc<LaunchManager>> =
-            self.managers.iter().map(|e| e.value().clone()).collect();
+        self.stop_scopes("").await;
+    }
+
+    /// Stop every launch of a removed project, in all of its folders.
+    pub async fn stop_project(&self, project_id: &str) {
+        self.stop_scopes(&Self::key(project_id, "")).await;
+    }
+
+    async fn stop_scopes(&self, key_prefix: &str) {
+        let scopes = self.managers.iter();
+        let managers: Vec<Arc<LaunchManager>> = scopes
+            .filter(|scope| scope.key().starts_with(key_prefix))
+            .map(|scope| scope.value().clone())
+            .collect();
         let mut tasks = tokio::task::JoinSet::new();
         for manager in managers {
             tasks.spawn(async move { manager.stop_all().await });
@@ -97,7 +109,7 @@ impl LaunchRegistry {
                 tracing::warn!(error = ?err, "launch shutdown task failed");
             }
         }
-        self.managers.clear();
+        self.managers.retain(|key, _| !key.starts_with(key_prefix));
     }
 }
 

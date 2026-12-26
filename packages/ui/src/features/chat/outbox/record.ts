@@ -5,6 +5,7 @@ import type { PendingUserMessage } from '@qlan-ro/mainframe-client-core/controll
 import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 import type { DraftItem } from '../composer/draft-content/draft-content-store';
 import type { Composition } from '../composer/segments/segment-model';
+import { packSources, unpackSources, type StoredRecord } from './comment-sources';
 
 /** A composer's content as it was submitted. Never changed after. */
 export interface SubmittedDraft {
@@ -72,8 +73,8 @@ function storedItem(item: DraftItem): DraftItem {
     const { kind, type, selector, region } = item;
     return { kind, id, note, selection, type, selector, region, imageDataUrl: '' };
   }
-  const { kind, filePath, startLine, endLine, lineContent } = item;
-  return { kind, id, note, selection, filePath, startLine, endLine, lineContent };
+  const { kind, filePath, startLine, endLine, lineContent, locationState, anchor } = item;
+  return { kind, id, note, selection, filePath, startLine, endLine, lineContent, locationState, anchor };
 }
 
 function storedSetup(setup: DraftCfg | undefined): DraftCfg | undefined {
@@ -89,17 +90,22 @@ function lostNames({ message, draft, lost = [] }: OutboxRecord): string[] {
   return [...new Set([...lost, ...files, ...(reference ? [reference] : [])])];
 }
 
-/** The listed fields, and nothing else, reach the disk. Undefined: this record must not be written. */
-export function stored(record: OutboxRecord): string | undefined {
+/**
+ * The listed fields, and nothing else, reach the disk, with at most `room` characters of the files commented on.
+ * Undefined: this record must not be written.
+ */
+export function stored(record: OutboxRecord, room: number): string | undefined {
   if (record.temporary !== false) return undefined;
   const { id, account, worker, chat, key, state, at, rev, by, projectId, messageId, message, draft } = record;
   const { first, queued, stopped, bubble, written, maybe, reason, remedy, setup } = record;
   const lost = lostNames(record);
   const delivery = message?.sendMeta?.delivery;
+  const { items, sources } = packSources((draft?.items ?? []).map(storedItem), room);
   return JSON.stringify({
     ...{ id, account, worker, chat, key, state, at, rev, by, projectId, messageId, temporary: false },
     ...{ first, queued, stopped, bubble, written, maybe, reason, remedy, setup: storedSetup(setup) },
     ...(lost.length > 0 && { lost }),
+    ...(sources.length > 0 && { sources }),
     ...(message && {
       message: {
         text: message.text,
@@ -112,11 +118,11 @@ export function stored(record: OutboxRecord): string | undefined {
         text: draft.text,
         composition: draft.composition,
         references: draft.references,
-        items: draft.items.map(storedItem),
+        items,
         attachments: [],
       },
     }),
-  } satisfies OutboxRecord);
+  } satisfies StoredRecord);
 }
 
 const STATES: readonly string[] = ['sending', 'failed', 'uncertain', 'asking', 'returned', 'placed', 'accepted'];
@@ -124,10 +130,10 @@ const STATES: readonly string[] = ['sending', 'failed', 'uncertain', 'asking', '
 export function parsed(json: string | null): OutboxRecord | undefined {
   if (!json) return undefined;
   try {
-    const value = JSON.parse(json) as OutboxRecord;
+    const value = JSON.parse(json) as StoredRecord;
     const whole = [value.id, value.worker, value.chat, value.key, value.by].every((part) => typeof part === 'string');
     return whole && STATES.includes(value.state) && typeof value.rev === 'number' && typeof value.at === 'number'
-      ? value
+      ? unpackSources(value)
       : undefined;
   } catch {
     return undefined;
@@ -144,6 +150,13 @@ export function givenBack(
   if (text === message?.text && files(attachmentIds) === files(message.attachmentIds)) return undefined;
   return { draft: undefined, message: { ...message, text, attachments: undefined, attachmentIds } };
 }
+
+/**
+ * The daemon has it in its queue, and no window waits for the answer: one closed, or lost its connection. The daemon's
+ * row shows it. It is kept because only this copy knows its comments and quotes, should the person take it back.
+ */
+export const isLeftInQueue = ({ state, written, by }: OutboxRecord): boolean =>
+  state === 'sending' && written === true && by === '';
 
 /** Its window went: what it was doing stopped halfway. */
 export function orphaned(record: OutboxRecord): OutboxRecord {

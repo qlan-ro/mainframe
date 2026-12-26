@@ -24,7 +24,7 @@ A moved chat carries `moved: {to, chatId?}`. `to` is the link of the committed m
 
 The source decides this, so every device shows the same entry. `GET /api/chats?recent=` skips a finished original. `keep`, `ids` and `GET /api/chats/{chat}` still return it, so that an old link or notification can open it. A finished original no longer counts as a user of its worktree, and its task chats get rows of their own. An agent’s `chat_list` leaves it out too, while `chat_read` still reads it. The app then opens the chat named by `chatId` when it knows that worker and the worker answers. Otherwise the original opens read-only and names the worker the chat is on.
 
-A message the person had typed and not sent goes to the chat on the destination when the app opens it. Notes on code and captures belong to the old checkout and stay behind. A hand-off to a person leaves the unsent message where it is, and the review says so.
+A message the person had typed and not sent goes to the chat on the destination when the app opens it. So do messages that failed, may have been sent or were taken back; their comments and captures go as the text and files that were sent. Notes on code and captures still in the message box belong to the old checkout and stay behind, and the review names them. A hand-off to a person leaves every unsent message where it is. The review says so, and the read-only original still shows the failed ones to copy.
 
 If the report in step 5 is lost, the original stays listed as **Moving**. Opening the chat from it reports again. A chat that moves back becomes a new chat with its own row, and the one it left is replaced the same way. An old link then follows each move in turn. Worker schema 84 stores the arrival.
 

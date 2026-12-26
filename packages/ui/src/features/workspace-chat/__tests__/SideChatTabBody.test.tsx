@@ -1,3 +1,4 @@
+import { ConversationMenuSlot } from '../ConversationMenu';
 /**
  * SideChatTabBody — the side chat in its workspace tab: the identity its thread
  * reads, and the one action that deletes it, which asks first.
@@ -71,6 +72,7 @@ const open = () => useLayoutStore.getState().run?.panes.flatMap((p) => p.tabs.ma
 function show() {
   render(
     <TooltipProvider>
+      <ConversationMenuSlot tabId="chat-side-1" />
       <SideChatTabBody chatId="side-1" active />
     </TooltipProvider>,
   );
@@ -99,6 +101,8 @@ it.each([true, false])('is the side chat of its parent, whose files it opens, th
   const stop = onSurfaceIntent((intent) => intent.type === 'open-file' && paths.push(intent.path));
   show();
   expect(screen.getByTestId('thread')).toHaveTextContent('side:parent-1:side-1');
+  fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-side-1'), { key: 'Enter' });
+  expect(screen.getByText('Beside “Fix the parser”')).toBeVisible();
   expect(screen.getByTestId('side-chat-header-side-1')).toHaveTextContent('Works in the same folder');
   expect(screen.getByTestId('keeper-side-1')).toBeInTheDocument();
   expect(screen.getByTestId('notice-parent-1')).toBeInTheDocument();
@@ -109,6 +113,7 @@ it.each([true, false])('is the side chat of its parent, whose files it opens, th
 
 it('is deleted with its tab by Discard alone, once confirmed and done', async () => {
   const discard = async (ok: boolean) => {
+    fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-side-1'), { key: 'Enter' });
     fireEvent.click(screen.getByTestId('side-chat-discard-side-1'));
     const asked = discardChat.mock.calls.length;
     await act(async () => useConfirmBridge.getState().resolve(ok));

@@ -4,7 +4,8 @@ import { useUnreadStore } from '@/store/unread-store';
 import { LoaderCircle } from 'lucide-react';
 import { ChatsIcon } from '@/components/ui/glyphs';
 import { useAuiState } from '@assistant-ui/react';
-import { ContextMenuItem } from '@/components/ui/context-menu';
+import type { ContextMenuItem } from '@/components/ui/context-menu';
+import type { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { activeSessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
@@ -59,16 +60,22 @@ function useSideToggle() {
   return { toggle, status, label, parentChatId, inFront, unread, isRunning, isWaiting };
 }
 
-export function SideChatToggle({ menu = false, collapse = false }: { menu?: boolean; collapse?: boolean } = {}) {
+interface SideChatToggleProps {
+  /** The item of the menu it stands in. Without one it is a title bar button. */
+  menuItem?: typeof ContextMenuItem | typeof DropdownMenuItem;
+  collapse?: boolean;
+}
+
+export function SideChatToggle({ menuItem: MenuItem, collapse = false }: SideChatToggleProps = {}) {
   const action = useSideToggle();
   if (!action) return null;
   const { toggle, status, label, parentChatId, inFront, unread, isRunning, isWaiting } = action;
-  if (menu)
+  if (MenuItem)
     return (
-      <ContextMenuItem data-testid="session-menu-side-chat" onSelect={toggle}>
+      <MenuItem data-testid="session-menu-side-chat" onSelect={toggle}>
         <ChatsIcon />
         {label}
-      </ContextMenuItem>
+      </MenuItem>
     );
   return (
     <Hint label={label}>

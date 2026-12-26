@@ -14,6 +14,12 @@ import type { LaunchConfiguration } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 import { normalizeGitScope, type GitScope } from './git-types';
 
+export interface TerminalInput {
+  run: string;
+  data?: string;
+  size?: [number, number];
+}
+
 export interface LaunchOutputEntry {
   stream: 'stdout' | 'stderr';
   data: string;
@@ -78,5 +84,16 @@ export function createLaunchApi(
     );
   }
 
-  return { fetchLaunchStatuses, fetchLaunchConfigs, startLaunchConfig, stopLaunchConfig };
+  function launchTerminal(port: number, scope: string, name: string) {
+    const split = scope.indexOf(':');
+    if (split < 1 || split === scope.length - 1) throw new Error('Missing launch folder');
+    const base = projLaunch(port, encodeURIComponent(scope.slice(0, split)));
+    const url = `${base}/${encodeURIComponent(name)}/terminal${scopeParam({ folder: scope.slice(split + 1) })}`;
+    return {
+      attach: () => http.request<string>('GET', url),
+      write: (input: TerminalInput) => http.requestEmpty('POST', url, input),
+    };
+  }
+
+  return { fetchLaunchStatuses, fetchLaunchConfigs, startLaunchConfig, stopLaunchConfig, launchTerminal };
 }

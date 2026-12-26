@@ -1,25 +1,9 @@
-/**
- * WorkspaceEmptyState — the inline card the workspace shows while it has no tabs.
- *
- * Not a menu: it has no trigger and is always visible, so it stays a Card of
- * rows rather than a DropdownMenu. The rows are ghost Buttons, which is what a
- * full-width action row is in v2 — hand-rolled row markup would just re-declare
- * the button's own hover, focus ring and disabled handling.
- *
- * data-testid:
- *   workspace-empty-state              — the card
- *   workspace-picker-open-file         — Open file…
- *   workspace-picker-view-changes      — View changes…
- *   workspace-picker-recent-<path>     — a recently-changed file
- *   workspace-picker-open-url          — Open URL… (swaps in the inline entry)
- *   workspace-picker-new-terminal      — New terminal
- *   workspace-picker-launch-<config>   — a launch configuration: starts it, or opens a live one's console
- *   workspace-picker-launch-stop-<config> — its Stop, while it is live
- *   workspace-picker-set-up-launch     — Set up launch configurations, when the project has none
- */
+import { LaunchState } from './LaunchState';
+import { useReopenWorkspaceTab } from './use-reopen-workspace-tab';
+import { RotateCcw } from 'lucide-react';
 import { chordHint } from '@/features/shortcuts/chord-hint';
-import { useRef, useState, type Ref } from 'react';
-import { ChevronRight, Eye, FileText, GitCompare, Globe, Terminal } from 'lucide-react';
+import { useRef, type Ref } from 'react';
+import { Eye, GitCompare, Globe, Terminal } from 'lucide-react';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';
@@ -42,7 +26,6 @@ import { LoadError } from '@/features/settings/panes/shared/LoadState';
 import { workspaceFileActions } from '@/features/files/workspace-file-actions';
 import { useRecentFiles } from '@/features/files/use-recent-files';
 import { cn } from '@/lib/utils';
-import { WorkspaceUrlEntry } from './WorkspaceUrlEntry';
 
 interface RowProps {
   testid: string;
@@ -51,34 +34,34 @@ interface RowProps {
   hint?: string;
   hintClassName?: string;
   shortcut?: string | null;
-  chevron?: boolean;
+  path?: string;
+  children?: React.ReactNode;
   onClick?: () => void;
   ref?: Ref<HTMLButtonElement>;
 }
 
-function PickerRow({ testid, icon, label, hint, hintClassName, shortcut, chevron, onClick, ref }: RowProps) {
+function PickerRow({ testid, icon, label, hint, hintClassName, shortcut, path, children, onClick, ref }: RowProps) {
   return (
     <Button
       ref={ref}
+      title={path}
       data-testid={testid}
       variant="ghost"
       size="sm"
       onClick={onClick}
-      className="h-8 w-full justify-start gap-2.5 rounded-lg border-0 px-2 text-body font-normal text-ink-secondary hover:bg-sidebar-accent [&>svg]:size-4"
+      className="group/launch h-8 w-full justify-start gap-2.5 rounded-lg border-0 px-2 text-body font-normal text-ink-secondary hover:bg-sidebar-accent [&>svg]:size-4"
     >
       {icon}
       <FadeLabel className="flex-1 text-left">{label}</FadeLabel>
       {hint && (
-        <span className={cn('shrink-0 font-mono text-caption/[1.45] text-muted-foreground', hintClassName)}>
-          {hint}
-        </span>
+        <span className={cn('min-w-0 max-w-1/2 truncate text-xs text-muted-foreground', hintClassName)}>{hint}</span>
       )}
       {shortcut && (
-        <kbd aria-hidden className="font-mono text-caption/[1.45] text-muted-foreground">
+        <kbd aria-hidden className="font-mono text-xs text-muted-foreground">
           {shortcut}
         </kbd>
       )}
-      {chevron && <ChevronRight className="size-3 shrink-0 text-muted-foreground" />}
+      {children}
     </Button>
   );
 }
@@ -95,34 +78,34 @@ interface LaunchConfigRowProps {
   onStop: () => void;
 }
 
-/** Open-a-file rows + the recently-changed files of the active session. */
 function FileRows() {
   const { projectId, chatId, draftFolder } = useActiveIdentity();
-  const port = useDaemonPort();
-  const recent = useRecentFiles(port, projectId, chatId, draftFolder, 3);
+  const files = useRecentFiles(useDaemonPort(), projectId, chatId, draftFolder, Infinity);
   return (
     <>
+      {files.length > 0 && (
+        <RowLabel>
+          {files.length} changed {files.length === 1 ? 'file' : 'files'}
+        </RowLabel>
+      )}
+      {files.slice(0, 3).map(({ path }) => (
+        <PickerRow
+          key={path}
+          testid={`workspace-picker-recent-${path}`}
+          icon={null}
+          path={path}
+          label={path.split('/').pop()!}
+          hint={path.split('/').slice(0, -1).join('/')}
+          onClick={() => emitSurfaceIntent({ type: 'open-file', path })}
+        />
+      ))}
       <PickerRow
         testid="workspace-picker-view-changes"
         icon={<GitCompare className="text-muted-foreground" />}
         label="View changes…"
-        chevron
+        shortcut={chordHint('app.review')}
         onClick={() => emitSurfaceIntent({ type: 'open-review' })}
       />
-      {recent.length > 0 && (
-        <>
-          <RowLabel>Recent</RowLabel>
-          {recent.map((f) => (
-            <PickerRow
-              key={f.path}
-              testid={`workspace-picker-recent-${f.path}`}
-              icon={<FileText className="text-muted-foreground" />}
-              label={f.path}
-              onClick={() => emitSurfaceIntent({ type: 'open-file', path: f.path })}
-            />
-          ))}
-        </>
-      )}
     </>
   );
 }
@@ -139,10 +122,10 @@ function LaunchConfigRow({ config, status, onActivate, onStop }: LaunchConfigRow
         testid={`workspace-picker-launch-${config.name}`}
         icon={<Icon className="text-muted-foreground" />}
         label={config.name}
-        hint={live ? status : config.preview ? 'preview' : 'process'}
-        hintClassName={live ? cn('text-live', LAUNCH_VALUE_AWAY) : undefined}
         onClick={onActivate}
-      />
+      >
+        <LaunchState status={status} className={LAUNCH_VALUE_AWAY} />
+      </PickerRow>
       {live && (
         <LaunchStop
           name={config.name}
@@ -202,7 +185,6 @@ function LaunchRows() {
 
 /** URL + terminal rows, then the project's launch configurations. */
 function RunRows() {
-  const [urlEntryOpen, setUrlEntryOpen] = useState(false);
   const { projectId } = useActiveIdentity();
   return (
     <>
@@ -212,7 +194,7 @@ function RunRows() {
           testid={`workspace-picker-${id}`}
           icon={<Icon className="text-muted-foreground" />}
           label={label}
-          chevron
+          shortcut={id === 'search-files' ? chordHint('workspace.search-files') : null}
           onClick={() => void run()}
         />
       ))}
@@ -221,22 +203,16 @@ function RunRows() {
         icon={<Terminal className="text-muted-foreground" />}
         label="New terminal"
         shortcut={chordHint('workspace.new-terminal')}
-        hint="zsh"
+
         onClick={() => emitSurfaceIntent({ type: 'new-terminal' })}
       />
-      {urlEntryOpen ? (
-        <div className="flex px-2 py-1">
-          <WorkspaceUrlEntry onDone={() => setUrlEntryOpen(false)} />
-        </div>
-      ) : (
-        <PickerRow
-          testid="workspace-picker-open-url"
-          icon={<Globe className="text-muted-foreground" />}
-          label="Open URL…"
-          shortcut={chordHint('workspace.new-url-tab')}
-          onClick={() => setUrlEntryOpen(true)}
-        />
-      )}
+      <PickerRow
+        testid="workspace-picker-open-url"
+        icon={<Globe className="text-muted-foreground" />}
+        label="URL…"
+        shortcut={chordHint('workspace.new-url-tab')}
+        onClick={() => emitSurfaceIntent({ type: 'open-url-tab' })}
+      />
       <RowLabel>Launch configurations</RowLabel>
       <LaunchRows />
     </>
@@ -244,6 +220,7 @@ function RunRows() {
 }
 
 export function WorkspaceEmptyState() {
+  const reopen = useReopenWorkspaceTab();
   return (
     <div className="flex flex-1 items-center justify-center overflow-hidden p-6">
       {/* max-h-full + min-h-0: in a short window the card must shrink and
@@ -257,6 +234,14 @@ export function WorkspaceEmptyState() {
           <RunRows />
           <Separator className="my-1" />
           <FileRows />
+          {reopen && (
+            <PickerRow
+              testid="workspace-picker-reopen"
+              icon={<RotateCcw />}
+              label={reopen.label}
+              onClick={reopen.run}
+            />
+          )}
         </div>
       </Card>
     </div>

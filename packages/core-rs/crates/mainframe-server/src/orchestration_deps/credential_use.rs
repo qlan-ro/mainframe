@@ -143,9 +143,9 @@ impl CredentialUse for DaemonCredentialUse {
             if let Some(query) = request.url.query() {
                 let masked = query
                     .split('&')
-                    .map(|pair| {
-                        let key = pair.split_once('=').map_or("", |(name, _)| name);
-                        format!("{key}=***")
+                    .map(|pair| match pair.split_once('=') {
+                        Some((name, _)) => format!("{name}=***"),
+                        None => pair.to_string(),
                     })
                     .collect::<Vec<_>>()
                     .join("&");

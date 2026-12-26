@@ -141,6 +141,8 @@ mod launch_port_in_use;
 mod live_vs_cold_reload_golden;
 #[path = "presentation_hidden_boundary.rs"]
 mod presentation_hidden_boundary;
+#[path = "removed_project_launch.rs"]
+mod removed_project_launch;
 mod routes_artifact_drafts;
 mod routes_artifact_previews;
 #[path = "routes_attachments.rs"]

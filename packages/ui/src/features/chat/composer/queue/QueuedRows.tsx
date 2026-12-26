@@ -191,7 +191,8 @@ function useHeldRows(takeBack: TakeBack): QueueRow[] {
   );
   const busy = rows.some(({ state }) => state === 'sending');
   return rows.map(({ id, state, message, reason, unsaved }) => {
-    const base = { messageId: id, content: message?.text ?? '', attachments: message?.attachmentIds?.length ?? 0 };
+    const files = message?.attachmentIds ?? message?.attachments ?? [];
+    const base = { messageId: id, content: message?.text ?? '', attachments: files.length };
     // On its way: nothing to press until it is in or comes back.
     if (state === 'sending') return { ...base, note: 'Sending…', leaving: true, sending: true };
     const send = () => {

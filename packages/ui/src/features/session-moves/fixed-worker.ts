@@ -3,6 +3,7 @@
  * person left the chat. Every request asks for access again, so a renewed token or ticket is used.
  */
 import { createCloudWorkersApi, type CloudWorkerAccess } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
+import { createAttachmentsApi, type LoadedAttachment } from '@qlan-ro/mainframe-client-core/api/attachments';
 import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import {
@@ -28,6 +29,8 @@ export interface FixedWorker {
   handoffs: HandoffClient;
   /** Reads or stores a chat's files until `stop`. */
   files: (stop: AbortSignal) => MoveTransferApi;
+  /** A file of a message that was uploaded for a chat there. */
+  attachment: (chatId: string, id: string) => Promise<LoadedAttachment>;
   target: () => Promise<DaemonTarget>;
   close: () => void;
 }
@@ -77,6 +80,7 @@ export function fixedWorker(worker: MoveDestination): FixedWorker {
   // Its address and token are only known per request, in `sender`.
   const late = { getBaseUrl: () => '', getToken: () => null };
   const send = sender(TIMEOUT_MS);
+  const attachments = createAttachmentsApi(createHttpClient(late, send));
   return {
     id,
     label,
@@ -84,6 +88,7 @@ export function fixedWorker(worker: MoveDestination): FixedWorker {
     close,
     moves: createSessionMovesApi(createHttpClient(late, send), 0),
     handoffs: handoffClient(late, send),
+    attachment: (chatId, id) => attachments.getAttachment(0, chatId, id),
     files: (stop) => createMoveTransferApi(createHttpClient(late, sender(TRANSFER_MS, stop)), 0),
   };
 }

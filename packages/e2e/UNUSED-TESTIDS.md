@@ -743,7 +743,7 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `worker-session-ctx-pin`
 - `worker-session-ctx-rename`
 - `worker-session-ctx-tags`
-- `worker-setup-back`
+- `worker-setup-close`
 - `worker-setup-dialog`
 - `worker-setup-discard-${…}`
 - `worker-setup-done`
@@ -754,7 +754,6 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `worker-setup-next`
 - `worker-setup-personal`
 - `worker-setup-prepare-help`
-- `worker-setup-project`
 - `worker-setup-project-${…}`
 - `worker-setup-provider-${…}`
 - `worker-setup-resume-${…}`
@@ -767,6 +766,7 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `worker-setup-via-prepared`
 - `worker-setup-via-ssh`
 - `worker-setup-view-${…}`
+- `worker-setup-who`
 - `worker-setup-why-${…}`
 - `worker-setup-without`
 
@@ -812,16 +812,14 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `voice-unconfirmed`
 - `voice-usage`
 
-## settings (30)
+## settings (28)
 
 - `settings-chat-chip-composer`
 - `settings-chat-history-turns-group`
 - `settings-chat-show-mentioned-files`
 - `settings-chat-steps-group`
 - `settings-config-conflicts-warning`
-- `settings-default-provider-option-${…}`
-- `settings-default-provider-option-auto`
-- `settings-default-provider-select`
+- `settings-default-provider-group`
 - `settings-keybinding-conflict-${…}`
 - `settings-keybinding-record-${…}`
 - `settings-keybinding-reset-${…}`

@@ -36,11 +36,8 @@ beforeEach(() => {
   const place = { port: 1, projectId: 'p', draftFolder: undefined, base: '/workspace' };
   const common = { ...place, depth: 0, revealPath: null, activeFilePath: null };
   render(
-    <TooltipProvider>
-      {entries.map((entry) => (
-        <FileTreeNode key={entry.path} entry={entry} {...common} />
-      ))}
-    </TooltipProvider>,
+    entries.map((entry) => <FileTreeNode key={entry.path} entry={entry} {...common} />),
+    { wrapper: TooltipProvider },
   );
 });
 
@@ -53,7 +50,7 @@ it.each([
   ['src', 'index.ts'],
   ['index.ts', 'src'],
 ])(
-  'shows the full path of %s after 500ms and the next row’s at once, without catching the pointer',
+  'waits once for the full path of %s, then follows the pointer along the rows without catching it',
   async (name, other) => {
     hover(other);
     await advance(300);
@@ -72,13 +69,6 @@ it.each([
     hover(other);
     await advance(0);
     expect(hint()).toHaveTextContent(`/workspace/${other}`);
-    leave(other);
-    await advance(300);
-    hover(name);
-    await advance(499);
-    expect(hint()).toBeNull();
-    await advance(1);
-    expect(hint()).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(hint()).toBeNull();
   },

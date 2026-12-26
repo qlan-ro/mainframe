@@ -30,18 +30,7 @@ import { getChat, listChats } from '@/lib/api/chats';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openOutbox, useOutbox } from '../outbox';
-import {
-  accept,
-  acp,
-  places,
-  refuse,
-  sendReview,
-  openChat,
-  startDaemon,
-  stopDaemon,
-  WAYS,
-  WORDS,
-} from './every-send-kit';
+import { accept, acp, comment, places, refuse, openChat, startDaemon, stopDaemon, WAYS, WORDS } from './every-send-kit';
 import { onDisk } from './outbox-kit';
 
 const updateIssue = vi.fn();
@@ -193,17 +182,31 @@ it('moves the task of a message that was edited before it went in', async () => 
   await vi.waitFor(() => expect(updateIssue).toHaveBeenCalledOnce());
 });
 
-it('says a review was sent once the agent has it, and not when it is refused later', async () => {
+it('never says that a message of comments was sent when it was refused', async () => {
   await openChat();
-  expect(await sendReview()).toBe('held');
+  toast.success.mockClear();
+  await comment();
+  await send();
   await refuse();
   expect(notices()[0]).toHaveTextContent(WORDS);
   expect(toast.success).not.toHaveBeenCalled();
+});
 
-  await sendReview();
-  expect(toast.success).not.toHaveBeenCalled();
-  await accept();
-  await vi.waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Sent to the agent'));
+it('puts no comment of project A on a line of project B, and says that it was left out', async () => {
+  mount();
+  const thread = await openDraft();
+  vi.mocked(createAcpSession).mockRejectedValueOnce(new Error('offline'));
+  await comment();
+  await type('ship it');
+  await send();
+  act(() => setDraftConfig(thread, { ...SETUP, projectId: 'p2' }));
+  await press('restore');
+  expect(text()).toBe('ship it');
+  expect(draftItemsOf(thread)).toEqual([]);
+  expect(toast.info).toHaveBeenCalledWith(
+    'Draft changed',
+    expect.objectContaining({ description: 'Removed 1 code note' }),
+  );
 });
 
 it('still knows a returned message as unsent once its text moved to the chat’s own tab', async () => {

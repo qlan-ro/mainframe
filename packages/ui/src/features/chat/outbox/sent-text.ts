@@ -14,6 +14,8 @@ export interface LoadedFile {
   data: string;
 }
 
+export const imageOf = ({ file, data }: LoadedFile): string => `data:${file.type};base64,${data}`;
+
 const SESSION_TOKEN = /(^|\s)@session\[([^\]\n]*)\]/g;
 
 export function draftOfSent(content: string, files: readonly LoadedFile[]): RestorableDraft {
@@ -38,7 +40,7 @@ export function draftOfSent(content: string, files: readonly LoadedFile[]): Rest
         kind: 'capture',
         id: crypto.randomUUID(),
         type: label.startsWith('element') ? 'element' : 'screenshot',
-        imageDataUrl: `data:${image.file.type};base64,${image.data}`,
+        imageDataUrl: imageOf(image),
         ...(selector && { selector: selector.replace(/\\u0060/g, '`') }),
         note,
       },

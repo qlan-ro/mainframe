@@ -3,6 +3,8 @@ import { parsed, stored, type OutboxRecord } from './record';
 
 export const PREFIX = 'mf:outbox:';
 const MAX_CHARS = 2_000_000;
+/** The text of commented files stops at half of it: past that a message itself might not be saved. */
+const MAX_WITH_SOURCES = 1_000_000;
 
 const keys = (): string[] =>
   Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? '').filter((key) =>
@@ -27,16 +29,27 @@ export function read(id: string): OutboxRecord | 'denied' | undefined {
   }
 }
 
+/** Without the commented files' text when that is what does not fit. */
+function put(record: OutboxRecord, used: number, room: number): boolean {
+  const json = stored(record, room) ?? '';
+  const fits = used + json.length <= MAX_CHARS;
+  try {
+    if (fits) localStorage.setItem(PREFIX + record.id, json);
+    if (fits || room <= 0) return fits;
+  } catch (error) {
+    if (room <= 0) throw error;
+  }
+  return put(record, used, 0);
+}
+
 /** Writes what may be written, and marks a record the storage refused. */
 export function write(record: OutboxRecord): OutboxRecord {
   const { unsaved: _, ...saved } = record;
-  const json = stored(record);
-  if (json === undefined) return saved;
+  if (stored(record, 0) === undefined) return saved;
   try {
     const others = keys().filter((key) => key !== PREFIX + record.id);
     const used = others.reduce((sum, key) => sum + (localStorage.getItem(key)?.length ?? 0), 0);
-    if (used + json.length > MAX_CHARS) throw new Error('The outbox is full.');
-    localStorage.setItem(PREFIX + record.id, json);
+    if (!put(record, used, MAX_WITH_SOURCES - used)) throw new Error('The outbox is full.');
     return saved;
   } catch (error) {
     console.warn('[outbox] could not save a message', { id: record.id, error });

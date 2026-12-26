@@ -1,3 +1,4 @@
+import { LaunchInput } from './LaunchInput';
 import { useMemo, useRef, useEffect, useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { Text } from '../ui/text';
@@ -131,6 +132,9 @@ export function ConsoleSheet({ scope, configNames }: ConsoleSheetProps) {
           renderItem={renderLogLine}
           contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 14 }}
         />
+        {visible && selectedConfig && runningConfigs.includes(selectedConfig) && (
+          <LaunchInput key={JSON.stringify([scope, selectedConfig])} scope={scope} name={selectedConfig} />
+        )}
       </View>
     </Sheet>
   );

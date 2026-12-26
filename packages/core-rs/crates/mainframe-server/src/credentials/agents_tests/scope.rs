@@ -196,13 +196,61 @@ async fn preview_keeps_only_query_names_and_never_query_values() {
     let agent = Agent::new().await;
     let mut call = Agent::call("POST");
     call.url
-        .push_str("?_method=delete&arg=a%26b&arg=two#ignored");
+        .push_str("?delete&_method=delete&arg=a%26b&arg=two#ignored");
     agent.tools.ask(&agent.world.chat, &call).await.unwrap();
     let grant = agent.approve().await;
     assert_eq!(
         grant.send,
         Some(format!(
-            "POST https://{HOST}/v1/items?_method=***&arg=***&arg=***"
+            "POST https://{HOST}/v1/items?delete&_method=***&arg=***&arg=***"
         ))
     );
+}
+
+#[tokio::test]
+async fn an_unused_one_time_grant_stops_counting_after_an_hour() {
+    let agent = Agent::new().await;
+    let w = &agent.world;
+    let id = w.service.list().await.unwrap()[0].id.clone();
+    for (minutes, counts) in [(59, true), (61, false)] {
+        agent.asks(&w.chat, "GET").await;
+        agent.approve().await;
+        assert_eq!(agent.asks(&w.chat, "GET").await, Approval::Approved);
+        let aged = move |db: &DatabaseManager| {
+            let sql = "UPDATE credential_grants SET created_at =
+                 strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?1)";
+            Ok(db
+                .connection()
+                .execute(sql, [format!("-{minutes} minutes")])?)
+        };
+        assert_eq!(w.db.call(aged).await.unwrap(), 1);
+        assert_eq!(!w.service.grants(&id).await.unwrap().is_empty(), counts);
+        assert_eq!(agent.sends(&w.chat, "GET").await, counts, "{minutes} min");
+    }
+    assert_eq!(agent.asks(&w.chat, "GET").await, Approval::Waiting);
+}
+
+#[tokio::test]
+async fn one_chat_waits_for_five_requests_and_leaves_room_for_others() {
+    let agent = Agent::new().await;
+    let w = &agent.world;
+    let call = |item: usize| {
+        let mut call = Agent::call("DELETE");
+        call.url.push_str(&format!("/{item}"));
+        call
+    };
+    for item in 0..5 {
+        let asked = agent.tools.ask(&w.chat, &call(item)).await;
+        assert_eq!(asked.unwrap(), Approval::Waiting);
+    }
+    let sixth = agent.tools.ask(&w.chat, &call(5)).await.unwrap_err();
+    assert!(matches!(sixth, PortError::Public(err) if err.code == ErrorCode::RateLimited));
+    let again = agent.tools.ask(&w.chat, &call(0)).await;
+    assert_eq!(again.unwrap(), Approval::Waiting);
+    assert_eq!(agent.asks(&w.finch.1, "DELETE").await, Approval::Waiting);
+
+    let first = w.service.requests().remove(0).id;
+    w.service.decline(&first).unwrap();
+    let freed = agent.tools.ask(&w.chat, &call(5)).await;
+    assert_eq!(freed.unwrap(), Approval::Waiting);
 }

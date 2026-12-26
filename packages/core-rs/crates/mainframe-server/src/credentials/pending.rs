@@ -156,6 +156,12 @@ impl PendingRequests {
         waiting
     }
 
+    pub(super) fn waiting_in(&self, chat_id: &str, now_ms: i64) -> usize {
+        let asked_there =
+            |entry: &&Entry| entry.waits(now_ms) && entry.change.chat_id() == Some(chat_id);
+        self.current(now_ms).values().filter(asked_there).count()
+    }
+
     pub(super) fn find(&self, id: &str, now_ms: i64) -> Result<PendingRequest, CredentialFailure> {
         let entries = self.current(now_ms);
         let entry = entries.get(id).ok_or(CredentialFailure::RequestNotFound)?;

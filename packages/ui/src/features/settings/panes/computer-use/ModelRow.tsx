@@ -10,6 +10,7 @@ import { PickerPopover } from '@/features/chat/composer/config-toolbar/model-pic
 import type { ModelPickerProps } from '@/features/chat/composer/config-toolbar/model-picker/picker-props';
 import { cliConfiguresTuning } from '@/features/chat/composer/config-toolbar/use-provider-defaults';
 import { updateGeneralSettings } from '@/lib/api/settings';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { selectedModel } from '@/lib/cli-model';
 import { useAdapters } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
@@ -34,12 +35,14 @@ function useComputerModel(port: number) {
   const saves = useRef<Promise<ComputerModel | null> | null>(null);
   const choose = (model: ComputerModel | null) => {
     const { patchGeneral } = useSettingsStore.getState();
+    const sameWorker = sameWorkerCheck();
     const save = async (saved: ComputerModel | null) => {
+      if (!sameWorker()) return saved;
       try {
         await updateGeneralSettings(port, { computerUse: { model } });
         return model;
       } catch (e: unknown) {
-        if (shown() === model) {
+        if (sameWorker() && shown() === model) {
           patchGeneral({ computerUse: { model: saved } });
           setError(saveErrorMessage(e));
         }

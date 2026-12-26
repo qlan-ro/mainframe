@@ -3,7 +3,7 @@ import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectAccess } from '../cloud/workspace';
-import { hasUnsentMessage } from '../sessions/new-thread/draft-carry';
+import { hasUnsentMessage } from '../sessions/new-thread/unsent-in-chat';
 import type { HandOffRequest } from './hand-off-request';
 import { readTogether, requireLeftOut } from './move-flow';
 import { acceptMoveRequest } from './move-requests';

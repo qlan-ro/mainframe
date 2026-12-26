@@ -1,80 +1,10 @@
 // @vitest-environment jsdom
 /** A move runs, stops, is cancelled or is cut short by a restart, and the chat always goes on in exactly one place. */
+import { handOff, MINUTE, quit, start, TARGETS, wait, workers } from './move-app';
 import { renderHook } from '@testing-library/react';
-import type { DaemonTarget } from '@qlan-ro/mainframe-types';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { Refusal } from './hand-off-fixtures';
-import { LINK_ID, MAC, STUDIO, twoWorkers, type TwoWorkers } from './two-workers';
-
-const target = (id: string, label: string, baseUrl: string): DaemonTarget =>
-  id === 'local'
-    ? { id, kind: 'local', label, baseUrl, token: null }
-    : { id, kind: 'remote', label, baseUrl, token: 't' };
-const TARGETS = [
-  target('local', 'This Mac', MAC),
-  target('studio', 'Studio', STUDIO),
-  target('den', 'Den', 'http://den'),
-];
-vi.mock('../../daemon/use-daemon-registry', () => ({
-  reloadRemoteDaemons: async () => undefined,
-  peekRemoteDaemons: () => TARGETS.slice(1),
-  daemonTarget: async (id: string) => TARGETS.find((t) => t.id === id),
-}));
-
-let workers: TwoWorkers;
-const MINUTE = 60_000;
-const wait = (ms = MINUTE) => vi.advanceTimersByTimeAsync(ms);
-
-/** The app as it starts: whatever an earlier one held in memory is gone. */
-async function start() {
-  vi.resetModules();
-  const daemon = await import('@/lib/daemon/active-daemon');
-  daemon.setActiveDaemon(TARGETS[0]!);
-  const app = {
-    ...daemon,
-    ...(await import('../move-runner')),
-    ...(await import('../moves')),
-    ...(await import('../recovery')),
-    ...(await import('../settle-move')),
-    ...(await import('../last-worker')),
-    ...(await import('../../chat/runtime/draft-stash')),
-    ...(await import('../../chat/outbox/open-composers')),
-    ...(await import('../fixed-worker')),
-    ...(await import('../move-flow')),
-  };
-  const last = () => app.lastHandOffWorker(TARGETS.slice(1).map(({ id, label }) => ({ id, label })))?.id;
-  const shown = () => app.moveOf('local', 'c1')?.state;
-  return { ...app, last, shown };
-}
-type App = Awaited<ReturnType<typeof start>>;
-
-/** Presses Hand off in the dialog, whose plan was just read. */
-async function handOff(app: App) {
-  const here = app.fixedWorker({ id: 'local', label: 'This Mac' });
-  const there = app.fixedWorker({ id: 'studio', label: 'Studio' });
-  const to = { sourceId: 'local', chatId: 'c1', workerId: LINK_ID, projectId: 'p9', adapterId: 'claude' };
-  const plan = await app.planMove(to, here.moves, there.moves);
-  app.startMove({ plan, to: { id: 'studio', label: 'Studio' }, localId: 'p1' });
-  return app.moveOf('local', 'c1')!.moveId;
-}
-
-async function quit() {
-  workers.quit();
-  vi.clearAllTimers();
-}
-
-// The first import compiles the whole feature.
-beforeAll(async () => void (await start()), 60_000);
-beforeEach(() => {
-  vi.useFakeTimers();
-  localStorage.clear();
-  workers = twoWorkers();
-  vi.stubGlobal('fetch', workers.fetch);
-});
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-});
+import { MAC, STUDIO } from './two-workers';
 
 const MOVED = { active: ['studio'], spare: 0 };
 const STAYED = { active: ['mac'], spare: 0 };

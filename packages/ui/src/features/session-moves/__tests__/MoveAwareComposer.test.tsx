@@ -2,6 +2,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { handOffDialogs } from '../hand-off-request';
 import { showMove, type Move } from '../moves';
+import { resetOutbox } from '../../chat/outbox/__tests__/outbox-kit';
+import { add, recordsOf } from '../../chat/outbox/outbox';
 
 const request = vi.fn();
 let chatId = 'c1';
@@ -111,4 +113,17 @@ it('names the worker again after a restart of the app', async () => {
   request.mockResolvedValue({ ...link, workerId: id });
   render(<restarted.MoveAwareComposer variant="main" readOnly={false} />);
   expect(await screen.findByText(/Continued on Studio · This original is read-only/)).toBeTruthy();
+});
+
+it('still shows what was never sent once somebody else took the chat over, to copy or remove', async () => {
+  resetOutbox();
+  chatId = crypto.randomUUID();
+  add({ chat: chatId, state: 'placed', message: { text: 'water the ferns' } });
+  request.mockResolvedValue({ ...link, workerId: 'member:m-noah' });
+  render(<MoveAwareComposer variant="main" readOnly={false} />);
+  expect(await screen.findByTestId('session-handed-off-note')).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('water the ferns');
+  expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['Copy text', 'Remove']);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  expect(recordsOf(chatId)).toEqual([]);
 });

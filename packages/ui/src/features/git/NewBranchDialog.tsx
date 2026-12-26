@@ -4,7 +4,6 @@
  * don't live inside Radix menus). BRANCH_NAME_RE ported verbatim from desktop.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -26,6 +25,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
+import { newBranchRefusal } from './new-branch-refusal';
+import type { FolderSessions } from './use-branch-sessions';
+
 export const BRANCH_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9/_.-]*$/;
 
 export interface NewBranchDialogProps {
@@ -34,15 +36,25 @@ export interface NewBranchDialogProps {
   localBranches: string[];
   remoteBranches: string[];
   currentBranch: string;
+  sessionsHere: FolderSessions;
   startFrom?: string;
+  initialName?: string;
   onCreate: (name: string, startPoint: string) => Promise<void>;
 }
 
 function validate(name: string, localBranches: string[]): string | null {
   if (!name.trim()) return 'Branch name is required';
-  if (!BRANCH_NAME_RE.test(name)) return 'Invalid branch name';
+  if (!BRANCH_NAME_RE.test(name)) return 'Start with a letter or number. Use letters, numbers, /, _, . or -.';
   if (localBranches.includes(name)) return 'Branch already exists';
   return null;
+}
+
+function switchNote({ folderName, others }: FolderSessions): string {
+  const also =
+    others === 1
+      ? ', also for the other session that works in that folder'
+      : `, also for the ${others} other sessions that work in that folder`;
+  return `${folderName ?? 'This folder'} switches to it at once${others ? also : ''}.`;
 }
 
 export function NewBranchDialog({
@@ -51,7 +63,9 @@ export function NewBranchDialog({
   localBranches,
   remoteBranches,
   currentBranch,
+  sessionsHere,
   startFrom,
+  initialName = '',
   onCreate,
 }: NewBranchDialogProps) {
   const [name, setName] = useState('');
@@ -63,11 +77,11 @@ export function NewBranchDialog({
   // Fresh form every open — the dialog stays mounted across uses.
   useEffect(() => {
     if (!open) return;
-    setName('');
+    setName(initialName.trim().replace(/\s+/g, '-'));
     setStartPoint(startFrom ?? currentBranch);
     setCreating(false);
     setError(null);
-  }, [open, startFrom, currentBranch]);
+  }, [open, startFrom, currentBranch, initialName]);
 
   useEffect(() => {
     if (open) requestAnimationFrame(() => inputRef.current?.focus());
@@ -85,17 +99,18 @@ export function NewBranchDialog({
     try {
       await onCreate(name.trim(), startPoint);
     } catch (err) {
-      setError(String(err));
+      setError(newBranchRefusal(err instanceof Error ? err.message : String(err), startPoint));
+    } finally {
       setCreating(false);
     }
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="git-new-branch-dialog" className="sm:max-w-sm">
+      <DialogContent data-testid="git-new-branch-dialog" className="sm:max-w-sm" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>New branch</DialogTitle>
-          <DialogDescription className="sr-only">Create a new branch from an existing start point.</DialogDescription>
+          <DialogDescription>{switchNote(sessionsHere)}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
@@ -106,14 +121,18 @@ export function NewBranchDialog({
               ref={inputRef}
               value={name}
               onChange={(e) => {
-                setName(e.target.value);
+                setName(e.target.value.replace(/\s+/g, '-'));
                 setError(null);
               }}
               placeholder="feature/my-branch"
               disabled={creating}
               aria-invalid={error ? true : undefined}
             />
-            {error && <p className="text-xs text-fail">{error}</p>}
+            {error && (
+              <p role="alert" className="break-words text-xs text-fail">
+                {error}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -155,8 +174,8 @@ export function NewBranchDialog({
             >
               Cancel
             </Button>
-            <Button data-testid="git-new-branch-create" type="submit" disabled={creating || !name.trim()}>
-              {creating ? <Loader2 className="size-3 animate-spin" /> : 'Create'}
+            <Button data-testid="git-new-branch-create" type="submit" busy={creating} disabled={!name.trim()}>
+              Create and switch
             </Button>
           </DialogFooter>
         </form>

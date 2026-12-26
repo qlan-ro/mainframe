@@ -21,7 +21,7 @@ import {
   type,
   unsent,
 } from './sessions-runtime-fixture';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { archiveChat } from '@/lib/api/chats';
@@ -71,8 +71,8 @@ it('shows in the tab of its chat only', async () => {
   const chatId = chatControllerRegistry.get(id)!.getDaemonId();
   await openDraft();
   await showChat(chatId);
-  expect(screen.getByTestId(`workspace-chat-header-${chatId}`)).toBeVisible();
-  expect(screen.getByTestId('side-chat-header-side-1')).toBeVisible();
+  expect(region('tab').getByTestId('chat-composer-input')).toBeVisible();
+  expect(region('side chat').getByTestId('chat-composer-input')).toBeVisible();
   expect(notices('chat column')).toHaveLength(0);
   expect(notices('side chat')).toHaveLength(0);
   expect(notices('tab')[0]).toHaveTextContent(MAYBE_SENT);

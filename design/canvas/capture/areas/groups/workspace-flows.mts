@@ -11,8 +11,8 @@ type Page = CaptureContext['page'];
 const root = join(WORK_DIR, 'projects', 'atlas-web');
 const tabs = '[data-testid^="workspace-tab-"][role=tab]';
 const links = {
-  '[data-testid=workspace-files-open]': 'files',
-  '[data-testid=workspace-files-collapse]': 'editor',
+  '[data-testid=workspace-files-open][aria-pressed=false]': 'files',
+  '[data-testid=workspace-files-open][aria-pressed=true]': 'editor',
   '[data-testid=session-panel-toggle]': 'panel',
   '[data-testid=composer-changes]': 'review',
   '[data-testid=review-close]': 'editor',
@@ -74,7 +74,7 @@ const views = [
   state(
     'panel',
     async (p) => {
-      await p.getByTestId('workspace-files-collapse').click();
+      await p.getByTestId('workspace-files-open').click();
       await p.getByTestId('session-panel-toggle').click();
       await p.getByTestId('session-panel-overlay').waitFor();
     },

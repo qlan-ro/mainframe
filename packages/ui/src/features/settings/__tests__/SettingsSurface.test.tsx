@@ -7,6 +7,7 @@ import { SettingsSurface } from '../SettingsSurface';
 
 const getGeneralSettings = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/settings', () => ({ getGeneralSettings, getProviderSettings: () => Promise.resolve({}) }));
+vi.mock('@/lib/api/update-channel', () => ({ getUpdateChannel: async () => 'stable' }));
 vi.mock('@/store/adapters-seed', () => ({ refreshAdapters: () => {} }));
 
 it('says when the saved settings could not be loaded, until a retry loads them', async () => {
@@ -14,7 +15,7 @@ it('says when the saved settings could not be loaded, until a retry loads them',
 
   getGeneralSettings.mockRejectedValueOnce(new Error('offline'));
   await act(async () => render(<SettingsSurface port={31415} />));
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not load settings.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not load the worker’s settings.');
 
   expect(screen.queryByTestId('settings-worktree-dir-input')).toBeNull();
   getGeneralSettings.mockResolvedValueOnce({ ...GENERAL_DEFAULTS, worktreeDir: 'saved-dir' });
@@ -48,7 +49,7 @@ it('waits for saved values before showing controls', async () => {
   getGeneralSettings.mockReturnValueOnce(new Promise(() => {}));
   render(<SettingsSurface port={31534} />);
   expect(screen.queryByTestId('settings-worktree-dir-input')).toBeNull();
-  expect(screen.getByRole('status')).toHaveTextContent('Loading settings');
+  expect(screen.getByRole('status')).toHaveTextContent('Loading the worker’s settings');
 });
 
 it.each([
@@ -64,4 +65,17 @@ it.each([
   expect(screen.queryByText('Task complete')).toBeNull();
   expect(screen.queryByText('Open links in')).toBeNull();
   expect(screen.queryByTestId('settings-worktree-dir-input')).toBeNull();
+});
+
+it('keeps this app’s settings and its search working while the worker is offline', async () => {
+  getGeneralSettings.mockRejectedValue(new Error('offline'));
+  useSettingsStore.setState({ activeTab: 'general', search: '' });
+  await act(async () => render(<SettingsSurface port={31534} />));
+  expect(screen.getByRole('combobox', { name: 'UI size' })).toBeEnabled();
+  expect(screen.queryByRole('alert')).toBeNull();
+
+  act(() => useSettingsStore.setState({ search: 'size' }));
+  expect(screen.getByRole('combobox', { name: 'UI size' })).toBeEnabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not load the worker’s settings.');
+  expect(screen.getByTestId('settings-load-retry')).toBeVisible();
 });

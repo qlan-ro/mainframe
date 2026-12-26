@@ -9,6 +9,7 @@ import {
   git,
   newSession,
   openFlyout,
+  popover,
   query,
   raised,
   renderPopover,
@@ -24,17 +25,10 @@ const summary = { changes: 3, commits: 2, insertions: 10, deletions: 3 };
 beforeEach(() => {
   git.gitPull.mockResolvedValue({ status: 'success', summary });
   git.gitPush.mockResolvedValue({ status: 'success', remote: 'origin', branch: 'main', remoteBranch: 'team/main' });
+  git.gitPreviewMerge.mockResolvedValue([]);
   git.gitMerge.mockResolvedValue({ status: 'success', summary });
   git.gitRebase.mockResolvedValue({ status: 'success' });
   git.gitDeleteBranch.mockResolvedValue({ status: 'success' });
-  git.gitUpdateAll.mockResolvedValue({
-    fetched: true,
-    pull: { status: 'success', summary },
-    branches: [
-      { branch: 'feat/a', status: 'updated' },
-      { branch: 'feat/b', status: 'up-to-date' },
-    ],
-  });
 });
 
 const dialogs: Record<string, [field: string, value: string, submit: string]> = {
@@ -56,14 +50,12 @@ it.each<[action: string, api: keyof typeof git, args: unknown[], toast: string, 
   ['checkout', 'gitCheckout', ['feat/login', chatId], 'Switched to feat/login', 2, 1],
   ['pull', 'gitPull', [tracked], 'Pulled 3 changes', 2, 0],
   ['push', 'gitPush', [{ branch: 'feat/login', chatId }], 'Pushed to origin/team/main', 2, 0],
-  ['push-current', 'gitPush', [{ branch: 'main', chatId }], 'Pushed to origin/team/main', 2, 0],
+  ['sync', 'gitPush', [{ branch: 'main', chatId }], 'Pushed to origin/team/main', 2, 0],
   ['merge', 'gitMerge', ['feat/login', chatId], 'Merged feat/login (+10 -3)', 2, 1],
   ['rebase', 'gitRebase', ['feat/login', chatId], 'Rebase complete', 2, 1],
   ['delete', 'gitDeleteBranch', ['feat/login', { remote: false, chatId }], "Deleted branch 'feat/login'", 2, 1],
   ['rename', 'gitRenameBranch', ['feat/login', 'feat/signup', chatId], 'Renamed to feat/signup', 2, 1],
   ['new-branch-from', 'gitCreateBranch', ['feat/new', 'feat/login', chatId], 'Created feat/new', 2, 1],
-  ['fetch', 'gitFetch', [undefined, chatId], 'Fetched', 2, 0],
-  ['update-all', 'gitUpdateAll', [chatId], 'current branch pulled, 1 branches updated', 2, 0],
 ])(
   '%s calls %s, toasts, reloads the branches and announces a change',
   async (action, api, args, toast, loads, announced) => {
@@ -80,13 +72,11 @@ it.each<[action: string, api: keyof typeof git, args: unknown[], toast: string, 
 );
 
 const conflict = { status: 'conflict', conflicts: ['a.ts'], message: 'conflict' } as const;
-it.each<[action: string, api: 'gitPull' | 'gitPush' | 'gitMerge' | 'gitUpdateAll', reply: object, toasts: string[]]>([
+it.each<[action: string, api: 'gitPull' | 'gitPush' | 'gitMerge', reply: object, toasts: string[]]>([
   ['pull', 'gitPull', { status: 'up-to-date' }, ['info: Already up to date']],
   ['pull', 'gitPull', conflict, ['error: Pull resulted in conflicts']],
   ['push', 'gitPush', { status: 'rejected', message: 'non-fast-forward' }, ['error: Push rejected: non-fast-forward']],
   ['merge', 'gitMerge', conflict, []],
-  ['update-all', 'gitUpdateAll', { pull: conflict, branches: [] }, ['error: Conflicts during update']],
-  ['update-all', 'gitUpdateAll', { pull: { status: 'up-to-date' }, branches: [] }, ['success: All up to date']],
 ])('%s reports what %s answered: %j', async (action, api, reply, toasts) => {
   git[api].mockResolvedValue(reply as never);
   await renderPopover();
@@ -235,17 +225,76 @@ it('closes the new-branch dialog on cancel, and keeps it open when git refuses t
   expect(get('branch-search')).toBeInTheDocument();
 
   run('new-branch-from');
-  await waitFor(() => expect(raised).toEqual(['error: Permission denied']));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Permission denied');
+  expect(get('new-branch-create')).toBeEnabled();
   await untilIdle();
   expect(get('new-branch-dialog')).toBeInTheDocument();
   expect(onBranchChanged).not.toHaveBeenCalled();
 });
 
-it('keeps the branch name and leaves the busy folder alone when switching is declined', async () => {
-  const mayCheckout = vi.fn().mockResolvedValue(false);
-  await renderPopover({ mayCheckout });
-  run('new-branch-from');
-  await waitFor(() => expect(mayCheckout).toHaveBeenCalledWith('feat/new'));
-  expect(git.gitCreateBranch).not.toHaveBeenCalled();
-  expect(get('new-branch-name')).toHaveValue('feat/new');
+it('turns the search into an editable name and explains the switch', async () => {
+  await renderPopover();
+  type('branch-search', 'fix menu');
+  click('new-branch');
+  expect(get('new-branch-name')).toHaveValue('fix-menu');
+  expect(get('new-branch-dialog')).toHaveTextContent('This folder switches to it at once.');
+});
+
+it('leaves the merge to the agent when the preview finds a clash', async () => {
+  const agentComposer = { put: vi.fn(), focus: vi.fn() };
+  git.gitPreviewMerge.mockResolvedValue(['.github/workflows/ci.yml']);
+  await renderPopover({ agentComposer });
+  run('merge');
+  expect(await screen.findByTestId('git-merge-preview')).toHaveTextContent('ci.yml.github/workflows');
+  click('merge-ask');
+  expect(agentComposer.put).toHaveBeenCalledWith(expect.stringContaining('Merge feat/login into main'));
+  expect(git.gitMerge).not.toHaveBeenCalled();
+});
+
+it('shows actual conflicts after the menu has closed, only after choosing to merge', async () => {
+  git.gitPreviewMerge.mockResolvedValue(['a.ts']);
+  const view = await renderPopover();
+  run('merge');
+  view.rerender(popover({ open: false }));
+  await screen.findByTestId('git-merge-preview');
+  expect(git.gitMerge).not.toHaveBeenCalled();
+  git.getGitStatus.mockResolvedValue([{ path: 'a.ts', status: 'UU' }]);
+  const operationBranches = { from: 'feat/login', into: 'main' };
+  git.getGitBranches.mockResolvedValue({ ...BRANCHES, activeOperation: 'merge', operationBranches });
+  click('merge-resolve');
+  expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent('Merging feat/login into main');
+  expect(get('conflict-file-a.ts')).toBeEnabled();
+});
+
+it('checks the fetched upstream for conflicts before a divergent pull', async () => {
+  git.getGitBranches.mockResolvedValue({
+    ...BRANCHES,
+    local: [{ name: 'main', current: true, tracking: 'origin/main', behind: 2, ahead: 1 }],
+  });
+  git.gitPreviewMerge.mockResolvedValue(['a.ts']);
+  await renderPopover();
+  click('sync');
+  expect(await screen.findByTestId('git-merge-preview')).toHaveTextContent('Merge origin/main into main?');
+  click('merge-cancel');
+  expect(git.gitPull).not.toHaveBeenCalled();
+  expect(git.gitMerge).not.toHaveBeenCalled();
+});
+
+it.each([
+  [true, 1],
+  [false, 0],
+])('offers to merge without a check when the check itself fails: %s', async (agreed, merges) => {
+  git.gitPreviewMerge.mockRejectedValue(new Error('git 2.38 or newer is needed'));
+  confirm.mockResolvedValue(agreed);
+  await renderPopover();
+  run('merge');
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  await untilIdle();
+  expect(confirm).toHaveBeenCalledWith(
+    expect.objectContaining({
+      body: expect.stringContaining('git 2.38 or newer is needed.'),
+      confirmLabel: 'Merge anyway',
+    }),
+  );
+  expect(git.gitMerge).toHaveBeenCalledTimes(merges);
 });

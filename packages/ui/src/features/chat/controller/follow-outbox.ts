@@ -1,6 +1,7 @@
 /** Between a chat and its records: what its transcript and queue prove, and the bubble of a send that is settled. */
 import { useOutbox, getRecord, recordsOf } from '../outbox/outbox';
 import { saw } from '../outbox/reconcile';
+import { isLeftInQueue } from '../outbox/record';
 import type { ChatActionHost } from './chat-actions';
 
 export function followOutbox(host: ChatActionHost, subscribeState: (listener: () => void) => () => void): () => void {
@@ -12,7 +13,9 @@ export function followOutbox(host: ChatActionHost, subscribeState: (listener: ()
     const chat = host.getDaemonId();
     const { messages, interactions, pendingUserMessages } = host.getState();
     for (const { clientId, status } of Object.values(pendingUserMessages)) {
-      if (status === 'failed' && !getRecord(clientId)) host.dispatch({ type: 'local.message.reconciled', clientId });
+      const record = getRecord(clientId);
+      if (status === 'failed' && (!record || isLeftInQueue(record)))
+        host.dispatch({ type: 'local.message.reconciled', clientId });
     }
     // An unchanged snapshot can be older than what the daemon has said since.
     const newQueue = interactions.queued !== queueSeen;

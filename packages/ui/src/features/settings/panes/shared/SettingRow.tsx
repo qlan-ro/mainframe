@@ -72,8 +72,16 @@ export function SettingRow(props: SettingRowProps) {
   );
 }
 
+interface RowMenuProps {
+  label: string;
+  testId: string;
+  /** For an action that puts the focus somewhere else than back on the menu. */
+  onCloseAutoFocus?: (event: Event) => void;
+  children: ReactNode;
+}
+
 /** The row's rare actions, shown on hover and focus. The row carries `group/row`. */
-export function RowMenu({ label, testId, children }: { label: string; testId: string; children: ReactNode }) {
+export function RowMenu({ label, testId, onCloseAutoFocus, children }: RowMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -88,7 +96,7 @@ export function RowMenu({ label, testId, children }: { label: string; testId: st
           <MoreHorizontalIcon />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto min-w-44">
+      <DropdownMenuContent align="end" className="w-auto min-w-44" onCloseAutoFocus={onCloseAutoFocus}>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

@@ -9,28 +9,30 @@ import {
   region,
   send,
   SETUP,
+  switchTo,
   text,
   type,
 } from '@/features/sessions/runtime/__tests__/sessions-runtime-fixture';
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { FakePromptCall } from '@/features/chat/controller/__tests__/fake-acp-prompts';
 import { makeFakeAcpClient, type FakeAcpClient } from '@/features/chat/controller/__tests__/acp-test-kit';
 import { keyedMessageId } from '@/features/chat/controller/keyed-message-id';
-import { useSendReview } from '@/features/editor/inline-comments/use-send-review';
+import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { patchDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { getAttachment } from '@/lib/api/attachments';
 import { listChats, queuedMessageStatus } from '@/lib/api/chats';
-import { PROMPT_REFUSED, type Chat } from '@qlan-ro/mainframe-types';
+import { PROMPT_REFUSED, type Chat, type QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
 import { takeStash } from '@/features/chat/runtime/draft-stash';
 import { startReconciling } from '../reconcile';
-import type { OutboxRecord } from '../record';
-import { openOutbox, useOutbox } from '../outbox';
+import { openOutbox } from '../outbox';
+import { has, places, shown, WORDS } from './message-places';
 import { hold } from './outbox-kit';
 
-export const WORDS = 'water the ferns';
+export { places, WORDS };
+
 const FILE = 'plan.txt';
 const REFUSED = {
   code: PROMPT_REFUSED,
@@ -49,7 +51,6 @@ export interface Sent {
 /** The daemon: what it was asked, and the messages it has. */
 export let acp: FakeAcpClient;
 let answered: Set<FakePromptCall>;
-let has: { chat: string; key: string; text: string; files: number }[];
 
 const about = ({ text: words }: FakePromptCall) => words.includes(WORDS);
 export const unanswered = () => acp.promptCalls.filter((call) => about(call) && !answered.has(call));
@@ -89,7 +90,7 @@ export function startDaemon() {
   acp = makeFakeAcpClient({ capabilities: { queuedPrompts: true } });
   facade.current = Object.assign(acp, { commands: undefined, config: undefined });
   answered = new Set();
-  has = [];
+  has.length = 0;
   vi.mocked(getAttachment).mockResolvedValue({ name: FILE, data: 'YQ==', mediaType: 'text/plain' } as never);
   vi.mocked(queuedMessageStatus).mockImplementation(async (_port, chat, id) => {
     const ids = await Promise.all(has.filter((one) => one.chat === chat).map((one) => keyedMessageId(chat, one.key)));
@@ -98,6 +99,30 @@ export function startDaemon() {
   stopReconciling = startReconciling(PORT);
 }
 export const stopDaemon = () => stopReconciling();
+
+/** What the daemon lists for a prompt it has not given to the agent yet. */
+export async function queue(call: FakePromptCall): Promise<QueuedMessageRef> {
+  const { sessionId: chatId, idempotencyKey } = call.request;
+  const messageId = await keyedMessageId(chatId, idempotencyKey ?? '');
+  return { messageId, chatId, uuid: 'u', content: call.text, timestamp: new Date().toISOString() };
+}
+
+/** The app is closed and started again while the daemon keeps `ref` in its queue. */
+export async function restartWithQueue(chat: string, ref: QueuedMessageRef) {
+  cleanup();
+  stopReconciling();
+  chatControllerRegistry.disposeAll();
+  vi.mocked(listChats).mockResolvedValue([{ id: chat, projectId: 'p1', title: 'Chat' } as Chat]);
+  vi.mocked(queuedMessageStatus).mockResolvedValue({ state: 'queued', message: ref } as never);
+  useDraftContent.setState({ byThread: {} });
+  await openOutbox();
+  stopReconciling = startReconciling(PORT);
+  show();
+  await flush();
+  await switchTo(chat);
+  await act(async () => acp.emitQueueState(chat, [ref]));
+  await flush();
+}
 
 /** The app is closed and started again, with `sent`'s chat on screen. */
 export async function restart(sent: Sent) {
@@ -109,47 +134,14 @@ export async function restart(sent: Sent) {
   stopReconciling = startReconciling(PORT);
   const { showChat } = show();
   await openDraft();
-  await showChat(sent.surface === 'side chat' ? '' : sent.chat);
+  shown.tab = sent.surface === 'side chat' ? '' : sent.chat;
+  await showChat(shown.tab);
   await flush();
-}
-
-// ── Where it is ──────────────────────────────────────────────────────────────
-
-const filesOf = ({ message, draft }: OutboxRecord) =>
-  message?.attachmentIds?.length ?? message?.attachments?.length ?? draft?.attachments.length ?? 0;
-const boxes = () =>
-  ['side chat', 'tab'].flatMap((name) => {
-    const within_ = screen.queryByRole('region', { name });
-    const field = within_ && region(name).queryByTestId('chat-composer-input');
-    if (!field) return [];
-    const files = region(name).queryAllByTestId('composer-attachment-tile').length;
-    return [{ where: `box:${name}`, text: (field as HTMLTextAreaElement).value, files }];
-  });
-
-/** Every place that has the words, and how many files stand with them. One a box holds whole is there, not in its record. */
-export function places() {
-  const main = { where: 'box:main', text: text(), files: aui().composer.getState().attachments.length };
-  const records = useOutbox
-    .getState()
-    .records.flatMap((record) =>
-      record.state === 'placed'
-        ? []
-        : [{ where: record.state, text: record.message?.text ?? record.draft?.text ?? '', files: filesOf(record) }],
-    );
-  const daemon = has.map((one) => ({ where: 'daemon', text: one.text, files: one.files }));
-  return [main, ...boxes(), ...records, ...daemon]
-    .filter((place) => place.text.includes(WORDS))
-    .map(({ where, files }) => ({ where, files }));
 }
 
 // ── The ways to send ─────────────────────────────────────────────────────────
 
-let review: ReturnType<typeof useSendReview>;
-function Reviewer() {
-  review = useSendReview();
-  return null;
-}
-export const show = () => mount(<Reviewer />);
+export const show = () => mount();
 
 const attach = () =>
   act(async () => {
@@ -220,12 +212,14 @@ async function press(testId: string) {
   await flush();
 }
 
-export async function sendReview() {
-  const items = [{ startLine: 1, endLine: 1, lineContent: 'const x', comment: WORDS }];
-  const outcome = await act(() => review([{ filePath: 'src/a.ts', items }]));
-  await flush();
-  return outcome;
-}
+const SOURCE = 'const w = 0;\nconst x = 1;\n';
+export const COMMENT = {
+  ...{ kind: 'code' as const, filePath: 'src/a.ts', startLine: 2, endLine: 2, lineContent: 'const x = 1;' },
+  ...{ note: WORDS, anchor: { source: SOURCE, startLine: 2, endLine: 2 } },
+};
+/** On its line and in the message, as the editor adds it. */
+export const comment = () =>
+  act(async () => useDraftContent.getState().add(aui().threads.getState().mainThreadId, [COMMENT]));
 
 export const WAYS: Readonly<Record<string, () => Promise<Sent>>> = {
   'a normal message': async () => {
@@ -274,10 +268,12 @@ export const WAYS: Readonly<Record<string, () => Promise<Sent>>> = {
     await send();
     return main(chat);
   },
-  'review notes': async () => {
+  'comments on code': async () => {
     const chat = await openChat();
-    await sendReview();
-    return main(chat, false);
+    await comment();
+    await attach();
+    await send();
+    return main(chat);
   },
   'a slash command': async () => {
     const chat = await openChat();

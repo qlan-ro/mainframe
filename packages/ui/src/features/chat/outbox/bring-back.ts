@@ -10,11 +10,12 @@ import { getAttachment } from '@/lib/api/attachments';
 import { queuedMessageStatus, type QueueTakeBack } from '@/lib/api/chats';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
+import type { DraftCapture, DraftItem } from '../composer/draft-content/draft-content-store';
 import { useFileReferences } from '../file-reference/file-reference-store';
 import { accept, change, claim, drop, getRecord } from './outbox';
 import { givenBack, type OutboxRecord, type OutboxState } from './record';
 import { restoreWhole, type DraftComposer, type RestorableDraft } from './restore-draft';
-import { draftOfSent, type LoadedFile } from './sent-text';
+import { draftOfSent, imageOf, type LoadedFile } from './sent-text';
 import { liveWindows } from './windows';
 
 export interface BoxHost {
@@ -41,31 +42,37 @@ async function loadFiles(port: number, chat: string, ids: readonly string[]): Pr
   return new Map(await Promise.all(ids.map(load)));
 }
 
+/** What went out with it, in that order: the pictures of its captures, then its files. */
+async function filesOf({ message, chat }: OutboxRecord, port: number, loaded?: LoadedFiles): Promise<LoadedFile[]> {
+  const uploaded = message?.attachmentIds ?? [];
+  if (uploaded.length === 0) return (message?.attachments ?? []).map((f) => toFile(f.name, f.mediaType, f.data));
+  const files = uploaded.every((id) => loaded?.has(id)) ? loaded! : await loadFiles(port, chat, uploaded);
+  return uploaded.flatMap((id) => files.get(id) ?? []);
+}
+
+const isCapture = (item: DraftItem): item is DraftCapture => item.kind === 'capture';
+
 /** What the message was written as; else what went out, with its files. */
 async function draftOf(record: OutboxRecord, port: number, loaded?: LoadedFiles): Promise<RestorableDraft> {
-  const { draft, message, lost, chat } = record;
-  const pictures = draft?.items.every((item) => item.kind !== 'capture' || item.imageDataUrl !== '');
-  const uploaded = message?.attachmentIds ?? [];
-  const whole = pictures && (uploaded.length === 0 || draft!.attachments.length > 0 || draft!.items.some(isCapture));
-  if (draft && whole) return draft;
-  if (message && uploaded.length > 0) {
-    const files = uploaded.every((id) => loaded?.has(id)) ? loaded! : await loadFiles(port, chat, uploaded);
-    return draftOfSent(
-      message.text,
-      uploaded.flatMap((id) => files.get(id) ?? []),
+  const { draft, message, lost } = record;
+  const captures = draft?.items.filter(isCapture) ?? [];
+  const sent = message?.attachmentIds?.length || message?.attachments?.length || 0;
+  const here = captures.filter(({ imageDataUrl }) => imageDataUrl !== '').length;
+  if (draft && here === captures.length && here + draft.attachments.length >= sent) return draft;
+  const files = await filesOf(record, port, loaded);
+  if (!draft) return draftOfSent(message?.text ?? '', files);
+  if (files.length >= captures.length) {
+    const pictures = new Map(captures.map(({ id }, index) => [id, imageOf(files[index]!)]));
+    const items = draft.items.map((item) =>
+      isCapture(item) ? { ...item, imageDataUrl: pictures.get(item.id)! } : item,
     );
+    return { ...draft, items, attachments: files.slice(captures.length).map(({ file }) => file) };
   }
-  if (!draft)
-    return draftOfSent(
-      message?.text ?? '',
-      message?.attachments?.map((f) => toFile(f.name, f.mediaType, f.data)) ?? [],
-    );
   // The pictures are gone; what was written about them is not.
-  const notes = lost ? draft.items.flatMap((item) => (isCapture(item) && item.note ? [item.note] : [])) : [];
+  const notes = lost ? captures.flatMap(({ note }) => note || []) : [];
   const items = draft.items.filter((item) => !isCapture(item));
   return { ...draft, items, text: [draft.text, ...notes].filter(Boolean).join('\n\n') };
 }
-const isCapture = ({ kind }: { kind: string }) => kind === 'capture';
 
 /** The draft may run elsewhere now: what belongs to the old place stays there, as when it moved. */
 function fitted(threadId: string, { setup }: OutboxRecord, draft: RestorableDraft) {
@@ -77,7 +84,7 @@ function fitted(threadId: string, { setup }: OutboxRecord, draft: RestorableDraf
   const text = [draft.text, setup?.task?.prompt].filter(Boolean).join('\n\n');
   if (!setup || !here || samePlace(setup, here)) return { draft: { ...draft, text } };
   const { items, references } = draft;
-  const then = () => sayRemoved(threadId, { items: [...items], references: { ...references }, waiting: [] }, setup);
+  const then = () => sayRemoved(threadId, { items: [...items], references: { ...references } }, setup);
   return { draft: { ...draft, text, items: [], references: {} }, then };
 }
 

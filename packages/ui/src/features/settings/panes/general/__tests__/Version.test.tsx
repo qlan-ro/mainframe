@@ -8,7 +8,7 @@ it('shows the version the host reports', async () => {
   const getInfo = { version: '0.22.2', author: 'qlan.ro', homedir: '/Users/x' };
   render(
     <HostProvider host={new FakeHostBridge({ app: { getInfo } })}>
-      <GeneralPane port={31534} />
+      <GeneralPane />
     </HostProvider>,
   );
   expect(await screen.findByText('0.22.2')).toBeVisible();

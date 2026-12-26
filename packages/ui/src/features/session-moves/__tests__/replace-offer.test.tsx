@@ -2,7 +2,11 @@
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
+import { useDraftContent } from '../../chat/composer/draft-content/draft-content-store';
+import { resetOutbox } from '../../chat/outbox/__tests__/outbox-kit';
 import { useOpenComposer } from '../../chat/outbox/open-composers';
+import { add } from '../../chat/outbox/outbox';
+import { noteSessionKey, usePendingNotesStore } from '../../editor/inline-comments/pending-notes-store';
 import { moveOf } from '../moves';
 import { refreshOffers } from '../offers';
 import { fakeCloud } from './fake-cloud';
@@ -27,6 +31,9 @@ beforeEach(() => fake.change.mockResolvedValue(undefined));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  resetOutbox();
+  useDraftContent.setState({ byThread: {} });
+  usePendingNotesStore.setState({ bySession: {} });
 });
 
 /** What the message box says once the move it closed for stopped. */
@@ -160,4 +167,37 @@ it.each([
   renderHook(() => useOpenComposer(threadId, () => ({ text, attachments: [] }), vi.fn()));
   await review('member', 'Noah');
   expect(screen.queryAllByText(/^Your unsent message doesn’t go along/)).toHaveLength(notes);
+});
+
+const note = { filePath: 'a.ts', startLine: 2, endLine: 2, lineContent: 'x' };
+const comment = () => useDraftContent.getState().add('c1', [{ ...note, kind: 'code', note: 'use let' }]);
+const typeComment = () =>
+  usePendingNotesStore.getState().put(noteSessionKey('c1', 'p1'), { ...note, id: 'n', text: 'use let' });
+
+it.each([
+  ...(['failed', 'uncertain', 'returned', 'placed'] as const).map(
+    (state) => [`a ${state} message`, () => add({ chat: 'c1', state, message: { text: 'one more thing' } })] as const,
+  ),
+  ['a comment in the message', comment] as const,
+  ['a comment that was typed and not added', typeComment] as const,
+])('says that %s stays when the chat goes to a person', async (_what, leave) => {
+  leave();
+  await review('member', 'Noah');
+  expect(screen.getByText('Your unsent message doesn’t go along')).toBeVisible();
+});
+
+it.each([
+  ['a comment in the message', comment],
+  ['a comment that was typed and not added', typeComment],
+])('names %s, which stays in the files here, when the chat goes to another worker', async (_what, leave) => {
+  leave();
+  await review('worker', 'Studio server');
+  expect(screen.getByTestId('hand-off-stays')).toHaveTextContent('Not going along with your message: 1 code note');
+  expect(screen.queryByTestId('hand-off-unsent')).toBeNull();
+});
+
+it('says nothing about a message that goes along to another worker', async () => {
+  add({ chat: 'c1', state: 'failed', message: { text: 'one more thing' } });
+  await review('worker', 'Studio server');
+  expect(screen.queryByTestId('hand-off-stays')).toBeNull();
 });

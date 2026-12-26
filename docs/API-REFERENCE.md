@@ -230,7 +230,7 @@ Source: `routes/projects.rs`. Canonical type: `Project` in
 | `GET /api/projects` | List registered projects; each is stamped with a live `available` flag (path exists on disk) | — | `Project[]` |
 | `POST /api/projects` | Register a project by path; a symbolic link is stored as the folder it points to | `{ path, name? }` | `Project`, or `409` with `data` (see [deviations](#envelope-and-status-code-deviations)) if already registered |
 | `GET /api/projects/{id}` | Get one project | — | `Project` |
-| `DELETE /api/projects/{id}` | Unregister a project — stops its live sessions and tears down worktrees first | — | `ok_empty`; `409` when one of its sessions will not stop, and nothing is removed (sessions stopped before it stay stopped) |
+| `DELETE /api/projects/{id}` | Unregister a project — stops its live sessions and tears down worktrees first, then stops its launches | — | `ok_empty`; `409` when one of its sessions will not stop, and nothing is removed (sessions stopped before it stay stopped) |
 
 ### Files and Filesystem
 
@@ -295,7 +295,6 @@ for the raw-error-message `500` this file uses on git failures.
 | `POST /api/projects/{id}/git/abort` | Abort an in-progress merge/rebase | — |
 | `POST /api/projects/{id}/git/rename-branch` | Rename a branch | `{ oldName, newName }` |
 | `POST /api/projects/{id}/git/delete-branch` | Delete a branch | `{ name }` |
-| `POST /api/projects/{id}/git/update-all` | Fetch + fast-forward every local branch that tracks a remote | — |
 
 ### Git — Chat-Scoped
 

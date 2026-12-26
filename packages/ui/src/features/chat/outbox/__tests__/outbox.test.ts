@@ -157,3 +157,56 @@ it('keeps a message that could not be saved when another window writes', () => {
   window.dispatchEvent(new StorageEvent('storage', { key: PREFIX + id, newValue: null }));
   expect(getRecord(id)).toMatchObject({ unsaved: true, message: { text: 'only here' } });
 });
+
+const noteOn = (source: string, id = source.slice(0, 1)) => ({
+  ...{
+    kind: 'code' as const,
+    id,
+    filePath: `src/${id}.ts`,
+    startLine: 3,
+    endLine: 4,
+    lineContent: 'x',
+    note: `on ${id}`,
+  },
+  anchor: { source, startLine: 1, endLine: 2 },
+});
+const comment = (chat: string, ...items: ReturnType<typeof noteOn>[]) =>
+  add({ chat, draft: { ...draftOf(''), items }, state: 'failed', temporary: false, message: { text: 'sent' } });
+const readBack = (id: string) => readAll().find((record) => record.id === id)!.draft!.items;
+
+it('finds the lines of comments again after a restart, and stores a commented file once', () => {
+  const file = 'a'.repeat(1000);
+  const items = [noteOn(file), noteOn(file, 'second'), noteOn('b')];
+  expect(readBack(comment('c', ...items))).toEqual(items);
+  expect(onDisk().split(file)).toHaveLength(2);
+});
+
+it('keeps only the line numbers of comments on files of over 1,000,000 characters', () => {
+  const [large, small] = [noteOn('a'.repeat(1_000_001)), noteOn('b')];
+  const id = comment('c', large, small);
+  expect(readBack(id)).toEqual([{ ...large, anchor: undefined }, small]);
+  expect(getRecord(id)?.draft?.items).toEqual([large, small]);
+});
+
+it('never leaves a message unsaved for the text of commented files', () => {
+  const [first, second] = ['a', 'b'].map((letter) => noteOn(letter.repeat(900_000)));
+  comment('c', first!);
+  const id = comment('c', second!);
+  const long = keep('c', 'x'.repeat(400_000));
+  expect(readBack(id)).toEqual([{ ...second, anchor: undefined }]);
+  expect(recordsOf('c').some(({ unsaved }) => unsaved)).toBe(false);
+  expect(readAll().map((record) => record.id)).toContain(long);
+});
+
+it('saves the message without the commented files when the storage has no room for them', () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const real = localStorage.setItem.bind(localStorage);
+  vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (value.length > 5000) throw new DOMException('full', 'QuotaExceededError');
+    real(key, value);
+  });
+  const note = noteOn('a'.repeat(9000));
+  const id = comment('c', note);
+  expect(getRecord(id)?.unsaved).toBeUndefined();
+  expect(readBack(id)).toEqual([{ ...note, anchor: undefined }]);
+});

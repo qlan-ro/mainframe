@@ -28,6 +28,7 @@ it('hides browsing in a No project chat', () => {
   useActiveBasesStore.getState().setActiveBases({}, null);
   mount();
   expect(screen.queryByText('Open file…')).toBeNull();
+  act(() => useLayoutStore.getState().addRunTab({ kind: 'url', id: 'page', title: 'URL' }));
   menu();
   expect(screen.queryByText('Open file…')).toBeNull();
   fireEvent.keyDown(document, { key: 'Escape' });

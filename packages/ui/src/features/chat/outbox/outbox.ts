@@ -149,18 +149,6 @@ export function accept(id: string): void {
   for (const watcher of [...watchers]) watcher(record, true);
 }
 
-/** Resolves once the record left: true only when the daemon has the message. */
-export function delivered(id: string): Promise<boolean> {
-  if (!remembered(id)) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const stop = onLeft((record, accepted) => {
-      if (record.id !== id) return;
-      stop();
-      resolve(accepted);
-    });
-  });
-}
-
 export const purge = (gone: (record: OutboxRecord) => boolean): void => leave(all().filter(gone), false);
 export const purgeChat = (chat: string): void => purge((record) => isHere(record, chat));
 export const clearPlaced = (chat: string): void =>
@@ -188,6 +176,33 @@ export const moveDraft = (draft: string, chat: string): void => moveAll((record)
 /** A worker switch ends every open draft; the ids of the next ones are new. */
 export const closeDrafts = (): void =>
   moveAll((record) => isDraftSessionId(record.chat) && record.by === thisWindow(), NO_DRAFT);
+
+/** Its chat goes on on another worker, which gave it none of the ids it has here. */
+export const rehome = (
+  id: string,
+  states: readonly OutboxState[],
+  { workerId: worker, chatId: chat }: { workerId: string; chatId: string },
+  edit: (record: OutboxRecord) => Partial<OutboxRecord>,
+): OutboxRecord | undefined =>
+  change(id, states, (record) => ({
+    ...{ worker, account: accountOf(worker), chat, messageId: undefined, projectId: undefined },
+    ...edit(record),
+  }));
+
+/**
+ * The draft goes to another worker, with what its message box holds. Answers how many rows wait here instead: they
+ * were written for this worker.
+ */
+export function carryDraft(draft: string, workerId: string): number {
+  const inBox = recordsOf(draft).filter(({ state, by }) => state === 'placed' && by === thisWindow());
+  for (const { id } of inBox) {
+    rehome(id, ['placed'], { workerId, chatId: NO_DRAFT }, ({ draft: written }) => ({
+      setup: undefined,
+      ...(written && { message: undefined, draft: { ...written, items: [], references: {} } }),
+    }));
+  }
+  return recordsOf(draft).filter(({ state }) => state === 'failed' || state === 'uncertain').length;
+}
 
 export function reopenDrafts(draft: string): void {
   if (isDraftSessionId(draft)) moveDraft(NO_DRAFT, draft);

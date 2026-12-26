@@ -9,7 +9,7 @@ import {
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import { add, change, drop, recordsOf } from '../outbox/outbox';
-import type { OutboxRecord } from '../outbox/record';
+import { isLeftInQueue, type OutboxRecord } from '../outbox/record';
 import type { ChatActionHost } from './chat-actions';
 import { keyedMessageId } from './keyed-message-id';
 
@@ -56,7 +56,9 @@ export async function askBack(host: ChatActionHost, ref: QueuedMessageRef, stopp
   const chat = host.getDaemonId();
   const own = await recordOf(chat, messageId);
   if (own) {
-    if (!stopped) change(own.id, ['sending', 'uncertain'], () => ({ state: 'asking', queued: true, messageId }));
+    // A Stop's answer goes to the window that waits for it, if one does.
+    if (!stopped || isLeftInQueue(own))
+      change(own.id, ['sending', 'uncertain'], () => ({ state: 'asking', queued: true, stopped, messageId }));
     return own.id;
   }
   const config = host.getState().chatConfig;

@@ -3,7 +3,8 @@
  * repeated. The source says whether the chat moved: then it opens on the destination, else its copy goes.
  */
 import { subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
-import { moveParkedDraft, type ParkedAt } from '../chat/runtime/draft-stash';
+import { outboxOpened } from '../chat/outbox/reconcile';
+import type { ParkedAt } from '../chat/runtime/draft-stash';
 import { useCloudAccount } from '../cloud/account';
 import { workerLabel } from '../projects/placement/worker-client';
 import { rememberWorkspace } from '../project-workers/known-workspaces';
@@ -15,6 +16,7 @@ import type { EarlierChoice } from './hand-off-request';
 import { rememberHandOffWorker } from './last-worker';
 import { askSource, isRefusal, receiptOf } from './move-flow';
 import { acceptMoveRequest } from './move-requests';
+import { moveUnsent } from './move-unsent';
 import { clearMove, moveOf, updateMove } from './moves';
 import { activateReviewed, ChangedCheckout } from './open-continuation';
 import { moveRecords, type MoveRecord } from './recovery';
@@ -44,7 +46,7 @@ export function onArrival(listener: (arrival: Arrival) => void) {
 const continued = new Map<string, { from: ParkedAt; to: ParkedAt }>();
 /** Text typed for an original waits in its message box until the person leaves that worker, which parks it. */
 subscribeActiveDaemon(() => {
-  for (const { from, to } of continued.values()) moveParkedDraft(from, to);
+  for (const { from, to } of continued.values()) void moveUnsent(from, to);
 });
 
 export const originalWorker = ({ sourceId }: Pick<MoveRecord, 'sourceId'>) =>
@@ -102,11 +104,13 @@ async function arrive(record: MoveRecord, known?: MoveDestination) {
         if (!isRefusal(error)) throw error;
         console.warn('[session-moves] the original stays listed', error);
       });
-    moveRecords.drop(moveId);
     const from = { workerId: sourceId, chatId };
     const to = { workerId: dest.id, chatId: chat.id };
     continued.set(moveId, { from, to });
-    moveParkedDraft(from, to);
+    // At the start of the app the stored messages may not be read yet.
+    await outboxOpened();
+    await moveUnsent(from, to);
+    moveRecords.drop(moveId);
     clearMove(moveId);
     const nextStep = chat.nextStep?.status === 'failed' ? chat.nextStep.error : undefined;
     for (const tell of arrivals) tell({ moveId, from, to: dest, chatId: chat.id, title: chat.title, nextStep });

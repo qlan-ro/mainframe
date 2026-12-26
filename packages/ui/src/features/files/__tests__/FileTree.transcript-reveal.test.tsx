@@ -113,6 +113,7 @@ it.each([
     expect(getFileTree).toHaveBeenCalledWith(1, 'p1', 'src', 'parent');
 
     list(next);
+    fireEvent.contextMenu(screen.getByTestId('file-tree-root'));
     await act(async () => fireEvent.click(screen.getByTestId('file-tree-refresh')));
     expect(getFileTree).toHaveBeenCalledWith(1, 'p1', 'src', 'parent');
     expect(screen.getByTestId('files-panel')).toBeVisible();
