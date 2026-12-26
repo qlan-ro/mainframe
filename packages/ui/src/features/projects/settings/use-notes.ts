@@ -71,8 +71,11 @@ export function useNotes({ projectId, access }: NotesProps) {
       rememberKnowledge(access, await api.remove(note.id));
       return;
     }
-    removeLocalKnowledge(projectId, note.text);
-    reread();
+    try {
+      removeLocalKnowledge(projectId, note.text);
+    } finally {
+      reread();
+    }
   }
   const mine: Note[] = local.map((text) => ({ id: ownId(text), text, mine: true, own: true }));
   const notes: Note[] | undefined = access ? shared : mine;

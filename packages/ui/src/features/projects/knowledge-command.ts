@@ -26,12 +26,14 @@ export function readLocalKnowledge(id: string, accountId = notesOwner()): string
   }
 }
 
+const NOTE_GONE = 'This note was removed or changed. Check the latest notes.';
+
 export function saveLocal(id: string, text: string, previous?: string) {
   if (getActiveDaemon().kind !== 'local') throw new Error('Open the local project on its worker to save this note.');
   const rows = readLocalKnowledge(id);
   if (previous !== undefined) {
     const index = rows.indexOf(previous);
-    if (index < 0) throw new Error('This note was removed or changed. Check the latest notes.');
+    if (index < 0) throw new Error(NOTE_GONE);
     if (rows.includes(text)) throw new Error('Another note already says this.');
     rows[index] = text;
   } else {
@@ -44,8 +46,9 @@ export function saveLocal(id: string, text: string, previous?: string) {
 }
 
 export function removeLocalKnowledge(id: string, text: string) {
-  const rows = readLocalKnowledge(id).filter((row) => row !== text);
-  localStorage.setItem(localKey(id), JSON.stringify(rows));
+  const rows = readLocalKnowledge(id);
+  if (!rows.includes(text)) throw new Error(NOTE_GONE);
+  localStorage.setItem(localKey(id), JSON.stringify(rows.filter((row) => row !== text)));
 }
 
 /** This person's notes for a project they are about to share, those kept while signed out included. */
