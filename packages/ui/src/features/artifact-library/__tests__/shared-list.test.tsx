@@ -180,7 +180,8 @@ it('leads from the one row of a published artifact to its changed draft, and kee
   expect(await screen.findByText(/^v2 · Olivia.* · Draft changed · /)).toBeVisible();
   expect(screen.queryByTestId('artifact-library-draft-changed')).toBeNull();
   await user.click(screen.getByTestId('published-item-faq'));
-  await user.click(await screen.findByRole('button', { name: 'Open changed draft' }));
+  await user.click(await screen.findByTestId('artifact-versions'));
+  await user.click(await screen.findByRole('menuitem', { name: 'Your changed draft' }));
   expect(await screen.findByTestId('draft-publish')).toBeInTheDocument();
   expect(getArtifactDraft).toHaveBeenCalledWith('local', 'changed');
 });

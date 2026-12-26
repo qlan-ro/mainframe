@@ -1,9 +1,9 @@
 /** One published version: its actions bar over the page, its history or its comments. */
 import { useCallback, useMemo, useState } from 'react';
-import { Code, Eye, History, Link, MessageSquare, Pencil } from 'lucide-react';
+import { Code, Eye, Link, MessageSquare, Pencil } from 'lucide-react';
 import type { CloudArtifact, CloudArtifactSnapshot } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { CloudIssue } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { Button } from '@/components/ui/button';
+import { VersionMenu } from './VersionMenu';
 import { Hint } from '@/components/ui/hint';
 import { InputGroupButton } from '@/components/ui/input-group';
 import { Toggle } from '@/components/ui/toggle';
@@ -23,7 +23,7 @@ import { ActionError, ReadState } from './Fields';
 import { type CommentDraft, useAction, useCommentDraft, useRead } from './requests';
 import { VersionComments } from './VersionComments';
 
-type View = 'preview' | 'history' | 'comments';
+type View = 'preview' | 'edit' | 'history' | 'comments';
 
 interface Props extends ArtifactActions {
   /** Absent when the active worker can't run pages. */
@@ -134,7 +134,7 @@ function PageBar({
   const { artifact, version, bundle, comments } = snapshot;
   const views = [
     { value: 'preview' as const, label: 'Preview', icon: Eye },
-    { value: 'history' as const, label: 'History', icon: History },
+    { value: 'edit' as const, label: 'Edit', icon: Pencil },
     {
       value: 'comments' as const,
       label: 'Comments',
@@ -150,26 +150,31 @@ function PageBar({
       onPath={file.setPath}
       views={views}
       view={view}
-      onView={setView}
+      onView={(next) => {
+        if (next !== 'edit') return setView(next);
+        if (!edit.busy && !props.findingDraft) edit.run();
+      }}
       onReload={props.onReload}
       onBack={props.onBack}
       onClose={props.onClose}
-      linkAction={<CopyLink artifact={artifact} version={version} />}
+      linkAction={
+        <>
+          <VersionMenu
+            api={props.api}
+            id={artifact.id}
+            current={version.version}
+            draft={!draft ? 'Start a private draft' : isChanged(draft) ? 'Your changed draft' : 'Your draft'}
+            disabled={edit.busy || props.findingDraft}
+            edit={edit.run}
+            open={(from) => props.onVersion(from)}
+            compare={() => setView('history')}
+          />
+          <CopyLink artifact={artifact} version={version} />
+        </>
+      }
     >
       {view === 'preview' && file.isHtml && !file.source && <InteractiveToggle {...file.running} />}
       {view === 'preview' && file.isHtml && <SourceToggle {...file} />}
-      {version.version === artifact.latestVersion && (
-        <Button
-          size="xs"
-          variant="outline"
-          data-testid="artifact-edit"
-          disabled={edit.busy || props.findingDraft}
-          onClick={edit.run}
-        >
-          <Pencil aria-hidden />
-          {!draft ? 'Edit privately' : isChanged(draft) ? 'Open changed draft' : 'Open your draft'}
-        </Button>
-      )}
       <ArtifactMenu {...props} artifact={artifact} version={version.version} />
     </ArtifactBar>
   );
