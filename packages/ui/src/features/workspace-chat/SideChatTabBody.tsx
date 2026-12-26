@@ -20,6 +20,7 @@ import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { SideChatEmpty } from '@/features/side-chat/SideChatEmpty';
+import { SideChatHeader } from '@/features/side-chat/SideChatStart';
 import { SideChatNotice } from '@/features/side-chat/SideChatNotice';
 import { SideChatScopeProvider } from '@/features/side-chat/side-chat-scope';
 import { parentOfSideChat, unregisterSideChat } from '@/features/side-chat/side-chat-ids';
@@ -72,16 +73,11 @@ export function SideChatTabBody({ chatId, active }: { chatId: string; active: bo
           )}
           {discard}
         </ConversationMenu>
-        <p
-          data-testid={`side-chat-header-${chatId}`}
-          className="shrink-0 border-b px-3 py-1.5 text-xs text-muted-foreground"
-        >
-          Works in the same folder. Only sees what you send here.
-        </p>
+        <SideChatHeader chatId={chatId} />
         <SideChatNotice parentChatId={parentChatId} />
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <OwnFiles chatId={parentChatId}>
-            <ChatThread variant="side" emptyState={<SideChatEmpty />} />
+            <ChatThread variant="side" emptyState={<SideChatEmpty chatId={chatId} />} />
           </OwnFiles>
         </div>
       </SideChatScopeProvider>

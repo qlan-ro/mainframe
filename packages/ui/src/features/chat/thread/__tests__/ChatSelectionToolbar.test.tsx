@@ -64,7 +64,7 @@ it('opens a side chat with selected text without changing the main draft', () =>
   select('in');
   render(<ChatSelectionToolbar />);
   fireEvent.click(screen.getByText('Side chat'));
-  expect(f.openSide).toHaveBeenCalledWith('chat', false, 'quoted text');
+  expect(f.openSide).toHaveBeenCalledWith('chat', false, 'quoted text', 'From the main chat');
   expect(f.setText).not.toHaveBeenCalled();
 });
 it.each([

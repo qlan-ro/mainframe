@@ -2,6 +2,7 @@ import { mfToast } from '@/lib/toast';
 import { takeText } from '../chat/outbox/open-composers';
 import { useComposerSegments } from '../chat/composer/segments/segment-store';
 import { chatControllerRegistry } from '../sessions/runtime/chat-controller-registry';
+import { mainChatHeading } from './main-chat-quote';
 import { readMainChat } from './main-chat-text';
 import { knownSideChats } from './side-chat-ids';
 
@@ -13,7 +14,7 @@ async function mainQuote(parentId: string) {
     if (!text) return null;
     const clock = until?.getTime() ? until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : undefined;
     return {
-      quote: `The main chat so far${cut ? ' (latest part)' : ''}\n\n${text}`,
+      quote: `${mainChatHeading(cut, clock)}\n\n${text}`,
       source: clock && `Up to ${clock}`,
     };
   } catch (error) {
@@ -23,12 +24,12 @@ async function mainQuote(parentId: string) {
   }
 }
 
-export async function prepareSideChat(parentId: string, selection?: string) {
+export async function prepareSideChat(parentId: string, selection?: string, source = 'From the main chat') {
   const known = knownSideChats(parentId);
   const main = await mainQuote(parentId);
   return (id: string) => {
     const { append, byThread } = useComposerSegments.getState();
     if (main && !known.has(id) && !byThread[id]) append(id, { ...main, liveText: '' });
-    if (selection) append(id, { quote: selection, liveText: takeText(id), source: 'From the main chat' });
+    if (selection) append(id, { quote: selection, liveText: takeText(id), source });
   };
 }

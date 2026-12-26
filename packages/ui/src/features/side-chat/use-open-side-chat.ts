@@ -24,14 +24,19 @@ import { openAutomaticSideChatTab, openSideChatTab } from './use-side-chat-tab';
 import { takeTurn } from '@/features/sessions/navigation-turn';
 
 /** `activateParent` false opens it in the session on screen, whoever the parent is. */
-export type OpenSideChatFn = (parentChatId: string, activateParent?: boolean, selection?: string) => Promise<void>;
+export type OpenSideChatFn = (
+  parentChatId: string,
+  activateParent?: boolean,
+  selection?: string,
+  source?: string,
+) => Promise<void>;
 
 export function useOpenSideChat(): OpenSideChatFn {
   const port = useDaemonPort();
   const aui = useAui();
 
   return useCallback(
-    async (parentChatId: string, activateParent = true, selection?: string) => {
+    async (parentChatId: string, activateParent = true, selection?: string, source?: string) => {
       const { mainThreadId } = aui.threads.getState();
       const switching = activateParent && mainThreadId !== parentChatId;
       if (switching) takeTurn();
@@ -40,7 +45,7 @@ export function useOpenSideChat(): OpenSideChatFn {
       try {
         // A failed switch shows its own error, and the side chat still opens in its parent's workspace.
         const arrived = Promise.resolve(switched).catch(() => undefined);
-        const request = prepareSideChat(parentChatId, selection).then(async (attach) => {
+        const request = prepareSideChat(parentChatId, selection, source).then(async (attach) => {
           const opened = await openSideChat(port, parentChatId);
           attach(opened.id);
           await arrived;
