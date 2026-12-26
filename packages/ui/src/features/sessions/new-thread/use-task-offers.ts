@@ -1,6 +1,6 @@
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { moveTodo, type Todo } from '@/lib/api/todos';
-import { useTodosStore } from '@/features/tasks/use-todos-store';
+import { projectTodosKey, useTodosStore } from '@/features/tasks/use-todos-store';
 import { refreshCloud, useSharedWork } from '@/features/cloud/workspace';
 import { useProjectTasks } from './use-project-tasks';
 import { useDaemonPort } from '../runtime/daemon-port-context';
@@ -15,6 +15,8 @@ function ownTask(todo: Todo, projectId: string) {
     prompt: [`Work on task #${todo.number}: ${todo.title}`, todo.body?.trim()].filter(Boolean).join('\n'),
     async accepted(port: number) {
       const store = useTodosStore.getState();
+      const latest = store.entries[projectTodosKey(projectId, daemonId)]?.todos.find((row) => row.id === todo.id);
+      if (latest && latest.status !== 'open') return;
       await moveTodo(port, todo.id, 'in_progress');
       if (getActiveDaemon().id === daemonId) await store.load(port, projectId);
     },

@@ -8,7 +8,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/button';
 import { sayRemoved } from '@/features/sessions/new-thread/move-draft';
 import { samePlace } from '@/features/sessions/new-thread/draft-place';
-import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
+import { getDraftConfig, patchDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
@@ -119,6 +119,11 @@ export function UnsentNotices() {
     if (!settle(entry)) return;
     const here = getDraftConfig(threadId);
     const { setup } = entry;
+    if (setup?.task && here && !here.task && samePlace(setup, here)) {
+      patchDraftConfig(threadId, { taskKey: setup.taskKey, task: setup.task });
+      restoreDraft(threadId, aui.composer, entry.draft);
+      return;
+    }
     const draft = setup?.task
       ? { ...entry.draft, text: [entry.draft.text, setup.task.prompt].filter(Boolean).join('\n\n') }
       : entry.draft;

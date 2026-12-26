@@ -15,7 +15,7 @@ import { create } from 'zustand';
 import { pickedFolder, type DraftCfg as SessionDraft } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
 
 export type DraftCfg = SessionDraft & {
-  taskKey?: `todo:${string}` | `issue:${string}:${string}`;
+  taskKey?: `todo:${string}` | `issue:${string}:${string}` | `today:${string}`;
   task?: { title: string; prompt: string; accepted: (port: number) => Promise<void> };
 };
 
