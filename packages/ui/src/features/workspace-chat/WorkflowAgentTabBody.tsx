@@ -85,11 +85,7 @@ export function WorkflowAgentTabBody({ tabId, chatId, taskId, agentIndex, title,
         <WorkflowAgentDetail chatId={chatId} state={state} run={run} agent={agent} testKey={testKey} active={active} />
       ) : (
         <>
-          <ConversationFooter
-            testId={`workspace-agent-footer-${testKey}`}
-            title={title}
-            kind="Workflow agent"
-          />
+          <ConversationFooter testId={`workspace-agent-footer-${testKey}`} title={title} kind="Workflow agent" />
           <RunStatus read={read} retry={retry} testKey={testKey} />
         </>
       )}

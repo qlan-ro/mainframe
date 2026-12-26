@@ -208,11 +208,7 @@ function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
   if (!useIsConnected()) return <Notice chatId={chatId} text="Waiting for the connection…" />;
   return (
     <>
-      <ConversationFooter
-        testId={`workspace-chat-footer-${chatId}`}
-        title={tab.title}
-        kind="Delegated task"
-      >
+      <ConversationFooter testId={`workspace-chat-footer-${chatId}`} title={tab.title} kind="Delegated task">
         {status !== 'unknown' && <TaskStatusLabel chatId={chatId} status={status} />}
         <ConversationMenu tabId={tab.id}>
           <PromoteChat chatId={chatId} itemId={chatId} />

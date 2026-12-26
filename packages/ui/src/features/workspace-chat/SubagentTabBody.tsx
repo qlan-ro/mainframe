@@ -238,11 +238,7 @@ export function SubagentTabBody({
       data-testid={`workspace-agent-${toolCallId}`}
       className="flex h-full min-h-0 flex-col text-foreground"
     >
-      <ConversationFooter
-        testId={`workspace-agent-footer-${toolCallId}`}
-        title={shownTitle}
-        kind={kindLine(call)}
-      >
+      <ConversationFooter testId={`workspace-agent-footer-${toolCallId}`} title={shownTitle} kind={kindLine(call)}>
         {shown != null && <AgentStatusLabel {...shown} testId={`workspace-agent-status-${toolCallId}`} />}
         {nativeAgentId !== null && historical && place?.work.outcome !== 'going' && (
           <ConversationMenu tabId={tabId}>
