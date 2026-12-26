@@ -39,6 +39,7 @@ interface Props<V extends string> extends Partial<FilesProps> {
   onClose: () => void;
   /** Sits at the end of the location field, as the browser tab's link actions do. */
   linkAction?: ReactNode;
+  versionMenu?: ReactNode;
   children?: ReactNode;
 }
 
@@ -73,7 +74,7 @@ function FilePicker({ files, path, changed = [], onPath }: FilesProps) {
 
 function Location<V extends string>({ title, isPrivate, files, path, changed, onPath, ...bar }: Props<V>) {
   return (
-    <InputGroup className="h-7 min-w-32 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
+    <InputGroup className="h-7 min-w-56 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
       <InputGroupAddon className="gap-1">
         <Hint label="Back to artifacts">
           <InputGroupButton
@@ -96,6 +97,7 @@ function Location<V extends string>({ title, isPrivate, files, path, changed, on
       <div className="flex min-w-0 flex-1 items-center gap-1.5 px-2 text-meta text-ink-secondary">
         {isPrivate && <Lock className="size-3 shrink-0" aria-label="Private" />}
         <FadeLabel data-testid="artifact-title">{title}</FadeLabel>
+        {bar.versionMenu}
         {path && onPath && files && (
           <>
             <span aria-hidden>/</span>
@@ -135,7 +137,7 @@ export function ArtifactBar<V extends string>({ children, ...props }: Props<V>) 
       role="toolbar"
       aria-label="Artifact actions"
       data-testid="artifact-bar"
-      className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border bg-background px-2"
+      className="flex min-h-10 shrink-0 flex-wrap items-center gap-1.5 border-b border-border bg-background px-2 py-1"
     >
       <Location {...props} />
       {props.views && <ViewTabs views={props.views} view={props.view} onView={props.onView} />}

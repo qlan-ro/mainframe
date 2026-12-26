@@ -31,6 +31,7 @@ interface Props extends ArtifactActions {
   artifactId: string;
   /** The latest version when absent. */
   version?: number;
+  initialView?: 'comments' | 'history';
   issues: CloudIssue[];
   /** This member's private draft of the artifact. */
   draft?: ArtifactDraftSummary;
@@ -157,21 +158,21 @@ function PageBar({
       onReload={props.onReload}
       onBack={props.onBack}
       onClose={props.onClose}
-      linkAction={
-        <>
-          <VersionMenu
-            api={props.api}
-            id={artifact.id}
-            current={version.version}
-            draft={!draft ? 'Start a private draft' : isChanged(draft) ? 'Your changed draft' : 'Your draft'}
-            disabled={edit.busy || props.findingDraft}
-            edit={edit.run}
-            open={(from) => props.onVersion(from)}
-            compare={() => setView('history')}
-          />
-          <CopyLink artifact={artifact} version={version} />
-        </>
+      versionMenu={
+        <VersionMenu
+          api={props.api}
+          members={props.members}
+          updatedAt={draft?.updatedAt}
+          id={artifact.id}
+          current={version.version}
+          draft={!draft ? 'Start a private draft' : isChanged(draft) ? 'Your changed draft' : 'Your draft'}
+          disabled={edit.busy || props.findingDraft}
+          edit={edit.run}
+          open={(from) => props.onVersion(from)}
+          compare={() => setView('history')}
+        />
       }
+      linkAction={<CopyLink artifact={artifact} version={version} />}
     >
       {view === 'preview' && file.isHtml && !file.source && <InteractiveToggle {...file.running} />}
       {view === 'preview' && file.isHtml && <SourceToggle {...file} />}
@@ -235,8 +236,7 @@ function OpenArtifact(props: Open) {
 export function ArtifactPage(props: Props) {
   const { api, artifactId, version, onChanged, onBack, onClose } = props;
   const comment = useCommentDraft(props.onDirtyChange);
-  // Kept from one version to another, so comments lead to the comments of an earlier version.
-  const [view, setView] = useState<View>('preview');
+  const [view, setView] = useState<View>(props.initialView ?? 'preview');
   const result = useRead(
     useCallback(
       () => (version === undefined ? api.latest(artifactId) : api.version({ artifactId, version })),

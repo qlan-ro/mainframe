@@ -30,7 +30,7 @@ export interface ArtifactLibraryProps {
 
 type Page =
   | { kind: 'draft'; source: DraftSource; draftId: string; title?: string; view?: DraftViewName }
-  | { kind: 'shared'; artifactId: string; version?: number }
+  | { kind: 'shared'; artifactId: string; version?: number; view?: 'comments' | 'history' }
   | { kind: 'new' };
 
 type Drafts = ReturnType<typeof useDrafts>;
@@ -88,7 +88,7 @@ function useLibrary(props: ArtifactLibraryProps) {
   };
   const openNew = (draft: ArtifactDraft, view?: DraftViewName) => {
     changed();
-    pages.go({ kind: 'draft', source: drafts.sources[0]!, draftId: draft.id, title: draft.title, view });
+    pages.request({ kind: 'draft', source: drafts.sources[0]!, draftId: draft.id, title: draft.title, view });
   };
   const openDraft = ({ source, draft }: DraftEntry, view?: DraftViewName) =>
     pages.request({ kind: 'draft', source, draftId: draft.id, title: draft.title, view });
@@ -132,6 +132,7 @@ function SharedPage({
       previews={drafts.sources[0]!.previews}
       artifactId={artifactId}
       version={version}
+      initialView={page.view}
       issues={access.issues}
       folders={shelf.value?.folders ?? []}
       members={shelf.members ?? []}
@@ -168,6 +169,8 @@ function OpenPage({ library, page, ...props }: ArtifactLibraryProps & { library:
       access={open}
       publishBlock={library.publishBlock}
       visible={drafts.visible}
+      members={library.shelf.members ?? []}
+      onVersion={(artifactId, version, view) => pages.request({ kind: 'shared', artifactId, version, view })}
       listed={
         drafts.drafts.find((d) => d.source.workerId === page.source.workerId && d.draft.id === page.draftId)?.draft
       }
