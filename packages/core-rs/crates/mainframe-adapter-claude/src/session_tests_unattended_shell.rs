@@ -6,7 +6,7 @@ const UNREADABLE: &str = "Claude Code can't be sure it read this command the way
 
 /// Without `interrupt`, so the agent goes on.
 pub(super) fn refused_with_advice() -> Value {
-    let advice = "Mainframe did not run this. It contains a delete, and Mainframe can't tell that it is safe. Nothing was changed. Write the delete again as a separate command with full, literal paths, on one line, without variables, wildcards, loops, links, comments or redirects. If the path is outside the project and temp folders, or is the project folder itself, its .git or a git worktree, ask the person to delete it. If the command only mentions a delete, write that text with a file tool or leave it out.";
+    let advice = "Mainframe did not run this. It contains a delete, and Mainframe can't tell that it is safe. Nothing was changed. Write the delete again as a separate command with full, literal paths, on one line, without variables, wildcards, loops, links, comments or redirects. If the path is outside the project and temp folders, or is the project folder itself, any .git or a git worktree, ask the person to delete it. If the command only mentions a delete, write that text with a file tool or leave it out.";
     answered(json!({"behavior": "deny", "toolUseID": "tu-1", "message": advice}))
 }
 

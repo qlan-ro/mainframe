@@ -321,6 +321,8 @@ allows the command when all of these hold for every delete in it:
   `/private/tmp`, the user's own) once symlinks are resolved. The folder itself, a
   folder that holds it, and the working folder's `.git` don't count. A working
   folder that is `/`, the home folder or a parent of it is not a safe place.
+- No path ends in `.git`, in any case, wherever it is. A path inside a `.git` is
+  refused only for the working folder's own.
 - No path is a git checkout or worktree, or a folder with one directly in it, because
   another agent's uncommitted work may be there. Mainframe looks for a `.git` file or
   folder in the target and in each folder directly in it, in temp folders too. It

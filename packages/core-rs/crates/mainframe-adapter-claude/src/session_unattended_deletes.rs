@@ -189,14 +189,22 @@ impl Places {
     }
 
     fn hold(&self, path: &str) -> bool {
-        let Some(target) = resolve(Path::new(path)) else {
+        let path = Path::new(path);
+        let Some(target) = resolve(path) else {
             return false;
         };
         self.safe.iter().any(|folder| target.starts_with(folder))
             && !self.kept.iter().any(|kept| kept.starts_with(&target))
             && !self.git.iter().any(|git| target.starts_with(git))
+            && !is_named_git(path)
+            && !is_named_git(&target)
             && holds_no_checkout(&target).unwrap_or(false)
     }
+}
+
+fn is_named_git(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case(".git"))
 }
 
 /// Whether neither the target nor a folder directly in it is a git checkout or worktree.

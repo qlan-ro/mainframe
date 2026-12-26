@@ -150,7 +150,8 @@ fn a_delete_stays_strictly_inside_the_project_or_a_temp_folder() {
     machine.check(&[
         ("rm -rf APP/not/there/yet", true),
         ("rm -rf APP/in/x", true),
-        ("rm -rf APP/src/.git APP/.github", true),
+        ("rm -rf APP/.github", true),
+        ("rm -rf APP/src/.git", false),
         ("rm APP/out", true),
         ("rm -rf APP/out/", false),
         ("rm -rf APP/out/.", false),
@@ -191,6 +192,7 @@ fn a_delete_leaves_git_checkouts_alone() {
     std::fs::write(trees.join("a/.git"), "gitdir: x").unwrap();
     std::fs::write(machine.temp.join("file"), "").unwrap();
     symlink(trees.join("a"), machine.temp.join("links/a")).unwrap();
+    symlink(trees.join("a/src"), machine.temp.join("plain/.git")).unwrap();
     let lock = |mode| {
         for folder in ["locked", "around/locked"] {
             let mode = std::fs::Permissions::from_mode(mode);
@@ -206,6 +208,11 @@ fn a_delete_leaves_git_checkouts_alone() {
         ("rm -rf APP/.worktrees/a/src", true),
         ("rm -rf APP/.worktrees/gone", true),
         ("rm -rf TEMP/clone", false),
+        ("rm APP/.worktrees/a/.git", false),
+        ("rm -rf TEMP/clone/.git", false),
+        ("rm -rf TEMP/clone/.GIT/", false),
+        ("rm -rf TEMP/plain/.git/", false),
+        ("rm TEMP/clone/.git/index.lock", true),
         ("rm -rf TEMP/plain/deep", false),
         ("rm -rf TEMP/links/a/", false),
         ("rm -rf TEMP/links/a", true),
