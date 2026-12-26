@@ -248,6 +248,8 @@ export interface HostBridge {
     getHomedir(): Promise<string>;
     /** The token this computer's daemon asks for before it serves voice. Null outside the app's own window. */
     getLocalVoiceToken(): Promise<string | null>;
+    /** The token this computer's daemon asks for before it installs or signs in a provider. Null outside the app's own window. */
+    getLocalProviderSetupToken(): Promise<string | null>;
     platform(): Promise<Platform>;
   };
   fs: {

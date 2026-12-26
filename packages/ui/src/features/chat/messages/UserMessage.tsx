@@ -83,6 +83,21 @@ function SlashPill({ kind, name }: SlashPillProps) {
 // Main component
 // ─────────────────────────────────────────────────────────────────────────────
 
+function UserText({ text }: { text: string }) {
+  const body = (
+    <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={userMarkdownComponents}>
+      {text}
+    </Markdown>
+  );
+  return /^> /m.test(text) ? (
+    <div data-text-part className="aui-md min-w-0">
+      {body}
+    </div>
+  ) : (
+    <ReadMoreBubble>{body}</ReadMoreBubble>
+  );
+}
+
 function UserMessageImpl() {
   const meta = useMainframeMeta();
   const nested = useIsNestedTranscript();
@@ -143,16 +158,8 @@ function UserMessageImpl() {
         {slashProps.userText}
       </ReadMoreBubble>
     ) : cleanText ? (
-      <ReadMoreBubble>
-        <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={userMarkdownComponents}>
-          {cleanText}
-        </Markdown>
-      </ReadMoreBubble>
+      <UserText text={cleanText} />
     ) : null;
-
-  // H5: surface send failures. `error` is set by projectPendingMessage when
-  // status === 'failed'; SendFailureNotice offers Retry (and the remedy).
-  const sendError = meta.error;
 
   // Capture context + attachments + image thumbs, stacked below the bubble.
   const extras = (
@@ -190,9 +197,9 @@ function UserMessageImpl() {
             </>
           )}
 
-          {sendError != null && (
+          {meta.error != null && (
             <SendFailureNotice
-              error={sendError}
+              error={meta.error}
               clientId={meta.clientId}
               remedy={meta.remedy}
               attachmentsRestored={meta.attachmentsRestored}

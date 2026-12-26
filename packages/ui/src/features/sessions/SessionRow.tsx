@@ -24,6 +24,7 @@ import { useUnreadStore } from '@/store/unread-store';
 import { SessionRowItemScope } from '@/features/sessions/SessionRowItemScope';
 import { takeTurn, useIsSelectionElsewhere } from './navigation-turn';
 import { RowHoverActions } from './SessionRowHoverActions';
+import { SessionActions } from '@/features/session-actions/SessionActions';
 import { SessionContextMenu } from './SessionContextMenu';
 import { SessionActivity } from './SessionActivity';
 import { SessionMetaCard } from './SessionMetaCard';
@@ -125,6 +126,7 @@ function SessionRowInner({
 
   const row = (
     <SessionContextMenu
+      extra={<SessionActions menu />}
       pinned={custom.pinned}
       temporary={custom.temporary}
       onOpenChange={meta.onMenuOpenChange}

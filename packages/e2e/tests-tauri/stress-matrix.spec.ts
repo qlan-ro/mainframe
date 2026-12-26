@@ -154,21 +154,22 @@ test.describe('§ADR stress matrix — combined run', () => {
 
     // ── Phase 4: send while the facade is DOWN (checklist 8, 9, 10, reworked) ──
     // `session/prompt` is a request against the live connection — with the socket held
-    // down it fails fast (no legacy client-side buffering), the optimistic bubble flips
-    // to a visible "failed" state, and retry after reconnect delivers it exactly once
+    // down it fails fast (no legacy client-side buffering), the message waits in a
+    // red row above the message box, and sending it again after reconnect delivers it exactly once
     // (the failed send never reached the daemon, so the recording's next interaction is
     // still the retry's to consume).
     await composer(page).input().fill(''); // clear the surviving draft
     ws.holdDown();
     await sendMessage(page, 'Dedup probe message');
     const probe = thread.userMessages().filter({ hasText: 'Dedup probe message' });
-    await expect(probe).toHaveCount(1);
-    await expect(page.getByTestId('chat-user-message-send-failed')).toBeVisible({ timeout: 15_000 });
+    const unsent = page.getByTestId('composer-unsent').filter({ hasText: 'Dedup probe message' });
+    await expect(unsent).toBeVisible({ timeout: 15_000 });
+    await expect(probe).toHaveCount(0);
 
     const preRelease = ws.facadeConnectionCount();
     ws.release();
     await waitForFacadeReconnect(page, ws, preRelease);
-    await page.getByTestId('chat-user-message-retry').click();
+    await unsent.getByTestId('composer-unsent-retry').click();
     await expect(page.getByText('DEDUP-ACK', { exact: false })).toBeVisible({ timeout: 30_000 });
     await waitForIdle(page);
     await expect(probe).toHaveCount(1);
@@ -181,7 +182,7 @@ test.describe('§ADR stress matrix — combined run', () => {
     await page.keyboard.press('ControlOrMeta+f');
     for (const text of ['Reply one', 'Reply two', 'Reply three', 'SUBAGENT-DONE', 'STREAM-COMPLETE', 'DEDUP-ACK']) {
       await page.getByTestId('thread-find-input').fill(text);
-      await expect(page.getByTestId('find-bar')).toContainText('1/1');
+      await expect(page.getByTestId('find-bar')).toContainText('1 of 1');
       await page.getByTestId('thread-find-next').click();
       await expect(page.getByText(text, { exact: false })).toHaveCount(1);
     }

@@ -69,7 +69,7 @@ impl ChatManager {
     pub async fn reclaim_prompt(&self, chat_id: &str, message_id: &str) -> Result<bool, SendError> {
         let edit = QueueEdit::Reclaim;
         let reclaimed = self.edit_maintenance_input(chat_id, message_id, edit);
-        Ok(reclaimed.await? == MaintenanceEdit::Done)
+        Ok(matches!(reclaimed.await?, MaintenanceEdit::Taken(_)))
     }
 
     async fn park_queued_input(

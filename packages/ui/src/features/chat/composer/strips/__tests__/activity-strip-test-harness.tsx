@@ -5,7 +5,10 @@ import type { ActivityEntry } from '@/features/session-panel/activity-model';
 import { useUiPrefs } from '@/store/ui-prefs';
 
 export const threads = { getState: vi.fn() };
-vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threads }) }));
+vi.mock('@assistant-ui/react', () => ({
+  useAui: () => ({ threads }),
+  useAuiState: (select: (state: unknown) => unknown) => select({ thread: {} }),
+}));
 export const openTaskTab = vi.fn();
 vi.mock('@/features/workspace-chat/open-session', () => ({ openTaskTab: (...a: unknown[]) => openTaskTab(...a) }));
 export const openSubagentTab = vi.fn();

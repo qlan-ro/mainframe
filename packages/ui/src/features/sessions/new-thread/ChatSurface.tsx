@@ -1,32 +1,3 @@
-/**
- * ChatSurface — chooses what the right pane shows for the active thread.
- *
- * - Zero projects on any worker, once the daemon has said so → the first-run hero (no
- *   ChatThread, no composer) — there is nowhere to send a message yet. Gated on
- *   `listed` so neither a cold boot nor a failed request (after a daemon switch,
- *   say) takes a draft's composer away.
- * - A brand-new local thread (__LOCALID_* / status 'new' / no messages) whose
- *   draft already resolved a project (explicitly scoped by a project action or
- *   picked in the welcome picker) shows the ChatThread with the Welcome
- *   empty-state in its message column; the composer stays live so the first send
- *   still flows through onNew → coordinator → ONE `session/new` (no chat is
- *   created until the first send, D3).
- * - A new local thread with NO project resolved shows the same Welcome
- *   empty-state in its choose-project form: the welcome screen owns the
- *   project picker (the old anchored "NEW SESSION IN…" popover is gone), and
- *   ChatThread hides the composer until a project is picked — the first send
- *   needs one to create the chat in.
- * - Everything else (a sent local thread or a pre-existing chat) shows the
- *   plain ChatThread.
- *
- * Always ONE conversation: every secondary chat opens as a workspace tab (W9).
- *
- * The session panel DOCKS beside the thread column in the last two cases (or
- * overlays it when the column is too narrow to share). Its state machine
- * lives here because the column is the width the panel follows — it needs the
- * column's TOTAL width, before the panel takes its own, which the panel
- * measuring its own box would never see.
- */
 import { useEffect } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { SessionPanel } from '@/features/session-panel/SessionPanel';
@@ -38,6 +9,7 @@ import { conversationProps } from '@/lib/conversation-focus';
 import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
 import { flushSync } from 'react-dom';
 import { emitSurfaceIntent } from '@/store/surface-intents';
+import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 import { FindBar } from '@/features/chat/find/FindBar';
 import { DaemonFind } from '@/features/chat/find/DaemonFind';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
@@ -101,7 +73,7 @@ function useDraftSurface(mainThreadId: string | null | undefined) {
     listed &&
     projects.length === 0 &&
     !projectsElsewhere &&
-    draftCfg?.projectId !== null &&
+    draftCfg?.projectId == null &&
     !isInitializing &&
     !initializationFailed;
   return { firstRun, waiting, initialization, isNewLocal };
@@ -122,16 +94,6 @@ function DraftInitializationView({ initialization }: Pick<ReturnType<typeof useD
             Retry
           </button>
         )}
-      </div>
-    </div>
-  );
-}
-
-function FirstRunChat() {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto p-6">
-        <ChatEmptyState variant="firstrun" />
       </div>
     </div>
   );
@@ -176,34 +138,44 @@ function OpenSession() {
     useFindInChatStore.getState().close();
   }, [mainThreadId]);
   const { firstRun, waiting, initialization, isNewLocal } = useDraftSurface(mainThreadId);
-  if (firstRun) return <FirstRunChat />;
+
   if (waiting) return <DraftInitializationView initialization={initialization} />;
-  const empty = isNewLocal ? <ChatEmptyState variant="welcome" /> : <BotEmptyState />;
+  const empty = isNewLocal ? (
+    <ChatEmptyState key={`welcome-${mainThreadId}`} variant={firstRun ? 'firstrun' : 'welcome'} />
+  ) : (
+    <BotEmptyState />
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
-        ref={panelState.hostRef}
+        ref={firstRun ? undefined : panelState.hostRef}
         data-chat-column
         {...conversationProps(conversation)}
         className="relative flex min-h-0 flex-1 overflow-hidden"
       >
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <PanelColumnContext.Provider value="main">
-            <BotWorkspace conversation={conversation}>
-              <ChatThread
-                emptyState={empty}
-                header={
-                  <>
-                    <FindBar />
-                    <DaemonFind />
-                  </>
-                }
-              />
-            </BotWorkspace>
+            <MfErrorBoundary part="the chat" resetKey={conversation}>
+              <BotWorkspace conversation={conversation}>
+                <ChatThread
+                  emptyState={empty}
+                  header={
+                    <>
+                      <FindBar />
+                      <DaemonFind />
+                    </>
+                  }
+                />
+              </BotWorkspace>
+            </MfErrorBoundary>
           </PanelColumnContext.Provider>
         </div>
-        <SessionPanel state={panelState} />
+        {!firstRun && (
+          <MfErrorBoundary part="the session panel" resetKey={conversation}>
+            <SessionPanel state={panelState} />
+          </MfErrorBoundary>
+        )}
       </div>
     </div>
   );

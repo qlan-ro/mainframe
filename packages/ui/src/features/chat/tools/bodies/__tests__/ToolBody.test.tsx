@@ -7,13 +7,14 @@ import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { ToolBody, hasToolBody } from '../ToolBody';
 
-vi.mock('../../chat-tool-context', () => ({ useChatId: () => 'chat', useOpenFile: () => ({}) }));
+vi.mock('../../chat-tool-context', () => ({ useChatId: () => 'chat', useOpenFile: () => ({ openFile }) }));
 vi.mock('../../../messages/turn/use-background-start', () => ({ useBackgroundStart: () => background.startedAt }));
 vi.mock('../BackgroundOutput', () => ({
   BackgroundOutput: ({ launch }: { launch: string }) => <div data-testid="background">{launch}</div>,
 }));
 vi.mock('@/lib/api/chats', () => ({ getToolResultContent: full }));
 const background = vi.hoisted(() => ({ startedAt: undefined as number | undefined }));
+const openFile = vi.hoisted(() => vi.fn());
 const full = vi.hoisted(() => vi.fn());
 beforeEach(() => {
   background.startedAt = undefined;
@@ -287,4 +288,12 @@ it('shows a call’s arguments and its result, or its error', () => {
   expect(within(screen.getByTestId('chat-call-body')).getByText('Result')).toBeVisible();
   rerender(body(part('mcp__a__b', { q: 1 }, '404'), 'failed'));
   expect(within(screen.getByTestId('chat-call-body')).getByText('Error')).toHaveClass('text-fail');
+});
+
+it('opens a terminal location at its line and column and leaves bare paths alone', () => {
+  render(body(part('Bash', { command: 'test' }, 'FAIL src/a.ts\n at (src/a.ts:31:25)'), 'failed'));
+  const output = within(screen.getByTestId('chat-bash-output'));
+  expect(output.getAllByRole('link')).toHaveLength(1);
+  fireEvent.click(output.getByRole('link', { name: 'src/a.ts:31:25' }));
+  expect(openFile).toHaveBeenCalledWith('src/a.ts', { line: 30, character: 24 });
 });

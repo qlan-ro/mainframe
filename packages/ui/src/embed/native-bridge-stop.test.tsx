@@ -127,7 +127,7 @@ it('shows a held message again when the page that was sending it is gone, under 
   await rig.ctrl.load();
   const held = useHeldQueue.getState();
   held.hold(CHAT_ID, { messageId: 'cut-off', content: 'Water the ferns', timestamp: '2026-01-01T00:00:00.000Z' });
-  held.claimFrom(CHAT_ID, 'cut-off', 'press');
+  held.claimOne(CHAT_ID, 'cut-off', 'press');
   held.startSending(CHAT_ID, 'cut-off', 'press', 'key');
   installBridge({ init: () => rig.ctrl, openChat: () => rig.ctrl });
   await window.mainframeTranscriptReceive!({ version: 1, type: 'init', requestId: 'init', config });

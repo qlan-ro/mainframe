@@ -7,7 +7,11 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import { chatToSessionItem } from '../../sessions/view-model/chat-to-thread-custom';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 
-vi.mock('../bot-directory', () => ({ useOpenBot: () => vi.fn(), useDirectoryEntries: () => new Map() }));
+vi.mock('../bot-directory', () => ({
+  useDirectBot: () => undefined,
+  useOpenBot: () => vi.fn(),
+  useDirectoryEntries: () => new Map(),
+}));
 
 import { list, row } from '../../sessions/__tests__/session-rows-fixture';
 import { listed, show } from './project-list-harness';

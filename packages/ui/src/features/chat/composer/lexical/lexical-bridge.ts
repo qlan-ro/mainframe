@@ -21,7 +21,7 @@ export interface ChipFieldActions {
   /** Replaces the token before the caret with the pick. False when there is no token. */
   insertPick(request: TriggerInsertRequest): boolean;
   /** The `+` menu's Mention: an `@` at the end, caret after it, menu open. */
-  openMention(): void;
+  openMention(marker?: string): void;
   focus(): void;
 }
 
@@ -32,7 +32,7 @@ export interface LexicalComposerBridge {
   /** Called by the field on mount. The returned function detaches it, if it is still the current one. */
   attach(actions: ChipFieldActions): () => void;
   insertPick(request: TriggerInsertRequest): boolean;
-  openMention(): void;
+  openMention(marker?: string): void;
   focus(): void;
   getMaskedText(): string;
   setMaskedText(text: string): void;
@@ -59,7 +59,7 @@ export function createLexicalComposerBridge(botMentions = false): LexicalCompose
       };
     },
     insertPick: (request) => current?.insertPick(request) ?? false,
-    openMention: () => current?.openMention(),
+    openMention: (marker) => current?.openMention(marker),
     focus: () => current?.focus(),
     getMaskedText: () => masked,
     setMaskedText(text) {

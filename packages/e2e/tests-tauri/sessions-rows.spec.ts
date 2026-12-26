@@ -27,7 +27,7 @@
  *   sessions-row-action-pin/-tags/-archive — hover-action buttons, MOUNTED on row hover rather
  *                                       than CSS-hidden (SessionRowHoverActions.tsx header);
  *                                       Rename is context-menu-only
- *   sessions-ctx-pin/-rename/-tags/-archive/-copy-id — context-menu items
+ *   sessions-ctx-pin/-rename/-tags/-archive — context-menu items
  *   sessions-row-pinned              — the pin beside a pinned row, which leads its project
  *   sessions-meta-card-project       — project row inside the hover card
  *   sessions-meta-card-warning       — branch-safety warning inside the hover card
@@ -173,8 +173,6 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     await expect(page.getByTestId('sessions-ctx-rename')).toBeVisible();
     await expect(page.getByTestId('sessions-ctx-tags')).toBeVisible();
     await expect(page.getByTestId('sessions-ctx-archive')).toBeVisible();
-    // No message has been sent on this chat yet — no claudeSessionId, so no copy-id item.
-    await expect(page.getByTestId('sessions-ctx-copy-id')).toHaveCount(0);
 
     // Past the hover card's 500ms open delay, with the pointer still resting on the
     // row from the right-click: the card must NOT open over the menu. It used to,
@@ -425,9 +423,10 @@ test.describe('§sessions-rows Unread title + copy session id', () => {
 
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 
-    await rowA.click();
+    await selectRow(rowA);
     await page.keyboard.press('ControlOrMeta+k');
-    const copyItem = page.getByText('Copy Session ID', { exact: true });
+    await page.getByTestId('search-palette-input').fill('>copy session id');
+    const copyItem = page.getByTestId('search-palette-command-row-copy-session-id');
     await expect(copyItem).toBeVisible({ timeout: 5_000 });
     await copyItem.click();
 

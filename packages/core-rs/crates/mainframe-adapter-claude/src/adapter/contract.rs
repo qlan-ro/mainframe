@@ -119,11 +119,13 @@ impl Adapter for ClaudeAdapter {
     ) -> BoxFuture<'_, Result<Option<Vec<AdapterModel>>, AdapterError>> {
         let dynamic = self.dynamic_models.clone();
         let proxy = self.proxy_models.clone();
+        let commands = self.reported_commands.clone();
         let path = self.resolved_path.clone();
         Box::pin(async move {
             let exe = executable_path.unwrap_or_else(|| "claude".to_string());
             crate::partial_stream::invalidate_cli_capabilities(&exe);
             if let Some(result) = crate::probe_models::probe_models(&exe, path.as_str()).await {
+                *commands.lock_recover() = result.commands;
                 let enriched =
                     enrich_with_context_window(result.models, result.resolved_model.as_deref());
                 *dynamic.lock_recover() = Some(merge_older_models(clamp_fast_to_catalog(enriched)));
@@ -163,7 +165,11 @@ impl Adapter for ClaudeAdapter {
                 self.workflow_store.clone(),
                 self.resolved_path.clone(),
             )
-            .with_caches(self.history_index.clone(), self.original_prompts.clone()),
+            .with_caches(
+                self.history_index.clone(),
+                self.original_prompts.clone(),
+                self.reported_commands.clone(),
+            ),
         );
         session.init_weak();
         let id = session.id.clone();

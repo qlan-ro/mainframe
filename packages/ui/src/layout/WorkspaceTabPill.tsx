@@ -48,6 +48,8 @@ import {
 import { useLayoutStore } from '@/store/layout';
 import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
 import { requestTerminalFocus } from '@/features/terminal/terminal-focus';
+import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
+import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
 import { ConversationTabDot, useConversationTitle } from '@/features/workspace-chat/conversation-tab-state';
 import { workspaceTabAttr } from '@/features/workspace-chat/tab-focus';
 import { UnsavedDot } from './UnsavedDot';
@@ -88,7 +90,8 @@ interface WorkspaceTabPillProps {
 
 /** Reads the chat's title off the session list, which the other kinds have no need of. */
 function ConversationTabPill(props: WorkspaceTabPillProps) {
-  return <TabPill {...props} title={useConversationTitle(props.tab)} />;
+  const parent = useChatTitle(props.tab.role === 'side' ? (parentOfSideChat(props.tab.chatId ?? '') ?? '') : '');
+  return <TabPill {...props} parent={parent} title={useConversationTitle(props.tab)} />;
 }
 
 export function WorkspaceTabPill(props: WorkspaceTabPillProps) {
@@ -96,7 +99,15 @@ export function WorkspaceTabPill(props: WorkspaceTabPillProps) {
   return <TabPill {...props} title={props.tab.title} />;
 }
 
-function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: WorkspaceTabPillProps & { title: string }) {
+function TabPill({
+  pane,
+  tab,
+  title,
+  configs,
+  scopeStatuses,
+  onStop,
+  parent,
+}: WorkspaceTabPillProps & { title: string; parent?: string }) {
   const activateRunTab = useLayoutStore((s) => s.activateRunTab);
   const closeRunTab = useLayoutStore((s) => s.closeRunTab);
   const promoteFileTab = useLayoutStore((s) => s.promoteFileTab);
@@ -111,6 +122,7 @@ function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: Workspace
   return (
     <div
       data-testid={`workspace-tab-${tab.id}`}
+      title={parent ? `Side chat beside ${parent}` : undefined}
       role="tab"
       {...TAB_KEYS_ATTR}
       {...workspaceTabAttr(tab.id)}

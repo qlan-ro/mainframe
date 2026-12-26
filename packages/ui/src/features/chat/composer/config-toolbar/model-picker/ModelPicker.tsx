@@ -2,7 +2,7 @@
 
 /**
  * The model picker: an unboxed search across providers, the provider strip, the shown tile's
- * models, the model in use over its effort slider, and the footer's options and permissions.
+ * models, the model in use over its effort slider, and the footer's options.
  * Shared by the model control and the narrow composer's chip, which adds the permissions inline.
  * A side chat keeps its parent's provider, so it has no strip. In a short window the list gives
  * up rows first, then everything above the footer scrolls. Remounts per chat and daemon, so a
@@ -15,6 +15,7 @@ import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daem
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { MODEL_LOCKED_HINT } from '../model-report';
 import { PermissionSection } from './PermissionSection';
+import { PendingTuning, useTuningPreview } from './PendingTuning';
 import { PickerFooter } from './PickerFooter';
 import { PickerList, type PickerListProps } from './PickerList';
 import { PickerStrip } from './PickerStrip';
@@ -24,7 +25,7 @@ import type { PickerRow } from './picker-catalog';
 import type { ModelPickerProps } from './picker-props';
 import { FAVOURITES, usePickerView, type PickerView } from './use-picker-view';
 import { usePickerPick } from './use-picker-pick';
-import { useFavouriteToggle, usePermissionsPanel } from './use-picker-panels';
+import { useFavouriteToggle } from './use-picker-panels';
 
 const daemonId = () => getActiveDaemon().id;
 const INFO = 'px-3.5 pt-0.5 pb-1.5 text-meta/[17px] text-picker-sub wrap-anywhere';
@@ -56,12 +57,18 @@ function useOpeningFocus(root: RefObject<HTMLElement | null>, searchField: RefOb
   }, [root, searchField]);
 }
 
-function PickerBody(props: ModelPickerProps) {
+function PickerBody(original: ModelPickerProps) {
+  const props = useTuningPreview(original);
   const root = useRef<HTMLDivElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const view = usePickerView(props);
-  const { pending, pick, busy } = usePickerPick(props, view.activeId, view.currentModelId, () => view.setBrowse(null));
-  const sub = usePermissionsPanel(root);
+  const { pending, pick, busy } = usePickerPick(
+    original,
+    view.activeId,
+    original.model?.id ?? original.chat.model ?? '',
+    () => view.setBrowse(null),
+  );
+
   const focusSearch = () => searchField.current?.focus();
   const light = (key: string | null, focus = false) => lightStop(view, root.current, key, focus);
   const choose = (row: PickerRow, level?: Parameters<typeof pick>[1]) => {
@@ -77,10 +84,10 @@ function PickerBody(props: ModelPickerProps) {
     <div
       ref={root}
       data-testid="composer-model-picker"
-      data-holds-escape={view.sweep != null || sub.open || undefined}
+      data-holds-escape={view.sweep != null || undefined}
       className="@container/picker relative flex min-h-0 flex-col"
-      onPointerDownCapture={sub.closeOutside}
-      onKeyDown={(event) => sub.escape(event) || pickerKeyDown(event, keyDeps)}
+
+      onKeyDown={(event) => pickerKeyDown(event, keyDeps)}
     >
       <PickerMain
         props={props}
@@ -91,7 +98,8 @@ function PickerBody(props: ModelPickerProps) {
         toggleFavourite={toggleFavourite}
         searchField={searchField}
       />
-      <PickerBase props={props} view={view} busy={pending != null} sub={sub} />
+      <PickerBase props={props} view={view} busy={pending != null || Boolean(props.warning?.pending)} />
+      <PendingTuning {...props} />
       <span role="status" aria-live="polite" data-testid="composer-model-announcement" className="sr-only">
         {said}
       </span>
@@ -200,11 +208,9 @@ interface PickerBaseProps {
   props: ModelPickerProps;
   view: PickerView;
   busy: boolean;
-  sub: ReturnType<typeof usePermissionsPanel>;
 }
 
-/** The footer, and the permissions panel its chip opens above it. */
-function PickerBase({ props, view, busy, sub }: PickerBaseProps) {
+function PickerBase({ props, view, busy }: PickerBaseProps) {
   return (
     <>
       {!props.modelLocked && (
@@ -213,18 +219,7 @@ function PickerBase({ props, view, busy, sub }: PickerBaseProps) {
           model={props.nextModel ?? props.model ?? { id: '', label: '' }}
           catalog={view.sources.find((source) => source.id === view.activeId)?.models ?? []}
           busy={busy}
-          permissionsOpen={sub.open}
-          onPermissions={props.combined || !props.permissions ? undefined : sub.toggle}
         />
-      )}
-      {sub.open && props.permissions && (
-        <div
-          data-picker-sub
-          data-testid="composer-model-permissions"
-          className="absolute right-1.5 bottom-[46px] z-10 max-h-[calc(100%-52px)] w-80 max-w-[calc(100%-12px)] overflow-y-auto rounded-[10px] bg-picker shadow-picker"
-        >
-          <PermissionSection control={props.permissions} />
-        </div>
       )}
     </>
   );

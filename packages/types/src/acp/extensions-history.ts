@@ -124,6 +124,8 @@ export const HistoryMatchSchema = z
     occurrence: z.number().int().nonnegative(),
     /** The turn row holding the item, for a connection that opted into `turnRows`. */
     turnId: z.string().optional(),
+    /** The words around the match, for a match outside the messages this connection has loaded. */
+    snippet: z.string().optional(),
   })
   .loose();
 export type HistoryMatch = z.infer<typeof HistoryMatchSchema>;

@@ -24,6 +24,7 @@ import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { ComposerAutofocus } from './composer-autofocus';
 import { useTriggerFieldAria } from './triggers/trigger-field-aria-context';
 import { focusOwningTranscript } from './focus-composer';
+import { CommandArgument } from './triggers/CommandArgument';
 import { ComposerHighlight } from './highlight/ComposerHighlight';
 import { createLexicalComposerBridge, type LexicalComposerBridge } from './lexical/lexical-bridge';
 import { LazyComposerLexicalField } from './lexical/lazy-fields';
@@ -171,6 +172,7 @@ export function ComposerField({
     return (
       <>
         <ComposerHighlight />
+        <CommandArgument />
         <ComposerInputField
           textareaRef={textareaRef}
           onKeyDown={onKeyDown}
@@ -183,6 +185,7 @@ export function ComposerField({
   }
   return (
     <Suspense fallback={<ChipFieldFallback placeholder={placeholder} />}>
+      <CommandArgument chips />
       <ComposerAutofocus.Provider value={textareaFocused ?? (autoFocus && !unfocused)}>
         <LazyComposerLexicalField bridge={bridge} placeholder={placeholder} onEnter={onEnter} onShiftTab={onShiftTab} />
       </ComposerAutofocus.Provider>

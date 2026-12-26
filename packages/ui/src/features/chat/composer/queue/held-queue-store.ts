@@ -1,3 +1,22 @@
+/**
+ * Queued messages that were not sent (C10). One a Stop or the user's pencil took
+ * back goes to the field (`use-take-back.ts`) and stays here until that is sent
+ * or cleared; one refused or uncertain stays a row the user sends, edits or removes.
+ *
+ * Persisted: the daemon no longer has them, so a reload must not lose them.
+ * What a temporary session holds is never written down, and a chat's rows go
+ * when the chat does (`clearChat`). Every change starts from what is stored,
+ * and a change in one window reaches the others, so two windows neither
+ * overwrite each other nor send the same row.
+ *
+ * A row being sent stays, claimed by the press that sends it, until its prompt
+ * is written: the daemon keeps it from then on, so quitting in between loses
+ * nothing. A press sends only what it still holds, so one that was stopped, or
+ * whose claim ran out, sends nothing when it wakes up, and gives back nothing of
+ * a later one's. A claim ends with its window, or after `CLAIM_MS` when the window
+ * went without saying so. A row that does not go in comes back where it stood:
+ * with the reason when it was refused, `unconfirmed` when the agent may have it.
+ */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { guardedStorage } from '@/lib/guarded-storage';
@@ -39,6 +58,8 @@ interface HeldQueueState {
       back?: HeldMessage['back'];
     },
   ) => void;
+  /** Changes a row as it stands; a key set to undefined goes. */
+  amend: (chatId: string, messageId: string, change: Partial<HeldMessage>) => void;
   /** Takes over, in time order, every row that belongs in the field; `alive` are the windows still open, `hidden` the messages the daemon has. */
   takeForField: (
     chatId: string,
@@ -51,8 +72,8 @@ interface HeldQueueState {
   /** False when there is no such row, or it is being sent. */
   edit: (chatId: string, messageId: string, content: string) => boolean;
   remove: (chatId: string, messageId: string) => void;
-  /** Claims this row and the following messages for one press. */
-  claimFrom: (chatId: string, messageId: string, press: string) => Rows;
+  /** Claims one row for one press; nothing while a send is under way. */
+  claimOne: (chatId: string, messageId: string, press: string) => Rows;
   /** Claims exactly the rows the user saw (`hidden` aside); null when they changed, nothing while a send is under way. */
   claimShown: (
     chatId: string,
@@ -107,8 +128,10 @@ export const useHeldQueue = create<HeldQueueState>()(
       return {
         byChat: {},
         hold: (chatId, ref, { temporary = false, timestamp = ref.timestamp, projectId, ...sent } = {}) =>
-          update(chatId, (rows) =>
-            merged(rows, [
+          update(chatId, (rows) => {
+            // A stale queue snapshot after Stop must not replace the message the daemon already returned.
+            if (sent.back?.stopped && rows.some((row) => row.messageId === ref.messageId)) return rows;
+            return merged(rows, [
               {
                 messageId: ref.messageId,
                 content: ref.content,
@@ -122,8 +145,10 @@ export const useHeldQueue = create<HeldQueueState>()(
                 ...(sent.idempotencyKey && { idempotencyKey: sent.idempotencyKey }),
                 ...(sent.back && { back: sent.back }),
               },
-            ]),
-          ),
+            ]);
+          }),
+        amend: (chatId, messageId, change) =>
+          update(chatId, (rows) => rows.map((row) => (row.messageId === messageId ? { ...row, ...change } : row))),
         takeForField: (chatId, alive, hidden, only) => {
           let taken: Rows = [];
           update(chatId, (rows) => {
@@ -168,15 +193,14 @@ export const useHeldQueue = create<HeldQueueState>()(
           return edited;
         },
         remove: (chatId, messageId) => update(chatId, (rows) => rows.filter((row) => row.messageId !== messageId)),
-        claimFrom: (chatId, messageId, press) => {
+        claimOne: (chatId, messageId, press) => {
           let claimed: Rows = [];
           update(chatId, (rows) => {
             const from = rows.findIndex((row) => row.messageId === messageId && !row.back);
             if (from < 0 || rows.some((row) => row.claim)) return rows;
             const claim = { by: WINDOW_ID, press, at: Date.now() };
-            const next = rows.map((row, index) => (index < from || row.back ? row : { ...row, claim }));
-            claimed = next.filter((row, index) => row !== rows[index]);
-            return next;
+            claimed = [{ ...rows[from]!, claim }];
+            return rows.map((row, index) => (index === from ? claimed[0]! : row));
           });
           return claimed;
         },

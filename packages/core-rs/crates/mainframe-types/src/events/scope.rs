@@ -42,6 +42,7 @@ impl DaemonEvent {
             | Self::ProviderQuotaUpdated { .. }
             | Self::ArtifactPublished { .. }
             | Self::ProviderCliUpdated { .. }
+            | Self::ProviderSetupUpdated { .. }
             | Self::TunnelStatus { .. }
             | Self::FileChanged { .. }
             | Self::SubscribeFileAck { .. }

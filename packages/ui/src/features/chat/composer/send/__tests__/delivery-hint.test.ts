@@ -4,11 +4,11 @@ import { alternateEnterLabel, runningHint } from '../delivery-hint';
 
 describe('runningHint', () => {
   it.each([
-    ['queue first on a Mac', 'queue', true, true, 'Enter to queue · ⌥ Enter to steer'],
-    ['steer first on a Mac', 'steer', true, true, 'Enter to steer · ⌥ Enter to queue'],
-    ['queue first elsewhere', 'queue', true, false, 'Enter to queue · Alt+Enter to steer'],
-    ['steer first elsewhere', 'steer', true, false, 'Enter to steer · Alt+Enter to queue'],
-    ['an agent that cannot steer', 'queue', false, true, 'Enter to queue'],
+    ['queue first on a Mac', 'queue', true, true, 'Enter sends when the agent finishes · ⌥ Enter sends now'],
+    ['steer first on a Mac', 'steer', true, true, 'Enter sends now · ⌥ Enter sends when the agent finishes'],
+    ['queue first elsewhere', 'queue', true, false, 'Enter sends when the agent finishes · Alt+Enter sends now'],
+    ['steer first elsewhere', 'steer', true, false, 'Enter sends now · Alt+Enter sends when the agent finishes'],
+    ['an agent that cannot steer', 'queue', false, true, 'Enter sends when the agent finishes'],
   ] as const)('%s', (_case, enter, canSteer, isMac, expected) => {
     expect(runningHint(enter, canSteer, isMac)).toBe(expected);
   });

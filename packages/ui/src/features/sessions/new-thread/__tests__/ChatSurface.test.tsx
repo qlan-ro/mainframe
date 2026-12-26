@@ -1,7 +1,7 @@
 /** What the right pane shows for the active thread, over the real draft, readiness and filter stores. */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useSyncExternalStore, type ReactNode } from 'react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { SessionPanelState } from '@/features/session-panel/use-session-panel-state';
 
@@ -12,6 +12,7 @@ const fake = vi.hoisted(() => ({
   chatId: null as string | null,
   observed: [] as Element[],
   sideChatTab: vi.fn(),
+  broken: '',
   watchers: new Set<() => void>(),
 }));
 vi.mock('@assistant-ui/react', () => ({
@@ -34,12 +35,15 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 vi.mock('../../use-projects', () => ({ useProjects: () => ({ projects: fake.projects, listed: fake.listed }) }));
 vi.mock('../../../chat/thread/ChatThread', () => ({
-  ChatThread: ({ emptyState, header }: { emptyState?: ReactNode; header?: ReactNode }) => (
-    <div data-testid="thread">
-      {header}
-      {emptyState}
-    </div>
-  ),
+  ChatThread: ({ emptyState, header }: { emptyState?: ReactNode; header?: ReactNode }) => {
+    if (fake.thread.id === fake.broken) throw new Error('bad row');
+    return (
+      <div data-testid="thread">
+        {header}
+        {emptyState}
+      </div>
+    );
+  },
 }));
 vi.mock('../../../projects/BotWorkspace', () => ({
   BotWorkspace: ({ children }: { children: ReactNode }) => children,
@@ -124,7 +128,14 @@ it.each<[string, string[], () => void]>([
   ['a draft whose project nothing has chosen', NEW_SESSION, () => unseeded()],
   ['a draft still initializing', INITIALIZING, () => initialization({ status: 'initializing' })],
   ['a draft that failed to', ['Couldn’t initialize session'], () => initialization({ status: 'error' })],
-  ['no projects', ['first-run'], () => (fake.projects = [])],
+  [
+    'no projects',
+    ['thread', 'first-run'],
+    () => {
+      unseeded();
+      fake.projects = [];
+    },
+  ],
   [
     'no projects here, but one on another worker',
     NEW_SESSION,
@@ -136,7 +147,7 @@ it.each<[string, string[], () => void]>([
   ],
   [
     'no projects, and a draft set to "No project"',
-    NEW_SESSION,
+    ['thread', 'first-run'],
     () => {
       fake.projects = [];
       setDraftConfig(DRAFT, { projectId: null, adapterId: 'claude' });
@@ -157,6 +168,13 @@ it.each<[string, string[], () => void]>([
     () => {
       fake.projects = [];
       fake.listed = false;
+    },
+  ],
+  [
+    'a session loaded before the draft list updates',
+    ['thread', 'panel'],
+    () => {
+      fake.chatId = 'chat-1';
     },
   ],
   ['a sent chat', ['thread', 'panel'], sentChat],
@@ -269,4 +287,23 @@ it('keeps the transcript readable during a disconnect and yields to a shared ses
   expect(screen.getByTestId('thread').closest('[inert]')).not.toBeNull();
   act(leaveColumnGuest);
   setActiveDaemon(local);
+});
+
+it('keeps a chat that cannot be drawn from taking down the panel or the next chat', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  onTestFinished(() => {
+    fake.broken = '';
+    vi.restoreAllMocks();
+  });
+  sentChat();
+  fake.broken = 'chat-123';
+  render(surface());
+  expect(screen.getByText(/Everything else keeps working/)).toBeVisible();
+  expect(screen.getByTestId('panel')).toBeVisible();
+  act(() => {
+    fake.thread = { id: 'chat-2', remoteId: 'chat-2', status: 'regular', messages: 4 };
+    for (const changed of fake.watchers) changed();
+  });
+  expect(screen.getByTestId('thread')).toBeVisible();
+  expect(screen.queryByText(/Everything else keeps working/)).toBeNull();
 });

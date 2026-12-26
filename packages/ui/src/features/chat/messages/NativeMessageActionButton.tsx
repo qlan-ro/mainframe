@@ -37,7 +37,7 @@ export function NativeMessageActionButton({
   );
 }
 
-function plainReply(markdown: string) {
+export function plainReply(markdown: string) {
   return markdownText(Markdown({ children: markdown, remarkPlugins: [remarkGfm, remarkBreaks] })).trim();
 }
 

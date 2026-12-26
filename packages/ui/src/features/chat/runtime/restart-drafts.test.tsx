@@ -27,7 +27,13 @@ it('restores a parked file and a mounted draft to their own workers after reload
   const file = new File(['abc'], 'note.txt', { type: 'text/plain' });
   parkDraft('same', { text: 'local text', attachments: [file] });
   setActiveDaemon(other);
-  renderHook(() => useOpenComposer('same', () => ({ text: 'other text', attachments: [] })));
+  renderHook(() =>
+    useOpenComposer(
+      'same',
+      () => ({ text: 'other text', attachments: [] }),
+      () => {},
+    ),
+  );
   await saveRestartDrafts();
   const saved = localStorage.getItem('mf:held-queue')!;
   setActiveDaemon(local);
@@ -54,7 +60,13 @@ it('restores a parked file and a mounted draft to their own workers after reload
 
 it.each(['temporary', 'unknown', 'full disk'])('blocks restart and leaves the field alone for %s', async (reason) => {
   useWorkerSessions.setState({ workers: reason === 'unknown' ? {} : { local: worker(reason === 'temporary') } });
-  renderHook(() => useOpenComposer('same', () => ({ text: 'private', attachments: [] })));
+  renderHook(() =>
+    useOpenComposer(
+      'same',
+      () => ({ text: 'private', attachments: [] }),
+      () => {},
+    ),
+  );
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   if (reason === 'full disk')
     vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
@@ -67,11 +79,17 @@ it.each(['temporary', 'unknown', 'full disk'])('blocks restart and leaves the fi
 
 it('keeps restored fields out of Send now and removes the restart copy if the daemon refuses', async () => {
   useWorkerSessions.setState({ workers: { local: worker() } });
-  renderHook(() => useOpenComposer('same', () => ({ text: 'unsent', attachments: [] })));
+  renderHook(() =>
+    useOpenComposer(
+      'same',
+      () => ({ text: 'unsent', attachments: [] }),
+      () => {},
+    ),
+  );
   const queue = useHeldQueue.getState();
   queue.hold('same', { messageId: 'old', timestamp: '2025-01-01', content: 'held' });
   const undo = await saveRestartDrafts();
-  expect(queue.claimFrom('same', 'old', 'press').map((row) => row.content)).toEqual(['held']);
+  expect(queue.claimOne('same', 'old', 'press').map((row) => row.content)).toEqual(['held']);
   undo();
   expect(takeStash('same')).toBeUndefined();
   expect(useHeldQueue.getState().byChat.same?.map((row) => row.content)).toEqual(['held']);

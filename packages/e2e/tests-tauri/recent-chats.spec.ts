@@ -32,8 +32,9 @@ test.describe('§recent-chats', () => {
   test('the header names the conversation with its project, and switches through search', async () => {
     const { page } = app;
     const name = project.projectPath.split('/').pop()!;
-    await expect(header(page)).toHaveAccessibleName(`Switch conversation, now in ${name} / Third`);
-    await header(page).click();
+    await expect(page.getByTestId('chat-header').getByRole('button', { name, exact: true })).toBeVisible();
+    await expect(header(page)).toHaveAccessibleName('Third');
+    await page.getByTestId('session-search').click();
     await page.getByTestId('search-palette-input').fill('First');
     await page.getByRole('option', { name: /First/ }).click();
     await expect(header(page)).toContainText('First');

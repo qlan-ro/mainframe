@@ -1,3 +1,5 @@
+import { useUiPrefs, isSessionPanelSectionOpen } from '@/store/ui-prefs';
+import { ActivityBatch, activityGroups, glance } from './ActivityGroups';
 /**
  * ActivitySection — everything the session is running or has run: ongoing work
  * first (needs-you, running, queued, scheduled), finished work under Earlier.
@@ -6,14 +8,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { useWorkflowRun } from '@/features/chat/workflow/use-workflow-run';
-import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
+import { StateRow } from '@/features/shared/StateRow';
 import { cn } from '@/lib/utils';
 import type { BackgroundTaskOutput } from '@/lib/api/background-tasks';
 import { isOngoing, type ActivityEntry } from './activity-model';
 import { groupActivity } from './activity-status';
 import { ActivityRow } from './ActivityRow';
 import { CommandOutputDialog } from './CommandOutputDialog';
-import { PanelEmpty, PanelRow, PanelSection } from './PanelSection';
+import { PanelEmpty, PanelRow, PanelSection, SECTION_HEADER } from './PanelSection';
 import { usePanelControl, type PanelColumnId } from './panel-control-store';
 import { useActivityActions, useOpenWorkflowAgent } from './use-activity-actions';
 import { useActivityEntries } from './use-activity-entries';
@@ -21,6 +23,7 @@ import { useActivityJump, type ActivityJumps } from './use-activity-jump';
 import { useFocusLoss, useRowFocus } from './use-row-focus';
 
 interface EntryScope {
+  entries: readonly ActivityEntry[];
   chatId: string;
   adapterId?: string;
   columnId: PanelColumnId;
@@ -121,6 +124,17 @@ function EarlierHeader({ open, onToggle, ...props }: EarlierProps & { open: bool
   );
 }
 
+function groupRow(group: ActivityEntry[], scope: EntryScope) {
+  const rows = group.map((row) => <Entry key={row.id} row={row} scope={scope} />);
+  return group.length === 1 ? (
+    rows[0]
+  ) : (
+    <ActivityBatch key={group[0]!.source!.messageId} rows={group}>
+      {rows}
+    </ActivityBatch>
+  );
+}
+
 function Earlier(props: EarlierProps) {
   const { earlier, hasMore, scope } = props;
   const [openIn, setOpenIn] = useState<string>();
@@ -131,9 +145,7 @@ function Earlier(props: EarlierProps) {
       <EarlierHeader {...props} open={open} onToggle={() => setOpenIn(open ? undefined : scope.chatId)} />
       {open && (
         <>
-          {earlier.map((row) => (
-            <Entry key={row.id} row={row} scope={scope} />
-          ))}
+          {activityGroups(earlier, scope.entries, false).map((group) => groupRow(group, scope))}
           <LoadEarlierRow />
         </>
       )}
@@ -197,7 +209,7 @@ function NoneOngoing({ known }: { known: boolean }) {
   if (!known) {
     return (
       <PanelEmpty data-testid="session-panel-activity-loading">
-        <LoadingLine label="Loading activity…" />
+        <StateRow state="loading" message="Loading activity…" />
       </PanelEmpty>
     );
   }
@@ -208,6 +220,20 @@ function NoneOngoing({ known }: { known: boolean }) {
   );
 }
 
+/** Says what a folded section leaves out: work that waits has no row there. */
+function activityCounts(ongoing: readonly ActivityEntry[], failed: number): string {
+  const count = (state: ActivityEntry['state']) => ongoing.filter((row) => row.state === state).length;
+  const [queued, scheduled] = [count('queued'), count('scheduled')];
+  return [
+    [count('running'), 'running'],
+    [queued + scheduled, queued && scheduled ? 'waiting' : queued ? 'queued' : 'scheduled'],
+    [failed, 'failed'],
+  ]
+    .filter(([total]) => total)
+    .map((part) => part.join(' '))
+    .join(' · ');
+}
+
 export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
   const sectionRef = useActivityReveal(columnId);
   const hasMore = useChatExtras()?.state.historyWindow?.hasMore ?? false;
@@ -216,24 +242,52 @@ export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
   const jumps = useActivityJump(chatId, columnId);
   const { show, output, setOpen } = useShownOutput(chatId, entries);
   const { focusRow, onFocusLost } = useRowFocus(sectionRef, chatId, earlier);
-  const scope: EntryScope = { chatId, adapterId, columnId, now, jumps, showOutput: show, onFocusLost };
+  const open = useUiPrefs((s) => isSessionPanelSectionOpen(s.sessionPanelSections, 'activity'));
+  const toggle = useUiPrefs((s) => s.toggleSessionPanelSection);
+  const groups = activityGroups(ongoing, entries, true);
+  const counts = activityCounts(ongoing, failed);
+  const prior = activityGroups(earlier, entries, false).flat();
+  const scope: EntryScope = { entries, chatId, adapterId, columnId, now, jumps, showOutput: show, onFocusLost };
   return (
     <PanelSection
       ref={sectionRef}
       section="activity"
+      header={
+        <h3>
+          <button
+            data-testid="session-panel-activity-toggle"
+            type="button"
+            aria-expanded={open}
+            onClick={() => toggle('activity')}
+            className={cn(SECTION_HEADER, 'focus-visible:focus-line-inset')}
+          >
+            <ChevronRight className={cn('size-3', open && 'rotate-90')} />
+            Activity
+            {known && <span className="ml-auto min-w-0 truncate">{counts}</span>}
+          </button>
+        </h3>
+      }
       data-testid="session-panel-card-activity"
       // Clears the panel's sticky title.
       className="scroll-mt-11"
     >
       {ongoing.length === 0 && !loadError && <NoneOngoing known={known} />}
-      {ongoing.map((row) => (
-        <Entry key={row.id} row={row} scope={scope} />
-      ))}
-      <Earlier earlier={earlier} failed={failed} hasMore={hasMore} known={known} scope={scope} />
+      {(open ? groups : glance(groups)).map((group) => groupRow(group, scope))}
+      {open && (
+        <Earlier
+          earlier={prior}
+          failed={prior.filter((row) => row.state === 'failed').length}
+          hasMore={hasMore}
+          known={known}
+          scope={scope}
+        />
+      )}
       {loadError && (
         <div className="px-4 py-1">
-          <LoadError
-            message={`Couldn’t load all activity: ${loadError}`}
+          <StateRow
+            state="failed"
+            message="Couldn’t load all activity"
+            reason={loadError}
             onRetry={retry}
             testId="session-panel-activity-retry"
           />

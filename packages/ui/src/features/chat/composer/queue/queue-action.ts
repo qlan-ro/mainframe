@@ -1,10 +1,7 @@
-import { RotateCcwIcon } from 'lucide-react';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import type { ChatRuntimeExtras } from '../../runtime/chat-extras';
 import { sendErrorMessage, sendRefusal } from '../../controller/describe-send-error';
-import type { DraftComposer } from '../unsent/restore-draft';
-import { copyQueuedToComposer } from './copy-queued-to-composer';
 
 export const report = (what: string) => (error: unknown) => {
   console.warn(`[queue] ${what} failed`, { error });
@@ -13,33 +10,16 @@ export const report = (what: string) => (error: unknown) => {
   });
 };
 
-export function queueAction(
-  row: QueuedMessageRef,
-  extras: ChatRuntimeExtras,
-  composer: DraftComposer,
-  canResume: boolean,
-) {
-  const { messageId, content, attachmentIds, delivery, chatId } = row;
-  if (delivery === 'unconfirmed' || delivery === 'context-lost') {
-    return {
-      label: 'Copy to composer',
-      testId: 'chat-queued-copy',
-      onClick: () => {
-        void copyQueuedToComposer(composer, extras.port, chatId, content, attachmentIds, delivery).catch(
-          report('copy to composer'),
-        );
-      },
-    };
-  }
+export function queueAction(row: QueuedMessageRef, extras: ChatRuntimeExtras, canResume: boolean) {
+  const { messageId, content, delivery } = row;
   if (delivery === 'rejected') {
     return {
-      label: 'Retry',
+      label: 'Send now',
       testId: 'chat-queued-retry',
-      icon: <RotateCcwIcon data-icon="inline-start" />,
       onClick: () => void extras.editQueued(messageId, content).catch(report('retry')),
     };
   }
-  if (!canResume) return;
+  if (delivery || !canResume) return;
   if (row.heldByWork) {
     return {
       label: 'Send now',

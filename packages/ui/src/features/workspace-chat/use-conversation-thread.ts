@@ -49,7 +49,8 @@ export function useConversationThread(controller: AcpChatController, itemId?: st
   // A tab only ever holds a chat the daemon knows, so send needs no createForLocal branch.
   const onNew = useCallback(
     (message: AppendMessage) => {
-      void controller.sendMessage(message);
+      // The failure is already kept as a red row above the field, with its Retry.
+      controller.sendMessage(message).catch((error: unknown) => console.warn('[chat] send from a tab failed', error));
     },
     [controller],
   );

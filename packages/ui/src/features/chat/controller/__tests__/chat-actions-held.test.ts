@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NotSentError, PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
 import { PROMPT_REFUSED, type PromptDraft } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { CLAIM_MS, useHeldQueue } from '../../composer/queue/held-queue-store';
+import { shownHeld } from '../../composer/queue/held-batch';
+import { CLAIM_MS, settled, useHeldQueue } from '../../composer/queue/held-queue-store';
 import { sendHeldMessages } from '../chat-actions';
 import { assertLive } from '../send-attempt';
 import { CHAT, makeHost, ref, type HostRig } from './chat-action-kit';
@@ -28,6 +29,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** One press for every row shown, as the phone sends them. */
+const sendAll = (rig: HostRig) =>
+  sendHeldMessages(
+    rig.host,
+    'm1',
+    rows()
+      .map((row) => settled(row, Date.now()))
+      .filter((row) => !row.claim)
+      .map(shownHeld),
+  );
+
 /** Runs `meanwhile` as each prompt is written, then writes it as the rig does. */
 function whileWriting(rig: HostRig, meanwhile: () => void) {
   const write = rig.sendPrompt.getMockImplementation()!;
@@ -37,8 +49,8 @@ function whileWriting(rig: HostRig, meanwhile: () => void) {
   });
 }
 
-it('sends the chosen row and those behind it once each, dropping each once its prompt is written', async () => {
-  for (const [second, id] of ['m1', 'm2', 'm3'].entries()) hold(id, second);
+it('sends the rows of a press once each, dropping each once its prompt is written', async () => {
+  for (const [second, id] of ['m2', 'm3'].entries()) hold(id, second);
   hold('m4', 4, { attachmentIds: ['a1'] });
   const rig = makeHost();
   const heldDuring: string[][] = [];
@@ -46,19 +58,15 @@ it('sends the chosen row and those behind it once each, dropping each once its p
 
   await sendHeldMessages(rig.host, 'unknown');
   expect(rig.prompts()).toEqual([]);
-  await Promise.all([sendHeldMessages(rig.host, 'm2'), sendHeldMessages(rig.host, 'm2')]);
+  await Promise.all([sendAll(rig), sendAll(rig)]);
 
   expect(rig.prompts()).toEqual([
     ['text m2', {}],
     ['text m3', {}],
     ['text m4', { attachmentIds: ['a1'] }],
   ]);
-  expect(heldDuring).toEqual([
-    ['m1', 'm2', 'm3', 'm4'],
-    ['m1', 'm3', 'm4'],
-    ['m1', 'm4'],
-  ]);
-  expect(held()).toEqual(['m1']);
+  expect(heldDuring).toEqual([['m2', 'm3', 'm4'], ['m3', 'm4'], ['m4']]);
+  expect(held()).toEqual([]);
 });
 
 const refusal = (reason: string, extra: object = { neverDelivered: true }) => ({
@@ -101,7 +109,7 @@ it.each<[string, { message?: string }, string, string?]>([
     hold('m1', 1);
     const rig = makeHost();
 
-    await sendHeldMessages(rig.host, 'm1');
+    await sendAll(rig);
     expect(rows()).toEqual([]);
     await rig.settle(0, { kind: 'refused', error });
 
@@ -122,7 +130,7 @@ it('keeps a row whose prompt could not be written, with the reason', async () =>
     throw lost;
   });
 
-  await expect(sendHeldMessages(rig.host, 'm1')).rejects.toBe(lost);
+  await expect(sendAll(rig)).rejects.toBe(lost);
 
   expect(rows()).toEqual([
     expect.objectContaining({ messageId: 'm1', refused: 'the connection to the daemon was lost.' }),
@@ -152,6 +160,7 @@ it.each<[string, object]>([
     const rig = makeHost();
 
     await sendHeldMessages(rig.host, 'm2');
+    await sendHeldMessages(rig.host, 'm3');
     expect(texts(rig)).toEqual(['text m2', 'text m3']);
     await rig.settle(0, outcome as Parameters<HostRig['settle']>[1]);
     await rig.settle(1, { kind: 'inserted', messageId: 'message:0:top:m3' });
@@ -169,11 +178,11 @@ it.each([
 ])('sends a maybe delivered row %s under %s key', async (_what, _key, content, sameKey) => {
   hold('m1', 1);
   const rig = makeHost();
-  await sendHeldMessages(rig.host, 'm1');
+  await sendAll(rig);
   await rig.settle(0, { kind: 'uncertain', error: new PromptConnectionLost() });
 
   expect(useHeldQueue.getState().edit(CHAT, 'm1', content)).toBe(true);
-  await sendHeldMessages(rig.host, 'm1');
+  await sendAll(rig);
 
   expect(texts(rig)).toEqual(['text m1', content]);
   expect(rig.keys()[1] === rig.keys()[0]).toBe(sameKey);
@@ -187,14 +196,14 @@ it.each([
   hold('m1', 1);
   hold('m2', 2);
   const rig = makeHost();
-  await sendHeldMessages(rig.host, 'm1');
+  await sendAll(rig);
   expect(rows()).toEqual([]);
 
   for (const index of [0, 1]) await rig.settle(index, { kind: 'withdrawn', reason, error: { code: -32800 } });
 
   expect(held()).toEqual(back);
   for (const kept of rows()) expect(kept).not.toHaveProperty('unconfirmed');
-  if (back.length) await sendHeldMessages(rig.host, 'm1');
+  if (back.length) await sendAll(rig);
   expect(texts(rig)).toEqual(back.length ? ['text m1', 'text m2', 'text m1', 'text m2'] : ['text m1', 'text m2']);
 });
 
@@ -202,7 +211,7 @@ it('gives back a row a Stop withdrew as the daemon last queued it, where the row
   hold('m1', 1);
   hold('m2', 2, { attachmentIds: ['a1'] });
   const rig = makeHost();
-  await sendHeldMessages(rig.host, 'm1');
+  await sendAll(rig);
   const draft = (id: string, content: string, attachmentIds?: string[]): PromptDraft => ({
     messageId: id,
     content,
@@ -232,7 +241,7 @@ it('sends nothing more once the chat is gone', async () => {
   const rig = makeHost();
   whileWriting(rig, () => useHeldQueue.getState().clearChat(CHAT));
 
-  await sendHeldMessages(rig.host, 'm1');
+  await sendAll(rig);
 
   expect(texts(rig)).toEqual(['text m1']);
 });
@@ -257,9 +266,9 @@ it.each<[string, (rig: HostRig) => unknown, boolean, string[]]>([
   const rig = makeHost();
   const loaded = deferred<void>();
   rig.host.load = () => loaded.promise;
-  const presses = [sendHeldMessages(rig.host, 'm1')];
+  const presses = [sendAll(rig)];
   await meanwhile(rig);
-  if (pressAgain) presses.push(sendHeldMessages(rig.host, 'm1'));
+  if (pressAgain) presses.push(sendAll(rig));
 
   loaded.resolve();
   await Promise.all(presses);
@@ -274,7 +283,7 @@ it('gives the rows back as they were when the session does not load', async () =
   const rig = makeHost();
   rig.host.load = () => Promise.reject(new Error('daemon gone'));
 
-  await expect(sendHeldMessages(rig.host, 'm1')).rejects.toThrow('daemon gone');
+  await expect(sendAll(rig)).rejects.toThrow('daemon gone');
 
   expect(rig.prompts()).toEqual([]);
   expect(rows()).toEqual(before);
@@ -288,7 +297,7 @@ it('stops sending when the user switches daemons', async () => {
   whileWriting(rig, () => setActiveDaemon({ ...original, id: 'switched' }));
 
   try {
-    await sendHeldMessages(rig.host, 'm1');
+    await sendAll(rig);
   } finally {
     setActiveDaemon(original);
   }
@@ -325,7 +334,7 @@ it.each<[string, (rig: HostRig) => Promise<void>]>([
   [
     'a row whose earlier send may have reached the agent',
     async (rig) => {
-      await sendHeldMessages(rig.host, 'm1');
+      await sendAll(rig);
       await rig.settle(0, { kind: 'uncertain', error: new PromptConnectionLost() });
     },
   ],
@@ -340,7 +349,7 @@ it.each<[string, (rig: HostRig) => Promise<void>]>([
     const sentBefore = rig.prompts().length;
     const { stop: stopNow, catchUp } = stoppedWhileCatchingUp(rig);
 
-    const press = sendHeldMessages(rig.host, 'm1');
+    const press = sendAll(rig);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(rig.sendPrompt).toHaveBeenCalledTimes(sentBefore + 1);
     stopNow();
@@ -348,7 +357,7 @@ it.each<[string, (rig: HostRig) => Promise<void>]>([
     await press;
 
     expect(rows()).toEqual(was);
-    await sendHeldMessages(rig.host, 'm1');
+    await sendAll(rig);
     expect(rig.prompts().slice(sentBefore + 1)).toEqual([
       ['text m1', { attachmentIds: ['a1'] }],
       ['text m2', {}],

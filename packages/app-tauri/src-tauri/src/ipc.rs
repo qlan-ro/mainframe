@@ -26,6 +26,7 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sy
         credential_approval::commands::credential_signer_check,
         credential_approval::commands::credential_request_open,
         commands::auth::get_local_voice_token,
+        commands::auth::get_local_provider_setup_token,
         commands::app_info::get_homedir,
         commands::app_info::set_ui_zoom,
         get_daemon_port,

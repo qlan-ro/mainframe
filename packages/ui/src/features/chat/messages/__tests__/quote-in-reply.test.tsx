@@ -1,3 +1,4 @@
+import { NativeMessageActions } from '../native-message-actions';
 /** "Quote in reply" (C14): the whole message, as a block that says where it is from. */
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -89,4 +90,36 @@ it('a selection in an agent’s step or prompt is of the message that started it
   expect(sourceOf(screen.getByTestId('chat-row-i'))).toBe('n2');
   expect(sourceOf(screen.getByTestId('chat-agent-prompt'))).toBe('n2');
   expect(sourceOf(screen.getByTestId('chat-agent-result'))).toBe('n2');
+});
+
+it('quotes a single numbered point with the keyboard', async () => {
+  render(
+    <TurnFixture
+      rootId="points"
+      messages={[
+        prompt('Choices?', 'u1'),
+        assistant([text('1. First\n2. **Second** option')], 'a1', { stamps: stamps('u1', ['answer']) }),
+      ]}
+    />,
+  );
+  const [first, second] = screen.getAllByTestId('chat-quote-list-item');
+  first!.focus();
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(second).toHaveFocus();
+  expect(liveQuote()?.text).toBe('Second option');
+});
+
+it('reveals earlier actions on tap while keeping the last answer actions available', () => {
+  render(
+    <NativeMessageActions.Provider value={vi.fn()}>
+      <TurnFixture rootId="touch" messages={messages} />
+    </NativeMessageActions.Provider>,
+  );
+  const [promptActions, replyActions] = screen.getAllByTestId('chat-message-footer');
+  expect(promptActions).toHaveAttribute('data-expanded', 'false');
+  expect(replyActions).toHaveAttribute('data-expanded', 'true');
+  fireEvent.click(screen.getByText('What broke?'));
+  expect(promptActions).toHaveAttribute('data-expanded', 'true');
+  fireEvent.click(screen.getByText('What broke?'));
+  expect(promptActions).toHaveAttribute('data-expanded', 'false');
 });

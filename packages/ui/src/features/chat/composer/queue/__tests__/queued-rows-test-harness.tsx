@@ -1,29 +1,54 @@
 import { vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { createStore, useStore } from 'zustand';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
+import type { QueueTakeBack } from '@/lib/api/chats';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-export const composer = { getState: () => ({ text: 'draft' }), setText: vi.fn(), addAttachment: vi.fn() };
+/** The field, as assistant-ui keeps it: what it holds is what the person would see and send. */
+const field = createStore(() => ({ text: '', attachments: [] as { id: string; name: string }[] }));
+export const composer = {
+  getState: field.getState,
+  setText: (text: string) => field.setState({ text }),
+  addAttachment: async (file: File) =>
+    field.setState((s) => ({ attachments: [...s.attachments, { id: file.name, name: file.name }] })),
+  clear: () => field.setState({ text: '', attachments: [] }),
+};
+export const fieldNow = () => {
+  const { text, attachments } = field.getState();
+  return { text, files: attachments.map(({ name }) => name) };
+};
 export const mockChat = { transcriptIds: [] as string[], queued: {} as Record<string, QueuedMessageRef> };
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ composer }),
-  useAuiState: (select: (s: { thread: { messages: { id: string }[] } }) => unknown) =>
-    select({ thread: { messages: mockChat.transcriptIds.map((id) => ({ id })) } }),
+  useAuiState: (select: (s: object) => unknown) =>
+    select({ composer: useStore(field), thread: { messages: mockChat.transcriptIds.map((id) => ({ id })) } }),
 }));
+vi.mock('../../../runtime/use-active-thread-id', () => ({ useActiveThreadId: () => 'chat-1' }));
 
 export const cancelQueued = vi.fn().mockResolvedValue(true);
 export const editQueued = vi.fn().mockResolvedValue(undefined);
 export const sendHeld = vi.fn().mockResolvedValue(undefined);
 export const resumeQueue = vi.fn().mockResolvedValue(undefined);
 export const sendQueueNow = vi.fn().mockResolvedValue(undefined);
-const confirmQueuedMessage = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-vi.mock('@/lib/api/chats', () => ({ confirmQueuedMessage }));
+export const takeQueued = vi.fn<(id: string) => Promise<QueueTakeBack>>();
+const { confirmQueuedMessage, queuedMessageStatus } = vi.hoisted(() => ({
+  confirmQueuedMessage: vi.fn().mockResolvedValue(undefined),
+  queuedMessageStatus: vi.fn(),
+}));
+vi.mock('@/lib/api/chats', () => ({ confirmQueuedMessage, queuedMessageStatus }));
 vi.mock('../../../runtime/chat-extras', () => ({
   useChatExtras: () => ({
     queued: mockChat.queued,
     port: 4200,
-    state: { chatId: 'chat-1' },
+    state: {
+      chatId: 'chat-1',
+      loadState: { type: 'ready' },
+      interactions: { queued: mockChat.queued },
+      pendingUserMessages: {},
+    },
     cancelQueued,
+    takeQueued,
     editQueued,
     sendHeld,
     resumeQueue,
@@ -31,15 +56,8 @@ vi.mock('../../../runtime/chat-extras', () => ({
   }),
 }));
 
-export const startEdit = vi.fn();
-vi.mock('../../edit/composer-edit-context', () => ({ useComposerEdit: () => ({ startEdit }) }));
-vi.mock('@/lib/api/attachments', () => ({
-  getAttachment: vi.fn(async (_port: number, _chat: string, id: string) => ({
-    name: `${id}.txt`,
-    data: 'YQ==',
-    mediaType: 'text/plain',
-  })),
-}));
+const getAttachment = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/attachments', () => ({ getAttachment }));
 const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 const focusVisibleComposer = vi.hoisted(() => vi.fn());
@@ -76,6 +94,12 @@ beforeEach(() => {
   useHeldQueue.setState({ byChat: {} });
   mockChat.queued = {};
   mockChat.transcriptIds = [];
+  composer.clear();
+  getAttachment.mockImplementation(async (_port: number, _chat: string, id: string) => ({
+    name: `${id}.txt`,
+    data: 'YQ==',
+    mediaType: 'text/plain',
+  }));
 });
 
-export { confirmQueuedMessage, focusVisibleComposer, toast };
+export { confirmQueuedMessage, focusVisibleComposer, getAttachment, queuedMessageStatus, toast };

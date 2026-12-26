@@ -332,10 +332,13 @@ test.describe('§composer running turn', () => {
     await expect(page.getByTestId('chat-composer-cancel')).toHaveAttribute('aria-label', 'Stop the turn');
     await expect(page.getByTestId('composer-model-select')).toHaveAttribute('aria-disabled', 'true');
     // The mock adapter cannot steer, so the empty field names only the queue.
-    await expect(page.getByTestId('chat-composer-input')).toHaveAttribute('placeholder', 'Enter to queue');
+    await expect(page.getByTestId('chat-composer-input')).toHaveAttribute(
+      'placeholder',
+      'Enter sends when the agent finishes',
+    );
     await page.getByTestId('chat-composer-input').fill('Also cover the DST case');
     await expect(page.getByTestId('chat-composer-cancel')).toHaveCount(0);
-    await expect(page.getByTestId('chat-composer-send-running')).toHaveAccessibleName('Queue message');
+    await expect(page.getByTestId('chat-composer-send-running')).toHaveAccessibleName('Send when the agent finishes');
   });
 
   test('a queued message is a row in the card, not a transcript bubble', async () => {
@@ -348,20 +351,19 @@ test.describe('§composer running turn', () => {
     await expect(page.getByTestId('chat-queued-message')).toHaveCount(2);
   });
 
-  test('⌘. stops the turn and holds the queue; Send now sends it in order', async () => {
+  test('⌘. stops the turn and brings the queue back to the field, to send as one message', async () => {
     const { page } = app;
     await page.keyboard.press('ControlOrMeta+.');
-    const rows = page.getByTestId('chat-queued-message');
-    await expect(rows.first()).toContainText('Not sent: the session stopped.', { timeout: 10_000 });
-    await expect(rows.nth(1)).toContainText('Waiting');
-    await expect(page.getByTestId('chat-composer-input')).toBeFocused();
+    const input = page.getByTestId('chat-composer-input');
+    await expect(input).toHaveValue('Also cover the DST case\n\nThen open a PR', { timeout: 10_000 });
+    await expect(page.getByTestId('composer-stopped')).toHaveText('2 messages not sent: the session stopped.');
+    await expect(page.getByTestId('chat-queued-message')).toHaveCount(0);
+    await expect(input).toBeFocused();
     await waitForIdle(page);
-    await expect(rows).toHaveCount(2);
 
-    await page.getByTestId('chat-queued-send-now').click();
-    await expect(rows).toHaveCount(0, { timeout: 15_000 });
-    await expect(page.getByText('Opened the pull request.')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('chat-user-message').filter({ hasText: 'Also cover the DST case' })).toHaveCount(1);
+    await input.press('Enter');
+    await expect(page.getByTestId('composer-stopped')).toHaveCount(0);
+    await expect(page.getByTestId('chat-user-message').filter({ hasText: 'Then open a PR' })).toHaveCount(1);
   });
 });
 
@@ -382,7 +384,7 @@ test.describe('§composer worktree-missing degraded card', () => {
     // composer-advanced.spec.ts's "§composer worktree setup" describe.
     const { page } = app;
     await page.getByTestId('composer-worktree-trigger').click();
-    await expect(page.getByTestId('composer-worktree-tab-new')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('composer-worktree-branch-name')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('composer-worktree-branch-name').fill(branchName);
     await page.getByTestId('composer-worktree-enable').click();
     await expect(page.getByTestId('composer-worktree-popover')).toHaveCount(0, { timeout: 15_000 });

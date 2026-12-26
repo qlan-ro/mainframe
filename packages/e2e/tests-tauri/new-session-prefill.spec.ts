@@ -216,7 +216,7 @@ test.describe('§new-session-prefill', () => {
     await sessionsSidebar(page).newButton().click();
     await expect(page.getByTestId('sessions-welcome')).toBeVisible();
     await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
-    await expect(page.getByTestId('chat-composer-input')).toHaveCount(0);
+    await expect(page.getByTestId('chat-composer-input')).toBeVisible();
     await expect(page.locator(`${TOAST.root}[data-type="error"]`)).toHaveCount(0);
   });
 });

@@ -45,6 +45,7 @@ fn skill(name: &str) -> Skill {
         file_path: format!("/skills/{name}/SKILL.md"),
         content: String::new(),
         invocation_name: None,
+        argument_hint: None,
     }
 }
 

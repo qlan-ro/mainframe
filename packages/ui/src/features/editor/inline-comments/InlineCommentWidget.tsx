@@ -7,8 +7,7 @@
  * useInlineComments.
  *
  * Anatomy:
- *   Header row: "Comment" + range label
- *     (mono) + close button
+ *   Header row: "Comment" + range label (mono)
  *   Snippet block (when lineContent provided): a standalone Code Block of SnippetLines
  *   Card: shadow-md, focus line when editing (focus-within:focus-line-inset)
  *   Textarea: ⌘↩ to submit
@@ -27,11 +26,10 @@
  *   onSend        — if provided, shows a Send button that fires when text is non-empty
  */
 import { useEffect, useRef } from 'react';
-import { Send, X } from 'lucide-react';
+import { Send } from 'lucide-react';
 import { SnippetLines, rangeLabel } from '@/features/chat/messages/code-snippet';
 import { CodeBlock } from '@/components/ui/code-block';
 import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
 import { Textarea } from '@/components/ui/textarea';
 
 export interface InlineCommentWidgetProps {
@@ -101,12 +99,6 @@ export function InlineCommentWidget({
         <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-1.5">
           <span className="text-xs font-semibold text-muted-foreground">Comment</span>
           {lineLabel !== null && <span className="font-mono text-xs text-muted-foreground">{lineLabel}</span>}
-          <div className="flex-1" />
-          <Hint label="Close">
-            <Button data-testid="editor-comment-widget-close" variant="ghost" size="icon-xs" onClick={onClose}>
-              <X aria-hidden />
-            </Button>
-          </Hint>
         </div>
 
         {/* Code snippet preview: a standalone Code Block, capped as the docs' Height example caps one. */}

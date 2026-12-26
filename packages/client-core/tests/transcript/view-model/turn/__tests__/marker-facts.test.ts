@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { markerFacts, type MarkerContext } from '../../../../../src/transcript/view-model/turn/marker-facts';
+import type { TranscriptMessage } from '../../../../../src/transcript/view-model/transcript-message';
+import {
+  markerFacts,
+  removedSchedule,
+  type MarkerContext,
+} from '../../../../../src/transcript/view-model/turn/marker-facts';
 import { call } from './fixtures';
 
 const context = (overrides: Partial<MarkerContext> = {}): MarkerContext => ({ pending: new Set(), ...overrides });
@@ -13,7 +18,7 @@ describe('what each pill says', () => {
     expect(facts('Skill', { skill: 'design', args: 'x' }, {}, { skill })).toMatchObject({
       label: 'Used skill',
       target: '/design',
-      receipt: '2 lines',
+
       body: { type: 'skill', path: '/s/SKILL.md', content: 'a\nb\n', args: 'x' },
     });
     expect(facts('Skill', { skill: 'design' }).body).toBeUndefined();
@@ -44,6 +49,11 @@ describe('what each pill says', () => {
     expect(facts('ScheduleWakeup', { delaySeconds })).toMatchObject({ label: 'Scheduled a wakeup', target }),
   );
 
+  it('says at what time a wakeup comes once it is known when it was set', () => {
+    const timing = { startedAt: new Date(2026, 10, 24, 17, 17).getTime() };
+    expect(facts('ScheduleWakeup', { delaySeconds: 1200 }, { timing }).target).toMatch(/^for (5:37\sPM|17:37)$/);
+  });
+
   it('reads a schedule from the result, else from the call', () => {
     expect(
       facts(
@@ -53,8 +63,8 @@ describe('what each pill says', () => {
       ),
     ).toMatchObject({
       label: 'Scheduled',
-      target: 'daily at 9',
-      receipt: 'recurring · session-only',
+      target: 'Post',
+      receipt: 'daily at 9 · session-only',
       body: { text: 'Post' },
     });
     expect(facts('CronCreate', { cron: '0 9 * * *', recurring: false }, { result: 'ok' })).toMatchObject({
@@ -87,6 +97,21 @@ describe('what each pill says', () => {
     expect(facts('Monitor', { ...args, description: 'the build' })).toMatchObject({ target: 'the build', mono: true });
   });
 
+  it('names a removed schedule by what it did, or says only that one was removed', () => {
+    const set = (id: string, prompt: string) => call('CronCreate', { cron: '0 9 * * *', prompt }, json({ id }));
+    const remove = call('CronDelete', { id: 'cron_91c2' });
+    const loaded = [{ content: [set('cron_1', 'Water the plants'), set('cron_91c2', 'Post the review status')] }];
+    const schedule = removedSchedule(remove, loaded as unknown as readonly TranscriptMessage[]);
+    expect(facts('CronDelete', { id: 'cron_91c2' }, {}, { schedule })).toMatchObject({
+      label: 'Removed schedule',
+      target: 'Post the review status',
+    });
+    expect(removedSchedule(remove, [])).toBeUndefined();
+    const unnamed = facts('CronDelete', { id: 'cron_91c2' });
+    expect(unnamed).toMatchObject({ label: 'Removed a schedule' });
+    expect(unnamed.target).toBeUndefined();
+  });
+
   it('tells the three worktree operations apart', () => {
     expect(
       facts('EnterWorktree', {}, json({ worktreeBranch: 'feat/x', worktreePath: '/repo/worktrees/x' })),
@@ -112,7 +137,7 @@ describe('what each pill says', () => {
     expect(facts('PushNotification', { message: 'Done' }, { result: 'Sent to your phone' })).toMatchObject({
       label: 'Notified',
       target: 'Done',
-      receipt: 'sent',
+
       body: { type: 'note', text: 'Done', detail: 'Sent to your phone' },
     });
   });

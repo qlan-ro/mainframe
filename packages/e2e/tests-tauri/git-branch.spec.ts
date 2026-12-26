@@ -813,12 +813,12 @@ test.describe('§git-branch — session branch popover', () => {
     const { page } = app;
     const picker = page.getByTestId('composer-branch-picker');
     await page.getByTestId('composer-branch-new-worktree').click();
-    await expect(page.getByTestId('composer-worktree-branch-name')).toHaveValue(/^session-\d+$/);
+    await expect(picker).toContainText(/session-\d+/);
     await expect(picker).toHaveAttribute('data-env', 'new-worktree');
     await page.getByTestId('composer-temporary-toggle').click();
     await expect(picker).toHaveAttribute('data-env', 'temporary');
     await picker.click();
-    await page.getByTestId('composer-temporary-toggle').click();
+    await page.getByTestId('composer-branch-local').click();
     await expect(picker).toHaveAttribute('data-env', 'local');
   });
 });

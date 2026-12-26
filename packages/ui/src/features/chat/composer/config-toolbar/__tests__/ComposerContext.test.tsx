@@ -1,4 +1,4 @@
-/** The context gauge (C2), its card, what fills the window, and Compact from 95 %. */
+/** The context gauge (C2), its card, what fills the window, and Compact. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Chat, ContextBreakdown } from '@qlan-ro/mainframe-types';
@@ -48,13 +48,16 @@ vi.mock('@/lib/api/context', () => ({
   getContextBreakdown: (port: number, id: string) => getContextBreakdown(port, id),
 }));
 
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { ComposerContext } from '../ComposerContext';
 import { resetContextBreakdownCache } from '../use-context-breakdown';
 
 const ui = () => (
   <DaemonPortProvider port={31999}>
     <SkillsProvider>
-      <ComposerContext />
+      <TooltipProvider>
+        <ComposerContext />
+      </TooltipProvider>
     </SkillsProvider>
   </DaemonPortProvider>
 );
@@ -87,7 +90,11 @@ const breakdownRows = () =>
     .queryAllByRole('listitem')
     .map((row) => row.textContent);
 
-const open = () => act(async () => button().focus());
+const open = () =>
+  act(async () => {
+    button().focus();
+    fireEvent.click(button());
+  });
 /** Escape leaves focus on the button, so the card comes back by click. */
 const reopen = () => act(async () => void fireEvent.click(button()));
 const close = () => fireEvent.keyDown(button(), { key: 'Escape' });
@@ -114,19 +121,17 @@ it.each<[string, Partial<Scene>, string | null]>([
 ])('reads the gauge for %s', async (_case, next, name) => {
   show(next);
 
-  // A ring, not a label: the percentage is the button's name, never its text.
   expect(screen.queryAllByRole('button').map((el) => [el.getAttribute('aria-label'), el.textContent])).toEqual(
-    name ? [[name, '']] : [],
+    name ? [[name, name.includes('95%') ? '95%' : '']] : [],
   );
   expect(getContextBreakdown).not.toHaveBeenCalled();
 });
 
 it.each([
-  [79, 'Context 79% used', 'text-muted-foreground!', false],
-  [80, 'Context 80% used', 'text-warning!', false],
-  [94, 'Context 94% used', 'text-warning!', false],
-  // The label rounds up; Compact waits for a real 95.
-  [94.6, 'Context 95% used', 'text-warning!', false],
+  [79, 'Context 79% used', 'text-muted-foreground!', true],
+  [80, 'Context 80% used', 'text-warning!', true],
+  [94, 'Context 94% used', 'text-warning!', true],
+  [94.6, 'Context 95% used', 'text-warning!', true],
   [95, 'Context 95% used', 'text-crit!', true],
 ])('at %s %% reads "%s" in %s, and offers Compact: %s', async (percent, name, ink, compact) => {
   show(at(percent));
@@ -138,10 +143,12 @@ it.each([
   expect(screen.queryAllByRole('button', { name: 'Compact conversation' })).toHaveLength(compact ? 1 : 0);
 });
 
-it('opens the labelled card on focus and closes it on Escape', async () => {
+it('opens the labelled card on click and closes it on Escape', async () => {
   show(at(84));
   expect(button()).toHaveAccessibleDescription('168K / 200K tokens');
 
+  button().focus();
+  expect(card()).toBeNull();
   await open();
   expect(button()).toHaveFocus();
   expect(button()).toHaveAccessibleDescription('168K / 200K tokens');
@@ -193,16 +200,13 @@ describe('what fills the window', () => {
     await open();
 
     expect(getContextBreakdown).toHaveBeenCalledExactlyOnceWith(31999, 'chat-1');
-    expect(breakdownRows()).toEqual([
-      'System prompt2.7K0.3%',
-      'System tools13.2K1.3%',
-      'Custom agents3.2K0.3%',
-      'Memory files1.6K0.2%',
-      'Skills10K1.0%',
-      'Messages13.8K1.4%',
-      'Autocompact buffer33K3.3%',
-      'Free space922.6K92.3%',
-    ]);
+    expect(breakdownRows()).toHaveLength(4);
+    expect(screen.getByText('Conversation')).toBeVisible();
+    fireEvent.click(screen.getByTestId('composer-context-overhead'));
+    expect(breakdownRows()).toContain('System prompt2.7K0.3%');
+    expect(breakdownRows()).toContain('Skills10K1.0%');
+    expect(breakdownRows()).toContain('Kept free for compacting33K3.3%');
+    expect(breakdownRows()).toContain('Free922.6K92.3%');
     // Used slices from the left, then the free track, then the buffer at the right end.
     const slices = [...screen.getByTestId('composer-context-breakdown-bar').children] as HTMLElement[];
     expect(slices.map((slice) => slice.style.width)).toEqual([
@@ -233,7 +237,7 @@ describe('what fills the window', () => {
   });
 
   it.each([
-    ['a breakdown', breakdown, 8],
+    ['a breakdown', breakdown, 4],
     ['none', null, 0],
   ])('is asked for once a turn, when the answer is %s', async (_answer, answer, rows) => {
     getContextBreakdown.mockResolvedValue(answer);
@@ -251,11 +255,13 @@ describe('what fills the window', () => {
     expect(getContextBreakdown).toHaveBeenCalledTimes(2);
   });
 
-  it('is never asked for a local draft', async () => {
+  it('shows no Compact action or command warning and requests no breakdown before the first message', async () => {
     show({ id: '__LOCALID_draft', saved: null });
     await open();
 
     expect(header()).toHaveTextContent(/^Context0%$/);
+    expect(screen.queryByRole('button', { name: 'Compact conversation' })).toBeNull();
+    expect(screen.queryByText('This agent has no compact command')).toBeNull();
     expect(getContextBreakdown).not.toHaveBeenCalled();
   });
 });

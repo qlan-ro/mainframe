@@ -1,32 +1,27 @@
-/**
- * A new session's empty state (K11), just above the composer: the project,
- * where the session will run, recent sessions to continue and open tasks to
- * start from. It follows the pickers in the strip below it (K3, K7).
- */
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import type { ReactNode } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { CornerDownLeft, Loader2 } from 'lucide-react';
-import { ChatIcon, ChecklistIcon } from '@/components/ui/glyphs';
-import { useAui } from '@assistant-ui/react';
-import { useNow } from '@/lib/use-now';
-import type { Todo } from '@/lib/api/todos';
+import { ChecklistIcon } from '@/components/ui/glyphs';
+import { Check } from 'lucide-react';
+import { showProjectTasks } from '@/features/tasks/show-project-tasks';
 import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
-import { readLiveComposerState } from '@/features/chat/composer/read-live-composer-state';
+
 import { draftEnvironment } from '@/features/chat/composer/strips/draft-environment';
+import { useFolderSessions } from '@/features/chat/composer/strips/use-folder-sessions';
 import { useProjectBranch } from '@/features/chat/composer/strips/project-branches';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
-import { formatCompactTime } from '../compact-time';
 import { useDaemonPort } from '../runtime/daemon-port-context';
-import { useDraftConfig, type DraftCfg } from '../runtime/draft-config';
+import { patchDraftConfig, useDraftConfig, type DraftCfg } from '../runtime/draft-config';
 import { useShownProjects } from '../sidebar/use-shown-projects';
 import { useProjects } from '../use-projects';
-import type { SessionItem } from '../view-model/chat-to-thread-custom';
-import { sessionStatus } from '../view-model/session-status';
 import { RunOnPanel } from '../run-on/RunOnPanel';
 import { useRunOnHandoff } from '../run-on/run-on-handoff';
-import { useProjectTasks } from './use-project-tasks';
-import { useRecentSessions } from './use-recent-sessions';
+import { useSelectDraftProject } from './use-select-draft-project';
+import { useThreadItems } from '../runtime/use-thread-items';
+import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
+import { sortProjectsByRecentActivity } from '../view-model/project-activity';
+import { useTaskOffers } from './use-task-offers';
 
 const Code = ({ children }: { children: string }) => (
   <code className="font-mono text-meta/4.5 text-ink-secondary wrap-anywhere">{children}</code>
@@ -140,74 +135,16 @@ function ListNote({
   );
 }
 
-function SessionValue({ item }: { item: SessionItem }) {
-  const now = useNow();
-  switch (sessionStatus(item.custom)) {
-    case 'running':
-      return (
-        <>
-          <Loader2 aria-hidden className="size-4 animate-spin text-live motion-reduce:animate-none" />
-          <span className="sr-only">running</span>
-        </>
-      );
-    case 'needs-you':
-      return <span className="text-warning">needs you</span>;
-    case 'idle':
-      return <span className="text-muted-foreground">{formatCompactTime(item.custom.updatedAt, now)}</span>;
-  }
-}
-
-function Continue({ projectId, project }: { projectId: string; project?: string }) {
-  const aui = useAui();
-  const { sessions, state } = useRecentSessions(projectId);
-  if (sessions.length === 0 && state === 'ready') return null;
-  return (
-    <Group label={project ? `Continue in ${project}` : 'Continue'} testId="sessions-welcome-recent">
-      {state !== 'ready' && (
-        <ListNote
-          state={state}
-          what="recent sessions"
-          testId="sessions-welcome-recent-retry"
-          retry={() => void aui.threads.reload()}
-        />
-      )}
-      {sessions.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          data-testid={`sessions-welcome-session-${item.id}`}
-          className={ROW}
-          onClick={() => void aui.threads.switchToThread(item.id)}
-        >
-          <ChatIcon aria-hidden className={ROW_ICON} />
-          <span className="min-w-0 flex-1 truncate">{item.title ?? 'Untitled session'}</span>
-          <span className="flex shrink-0 items-center text-meta/[1.45] tabular-nums">
-            <SessionValue item={item} />
-          </span>
-        </button>
-      ))}
-    </Group>
-  );
-}
-
-/** What was typed stays; the task goes under it, once. */
-export function withTask(text: string, todo: Pick<Todo, 'number' | 'title'>): string {
-  const line = `Work on task #${todo.number}: ${todo.title}`;
-  if (text.split('\n').includes(line)) return text;
-  return text.trim() === '' ? line : `${text.trimEnd()}\n\n${line}`;
-}
-
 function StartFromTask({ projectId }: { projectId: string }) {
-  const aui = useAui();
-  const { tasks, state, reload } = useProjectTasks(useDaemonPort(), projectId);
-  if (tasks.length === 0 && state === 'ready') return null;
-
+  const threadId = useSideAwareThreadId();
+  const selected = useDraftConfig(threadId)?.taskKey;
+  const { tasks, state, reload, count } = useTaskOffers(projectId);
+  if (!count && state === 'ready') return null;
   const daemonId = getActiveDaemon().id;
-  const start = (todo: Todo) => {
-    if (getActiveDaemon().id !== daemonId) return;
-    const text = readLiveComposerState(aui.composer).text;
-    const next = withTask(text, todo);
-    if (next !== text) aui.composer.setText(next);
+  const start = (task: (typeof tasks)[number]) => {
+    if (!threadId || getActiveDaemon().id !== daemonId) return;
+    const taskKey = task.key;
+    patchDraftConfig(threadId, selected === taskKey ? { task: undefined, taskKey: undefined } : { taskKey, task });
     focusVisibleComposer();
   };
   return (
@@ -217,21 +154,31 @@ function StartFromTask({ projectId }: { projectId: string }) {
       )}
       {tasks.map((todo) => (
         <button
-          key={todo.id}
+          key={todo.key}
           type="button"
-          data-testid={`sessions-welcome-task-${todo.number}`}
+          data-testid={`sessions-welcome-task-${todo.id}`}
           className={ROW}
+          aria-pressed={selected === todo.key}
           onClick={() => start(todo)}
         >
-          <ChecklistIcon aria-hidden className={ROW_ICON} />
+          {selected === todo.key ? (
+            <Check aria-hidden className={ROW_ICON} />
+          ) : (
+            <ChecklistIcon aria-hidden className={ROW_ICON} />
+          )}
           <span className="min-w-0 flex-1 truncate">{todo.title}</span>
-          <span className="shrink-0 text-meta/[1.45] text-muted-foreground tabular-nums">#{todo.number}</span>
+          <span className="shrink-0 text-meta/[1.45] text-muted-foreground tabular-nums">{todo.label}</span>
           <CornerDownLeft
             aria-hidden
             className="size-3 shrink-0 text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100"
           />
         </button>
       ))}
+      {count > tasks.length && (
+        <button type="button" className={ROW} onClick={() => showProjectTasks(projectId)}>
+          All {count} open
+        </button>
+      )}
     </Group>
   );
 }
@@ -241,15 +188,45 @@ function ProjectState({ projectId, draft }: { projectId: string; draft: DraftCfg
   const project = projects.find((p) => p.id === projectId);
   const selectedFolder = draft.boundProjectPath;
   const actualFolder = selectedFolder ?? project?.path;
+  const { active: inFolder } = useFolderSessions(projectId, project?.path);
+  const busy = draft.pendingWorktree ? [] : inFolder(draft.worktreePath ?? actualFolder);
   const { branch } = useProjectBranch(useDaemonPort(), projectId, actualFolder, selectedFolder);
   return (
     <>
       <Head project={project?.name}>
         <Where draft={draft} branch={branch} />
       </Head>
-      <Continue projectId={projectId} project={project?.name} />
+      {busy.length > 0 && (
+        <p role="status" className="text-sm text-muted-foreground wrap-anywhere">
+          {busy.length} {busy.length === 1 ? 'session is' : 'sessions are'} working in this folder
+        </p>
+      )}
       {!inProjectWorkspace() && <StartFromTask projectId={projectId} />}
     </>
+  );
+}
+
+function RecentProjects() {
+  const select = useSelectDraftProject();
+  const projects = useShownProjects(useProjects().projects);
+  const recent = sortProjectsByRecentActivity(projects, listedThreadItemsToSessionItems(useThreadItems())).slice(0, 5);
+  return (
+    <Group label="Recent projects" testId="sessions-welcome-projects">
+      {recent.map((project) => (
+        <button
+          type="button"
+          className={ROW}
+          key={project.id}
+          data-testid={`sessions-welcome-project-${project.id}`}
+          onClick={() => void select(project.id)}
+        >
+          <span className="truncate">{project.name}</span>
+        </button>
+      ))}
+      <button type="button" className={ROW} data-testid="sessions-welcome-no-project" onClick={() => void select(null)}>
+        No project
+      </button>
+    </Group>
   );
 }
 
@@ -263,9 +240,11 @@ function NoProjectState({ draft }: { draft: DraftCfg | undefined }) {
             ? 'No project: a temporary session without a repository, deleted when closed'
             : 'No project: the agent works without a repository'}
       </Head>
-      <p className="px-2 text-body/[22px] text-muted-foreground">
-        Pick a project below to see its recent sessions and open tasks.
-      </p>
+      {!draft ? (
+        <RecentProjects />
+      ) : (
+        <p className="px-2 text-body/[22px] text-muted-foreground">Pick a project below to see its open tasks.</p>
+      )}
     </>
   );
 }

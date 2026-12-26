@@ -66,7 +66,6 @@
  *   editor-comment-widget-input    — the comment textarea
  *   editor-comment-widget-save     — "Add comment" (save) button
  *   editor-comment-widget-cancel   — Cancel button
- *   editor-comment-widget-close    — header "X" close button
  *   editor-submit-review           — SubmitReviewBar root ("{n} comments")
  *   editor-submit-review-btn       — "Submit review (N)" button (disabled until any comment has text)
  *   editor-context-menu            — ContextMenuTrigger wrapper (right-click target)
@@ -77,7 +76,7 @@
  *   editor-context-menu-quote-ref  — Quote reference ("path:line" → composer quote)
  *   editor-context-menu-go-to-def  — Go to definition (disabled unless LSP ready)
  *   editor-context-menu-find-refs  — Find all references (disabled unless LSP ready)
- *   composer-code-tile / composer-note-add / composer-note-input / composer-draft-item-remove
+ *   composer-code-tile / composer-note-input / composer-draft-item-remove
  *                                  — the annotation's tile in the composer, its note, its ×
  *   chat-user-review-comment       — the parsed review-comment message card
  *   chat-user-review-comment-L<n>  — one comment section within that card
@@ -203,8 +202,8 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(widget).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('editor-comment-widget-input')).toHaveValue('Should this handle negative numbers?');
 
-    // Close without editing (header X) — leaves the saved comment untouched.
-    await page.getByTestId('editor-comment-widget-close').click();
+    // Close without editing (Cancel) — leaves the saved comment untouched.
+    await page.getByTestId('editor-comment-widget-cancel').click();
     await expect(widget).toHaveCount(0);
   });
 
@@ -213,8 +212,8 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
   // calls `onTextChange` → `useInlineComments.editComment(id, text)`
   // (use-inline-comments.ts:57-59), which commits straight into the comment's
   // stored `text` immediately. There is no separate "draft" buffer and no
-  // reset-to-empty anywhere in `onClose`'s wiring (Cancel and the header X both
-  // just call `onClose`, per InlineCommentWidget.tsx's close/cancel Buttons) — so Cancel does
+  // reset-to-empty anywhere in `onClose`'s wiring (Cancel only
+  // calls `onClose`, per InlineCommentWidget.tsx) — so Cancel does
   // NOT discard typed text, only closes the widget. Reopening the SAME anchor
   // shows the typed text still there. Renamed + fixed to assert the real,
   // verified behavior instead of the incorrect original assumption.
@@ -235,7 +234,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await editorCode.locator('.cm-comment-gutter-marker').nth(1).click();
     await expect(widget).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('editor-comment-widget-input')).toHaveValue('temp draft — should not be saved');
-    await page.getByTestId('editor-comment-widget-close').click();
+    await page.getByTestId('editor-comment-widget-cancel').click();
     await expect(widget).toHaveCount(0);
   });
 
@@ -258,7 +257,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(page.getByTestId('editor-comment-widget-input')).toHaveValue(
       'temp escape draft — should not be saved',
     );
-    await page.getByTestId('editor-comment-widget-close').click();
+    await page.getByTestId('editor-comment-widget-cancel').click();
     await expect(widget).toHaveCount(0);
   });
 
@@ -329,7 +328,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(tile).toBeVisible({ timeout: 5_000 });
     await expect(tile).toContainText('review.ts:2');
 
-    await tile.getByTestId('composer-note-add').click();
+    await expect(tile.getByTestId('composer-note-input')).toBeFocused();
     await page.getByTestId('composer-note-input').fill('Return early here');
     await page.getByTestId('composer-note-input').press('Enter');
     await expect(tile).toContainText('Return early');

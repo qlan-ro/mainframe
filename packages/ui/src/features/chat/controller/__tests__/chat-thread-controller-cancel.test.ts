@@ -145,7 +145,7 @@ it('gives back the rows Send now has not sent', async () => {
   const store = useHeldQueue.getState();
   store.hold(CHAT_ID, ref('m1'));
   store.hold(CHAT_ID, { ...ref('m2'), timestamp: '2026-11-24T10:00:02.000Z' });
-  store.claimFrom(CHAT_ID, 'm1', 'p1');
+  store.claimOne(CHAT_ID, 'm1', 'p1');
   store.startSending(CHAT_ID, 'm1', 'p1', 'key-m1');
   const rig = await loaded('claude', false);
 

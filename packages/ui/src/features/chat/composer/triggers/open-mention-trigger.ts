@@ -7,8 +7,8 @@
  */
 
 /** The draft a click produces: an "@" the detector can see, so it needs whitespace before it. */
-export function mentionDraft(text: string): string {
-  return text.length > 0 && !/\s$/u.test(text) ? `${text} @` : `${text}@`;
+export function mentionDraft(text: string, marker = '@'): string {
+  return text.length > 0 && !/\s$/u.test(text) ? `${text} ${marker}` : `${text}${marker}`;
 }
 
 /**

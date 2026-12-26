@@ -68,6 +68,7 @@ mod project_cloud_link;
 pub(crate) mod project_folders;
 pub mod projects;
 mod projects_named;
+pub mod provider_setup;
 pub mod quota;
 #[cfg(test)]
 mod refusals_tests;

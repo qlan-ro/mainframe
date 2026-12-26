@@ -17,7 +17,7 @@ import { FEATURE_LABELS, displayEffort, effectiveFeature, type TuningDefaults } 
 
 /** `effort: null` gives the chat's choice up: it inherits again. `both` is one gesture, asked about once. */
 export type TuningChangeRequest =
-  | { kind: 'model'; to: string }
+  | { kind: 'model'; to: string; resetEffort?: boolean }
   | { kind: 'effort'; to: EffortLevel | null }
   | { kind: 'both'; model: string; effort: EffortLevel }
   | { kind: 'feature'; key: FeatureKey; to: boolean };

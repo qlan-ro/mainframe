@@ -99,6 +99,10 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
   const { onMouseDown, endedDrag } = useLinkDragSelect();
 
   const { key: relative, absolute = relative } = fileOpenPaths(fileTarget.path, bases);
+  const label =
+    typeof children === 'string' && children.startsWith(absolute) && /^([:#].*)?$/.test(children.slice(absolute.length))
+      ? relative + children.slice(absolute.length)
+      : children;
   const linkClass = cn(LINK_CLASS, (children ?? href) === href && PATH_CLASS, className);
   const hasPosition = typeof fileTarget.line === 'number' && typeof fileTarget.character === 'number';
   const position = hasPosition
@@ -121,7 +125,7 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
         onOpen={handleOpen}
         onHold={() => showActions(absolute, fileActions(absolute, relative, handleOpen))}
       >
-        {children ?? href}
+        {label ?? href}
       </TouchLink>
     );
 
@@ -145,7 +149,7 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
                 onMouseDown={onMouseDown}
                 className={linkClass}
               >
-                {children}
+                {label}
               </a>
             </ContextMenuTrigger>
           </TooltipTrigger>

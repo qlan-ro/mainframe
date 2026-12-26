@@ -36,13 +36,14 @@ export {
 export type SidebarView = 'chats' | 'tasks' | 'automations' | 'advisor' | 'settings';
 
 /** The session card's collapsible sections (Summary is never collapsible). */
-export type SessionPanelSectionId = 'summary' | 'plan' | 'context';
+export type SessionPanelSectionId = 'summary' | 'plan' | 'context' | 'activity';
 
 export type SessionPanelOpenSectionId = Exclude<SessionPanelSectionId, 'summary'>;
 
 /** Context is the reference material you scan, so it starts open. */
 const SESSION_PANEL_SECTION_DEFAULTS: Record<SessionPanelOpenSectionId, boolean> = {
   plan: false,
+  activity: false,
   context: true,
 };
 

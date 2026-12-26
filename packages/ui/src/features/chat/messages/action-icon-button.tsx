@@ -24,7 +24,7 @@ export const ActionIconButton = ({ tooltip, children, className, ...rest }: Acti
   return (
     <Tooltip>
       <TooltipTrigger asChild>{rest.disabled ? <span className="inline-flex">{button}</span> : button}</TooltipTrigger>
-      <TooltipContent side="bottom">{tooltip}</TooltipContent>
+      {tooltip && <TooltipContent side="bottom">{tooltip}</TooltipContent>}
     </Tooltip>
   );
 };

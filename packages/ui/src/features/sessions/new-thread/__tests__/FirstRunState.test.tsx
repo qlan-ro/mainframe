@@ -10,6 +10,7 @@ const { open, list, navigate } = vi.hoisted(() => ({ open: vi.fn(), list: vi.fn(
 vi.mock('@/lib/api/project-bots', () => ({ projectBots: { open, list } }));
 vi.mock('@/lib/session-nav', () => ({ openSessionById: navigate }));
 vi.mock('@/lib/api/projects', () => api);
+vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideAwareThreadId: () => null }));
 vi.mock('../use-select-draft-project', () => ({ useSelectDraftProject: () => selectProject }));
 
 import { resetProjectsStore } from '@/store/projects';
@@ -39,10 +40,9 @@ beforeEach(() => {
 
 const ATLAS = { id: 'p1', name: 'atlas' };
 
-it('welcomes, and starts without a project', async () => {
+it('starts without a project and explains where the agent works', async () => {
   await show();
-  expect(screen.getByRole('heading')).toHaveTextContent('Welcome to Mainframe');
-  fireEvent.click(screen.getByRole('button', { name: 'Start with no project' }));
+  expect(screen.getByText(/has no repository/)).toBeVisible();
   expect(selectProject).toHaveBeenCalledExactlyOnceWith(null);
 });
 

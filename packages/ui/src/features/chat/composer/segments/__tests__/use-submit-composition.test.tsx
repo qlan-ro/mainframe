@@ -18,6 +18,7 @@ vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (state: unknown) => unknown) => select({ threadListItem: { id: THREAD_ID }, composer }),
 }));
 
+import { setDraftConfig, clearDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { useComposerSegments } from '../segment-store';
 import type { Composition } from '../segment-model';
 import { useCanSubmit, useHasDraft, useSubmitComposition } from '../use-submit-composition';
@@ -232,4 +233,26 @@ it('never sends a project knowledge command with a private file or drops the dra
   expect(append).not.toHaveBeenCalled();
   expect(composer.text).toBe('Save to project knowledge: Use navy.');
   expect(composer.attachments).toEqual([FILE]);
+});
+
+it('sends an attached task with the typed draft once and retains its full description', () => {
+  const prompt = 'Work on task #3: Clock\nHandle daylight saving time.';
+  setDraftConfig(THREAD_ID, {
+    projectId: 'project',
+    adapterId: 'claude',
+    taskKey: 'todo:t3',
+    task: { title: 'Clock', prompt, accepted: async () => {} },
+  });
+  try {
+    expect(renderHook(() => useCanSubmit()).result.current).toBe(true);
+    composer.text = 'Keep the existing tests';
+    submit();
+    submit();
+    expect(append).toHaveBeenCalledOnce();
+    expect(sent().content[0]?.text).toBe(
+      'Keep the existing tests\n\nWork on task #3: Clock\nHandle daylight saving time.',
+    );
+  } finally {
+    act(() => clearDraftConfig(THREAD_ID));
+  }
 });

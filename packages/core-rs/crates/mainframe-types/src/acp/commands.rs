@@ -55,6 +55,10 @@ pub struct CommandOrigin {
     pub adapter_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    /// What to type after the name, only when the provider or the skill's file
+    /// says so; the entry's `input` may carry a stand-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub argument_hint: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<SkillScope>,
 }
@@ -85,6 +89,7 @@ mod tests {
             source: CommandSource::Skill,
             adapter_id: Some("claude".into()),
             display_name: Some("Review".into()),
+            argument_hint: None,
             scope: Some(SkillScope::Project),
         };
         let command = AvailableCommand {

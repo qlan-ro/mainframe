@@ -19,7 +19,7 @@ const TEMPORARY = [
 ];
 const branch = (label: string) => [label, `Branch ${label}. Manage branches`, label];
 const QUOTA = branch('feat/quota');
-const CHANGES = ['+1−0', 'Changes: 1 changed file'];
+const CHANGES = ['Review 1 file+1−0', 'Review 1 file'];
 const INPUTS = ['+2', 'Also uses: /w/briefs, /w/art (missing on this worker)'];
 
 /** Each part of the strip, left to right: what it shows, its accessible name, its tooltip, what it is marked as. */

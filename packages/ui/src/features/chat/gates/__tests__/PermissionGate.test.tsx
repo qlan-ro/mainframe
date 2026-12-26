@@ -10,7 +10,7 @@ it('shows what a request of the session itself asks to run, with its details clo
   show(gate({ command: 'ls -la' }));
 
   expect(textOf('gate-head-eyebrow')).toBe('Permission required');
-  expect(textOf('gate-head-title')).toBe('Permission Required');
+  expect(textOf('gate-head-title')).toBe('Run a command');
   expect(screen.getByText('Bash')).toBeInTheDocument();
   expect(textOf('chat-permission-command')).toBe('ls -la');
   expect(screen.queryByTestId('chat-permission-command-lines')).toBeNull();
@@ -77,6 +77,7 @@ it('says what a Codex edit does to each file, and keeps the diffs in its details
   show(gate(input, { toolName: 'file_change' }));
   const row = 'Edit: /repo/a.ts, Create: /repo/b.ts, Delete: /repo/c.ts, Move: /repo/d.ts → /repo/e.ts';
   expect(screen.getByText(row)).toBeInTheDocument();
+  expect(textOf('chat-permission-preview')).toContain('/repo/a.ts\n@@ -1 +1 @@\n-old\n+new');
 
   click('chat-permission-details-toggle');
 
@@ -114,4 +115,11 @@ it('hides, folds and reorders nothing in the words of a request', () => {
   expect(shown('.whitespace-pre-wrap')).toEqual(wrapped);
   expect(shown('.whitespace-pre')).toEqual([`Bash(${line})`]);
   expect(textOf('chat-permission-command-lines')).toBe('2 lines');
+});
+
+it('names the file a sub-agent wants to change without opening Details, and marks the agent’s own reason', () => {
+  const input = { file_path: '/repo/a.ts', old_string: 'x', new_string: 'y', description: 'Fix the typo' };
+  show(gate(input, { toolName: 'Edit', from: asker('reviewer', 'Review the diff') }));
+  expect(screen.getByTestId('chat-permission-gate')).toHaveTextContent('Edit: /repo/a.ts');
+  expect(screen.getByTestId('chat-permission-note')).toHaveTextContent('Agent’s note: Fix the typo');
 });

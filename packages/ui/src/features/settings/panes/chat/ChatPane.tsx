@@ -15,8 +15,8 @@ import { SettingRow } from '../shared/SettingRow';
 import { ToggleRow } from '../shared/ToggleRow';
 
 const ENTER_OPTIONS: { id: EnterWhileRunning; label: string }[] = [
-  { id: 'queue', label: 'Queue' },
-  { id: 'steer', label: 'Steer' },
+  { id: 'queue', label: 'When the agent finishes' },
+  { id: 'steer', label: 'Send now' },
 ];
 
 const SCROLLERS: { id: TranscriptScroller; label: string }[] = [
