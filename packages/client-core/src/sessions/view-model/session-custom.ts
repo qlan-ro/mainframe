@@ -4,6 +4,7 @@ export interface SessionCustom {
   waitingReason?: Chat['waitingReason'];
   waitingText?: Chat['waitingText'];
   failedAt?: Chat['failedAt'];
+  failureReason?: Chat['failureReason'];
   taskKey?: Chat['taskKey'];
   projectId: string;
   adapterId: string;
@@ -34,7 +35,7 @@ export interface SessionCustom {
   temporary: boolean;
   /**
    * True when the chat has no real project (the daemon's hidden scratch
-   * project). Consumers render `NoProjectLabel` instead of a project name or
+   * project). Consumers say "No project" instead of a project name or
    * `ProjectAvatar`, and grouping lifts these chats into a trailing "No
    * project" section rather than a per-project or ghost section (todo #346).
    */

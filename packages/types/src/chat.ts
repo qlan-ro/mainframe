@@ -103,6 +103,8 @@ export interface Chat {
   requiresFullReview?: boolean;
   /** When the last run failed. Cleared as soon as a new run starts. */
   failedAt?: string;
+  /** Why it failed, in one plain line without raw output or secrets. Absent for a temporary chat. */
+  failureReason?: string;
   lastAnswer?: string;
   isRunning?: boolean;
   /** Live background work (agents/bash/workflows) — derived per response, never persisted. */

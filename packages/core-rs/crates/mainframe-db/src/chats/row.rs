@@ -67,6 +67,7 @@ chat_row! {
     branch_name: Option<String> = "branch_name",
     base_branch: Option<String> = "base_branch",
     failed_at: Option<String> = "failed_at",
+    failure_reason: Option<String> = "failure_reason",
     last_answer: Option<String> = "last_answer",
     process_state: Option<String> = "process_state",
     transcript_missing: Option<i64> = "transcript_missing",
@@ -136,10 +137,21 @@ impl ChatRow {
         Some(MovedTo { to, chat_id })
     }
 
+    fn take_last_turn(&mut self) -> Chat {
+        Chat {
+            failed_at: self.failed_at.take(),
+            failure_reason: self.failure_reason.take(),
+            last_answer: self.last_answer.take(),
+            process_state: Some(parse_process_state(self.process_state.take())),
+            ..Chat::default()
+        }
+    }
+
     pub(super) fn into_chat(mut self) -> Chat {
         let moved = self.take_moved();
         let orchestration = self.take_orchestration();
         let tuning = self.take_tuning();
+        let last_turn = self.take_last_turn();
         Chat {
             id: self.id,
             adapter_id: self.adapter_id,
@@ -167,9 +179,6 @@ impl ChatRow {
             worktree_path: self.worktree_path.filter(|s| !s.is_empty()),
             branch_name: self.branch_name.filter(|s| !s.is_empty()),
             base_branch: self.base_branch,
-            failed_at: self.failed_at,
-            last_answer: self.last_answer,
-            process_state: Some(parse_process_state(self.process_state)),
             transcript_missing: Some(self.transcript_missing.is_some_and(|n| n != 0)),
             todos: JsonCol::or_default("todos", self.todos, None),
             pinned: Some(self.pinned.is_some_and(|n| n != 0)),
@@ -186,7 +195,7 @@ impl ChatRow {
             side_chat_id: self.side_chat_id,
             moved,
             orchestration,
-            ..Chat::default()
+            ..last_turn
         }
     }
 }

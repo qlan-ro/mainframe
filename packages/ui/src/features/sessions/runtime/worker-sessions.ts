@@ -56,7 +56,13 @@ export const useWorkerOffline = (workerId: string): boolean =>
   useWorkerSessions((s) => s.workers[workerId]?.online === false);
 
 function lean(item: SessionItem): SessionItem {
-  const { agentOutbox: _held, lastAnswer: _preview, waitingText: _request, ...custom } = item.custom;
+  const {
+    agentOutbox: _held,
+    lastAnswer: _preview,
+    waitingText: _request,
+    failureReason: _failure,
+    ...custom
+  } = item.custom;
   return { ...item, custom };
 }
 

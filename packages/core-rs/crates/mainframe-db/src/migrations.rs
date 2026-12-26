@@ -261,6 +261,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(96, v96_archive_time::up),
     column!(97, "chats", "last_answer", "TEXT"),
     Migration::new(98, v98_task_started::up),
+    column!(99, "chats", "failure_reason", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

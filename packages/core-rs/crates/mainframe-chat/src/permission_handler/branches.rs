@@ -51,6 +51,7 @@ impl ChatPermissionHandler {
             let chat = {
                 let mut guard = started.lock_recover();
                 guard.chat.failed_at = None;
+                guard.chat.failure_reason = None;
                 guard.chat.process_state = Some(Some(ProcessState::Working));
                 guard.chat.clone()
             };
@@ -58,6 +59,7 @@ impl ChatPermissionHandler {
                 chat,
                 &ChatPatch {
                     failed_at: Some(None),
+                    failure_reason: Some(None),
                     process_state: Some(Some(ProcessState::Working)),
                     ..Default::default()
                 },

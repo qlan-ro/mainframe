@@ -87,6 +87,9 @@ pub struct Chat {
     pub requires_full_review: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failed_at: Option<String>,
+    /// Why the last run failed: the headline of the chat's error row, without raw output or secrets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure_reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_answer: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

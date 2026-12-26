@@ -12,6 +12,7 @@ use mainframe_types::segment::{
 fn turn(cost: Option<f64>) -> TurnResult {
     TurnResult {
         failed_at: None,
+        failure_reason: None,
         last_answer: Some("Checks passed".into()),
         pending_init: None,
         reported_cost: cost,
