@@ -10,6 +10,7 @@ export async function archiveAfterUndo(
   chat: string,
   title: string | undefined,
   archive: () => Promise<void>,
+  undo?: () => void,
 ) {
   const key = JSON.stringify([worker, chat]);
   if (useArchiving.getState().has(key)) return;
@@ -33,6 +34,7 @@ export async function archiveAfterUndo(
     });
     mfToast.dismiss(id);
     if (proceed) await archive();
+    else undo?.();
   } finally {
     useArchiving.setState((current) => {
       const next = new Set(current);

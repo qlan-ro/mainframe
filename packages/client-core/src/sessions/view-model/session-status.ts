@@ -15,5 +15,5 @@ export type SessionStatus = 'needs-you' | 'running' | 'idle';
 export function sessionStatus(custom: SessionCustom): SessionStatus {
   if (custom.hasPending || custom.sideChatWaiting || custom.delegatedWaiting || custom.computerWaiting)
     return 'needs-you';
-  return custom.displayStatus === 'working' ? 'running' : 'idle';
+  return custom.displayStatus === 'working' || custom.sideChatRunning ? 'running' : 'idle';
 }

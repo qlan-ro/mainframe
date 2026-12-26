@@ -40,27 +40,9 @@ pub(crate) async fn get_one(State(ctx): State<Arc<AppCtx>>, Path(id): Path<Strin
     }
 }
 
-#[derive(Deserialize)]
-struct ArchiveQuery {
-    #[serde(rename = "deleteWorktree")]
-    delete_worktree: Option<String>,
-}
-
-async fn archive(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-    Query(q): Query<ArchiveQuery>,
-) -> Result<Response, ApiError> {
-    let delete_worktree = q.delete_worktree.as_deref() == Some("true");
-    let cm = &ctx.chat.chat_manager;
-    if let Some(chat) = cm.get_chat(&id)
-        && let Some(resp) = refuse_if_temporary(&chat, "archive")
-    {
-        return Ok(resp);
-    }
-    let worktree = cm.try_archive_chat(&id, delete_worktree).await?;
-    Ok(ok(serde_json::json!({ "worktree": worktree })))
-}
+#[path = "archive_chat.rs"]
+mod archive_chat;
+use archive_chat::archive;
 
 async fn messages(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
     let cm = &ctx.chat.chat_manager;

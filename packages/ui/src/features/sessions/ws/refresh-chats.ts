@@ -56,3 +56,5 @@ export function lendNamedRead(read: Refresh): () => void {
 /** Reads the chats this window just changed, and leaves every other row alone. */
 export const refreshChats = (threads: Threads, ids: readonly string[]): Promise<ListOutcome> =>
   named ? named(ids) : reloadList(threads);
+
+export const refreshMountedChats = (ids: readonly string[]) => named?.(ids);

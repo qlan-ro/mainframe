@@ -8,7 +8,13 @@ interface Item {
   id: string;
   remoteId?: string;
   status?: string;
-  custom?: { projectId: string; updatedAt: number; noProject?: boolean };
+  custom?: {
+    projectId: string;
+    updatedAt: number;
+    noProject?: boolean;
+    sideChatId?: string;
+    sideChatWaiting?: boolean;
+  };
 }
 
 const h = vi.hoisted(() => {
@@ -141,8 +147,16 @@ it.each<[name: string, event: DaemonEvent, reads: string[], dots: string[], bann
   expect(h.notify.mock.calls).toEqual(banners);
 });
 
+it('refreshes the archive warning when a side chat starts working', () => {
+  open(null, [
+    item('c1', 1, { custom: { projectId: 'p1', updatedAt: 1, sideChatId: 'side', sideChatWaiting: false } }),
+  ]);
+  emit(updated({ id: 'side', temporary: true, parentChatId: 'c1', displayStatus: 'working' }));
+  expect(asked()).toEqual([['c1']]);
+});
+
 it('reads the parent once its side chat waits in a Computer Use panel, and again once it doesn’t', () => {
-  const side = { id: 'side', temporary: true, parentChatId: 'c1' };
+  const side = { id: 'side', temporary: true, parentChatId: 'c1', displayStatus: 'idle' as const };
   const parent = (sideChatWaiting: boolean) => {
     const known = { sideChatId: 'side', sideChatWaiting };
     return item('c1', 1, { custom: { projectId: 'p1', updatedAt: 1, ...known } });
