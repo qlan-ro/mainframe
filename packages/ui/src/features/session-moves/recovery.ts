@@ -65,6 +65,10 @@ const write = (records: MoveRecord[]) => guardedLocalStorage.setItem(KEY, JSON.s
 
 export const moveRecords = {
   all: read,
+  begin(record: MoveRecord) {
+    // Guarded storage falls back to memory, which cannot recover an interrupted transfer.
+    localStorage.setItem(KEY, JSON.stringify([...read(), record]));
+  },
   save(record: MoveRecord) {
     write([...read().filter((r) => r.moveId !== record.moveId), record]);
   },

@@ -18,7 +18,7 @@ import {
   type DraftRest,
   type LocalRest,
 } from '@/features/chat/composer/draft-content/draft-rest';
-import { carryDraft, closeDrafts, reopenDrafts } from '@/features/chat/outbox/outbox';
+import { carryDraft, closeDrafts, reopenDrafts, recordsHere } from '@/features/chat/outbox/outbox';
 import { parkDraft, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { putDraft, takeDrafts } from '@/features/chat/runtime/take-drafts';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -33,7 +33,7 @@ import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { draftGeneration, endDraftGenerations } from './draft-generation';
 import { draftHasContent } from './draft-has-content';
 import { sayRemoved } from './move-draft';
-import { chatIdOf } from './unsent-in-chat';
+import { chatIdOf, flushBox } from './unsent-in-chat';
 
 /** The place a new session left when it was taken to another worker, with what belongs there. */
 export interface LeftDraft {
@@ -120,6 +120,12 @@ export function leaveWorker(to: string, { carry: mode, backTo }: SwitchOptions =
   const main = readSlots?.().mainThreadId ?? undefined;
   const chosen = mode && (backTo?.destination?.threadId ?? main);
   const going = isUnsentDraft(chosen) ? chosen : undefined;
+  for (const chat of new Set(
+    recordsHere()
+      .filter((r) => r.state === 'placed')
+      .map((r) => r.chat),
+  ))
+    flushBox(chat);
   const drafts = takeDrafts(main);
   if (going && mode === 'always' && !drafts.has(going)) drafts.set(going, { text: '', attachments: [] });
   let left: LeftDraft | undefined;

@@ -1,4 +1,5 @@
 /** Settles records on the daemon's word, for a whole worker: no message box or open chat is needed. */
+import { flushBox, emptyBox } from '@/features/sessions/new-thread/unsent-in-chat';
 import { queuedMessageStatus } from '@/lib/api/chats';
 import { scope, belongs } from './scope';
 import { daemonWs } from '@/lib/daemon/ws-client';
@@ -27,14 +28,27 @@ const LONGEST_WAIT_MS = 60_000;
 const idOf = async (record: OutboxRecord): Promise<string> =>
   record.messageId ?? keyedMessageId(record.chat, record.key);
 
-/** A send without an answer arrived: it is in the daemon's queue. */
-function foundInQueue({ id, draft, bubble }: OutboxRecord): void {
-  if (!draft || bubble) {
-    accept(id);
-    return;
+function delivered(r: OutboxRecord, queued = false) {
+  if (r.state === 'placed') {
+    if (!isHere(r)) return;
+    flushBox(r.chat);
+    const latest = getRecord(r.id);
+    if (!latest || latest.token) return;
+    if (latest.changed) {
+      change(r.id, ['placed'], () => ({ maybe: undefined }));
+      return;
+    }
+    emptyBox(r.chat);
+    if (!queued) mfToast.info('This message was already sent', { description: 'It is part of the conversation now.' });
   }
+  if (queued) foundInQueue(r);
+  else accept(r.id);
+}
+
+/** A send without an answer arrived: it is in the daemon's queue. */
+function foundInQueue({ id }: OutboxRecord): void {
   const left = { state: 'sending', written: true, inQueue: true, queued: undefined, stopped: undefined } as const;
-  change(id, ['uncertain'], () => ({ ...left, reason: undefined, remedy: undefined }));
+  change(id, ['uncertain', 'placed'], () => ({ ...left, reason: undefined, remedy: undefined }));
 }
 
 /**
@@ -50,10 +64,9 @@ export async function saw(chat: string, ids: ReadonlySet<string>, where: 'transc
       (record.state === 'placed' && !record.maybe)
     )
       continue;
-    if (where === 'queue' && record.state !== 'uncertain') continue;
+    if (where === 'queue' && record.state !== 'uncertain' && !(record.state === 'placed' && record.maybe)) continue;
     if (!ids.has(await idOf(record)) || getRecord(record.id) !== record) continue;
-    if (where === 'queue') foundInQueue(record);
-    else accept(record.id);
+    delivered(record, where === 'queue');
   }
 }
 
@@ -63,8 +76,7 @@ async function ask(port: number, record: OutboxRecord): Promise<void> {
   const { state } = await queuedMessageStatus(port, record.chat, id);
   const now = getRecord(record.id);
   if (now !== record || now.token) return;
-  if (state === 'delivered') accept(now.id);
-  else if (state === 'queued') foundInQueue(now);
+  if (state === 'delivered' || state === 'queued') delivered(now, state === 'queued');
   // It was in the queue, so it is not on its way: another device removed it.
   else if (state === 'not_found' && isLeftInQueue(now)) drop(now.id);
 }
@@ -95,6 +107,19 @@ function refreshTasks(port: number, { setup }: OutboxRecord): void {
   void useTodosStore.getState().load(port, setup.projectId);
 }
 
+function settleDue(due: OutboxRecord[], pending: Set<string>, port: number) {
+  return Promise.all(
+    due
+      .filter((r) => !pending.has(r.id))
+      .map((record) => {
+        pending.add(record.id);
+        return (record.state === 'accepted' ? startCloudTask(record) : ask(port, record))
+          .catch((error: unknown) => console.warn('[outbox] could not settle a message yet', { id: record.id, error }))
+          .finally(() => pending.delete(record.id));
+      }),
+  );
+}
+
 /** For the active worker, until the returned function is called. */
 export function startReconciling(port: number): () => void {
   const place = scope('', port);
@@ -103,25 +128,14 @@ export function startReconciling(port: number): () => void {
   const pending = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let wait = FIRST_WAIT_MS;
-  let known = '';
+  let known = new Set<string>();
   const run = async () => {
     clearTimeout(timer);
     await adoptOrphans();
     if (stopped) return;
     const due = dueHere();
-    known = due.map(({ id }) => id).join();
-    await Promise.all(
-      due
-        .filter((r) => !pending.has(r.id))
-        .map((record) => {
-          pending.add(record.id);
-          return (record.state === 'accepted' ? startCloudTask(record) : ask(port, record))
-            .catch((error: unknown) =>
-              console.warn('[outbox] could not settle a message yet', { id: record.id, error }),
-            )
-            .finally(() => pending.delete(record.id));
-        }),
-    );
+    known = new Set(due.map(({ id }) => id));
+    await settleDue(due, pending, port);
     clearTimeout(timer);
     if (stopped || !dueHere().length) return;
     timer = setTimeout(() => void run(), wait);
@@ -137,7 +151,7 @@ export function startReconciling(port: number): () => void {
     onLeft((record, accepted) => accepted && belongs(record, place) && isHere(record) && refreshTasks(port, record)),
     useOutbox.subscribe(() => {
       const due = dueHere();
-      if (due.some(({ id }) => !known.includes(id))) again();
+      if (due.some(({ id }) => !known.has(id))) again();
     }),
   ];
   window.addEventListener('focus', again);

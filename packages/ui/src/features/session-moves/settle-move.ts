@@ -45,10 +45,13 @@ export function onArrival(listener: (arrival: Arrival) => void) {
   return () => void arrivals.delete(listener);
 }
 
-const continued = new Map<string, { from: ParkedAt; to: ParkedAt }>();
+const continued = new Map<string, { from: ParkedAt; to: ParkedAt; owner?: string }>();
 /** Text typed for an original waits in its message box until the person leaves that worker, which parks it. */
 subscribeActiveDaemon(() => {
-  for (const { from, to } of continued.values()) void moveUnsent(from, to);
+  for (const { from, to, owner } of continued.values())
+    void moveUnsent(from, to, undefined, owner).catch((error: unknown) =>
+      console.warn('[session-moves] could not carry the draft', error),
+    );
 });
 
 export const originalWorker = ({ sourceId }: Pick<MoveRecord, 'sourceId'>) =>
@@ -108,7 +111,7 @@ async function arrive(record: MoveRecord, known?: MoveDestination) {
       });
     const from = { workerId: sourceId, chatId };
     const to = { workerId: dest.id, chatId: chat.id };
-    continued.set(moveId, { from, to });
+    continued.set(moveId, { from, to, owner: record.owner });
     // At the start of the app the stored messages may not be read yet.
     await outboxOpened();
     await moveUnsent(from, to, moveId, record.owner);

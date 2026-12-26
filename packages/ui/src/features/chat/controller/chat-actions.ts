@@ -60,6 +60,13 @@ export async function sendChatMessage(
     if (known) change(known, ['sending'], () => ({ state: 'failed', reason: 'There is nothing in it to send.' }));
     return;
   }
+  const own = sendKeyOf(message);
+  const existing = own && recordsOf(host.getDaemonId()).find((r) => r.key === own);
+  if (existing) {
+    if (existing.lost?.length || existing.message?.text !== input.text) throw new Error('Could not send this message.');
+    await retryChatMessage(host, existing.id);
+    return;
+  }
   const missing = refuseIfDirectoryMissing(host);
   if (missing && inTranscript) return;
   const { record, queueing } = outgoing(host, message, input, inTranscript);
@@ -99,6 +106,7 @@ function outgoing(host: ChatActionHost, message: AppendMessage, { text, uploadIt
 }
 
 const RESENDABLE = ['failed', 'uncertain', 'returned'] as const;
+const beginRetry = () => ({ state: 'sending' as const, reason: undefined, remedy: undefined, stopped: undefined });
 
 /**
  * Sends a record again as it is: the same key and files, so a daemon that has it answers with its message. Resolves
@@ -112,12 +120,7 @@ export async function retryChatMessage(
   const found = getRecord(id);
   if (!found || !isHere(found, host.getDaemonId()) || !found.message || found.lost?.length) return false;
   if (refuseIfDirectoryMissing(host)) return false;
-  const act = reserve(id, RESENDABLE, () => ({
-    state: 'sending',
-    reason: undefined,
-    remedy: undefined,
-    stopped: undefined,
-  }));
+  const act = reserve(id, RESENDABLE, beginRetry);
   if (!act) return false;
   await deliver(host, act.held, { ...how, before: found });
   return true;
@@ -132,20 +135,29 @@ export async function sendHeldMessages(
   id: string,
   seen?: readonly ShownHeld[],
 ): Promise<'changed' | void> {
-  if (recordsOf(host.getDaemonId()).some((r) => r.queued && r.lost?.length && (!seen ? r.id === id : true)))
-    return 'changed';
   // Another press is on its way, and what goes out keeps its order.
   if (recordsOf(host.getDaemonId()).some(({ queued, state, written }) => queued && state === 'sending' && !written))
     return;
   const rows = heldRecords(host.getState());
+  if (rows.some((r) => r.lost?.length && (seen || r.id === id))) return 'changed';
   if (seen && !sameBatch(rows.map(shownHeld), seen)) return 'changed';
-  const attempt = host.beginSend();
-  let quiet = false;
-  for (const row of seen ? rows : rows.filter((record) => record.id === id)) {
-    if (!attempt.live()) return;
-    const went = await retryChatMessage(host, row.id, { attempt, quiet });
-    if (!went && getRecord(row.id)) return;
-    quiet = went || quiet;
+  if (refuseIfDirectoryMissing(host)) return;
+  const batch = seen ? rows : rows.filter((r) => r.id === id);
+  const claims = batch.map((r) => reserve(r.id, RESENDABLE));
+  try {
+    if (claims.some((claim) => !claim)) return 'changed';
+    const attempt = host.beginSend();
+    let quiet = false;
+    for (const claim of claims) {
+      if (!claim?.current() || !attempt.live() || !isHere(claim.before, host.getDaemonId())) return;
+      const before = claim.before;
+      const next = change(before.id, RESENDABLE, beginRetry, claim.token, false, true);
+      if (!next) return;
+      await deliver(host, next, { before, attempt, quiet });
+      quiet = true;
+    }
+  } finally {
+    for (const claim of claims) claim?.release();
   }
 }
 

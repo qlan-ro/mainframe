@@ -1,19 +1,11 @@
-/**
- * What stands in a chat's message box, as the one record that outlives the app while the chat is on the move. It takes
- * over from the records this window put in that box, which hold older versions of the same words.
- */
 import { dataOf } from '../composer/attachment-adapter';
 import { composeDraft, isCapture } from '../composer/draft-content/compose-message';
 import type { DraftItem } from '../composer/draft-content/draft-content-store';
 import { NOTHING_LOCAL, type DraftRest } from '../composer/draft-content/draft-rest';
 import { serializeComposition } from '../composer/segments/serialize-composition';
 import { isEmptyDraft, type DraftStash } from '../runtime/draft-stash';
-import { add, scope, change, drop, recordsOf, setupInBox } from './outbox';
+import { add, scope, change, drop, recordsOf, setupInBox, placedIn, type NewRecord } from './outbox';
 import type { OutboxRecord, SubmittedDraft } from './record';
-import { thisWindow } from './windows';
-
-const placedIn = (chat: string) => recordsOf(chat).filter(({ state, by }) => state === 'placed' && by === thisWindow());
-
 type UploadedFile = NonNullable<NonNullable<OutboxRecord['message']>['attachments']>[number];
 
 interface BoxFile {
@@ -25,11 +17,14 @@ interface BoxFile {
 
 /** The daemon's copy of a file that came back into the box with a message. */
 function uploadsIn(chat: string): (file: BoxFile) => { id: string; file: UploadedFile } | undefined {
-  const known = placedIn(chat).flatMap(({ message }) => {
+  const known = placedIn(chat).flatMap(({ message, fileNames }) => {
     const { attachments = [], attachmentIds = [] } = message ?? {};
-    return attachments.length === attachmentIds.length
-      ? attachments.map((file, index) => ({ id: attachmentIds[index]!, file }))
-      : [];
+    if (attachments.length === attachmentIds.length)
+      return attachments.map((file, index) => ({ id: attachmentIds[index]!, file }));
+    return attachmentIds.flatMap((id, index) => {
+      const matches = attachments.filter((file) => file.name === fileNames?.[index]);
+      return matches.length === 1 ? [{ id, file: matches[0]! }] : [];
+    });
   });
   return ({ name, data, capture }) =>
     data ? known.find(({ file }) => file.data === data && (capture || file.name === name)) : undefined;
@@ -61,6 +56,7 @@ function filesOf(chat: string, box: DraftStash) {
   // A record's pictures come first, so without one of them the rest could not be told apart.
   const whole = shots.every((_, index) => found[index]);
   return {
+    files,
     uploaded: whole ? found.flatMap((upload) => upload ?? []) : [],
     lost: files.filter((_, index) => !whole || !found[index]).map(({ name }) => name),
   };
@@ -77,40 +73,119 @@ export function filesAtRisk(chat: string, box: DraftStash): 'all' | 'some' | und
   return uploaded.length > 0 || rows.some(isUploaded) ? 'some' : 'all';
 }
 
-function recordOf(chat: string, box: DraftStash) {
+type Message = NonNullable<OutboxRecord['message']>;
+function changed(row: OutboxRecord, message: Message) {
+  const before = row.original ?? row.message;
+  if (!before || (!row.original && row.changed)) return true;
+  const reference = (m: Message) => JSON.stringify(m.sendMeta?.turnContext?.fileReference);
+  const files = (m: Message) => m.attachments ?? [];
+  return (
+    before.text !== message.text ||
+    reference(before) !== reference(message) ||
+    files(before).length !== files(message).length ||
+    files(before).some((file, i) => {
+      const next = files(message)[i];
+      return !next || file.name !== next.name || file.data !== next.data;
+    })
+  );
+}
+
+function missing(rows: OutboxRecord[], message: Message) {
+  const names = new Set(message.attachments?.map((file) => file.name));
+  const reference = message.sendMeta?.turnContext?.fileReference;
+  if (reference) names.add(reference.name);
+  return rows.flatMap((r) => r.lost ?? []).filter((name) => !names.has(name));
+}
+
+export function submitBox(chat: string, input: NewRecord & { message: Message }) {
+  const rows = placedIn(chat);
+  if (rows.some((r) => r.token) || missing(rows, input.message).length) return;
+  const [first] = rows;
+  if (!first) return add(scope(chat), input);
+  const same = rows.length === 1 && !changed(first, input.message);
+  const again = change(first.id, ['placed'], () => ({
+    ...input,
+    state: 'sending',
+    key: same ? first.key : crypto.randomUUID(),
+    maybe: same ? first.maybe : undefined,
+    messageId: undefined,
+    lost: undefined,
+    localFiles: undefined,
+    original: undefined,
+    changed: undefined,
+    box: undefined,
+    queued: undefined,
+    stopped: undefined,
+    written: undefined,
+    reason: undefined,
+    remedy: undefined,
+    cloud: input.setup?.taskKey === first.setup?.taskKey ? first.cloud : scope(chat).cloud,
+  }));
+  return again?.id;
+}
+
+function recordOf(chat: string, box: DraftStash, rows: OutboxRecord[]) {
   const draft = draftOf(box);
-  const { uploaded, lost } = filesOf(chat, box);
-  return {
-    ...({ state: 'placed', box: true, temporary: false, setup: setupInBox(chat), draft } as const),
-    message: {
-      text: messageOf(draft).body,
-      ...(uploaded.length > 0 && {
-        attachments: uploaded.map(({ file }) => file),
-        attachmentIds: uploaded.map(({ id }) => id),
-      }),
-    },
-    lost: lost.length > 0 ? lost : undefined,
+  const { uploaded, lost, files } = filesOf(chat, box);
+  const fileReference = box.rest?.file?.reference;
+  const message: Message = {
+    text: messageOf(draft).body,
+    ...(fileReference && { sendMeta: { turnContext: { fileReference } } }),
+    ...(uploaded.length && { attachmentIds: uploaded.map((u) => u.id) }),
+    ...(files.length && {
+      attachments: files.flatMap(({ name, data }, i) =>
+        data === undefined
+          ? []
+          : [
+              {
+                name,
+                data,
+                mediaType: box.attachments[i - (files.length - box.attachments.length)]?.type ?? 'image/png',
+              },
+            ],
+      ),
+    }),
   };
+  const first = rows[0];
+  const original = first?.original ?? (!first?.changed ? first?.message : undefined);
+  const different = first && (rows.length > 1 || changed(first, message));
+  const absent = missing(rows, message);
+  return {
+    state: 'placed',
+    box: true,
+    temporary: first ? first.temporary : false,
+    setup: setupInBox(chat),
+    draft,
+    message,
+    lost: absent.length ? absent : undefined,
+    localFiles: lost,
+    fileNames: uploaded.map((u) => u.file.name),
+    changed: different ? true : undefined,
+    original,
+  } as const;
 }
 
-/**
- * Keeps `box`, and apart from it the comments that were typed and are not in it. Answers with the record of those: no
- * box empties it, so it has to be dropped when the chat stays.
- */
-export function keepBox(chat: string, box: DraftStash, typed: readonly DraftItem[]): string | undefined {
-  if (!isEmptyDraft(box)) {
-    const record = recordOf(chat, box);
-    const [first, ...others] = placedIn(chat);
-    if (first) change(first.id, ['placed'], () => ({ ...record, key: crypto.randomUUID(), messageId: undefined }));
-    else add(scope(chat), { ...record });
-    for (const { id } of others) drop(id, ['placed']);
-  }
-  if (typed.length === 0) return undefined;
+export function saveBox(chat: string, box: DraftStash, durable = false) {
+  const rows = placedIn(chat);
+  if (isEmptyDraft(box) || rows.some((r) => r.token)) return;
+  const [first, ...others] = rows;
+  if (!first && !durable) return;
+  const record = recordOf(chat, box, rows);
+  if (!first) return add(scope(chat), record, true);
+  const next = change(first.id, ['placed'], () => record, undefined, durable);
+  if (!next) throw new Error('Could not save your message.');
+  if (!next.unsaved) for (const r of others) drop(r.id, ['placed']);
+  return next.id;
+}
+
+export function keepBox(chat: string, box: DraftStash, typed: readonly DraftItem[]) {
+  saveBox(chat, box, true);
+  if (!typed.length) return;
   const bound = { items: typed, references: {} };
-  return add(scope(chat), { ...recordOf(chat, { text: '', attachments: [], rest: { bound } }), setup: undefined });
+  const record = recordOf(chat, { text: '', attachments: [], rest: { bound } }, []);
+  return add(scope(chat), { ...record, setup: undefined, typed: true }, true);
 }
 
-/** The chat stayed, and the comments are where they were typed. Not after a restart, which left them only here. */
-export function forgetTyped(id: string | undefined): void {
+export function forgetTyped(id: string | undefined) {
   drop(id, ['placed']);
 }

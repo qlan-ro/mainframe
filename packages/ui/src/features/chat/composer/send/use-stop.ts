@@ -49,6 +49,22 @@ function stopTarget(running: boolean, agents: number): string {
   return agents > 0 ? `the turn and ${plural(agents)}` : 'the turn';
 }
 
+function reportStops(work: Promise<number>[], running: boolean) {
+  void Promise.allSettled(work).then((results) => {
+    const failed = results.find((r) => r.status === 'rejected');
+    if (!failed) {
+      const stopped = results.reduce((sum, r) => sum + (r as PromiseFulfilledResult<number>).value, 0);
+      if (stopped > 0) mfToast.success(running ? `Stopped · ${plural(stopped)} stopped` : `Stopped ${plural(stopped)}`);
+      return;
+    }
+    const { reason } = failed as PromiseRejectedResult;
+    console.warn('[composer] stop failed', { reason });
+    mfToast.error('Could not stop everything', {
+      description: reason instanceof Error ? reason.message : String(reason),
+    });
+  });
+}
+
 export function useComposerStop(): ComposerStop {
   const extras = useChatExtras();
   const running = extras != null && isTurnOpen(extras.state);
@@ -83,20 +99,7 @@ export function useComposerStop(): ComposerStop {
       work.push(stopped.then(() => 0));
       void inOrder(chatId, () => stopped.catch(() => {}));
     }
-    void Promise.allSettled(work).then((results) => {
-      const failed = results.find((r) => r.status === 'rejected');
-      if (!failed) {
-        const stopped = results.reduce((sum, r) => sum + (r as PromiseFulfilledResult<number>).value, 0);
-        if (stopped > 0)
-          mfToast.success(running ? `Stopped · ${plural(stopped)} stopped` : `Stopped ${plural(stopped)}`);
-        return;
-      }
-      const { reason } = failed as PromiseRejectedResult;
-      console.warn('[composer] stop failed', { reason });
-      mfToast.error('Could not stop everything', {
-        description: reason instanceof Error ? reason.message : String(reason),
-      });
-    });
+    reportStops(work, running);
     focusComposerOf(from ?? undefined);
   };
 

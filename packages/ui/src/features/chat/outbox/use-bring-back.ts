@@ -1,6 +1,6 @@
 /** Brings messages back to the message box on screen. */
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { useAui } from '@assistant-ui/react';
+import { useAui, useAuiState } from '@assistant-ui/react';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import { useChatExtras } from '../runtime/chat-extras';
@@ -13,7 +13,13 @@ import { inOrder } from './collection';
 import { writtenNow } from './open-composers';
 import { clearPlaced, useRecordsOf } from './outbox';
 import type { OutboxRecord } from './record';
-import { thisWindow } from './windows';
+import { flushBox } from '@/features/sessions/new-thread/unsent-in-chat';
+import { useDraftContent } from '../composer/draft-content/draft-content-store';
+import { useComposerSegments } from '../composer/segments/segment-store';
+import { useFileReferences } from '../file-reference/file-reference-store';
+import { useSessionReferences } from '../composer/sessions/session-reference-store';
+import { usePendingNotesStore } from '@/features/editor/inline-comments/pending-notes-store';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 
 /** The records of the conversation on screen: under its chat's id once the draft became one. */
 export function useShownRecords(): readonly OutboxRecord[] {
@@ -25,13 +31,16 @@ function useBox(): () => BoxHost | undefined {
   const { composer } = useAui();
   const threadId = useActiveThreadId();
   const extras = useChatExtras();
+  // An offloaded controller briefly reports its draft id while it reattaches to the same conversation.
+  const bound = useAuiState((s) => (s.threadListItem?.id === threadId ? s.threadListItem?.remoteId : undefined));
+  const chat = bound ?? extras?.state.chatId;
   const target = useRef<object | null>(null);
   useLayoutEffect(() => {
     target.current = {};
     return () => {
       target.current = null;
     };
-  }, [threadId, extras?.port, extras?.state.chatId]);
+  }, [threadId, extras?.port, chat]);
   return () => {
     if (!threadId || !extras) return undefined;
     const token = target.current;
@@ -39,7 +48,7 @@ function useBox(): () => BoxHost | undefined {
     const current = () => token !== null && token === target.current && runtime === composer.__internal_getRuntime?.();
     return {
       port: extras.port,
-      chat: extras.state.chatId,
+      chat,
       threadId,
       composer,
       current,
@@ -65,12 +74,44 @@ function useBoxEmptied(chat: string): void {
   }, [hasDraft, chat, threadId]);
 }
 
+function useBoxWriter(chat: string, active: boolean) {
+  const text = useAuiState((s) => (active ? s.composer?.text : null));
+  const files = useAuiState((s) => (active ? s.composer?.attachments : null));
+  useEffect(() => {
+    if (!active) return;
+    const worker = getActiveDaemon().id;
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (worker === getActiveDaemon().id) flushBox(chat);
+      }, 120);
+    };
+    schedule();
+    const off = [
+      useDraftContent,
+      useComposerSegments,
+      useFileReferences,
+      useSessionReferences,
+      usePendingNotesStore,
+    ].map((store) => store.subscribe(schedule));
+    return () => {
+      clearTimeout(timer);
+      off.forEach((stop) => stop());
+    };
+  }, [active, chat, text, files]);
+}
+
 export function useBringBack() {
   const extras = useChatExtras();
   const chat = extras?.state.chatId ?? '';
   const records = useShownRecords();
   const box = useBox();
   useBoxEmptied(chat);
+  useBoxWriter(
+    chat,
+    records.some((r) => r.state === 'placed' && !r.token && !r.typed),
+  );
   const due = records.filter(({ state }) => state === 'returned' || state === 'asking');
   // One the daemon still lists shows there until its list is new.
   const listed = new Set(Object.values(extras?.queued ?? {}).map(({ messageId }) => messageId));
@@ -102,7 +143,7 @@ export function useBringBack() {
       .finally(() => setOpening((ids) => ids.filter((other) => other !== id)));
   };
   return {
-    stopped: records.filter(({ state, stopped, by }) => state === 'placed' && stopped && by === thisWindow()).length,
+    stopped: records.filter(({ state, stopped }) => state === 'placed' && stopped).length,
     /** Rows whose files are on their way to the box. */
     opening,
     editQueued: (ref: QueuedMessageRef) => run(ref.messageId, (here) => takeBack(here, ref)),

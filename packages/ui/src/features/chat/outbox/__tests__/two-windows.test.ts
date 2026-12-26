@@ -222,3 +222,42 @@ it('does not cancel a queued message if the take-back cannot be saved', async ()
   expect(first.takeQueued).not.toHaveBeenCalled();
   expect(first.box()).toEqual(EMPTY);
 });
+
+it('never overwrites another owner when two senders supply the same local id', async () => {
+  const first = await openWindow();
+  const second = await openWindow();
+  for (const [app, text] of [
+    [first, 'one'],
+    [second, 'two'],
+  ] as const) {
+    app.outbox.add(app.outbox.scope(CHAT), { id: 'common', state: 'failed', message: { text }, temporary: false });
+  }
+  first.die();
+  await second.outbox.adoptOrphans();
+  expect(
+    second.outbox
+      .recordsOf(CHAT)
+      .map((row) => row.message?.text)
+      .sort(),
+  ).toEqual(['one', 'two']);
+});
+
+it('cannot write before the lifetime lock is granted', async () => {
+  vi.resetModules();
+  let grant!: () => void;
+  const request = async (_name: string, options: unknown, callback?: (lock: object) => void) => {
+    if (callback) return callback({});
+    await new Promise<void>((resolve) => {
+      grant = resolve;
+    });
+    return (options as () => Promise<never>)();
+  };
+  vi.stubGlobal('navigator', { userAgent: navigator.userAgent, platform: navigator.platform, locks: { request } });
+  const app = await import('../outbox');
+  const id = app.add(app.scope(CHAT), { state: 'failed', message: { text: 'still visible' }, temporary: false });
+  expect(app.getRecord(id)?.unsaved).toBe(true);
+  expect(localStorage.getItem('mf:outbox:' + id)).toBeNull();
+  grant();
+  await app.openOutbox();
+  expect(localStorage.getItem('mf:outbox:' + id)).toContain('still visible');
+});

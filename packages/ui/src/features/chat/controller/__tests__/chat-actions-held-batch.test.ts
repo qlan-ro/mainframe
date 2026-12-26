@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /** A phone's Send on held rows sends exactly the batch it showed, or nothing when that batch changed. */
-import { PREFIX } from '@/features/chat/outbox/disk';
-import { change, drop, getRecord } from '@/features/chat/outbox/outbox';
+import { change, drop } from '@/features/chat/outbox/outbox';
 import { heldRows, hold as holdIn, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { sendHeldMessages } from '../chat-actions';
@@ -44,7 +43,7 @@ it.each<[string, () => void]>([
   // A is held; image B was uploading when Stop took it back into the held rows.
   ['a Stop recovered a stopped image behind it', () => hold('b', 2, { attachmentIds: ['img'] })],
   ['a later row that may have been sent joined it', () => hold('b', 2, { unconfirmed: true })],
-  ['the shown row now may have been sent', () => hold('a', 1, { unconfirmed: true })],
+  ['the shown row now may have been sent', () => change('a', ['returned'], () => ({ state: 'uncertain' }))],
   ['the shown row was edited', () => change('a', ['returned'], () => ({ message: { text: 'changed' } }))],
   ['the shown row was removed', () => drop('a')],
 ])('sends nothing and claims nothing when %s', async (_what, meanwhile) => {
@@ -59,15 +58,17 @@ it.each<[string, () => void]>([
   expect(rows()).toEqual(before);
 });
 
-it('checks the batch against what another window stored, not this window’s stale copy', async () => {
+it('reserves the rest of the phone batch before waiting for the first row', async () => {
   hold('a', 1);
-  const b = { ...getRecord('a')!, id: 'b', key: 'key-b', at: Date.parse(ref('b', 2).timestamp), by: 'other-window' };
-  localStorage.setItem(PREFIX + 'b', JSON.stringify({ ...b, state: 'uncertain', message: { text: 'text b' } }));
+  hold('b', 2);
   const rig = makeHost();
-
-  expect(await sendHeldMessages(rig.host, 'a', [shown('a')])).toBe('changed');
-  expect(rig.prompts()).toEqual([]);
-  expect(rows().map(({ messageId }) => messageId)).toEqual(['a', 'b']);
+  const sending = sendHeldMessages(rig.host, 'a', [shown('a'), shown('b')]);
+  drop('b');
+  await sending;
+  expect(rig.prompts()).toEqual([
+    ['text a', {}],
+    ['text b', {}],
+  ]);
 });
 
 it('does not send a held row the transcript already shows as queued', async () => {

@@ -169,7 +169,7 @@ async function verdictOn(host: BoxHost, record: OutboxRecord): Promise<Verdict> 
   try {
     if (!isHere(record)) return { kind: 'unsure' };
     const { state } = await queuedMessageStatus(host.port, chat, messageId);
-    if (state === 'not_found' && missing) return { kind: 'gone' };
+    if (state === 'not_found' && missing && !record.resuming) return { kind: 'gone' };
     return { kind: state === 'delivered' ? 'sent' : state === 'queued' ? 'queued' : 'unsure' };
   } catch (error) {
     console.warn('[outbox] could not ask where a message stands', { chat, messageId, error });
@@ -180,8 +180,11 @@ async function verdictOn(host: BoxHost, record: OutboxRecord): Promise<Verdict> 
 const ASKING: readonly OutboxState[] = ['asking'];
 
 /** The daemon settles the race with delivery: only what it took out of its queue comes back. */
-async function asked(host: BoxHost, record: OutboxRecord): Promise<OutboxRecord | undefined> {
-  const act = reserve(record.id, ASKING, () => ({}), true);
+async function asked(
+  host: BoxHost,
+  record: OutboxRecord,
+  act = reserve(record.id, ASKING, () => ({}), true),
+): Promise<OutboxRecord | undefined> {
   if (!act) return;
   const verdict = await verdictOn(host, record);
   if (!act.current()) return;
@@ -215,8 +218,7 @@ export async function takeBack(host: BoxHost, ref: QueuedMessageRef): Promise<vo
     if (!host.current() || !isHere(act.held)) return;
     const loaded = await loadFiles(host.port, ref.chatId, ref.attachmentIds ?? []);
     if (!act.current() || !host.current() || !isHere(act.held)) return;
-    act.release();
-    await bringBack(host, id, loaded);
+    if (await asked(host, act.held, act)) await bringBack(host, id, loaded);
   } finally {
     if (act.current()) act.finish({ state: 'sending', inQueue: true, written: true, queued: undefined });
   }

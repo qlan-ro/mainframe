@@ -3,7 +3,9 @@ import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectAccess } from '../cloud/workspace';
-import { hasUnsentMessage } from '../sessions/new-thread/unsent-in-chat';
+import { holdMove, releaseMove } from '../chat/outbox/move-records';
+import { forgetTyped } from '../chat/outbox/keep-box';
+import { hasUnsentMessage, keepUnsent, flushBox } from '../sessions/new-thread/unsent-in-chat';
 import type { HandOffRequest } from './hand-off-request';
 import { readTogether, requireLeftOut } from './move-flow';
 import { acceptMoveRequest } from './move-requests';
@@ -40,40 +42,44 @@ function useKept() {
   };
 }
 
+async function readPlan(chatId: string, member: CloudMember, leftOut: string[]): Promise<PersonPlan> {
+  const { chat, reviewed } = await readTogether(
+    () => sourceMoves().conversation(chatId),
+    () => activeHandoffs().source.review(chatId, { leaveOut: leftOut }),
+  );
+  requireLeftOut(leftOut, reviewed.git);
+  const { title, rows } = chat;
+  const recipientId = member.membershipId;
+  const unsent = hasUnsentMessage(chatId);
+  return {
+    chatId,
+    title,
+    rows,
+    unsent,
+    member,
+    recipientId,
+    leftOut,
+    review: reviewed,
+    requestId: crypto.randomUUID(),
+  };
+}
+
 export function usePersonHandOff({ chatId, localId, suggestion }: HandOffRequest, close: () => void) {
   const [error, setError] = useState<Problem>();
   const [busy, setBusy] = useState(false);
   const [workerId] = useState(() => getActiveDaemon().id);
   const kept = useKept();
 
-  async function read(member: CloudMember, leftOut: string[]): Promise<PersonPlan> {
-    const { chat, reviewed } = await readTogether(
-      () => sourceMoves().conversation(chatId),
-      () => activeHandoffs().source.review(chatId, { leaveOut: leftOut }),
-    );
-    requireLeftOut(leftOut, reviewed.git);
-    const { title, rows } = chat;
-    const recipientId = member.membershipId;
-    const unsent = hasUnsentMessage(chatId);
-    return {
-      chatId,
-      title,
-      rows,
-      unsent,
-      member,
-      recipientId,
-      leftOut,
-      review: reviewed,
-      requestId: crypto.randomUUID(),
-    };
-  }
-
+  const read = (member: CloudMember, leftOut: string[]) => readPlan(chatId, member, leftOut);
   /** `replaces` is the open offer the owner was told this ends. */
   async function send(plan: PersonPlan, replaces?: string) {
     setBusy(true);
     setError(undefined);
+    let typed: string | undefined;
     try {
       requireWorker(workerId);
+      typed = keepUnsent(chatId);
+      holdMove(plan.requestId, { workerId, chatId });
       const offered = { ...plan, replaces };
       const { account, project } = accessTo(localId);
       const sourceId = await kept.of(offered, () => noteAgreed(account, project, offered));
@@ -86,8 +92,12 @@ export function usePersonHandOff({ chatId, localId, suggestion }: HandOffRequest
       await refreshOffers(account, project.id).catch(() => undefined);
       close();
     } catch (e) {
+      releaseMove(plan.requestId);
+      forgetTyped(typed);
       setError(describeProblem(e));
     } finally {
+      releaseMove(plan.requestId);
+      if (getActiveDaemon().id === workerId) flushBox(chatId);
       setBusy(false);
     }
   }

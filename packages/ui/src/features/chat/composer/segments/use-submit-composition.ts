@@ -51,11 +51,12 @@ import { chatControllerRegistry } from '@/features/sessions/runtime/chat-control
 import { endRunOn, runOnBlocks, useRunOnBlocks } from '@/features/sessions/run-on/run-on-handoff';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { readLiveComposerState } from '../read-live-composer-state';
-import { isAttachmentUnready, toCompleteAttachment } from '../attachment-adapter';
+import { isAttachmentUnready, toCompleteAttachment, toUploadItems } from '../attachment-adapter';
 import { composeDraft } from '../draft-content/compose-message';
 import { draftItemsOf, useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
 import { sessionReferencesFor, useSessionReferences } from '../sessions/session-reference-store';
-import { add, scope, clearPlaced, getRecord, outboxMetadata, setupInBox } from '../../outbox/outbox';
+import { submitBox } from '../../outbox/keep-box';
+import { clearPlaced, getRecord, outboxMetadata, setupInBox } from '../../outbox/outbox';
 import { useComposerSegments } from './segment-store';
 import { chosenFileFor, useFileReferences, withFileReference } from '../../file-reference/file-reference-store';
 import { refuseReference } from '../../file-reference/submit-guard';
@@ -88,23 +89,30 @@ function submitKnowledge(threadId: string, composer: Composer, text: string) {
   });
 }
 
-function keepUnsent(threadId: string, composer: Composer, text: string) {
+function keepUnsent(threadId: string, composer: Composer, body: string, files: Parameters<typeof toUploadItems>[0]) {
   const controller = chatControllerRegistry.get(threadId);
   const chat = !isDraftSessionId(threadId) || controller?.hasRemoteId() ? (controller?.getDaemonId() ?? threadId) : '';
   const config = controller?.getState().chatConfig;
   const fileReference = chosenFileFor(threadId)?.reference;
-  return add(scope(chat || threadId), {
-    ...(fileReference && { message: { text, sendMeta: { turnContext: { fileReference } } } }),
+  const { text, attachments } = readLiveComposerState(composer);
+  const uploads = toUploadItems(files);
+  if (uploads.length !== (files?.length ?? 0)) return;
+  return submitBox(chat || threadId, {
+    message: {
+      text: body.trim(),
+      ...(uploads.length && { attachments: uploads }),
+      ...(fileReference && { sendMeta: { turnContext: { fileReference } } }),
+    },
     ...(!chat && { first: true as const }),
     ...(config && { temporary: config.temporary === true, projectId: config.projectId ?? undefined }),
     draft: {
       text,
       composition: useComposerSegments.getState().byThread[threadId],
       items: [...draftItemsOf(threadId)],
-      attachments: [...readLiveComposerState(composer).attachments],
+      attachments: [...attachments],
       references: Object.fromEntries(sessionReferencesFor(threadId)),
     },
-    setup: getDraftConfig(threadId) ?? setupInBox(chat),
+    setup: getDraftConfig(threadId) ?? setupInBox(chat || threadId),
   });
 }
 
@@ -138,7 +146,8 @@ export function useSubmitComposition(): SubmitComposition {
     const attachments = [...content.attachments, ...state.attachments.map(toCompleteAttachment)];
     const asked = mode === 'steer' ? withSteer(state.runConfig) : state.runConfig;
     const runConfig = chosen ? withFileReference(asked, chosen.reference) : asked;
-    const unsentId = keepUnsent(threadId, composer, state.text);
+    const unsentId = keepUnsent(threadId, composer, content.body, attachments);
+    if (!unsentId) return;
     aui.thread.append({
       role: 'user',
       content: [{ type: 'text', text: content.body }],

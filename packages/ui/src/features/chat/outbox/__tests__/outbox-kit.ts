@@ -15,8 +15,9 @@ import type { OutboxRecord } from '../record';
 
 export const add = ({ chat, ...input }: NewRecord & { chat: string }) => create(scope(chat), input);
 export async function restartOutbox() {
-  const old = await windowGone(...readAll().map((r) => r.id));
-  return old + (await openOutbox());
+  for (const record of readAll()) write({ ...record, by: 'gone' });
+  useOutbox.setState({ records: [] });
+  return openOutbox();
 }
 
 type Held = Pick<QueuedMessageRef, 'messageId' | 'content' | 'timestamp'> & Partial<QueuedMessageRef>;

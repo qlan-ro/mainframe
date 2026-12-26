@@ -122,12 +122,17 @@ async function act(controller: Controller, command: EmbedComposerCommand) {
 function actOnHeld(command: Extract<EmbedComposerCommand, { type: 'edit-queued' | 'remove-queued' }>) {
   const { type, messageId } = command;
   if (type === 'remove-queued') {
-    drop(messageId, REMOVABLE);
-    return true;
+    return drop(messageId, REMOVABLE);
   }
   const { text } = command;
   const edited = change(messageId, ['failed', 'uncertain', 'returned'], ({ message }) => ({
-    ...(text !== message?.text && { key: crypto.randomUUID(), draft: undefined }),
+    ...(text !== message?.text && {
+      key: crypto.randomUUID(),
+      draft: undefined,
+      maybe: undefined,
+      messageId: undefined,
+      state: 'failed' as const,
+    }),
     message: { ...message, text },
   }));
   return edited !== undefined;
@@ -180,21 +185,16 @@ type Session = {
   showBot?: (chat: z.output<typeof embedBotChat>, display: z.output<typeof embedBotDisplay>) => void;
 };
 
-export function installBridge({
-  init,
-  initialConfig,
-  openChat,
-  find,
-  rules,
-  showBot,
-}: {
+interface BridgeOptions {
   initialConfig?: z.output<typeof embedConfig>;
   init: (config: z.output<typeof embedConfig>) => Controller;
   openChat: (chatId: string) => Controller;
   find?: FindHandler;
   rules?: Session['rules'];
   showBot?: Session['showBot'];
-}) {
+}
+
+export function installBridge({ init, initialConfig, openChat, find, rules, showBot }: BridgeOptions) {
   let controller: Controller | undefined;
   let unsubscribe: (() => void) | undefined;
   let sends: SendFollower | undefined;

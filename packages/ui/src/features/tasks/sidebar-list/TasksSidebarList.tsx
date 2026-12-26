@@ -133,11 +133,11 @@ function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; st
   );
 }
 
+const collapsedGroups = () => Object.fromEntries(GROUPS.map((g) => [g.status, g.collapsedByDefault]));
+
 function TaskList({ port, tasks, onReload }: { port: number; tasks: PageTasks; onReload: () => void }) {
   const { own, shared, ownShown, sharedShown } = tasks;
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(GROUPS.map((g) => [g.status, g.collapsedByDefault])),
-  );
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(collapsedGroups);
   const statuses = [...ownShown.map((todo) => todo.status), ...sharedShown.map(({ issue }) => issue.status)];
 
   const none = own.todos.length + shared.tasks.length === 0;

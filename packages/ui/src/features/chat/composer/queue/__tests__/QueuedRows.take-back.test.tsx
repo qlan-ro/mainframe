@@ -100,16 +100,16 @@ it('keeps the message queued when its files cannot be loaded', async () => {
 });
 
 it.each([
-  ['taken out by another device stays out', 'not_found', ''],
-  ['already delivered does not', 'delivered', ''],
-])('after a restart halfway, a message %s', async (_what, state, text) => {
+  ['with no recorded cancellation stays uncertain', 'not_found', [['m1', 'uncertain']]],
+  ['already delivered stays out', 'delivered', []],
+])('after a restart halfway, a message %s', async (_what, state, remaining) => {
   takeQueued.mockResolvedValue({ outcome: 'not_found' });
   queuedMessageStatus.mockResolvedValue({ state });
   hold('chat-1', ref('m1', 1), { state: 'asking' });
   await windowGone('m1');
   renderRows();
-  await waitFor(() => expect(records()).toEqual(text ? [['m1', 'placed']] : []));
-  expect(fieldNow().text).toBe(text);
+  await waitFor(() => expect(records()).toEqual(remaining));
+  expect(fieldNow().text).toBe('');
 });
 
 it('retries a pencil request that was still queued at reload', async () => {

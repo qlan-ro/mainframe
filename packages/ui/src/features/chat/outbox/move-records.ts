@@ -1,5 +1,6 @@
 import type { LoadedAttachment } from '@/lib/api/attachments';
 import type { ParkedAt } from '../runtime/draft-stash';
+import { MISSING_AFTER_MOVE } from './report-unsent';
 import { messageOf } from './keep-box';
 import { drop, reserve, useOutbox } from './outbox';
 import type { OutboxRecord } from './record';
@@ -91,11 +92,12 @@ export async function moveOutboxRecords(
           chat,
           projectId: undefined,
           database: undefined,
+          original: undefined,
           setup: undefined,
           cloud: undefined,
           messageId: undefined,
           fileNames: undefined,
-          ...(missing && { state: 'failed', reason: 'Its files could not be taken along from the other worker.' }),
+          ...(missing && { state: 'failed', reason: MISSING_AFTER_MOVE }),
         },
         true,
       );

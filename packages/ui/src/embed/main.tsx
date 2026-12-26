@@ -91,6 +91,18 @@ function botPage(root: Root) {
   };
 }
 
+function connectWorker(port: number) {
+  daemonWs.setPort(port);
+  daemonWs.connect();
+  seedAdaptersFor(port);
+  installPortTunnelSubscriber();
+  seedPortTunnels(port);
+  reseedOnReconnect(daemonWs, () => {
+    reconnectAcpClients();
+    seedPortTunnels(port);
+  });
+}
+
 function boot() {
   installTouchTranscript();
   setRulesSource(askHostForRules);
@@ -129,15 +141,7 @@ function boot() {
       });
       const stop = startReconciling(port);
       window.addEventListener('pagehide', stop, { once: true });
-      daemonWs.setPort(port);
-      daemonWs.connect();
-      seedAdaptersFor(port);
-      installPortTunnelSubscriber();
-      seedPortTunnels(port);
-      reseedOnReconnect(daemonWs, () => {
-        reconnectAcpClients();
-        seedPortTunnels(port);
-      });
+      connectWorker(port);
       return chats.open(config.chatId);
     },
   });

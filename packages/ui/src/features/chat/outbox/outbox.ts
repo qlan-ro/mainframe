@@ -3,11 +3,11 @@ import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { onWorkersForgotten } from '@/lib/unsent-shelf';
 import { isDraftSessionId } from '@/store/layout-persist';
-import { erase, readAll, write } from './disk';
+import { erase, read, readAll, write } from './disk';
 import { forgetLegacy, importHeldQueue } from './import-held-queue';
 import { orphaned, type OutboxRecord, type OutboxState } from './record';
 import { belongs, isHere, scope, type Scope } from './scope';
-import { opened, thisWindow, whileAbsent } from './windows';
+import { canWrite, opened, thisWindow, whileAbsent } from './windows';
 
 export { isHere, scope };
 export const useOutbox = create<{ records: readonly OutboxRecord[] }>(() => ({ records: [] }));
@@ -30,7 +30,7 @@ type Fields = Partial<Omit<OutboxRecord, 'id' | 'by' | 'token'>>;
 export type NewRecord = Fields & { id?: string };
 
 export function add({ worker, account, chat, cloud, database }: Scope, input: NewRecord, durable = false): string {
-  const id = input.id ?? crypto.randomUUID();
+  const id = canWrite() && input.id && !getRecord(input.id) && !read(input.id) ? input.id : crypto.randomUUID();
   const setup = input.setup && { temporary: input.setup.temporary === true };
   const record = write({
     key: crypto.randomUUID(),
@@ -81,7 +81,7 @@ export function reserve(
   const current = () => getRecord(id)?.token === token;
   const finish = (fields: Fields, save = false) => change(id, [held.state], () => fields, token, save);
   const release = () => {
-    if (current()) remember(write(before));
+    if (current()) remember(write({ ...before, cloud: getRecord(id)?.cloud }));
   };
   return { before, held, token, current, finish, release };
 }
@@ -93,7 +93,7 @@ export function onLeft(watcher: Left) {
   return () => void watchers.delete(watcher);
 }
 function leave(record: OutboxRecord, accepted = false) {
-  if (record.temporary === false && (!forgetLegacy(record.id) || !erase(record.id))) return false;
+  if (canWrite() && record.temporary === false && (!forgetLegacy(record.id) || !erase(record.id))) return false;
   useOutbox.setState({ records: all().filter((r) => r.id !== record.id) });
   for (const watcher of watchers) watcher(record, accepted);
   return true;
@@ -116,6 +116,10 @@ export function accept(id: string, token?: symbol) {
       state: 'accepted',
       message: undefined,
       draft: undefined,
+      original: undefined,
+      lost: undefined,
+      localFiles: undefined,
+      fileNames: undefined,
       reason: undefined,
       setup: { taskKey, projectId, adapterId },
       maybe: undefined,
@@ -164,6 +168,7 @@ export function carryDraft(draft: string, worker: string) {
         database: undefined,
         cloud: undefined,
         setup: undefined,
+        original: undefined,
         message: undefined,
         projectId: undefined,
         messageId: undefined,
@@ -184,7 +189,7 @@ export function outboxIdOf(message: Pick<AppendMessage, 'metadata'>) {
   return typeof id === 'string' ? id : undefined;
 }
 
-export async function adoptOrphans() {
+export async function adoptOrphans(expire = false) {
   await opened;
   let expired = 0;
   const owners = new Set(readAll().map((r) => r.by));
@@ -196,7 +201,7 @@ export async function adoptOrphans() {
         const chat = isDraftSessionId(r.chat) ? NO_DRAFT : r.chat;
         const mine = write({ ...orphaned(r), chat, by: thisWindow() });
         if (mine.unsaved) continue;
-        if (Date.now() - r.at > KEPT_MS && erase(r.id)) expired++;
+        if (expire && Date.now() - r.at > KEPT_MS && erase(r.id)) expired++;
         else remember(mine);
       }
     });
@@ -207,7 +212,7 @@ export async function openOutbox() {
   await opened;
   for (const r of all()) if (r.unsaved) remember(write(r));
   await whileAbsent('legacy', () => importHeldQueue(remember));
-  return adoptOrphans();
+  return adoptOrphans(true);
 }
 onWorkersForgotten((gone, owner) => {
   for (const r of all()) {

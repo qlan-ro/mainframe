@@ -5,6 +5,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import type { Attachment } from '@assistant-ui/react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { chatIdOf, flushBox } from '@/features/sessions/new-thread/unsent-in-chat';
 import { takeStashedText } from '../runtime/draft-stash';
 
 export interface Written {
@@ -16,17 +17,35 @@ interface OpenComposer {
   threadId: string;
   read: () => Written | undefined;
   clearText: () => void;
+  reset: () => void;
 }
 
 const open = new Set<OpenComposer>();
 
-export function useOpenComposer(threadId: string, read: () => Written | undefined, clearText: () => void): void {
+export function useOpenComposer(
+  threadId: string,
+  read: () => Written | undefined,
+  clearText: () => void,
+  reset: () => void = clearText,
+): void {
   const current = useEffectEvent(read);
   const clear = useEffectEvent(clearText);
+  const empty = useEffectEvent(reset);
   useEffect(() => {
-    const composer = { workerId: getActiveDaemon().id, threadId, read: () => current(), clearText: () => clear() };
+    const composer = {
+      workerId: getActiveDaemon().id,
+      threadId,
+      read: () => current(),
+      clearText: () => clear(),
+      reset: () => empty(),
+    };
     open.add(composer);
+    const flush = () => {
+      if (composer.workerId === getActiveDaemon().id) flushBox(chatIdOf(threadId) ?? threadId);
+    };
+    window.addEventListener('pagehide', flush);
     return () => {
+      window.removeEventListener('pagehide', flush);
       open.delete(composer);
     };
   }, [threadId]);
@@ -49,4 +68,9 @@ export function takeText(threadId: string): string {
   const texts = written.map(({ read }) => read()?.text ?? '');
   for (const composer of written) composer.clearText();
   return [takeStashedText(threadId), ...texts].filter(Boolean).join('\n\n');
+}
+
+export function clearOpen(threadId: string) {
+  for (const composer of open)
+    if (composer.workerId === getActiveDaemon().id && composer.threadId === threadId) composer.reset();
 }

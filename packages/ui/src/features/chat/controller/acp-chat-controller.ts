@@ -49,6 +49,23 @@ export class AcpChatController {
   private readonly actionHost: ChatActionHost;
   private readonly stopFollowing: () => void;
 
+  private makeActionHost(): ChatActionHost {
+    return {
+      getPort: () => this.port,
+      getDaemonId: () => this.daemonId,
+      getState: () => this.state,
+      dispatch: (event) => this.dispatch(event),
+      load: () => this.load(),
+      sendPrompt: (text, meta, key, live) => this.plane.sendPrompt(text, meta, key, live),
+      beginSend: () => this.stop.beginSend(),
+      settleAnswered: (attempt, uncertain) => void this.stop.settleAnswered(attempt, uncertain),
+      promptExtensions: () => this.plane.promptExtensions,
+      showsQueue: () => this.plane.showsQueue,
+      sendInserted: (messageId, clientId, steered) => this.plane.sendInserted(messageId, clientId, steered),
+      announceUserSend: () => this.announceUserSend(),
+    };
+  }
+
   constructor(
     chatId: string,
     private readonly port: number,
@@ -68,20 +85,7 @@ export class AcpChatController {
       sendRevision: () => this.sendRevision,
       onSessionNotFound: () => void this.loader.relocate(),
     });
-    this.actionHost = {
-      getPort: () => this.port,
-      getDaemonId: () => this.daemonId,
-      getState: () => this.state,
-      dispatch: (event) => this.dispatch(event),
-      load: () => this.load(),
-      sendPrompt: (text, meta, key, live) => this.plane.sendPrompt(text, meta, key, live),
-      beginSend: () => this.stop.beginSend(),
-      settleAnswered: (attempt, uncertain) => void this.stop.settleAnswered(attempt, uncertain),
-      promptExtensions: () => this.plane.promptExtensions,
-      showsQueue: () => this.plane.showsQueue,
-      sendInserted: (messageId, clientId, steered) => this.plane.sendInserted(messageId, clientId, steered),
-      announceUserSend: () => this.announceUserSend(),
-    };
+    this.actionHost = this.makeActionHost();
     this.stop = new ChatStop(
       this.actionHost,
       () => this.plane.cancel(),

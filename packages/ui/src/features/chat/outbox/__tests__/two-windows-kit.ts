@@ -23,7 +23,7 @@ const locks = {
 
 export function useSharedLocks(): void {
   held.clear();
-  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks }));
+  vi.stubGlobal('navigator', { userAgent: navigator.userAgent, platform: navigator.platform, locks });
 }
 
 function messageBox() {
@@ -58,6 +58,7 @@ export async function openWindow() {
     ...{ outbox, rig, takeQueued },
     pencil: (ref: Parameters<typeof takeBack>[1]) => takeBack(host, ref),
     record: () => outbox.recordsOf(CHAT)[0],
+    clear: () => box.setText(''),
     box: () => ({ text: box.getState().text, files: box.getState().attachments.map(({ name }) => name) }),
     send: (message = makeMsg('ship it')) => sendChatMessage(rig.host, message),
     /** "Send now" on its row. */

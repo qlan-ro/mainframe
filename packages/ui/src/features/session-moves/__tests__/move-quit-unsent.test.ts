@@ -1,6 +1,17 @@
 // @vitest-environment jsdom
 /** What was typed and not sent when the app quits halfway through a move, or the chat stays: in one place, once. */
-import { BEFORE, handOff, quit, start as launch, STAYED, TARGETS, wait, workers, type App } from './move-app';
+import {
+  BEFORE,
+  handOff,
+  requestMove,
+  quit,
+  start as launch,
+  STAYED,
+  TARGETS,
+  wait,
+  workers,
+  type App,
+} from './move-app';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -102,7 +113,9 @@ describe('quitting', () => {
       { ...HERE, draft: { items: [{ ...LINE, note: 'rename it', anchor: { source: 'a\nx' } }] } },
     ]);
   });
+});
 
+describe('quitting before arrival', () => {
   it('takes the words of a message along without its comments once the chat moved', async () => {
     const app = await start();
     typeIn(app, 'see these');
@@ -168,4 +181,48 @@ describe('when the chat stays', () => {
     await wait();
     expect(copies(app)).toMatchObject([{ ...THERE, state: 'placed', draft: { text: 'see these' } }]);
   });
+});
+
+it.each(['cancelled', 'refused'])('recovers edits made after a %s move', async (how) => {
+  const app = await start();
+  let text = 'before';
+  renderHook(() =>
+    app.useOpenComposer(
+      'c1',
+      () => ({ text, attachments: [] }),
+      () => {},
+    ),
+  );
+  const held = workers.hold('stage');
+  const moveId = await handOff(app);
+  await held.reached;
+  if (how === 'cancelled') app.cancelMove(moveId);
+  else workers.fail('stage', 'unreached');
+  held.release();
+  await wait();
+  text = 'after';
+  window.dispatchEvent(new Event('pagehide'));
+  quit();
+  const next = await start();
+  expect(records(next)).toMatchObject([{ draft: { text: 'after' } }]);
+});
+
+it.each(['mf:session-moves', 'mf:outbox:'])('does not send a move when storage refuses %s', async (prefix) => {
+  const app = await start();
+  putBack(app, 'before');
+  typeIn(app, 'before');
+  const save = localStorage.setItem.bind(localStorage);
+  const fail = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key.startsWith(prefix)) throw Error('full');
+    save(key, value);
+  });
+  try {
+    await requestMove(app);
+    await wait();
+    expect(workers.standing()).toEqual(STAYED);
+    expect(app.shown()).toBeUndefined();
+    expect(copies(app)).toMatchObject([{ ...HERE, draft: { text: 'before' } }]);
+  } finally {
+    fail.mockRestore();
+  }
 });

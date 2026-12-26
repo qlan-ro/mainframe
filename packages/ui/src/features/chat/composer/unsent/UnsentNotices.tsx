@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/button';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
 import { mfToast } from '@/lib/toast';
 import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
-import { drop, REMOVABLE, useRecordsOf } from '../../outbox/outbox';
+import { change, drop, REMOVABLE, useRecordsOf } from '../../outbox/outbox';
 import type { OutboxRecord } from '../../outbox/record';
-import { unsentTitle } from '../../outbox/report-unsent';
+import { MISSING_AFTER_MOVE, unsentTitle } from '../../outbox/report-unsent';
 import { useShownRecords } from '../../outbox/use-bring-back';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { focusVisibleComposer } from '../focus-composer';
@@ -26,29 +26,60 @@ function textOf({ draft, message }: OutboxRecord): string {
   return typed || sent || draft.items.map(({ note }) => note).join('\n\n');
 }
 
-const lostNote = (names: readonly string[]) =>
-  `${names.join(', ')} ${names.length === 1 ? 'was' : 'were'} not uploaded before Mainframe closed. Edit the message to add ${names.length === 1 ? 'it' : 'them'} again.`;
+const lostNote = (names: readonly string[], box?: boolean) =>
+  box
+    ? `Add the missing files again or remove their names. ${names.join(', ')}`
+    : `${names.join(', ')} ${names.length === 1 ? 'was' : 'were'} not uploaded before Mainframe closed. Edit the message to add ${names.length === 1 ? 'it' : 'them'} again.`;
 
 export const UNSAVED = 'This message could not be saved. It is lost when Mainframe closes.';
 
-function Notice({
-  entry,
-  onRestore,
-  onRetry,
-  unarchive,
-  onDiscard,
-}: {
+interface NoticeProps {
   entry: OutboxRecord;
+  namesOnly?: boolean;
   onRestore?: () => void;
   onRetry?: () => void;
   unarchive?: boolean;
   onDiscard: () => void;
-}) {
-  const text = textOf(entry);
+}
+
+function actions({ namesOnly, onRestore, onRetry, unarchive, onDiscard }: NoticeProps, text: string) {
   const copy = async () => {
     if (await writeToClipboard(text)) mfToast.success('Copied');
     else mfToast.error('Could not copy the text');
   };
+  return (
+    <span className="ml-auto flex flex-wrap items-center gap-1">
+      {onRetry && (
+        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-retry" onClick={onRetry}>
+          {unarchive ? 'Unarchive and send' : 'Send now'}
+        </Button>
+      )}
+      {onRestore && (
+        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-restore" onClick={onRestore}>
+          Edit
+        </Button>
+      )}
+      {text !== '' && (
+        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-copy" onClick={() => void copy()}>
+          Copy text
+        </Button>
+      )}
+      <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-discard" onClick={onDiscard}>
+        {namesOnly ? 'Remove names' : 'Remove'}
+      </Button>
+    </span>
+  );
+}
+
+function explanation({ lost, reason }: OutboxRecord, namesOnly?: boolean) {
+  if (!lost?.length) return reason;
+  if (!namesOnly && reason === MISSING_AFTER_MOVE) return [reason, ...lost].join(' ');
+  return lostNote(lost, namesOnly);
+}
+
+function Notice(props: NoticeProps) {
+  const { entry, namesOnly } = props;
+  const text = namesOnly ? '' : textOf(entry);
   return (
     <div
       role="alert"
@@ -62,9 +93,9 @@ function Notice({
             {text}
           </span>
         )}
-        <span className="font-medium">{unsentTitle(entry)}</span>
+        <span className="font-medium">{namesOnly ? 'Missing files' : unsentTitle(entry)}</span>
         <span data-testid="composer-unsent-reason" className="text-xs wrap-anywhere text-muted-foreground">
-          {entry.lost?.length ? lostNote(entry.lost) : entry.reason}
+          {explanation(entry, namesOnly)}
         </span>
         {entry.unsaved && (
           <span data-testid="composer-unsent-unsaved" className="text-xs wrap-anywhere text-muted-foreground">
@@ -72,32 +103,7 @@ function Notice({
           </span>
         )}
       </span>
-      <span className="ml-auto flex flex-wrap items-center gap-1">
-        {onRetry && (
-          <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-retry" onClick={onRetry}>
-            {unarchive ? 'Unarchive and send' : 'Send now'}
-          </Button>
-        )}
-        {onRestore && (
-          <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-restore" onClick={onRestore}>
-            Edit
-          </Button>
-        )}
-        {text !== '' && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            data-testid="composer-unsent-copy"
-            onClick={() => void copy()}
-          >
-            Copy text
-          </Button>
-        )}
-        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-discard" onClick={onDiscard}>
-          Remove
-        </Button>
-      </span>
+      {actions(props, text)}
     </div>
   );
 }
@@ -119,14 +125,23 @@ export function LeftMessages({ chatId }: { chatId: string }) {
 
 export function UnsentNotices({ onEdit }: { onEdit: (id: string) => void }) {
   const extras = useChatExtras();
-  const entries = useShownRecords().filter(
-    ({ state, queued }) => !queued && (state === 'failed' || state === 'uncertain'),
+  const entries = useShownRecords().filter(({ state, queued, lost }) =>
+    state === 'placed' ? !!lost?.length : !queued && (state === 'failed' || state === 'uncertain'),
   );
   if (entries.length === 0) return null;
   return (
     <div className="mb-2 flex flex-col gap-1.5">
       {entries.map((entry) => {
         const { id, remedy, message, lost } = entry;
+        if (entry.state === 'placed')
+          return (
+            <Notice
+              namesOnly
+              key={id}
+              entry={entry}
+              onDiscard={() => change(id, ['placed'], () => ({ lost: undefined, changed: true }))}
+            />
+          );
         const retry = () => {
           extras?.retryMessage(id, remedy).catch(() => mfToast.error('Could not send the message'));
         };

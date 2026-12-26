@@ -7,7 +7,8 @@ import type { OutboxRecord } from './record';
 export const cloudId = () => useCloudAccount.getState().account?.profile.id;
 export function scope(chat: string, port = 0, worker = getActiveDaemon().id, cloud = cloudId()) {
   const account = isWorkspace(worker) ? (cloud ?? '') : '';
-  const database = worker === getActiveDaemon().id ? workerDatabase() : undefined;
+  const active = getActiveDaemon();
+  const database = worker === active.id ? (worker === 'embed' ? active.baseUrl : workerDatabase()) : undefined;
   return { worker, account, chat, port, cloud, database };
 }
 export type Scope = ReturnType<typeof scope>;

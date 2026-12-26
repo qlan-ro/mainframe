@@ -20,10 +20,9 @@ export function useComposerDraft(runtime: AssistantRuntime, { threadId, ownsComp
     threadId,
     () => runtimeRef.current.thread?.composer?.getState(),
     () => runtimeRef.current.thread?.composer?.setText(''),
+    () => runtimeRef.current.thread?.composer?.reset(),
   );
 
-  // Only the composer the user sees takes it (`useChatRuntimeHook`): a chat open
-  // in a workspace tab restores there instead (`DraftKeeper`).
   const tookDraftRef = useRef(false);
   useEffect(() => {
     if (!ownsComposer) return;
@@ -34,10 +33,7 @@ export function useComposerDraft(runtime: AssistantRuntime, { threadId, ownsComp
     if (composer != null) putDraft(threadId, composer, draft);
   }, [threadId, ownsComposer]);
 
-  // Handoff: the chat just opened in a workspace tab, which has its own
-  // composer. Whatever this one holds (a restored draft, or text typed in the
-  // chat column) goes to the stash for the tab, and is cleared here so it cannot
-  // come back stale.
+  // The workspace tab takes over this composer through the stash.
   const wasShownInTabRef = useRef(shownInTab);
   useEffect(() => {
     const wasShownInTab = wasShownInTabRef.current;

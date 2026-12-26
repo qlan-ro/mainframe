@@ -96,7 +96,9 @@ describe('useStartTodoSession', () => {
     expect(switchToThread).toHaveBeenCalledExactlyOnceWith('chat-9');
     expect(new Set(requestIds()).size).toBe(2);
   });
+});
 
+describe('task prefill', () => {
   it('keeps what was typed in the session above its first message', async () => {
     composerText = 'Use the new API';
     const { result } = renderHook(() => useStartTodoSession(PORT));
@@ -126,7 +128,9 @@ describe('useStartTodoSession', () => {
 
     expect(setText).toHaveBeenCalledWith('Implement the thing');
   });
+});
 
+describe('task images', () => {
   it('attaches the images of the task to the new chat', async () => {
     const meta = { id: 'a1', filename: 'crash.png', mimeType: 'image/png', sizeBytes: 3, createdAt: '2026-01-01' };
     vi.mocked(listAttachments).mockResolvedValue([meta]);

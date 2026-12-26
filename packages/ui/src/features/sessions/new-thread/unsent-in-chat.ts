@@ -1,11 +1,11 @@
 /** What was written for a chat of the active worker and never sent, wherever it waits. A hand-off asks before the chat goes. */
 import { boundSummary, NOTHING_BOUND } from '@/features/chat/composer/draft-content/bound-content';
 import type { DraftCodeNote, DraftItem } from '@/features/chat/composer/draft-content/draft-content-store';
-import { restOf } from '@/features/chat/composer/draft-content/draft-rest';
-import { filesAtRisk, keepBox } from '@/features/chat/outbox/keep-box';
-import { writtenNow } from '@/features/chat/outbox/open-composers';
-import { recordsOf } from '@/features/chat/outbox/outbox';
-import { isEmptyDraft, joinDrafts, peekStash, type DraftStash } from '@/features/chat/runtime/draft-stash';
+import { restOf, takeRest } from '@/features/chat/composer/draft-content/draft-rest';
+import { filesAtRisk, keepBox, saveBox } from '@/features/chat/outbox/keep-box';
+import { writtenNow, clearOpen } from '@/features/chat/outbox/open-composers';
+import { recordsOf, placedIn } from '@/features/chat/outbox/outbox';
+import { isEmptyDraft, joinDrafts, peekStash, takeStash, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { wholeDraft } from '@/features/chat/runtime/take-drafts';
 import { typedNotesOf, type PendingNote } from '@/features/editor/inline-comments/pending-notes-store';
 import { isDraftSessionId } from '@/store/layout-persist';
@@ -17,7 +17,8 @@ export function chatIdOf(threadId: string): string | undefined {
   return controller?.hasRemoteId() ? controller.getDaemonId() : undefined;
 }
 
-const composersOf = (chatId: string) => writtenNow().filter(({ threadId }) => chatIdOf(threadId) === chatId);
+const composersOf = (chatId: string) =>
+  writtenNow().filter(({ threadId }) => (chatIdOf(threadId) ?? threadId) === chatId);
 /** A chat keeps the id of the draft it was until the next start. */
 const threadsOf = (chatId: string) => [...new Set([chatId, ...composersOf(chatId).map(({ threadId }) => threadId)])];
 
@@ -76,9 +77,24 @@ export function hasUnsentMessage(chatId: string): boolean {
 }
 
 /** Puts it in the outbox, which brings it back should the app quit. Answers with the record `forgetTyped` is for. */
-export function keepUnsent(chatId: string): string | undefined {
+function latest(chatId: string) {
   const box = boxOf(chatId);
   const bound = box.rest?.bound ?? NOTHING_BOUND;
   const { items, apart } = withTyped(bound.items, typedIn(chatId));
-  return keepBox(chatId, { ...box, rest: { ...box.rest, bound: { ...bound, items } } }, apart);
+  return { box: { ...box, rest: { ...box.rest, bound: { ...bound, items } } }, apart };
+}
+export function keepUnsent(chatId: string) {
+  if (chatControllerRegistry.get(chatId)?.getState().chatConfig?.temporary) return;
+  const { box, apart } = latest(chatId);
+  return keepBox(chatId, box, apart);
+}
+export function flushBox(chatId: string) {
+  if (placedIn(chatId).length) saveBox(chatId, latest(chatId).box);
+}
+export function emptyBox(chatId: string) {
+  for (const thread of threadsOf(chatId)) {
+    takeRest(thread);
+    takeStash(thread);
+    clearOpen(thread);
+  }
 }

@@ -54,6 +54,7 @@ function show(host: ChatActionHost, record: OutboxRecord, queueing?: boolean): v
 /** Rejects when the message could not be written; its record says why. */
 export async function deliver(host: ChatActionHost, first: OutboxRecord, how: Delivery = {}): Promise<void> {
   const { id } = first;
+  let active = first;
   show(host, first, how.queueing);
   if (!first.queued && !how.attempt) host.dispatch({ type: 'run.started', optimistic: true });
   const attempt = how.attempt ?? host.beginSend();
@@ -70,10 +71,11 @@ export async function deliver(host: ChatActionHost, first: OutboxRecord, how: De
     const record = change(id, ['sending'], () => ({ written: true, messageId: undefined }), first.token);
     // Removed, or found in the conversation, while it waited.
     if (!record) return host.dispatch({ type: 'local.message.reconciled', clientId: id });
+    active = record;
     await write(host, record, attempt, how.queueing);
   } catch (error) {
-    if (error instanceof StoppedBeforeWrite) return overtaken(host, first, error, how.before);
-    const failed = fail(host, id, error, false, first.token);
+    if (error instanceof StoppedBeforeWrite) return overtaken(host, active, error, how.before);
+    const failed = fail(host, id, error, false, active.token);
     // Whoever pressed Send now says it.
     if (failed && !how.before) reportUnsent(failed);
     throw error;

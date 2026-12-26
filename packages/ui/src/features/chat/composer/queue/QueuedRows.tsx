@@ -74,6 +74,41 @@ function IconAction({
   );
 }
 
+function rowActions(row: QueueRow) {
+  return (
+    <>
+      {row.onMarkSent && (
+        <Button type="button" variant="ghost" size="xs" onClick={row.onMarkSent} className="shrink-0">
+          Mark as sent
+        </Button>
+      )}
+      {row.action && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          data-testid={row.action.testId}
+          onClick={row.action.onClick}
+          className="shrink-0 font-semibold text-accent-ink hover:text-accent-ink"
+        >
+          {row.action.icon}
+          {row.action.label}
+        </Button>
+      )}
+      {row.onEdit && (
+        <IconAction label="Edit" testId="chat-queued-edit" onClick={row.onEdit}>
+          <PencilIcon className="size-4" />
+        </IconAction>
+      )}
+      {row.onRemove && (
+        <IconAction label="Remove" testId="chat-queued-cancel" onClick={row.onRemove}>
+          <XIcon className="size-4" />
+        </IconAction>
+      )}
+    </>
+  );
+}
+
 function Row({ row, number, alone }: { row: QueueRow; number: number; alone: boolean }) {
   const text = visibleMessageText(row.content);
   const files = row.attachments > 0 ? `${row.attachments} file${row.attachments === 1 ? '' : 's'}` : '';
@@ -111,34 +146,7 @@ function Row({ row, number, alone }: { row: QueueRow; number: number; alone: boo
         {row.detail && <span className="text-meta/[1.3] text-muted-foreground">{row.detail}</span>}
       </span>
       {files && <span className="shrink-0 text-xs text-muted-foreground">{files}</span>}
-      {row.onMarkSent && (
-        <Button type="button" variant="ghost" size="xs" onClick={row.onMarkSent} className="shrink-0">
-          Mark as sent
-        </Button>
-      )}
-      {row.action && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          data-testid={row.action.testId}
-          onClick={row.action.onClick}
-          className="shrink-0 font-semibold text-accent-ink hover:text-accent-ink"
-        >
-          {row.action.icon}
-          {row.action.label}
-        </Button>
-      )}
-      {row.onEdit && (
-        <IconAction label="Edit" testId="chat-queued-edit" onClick={row.onEdit}>
-          <PencilIcon className="size-4" />
-        </IconAction>
-      )}
-      {row.onRemove && (
-        <IconAction label="Remove" testId="chat-queued-cancel" onClick={row.onRemove}>
-          <XIcon className="size-4" />
-        </IconAction>
-      )}
+      {rowActions(row)}
     </div>
   );
 }
@@ -190,7 +198,7 @@ function useHeldRows(takeBack: TakeBack): QueueRow[] {
       !daemonHas.has(messageId ?? ''),
   );
   const busy = rows.some(({ state }) => state === 'sending');
-  return rows.map(({ id, state, message, reason, unsaved }) => {
+  return rows.map(({ id, state, message, reason, unsaved, lost }) => {
     const files = message?.attachmentIds ?? message?.attachments ?? [];
     const base = { messageId: id, content: message?.text ?? '', attachments: files.length };
     // On its way: nothing to press until it is in or comes back.
@@ -203,8 +211,8 @@ function useHeldRows(takeBack: TakeBack): QueueRow[] {
     return {
       ...base,
       failure: state === 'uncertain' ? UNCONFIRMED : `Not sent: ${reason}`,
-      detail: unsaved && UNSAVED,
-      action: busy ? undefined : { label, testId: 'chat-queued-send-now', onClick: send },
+      detail: lost?.length ? lost.join(', ') : unsaved && UNSAVED,
+      action: busy || lost?.length ? undefined : { label, testId: 'chat-queued-send-now', onClick: send },
       onEdit: () => takeBack.edit(id, 'below'),
       onRemove: () => drop(id, REMOVABLE),
     };

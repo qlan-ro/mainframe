@@ -34,6 +34,7 @@ export function DraftKeeper({ chatId }: { chatId: string }): null {
     chatId,
     () => latest.current,
     () => aui.thread.composer().setText(''),
+    () => aui.thread.composer().reset(),
   );
 
   useEffect(() => {

@@ -52,12 +52,16 @@ export async function start() {
 export type App = Awaited<ReturnType<typeof start>>;
 
 /** Presses Hand off in the dialog, whose plan was just read. */
-export async function handOff(app: App, leftOut?: string[]) {
+export async function requestMove(app: App, leftOut?: string[]) {
   const here = app.fixedWorker({ id: 'local', label: 'This Mac' });
   const there = app.fixedWorker({ id: 'studio', label: 'Studio' });
   const to = { sourceId: 'local', chatId: 'c1', workerId: LINK_ID, projectId: 'p9', adapterId: 'claude' };
   const plan = await app.planMove(to, here.moves, there.moves);
   app.startMove({ plan: { ...plan, leftOut }, to: { id: 'studio', label: 'Studio' }, localId: 'p1' });
+}
+
+export async function handOff(app: App, leftOut?: string[]) {
+  await requestMove(app, leftOut);
   return app.moveOf('local', 'c1')!.moveId;
 }
 

@@ -2,6 +2,7 @@
  * Carries moves out while the app is open, whatever is on screen and whichever worker is active. A record is
  * saved before the first byte leaves, so a restart settles what was cut short. It never goes on after quitting.
  */
+import { forgetTyped } from '../chat/outbox/keep-box';
 import { holdMove, releaseMove } from '../chat/outbox/move-records';
 import { cloudId } from '../chat/outbox/scope';
 import { mfToast } from '@/lib/toast';
@@ -160,17 +161,21 @@ export function startMove(job: MoveJob): void {
   const { plan, to } = job;
   const { sourceId, chatId } = plan;
   if (isUnderWay(moveOf(sourceId, chatId))) return;
-  let record: MoveRecord;
+  let record: MoveRecord | undefined;
   try {
     record = recordOf(job);
     holdMove(record.moveId, { workerId: sourceId, chatId }, record.owner);
+    moveRecords.begin(record);
   } catch {
+    if (record) {
+      releaseMove(record.moveId);
+      forgetTyped(record.typedId);
+    }
     mfToast.error('Could not save your message.');
     return;
   }
   const { moveId } = record;
   const stop = new AbortController();
-  moveRecords.save(record);
   working.add(moveId);
   cancellable.set(moveId, stop);
   destinations.set(moveId, to);

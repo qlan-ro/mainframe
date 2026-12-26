@@ -38,6 +38,8 @@ export interface OutboxRecord {
   readonly token?: symbol;
   readonly inQueue?: true;
   readonly changed?: true;
+  readonly original?: OutgoingMessage;
+  readonly localFiles?: readonly string[];
   readonly typed?: true;
   readonly fileNames?: readonly string[];
   readonly by: string;
@@ -90,11 +92,11 @@ function storedSetup(setup: DraftCfg | undefined): DraftCfg | undefined {
   return { ...rest, ...(task && { task: { title: task.title, prompt: task.prompt } }) };
 }
 
-function lostNames({ message, draft, lost = [] }: OutboxRecord): string[] {
+function lostNames({ message, draft, lost = [], localFiles = [] }: OutboxRecord): string[] {
   const uploaded = (message?.attachmentIds?.length ?? 0) > 0;
   const files = uploaded ? [] : (message?.attachments ?? draft?.attachments ?? []).map(({ name }) => name);
   const reference = message?.sendMeta?.turnContext?.fileReference?.name;
-  return [...new Set([...lost, ...files, ...(reference ? [reference] : [])])];
+  return [...new Set([...lost, ...localFiles, ...files, ...(reference ? [reference] : [])])];
 }
 
 /**
@@ -103,50 +105,15 @@ function lostNames({ message, draft, lost = [] }: OutboxRecord): string[] {
  */
 export function stored(record: OutboxRecord, room: number): string | undefined {
   if (record.temporary !== false) return undefined;
-  const {
-    id,
-    account,
-    worker,
-    chat,
-    key,
-    state,
-    at,
-    database,
-    cloud,
-    inQueue,
-    changed,
-    typed,
-    fileNames,
-    by,
-    projectId,
-    messageId,
-    message,
-    draft,
-  } = record;
+  const { id, account, worker, chat, key, state, at, by, database, cloud } = record;
+  const { inQueue, changed, typed, fileNames, projectId, messageId, message, draft } = record;
   const { first, queued, stopped, bubble, box, written, maybe, reason, remedy, setup } = record;
   const lost = lostNames(record);
   const delivery = message?.sendMeta?.delivery;
   const { items, sources } = packSources((draft?.items ?? []).map(storedItem), room);
   return JSON.stringify({
-    ...{
-      id,
-      account,
-      worker,
-      chat,
-      key,
-      state,
-      at,
-      database,
-      cloud,
-      inQueue,
-      changed,
-      typed,
-      fileNames,
-      by,
-      projectId,
-      messageId,
-      temporary: false,
-    },
+    ...{ id, account, worker, chat, key, state, at, by, database, cloud, temporary: false },
+    ...{ inQueue, changed, typed, fileNames, projectId, messageId },
     ...{ first, queued, stopped, bubble, box, written, maybe, reason, remedy, setup: storedSetup(setup) },
     ...(lost.length > 0 && { lost }),
     ...(sources.length > 0 && { sources }),
