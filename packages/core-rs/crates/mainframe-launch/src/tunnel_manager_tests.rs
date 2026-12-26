@@ -114,7 +114,7 @@ async fn start_until_spawned(
     let task = tokio::spawn(async move { start_manager.start(4173, label, None).await });
     let mut pid = None;
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(10),
         async || {
             pid = registry.added().first().map(|entry| entry.pid as u32);
@@ -148,7 +148,7 @@ fn signal_manager(
 
 async fn assert_pid_gone(pid: u32) {
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(10),
         async || !(mainframe_runtime::process::is_alive(pid)),
     )

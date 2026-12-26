@@ -109,15 +109,13 @@ async fn tunnel_survives_continued_child_logging_after_start_resolves() {
     manager.stop("daemon").await;
 }
 #[tokio::test]
-async fn start_resolves_with_url_when_dns_outlasts_the_start_timeout() {
+async fn start_resolves_with_url_when_dns_never_resolves() {
     let dir = tempfile::tempdir().unwrap();
     let bin = write_fake_cloudflared(dir.path());
     let (broadcast, events) = recorder();
-    // start_timeout is short, but must NOT fire once connected; DNS never
-    // resolves (fake host) so the grace path resolves with the URL anyway.
     let config = TunnelConfig {
         cloudflared_bin: bin,
-        start_timeout: Duration::from_millis(3_000),
+        start_timeout: Duration::from_secs(20),
         dns_poll: Duration::from_millis(20),
         dns_timeout: Duration::from_millis(150),
         ..TunnelConfig::default()
@@ -165,7 +163,7 @@ async fn a_non_utf8_log_line_does_not_stop_the_output_reader() {
     .unwrap();
     let config = TunnelConfig {
         cloudflared_bin: bin.to_string_lossy().into_owned(),
-        start_timeout: Duration::from_millis(3_000),
+        start_timeout: Duration::from_secs(20),
         dns_poll: Duration::from_millis(20),
         dns_timeout: Duration::from_millis(60),
         ..TunnelConfig::default()

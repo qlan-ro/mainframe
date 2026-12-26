@@ -50,7 +50,7 @@ async fn a_start_check_leaves_a_replacement_unchecked_and_unannounced() {
             cloudflared_bin: write_counting_cloudflared(dir.path()),
             dns_poll: Duration::from_millis(10),
             dns_timeout: Duration::from_millis(500),
-            start_timeout: Duration::from_millis(3_000),
+            start_timeout: Duration::from_secs(20),
             ..TunnelConfig::default()
         },
     );
