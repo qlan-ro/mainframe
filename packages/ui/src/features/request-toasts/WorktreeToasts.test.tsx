@@ -76,7 +76,7 @@ afterEach(() => {
   preferences.persist.clearStorage();
 });
 
-it('keeps the grouped permission actionable and restores only the pending offer when busy', async () => {
+it('keeps the queued permission actionable and restores only the pending offer when busy', async () => {
   const view = render(app(true));
   act(() =>
     rig.acpClient.emitPermissionRequest('gate', {
@@ -97,10 +97,11 @@ it('keeps the grouped permission actionable and restores only the pending offer 
     }),
   );
   for (const branch of ['one', 'two', 'three']) raise(branch);
-  expect(await screen.findByText('1 tool request, 3 new worktrees')).toBeInTheDocument();
+  expect(await screen.findByText('3 more waiting')).toBeInTheDocument();
   showOffers(false);
-  await waitFor(() => expect(screen.queryByText('1 tool request, 3 new worktrees')).toBeNull());
-  await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Allow once' })));
+  await waitFor(() => expect(screen.queryByText('3 more waiting')).toBeNull());
+  const allow = await screen.findByRole('button', { name: 'Allow once' });
+  await act(async () => fireEvent.click(allow));
   expect(rig.acpClient.respondCalls.map(({ id }) => id)).toEqual(['gate']);
   view.rerender(app(false, true));
   raise('four');

@@ -1,3 +1,5 @@
+import { useLayoutStore } from '@/store/layout';
+import { useDelegatedGates } from '../chat/gates/delegated-gates-store';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
@@ -11,8 +13,7 @@ import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { Toaster } from '@/components/ui/sonner';
 import { RequestToasts } from './RequestToasts';
 
-// A plain factory, not a component: the React Compiler would memoise a wrapper's
-// children, and `rerender` would then never reach RequestToasts.
+// A component wrapper would memoise the children and skip rerenders.
 const app = () => (
   <>
     <Toaster visibleToasts={5} />
@@ -20,29 +21,19 @@ const app = () => (
   </>
 );
 
-/** Request toasts on screen: sonner keeps a dismissed toast for its exit animation, marked removed. */
-const liveToasts = () =>
-  [...document.querySelectorAll('[data-sonner-toast]:not([data-removed="true"])')].filter((toast) =>
-    toast.querySelector('[data-request-key]'),
-  );
 const expectToasts = (count: number) =>
   waitFor(() =>
-    expect(liveToasts().map((toast) => toast.querySelector('[data-title]')?.textContent)).toHaveLength(count),
+    expect(document.querySelectorAll('[data-sonner-toast]:not([data-removed="true"]) [data-request-key]')).toHaveLength(
+      count,
+    ),
   );
-const groupToast = (title: string) =>
-  liveToasts().find((toast) => toast.querySelector('[data-title]')?.textContent === title);
-
 vi.mock('@/lib/api/chats', () => ({
   getChat: vi.fn().mockResolvedValue(null),
   getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
   resumeChat: vi.fn().mockResolvedValue(undefined),
 }));
 
-const source = vi.hoisted(() => ({
-  items: [] as unknown[],
-  active: 'foreground',
-  controllers: new Map<string, unknown>(),
-}));
+const source = vi.hoisted(() => ({ items: [] as unknown[], active: 'foreground', controllers: new Map() }));
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (read: (state: unknown) => unknown) => read({ threadListItem: { remoteId: source.active } }),
 }));
@@ -97,8 +88,7 @@ describe('request toast sync', () => {
   });
   afterEach(async () => {
     cleanup();
-    // Sonner removes a dismissed toast on a 200 ms timer; let it fire while the
-    // DOM still exists, or it lands after the environment is torn down.
+    // Let Sonner’s exit timer finish before teardown.
     await new Promise((resolve) => setTimeout(resolve, 250));
     vi.restoreAllMocks();
     source.controllers.clear();
@@ -156,7 +146,6 @@ describe('request toast sync', () => {
     const alias = { ...current, id: '__LOCALID_old', custom: { ...current.custom, hasPending: false } };
     source.items = [current, alias];
     const view = render(app());
-    expect(await screen.findByText('Tool request · background')).toBeInTheDocument();
     await expectToasts(1);
     source.active = 'background';
     view.rerender(app());
@@ -224,28 +213,86 @@ describe('request toast sync', () => {
     expect(text).toHaveClass('stored-order', 'whitespace-pre-wrap');
   });
 
-  it('shows three requests apart and folds a fourth into one group per session, oldest first, keeping the focus', async () => {
+  it('shows only the oldest request, lets me pick another and put it aside without answering', async () => {
     source.items = [session('background'), session('other')];
     controller('background', request('b', 3), request('a', 1));
     const publish = controller('other', request('c', 2));
-    const order = (root: ParentNode) =>
-      [...root.querySelectorAll('[data-request-key]')].map(
-        (node) => JSON.parse(node.getAttribute('data-request-key')!)[2],
-      );
     render(app());
-    await waitFor(() => expect(order(document)).toEqual(['b', 'c', 'a']));
-    expect(screen.queryByTestId('request-toast-session-group')).toBeNull();
+    const waiting = await screen.findByRole('button', { name: '2 more waiting' });
+    await expectToasts(1);
+    expect(screen.getByText('Tool request · background')).toBeVisible();
+    fireEvent.click(waiting);
+    fireEvent.click(await screen.findByRole('button', { name: /other/ }));
+    expect(await screen.findByText('Tool request · other')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+    act(() => publish(request('c', 2), request('d', 4)));
+    expect(await screen.findByText('Tool request · background')).toBeVisible();
+    expect(screen.getByText('2 more waiting')).toBeVisible();
+  });
 
-    screen.getAllByRole('button', { name: 'Allow once' })[2]!.focus();
-    act(() => publish(request('d', 4), request('c', 2)));
-    await waitFor(() => expect(groupToast('background')?.querySelector('summary')).toHaveFocus());
-    const groups = ['background', 'other'].map((chat) => {
-      const toast = groupToast(chat)!;
-      return [toast.querySelector('summary')!.textContent, ...order(toast)];
-    });
-    expect(groups).toEqual([
-      ['2 tool requests', 'a', 'b'],
-      ['2 tool requests', 'c', 'd'],
-    ]);
+  it('pauses between requests when the first is answered', async () => {
+    const publish = controller('background', request('a'), request('b', 2));
+    render(app());
+    await screen.findByText('1 more waiting');
+    act(() => publish(request('b', 2)));
+    await expectToasts(0);
+    await expectToasts(1);
+  });
+
+  it('hides the request only while Home shows Needs you', async () => {
+    const home = document.createElement('div');
+    home.innerHTML = '<div data-testid="home-overview"><div data-testid="needs-you"></div></div>';
+    document.body.append(home);
+    try {
+      render(app());
+      home.setAttribute('inert', '');
+      await expectToasts(1);
+      home.removeAttribute('inert');
+      await expectToasts(0);
+    } finally {
+      home.remove();
+    }
+  });
+
+  it('avoids repeating a visible workspace chat or a delegated request in that chat', async () => {
+    const previous = useLayoutStore.getState();
+    try {
+      render(app());
+      await expectToasts(1);
+      const show = (chatId: string) =>
+        act(() =>
+          useLayoutStore.setState({
+            layout: { ...previous.layout, top: ['chat', 'workspace'] },
+            run: {
+              dir: 'v',
+              flex: [1, 1],
+              panes: [{ id: 'p', active: 't', tabs: [{ id: 't', title: 'Tab', kind: 'chat', chatId }] }],
+            },
+          }),
+        );
+      show('background');
+      await expectToasts(0);
+      show('parent');
+      await expectToasts(1);
+      act(() =>
+        useDelegatedGates.getState().report({
+          chatId: 'background',
+          parentChatId: 'parent',
+          taskId: 'task',
+          topTaskId: 'task',
+          title: 'Task',
+          parentTitle: undefined,
+          entries: [request('tool')],
+          adapterId: undefined,
+          mode: undefined,
+          reply: vi.fn(),
+        }),
+      );
+      await expectToasts(0);
+    } finally {
+      cleanup();
+      useLayoutStore.setState(previous);
+      useDelegatedGates.getState().clear('parent', 'task');
+    }
   });
 });

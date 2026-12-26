@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, X } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 import { openSessionById } from '@/lib/session-nav';
 import { mfToast } from '@/lib/toast';
@@ -129,53 +130,85 @@ export function describeGate(entry: ChatPermissionEntry, reply: ReplyFn, chatId:
 }
 
 /** A request's text and buttons, drawn in the description slot of its sonner toast. */
-export function RequestToastBody({ request, heading = false }: { request: RequestToast; heading?: boolean }) {
+export function RequestToastBody({ request, queued = false }: { request: RequestToast; queued?: boolean }) {
   return (
     <div data-request-key={request.key} className="flex flex-col gap-1.5">
-      {heading && <p className="font-medium text-popover-foreground wrap-anywhere">{request.title}</p>}
       <p
         className={cn('wrap-anywhere', request.storedOrder && 'stored-order font-mono text-xs whitespace-pre-wrap')}
         dir={request.storedOrder ? 'ltr' : 'auto'}
       >
         {request.description}
       </p>
-      <RequestToastActions request={request} />
+      <RequestToastActions request={request} queued={queued} />
     </div>
   );
 }
 
-/** Several requests from one session in one toast, folded behind a summary. */
-export function RequestGroupBody({
-  requests,
-  claimFocus,
-}: {
+interface QueueProps {
+  current: RequestToast;
+  expanded: boolean;
+  toggle: () => void;
   requests: readonly RequestToast[];
-  claimFocus: () => boolean;
-}) {
-  const summary = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (claimFocus()) summary.current?.focus();
-  }, [claimFocus]);
+  select: (key: string) => void;
+}
+
+export function RequestGroupBody({ requests, select, current, expanded, toggle }: QueueProps) {
+  const open = current.actions.find((item) => item.id === 'open-session');
+  if (!requests.length) return null;
   return (
-    <details className="group/requests">
-      <summary
-        ref={summary}
-        data-testid="request-toast-session-group"
-        className="flex cursor-pointer list-none items-center gap-1 rounded-sm focus-visible:focus-line [&::-webkit-details-marker]:hidden"
-      >
-        {requestSummary(requests.map((request) => request.asks))}
-        <ChevronRight aria-hidden className="size-3.5 shrink-0 group-open/requests:rotate-90" />
-      </summary>
-      <div className="mt-2 flex flex-col gap-3">
-        {requests.map((request) => (
-          <RequestToastBody key={request.key} request={request} heading />
-        ))}
+    <div className="mt-2 border-t border-current/20 pt-1.5">
+      <div className="flex items-center justify-between" data-request-actions="">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          title={requestSummary(requests.map((item) => item.asks))}
+          data-testid="request-toast-waiting"
+          className="flex items-center gap-1 py-1 focus-visible:focus-line"
+          onClick={toggle}
+        >
+          {requests.length} more waiting
+          <ChevronDown aria-hidden className={cn('size-3', !expanded && '-rotate-90')} />
+        </button>
+        {open && (
+          <button
+            type="button"
+            data-testid="request-toast-open-session"
+            data-button=""
+            data-cancel={open.main ? undefined : ''}
+            onClick={open.run}
+          >
+            {open.label}
+          </button>
+        )}
       </div>
-    </details>
+      {expanded && <WaitingList requests={requests} select={select} />}
+    </div>
   );
 }
 
-function RequestToastActions({ request }: { request: RequestToast }) {
+export function RequestTitle({ request, later }: { request: RequestToast; later: () => void }) {
+  return (
+    <div className="flex items-center gap-1">
+      <span className="min-w-0 flex-1">
+        <FadeLabel>
+          {request.title} · {request.session}
+        </FadeLabel>
+      </span>
+      <button
+        type="button"
+        data-testid="request-toast-later"
+        aria-label="Later"
+        title="Later"
+        className="shrink-0 rounded-full p-1 opacity-0 hover:bg-sidebar-accent focus-visible:focus-line [[data-sonner-toast]:hover_&]:opacity-100 [[data-sonner-toast]:focus-within_&]:opacity-100"
+        onClick={later}
+      >
+        <X aria-hidden className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
+function RequestToastActions({ request, queued }: { request: RequestToast; queued: boolean }) {
   const [answering, setAnswering] = useState(false);
 
   async function invoke(action: Action) {
@@ -199,18 +232,41 @@ function RequestToastActions({ request }: { request: RequestToast }) {
 
   return (
     <div data-request-actions="" className="flex flex-wrap justify-end gap-1.5">
-      {request.actions.map((action) => (
+      {request.actions
+        .filter((action) => !queued || action.id !== 'open-session')
+        .map((action) => (
+          <button
+            key={action.id}
+            type="button"
+            data-button=""
+            data-cancel={action.main ? undefined : ''}
+            className="max-w-full disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={action.disabled || (answering && action.id !== 'open-session')}
+            onClick={() => void invoke(action)}
+            data-testid={`request-toast-${action.id}`}
+          >
+            {action.label}
+          </button>
+        ))}
+    </div>
+  );
+}
+
+function WaitingList({ requests, select }: Pick<QueueProps, 'requests' | 'select'>) {
+  return (
+    <div className="max-h-[32vh] overflow-auto">
+      {requests.map((item) => (
         <button
-          key={action.id}
+          key={item.key}
           type="button"
-          data-button=""
-          data-cancel={action.main ? undefined : ''}
-          className="max-w-full disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={action.disabled || (answering && action.id !== 'open-session')}
-          onClick={() => void invoke(action)}
-          data-testid={`request-toast-${action.id}`}
+          data-testid={`request-toast-pick-${item.key}`}
+          className="flex w-full items-center gap-2 rounded-md p-1 text-start hover:bg-sidebar-accent focus-visible:focus-line-inset"
+          onClick={() => select(item.key)}
         >
-          {action.label}
+          <span className="min-w-0 flex-1">
+            <FadeLabel>{item.session}</FadeLabel>
+          </span>
+          <span className="text-meta text-muted-foreground">{item.title}</span>
         </button>
       ))}
     </div>
