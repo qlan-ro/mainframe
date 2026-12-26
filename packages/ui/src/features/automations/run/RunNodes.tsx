@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { AutomationStep } from '../contract';
-import { stepLabel } from '../domain/tokens';
+import { PlannedRow } from './PlannedRow';
+import type { PlannedStep } from './run-plan';
 import {
   isKeptGoing,
   nodeLabel,
@@ -36,8 +36,8 @@ function failed(node: RunNode): boolean {
   return nodeStatus(node) === 'failed' || (node.type === 'block' && childrenOf(node).some(failed));
 }
 
-const isDone = ({ nodes }: NodeGroup) =>
-  nodes.every((n) => !failed(n) && ['succeeded', 'skipped'].includes(nodeStatus(n)));
+const isDone = ({ nodes, plan }: NodeGroup) =>
+  !plan?.length && nodes.every((n) => !failed(n) && ['succeeded', 'skipped'].includes(nodeStatus(n)));
 
 const placeOf = ({ label, item }: NodeGroup) => label + (item ? ` · ${item}` : '');
 
@@ -68,7 +68,9 @@ function Group({ id, group, context }: GroupProps) {
           trailing={<Duration nodes={group.nodes} />}
         />
       )}
-      {(!fold || expanded) && <RunNodes nodes={group.nodes} context={context} place={fold ? undefined : label} />}
+      {(!fold || expanded) && (
+        <RunNodes nodes={group.nodes} plan={group.plan} context={context} place={fold ? undefined : label} />
+      )}
     </div>
   );
 }
@@ -129,12 +131,11 @@ interface Props {
   context: RunRowContext;
   /** The pass or branch these belong to. */
   place?: string;
-  /** Steps that have not started yet. */
-  plan?: AutomationStep[];
+  /** Steps that have not run. */
+  plan?: PlannedStep[];
 }
 
-export function RunNodes({ nodes, context, place, plan = [] }: Props) {
-  const recorded = new Set(nodes.map((n) => n.ref));
+export function RunNodes({ nodes, context, place, plan }: Props) {
   return (
     <>
       {nodes.map((node) =>
@@ -144,16 +145,9 @@ export function RunNodes({ nodes, context, place, plan = [] }: Props) {
           <BlockRow key={node.ref} node={node} context={context} place={place} />
         ),
       )}
-      {plan
-        .filter((step) => !recorded.has(step.id))
-        .map((step) => (
-          <RunRow
-            key={step.id}
-            status="upcoming"
-            label={stepLabel(step, context.catalog)}
-            testId={`automations-run-upcoming-${step.id}`}
-          />
-        ))}
+      {plan?.map((planned) => (
+        <PlannedRow key={planned.ref} planned={planned} context={context} />
+      ))}
     </>
   );
 }

@@ -19,6 +19,7 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
     waitingReason: chat.waitingReason,
     waitingText: chat.waitingText,
     failedAt: chat.failedAt,
+    failureReason: chat.failureReason,
     taskKey: chat.taskKey,
     projectId: chat.projectId,
     adapterId: chat.adapterId,

@@ -26,11 +26,18 @@ it('chooses a project by name from the keyboard', async () => {
   expect(picker).toHaveTextContent('All projects');
 });
 
-it.each([
-  ['no project exists', [], null],
-  ['the only project is chosen', PROJECTS.slice(0, 1), 'p1'],
-])('offers no choice when %s', (_name, projects, value) => {
-  const { container } = render(<AutomationProjectPicker projects={projects} value={value} onChange={vi.fn()} />);
+it('names the only project, and goes back from it to all projects', async () => {
+  const onChange = vi.fn();
+  render(<AutomationProjectPicker projects={PROJECTS.slice(0, 1)} value="p1" onChange={onChange} />);
+  const picker = screen.getByRole('combobox', { name: 'Project' });
+  expect(picker).toHaveTextContent('Alpha');
+  await userEvent.click(picker);
+  await userEvent.click(screen.getByRole('option', { name: 'All projects' }));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(null);
+});
+
+it('offers no choice when no project exists', () => {
+  const { container } = render(<AutomationProjectPicker projects={[]} value={null} onChange={vi.fn()} />);
   expect(container).toBeEmptyDOMElement();
 });
 

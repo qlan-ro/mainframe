@@ -27,6 +27,7 @@ fn authed_routes() -> Vec<(Method, &'static str)> {
         (Method::POST, "/api/automations/a1/runs"),
         (Method::GET, "/api/automations/a1/runs"),
         (Method::GET, "/api/automation-runs/r1"),
+        (Method::GET, "/api/automation-runs/r1/output?step=s1"),
         (Method::POST, "/api/automation-runs/r1/cancel"),
         (Method::GET, "/api/automation-interactions"),
         (Method::POST, "/api/automation-interactions/i1/respond"),

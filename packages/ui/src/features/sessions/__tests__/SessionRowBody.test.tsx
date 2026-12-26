@@ -97,6 +97,15 @@ it('shows the last answer after restarting without a live chat controller', () =
   expect(screen.getByText('The tests passed.')).toBeVisible();
 });
 
+it('says why a session failed and since when, instead of its last answer', () => {
+  const failedAt = new Date(Date.now() - 5 * 60_000).toISOString();
+  const item = rowItem('failed', { failedAt, failureReason: 'The usage limit was reached.', lastAnswer: 'Earlier' });
+  render(<SessionActivity custom={item.custom} unread />);
+  expect(screen.getByText('Failed').parentElement).toHaveTextContent('Failed · 5m');
+  expect(screen.getByText('The usage limit was reached.')).toBeVisible();
+  expect(screen.queryByText('Earlier')).toBeNull();
+});
+
 it('marks only the viewed failure as read, even when two workers use the same session ID', async () => {
   const failed = rowItem('other', { displayStatus: 'idle', failedAt: '2026-12-01T10:00:00Z' });
   const seen = useSeenFailures.getState;

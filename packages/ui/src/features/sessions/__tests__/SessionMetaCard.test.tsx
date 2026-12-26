@@ -9,6 +9,25 @@ type Props = Partial<Parameters<typeof SessionMetaCard>[0]>;
 const LINES = ['temporary', 'forked-from', 'delegated-by', 'started-by', 'fork-count'];
 const linked = (title: string) => ({ kind: 'linked' as const, title });
 
+it.each<[string, Props]>([
+  ['atlas-web', { projectName: 'atlas-web' }],
+  ['No project', { projectName: 'scratch', noProject: true }],
+])('names the project as plain text like the other values: %s', (text, props) => {
+  render(
+    <SessionMetaCard
+      title="My Chat"
+      branchName="main"
+      worktreeMissing={false}
+      transcriptMissing={false}
+      detectedPrs={[]}
+      tags={[]}
+      {...props}
+    />,
+  );
+  expect(screen.getByTestId('sessions-meta-card-project').textContent).toBe(`Project${text}`);
+  expect(screen.getByTestId('sessions-meta-card-project').querySelector('svg')).toBeNull();
+});
+
 it.each<[string, Props, Record<string, string>]>([
   ['a plain chat', {}, {}],
   ['a chat whose forks are gone', { forkCount: 0 }, {}],

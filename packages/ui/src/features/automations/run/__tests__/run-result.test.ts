@@ -50,9 +50,6 @@ it('keeps the recorded output within reach when the lines leave parts of it out'
   expect(read(output).raw).toBe(JSON.stringify(output));
 });
 
-it.each([
-  ['an agent', { chatId: 'c' }, 'This result is too long to show here. Open the session to read it.'],
-  ['a command', {}, 'This result is too long to show here.'],
-])('says that an output of %s was cut', (_name, patch, line) => {
-  expect(read('[truncated — 40970 bytes]', patch)).toEqual({ lines: [line] });
+it('says how long a result is that the worker left out', () => {
+  expect(read('[truncated — 40970 bytes]')).toEqual({ lines: ['This result is 40 KB.'], cut: true });
 });

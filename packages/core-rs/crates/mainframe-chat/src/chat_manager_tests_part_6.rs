@@ -99,10 +99,13 @@ async fn a_send_the_adapter_refuses_restores_idle_and_drops_the_message() {
     let deps = FakeDeps::arc();
     let mgr = ChatManager::new(deps.clone());
     let session = RecSession::new("c1", false, true);
-    *session.send_err.lock().unwrap() = Some(AdapterError::Message("session t1 is archived".into()));
+    *session.send_err.lock().unwrap() =
+        Some(AdapterError::Message("session t1 is archived".into()));
     let failed_at = Some("2026-01-01T00:00:00.000Z".to_string());
     let mut failed = working_chat("c1", Some("t"), false);
     failed.failed_at = failed_at.clone();
+    let reason = Some("Usage limit reached".to_string());
+    failed.failure_reason = reason.clone();
     seed_active(&mgr, "c1", failed, session.clone());
 
     let err = mgr.send_message("c1", "continue", None, None).await;
@@ -120,9 +123,15 @@ async fn a_send_the_adapter_refuses_restores_idle_and_drops_the_message() {
         .find_map(|(_, patch)| patch.process_state)
         .expect("the rollback persists a process state");
     assert_eq!(last_patch, Some(ProcessState::Idle));
-    assert_eq!(chat.failed_at, failed_at);
+    assert_eq!(
+        (chat.failed_at, chat.failure_reason),
+        (failed_at.clone(), reason.clone())
+    );
     let stored = deps.store.updates.lock().unwrap().last().unwrap().1.clone();
-    assert_eq!(stored.failed_at, Some(failed_at));
+    assert_eq!(
+        (stored.failed_at, stored.failure_reason),
+        (Some(failed_at), Some(reason))
+    );
     assert!(
         mgr.get_messages("c1").await.is_empty(),
         "a refused send must not leave the undelivered message in the transcript"

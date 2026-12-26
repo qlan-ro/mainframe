@@ -1,29 +1,55 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import type { StepResult } from './run-result';
+import type { WholeResult } from './use-whole-results';
 
-export function RunResult({ lines, testId }: { lines: string[]; testId: string }) {
+const LINES = 8;
+const CHARS = 800;
+
+interface Props extends Pick<StepResult, 'lines' | 'cut'> {
+  /** How fetching the whole of a cut result went. */
+  whole?: WholeResult;
+  load: () => void;
+  testId: string;
+}
+
+const failureOf = ({ state, message }: WholeResult) =>
+  state === 'failed' ? ['Couldn’t load this result', message].filter(Boolean).join(' · ') : undefined;
+
+export function RunResult({ lines, cut = false, whole, load, testId }: Props) {
   const [all, setAll] = useState(false);
-  const long = lines.length > 8 || lines.some((line) => line.length > 800);
-  const shown = all ? lines : lines.slice(0, 8);
+  const refused = whole?.state === 'refused';
+  const long = cut ? !refused : lines.length > LINES || lines.some((line) => line.length > CHARS);
+  const expanded = all && !cut;
+  const shown = expanded ? lines : lines.slice(0, LINES);
   return (
     <div
       data-testid={testId}
       className="my-1 rounded-md bg-muted/50 px-3 py-2 text-body whitespace-pre-wrap wrap-anywhere"
     >
-      <ul>
-        {shown.map((line, i) => (
-          <li key={i}>{!all && line.length > 800 ? line.slice(0, 800) + '…' : line}</li>
-        ))}
-      </ul>
+      {refused ? (
+        <p role="status">{whole.message}</p>
+      ) : (
+        <ul>
+          {shown.map((line, i) => (
+            <li key={i}>{!expanded && line.length > CHARS ? line.slice(0, CHARS) + '…' : line}</li>
+          ))}
+        </ul>
+      )}
       {long && (
         <Button
           variant="ghost"
           size="xs"
           data-testid={`${testId}-more`}
-          aria-expanded={all}
-          onClick={() => setAll(!all)}
+          aria-expanded={expanded}
+          busy={whole?.state === 'loading'}
+          error={whole && failureOf(whole)}
+          onClick={() => {
+            setAll(!expanded);
+            if (cut) load();
+          }}
         >
-          {all ? 'Show less' : 'Show all'}
+          {expanded ? 'Show less' : 'Show all'}
         </Button>
       )}
     </div>

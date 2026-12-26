@@ -1,7 +1,7 @@
 import { Check, Circle, CircleHelp, Clock, Minus, TriangleAlert } from 'lucide-react';
 import type { AutomationRunStatus, AutomationStepStatus } from '../contract';
 
-export type RowState = AutomationStepStatus | 'upcoming' | 'attention';
+export type RowState = AutomationStepStatus | 'upcoming' | 'unstarted' | 'attention';
 
 export const RUN_STATUS_LABEL: Record<AutomationRunStatus, string> = {
   running: 'Running',
@@ -20,4 +20,5 @@ export const STEP_STATUS_META = {
   failed: { label: 'Failed', iconClass: 'text-fail', Icon: TriangleAlert },
   skipped: { label: 'Skipped', iconClass: 'text-muted-foreground', Icon: Minus },
   upcoming: { label: 'Upcoming', iconClass: 'text-muted-foreground', Icon: Circle },
+  unstarted: { label: 'Not started', iconClass: 'text-muted-foreground', Icon: Circle },
 };

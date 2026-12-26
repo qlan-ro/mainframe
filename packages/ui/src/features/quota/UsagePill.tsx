@@ -140,7 +140,7 @@ export function UsagePill({ provider }: { provider?: string } = {}) {
   const byId = useQuotaStore((state) => state.byId);
   const seeded = useQuotaStore((state) => state.seeded);
   const items = deriveUsageWindows(byId, now);
-  const selected = selectCollapsedUsageWindows(items);
+  const selected = selectCollapsedUsageWindows(items, now);
   const summary = provider ? pickerLimits(items.filter((item) => item.providerId === provider)) : selected;
   if (provider && !summary.length) return null;
   return (

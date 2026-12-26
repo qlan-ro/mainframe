@@ -1,13 +1,19 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/lib/use-now';
-import type { ActionCatalogEntry, AutomationInteractionSummary, AutomationTimelineEntry } from '../contract';
+import type {
+  ActionCatalogEntry,
+  AutomationDefinition,
+  AutomationInteractionSummary,
+  AutomationTimelineEntry,
+} from '../contract';
 import { RunInlineForm } from './RunInlineForm';
 import { RunRow, StateMark } from './RunRow';
-import { readResult } from './run-result';
+import { readResult, type StepResult } from './run-result';
 import { RunResult } from './RunResult';
 import { formatDuration, isKeptGoing, nodeLabel, type StepNode } from './run-timeline';
 import type { RowState } from './status-meta';
+import type { WholeResults } from './use-whole-results';
 
 export interface RunRowContext {
   catalog: ActionCatalogEntry[];
@@ -16,6 +22,8 @@ export interface RunRowContext {
   onInteractionSubmitted: () => void;
   onEditStep?: (id: string, reason: string) => void;
   waitingChats?: Set<string>;
+  definition?: AutomationDefinition;
+  whole?: WholeResults;
 }
 
 export function rowState(entry: AutomationTimelineEntry, waitingChats?: Set<string>): RowState {
@@ -34,21 +42,26 @@ function Duration({ entry, live }: { entry: AutomationTimelineEntry; live: boole
 function Details({
   node,
   context,
-  lines,
-  raw,
+  result,
   id,
 }: {
   node: StepNode;
   context: RunRowContext;
-  lines: string[];
-  raw?: string;
+  result: StepResult;
   id: string;
 }) {
   const { error, chatId } = node.entry;
   return (
     <>
-      {lines.length > 0 && <RunResult lines={lines} testId={`${id}-output`} />}
-      <RawOutput raw={raw} id={id} />
+      {result.lines.length > 0 && (
+        <RunResult
+          {...result}
+          whole={context.whole?.byRef[node.ref]}
+          load={() => context.whole?.load(node.ref)}
+          testId={`${id}-output`}
+        />
+      )}
+      <RawOutput raw={result.raw} id={id} />
       {error && <StepError error={error} id={id} />}
       <div className="flex flex-wrap gap-2 py-1 empty:hidden">
         {error && node.step && context.onEditStep && (
@@ -104,7 +117,8 @@ export function RunStepRow({ node, context, place }: Props) {
       </div>
     );
   }
-  const { lines, raw } = readResult(node);
+  const result = readResult(node);
+  const { lines } = result;
   const hasDetails = !!(lines.length || entry.error || entry.chatId);
   return (
     <RunRow
@@ -118,7 +132,7 @@ export function RunStepRow({ node, context, place }: Props) {
       preview={open ? undefined : lines[0]?.split('\n')[0]}
       trailing={<Duration entry={entry} live={state === 'running'} />}
     >
-      {open && hasDetails && <Details node={node} lines={lines} raw={raw} id={id} context={context} />}
+      {open && hasDetails && <Details node={node} result={result} id={id} context={context} />}
     </RunRow>
   );
 }

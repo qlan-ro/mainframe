@@ -203,29 +203,28 @@ function WorkerStatus({
   const failed = useSeenFailures((seen) => unseenFailure(seen, item, workerId));
   const actions = actionsOf(session);
   return (
-    <>
-      {showActions && !renaming && (
-        <RowHoverActions
-          pinned={item.custom.pinned}
-          temporary={item.custom.temporary}
-          onPin={() => actions.pin(true)}
-          onUnpin={() => actions.pin(false)}
-          onArchive={actions.archive}
-        />
-      )}
-      <SessionRowTrailing
-        rowKey={row.key}
-        failed={failed}
-        waitingReason={item.custom.waitingReason}
-        state={state}
-        move={move}
-        offline={row.offline}
-        updatedAt={row.updatedAt}
-        moved={item.custom.moved}
-        projectId={item.custom.projectId}
-        yieldsToActions={showActions}
-      />
-    </>
+    <SessionRowTrailing
+      actions={
+        row.offline ? undefined : showActions && !renaming ? (
+          <RowHoverActions
+            pinned={item.custom.pinned}
+            temporary={item.custom.temporary}
+            onPin={() => actions.pin(true)}
+            onUnpin={() => actions.pin(false)}
+            onArchive={actions.archive}
+          />
+        ) : null
+      }
+      rowKey={row.key}
+      failed={failed}
+      waitingReason={item.custom.waitingReason}
+      state={state}
+      move={move}
+      offline={row.offline}
+      updatedAt={row.updatedAt}
+      moved={item.custom.moved}
+      projectId={item.custom.projectId}
+    />
   );
 }
 

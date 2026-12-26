@@ -1,6 +1,7 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ApiRequestError } from '@/lib/api/http';
 import type { AutomationRunSummary, AutomationSummary, AutomationTimelineEntry } from '../../contract';
 import type { AutomationsGateway } from '../../data/gateway';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
@@ -97,6 +98,81 @@ it.each<[string, string, Partial<AutomationTimelineEntry>]>([
   useAutomationsStore.setState({ waitingAgents: { 'chat-1': 'run-1' } });
   render(<RunTrace runId="run-1" onProgress={onProgress} />);
   await waitFor(() => expect(onProgress).toHaveBeenLastCalledWith({ runId: 'run-1', label }));
+});
+
+it('names no step as never started once the automation was edited after the failure', async () => {
+  seed([run({ status: 'failed' })], { getRunTimeline: async () => [entry('list-prs', { status: 'failed' })] });
+  const { rerender } = render(<RunTrace runId="run-1" />);
+  expect(await screen.findByRole('img', { name: 'Not started' })).toBeInTheDocument();
+  act(() => useAutomationsStore.getState().patchDefinition({ ...AUTOMATION, updatedAt: 2000 }));
+  rerender(<RunTrace runId="run-1" />);
+  expect(screen.queryByRole('img', { name: 'Not started' })).not.toBeInTheDocument();
+});
+
+describe('a result the worker left out for its length', () => {
+  const CUT = '[truncated — 40970 bytes]';
+  const PRS = [...Array(12)].map((_, i) => ({ number: i + 1, title: `Change ${i + 1}`, body: 'x' }));
+  const listed = entry('list-prs', { kind: 'run_action', outputPreview: CUT });
+  const report = entry('review', { stepId: 'review', outputPreview: CUT });
+  const openStep = async (ref: string) =>
+    userEvent.click(await screen.findByTestId(`automations-run-step-${ref}-toggle`));
+
+  it('shows it whole when asked, and keeps it over the next update of the run', async () => {
+    const getStepOutput = vi.fn(async () => JSON.stringify({ result: PRS.map((pr) => pr.title) }));
+    seed([run()], { getRunTimeline: async () => [report], getStepOutput });
+    render(<RunTrace runId="run-1" />);
+    expect(await screen.findByText('This result is 40 KB.')).toBeInTheDocument();
+    expect(getStepOutput).not.toHaveBeenCalled();
+    await openStep('review');
+    await userEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(getStepOutput).toHaveBeenCalledExactlyOnceWith('run-1', 'review');
+    expect(await screen.findByText('Change 12')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveFocus();
+    act(() => useAutomationsStore.getState().patchRun(run()));
+    await act(async () => {});
+    expect(screen.getByText('Change 12')).toBeInTheDocument();
+  });
+
+  it('says plainly when it is too big to show, with nothing left to press', async () => {
+    const refusal = 'This result is 1.1 MB. Results over 1 MB can’t be shown here.';
+    const getStepOutput = async () => {
+      throw new ApiRequestError(refusal, [], 413);
+    };
+    seed([run()], { getRunTimeline: async () => [report], getStepOutput });
+    render(<RunTrace runId="run-1" />);
+    await openStep('review');
+    await userEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(refusal);
+    expect(screen.queryByRole('button', { name: /Show all|Try again/ })).not.toBeInTheDocument();
+  });
+
+  it('can be asked for again after it failed to load', async () => {
+    const getStepOutput = vi.fn<AutomationsGateway['getStepOutput']>().mockRejectedValueOnce(new Error('Timed out'));
+    getStepOutput.mockResolvedValue(JSON.stringify({ result: 'All good' }));
+    seed([run()], { getRunTimeline: async () => [report], getStepOutput });
+    render(<RunTrace runId="run-1" />);
+    await openStep('review');
+    await userEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(await screen.findByText('Couldn’t load this result · Timed out')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('All good')).toBeInTheDocument();
+  });
+
+  it('still names the passes that went through it', async () => {
+    const getStepOutput = async () => JSON.stringify({ prs: PRS });
+    const passes = [
+      entry('review#0'),
+      entry('comment#0', { kind: 'notify' }),
+      entry('review#1', { status: 'waiting' }),
+    ];
+    seed([run({ status: 'waiting', finishedAt: null })], {
+      getRunTimeline: async () => [listed, ...passes],
+      getStepOutput,
+    });
+    render(<RunTrace runId="run-1" />);
+    expect(await screen.findByText(/Pass 2 of 12/)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Pass 2 · #2 Change 2' })).toBeInTheDocument();
+  });
 });
 
 it('promises no next steps once the automation was edited during the run', async () => {

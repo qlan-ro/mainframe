@@ -1,13 +1,31 @@
 /** What a step gave back, in words. */
+import { formatBytes } from '@/features/viewers/viewer-status';
+import type { AutomationStep, AutomationTimelineEntry } from '../contract';
+import { innerSteps } from '../editor/confirm-step-loss';
 import type { StepNode } from './run-timeline';
 
 /** The daemon sends this in place of an output over 32 KB. */
-const CUT = /^\[truncated — \d+ bytes\]$/;
+const CUT = /^\[truncated — (\d+) bytes\]$/;
 
 export interface StepResult {
   lines: string[];
   /** The output as recorded, only when the lines leave something out. */
   raw?: string;
+  /** The daemon left the output out, so the line only says how long it is. */
+  cut?: boolean;
+}
+
+/** The recorded lists too long for the timeline that a repeat goes through. */
+export function cutLists(steps: AutomationStep[], timeline: AutomationTimelineEntry[]): string[] {
+  const sources = new Set(
+    steps.flatMap(function sourcesOf(step): string[] {
+      const inner = innerSteps(step).flatMap(sourcesOf);
+      return step.kind === 'repeat' ? [step.items.stepId, ...inner] : inner;
+    }),
+  );
+  return timeline
+    .filter(({ stepId, outputPreview }) => sources.has(stepId) && CUT.test(outputPreview ?? ''))
+    .map(({ stepRef }) => stepRef);
 }
 
 function decode(raw?: string): unknown {
@@ -69,9 +87,8 @@ function outputLines(entries: [string, unknown][]): string[] {
 export function readResult({ entry, step }: StepNode): StepResult {
   const raw = entry.outputPreview;
   if (!raw) return { lines: [] };
-  if (CUT.test(raw)) {
-    return { lines: [`This result is too long to show here.${entry.chatId ? ' Open the session to read it.' : ''}`] };
-  }
+  const size = CUT.exec(raw)?.[1];
+  if (size) return { lines: [`This result is ${formatBytes(Number(size))}.`], cut: true };
   const value = decode(raw);
   if (Array.isArray(value)) return { lines: listLines(value), raw };
   if (!object(value)) return { lines: [isScalar(value) ? String(value) : raw] };

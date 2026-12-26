@@ -55,8 +55,8 @@ export function RowBody({ item, title, unread, offline, failed, projectName, ren
         </FadeLabel>
       )}
       <span className="sr-only">{`, ${[project ?? 'No project', ...rowFlags(custom, unread)].join(', ')},`}</span>
-      {actionsSlot}
       <SessionRowTrailing
+        actions={actionsSlot}
         rowKey={sessionKey(item)}
         waitingReason={custom.waitingReason}
         failed={failed}
@@ -66,7 +66,6 @@ export function RowBody({ item, title, unread, offline, failed, projectName, ren
         updatedAt={custom.updatedAt}
         moved={custom.moved}
         projectId={custom.projectId}
-        yieldsToActions={actionsSlot != null}
       />
     </>
   );

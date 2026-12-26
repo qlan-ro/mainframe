@@ -164,6 +164,7 @@ impl SessionSinkImpl {
                 let mut guard = cell.lock_recover();
                 if reason == Some(ChatUpdatedReason::Error) {
                     guard.chat.failed_at = Some(mainframe_types::time::now_iso8601());
+                    guard.chat.failure_reason = Some(failure.to_owned());
                 }
                 guard.chat.process_state = Some(None);
                 guard.running_since_ms = None;
@@ -175,6 +176,7 @@ impl SessionSinkImpl {
                     &self.chat_id,
                     &ChatPatch {
                         failed_at: Some(chat.failed_at.clone()),
+                        failure_reason: Some(chat.failure_reason.clone()),
                         process_state: Some(None),
                         ..Default::default()
                     },

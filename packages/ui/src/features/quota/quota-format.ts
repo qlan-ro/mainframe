@@ -57,7 +57,19 @@ export function deriveUsageWindows(byId: Record<string, ProviderQuota | undefine
   });
 }
 
-function selectUsageWindow(items: readonly UsageWindow[]) {
+/** The limit that runs out first at its average pace, when any will before it resets. */
+export function soonestForecast(items: readonly UsageWindow[], now: number) {
+  let soonest: { item: UsageWindow; untilFull: number; forecast: string } | undefined;
+  for (const item of items) {
+    const { untilFull, forecast } = usagePace(item, now);
+    if (forecast && untilFull < (soonest?.untilFull ?? Infinity)) soonest = { item, untilFull, forecast };
+  }
+  return soonest;
+}
+
+function selectUsageWindow(items: readonly UsageWindow[], now: number) {
+  const pressing = items.find((item) => item.usedPercent >= 100) ?? soonestForecast(items, now)?.item;
+  if (pressing) return pressing;
   const highest = (a: UsageWindow, b: UsageWindow) => (b.usedPercent > a.usedPercent ? b : a);
 
   const sessions = items.filter((item) => item.kind === 'session');
@@ -69,7 +81,7 @@ function selectUsageWindow(items: readonly UsageWindow[]) {
   return short;
 }
 
-export function selectCollapsedUsageWindows(items: readonly UsageWindow[]): UsageWindow[] {
+export function selectCollapsedUsageWindows(items: readonly UsageWindow[], now: number): UsageWindow[] {
   const byProvider = new Map<string, UsageWindow[]>();
   for (const item of items) {
     const group = byProvider.get(item.providerId);
@@ -77,7 +89,7 @@ export function selectCollapsedUsageWindows(items: readonly UsageWindow[]): Usag
     else byProvider.set(item.providerId, [item]);
   }
   return [...byProvider.values()].flatMap((group) => {
-    const main = selectUsageWindow(group);
+    const main = selectUsageWindow(group, now);
     return main ? [main] : [];
   });
 }
@@ -106,7 +118,9 @@ export function formatResetPhrase(resetsAt: number | null, now: number): string 
   return rel === 'now' ? 'Resets now' : `Resets in ${rel}`;
 }
 
-export function usagePace(item: UsageWindow, now: number) {
+type Pace = { mark?: number } & ({ forecast: string; untilFull: number } | { forecast?: undefined; untilFull?: never });
+
+export function usagePace(item: UsageWindow, now: number): Pace {
   if (!item.resetsAt) return {};
   const short = item.kind === 'session';
   const duration = short ? SESSION_WINDOW_DURATION_MS : WEEKLY_WINDOW_DURATION_MS;
@@ -118,5 +132,6 @@ export function usagePace(item: UsageWindow, now: number) {
   if (item.stale || used <= mark || used >= 100) return { mark };
   const untilFull = (elapsed * (100 - used)) / used;
   if (untilFull > (short ? HOUR_MS : DAY_MS)) return { mark };
-  return { mark, forecast: 'Full in ' + formatRelativeReset(now + Math.ceil(untilFull / MIN_MS) * MIN_MS, now) };
+  const forecast = 'Full in ' + formatRelativeReset(now + Math.ceil(untilFull / MIN_MS) * MIN_MS, now);
+  return { mark, forecast, untilFull };
 }

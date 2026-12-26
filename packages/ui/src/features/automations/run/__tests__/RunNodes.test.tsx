@@ -4,118 +4,13 @@
  * comes sorted by stepRef.
  */
 import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AutomationRunSummary, AutomationStep, AutomationTimelineEntry } from '../../contract';
-import type { AutomationsGateway } from '../../data/gateway';
-import { createFakeGateway } from '../../data/__tests__/fake-gateway';
-import { EMPTY_LIBRARY } from '../../data/library-cache';
 import { useAutomationsStore } from '../../data/use-automations-store';
-import { RunTrace } from '../RunTrace';
+import { loop, notify, openAll, outline, record, repeat, retry, show, when, type Status } from './run-tree-harness';
 
 vi.mock('@/lib/session-nav', () => ({ openSessionById: vi.fn() }));
-
-const notify = (id: string, keepGoing = false): AutomationStep => ({ id, kind: 'notify', message: [], keepGoing });
-const ITEMS = { stepId: 'list', output: 'prs' };
-const repeat = (id: string, ...steps: AutomationStep[]): AutomationStep => ({
-  id,
-  kind: 'repeat',
-  items: ITEMS,
-  steps,
-});
-const retry = (id: string, maxAttempts: number, ...steps: AutomationStep[]): AutomationStep => ({
-  id,
-  kind: 'retry',
-  maxAttempts,
-  steps,
-});
-const loop = (id: string, maxIterations: number, ...steps: AutomationStep[]): AutomationStep => ({
-  id,
-  kind: 'loop',
-  mode: 'until',
-  match: 'all',
-  conditions: [],
-  maxIterations,
-  steps,
-});
-const when = (id: string, then: AutomationStep[], otherwise: AutomationStep[] = []): AutomationStep => ({
-  id,
-  kind: 'if',
-  match: 'all',
-  conditions: [],
-  then,
-  otherwise,
-});
-
-type Status = AutomationTimelineEntry['status'];
-const record = (stepRef: string, status: Status = 'succeeded'): AutomationTimelineEntry => ({
-  stepRef,
-  stepId: stepRef.split('#')[0]!,
-  kind: 'notify',
-  status,
-  error: status === 'failed' ? `${stepRef} broke` : null,
-});
-
-async function show(
-  steps: AutomationStep[],
-  records: AutomationTimelineEntry[],
-  run: Partial<AutomationRunSummary> = {},
-  gateway: Partial<AutomationsGateway> = {},
-) {
-  const definition = { triggers: [], steps };
-  const automation = {
-    id: 'a',
-    name: 'A',
-    scope: 'global',
-    projectId: null,
-    enabled: true,
-    createdAt: 1,
-    updatedAt: 1,
-  };
-  const summary: AutomationRunSummary = {
-    id: 'run-1',
-    automationId: 'a',
-    status: 'succeeded',
-    trigger: { kind: 'manual' },
-    startedAt: 1,
-    finishedAt: 2,
-    error: null,
-    ...run,
-  };
-  const sorted = [...records].sort((a, b) => (a.stepRef < b.stepRef ? -1 : 1));
-  useAutomationsStore.setState({
-    libraries: {
-      all: { ...EMPTY_LIBRARY, definitions: [{ ...automation, scope: 'global', definition }], runs: [summary] },
-    },
-    gateway: createFakeGateway({ getRunTimeline: async () => sorted, ...gateway }),
-  });
-  render(<RunTrace runId="run-1" />);
-  await screen.findAllByRole('img');
-}
-
-/** Opens every folded row, also the ones inside a row just opened. */
-async function openAll() {
-  const closed = () =>
-    screen.queryAllByTestId(/-toggle$/).filter((toggle) => toggle.getAttribute('aria-expanded') === 'false');
-  for (let next = closed(); next.length > 0; next = closed()) await userEvent.click(next[0]!);
-}
-
-/** The drawn tree as indented lines: `ref status` per row, the label per group. */
-function outline(root: HTMLElement = screen.getByTestId('automations-run-timeline'), depth = 0): string[] {
-  return [...root.children].flatMap((child) => {
-    const el = child as HTMLElement;
-    const id = el.dataset.testid ?? '';
-    const row = /^automations-run-step-((?:(?!-(?:group|form|error|output|toggle|kept)).)+)$/.exec(id);
-    if (row) {
-      const mark = within(el).getAllByRole('img')[0]!.dataset.status;
-      return [`${'  '.repeat(depth)}${row[1]} ${mark}`, ...outline(el, depth + 1)];
-    }
-    if (/-group-\w+$/.test(id)) {
-      return [`${'  '.repeat(depth)}[${el.getAttribute('aria-label')}]`, ...outline(el, depth + 1)];
-    }
-    return outline(el, depth);
-  });
-}
 
 beforeEach(() => useAutomationsStore.setState({ libraries: {}, interactions: [], catalog: [] }));
 
@@ -133,6 +28,7 @@ it.each<[string, AutomationStep[], AutomationTimelineEntry[], Partial<Automation
       '    post#0 succeeded',
       '  [Pass 2]',
       '    read#1 failed',
+      '    post#1 unstarted',
     ],
   ],
   [
@@ -201,6 +97,72 @@ it.each<[string, AutomationStep[], AutomationTimelineEntry[], Partial<Automation
   expect(outline()).toEqual(drawn);
 });
 
+it.each<[string, AutomationStep[], AutomationTimelineEntry[], AutomationRunSummary['status'], string[]]>([
+  [
+    'after the step that waits, in its pass and in the recipe',
+    [notify('list'), repeat('each', notify('read'), when('check', [notify('fix')]), notify('post')), notify('end')],
+    [record('list'), record('read#0'), record('fix#0'), record('post#0'), record('read#1', 'waiting')],
+    'waiting',
+    [
+      'list succeeded',
+      'each waiting',
+      '  [Pass 1]',
+      '    read#0 succeeded',
+      '    check#0 succeeded',
+      '      [Then]',
+      '        fix#0 succeeded',
+      '    post#0 succeeded',
+      '  [Pass 2]',
+      '    read#1 waiting',
+      '    check#1 upcoming',
+      '    post#1 upcoming',
+      'end upcoming',
+    ],
+  ],
+  [
+    'after a branch that failed, while the other goes on',
+    [
+      {
+        id: 'split',
+        kind: 'parallel',
+        branches: [
+          [notify('a'), notify('a2')],
+          [notify('b'), notify('b2')],
+        ],
+      },
+    ],
+    [record('a#0', 'failed'), record('b#1', 'running')],
+    'running',
+    [
+      'split running',
+      '  [Branch 1]',
+      '    a#0 failed',
+      '    a2#0 unstarted',
+      '  [Branch 2]',
+      '    b#1 running',
+      '    b2#1 upcoming',
+    ],
+  ],
+  [
+    'but not where an if was passed over or an earlier attempt gave up',
+    [when('check', [notify('yes')]), retry('again', 3, notify('a'), notify('b'))],
+    [record('a#0', 'failed'), record('a#1', 'running')],
+    'running',
+    ['again running', '  [Attempt 1]', '    a#0 failed', '  [Attempt 2]', '    a#1 running', '    b#1 upcoming'],
+  ],
+])('draws the steps that have not run %s', async (_name, steps, records, status, drawn) => {
+  await show(steps, records, { status });
+  await openAll();
+  expect(outline()).toEqual(drawn);
+});
+
+it('says in words which steps never started, and what each would have done', async () => {
+  const ask: AutomationStep = { id: 'tidy', kind: 'ask_agent', prompt: ['Remove the worktree'] };
+  await show([notify('a'), ask], [record('a', 'failed')], { status: 'failed', error: 'a broke' });
+  const row = screen.getByTestId('automations-run-upcoming-tidy');
+  expect(row).toHaveTextContent('Ask agentRemove the worktreeNot started');
+});
+
 it('folds finished passes into one timed row, and keeps the failed and the current one open', async () => {
   const passes: [number, Status?][] = [[0], [10_000, 'failed'], [20_000], [102_000], [113_000, 'waiting']];
   const records = passes.map(([startedAt, status], i) => ({
@@ -253,7 +215,7 @@ it('opens the failed step inside a block by itself', async () => {
 // No step failed in these, so only the run itself holds the reason.
 it.each([
   ['a loop that used up its passes', [loop('poll', 2, notify('a'))], ['a#0', 'a#1'], ['Failed', 'Succeeded']],
-  ['a repeat that never got a list', [notify('a'), repeat('each', notify('b'))], ['a'], ['Succeeded']],
+  ['a repeat that never got a list', [notify('a'), repeat('each', notify('b'))], ['a'], ['Succeeded', 'Not started']],
 ])('says why %s failed', async (_name, steps, refs, marks) => {
   const error = 'stopped without its condition being met';
   await show(

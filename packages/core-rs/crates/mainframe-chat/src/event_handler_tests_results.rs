@@ -102,7 +102,9 @@ fn a_usage_limit_ends_the_turn_in_error_and_keeps_its_evidence() {
         assert_eq!(state, Some(Some(ProcessState::Idle)), "{case}");
         let errored = h.deps.events().iter().any(|event| {
             let error = Some(ChatUpdatedReason::Error);
-            matches!(event, DaemonEvent::ChatUpdated { reason, chat } if *reason == error && chat.failed_at.is_some())
+            matches!(event, DaemonEvent::ChatUpdated { reason, chat }
+                if *reason == error && chat.failed_at.is_some()
+                    && chat.failure_reason.as_deref() == Some("Usage limit reached"))
         });
         assert!(errored, "{case}");
         let messages = h.messages();
@@ -117,6 +119,48 @@ fn a_usage_limit_ends_the_turn_in_error_and_keeps_its_evidence() {
         let types: Vec<_> = display.iter().map(|m| m.r#type).collect();
         assert_eq!(types, [shown], "{case}");
     }
+}
+
+#[test]
+fn a_failure_keeps_its_reason_until_the_next_turn() {
+    let active = cell(ProcessState::Working, None);
+    let h = Harness::new(active.clone());
+    let sink = h.sink("c1");
+    let reason = || active.lock().unwrap().chat.failure_reason.clone();
+    let stored = || {
+        let updates = h.deps.store.updates.lock().unwrap();
+        updates
+            .iter()
+            .rev()
+            .find_map(|(_, patch)| patch.failure_reason.clone())
+    };
+    let mut failed = result("success", Some(true));
+    failed.result = Some("Can't reach OpenAI.\n\nOpenAI: raw text".into());
+    sink.on_result(failed);
+    let expected = Some("Can't reach OpenAI.".to_owned());
+    assert_eq!((reason(), stored()), (expected.clone(), Some(expected)));
+
+    let leaf = LeafContent::Text {
+        text: "Working again".into(),
+        parent_tool_use_id: None,
+    };
+    sink.on_message(vec![MessageContent::Leaf(leaf)], None);
+    assert_eq!((reason(), stored()), (None, Some(None)));
+
+    sink.on_exit(Some(137));
+    let expected = Some("The provider process exited before the turn finished.".to_owned());
+    assert_eq!((reason(), stored()), (expected.clone(), Some(expected)));
+}
+
+#[test]
+fn a_temporary_chat_stores_no_failure_text() {
+    let active = cell(ProcessState::Working, None);
+    active.lock().unwrap().chat.temporary = true;
+    let h = Harness::new(active.clone());
+    h.sink("c1").on_result(result("success", Some(true)));
+    let chat = active.lock().unwrap().chat.clone();
+    assert!(chat.failed_at.is_some());
+    assert_eq!(chat.failure_reason, None);
 }
 
 #[test]

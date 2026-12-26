@@ -34,6 +34,7 @@ use partial_overlay::PartialOverlays;
 use worktree_tool::{creates_worktree, moves_transcript};
 
 pub(crate) mod display_projection;
+mod failure_text;
 mod partial_overlay;
 mod resume_snapshot;
 mod worktree_tool;

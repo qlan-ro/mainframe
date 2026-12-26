@@ -1,4 +1,7 @@
 import { FadeLabel } from '@/components/ui/fade-label';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useUnreadStore } from '@/store/unread-store';
+import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
 import { unseenFailure, useSeenFailures } from '../sessions/seen-failures';
 import { CommandItem, CommandShortcut } from '@/components/ui/command';
 import { SessionRowTrailing } from '../sessions/SessionRowStatus';
@@ -17,12 +20,22 @@ function Snippet({ text, term }: { text: string; term: string }) {
   );
 }
 
+/** The sidebar's own rule: a failure nobody saw, or an unread session or side chat. */
+function useUnread({ id, custom, sessionRef }: SpotlightRow, failed: boolean): boolean {
+  const chatId = sessionRef?.id ?? id;
+  const worker = sessionRef && sessionRef.workerId !== getActiveDaemon().id ? sessionRef.workerId : undefined;
+  const here = useUnreadStore((s) => s.unread.has(chatId) || (!!custom?.sideChatId && s.unread.has(custom.sideChatId)));
+  const there = useWorkerSessions((s) => !!worker && !!s.workers[worker]?.unread.includes(chatId));
+  return failed || (worker ? there : here);
+}
+
 export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelect: (row: SpotlightRow) => void }) {
   const failed = useSeenFailures(
     (seen) =>
       !!row.custom &&
       unseenFailure(seen, { id: row.sessionRef?.id ?? row.id, custom: row.custom }, row.sessionRef?.workerId),
   );
+  const unread = useUnread(row, failed);
   const mono = ['file', 'symbol', 'change'].includes(row.type);
   return (
     <CommandItem
@@ -46,7 +59,7 @@ export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelec
               updatedAt={row.custom.updatedAt}
               waitingReason={row.custom.waitingReason}
               failed={failed}
-              state={failed && sessionStatus(row.custom) === 'idle' ? 'unread' : sessionStatus(row.custom)}
+              state={unread && sessionStatus(row.custom) === 'idle' ? 'unread' : sessionStatus(row.custom)}
             />
           )}
           {row.hint && <CommandShortcut>{row.hint}</CommandShortcut>}

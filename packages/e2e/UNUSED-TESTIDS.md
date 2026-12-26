@@ -954,7 +954,7 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `sessions-meta-card-fork-count`
 - `sessions-meta-card-forked-from`
 - `sessions-meta-card-label-${…}`
-- `sessions-meta-card-no-project`
+
 - `sessions-meta-card-provider`
 - `sessions-meta-card-started-by`
 - `sessions-meta-card-temporary`

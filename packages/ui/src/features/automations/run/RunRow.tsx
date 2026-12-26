@@ -14,7 +14,7 @@ interface Props {
   /** The agent session that asks, when it is not the run itself. */
   agentId?: string;
   label: string;
-  preview?: string;
+  preview?: ReactNode;
   keptGoing?: boolean;
   trailing?: ReactNode;
   children?: ReactNode;
@@ -49,6 +49,7 @@ function RowTitle({ agentId, status, label, preview, keptGoing, trailing, open, 
       {preview && <FadeLabel className="flex-1 text-meta text-muted-foreground">{preview}</FadeLabel>}
       <span className="ml-auto flex shrink-0 items-center gap-2 text-meta">
         {status === 'failed' && <StateWord state="failed" />}
+        {status === 'unstarted' && STEP_STATUS_META.unstarted.label}
         {keptGoing && 'Kept going'}
         {status === 'attention' && <AskState chatId={agentId} />}
         {trailing}
@@ -70,7 +71,7 @@ export function RunRow(props: Props) {
   const { testId, status, open, toggle, children } = props;
   const style = cn(
     'group flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md text-left text-body',
-    (status === 'skipped' || status === 'upcoming') && 'text-muted-foreground',
+    ['skipped', 'upcoming', 'unstarted'].includes(status) && 'text-muted-foreground',
   );
   return (
     <div data-testid={testId}>

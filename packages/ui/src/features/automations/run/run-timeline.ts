@@ -11,6 +11,7 @@
  * it cannot place are kept at the end rather than dropped.
  */
 import { itemName, repeatItems } from './run-result';
+import type { PlannedStep } from './run-plan';
 import type {
   ActionCatalogEntry,
   AutomationRunSummary,
@@ -19,6 +20,7 @@ import type {
   AutomationTimelineEntry,
 } from '../contract';
 import { findStepById, stepLabel } from '../domain/tokens';
+import { innerSteps } from '../editor/confirm-step-loss';
 import { VERB_META } from '../editor/verb-meta';
 
 export type BlockStep = Extract<AutomationStep, { kind: 'if' | 'repeat' | 'loop' | 'retry' | 'parallel' }>;
@@ -35,7 +37,12 @@ export interface NodeGroup {
   key: string;
   label: string;
   item?: string;
+  /** What the recipe has here; `suffix` turns a step's id into its record's ref. */
+  steps: AutomationStep[];
+  suffix: string;
   nodes: RunNode[];
+  /** Steps after the recorded ones that have not run. */
+  plan?: PlannedStep[];
 }
 
 export interface BlockNode {
@@ -76,7 +83,7 @@ export function spanOf(nodes: RunNode[]): string | null {
 
 export const isKeptGoing = (node: RunNode): boolean => nodeStatus(node) === 'failed' && node.step?.keepGoing === true;
 
-const isFatal = (node: RunNode): boolean => nodeStatus(node) === 'failed' && !isKeptGoing(node);
+export const isFatal = (node: RunNode): boolean => nodeStatus(node) === 'failed' && !isKeptGoing(node);
 
 export function nodeLabel(node: RunNode, catalog: ActionCatalogEntry[]): string {
   if (node.type === 'block') {
@@ -108,27 +115,10 @@ function blockProgress({ step, status, groups, total }: BlockNode): string | nul
   }
 }
 
-function childLists(step: AutomationStep): AutomationStep[][] {
-  switch (step.kind) {
-    case 'if':
-      return [step.then, step.otherwise];
-    case 'parallel':
-      return step.branches;
-    case 'repeat':
-    case 'loop':
-    case 'retry':
-      return [step.steps];
-    default:
-      return [];
-  }
-}
-
-const isBlock = (step: AutomationStep): step is BlockStep => VERB_META[step.kind].block === true;
+export const isBlock = (step: AutomationStep): step is BlockStep => VERB_META[step.kind].block === true;
 
 const descendants = (step: AutomationStep): AutomationStep[] =>
-  childLists(step)
-    .flat()
-    .flatMap((child) => [child, ...descendants(child)]);
+  innerSteps(step).flatMap((child) => [child, ...descendants(child)]);
 
 function blockStatus(step: BlockStep, groups: NodeGroup[], runIsLive: boolean): AutomationStepStatus {
   const nodes = groups.flatMap((group) => group.nodes);
@@ -188,8 +178,8 @@ class TreeBuilder {
   private groups(step: BlockStep, suffix: string, items?: unknown[]): NodeGroup[] {
     if (step.kind === 'if') {
       return [
-        { key: 'then', label: 'Then', nodes: this.build(step.then, suffix) },
-        { key: 'otherwise', label: 'Otherwise', nodes: this.build(step.otherwise, suffix) },
+        { key: 'then', label: 'Then', ...this.list(step.then, suffix) },
+        { key: 'otherwise', label: 'Otherwise', ...this.list(step.otherwise, suffix) },
       ];
     }
     const word = step.kind === 'parallel' ? 'Branch' : step.kind === 'retry' ? 'Attempt' : 'Pass';
@@ -197,8 +187,12 @@ class TreeBuilder {
       key: String(index + 1),
       item: itemName(items?.[index]),
       label: `${word} ${index + 1}`,
-      nodes: this.build(step.kind === 'parallel' ? (step.branches[index] ?? []) : step.steps, `${suffix}#${index}`),
+      ...this.list(step.kind === 'parallel' ? (step.branches[index] ?? []) : step.steps, `${suffix}#${index}`),
     }));
+  }
+
+  private list(steps: AutomationStep[], suffix: string) {
+    return { steps, suffix, nodes: this.build(steps, suffix) };
   }
 
   private items(step: Extract<BlockStep, { kind: 'repeat' }>, suffix: string) {

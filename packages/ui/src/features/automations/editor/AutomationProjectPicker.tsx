@@ -12,7 +12,7 @@ export interface AutomationProjectPickerProps {
 
 export function AutomationProjectPicker({ projects, listed, value, onChange }: AutomationProjectPickerProps) {
   const known = value === null || projects.some(({ id }) => id === value);
-  if (known ? projects.length === 0 || (projects.length === 1 && value !== null) : !listed) return null;
+  if (known ? projects.length === 0 : !listed) return null;
   return (
     <div className="flex max-w-full items-center gap-2">
       in

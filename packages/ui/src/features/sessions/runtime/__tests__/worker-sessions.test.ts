@@ -27,12 +27,14 @@ it('remembers the title on this device without request or answer text', () => {
     const row = item('a', 'Check the build');
     row.custom.waitingText = 'pending request';
     row.custom.lastAnswer = 'previous answer';
+    row.custom.failureReason = 'earlier failure';
     recordWorker('w', list(row));
     vi.runOnlyPendingTimers();
     const saved = localStorage.getItem('mf:worker-sessions');
     expect(saved).toContain(row.title);
     expect(saved).not.toContain('pending request');
     expect(saved).not.toContain('previous answer');
+    expect(saved).not.toContain('earlier failure');
   } finally {
     vi.useRealTimers();
   }

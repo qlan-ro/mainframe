@@ -34,6 +34,7 @@ interface StepSummaryProps {
   step: LeafStep;
   tokens: TokenDescriptor[];
   catalog: ActionCatalogEntry[];
+  /** Leaves out what is missing, for a step that says so itself. */
   hideEmpty?: boolean;
 }
 
@@ -124,7 +125,7 @@ export function StepSummary({ step, tokens, catalog, hideEmpty }: StepSummaryPro
     case 'notify':
       return <ChipTextPreview value={step.message} tokens={tokens} empty={hideEmpty ? '' : 'No message yet'} />;
     case 'ask_me':
-      return <AskMeSummary step={step} />;
+      return hideEmpty && step.fields.length === 0 ? null : <AskMeSummary step={step} />;
     case 'run_action':
       if (!step.actionId) return hideEmpty ? null : 'Pick an action';
       return <RunActionSummary step={step} catalog={catalog} />;
@@ -135,6 +136,7 @@ export function StepSummary({ step, tokens, catalog, hideEmpty }: StepSummaryPro
         </span>
       );
     case 'wait':
+      if (hideEmpty && step.seconds <= 0) return null;
       return <span className="text-xs text-muted-foreground">{formatDuration(step.seconds)}</span>;
     case 'break':
       return <span className="text-xs text-muted-foreground">Leave the surrounding loop</span>;

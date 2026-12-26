@@ -225,7 +225,6 @@ function SessionRowInner({
               <SessionMetaCard
                 activity={<SessionActivity custom={custom} unread={unread} />}
                 title={title}
-                projectId={custom.projectId}
                 projectName={projectName}
                 noProject={custom.noProject}
                 adapterId={custom.adapterId}

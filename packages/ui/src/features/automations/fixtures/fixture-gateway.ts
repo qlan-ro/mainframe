@@ -164,6 +164,11 @@ export function createFixtureGateway(): AutomationsGateway {
       return timelines.get(runId) ?? [];
     },
 
+    async getStepOutput(runId: string, stepRef: string) {
+      const entry = timelines.get(runId)?.find((e) => e.stepRef === stepRef);
+      return entry?.outputPreview ?? notFound('step', stepRef);
+    },
+
     async cancelRun(runId: string) {
       const existing = runs.get(runId) ?? notFound('run', runId);
       const updated: AutomationRunSummary = { ...existing, status: 'cancelled', finishedAt: now() };

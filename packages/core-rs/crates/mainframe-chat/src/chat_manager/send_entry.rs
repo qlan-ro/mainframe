@@ -255,6 +255,7 @@ impl ChatManager {
             &chat_id,
             &ChatPatch {
                 failed_at: Some(None),
+                failure_reason: Some(None),
                 process_state: Some(Some(ProcessState::Working)),
                 updated_at: Some(now.to_owned()),
                 ..Default::default()
@@ -263,6 +264,7 @@ impl ChatManager {
         let chat = {
             let mut guard = cell.lock_recover();
             guard.chat.failed_at = None;
+            guard.chat.failure_reason = None;
             guard.chat.process_state = Some(Some(ProcessState::Working));
             guard.chat.updated_at = now.to_owned();
             guard.chat.clone()

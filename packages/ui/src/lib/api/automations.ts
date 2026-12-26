@@ -19,6 +19,7 @@ export const {
   startAutomationRun,
   listAutomationRuns,
   getAutomationRun,
+  getAutomationStepOutput,
   cancelAutomationRun,
   listAutomationInteractions,
   respondAutomationInteraction,

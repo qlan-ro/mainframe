@@ -2,10 +2,12 @@ import { useRef, type ReactNode } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { getHost } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
-import { useProjectSettings } from './project-settings-store';
+import { workerInSentence } from '@/lib/daemon/local-target';
+import { settingsPlace, useOpenProjectSettings } from './open-elsewhere';
+import { workerLabel } from './placement/worker-client';
 import { EyeOff, FolderOpen, Settings, Trash2, Pin } from 'lucide-react';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
-import { isHere } from '../sessions/sidebar/sidebar-projects';
+import { isHere, type SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import type { ProjectGroup } from './project-tree';
 import type { ProjectHeaderActions } from './ProjectHeader';
 import {
@@ -15,6 +17,29 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+
+function SettingsItem({ project, id }: { project: SidebarProject; id: string }) {
+  const openSettings = useOpenProjectSettings();
+  const place = settingsPlace(project);
+  const worker = place && workerLabel(place.workerId);
+  const offline = place?.online === false;
+  return (
+    <ContextMenuItem
+      data-testid={`project-settings-${id}`}
+      disabledReason={offline ? `${worker} is offline` : undefined}
+      onSelect={() => void openSettings(project)}
+    >
+      <Settings />
+      <span>
+        Project settings
+        {worker && !offline && (
+          <span className="block text-meta text-muted-foreground">Switches to {workerInSentence(worker)} first</span>
+        )}
+      </span>
+    </ContextMenuItem>
+  );
+}
+
 export function ProjectMenu({
   group,
   remove,
@@ -34,16 +59,10 @@ export function ProjectMenu({
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-56" data-testid={`project-menu-${group.id}`}>
-        {project && isHere(project) && (
+        {project && (
           <>
-            <ContextMenuItem
-              data-testid={`project-settings-${group.id}`}
-              onSelect={() => useProjectSettings.getState().open(project.id)}
-            >
-              <Settings />
-              Project settings
-            </ContextMenuItem>
-            {local && (
+            <SettingsItem project={project} id={group.id} />
+            {local && isHere(project) && (
               <ContextMenuItem
                 data-testid={`project-reveal-${group.id}`}
                 onSelect={() =>
