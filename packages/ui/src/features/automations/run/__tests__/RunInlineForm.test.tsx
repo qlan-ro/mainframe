@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import type { AutomationFormField, AutomationInteractionSummary } from '../../contract';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
+import { dropAnswers } from '../../data/kept-answers';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { RunStepRow } from '../RunStepRow';
 
@@ -28,15 +29,16 @@ function ask(fields: AutomationFormField[], respondInteraction = vi.fn(async () 
   useAutomationsStore.setState({ gateway: createFakeGateway({ respondInteraction }), interactions: [interaction] });
   const onInteractionSubmitted = vi.fn();
   const entry = { stepRef: 's1', stepId: 's1', kind: 'ask_me', status: 'waiting', interactionId: 'ix-1' } as const;
-  render(
+  const { unmount } = render(
     <RunStepRow
       node={{ type: 'step', ref: 's1', entry, step: null }}
       context={{ catalog: [], interactions: [interaction], onInteractionSubmitted, onOpenChat: vi.fn() }}
     />,
   );
-  return { respondInteraction, onInteractionSubmitted };
+  return { respondInteraction, onInteractionSubmitted, unmount };
 }
 
+const resetAnswers = () => dropAnswers(() => true);
 const button = (name: string) => screen.getByRole('button', { name });
 const press = (name: string) => userEvent.click(button(name));
 
@@ -107,6 +109,42 @@ it('a skipped field that was hidden and shown again waits for an answer or a ski
   await userEvent.type(screen.getByRole('textbox', { name: 'ADO item ID' }), '42');
   await press('Next');
   expect(screen.getByRole('checkbox', { name: 'urgent' })).toBeVisible();
+});
+
+it('keeps a skipped field skipped after a look at another run', async () => {
+  resetAnswers();
+  const fields = [NOTES, { ...NOTES, key: 'more', label: 'More' }];
+  const first = ask(fields);
+  await press('Skip');
+  first.unmount();
+  const { respondInteraction } = ask(fields);
+  await press('Back');
+  expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue('');
+  await press('Next');
+  await userEvent.type(screen.getByRole('textbox', { name: 'More' }), 'done');
+  await press('Submit');
+  expect(respondInteraction).toHaveBeenCalledExactlyOnceWith('ix-1', { more: 'done' });
+});
+
+it('lets a field skipped before a look at another run be answered, and then waits once it is emptied', async () => {
+  resetAnswers();
+  const fields = [
+    { ...NOTES, type: 'text' as const },
+    { ...NOTES, key: 'more', label: 'More' },
+  ];
+  const first = ask(fields);
+  await press('Skip');
+  first.unmount();
+  const { respondInteraction } = ask(fields);
+  await press('Back');
+  const notes = screen.getByRole('textbox', { name: 'Notes' });
+  await userEvent.type(notes, 'hi');
+  await userEvent.clear(notes);
+  expect(button('Next')).toBeDisabled();
+  await userEvent.type(notes, 'hello');
+  await press('Next');
+  await press('Skip');
+  await vi.waitFor(() => expect(respondInteraction).toHaveBeenCalledExactlyOnceWith('ix-1', { notes: 'hello' }));
 });
 
 it('skipping the last optional field sends the rest', async () => {

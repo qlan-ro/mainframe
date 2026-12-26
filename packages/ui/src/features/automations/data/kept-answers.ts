@@ -6,6 +6,8 @@ export type AnswerValue = string | string[];
 export interface KeptAnswers {
   runId: string;
   answers: Record<string, AnswerValue>;
+  /** Fields passed over with Skip. */
+  skipped: readonly string[];
   /** The question on screen. */
   item?: string;
 }
