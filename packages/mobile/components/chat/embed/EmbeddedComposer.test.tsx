@@ -4,6 +4,8 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import type { ComponentProps } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Composer } from '../Composer';
+import { useChatsStore } from '../../../store/chats';
+import { AgentOutboxChip } from '../AgentOutboxChip';
 import { EmbeddedComposer } from './EmbeddedComposer';
 import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 
@@ -12,6 +14,7 @@ const { request, adapter, run, voice } = vi.hoisted(() => ({
   request: vi.fn(),
   adapter: { id: 'codex', capabilities: { steer: true } },
   run: {
+    pause: {} as object,
     gatePending: false,
     stopping: false,
     heldRows: [] as Array<{ messageId: string; content: string; unconfirmed?: boolean }>,
@@ -37,7 +40,7 @@ vi.mock('./TranscriptHost', () => ({
       gatePending: run.gatePending,
       canSend: true,
       queueRows: [
-        { messageId: 'message-1', content: 'First draft' },
+        { messageId: 'message-1', content: 'First draft', ...run.pause },
         { messageId: 'message-2', content: 'Second draft' },
       ],
       heldRows: run.heldRows,
@@ -75,6 +78,8 @@ beforeEach(() => {
   request.mockReset().mockResolvedValue(true);
   voice.send.mockReset().mockReturnValue(false);
   voice.expect.mockReset();
+  run.pause = {};
+  useChatsStore.setState({ chats: [] });
   run.gatePending = false;
   run.stopping = false;
   run.heldRows = [];
@@ -221,4 +226,20 @@ it('sends typed text the ordinary way when voice cannot take it', () => {
     steer: undefined,
     images: [],
   });
+});
+
+it.each([
+  { action: 'Resume', heldByWork: false },
+  { action: 'Send now', heldByWork: true },
+])('keeps $action on the closed activity line and opens the queue alongside results', ({ action, heldByWork }) => {
+  run.pause = { pauseReason: 'Paused', heldByWork };
+  const agentOutbox = [{ entryId: 'e1', fromChatId: 'task', preview: 'Build report' }];
+  useChatsStore.setState({ chats: [{ id: 'chat-1', agentOutbox } as unknown as Chat] });
+  const view = render(<EmbeddedComposer chatId="chat-1" activity={<AgentOutboxChip chatId="chat-1" />} />);
+  expect(view.getByRole('button', { name: action })).toBeVisible();
+  expect(view.queryByText('Build report')).toBeNull();
+  fireEvent.click(view.getByRole('button', { name: 'Show activity' }));
+  expect(view.getByText('Build report')).toBeVisible();
+  expect(view.getByText('First draft')).toBeVisible();
+  expect(view.getByRole('button', { name: action })).toBeVisible();
 });

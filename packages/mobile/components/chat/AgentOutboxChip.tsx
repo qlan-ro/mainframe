@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Bot, CircleAlert, X } from 'lucide-react-native';
 import { Text } from '../ui/text';
 import { ApiRequestError, cancelAgentOutboxEntry, retryAgentOutboxEntry } from '../../lib/api';
@@ -11,6 +11,7 @@ import {
   HiddenResults,
   ActivityOpen,
   TRAY_ROW_HEIGHT,
+  TrayList,
   TrayCard,
   TrayDivider,
   TrayHeader,
@@ -136,14 +137,14 @@ function StalledResults({
         accessibilityLabel={`${expanded ? 'Hide' : 'Show'} ${single ? 'undelivered task result' : `${entries.length} undelivered task results`}`}
       />
       {expanded && (
-        <ScrollView testID="chat-agent-outbox-stalled-list" style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }}>
+        <TrayList testID="chat-agent-outbox-stalled-list">
           {entries.map((entry) => (
             <View key={entry.entryId}>
               <TrayDivider />
               <StalledRow chatId={chatId} entry={entry} onHide={() => onHide(entry.entryId)} />
             </View>
           ))}
-        </ScrollView>
+        </TrayList>
       )}
     </>
   );
@@ -178,7 +179,7 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
         accessibilityLabel={expanded ? 'Hide held messages' : 'Show held messages'}
       />
       {expanded && (
-        <ScrollView style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }}>
+        <TrayList>
           {entries.map((entry) => (
             <View key={entry.entryId}>
               <TrayDivider />
@@ -195,7 +196,7 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
               </View>
             </View>
           ))}
-        </ScrollView>
+        </TrayList>
       )}
     </>
   );

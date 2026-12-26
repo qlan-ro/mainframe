@@ -1,3 +1,4 @@
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { delegatedTasksOf } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
@@ -6,7 +7,7 @@ import { activeTasks, taskActivity } from '../../../lib/delegation';
 import { useChatsStore } from '../../../store/chats';
 import { useTranscriptHost } from '../embed/TranscriptHost';
 import { QueueHeadAction } from '../composer/QueueHeadAction';
-import { HiddenResults, ActivityOpen, TrayCard, TrayHeader, useTrayTheme } from './ComposerTray';
+import { HiddenResults, ActivityOpen, TrayCard, TrayHeader, TrayList, useTrayTheme } from './ComposerTray';
 
 export function ChatActivity({
   chatId,
@@ -22,10 +23,53 @@ export function ChatActivity({
   const chats = useChatsStore((s) => s.chats);
   const { state } = useTranscriptHost();
   const theme = useTrayTheme();
-  const tasks = chats ? activeTasks(delegatedTasksOf(chats.map(chatToSessionItem), chatId)) : [];
-  const entries = writable ? (chats?.find((c) => c.id === chatId)?.agentOutbox ?? []) : [];
-  const queue = writable && state.chatId === chatId ? state.queueRows : [];
-  const held = writable && state.chatId === chatId ? state.heldRows.length : 0;
+  const { combine, queue, label, needs } = activitySummary(
+    chatId,
+    chats,
+    state,
+    writable && state.chatId === chatId,
+    hidden,
+  );
+  if (!combine) return <HiddenResults.Provider value={{ hidden, setHidden }}>{children}</HiddenResults.Provider>;
+  return (
+    <TrayCard testID="chat-activity" shrinking>
+      <View className="flex-row items-center">
+        <View className="flex-1">
+          <TrayHeader
+            icon={null}
+            label={label}
+            labelColor={needs ? theme.amber : theme.text2}
+            expanded={open}
+            onToggle={() => setOpen(!open)}
+            toggleTestID="chat-activity-toggle"
+            accessibilityLabel={open ? 'Hide activity' : 'Show activity'}
+          />
+        </View>
+        {queue[0] && <QueueHeadAction chatId={chatId} head={queue[0]} />}
+      </View>
+
+      {open && (
+        <TrayList>
+          <HiddenResults.Provider value={{ hidden, setHidden }}>
+            <ActivityOpen.Provider value>{children}</ActivityOpen.Provider>
+          </HiddenResults.Provider>
+        </TrayList>
+      )}
+    </TrayCard>
+  );
+}
+
+function activitySummary(
+  chatId: string,
+  chats: Chat[],
+  state: ReturnType<typeof useTranscriptHost>['state'],
+  current: boolean,
+  hidden: ReadonlySet<string>,
+) {
+  const tasks = activeTasks(delegatedTasksOf(chats.map(chatToSessionItem), chatId));
+  const entries = chats.find((c) => c.id === chatId)?.agentOutbox ?? [];
+  const queue = current ? state.queueRows : [];
+  const held = current ? state.heldRows.length : 0;
   const stalled = entries.filter(
     (e) => e.systemOriginated && e.delivery === 'stalled' && !hidden.has(e.entryId),
   ).length;
@@ -42,29 +86,5 @@ export function ChatActivity({
     .filter(Boolean)
     .join(' · ');
   const combine = tasks.length + stalled + messages > 0;
-  return (
-    <>
-      {combine && (
-        <TrayCard testID="chat-activity">
-          <View className="flex-row items-center">
-            <View className="flex-1">
-              <TrayHeader
-                icon={null}
-                label={label}
-                labelColor={needs ? theme.amber : theme.text2}
-                expanded={open}
-                onToggle={() => setOpen(!open)}
-                toggleTestID="chat-activity-toggle"
-                accessibilityLabel={open ? 'Hide activity' : 'Show activity'}
-              />
-            </View>
-            {!open && queue[0] && <QueueHeadAction chatId={chatId} head={queue[0]} />}
-          </View>
-        </TrayCard>
-      )}
-      <HiddenResults.Provider value={{ hidden, setHidden }}>
-        <ActivityOpen.Provider value={combine ? open : undefined}>{children}</ActivityOpen.Provider>
-      </HiddenResults.Provider>
-    </>
-  );
+  return { combine, queue, label, needs };
 }

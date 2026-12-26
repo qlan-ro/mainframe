@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, ScrollView } from 'react-native';
 import { useUniwind } from 'uniwind';
 import { ChevronDown, ChevronUp } from 'lucide-react-native';
 import { Text } from '../../ui/text';
@@ -31,8 +31,7 @@ export function TrayCard({
   children: ReactNode;
 }) {
   const t = useTrayTheme();
-  const open = useContext(ActivityOpen);
-  if (open === false) return null;
+  if (useContext(ActivityOpen)) return <>{children}</>;
   return (
     <View
       testID={testID}
@@ -103,4 +102,17 @@ export function TrayHeader({
 
 export function TrayDivider() {
   return <View className="h-hairline bg-mv-hairline" style={{ marginLeft: 12 }} />;
+}
+
+export function TrayList({ children, testID }: { children: ReactNode; testID?: string }) {
+  if (useContext(ActivityOpen)) return <>{children}</>;
+  return (
+    <ScrollView
+      testID={testID}
+      style={{ maxHeight: TRAY_ROW_HEIGHT * 4, flexShrink: 1 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      {children}
+    </ScrollView>
+  );
 }

@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight, ListChecks } from 'lucide-react-native';
 import { Text } from '../ui/text';
@@ -15,6 +15,7 @@ import { DelegatedTasksSheet } from './DelegatedTasksSheet';
 import {
   ActivityOpen,
   TRAY_ROW_HEIGHT,
+  TrayList,
   TrayCard,
   TrayDivider,
   TrayHeader,
@@ -72,14 +73,14 @@ export function ActiveTasksStrip({ chatId }: { chatId: string }) {
       />
       {expanded && (
         <>
-          <ScrollView style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }}>
+          <TrayList>
             {open.map((row) => (
               <View key={row.taskId}>
                 <TrayDivider />
                 <TaskRow row={row} />
               </View>
             ))}
-          </ScrollView>
+          </TrayList>
           <TrayDivider />
           <Pressable
             testID="chat-tasks-all"

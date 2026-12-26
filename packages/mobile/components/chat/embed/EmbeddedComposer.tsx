@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { ChatActivity } from '../activity/ChatActivity';
+import { useState, type ReactNode } from 'react';
 import { GateDock } from './GateDock';
 import { Alert } from 'react-native';
 import type { BotDirectory, Chat } from '@qlan-ro/mainframe-types';
@@ -18,6 +19,7 @@ import { useTranscriptHost } from './TranscriptHost';
 import { useChatVoice } from '../../voice/useChatVoice';
 
 interface Props {
+  activity?: ReactNode;
   chatId: string;
   chat?: Chat;
   bots?: BotDirectory;
@@ -26,7 +28,7 @@ interface Props {
   onWrote?: () => void;
 }
 
-export function EmbeddedComposer({ chatId, chat, bots, notice, onWrote }: Props) {
+export function EmbeddedComposer({ chatId, chat, bots, notice, onWrote, activity }: Props) {
   const { request, state, failure } = useTranscriptHost();
   const supportsSteer = useAdaptersStore((s) => adapterCanSteer(s.adapters, chat?.adapterId));
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === chat?.projectId));
@@ -48,38 +50,41 @@ export function EmbeddedComposer({ chatId, chat, bots, notice, onWrote }: Props)
 
   return (
     <>
-      {current && (
-        <QueueTray
-          chatId={chatId}
-          rows={state.queueRows}
-          heldRows={state.heldRows}
-          editingId={editing?.messageId ?? null}
-          editLocked={sendPending}
-          onEdit={(row) => {
-            if (isDraftSending(draftKey)) return;
-            setEditing(row);
-            setPrefill(row.content);
-          }}
-          onCopy={(row) => {
-            setEditing(null);
-            setPrefill(null);
-            copies.copy(row.content, row.attachmentIds ?? []);
-          }}
-          onRemove={(row) => {
-            void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).then(
-              () => setEditing((current) => (current?.messageId === row.messageId ? null : current)),
-              () => Alert.alert('Could not remove queued message'),
-            );
-          }}
-          onSendHeld={(rows) => {
-            void issue({ type: 'send-held', chatId, rows }).catch((error) =>
-              error instanceof HeldBatchChanged
-                ? Alert.alert('Held messages changed', 'Nothing was sent. Review them, then tap Send again.')
-                : Alert.alert('Could not send the message'),
-            );
-          }}
-        />
-      )}
+      <ChatActivity chatId={chatId} writable={current}>
+        {activity}
+        {current && (
+          <QueueTray
+            chatId={chatId}
+            rows={state.queueRows}
+            heldRows={state.heldRows}
+            editingId={editing?.messageId ?? null}
+            editLocked={sendPending}
+            onEdit={(row) => {
+              if (isDraftSending(draftKey)) return;
+              setEditing(row);
+              setPrefill(row.content);
+            }}
+            onCopy={(row) => {
+              setEditing(null);
+              setPrefill(null);
+              copies.copy(row.content, row.attachmentIds ?? []);
+            }}
+            onRemove={(row) => {
+              void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).then(
+                () => setEditing((current) => (current?.messageId === row.messageId ? null : current)),
+                () => Alert.alert('Could not remove queued message'),
+              );
+            }}
+            onSendHeld={(rows) => {
+              void issue({ type: 'send-held', chatId, rows }).catch((error) =>
+                error instanceof HeldBatchChanged
+                  ? Alert.alert('Held messages changed', 'Nothing was sent. Review them, then tap Send again.')
+                  : Alert.alert('Could not send the message'),
+              );
+            }}
+          />
+        )}
+      </ChatActivity>
       {voice.panel}
       <GateDock
         focused={focused}

@@ -88,6 +88,7 @@ vi.mock('./TranscriptHost', () => ({
       chatId: 'garden',
       canSend: true,
       queueRows: rows,
+      heldRows: [],
       queuedCount: rows.length,
       running: true,
     },

@@ -1,11 +1,12 @@
 import { FadingName } from '../../ui/fading-name';
 import { useContext, useState, type ComponentType } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { CircleAlert, Clock, Copy, Pause, Pencil, X } from 'lucide-react-native';
 import { Text } from '../../ui/text';
 import {
   ActivityOpen,
   TRAY_ROW_HEIGHT,
+  TrayList,
   TrayCard,
   TrayDivider,
   TrayHeader,
@@ -82,15 +83,11 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
           )}
         </View>
         {holding && onSendHeld && <HeldSend rows={heldRows} onSend={onSendHeld} />}
-        {!holding && onEdit && queued[0] && <QueueHeadAction chatId={chatId} head={queued[0]} />}
+        {!combined && !holding && onEdit && queued[0] && <QueueHeadAction chatId={chatId} head={queued[0]} />}
       </View>
-      {holding && <QueueLine chatId={chatId} rows={queued} />}
+      {!combined && holding && <QueueLine chatId={chatId} rows={queued} />}
       {expanded && (
-        <ScrollView
-          testID="chat-queue-list"
-          style={{ maxHeight: TRAY_ROW_HEIGHT * 4, flexShrink: 1 }}
-          keyboardShouldPersistTaps="handled"
-        >
+        <TrayList testID="chat-queue-list">
           {editLocked && (
             <Text style={{ color: t.text3, fontSize: 12.5, paddingHorizontal: 12, paddingBottom: 8 }}>
               {EDIT_LOCKED_NOTE}
@@ -113,7 +110,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
               />
             </View>
           ))}
-        </ScrollView>
+        </TrayList>
       )}
     </TrayCard>
   );

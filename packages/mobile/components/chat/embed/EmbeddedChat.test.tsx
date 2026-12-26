@@ -52,9 +52,14 @@ vi.mock('../ChatHeader', () => ({
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 vi.mock('../ReadOnlyFooter', () => ({ ReadOnlyFooter: () => null }));
 vi.mock('./EmbeddedComposer', () => ({
-  EmbeddedComposer: () => {
+  EmbeddedComposer: ({ activity }: { activity: React.ReactNode }) => {
     const [draft, setDraft] = useState('');
-    return <textarea aria-label="Reply" value={draft} onChange={(event) => setDraft(event.target.value)} />;
+    return (
+      <>
+        {activity}
+        <textarea aria-label="Reply" value={draft} onChange={(event) => setDraft(event.target.value)} />
+      </>
+    );
   },
 }));
 vi.mock('./TranscriptHost', () => ({
