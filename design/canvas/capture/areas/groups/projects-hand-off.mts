@@ -17,12 +17,19 @@ const EXPORT = /\/move\/export-stream$/;
 const FILES = ['cart.ts', 'discount.ts', 'invoice.ts', 'receipt.ts', 'total.ts'];
 const inProject = (file: string) => path.join(WORK_DIR, 'projects', 'atlas-web', file);
 
-const openDialog = (page: Page) => page.getByTestId('session-action-hand-off').click();
+async function openMenu(page: Page) {
+  await page.getByTestId('chat-header-title').click();
+  await page.getByTestId('session-action-hand-off').waitFor();
+}
+async function openDialog(page: Page) {
+  await openMenu(page);
+  await page.getByTestId('session-action-hand-off').click();
+}
 const closeDialog = (page: Page) => page.getByTestId('hand-off-cancel').click();
 
 /** It opens on the one other worker. Its project isn't known yet, so both boxes show. */
 async function choose(page: Page, projectId: string) {
-  await openDialog(page);
+  await page.getByTestId('session-action-hand-off').click();
   await page.getByTestId('hand-off-project').click();
   await page.getByTestId('hand-off-project-' + projectId).click();
   await page.getByTestId('hand-off-provider').getByText('Mock').waitFor();
@@ -80,6 +87,11 @@ export function addHandOff(area: CaptureArea) {
       await openChats(page);
     },
     states: [
+      {
+        id: 'menu',
+        caption: '**Session menu.** Click the session name to hand it off.',
+        setup: ({ page }) => openMenu(page),
+      },
       {
         id: 'choose',
         caption: '**Where to.** The project there and the provider that continues, while it checks what goes along.',

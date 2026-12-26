@@ -1,12 +1,12 @@
 import { choosePageTab, openProjectPage } from '../../../../../packages/e2e/helpers/tauri/pages.js';
 import { useMockByDefault } from '../../../../../packages/e2e/helpers/tauri/setup.js';
 import { seedTask } from '../../../../../packages/e2e/helpers/tauri/todos.js';
-import { escape, parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
+import { escape, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext } from '../../types.mts';
 
 async function seed({ page, vars }: CaptureContext) {
   await useMockByDefault();
-  const { atlas, ledger } = await seedWorkbench(page);
+  const { atlas, ledger } = await seedWorkbench(page, { 'AGENTS.md': 'Run the checkout tests before committing.' });
   Object.assign(vars, { atlas, ledger });
 }
 
@@ -53,11 +53,14 @@ export function addProjectPage(area: CaptureArea) {
       {
         id: 'settings',
         caption: '**Project settings.** Instructions, notes and folders of a project that isn’t shared.',
-        setup: ({ page }) => openSettings(page, 'general'),
+        setup: async ({ page }) => {
+          await openSettings(page, 'general');
+          await page.getByTestId('project-rule-AGENTS.md').scrollIntoViewIfNeeded();
+        },
       },
       {
         id: 'create',
-        caption: '**New project.** A name is enough.',
+        caption: '**New project.** Name the project or use a folder’s name. The form says where sessions start.',
         setup: async ({ page }) => {
           await page.getByTestId('project-settings-back').click();
           await page.getByTestId('project-add').click();
@@ -67,14 +70,43 @@ export function addProjectPage(area: CaptureArea) {
         wait: 800,
       },
       {
+        id: 'clone',
+        caption: '**Clone a repository.** Check the project name and destination before cloning.',
+        setup: async ({ page }) => {
+          await page.getByTestId('project-clone').click();
+          await page.getByTestId('project-clone-url').fill('https://example.test/atlas/checkout.git');
+          await parkPointer(page);
+        },
+      },
+      {
         id: 'folders',
         caption: '**Add folders.** Choose the folders to link to this project.',
         setup: async ({ page }) => {
+          await page.getByTestId('project-clone-back').click();
+          await stub(page, /\/api\/filesystem\/browse\?/, {
+            entries: ['checkout', 'checkout-tests', 'invoices'].map((name) => ({
+              name,
+              path: '/studio/' + name,
+              type: 'directory',
+            })),
+          });
           await page.getByTestId('project-folder-add').click();
           await page.getByTestId('directory-picker').waitFor();
           await parkPointer(page);
         },
         wait: 800,
+      },
+      {
+        id: 'multiple-folders',
+        caption: '**Link folders.** Filter by name and select both the app and its tests.',
+        setup: async ({ page }) => {
+          const browse = page.getByTestId('directory-picker-browse');
+          if (await browse.isVisible()) await browse.click();
+          await page.getByTestId('directory-picker-filter').fill('checkout');
+          for (const name of ['checkout', 'checkout-tests'])
+            await page.getByTestId('directory-picker-row-/studio/' + name).click();
+          await parkPointer(page);
+        },
       },
     ],
   });

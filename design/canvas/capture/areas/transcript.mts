@@ -127,7 +127,7 @@ const area: CaptureArea = {
           crop: COLUMN,
           setup: async ({ page }) => {
             await checks(page).click();
-            await openTurn(page,header(page,2));
+            await openTurn(page, header(page, 2));
             await parkPointer(page);
           },
         },
@@ -180,10 +180,10 @@ const area: CaptureArea = {
           caption: '**A marker, open.** The skill’s instructions inside its step.',
           crop: COLUMN,
           setup: async ({ page }) => {
-            await openTurn(page,header(page,2));
+            await openTurn(page, header(page, 2));
             await page.getByTestId('chat-marker-skill-toggle').click();
-            const events=page.locator('[data-testid^="chat-events-"]').first();
-            if(await events.isVisible())await events.click();
+            const events = page.locator('[data-testid^="chat-events-"]').first();
+            if (await events.isVisible()) await events.click();
             await parkPointer(page);
           },
         },
@@ -209,10 +209,10 @@ const area: CaptureArea = {
           },
         },
         {
-          id:'find',
-          caption:'**Find in chat.** Review matching lines, then press Enter to keep reading there.',
-          crop:COLUMN,
-          setup:async({page})=>{
+          id: 'find',
+          caption: '**Find in chat.** Review matching lines, then press Enter to keep reading there.',
+          crop: COLUMN,
+          setup: async ({ page }) => {
             await page.keyboard.press('Meta+f');
             await page.getByTestId('thread-find-input').fill('quota');
             await page.getByTestId('chat-find-results').waitFor();
@@ -234,13 +234,17 @@ const area: CaptureArea = {
       states: [
         {
           id: 'failed-tool',
-          caption: '**A failed step.** The record can be opened to inspect its steps.',
+          caption: '**Failed command.** Open the work summary to see the terminal output.',
+          setup: async ({ page }) => {
+            const toggle = header(page, 0);
+            if ((await toggle.getAttribute('aria-expanded')) === 'true') await toggle.click();
+            await parkPointer(page);
+          },
           crop: [317, 48, 824, 852],
         },
         {
           id: 'failed-tool-open',
-          caption:
-            '**Opened on it.** The last failure opens when the turn ends with no later success. The terminal keeps its own red.',
+          caption: '**Terminal output.** The missing command returned exit code 127.',
           crop: [317, 48, 824, 852],
           setup: async ({ page }) => {
             await openTurn(page, header(page, 0));

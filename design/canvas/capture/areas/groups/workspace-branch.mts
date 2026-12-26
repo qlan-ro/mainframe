@@ -49,6 +49,20 @@ const states = [
     await click(p, 'git-branch-actions-release');
     await click(p, 'git-submenu-rename');
   }),
+  shot('merge-preview', 'Check for conflicts before merging release', async (p) => {
+    await escape(p);
+    await popover(p);
+    await click(p, 'git-branch-actions-release');
+    await p.route('**/git/preview-merge', (route) =>
+      route.fulfill({
+        json: { success: true, data: [{ path: 'index.ts', status: 'UU' }] },
+        headers: { 'access-control-allow-origin': '*' },
+      }),
+    );
+    await click(p, 'git-submenu-merge');
+    await p.getByTestId('git-merge-preview').waitFor();
+    await parkPointer(p);
+  }),
   shot('conflict', 'Resolve conflicts', async (p) => {
     await escape(p);
     await stub(p, /\/git\/status(\?|$)/, { files: [{ path: 'index.ts', status: 'UU', staged: false }] });

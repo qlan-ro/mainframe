@@ -20,9 +20,12 @@ export function addSettingsFlow(area: CaptureArea) {
     'keybindings',
     'notifications',
     'remote-access',
-    'about',
+    'account',
+    'history',
     'chat',
-    'external-clients',
+    'credentials',
+    'voice',
+    'computer-use',
   ];
   const links = Object.fromEntries(panes.map((p) => ['[data-testid=settings-nav-' + p + ']', p.replaceAll('-', '')]));
   addFlow(
