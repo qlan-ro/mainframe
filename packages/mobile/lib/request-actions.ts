@@ -1,3 +1,4 @@
+import { createDeviceRequestsApi } from '@qlan-ro/mainframe-client-core/api/device-requests';
 import { showToast } from '../store/toast';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
@@ -40,7 +41,13 @@ export function notificationDecision({ categoryIdentifier, data, body }: Content
       !shows(body, command))
   )
     return;
-  return { workerId, chatId, requestId, action, ...(action === 'allow-once' ? { command } : {}) };
+  return {
+    workerId,
+    chatId,
+    requestId,
+    action,
+    ...(action === 'allow-once' && typeof command === 'string' ? { command } : {}),
+  };
 }
 
 export async function replyToRequest(content: Content, action: 'allow-once' | 'reject') {
@@ -52,6 +59,6 @@ export async function replyToRequest(content: Content, action: 'allow-once' | 'r
   const server = sentBy(decision.workerId);
   if (!server || useServersStore.getState().disconnected.includes(server.id)) throw new Error('Worker unavailable');
   const { http } = await workerClient(server, 8000);
-  await http.requestEmpty('POST', http.apiBase() + '/api/device/request-answer', decision);
+  await createDeviceRequestsApi(http).answer(decision);
   showToast(action === 'allow-once' ? 'Allowed once' : 'Request rejected');
 }

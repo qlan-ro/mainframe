@@ -161,13 +161,15 @@ test('the second question keeps the description, Other field and wizard buttons 
       options: [{ label: 'Raised bed', description }, { label: 'Greenhouse' }],
     },
   ]);
+  const gate = page.getByTestId('chat-question-gate');
+  await withinPhone(gate.getByTestId('chat-question-skip'), page, 44, 44);
   await page.getByTestId('chat-question-option-0-Spring').tap();
   await page.getByTestId('chat-question-next').tap();
-  const gate = page.getByTestId('chat-question-gate');
   await withinPhone(gate.getByText(description, { exact: true }), page);
   await withinPhone(gate.getByTestId('chat-question-other-input-1'), page, 44);
   await withinPhone(gate.getByTestId('chat-question-back'), page, 44, 44);
-  await withinPhone(gate.getByTestId('chat-question-skip'), page, 44, 44);
+  // Nothing is left to skip after the last question.
+  await expect(gate.getByTestId('chat-question-skip')).toHaveCount(0);
   await withinPhone(gate.getByTestId('chat-question-skip-one'), page, 44, 44);
   const submit = gate.getByTestId('chat-question-submit');
   await withinPhone(submit, page, 44, 44);

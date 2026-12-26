@@ -1,16 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
+import { createDeviceRequestsApi } from '@qlan-ro/mainframe-client-core/api/device-requests';
 import { withDaemon } from '../../lib/daemon-http';
 import { Group, GroupRow } from '../ui/group';
 
 async function previews(enabled?: boolean) {
   return withDaemon(async (http) => {
-    const url = http.apiBase() + '/api/device/request-previews';
-    const value = await http.request<{ enabled: boolean }>(
-      enabled === undefined ? 'GET' : 'PUT',
-      url,
-      enabled === undefined ? undefined : { enabled },
-    );
+    const api = createDeviceRequestsApi(http);
+    const value = await (enabled === undefined ? api.previews() : api.setPreviews(enabled));
     if (typeof value?.enabled !== 'boolean') throw new Error('Request previews unavailable');
     return value.enabled;
   });
