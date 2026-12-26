@@ -4,7 +4,7 @@ import { waitingDrafts } from '@/features/sessions/new-thread/draft-carry';
 import { latest, writtenChats } from '@/features/sessions/new-thread/unsent-in-chat';
 import { isCapture } from '../composer/draft-content/compose-message';
 import { filesAtRisk } from '../outbox/keep-box';
-import { hasDiffComments } from '../tools/bodies/kept-diff-comments';
+import { restartProblem } from './restart-drafts';
 import { parkedDrafts, type DraftStash } from './draft-stash';
 
 const hasFiles = ({ attachments, rest }: DraftStash) =>
@@ -18,8 +18,6 @@ const boxesElsewhere = () => [
 
 export function restartLosses(): string | undefined {
   const files = writtenChats().some((chat) => filesAtRisk(chat, latest(chat).box)) || boxesElsewhere().some(hasFiles);
-  const comment = hasDiffComments();
-  if (files && comment) return 'Attached files and a diff comment won’t come back';
-  if (files) return 'Attached files won’t come back, only their names';
-  return comment ? 'An unfinished diff comment won’t come back' : undefined;
+  const reason = restartProblem();
+  return [reason, files && 'Attached files won’t come back, only their names'].filter(Boolean).join(' ') || undefined;
 }

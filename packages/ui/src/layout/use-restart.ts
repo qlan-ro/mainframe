@@ -6,11 +6,7 @@ import { mfToast } from '@/lib/toast';
 import { useAppUpdate } from '@/store/app-update';
 
 const useWaiting = create<boolean>(() => false);
-let sameDrafts: (() => boolean) | undefined;
-const setWaiting = (value: boolean) => {
-  sameDrafts = value ? watchRestart() : undefined;
-  useWaiting.setState(value);
-};
+const setWaiting = (value: boolean) => useWaiting.setState(value);
 useAppUpdate.subscribe(({ status }) => {
   if (status.state !== 'downloaded') setWaiting(false);
 });
@@ -76,14 +72,16 @@ export function useRestart(ready: boolean) {
   const countdown = ready && waiting && busy === 0;
   useEffect(() => {
     if (!countdown) return;
+    const changed = watchRestart();
     let cancelled = false;
     let seconds = 10;
     async function finish() {
       const current = await updates.liveWork().catch(() => null);
       if (cancelled || !useWaiting.getState()) return;
-      if (!sameDrafts?.()) {
+      const reason = changed();
+      if (reason) {
         setWaiting(false);
-        mfToast.info('A draft changed. Check it before restarting.');
+        mfToast.info(reason);
         return;
       }
       if (current !== 0) setBusy(current);

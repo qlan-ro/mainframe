@@ -4,6 +4,8 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { getHost } from '@/lib/host';
 import { useAppUpdate } from '@/store/app-update';
 import { parkDraft } from '@/features/chat/runtime/draft-stash';
+import { TranscriptScopeProvider } from '@/features/chat/messages/turn/transcript-scope';
+import { useWorkerSessions } from '@/features/sessions/runtime/worker-sessions';
 import { useDiffComments } from '@/features/chat/tools/bodies/kept-diff-comments';
 import { forgetWorkers } from '@/lib/unsent-shelf';
 import { UpdateButton } from './UpdateButton';
@@ -12,6 +14,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   forgetWorkers(() => true);
+  useWorkerSessions.setState({ workers: {} });
   act(() => useAppUpdate.setState({ status: { state: 'not-available' } }));
 });
 const menu = () => fireEvent.pointerDown(screen.getByTestId('title-bar-update'), { button: 0 });
@@ -108,21 +111,28 @@ it('says how to finish the update when the daemon cannot report work', async () 
 
 const written = (...attachments: File[]) => parkDraft('chat', { text: 'Look at this', attachments });
 function comment(text: string) {
-  const { result } = renderHook(() => useDiffComments('call'));
+  const value = { rootThreadId: 'chat', chatId: 'chat', ancestors: [], pendingToolIds: new Set<string>() };
+  const { result } = renderHook(() => useDiffComments('call'), {
+    wrapper: ({ children }) => <TranscriptScopeProvider value={value}>{children}</TranscriptScopeProvider>,
+  });
   act(() => result.current.write('line', text));
 }
 const FILE = new File(['a'], 'notes.txt');
 it.each<[string, () => void, string | null]>([
   ['nothing about a message, which comes back', () => written(), null],
   ['that an attached file is lost', () => written(FILE), 'Attached files won’t come back, only their names'],
-  ['that a comment on a diff is lost', () => comment('Why?'), 'An unfinished diff comment won’t come back'],
+  [
+    'where to finish a diff comment',
+    () => comment('Why?'),
+    'Add or discard unfinished diff comments in Review icons on this Mac before restarting.',
+  ],
   [
     'both in one line',
     () => {
       written(FILE);
       comment('Why?');
     },
-    'Attached files and a diff comment won’t come back',
+    'Add or discard unfinished diff comments in Review icons on this Mac before restarting. Attached files won’t come back, only their names',
   ],
   [
     'nothing once the comment is gone',
@@ -135,6 +145,17 @@ it.each<[string, () => void, string | null]>([
 ])('before a restart it says %s', async (_what, write, line) => {
   vi.spyOn(getHost().updates, 'liveWork').mockResolvedValue(0);
   useAppUpdate.setState({ status: { state: 'downloaded', version: '2.0' } });
+  useWorkerSessions.setState({
+    workers: {
+      local: {
+        online: true,
+        items: [{ id: 'chat', title: 'Review icons', custom: { temporary: false } } as never],
+        projects: [],
+        unread: [],
+        bots: {},
+      },
+    },
+  });
   write();
   await act(async () => {
     render(<UpdateButton />, { wrapper: TooltipProvider });

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, useLayoutEffect } from 'react';
 import { Download, LoaderCircle, RefreshCw, Settings, TriangleAlert, Clock } from 'lucide-react';
 import type { ProviderCliStatus, UpdateStatus } from '@qlan-ro/mainframe-types';
 import {
@@ -134,7 +134,10 @@ function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
   const sessions = busy + ' ' + (busy === 1 ? 'session' : 'sessions');
   const { detail, action } = appLabels(app, !!busy);
   const unknown = ready && busy === null;
-  const [losses] = useState(restartLosses);
+  const [losses, setLosses] = useState<string>();
+  useLayoutEffect(() => {
+    if (ready) setLosses(restartLosses());
+  }, [ready]);
   const lossesId = useId();
   const told = ready && losses ? { 'aria-describedby': lossesId } : {};
   return (
