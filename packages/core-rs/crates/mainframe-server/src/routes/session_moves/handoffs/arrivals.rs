@@ -104,6 +104,8 @@ fn stage(
         rows: parcel.rows,
         manifest: files.manifest,
         branch: parcel.branch,
+        task_key: parcel.task_key,
+        left_out: parcel.left_out,
         // The recipient decides when their agent starts.
         next_step: None,
         offer: Some(Offer {

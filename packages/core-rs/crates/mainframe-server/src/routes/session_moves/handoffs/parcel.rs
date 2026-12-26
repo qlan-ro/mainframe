@@ -23,6 +23,11 @@ pub(super) struct Parcel {
     pub(super) branch: Option<String>,
     pub(super) remote: Option<Remote>,
     pub(super) rows: Vec<ForkRow>,
+    /// Only a task both members can open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) task_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) left_out: Vec<String>,
 }
 
 impl Parcel {

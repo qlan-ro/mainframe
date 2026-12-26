@@ -12,6 +12,7 @@ use mainframe_types::model_choice::{find_model, inherits_model};
 use mainframe_types::moved_state::{MovedBookmark, MovedSettings, MovedState, MovedTag};
 use mainframe_types::private_fork::MAX_FORK_BODY_BYTES;
 use mainframe_types::settings::ExecutionMode;
+use mainframe_types::task_key::is_task_key;
 
 const MAX_ID_CHARS: usize = 200;
 
@@ -56,6 +57,7 @@ fn stored(db: &DatabaseManager, id: &str) -> Result<Option<Stored>, DbError> {
         tags,
         pull_requests: chat.detected_prs.unwrap_or_default(),
         bookmarks: Vec::new(),
+        task_key: chat.task_key,
     };
     Ok(Some((state, turn_bookmarks::list(db.connection(), id)?)))
 }
@@ -139,6 +141,9 @@ pub(super) fn check(state: &MovedState, rows: usize) -> Result<(), ApiError> {
     };
     if !state.pull_requests.iter().all(|pr| link(&pr.url)) {
         return Err(invalid("Check the pull requests of this chat."));
+    }
+    if !state.task_key.as_deref().is_none_or(is_task_key) {
+        return Err(invalid("Check the task of this chat."));
     }
     let marks = |mark: &MovedBookmark| {
         mark.row < rows && mark.excerpt.chars().count() <= turn_bookmarks::MAX_EXCERPT_CHARS

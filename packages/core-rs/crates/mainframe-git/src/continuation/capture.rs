@@ -6,6 +6,7 @@ use std::path::Path;
 
 use super::exec::{MoveGit, split_nul};
 use super::guard::{Attributes, reject_filtered_paths};
+use super::left_out::{LeaveOut, LeftOut};
 use super::repo::{RepoLayout, Scratch, head_commit, require_settled};
 use super::submodules::reject_dirty_submodules;
 use super::target::exists;
@@ -18,13 +19,14 @@ pub(super) struct Snapshot {
     pub worktree_tree: String,
 }
 
-/// Captures `layout`'s working tree into `scratch`. Returns the snapshot and
-/// a runner whose writes land in the scratch store.
+/// Captures `layout`'s working tree into `scratch`. Returns the snapshot, what
+/// it left out and a runner whose writes land in the scratch store.
 pub(super) async fn snapshot(
     git: &MoveGit,
     layout: &RepoLayout,
     scratch: &Scratch,
-) -> ContinuationResult<(Snapshot, MoveGit)> {
+    leave_out: LeaveOut<'_>,
+) -> ContinuationResult<(Snapshot, LeftOut, MoveGit)> {
     require_settled(git, layout).await?;
     let head = head_commit(git).await?;
     let redirect = scratch.borrow(layout).await?;
@@ -33,12 +35,15 @@ pub(super) async fn snapshot(
     if !tokio::fs::try_exists(&layout.git_dir.join("index")).await? {
         staged.run(&["read-tree", "HEAD"], None).await?;
     }
-    let others = worktrees::excluded(git, layout).await?;
+    let left_out = LeftOut::find(&staged, &layout.root, leave_out).await?;
+    let mut others = worktrees::excluded(git, layout).await?;
+    others.extend(left_out.pathspecs());
     // Git compares racy files when it writes an index, which starts filters.
     reject_filters(&staged, &others).await?;
     let index_tree = write_tree(&staged).await?;
     unhide_edits(&staged, &layout.root).await?;
     arrived::track(&staged, layout).await?;
+    left_out.untrack(&staged).await?;
     reject_dirty_submodules(git, &layout.root).await?;
     check_size(&staged, &layout.root, &others).await?;
     let add = with_paths(&["add", "--all", "--", "."], &others);
@@ -49,7 +54,7 @@ pub(super) async fn snapshot(
         index_tree,
         worktree_tree,
     };
-    Ok((snapshot, staged))
+    Ok((snapshot, left_out, staged))
 }
 
 /// Keeps the index's own time. Git compares a file's contents only when the
