@@ -1,25 +1,23 @@
-/**
- * Step-status → label/color/icon (ts153 wf2-base.jsx `WF2_RUN_STATUS`,
- * ported onto the real `AutomationStepStatus` enum and this theme's tokens).
- * `running` has no icon — RunStepRow renders the same bordered-circle
- * spinner `LastRunPill` uses instead, for one spinner treatment across the
- * feature.
- */
-import { Check, ChevronDown, Clock, TriangleAlert } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
-import type { AutomationStepStatus } from '../contract';
+import { Check, Circle, CircleHelp, Clock, Minus, TriangleAlert } from 'lucide-react';
+import type { AutomationRunStatus, AutomationStepStatus } from '../contract';
 
-export interface StepStatusMeta {
-  label: string;
-  dotClass: string;
-  iconClass: string;
-  Icon: LucideIcon | null;
-}
+export type RowState = AutomationStepStatus | 'upcoming' | 'attention';
 
-export const STEP_STATUS_META: Record<AutomationStepStatus, StepStatusMeta> = {
-  running: { label: 'Running', dotClass: 'bg-primary/14', iconClass: 'text-primary', Icon: null },
-  waiting: { label: 'Waiting', dotClass: 'bg-warning-surface', iconClass: 'text-warning', Icon: Clock },
-  succeeded: { label: 'Succeeded', dotClass: 'bg-success/14', iconClass: 'text-success', Icon: Check },
-  failed: { label: 'Failed', dotClass: 'bg-fail/14', iconClass: 'text-fail', Icon: TriangleAlert },
-  skipped: { label: 'Skipped', dotClass: 'bg-muted', iconClass: 'text-muted-foreground', Icon: ChevronDown },
+export const RUN_STATUS_LABEL: Record<AutomationRunStatus, string> = {
+  running: 'Running',
+  waiting: 'Waiting',
+  succeeded: 'Done',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+};
+
+/** `attention` has no word here: it is named by what it asks for. */
+export const STEP_STATUS_META = {
+  running: { label: 'Running', iconClass: 'text-live', Icon: null },
+  waiting: { label: 'Waiting', iconClass: 'text-muted-foreground', Icon: Clock },
+  attention: { label: null, iconClass: 'text-warning', Icon: CircleHelp },
+  succeeded: { label: 'Succeeded', iconClass: 'text-success', Icon: Check },
+  failed: { label: 'Failed', iconClass: 'text-fail', Icon: TriangleAlert },
+  skipped: { label: 'Skipped', iconClass: 'text-muted-foreground', Icon: Minus },
+  upcoming: { label: 'Upcoming', iconClass: 'text-muted-foreground', Icon: Circle },
 };

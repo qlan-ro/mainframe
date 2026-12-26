@@ -8,6 +8,7 @@ export type {
 } from '@qlan-ro/mainframe-client-core/api/automations';
 
 export const {
+  previewSchedule,
   listAutomations,
   createAutomation,
   getAutomation,

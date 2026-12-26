@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, FixedOffset};
+use chrono_tz::{Europe::Berlin, Tz};
 use tempfile::TempDir;
 
 use crate::domain::{
@@ -25,10 +26,15 @@ pub(super) struct SweepHarness {
     pub(super) db: AutomationDb,
     pub(super) automations: AutomationStore,
     pub(super) runs: RunStore,
-    pub(super) sweeper: ScheduleSweeper,
+    pub(super) sweeper: ScheduleSweeper<Tz>,
 }
 
+/// Berlin is at +02:00 on every date these tests sweep.
 pub(super) async fn harness() -> SweepHarness {
+    harness_in(Berlin).await
+}
+
+pub(super) async fn harness_in(zone: Tz) -> SweepHarness {
     let dir = tempfile::tempdir().unwrap();
     let db = AutomationDb::open(dir.path().join("automations.db"))
         .await
@@ -45,7 +51,7 @@ pub(super) async fn harness() -> SweepHarness {
         on_finalized: None,
     }));
     let firer = Arc::new(TriggerFirer::new(automations.clone(), interpreter));
-    let sweeper = ScheduleSweeper::new(automations.clone(), firer);
+    let sweeper = ScheduleSweeper::new(automations.clone(), firer, zone);
     SweepHarness {
         _dir: dir,
         db,

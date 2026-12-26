@@ -56,7 +56,11 @@ pub trait EventSink: Send + Sync {
 pub enum CuratedEvent {
     /// The CLI process behind a chat reached a terminal reason (the
     /// server-side port impl maps terminal `chat.updated` frames onto this).
-    SessionFinished { chat_id: String, reason: String },
+    SessionFinished {
+        project_id: String,
+        chat_id: String,
+        reason: String,
+    },
     AutomationCompleted {
         automation_id: String,
         run_id: String,

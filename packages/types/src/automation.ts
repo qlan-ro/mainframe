@@ -241,6 +241,7 @@ export interface EventTrigger {
   id: string;
   kind: 'event';
   event: AutomationEventName;
+  projectId?: string;
   automationId?: string;
 }
 
@@ -287,6 +288,7 @@ export interface AutomationSummary {
   scope: AutomationScope;
   projectId: string | null;
   enabled: boolean;
+  nextRunAt?: number;
   definition: AutomationDefinition;
   createdAt: number;
   updatedAt: number;

@@ -23,6 +23,7 @@ import type {
 import { createFixtureGateway } from '../fixtures/fixture-gateway';
 import type { AutomationsGateway } from './gateway';
 import {
+  ALL_SCOPE,
   EMPTY_LIBRARY,
   findDefinitionInCache,
   findRunInCache,
@@ -67,6 +68,8 @@ interface AutomationsState {
   loadInteractions: () => Promise<void>;
   /** Fill one scope's entry: that scope's automations plus their runs, and the (scope-free) catalog and credential labels. */
   loadLibrary: (projectId: string | null) => Promise<void>;
+  /** Reads every automation again for its next run, without their run histories. A change made meanwhile wins. */
+  refreshDefinitions: () => Promise<void>;
   patchDefinition: (definition: AutomationSummary) => void;
   removeDefinition: (id: string) => void;
   patchRun: (run: AutomationRunSummary) => void;
@@ -152,6 +155,21 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
     } catch (err) {
       if (!isCurrent()) return;
       patchEntry({ loading: false, error: err instanceof Error ? err.message : 'Failed to load automations' });
+    }
+  },
+
+  refreshDefinitions: async () => {
+    const { definitions, loading } = entryOf(get().libraries, ALL_SCOPE);
+    if (loading) return;
+    try {
+      const fresh = await get().gateway.listAutomations(null);
+      set((s) => {
+        const entry = entryOf(s.libraries, ALL_SCOPE);
+        if (entry.definitions !== definitions || entry.loading) return s;
+        return { libraries: { ...s.libraries, [ALL_SCOPE]: { ...entry, definitions: fresh } } };
+      });
+    } catch (err) {
+      console.warn('[automations/use-automations-store] failed to refresh the next runs', err);
     }
   },
 

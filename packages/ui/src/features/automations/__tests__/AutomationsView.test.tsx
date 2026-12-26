@@ -1,5 +1,5 @@
 import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AutomationsView } from '../AutomationsView';
 import { createFakeGateway } from '../data/__tests__/fake-gateway';
@@ -8,6 +8,7 @@ import { EMPTY_LIBRARY } from '../data/library-cache';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
 import type { AutomationSummary } from '../contract';
+import { loadDetails, loadEditor } from '../sections';
 
 // The editor's project picker fetches through the daemon port — inert here.
 vi.mock('@/features/sessions/use-projects', () => ({
@@ -17,8 +18,7 @@ vi.mock('@/features/sessions/use-projects', () => ({
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({}) }));
 
 const render = () => rtlRender(<AutomationsView />, { wrapper: TooltipProvider });
-// The sections are lazy chunks: the default 1 s findBy timeout is too tight in a parallel full-suite run.
-const findSection = (name: string) => screen.findByTestId(`automations-section-${name}`, {}, { timeout: 5000 });
+const findSection = (name: string) => screen.findByTestId(`automations-section-${name}`);
 
 const DEFINITION: AutomationSummary = {
   id: 'a1',
@@ -30,6 +30,9 @@ const DEFINITION: AutomationSummary = {
   createdAt: 1,
   updatedAt: 1,
 };
+
+// Loading both sections can take seconds in a parallel run, which belongs to no single test.
+beforeAll(() => Promise.all([loadEditor(), loadDetails()]), 60_000);
 
 beforeEach(() => {
   useAutomationsNav.setState({
@@ -63,7 +66,7 @@ it('opening an automation replaces an open editor or describe flow with its over
   useAutomationsNav.getState().openDetails('a1');
   render();
   expect(await findSection('details')).toBeInTheDocument();
-  expect(screen.getByTestId('automations-runs-overview')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByTestId('automations-details-overview')).toBeInTheDocument();
 });
 
 it('says it is loading until the first answer, then offers Retry in place of the creation cards when that fails', async () => {

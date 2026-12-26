@@ -1,82 +1,63 @@
-/**
- * automation-row-view — pure derivation for the sidebar Automations list:
- * one row per definition with its trigger kind, status and last run, sorted
- * "needs you" first. Kept out of the components so the rules are testable
- * without a DOM.
- */
 import type { AutomationInteractionSummary, AutomationRunSummary, AutomationSummary } from '../contract';
-
-export type AutomationRowStatus = 'running' | 'needs-you' | 'disabled' | 'idle';
-
-export type AutomationTriggerKind = 'schedule' | 'event' | 'webhook' | 'manual';
 
 export interface AutomationRowVm {
   id: string;
   name: string;
-  /** Null for an automation of every project. */
   projectId: string | null;
-  trigger: AutomationTriggerKind;
-  status: AutomationRowStatus;
-  /** When the most recent run started; null when it never ran. */
-  lastRunAt: number | null;
+  nextRunAt?: number;
+  status: 'needs-you' | 'failed' | 'running' | 'scheduled' | 'idle' | 'disabled';
+  active?: AutomationRunSummary;
+  agentId?: string;
 }
 
-function triggerKind(definition: AutomationSummary): AutomationTriggerKind {
-  return definition.definition.triggers[0]?.kind ?? 'manual';
+/** Runs that wait for the person: those with a question of their own, and those whose agent session asks. */
+export interface Asking {
+  questions: Set<string>;
+  /** The run of each agent session that asks, by chat id. */
+  agents: Record<string, string>;
 }
 
-function statusOf(
-  definition: AutomationSummary,
-  runs: AutomationRunSummary[],
-  askingRunIds: ReadonlySet<string>,
-): AutomationRowStatus {
-  // `waiting` also covers a run parked on its own agent or on a Wait step.
-  const live = runs.filter((run) => run.status === 'running' || run.status === 'waiting');
-  if (live.some((run) => askingRunIds.has(run.id))) return 'needs-you';
-  if (live.length > 0) return 'running';
-  if (!definition.enabled) return 'disabled';
-  return 'idle';
+export const pendingRuns = (interactions: AutomationInteractionSummary[]) =>
+  new Set(interactions.filter((i) => i.status === 'pending').map((i) => i.runId));
+
+/** What a run waits for, or `null` when it is over or works on its own. */
+export function askOf(run: AutomationRunSummary, { questions, agents }: Asking): { agentId?: string } | null {
+  if (!isLive(run)) return null;
+  const agentId = Object.keys(agents).find((chatId) => agents[chatId] === run.id);
+  return agentId || questions.has(run.id) ? { agentId } : null;
 }
 
-const STATUS_RANK: Record<AutomationRowStatus, number> = { 'needs-you': 0, running: 1, idle: 2, disabled: 3 };
+export const isLive = ({ status }: AutomationRunSummary) => status === 'waiting' || status === 'running';
 
+function derive(definition: AutomationSummary, runs: AutomationRunSummary[], waiting: Asking): AutomationRowVm {
+  const { id, name, projectId, nextRunAt, enabled } = definition;
+  const own = runs.filter((r) => r.automationId === id).sort((a, b) => b.startedAt - a.startedAt);
+  const live = own.filter(isLive);
+  const asking = live.find((r) => askOf(r, waiting));
+  const agentId = asking && askOf(asking, waiting)?.agentId;
+  const last = own.find((r) => r.status === 'succeeded' || r.status === 'failed');
+  const status = asking
+    ? 'needs-you'
+    : live.length
+      ? 'running'
+      : !enabled
+        ? 'disabled'
+        : last?.status === 'failed'
+          ? 'failed'
+          : nextRunAt != null
+            ? 'scheduled'
+            : 'idle';
+  return { id, name, projectId, nextRunAt, status, active: asking ?? live[0], agentId };
+}
+const rank = { 'needs-you': 0, failed: 1, running: 2, scheduled: 3, idle: 4, disabled: 5 };
 export function deriveAutomationRows(
   definitions: AutomationSummary[],
   runs: AutomationRunSummary[],
   interactions: AutomationInteractionSummary[],
-  waitingAgents: Record<string, string>,
-): AutomationRowVm[] {
-  const pending = interactions.filter((i) => i.status === 'pending').map((i) => i.runId);
-  const askingRunIds = new Set([...pending, ...Object.values(waitingAgents)]);
-  const rows = definitions.map((definition) => {
-    const own = runs.filter((run) => run.automationId === definition.id);
-    const latest = own.reduce<number | null>(
-      (max, run) => (max == null || run.startedAt > max ? run.startedAt : max),
-      null,
-    );
-    return {
-      id: definition.id,
-      name: definition.name,
-      projectId: definition.projectId,
-      trigger: triggerKind(definition),
-      status: statusOf(definition, own, askingRunIds),
-      lastRunAt: latest,
-    };
-  });
-  // Needs-you first, then running; ties keep the library's order.
-  return rows.sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status]);
-}
-
-const MIN_MS = 60_000;
-const HOUR_MS = 60 * MIN_MS;
-const DAY_MS = 24 * HOUR_MS;
-
-/** Compact "last ran" — `now`, `5m`, `3h`, `2d`; null when it never ran. */
-export function formatLastRun(lastRunAt: number | null, now: number): string | null {
-  if (lastRunAt == null) return null;
-  const delta = Math.max(0, now - lastRunAt);
-  if (delta < MIN_MS) return 'now';
-  if (delta < HOUR_MS) return `${Math.floor(delta / MIN_MS)}m`;
-  if (delta < DAY_MS) return `${Math.floor(delta / HOUR_MS)}h`;
-  return `${Math.floor(delta / DAY_MS)}d`;
+  agents: Record<string, string>,
+) {
+  const waiting = { questions: pendingRuns(interactions), agents };
+  return definitions
+    .map((d) => derive(d, runs, waiting))
+    .sort((a, b) => rank[a.status] - rank[b.status] || (a.status === 'scheduled' ? a.nextRunAt! - b.nextRunAt! : 0));
 }

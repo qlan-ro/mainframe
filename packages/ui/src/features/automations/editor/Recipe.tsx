@@ -88,16 +88,8 @@ export interface RecipeProps {
   testId: string;
 }
 
-export function Recipe({
-  steps,
-  onChange,
-  tokens,
-  catalog,
-  issues,
-  depth = 0,
-  needsStep = false,
-  testId,
-}: RecipeProps) {
+function useRecipe({ steps, onChange, tokens, catalog, testId }: RecipeProps) {
+  const [added, setAdded] = useState('');
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   function setAt(index: number, next: AutomationStep | null) {
@@ -123,62 +115,69 @@ export function Recipe({
     running = running.concat(stepProduces(step, catalog));
   }
 
+  function addAt(i: number, before: TokenDescriptor[]) {
+    function insert(step: AutomationStep) {
+      setAdded(step.id);
+      onChange([...steps.slice(0, i), step, ...steps.slice(i)]);
+    }
+    return {
+      catalog,
+      testId: i === steps.length ? testId + '-add' : testId + '-above-' + steps[i]!.id,
+      onAdd: (kind: AutomationStep['kind']) => insert(newStep(kind, before)),
+      onAddAction: (actionId: string) =>
+        insert({ id: crypto.randomUUID(), kind: 'run_action', actionId, params: startingParams(catalog, actionId) }),
+    };
+  }
+
+  return { added, dragIndex, setDragIndex, entries, running, setAt, move, addAt };
+}
+function dragTarget(index: number, { dragIndex, setDragIndex, move }: ReturnType<typeof useRecipe>) {
+  return {
+    onDragOver(e: React.DragEvent) {
+      if (dragIndex === null) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    },
+    onDrop(e: React.DragEvent) {
+      if (dragIndex === null) return;
+      e.preventDefault();
+      move(dragIndex, index);
+      setDragIndex(null);
+    },
+    className: dragIndex === index ? 'opacity-40' : undefined,
+  };
+}
+export function Recipe(props: RecipeProps) {
+  const { testId, steps, needsStep, depth = 0, catalog, issues } = props;
+  const recipe = useRecipe(props);
+  const { entries, added, addAt, move, setAt, setDragIndex, running } = recipe;
   return (
     <div data-testid={testId} className="flex flex-col gap-[8px]">
-      {entries.map(({ step, before }, i) => (
-        <div
-          key={step.id}
-          onDragOver={(e) => {
-            if (dragIndex !== null) {
-              e.preventDefault();
-              if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-            }
-          }}
-          onDrop={(e) => {
-            if (dragIndex !== null) {
-              e.preventDefault();
-              move(dragIndex, i);
-              setDragIndex(null);
-            }
-          }}
-          className={dragIndex === i ? 'opacity-40' : undefined}
-        >
-          {isBlock(step) ? (
-            <BlockCard
-              step={step}
-              onChange={(next) => setAt(i, next)}
-              tokens={before}
-              catalog={catalog}
-              issues={issues}
-              depth={depth}
-              onDragStart={() => setDragIndex(i)}
-              onDragEnd={() => setDragIndex(null)}
-            />
-          ) : (
-            <StepCard
-              step={step as LeafStep}
-              onChange={(next) => setAt(i, next)}
-              tokens={before}
-              catalog={catalog}
-              issues={issues}
-              onDragStart={() => setDragIndex(i)}
-              onDragEnd={() => setDragIndex(null)}
-            />
-          )}
-        </div>
-      ))}
-      <AddStepMenu
-        catalog={catalog}
-        missing={needsStep && steps.length === 0}
-        onAdd={(kind) => onChange([...steps, newStep(kind, running)])}
-        onAddAction={(actionId) =>
-          onChange([
-            ...steps,
-            { id: crypto.randomUUID(), kind: 'run_action', actionId, params: startingParams(catalog, actionId) },
-          ])
-        }
-        testId={`${testId}-add`}
-      />
+      {entries.map(({ step, before }, i) => {
+        const shared = {
+          index: i,
+          count: steps.length,
+          move: (to: number) => move(i, to),
+          initialOpen: added === step.id,
+          insert: addAt(i, before),
+          onChange: (next: AutomationStep | null) => setAt(i, next),
+          tokens: before,
+          catalog,
+          issues,
+          onDragStart: () => setDragIndex(i),
+          onDragEnd: () => setDragIndex(null),
+        };
+        return (
+          <div key={step.id} {...dragTarget(i, recipe)}>
+            {isBlock(step) ? (
+              <BlockCard {...shared} step={step} depth={depth} />
+            ) : (
+              <StepCard {...shared} step={step as LeafStep} />
+            )}
+          </div>
+        );
+      })}
+      <AddStepMenu {...addAt(steps.length, running)} missing={needsStep && steps.length === 0} />
     </div>
   );
 }

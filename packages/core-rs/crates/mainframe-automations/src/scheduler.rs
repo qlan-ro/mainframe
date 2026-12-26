@@ -97,7 +97,6 @@ fn parse_at(at: &str) -> Result<(u32, u32), ScheduleError> {
 /// once a `once` schedule has passed. Croner resolves DST edges: a fixed
 /// time falling in a spring-forward gap snaps to the first valid instant
 /// after it; a fall-back ambiguity fires at the earliest of the pair.
-#[cfg(test)]
 pub(crate) fn next_occurrence<Tz: TimeZone>(
     pattern: &SchedulePattern,
     after: &DateTime<Tz>,

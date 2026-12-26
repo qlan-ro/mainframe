@@ -13,7 +13,8 @@
 import type { ReactElement } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Calendar, Globe, Zap } from 'lucide-react';
-import { summarizeTrigger } from '../domain/trigger-summary';
+import { TriggerLabel } from '../editor/TriggerLabel';
+import { useProjectsStore } from '@/store/projects';
 import type { AutomationTrigger } from '../contract';
 
 const TRIGGER_ICON: Record<AutomationTrigger['kind'], LucideIcon> = {
@@ -23,6 +24,7 @@ const TRIGGER_ICON: Record<AutomationTrigger['kind'], LucideIcon> = {
 };
 
 export function TriggerChips({ triggers }: { triggers: AutomationTrigger[] }): ReactElement | null {
+  const projects = useProjectsStore((s) => s.projects);
   if (triggers.length === 0) return null;
   return (
     <span className="inline-flex flex-wrap items-center gap-[7px]">
@@ -34,7 +36,7 @@ export function TriggerChips({ triggers }: { triggers: AutomationTrigger[] }): R
             className="inline-flex h-[20px] items-center gap-[5px] rounded-full bg-mf-auto-kind-call/12 px-[8px] text-xs font-medium text-muted-foreground"
           >
             <Icon size={12} className="text-mf-auto-kind-call" aria-hidden />
-            {summarizeTrigger(trigger)}
+            <TriggerLabel trigger={trigger} projects={projects} />
           </span>
         );
       })}
