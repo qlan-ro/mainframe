@@ -52,13 +52,6 @@ export const MV_DAEMONS_SEED: GalleryDaemon[] = [
   { id: 'oldbox', label: 'Old laptop', host: 'old.mainframe.dev', status: 'needs-repair', paired: 'Jan 18' },
 ];
 
-export const MV_DAEMON_STATUS: Record<GalleryDaemon['status'], { word: string; tone: 'green' | 'amber' | 'red' }> = {
-  connected: { word: 'Connected', tone: 'green' },
-  connecting: { word: 'Connecting…', tone: 'amber' },
-  unreachable: { word: 'Offline', tone: 'red' },
-  'needs-repair': { word: 'Pair again', tone: 'amber' },
-};
-
 /** Seeds `useServersStore` from `GalleryDaemon` fixtures for the daemon gallery pages;
  * restores the pre-existing store state on unmount instead of persisting the fixture.
  *

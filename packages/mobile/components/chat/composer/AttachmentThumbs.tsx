@@ -41,36 +41,44 @@ export function AttachmentThumbs({ images, onPreview, onRemove, testID = 'compos
             )}
             <Text
               testID={`${testID}-name-${idx}`}
-              numberOfLines={1}
-              style={{ width: 60, marginTop: 4, color: t.text3, fontSize: 11, fontWeight: '500' }}
+              numberOfLines={2}
+              style={{ width: 60, marginTop: 4, color: t.text3, fontSize: 12, fontWeight: '500' }}
             >
               {img.name}
             </Text>
           </Pressable>
-          <Pressable
-            testID={`${testID}-remove-${idx}`}
-            accessibilityRole="button"
-            accessibilityLabel={`Remove ${img.name}`}
-            hitSlop={12}
-            onPress={() => onRemove(idx)}
-            style={{
-              position: 'absolute',
-              top: -6,
-              right: -6,
-              width: 20,
-              height: 20,
-              borderRadius: 10,
-              backgroundColor: t.raised,
-              borderWidth: 0.5,
-              borderColor: t.border,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <X color={t.text2} size={11} />
-          </Pressable>
+          <RemoveImage testID={`${testID}-remove-${idx}`} name={img.name} onPress={() => onRemove(idx)} />
         </View>
       ))}
     </ScrollView>
+  );
+}
+
+function RemoveImage({ name, testID, onPress }: { name: string; testID: string; onPress: () => void }) {
+  const { theme } = useUniwind();
+  const t = theme === 'dark' ? MV_DARK : MV_LIGHT;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={`Remove ${name}`}
+      hitSlop={12}
+      onPress={onPress}
+      style={{
+        position: 'absolute',
+        top: -6,
+        right: -6,
+        width: 20,
+        height: 20,
+        borderRadius: 10,
+        backgroundColor: t.raised,
+        borderWidth: 0.5,
+        borderColor: t.border,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <X color={t.text2} size={11} />
+    </Pressable>
   );
 }
