@@ -28,7 +28,10 @@ import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { BotEmptyState } from './BotEmptyState';
 import { ChatEmptyState } from './ChatEmptyState';
-import { useDraftSurface } from './use-draft-surface';
+import { useNoProjects } from './use-no-projects';
+import { useDraftConfigStore } from '../runtime/draft-config';
+import { IDLE_INITIALIZATION, useNewThreadReady } from '../runtime/new-thread-ready-store';
+import { useIsNewThreadSwitchPending } from './new-thread-switch-pending';
 
 function useChatBindings() {
   const aui = useAui();
@@ -45,6 +48,26 @@ function useChatBindings() {
   // The daemon's id for the conversation, which is also its workspace's key. Absent for a draft.
   const chatId = useChatExtrasSelector((extras) => extras?.state.chatConfig?.id ?? null);
   useSideChatTab({ parentChatId: chatId, sessionId: chatId });
+}
+
+function useDraftSurface(mainThreadId: string | null | undefined) {
+  const itemStatus = useAuiState((s) => s.threadListItem?.status);
+  const messageCount = useAuiState((s) => s.thread.messages.length);
+  const draftCfg = useDraftConfigStore((s) => (mainThreadId ? s.drafts.get(mainThreadId) : undefined));
+  const noProjects = useNoProjects();
+  const switchPending = useIsNewThreadSwitchPending();
+  const initialization = useNewThreadReady((s) =>
+    mainThreadId ? s.getInitialization(mainThreadId) : IDLE_INITIALIZATION,
+  );
+
+  const isNewLocal =
+    mainThreadId != null && mainThreadId.startsWith('__LOCALID_') && itemStatus === 'new' && messageCount === 0;
+
+  const isInitializing = switchPending || initialization.status === 'initializing';
+  const initializationFailed = initialization.status === 'error';
+  const waiting = isNewLocal && (isInitializing || initializationFailed);
+  const firstRun = isNewLocal && noProjects && draftCfg?.projectId == null && !isInitializing && !initializationFailed;
+  return { firstRun, waiting, initialization, isNewLocal };
 }
 
 function DraftInitializationView({ initialization }: Pick<ReturnType<typeof useDraftSurface>, 'initialization'>) {
