@@ -4,6 +4,36 @@ import type { DiffLine } from './diff-preview';
 
 type Range = [number, number];
 
+const MAX_JOINED_GAP = 3;
+const inWord = (text: string, at: number) => /\w/.test(text[at - 1] ?? '') && /\w/.test(text[at] ?? '');
+
+/** One piece was put in or taken out: the shared start and end around it, as whole words. */
+function onePiece(before: string, after: string) {
+  const [short, long] = before.length < after.length ? [before, after] : [after, before];
+  let start = 0;
+  while (start < short.length && short[start] === long[start]) start++;
+  const tail = short.length - start;
+  if (!long.endsWith(short.slice(start))) return;
+  const extra = long.length - short.length;
+  // The same piece can stand a few characters earlier: take the first place that cuts no word.
+  while (start > 0 && inWord(long, start) && long[start - 1] === long[start + extra - 1]) start--;
+  if (!extra || tail < 0) return;
+  const piece = long.slice(start, start + extra);
+  const range: Range = [start + piece.length - piece.trimStart().length, start + piece.trimEnd().length];
+  if (range[0] >= range[1]) return;
+  return before === long ? { removed: [range], added: [] } : { removed: [], added: [range] };
+}
+
+function join(ranges: Range[]): Range[] {
+  const joined: Range[] = [];
+  for (const [start, end] of ranges) {
+    const last = joined[joined.length - 1];
+    if (last && start - last[1] <= MAX_JOINED_GAP) last[1] = end;
+    else joined.push([start, end]);
+  }
+  return joined;
+}
+
 function compare(before: string, after: string) {
   if (before.length + after.length > 2000) return;
   const changes = diffWordsWithSpace(before, after, { maxEditLength: 80 });
@@ -21,7 +51,8 @@ function compare(before: string, after: string) {
     if (!part.added) left += length;
     if (!part.removed) right += length;
   }
-  if (common >= Math.min(before.trim().length, after.trim().length) / 3 && common > 0) return { removed, added };
+  if (common >= Math.min(before.trim().length, after.trim().length) / 3 && common > 0)
+    return onePiece(before, after) ?? { removed: join(removed), added: join(added) };
 }
 
 export function wordRanges(lines: DiffLine[]) {
@@ -59,7 +90,10 @@ export function markWords(node: ReactNode, ranges: Range[], added: boolean) {
       if (from > last) out.push(text.slice(last, from));
       last = end - base;
       out.push(
-        <mark key={start} className={added ? 'bg-success/25 text-inherit' : 'bg-(--red)/25 text-inherit'}>
+        <mark
+          key={start}
+          className={added ? 'rounded-sm bg-success/25 text-inherit' : 'rounded-sm bg-(--red)/25 text-inherit'}
+        >
           {text.slice(from, last)}
         </mark>,
       );

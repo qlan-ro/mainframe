@@ -1,11 +1,13 @@
 /** The find bar with the in-page search of the virtualized list, over the rows the DOM holds. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { ReadMoreBubble } from '../../messages/ReadMoreBubble';
 import { FindBar } from '../FindBar';
 import { useFindInChatStore } from '../find-in-chat-store';
+
+vi.mock('../../runtime/chat-extras', () => ({ useChatExtrasSelector: () => undefined }));
 
 const { transcriptScroller } = useUiPrefs.getInitialState();
 

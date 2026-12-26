@@ -8,6 +8,7 @@ vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (state: unknown) => unknown) => select({ thread: { messages: f.messages } }),
 }));
 vi.mock('../../runtime/chat-extras', () => ({
+  useChatExtrasSelector: () => undefined,
   useChatExtras: () => ({ state: { chatId: 'chat' }, canSearchHistory: true, searchHistory: f.search }),
 }));
 vi.mock('@/features/session-panel/activity-source', () => ({ ACTIVITY_JUMP_EVENT: 'jump' }));
