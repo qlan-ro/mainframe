@@ -9,13 +9,6 @@ export interface ShownHeld {
   unconfirmed?: boolean;
 }
 
-/** The held rows go out together, so the button on the first says how many. */
-export function sendHeldLabel(rows: readonly HeldMessage[]): string {
-  const again = rows.some((row) => row.unconfirmed) ? ' again (may duplicate)' : '';
-  if (rows.length === 1) return again ? `Send${again}` : 'Send now';
-  return `Send ${rows.length === 2 ? 'both' : `all ${rows.length}`}${again}`;
-}
-
 export const shownHeld = ({ messageId, content, attachmentIds, unconfirmed }: HeldMessage): ShownHeld => ({
   messageId,
   content,

@@ -4,9 +4,11 @@ use mainframe_db::idle_compaction_queue::DeliveryState;
 use mainframe_types::sync::LockExt as _;
 
 /// What an edit or Remove found in the maintenance queue.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum MaintenanceEdit {
     Done,
+    /// Removed: the message as the store last held it.
+    Taken(Box<QueuedMessageRef>),
     /// No row with that id: the message, if any, is a CLI-held ref.
     NotQueued,
     /// The row left the store while it was being removed.
@@ -110,13 +112,14 @@ impl ChatManager {
             QueueEdit::Reclaim => Some(Removal::Withdrawn),
             QueueEdit::Remove(removal) => Some(removal),
         };
-        if let Some(removal) = removal {
-            let outcome = self.dismiss_maintenance_input(chat_id, &input, removal)?;
-            if outcome != MaintenanceEdit::Done {
-                return Ok(outcome);
-            }
+        let outcome = match removal {
+            Some(removal) => self.dismiss_maintenance_input(chat_id, &input, removal)?,
+            None => MaintenanceEdit::Done,
+        };
+        let removed = matches!(outcome, MaintenanceEdit::Taken(_));
+        if removal.is_some() && !removed {
+            return Ok(outcome);
         }
-        let removed = removal.is_some();
         self.notify_queue_changed(chat_id);
         self.event_handler.emit_display(chat_id);
         if removed
@@ -127,7 +130,7 @@ impl ChatManager {
         {
             self.shared.schedule_maintenance_drain(chat_id);
         }
-        Ok(MaintenanceEdit::Done)
+        Ok(outcome)
     }
     pub async fn confirm_uncertain_input(
         &self,
@@ -177,7 +180,8 @@ impl ChatManager {
             return Ok(MaintenanceEdit::Vanished);
         }
         self.forget_queued_input(chat_id, input, removal);
-        Ok(MaintenanceEdit::Done)
+        let taken = self.shared.restored_ref(chat_id, input);
+        Ok(MaintenanceEdit::Taken(Box::new(taken)))
     }
 
     /// Disarms `input`'s write unless it already went out.

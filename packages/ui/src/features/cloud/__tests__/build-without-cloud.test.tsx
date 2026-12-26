@@ -19,6 +19,7 @@ import { People } from '../SharedWork';
 
 vi.mock('../use-visit-shared-project', () => ({ useVisitSharedProject: () => vi.fn() }));
 
+vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideAwareThreadId: () => null }));
 vi.mock('../../sessions/new-thread/use-select-draft-project', () => ({ useSelectDraftProject: () => vi.fn() }));
 
 const nothing = () => undefined;

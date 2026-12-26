@@ -5,7 +5,7 @@ import { useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
 import { useRunOnHandoff } from '@/features/sessions/run-on/run-on-handoff';
 import { Composer } from '../composer/Composer';
 import { BottomStrip } from '../composer/strips/BottomStrip';
-import { DraftStrip } from '../composer/strips/DraftStrip';
+
 import { AgentOutboxChip } from '../orchestration/AgentOutboxChip';
 import { useChatExtras } from '../runtime/chat-extras';
 import { DegradedChatCard } from './DegradedChatCard';
@@ -23,7 +23,7 @@ function ThreadFooterInput({ variant }: { variant: ChatThreadVariant }) {
   return (
     <>
       <DegradedChatCard />
-      {projectlessDraft ? <DraftStrip standalone /> : !directoryMissing && <Composer variant={variant} />}
+      {!directoryMissing && <Composer variant={variant} needsProject={projectlessDraft} />}
     </>
   );
 }

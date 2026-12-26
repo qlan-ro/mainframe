@@ -89,7 +89,21 @@ impl ResolvedPath {
             let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
             Self::resolve_with(handover, &shell, SHELL_PROBE_TIMEOUT).await
         };
+        let resolved = match dirs::home_dir() {
+            Some(home) => resolved.with_installer_dir(&home),
+            None => resolved,
+        };
         resolved.lead_with_provider_dirs(std::env::var_os(PROVIDER_BIN_DIRS_ENV).as_deref())
+    }
+
+    /// Both provider installers write to `~/.local/bin`, which a shell lists
+    /// only once it exists. It goes last, so nothing else resolves differently.
+    fn with_installer_dir(self, home: &std::path::Path) -> Self {
+        let dir = home.join(".local/bin");
+        if std::env::split_paths(self.as_str()).any(|listed| listed == dir) {
+            return self;
+        }
+        Self(Arc::from(format!("{}:{}", self.as_str(), dir.display())))
     }
 
     fn lead_with_provider_dirs(self, dirs: Option<&OsStr>) -> Self {

@@ -109,9 +109,12 @@ describe('a code block', () => {
     const load = vi.spyOn(highlighter, 'loadHighlighter');
     const { container } = render(<MarkdownBody text={`\`\`\`${language}\n${code.join('\n')}\n\`\`\``} />);
     const content = container.querySelector('[data-slot="code-block-content"]')!;
-    expect(texts(container, '[data-slot="code-block-title"]')).toEqual([title]);
+    const short = code.length <= 3;
+    expect(texts(container, '[data-slot="code-block-title"]')).toEqual(short ? [] : [title]);
+    if (short) expect(content).toHaveAttribute('data-wrap', 'true');
+    expect(container.querySelector('[data-testid="chat-code-copy"]')).not.toBeNull();
     expect(texts(content, CODE_LINE)).toEqual(lines ?? []);
-    expect(content.getAttribute('data-numbered')).toBe(lines && 'true');
+    expect(content.getAttribute('data-numbered')).toBe(lines && !short ? 'true' : null);
     expect(content.hasAttribute('data-plain')).toBe(!lines);
     if (!lines) expect(content.textContent).toBe(code.join('\n'));
     // A large block asks for no language, which loads no tokenizer.

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
-import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { composer } from '../helpers/tauri/page-objects.js';
 import { waitForDialogScrimsGone } from '../helpers/tauri/menus.js';
 import { cancelCreateProjectDialog } from '../helpers/tauri/projects.js';
@@ -10,12 +10,11 @@ import { pickProjectFromWelcome, openUnpickedDraft, baseName } from './sessions-
 test.describe('§sessions-draft — empty state', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
-  let chatId: string;
 
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
-    chatId = await createTauriChat(app.page, project.projectId, 'default');
+
     for (const title of ['Keep the retry timer', 'Round the export totals']) await seedTask(project.projectId, title);
   });
 
@@ -37,7 +36,7 @@ test.describe('§sessions-draft — empty state', () => {
       timeout: 10_000,
     });
     await expect(page.getByTestId('sessions-welcome-where')).toHaveText('This Mac on main');
-    await expect(page.getByTestId(`sessions-welcome-session-${chatId}`)).toBeVisible();
+    await expect(page.getByTestId('sessions-welcome-recent')).toHaveCount(0);
     await expect(page.getByTestId('sessions-welcome-task-2')).toContainText('Round the export totals');
   });
 
@@ -57,13 +56,6 @@ test.describe('§sessions-draft — empty state', () => {
     await expect(input).toHaveValue('Careful with the cache\n\nWork on task #1: Keep the retry timer');
     await expect(input).toBeFocused();
   });
-
-  test('a recent session opens on a click', async () => {
-    const { page } = app;
-    await page.getByTestId(`sessions-welcome-session-${chatId}`).click();
-    await expect(page.getByTestId('sessions-welcome')).toHaveCount(0, { timeout: 10_000 });
-    await expect(page.locator(`[data-mf-chat-id="${chatId}"]`)).toBeVisible({ timeout: 10_000 });
-  });
 });
 
 // ─── §sessions-draft — FirstRunState (zero projects) ──────────────────────────
@@ -80,13 +72,11 @@ test.describe('§sessions-draft — FirstRunState (zero projects)', () => {
     await closeTauriApp(app);
   });
 
-  test('a workspace with no projects shows the FirstRunState hero, not the Welcome state', async () => {
+  test('a workspace with no projects starts ready to type without a repository', async () => {
     const { page } = app;
     await expect(page.getByTestId('sessions-firstrun')).toBeVisible({ timeout: 15_000 });
-    // There is no project to choose, so the welcome screen (and its picker)
-    // never renders — the hero owns the whole surface.
-    await expect(page.getByTestId('sessions-welcome')).toHaveCount(0);
-    await expect(page.getByTestId('welcome-project')).toHaveCount(0);
+    await expect(composer(page).input()).toBeVisible();
+    await expect(page.getByTestId('welcome-project')).toContainText('No project');
   });
 
   test('the "Create project…" CTA opens the name-first create dialog, and the sidebar offers the same', async () => {
@@ -134,7 +124,7 @@ test.describe('§sessions-draft — zero-session boot (projects>0, no sessions) 
     await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
     // Unresolved, so nothing to send into and nothing to discard — and projects
     // exist, so this is not the first-run hero either.
-    await expect(composer(page).input()).toHaveCount(0);
+    await expect(composer(page).input()).toBeVisible();
     await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0);
     await expect(page.getByTestId('sessions-firstrun')).toHaveCount(0);
 

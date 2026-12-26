@@ -50,21 +50,21 @@ afterEach(() => {
 
 it('counts the matches of the chat column as you type, steps around them and resets on Escape', async () => {
   await search({ m1: 'hello hello' }, 'hello');
-  await expectCount('1/2');
+  await expectCount('1 of 2');
   step('next');
-  await expectCount('2/2');
+  await expectCount('2 of 2');
   step('next');
-  await expectCount('1/2');
+  await expectCount('1 of 2');
   step('prev');
-  await expectCount('2/2');
+  await expectCount('2 of 2');
 
   // A new query drops the old matches at once, and Enter has nothing to step to.
   await userEvent.keyboard('x');
-  expect(bar()).toHaveTextContent('0/0');
+  expect(bar()).toHaveTextContent('No results in messages');
   await userEvent.keyboard('{Enter}{Shift>}{Enter}{/Shift}');
   expect(useFindInChatStore.getState().activeIndex).toBe(0);
   await userEvent.keyboard('{Backspace}');
-  await expectCount('1/2');
+  await expectCount('1 of 2');
 
   step('next');
   await userEvent.keyboard('{Escape}');
@@ -95,10 +95,10 @@ it.each([
 
 it('stays on the active match while messages stream in, and starts over once it is gone', async () => {
   const { rerender } = await search({ m1: 'hello hello' }, 'hello');
-  await expectCount('1/2');
+  await expectCount('1 of 2');
   step('next');
   rerender(chat({ m0: 'hello', m1: 'hello hello hello' }));
-  await expectCount('3/4');
+  await expectCount('3 of 4');
   rerender(chat({ m0: 'hello', m1: 'hello' }));
-  await expectCount('1/2');
+  await expectCount('1 of 2');
 });

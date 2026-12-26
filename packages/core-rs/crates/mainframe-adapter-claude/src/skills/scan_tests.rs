@@ -8,7 +8,7 @@ async fn lists_project_skills_with_frontmatter() {
     fs::create_dir_all(&skill_dir).await.unwrap();
     fs::write(
         skill_dir.join("SKILL.md"),
-        "\u{feff}---\nname: PDF Tools\ndescription: Work with PDFs\n---\n\n# Body",
+        "\u{feff}---\nname: PDF Tools\ndescription: Work with PDFs\nargument-hint: [file] [page]\n---\n\n# Body",
     )
     .await
     .unwrap();
@@ -17,6 +17,7 @@ async fn lists_project_skills_with_frontmatter() {
     let pdf = skills.iter().find(|s| s.name == "pdf").expect("pdf skill");
     assert_eq!(pdf.display_name, "PDF Tools");
     assert_eq!(pdf.description, "Work with PDFs");
+    assert_eq!(pdf.argument_hint.as_deref(), Some("[file] [page]"));
     assert_eq!(pdf.scope, SkillScope::Project);
     assert_eq!(pdf.invocation_name.as_deref(), Some("pdf"));
     assert_eq!(pdf.id, "claude:project:pdf");

@@ -44,6 +44,8 @@ impl LaunchManager {
             Ok(child) => child,
             Err(error) => {
                 drop(gate);
+                let reason = inner.spawn_error(config, &error);
+                inner.explain(name, generation, format!("{reason}\n"));
                 return Err(self.spawn_failed(name, error).await);
             }
         };

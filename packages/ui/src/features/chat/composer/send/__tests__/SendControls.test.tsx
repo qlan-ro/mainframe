@@ -59,7 +59,11 @@ vi.mock('../../../runtime/chat-extras', async (importOriginal) => {
     const { adapterId = 'claude', tasks: kinds = [], running, waiting, cancelling } = useWorld();
     const backgroundTasks = Object.fromEntries(kinds.map((kind) => [kind, { id: kind, kind }]));
     const runState = cancelling ? { type: 'cancelling' } : running ? { type: 'running', waiting } : { type: 'idle' };
-    return { cancel, state: { chatId: 'chat-1', chatConfig: { adapterId }, backgroundTasks, runState } };
+    return {
+      cancel,
+      holdParked: async () => {},
+      state: { chatId: 'chat-1', chatConfig: { adapterId }, backgroundTasks, runState },
+    };
   };
   const { isTurnOpen } = await importOriginal<typeof import('../../../runtime/chat-extras')>();
   return {
@@ -119,14 +123,18 @@ describe('what it shows', () => {
     ['a draft', { draft: true }, ['Send']],
     ['a running turn', { running: true }, ['Stop the turn']],
     ['a draft not ready to send', { draft: true, ready: false }, ['(Send)']],
-    ['a running turn and a draft', { running: true, draft: true }, ['Queue message']],
+    ['a running turn and a draft', { running: true, draft: true }, ['Send when the agent finishes']],
     [
       'a running turn and a draft not ready to send, such as an upload',
       { running: true, draft: true, ready: false },
-      ['(Queue message)'],
+      ['(Send when the agent finishes)'],
     ],
     ['a turn waiting on your answer', { running: true, waiting: true }, ['Stop the turn']],
-    ['a turn waiting on your answer and a draft', { running: true, waiting: true, draft: true }, ['Queue message']],
+    [
+      'a turn waiting on your answer and a draft',
+      { running: true, waiting: true, draft: true },
+      ['Send when the agent finishes'],
+    ],
     [
       'a turn waiting on your answer and sub-agents',
       { running: true, waiting: true, delegated: TWO_AGENTS },
@@ -193,7 +201,7 @@ describe('Stop', () => {
   it('with only sub-agents running, cancels no turn, and takes back the held rows not yet sent', async () => {
     const ref = { messageId: 'm1', chatId: 'chat-1', uuid: 'u1', content: 'held', timestamp: '2026-11-24T10:00:01Z' };
     useHeldQueue.getState().hold('chat-1', ref);
-    useHeldQueue.getState().claimFrom('chat-1', 'm1', 'p1');
+    useHeldQueue.getState().claimOne('chat-1', 'm1', 'p1');
     show({ delegated: TWO_AGENTS.slice(0, 1) });
     click();
 
@@ -268,8 +276,8 @@ describe('the send arrow while a turn runs', () => {
   const arrow = () => screen.getByTestId('chat-composer-send-running');
 
   it.each<[EnterWhileRunning, string, string]>([
-    ['queue', 'Queue message', 'Alt+Enter to steer instead'],
-    ['steer', 'Steer: add to the running turn', 'Alt+Enter to queue instead'],
+    ['queue', 'Send when the agent finishes', 'Alt+Enter sends now'],
+    ['steer', 'Send now', 'Alt+Enter sends when the agent finishes'],
   ])('with %s preferred does that, looks the same, and tells screen readers both keys', (preferred, name, other) => {
     useUiPrefs.setState({ enterWhileRunning: preferred });
     show({ running: true, draft: true });
@@ -286,7 +294,7 @@ describe('the send arrow while a turn runs', () => {
     useUiPrefs.setState({ enterWhileRunning: 'steer' });
     show({ running: true, draft: true, adapterId: 'codex' });
 
-    expect(arrow()).toHaveAccessibleName('Queue message');
+    expect(arrow()).toHaveAccessibleName('Send when the agent finishes');
     expect(arrow()).not.toHaveAccessibleDescription();
     fireEvent.click(arrow());
     expect(submit).toHaveBeenCalledExactlyOnceWith('queue');

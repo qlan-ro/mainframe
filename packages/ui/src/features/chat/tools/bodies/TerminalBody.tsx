@@ -6,6 +6,7 @@
  * lines before keep their nodes. A foreground command's output arrives once, when it ends:
  * neither adapter forwards it while the command runs.
  */
+import { OutputLocations } from './OutputLocations';
 import { memo, type ReactNode } from 'react';
 import { TerminalIcon } from 'lucide-react';
 import { stripEscapes } from '@/lib/terminal-lines';
@@ -22,8 +23,8 @@ import {
 import { useWrap, WrapToggle } from './code-frame';
 
 /** A printed line; rows already on screen keep their highlighted node, so they skip rendering. */
-const TerminalLine = memo(function TerminalLine({ line }: { line: ReactNode }) {
-  return <CodeBlockLine>{line}</CodeBlockLine>;
+const TerminalLine = memo(function TerminalLine({ line, text }: { line: ReactNode; text: string }) {
+  return <CodeBlockLine>{text ? <OutputLocations text={text} fallback={line} /> : null}</CodeBlockLine>;
 });
 
 export function TerminalBody({ id, command, output }: { id: string; command?: string; output: string }) {
@@ -31,6 +32,7 @@ export function TerminalBody({ id, command, output }: { id: string; command?: st
   // The hook drops the closing newline itself; Copy takes the same text.
   const lines = useHighlightedCode(printed, 'terminal');
   const text = printed.replace(/\n$/, '');
+  const raw = text.split('\n');
   const { wrap, toggle } = useWrap(`terminal:${id}`, true);
   return (
     <CodeBlock size="sm" variant="terminal" data-testid="chat-bash-region">
@@ -57,7 +59,7 @@ export function TerminalBody({ id, command, output }: { id: string; command?: st
             {command}
           </CodeBlockLine>
         )}
-        {text && lines.map((line, index) => <TerminalLine key={index} line={line} />)}
+        {text && lines.map((line, index) => <TerminalLine key={index} line={line} text={raw[index] ?? ''} />)}
       </CodeBlockContent>
     </CodeBlock>
   );

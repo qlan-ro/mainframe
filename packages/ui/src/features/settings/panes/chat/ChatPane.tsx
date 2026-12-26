@@ -69,8 +69,12 @@ export function ChatPane() {
         prefix="settings-chat-enter-running"
         current={enter}
         options={[
-          { id: 'queue', label: 'Queue', description: 'Wait for the agent to finish. ' + alternate + ' steers now.' },
-          { id: 'steer', label: 'Steer', description: 'Add to the running turn. ' + alternate + ' queues instead.' },
+          {
+            id: 'queue',
+            label: 'When the agent finishes',
+            description: 'Wait for the agent to finish. ' + alternate + ' adds to the running turn.',
+          },
+          { id: 'steer', label: 'Send now', description: 'Add to the running turn. ' + alternate + ' waits instead.' },
         ]}
         onSelect={useUiPrefs.getState().setEnterWhileRunning}
       />

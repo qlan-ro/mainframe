@@ -291,12 +291,20 @@ export type ToolResultMessageContent = Extract<MessageContent, { type: 'tool_res
  */
 export type QueueCancelReason = 'sent' | 'unknown' | 'not_found';
 
-/** The body of `DELETE /api/chats/{id}/queue/{messageId}`. */
-export interface QueueCancelResponse {
-  cancelled: boolean;
-  /** Set when `cancelled` is false. A daemon from before this field sends none. */
-  reason?: QueueCancelReason;
-}
+/**
+ * The body of `DELETE /api/chats/{id}/queue/{messageId}`. `message` is the message as the queue last held it, edits
+ * from any device included. Its attachments stay downloadable until the chat is deleted.
+ */
+export type QueueCancelResponse =
+  { cancelled: true; message: QueuedMessageRef } | { cancelled: false; reason: QueueCancelReason };
+
+/**
+ * The body of `GET /api/chats/{id}/queue/{messageId}`: where one message stands, also after a restart.
+ * A `queued` message with a `delivery` may have reached the agent already. `delivered`: it is in the conversation.
+ * `unknown`: it is on its way out. `not_found`: it is in neither, so nothing will send it.
+ */
+export type QueuedMessageStatus =
+  { state: 'queued'; message: QueuedMessageRef } | { state: 'delivered' | 'unknown' | 'not_found' };
 
 /** Tracks a message that was sent to stdin while the CLI was busy. */
 export interface QueuedMessageRef {

@@ -362,7 +362,8 @@ before the facade is touched.
 | `POST /api/chats/{id}/resume` | Resume a paused/ended session | — | `ok_empty` |
 | `POST /api/chats/{id}/trust-workspace` | Mark the chat's workspace as trusted | — | `ok_empty` |
 | `PATCH /api/chats/{id}/queue/{messageId}` | Edit a queued (not-yet-sent) message. The new text replaces the prompt and runs what it names, as a new prompt of that text would; nothing the old text named runs. | `{ content }` | `ok_empty`, or 409 `{ code: "queued_message_gone" }` when the message is no longer queued |
-| `DELETE /api/chats/{id}/queue/{messageId}` | Cancel a queued message | — | `{ cancelled }`: `false` when the agent had already picked it up |
+| `DELETE /api/chats/{id}/queue/{messageId}` | Take back a queued message, one a Stop parked included. The reply is the message as last edited, on any device. Its attachments stay downloadable | — | `{ cancelled: true, message: QueuedMessageRef }`, or `{ cancelled: false, reason: "sent" \| "not_found" \| "unknown" }` |
+| `GET /api/chats/{id}/queue/{messageId}` | Where a message stands, also after a daemon restart | — | `{ state: "queued", message }`, or `{ state: "delivered" \| "unknown" \| "not_found" }`. `unknown`: on its way out. `500` when the chat's history can't be read |
 
 ### Chats — Recovery
 
@@ -526,6 +527,10 @@ plugin/task concepts.
 | `POST /api/adapters/{adapterId}/skills` | Create a skill | — | Created skill |
 | `PUT /api/adapters/{adapterId}/skills/{id}` | Update a skill | — | Updated skill |
 | `DELETE /api/adapters/{adapterId}/skills/{id}` | Delete a skill | — | `ok_empty` |
+| `GET /api/provider-setup` | Whether Claude Code and Codex are installed and signed in on the daemon's computer | — | `LocalProviderStatus[]`; `blocked` says why the daemon can't install here |
+| `POST /api/provider-setup/{provider}/install` | Install `claude` or `codex` with its official installer, in the background | — | `LocalProviderStatus` with `run`; `403` unless the caller is the app on this computer; `409` while a step runs or when blocked |
+| `POST /api/provider-setup/{provider}/sign-in` | Run the CLI's own browser sign-in | — | Same as install |
+| `DELETE /api/provider-setup/{provider}/sign-in` | End a sign-in under way | — | `LocalProviderStatus`; its end arrives as an event |
 | `GET /api/projects/{id}/skills-cli/manifest` | Read the project's installed-skills manifest (via the `skills` CLI) | — | Manifest |
 | `POST /api/projects/{id}/skills-cli/probe` | Probe a skill source before installing | `{ source }` | Probe result |
 | `POST /api/projects/{id}/skills-cli/install` | Install skills from a source | `{ source, skills?, scope: "project" \| "global", adapterId? }` | `ok_empty` |
@@ -884,6 +889,7 @@ reaches everyone.
 | `chat.notification` (connection-global) | `title`, `body`, `level`, `kind?` |
 | `adapter.models.updated` | `adapterId`, `models: AdapterModel[]`, `modelsRevision`, `installed?` |
 | `provider.quota.updated` (no `chatId`) | `adapterId`, `quota: ProviderQuota` |
+| `provider.setup.updated` (no `chatId`) | `status: LocalProviderStatus` |
 | `chat.prDetected` | `pr: DetectedPr` |
 | `worktree.offer.raised` | `offer: WorktreeSwitchOffer` |
 | `worktree.offer.resolved` | `worktreePath`, `outcome` |

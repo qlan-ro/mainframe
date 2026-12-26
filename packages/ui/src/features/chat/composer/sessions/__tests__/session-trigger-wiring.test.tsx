@@ -1,8 +1,8 @@
-/** What makes a session row in the `@` menu a session: its test id, its glyph, and the recorded label and path. */
+/** What makes a session row in the `@` menu a session: its test id, and the recorded label and path. */
 import { beforeEach, expect, it } from 'vitest';
 import type { TriggerItem } from '@/components/trigger-engine/types';
 import { useSessionReferences } from '../session-reference-store';
-import { createSessionInsertion, sessionItemGlyph, sessionItemTestId } from '../session-trigger-wiring';
+import { createSessionInsertion, sessionItemTestId } from '../session-trigger-wiring';
 
 const session = (id: string): TriggerItem => ({ id, type: 'session', label: 'Fix foo handling' });
 const PATHS = new Map([
@@ -13,12 +13,10 @@ const recorded = () => useSessionReferences.getState().byThread;
 
 beforeEach(() => useSessionReferences.setState({ byThread: {} }));
 
-it('gives a session row, and no other, its own test id and glyph', () => {
+it('gives a session row, and no other, its own test id', () => {
   const file: TriggerItem = { id: 'src/App.tsx', type: 'file', label: '@src/App.tsx' };
   expect(sessionItemTestId(session('chat-1'))).toBe('composer-mention-session-chat-1');
-  expect(sessionItemGlyph(session('chat-1'))).not.toBeNull();
   expect(sessionItemTestId(file)).toBeUndefined();
-  expect(sessionItemGlyph(file)).toBeNull();
 });
 
 it('records each picked session once, under the label its token carries', () => {

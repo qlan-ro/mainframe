@@ -12,7 +12,8 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
-import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
+import { LoadError } from '@/features/settings/panes/shared/LoadState';
+import { StateRow } from '@/features/shared/StateRow';
 import { useSessionContext, type SessionContextState } from '@/features/sessions/use-session-context';
 import { useSetupAdvisor } from '@/features/setup-advisor/use-setup-advisor';
 import { emitSurfaceIntent } from '@/store/surface-intents';
@@ -103,7 +104,7 @@ function NoSkills() {
   if (context === null && chatId) {
     return (
       <PanelEmpty data-testid="session-panel-skills-loading">
-        <LoadingLine label="Loading skills…" />
+        <StateRow state="loading" message="Loading skills…" />
       </PanelEmpty>
     );
   }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::orchestration_deps::OrchestrationParts;
+use crate::provider_setup::ProviderSetup;
 use crate::{RegistryLaunchStopper, RegistryScopeTunnelStopper, build_orchestration};
 use mainframe_services::quota::{QuotaManager, QuotaManagerDeps};
 
@@ -64,6 +65,7 @@ impl AppCtxBuilder {
             }
         });
         let credentials = self.credentials.take();
+        let cli_updates = crate::cli_update::CliUpdateManager::for_daemon(core);
         let voice = assemble::voice_over(self.voice.take(), credentials.as_ref());
         let tx = core.broadcast.clone();
         let manager = Arc::new(QuotaManager::new(QuotaManagerDeps {
@@ -79,7 +81,8 @@ impl AppCtxBuilder {
                 push: services.push,
                 watcher: services.watcher,
                 quota: self.quota.take().unwrap_or_else(|| manager.clone()),
-                cli_updates: crate::cli_update::CliUpdateManager::for_daemon(core),
+                provider_setup: ProviderSetup::for_daemon(core, cli_updates.clone()),
+                cli_updates,
                 automations: self.automations.take().flatten(),
                 credentials,
                 voice,

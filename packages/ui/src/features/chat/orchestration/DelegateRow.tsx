@@ -1,3 +1,6 @@
+import { AgentPreview } from '../messages/turn/AgentPreview';
+import { useBatchedWords } from '../messages/turn/AgentBatch';
+import { useStepDuration } from '../messages/turn/StepClock';
 /**
  * A delegated task (T1c): the same row as a sub-agent's, with the filled robot
  * and the provider it went to. The task's own chat supplies its title, status
@@ -43,6 +46,9 @@ import { ResultText } from '../tools/bodies/ResultText';
 import { useTranscriptScope } from '../messages/turn/transcript-scope';
 import { findSession, useSessionItems } from './use-session-items';
 
+const RunningTaskPreview = lazy(() =>
+  import('./TaskChatSteps').then((module) => ({ default: module.RunningTaskPreview })),
+);
 const TaskChatSteps = lazy(() => import('./TaskChatSteps').then((module) => ({ default: module.TaskChatSteps })));
 
 const NOTES: Partial<Record<RowStatus, string>> = {
@@ -131,14 +137,12 @@ function resultText({ part, parsed, result, status }: TaskBodyProps): string | u
 
 function TaskBody(props: TaskBodyProps) {
   const { part, parsed, status, messageId, onOpen } = props;
-  const parentChatId = useTranscriptScope().chatId;
   const refused = !parsed && resolveResultText(part.result).truncated;
   // A goal in a Mac app can't go on in its chat, and its result says why it ended.
   const note = part.toolName === COMPUTER_RUN_TOOL && status === 'interrupted' ? undefined : NOTES[status];
   const shared = {
     messageId,
     toolCallId: part.toolCallId,
-    promptLabel: 'Task',
     prompt: argText(part, 'task') || argText(part, 'goal'),
     outcome: agentOutcome(status),
     result: resultText(props),
@@ -148,13 +152,7 @@ function TaskBody(props: TaskBodyProps) {
     <div data-testid={parsed ? `chat-tool-delegate-task-body-${parsed.taskId}` : 'chat-tool-delegate-task-prompt'}>
       {parsed ? (
         <Suspense fallback={null}>
-          <TaskChatSteps
-            chatId={parsed.childChatId}
-            taskId={parsed.taskId}
-            onOpen={onOpen}
-            promptFromChatId={parentChatId}
-            {...shared}
-          />
+          <TaskChatSteps chatId={parsed.childChatId} taskId={parsed.taskId} onOpen={onOpen} {...shared} />
         </Suspense>
       ) : (
         <AgentSteps messages={[]} {...shared} />
@@ -182,63 +180,85 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
   const title = child?.title ?? parsed?.title ?? (facts.target || 'Task');
   useOpenOnNeed(unit.key, needsYou);
   const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
+  const { open } = useRowOpen(unit.key, failedOpen);
   const { onStop, stopping } = useTaskStop(title, task, parsed?.taskId, child?.custom);
+  const duration = useStepDuration({ ...facts, running: status === 'running' });
   const archived = child?.status === 'archived';
   const asked = parsed ? undefined : computerWords(part, facts.status);
   const row = asked ?? { verb: 'Delegated', target: title };
   const where = !asked && provider ? `to ${provider}` : undefined;
+  const words = useBatchedWords({ ...row, where }, asked ? undefined : provider);
   return (
-    <RowDisclosure
-      rowKey={unit.key}
-      testId="chat-tool-delegate-task-card"
-      name={rowName({ ...row, where })}
-      statusWord={STATUS_WORDS[status]}
-      icon={<RowGlyph icon={KIND_ICONS.delegate} status={status} />}
-      verb={row.verb}
-      target={row.target}
-      where={where}
-      receipt={<span data-status={status}>{asked?.receipt ?? TASK_LABELS[status] ?? facts.receipt}</span>}
-      status={traceStatus(status)}
-      actions={
-        parsed && openChild ? (
-          <>
-            {onStop && (
-              <StopAction
-                title={title}
-                testId={`chat-tool-delegate-task-stop-${parsed.taskId}`}
-                stopping={stopping}
-                onStop={onStop}
-              />
-            )}
-            <RowAction
-              label={
-                native
-                  ? `Open ${title}`
-                  : archived
-                    ? `Restore ${title} and open it in the workspace`
-                    : `Open ${title} in the workspace`
-              }
-              desktopOnly={!native}
-              testId={`chat-tool-delegate-task-open-${parsed.taskId}`}
-              onClick={openChild}
-            >
-              <PanelRight />
-            </RowAction>
-          </>
-        ) : undefined
-      }
-      defaultOpen={failedOpen}
-      tool={part.toolName}
-      anchor={{ 'data-activity-id': part.toolCallId }}
-    >
-      <TaskBody
-        part={part}
-        parsed={parsed}
-        status={status}
-        messageId={unit.messageId}
-        result={result}
-        onOpen={openChild}
-      />
-    </RowDisclosure>
+    <>
+      <RowDisclosure
+        rowKey={unit.key}
+        testId="chat-tool-delegate-task-card"
+        name={rowName({ ...row, where })}
+        statusWord={STATUS_WORDS[status]}
+        icon={<RowGlyph icon={KIND_ICONS.delegate} status={status} />}
+        {...words}
+        receipt={
+          <span data-status={status}>
+            {asked?.receipt ?? TASK_LABELS[status] ?? facts.receipt}
+            {duration && ' · ' + duration}
+          </span>
+        }
+        status={traceStatus(status)}
+        actions={
+          parsed && openChild ? (
+            <>
+              {onStop && (
+                <StopAction
+                  title={title}
+                  testId={`chat-tool-delegate-task-stop-${parsed.taskId}`}
+                  stopping={stopping}
+                  onStop={onStop}
+                />
+              )}
+              <RowAction
+                label={
+                  native
+                    ? `Open ${title}`
+                    : archived
+                      ? `Restore ${title} and open it in the workspace`
+                      : `Open ${title} in the workspace`
+                }
+                hoverOnly
+                desktopOnly={!native}
+                testId={`chat-tool-delegate-task-open-${parsed.taskId}`}
+                onClick={openChild}
+              >
+                <PanelRight />
+              </RowAction>
+            </>
+          ) : undefined
+        }
+        defaultOpen={failedOpen}
+        tool={part.toolName}
+        anchor={{ 'data-activity-id': part.toolCallId }}
+      >
+        <TaskBody
+          part={part}
+          parsed={parsed}
+          status={status}
+          messageId={unit.messageId}
+          result={result}
+          onOpen={openChild}
+        />
+      </RowDisclosure>
+      {status === 'running' && parsed && !open ? (
+        <Suspense fallback={null}>
+          <RunningTaskPreview chatId={parsed.childChatId} rowKey={unit.key} failed={failedOpen} listed={words.listed} />
+        </Suspense>
+      ) : (
+        <AgentPreview
+          rowKey={unit.key}
+          failed={failedOpen}
+          status={status}
+          listed={words.listed}
+          text={resultText({ part, parsed, status, messageId: unit.messageId, result }) || NOTES[status]}
+        />
+      )}
+    </>
   );
 }

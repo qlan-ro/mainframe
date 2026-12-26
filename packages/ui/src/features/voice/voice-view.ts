@@ -74,7 +74,7 @@ const LIVE: Record<VoicePhase, Look> = {
 };
 
 const EXACT: Partial<Record<VoicePhase, Look>> = {
-  listening: { label: 'Recording', tone: 'live', detail: 'Press Send when you are done.' },
+  listening: { label: 'Listening', tone: 'live', detail: 'Finish dictation to put your words in the message box.' },
   speaking: { label: 'Reading the answer', tone: 'live' },
   ready: { label: 'Ready', tone: 'muted', detail: 'Press Talk and say what you need.' },
 };

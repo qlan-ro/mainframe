@@ -1,6 +1,8 @@
+import { DroppedDraft, droppedContent } from './DroppedDraft';
 import { Bot, ListChecks, TriangleAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { useChatTitle } from '../orchestration/use-session-items';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { RowDisclosure } from './turn/RowDisclosure';
+import { useChatTitle, useOpenSender } from '../orchestration/use-session-items';
 import { MarkerPill } from '../tools/markers/MarkerPill';
 import { Prose } from './turn/Prose';
 import { ReadMoreBubble } from './ReadMoreBubble';
@@ -10,36 +12,22 @@ import type {
   TaskResultMarker,
 } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 
-function CardShell({ testId, children }: { testId: string; children: ReactNode }) {
-  return (
-    <div
-      data-testid={testId}
-      data-text-part
-      // No data-slot, so the user turn's end alignment skips it and the
-      // column's stretch makes it full width.
-      className="w-full overflow-hidden rounded-xl border border-border bg-card shadow-sm"
-    >
-      {children}
-    </div>
-  );
-}
-
-function Header({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2 border-b border-border bg-muted px-3 py-1.5">
-      {icon}
-      <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">{children}</span>
-    </div>
-  );
-}
-
 function ChatName({ chatId, written }: { chatId: string; written?: string }) {
   const title = useChatTitle(chatId) ?? written;
-  return title ? <span className="text-foreground">{title}</span> : 'another chat';
-}
-
-function Body({ text }: { text: string }) {
-  return <Prose text={text} className="px-3 py-2.5 text-sm" />;
+  const open = useOpenSender(chatId);
+  const label = title ?? 'another chat';
+  return open ? (
+    <button
+      type="button"
+      className="mf-link min-w-0 rounded-sm focus-visible:focus-line-inset"
+      data-testid={`chat-prompt-sender-${chatId}`}
+      onClick={open}
+    >
+      <FadeLabel>{label}</FadeLabel>
+    </button>
+  ) : (
+    <FadeLabel className="text-foreground">{label}</FadeLabel>
+  );
 }
 
 /**
@@ -68,8 +56,14 @@ function TaskResultLine({ result }: { result: TaskResultMarker }) {
 /** Notes the daemon wrote before it named chats hold the raw id. */
 function DroppedBody({ chatId, body }: { chatId: string; body: string }) {
   const title = useChatTitle(chatId);
-  const named = body.split(`${chatId}'s`).join("that chat's").split(chatId);
-  return <Body text={named.join(title ? `“${title}”` : 'another chat')} />;
+  const { reason, unsent } = droppedContent(body);
+  const named = reason.split(`${chatId}'s`).join("that chat's").split(chatId);
+  return (
+    <>
+      <Prose text={named.join(title ? `“${title}”` : 'another chat').replace(/^Your queued message/, 'Message')} />
+      {unsent && <DroppedDraft chatId={chatId} text={unsent} />}
+    </>
+  );
 }
 
 export function AgentMessageCard({ parsed, messageId }: { parsed: ParsedAgentText; messageId: string }) {
@@ -88,10 +82,19 @@ export function AgentMessageCard({ parsed, messageId }: { parsed: ParsedAgentTex
   // only the notice — the body (the daemon's note) already says which chat.
   if (message.kind === 'dropped') {
     return (
-      <CardShell testId={`chat-agent-message-card-${messageId}`}>
-        <Header icon={<TriangleAlert className="size-3.5 shrink-0 text-fail" />}>Message not delivered</Header>
-        <DroppedBody chatId={message.fromChatId} body={message.body} />
-      </CardShell>
+      <div className="w-full" data-text-part data-testid={`chat-agent-message-card-${messageId}`}>
+        <RowDisclosure
+          defaultOpen
+          rowKey={`dropped:${messageId}`}
+          testId={`chat-dropped-${messageId}`}
+          name="Message not delivered"
+          verb="Message not delivered"
+          status="error"
+          icon={<TriangleAlert className="size-3.5 text-fail" />}
+        >
+          <DroppedBody chatId={message.fromChatId} body={message.body} />
+        </RowDisclosure>
+      </div>
     );
   }
   return (
@@ -101,10 +104,10 @@ export function AgentMessageCard({ parsed, messageId }: { parsed: ParsedAgentTex
         <div
           data-testid="chat-agent-message-attribution"
           data-text-part
-          className="flex min-w-0 items-center gap-1.5 self-end px-3 text-xs font-medium text-muted-foreground"
+          className="flex max-w-full min-w-0 items-center gap-1.5 self-end px-3 text-xs font-medium text-muted-foreground"
         >
           <Bot aria-hidden className="size-3.5 shrink-0" />
-          <span className="min-w-0 wrap-anywhere">
+          <span className="flex min-w-0 items-center gap-1 whitespace-nowrap">
             {message.kind === 'launch' ? 'Started by' : 'From'}{' '}
             <ChatName chatId={message.fromChatId} written={message.fromTitle} />
           </span>

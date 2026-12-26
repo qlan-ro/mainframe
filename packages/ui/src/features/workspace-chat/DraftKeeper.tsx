@@ -30,7 +30,11 @@ export function DraftKeeper({ chatId }: { chatId: string }): null {
   useEffect(() => {
     latest.current = { text, attachments };
   }, [text, attachments]);
-  useOpenComposer(chatId, () => latest.current);
+  useOpenComposer(
+    chatId,
+    () => latest.current,
+    () => aui.thread.composer().setText(''),
+  );
 
   useEffect(() => {
     const apply = (): void => {

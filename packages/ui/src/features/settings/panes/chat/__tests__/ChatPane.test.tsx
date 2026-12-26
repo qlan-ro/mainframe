@@ -12,10 +12,10 @@ import { group, pick } from '../../shared/select-test';
 
 it('explains how to send immediately or queue', () => {
   render(<ChatPane />);
-  expect(group('Enter while running')).toHaveAccessibleDescription(/Alt\+Enter steers/);
-  fireEvent.click(pick('Enter while running', 'Steer'));
+  expect(group('Enter while running')).toHaveAccessibleDescription(/Alt\+Enter adds/);
+  fireEvent.click(pick('Enter while running', 'Send now'));
   expect(useUiPrefs.getState().enterWhileRunning).toBe('steer');
-  expect(group('Enter while running')).toHaveAccessibleDescription(/Alt\+Enter queues/);
+  expect(group('Enter while running')).toHaveAccessibleDescription(/Alt\+Enter waits/);
 });
 it('changes running and finished steps together', () => {
   render(<ChatPane />);

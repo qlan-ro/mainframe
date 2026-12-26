@@ -14,6 +14,7 @@ import {
   fieldText,
   findField,
   placeholderOf,
+  replaceText,
   pressKey,
   setFieldMode,
   typeInto,
@@ -42,6 +43,24 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     setFieldMode(mode);
   });
   afterEach(() => setFieldMode('textarea'));
+
+  it('keeps command hints out of the draft and offers the last pick first', async () => {
+    const field = await mountFocused();
+    typeInto(field, '/rev');
+    const row = await screen.findByTestId('composer-command-item-review');
+    expect(row).toHaveTextContent('PR number');
+    expect(row).toHaveTextContent('Review the diff');
+    pressKey(field, 'Enter');
+    await waitFor(() => expect(fieldText(field)).toBe('/review '));
+    expect(await screen.findByRole('status', { name: 'Command argument' })).toHaveTextContent('PR number');
+    typeInto(field, '42');
+    await waitFor(() => expect(screen.queryByText('PR number')).toBeNull());
+    expect(fieldText(field)).toBe('/review 42');
+    replaceText(field, '/');
+    await screen.findByText('Used lately');
+    expect(screen.getByText('All')).toBeVisible();
+    expect(screen.getByTestId('composer-command-item-review')).toHaveAttribute('data-highlighted');
+  });
 
   it('shows the field this mode names in the card, with the strip above only in the main variant', async () => {
     const { rerender } = render(<Harness />);
@@ -79,9 +98,19 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
   it.each<[string, HarnessProps, { steer?: boolean; quote?: boolean; waiting?: boolean }, string]>([
     ['before the first message', {}, {}, 'Ask anything, @ to mention, / for actions'],
     ['once the thread has messages', { started: true }, {}, 'Reply to the agent…'],
-    ['mid-run', { started: true, running: true }, {}, 'Enter to queue · Alt+Enter to steer'],
-    ['mid-run with steer preferred', { running: true }, { steer: true }, 'Enter to steer · Alt+Enter to queue'],
-    ['while a request is open', { started: true }, { waiting: true }, 'Answer above · Enter to queue a message'],
+    ['mid-run', { started: true, running: true }, {}, 'Enter sends when the agent finishes · Alt+Enter sends now'],
+    [
+      'mid-run with steer preferred',
+      { running: true },
+      { steer: true },
+      'Enter sends now · Alt+Enter sends when the agent finishes',
+    ],
+    [
+      'while a request is open',
+      { started: true },
+      { waiting: true },
+      'Answer above · Enter sends when the agent finishes',
+    ],
     ['with a pending quote', { running: true }, { quote: true }, 'Add a message…'],
   ])('placeholder %s', async (_when, props, { steer, quote, waiting }, expected) => {
     turn.waiting = waiting ?? false;
@@ -93,10 +122,17 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     expect(placeholderOf(await findField())).toBe(expected);
   });
 
-  it('Enter sends the text once when idle, and the field clears', async () => {
+  it('Enter waits for a project, then sends the same text once and clears the field', async () => {
     const onNew = vi.fn();
-    const field = await mountFocused({ onNew });
+    const app = render(<Harness needsProject onNew={onNew} />);
+    const field = await findField();
+    act(() => field.focus());
     typeInto(field, 'hello');
+    pressKey(field, 'Enter');
+    await settle();
+    expect(onNew).not.toHaveBeenCalled();
+    expect(fieldText(field)).toBe('hello');
+    app.rerender(<Harness onNew={onNew} />);
 
     pressKey(field, 'Enter');
 

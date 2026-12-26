@@ -89,6 +89,12 @@ export async function getLocalVoiceToken(): Promise<string | null> {
   return invoke<string | null>('get_local_voice_token');
 }
 
+/** The bearer token of the local daemon's provider setup routes. Null in browser dev mode, which can't start one. */
+export async function getLocalProviderSetupToken(): Promise<string | null> {
+  if (!IS_TAURI) return null;
+  return invoke<string | null>('get_local_provider_setup_token');
+}
+
 /**
  * Opens a URL in the system's default browser (or app for custom protocols).
  * Replaces `window.mainframe.openExternal` from the Electron preload.

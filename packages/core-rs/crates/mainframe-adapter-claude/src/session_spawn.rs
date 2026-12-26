@@ -22,6 +22,7 @@ impl ClaudeSession {
             .map_err(|_| AdapterError::ProjectDirMissing(self.project_path.clone()))?;
         self.state().real_project_path = real.to_string_lossy().to_string();
 
+        self.caches.commands.read_project(&self.project_path).await;
         let mut cmd = build_spawn_command(
             &executable,
             &args,

@@ -29,7 +29,7 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
  * wires it to the live runtime, unread store, and daemon WS — call it once under
  * <AssistantRuntimeProvider>.
  */
-import { chatsNamedBy, sessionAttentionId } from '@qlan-ro/mainframe-client-core/side-band/session-events';
+import { chatsNamedBy, sessionAttentionId, isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { takeStash } from '@/features/chat/runtime/draft-stash';
@@ -87,7 +87,8 @@ export class SessionListRouter {
           releaseSubagentHistory(event.chat.id);
         }
         this.deps.onChatUpdated(event.chat);
-        this.markAttention(event);
+        if (isSideChat(event.chat) && event.reason === 'completed') this.deps.onMarkUnread(event.chat.id);
+        else this.markAttention(event);
         return;
 
       case 'chat.notification':

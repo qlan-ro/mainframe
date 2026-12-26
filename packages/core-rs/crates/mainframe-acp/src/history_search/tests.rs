@@ -1,0 +1,98 @@
+use serde_json::json;
+
+use super::*;
+
+/// A message with an image between each two of its texts.
+fn message(id: &str, texts: &[&str]) -> DisplayMessage {
+    let mut blocks = Vec::new();
+    for text in texts {
+        blocks.push(json!({"type":"text","text":text}));
+        blocks.push(json!({"type":"image","mediaType":"image/png","data":"AA=="}));
+    }
+    serde_json::from_value(
+        json!({"id":id,"chatId":"c","type":"user","timestamp":"now","content":blocks}),
+    )
+    .unwrap()
+}
+
+/// The words of each match of `query` in a message that is not loaded.
+fn words(blocks: &[&str], query: &str) -> Vec<String> {
+    let messages = [message("old", blocks), message("loaded", &["hello"])];
+    let options = SearchOptions {
+        floor: Some("message:0:top:loaded"),
+        ..SearchOptions::default()
+    };
+    let found = search_with(&messages, query, &options).matches;
+    found.into_iter().filter_map(|m| m.snippet).collect()
+}
+
+#[test]
+fn a_match_that_is_not_loaded_brings_the_sentence_around_it() {
+    let long = "alpha ".repeat(40);
+    let after_long = format!("{long}needle {long}");
+    let unbroken = "x".repeat(200);
+    let after_unbroken = format!("{unbroken}needle{unbroken}");
+    for (case, blocks, expected) in [
+        (
+            "its sentence and the next",
+            vec![
+                "Hello. The needle is here! It is sharp. More follows after that, and it goes on for longer than one line of the list can show anyone.",
+            ],
+            "The needle is here! It is sharp.".to_string(),
+        ),
+        (
+            "blocks and lines",
+            vec!["First block", "the needle", "last\n\nline"],
+            "the needle last line".to_string(),
+        ),
+        (
+            "a long sentence is cut between words",
+            vec![&after_long],
+            format!("…{}needle{}…", "alpha ".repeat(6), " alpha".repeat(18)),
+        ),
+        (
+            "a text without spaces is cut anywhere",
+            vec![&after_unbroken],
+            format!("…{}needle{}…", "x".repeat(40), "x".repeat(114)),
+        ),
+        (
+            "letters that grow in lowercase",
+            vec!["İİİİ. Ünder the NEEDLE"],
+            "Ünder the NEEDLE".to_string(),
+        ),
+        (
+            "a message from an agent",
+            vec![
+                "<mainframe-agent-message from=\"a\" kind=\"send\">\nA needle\n</mainframe-agent-message>",
+            ],
+            "A needle".to_string(),
+        ),
+    ] {
+        assert_eq!(words(&blocks, "needle"), [expected], "{case}");
+    }
+}
+
+#[test]
+fn words_never_match_across_blocks() {
+    assert!(words(&["nee", "dle"], "needle").is_empty());
+}
+
+#[test]
+fn only_the_newest_matches_bring_their_words() {
+    let messages: Vec<_> = (0..700)
+        .map(|i| message(&format!("m{i}"), &["a"]))
+        .collect();
+    let options = SearchOptions {
+        floor: Some("message:0:top:m600"),
+        ..SearchOptions::default()
+    };
+    let result = search_with(&messages, "a", &options);
+    let with_words: Vec<_> = result
+        .matches
+        .iter()
+        .enumerate()
+        .filter_map(|(i, found)| found.snippet.is_some().then_some(i))
+        .collect();
+    assert_eq!(result.total, 700);
+    assert_eq!(with_words, (100..600).collect::<Vec<_>>());
+}

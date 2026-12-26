@@ -29,6 +29,7 @@ export interface ComposerStop {
   stopping: boolean;
   /** "the turn and 3 sub-agents". */
   target: string;
+  count: number;
   /** Leaves the keyboard in the composer `from` is in. */
   stop: (from: Element | null) => void;
 }
@@ -75,7 +76,13 @@ export function useComposerStop(): ComposerStop {
       ),
       ...delegated.map((row) => cancelDelegatedTask(chatId, row.taskId).then(() => 1)),
     ];
-    if (running) work.push(extras.cancel().then(() => 0));
+    if (running)
+      work.push(
+        extras
+          .cancel()
+          .then(() => extras.holdParked())
+          .then(() => 0),
+      );
     void Promise.allSettled(work).then((results) => {
       const failed = results.find((r) => r.status === 'rejected');
       if (!failed) {
@@ -93,5 +100,12 @@ export function useComposerStop(): ComposerStop {
     focusComposerOf(from ?? undefined);
   };
 
-  return { available: running || agents > 0, running, stopping, target: stopTarget(running, agents), stop };
+  return {
+    count: agents + Number(running),
+    available: running || agents > 0,
+    running,
+    stopping,
+    target: stopTarget(running, agents),
+    stop,
+  };
 }

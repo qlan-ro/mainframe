@@ -514,7 +514,6 @@ test.describe('§bottom-strip — under the composer', () => {
     await expect(changes).toContainText('+2');
     await expect(changes).toContainText('−0'); // U+2212 minus sign
     await changes.click();
-    await page.getByTestId('composer-changes-open-diff').click();
     await expect(page.getByTestId('review-modal')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('review-close').click();
     await expect(page.getByTestId('review-modal')).toHaveCount(0, { timeout: 5_000 });

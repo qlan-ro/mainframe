@@ -18,7 +18,7 @@ import {
   type,
   unsent,
 } from './sessions-runtime-fixture';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
@@ -135,19 +135,17 @@ it.each<[string, (chatId: string) => unknown]>([
   expect(unsent()).toEqual([]);
 });
 
-it('closes queued editing when the chat column switches threads', async () => {
+it('returns a message a Stop took back to its own session, and not to the draft opened next', async () => {
   const { showChat } = mount();
   const id = await openDraft();
   await type('initial message');
   await send();
   const chatId = chatControllerRegistry.get(id)!.getDaemonId();
-  const queued = { chatId, uuid: 'held', messageId: 'held', content: 'queued', timestamp: new Date().toISOString() };
-  act(() => useHeldQueue.getState().hold(chatId, queued, { temporary: true }));
+  const held = { chatId, uuid: 'held', messageId: 'held', content: 'queued', timestamp: new Date().toISOString() };
+  act(() => useHeldQueue.getState().hold(chatId, held, { temporary: true }));
   await showChat();
   const column = region('chat column');
-  fireEvent.click(column.getByTestId('chat-queued-edit'));
-  expect(column.getByText('Editing queued message')).toBeVisible();
+  await waitFor(() => expect(column.getByTestId('chat-composer-input')).toHaveValue('queued'));
   await openDraft();
-  expect(column.queryByText('Editing queued message')).toBeNull();
   expect(column.getByTestId('chat-composer-input')).toHaveValue('');
 });

@@ -54,7 +54,8 @@ fn extract_probe_payload_maps_full_initialize_response() {
     let event = json!({
         "type": "control_response",
         "response": { "subtype": "success", "request_id": "test", "response": {
-            "commands": [], "agents": [], "output_style": "concise",
+            "commands": [{ "name": "compact", "description": "Compact it", "argumentHint": "<what to keep>" }],
+            "agents": [], "output_style": "concise",
             "available_output_styles": ["concise"],
             "models": [
                 {
@@ -71,6 +72,7 @@ fn extract_probe_payload_maps_full_initialize_response() {
         }}
     });
     let out = extract_probe_payload(&event).unwrap();
+    assert_eq!(out.commands[0].hint.as_deref(), Some("<what to keep>"));
     assert_eq!(out.models.len(), 2);
 
     let mut expected0 = model("default", "Use CLI setting");

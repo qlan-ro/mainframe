@@ -59,6 +59,7 @@ it.each(['claude', 'codex', 'mock'])(
     useHeldQueue.getState().hold(CHAT_ID, queued('c', 'C', 2));
     const { ctrl, acpClient } = await running(adapterId);
     await ctrl.sendHeld('b');
+    await ctrl.sendHeld('c');
     expect(heldRows()).toEqual([]);
     acpClient.emitQueueState(CHAT_ID, [queued('qb', 'B, reworded', 8), queued('qc', 'C', 9)]);
 

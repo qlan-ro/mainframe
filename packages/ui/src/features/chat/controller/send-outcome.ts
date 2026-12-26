@@ -11,11 +11,13 @@ import { wireDelivery } from '@qlan-ro/mainframe-client-core';
 import type { PromptOutcome, PromptSubmission } from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
 import type { PendingUserMessage } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { previewsById, type LocalAttachmentPreview } from '@qlan-ro/mainframe-client-core/controller/local-attachments';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { forgetSentCaptures } from '../composer/draft-content/draft-content-store';
 import { useHeldQueue, type HeldMessage } from '../composer/queue/held-queue-store';
+import { keepDraft } from '../composer/queue/kept-drafts';
 import { reportUnsent } from '../composer/unsent/report-unsent';
-import { dropUnsent, failUnsent } from '../composer/unsent/unsent-store';
+import { dropUnsent, failUnsent, getUnsent } from '../composer/unsent/unsent-store';
 import type { ChatActionHost } from './chat-actions';
 import { StoppedBeforeWrite, type SendAttempt } from './send-attempt';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
@@ -60,7 +62,13 @@ function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome,
   if (outcome.kind === 'inserted') {
     host.dispatch({ type: 'local.message.inserted', clientId: pending.clientId });
     host.sendInserted(outcome.messageId, pending.clientId, pending.sendMeta?.delivery === 'steer');
+    const entry = getUnsent(pending.unsentId);
     dropUnsent(pending.unsentId);
+    if (entry?.setup?.task && entry.daemonId === getActiveDaemon().id) {
+      void entry.setup.task
+        .accepted(host.getPort())
+        .catch(() => mfToast.error('Message sent. Couldn’t update the task.'));
+    }
   } else if (outcome.kind === 'withdrawn') {
     withdraw(host, sent, outcome);
   } else {
@@ -85,10 +93,16 @@ function withdraw(host: ChatActionHost, sent: SentMessage, outcome: Extract<Prom
   const { reason, draft } = outcome;
   const intended = INTENDED.has(reason);
   // A draft's first message goes back to the draft, through the failure its composer offers to restore.
-  if (!intended && pending.unsentId && (draft === undefined || draft.content === pending.text)) {
+  if (
+    !intended &&
+    pending.unsentId &&
+    !getUnsent(pending.unsentId)?.existingSession &&
+    (draft === undefined || draft.content === pending.text)
+  ) {
     return fail(host, pending, outcome.error);
   }
   host.dispatch({ type: 'local.message.reconciled', clientId: pending.clientId });
+  if (!intended) keepDraft(draft?.messageId ?? pending.clientId, pending.text, getUnsent(pending.unsentId)?.draft);
   dropUnsent(pending.unsentId);
   if (!intended) giveBack(host, sent, draft);
 }

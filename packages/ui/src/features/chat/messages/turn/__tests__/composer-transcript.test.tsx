@@ -3,7 +3,6 @@ import { expect, it, vi } from 'vitest';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { listBackgroundTasks, stopBackgroundTask } from '@/lib/api/background-tasks';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { ComposerEditProvider } from '../../../composer/edit/composer-edit-context';
 import { QueuedRows } from '../../../composer/queue/QueuedRows';
 import { useHeldQueue } from '../../../composer/queue/held-queue-store';
 import { ActivityStrip } from '../../../composer/strips/ActivityStrip';
@@ -48,7 +47,9 @@ it('keeps finished work, a pending gate, held input and two live agents distinct
   for (const id of ['Review', 'Audit']) facade.agent('chat', id);
   useUiPrefs.setState({ finishedWork: 'fold', activityStripCollapsed: false });
   useHeldQueue.setState({
-    byChat: { chat: [{ messageId: 'held', content: 'Run checks later', timestamp: '2026-11-24' }] },
+    byChat: {
+      chat: [{ messageId: 'held', content: 'Run checks later', timestamp: '2026-11-24', refused: 'offline.' }],
+    },
   });
   const base = createChatThreadState('chat');
   const first = [
@@ -90,9 +91,7 @@ it('keeps finished work, a pending gate, held input and two live agents distinct
         <div data-chat-footer>
           <ChatGateMount />
           <ActivityStrip />
-          <ComposerEditProvider>
-            <QueuedRows />
-          </ComposerEditProvider>
+          <QueuedRows />
         </div>
       </RunThread>,
     );

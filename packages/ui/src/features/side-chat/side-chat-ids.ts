@@ -34,6 +34,10 @@ export function isRegisteredSideChatId(id: string): boolean {
   return parentBySideChatId.has(id);
 }
 
+export function knownSideChats(parentId: string): Set<string> {
+  return new Set([...parentBySideChatId].filter(([, parent]) => parent === parentId).map(([id]) => id));
+}
+
 export function parentOfSideChat(id: string): string | undefined {
   return parentBySideChatId.get(id);
 }

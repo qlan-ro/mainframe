@@ -15,6 +15,7 @@ import type {
   TranscriptMessageLike,
   TranscriptMessageStatus,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { useUnsentMessages, type UnsentMessage } from '../composer/unsent/unsent-store';
 import { describeSendError, sendRemedyOf } from './describe-send-error';
 import type { ChatThreadState, PendingUserMessage } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import {
@@ -136,11 +137,23 @@ export function projectionInputs(state: ChatThreadState): readonly unknown[] {
     state.pendingUserMessages,
     state.interactions.queued,
     state.queuedAttachmentPreviews,
+    unsentNow(),
   ];
 }
 
-/** A send still in flight that a queue row or the transcript already shows, by the message id its key derives. */
-function shownElsewhere(pending: PendingUserMessage, ...shown: ReadonlySet<string>[]): boolean {
+/** What the message box keeps of the sends, the failed ones as rows of its own. */
+export const unsentNow = (): readonly UnsentMessage[] => useUnsentMessages.getState().entries;
+
+/**
+ * A send that a queue row, the transcript or, once its row says it failed, the message box already shows. A failed
+ * one without such a row (the phone, an editor review) keeps its bubble: nothing else offers its text back.
+ */
+function shownElsewhere(
+  pending: PendingUserMessage,
+  unsent: readonly UnsentMessage[],
+  ...shown: ReadonlySet<string>[]
+): boolean {
+  if (pending.status === 'failed') return unsent.some(({ id, failure }) => failure && id === pending.unsentId);
   if (pending.status !== 'pending') return false;
   const { messageId } = pending;
   return pending.queueing === true || (messageId !== undefined && shown.some((ids) => ids.has(messageId)));
@@ -154,11 +167,12 @@ function shownElsewhere(pending: PendingUserMessage, ...shown: ReadonlySet<strin
 export function projectTrailingMessages(
   state: ChatThreadState,
   serverMessageIds: ReadonlySet<string>,
+  unsent = unsentNow(),
 ): ProjectedUserMessage[] {
   const steered = projectSteeredMessages(state, serverMessageIds);
   const steeredIds = new Set(steered.map(({ id }) => id));
   const pending = Object.values(state.pendingUserMessages)
-    .filter((p): p is PendingUserMessage => p != null && !shownElsewhere(p, serverMessageIds, steeredIds))
+    .filter((p): p is PendingUserMessage => p != null && !shownElsewhere(p, unsent, serverMessageIds, steeredIds))
     .sort((a, b) => a.createdAt - b.createdAt)
     .map(projectPendingMessage);
   return [...steered, ...pending];

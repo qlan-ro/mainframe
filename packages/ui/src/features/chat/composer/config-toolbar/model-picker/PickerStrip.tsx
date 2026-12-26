@@ -106,6 +106,7 @@ function SourceTile({ source, shownId, activeId, pending, blockedReason, onShow 
         size={17}
         style={colour ? { color: colour } : undefined}
       />
+      {source.id === shownId && <span className="max-w-28 truncate text-xs">{source.name}</span>}
     </StripTile>
   );
   if (!blocked) return button;
@@ -142,7 +143,7 @@ function StripTile({ id, label, on, off, testId, onClick, children }: StripTileP
       className={cn(
         TILE,
         on
-          ? 'bg-picker-tile text-picker-tile-ink'
+          ? 'w-auto min-w-[33px] gap-1.5 bg-picker-tile px-2 text-picker-tile-ink'
           : 'hover:bg-picker-lit disabled:opacity-35 disabled:hover:bg-transparent',
         !on && id === FAVOURITES && 'text-picker-ink disabled:opacity-100',
       )}

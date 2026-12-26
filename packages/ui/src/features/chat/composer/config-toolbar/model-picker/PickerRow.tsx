@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * One 32 px model row: its source's mark, the name, the check beside it, and on the lit row the
+ * One 32 px model row: a check beside the selected model, and on the lit row the
  * level a pick gives with its bars, or Default when the provider settles it. Only a bar picks the
  * model at a level; the rest of the row picks it alone. The star keeps the model in Favourites
  * (⌘D, or Ctrl+D off the Mac).
@@ -9,14 +9,15 @@
 import { Check, Lock, LoaderCircle } from 'lucide-react';
 import type { EffortLevel } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
-import { PickerMark } from './PickerMark';
+import { PickerMark, type MarkKind } from './PickerMark';
 import { FAVOURITE_CHORD } from './picker-keys';
 import { effortLevels, effortName, type RowEffort } from './picker-effort';
 import type { PickerRow as Row } from './picker-catalog';
 
 export interface PickerRowProps {
   row: Row;
-  group?: string;
+  /** Its provider, where the list mixes several. */
+  mark?: MarkKind;
   selected: boolean;
   lit: boolean;
   /** Takes part in the tab order: the lit row, else the selected one. */
@@ -56,17 +57,15 @@ export function PickerRow(props: PickerRowProps) {
         inactive && !pending && 'opacity-50',
       )}
     >
-      <span className="mr-[7.5px] flex w-4 shrink-0 justify-center text-picker-mark">
-        <PickerMark mark={{ adapterId: row.adapterId, group: props.group }} size={16} />
-      </span>
-      <span className="min-w-0 truncate tracking-tight">{model.label}</span>
-      <span className="ml-[7.5px] flex shrink-0 text-picker-mark">
+      <span className="mr-[7.5px] flex w-4 justify-center shrink-0 text-picker-mark">
         {pending ? (
           <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
         ) : selected ? (
           <Check aria-hidden className="size-3.5" />
         ) : null}
       </span>
+      {props.mark && <PickerMark mark={props.mark} size={14} className="mr-2 shrink-0" />}
+      <span className="min-w-0 truncate tracking-tight">{model.label}</span>
       {lit && <Levels {...props} />}
       {lit && <FavouriteStar {...props} />}
     </div>

@@ -34,6 +34,7 @@ export interface StepSliderProps {
   resendsSame?: boolean;
   describedBy?: string;
   /** Arrow keys asked for a stop, or took it back. */
+  onHover?: (id: string | null) => void;
   onAsk?: (id: string | null) => void;
   onCommit: (id: string) => void;
 }
@@ -82,9 +83,20 @@ export function StepSlider(props: StepSliderProps) {
   );
   const tone = applied?.tone;
   return (
-    <div data-testid={props.testId} data-look={look} className="group/step">
+    <div
+      data-testid={props.testId}
+      data-look={look}
+      className="group/step"
+      onPointerLeave={() => props.onHover?.(null)}
+    >
       <div
         ref={track}
+        onPointerMoveCapture={(event) => {
+          if (!props.onHover) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          const fraction = Math.min(1, Math.max(0, (event.clientX - rect.left - 12.5) / (rect.width - 25)));
+          props.onHover(stops[Math.round(fraction * (count - 1))]?.id ?? null);
+        }}
         role="slider"
         tabIndex={locked ? -1 : 0}
         aria-label={props.label}
@@ -217,6 +229,7 @@ function Names({
   disabled,
   look,
   resendsSame,
+  onHover,
   onCommit,
 }: StepSliderProps & { count: number; shown: number; tone?: string }) {
   const inert = disabled || look === 'locked';
@@ -229,6 +242,7 @@ function Names({
             data-testid={`${stopTestIdPrefix}${stop.id}`}
             data-state={stop.id === value ? 'checked' : 'unchecked'}
             style={pos(at(i, count))}
+            onPointerEnter={() => onHover?.(stop.id)}
             onClick={() => !inert && (stop.id !== value || resendsSame || look === 'inherit') && onCommit(stop.id)}
             className={cn(
               'absolute whitespace-nowrap',

@@ -37,6 +37,7 @@ import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-cont
 import { getAttachment } from '@/lib/api/attachments';
 import { PASTED_TEXT_MEDIA_TYPE } from '../pasted-text';
 import { PastedTextPreview } from './PastedTextPreview';
+import { SentFile } from './SentFile';
 
 function SentPasteTrigger({ name, id }: { name: string; id: string }) {
   const port = useKnownDaemonPort();
@@ -76,6 +77,7 @@ function FilePill({ name }: { name: string }) {
 
   return (
     <Attachment data-testid={`chat-user-attachment-${name}`} size="sm">
+      {preview?.id && !meta.pending && preview.mediaType !== PASTED_TEXT_MEDIA_TYPE && <SentFile id={id} name={name} />}
       {preview?.id && !meta.pending && preview.mediaType === PASTED_TEXT_MEDIA_TYPE && (
         <SentPasteTrigger name={name} id={id} />
       )}

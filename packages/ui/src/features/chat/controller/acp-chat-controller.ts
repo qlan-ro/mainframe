@@ -23,7 +23,7 @@ import {
   sendHeldMessages,
   type ChatActionHost,
 } from './chat-actions';
-import { editQueued, removeQueuedMessage, resumeQueue, sendQueueNow } from './remove-queued';
+import * as queue from './remove-queued';
 import { ChatConfigReconciler, ChatPlaneLoader } from './chat-plane-loader';
 import { ChatActivation } from './chat-activation';
 import { ChatStop } from './chat-stop';
@@ -139,9 +139,7 @@ export class AcpChatController {
   loadLater(): Promise<boolean> {
     return this.plane.history.loadLater();
   }
-  returnToTail(): void {
-    this.plane.history.returnToTail();
-  }
+  returnToTail = (): void => void this.plane.history.returnToTail();
   trimToNewestPage(mayStartAt?: (messageId: string) => boolean): void {
     void this.plane.history.trim(mayStartAt);
   }
@@ -164,6 +162,7 @@ export class AcpChatController {
     () => this.daemonId,
   );
   searchHistory = (query: string) => this.plane.history.search(query);
+  copyHistory = (untilItemId: string, count: number) => this.plane.history.copyBefore(untilItemId, count);
   get canSearchHistory(): boolean {
     return this.plane.canSearchHistory;
   }
@@ -248,17 +247,16 @@ export class AcpChatController {
   public sendHeld(messageId: string, shown?: Parameters<typeof sendHeldMessages>[2]): Promise<'changed' | void> {
     return sendHeldMessages(this.actionHost, messageId, shown);
   }
-  public resumeQueue(): Promise<void> {
-    return resumeQueue(this.actionHost);
-  }
-  public sendQueueNow(messageId: string): Promise<void> {
-    return sendQueueNow(this.actionHost, messageId);
-  }
+  resumeQueue = () => queue.resumeQueue(this.actionHost);
+  sendQueueNow = (messageId: string) => queue.sendQueueNow(this.actionHost, messageId);
   public cancelQueued(messageId: string): Promise<boolean> {
-    return removeQueuedMessage(this.actionHost, messageId);
+    return queue.removeQueuedMessage(this.actionHost, messageId);
   }
+  takeQueued = (messageId: string) => queue.takeQueuedMessage(this.actionHost, messageId);
+  holdParked = () => queue.holdParked(this.actionHost);
+  reconcileKnown = (messageIds: ReadonlySet<string>) => queue.reconcileKnown(this.actionHost, messageIds);
   public editQueued(messageId: string, content: string): Promise<void> {
-    return editQueued(this.actionHost, messageId, content);
+    return queue.editQueued(this.actionHost, messageId, content);
   }
   public acceptWorktreeOffer(worktreePath: string): Promise<void> {
     return acceptWorktreeOffer(this.actionHost, worktreePath);

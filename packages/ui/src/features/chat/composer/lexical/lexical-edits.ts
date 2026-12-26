@@ -73,10 +73,10 @@ export function insertTriggerPick(editor: LexicalEditor, request: TriggerInsertR
 }
 
 /** The `+` menu's Mention: an `@` the detector can see, at the end, with the caret after it. */
-export function openMentionInEditor(editor: LexicalEditor): void {
+export function openMentionInEditor(editor: LexicalEditor, marker?: string): void {
   editor.update(() => {
     const current = $readEditorText();
-    const addition = mentionDraft(current).slice(current.length);
+    const addition = mentionDraft(current, marker).slice(current.length);
     $getRoot().selectEnd();
     const selection = $getSelection();
     if ($isRangeSelection(selection)) selection.insertText(addition);

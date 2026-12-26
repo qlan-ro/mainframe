@@ -35,7 +35,7 @@ export function EffortSection({ props, model, provider, group, busy }: EffortSec
   const levels = effortLevels(model);
   const { level, locked, inherited } = currentEffort(chat, model, providerDefaults);
   const look: SliderLook = locked ? 'locked' : level == null ? 'unknown' : inherited ? 'inherit' : 'set';
-  const waiting = props.tuningPending?.kind === 'effort' ? props.tuningPending.to : null;
+
   const origin = effortOrigin(chat, providerDefaults, provider);
 
   const side = locked ? (
@@ -68,7 +68,7 @@ export function EffortSection({ props, model, provider, group, busy }: EffortSec
           stops={levels.map((id) => ({ id, label: effortName(id) }))}
           value={level}
           look={look}
-          pending={waiting}
+          pending={null}
           disabled={busy}
           onAsk={(asked) => setAsking(asked != null)}
           onCommit={(id) => props.setEffort(id as EffortLevel)}

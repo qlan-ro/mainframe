@@ -7,11 +7,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({
-  chatConfig: undefined as undefined | { projectId: string },
+  chatConfig: undefined as undefined | { projectId: string; id?: string },
   setText: vi.fn(),
   append: vi.fn(),
   openDraft: vi.fn(),
+  openSide: vi.fn(),
 }));
+vi.mock('@/features/side-chat/use-open-side-chat', () => ({ useOpenSideChat: () => f.openSide }));
 vi.mock('@assistant-ui/react', () => {
   const messages = [
     { id: 'm0', role: 'assistant' },
@@ -21,7 +23,8 @@ vi.mock('@assistant-ui/react', () => {
   const composer = { __internal_getRuntime: () => ({ getState }), getState, setText: f.setText };
   return {
     useAui: () => ({ composer, thread: { getState: () => ({ messages }) } }),
-    useAuiState: (select: (state: unknown) => unknown) => select({ threadListItem: { id: 'thread-1' } }),
+    useAuiState: (select: (state: unknown) => unknown) =>
+      select({ threadListItem: { id: 'thread-1', status: 'regular' }, threads: { mainThreadId: 'thread-1' } }),
     SelectionToolbarPrimitive: {
       Root: ({ children, style }: { children?: ReactNode; style?: object }) => (
         <div data-testid="toolbar" style={style}>
@@ -56,6 +59,14 @@ it('offers Quote then New session, neither of which takes the selection away whe
   for (const button of buttons) expect(fireEvent.mouseDown(button)).toBe(false);
 });
 
+it('opens a side chat with selected text without changing the main draft', () => {
+  f.chatConfig = { id: 'chat', projectId: 'p' };
+  select('in');
+  render(<ChatSelectionToolbar />);
+  fireEvent.click(screen.getByText('Side chat'));
+  expect(f.openSide).toHaveBeenCalledWith('chat', false, 'quoted text');
+  expect(f.setText).not.toHaveBeenCalled();
+});
 it.each([
   ['in', { quote: 'quoted text', liveText: 'draft text', source: 'From your message' }],
   ['out', { quote: 'other', liveText: 'draft text' }],

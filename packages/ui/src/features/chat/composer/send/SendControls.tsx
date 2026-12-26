@@ -9,6 +9,7 @@
  * draft text, so hoisting them would re-render the whole composer on every
  * keystroke.
  */
+import { useEffect, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { ArrowUpIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -17,7 +18,7 @@ import { isMacPlatform } from '@/features/shortcuts/platform';
 import { useHasBotMention, type LexicalComposerBridge } from '../lexical/lexical-bridge';
 import { ComposerHint } from '../composer-card-context';
 import { useCanSubmit, useHasDraft, type SubmitComposition } from '../segments/use-submit-composition';
-import { alternateEnterLabel, otherDelivery } from './delivery-hint';
+import { runningHint } from './delivery-hint';
 import { useCanSteer, useEnterMode } from './use-enter-mode';
 import { useComposerStop } from './use-stop';
 import { useWaitsOnAnswer } from './use-waits-on-answer';
@@ -25,20 +26,14 @@ import { useWaitsOnAnswer } from './use-waits-on-answer';
 import { SendButton, ROUND, FILLED, IDLE } from './SendButton';
 import { StopButton, StopShortcut } from './StopButton';
 
-const DELIVERY_LABEL = { queue: 'Queue message', steer: 'Steer: add to the running turn' } as const;
+const DELIVERY_LABEL = { queue: 'Send when the agent finishes', steer: 'Send now' } as const;
 
-/**
- * Mid-run send (C9, #626): one plain arrow, the same for either default. Click
- * does what Enter does; only the empty field's placeholder names the choice.
- */
 function DeliverButton({ submit, ready }: { submit: SubmitComposition; ready: boolean }) {
   const preferred = useEnterMode();
   const canSteer = useCanSteer();
-  const alternate = canSteer
-    ? `${alternateEnterLabel(isMacPlatform())} to ${otherDelivery(preferred)} instead`
-    : undefined;
+  const hint = runningHint(preferred, canSteer, isMacPlatform());
   return (
-    <ComposerHint label="Send ↵">
+    <ComposerHint label={hint}>
       <InputGroupButton
         size="sm"
         type="button"
@@ -46,7 +41,7 @@ function DeliverButton({ submit, ready }: { submit: SubmitComposition; ready: bo
         data-mode={preferred}
         aria-label={DELIVERY_LABEL[preferred]}
         aria-keyshortcuts="Enter"
-        aria-description={alternate}
+        aria-description={canSteer ? hint.split(' · ')[1] : undefined}
         disabled={!ready}
         onClick={() => submit(preferred)}
         className={cn(ROUND, ready ? FILLED : IDLE)}
@@ -58,14 +53,22 @@ function DeliverButton({ submit, ready }: { submit: SubmitComposition; ready: bo
 }
 
 export function SendControls({
+  live,
   submit,
   pending = false,
   bridge = null,
 }: {
+  live?: React.ReactNode;
   submit: SubmitComposition;
   pending?: boolean;
   bridge?: LexicalComposerBridge | null;
 }) {
+  const [guard, setGuard] = useState(false);
+  useEffect(() => {
+    if (!guard) return;
+    const timer = setTimeout(() => setGuard(false), 1000);
+    return () => clearTimeout(timer);
+  }, [guard]);
   const hasBotMention = useHasBotMention(bridge);
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const hasDraft = useHasDraft();
@@ -74,11 +77,25 @@ export function SendControls({
   const waiting = useWaitsOnAnswer();
 
   return (
-    <div className="flex shrink-0 items-center">
+    <div
+      className="flex shrink-0 items-center"
+      onClickCapture={(event) => {
+        if (
+          (event.target as Element).closest(
+            '[data-testid="chat-composer-send"],[data-testid="chat-composer-send-running"]',
+          )
+        )
+          setGuard(true);
+      }}
+    >
       <StopShortcut stop={stop} />
-      {stop.stopping || (stop.available && !hasDraft) ? (
+      {guard && !hasDraft && !stop.stopping ? (
+        <SendButton ready={false} />
+      ) : stop.stopping || (stop.available && !hasDraft) ? (
         // Stopping shows until the turn ends, draft or not; Stop itself needs an empty draft.
         <StopButton stop={stop} />
+      ) : !hasDraft && live ? (
+        live
       ) : isRunning && !hasBotMention ? (
         <DeliverButton submit={submit} ready={canSubmit && !pending} />
       ) : (

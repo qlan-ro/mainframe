@@ -23,20 +23,20 @@ On desktop, show the restored chat with the normal transcript renderer from its 
 
 - Use daemon turn stamps and `partState` in `build-turns.ts`. Preserve the same outcome across paging and reconnects. A missing end is unknown. Show Stopped only with cancellation or task evidence. Ignore assistant-ui placeholders.
 - A turn ends when its model stops. Background work can outlive it. Keep child status in Activity and the composer strip. Attach late completion, failure or stop to the launching step. A notification during a run leaves the current turn intact. Show the next turn's trigger without exposing a hidden prompt as the user's words.
-- While running, show one progress indicator only when no text or visible step shows progress. Show Thinking immediately on send and after a quiet second between steps. Distinguish requests, stopping, compacting and reconnects. Count waited-on work only when its live rows are absent.
+- While running, show one progress indicator only when no text or visible step shows progress. Show Thinking immediately on send and after a quiet second between steps. Its clock keeps counting when the chat is left and opened again. Distinguish requests, stopping, compacting and reconnects. Count waited-on work only when its live rows are absent.
 - A running turn groups its calls into one summary row by default, on desktop and phone, and the row opens on demand. With Show steps while a turn runs enabled, the plain list delays grouping until completion. The phone's Settings switch sets this in its transcript. Respect the finished-work preference. Defer folding under a reader who scrolled up. Previously finished turns can arrive folded.
-- Group consecutive calls across message boundaries where no content intervenes. Keep the reader's disclosure choice across prepends. Show the live target with the clock of the step that runs now, not of the group, after any failure count. Then show a short past-tense summary by category. Fold a long tail into the number of calls it holds (“7 more calls”). Count failures and denials separately, on repeated calls too. Denied calls show why they never ran, without a proposed change or output. Keep actions awaiting approval in the running state.
+- Group consecutive calls across message boundaries where no content intervenes. Keep the reader's disclosure choice across prepends. Show the live target with the clock of the step that runs now, not of the group, after any failure count. Then show a short past-tense summary by category. Fold a long tail into the number of calls it holds (“7 more calls”). Count failures and denials separately, on repeated calls too. Denied calls show why they never ran, without a proposed change or output. Pause the step during approval. The request card speaks for it.
 - Only auto-open a final failed step after the turn ends, with no later success or recovery. On the plain list, the chat's last turn then keeps its steps open instead of folding, also when the chat is opened again. It folds once the next turn starts, and a turn that has folded never reopens by itself. The last turn of a jump window folds. Honour manual choices. Keep answered questions outside the fold, showing selected options, typed answers and skipped questions.
-- User-sent steers stay in the current turn after reload. Queued rows stay in the composer. Hide Retry and Unarchive during resend and remove the failed bubble on restore or discard.
-- A refused send says Failed to send. A send whose reply was lost says Not confirmed and warns that it may already be in the conversation. Neither is ever resent automatically, and Retry reuses the send's key and uploads. A prompt that Stop or a closed session took back returns to the composer with the daemon's latest copy and leaves no bubble.
+- User-sent steers stay in the current turn after reload. Queued rows stay in the composer. A failed send moves to the composer, with Send now, Edit and Remove. Where the composer holds no such row, the bubble stays with Retry.
+- A refused send says Failed to send. A send whose reply was lost says Not confirmed and warns that it may already be in the conversation. Neither is ever resent automatically, and a retry reuses the send’s key and uploads. A prompt that Stop or a closed session took back returns to the composer with the daemon's latest copy and leaves no bubble.
 - Show provider and Stop notices, including a sub-agent's, as toasts once per window. A Stop that fails returns the turn to running so Stop can be pressed again.
 - The degraded card's Delete chat archives the chat and keeps its worktree. Removing a worktree goes through the archive dialog or the branch menu, which say what would be lost.
-- Agent prompts use the user bubble with sender and robot icon. Distinguish launch from send or task. Show dropped messages as delivery notices that name the chat, never its id.
-- Keep events as markers. Reserve 22 px plus spacing for compaction and provider switches. Put timestamps in hover footers.
+- Agent prompts use the user bubble with sender and robot icon. Distinguish launch from send or task. Show dropped messages as delivery notices that name the chat, never its id, with the lost text, Send it yourself and Copy text.
+- Keep worktree moves, questions, plans, failures and running monitors visible. Group three consecutive routine pills under one line. Opened, they are left-aligned rows. Name a removed schedule when its creation is loaded. Fold completed skills, removed schedules and finished monitors into work. A monitor that fails after its call returned stays visible as failed. Reserve 22 px plus spacing for compaction and provider switches. Put timestamps in hover footers.
 
 ## File links in assistant replies
 
-On desktop, link absolute paths, local file URLs and paths under a known daemon home. Link relative paths only in inline code when they have a slash and a filename extension. Keep the label as written. A path is set in mono, in the one link style. Hover shows its full path with Copy, as a web link shows its address. A click opens it at the given line and column, and dragging selects text. Leave prompts, tool output, fences and existing links alone. On the phone only HTML pages and images are links. A tap opens the file over the whole transcript, with its name and Close on top.
+On desktop, link absolute paths, local file URLs and paths under a known daemon home. Link relative paths only in inline code when they have a slash and a filename extension. Shorten paths inside the project to their relative names. A path is set in mono, in the one link style. Hover shows its full path with Copy, as a web link shows its address. A click opens it at the given line and column, and dragging selects text. Make mentions in sent messages clickable. In tool output link only file names with a line number, never an address and its port. On the phone only HTML pages and images are links. A tap opens the file over the whole transcript, with its name and Close on top.
 
 With "Show files in the chat" on (a preview setting, off by default, kept per device), the last three HTML pages and images a finished reply mentions show under it. Each has its name and Open in a header. Pages get a 420 px frame, images their own size up to 400 px. A file that can't be read shows nothing.
 
@@ -52,7 +52,17 @@ Open HTML and HTM links in a Workspace browser tab. A link with a line number op
 - A call to a Computer Use tool is the daemon’s one line, such as "Pressed Save in Notes". Its row has nothing to open unless the call failed, and never shows a picture, an argument or what was typed. An action that was refused, or whose result is unknown, says so at the end of the row.
 - Mark tool rows with `data-activity-id` (space-separated for groups). Make the row disclosure the first `aria-expanded` control. Put unmounted call IDs in `data-activity-group` so jumps can reveal them.
 
+## Reading and replying
+
+- Click or right-click the session title for its menu. The project and parent session names open their respective pages. Use ⌘K for global search.
+- ⌘F opens Find in the focused conversation. Show matches in yellow and the current match in orange, in the chat and in the list. Each line of the list quotes the words around its match, also from messages that aren't loaded. Enter accepts the highlighted line.
+- Fold quotes to one line above the reply. A numbered item offers Quote in reply. Code up to three lines wraps without a header. An edit offers line comments and reveals skipped context on request.
+- A new side chat starts with a removable quote of the conversation through its latest finished answer, which says up to what time. Past 40,000 characters it keeps the latest part. Quote in the main chat puts the answer into the main draft.
+- Show Copy, Fork and More under replies. Keep an active bookmark and Stop reading visible. On touch, tap an earlier message to show its actions.
+
 ## Child work
+
+- Group consecutive agents. When all have ended the group folds, and failed ones stay visible under it. While an individual row is closed, a second line shows its current step. Open it for usage counts, the expandable request, steps and result.
 
 - Muting Delegated chat results silences new Done, Failed and Stopped toasts. Never replay missed results. Keep stalled delivery warnings and their Retry delivery and Dismiss actions available.
 - Keep the latest three steps on the inline card through settlement. Earlier steps opens saved pages. Use the workspace Agent tab for full history. A delegated task's tab shows its status in its row's words, also when the session list leaves the task out. Keep page controls and loading rows the same height. Offer Retry after failure or eviction.
@@ -80,9 +90,9 @@ The touch gate uses a solid action footer and native scrolling. A scroll fade
 needs to track the active scroll edge separately from permission read progress,
 with coverage for short viewports, keyboard resize and reaching the end.
 
-In touch mode, work, thought and tool disclosures have 44 px targets. Limit
-collapsed titles to two lines and align the icon, status and chevron with
-the first line. Expand to read the full command. The body shows it exactly
+In touch mode, work, thought and tool disclosures have 44 px targets. Keep
+collapsed titles on one line that fades out. What failed and how long it ran
+stand at the end of the line. Expand to read the full command. The body shows it exactly
 while the command runs, after it stops and once its full output loads. A
 command without a description or a Codex read, search or list summary is named
 by its steps, such as "Check Git status and run tests". Known programs read as

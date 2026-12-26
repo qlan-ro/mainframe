@@ -53,6 +53,7 @@ pub mod plugin;
 pub mod private_fork;
 pub mod project;
 pub mod project_bots;
+pub mod provider_setup;
 pub mod resume;
 pub mod seam_error;
 pub mod search;
