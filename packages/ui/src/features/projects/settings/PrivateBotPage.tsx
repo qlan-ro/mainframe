@@ -146,6 +146,7 @@ export function PrivateBotPage({ row, origin, projectName, close, saved }: Props
     saving: busy,
     body: `Your changes to ${row.name} are not saved.`,
     onClose: close,
+    onDiscard: edit.clear,
   });
   useBotNavigation(leave);
   return (

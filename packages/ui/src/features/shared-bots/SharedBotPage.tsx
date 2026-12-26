@@ -59,6 +59,7 @@ export function SharedBotPage({ bot, scope, audience, close, saved }: Props) {
     saving: busy,
     body: `Your changes to ${bot.name} are not saved.`,
     onClose: close,
+    onDiscard: edit.clear,
   });
   useBotNavigation(leave);
   return (

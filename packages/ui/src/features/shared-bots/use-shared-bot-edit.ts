@@ -6,6 +6,7 @@ import {
   type SharedBotSettings,
 } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { errorText } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
+import { botDrafts } from '../projects/settings/bot-drafts';
 import type { Scope } from './audience';
 
 export interface SharedBotDraft {
@@ -38,15 +39,23 @@ const same = (a: SharedBotDraft, b: SharedBotDraft) => {
 };
 const refused = (error: unknown, code: string) => error instanceof CloudError && error.code === code;
 
+const useSharedDraft = botDrafts<SharedBotSettings, SharedBotDraft>();
+
 function useSettings({ account, project }: Scope, bot: SharedBot) {
   const api = useMemo(() => createCloudBotsApi(account.transport, project.id), [account, project.id]);
   const [base, setBase] = useState<SharedBotSettings>();
-  const [draft, setDraft] = useState<SharedBotDraft>();
+  const key = JSON.stringify([account.profile.id, project.membershipId, project.id, bot.workerId, bot.id]);
+  const { edit, remember, clear } = useSharedDraft(key, bot.workerId);
+  const draft = edit?.draft ?? (base && draftOf(base));
+  const change = (next: SharedBotDraft, original = edit?.base ?? base) => {
+    if (!original) return;
+    if (same(draftOf(original), next)) clear();
+    else remember(original, next);
+  };
   const [error, setError] = useState('');
   const load = useCallback(() => {
     const show = (settings: SharedBotSettings) => {
       setBase(settings);
-      setDraft(draftOf(settings));
     };
     api.settings(bot.id).then(show, (failure: unknown) => {
       setError(errorText(failure, `Couldn’t load ${bot.name}. Try again.`));
@@ -57,12 +66,12 @@ function useSettings({ account, project }: Scope, bot: SharedBot) {
     setError('');
     load();
   };
-  return { api, base, setBase, draft, setDraft, error, setError, retry };
+  return { api, base: edit?.base ?? base, setBase, draft, setDraft: change, clear, error, setError, retry };
 }
 
 /** The owner's edit of a shared bot. An edit made on an older version is never saved over a newer one. */
 export function useSharedBotEdit(scope: Scope, bot: SharedBot, saved: () => void) {
-  const { api, base, setBase, draft, setDraft, error, setError, retry } = useSettings(scope, bot);
+  const { api, base, setBase, draft, setDraft, clear, error, setError, retry } = useSettings(scope, bot);
   const [latest, setLatest] = useState<SharedBotSettings>();
   const [busy, setBusy] = useState(false);
 
@@ -74,6 +83,7 @@ export function useSharedBotEdit(scope: Scope, bot: SharedBot, saved: () => void
       const { audience, membershipIds, ...fields } = draft;
       const readers = audience === 'selected' ? { audience, membershipIds } : { audience };
       await api.edit(bot.id, { revision: base.revision, ...fields, ...readers });
+      clear();
       return saved();
     } catch (failure) {
       if (refused(failure, 'stale_revision')) setLatest(await api.settings(bot.id).catch(() => undefined));
@@ -85,7 +95,8 @@ export function useSharedBotEdit(scope: Scope, bot: SharedBot, saved: () => void
 
   function settle(next: SharedBotDraft | undefined) {
     setBase(latest);
-    setDraft(next);
+    if (next) setDraft(next, latest);
+    else clear();
     setLatest(undefined);
     setError('');
   }
@@ -99,6 +110,7 @@ export function useSharedBotEdit(scope: Scope, bot: SharedBot, saved: () => void
     error,
     dirty: !!base && !!draft && !same(draftOf(base), draft),
     retry,
+    clear,
     save,
     keep: () => settle(draft),
     discard: () => settle(latest && draftOf(latest)),
