@@ -49,7 +49,6 @@ function PanelShell({
       </View>
       <Text
         accessibilityRole="header"
-
         className="mt-[18px] text-center text-mv-20 font-bold -tracking-[0.3px] text-mv-text"
       >
         {title}

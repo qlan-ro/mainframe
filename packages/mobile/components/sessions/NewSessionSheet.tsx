@@ -64,6 +64,7 @@ export function NewSessionSheet({
     </Sheet>
   );
 }
+
 function ProjectRow({ p, testID, choose }: { p: NewSessionProject; testID: string; choose: () => void }) {
   const { details, lines } = useRowDetails(`${p.name}, ${p.path}`);
   const { theme: colorScheme } = useUniwind();

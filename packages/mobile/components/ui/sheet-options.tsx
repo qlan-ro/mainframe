@@ -20,7 +20,6 @@ export function SheetOptions<T>({ items, noun, name, select, children }: Options
     <>
       {searchable && (
         <BottomSheetTextInput
-          autoFocus
           accessibilityLabel={`Search ${noun}`}
           placeholder={`Search ${noun}`}
           autoCapitalize="none"
