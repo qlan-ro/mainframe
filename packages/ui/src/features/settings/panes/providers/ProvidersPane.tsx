@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { cn } from '../../../../lib/utils';
 import { useSettingsStore } from '../../../../store/settings';
 import { useAdapters } from '../../../../store/adapters';
@@ -11,19 +12,18 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { SessionDefaults } from './SessionDefaults';
 import { saveErrorMessage } from '../shared/SaveError';
 import { ProviderConfigForm } from './ProviderConfigForm';
-import { SettingRow } from '../shared/SettingRow';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PickerRow } from '../shared/PickerRow';
 
 interface ProvidersPaneProps {
   port: number;
 }
 
-const AUTO = '__auto__';
+const AUTO = 'auto';
 
 /** Which adapter seeds a new chat. `null` (the "Auto" option) auto-picks the first installed adapter. */
 function DefaultProviderPicker({ port }: { port: number }) {
   const defaultAdapterId = useSettingsStore((s) => s.general.defaultAdapterId);
-  const loadGeneral = useSettingsStore((s) => s.loadGeneral);
+  const patchGeneral = useSettingsStore((s) => s.patchGeneral);
   // The saved default stays listed while its CLI is missing, or the control would show nothing.
   const choices = useAdapters().filter((a) => a.installed || a.id === defaultAdapterId);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -31,8 +31,11 @@ function DefaultProviderPicker({ port }: { port: number }) {
   function handleChange(v: string) {
     const value = v === AUTO ? null : v;
     setSaveError(null);
+    const sameWorker = sameWorkerCheck();
     updateGeneralSettings(port, { defaultAdapterId: value })
-      .then(() => loadGeneral({ ...useSettingsStore.getState().general, defaultAdapterId: value }))
+      .then(() => {
+        if (sameWorker()) patchGeneral({ defaultAdapterId: value });
+      })
       .catch((err: unknown) => {
         console.warn('[settings/ProvidersPane]', err);
         setSaveError(saveErrorMessage(err));
@@ -40,27 +43,18 @@ function DefaultProviderPicker({ port }: { port: number }) {
   }
 
   return (
-    <SettingRow
+    <PickerRow
       label="Default provider"
       description="Used when you start a session without choosing a provider."
       error={saveError}
-    >
-      <Select value={defaultAdapterId ?? AUTO} onValueChange={handleChange}>
-        <SelectTrigger aria-label="Default provider" size="sm" data-testid="settings-default-provider-select">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={AUTO} data-testid="settings-default-provider-option-auto">
-            Auto (first installed)
-          </SelectItem>
-          {choices.map((a) => (
-            <SelectItem key={a.id} value={a.id} data-testid={`settings-default-provider-option-${a.id}`}>
-              {a.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </SettingRow>
+      prefix="settings-default-provider"
+      current={defaultAdapterId ?? AUTO}
+      options={[
+        { id: AUTO, label: 'Auto (first installed)' },
+        ...choices.map((adapter) => ({ id: adapter.id, label: adapter.name })),
+      ]}
+      onSelect={handleChange}
+    />
   );
 }
 
@@ -86,6 +80,7 @@ export function ProviderRow({ adapter, port, local }: RowProps) {
   const open = useSettingsStore((s) => s.selectedProvider === id);
   const select = useSettingsStore((s) => s.setSelectedProvider);
   const [editing, setEditing] = useState(false);
+  const pathField = useRef<HTMLInputElement>(null);
   const executable = useSettingsStore((s) => s.providers[id]?.resolvedExecutable);
   const { text, tone } = cliStatus(adapter);
   const row = local?.rows.find((r) => r.provider === id);
@@ -101,6 +96,8 @@ export function ProviderRow({ adapter, port, local }: RowProps) {
           select(id);
           setEditing(true);
         }}
+        focusEdited={() => pathField.current?.focus()}
+        path={path}
         header={(version) => (
           <button
             className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left focus-visible:focus-line"
@@ -123,7 +120,9 @@ export function ProviderRow({ adapter, port, local }: RowProps) {
           </button>
         )}
       />
-      {open && <ProviderConfigForm port={port} adapter={adapter} editing={editing} local={local} />}
+      {open && (
+        <ProviderConfigForm port={port} adapter={adapter} editing={editing} pathField={pathField} local={local} />
+      )}
     </section>
   );
 }

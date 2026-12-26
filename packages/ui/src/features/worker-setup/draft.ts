@@ -49,10 +49,16 @@ export const ownedChoice = ({ membershipId }: SetupDraft, owned?: Owned) =>
 
 const validName = (name: string) => !!name && !/[/\\]/.test(name);
 
-export function serverReady({ access, via, target, name, publicId }: SetupDraft) {
+/** A web address of a computer that runs Mainframe already, instead of an SSH login. */
+export const isAddress = ({ target }: SetupDraft) => /^https?:\/\//i.test(target.trim());
+
+export const hasProvider = ({ providers }: SetupDraft) => Object.values(providers).some(Boolean);
+
+export function serverReady(draft: SetupDraft) {
+  const { access, via, target, name, publicId } = draft;
   if (access === 'personal') return !!target.trim();
-  if (!validName(name.trim())) return false;
-  return via === 'ssh' ? !!target.trim() : /^[a-zA-Z0-9_-]{1,128}$/.test(publicId.trim());
+  if (!access || !validName(name.trim())) return false;
+  return via === 'ssh' ? !!target.trim() && !isAddress(draft) : /^[a-zA-Z0-9_-]{1,128}$/.test(publicId.trim());
 }
 
 const randomPublicId = () => crypto.randomUUID().replace(/-/g, '');
@@ -95,7 +101,7 @@ export function startSetup(draft: SetupDraft, owned: Owned | undefined, previous
   if (previous) removeSetup(previous.id);
   saveSetup(setup);
   const { view } = useSetupView.getState();
-  if (!setup.project && view?.kind === 'wizard' && view.background) closeWorkerSetup();
+  if (!setup.project && view?.background) closeWorkerSetup();
   else showSetup(setup.id);
   void runSetup(setup.id);
 }

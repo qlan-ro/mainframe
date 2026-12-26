@@ -15,7 +15,7 @@ import { VoicePane } from './panes/voice/VoicePane';
 export function SettingsContent({ port, activeTab }: { port: number; activeTab: SettingsTab }) {
   switch (activeTab) {
     case 'general':
-      return <GeneralPane port={port} />;
+      return <GeneralPane />;
     case 'account':
       return <AccountPane />;
     case 'chat':

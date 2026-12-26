@@ -5,30 +5,35 @@ import { Failure } from './Failure';
 
 interface Props {
   label: string;
+  /** The saved text. */
   value: string;
+  /** What is typed so far. The caller keeps it, so it outlives this field. */
+  text: string;
   testId: string;
   limit?: number;
+  /** Opened to edit one text, so Cancel shows before anything changed. */
+  opened?: boolean;
+  autoFocus?: boolean;
+  change: (text: string) => void;
+  cancel: () => void;
   save: (text: string) => Promise<void>;
-  close?: () => void;
 }
 
-export function InlineEdit({ label, value, testId, limit, save, close }: Props) {
-  const [text, set] = useState(value);
+export function InlineEdit(props: Props) {
+  const { label, value, text, testId, limit, opened, autoFocus, change, cancel, save } = props;
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
-  const cancel = () => {
-    set(value);
-    fail('');
-    close?.();
-  };
   const dirty = text !== value;
+  function leave() {
+    fail('');
+    cancel();
+  }
   async function submit() {
     if (!dirty || busy || !text.trim()) return;
     wait(true);
     fail('');
     try {
       await save(text.trim());
-      close?.();
     } catch (error) {
       fail(error instanceof Error && error.message ? error.message : 'Couldn’t save. Try again.');
     } finally {
@@ -43,15 +48,15 @@ export function InlineEdit({ label, value, testId, limit, save, close }: Props) 
           className="min-w-32 flex-1"
           aria-label={label}
           data-testid={testId}
-          autoFocus={!!close}
+          autoFocus={autoFocus}
           readOnly={busy}
           maxLength={limit}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) => change(e.target.value)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || busy) return;
             if (e.key === 'Escape') {
               e.stopPropagation();
-              cancel();
+              leave();
             }
             if (e.key === 'Enter') {
               e.preventDefault();
@@ -59,9 +64,9 @@ export function InlineEdit({ label, value, testId, limit, save, close }: Props) 
             }
           }}
         />
-        {(dirty || close) && (
+        {(dirty || opened) && (
           <>
-            <Button variant="outline" data-testid={testId + '-cancel'} disabled={busy} onClick={cancel}>
+            <Button variant="outline" data-testid={testId + '-cancel'} disabled={busy} onClick={leave}>
               Cancel
             </Button>
             <Button

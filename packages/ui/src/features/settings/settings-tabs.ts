@@ -22,6 +22,10 @@ interface SettingsTabInfo {
   perWorker?: boolean;
 }
 
+/** These pages show values the active worker has to send first. */
+export const needsWorkerValues = (id: SettingsTab) =>
+  id === 'history' || id === 'notifications' || id === 'providers' || id === 'computer-use';
+
 export const SETTINGS_TABS: SettingsTabInfo[] = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
   { id: 'account', label: 'Account and workers', icon: CircleUserRound },

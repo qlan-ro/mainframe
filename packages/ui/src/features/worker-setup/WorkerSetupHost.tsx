@@ -17,18 +17,7 @@ export function WorkerSetupHost() {
 
   useOpenTrial();
   // Without SSH, a personal worker is always paired by its address, so there is nothing to ask.
-  const nothingToAsk = view?.kind === 'wizard' && !view.setupId && !host.personalWorkers && !owned;
-  const pairing = view?.kind === 'pair-by-url' || nothingToAsk;
-  return (
-    <>
-      {view?.kind === 'wizard' && !pairing && <SetupWizard {...view} />}
-      {pairing && (
-        <AddRemoteDialog
-          address={view?.kind === 'pair-by-url' ? view.address : undefined}
-          mode="add"
-          onClose={closeWorkerSetup}
-        />
-      )}
-    </>
-  );
+  const nothingToAsk = !view?.setupId && !host.personalWorkers && !owned;
+  if (!view) return null;
+  return nothingToAsk ? <AddRemoteDialog mode="add" onClose={closeWorkerSetup} /> : <SetupWizard {...view} />;
 }

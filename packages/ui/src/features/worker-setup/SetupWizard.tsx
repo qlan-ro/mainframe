@@ -2,78 +2,61 @@ import { useState } from 'react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useHost } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
-import { AccessPage } from './AccessPage';
 import { draftFrom, newDraft, ownedChoice, startSetup, type SetupDraft } from './draft';
 import { useOwnedProjects } from './owned-projects';
-import { ProvidersPage } from './ProvidersPage';
 import { ReadyPage } from './ReadyPage';
-import { resumeSetup, unfinishedToast, useSetupRun } from './run-setup';
+import { resumeSetup, setupRunning, useSetupRun } from './run-setup';
 import { ServerPage } from './ServerPage';
 import { SetupPage } from './SetupPage';
 import { findSetup, setupName, useUnfinishedSetups, type WorkerSetup } from './setups';
-import { closeWorkerSetup, openWorkerSetup, showPairByUrl, type SetupView } from './view';
+import { closeWorkerSetup, openWorkerSetup, setupToast, showSetup, type SetupView } from './view';
 
-type Page = 'access' | 'server' | 'providers';
-
-function useQuestions(projectId?: string, previous?: WorkerSetup) {
+function useDraft(projectId?: string, previous?: WorkerSetup) {
   const ssh = !!useHost().personalWorkers;
   const owned = useOwnedProjects();
-  const asks = !!owned;
-  const [page, setPage] = useState<Page>(() => (projectId || previous || !asks ? 'server' : 'access'));
   const [lost, setLost] = useState(false);
   const [draft, setDraft] = useState<SetupDraft>(() => {
     if (previous) return draftFrom(previous);
     const membershipId = owned?.projects.find((p) => p.id === projectId)?.membershipId ?? '';
-    const access = projectId ? 'project' : asks ? undefined : 'personal';
-    return newDraft({ access, membershipId, via: ssh ? 'ssh' : 'prepared' });
+    return newDraft({ access: projectId ? 'project' : 'personal', membershipId, via: ssh ? 'ssh' : 'prepared' });
   });
   const edit = (change: Partial<SetupDraft>) => {
     setLost(false);
     setDraft((d) => ({ ...d, ...change }));
   };
-  if (page !== 'access' && draft.access === 'project' && !ownedChoice(draft, owned)) {
-    setPage('access');
+  if (draft.access === 'project' && !ownedChoice(draft, owned)) {
     setLost(true);
     setDraft((d) => ({ ...d, access: undefined, membershipId: '' }));
   }
-  return { ssh, owned, asks, page, setPage, lost, draft, edit };
+  return { ssh, owned, lost, draft, edit };
 }
 
 function Questions({ projectId, previous }: { projectId?: string; previous?: WorkerSetup }) {
-  const { ssh, owned, asks, page, setPage, lost, draft, edit } = useQuestions(projectId, previous);
-  const start = () => startSetup(draft, owned, previous);
-  if (page === 'access') {
-    const next = () => (draft.access === 'personal' && !ssh ? showPairByUrl() : setPage('server'));
-    return <AccessPage draft={draft} edit={edit} owned={owned} lost={lost} next={next} />;
-  }
-  if (page === 'providers')
-    return <ProvidersPage draft={draft} edit={edit} back={() => setPage('server')} next={start} />;
-  return (
-    <ServerPage
-      draft={draft}
-      edit={edit}
-      ssh={ssh}
-      projectName={ownedChoice(draft, owned)?.name}
-      back={asks ? () => setPage('access') : undefined}
-      next={() => (draft.access === 'personal' || draft.via === 'prepared' ? start() : setPage('providers'))}
-    />
-  );
+  const questions = useDraft(projectId, previous);
+  return <ServerPage {...questions} next={() => startSetup(questions.draft, questions.owned, previous)} />;
 }
 
 function close(setupId?: string) {
   closeWorkerSetup();
   const setup = setupId && findSetup(setupId);
   if (!setup) return;
+  const place = setup.project ? 'the Workers tab in project settings' : 'Account and workers';
+  if (setupRunning(setup.id)) {
+    mfToast.info(setupName(setup) + ' is still being set up', {
+      id: setupToast(setup.id),
+      description: `Setup goes on in ${place}.`,
+      action: { label: 'Show', onClick: () => showSetup(setup.id) },
+    });
+    return;
+  }
   mfToast.info(setupName(setup) + ' isn’t finished', {
-    id: unfinishedToast(setup.id),
-    description: setup.project
-      ? 'Resume it from the Workers tab in project settings.'
-      : 'Resume it from Account and workers.',
+    id: setupToast(setup.id),
+    description: `Resume it from ${place}.`,
     action: { label: 'Resume', onClick: () => resumeSetup(setup.id) },
   });
 }
 
-function Pages({ setupId, projectId }: Extract<SetupView, { kind: 'wizard' }>) {
+function Pages({ setupId, projectId }: SetupView) {
   const run = useSetupRun(setupId ?? '');
   const unfinished = useUnfinishedSetups().find((s) => s.id === setupId);
   const [previous, setPrevious] = useState<WorkerSetup>();
@@ -86,7 +69,7 @@ function Pages({ setupId, projectId }: Extract<SetupView, { kind: 'wizard' }>) {
   return <SetupPage setup={unfinished} run={run} close={() => close(setupId)} edit={edit} />;
 }
 
-export function SetupWizard(view: Extract<SetupView, { kind: 'wizard' }>) {
+export function SetupWizard(view: SetupView) {
   return (
     <Dialog open onOpenChange={(open) => !open && close(view.setupId)}>
       <DialogContent

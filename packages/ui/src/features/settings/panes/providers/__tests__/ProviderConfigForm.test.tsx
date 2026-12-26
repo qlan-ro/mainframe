@@ -4,6 +4,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { resolveDraftDefaults } from '@/features/sessions/new-thread/resolve-draft-defaults';
+import userEvent from '@testing-library/user-event';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useSettingsStore } from '@/store/settings';
 import { ProviderRow } from '../ProvidersPane';
 
@@ -42,6 +44,10 @@ function show({
   return adapter;
 }
 
+const PICKERS: Record<string, string> = {
+  'reasoning-summary': 'Reasoning summary',
+  'cliproxy-small-fast-model': 'Background model',
+};
 function choose(control: string, option: string, id: string) {
   if (control === 'mode-option-yolo') return fireEvent.click(pick('Permissions', 'Unattended'));
   if (control === 'plan-mode-toggle') return fireEvent.click(screen.getByTestId('settings-plan-mode'));
@@ -50,8 +56,8 @@ function choose(control: string, option: string, id: string) {
     fireEvent.pointerMove(screen.getByTestId('composer-model-select-option-opus'));
     return fireEvent.click(screen.getByTestId('composer-model-opus-bar-ultra'));
   }
+  if (control in PICKERS) return fireEvent.click(pick(PICKERS[control]!, option));
   fireEvent.click(byId(control, id));
-  if (option) fireEvent.click(screen.getByRole('option', { name: option }));
 }
 beforeEach(() => save.mockReset().mockResolvedValue(undefined));
 
@@ -69,7 +75,7 @@ it.each<[string, string, object, string, object, object?]>([
     { defaultEffort: 'ultra' },
     { defaultModel: 'opus', defaultEffort: 'ultra' },
   ],
-  ['reasoning-summary', 'concise', {}, 'codex', { reasoningSummary: 'concise' }],
+  ['reasoning-summary', 'Concise', {}, 'codex', { reasoningSummary: 'concise' }],
   // The proxy knows its models by their bare id.
   ['cliproxy-small-fast-model', 'gpt-5.4-mini', {}, 'claude', { cliproxySmallFastModel: 'gpt-5.4-mini' }],
   [
@@ -120,7 +126,7 @@ it.each([
   ['mode-option-yolo', '', 'claude'],
   ['default-effort', 'Ultra', 'claude'],
   ['cliproxy-small-fast-model', 'gpt-5.4-mini', 'claude'],
-  ['reasoning-summary', 'concise', 'codex'],
+  ['reasoning-summary', 'Concise', 'codex'],
 ])('puts %s back and says why when saving %s fails for %s', async (control, option, id) => {
   const config = { defaultModel: 'opus', defaultMode: 'acceptEdits' };
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -132,6 +138,32 @@ it.each([
   await fail('disk full');
   expect(stored(id)).toEqual(config);
   expect(screen.getByRole('alert')).toHaveTextContent('Not saved');
+});
+
+it('puts the cursor in the program’s path after Change program…', async () => {
+  const user = userEvent.setup();
+  show({});
+  await user.click(byId('program'));
+  await user.click(screen.getByRole('menuitem', { name: 'Change program…' }));
+  expect(screen.getByLabelText('Program path')).toHaveFocus();
+});
+
+it('leaves the next worker’s provider settings alone when a save of the last one fails late', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const local = getActiveDaemon();
+  show({});
+  const fail = holdSave();
+  fireEvent.click(byId('system-prompt-toggle'));
+  try {
+    act(() => {
+      setActiveDaemon({ ...local, id: 'next' });
+      useSettingsStore.setState({ providers: { claude: { systemPrompt: 'enabled' } } });
+    });
+    await fail('disk full');
+    expect(stored()).toEqual({ systemPrompt: 'enabled' });
+  } finally {
+    setActiveDaemon(local);
+  }
 });
 
 it('puts a refused executable path back in its field, and clears the error on the next save', async () => {
@@ -207,7 +239,7 @@ it.each([
   const offered = (name: string) => screen.queryByTestId(`settings-claude-${name}`) !== null;
   pick('Permissions', 'Interactive');
   expect(!!screen.queryByRole('option', { name: 'Auto' })).toBe(autoMode === true);
-  expect(offered('cliproxy-small-fast-model')).toBe(proxied.length > 0);
+  expect(offered('cliproxy-small-fast-model-group')).toBe(proxied.length > 0);
   expect(byId('cliproxy-status').textContent).toBe(status);
 });
 

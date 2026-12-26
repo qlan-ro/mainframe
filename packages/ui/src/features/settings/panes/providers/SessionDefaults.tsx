@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { PERMISSION_MODES, permissionLabel } from '@/features/chat/composer/config-toolbar/permission-modes';
 import { useSettingsStore } from '@/store/settings';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { updateProviderSettings } from '@/lib/api/settings';
 import { PickerRow } from '../shared/PickerRow';
 import { saveErrorMessage } from '../shared/SaveError';
@@ -107,12 +108,14 @@ function useDefaults(port: number, adapters: AdapterInfo[]) {
     setBusy(true);
     setError(undefined);
     const failed: string[] = [];
+    const sameWorker = sameWorkerCheck();
     await Promise.all(
       (change.defaultPlanMode ? adapters.filter((a) => a.capabilities.planMode) : adapters).map(async (a) => {
         const patch =
           change.defaultMode === 'auto' && !a.capabilities.autoMode ? { defaultMode: 'default' as const } : change;
         try {
           await updateProviderSettings(port, a.id, patch);
+          if (!sameWorker()) return;
           const store = useSettingsStore.getState();
           store.setProviderConfig(a.id, { ...store.providers[a.id], ...patch });
         } catch (reason) {

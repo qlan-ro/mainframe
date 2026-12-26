@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useAdapters } from '@/store/adapters';
 import { useSettingsStore, type SettingsTab } from '@/store/settings';
-import { SETTINGS_TABS } from './settings-tabs';
+import { needsWorkerValues, SETTINGS_TABS } from './settings-tabs';
 import { SettingsContent } from './SettingsContent';
 import { matches, matchesList, SearchRows } from './settings-search';
 import { HistoryCleanup } from './panes/general/HistoryCleanup';
@@ -77,13 +78,15 @@ function controls(id: SettingsTab, label: string, props: SearchProps) {
   }
 }
 
-export function SettingsResults(props: SearchProps) {
+/** `waiting` stands in for the results a worker has not sent the values of. */
+export function SettingsResults({ waiting, ...props }: SearchProps & { waiting: ReactNode }) {
   const open = useSettingsStore((s) => s.setActiveTab);
   const { query } = props;
   return (
     <div className="group/results">
       <h2 className="mb-5 text-title font-semibold wrap-anywhere">Results for “{query}”</h2>
       {SETTINGS_TABS.map(({ id, label }) => {
+        if (waiting && needsWorkerValues(id)) return null;
         const content = controls(id, label, props);
         if (!content) return null;
         return (
@@ -105,9 +108,11 @@ export function SettingsResults(props: SearchProps) {
           </section>
         );
       })}
-      <p role="status" className="group-has-[[data-setting-row]]/results:hidden">
-        No settings found.
-      </p>
+      {waiting || (
+        <p role="status" className="group-has-[[data-setting-row]]/results:hidden">
+          No settings found.
+        </p>
+      )}
     </div>
   );
 }

@@ -135,7 +135,7 @@ it('shows a worker whose setup isn’t finished once, with the way to resume it'
     for (const id of ['s1', 's2'])
       expect(screen.getByTestId(`worker-setup-unfinished-${id}`)).toHaveTextContent('Setup isn’t finished');
     await userEvent.click(screen.getByRole('button', { name: 'Resume setup of Build server' }));
-    expect(useSetupView.getState().view).toEqual({ kind: 'wizard', setupId: 's1' });
+    expect(useSetupView.getState().view).toEqual({ setupId: 's1' });
   } finally {
     act(() => ['s1', 's2'].forEach(removeSetup));
   }
@@ -153,7 +153,7 @@ it('keeps the list and the add button in place while a new worker makes it load 
   add.focus();
   vi.spyOn(RUN, 'register').mockResolvedValue({});
   saveSetup({ id: 's1', name: second.name, project: { id: project.id }, providers: [], done: [] } as never);
-  useSetupView.setState({ view: { kind: 'wizard', setupId: 's1' } });
+  useSetupView.setState({ view: { setupId: 's1' } });
   try {
     await act(async () => void runSetup('s1'));
     await waitFor(() => expect(workers).toHaveBeenCalledTimes(2));
@@ -193,7 +193,7 @@ it('revokes and grants a live membership on one worker, replaying an uncertain r
   expect(writes[2]).toMatchObject({ path: grantPath, body: { granted: true, revision: 4 } });
   await user.keyboard('{Escape}');
   await user.click(screen.getByRole('button', { name: 'Add project worker…' }));
-  expect(useSetupView.getState().view).toEqual({ kind: 'wizard', projectId: 'studio' });
+  expect(useSetupView.getState().view).toEqual({ projectId: 'studio' });
 });
 
 it('requires a new review after a stale revision and removes a worker only once it is confirmed', async () => {

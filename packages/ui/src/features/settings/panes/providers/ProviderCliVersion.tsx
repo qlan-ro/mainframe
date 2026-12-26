@@ -1,17 +1,22 @@
 import { RowMenu } from '../shared/SettingRow';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { RotateCw } from 'lucide-react';
 import type { CliInstallMethod, ProviderCliStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { useProviderCliStatus, applyProviderCliStatus, applyProviderCliUpdateStarted } from '@/store/cli-update';
 import { checkProviderCliUpdate, updateProviderCli } from '@/lib/api/cli-update';
+import { mfToast } from '@/lib/toast';
 import { ProviderCliOutput } from './ProviderCliOutput';
 import { ProviderCliManualCommand } from './ProviderCliManualCommand';
 
 interface ProviderCliVersionProps {
   header?: (version: ReactNode) => ReactNode;
   edit?: () => void;
+  /** Runs once the menu that called `edit` is gone, so its field can take the focus. */
+  focusEdited?: () => void;
+  /** The program that runs. */
+  path?: string;
   port: number;
   adapterId: string;
 }
@@ -51,26 +56,62 @@ function useUpdate(port: number, adapterId: string) {
 
   return { status, checking, actionError, handleCheck, handleUpdate };
 }
-export function ProviderCliVersion({ port, adapterId, edit, header }: ProviderCliVersionProps) {
-  const { status, checking, actionError, handleCheck, handleUpdate } = useUpdate(port, adapterId);
-  const menu = (
-    <RowMenu label="Program options" testId={'settings-' + adapterId + '-program'}>
+
+async function copyPath(path: string) {
+  try {
+    await navigator.clipboard.writeText(path);
+    mfToast.success('Path copied');
+  } catch {
+    mfToast.error('Couldn’t copy the path. Try again.');
+  }
+}
+
+type MenuProps = Pick<ProviderCliVersionProps, 'adapterId' | 'edit' | 'focusEdited' | 'path'> & {
+  /** Absent while nothing is known about its version. */
+  check?: () => void;
+  busy: boolean;
+};
+
+function ProgramMenu({ adapterId, edit, focusEdited, path, check, busy }: MenuProps) {
+  const editing = useRef(false);
+  return (
+    <RowMenu
+      label="Program options"
+      testId={'settings-' + adapterId + '-program'}
+      onCloseAutoFocus={(event) => {
+        if (!editing.current) return;
+        editing.current = false;
+        event.preventDefault();
+        focusEdited?.();
+      }}
+    >
+      {check && (
+        <DropdownMenuItem disabled={busy} data-testid={'settings-' + adapterId + '-cli-check-button'} onSelect={check}>
+          Check for updates
+        </DropdownMenuItem>
+      )}
       {edit && (
-        <DropdownMenuItem data-testid={'settings-' + adapterId + '-change-program'} onSelect={edit}>
+        <DropdownMenuItem
+          data-testid={'settings-' + adapterId + '-change-program'}
+          onSelect={() => {
+            editing.current = true;
+            edit();
+          }}
+        >
           Change program…
         </DropdownMenuItem>
       )}
-      {status && (
-        <DropdownMenuItem
-          disabled={checking || status.update?.state === 'running'}
-          data-testid={'settings-' + adapterId + '-cli-check-button'}
-          onSelect={handleCheck}
-        >
-          Check for updates
+      {path && (
+        <DropdownMenuItem data-testid={'settings-' + adapterId + '-copy-path'} onSelect={() => void copyPath(path)}>
+          Copy path
         </DropdownMenuItem>
       )}
     </RowMenu>
   );
+}
+
+export function ProviderCliVersion({ port, adapterId, header, ...program }: ProviderCliVersionProps) {
+  const { status, checking, actionError, handleCheck, handleUpdate } = useUpdate(port, adapterId);
   if (!status && !header) return null;
   const version = status && <VersionDetails status={status} adapterId={adapterId} />;
   return (
@@ -79,7 +120,12 @@ export function ProviderCliVersion({ port, adapterId, edit, header }: ProviderCl
         {header ? header(version) : version}
         {checking && <span role="status">Checking…</span>}
         {status && <UpdateAction adapterId={adapterId} status={status} handleUpdate={handleUpdate} />}
-        {menu}
+        <ProgramMenu
+          adapterId={adapterId}
+          check={status && handleCheck}
+          busy={checking || status?.update?.state === 'running'}
+          {...program}
+        />
       </div>
       {status && <UpdateDetails status={status} adapterId={adapterId} actionError={actionError} />}
     </div>

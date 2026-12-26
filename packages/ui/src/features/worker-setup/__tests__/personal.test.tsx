@@ -45,8 +45,8 @@ afterEach(() => {
 });
 
 async function start(user: User, login = 'dev@box') {
-  await user.type(screen.getByLabelText(/SSH login/), login);
-  await user.type(screen.getByLabelText(/Worker name/), 'Build box');
+  await user.type(screen.getByLabelText('Server'), login);
+  await user.type(screen.getByLabelText(/Name/), 'Build box');
   await press(user, 'Set up worker');
 }
 
@@ -84,7 +84,7 @@ it('setup continues after closing without saving secrets', async () => {
   const user = renderWizard();
   await start(user);
   await waitFor(() => expect(stepState('install')).toBe('running'));
-  await press(user, 'Finish later');
+  await press(user, 'Continue in background');
   expect(screen.queryByRole('dialog')).toBeNull();
   await act(async () => installed());
   await waitFor(() => expect(workers.start).toHaveBeenCalledOnce());
@@ -111,7 +111,7 @@ it('goes back to the answers when the server was wrong and nothing was done', as
   await start(user, 'dev@typo');
   await screen.findByRole('alert');
   await press(user, 'Back');
-  const login = screen.getByLabelText(/SSH login/);
+  const login = screen.getByLabelText('Server');
   expect(login).toHaveValue('dev@typo');
   await user.clear(login);
   await user.type(login, 'dev@box');
@@ -198,10 +198,16 @@ it('keeps failure, retry and sign-in in the list until the person opens the step
 });
 
 it('pairs inside the server form and forgets the code when the address changes', async () => {
-  document.elementFromPoint ??= () => null;
   const { host } = fakeServer();
+  const network = fakeNetwork();
+  vi.spyOn(host.app, 'getInfo').mockResolvedValue({
+    version: '1',
+    author: '',
+    homedir: '',
+    computerName: 'Alex’s Mac',
+  });
   const user = renderWizard();
-  const login = screen.getByLabelText(/SSH login/);
+  const login = screen.getByLabelText('Server');
   await user.type(login, 'https://studio.example');
   await press(user, 'Check address');
   await user.type(await screen.findByLabelText('Pairing code'), 'abc123');
@@ -214,4 +220,6 @@ it('pairs inside the server form and forgets the code when the address changes',
   await press(user, 'Pair worker');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(await host.daemons.list()).toMatchObject([{ host: 'box.example' }]);
+  const sent = network.mock.calls.map(([, init]) => init?.body).filter((body) => typeof body === 'string');
+  expect(sent.map((body) => JSON.parse(body))).toMatchObject([{ pairingCode: 'DEF456', deviceName: 'Alex’s Mac' }]);
 });

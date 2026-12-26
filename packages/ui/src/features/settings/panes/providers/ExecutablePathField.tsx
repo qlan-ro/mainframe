@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { SaveError } from '../shared/SaveError';
+import { SettingRow } from '../shared/SettingRow';
 
 interface ExecutablePathFieldProps {
+  ref?: Ref<HTMLInputElement>;
   adapterId: string;
   label: string;
   saved: string;
@@ -12,7 +12,7 @@ interface ExecutablePathFieldProps {
   onCommit: (path: string) => void;
 }
 
-export function ExecutablePathField({ adapterId, label, saved, error, onCommit }: ExecutablePathFieldProps) {
+export function ExecutablePathField({ ref, adapterId, label, saved, error, onCommit }: ExecutablePathFieldProps) {
   const id = useId();
   const [draft, setDraft] = useState(saved);
   const lastSaved = useRef(saved);
@@ -30,22 +30,25 @@ export function ExecutablePathField({ adapterId, label, saved, error, onCommit }
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id} className="text-xs font-medium text-muted-foreground">
-        Executable path
-      </Label>
+    <SettingRow
+      label="Program path"
+      htmlFor={id}
+      description="Leave it empty to use the one on PATH."
+      descriptionId={id + '-help'}
+      error={error}
+    >
       <Input
+        ref={ref}
         id={id}
+        aria-describedby={id + '-help'}
         data-testid={`settings-${adapterId}-executable-path-input`}
         type="text"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={handleBlur}
         placeholder={label.toLowerCase()}
-        className="h-8"
+        className="h-8 w-72 max-w-full"
       />
-      <p className="text-xs text-muted-foreground">Leave it empty to use the one on PATH.</p>
-      <SaveError message={error} />
-    </div>
+    </SettingRow>
   );
 }

@@ -23,6 +23,7 @@ import {
   verifyDaemon,
   type PairingErrorKind,
 } from '@/features/daemon/pair-daemon';
+import { useThisComputer } from '@/lib/host/computer-name';
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
 import { applyPairing } from '@/features/daemon/apply-pairing';
 import { StepRail, type DialogMode, type UrlPhase } from './pairing-shared';
@@ -136,18 +137,17 @@ const STEP1_PHASE_BY_ERROR: Record<PairingErrorKind, Step1Phase> = {
 };
 
 export interface AddRemoteDialogProps {
-  address?: string;
   mode?: DialogMode;
   target?: DaemonMeta;
   onClose: () => void;
 }
 
-export function AddRemoteDialog({ mode = 'add', address, target, onClose }: AddRemoteDialogProps) {
+export function AddRemoteDialog({ mode = 'add', target, onClose }: AddRemoteDialogProps) {
   const registry = useDaemonRegistry();
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const initialStep: 0 | 1 = mode === 'repair' ? 1 : 0;
-  const initialUrl = mode === 'repair' && target != null ? daemonOrigin(target) : (address ?? '');
+  const initialUrl = mode === 'repair' && target != null ? daemonOrigin(target) : '';
 
   const [step, setStep] = useState<0 | 1>(initialStep);
   const [urlPhase, setUrlPhase] = useState<UrlPhase>('idle');
@@ -156,7 +156,9 @@ export function AddRemoteDialog({ mode = 'add', address, target, onClose }: AddR
   const [url, setUrl] = useState(initialUrl);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [device, setDevice] = useState('This Mac');
+  const computer = useThisComputer();
+  const [typedDevice, setDevice] = useState<string>();
+  const device = typedDevice ?? computer;
   const [pairedLabel, setPairedLabel] = useState<string | undefined>(undefined);
 
   // Clear the deferred close timer on unmount to avoid setting state after unmount.
@@ -202,7 +204,7 @@ export function AddRemoteDialog({ mode = 'add', address, target, onClose }: AddR
     setStep1Phase('confirming');
 
     try {
-      const deviceLabel = device.trim() || 'This Mac';
+      const deviceLabel = device.trim() || computer;
       const { token } = await confirmPairing(targetUrl, trimmedCode, deviceLabel);
 
       try {
@@ -220,7 +222,7 @@ export function AddRemoteDialog({ mode = 'add', address, target, onClose }: AddR
     } catch (err) {
       setStep1Phase(err instanceof PairingError ? STEP1_PHASE_BY_ERROR[err.kind] : 'unreachable');
     }
-  }, [code, mode, target, url, name, device, registry, onClose]);
+  }, [code, mode, target, url, name, device, computer, registry, onClose]);
 
   return (
     <Dialog
