@@ -119,6 +119,7 @@ function PermissionAnswer({
       className={cn(GATE_BUTTON, KIND_CLASS[option.kind as PermissionOptionKind])}
       data-permission-kind={option.kind}
       data-testid={`chat-permission-option-${option.optionId}`}
+      disabledReasonSide="bottom"
       disabledReason={reason}
       onClick={() => onSelect(option)}
     >

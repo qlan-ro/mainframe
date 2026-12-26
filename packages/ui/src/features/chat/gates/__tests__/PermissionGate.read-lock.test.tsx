@@ -7,7 +7,7 @@
  * with 40 more while "Show the rest" is there.
  */
 import { expect, it } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import {
   arm,
   click,
@@ -32,6 +32,15 @@ import {
 const COMMAND = `echo ${'a'.repeat(1700)}; rm -rf ~`;
 const SAVED = 'Show the rest of what “Always allow” saves';
 const commandPart = () => screen.getByTestId('chat-permission-command').closest('[data-allowed-part]')!;
+
+it('explains the lock below Allow once so the rest of the command stays reachable', async () => {
+  layout.parts = { tool: 400 };
+  show(gate({ command: COMMAND }));
+  await act(async () => option('allow-once').focus());
+  const tooltip = screen.getByRole('tooltip');
+  expect(tooltip).toHaveTextContent('Read the command to the end first');
+  expect(tooltip.closest('[data-side]')).toHaveAttribute('data-side', 'bottom');
+});
 
 it('locks every answer that may allow, for the pointer and the keyboard, and leaves Reject live', () => {
   layout.parts = { tool: 400 };

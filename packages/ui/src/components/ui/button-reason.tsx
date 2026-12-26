@@ -40,13 +40,14 @@ function ButtonTrigger({
 
 interface ReasonProps {
   reason?: string;
+  side?: 'top' | 'bottom';
   /** The button is the trigger of a tooltip around it. */
   hinted: boolean;
   description?: string;
   ref?: React.Ref<HTMLButtonElement>;
 }
 
-export function useButtonReason({ reason, hinted, description, ref }: ReasonProps) {
+export function useButtonReason({ side, reason, hinted, description, ref }: ReasonProps) {
   const context = React.use(HintReasonContext);
   const hint = hinted ? context : null;
   const id = React.useId();
@@ -68,7 +69,9 @@ export function useButtonReason({ reason, hinted, description, ref }: ReasonProp
           <TooltipTrigger asChild>
             <ButtonTrigger button={button} />
           </TooltipTrigger>
-          <TooltipContent sideOffset={6}>{reason}</TooltipContent>
+          <TooltipContent side={side} sideOffset={6}>
+            {reason}
+          </TooltipContent>
         </Tooltip>
       )}
     </>
