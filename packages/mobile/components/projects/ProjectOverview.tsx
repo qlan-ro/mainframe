@@ -168,16 +168,12 @@ function Waiting({ groups, shared }: { groups: ProjectGroup[]; shared: Active[] 
     ),
   );
   const bots = shared.filter((b) => b.waiting);
+  if (!waiting.length && !bots.length && !offers.length) return null;
   return (
-    <>
-      {' '}
-      {waiting.length + bots.length + offers.length > 0 && (
-        <Group header="Needs you">
-          {waiting}
-          {offers}
-          {bots.map((b) => sharedRow(b, true))}
-        </Group>
-      )}
-    </>
+    <Group header="Needs you">
+      {waiting}
+      {offers}
+      {bots.map((b) => sharedRow(b, true))}
+    </Group>
   );
 }
