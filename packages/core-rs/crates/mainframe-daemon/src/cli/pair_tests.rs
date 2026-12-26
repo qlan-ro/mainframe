@@ -38,7 +38,10 @@ fn shows_a_code_to_scan_only_for_an_address_the_phone_accepts() {
         );
     }
     for (address, problem) in [
-        (None, "this computer has no HTTPS address yet"),
+        (
+            None,
+            "Mainframe doesn't know an HTTPS address for this computer",
+        ),
         (
             Some("http://192.168.1.20:31415"),
             "http://192.168.1.20:31415 is not a public HTTPS address",
@@ -62,10 +65,12 @@ fn shows_a_code_to_scan_only_for_an_address_the_phone_accepts() {
     ] {
         let steps = pairing_steps(address, "ABCD12");
         assert!(
-            steps.starts_with(&format!("  A phone can't pair yet: {problem}.\n")),
+            steps.starts_with(&format!(
+                "  {problem}.\n  If you have one, type it with the code"
+            )),
             "{steps}"
         );
-        assert!(steps.contains("TUNNEL=true"), "{steps}");
+        assert!(steps.contains("TUNNEL_URL"), "{steps}");
         assert!(!steps.contains('█'), "{steps}");
     }
 }

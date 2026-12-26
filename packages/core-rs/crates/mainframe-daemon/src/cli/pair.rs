@@ -156,10 +156,10 @@ fn pairing_steps(address: Option<&str>, code: &str) -> String {
     }
     let problem = match address {
         Some(address) => format!("{address} is not a public HTTPS address"),
-        None => "this computer has no HTTPS address yet".to_owned(),
+        None => "Mainframe doesn't know an HTTPS address for this computer".to_owned(),
     };
     format!(
-        "  A phone can't pair yet: {problem}.\n  Turn on remote access in Mainframe's settings, or start the daemon with TUNNEL=true.\n  Then run this command again.\n"
+        "  {problem}.\n  If you have one, type it with the code, or start Mainframe with TUNNEL_URL set to get a QR code.\n  If you don't, turn on remote access in Mainframe's settings.\n"
     )
 }
 
