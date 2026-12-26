@@ -35,7 +35,7 @@ const three = [
 it('lists three events in one pill, each opening on its own', () => {
   show(turn(three));
   const pill = screen.getByTestId('chat-events-cron');
-  expect(pill).toHaveTextContent('Set 2 schedules, Notified you');
+  expect(pill).toHaveTextContent('Set 2 schedules, notified you');
   expect(screen.queryByText('Post the review status')).toBeNull();
   fireEvent.click(pill);
   const list = within(screen.getByTestId('chat-events-cron-body'));

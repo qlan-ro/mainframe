@@ -39,6 +39,8 @@ export interface RowDisclosureProps {
   icon: ReactNode;
   verb: ReactNode;
   strong?: boolean;
+  /** One of a plain list: no icon of its own, and how it ended stands at the right edge. */
+  listed?: boolean;
   target?: string;
   mono?: boolean;
   where?: string;
@@ -105,8 +107,8 @@ function RowLine(props: RowDisclosureProps) {
   const { target, where, receipt, status } = props;
   return (
     // A live row's verb may say its status already ("Running pnpm test"): it is spoken once.
-    <TraceLine status={status} statusLabel={spokenStatus(props)}>
-      <TraceIcon className="empty:hidden">{props.icon}</TraceIcon>
+    <TraceLine status={status} statusLabel={spokenStatus(props)} className={cn(props.listed && 'w-full flex-1')}>
+      <TraceIcon className="empty:hidden">{!props.listed && props.icon}</TraceIcon>
       <TraceTitle className={cn(props.strong && 'font-medium', props.filePath && 'flex items-baseline gap-1')}>
         {props.verb}
         {target && (
@@ -121,7 +123,11 @@ function RowLine(props: RowDisclosureProps) {
         )}
       </TraceTitle>
       {where && <span className="max-w-[40%] shrink-0 truncate">{where}</span>}
-      {receipt && <TraceDescription data-testid={`${props.testId}-receipt`}>{receipt}</TraceDescription>}
+      {receipt && (
+        <TraceDescription data-testid={`${props.testId}-receipt`} className={cn(props.listed && 'ml-auto')}>
+          {receipt}
+        </TraceDescription>
+      )}
       {props.trailing && <TraceIcon>{props.trailing}</TraceIcon>}
     </TraceLine>
   );
@@ -166,11 +172,12 @@ function DisclosureLine({ props }: { props: RowDisclosureProps }) {
           data-testid={`${props.testId}-toggle`}
           title={props.name}
           quietChevron={!!props.statusLine}
-          className={
-            props.tool && !isTouchTranscript()
-              ? '[&>[data-slot=trace-icon]]:opacity-0 group-hover/step-line:[&>[data-slot=trace-icon]]:opacity-100 group-focus-within/step-line:[&>[data-slot=trace-icon]]:opacity-100'
-              : undefined
-          }
+          className={cn(
+            props.listed && 'flex-1',
+            props.tool &&
+              !isTouchTranscript() &&
+              '[&>[data-slot=trace-icon]]:opacity-0 group-hover/step-line:[&>[data-slot=trace-icon]]:opacity-100 group-focus-within/step-line:[&>[data-slot=trace-icon]]:opacity-100',
+          )}
         >
           {props.statusLine ?? <RowLine {...props} />}
         </TraceCollapsibleTrigger>

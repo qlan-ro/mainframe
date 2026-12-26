@@ -1,4 +1,5 @@
 import { AgentPreview } from '../messages/turn/AgentPreview';
+import { useBatchedWords } from '../messages/turn/AgentBatch';
 import { useStepDuration } from '../messages/turn/StepClock';
 /**
  * A delegated task (T1c): the same row as a sub-agent's, with the filled robot
@@ -186,6 +187,7 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
   const asked = parsed ? undefined : computerWords(part, facts.status);
   const row = asked ?? { verb: 'Delegated', target: title };
   const where = !asked && provider ? `to ${provider}` : undefined;
+  const words = useBatchedWords({ ...row, where }, asked ? undefined : provider);
   return (
     <>
       <RowDisclosure
@@ -194,9 +196,7 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
         name={rowName({ ...row, where })}
         statusWord={STATUS_WORDS[status]}
         icon={<RowGlyph icon={KIND_ICONS.delegate} status={status} />}
-        verb={row.verb}
-        target={row.target}
-        where={where}
+        {...words}
         receipt={
           <span data-status={status}>
             {asked?.receipt ?? TASK_LABELS[status] ?? facts.receipt}
@@ -248,12 +248,14 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
       </RowDisclosure>
       {status === 'running' && parsed && !open ? (
         <Suspense fallback={null}>
-          <RunningTaskPreview chatId={parsed.childChatId} rowKey={unit.key} failed={failedOpen} />
+          <RunningTaskPreview chatId={parsed.childChatId} rowKey={unit.key} failed={failedOpen} listed={words.listed} />
         </Suspense>
       ) : (
         <AgentPreview
           rowKey={unit.key}
           failed={failedOpen}
+          status={status}
+          listed={words.listed}
           text={resultText({ part, parsed, status, messageId: unit.messageId, result }) || NOTES[status]}
         />
       )}

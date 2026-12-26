@@ -1,5 +1,5 @@
 import { Bot } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import { resolveToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
 import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
@@ -8,6 +8,14 @@ import { RowDisclosure, TRACE_GUIDE } from './RowDisclosure';
 import { useRowOpen } from './use-row-open';
 import { useTurnSelector } from './turn-context';
 import { useTranscriptScope } from './transcript-scope';
+
+const Batched = createContext(false);
+
+/** What a row of the batch says: its task first and who does it after, since the batch's own row said "agents". */
+export function useBatchedWords(row: { verb: string; target?: string; where?: string }, who?: string) {
+  const listed = useContext(Batched) && !!row.target;
+  return listed ? { verb: row.target!, where: who, listed } : { ...row, listed };
+}
 
 export function agentCall(step: Step): ToolPart | undefined {
   if (step.type !== 'single' || step.unit.part.type !== 'tool-call') return;
@@ -44,15 +52,21 @@ export function AgentBatch({ steps, children }: { steps: readonly Step[]; childr
   const { open } = useRowOpen(rowKey, defaultOpen);
   const failed = steps.filter((_, index) => states[index] === 'failed');
   const label = 'Started ' + steps.length + ' agents';
-  const detail = Array.from(counts, ([name, n]) => n + ' ' + name).join(', ');
+  const parted = Array.from(counts, ([name, n]) => ({ name, words: n + ' ' + name }));
+  const detail = parted.map(({ words }) => words).join(', ');
   return (
-    <>
+    <Batched value>
       <RowDisclosure
         rowKey={rowKey}
         testId={'chat-agent-batch-' + parts[0]!.toolCallId}
         name={label + ', ' + detail}
         verb={label}
-        receipt={detail}
+        receipt={parted.map(({ name, words }, index) => (
+          <span key={name} className={name === 'failed' ? 'text-fail' : undefined}>
+            {index > 0 && <span className="text-muted-foreground">, </span>}
+            {words}
+          </span>
+        ))}
         icon={<Bot />}
         anchor={{ 'data-activity-group': parts.map((p) => p.toolCallId).join(' ') }}
         defaultOpen={defaultOpen}
@@ -60,6 +74,6 @@ export function AgentBatch({ steps, children }: { steps: readonly Step[]; childr
         {steps.map(children)}
       </RowDisclosure>
       {!open && failed.length > 0 && <div className={TRACE_GUIDE}>{failed.map(children)}</div>}
-    </>
+    </Batched>
   );
 }

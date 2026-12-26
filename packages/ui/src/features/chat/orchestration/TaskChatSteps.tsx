@@ -13,7 +13,7 @@ import { AgentSteps, type AgentStepsProps } from '../messages/turn/AgentSteps';
 import { BodyNote } from '../tools/bodies/Surface';
 import { isRunningFromState } from '../runtime/chat-extras';
 import { OwnChatStateProvider } from '../runtime/own-chat-state';
-import { AgentPreview } from '../messages/turn/AgentPreview';
+import { AgentPreview, type AgentPreviewProps } from '../messages/turn/AgentPreview';
 import { useTaskChat, useTaskStep, type TaskChatView } from './use-task-chat';
 
 export interface TaskChatStepsProps extends Omit<AgentStepsProps, 'messages' | 'before' | 'after' | 'startsLate'> {
@@ -134,6 +134,6 @@ export function TaskChatSteps({ chatId, taskId, onOpen, fullTranscript = false, 
 }
 
 /** The line under a closed row whose task runs. */
-export function RunningTaskPreview({ chatId, ...row }: { chatId: string; rowKey: string; failed: boolean }) {
+export function RunningTaskPreview({ chatId, ...row }: { chatId: string } & AgentPreviewProps) {
   return <AgentPreview {...row} text={useTaskStep(chatId)} />;
 }

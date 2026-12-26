@@ -171,5 +171,6 @@ it('folds agents that have all ended down to the one that failed', () => {
   expect(screen.queryByTestId('chat-row-agent')).toBeNull();
   fireEvent.click(screen.getByTestId('chat-agent-batch-agent-toggle'));
   expect(screen.getAllByTestId('chat-row-broken')).toHaveLength(1);
-  expect(screen.getByTestId('chat-row-agent')).toBeVisible();
+  // One plain list: the task first, then who does it.
+  expect(screen.getByTestId('chat-row-agent-toggle')).toHaveTextContent(/Review the diffcode-reviewer/);
 });

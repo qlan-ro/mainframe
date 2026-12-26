@@ -1,4 +1,4 @@
-import { EventRun, groupedEvent } from './EventRun';
+import { EventRun, groupedEvent, watchedMonitors } from './EventRun';
 import { agentCall, AgentBatch } from './AgentBatch';
 import { useTraceExplored } from './use-trace-turn-state';
 import { BotThreadName } from '../bot-thread-context';
@@ -6,8 +6,7 @@ import { memo, useContext, useMemo, useState, useSyncExternalStore, type ReactNo
 import { MessagePrimitive } from '@assistant-ui/react';
 import { shallow } from 'zustand/shallow';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
-import type { LiveChildren } from './live-children';
-import type { MessageSlice, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import type { MessageSlice } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { TraceCollapsible, TraceCollapsibleContent } from '@/components/ui/trace';
 import { cn } from '@/lib/utils';
 import { EventMarker } from '../../tools/markers/EventMarker';
@@ -92,12 +91,14 @@ interface StepState {
   ended: string;
   running: boolean;
   retained: boolean;
+  /** The batch around the step has the guide and the work's id. */
+  batched?: boolean;
 }
 
 function stepEntries(
   slice: MessageSlice,
   step: Step,
-  { open, mounted, ended, running, retained }: StepState,
+  { open, mounted, ended, running, retained, batched = false }: StepState,
 ): ReactNode[] {
   const unit = step.type === 'single' ? step.unit : step.units[0]!;
   if (slice.answer.includes(unit))
@@ -112,10 +113,10 @@ function stepEntries(
         <EventMarker unit={unit} part={unit.part} />
       </div>,
     ];
-  const firstWork = slice.header && unit === slice.work[0];
+  const firstWork = slice.header && unit === slice.work[0] && !batched;
   const id = firstWork ? workId(slice.turnKey) : undefined;
   const leadingProse = running && firstWork && unit.part.type === 'text';
-  const workClass = cn(!leadingProse && 'py-0.5', !running && TRACE_GUIDE);
+  const workClass = cn(!leadingProse && 'py-0.5', !running && !batched && TRACE_GUIDE);
   const work = { id, turnKey: slice.turnKey, open, retained, className: workClass };
   const { part } = unit;
   if (step.type === 'single' && part.type === 'tool-call' && toolKind(part.toolName) === 'html-preview') {
@@ -158,15 +159,6 @@ function useHiddenSteps(steps: readonly Step[], open: boolean, plain: boolean): 
   return useMemo(() => keys.split('\n'), [keys]);
 }
 
-/** The monitors that stay out of the folded work: those still watching, and those that failed after their call returned. */
-function watchedMonitors(slice: MessageSlice, { background }: LiveChildren, { completions }: TurnModel): string {
-  if (!background.size && !completions.size) return '';
-  return slice.work
-    .flatMap(({ part }) => (part.type === 'tool-call' && part.toolName === 'Monitor' ? [part.toolCallId] : []))
-    .filter((call) => background.has(call) || completions.get(call)?.status === 'failed')
-    .join(' ');
-}
-
 function useEntries(slice: MessageSlice): ReactNode[] {
   const turn = useTurnSelector(({ model }) => model.turns.get(slice.turnKey), undefined);
   // The running turn has no record yet: its steps show as they come, and its progress indicator says it runs.
@@ -196,7 +188,14 @@ function useEntries(slice: MessageSlice): ReactNode[] {
       const batch = steps.slice(start, i + 1);
       if (open || batch.some((item) => hidden.includes(item.key)))
         entries.push(
-          <SliceWork key={step.key} turnKey={slice.turnKey} open={open} retained={plain} className="py-0.5">
+          <SliceWork
+            key={step.key}
+            id={slice.header && agentCall(step) === slice.work[0]?.part ? workId(slice.turnKey) : undefined}
+            turnKey={slice.turnKey}
+            open={open}
+            retained={plain}
+            className={cn('py-0.5', !running && TRACE_GUIDE)}
+          >
             <AgentBatch steps={batch}>
               {(item) =>
                 stepEntries(slice, item, {
@@ -205,6 +204,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
                   ended,
                   running,
                   retained: plain,
+                  batched: true,
                 })
               }
             </AgentBatch>

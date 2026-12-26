@@ -1,6 +1,8 @@
 import { List } from 'lucide-react';
 import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
+import type { MessageSlice, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { resolveToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
+import type { LiveChildren } from './live-children';
 import { MarkerPill } from '../../tools/markers/MarkerPill';
 import { EventMarker } from '../../tools/markers/EventMarker';
 
@@ -13,6 +15,15 @@ export function groupedEvent(step?: Step) {
   if (part.type === 'tool-call' && events.includes(part.toolName) && resolveToolStatus(part, none) === 'success')
     return { unit, part };
 }
+/** The monitors that stay out of the folded work: those still watching, and those that failed after their call returned. */
+export function watchedMonitors(slice: MessageSlice, { background }: LiveChildren, { completions }: TurnModel): string {
+  if (!background.size && !completions.size) return '';
+  return slice.work
+    .flatMap(({ part }) => (part.type === 'tool-call' && part.toolName === 'Monitor' ? [part.toolCallId] : []))
+    .filter((call) => background.has(call) || completions.get(call)?.status === 'failed')
+    .join(' ');
+}
+
 export function EventRun({ steps }: { steps: readonly Step[] }) {
   const items = steps.map((step) => groupedEvent(step)!);
   const schedules = items.filter(
@@ -22,7 +33,7 @@ export function EventRun({ steps }: { steps: readonly Step[] }) {
   const other = items.length - schedules - notices;
   const label = [
     schedules && 'Set ' + schedules + ' schedule' + (schedules === 1 ? '' : 's'),
-    notices && (notices === 1 ? 'Notified you' : notices + ' notifications'),
+    notices && (notices === 1 ? (schedules ? 'notified you' : 'Notified you') : notices + ' notifications'),
     other && other + (schedules || notices ? ' more' : '') + ' event' + (other === 1 ? '' : 's'),
   ]
     .filter(Boolean)

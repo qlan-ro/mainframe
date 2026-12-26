@@ -19,6 +19,7 @@ import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-mo
 import { ResultText } from '../../tools/bodies/ResultText';
 import { BodyNote } from '../../tools/bodies/Surface';
 import { HistoricalAgentSteps } from './HistoricalAgentSteps';
+import { useBatchedWords } from './AgentBatch';
 import { AgentSteps } from './AgentSteps';
 import { useAgentStop, useAgentWork } from './agent-world';
 import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
@@ -140,6 +141,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
     historical?.toolUseCount == null ? undefined : `${historical.toolUseCount} tools`,
     historical?.tokens == null ? undefined : `${historical.tokens} tokens`,
   );
+  const words = useBatchedWords({ verb: facts.verb, target: historical?.title || facts.target }, facts.verb);
   const preview = latestStep(part.messages ?? []);
   return (
     <>
@@ -149,9 +151,8 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
         name={rowName(facts)}
         statusWord={STATUS_WORDS[status]}
         icon={<RowGlyph icon={KIND_ICONS.subagent} status={status} />}
-        verb={facts.verb}
-        strong
-        target={historical?.title || facts.target}
+        {...words}
+        strong={!words.listed}
         receipt={receiptText(word, duration)}
         status={traceStatus(status)}
         actions={
@@ -217,6 +218,8 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
       <AgentPreview
         rowKey={unit.key}
         failed={failed}
+        status={status}
+        listed={words.listed}
         text={summary || (outcome === 'going' || launched || resumed ? preview : text || preview)}
       />
     </>
