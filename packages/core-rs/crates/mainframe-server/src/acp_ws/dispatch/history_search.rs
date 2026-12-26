@@ -1,7 +1,7 @@
 //! `_mainframe.dev/history_search`: a scan of the whole transcript.
 
-use mainframe_acp::ResumePort;
 use mainframe_acp::history_search::{SearchOptions, search_with};
+use mainframe_acp::{ResumePort, rpc};
 use mainframe_types::acp::extensions::HistorySearchParams;
 use mainframe_types::acp::jsonrpc::JsonRpcRequest;
 
@@ -22,6 +22,12 @@ pub(super) async fn search(
             return;
         }
     };
+    let session_id = &params.session_id;
+    if let Err(error) = super::super::session_scope::profile_chat(ctx, connection, session_id).await
+    {
+        connection.send_json(&rpc::error_response(request.id, error));
+        return;
+    }
     // A scan encodes every container, so it runs on a copy off the cache
     // lock; the lock is shared by every chat's live emissions.
     let chat_id = params.session_id.clone();
