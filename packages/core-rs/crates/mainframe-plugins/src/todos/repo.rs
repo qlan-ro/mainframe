@@ -7,7 +7,7 @@ use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, params};
 
 use super::input::{CreateTodo, PatchTodo};
-use super::types::{Todo, TodoResolution};
+use super::types::{DROP_OLD_REASON, Todo, TodoResolution};
 use crate::PluginError;
 use crate::context::PluginContext;
 use crate::todos_github::touch;
@@ -162,7 +162,10 @@ fn assignments(patch: &PatchTodo, now: &str) -> Result<Assignments, PluginError>
     if let Some(status) = &patch.status {
         set("status = ?", status.as_str());
     }
-    if let Some(kind) = &patch.type_field {
+    let completes = patch.completes();
+    let kind = patch.type_field.as_ref();
+    let kind = kind.filter(|kind| !(completes && kind.is_old_reason()));
+    if let Some(kind) = kind {
         set("type = ?", kind.as_str());
     }
     if let Some(priority) = &patch.priority {
@@ -179,6 +182,9 @@ fn assignments(patch: &PatchTodo, now: &str) -> Result<Assignments, PluginError>
     }
     if let Some(dependencies) = &patch.dependencies {
         set("dependencies = ?", &serde_json::to_string(dependencies)?);
+    }
+    if completes && kind.is_none() {
+        sets.push(DROP_OLD_REASON);
     }
     if let Some(resolution) = &patch.resolution {
         sets.push("resolution = ?");
