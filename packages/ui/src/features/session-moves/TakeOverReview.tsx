@@ -2,7 +2,9 @@ import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { DeclineOffer } from './DeclineOffer';
 import type { OfferFacts } from './TakeOverDialog';
-import { Commits, GitChanges, SecretWarning } from './TravelReview';
+import { Section } from './ListSection';
+import { ArrivedSecrets } from './SecretFiles';
+import { Commits, GitChanges } from './TravelReview';
 import type { Arrived } from './use-take-over';
 
 interface TakeOverReviewProps {
@@ -18,7 +20,7 @@ interface TakeOverReviewProps {
 /** The files as they are on the recipient's worker, before an agent can touch them. */
 export function TakeOverReview({ arrived, facts, taken, busy, finish, close }: TakeOverReviewProps) {
   const { offer, account, from } = facts;
-  const { git, path } = arrived.checkout;
+  const { git, path, leftOut = [] } = arrived.checkout;
   const clean = !git.staged.total && !git.unstaged.total;
   return (
     <>
@@ -34,9 +36,14 @@ export function TakeOverReview({ arrived, facts, taken, busy, finish, close }: T
           worker.
         </p>
         <p className="font-mono text-xs text-muted-foreground">{path}</p>
-        <SecretWarning git={git} arrived />
+        <ArrivedSecrets git={git} />
         <Commits title="Commits" git={git} />
         <GitChanges git={git} />
+        <Section
+          title={`Kept back by ${from}`}
+          list={{ total: leftOut.length, items: leftOut }}
+          render={(file) => file}
+        />
         {clean && <p className="text-xs text-muted-foreground">No uncommitted changes came along.</p>}
         <p className="text-xs text-muted-foreground">Your agent starts when you send a message.</p>
       </div>

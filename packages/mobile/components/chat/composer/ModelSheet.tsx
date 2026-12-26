@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Switch, View } from 'react-native';
 import { Text } from '../../ui/text';
 import { ChevronRight } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
@@ -92,6 +92,15 @@ export function ModelSheetBody({ config, onNavigate, testID = 'model-sheet' }: M
             right={<DrillValue value={config.effectivePermissionLabel ?? config.perm.label} />}
             onPress={() => onNavigate('perm')}
           />
+          {config.planSupported && (
+            <SheetRow
+              title="Plan mode"
+              testID={`${testID}-plan-row`}
+              checked={config.planMode}
+              onPress={config.togglePlan}
+              right={<Switch value={config.planMode} onValueChange={() => config.togglePlan()} />}
+            />
+          )}
           {config.features.length > 0 ? (
             <SheetRow
               testID={`${testID}-features-row`}

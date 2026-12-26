@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
@@ -15,6 +16,9 @@ import { TaskStatusIcon } from './TaskStatusIcon';
 
 interface Props {
   tasks: readonly OpenTask[];
+  actionFor: (task: OpenTask) => ReactNode;
+  working?: boolean;
+  children?: ReactNode;
   loading: boolean;
   failed: boolean;
   retry: () => void;
@@ -23,8 +27,24 @@ interface Props {
   openAll: () => void;
 }
 
-/** The first open tasks of a project. The rest are on the Tasks page, so this list doesn't unfold. */
-export function TasksSection({ tasks, loading, failed, retry, open, create, openAll }: Props) {
+export function TasksSection({
+  tasks,
+  actionFor,
+  working,
+  children,
+  loading,
+  failed,
+  retry,
+  open,
+  create,
+  openAll,
+}: Props) {
+  const [all, setAll] = useState(false);
+  const more = tasks.length > FIRST_ROWS && (
+    <SectionLink testId="project-working-all" onClick={() => setAll(!all)}>
+      {all ? 'Show fewer' : 'All ' + tasks.length + ' in progress'}
+    </SectionLink>
+  );
   const action = (
     <>
       {tasks.length > 0 && (
@@ -40,23 +60,29 @@ export function TasksSection({ tasks, loading, failed, retry, open, create, open
     </>
   );
   return (
-    <OverviewSection title="Tasks" testId="project-tasks" action={action}>
+    <OverviewSection
+      title={working ? 'Working now' : 'Up next'}
+      testId={working ? 'project-working' : 'project-tasks'}
+      action={working ? more : action}
+    >
+      {children}
       {failed && (
         <OverviewError testId="project-task-retry" retry={retry}>
           Couldn’t load every task.
         </OverviewError>
       )}
       {loading && !tasks.length && <OverviewLoading label="Loading tasks" />}
-      {!loading && !failed && !tasks.length && <OverviewNote>No open tasks.</OverviewNote>}
+      {!working && !loading && !failed && !tasks.length && <OverviewNote>Nothing up next.</OverviewNote>}
       {tasks.length > 0 && (
-        <ul aria-label="Tasks">
-          {tasks.slice(0, FIRST_ROWS).map((task) => (
+        <ul aria-label={working ? 'Tasks in progress' : 'Open tasks'}>
+          {(working && all ? tasks : tasks.slice(0, FIRST_ROWS)).map((task) => (
             <OverviewRow
               key={task.id}
               testId={`project-task-${task.id}`}
               icon={<TaskStatusIcon status={task.status} />}
               title={task.title}
               lanes={[{ id: 'detail', text: task.detail, className: 'max-w-60' }]}
+              actions={actionFor(task)}
               onOpen={() => open(task)}
             />
           ))}

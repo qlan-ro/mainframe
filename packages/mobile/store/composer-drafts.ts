@@ -185,3 +185,27 @@ useServersStore.subscribe(({ servers }, previous) => {
     copies: Object.fromEntries(Object.entries(copies).filter(([, { draftKey }]) => stays(draftKey))),
   }));
 });
+
+export function moveWorkerDrafts(from: string, to: string) {
+  function move(key: string) {
+    const [worker, ...scope] = JSON.parse(key) as string[];
+    return worker === from ? composerDraftKey(to, ...scope) : key;
+  }
+  const rekey = <T>(record: Record<string, T>) =>
+    Object.fromEntries(Object.entries(record).map(([key, value]) => [move(key), value]));
+  useComposerDrafts.setState((state) => {
+    // Completions from the old connection can only settle sends under the old key.
+    const settled = Object.keys(state.sending)
+      .filter((key) => move(key) !== key)
+      .reduce(afterFailedSend, state);
+    return {
+      drafts: rekey(settled.drafts),
+      sending: settled.sending,
+      sentAs: rekey(settled.sentAs),
+      notices: rekey(settled.notices),
+      copies: Object.fromEntries(
+        Object.entries(settled.copies).map(([id, copy]) => [id, { ...copy, draftKey: move(copy.draftKey) }]),
+      ),
+    };
+  });
+}

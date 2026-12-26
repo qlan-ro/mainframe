@@ -16,6 +16,7 @@ export interface QuickAddTodo {
   /** Why the last try failed, until the next one or an edit. */
   error: string | null;
   adding: boolean;
+  saved: boolean;
   pending: PendingAttachment[];
   clearPending: () => void;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -30,9 +31,12 @@ export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [pending, setPending] = useState<PendingAttachment[]>([]);
+  const request = useRef('');
+  const [created, setCreated] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   const setDraft = (value: string): void => {
+    request.current = '';
     setDraftText(value);
     setError(null);
   };
@@ -69,16 +73,18 @@ export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
     setAdding(true);
     setError(null);
     try {
-      const todo = await create(port, { title }, projectId);
-      const results = await Promise.allSettled(
-        pending.map(({ filename, mimeType, data, sizeBytes }) =>
-          uploadAttachment(port, todo.id, { filename, mimeType, data, sizeBytes }),
-        ),
-      );
-      const failed = results.filter((r) => r.status === 'rejected').length;
+      request.current ||= crypto.randomUUID();
+      const id = created || (await create(port, { title, requestId: request.current }, projectId)).id;
+      setCreated(id);
+      const results = await Promise.allSettled(pending.map(({ id: _, ...file }) => uploadAttachment(port, id, file)));
+      const remaining = pending.filter((_, index) => results[index]?.status === 'rejected');
+      setPending(remaining);
+      if (remaining.length) {
+        setError('Task saved. Press Enter to retry the remaining images.');
+        return;
+      }
+      setCreated('');
       setDraft('');
-      setPending([]);
-      if (failed > 0) setError(`Couldn’t upload ${failed} attachment${failed === 1 ? '' : 's'}.`);
     } catch (err) {
       setError(`Couldn’t create the task${err instanceof Error ? `: ${err.message}` : '.'}`);
     } finally {
@@ -94,9 +100,28 @@ export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
       event.preventDefault();
       void submit();
     }
-    if (event.key === 'Escape') setDraft('');
+    if (event.key === 'Escape' && !created) setDraft('');
   };
 
-  const clearPending = () => setPending([]);
-  return { draft, setDraft, error, adding, pending, clearPending, inputRef, onPaste, onKeyDown, submit };
+  const clearPending = () => {
+    if (adding) return;
+    if (created) {
+      setCreated('');
+      setDraft('');
+    }
+    setPending([]);
+  };
+  return {
+    draft,
+    setDraft,
+    error,
+    adding,
+    saved: !!created,
+    pending,
+    clearPending,
+    inputRef,
+    onPaste,
+    onKeyDown,
+    submit,
+  };
 }

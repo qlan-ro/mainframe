@@ -1,3 +1,4 @@
+import { useSessionRequest } from './use-session-request';
 import {
   ArrowRightLeft,
   BotMessageSquare,
@@ -50,37 +51,65 @@ export function NeedsYouSection({ items, acrossProjects = false }: Props) {
   const run = useRunProject(items);
   const names = { local: (id: string) => projects.find((p) => p.id === id)?.name, run, worker: workerLabel };
   const open = useOpenNeed();
+  const offline = (item: NeedsYouItem) => item.kind === 'session' && item.elsewhere?.offline;
+  const away = items.filter(offline).length;
+  const here = items.length - away;
   return (
     <OverviewSection
       title={TITLE}
       testId="needs-you"
       detail={
         items.length > 0 && (
-          <span className="inline-flex items-center gap-1.5 text-warning">
-            <span aria-hidden className="size-1.5 rounded-full bg-warning-dot" />
-            {items.length}
-          </span>
+          <>
+            {here > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-warning">
+                <span aria-hidden className="size-1.5 rounded-full bg-warning-dot" />
+                {here}
+              </span>
+            )}
+            {away > 0 && <span className="text-muted-foreground"> {away} offline</span>}
+          </>
         )
       }
     >
       {items.length === 0 && <OverviewNote>Nothing needs you right now.</OverviewNote>}
       <OverviewList label={TITLE} testId="needs-you" items={items}>
         {(item) => {
-          const { title: text, ask, project } = describeNeed(item, names);
-          const Icon = ICONS[item.kind];
-          const asked = { id: 'ask', text: ask, className: acrossProjects ? 'w-60' : 'max-w-72' };
           return (
-            <OverviewRow
-              key={`${item.kind}:${item.id}`}
-              testId={`needs-you-${item.kind}-${item.id}`}
-              icon={<Icon aria-hidden />}
-              title={text}
-              lanes={acrossProjects ? [asked, projectLane(project ?? '')] : [asked]}
-              onOpen={() => open(item)}
-            />
+            <NeedRow key={item.kind + item.id} item={item} names={names} open={open} acrossProjects={acrossProjects} />
           );
         }}
       </OverviewList>
     </OverviewSection>
+  );
+}
+
+function NeedRow({
+  item,
+  names,
+  open,
+  acrossProjects,
+}: {
+  item: NeedsYouItem;
+  names: Parameters<typeof describeNeed>[1];
+  open: (item: NeedsYouItem) => void;
+  acrossProjects: boolean;
+}) {
+  const local = item.kind === 'session' && !item.elsewhere ? item.session : undefined;
+  const request = useSessionRequest(local?.remoteId ?? local?.id ?? '', local?.custom);
+  const offline = (i: NeedsYouItem) => i.kind === 'session' && i.elsewhere?.offline;
+  const { title: text, ask, project } = describeNeed(item, names);
+  const Icon = ICONS[item.kind];
+  const asked = { id: 'ask', text: request.ask || ask, className: acrossProjects ? 'w-60' : 'max-w-72' };
+  return (
+    <OverviewRow
+      key={`${item.kind}:${item.id}`}
+      testId={`needs-you-${item.kind}-${item.id}`}
+      icon={<Icon aria-hidden />}
+      title={text}
+      titleClassName={offline(item) ? 'text-muted-foreground' : undefined}
+      lanes={acrossProjects ? [asked, projectLane(project ?? '')] : [asked]}
+      onOpen={() => open(item)}
+    />
   );
 }

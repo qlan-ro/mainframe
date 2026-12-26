@@ -12,7 +12,7 @@ import { IMAGE_ACCEPT, useTaskAttachments, type AttachmentItem, type PendingAtta
 interface TileProps {
   item: AttachmentItem;
   onZoom: (() => void) | null;
-  onRemove: () => void;
+  onRemove?: () => void;
 }
 
 function AttachmentTile({ item, onZoom, onRemove }: TileProps) {
@@ -39,17 +39,19 @@ function AttachmentTile({ item, onZoom, onRemove }: TileProps) {
       <span className="pointer-events-none absolute inset-x-0 bottom-0 block truncate bg-foreground/70 px-1 py-0.5 text-xs text-background">
         {item.filename}
       </span>
-      <Button
-        type="button"
-        data-testid={`tasks-attach-delete-${item.id}`}
-        aria-label={`Remove ${item.filename}`}
-        size="icon-xs"
-        variant="secondary"
-        onClick={onRemove}
-        className="absolute top-0.5 right-0.5 opacity-0 transition-opacity group-hover/tile:opacity-100"
-      >
-        <XIcon />
-      </Button>
+      {onRemove && (
+        <Button
+          type="button"
+          data-testid={`tasks-attach-delete-${item.id}`}
+          aria-label={`Remove ${item.filename}`}
+          size="icon-xs"
+          variant="secondary"
+          onClick={onRemove}
+          className="absolute top-0.5 right-0.5 opacity-0 transition-opacity group-hover/tile:opacity-100"
+        >
+          <XIcon />
+        </Button>
+      )}
     </div>
   );
 }
@@ -65,7 +67,6 @@ interface TaskAttachmentsProps {
 
 export function TaskAttachments({ port, todoId, pending, onPendingChange, onRejectFile }: TaskAttachmentsProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const { items, uploading, add, remove } = useTaskAttachments({
     port,
     todoId,
@@ -74,36 +75,8 @@ export function TaskAttachments({ port, todoId, pending, onPendingChange, onReje
     onReject: onRejectFile,
   });
 
-  // The gallery is the image subset, so a tile has to map its own id to a slide.
-  const gallery = items.filter((a) => a.mimeType.startsWith('image/') && a.dataSrc != null);
-  const slideOf = new Map(gallery.map((a, i) => [a.id, i] as const));
-
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label>Attachments</Label>
-
-      {items.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {items.map((item) => {
-            const slide = slideOf.get(item.id);
-            return (
-              <AttachmentTile
-                key={item.id}
-                item={item}
-                onZoom={slide == null ? null : () => setLightboxIndex(slide)}
-                onRemove={() => remove(item)}
-              />
-            );
-          })}
-        </div>
-      )}
-
-      <AttachmentLightbox
-        images={gallery.map((a) => ({ src: a.dataSrc as string, alt: a.filename }))}
-        index={lightboxIndex}
-        onIndexChange={setLightboxIndex}
-      />
-
+    <AttachmentGrid items={items} remove={remove}>
       <input
         ref={inputRef}
         type="file"
@@ -127,6 +100,56 @@ export function TaskAttachments({ port, todoId, pending, onPendingChange, onReje
         <UploadIcon />
         {uploading ? 'Uploading…' : 'Add image'}
       </Button>
+    </AttachmentGrid>
+  );
+}
+
+export function SavedAttachments({ port, todoId }: { port: number; todoId: string }) {
+  const { items } = useTaskAttachments({ port, todoId, pending: [], onPendingChange: () => {} });
+  return items.length ? <AttachmentGrid items={items} /> : null;
+}
+
+function AttachmentGrid({
+  items,
+  remove,
+  children,
+}: {
+  items: AttachmentItem[];
+  remove?: (item: AttachmentItem) => void;
+  children?: React.ReactNode;
+}) {
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  // The gallery is the image subset, so a tile has to map its own id to a slide.
+  const gallery = items.filter((a) => a.mimeType.startsWith('image/') && a.dataSrc != null);
+  const slideOf = new Map(gallery.map((a, i) => [a.id, i] as const));
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label>Attachments</Label>
+
+      {items.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {items.map((item) => {
+            const slide = slideOf.get(item.id);
+            return (
+              <AttachmentTile
+                key={item.id}
+                item={item}
+                onZoom={slide == null ? null : () => setLightboxIndex(slide)}
+                onRemove={remove && (() => remove(item))}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      <AttachmentLightbox
+        images={gallery.map((a) => ({ src: a.dataSrc as string, alt: a.filename }))}
+        index={lightboxIndex}
+        onIndexChange={setLightboxIndex}
+      />
+
+      {children}
     </div>
   );
 }

@@ -77,7 +77,7 @@ pnpm ios                        # development build on the Simulator
 ### Why not Expo Go?
 
 Expo Go is Expo's own prebuilt app from the App Store. It loads your JS
-bundle but runs it inside *their* binary, so `app.json`'s native config
+bundle but runs it inside _their_ binary, so `app.json`'s native config
 never applies — this project's `aps-environment` entitlement and its
 local-network `Info.plist` keys are simply absent, and `expo-notifications`
 has not supported remote push in Expo Go since SDK 53.
@@ -90,13 +90,13 @@ is only worth it for a quick "does this screen render" check.
 
 Each mode has a script — see `./scripts/run-ios.sh --help`.
 
-| Mode | Command | Target | Dev server | JS bundle | Signing | Build speed |
-|------|---------|--------|------------|-----------|---------|-------------|
-| Expo Go | `pnpm ios:go` | Simulator | Yes | Over network | — | Instant |
-| Local Debug (sim) | `pnpm ios` | Simulator | Yes | Over network | — | Minutes (incremental) |
-| Local Debug (device) | `pnpm ios:device` | USB device | Yes | Over network | Development | Minutes (incremental) |
-| Local Release (device) | `pnpm ios:release` | USB device | No | Embedded | Development | Minutes (incremental) |
-| Store build | `eas build --local -p ios --profile production-local` | TestFlight / App Store | No | Embedded | Distribution | Slow (clean) |
+| Mode                   | Command                                               | Target                 | Dev server | JS bundle    | Signing      | Build speed           |
+| ---------------------- | ----------------------------------------------------- | ---------------------- | ---------- | ------------ | ------------ | --------------------- |
+| Expo Go                | `pnpm ios:go`                                         | Simulator              | Yes        | Over network | —            | Instant               |
+| Local Debug (sim)      | `pnpm ios`                                            | Simulator              | Yes        | Over network | —            | Minutes (incremental) |
+| Local Debug (device)   | `pnpm ios:device`                                     | USB device             | Yes        | Over network | Development  | Minutes (incremental) |
+| Local Release (device) | `pnpm ios:release`                                    | USB device             | No         | Embedded     | Development  | Minutes (incremental) |
+| Store build            | `eas build --local -p ios --profile production-local` | TestFlight / App Store | No         | Embedded     | Distribution | Slow (clean)          |
 
 For Todo #582, see [iPhone Release validation](docs/iphone-release-validation.md).
 
@@ -185,17 +185,36 @@ The app talks to a Mainframe daemon over two channels:
 - The native shell uses REST for projects, chat creation, settings, attachments and launch configuration. Its daemon socket carries session-list updates, notifications and process events.
 - The WebView runs the desktop transcript, including history, search and permission gates. The native composer sends through the bridge in existing chats and uses the shared ACP client for a draft's first prompt. Find in chat has a native bar in the composer's place; the WebView searches the daemon's history, highlights matches and reports the count back through the bridge.
 
+## Phone layout and worker integration
+
+Sessions puts requests and unseen failures above pinned sessions. A short request opens the shared transcript in a sheet. The sheet follows the next waiting session when the worker clears the first one. Write a message reveals the draft without answering. Tap a project for its full list or to start a new session. Open a connected worker in Settings to use it for Sessions and see its notification, usage and update controls.
+
+The worker can supply these optional fields on each chat snapshot. Omit a field to clear it.
+
+- `waitingReason` takes `permission`, `question` or `plan`. Plans and requests with `requiresFullReview: true` open in the full session.
+- `failedAt` identifies the latest failed turn with an ISO timestamp. Clear it on the next turn. Opening the session marks that failure as seen on this phone, even after switching workers or restarting.
+
+To pair, tap Scan the code and point the camera at the computer’s QR code. The link format is `mainframe://pair?address=<encoded HTTPS origin>&code=<six letters or digits>`. The phone keeps the code in memory and shows the address for confirmation before contacting the worker. Manual entry remains available. The in-app scanner uses expo-camera and requires a new native build.
+
+### Request notifications
+
+The worker uses the paired device identity from the authenticated connection. Each notice carries a fresh request ID so an answer cannot apply to a later request that reuses a provider ID.
+
+- `GET` and `PUT /api/device/request-previews` return `{ enabled: boolean }` in the usual data envelope. PUT takes the same object. Default to off. The phone shows the switch only when the worker returns a saved value.
+- With previews on, use the session title and the question or command as the notification body. For iOS, use category `mfCommand` only for a complete printable ASCII Bash command of at most 80 characters with no extra inputs or provider-specific choices. Send `workerId`, `chatId`, optional `taskChatId`, `requestId`, `kind: "command"` and the exact `command` in the data. Use `mfReview` for edits and longer commands with Reject only. Questions and plans open in the session.
+- `POST /api/device/request-answer` takes `workerId`, the target `chatId`, `requestId`, `action` (`allow-once` or `reject`) and the exact `command` for approval. Verify device consent, worker identity, current request, action eligibility and command before consuming the request once. Reply with `{ success: true }` or refuse stale or mismatched answers. The phone opens the session on failure. Android opens the session for all decisions.
+
 ## Mainframe Cloud
 
-Projects lists Cloud projects and their shared bots next to those of paired workers. Set `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` to the Cloud's HTTPS address at build time, and `EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN` to the domain that serves shared bots. Without a valid Cloud address, Projects hides the Cloud row. Without the worker domain, shared bots can't be opened. The Mobile release workflow refuses both until [Cloud is released](../../docs/projects/CLOUD.md#addresses-in-public-releases).
+Projects lists Cloud projects and their shared bots next to those of paired workers. Set `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` to the Cloud's HTTPS address at build time, and `EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN` to the domain that serves shared bots. Without a valid Cloud address, Settings hides the Cloud row. Without the worker domain, shared bots can't be opened. The Mobile release workflow refuses both until [Cloud is released](../../docs/projects/CLOUD.md#addresses-in-public-releases).
 
-The refresh token is kept in the device keychain. Access tokens and bot access tickets stay in memory. An invitation link opens the app through the `mainframe://` scheme and can be pasted under Projects → Mainframe Cloud → Open an invitation, or from the welcome screen. The phone shows and declines invitations. Joining needs Mainframe on a computer, whose worker proves the link with its own key and accepts that request only from the computer itself. The part of the link after the dot never goes to Cloud.
+The refresh token is kept in the device keychain. Access tokens and bot access tickets stay in memory. An invitation link opens the app through the `mainframe://` scheme and can be pasted under Settings → Mainframe Cloud → Open an invitation, or from the welcome screen. The phone shows and declines invitations. Joining needs Mainframe on a computer, whose worker proves the link with its own key and accepts that request only from the computer itself. The part of the link after the dot never goes to Cloud.
 
 ## Projects, bots and hand-offs
 
 The phone follows these and answers what waits. It has no management screens.
 
-- **Projects** and **Sessions** mark a bot or session that waits for the person, also when a coordinator's proposal or an agent's suggested hand-off waits. The worker sends a push for both, under the setting for permission requests. A chat someone hands over is listed under its project. It can be declined there and taken over in Mainframe on a computer.
+- **Projects** and **Sessions** mark a bot or session that waits for the person, also when a coordinator's proposal or an agent's suggested hand-off waits. The worker sends a push for both, under the setting for permission requests. A chat someone hands over appears in Needs you and under its project. It can be declined there and taken over in Mainframe on a computer.
 - A chat that moved to another worker or person, or belongs to a removed bot, stays readable. `lib/chat-standing.ts` asks the chat's worker, and the reason replaces the composer. A chat shared live says who reads it.
 - The transcript shows what was asked of the project's bots, their answers and the coordinator's proposals. An agent's suggestion to hand the chat off can be declined. Accepting it needs a computer. An agent's private draft opens read-only, without its scripts.
 - The phone can't ask a bot from another chat. The composer says so when a bot's name is mentioned.
@@ -227,7 +246,6 @@ embedded transcript and require HTTPS for a LAN daemon. The isolated transcript
 lab app supports an explicit LAN HTTP opt-in for device measurements.
 
 The manual Mobile release workflow uses the repository's Expo token. The local TestFlight upload script is `scripts/upload-testflight.mjs`.
-
 
 ## Theme palette
 

@@ -21,7 +21,9 @@ import {
   type MoveDestination,
 } from './destinations';
 import { dropHeld, type HeldHandoff } from './held-handoffs';
+import { clearMove } from './moves';
 import { senderOf } from './offers';
+import { moveRecords } from './recovery';
 import { sourceMoves } from './status';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 
@@ -148,6 +150,8 @@ export async function openContinuation(link: MoveLink, original: Original, chang
   const dest = await linkDestination(link.workerId, original.projectId);
   const { chat, target } = await activateOn(dest, link, reviewed);
   await reportArrival(source, original.id, link, chat.id);
+  moveRecords.drop(link.moveId);
+  clearMove(link.moveId);
   const from = { workerId: source, chatId: original.id };
   const carrying = switchWithDraft(change, from, { workerId: dest.id, chatId: chat.id });
   await showOn(dest, target, chat.id, carrying);

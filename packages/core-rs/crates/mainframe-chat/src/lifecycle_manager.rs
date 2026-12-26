@@ -234,14 +234,15 @@ impl ChatLifecycleManager {
                     adapter_id: source_chat.adapter_id.clone(),
                     model: source_chat.model.clone(),
                     permission_mode: source_chat.permission_mode.map(|m| m.as_str().to_string()),
-                    // A fork always creates a durable, project-scoped chat (an
-                    // existing caller passing temporary=false, rule 2).
+                    // A fork is always a durable, project-scoped chat.
                     temporary: false,
                     automation_run_id: None,
                     scratch_root: None,
                     scratch_path: None,
                     bound_project_path: source_chat.bound_project_path.clone(),
                     input_folders: source_chat.input_folders.clone().unwrap_or_default(),
+                    task_key: None,
+                    request_id: None,
                 },
                 None,
                 None,

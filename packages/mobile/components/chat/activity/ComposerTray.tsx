@@ -1,10 +1,15 @@
-import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { createContext, useContext, type ReactNode } from 'react';
+import { Pressable, View, ScrollView } from 'react-native';
 import { useUniwind } from 'uniwind';
 import { ChevronDown, ChevronUp } from 'lucide-react-native';
 import { Text } from '../../ui/text';
 import { MV_DARK, MV_LIGHT, type MVTheme } from '../../../theme/tokens';
 
+export const HiddenResults = createContext<{
+  hidden: ReadonlySet<string>;
+  setHidden: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>;
+} | null>(null);
+export const ActivityOpen = createContext<boolean | undefined>(undefined);
 export const TRAY_ROW_HEIGHT = 44;
 
 export function useTrayTheme(): MVTheme {
@@ -26,6 +31,7 @@ export function TrayCard({
   children: ReactNode;
 }) {
   const t = useTrayTheme();
+  if (useContext(ActivityOpen)) return <>{children}</>;
   return (
     <View
       testID={testID}
@@ -68,6 +74,7 @@ export function TrayHeader({
   accessibilityLabel,
 }: TrayHeaderProps) {
   const t = useTrayTheme();
+  if (useContext(ActivityOpen) !== undefined) return null;
   const Chevron = expanded ? ChevronUp : ChevronDown;
   return (
     <Pressable
@@ -95,4 +102,17 @@ export function TrayHeader({
 
 export function TrayDivider() {
   return <View className="h-hairline bg-mv-hairline" style={{ marginLeft: 12 }} />;
+}
+
+export function TrayList({ children, testID }: { children: ReactNode; testID?: string }) {
+  if (useContext(ActivityOpen)) return <>{children}</>;
+  return (
+    <ScrollView
+      testID={testID}
+      style={{ maxHeight: TRAY_ROW_HEIGHT * 4, flexShrink: 1 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      {children}
+    </ScrollView>
+  );
 }

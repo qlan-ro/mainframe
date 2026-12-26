@@ -39,7 +39,7 @@ interface WorkspacePaneViewProps {
   projectId?: string;
 }
 
-// xterm loads with the first terminal tab, not with the app.
+const ArtifactTab = lazy(() => import('@/features/artifact-library/ArtifactTab'));
 const TerminalInstance = lazy(() =>
   import('@/features/terminal/TerminalInstance').then((m) => ({ default: m.TerminalInstance })),
 );
@@ -54,6 +54,16 @@ interface TabBodyProps {
 
 function WorkspaceTabBody({ tab, active, visible, scopeKey, projectId }: TabBodyProps) {
   const tabScope = tab.scopeKey ?? scopeKey;
+  if (tab.kind === 'artifact' && tab.artifact)
+    return (
+      <div className="absolute inset-0" hidden={!active}>
+        <MfErrorBoundary part="the artifact" hidden={!active}>
+          <Suspense fallback={null}>
+            <ArtifactTab target={tab.artifact} tabId={tab.id} />
+          </Suspense>
+        </MfErrorBoundary>
+      </div>
+    );
   if (tab.kind === 'terminal') {
     return (
       <MfErrorBoundary>

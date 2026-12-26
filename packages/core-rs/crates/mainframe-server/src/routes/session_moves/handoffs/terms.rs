@@ -6,6 +6,7 @@ use super::*;
 use mainframe_git::{
     AgreedContent, PreparedContinuation, UnseenContent, prepare_offer, source_remote,
 };
+use mainframe_types::task_key::is_shared_task;
 use std::collections::BTreeSet;
 
 /// Something the chat shows that ends or stays behind with the hand-off.
@@ -27,6 +28,10 @@ pub(super) struct Agreed {
 impl Agreed {
     pub(super) fn to_json(&self) -> Result<String, ApiError> {
         serde_json::to_string(self).map_err(|_| conflict("Couldn’t keep what you agreed to."))
+    }
+
+    pub(super) fn left_out(&self) -> &[String] {
+        self.content.left_out()
     }
 
     /// Of an open offer. One without a readable agreement agreed to nothing.
@@ -100,6 +105,11 @@ pub(super) struct Travelling {
 async fn pack(ctx: &AppCtx, id: &str) -> Result<Parcel, ApiError> {
     let said = conversation::load(ctx, id).await?;
     let (path, _) = checkout::source(ctx, id, None).await?;
+    let task = ctx
+        .chat
+        .chat_manager
+        .get_chat(id)
+        .and_then(|chat| chat.task_key);
     // A remote that can't be cloned elsewhere still leaves the recipient their own copy.
     let remote = source_remote(&path).await.ok().flatten();
     Ok(Parcel {
@@ -111,14 +121,18 @@ async fn pack(ctx: &AppCtx, id: &str) -> Result<Parcel, ApiError> {
             url: found.address.as_str().to_owned(),
         }),
         rows: said.rows,
+        task_key: task.filter(|key| is_shared_task(key)),
+        left_out: Vec::new(),
     })
 }
 
-/// Needs the chat's move lock. Without `agreed` nothing counts as unseen.
+/// Needs the chat's move lock. Without `agreed` nothing counts as unseen, and
+/// without `leave_out` the files it names stay behind again.
 pub(super) async fn capture(
     ctx: &AppCtx,
     id: &str,
     advert: &DestinationAdvert,
+    leave_out: Option<&[String]>,
     agreed: Option<&Agreed>,
 ) -> Result<Travelling, Held> {
     let other = held(HoldUp::Other);
@@ -127,9 +141,16 @@ pub(super) async fn capture(
     let exchanges = bot_exchanges::read(ctx, id).await.map_err(&other)?;
     let losses = bot_exchanges::losses(&exchanges);
     let (path, updated_at) = checkout::source(ctx, id, None).await.map_err(&other)?;
-    let offer = prepare_offer(&path, advert, agreed.map(|agreed| &agreed.content)).await?;
+    let offer = prepare_offer(
+        &path,
+        advert,
+        leave_out,
+        agreed.map(|agreed| &agreed.content),
+    )
+    .await?;
     let review = &offer.prepared.review;
     parcel.branch.clone_from(&review.branch);
+    parcel.left_out.clone_from(&review.left_out.items);
     let size = parcel.check_size(&offer.prepared.payload);
     size.map_err(held(HoldUp::Size))?;
     let kinds = [
@@ -166,7 +187,8 @@ pub(super) async fn capture_reviewed(
     id: &str,
     check: &checkout::Check,
 ) -> Result<Travelling, Held> {
-    let found = capture(ctx, id, &check.advert, None).await?;
+    let leave_out = Some(check.leave_out.as_slice());
+    let found = capture(ctx, id, &check.advert, leave_out, None).await?;
     let fingerprint = &found.prepared.payload.manifest.fingerprint;
     if found.updated_at != check.updated_at || *fingerprint != check.fingerprint {
         let error = conflict("The chat changed since you reviewed it. Review it again.");

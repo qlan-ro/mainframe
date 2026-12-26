@@ -42,7 +42,7 @@ beforeEach(() => {
   active.firstRun = false;
   active.titles = { fix: 'Fix the parser' };
   useOverlaysStore.setState({ paletteOpen: false });
-  useProjectSettings.setState({ projectId: undefined, tab: 'general', coordinatorAsked: false });
+  useProjectSettings.setState({ projectId: undefined, tab: 'general' });
   localStorage.clear();
   useKnownCloud.setState({ known: null });
   useDirectory.setState({
@@ -79,7 +79,7 @@ it.each<[string, object, string, (RegExp | string)[]]>([
   ['a session outside projects', { chatId: 'fix', noProject: true }, 'Fix the parser', [DETAILS]],
   ['a draft', { projectId: 'p' }, 'Northwind / New session', [DETAILS]],
   ['a bot', { chatId: 'qa', projectId: 'p' }, 'Northwind / QA', [DETAILS]],
-  ['a project’s page', { chatId: 'lead', projectId: 'p' }, 'Northwind', [SHARE, COORDINATOR, SETTINGS]],
+  ['a project’s page', { chatId: 'lead', projectId: 'p' }, 'Northwind', [SHARE, SETTINGS]],
   ['Home', { chatId: 'mine', noProject: true }, 'Home', []],
 ])('names %s, and offers only what applies to it', (_, identity, name, controls) => {
   show(identity);
@@ -124,7 +124,7 @@ it('opens search from the name, and hides the sidebar', async () => {
 
 it.each<[string, object]>([
   [SHARE, { projectId: 'p', tab: 'members' }],
-  [COORDINATOR, { projectId: 'p', tab: 'bots', coordinatorAsked: true }],
+
   [SETTINGS, { projectId: 'p', tab: 'general' }],
 ])('opens project settings where “%s” belongs', async (name, place) => {
   show({ chatId: 'lead', projectId: 'p' });

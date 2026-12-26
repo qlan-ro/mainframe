@@ -100,6 +100,8 @@ fn a_received_copy_is_listed_until_it_becomes_a_chat() {
         contents: Some(Contents {
             source: None,
             state: None,
+            task_key: None,
+            left_out: Vec::new(),
             base: "b".into(),
             format: "sha1".into(),
             title: "Fix sign-in".into(),

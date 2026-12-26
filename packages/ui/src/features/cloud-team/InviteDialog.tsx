@@ -16,7 +16,7 @@ import { ExistingSetup, shareable, type ProjectSetup } from './ExistingSetup';
 import { InviteAccess } from './InviteAccess';
 import { useMounted } from './use-team';
 
-/** Cloud keeps only a hash, so `link` exists in this one answer and can't be read again. */
+import { retainInvitation } from './invitation-links';
 type CreatedInvitation = CloudInvitation & { link: string };
 
 interface InviteDialogProps {
@@ -59,6 +59,7 @@ function useCreateLink({ api, local, project, setup, onPromoted, onCreated }: In
       if (pending.current) await setup?.share(shared, pending.current);
       pending.current = '';
       const created = await api.invite(shared.id);
+      await retainInvitation(shared, created);
       if (!mounted.current) return;
       setLink(created);
       onCreated();
@@ -139,7 +140,6 @@ export function InviteDialog(props: InviteDialogProps) {
       <DialogContent
         className="sm:max-w-lg"
         data-testid="cloud-team-invite-dialog"
-        // The link is shown only here, so a stray click must not lose it.
         onInteractOutside={(event) => link && !copied && event.preventDefault()}
       >
         <DialogHeader>
@@ -212,8 +212,7 @@ function LinkReady({ link, copied, setCopied }: LinkReadyProps) {
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        It works once and expires {formatDateTime(link.expiresAt)}. Copy it now. You can’t see it again after you close
-        this window.
+        It works once and expires {formatDateTime(link.expiresAt)}. Send it only to the person you want to invite.
       </p>
       <p role="status" className="text-sm text-muted-foreground empty:hidden">
         {failed && !copied && 'Couldn’t copy. Select the link and copy it yourself.'}

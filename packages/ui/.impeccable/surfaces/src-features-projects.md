@@ -1,8 +1,18 @@
 ---
 version: 1
-slug: "src-features-projects"
-primary_target: "src/features/projects"
-related_targets: ["src/features/my-work","src/features/needs-you","src/features/shared-bots","src/features/cloud-team","src/features/session-moves","src/features/project-workers","src/features/artifact-library","src/features/published-artifacts"]
+slug: 'src-features-projects'
+primary_target: 'src/features/projects'
+related_targets:
+  [
+    'src/features/my-work',
+    'src/features/needs-you',
+    'src/features/shared-bots',
+    'src/features/cloud-team',
+    'src/features/session-moves',
+    'src/features/project-workers',
+    'src/features/artifact-library',
+    'src/features/published-artifacts',
+  ]
 ---
 
 # Projects & Home
@@ -14,15 +24,15 @@ Home and every project's page are built alike: Overview and Chat in the header, 
 - Overview starts with Needs you, which is left out while nothing waits. Then come News, Today, Assigned to me and the latest artifacts of every project. The sidebar counts what Needs you lists.
 - A row under Needs you says why it waits and which project it belongs to, and opens the question itself.
 - News holds what teammates did that asks nothing: a session shared, an artifact published, access that ended. Each row stays until it is opened or dismissed, and none of them count. It is left out while empty.
-- Today is a private list. A checked item stays, struck through, under the open ones.
+- Today keeps personal items on this device. Checking a team task marks it done for everyone. Checked items stay below the open ones. Click a personal title to edit it.
 - Chat is the personal assistant. It never shows as a session.
 
 ## A project's page
 
 - A project with nothing in it starts on Chat, one with content on Overview.
-- Overview lists what needs you, news, open tasks, artifacts, shared sessions once the project is shared, and activity. All open leads to Tasks, narrowed to the project.
+- Overview lists Needs you, Working now, New for you, Up next and artifacts. Failed sessions come before unread answers. Activity folds below them and leaves out your own sessions. Shared sessions stay in the sidebar. All open leads to Tasks, narrowed to the project.
 - Chat is the person's own conversation with the coordinator. The line under the message box says it is private and where it runs.
-- Creating a project takes a name, or a folder that gives it one. Join with a link sits in the same dialog.
+- Choose the worker before linking folders or cloning a repository. A folder can supply the project name. Join with a link sits in the same dialog. Pick several folders, or paste a path. The initial home folder starts unselected. The picker keeps checked folders on each worker until you add them.
 - Settings open over the page as General, Members and Bots, with Workers once the project is shared. What each tab holds is in the Settings brief.
 
 ## Bots
@@ -37,6 +47,8 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 
 ## Artifacts
 
+- Chat opens an artifact in a workspace tab. Home and project Overview open it in a window. Closing the tab or pane asks before discarding text.
+- The menu beside the name switches between a private draft and published versions. Comments and Compare on a draft open the version it started from.
 - One row per artifact, on Overview and in the library. A published one says its version, who published it and when, and adds "Draft changed" when the person's own draft has edits nobody else has.
 - A draft that was never published says it is private. Publishing first shows the files that go out. If someone published a newer version meanwhile, it shows the differences and offers Overwrite.
 - A page stays still until the person runs it and chooses what it may do. Unsaved text can't run. Leave Run out on a worker that can't run pages.
@@ -45,15 +57,30 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 ## A shared project
 
 - Signing in shows a short code to enter in the browser. Local projects and personal workers need no account.
-- A cloud marks the shared project in the sidebar. The owner invites with a link. An owner makes someone else the owner before leaving.
-- Team tasks stand on the Tasks board beside personal ones, marked with the people icon and their assignee. Their dialog has title, description, status, assignee and comments. When someone else saved first, offer to load their version or overwrite it.
+- A cloud marks the shared project in the sidebar. The owner reviews the first invitation. Later invitations copy a single-use link directly. A recipient name stays on this device. Pending links can be copied again on the device that made them.
+- Leave project is in your own row menu. Owners choose a successor there. If leaving fails after the transfer, the question names the new owner and retries only the leave. Delete project is at the end of General.
+- Team tasks show their assignee. Read before editing. Status and assignee save immediately. Ask about conflicting edits to the same field and keep changes to other fields.
 - Losing access removes the shared work from the app and says so once. Own sessions, forks and files stay.
 
 ## Hand off
 
 - Hand off moves an idle chat once, to another worker of the person or to a member of the project. Without a place to go, the button says what is missing.
-- Choose the worker, the project there and the provider. Then review: the branch, edits, new files and conversation that go along, and what stays. Warn about files that can hold secrets. Nothing moves before the last button.
-- An unsent message doesn't go along. A warning above the review says so.
+- One dialog, one button. It opens on the worker used last, or the only one. One sentence names the project and the provider there, with Change. The two boxes show by themselves when something is missing.
+- What goes along shows below as soon as a worker is chosen, and is read again after every change. The button works only for what was read last. A list of more than three files folds into its count.
+- A new file that can hold secrets has Keep it here in its warning. It then stands under Stays here, with Undo and where it stays. A tracked one can't stay behind, and the warning says what to do.
+- Where the project is missing, the button first says Clone.
+- The dialog closes when the move starts. A line takes the message box's place and says what happens, with Cancel until the chat is handed over. It asks to keep Mainframe open, because a move doesn't go on after quitting. The sidebar says Moving.
+- When it doesn't work, the message box returns with the reason above it, Dismiss and Try again. The row needs you. Try again opens the dialog with the same choice.
+- When the chat arrives, the app stays where the person is. The original says so, or a notification offers Open.
+- In an offer to a person, an unsent message doesn't go along. A warning above the review says so.
 - A reason it can't go stands above the choices, with what to do about it.
 - After a move to another worker only the new chat is listed. Its transcript says where it came from. A chat given to a person stays in the sender's list, marked with their name.
 - An offer to a person stands above the message box until it is accepted, declined or taken back.
+
+## Tasks
+
+- A card shows the title first. Its second line omits Feature and Medium. A linked session opens from the card. Otherwise Start appears on hover or focus. Right-click or open the menu to move the task or publish it to the linked GitHub repository.
+- Filter opens a submenu for each available field. Each selection appears beside Filter and can be cleared there.
+- Open a task to read its description, labels, dependencies and images. Status, type and priority save immediately. Edit opens the full form. Start session leaves the message unsent. The worker remembers which sessions belong to the task.
+- On a saved task, choose Won’t fix, Duplicate or Invalid under Status to move the task to Done. Its card shows the reason in place of priority. Reopening clears the reason and keeps the task type. GitHub calls both Won’t fix and Invalid “Not planned”.
+- Quick task saves the text, project and remaining images separately for each worker, even across restarts. Enter in a single title creates it. Paste a list and press ⌘↵ to create the tasks together. A failed save keeps the unfinished work.

@@ -3,10 +3,11 @@ import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import { useOpenComposer } from '../../chat/composer/unsent/open-composers';
+import { moveOf } from '../moves';
 import { refreshOffers } from '../offers';
 import { fakeCloud } from './fake-cloud';
 import { conversation, offerOf, SOURCE_ID, type Routes } from './hand-off-fixtures';
-import { show, signIn } from './hand-off-harness';
+import { ready, show, signIn } from './hand-off-harness';
 
 const fake = vi.hoisted(() => ({ opened: vi.fn(), change: vi.fn() }));
 vi.mock('@/lib/session-nav', () => ({ openSessionOn: fake.opened }));
@@ -27,6 +28,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
+
+/** What the message box says once the move it closed for stopped. */
+function whyItStayed(): string {
+  const state = moveOf('local', 'c1')?.state;
+  return state?.kind === 'failed' ? `${state.problem.title}. ${state.problem.detail}` : '';
+}
 
 /** The owner's worker holds `offer`, and refuses to move or offer the chat until it is released. */
 async function review(
@@ -71,9 +78,7 @@ async function review(
   const suggestion = { requestId: 'r', target: { kind, name }, nextStep: null };
   const request = { chatId: 'c1', localId: 'p1', title: conversation.title, adapterId: 'claude', suggestion };
   show(<HandOffDialog request={request} close={close} />);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled());
-  press('Review');
-  await screen.findByTestId('hand-off-review-body');
+  await ready(name);
   const steps = (...names: string[]) => cloud.log.filter((step) => names.includes(step));
   return { cloud, state, steps };
 }
@@ -83,7 +88,7 @@ it('says that a move withdraws the offer, and withdraws it only once the chat is
   expect(await screen.findByText('This withdraws your offer to Olivia.')).toBeVisible();
   expect(cloud.state.offers[0]!.status).toBe('pending');
   press('Hand off to Studio server');
-  await waitFor(() => expect(fake.opened).toHaveBeenCalledWith(expect.anything(), 'dest-chat'));
+  await waitFor(() => expect(steps('worker arrived')).toHaveLength(1));
   expect(cloud.state.offers[0]!.status).toBe('withdrawn');
   const order = ['worker stage', 'cloud supersede', 'worker release', 'worker commit'];
   expect(steps(...order)).toEqual(order);
@@ -111,12 +116,12 @@ it.each([
   await screen.findByTestId('hand-off-withdraws');
   cloud.state.offers = [offerOf({ status: 'accepted', decidedAt: 'then' })];
   press(`Hand off to ${name}`);
-  expect(await screen.findByRole('alert')).toHaveTextContent(/Olivia accepted this chat.*take it back/);
+  if (kind === 'worker') await waitFor(() => expect(whyItStayed()).toMatch(/Olivia accepted this chat.*take it back/));
+  else expect(await screen.findByRole('alert')).toHaveTextContent(/Olivia accepted this chat.*take it back/);
   expect(cloud.state.offers).toMatchObject([{ status: 'accepted' }]);
   expect(state).toEqual({ held: true, offerId: 'o1' });
   expect(steps('worker release', 'worker commit', 'worker offer')).toEqual([]);
-  expect(steps('worker discard')).toHaveLength(kind === 'worker' ? 1 : 0);
-  expect(close).not.toHaveBeenCalled();
+  await waitFor(() => expect(steps('worker discard')).toHaveLength(kind === 'worker' ? 1 : 0));
 });
 
 it('can’t be confirmed any more once the recipient accepted', async () => {
@@ -125,7 +130,7 @@ it('can’t be confirmed any more once the recipient accepted', async () => {
   await act(async () => void (await refreshOffers(cloud.account, cloud.project.id)));
   expect(screen.getByRole('alert')).toHaveTextContent('Olivia accepted this chat');
   expect(screen.getByRole('button', { name: 'Hand off to Noah' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Back' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
 });
 
 it('goes on after a lost answer to the withdrawal', async () => {
@@ -133,7 +138,7 @@ it('goes on after a lost answer to the withdrawal', async () => {
   await screen.findByTestId('hand-off-withdraws');
   cloud.state.loseSupersede = true;
   press('Hand off to Studio server');
-  await waitFor(() => expect(fake.opened).toHaveBeenCalled());
+  await waitFor(() => expect(steps('worker arrived')).toHaveLength(1));
   expect(steps('cloud supersede')).toHaveLength(1);
   expect(steps('worker commit')).toHaveLength(1);
 });
@@ -143,7 +148,7 @@ it('asks first when another of this person’s devices made an offer meanwhile',
   expect(screen.queryByTestId('hand-off-withdraws')).toBeNull();
   cloud.state.offers = [offerOf({ recipientId: 'm-noah' })];
   press('Hand off to Studio server');
-  expect(await screen.findByRole('alert')).toHaveTextContent('This chat is offered to Noah');
+  await waitFor(() => expect(whyItStayed()).toContain('This chat is offered to Noah'));
   expect(steps('cloud supersede', 'worker commit')).toEqual([]);
 });
 

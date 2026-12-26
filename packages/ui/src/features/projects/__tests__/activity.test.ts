@@ -18,7 +18,7 @@ it('says which session a teammate shared, newest first, and leaves out the perso
     makeShare({ id: 'new', title: 'Pricing copy' }),
     makeShare({ id: 'own', ownerId: OLIVIA.membershipId, title: 'My notes' }),
   ];
-  const activity = projectActivity({ sessions: [], project, sharing: { shares, members: MEMBERS } });
+  const activity = projectActivity({ project, sharing: { shares, members: MEMBERS } });
   expect(activity.map(({ who, did, what }) => [who, did, what].join(' '))).toEqual([
     `${JAMES.name} shared Pricing copy`,
     `${JAMES.name} shared a session`,

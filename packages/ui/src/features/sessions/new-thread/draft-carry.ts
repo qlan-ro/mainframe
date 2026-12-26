@@ -91,6 +91,13 @@ export function hasUnsentMessage(chatId: string): boolean {
   });
 }
 
+/** The words of that message, for a record that has to outlive the app. */
+export const unsentText = (chatId: string): string =>
+  writtenNow()
+    .filter(({ threadId, text }) => chatIdOf(threadId) === chatId && /\S/.test(text))
+    .map(({ text }) => text)
+    .join('\n\n');
+
 const isUnsentDraft = (threadId: string | null | undefined): threadId is string =>
   threadId != null && isDraftSessionId(threadId) && !chatIdOf(threadId) && !isCreatePending(threadId);
 

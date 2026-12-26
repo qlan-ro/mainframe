@@ -25,6 +25,7 @@ import { STATUS_NAMES } from './task-names';
 import type { Todo, TodoStatus } from '@/lib/api/todos';
 
 interface Props {
+  entry?: React.ReactNode;
   status: TodoStatus;
   todos: Todo[];
   shared?: readonly SharedTask[];
@@ -42,6 +43,7 @@ interface Props {
 }
 
 export function TaskColumn({
+  entry,
   status,
   todos,
   shared = [],
@@ -94,14 +96,16 @@ export function TaskColumn({
           heights once the modal itself has a min-height, so no per-column
           min-height is needed here. */}
       <div className="flex min-h-0 flex-1 flex-col gap-[9px] overflow-y-auto px-3.5 pb-5">
+        {entry}
         {shared.map((task) => (
-          <SharedTaskCard key={task.issue.id} task={task} multi={multi} onOpen={onOpenShared} />
+          <SharedTaskCard onMove={onDrop} key={task.issue.id} task={task} multi={multi} onOpen={onOpenShared} />
         ))}
         {todos.map((todo) => (
           <TaskCard
             key={todo.id}
             todo={todo}
             project={multi ? projects.find((p) => p.id === todo.project_id) : undefined}
+            onMove={onDrop}
             onEdit={onEdit}
             onDelete={onDelete}
             onStartSession={onStartSession}

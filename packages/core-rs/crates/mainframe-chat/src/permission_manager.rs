@@ -24,7 +24,7 @@ pub struct PermissionManager {
     pending_permissions: HashMap<String, VecDeque<ControlRequest>>,
     /// Requests clients were shown that are still open: waiting, or held by
     /// a Stop in flight.
-    raised: HashMap<String, HashSet<String>>,
+    raised: HashMap<String, HashMap<String, String>>,
     interrupted_chats: HashSet<String>,
     cancelled_requests: HashMap<String, VecDeque<String>>,
     /// Requests a Stop in flight took: neither answerable nor settled yet.
@@ -57,7 +57,7 @@ impl PermissionManager {
     pub(crate) fn is_raised(&self, chat_id: &str, request_id: &str) -> bool {
         self.raised
             .get(chat_id)
-            .is_some_and(|ids| ids.contains(request_id))
+            .is_some_and(|ids| ids.contains_key(request_id))
     }
 
     /// The waiting requests clients were shown, oldest first.
@@ -76,12 +76,29 @@ impl PermissionManager {
             .pending_permissions
             .get(chat_id)
             .is_some_and(|queue| queue.iter().any(|r| r.request_id == request_id));
-        waits
-            && self
-                .raised
-                .entry(chat_id.to_string())
-                .or_default()
-                .insert(request_id.to_string())
+        if !waits || self.is_raised(chat_id, request_id) {
+            return false;
+        }
+        self.raised
+            .entry(chat_id.into())
+            .or_default()
+            .insert(request_id.into(), nanoid::nanoid!());
+        true
+    }
+
+    pub(crate) fn notice_id(&self, chat_id: &str, request_id: &str) -> Option<&str> {
+        self.raised
+            .get(chat_id)?
+            .get(request_id)
+            .map(String::as_str)
+    }
+
+    pub(crate) fn for_notice(&self, chat_id: &str, id: &str) -> Option<ControlRequest> {
+        let queue = self.pending_permissions.get(chat_id)?;
+        queue
+            .iter()
+            .find(|r| self.notice_id(chat_id, &r.request_id) == Some(id))
+            .cloned()
     }
 
     fn unraise(&mut self, chat_id: &str, request_id: &str) {

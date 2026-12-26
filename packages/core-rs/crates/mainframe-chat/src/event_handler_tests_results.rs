@@ -85,7 +85,7 @@ fn a_usage_limit_ends_the_turn_in_error_and_keeps_its_evidence() {
         assert_eq!(state, Some(Some(ProcessState::Idle)), "{case}");
         let errored = h.deps.events().iter().any(|event| {
             let error = Some(ChatUpdatedReason::Error);
-            matches!(event, DaemonEvent::ChatUpdated { reason, .. } if *reason == error)
+            matches!(event, DaemonEvent::ChatUpdated { reason, chat } if *reason == error && chat.failed_at.is_some())
         });
         assert!(errored, "{case}");
         let messages = h.messages();

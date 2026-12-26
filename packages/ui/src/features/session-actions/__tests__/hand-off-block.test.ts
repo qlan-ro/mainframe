@@ -23,6 +23,7 @@ it.each<[string, Partial<HandOffFacts>, string]>([
   ['an automation chat', { automation: true }, 'Automation chats can’t be handed off'],
   ['a chat without a project', { projectless: true }, 'Only chats in a project can be handed off'],
   ['a chat that already went', { handedTo: 'Olivia', connected: false }, 'Already handed off to Olivia'],
+  ['a chat on its way', { movingTo: 'Studio', connected: false }, 'Moving to Studio'],
   ['an offline worker', { connected: false, running: true }, 'Hand off when its worker is online'],
   ['an accepted offer', { takingOver: 'Olivia' }, 'Olivia is taking over'],
   ['a pending question', { waiting: true, running: true }, 'Answer the agent, then hand off'],

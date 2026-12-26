@@ -8,6 +8,7 @@
  * picked. A new root can contain the same folder, so guard child listings too.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { workerApi } from '@/features/projects/placement/worker-client';
 import { browseFilesystem, openFolder } from '@/lib/api/files';
 import type { PickRequest } from '@/features/files/use-directory-picker';
 import { type FlatNode, type FlatTree, EMPTY_TREE, buildTree } from './picker-tree-model';
@@ -40,6 +41,7 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
 
   const includeFiles = pending?.mode === 'file';
 
+  const workerId = pending?.workerId;
   const navigate = useCallback(
     (target: string) => {
       const trimmed = target.trim();
@@ -51,7 +53,10 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
       setSelectedType(null);
       setLoading(true);
       setRootError(null);
-      openFolder(port, trimmed, { includeFiles })
+      const listing = workerId
+        ? workerApi(workerId).then(({ folders }) => folders.openFolder(0, trimmed, { includeFiles }))
+        : openFolder(port, trimmed, { includeFiles });
+      listing
         .then(({ path, entries }) => {
           if (seq !== seqRef.current) return;
           setLoading(false);
@@ -69,7 +74,7 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
           setRootError(`Couldn't open "${trimmed}". Check the path and try again.`);
         });
     },
-    [port, includeFiles],
+    [port, includeFiles, workerId],
   );
 
   // Seed on open; reset on close. Bumping seqRef invalidates any in-flight browse.

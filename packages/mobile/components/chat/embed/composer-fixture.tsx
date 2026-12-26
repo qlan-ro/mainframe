@@ -8,8 +8,9 @@ import { useComposerDrafts } from '../../../store/composer-drafts';
 import { useComposerQuoteStore } from '../../../store/composer-quote';
 import { useServersStore } from '../../../store/servers';
 
-const { request, rows, voice } = vi.hoisted(() => ({
-  voice: { send: vi.fn((_text: string) => false), expect: vi.fn() },
+const { request, rows, voice, gate } = vi.hoisted(() => ({
+  gate: { pending: false },
+  voice: { panel: null as React.ReactNode, send: vi.fn((_text: string) => false), expect: vi.fn() },
   request: vi.fn(),
   rows: [
     { messageId: 'queued-1', content: 'Water the ferns' },
@@ -62,11 +63,16 @@ vi.mock('../AttachmentSheet', () => ({
 }));
 vi.mock('../ImageLightbox', () => ({ ImageLightbox: () => null }));
 vi.mock('../composer/ComposerToolbar', () => ({
-  ComposerToolbar: ({ onSend, onAttach, isEditing }: ComponentProps<typeof ComposerToolbar>) => (
+  ComposerToolbar: ({ onSend, onCancel, onAttach, isEditing }: ComponentProps<typeof ComposerToolbar>) => (
     <>
       <button type="button" onClick={onAttach}>
         Attach
       </button>
+      {isEditing && (
+        <button data-testid="composer-cancel-edit" onClick={onCancel}>
+          Cancel
+        </button>
+      )}
       <button type="button" onClick={onSend}>
         {isEditing ? 'Save edit' : 'Send'}
       </button>
@@ -77,11 +83,21 @@ vi.mock('./TranscriptHost', () => ({
   useTranscriptHost: () => ({
     request,
     failure: null,
-    state: { chatId: 'garden', canSend: true, queueRows: rows, queuedCount: rows.length, running: true },
+    state: {
+      gatePending: gate.pending,
+      chatId: 'garden',
+      canSend: true,
+      queueRows: rows,
+      heldRows: [],
+      queuedCount: rows.length,
+      running: true,
+    },
   }),
 }));
 
 beforeEach(() => {
+  voice.panel = null;
+  gate.pending = false;
   request.mockReset().mockResolvedValue(true);
   voice.send.mockReset().mockReturnValue(false);
   voice.expect.mockReset();
@@ -93,12 +109,13 @@ beforeEach(() => {
 
 const worker = (id: string) => ({ id, label: id, host: `https://${id}.example`, pairedAt: 1 });
 
-export { request, voice };
+export { request, voice, gate };
 export const savedStorage = disk;
 export const draftField = () => screen.getByTestId('composer-input');
 export const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 export const editRow = (n: number) => {
   click('Show queued messages');
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Queued message ${n},`) }));
   click(`Edit queued message ${n}`);
 };
 

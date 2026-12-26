@@ -264,6 +264,7 @@ impl ChatManager {
         let update = self.shared.prepare_live_update(
             &chat_id,
             &ChatPatch {
+                failed_at: Some(None),
                 process_state: Some(Some(ProcessState::Working)),
                 updated_at: Some(now.to_owned()),
                 ..Default::default()
@@ -271,6 +272,7 @@ impl ChatManager {
         );
         let chat = {
             let mut guard = cell.lock_recover();
+            guard.chat.failed_at = None;
             guard.chat.process_state = Some(Some(ProcessState::Working));
             guard.chat.updated_at = now.to_owned();
             guard.chat.clone()
@@ -278,7 +280,6 @@ impl ChatManager {
         update.emit(chat, None);
     }
 
-    /// How many accepted prompts are queued behind this chat's running turn.
     pub fn queued_message_count(&self, chat_id: &str) -> usize {
         self.shared
             .queued_refs

@@ -4,6 +4,8 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import type { ComponentProps } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Composer } from '../Composer';
+import { useChatsStore } from '../../../store/chats';
+import { AgentOutboxChip } from '../AgentOutboxChip';
 import { EmbeddedComposer } from './EmbeddedComposer';
 import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 
@@ -11,7 +13,12 @@ const { request, adapter, run, voice } = vi.hoisted(() => ({
   voice: { send: vi.fn((_text: string) => false), expect: vi.fn() },
   request: vi.fn(),
   adapter: { id: 'codex', capabilities: { steer: true } },
-  run: { stopping: false, heldRows: [] as Array<{ messageId: string; content: string; unconfirmed?: boolean }> },
+  run: {
+    pause: {} as object,
+    gatePending: false,
+    stopping: false,
+    heldRows: [] as Array<{ messageId: string; content: string; unconfirmed?: boolean }>,
+  },
 }));
 
 vi.mock('../../../lib/shared-bots/directory', () => ({ useSharedDirectory: () => undefined }));
@@ -30,9 +37,10 @@ vi.mock('./TranscriptHost', () => ({
     failure: null,
     state: {
       chatId: 'chat-1',
+      gatePending: run.gatePending,
       canSend: true,
       queueRows: [
-        { messageId: 'message-1', content: 'First draft' },
+        { messageId: 'message-1', content: 'First draft', ...run.pause },
         { messageId: 'message-2', content: 'Second draft' },
       ],
       heldRows: run.heldRows,
@@ -49,6 +57,7 @@ vi.mock('expo-secure-store', () => ({}));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {} },
 }));
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 
 vi.mock('../Composer', () => ({
@@ -69,14 +78,27 @@ beforeEach(() => {
   request.mockReset().mockResolvedValue(true);
   voice.send.mockReset().mockReturnValue(false);
   voice.expect.mockReset();
+  run.pause = {};
+  useChatsStore.setState({ chats: [] });
+  run.gatePending = false;
   run.stopping = false;
   run.heldRows = [];
+});
+
+it('keeps the draft mounted while a request waits and brings it back on demand', () => {
+  run.gatePending = true;
+  const { getByText, getByLabelText } = render(<EmbeddedComposer chatId="chat-1" />);
+  const draft = getByLabelText('Draft');
+  expect(draft).not.toBeVisible();
+  fireEvent.click(getByText('Write a message'));
+  expect(draft).toBeVisible();
 });
 
 it('prefills the selected queued message and submits its edit', () => {
   const wrote = vi.fn();
   const { getByRole, getByText } = render(<EmbeddedComposer chatId="chat-1" onWrote={wrote} />);
   fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
+  fireEvent.click(getByRole('button', { name: /^Queued message 2,/ }));
   fireEvent.click(getByRole('button', { name: 'Edit queued message 2' }));
 
   expect(getByText('Editing')).toBeTruthy();
@@ -98,6 +120,7 @@ it('removes the selected queued message', () => {
   const { getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
 
   fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
+  fireEvent.click(getByRole('button', { name: /^Queued message 1,/ }));
   fireEvent.click(getByRole('button', { name: 'Remove queued message 1' }));
 
   expect(request).toHaveBeenCalledExactlyOnceWith('chat-1', {
@@ -116,10 +139,12 @@ it('lists what a Stop or a lost reply gave back before the queue, and sends it a
   const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   const { getAllByRole, getAllByText, getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
   fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
+  fireEvent.click(getByRole('button', { name: /^Queued message 2,/ }));
 
   expect(getAllByText('Not sent')).toHaveLength(2);
   expect(getAllByText('May have been sent')).toHaveLength(1);
-  expect(getAllByRole('button', { name: /Remove queued message/ })).toHaveLength(5);
+  expect(getAllByRole('button', { name: /^Queued message / })).toHaveLength(5);
+  expect(getAllByRole('button', { name: /Remove queued message/ })).toHaveLength(1);
   fireEvent.click(getByRole('button', { name: 'Send all 3 held messages, 1 may have been sent' }));
   const buttons = alert.mock.calls[0]?.[2] ?? [];
   act(() => buttons.find((button) => button.text === 'Send all 3')?.onPress?.());
@@ -201,4 +226,20 @@ it('sends typed text the ordinary way when voice cannot take it', () => {
     steer: undefined,
     images: [],
   });
+});
+
+it.each([
+  { action: 'Resume', heldByWork: false },
+  { action: 'Send now', heldByWork: true },
+])('keeps $action on the closed activity line and opens the queue alongside results', ({ action, heldByWork }) => {
+  run.pause = { pauseReason: 'Paused', heldByWork };
+  const agentOutbox = [{ entryId: 'e1', fromChatId: 'task', preview: 'Build report' }];
+  useChatsStore.setState({ chats: [{ id: 'chat-1', agentOutbox } as unknown as Chat] });
+  const view = render(<EmbeddedComposer chatId="chat-1" activity={<AgentOutboxChip chatId="chat-1" />} />);
+  expect(view.getByRole('button', { name: action })).toBeVisible();
+  expect(view.queryByText('Build report')).toBeNull();
+  fireEvent.click(view.getByRole('button', { name: 'Show activity' }));
+  expect(view.getByText('Build report')).toBeVisible();
+  expect(view.getByText('First draft')).toBeVisible();
+  expect(view.getByRole('button', { name: action })).toBeVisible();
 });

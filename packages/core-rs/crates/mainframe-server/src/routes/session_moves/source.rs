@@ -11,7 +11,7 @@ use mainframe_db::session_moves::{self, SourceMove};
 use mainframe_db::{DatabaseManager, DbError};
 use mainframe_git::{
     ContinuationPayload, DestinationAdvert, PreparedContinuation, prepare_continuation,
-    recheck_source, source_remote,
+    recheck_source,
 };
 use mainframe_types::moved_state::MovedSettings;
 use serde_json::json;
@@ -23,6 +23,19 @@ pub(super) struct Check {
     pub(super) advert: DestinationAdvert,
     pub(super) fingerprint: String,
     pub(super) updated_at: String,
+    /// What the review's own `leaveOut` was.
+    #[serde(default)]
+    pub(super) leave_out: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Review {
+    #[serde(flatten)]
+    advert: DestinationAdvert,
+    /// New files to keep here, by their exact path in the checkout.
+    #[serde(default)]
+    leave_out: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -95,14 +108,15 @@ pub(super) async fn source(
 pub(super) async fn review(
     State(ctx): State<Arc<AppCtx>>,
     Path(id): Path<String>,
-    body: RequestJson<DestinationAdvert>,
+    body: RequestJson<Review>,
 ) -> Result<Response, ApiError> {
-    let advert = body.0?;
+    let Review { advert, leave_out } = body.0?;
+    check_left_out(&leave_out)?;
     let _guard = lock(&ctx, &id).await?;
     // Loading history can update the chat, so its stamp is read afterwards.
     let scheduled = scheduled::of(&ctx, &id).await;
     let (path, updated_at) = source(&ctx, &id, None).await?;
-    let prepared = prepare_continuation(&path, &advert)
+    let prepared = prepare_continuation(&path, &advert, &leave_out)
         .await
         .map_err(git_error)?;
     let losses = bot_exchanges::losses(&bot_exchanges::read(&ctx, &id).await?);
@@ -118,38 +132,6 @@ pub(super) async fn review(
         "losses": losses,
         "scheduled": scheduled,
     })))
-}
-
-/// Where another worker could clone this session's project from.
-pub(super) async fn remote(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-) -> Result<Response, ApiError> {
-    let (path, _) = source(&ctx, &id, None).await?;
-    clone_source(&path).await
-}
-
-/// [`remote`] for a project, when no session of it is chosen yet.
-pub(super) async fn project_remote(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-) -> Result<Response, ApiError> {
-    let project = ctx.require_project(&id).await?;
-    clone_source(project.path.as_ref()).await
-}
-
-async fn clone_source(path: &std::path::Path) -> Result<Response, ApiError> {
-    let answer = match source_remote(path).await {
-        Ok(Some(found)) => {
-            json!({"remote":{"name":found.name,"url":found.address.as_str()},"reason":null})
-        }
-        Ok(None) => json!({"remote":null,"reason":"This project has no Git remote to clone from."}),
-        Err(error @ ContinuationError::UnsupportedRemote(_)) => {
-            json!({"remote":null,"reason":error.to_string()})
-        }
-        Err(error) => return Err(git_error(error)),
-    };
-    Ok(ok(answer))
 }
 
 type MoveGuard = tokio::sync::OwnedMutexGuard<()>;
@@ -176,8 +158,9 @@ pub(super) async fn capture(
     id: &str,
     check: &Check,
 ) -> Result<PreparedContinuation, ApiError> {
+    check_left_out(&check.leave_out)?;
     let (path, _) = source(ctx, id, Some(&check.updated_at)).await?;
-    let prepared = prepare_continuation(&path, &check.advert)
+    let prepared = prepare_continuation(&path, &check.advert, &check.leave_out)
         .await
         .map_err(git_error)?;
     if prepared.payload.manifest.fingerprint != check.fingerprint {
@@ -187,6 +170,7 @@ pub(super) async fn capture(
 }
 
 fn check_link(check: &Check, link: &SourceMove) -> Result<(), ApiError> {
+    check_left_out(&check.leave_out)?;
     Receipt {
         move_id: link.move_id.clone(),
         fingerprint: link.fingerprint.clone(),
@@ -210,10 +194,11 @@ pub(super) async fn commit(
 ) -> Result<Response, ApiError> {
     let Commit {
         check,
-        link,
+        mut link,
         settings,
     } = body.0?;
     check_link(&check, &link)?;
+    link.left_out.clone_from(&check.leave_out);
     if let Some(existing) = load(&ctx, &id).await? {
         if existing == link {
             stop_moved(&ctx, &id).await;
@@ -224,7 +209,7 @@ pub(super) async fn commit(
     let guard = lock(&ctx, &id).await?;
     handoffs::refuse_offered(&ctx, &id).await?;
     let (root, _) = source(&ctx, &id, Some(&check.updated_at)).await?;
-    recheck_source(&root, &check.advert, &link.fingerprint)
+    recheck_source(&root, &check.advert, &check.leave_out, &link.fingerprint)
         .await
         .map_err(git_error)?;
     let (record, chat, told) = (link.clone(), id.clone(), settings.clone());

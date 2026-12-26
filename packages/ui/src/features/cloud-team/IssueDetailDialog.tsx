@@ -4,7 +4,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Separator } from '@/components/ui/separator';
 import { CloudAway } from '../cloud/CloudAway';
 import { useDiscardGuard } from '../shared/use-discard-guard';
-import { memberNameByMembership } from './cloud-errors';
+import { IssueSession } from '../tasks/shared/IssueSession';
+import { formatShortDate, memberNameByMembership } from './cloud-errors';
 import { IssueComments } from './IssueComments';
 import { ConflictBanner, IssueFieldsForm } from './IssueFieldsForm';
 import { NOTHING_UNSENT, useReportUnsent, type Unsent } from './unsent';
@@ -55,12 +56,12 @@ export function IssueDetailDialog({
         data-testid="cloud-issues-detail-dialog"
         onInteractOutside={keepOpen}
       >
-        <DialogHeader className="pr-8">
-          <DialogTitle>Shared task</DialogTitle>
-          <DialogDescription className="wrap-anywhere">
-            {issue ? `Created by ${memberNameByMembership(members, issue.authorId)}` : `In ${project.name}`}
-          </DialogDescription>
-        </DialogHeader>
+        {!issue && (
+          <DialogHeader className="pr-8">
+            <DialogTitle>Shared task</DialogTitle>
+            <DialogDescription>In {project.name}</DialogDescription>
+          </DialogHeader>
+        )}
         <CloudAway />
         {loadingIssue && (
           <p role="status" className="text-sm text-muted-foreground" data-testid="cloud-issues-detail-loading">
@@ -81,6 +82,8 @@ export function IssueDetailDialog({
             members={members}
             onUpdated={onUpdated}
             onChanged={onChanged}
+            close={leave}
+            commentPending={comment.changed || comment.saving}
             reportFields={reportFields}
             reportComment={reportComment}
           />
@@ -92,11 +95,15 @@ export function IssueDetailDialog({
 
 function IssueDetailBody({
   members,
+  close,
+  commentPending,
   reportFields,
   reportComment,
   ...props
 }: Pick<IssueDetailDialogProps, 'api' | 'project' | 'members' | 'onUpdated' | 'onChanged'> & {
   issue: CloudIssue;
+  close: () => void;
+  commentPending: boolean;
   reportFields: (unsent: Unsent) => void;
   reportComment: (unsent: Unsent) => void;
 }) {
@@ -106,26 +113,37 @@ function IssueDetailBody({
   useReportUnsent(edit, reportFields);
   return (
     <div className="grid gap-4">
-      {conflict && (
-        <ConflictBanner
-          latest={conflict}
-          members={members}
-          busy={saving}
-          onReload={() => edit.apply(conflict)}
-          onOverwrite={() => void edit.save(conflict.revision)}
-        />
-      )}
       <IssueFieldsForm
         {...fields}
+        byline={`${project.name} · ${formatShortDate(issue.createdAt)} · ${issue.authorId === project.membershipId ? 'You' : memberNameByMembership(members, issue.authorId)}`}
+        changed={edit.changed && !conflict}
+        onCancel={() => edit.apply(edit.base)}
         members={members}
-        saving={saving}
+        saving={saving || !!conflict}
+        notes={edit.notes}
         saveError={edit.error}
         onTitleChange={(title) => change({ title })}
         onDescriptionChange={(description) => change({ description })}
-        onStatusChange={(status) => change({ status })}
-        onAssigneeChange={(assigneeId) => change({ assigneeId })}
+        onStatusChange={(status) => void edit.save({ ...fields, status })}
+        onAssigneeChange={(assigneeId) => void edit.save({ ...fields, assigneeId })}
         onSave={() => void edit.save()}
       />
+      {conflict && (
+        <ConflictBanner
+          key={conflict.keys[0]}
+          latest={conflict.latest}
+          field={conflict.keys[0]!}
+          members={members}
+          busy={saving}
+          onReload={() => edit.resolve(false)}
+          onOverwrite={() => edit.resolve(true)}
+        />
+      )}
+      {!commentPending && !edit.changed && !saving && (
+        <div className="flex flex-wrap justify-end gap-2">
+          <IssueSession project={project} issue={edit.base} close={close} />
+        </div>
+      )}
       <Separator />
       <IssueComments
         api={api}

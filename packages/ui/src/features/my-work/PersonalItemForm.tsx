@@ -1,25 +1,41 @@
+import { useTodayMatches } from './use-today-matches';
 import { useState, type Ref } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { PersonalItem } from './my-work-storage';
+import type { PersonalItem, TodayItem } from './my-work-storage';
 
 interface Props {
   item?: PersonalItem;
   projects: Project[];
+  items?: TodayItem[];
+  pick?: (item: TodayItem) => void;
   save: (item: PersonalItem) => void;
   cancel?: () => void;
   titleRef?: Ref<HTMLInputElement>;
 }
 
 /** Adds or edits one item. A new item asks for its project only once it has a title. */
-export function PersonalItemForm({ item, projects, save, cancel, titleRef }: Props) {
+export function PersonalItemForm({ item, items = [], pick, projects, save, cancel, titleRef }: Props) {
   const [title, setTitle] = useState(item?.title ?? '');
   const [projectId, setProjectId] = useState(item?.projectId ?? null);
   const testId = item ? `my-work-edit-${item.id}` : 'my-work-add';
 
+  const [index, highlight] = useState(-1);
+  const matches = useTodayMatches(
+    item ? '' : title,
+    projects.filter((p) => !projectId || p.id === projectId).map((p) => p.id),
+    items,
+  );
+  function choose(entry: TodayItem) {
+    pick?.(entry);
+    setTitle('');
+    setProjectId(null);
+    highlight(-1);
+  }
   function submit() {
+    if (matches[index]) return choose(matches[index].item);
     if (!title.trim()) return;
     const { id, done } = item ?? { id: crypto.randomUUID(), done: false };
     save({ kind: 'personal', id, done, title: title.trim(), projectId });
@@ -33,6 +49,14 @@ export function PersonalItemForm({ item, projects, save, cancel, titleRef }: Pro
       className="flex flex-wrap items-center gap-2 py-1"
       onKeyDown={(event) => {
         if (event.key === 'Escape') cancel?.();
+        if (
+          matches.length &&
+          event.target instanceof HTMLInputElement &&
+          ['ArrowDown', 'ArrowUp'].includes(event.key)
+        ) {
+          event.preventDefault();
+          highlight(Math.max(-1, Math.min(matches.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1))));
+        }
       }}
       onSubmit={(event) => {
         event.preventDefault();
@@ -46,22 +70,35 @@ export function PersonalItemForm({ item, projects, save, cancel, titleRef }: Pro
         aria-label={item ? 'Item title' : 'New item for today'}
         placeholder="Add an item"
         value={title}
-        onChange={(event) => setTitle(event.target.value)}
+        onChange={(event) => {
+          setTitle(event.target.value);
+          highlight(-1);
+        }}
         data-testid={`${testId}-title`}
       />
       {(item || title) && (
         <span className="flex min-w-0 items-center gap-2">
           <ProjectSelect projects={projects} projectId={projectId} changeProject={setProjectId} testId={testId} />
-          {cancel && (
-            <Button size="sm" variant="outline" onClick={cancel} data-testid={`${testId}-cancel`}>
-              Cancel
+          {!item && (
+            <Button type="submit" variant="outline" disabled={!title.trim()} data-testid={testId}>
+              Add
             </Button>
           )}
-          <Button type="submit" size="sm" variant="outline" disabled={!title.trim()} data-testid={testId}>
-            {item ? 'Save' : 'Add'}
-          </Button>
         </span>
       )}
+      {matches.map(({ title: name, item: entry }, i) => (
+        <Button
+          type="button"
+          key={entry.id}
+          data-testid={'my-work-match-' + entry.id}
+          variant="ghost"
+          aria-current={index === i}
+          className="w-full justify-start truncate aria-current:bg-muted"
+          onClick={() => choose(entry)}
+        >
+          {name}
+        </Button>
+      ))}
     </form>
   );
 }

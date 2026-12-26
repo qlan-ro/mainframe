@@ -2,6 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import React from 'react';
 
+vi.mock('react-native', async (original) => ({
+  ...(await original<object>()),
+  Switch: ({ value }: { value: boolean }) => <input type="checkbox" checked={value} readOnly />,
+}));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
   const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
@@ -177,4 +181,14 @@ describe('ModelSheetBody', () => {
       );
     });
   });
+});
+
+it('offers Plan mode only on supported providers', () => {
+  const config = baseConfig();
+  const sheet = () => <ModelSheetBody config={config} onNavigate={vi.fn()} />;
+  const view = render(sheet());
+  expect(view.queryByText('Plan mode')).toBeNull();
+  view.rerender(<ModelSheetBody config={{ ...config, planSupported: true }} onNavigate={vi.fn()} />);
+  fireEvent.click(view.getByText('Plan mode'));
+  expect(config.togglePlan).toHaveBeenCalledOnce();
 });

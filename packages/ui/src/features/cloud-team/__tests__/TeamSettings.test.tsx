@@ -1,7 +1,8 @@
+import { DeleteRow } from '../DeleteSharedProject';
 import type { ComponentProps } from 'react';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloudError, type CloudMember, type CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { makeWaiting } from '../../shared-sessions/__tests__/fixtures';
 import { TeamSettings } from '../index';
@@ -15,7 +16,11 @@ import {
   pendingLink,
 } from './fixtures';
 
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
+});
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.restoreAllMocks();
 });
@@ -56,7 +61,7 @@ describe('inviting', () => {
   });
 
   it('creates a link once, copies it and shows when it expires', async () => {
-    const { user, props } = setup();
+    const { user, props } = setup({ project: null });
     await user.click(await screen.findByTestId('cloud-team-invite-open'));
     await user.click(screen.getByTestId('cloud-team-invite-create'));
     expect(await screen.findByTestId('cloud-team-invite-link')).toHaveValue(invitationUrl);
@@ -89,13 +94,31 @@ describe('inviting', () => {
     expect(api.promote).toHaveBeenCalledOnce();
   });
 
-  it('describes the shared project, not the local copy it is opened from', async () => {
-    const { user } = setup({ local: { id: 'my-local-copy', name: 'Private folder' } });
+  it('forgets a used link when the list refreshes', async () => {
+    const { user, api, props, view } = setup();
     await user.click(await screen.findByTestId('cloud-team-invite-open'));
-    const dialog = screen.getByTestId('cloud-team-invite-dialog');
-    expect(dialog).toHaveTextContent('Invite to Northwind');
-    expect(dialog).not.toHaveTextContent(/my-local-copy|private folder/i);
-    expect(dialog).toHaveTextContent(/New members can use the workers .* read the shared bot conversations/);
+    await screen.findByRole('button', { name: 'Copy link' });
+    vi.setSystemTime(new Date('2026-12-27T12:00:00Z'));
+    vi.mocked(api.pending).mockResolvedValueOnce([]);
+    view.rerender(<TeamSettings {...props} project={{ ...ownerProject }} />);
+    await waitFor(() => expect(screen.queryByTestId('cloud-team-pending-inv-1')).toBeNull());
+    view.rerender(<TeamSettings {...props} project={{ ...ownerProject }} />);
+    expect(await screen.findByRole('button', { name: 'Replace link' })).toBeInTheDocument();
+  });
+
+  it('copies a pending link again after reopening without creating another', async () => {
+    const { user, api, view, props } = setup();
+    await user.click(await screen.findByTestId('cloud-team-invite-open'));
+    view.unmount();
+    await navigator.clipboard.writeText('');
+    render(<TeamSettings {...props} />);
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
+    expect(await navigator.clipboard.readText()).toBe(invitationUrl);
+    expect(api.invite).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull();
+    await user.type(await screen.findByTestId('cloud-team-pending-inv-1-name'), 'Alex');
+    await choose(user, 'cloud-team-pending-inv-1-manage', 'cloud-team-withdraw-inv-1');
+    expect(await screen.findByRole('alertdialog')).toHaveAccessibleName('Withdraw the invitation for Alex?');
   });
 });
 
@@ -141,7 +164,9 @@ describe('managing people', () => {
   });
 
   it('keeps the dialog open with the reason when a change fails', async () => {
-    const { api, user } = setup();
+    const api = createMockCloudApi();
+    const user = userEvent.setup();
+    render(<DeleteRow api={api} project={ownerProject} />);
     vi.mocked(api.deleteProject).mockRejectedValue(new CloudError(503, 'unavailable', 'Cloud is busy.'));
     await user.click(await screen.findByTestId('cloud-team-delete-project'));
     expect(screen.getByTestId('cloud-team-action-dialog')).toHaveTextContent('You can’t share this project again.');
@@ -149,19 +174,28 @@ describe('managing people', () => {
     expect(await screen.findByTestId('cloud-team-action-error')).toHaveTextContent('Cloud is busy.');
   });
 
-  it('makes the owner hand over the project before leaving', async () => {
-    setup();
-    const row = await screen.findByTestId('cloud-team-leave-row');
-    expect(row).toHaveTextContent('Make another member the owner before you leave.');
-    expect(within(row).getByTestId('cloud-team-leave')).toBeDisabled();
+  it('retries leaving without transferring ownership again', async () => {
+    const { user, api, props } = setup();
+    vi.mocked(api.remove).mockRejectedValueOnce(new Error('Offline'));
+    await choose(user, 'cloud-team-self', 'cloud-team-leave');
+    await user.click(screen.getByRole('combobox', { name: 'New owner' }));
+    await user.click(await screen.findByRole('option', { name: 'Olivia' }));
+    await user.click(screen.getByRole('button', { name: 'Make owner and leave' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Olivia now owns Northwind');
+    expect(props.onChanged).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Retry leaving' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(api.transfer).toHaveBeenCalledOnce();
+    expect(api.transfer).toHaveBeenCalledWith(ownerProject.id, oliviaMember.membershipId);
+    expect(api.remove).toHaveBeenCalledTimes(2);
+    expect(props.onChanged).toHaveBeenCalledOnce();
   });
 
-  it('tells an owner who is alone to delete the project, since nobody can take it over', async () => {
+  it('keeps deletion in General and hides Leave for a sole owner', async () => {
     setup({ api: createMockCloudApi({ members: vi.fn().mockResolvedValue([jamesMember]) }) });
     await screen.findByTestId('cloud-team-member-mem-james');
-    const row = screen.getByTestId('cloud-team-leave-row');
-    expect(row).toHaveTextContent('You’re the only member. To stop sharing, delete the project.');
-    expect(row).not.toHaveTextContent('Make another member the owner');
+    expect(screen.queryByTestId('cloud-team-self')).toBeNull();
+    expect(screen.queryByTestId('cloud-team-delete-project')).toBeNull();
   });
 
   it('lets a member leave and offers no owner controls', async () => {
@@ -170,7 +204,7 @@ describe('managing people', () => {
     for (const id of ['cloud-team-invite-open', 'cloud-team-delete-project', 'cloud-team-manage-mem-james'])
       expect(screen.queryByTestId(id)).toBeNull();
     expect(api.pending).not.toHaveBeenCalled();
-    await user.click(screen.getByTestId('cloud-team-leave'));
+    await choose(user, 'cloud-team-self', 'cloud-team-leave');
     await user.click(screen.getByTestId('cloud-team-action-confirm'));
     expect(api.remove).toHaveBeenCalledWith(memberProject.id, memberProject.membershipId);
     await waitFor(() => expect(props.onChanged).toHaveBeenCalled());

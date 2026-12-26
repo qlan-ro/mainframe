@@ -54,11 +54,36 @@ it('keeps desktop membership, grouping and fork order for a scoped mobile list',
     { unread: new Set([parent.id]), now },
   );
   expect(groups.map(({ label, rows }) => [label, rows.map(({ id }) => id)])).toEqual([
-    ['Pinned', [parent.id, 'Draft planting map']],
+    ['Needs you', [parent.id]],
+    ['Today', ['Draft planting map']],
     ['No project', ['Scratch notes']],
   ]);
-  expect(groups[0]?.rows).toMatchObject([{ attention: true, unread: true, depth: 0 }, { depth: 1 }]);
-  expect(groups[1]?.rows[0]).toMatchObject({ working: true });
+  expect(groups[0]?.rows).toMatchObject([{ attention: true, unread: true, depth: 0 }]);
+  expect(groups[2]?.rows[0]).toMatchObject({ working: true });
+});
+
+it('keeps new failures above pinned work until read and sends plans to the whole session', () => {
+  const failed = { ...chat('Tests'), failedAt: '2026-12-07T12:00:00Z' };
+  const plan = { ...chat('Plan', { displayStatus: 'waiting' }), waitingReason: 'plan' as const };
+  const filters = {
+    filterProjectIds: new Set<string>(),
+    statusFilter: 'all' as const,
+    selectedTags: new Set<string>(),
+    selectedSynthetic: new Set<never>(),
+  };
+  const list = (seen = new Map<string, string>()) =>
+    mobileSessionGroups(listedMobileSessions([failed, plan], new Set(), seen), [], filters, 'recent', '', { now });
+  expect(list()[0]).toMatchObject({
+    label: 'Needs you',
+    rows: [
+      { id: 'Tests', failed: true },
+      { id: 'Plan', reason: 'Plan', answerable: false },
+    ],
+  });
+  expect(list(new Map([[failed.id, failed.failedAt]])).map((g) => g.rows.map((r) => r.id))).toEqual([
+    ['Plan'],
+    ['Tests'],
+  ]);
 });
 
 it('marks a chat with a proposal or a suggested hand-off like one that asks for permission', () => {
@@ -117,5 +142,5 @@ it('names the project of a session whose title is used in another project too', 
   };
   const groups = mobileSessionGroups(listedMobileSessions(chats), projects, all, 'recent', '', { now });
   const named = groups.flatMap(({ rows }) => rows.map(({ id, project }) => [id, project]));
-  expect(Object.fromEntries(named)).toEqual({ one: 'Orchard', two: 'Nursery', three: undefined, four: undefined });
+  expect(Object.fromEntries(named)).toEqual({ one: 'Orchard', two: 'Nursery', three: 'Orchard', four: 'Orchard' });
 });

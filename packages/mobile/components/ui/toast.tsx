@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AccessibilityInfo, View } from 'react-native';
+import { AccessibilityInfo, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
 import { Text } from './text';
@@ -14,6 +14,7 @@ const visibleFor = (message: string) => Math.max(VISIBLE_MS, Math.min(message.le
 /** Mounted once in the root layout; `showToast()` from anywhere raises it. */
 export function ToastHost() {
   const message = useToastStore((s) => s.message);
+  const undo = useToastStore((s) => s.undo);
   const nonce = useToastStore((s) => s.nonce);
   const hide = useToastStore((s) => s.hide);
   const insets = useSafeAreaInsets();
@@ -23,16 +24,16 @@ export function ToastHost() {
 
   useEffect(() => {
     if (!message) return;
-    AccessibilityInfo.announceForAccessibility(message);
-    const id = setTimeout(hide, visibleFor(message));
+    AccessibilityInfo.announceForAccessibility(undo ? message + '. Undo available' : message);
+    const id = setTimeout(hide, undo ? 6000 : visibleFor(message));
     return () => clearTimeout(id);
-  }, [message, nonce, hide]);
+  }, [message, nonce, undo, hide]);
 
   if (!message) return null;
 
   return (
     <View
-      pointerEvents="none"
+      pointerEvents="box-none"
       style={{
         position: 'absolute',
         left: 0,
@@ -53,9 +54,21 @@ export function ToastHost() {
           shadowRadius: 12,
           elevation: 8,
         }}
-        className="mx-6 rounded-[20px] bg-mv-pop-bg px-4 py-2"
+        className="mx-6 flex-row items-center rounded-[20px] bg-mv-pop-bg px-4 py-2"
       >
         <Text className="text-center text-mv-15 font-medium text-mv-text">{message}</Text>
+        {undo && (
+          <Pressable
+            accessibilityRole="button"
+            className="min-h-11 justify-center pl-4"
+            onPress={() => {
+              hide();
+              undo();
+            }}
+          >
+            <Text className="text-mv-accent-ink">Undo</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );

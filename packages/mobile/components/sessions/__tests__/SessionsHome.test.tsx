@@ -39,8 +39,8 @@ vi.mock('react-native', async (original) => ({
 }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0 }) }));
 
-const parent = { id: 'parent', title: 'Inventory', adapter: 'claude', time: 'now' };
-const recent = { id: 'recent', title: 'Restock', adapter: 'claude', time: '1m' };
+const parent = { id: 'parent', title: 'Inventory', time: 'now' };
+const recent = { id: 'recent', title: 'Restock', time: '1m' };
 const props: SessionsHomeProps = {
   activeSessions: [parent],
   recentSessions: [recent],

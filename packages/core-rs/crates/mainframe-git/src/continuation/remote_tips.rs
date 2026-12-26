@@ -114,7 +114,10 @@ mod tests {
         commit(&fx.mac, "later.txt").await;
         fetch_destination(&fx.mac, &network()).await.unwrap();
         let advert = advertise_remote(&fx.mac, &network()).await.unwrap();
-        let review = prepare_continuation(&fx.mac, &advert).await.unwrap().review;
+        let review = prepare_continuation(&fx.mac, &advert, &[])
+            .await
+            .unwrap()
+            .review;
         assert_eq!(review.commits.total, 2, "the pushed one travels again");
         fetch_destination(&fx.server, &network()).await.unwrap();
         assert!(has_commit(&fx.server, &review.manifest.base).await.unwrap());

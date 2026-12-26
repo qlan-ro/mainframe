@@ -10,8 +10,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { pathEnd } from '../sessions/run-on/panel-parts';
 import { defaultCloneFolder } from './clone-project';
 import type { DestinationOptions } from './use-destinations';
-import { lacksCode, type Landing } from './landing';
-import type { MoveChoice } from './use-move-dialog';
+import { lacksCode, type Landing, type MoveChoice } from './landing';
 
 /** The project option that adds the project instead of choosing one. */
 const CLONE = 'clone';
@@ -59,6 +58,8 @@ export function Field({ id, label, children }: { id: string; label: string; chil
 function Picker(props: {
   id: string;
   value?: string;
+  /** Stands for the chosen option, where the list says more about it. */
+  shown?: string;
   placeholder: string;
   disabled?: boolean;
   onChange: (value: string) => void;
@@ -67,7 +68,7 @@ function Picker(props: {
   return (
     <Select value={props.value ?? ''} onValueChange={props.onChange} disabled={props.disabled}>
       <SelectTrigger id={props.id} data-testid={props.id} className="w-full min-w-0">
-        <SelectValue placeholder={props.placeholder} />
+        <SelectValue placeholder={props.placeholder}>{props.shown}</SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
         {props.children}
@@ -75,6 +76,8 @@ function Picker(props: {
     </Select>
   );
 }
+
+const connecting = (worker: string) => `Connecting to ${workerInSentence(worker)}…`;
 
 const CLONING: Record<CloneProgress['phase'], string> = {
   connecting: 'Connecting to the repository…',
@@ -137,61 +140,77 @@ interface WorkerFieldsProps {
   onPick: (picked: Picked) => void;
 }
 
-export function WorkerFields(props: WorkerFieldsProps) {
-  const { worker, name, options, project, adapter, folder, empty, disabled, onPick } = props;
-  const none = options?.adapters.length === 0;
-  const loading = `Connecting to ${workerInSentence(worker)}…`;
+function ProjectField({ name, options, project, empty, disabled, worker, onPick }: WorkerFieldsProps) {
+  const chosen = options?.projects.find((p) => p.id === project);
   return (
-    <>
-      <Field id="hand-off-project" label={`Project on ${workerInSentence(worker)}`}>
-        <Picker
-          id="hand-off-project"
-          value={project}
-          placeholder={options ? 'Choose a project' : loading}
-          disabled={disabled || !options}
-          onChange={(value) => onPick({ project: value })}
-        >
-          {options?.projects.map((p) => (
-            <SelectItem
-              key={p.id}
-              value={p.id}
-              data-testid={`hand-off-project-${p.id}`}
-              className="*:[span]:last:min-w-0"
-            >
-              <FadeLabel className="max-w-full shrink-0">{p.name}</FadeLabel>
-              <FadeLabel title={p.path} className="font-mono text-muted-foreground">
-                {pathEnd(p.path)}
-              </FadeLabel>
-            </SelectItem>
-          ))}
-          {!empty && (
-            <SelectItem value={CLONE} data-testid="hand-off-project-clone">
-              <FadeLabel>Clone {name} there</FadeLabel>
-            </SelectItem>
-          )}
-        </Picker>
-      </Field>
+    <Field id="hand-off-project" label="Project">
+      <Picker
+        id="hand-off-project"
+        value={project}
+        shown={chosen?.name}
+        placeholder={options ? 'Choose a project' : connecting(worker)}
+        disabled={disabled || !options}
+        onChange={(value) => onPick({ project: value })}
+      >
+        {options?.projects.map((p) => (
+          <SelectItem
+            key={p.id}
+            value={p.id}
+            data-testid={`hand-off-project-${p.id}`}
+            className="*:[span]:last:min-w-0"
+          >
+            <FadeLabel className="max-w-full shrink-0">{p.name}</FadeLabel>
+            <FadeLabel title={p.path} className="font-mono text-muted-foreground">
+              {pathEnd(p.path)}
+            </FadeLabel>
+          </SelectItem>
+        ))}
+        {!empty && (
+          <SelectItem value={CLONE} data-testid="hand-off-project-clone">
+            <FadeLabel>Clone {name} there</FadeLabel>
+          </SelectItem>
+        )}
+      </Picker>
+    </Field>
+  );
+}
+
+function ProviderField({ options, adapter, disabled, worker, onPick }: WorkerFieldsProps) {
+  const none = options?.adapters.length === 0;
+  return (
+    <Field id="hand-off-provider" label="Provider">
+      <Picker
+        id="hand-off-provider"
+        value={adapter}
+        placeholder={none ? 'No provider installed' : options ? 'Choose a provider' : connecting(worker)}
+        disabled={disabled || !options?.adapters.length}
+        onChange={(value) => onPick({ adapter: value })}
+      >
+        {options?.adapters.map((a) => (
+          <SelectItem key={a.id} value={a.id} data-testid={`hand-off-provider-${a.id}`}>
+            <FadeLabel>{a.name}</FadeLabel>
+          </SelectItem>
+        ))}
+      </Picker>
+    </Field>
+  );
+}
+
+export function WorkerFields(props: WorkerFieldsProps) {
+  const { worker, options, folder } = props;
+  const there = workerInSentence(worker);
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <ProjectField {...props} />
+        <ProviderField {...props} />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {options?.adapters.length === 0
+          ? `Install Claude Code or Codex on ${there} first.`
+          : `Replies use the account signed in on ${there}.`}
+      </p>
       {folder !== undefined && <CloneFolder {...props} folder={folder} />}
-      <Field id="hand-off-provider" label="Provider">
-        <Picker
-          id="hand-off-provider"
-          value={adapter}
-          placeholder={none ? 'No provider installed' : options ? 'Choose a provider' : loading}
-          disabled={disabled || !options?.adapters.length}
-          onChange={(value) => onPick({ adapter: value })}
-        >
-          {options?.adapters.map((a) => (
-            <SelectItem key={a.id} value={a.id} data-testid={`hand-off-provider-${a.id}`}>
-              <FadeLabel>{a.name}</FadeLabel>
-            </SelectItem>
-          ))}
-        </Picker>
-        <p className="text-xs text-muted-foreground">
-          {none
-            ? `Install Claude Code or Codex on ${workerInSentence(worker)} first.`
-            : `Replies use the account signed in on ${workerInSentence(worker)}.`}
-        </p>
-      </Field>
-    </>
+    </div>
   );
 }

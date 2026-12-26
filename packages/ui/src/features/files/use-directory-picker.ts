@@ -12,17 +12,23 @@ import { create } from 'zustand';
 
 export interface PickRequest {
   mode: 'directory' | 'file';
+  workerId?: string;
+  scope?: string;
+  existing?: string[];
+  onMultiple?: (paths: string[]) => void;
 }
 
 interface DirectoryPickerState {
+  serial: number;
   pending: PickRequest | null;
-  pickDirectory: (opts: { mode?: 'directory' | 'file' }) => Promise<string | null>;
+  pickDirectory: (opts: Partial<PickRequest>) => Promise<string | null>;
   resolve: (path: string | null) => void;
 }
 
 let resolver: ((path: string | null) => void) | null = null;
 
 export const useDirectoryPicker = create<DirectoryPickerState>((set, get) => ({
+  serial: 0,
   pending: null,
   pickDirectory: (opts) =>
     new Promise<string | null>((res) => {
@@ -30,7 +36,7 @@ export const useDirectoryPicker = create<DirectoryPickerState>((set, get) => ({
       // stranded resolver with null so its caller is unblocked instead of hanging.
       const displaced = resolver;
       resolver = res;
-      set({ pending: { mode: opts.mode ?? 'directory' } });
+      set({ serial: get().serial + 1, pending: { ...opts, mode: opts.mode ?? 'directory' } });
       displaced?.(null);
     }),
   resolve: (path) => {

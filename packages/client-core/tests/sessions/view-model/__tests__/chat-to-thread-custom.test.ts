@@ -34,6 +34,10 @@ it('fills the defaults of a bare chat and reads its times as milliseconds', () =
 
 it('forwards what the chat says', () => {
   const forwarded: Partial<Chat> = {
+    taskKey: 'today:notes',
+    waitingReason: 'permission',
+    waitingText: 'Read the project brief',
+    failedAt: '2026-01-01T10:00:00Z',
     tags: ['bug', 'urgent'],
     pinned: true,
     detectedPrs: [{ url: 'https://github.com/o/r/pull/1', owner: 'o', repo: 'r', number: 1, source: 'created' }],

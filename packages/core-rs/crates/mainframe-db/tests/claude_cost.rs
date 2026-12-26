@@ -11,6 +11,7 @@ use mainframe_types::segment::{
 
 fn turn(cost: Option<f64>) -> TurnResult {
     TurnResult {
+        failed_at: None,
         pending_init: None,
         reported_cost: cost,
         tokens_input: 10,

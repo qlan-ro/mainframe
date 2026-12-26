@@ -43,6 +43,8 @@ mod v80_handoffs_outlive_chats;
 mod v82_credentials;
 mod v83_remote_handoff_proposals;
 mod v88_removed_projects;
+mod v93_todo_resolution;
+mod v95_chat_requests;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -239,6 +241,21 @@ const MIGRATIONS: &[Migration] = &[
     // The draft revision last published. Unknown for a draft published before this column.
     column!(87, "artifact_draft_bases", "published_revision", "INTEGER"),
     Migration::new(88, v88_removed_projects::up),
+    column!(89, "chats", "failed_at", "TEXT"),
+    column!(
+        90,
+        "devices",
+        "request_previews",
+        "INTEGER NOT NULL DEFAULT 0"
+    ),
+    // Taken by the credential sessions of the settings branch.
+    Migration::new(91, |_| Ok(())),
+    // The task a session was started for, by the name every client gives it.
+    column!(92, "chats", "task_key", "TEXT"),
+    Migration::new(93, v93_todo_resolution::up),
+    // New files the owner left on this worker, as JSON.
+    column!(94, "session_moves", "left_out", "TEXT"),
+    Migration::new(95, v95_chat_requests::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS
