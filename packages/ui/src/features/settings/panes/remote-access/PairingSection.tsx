@@ -109,7 +109,7 @@ function PairingText({ label, text, testId, strong }: { label: string; text: str
     <>
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="flex min-w-0 items-center gap-2 font-mono text-xs">
-        <FadeLabel className={cn('flex-1', strong && 'text-sm font-semibold tracking-widest')}>{text}</FadeLabel>
+        <FadeLabel className={cn('flex-1', strong && 'text-sm font-semibold tracking-wide')}>{text}</FadeLabel>
         <CopyButton text={text} testId={testId} />
       </dd>
     </>
