@@ -5,9 +5,32 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt as _;
 use tokio::process::Child;
+use tokio::signal::unix::{SignalKind, signal};
 
 const INTERRUPT: u8 = 0x03;
 const INPUT_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// The macOS kernel's own "open it again" (`EREDRIVEOPEN`), which reaches us when several terminals open at once.
+const OPEN_AGAIN: i32 = -6;
+const OPEN_TRIES: usize = 10;
+
+fn into_io(error: pty_process::Error) -> io::Error {
+    match error {
+        pty_process::Error::Io(error) => error,
+        pty_process::Error::Rustix(error) => error.into(),
+        other => io::Error::other(other),
+    }
+}
+
+pub(super) fn opened<T>(mut open: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    for _ in 1..OPEN_TRIES {
+        match open() {
+            Err(error) if error.raw_os_error() == Some(OPEN_AGAIN) => {}
+            result => return result,
+        }
+    }
+    open()
+}
 
 #[derive(Clone)]
 pub(super) struct Terminal {
@@ -19,12 +42,11 @@ pub(super) struct Terminal {
 impl Terminal {
     /// The child leads its own session and process group on a new terminal.
     pub(super) fn spawn(command: Command) -> io::Result<(Child, Self, OwnedReadPty)> {
-        let (pty, child_end) = pty_process::open().map_err(io::Error::other)?;
-        pty.resize(Size::new(24, 80)).map_err(io::Error::other)?;
-        let child = command.spawn(child_end).map_err(|error| match error {
-            pty_process::Error::Io(error) => error,
-            other => io::Error::other(other),
-        })?;
+        // A program inherits an ignored SIGINT but not a caught one, and a reset in the child needs `unsafe`.
+        drop(signal(SignalKind::interrupt())?);
+        let (pty, child_end) = opened(|| pty_process::open().map_err(into_io))?;
+        pty.resize(Size::new(24, 80)).map_err(into_io)?;
+        let child = command.spawn(child_end).map_err(into_io)?;
         let (output, input) = pty.into_split();
         let terminal = Self {
             input: Arc::new(tokio::sync::Mutex::new(input)),
