@@ -46,7 +46,7 @@ describe.each(FIELD_MODES)('the @ list while its file search runs (%s)', (mode) 
     const field = await findField();
     act(() => field.focus());
     typeInto(field, '@');
-    await screen.findByText('Files in this session');
+    await screen.findByText('Changed files');
     expect(screen.getByText('Sessions')).toBeVisible();
     expect(screen.getByText('widget.ts')).toBeVisible();
     expect(screen.getByText('src')).toBeVisible();

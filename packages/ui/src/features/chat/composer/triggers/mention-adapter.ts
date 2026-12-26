@@ -204,10 +204,11 @@ export function buildMentionTriggerAdapter(
       .filter((a) => !q || a.name.toLowerCase().includes(q) || a.description?.toLowerCase().includes(q))
       .map(agentItem);
     const matchedSessions = sessions.filter((s) => !q || s.label.toLowerCase().includes(q));
-    const files = q ? cached : [...new Set([...cached.map((f) => f.id), ...openFiles])].map(pathItem);
+    const changed = new Set(cached.map((f) => f.id));
+    const files = q ? cached : [...new Set([...changed, ...openFiles])].map(pathItem);
     return closestNames([...files, ...matchedSessions, ...matched], q).map((item) => {
       if (item.type === 'file') {
-        return { ...item, section: q ? 'Files' : 'Files in this session' };
+        return { ...item, section: q ? 'Files' : changed.has(item.id) ? 'Changed files' : 'Open tabs' };
       }
       const section = item.type === 'session' ? 'Sessions' : item.type === 'agent' ? 'Agents' : 'Bots';
       return { ...item, section };
