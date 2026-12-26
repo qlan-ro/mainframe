@@ -55,7 +55,7 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
               ))}
             </div>
           )}
-          <div className="mf-prose space-y-2 wrap-anywhere [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_pre]:overflow-auto [&_code]:bg-muted [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold">
+          <div className="text-body space-y-2 wrap-anywhere [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_pre]:overflow-auto [&_code]:bg-muted [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold">
             <ReactMarkdown skipHtml components={{ img: ({ alt }) => <span>{alt}</span> }}>
               {todo.body}
             </ReactMarkdown>
