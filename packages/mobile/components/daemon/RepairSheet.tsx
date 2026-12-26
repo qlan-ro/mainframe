@@ -13,7 +13,8 @@ import { pairWorker } from '../../lib/pairing';
 import { setToken } from '../../lib/auth';
 import { daemonClient } from '../../lib/daemon-client';
 import { switchServer } from '../../lib/switch-server';
-import { replacePairing, useServersStore, type Server } from '../../store/servers';
+import { replacePairing } from '../../store/replace-pairing';
+import { useServersStore, type Server } from '../../store/servers';
 
 interface RepairSheetProps {
   visible: boolean;

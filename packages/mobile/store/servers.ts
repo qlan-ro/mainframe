@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
-import { clearToken, setToken } from '../lib/token-store';
+import { clearToken } from '../lib/token-store';
 
 export type ServerStatus = 'connected' | 'connecting' | 'unreachable' | 'needs-repair';
 
@@ -138,28 +138,4 @@ export function isDisconnected(id: string | null): boolean {
 export function activeServer(): Server | null {
   const { servers, activeId } = useServersStore.getState();
   return servers.find((s) => s.id === activeId) ?? null;
-}
-
-// Keep in-flight requests to the old address on their own keychain entry.
-export async function replacePairing(server: Server, host: string, token: string) {
-  const id = Crypto.randomUUID();
-  await setToken(id, token);
-  const current = useServersStore.getState().servers.find((item) => item.id === server.id);
-  if (!current || current.host !== server.host) {
-    await clearToken(id);
-    throw new Error('The saved worker changed. Open it again.');
-  }
-  const replacement: Server = { id, host, label: current.label, pairedAt: Date.now() };
-  useServersStore.setState((s) => {
-    const status = { ...s.status };
-    delete status[server.id];
-    return {
-      servers: s.servers.map((item) => (item.id === server.id ? replacement : item)),
-      activeId: s.activeId === server.id ? id : s.activeId,
-      disconnected: s.disconnected.filter((item) => item !== server.id),
-      status,
-    };
-  });
-  void clearToken(server.id).catch(() => {});
-  return id;
 }

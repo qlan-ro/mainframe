@@ -52,6 +52,8 @@ vi.mock('../../../lib/daemon-client', () => ({ daemonClient: { connectTo } }));
 
 import * as SecureStore from 'expo-secure-store';
 import { useServersStore } from '../../../store/servers';
+import { composerDraftKey, updateDraft, useComposerDrafts, sendAs, earlierSends } from '../../../store/composer-drafts';
+import { useSessionScope } from '../../../store/session-scope';
 import { RepairSheet } from '../RepairSheet';
 
 const SERVER = { id: 's1', label: 'Studio', host: 'https://studio.mainframe.dev', pairedAt: 0 };
@@ -94,6 +96,10 @@ describe('RepairSheet', () => {
   });
 
   it('keeps the previous pairing until a fresh code works at the new address', async () => {
+    const key = composerDraftKey('s1', 'chat');
+    updateDraft(key, () => ({ text: 'Keep me', images: [] }));
+    const sent = sendAs(key, 'Keep me', 'chat');
+    useSessionScope.getState().setScope('s1', ['project']);
     fetchMock
       .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: 'Invalid code' }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, data: { token: 'new-token' } }) });
@@ -109,6 +115,10 @@ describe('RepairSheet', () => {
     ]);
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(Array(2).fill('https://new.example/api/auth/confirm'));
     expect(SecureStore.setItemAsync).toHaveBeenCalledWith('daemon_token_uuid', 'new-token');
+    const next = composerDraftKey('uuid', 'chat');
+    expect(useComposerDrafts.getState().drafts[next]?.text).toBe('Keep me');
+    expect(earlierSends(next)).toContainEqual({ id: sent.key, key: sent.key, returned: true });
+    expect(useSessionScope.getState().scopes.uuid).toEqual(['project']);
     expect(switchWorker).toHaveBeenCalledWith('uuid');
   });
 
