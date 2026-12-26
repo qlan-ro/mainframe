@@ -147,7 +147,9 @@ test.describe('§settings', () => {
     await expect(page.getByTestId('settings-remote-access-devices-section')).toContainText('No paired devices');
 
     await expect(page.getByTestId('settings-remote-access-pairing-section')).toBeVisible();
-    await expect(page.getByTestId('pairing-generate-code')).toBeDisabled();
+    const generate = page.getByTestId('pairing-generate-code');
+    await expect(generate).toBeDisabled();
+    await expect(generate).toHaveAccessibleDescription('Start a tunnel to pair a device.');
     await closeSettings(page);
   });
 
@@ -158,6 +160,7 @@ test.describe('§settings', () => {
     await page.getByTestId('named-tunnel-open').click();
     const save = page.getByTestId('named-tunnel-save');
     await expect(save).toBeDisabled();
+    await expect(save).toHaveAccessibleDescription('Enter the address first');
 
     await page.getByTestId('named-tunnel-token-input').fill('cf-connector-token-e2e');
     await expect(save).toBeDisabled();

@@ -141,7 +141,8 @@ test.describe('§fork-from-message (mock without fork)', () => {
     const { page } = app;
     const button = await forkButton(page, 0);
     await expect(button).toBeDisabled();
-    await button.locator('..').hover();
+    await expect(button).toHaveAccessibleDescription("Forking isn't available for Mock CLI chats yet");
+    await button.hover();
     await expect(page.getByRole('tooltip')).toContainText("Forking isn't available for Mock CLI chats yet");
   });
 });
