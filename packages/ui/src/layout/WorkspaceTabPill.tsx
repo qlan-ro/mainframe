@@ -26,6 +26,7 @@ import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
 import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
 import { ConversationTabDot, useConversationTitle } from '@/features/workspace-chat/conversation-tab-state';
 import { workspaceTabAttr } from '@/features/workspace-chat/tab-focus';
+import { TabRename, useIsRenaming } from '@/features/workspace-chat/TabRename';
 import { UnsavedDot } from './UnsavedDot';
 import { isConversationTab, type ChatTabRole, type RunPane, type RunTab } from '@/store/run-pane';
 
@@ -94,6 +95,7 @@ function TabPill({
   const { glyph, className: glyphClass } = tabGlyph(tab);
   const label = useArtifactLabels((labels) => tab.artifact && labels.get(tab.artifact));
   const Glyph = label?.privateDraft ? Lock : glyph;
+  const renaming = useIsRenaming(tab.id);
   const title = label?.title ?? name;
   const closeChord = closeTabChord(pane, tab);
 
@@ -122,12 +124,16 @@ function TabPill({
             {tab.kind === 'chat' && <ConversationTabDot tab={tab} />}
           </span>
         )}
-        <FadeLabel
-          data-testid={`workspace-tab-title-${tab.id}`}
-          className={cn(!isActive && 'flex-1', tab.mode === 'preview' && 'italic')}
-        >
-          {title}
-        </FadeLabel>
+        {renaming && tab.chatId ? (
+          <TabRename chatId={tab.chatId} title={title} />
+        ) : (
+          <FadeLabel
+            data-testid={`workspace-tab-title-${tab.id}`}
+            className={cn(!isActive && 'flex-1', tab.mode === 'preview' && 'italic')}
+          >
+            {title}
+          </FadeLabel>
+        )}
         {(tab.kind === 'code' || tab.kind === 'skill') && tab.path && <UnsavedDot tab={tab} />}
         {tab.config && scopeStatuses[tab.config] === 'failed' && <StateWord state="failed" />}
         {live && config && (

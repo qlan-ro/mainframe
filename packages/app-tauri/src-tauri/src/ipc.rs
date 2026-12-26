@@ -56,6 +56,7 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sy
         updater::updater_check,
         updater::updater_download,
         updater::updater_install,
+        updater::updater_live_work,
         commands::daemons::daemons_list,
         commands::daemons::daemons_upsert,
         commands::daemons::daemons_remove,

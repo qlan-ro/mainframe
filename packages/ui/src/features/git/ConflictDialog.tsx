@@ -3,7 +3,8 @@ import type { BranchListResult } from '@qlan-ro/mainframe-types';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import type { BranchPopoverProps } from './BranchPopover';
 import { conflictMessage } from './conflict-message';
-import { ConflictView, conflictTitle, type ConflictFile } from './ConflictView';
+import type { ConflictFile } from '@qlan-ro/mainframe-types';
+import { ConflictView, conflictTitle } from './ConflictView';
 
 interface ConflictDialogProps {
   open: boolean;

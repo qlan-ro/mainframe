@@ -184,9 +184,16 @@ it('marks the avatar while the worker in use needs attention, and leaves the app
   const state = () => screen.getByTestId('sidebar-account').querySelector('[aria-label]')?.getAttribute('aria-label');
   await waitFor(() => expect(state()).toBe('Connected'));
   act(() => markAuthFailure('new'));
-  expect(state()).toBe('Re-pair needed');
-  rerender(app('disconnected'));
-  expect(state()).toBe('Unreachable');
+  expect(screen.getByTestId('account-attention')).toHaveTextContent('Pair New Mac again');
+  vi.useFakeTimers();
+  try {
+    rerender(app('disconnected'));
+    expect(screen.queryByText('New Mac is offline')).toBeNull();
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(screen.getByTestId('account-attention')).toHaveTextContent('New Mac is offline');
+  } finally {
+    vi.useRealTimers();
+  }
   expect(screen.queryByTestId('daemon-unreachable')).toBeNull();
 });
 
@@ -274,7 +281,7 @@ describe('Mainframe Cloud', () => {
     expect(await screen.findByText(/^Sam · Your sign-in ended\./)).toBeInTheDocument();
     expect(screen.getByTestId('cloud-sign-in')).toHaveTextContent('Sign in again…');
     expect(screen.getByTestId('cloud-sign-out')).toBeInTheDocument();
-    expect(screen.getByTestId('sidebar-account')).toHaveAccessibleName(/Signed out/);
+    expect(screen.getByTestId('sidebar-account')).toHaveAccessibleName(/Sign in again/);
   });
 });
 
@@ -296,4 +303,26 @@ describe('Private bots', () => {
     expect(screen.queryByTestId('placement-assistant-worker')).toBeNull();
     expect(screen.getByText('Your chat started on Studio Mac and stays there.')).toBeInTheDocument();
   });
+});
+
+it('opens pairing for another worker from the account menu without switching', async () => {
+  render(app());
+  await screen.findByTestId('worker-row-studio');
+  act(() => markAuthFailure('studio'));
+  expect(screen.getByTestId('account-attention')).toHaveTextContent('Pair Studio Mac again');
+  await click('sidebar-account');
+  await click('account-worker-studio');
+  expect(await screen.findByText('https://studio.example.com')).toBeVisible();
+  expect(getActiveDaemon().id).toBe('local');
+});
+
+it('asks for pairing when a healthy worker rejects the provider request', async () => {
+  network.mockImplementation(async (url) =>
+    url.includes('studio.example.com') && !url.endsWith('/health')
+      ? new Response(null, { status: 401 })
+      : Response.json({ version: '1.2.3' }),
+  );
+  render(app());
+  await waitFor(() => expect(screen.getByTestId('worker-row-studio')).toHaveTextContent('Pairing expired'));
+  expect(screen.getByTestId('account-attention')).toHaveTextContent('Pair Studio Mac again');
 });

@@ -78,6 +78,7 @@ vi.mock('../../features/sessions/new-thread/use-start-new-session', () => ({ use
 vi.mock('../../features/tour/use-first-run-tour', () => ({ useFirstRunTour: () => false }));
 vi.mock('../../features/shortcuts/use-shortcut-dispatcher', () => ({ useShortcutDispatcher: () => undefined }));
 vi.mock('../../features/shortcuts/index-hints', () => ({ useIndexHintReveal: () => undefined }));
+vi.mock('../../features/projects/use-home', () => ({ useHome: () => ({ open: vi.fn() }) }));
 vi.mock('../use-app-shortcut-actions', () => ({ useAppShortcutActions: () => undefined }));
 vi.mock('../../features/run/use-sandbox-ws-router', () => ({ useSandboxWsRouter: () => undefined }));
 
@@ -97,7 +98,6 @@ vi.mock('@/features/sessions/ArchiveWorktreeDialog', () => ({
   ArchiveWorktreeDialog: counted('ArchiveWorktreeDialog'),
 }));
 vi.mock('@/features/sessions/TagPopoverHost', () => ({ TagPopoverHost: counted('TagPopoverHost') }));
-vi.mock('../../features/files/FilePickerDialog', () => ({ FilePickerDialog: counted('FilePickerDialog') }));
 vi.mock('../../features/worker-setup/WorkerSetupHost', () => ({ WorkerSetupHost: counted('WorkerSetupHost') }));
 vi.mock('../../features/cloud/InvitationLinkHost', () => ({ InvitationLinkHost: counted('InvitationLinkHost') }));
 vi.mock('../../features/tasks/TasksModalHost', () => ({ TasksModalHost: counted('TasksModalHost') }));
@@ -124,7 +124,6 @@ const CHROME = [
   'ContentCard',
   'SurfaceHost',
   'ArchiveWorktreeDialog',
-  'FilePickerDialog',
   'SpotlightPalette',
   'FindInPathModal',
   'DirectoryPickerModal',

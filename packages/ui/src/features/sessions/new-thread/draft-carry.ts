@@ -18,7 +18,16 @@ import {
   type DraftRest,
   type LocalRest,
 } from '@/features/chat/composer/draft-content/draft-rest';
-import { carryDraft, closeDrafts, reopenDrafts, recordsHere } from '@/features/chat/outbox/outbox';
+import {
+  carryDraft,
+  closeDrafts,
+  isHere,
+  NO_DRAFT,
+  recordsHere,
+  recordsOf,
+  reopenDrafts,
+  useOutbox,
+} from '@/features/chat/outbox/outbox';
 import { parkDraft, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { putDraft, takeDrafts } from '@/features/chat/runtime/take-drafts';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -32,8 +41,9 @@ import { isCreatePending } from '../runtime/new-thread-coordinator';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { draftGeneration, endDraftGenerations } from './draft-generation';
 import { draftHasContent } from './draft-has-content';
+import { isDraftOpening } from './draft-opening';
 import { sayRemoved } from './move-draft';
-import { chatIdOf, flushBox } from './unsent-in-chat';
+import { chatIdOf, flushBox, readChatsFrom } from './unsent-in-chat';
 
 /** The place a new session left when it was taken to another worker, with what belongs there. */
 export interface LeftDraft {
@@ -53,6 +63,9 @@ interface WaitingDraft {
 
 const NEW = 'new-sessions';
 const waiting = createShelf<WaitingDraft[]>();
+/** The new sessions of every worker that no composer holds. */
+export const waitingDrafts = () =>
+  waiting.entries().flatMap(([worker, , drafts]) => drafts.map(({ message, setup }) => ({ worker, message, setup })));
 const push = (workerId: string, draft: WaitingDraft) =>
   waiting.keep(workerId, NEW, [...(waiting.peek(workerId, NEW) ?? []), draft]);
 function pop(workerId: string): WaitingDraft | undefined {
@@ -159,6 +172,14 @@ function openIn(threadId: string, setup: DraftCfg): void {
   useNewThreadReady.getState().beginReadyReplacement(threadId);
 }
 
+/** What a closed app left of new sessions. One written elsewhere is put where it was, unless a place was picked already. */
+function reopenClosed(threadId: string): void {
+  const setup = recordsOf(NO_DRAFT).find((record) => record.box && record.setup)?.setup;
+  reopenDrafts(threadId);
+  if (setup && !isDraftOpening(threadId) && !getDraftConfig(threadId))
+    openIn(threadId, { ...setup, task: undefined, taskKey: undefined });
+}
+
 /** `arriving`: the worker was just opened, so the draft gets its own setup back. A New started since keeps the place it was given. */
 function reopen(threadId: string, draft: WaitingDraft, arriving: boolean): DraftStash {
   const { message, setup, left } = draft;
@@ -182,8 +203,10 @@ export function useDraftCarry(): void {
 
   useEffect(() => {
     readSlots = () => aui.threads.getState();
+    const stop = readChatsFrom(() => aui.threads.getState().threadItems);
     return () => {
       readSlots = null;
+      stop();
     };
   }, [aui]);
 
@@ -197,7 +220,9 @@ export function useDraftCarry(): void {
     if (draft) putDraft(mainThreadId, aui.composer, reopen(mainThreadId, draft, first));
   }, [aui, mainThreadId]);
 
+  // They may arrive after the new session is on screen.
+  const closed = useOutbox((s) => s.records.some((record) => isHere(record, NO_DRAFT)));
   useEffect(() => {
-    if (mainThreadId && isDraftSessionId(mainThreadId)) reopenDrafts(mainThreadId);
-  }, [mainThreadId]);
+    if (closed && isUnsentDraft(mainThreadId)) reopenClosed(mainThreadId);
+  }, [mainThreadId, closed]);
 }

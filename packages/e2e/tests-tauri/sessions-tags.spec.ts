@@ -73,7 +73,7 @@ const TAG_A = 'e2e-alpha';
 const TAG_A_RENAMED = 'e2e-alpha-2';
 const TAG_B = 'e2e-beta';
 
-/** The row's own SessionMetaCard hover card — see `openViaHoverAction`. */
+/** The row's own SessionMetaCard hover card — see `openViaContextMenu`. */
 function hoverCards(page: Page): Locator {
   return page.locator('[data-slot="hover-card-content"]');
 }
@@ -92,22 +92,6 @@ async function resetLayers(page: Page): Promise<void> {
   await closeMenus(page);
   await closePopover(page);
   await waitForDialogScrimsGone(page);
-}
-
-async function openViaHoverAction(page: Page, row: Locator): Promise<void> {
-  await resetLayers(page);
-  await row.hover();
-  await row.getByTestId('sessions-row-action-tags').evaluate((el) => (el as HTMLElement).click());
-  // Park the pointer OFF the row. `SessionRow` wraps itself in a `HoverCard`
-  // (SessionMetaCard, openDelay 500ms) that pops out to the RIGHT — straight over
-  // the tag popover — and swallows every click inside it: measured live as
-  // `data-slot="hover-card-content" … intercepts pointer events` retried for the
-  // test's whole 60s budget on `sessions-tag-popover-create`. The popover is
-  // mounted by TagPopoverHost at the app root and anchored to a stored rect, so it
-  // does not need the pointer to stay on the row that opened it.
-  await page.mouse.move(0, 0);
-  await expect(hoverCards(page)).toHaveCount(0, { timeout: 5_000 });
-  await expect(page.getByTestId('sessions-tag-popover')).toBeVisible({ timeout: 5_000 });
 }
 
 async function openViaContextMenu(page: Page, row: Locator): Promise<void> {
@@ -188,7 +172,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
 
-    await openViaHoverAction(page, row);
+    await openViaContextMenu(page, row);
     await expect(page.getByTestId('sessions-tag-popover-search')).toBeVisible();
 
     await closePopover(page);
@@ -227,7 +211,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
 
-    await openViaHoverAction(page, row);
+    await openViaContextMenu(page, row);
     const search = page.getByTestId('sessions-tag-popover-search');
     await search.fill(TAG_A);
     await search.press('Enter');
@@ -248,7 +232,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
 
-    await openViaHoverAction(page, row);
+    await openViaContextMenu(page, row);
     const search = page.getByTestId('sessions-tag-popover-search');
     await search.fill(TAG_B);
 
@@ -270,7 +254,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
 
-    await openViaHoverAction(page, row);
+    await openViaContextMenu(page, row);
     const search = page.getByTestId('sessions-tag-popover-search');
 
     await search.fill('alpha');
@@ -288,7 +272,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
 
-    await openViaHoverAction(page, row);
+    await openViaContextMenu(page, row);
     const toggle = page.getByTestId(`sessions-tag-toggle-${TAG_B}`);
     await toggle.click();
     await expect(toggle).toHaveAttribute('data-checked', 'false');
@@ -305,7 +289,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
 
-    await openViaHoverAction(page, row);
+    await openViaContextMenu(page, row);
     await openRegistryItemMenu(page, TAG_A);
     await page.getByTestId('sessions-tag-registry-rename').click();
 
@@ -336,7 +320,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     const row = sessionsSidebar(page).row(chatId);
     const colorBefore = await viewMenuTagColor(page, TAG_A_RENAMED);
 
-    await openViaHoverAction(page, row);
+    await openViaContextMenu(page, row);
     await openRegistryItemMenu(page, TAG_A_RENAMED);
     await page.getByTestId('sessions-tag-registry-recolor').click();
 
@@ -364,7 +348,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
 
-    await openViaHoverAction(page, row);
+    await openViaContextMenu(page, row);
     await openRegistryItemMenu(page, TAG_B);
     await page.getByTestId('sessions-tag-registry-delete').click();
 
@@ -388,7 +372,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
 
-    await openViaHoverAction(page, row);
+    await openViaContextMenu(page, row);
     await openRegistryItemMenu(page, TAG_A_RENAMED);
     await page.getByTestId('sessions-tag-registry-delete').click();
 
@@ -409,7 +393,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
 
-    await openViaHoverAction(page, row);
+    await openViaContextMenu(page, row);
     const search = page.getByTestId('sessions-tag-popover-search');
     // Underscore is outside the allowed /^[a-z0-9-]+$/ charset (validate-tag-name.ts) —
     // both the client and server reject it identically.
@@ -448,7 +432,7 @@ test.describe('§sessions-tags After a restart', () => {
   test('an applied tag is still on the session', async () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
-    await openViaHoverAction(page, row);
+    await openViaContextMenu(page, row);
     await page.getByTestId('sessions-tag-popover-search').fill(TAG_A);
     await page.getByTestId('sessions-tag-popover-search').press('Enter');
     await expect(page.getByTestId(`sessions-tag-toggle-${TAG_A}`)).toHaveAttribute('data-checked', 'true');

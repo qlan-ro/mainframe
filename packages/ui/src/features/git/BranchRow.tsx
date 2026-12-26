@@ -42,7 +42,7 @@ export function BranchRow({ branch, isCurrent, isRemote = false, now, actions }:
   const openSession = session ? () => actions.sessions.openSession(session.id) : undefined;
   function select() {
     if (openSession) openSession();
-    else if (worktree) actions.onNewSession?.(worktree, name);
+    else if (worktreePath) actions.onNewSession?.(worktreePath, name);
     else if (!isCurrent) actions.onCheckout(name);
   }
   return (

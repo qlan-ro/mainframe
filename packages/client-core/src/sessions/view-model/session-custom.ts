@@ -67,6 +67,8 @@ export interface SessionCustom {
    * it), so the row's status ORs this in separately (see `sessionStatus`).
    */
   sideChatWaiting?: boolean;
+  sideChatRunning?: boolean;
+  lastAnswer?: string;
   /** Where the chat went; this original is read-only. */
   moved?: MovedTo;
   /** The chat whose agent created this one (orchestration MCP server); absent for the user's own. */

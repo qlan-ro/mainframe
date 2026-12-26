@@ -1,4 +1,3 @@
-import { Bot } from 'lucide-react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import type { RemoteBot } from './placement-store';
@@ -16,7 +15,6 @@ export function RemoteBotRows({ projectId, open }: { projectId: string; open: (b
         data-testid={`project-remote-bot-${projectId}-${bot.botId}`}
         onClick={() => open(bot)}
       >
-        <Bot className="text-muted-foreground" />
         <FadeLabel className="flex-1">{bot.name}</FadeLabel>
         <span className="shrink-0 text-meta text-muted-foreground">{workerLabel(bot.workerId)}</span>
       </SidebarMenuButton>

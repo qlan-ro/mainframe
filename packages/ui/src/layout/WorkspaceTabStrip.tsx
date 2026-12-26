@@ -8,12 +8,11 @@
 import { LayoutPanelLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
-import { useLayoutStore } from '@/store/layout';
+import { closeWorkspaceTabs } from '@/store/workspace-tab-actions';
 import { WorkspaceTabs } from './WorkspaceTabs';
 import type { RunPane } from '@/store/run-pane';
 
 export function WorkspaceTabStrip({ pane }: { pane: RunPane }) {
-  const closePane = useLayoutStore((s) => s.closePane);
   return (
     <div className="flex h-11 shrink-0 items-center pr-1.5 pl-2">
       <WorkspaceTabs pane={pane} />
@@ -24,7 +23,7 @@ export function WorkspaceTabStrip({ pane }: { pane: RunPane }) {
           aria-label="Close pane"
           variant="ghost"
           size="icon-xs"
-          onClick={() => closePane(pane.id)}
+          onClick={() => void closeWorkspaceTabs(pane, pane.tabs)}
         >
           <LayoutPanelLeft className="text-muted-foreground" />
         </Button>

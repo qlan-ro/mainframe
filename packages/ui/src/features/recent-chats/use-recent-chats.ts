@@ -9,7 +9,7 @@ import { useOpenWorkerSession } from '@/features/sessions/sidebar/use-open-worke
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { isModalOpen } from '@/features/shortcuts/eligibility';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { log, onCloseTabMenu } from '@/lib/tauri/bridge';
+import { log, onCloseTabMenu, onWorkspaceTabMenu } from '@/lib/tauri/bridge';
 import { recentChat, useRecentChats } from './recent-chats';
 
 function useStep(): (direction: 1 | -1) => void {
@@ -34,13 +34,33 @@ function useStep(): (direction: 1 | -1) => void {
   };
 }
 
-/** ⌘W is the native menu's Previous Chat item, so it arrives as an event and not as a key. */
-function useCloseMenu(onClose: () => void): void {
-  const close = useEffectEvent(() => {
-    if (!isModalOpen() && !workspaceKey('close')) onClose();
-  });
+/** Listens to one item of the native menu for as long as the caller is on screen. */
+function useMenuItem<T extends unknown[]>(
+  listen: (run: (...args: T) => void) => Promise<() => void>,
+  run: (...args: T) => void,
+) {
+  const latest = useEffectEvent(run);
   useEffect(() => {
     let disposed = false;
+    const subscription = listen((...args) => {
+      if (!disposed) latest(...args);
+    }).catch((error: unknown) => log('warn', 'recent-chats', 'Could not listen to the menu', String(error)));
+    return () => {
+      disposed = true;
+      void subscription.then((unlisten) => unlisten?.());
+    };
+  }, [listen]);
+}
+
+/** ⌘W and, over a web page, ⇧⌘[ and ⇧⌘] are native menu items, so they arrive as events and not as keys. */
+function useTabKeys(onClose: () => void): void {
+  useMenuItem(onCloseTabMenu, () => {
+    if (!isModalOpen() && !workspaceKey('close')) onClose();
+  });
+  useMenuItem(onWorkspaceTabMenu, (to) => {
+    if (!isModalOpen()) workspaceKey(to);
+  });
+  useEffect(() => {
     function switchTab(event: KeyboardEvent) {
       if (!event.metaKey || !event.shiftKey || event.altKey || event.ctrlKey || isModalOpen()) return;
       if (event.code !== 'BracketLeft' && event.code !== 'BracketRight') return;
@@ -51,14 +71,9 @@ function useCloseMenu(onClose: () => void): void {
     }
     window.addEventListener('keydown', switchTab, true);
     const stopWatching = watchPageFocus();
-    const subscription = onCloseTabMenu(() => {
-      if (!disposed) close();
-    }).catch((error: unknown) => log('warn', 'recent-chats', 'Could not listen for ⌘W', String(error)));
     return () => {
-      disposed = true;
       window.removeEventListener('keydown', switchTab, true);
       stopWatching();
-      void subscription.then((unlisten) => unlisten?.());
     };
   }, []);
 }
@@ -73,7 +88,7 @@ export function useRecentChatNavigation(): void {
     if (mainThreadId) visit(chatId ?? mainThreadId, mainThreadId);
   }, [mainThreadId, chatId, visit]);
 
-  useCloseMenu(() => step(1));
+  useTabKeys(() => step(1));
   useShortcutAction('sessions.tab-next', () => step(1));
   useShortcutAction('sessions.tab-prev', () => step(-1));
 }

@@ -13,9 +13,10 @@ export interface FindInPathScope {
 
 interface OverlaysStore {
   paletteOpen: boolean;
+  paletteScope?: 'archived';
   findInPath: FindInPathScope | null;
   reviewOpen: boolean;
-  setPaletteOpen: (open: boolean) => void;
+  setPaletteOpen: (open: boolean, scope?: 'archived') => void;
   setFindInPath: (scope: FindInPathScope | null) => void;
   setReviewOpen: (open: boolean) => void;
 }
@@ -24,7 +25,7 @@ export const useOverlaysStore = create<OverlaysStore>()((set) => ({
   paletteOpen: false,
   findInPath: null,
   reviewOpen: false,
-  setPaletteOpen: (open) => set({ paletteOpen: open }),
+  setPaletteOpen: (open, paletteScope) => set({ paletteOpen: open, paletteScope }),
   setFindInPath: (scope) => set({ findInPath: scope }),
   setReviewOpen: (open) => set({ reviewOpen: open }),
 }));

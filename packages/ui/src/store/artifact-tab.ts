@@ -42,14 +42,12 @@ export async function discardArtifacts(tabs: readonly RunTab[], unchanged = () =
   return true;
 }
 
-export function guardArtifacts(get: () => LayoutStore, paneId: string, tabId?: string) {
+export function guardArtifacts(get: () => LayoutStore, paneId: string, tabId: string) {
   const { run } = get();
-  const tabs = run?.panes.find((p) => p.id === paneId)?.tabs.filter((t) => !tabId || t.id === tabId) ?? [];
+  const tabs = run?.panes.find((p) => p.id === paneId)?.tabs.filter((t) => t.id === tabId) ?? [];
   if (!unsavedIn(tabs).length) return false;
   void discardArtifacts(tabs, () => get().run === run).then((discarded) => {
-    if (!discarded) return;
-    if (tabId) get().closeRunTab(paneId, tabId);
-    else get().closePane(paneId);
+    if (discarded) get().closeRunTab(paneId, tabId);
   });
   return true;
 }

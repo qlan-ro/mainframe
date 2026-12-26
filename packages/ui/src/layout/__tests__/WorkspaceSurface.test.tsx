@@ -3,6 +3,8 @@ import { act, fireEvent, render as rtlRender, screen, within } from '@testing-li
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SmartLink } from '@/features/chat/smart-actions/SmartLink';
+import { useArtifactLabels } from '@/features/artifact-library/tab-context';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
@@ -10,6 +12,7 @@ import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
 import { useSandboxStore } from '@/store/sandbox';
+import { onSurfaceIntent, type SurfaceIntent } from '@/store/surface-intents';
 
 const PATH = '/work/feat-x';
 const SCOPE = `proj-A:${PATH}`;
@@ -137,7 +140,7 @@ it("gives a tab from before per-tab scopes the project's first running scope", (
   expect(bodies('preview')).toEqual([expect.objectContaining({ scopeKey: SCOPE, projectId: 'proj-A' })]);
 });
 
-it('gives a second pane its own tabs, + and un-split, which closes that pane alone', () => {
+it('gives a second pane its own tabs, + and un-split, which asks before it ends a terminal and closes that pane alone', async () => {
   const shell = (id: string): RunTab => ({ id, kind: 'terminal', title: id, scopeKey: SCOPE });
   openPanes([shell('one')], [shell('two')]);
   render();
@@ -150,6 +153,9 @@ it('gives a second pane its own tabs, + and un-split, which closes that pane alo
   ]);
 
   fireEvent.click(second.getByRole('button', { name: 'Close pane' }));
+  expect(useConfirmBridge.getState().pending?.body).toContain('two');
+  expect(useLayoutStore.getState().run!.panes).toHaveLength(2);
+  await act(async () => useConfirmBridge.getState().resolve(true));
   expect(useLayoutStore.getState().run!.panes.map((pane) => pane.id)).toEqual(['pane-1']);
   expect(useLayoutStore.getState().layout.top).toEqual(['chat', 'workspace']);
 });
@@ -190,13 +196,36 @@ it.each([
   },
 );
 
-it('can reopen a closed page only in the session that closed it', () => {
+const DRAFT = { projectId: 'proj-1', draftId: 'draft-1' };
+it.each<[string, Omit<RunTab, 'id'>, SurfaceIntent]>([
+  [
+    'a page',
+    { kind: 'url', title: 'Docs', url: 'https://example.org/' },
+    { type: 'open-url-tab', url: 'https://example.org/', paneId: undefined },
+  ],
+  [
+    'an artifact, under the name its page showed,',
+    { kind: 'artifact', title: 'Artifact', artifact: DRAFT },
+    { type: 'open-artifact-tab', title: 'Docs', target: DRAFT },
+  ],
+])('can reopen %s from a closed pane, only in the session that closed it', async (_name, tab, intent) => {
   useLayoutStore.setState({ activeSessionId: 'chat-1' });
   useActiveBasesStore.getState().setActiveBases({ worktreePath: PATH }, SCOPE);
-  openPanes([{ id: 'web', kind: 'url', title: 'Docs', url: 'https://example.org/', scopeKey: SCOPE }]);
-  useLayoutStore.getState().closeRunTab('pane-1', 'web');
+  useArtifactLabels.setState(new Map([[DRAFT, { title: 'Docs', privateDraft: true }]]), true);
+  openPanes(
+    [{ id: 'run', kind: 'console', title: 'dev', scopeKey: SCOPE }],
+    [{ ...tab, id: 'closed', scopeKey: SCOPE }],
+  );
   render();
+  await act(async () => fireEvent.click(screen.getByTestId('workspace-pane-close-pane-2')));
+  act(() => useLayoutStore.getState().closeRunTab('pane-1', 'run'));
   expect(screen.getByTestId('workspace-picker-reopen')).toHaveTextContent('Reopen Docs');
   act(() => useLayoutStore.getState().setActiveSession('chat-2'));
   expect(screen.queryByTestId('workspace-picker-reopen')).toBeNull();
+
+  act(() => useLayoutStore.getState().setActiveSession('chat-1'));
+  const opened: SurfaceIntent[] = [];
+  onTestFinished(onSurfaceIntent((it) => void opened.push(it)));
+  fireEvent.click(screen.getByTestId('workspace-picker-reopen'));
+  expect(opened).toEqual([intent]);
 });

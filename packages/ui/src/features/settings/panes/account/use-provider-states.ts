@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { isPersonalSsh } from '@/features/daemon/personal-worker';
 import { workerProviders, PROVIDER_NAMES } from '@/features/daemon/worker-providers';
-import { workerApi } from '@/features/projects/placement/worker-client';
+import { markAuthFailure } from '@/lib/daemon/auth-failure-store';
+import { WorkerUnavailable, WorkerOffline, workerApi } from '@/features/projects/placement/worker-client';
 
 export type ProviderState = { names: string; fix?: 'Sign in' | 'Install' };
 
@@ -28,13 +29,23 @@ async function providersOn(d: DaemonMeta): Promise<ProviderState | undefined> {
 /** What is known about the providers of each worker that answers. Asked again once `paused` ends, as a dialog may have changed it. */
 export function useProviderStates(answering: DaemonMeta[], paused: boolean) {
   const [known, setKnown] = useState<Record<string, ProviderState | undefined>>({});
-  const asked = JSON.stringify(answering.map(({ id, host }) => ({ id, host })));
+  const asked = JSON.stringify(answering.map(({ id, host, kind }) => ({ id, host, kind })));
   useEffect(() => {
     if (paused) return;
     let live = true;
     for (const d of JSON.parse(asked) as DaemonMeta[])
       void providersOn(d)
-        .catch(() => undefined)
+        .catch((error: unknown) => {
+          if (
+            live &&
+            d.kind === 'remote' &&
+            !isPersonalSsh(d.id) &&
+            error instanceof WorkerUnavailable &&
+            !(error instanceof WorkerOffline)
+          )
+            markAuthFailure(d.id);
+          return undefined;
+        })
         .then((state) => live && setKnown((all) => ({ ...all, [d.id]: state })));
     return () => {
       live = false;

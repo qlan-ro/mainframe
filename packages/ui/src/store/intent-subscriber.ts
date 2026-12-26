@@ -145,8 +145,6 @@ export function subscribeToFileIntents(): () => void {
     }
 
     if (intent.type === 'open-file-picker') {
-      // Open the file-picker dialog. FilePickerDialog subscribes to this flag
-      // via useFilesStore and renders the command-palette UI.
       useFilesStore.getState().setPickerOpen(true);
       return;
     }

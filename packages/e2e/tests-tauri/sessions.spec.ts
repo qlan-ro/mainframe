@@ -22,9 +22,9 @@
  *   sessions-rename-input         — inline rename input (replaces the row's title)
  *   sessions-row-title            — the title span
  *   sessions-archive-confirm-dialog — dialog root (worktree-backed chats only)
- *   sessions-archived-dialog      — archived sessions dialog
- *   archived-session-item         — row inside archived dialog
- *   restore-session-btn           — restore button in archived dialog
+ *   search-palette               — search scoped to the archive
+ *   search-palette-session-row-* — archived session
+ *   restore-session-btn           — restore button in the transcript
  *   sessions-import-dialog        — import dialog root
  *   sessions-import-project-<id>  — project picker button in import dialog
  *   external-session-item         — row in session list inside import dialog
@@ -191,7 +191,7 @@ test.describe('§45 Sessions panel', () => {
     const rows = page.getByTestId('sessions-row');
     const countBefore = await rows.count();
 
-    // Hover the first row and click the archive action.
+    const archived = page.waitForResponse((response) => response.url().endsWith('/archive'));
     await rows.first().hover();
     await page
       .getByTestId('sessions-row-action-archive')
@@ -201,6 +201,7 @@ test.describe('§45 Sessions panel', () => {
     // A chat with NO worktree has nothing to decide, so it archives with no prompt.
     await expect(rows).toHaveCount(countBefore - 1, { timeout: 10_000 });
     await expect(page.getByTestId('sessions-archive-confirm-dialog')).toHaveCount(0);
+    expect((await archived).ok()).toBe(true);
   });
 
   // SP9: view and restore an archived session.
@@ -208,20 +209,14 @@ test.describe('§45 Sessions panel', () => {
     const { page } = app;
     const sidebar = sessionsSidebar(page);
 
-    // Reload so the ArchivedSessionsDialog's runtime-backed list includes the
-    // just-archived chat (the native thread list reloads from the daemon on reconnect).
     await page.reload();
     await waitConnected(page);
 
     // Open archived sessions via the View menu.
     await sidebar.openArchived();
 
-    const archivedDialog = page.getByTestId('sessions-archived-dialog');
-    await archivedDialog.waitFor({ timeout: 5_000 });
-
-    const archivedItems = page.getByTestId('archived-session-item');
-    await expect(archivedItems.first()).toBeVisible({ timeout: 5_000 });
-
+    await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Archived');
+    await page.locator('[data-testid^="search-palette-session-row-"]').first().click();
     await page.getByTestId('restore-session-btn').first().click();
 
     // After restore the thread list reloads; the restored row should appear in
@@ -294,7 +289,7 @@ test.describe('§45 Sessions panel — archive dialog worktree branch', () => {
     const confirmDialog = page.getByTestId('sessions-archive-confirm-dialog');
     await confirmDialog.waitFor({ timeout: 5_000 });
     await expect(page.getByTestId('sessions-archive-keep-worktree')).toBeVisible();
-    await expect(page.getByTestId('sessions-archive-delete-worktree')).toBeVisible();
+    await expect(page.getByTestId('sessions-archive-delete-check')).not.toBeChecked();
     // The row is still in the list: nothing is archived until the question is answered.
     await expect(row).toHaveCount(1);
 
@@ -318,6 +313,7 @@ test.describe('§45 Sessions panel — archive dialog worktree branch', () => {
     // The row leaves optimistically and the directory goes first; `git branch -D`
     // still rewrites the project's .git/config after that. Only the response says
     // git is done — cleaning up before it fails with ENOTEMPTY.
+    await page.getByTestId('sessions-archive-delete-check').click();
     const archived = page.waitForResponse((res) => res.url().includes(`/api/chats/${chatDelete}/archive`));
     await page.getByTestId('sessions-archive-delete-worktree').click();
     await expect(row).toHaveCount(0, { timeout: 10_000 });

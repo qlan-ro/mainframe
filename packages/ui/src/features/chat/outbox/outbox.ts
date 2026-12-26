@@ -12,7 +12,8 @@ import { canWrite, opened, thisWindow, whileAbsent } from './windows';
 export { isHere, scope };
 export const useOutbox = create<{ records: readonly OutboxRecord[] }>(() => ({ records: [] }));
 const KEPT_MS = 90 * 24 * 60 * 60 * 1000;
-const NO_DRAFT = '__LOCALID_closed';
+/** Where a new session's messages wait for the next one. */
+export const NO_DRAFT = '__LOCALID_closed';
 const all = () => useOutbox.getState().records;
 export const getRecord = (id?: string) => all().find((record) => record.id === id);
 export const recordsOf = (chat: string) => all().filter((record) => isHere(record, chat));

@@ -2,7 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { useFilesStore } from '@/store/files';
 import { useOverlaysStore } from '@/store/overlays';
-import { FilePickerDialog } from '../FilePickerDialog';
+import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
 import { FindInPathModal } from '../FindInPathModal';
 import { useFileSearch } from '../use-file-search';
 
@@ -12,6 +12,7 @@ const { searchFiles, searchContent, emit, identity } = vi.hoisted(() => ({
   searchContent: vi.fn(),
   emit: vi.fn(),
 }));
+vi.mock('@/lib/api/git', () => ({ getGitStatus: async () => [] }));
 vi.mock('@/lib/api/files', () => ({ searchFiles, searchContent }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: emit, onSurfaceIntent: () => () => {} }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
@@ -45,16 +46,16 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
-describe('FilePickerDialog', () => {
+describe('SpotlightPalette', () => {
   const type = (value: string) => search('file-picker-input', value);
   const press = (key: string) => fireEvent.keyDown(screen.getByTestId('file-picker-input'), { key });
   const rows = () => screen.queryAllByTestId(/^file-picker-row-/);
   const selected = () => rows().findIndex((row) => row.getAttribute('aria-selected') === 'true');
 
-  beforeEach(() => {
-    render(<FilePickerDialog />);
+  beforeEach(async () => {
+    render(<SpotlightPalette />);
     expect(screen.queryByTestId('file-picker-dialog')).toBeNull();
-    act(() => useFilesStore.getState().setPickerOpen(true));
+    await act(async () => useFilesStore.getState().setPickerOpen(true));
   });
 
   it('searches from the first character and opens the result clicked', async () => {

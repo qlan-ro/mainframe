@@ -113,7 +113,7 @@ export function FindInPathModal() {
   }
 
   // Controlled selection: results land async, after cmdk's own
-  // select-first-on-search tick (see FilePickerDialog).
+  // select-first-on-search tick.
   useEffect(() => {
     const keys = results.map((r) => `${r.file}:${r.line}:${r.column}`);
     if (keys.length > 0 && !keys.includes(selected)) setSelected(keys[0]!);

@@ -103,6 +103,8 @@ async fn a_program_beside_the_bot_reaches_no_other_route_of_its_daemon() {
     let worker = Worker::start("shared-bot-confined").await;
     for (route, status) in [
         ("GET /api/projects", 404),
+        ("GET /api/chats?ids=c1", 404),
+        ("POST /api/chats/search/text", 404),
         ("GET /api/chats/c1/messages", 404),
         ("POST /api/chats", 404),
         ("GET /api/chats/c1/pending-permission", 404),

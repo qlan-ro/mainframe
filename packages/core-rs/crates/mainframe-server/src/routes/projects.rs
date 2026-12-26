@@ -166,9 +166,42 @@ fn removal_response(result: Result<(), RemoveProjectError>) -> Response {
     }
 }
 
+/// The folders a project's sessions ran in, and their transcripts.
+async fn session_places(ctx: &AppCtx, id: &str) -> Result<(Vec<String>, Vec<String>), DbError> {
+    let id = id.to_owned();
+    let read = move |db: &mainframe_db::DatabaseManager| {
+        let mut cwds: Vec<_> = db
+            .projects
+            .get(&id)?
+            .map(|project| project.path)
+            .into_iter()
+            .collect();
+        let mut transcripts = Vec::new();
+        for chat in db.chats.list(&id)? {
+            cwds.extend(chat.directory_override().map(str::to_owned));
+            transcripts.extend(chat.session_file_path);
+        }
+        Ok((cwds, transcripts))
+    };
+    ctx.core.db.call(read).await
+}
+
 async fn remove(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
+    let places = session_places(&ctx, &id).await;
     let removed = ctx.chat.chat_manager.remove_project(&id).await;
     if removed.is_ok() {
+        match places {
+            Ok((cwds, transcripts)) => {
+                for adapter in ctx.core.adapter_registry.get_all() {
+                    adapter
+                        .forget_sessions(cwds.clone(), transcripts.clone())
+                        .await;
+                }
+            }
+            Err(error) => {
+                tracing::warn!(project_id = id, %error, "removed project keeps its session lists")
+            }
+        }
         ctx.infra.launch_registry.stop_project(&id).await;
         if let Err(error) = resolve_removed_paths(&ctx).await {
             tracing::warn!(project_id = id, %error, "removed project keeps its linked path");

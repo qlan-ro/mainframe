@@ -103,11 +103,11 @@ it.each<[string, Partial<TreeInput['prefs']>, string[]]>([
   expect(tree(prefs).map((g) => g.id)).toEqual(ids);
 });
 
-it('names the open chat under a folded project that doesn’t list it', () => {
-  expect(tree({}, { active: 'site-idle' })[0]!.current?.title).toBe('site-idle');
-  expect(tree({}, { active: 'site-wait' })[0]!.current).toBeUndefined();
-  expect(tree(open, { active: 'site-idle' })[0]!.current).toBeUndefined();
-  expect(tree({}, { active: 'site-home' })[0]).toMatchObject({ open: true, current: undefined });
+it.each([true, false])('keeps the active row when folded with activity %s', (activityInFolded) => {
+  const site = tree({ activityInFolded }, { active: 'site-idle' })[0]!;
+  expect(site.rows.map((row) => row.title)).toContain('site-idle');
+  expect(site.open).toBe(false);
+  expect(tree({}, { active: 'site-home' })[0]?.open).toBe(true);
 });
 
 it('keeps an unread chat listed after it was opened from the folded project', () => {
@@ -130,16 +130,6 @@ it('says a project’s coordinator waits, and lists another bot by name only whi
   expect(site!.summary).toMatchObject({ state: 'needs-you', first: { title: 'Coordinator' } });
 });
 
-it.each([
-  ['a folded project', { projectId: 'app' }, {}, 'app'],
-  ['a hidden project', { projectId: 'app' }, { hiddenProjects: ['app'] }, 'app'],
-  ['no project', { projectId: null }, {}, NO_PROJECT],
-])('lists a new session being written under %s', (_, draft, prefs, id) => {
-  const groups = tree(prefs, { draft }, []);
-  expect(groups.filter((group) => group.draft).map((group) => group.id)).toEqual([id]);
-  expect(tree(prefs, {}, []).some((group) => group.draft)).toBe(false);
-});
-
 it('places a teammate’s chat by time, never between a chat and its forks', () => {
   const shared = new Map([['site', [linked('early', 4), linked('late', 70, 'needs-you')]]]);
   expect(lines(tree(open, { linked: shared }))[0]).toEqual([
@@ -155,4 +145,11 @@ it('places a teammate’s chat by time, never between a chat and its forks', () 
   expect(chatRows(tree({}, { linked: shared })).map((r) => r.title)).toEqual(
     expect.arrayContaining(['late', 'site-wait']),
   );
+});
+
+it('keeps an unread failure in a folded project with activity off until it is read', () => {
+  const failed = (item: SessionItem) => item.id === 'site-idle';
+  const prefs = { activityInFolded: false };
+  expect(lines(tree(prefs, { isUnread: failed, isFailed: failed }))[0]).toEqual(['site', 'site-idle']);
+  expect(lines(tree(prefs, { isFailed: failed }))[0]).toEqual(['site']);
 });

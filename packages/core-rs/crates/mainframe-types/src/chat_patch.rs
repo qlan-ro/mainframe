@@ -68,6 +68,8 @@ pub struct ChatPatch {
     pub process_state: Option<Option<ProcessState>>,
     #[serde(skip)]
     pub failed_at: Option<Option<String>>,
+    #[serde(skip)]
+    pub last_answer: Option<Option<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

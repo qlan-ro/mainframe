@@ -1,21 +1,13 @@
-import { terminalText } from '@qlan-ro/mainframe-client-core/api/terminal-text';
 import { LaunchInput } from './LaunchInput';
 import { useRef, useEffect } from 'react';
 import { View, FlatList } from 'react-native';
 import { Text } from '../ui/text';
 import { Play } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
-import { useSandboxStore } from '../../store/sandbox';
+import { useSandboxStore, type LogEntry } from '../../store/sandbox';
+import { useConsoleLines } from './console-lines';
 import { MV_DARK, MV_LIGHT, MV_MONO, hexAlpha } from '../../theme/tokens';
 import type { MVTheme } from '../../theme/tokens';
-
-interface LogEntry {
-  timestamp: number;
-  level: string;
-  text: string;
-}
-
-const EMPTY_LOGS: LogEntry[] = [];
 
 interface ConsolePageProps {
   scope: string;
@@ -41,7 +33,7 @@ function LogLine({ entry }: { entry: LogEntry }) {
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <Text selectable style={{ color: logLineColor(t, entry), fontFamily: MV_MONO, fontSize: 12, lineHeight: 17 }}>
-      {terminalText(entry.text).replace(/\n$/, '')}
+      {entry.text}
     </Text>
   );
 }
@@ -55,15 +47,15 @@ export function ConsolePage({ scope, configName }: ConsolePageProps) {
 
   const processStatus = useSandboxStore((s) => s.processStatuses.get(`${scope}:${configName}`) ?? 'stopped');
 
-  const logs = useSandboxStore((s) => s.logs.get(`${scope}:${configName}`) ?? EMPTY_LOGS);
+  const lines = useConsoleLines(`${scope}:${configName}`);
 
   const isRunning = processStatus === 'running' || processStatus === 'starting';
 
   useEffect(() => {
-    if (logs.length > 0) {
+    if (lines.length > 0) {
       listRef.current?.scrollToEnd({ animated: true });
     }
-  }, [logs]);
+  }, [lines]);
 
   return (
     <View style={{ flex: 1, backgroundColor: t.windowBg }}>
@@ -82,7 +74,7 @@ export function ConsolePage({ scope, configName }: ConsolePageProps) {
           borderBottomWidth: 0,
         }}
       >
-        {!isRunning && logs.length === 0 ? (
+        {!isRunning && lines.length === 0 ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             <View
               style={{
@@ -104,7 +96,7 @@ export function ConsolePage({ scope, configName }: ConsolePageProps) {
           <FlatList
             testID="console-page-list"
             ref={listRef}
-            data={logs}
+            data={lines}
             keyExtractor={(_, i) => String(i)}
             renderItem={renderLogLine}
             contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 14 }}

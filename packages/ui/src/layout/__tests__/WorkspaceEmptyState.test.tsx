@@ -10,6 +10,8 @@ const project = vi.hoisted(() => ({
   scopeStatuses: {} as Record<string, LaunchProcessStatus>,
   handleActivate: vi.fn(),
   handleStop: vi.fn(),
+  configsFailure: undefined as string | undefined,
+  refetch: vi.fn(),
 }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj-1', chatId: 'chat-1' }),
@@ -31,7 +33,13 @@ const receive = vi.fn();
 let unsubscribe: () => void;
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(project, { configs: [], configsState: 'ready', scopeStatuses: {}, recent: [] });
+  Object.assign(project, {
+    configs: [],
+    configsState: 'ready',
+    configsFailure: undefined,
+    scopeStatuses: {},
+    recent: [],
+  });
   unsubscribe = onSurfaceIntent(receive);
 });
 afterEach(() => unsubscribe());
@@ -84,4 +92,15 @@ it('drops the changed files section with no changed files, and offers to set up 
   render(<WorkspaceEmptyState />);
   fireEvent.click(screen.getByRole('button', { name: 'Set up launch configurations' }));
   expect(setUp).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['alone', []],
+  ['under one that still runs', [{ name: 'dev' }] as LaunchConfiguration[]],
+])('says why the launch configs could not be loaded, %s, and tries again', (_name, configs) => {
+  Object.assign(project, { configs, configsState: 'failed', configsFailure: 'launch.json is not valid JSON' });
+  render(<WorkspaceEmptyState />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load · launch.json is not valid JSON');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(project.refetch).toHaveBeenCalledOnce();
 });

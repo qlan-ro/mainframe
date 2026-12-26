@@ -4,7 +4,11 @@ import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 
 const { archive, remove, toastError } = vi.hoisted(() => ({ archive: vi.fn(), remove: vi.fn(), toastError: vi.fn() }));
 vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threadListItem: { archive, delete: remove } }) }));
-vi.mock('@/lib/toast', () => ({ mfToast: { error: toastError } }));
+const { info } = vi.hoisted(() => ({ info: vi.fn() }));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: toastError, info, dismiss: vi.fn() } }));
+import { archiveAfterUndo } from '../undo-archive';
+import { useWithoutConsults } from '../../../projects/consults/consult-chats';
+import { rowItem } from '../../__tests__/session-rows-fixture';
 
 import {
   takeArchiveChoice,
@@ -41,7 +45,7 @@ it.each<[name: string, answer: ArchiveChoice, archives: unknown[]]>([
 ])('asks about the worktree first, then follows the answer: %s', async (_name, answer, archives) => {
   archive.mockImplementation(() => takeArchiveChoice('chat-1'));
   await row('/wt/c1', false).click();
-  expect(asked()).toEqual({ remoteId: 'chat-1' });
+  expect(asked()).toMatchObject({ remoteId: 'chat-1', worktreePath: '/wt/c1' });
   expect(archive).not.toHaveBeenCalled();
 
   await act(async () => useArchivePrompt.getState().resolve(answer));
@@ -114,4 +118,28 @@ it('says why an archive was refused and leaves no choice staged', async () => {
   await row(undefined, false).click();
   expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not archive the chat', { description: refusal });
   expect(takeArchiveChoice('chat-1')).toBeUndefined();
+});
+
+it('Undo returns the same pinned session to its original place without discarding its work', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const rows = [rowItem('before'), rowItem('target', { pinned: true, tags: ['test'] }), rowItem('after')];
+  const { result } = renderHook(() => useWithoutConsults('here')(rows));
+  let pending: Promise<void>;
+  act(() => {
+    pending = archiveAfterUndo('here', 'target', 'Notes', archive);
+  });
+  expect(result.current.map((row) => row.id)).toEqual(['before', 'after']);
+  const { action } = info.mock.calls[0]![1] as { action: { label: string; onClick: () => void } };
+  expect(action.label).toBe('Undo');
+  await act(async () => {
+    action.onClick();
+    await pending;
+    await vi.advanceTimersByTimeAsync(7000);
+  });
+  expect(result.current).toEqual(rows);
+  expect(result.current[1]).toBe(rows[1]);
+  expect(archive).not.toHaveBeenCalled();
 });

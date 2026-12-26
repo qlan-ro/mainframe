@@ -1,11 +1,13 @@
 import { dataOf } from '../composer/attachment-adapter';
 import { composeDraft, isCapture } from '../composer/draft-content/compose-message';
 import type { DraftItem } from '../composer/draft-content/draft-content-store';
+import { getDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
 import { NOTHING_LOCAL, type DraftRest } from '../composer/draft-content/draft-rest';
 import { serializeComposition } from '../composer/segments/serialize-composition';
 import { isEmptyDraft, type DraftStash } from '../runtime/draft-stash';
 import { add, scope, change, drop, recordsOf, setupInBox, placedIn, type NewRecord } from './outbox';
 import type { OutboxRecord, SubmittedDraft } from './record';
+import type { Scope } from './scope';
 type UploadedFile = NonNullable<NonNullable<OutboxRecord['message']>['attachments']>[number];
 
 interface BoxFile {
@@ -16,8 +18,8 @@ interface BoxFile {
 }
 
 /** The daemon's copy of a file that came back into the box with a message. */
-function uploadsIn(chat: string): (file: BoxFile) => { id: string; file: UploadedFile } | undefined {
-  const known = placedIn(chat).flatMap(({ message, fileNames }) => {
+function uploadsIn(rows: readonly OutboxRecord[]): (file: BoxFile) => { id: string; file: UploadedFile } | undefined {
+  const known = rows.flatMap(({ message, fileNames }) => {
     const { attachments = [], attachmentIds = [] } = message ?? {};
     if (attachments.length === attachmentIds.length)
       return attachments.map((file, index) => ({ id: attachmentIds[index]!, file }));
@@ -30,12 +32,12 @@ function uploadsIn(chat: string): (file: BoxFile) => { id: string; file: Uploade
     data ? known.find(({ file }) => file.data === data && (capture || file.name === name)) : undefined;
 }
 
-export function messageOf({ text, composition, items, references }: SubmittedDraft) {
+export function messageOf({ text, composition, items, references }: SubmittedDraft, task?: string) {
   const prose = serializeComposition(composition?.committed ?? [], {
     quote: composition?.liveQuote?.text ?? null,
     text,
   });
-  return composeDraft(prose, new Map(Object.entries(references)), items);
+  return composeDraft(prose, new Map(Object.entries(references)), items, task);
 }
 
 function draftOf({ text, rest = NOTHING_LOCAL }: DraftStash): SubmittedDraft {
@@ -44,10 +46,10 @@ function draftOf({ text, rest = NOTHING_LOCAL }: DraftStash): SubmittedDraft {
 }
 
 /** The files of a box: those the daemon has, and the names of those that go when the app does. */
-function filesOf(chat: string, box: DraftStash) {
+function filesOf(rows: readonly OutboxRecord[], box: DraftStash) {
   const captures = box.rest?.bound.items.filter(isCapture) ?? [];
   const { attachments: pictures } = messageOf(draftOf(box));
-  const uploadOf = uploadsIn(chat);
+  const uploadOf = uploadsIn(rows);
   const shots = captures.map(({ imageDataUrl }, index): BoxFile => {
     return { name: pictures[index]!.name, data: imageDataUrl.split(',')[1], capture: true };
   });
@@ -64,7 +66,7 @@ function filesOf(chat: string, box: DraftStash) {
 
 /** How many files of the messages to a chat, in its box or in a row, quitting the app takes. */
 export function filesAtRisk(chat: string, box: DraftStash): 'all' | 'some' | undefined {
-  const { uploaded, lost } = filesOf(chat, box);
+  const { uploaded, lost } = filesOf(placedIn(chat), box);
   const rows = recordsOf(chat).filter(({ state }) => state !== 'placed' && state !== 'accepted');
   const isUploaded = ({ message }: OutboxRecord) => (message?.attachmentIds?.length ?? 0) > 0;
   const inMemory = ({ message, draft }: OutboxRecord) => (message?.attachments ?? draft?.attachments ?? []).length > 0;
@@ -124,12 +126,12 @@ export function submitBox(chat: string, input: NewRecord & { message: Message })
   return again?.id;
 }
 
-function recordOf(chat: string, box: DraftStash, rows: OutboxRecord[]) {
+function recordOf(rows: OutboxRecord[], box: DraftStash, setup?: DraftCfg) {
   const draft = draftOf(box);
-  const { uploaded, lost, files } = filesOf(chat, box);
+  const { uploaded, lost, files } = filesOf(rows, box);
   const fileReference = box.rest?.file?.reference;
   const message: Message = {
-    text: messageOf(draft).body,
+    text: messageOf(draft, setup?.task?.prompt).body,
     ...(fileReference && { sendMeta: { turnContext: { fileReference } } }),
     ...(uploaded.length && { attachmentIds: uploaded.map((u) => u.id) }),
     ...(files.length && {
@@ -154,7 +156,7 @@ function recordOf(chat: string, box: DraftStash, rows: OutboxRecord[]) {
     state: 'placed',
     box: true,
     temporary: first ? first.temporary : false,
-    setup: setupInBox(chat),
+    setup,
     draft,
     message,
     lost: absent.length ? absent : undefined,
@@ -167,10 +169,11 @@ function recordOf(chat: string, box: DraftStash, rows: OutboxRecord[]) {
 
 export function saveBox(chat: string, box: DraftStash, durable = false) {
   const rows = placedIn(chat);
-  if (isEmptyDraft(box) || rows.some((r) => r.token)) return;
+  const setup = getDraftConfig(chat) ?? setupInBox(chat);
+  if ((isEmptyDraft(box) && !setup?.task) || rows.some((r) => r.token)) return;
   const [first, ...others] = rows;
   if (!first && !durable) return;
-  const record = recordOf(chat, box, rows);
+  const record = recordOf(rows, box, setup);
   if (!first) return add(scope(chat), record, true);
   const next = change(first.id, ['placed'], () => record, undefined, durable);
   if (!next) throw new Error('Could not save your message.');
@@ -178,12 +181,20 @@ export function saveBox(chat: string, box: DraftStash, durable = false) {
   return next.id;
 }
 
+/** A box that is not open: one on another worker, or of a new session that waits. */
+export const addBox = (place: Scope, box: DraftStash, setup?: DraftCfg) => add(place, recordOf([], box, setup), true);
+
 export function keepBox(chat: string, box: DraftStash, typed: readonly DraftItem[]) {
   saveBox(chat, box, true);
   if (!typed.length) return;
   const bound = { items: typed, references: {} };
-  const record = recordOf(chat, { text: '', attachments: [], rest: { bound } }, []);
-  return add(scope(chat), { ...record, setup: undefined, typed: true }, true);
+  const config = getDraftConfig(chat);
+  const setup = config && { ...config, task: undefined, taskKey: undefined };
+  const record = { ...recordOf([], { text: '', attachments: [], rest: { bound } }, setup), typed: true } as const;
+  // A hand-off that is still open keeps its own.
+  const known = recordsOf(chat).find((r) => r.typed && r.state === 'placed' && !r.token);
+  if (!known) return add(scope(chat), record, true);
+  if (!change(known.id, ['placed'], () => record, undefined, true)) throw new Error('Could not save your message.');
 }
 
 export function forgetTyped(id: string | undefined) {

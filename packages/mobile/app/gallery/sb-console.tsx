@@ -14,7 +14,7 @@ export default function GallerySbConsole() {
   useEffect(() => {
     useSandboxStore.getState().setProcessStatuses(MV_SANDBOX_PROJECT_ID, { web: 'running', api: 'running' });
     for (const entry of MV_SANDBOX_LOGS) {
-      useSandboxStore.getState().appendLog(MV_SANDBOX_PROJECT_ID, 'api', entry);
+      useSandboxStore.getState().appendLog(MV_SANDBOX_PROJECT_ID, 'api', { ...entry, text: entry.text + '\n' });
     }
     return () => {
       useSandboxStore.getState().clearLogs(MV_SANDBOX_PROJECT_ID, 'api');

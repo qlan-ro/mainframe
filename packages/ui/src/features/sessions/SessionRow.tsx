@@ -1,3 +1,4 @@
+import { unseenFailure, useSeenFailures } from './seen-failures';
 /**
  * One session in the sidebar list.
  *
@@ -25,6 +26,7 @@ import { takeTurn, useIsSelectionElsewhere } from './navigation-turn';
 import { RowHoverActions } from './SessionRowHoverActions';
 import { SessionActions } from '@/features/session-actions/SessionActions';
 import { SessionContextMenu } from './SessionContextMenu';
+import { SessionActivity } from './SessionActivity';
 import { SessionMetaCard } from './SessionMetaCard';
 import { RowBody } from './SessionRowBody';
 import { SessionRowRename } from './SessionRowRename';
@@ -69,11 +71,13 @@ function SessionRowInner({
   // A session showing in the workspace gets the dimmed selection tint — the
   // conversation itself keeps the native full data-active treatment.
   const inWorkspace = useMountedConversations((s) => s.viewed.has(item.id));
+  const failed = useSeenFailures((seen) => unseenFailure(seen, item));
   const unread = useUnreadStore(
-    (s) => isSessionUnread(item, s.unread) || !!(custom.sideChatId && s.unread.has(custom.sideChatId)),
+    (s) => failed || isSessionUnread(item, s.unread) || !!(custom.sideChatId && s.unread.has(custom.sideChatId)),
   );
   const elsewhere = useIsSelectionElsewhere(item.remoteId ?? item.id);
   const [isRenaming, setIsRenaming] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const actions = useRowActions(item);
   // Captured on right-click so the menu's Tags action anchors the popover at the
@@ -152,6 +156,10 @@ function SessionRowInner({
           onContextMenu={(e) => {
             menuPoint.current = { x: e.clientX, y: e.clientY };
           }}
+          onFocus={() => setFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
+          }}
           onMouseEnter={() => setHovered(true)}
           onMouseLeave={() => setHovered(false)}
         >
@@ -174,7 +182,7 @@ function SessionRowInner({
                   // SidebarMenuAction, but the actions render inline now.
                   // Selection is neutral (L1) and a step darker than hover.
                   className={cn(
-                    'py-0 pr-2! pl-2 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!',
+                    'overflow-visible py-0 pr-2! pl-2 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!',
                     inWorkspace && 'bg-sidebar-accent/50',
                   )}
                 >
@@ -182,16 +190,17 @@ function SessionRowInner({
                     item={item}
                     title={title}
                     unread={unread}
+                    failed={failed}
                     offline={offline}
                     projectName={projectName}
                     actionsSlot={
-                      hovered ? (
+                      hovered || focused ? (
                         <RowHoverActions
                           pinned={custom.pinned}
                           temporary={custom.temporary}
                           onPin={actions.onPin}
                           onUnpin={actions.onUnpin}
-                          onTags={actions.onTags}
+
                           onArchive={actions.onArchive}
                         />
                       ) : null
@@ -214,6 +223,7 @@ function SessionRowInner({
             </HoverCardTrigger>
             <HoverCardContent ref={meta.cardRef} {...meta.cardProps} side="right" align="start">
               <SessionMetaCard
+                activity={<SessionActivity custom={custom} unread={unread} />}
                 title={title}
                 projectId={custom.projectId}
                 projectName={projectName}

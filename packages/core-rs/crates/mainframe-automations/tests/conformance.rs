@@ -44,3 +44,6 @@ mod cancel;
 
 #[path = "conformance/wait.rs"]
 mod wait;
+
+#[path = "conformance/hold.rs"]
+mod hold;

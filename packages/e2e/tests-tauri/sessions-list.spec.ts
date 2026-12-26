@@ -164,8 +164,15 @@ test.describe('§sessions-list Long list', () => {
 
     await expect(row).toHaveCount(0);
     await expect(sessionsSidebar(page).row(added)).toHaveCount(1);
-    const { data } = (await (await daemonFetch(`/api/chats/${target}`)).json()) as { data: { status: string } };
-    expect(data.status).toBe('archived');
+    await expect
+      .poll(
+        async () => {
+          const { data } = (await (await daemonFetch(`/api/chats/${target}`)).json()) as { data: { status: string } };
+          return data.status;
+        },
+        { timeout: 15_000 },
+      )
+      .toBe('archived');
   });
 });
 

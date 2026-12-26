@@ -1,3 +1,4 @@
+mod archive_check;
 mod attach;
 mod delete;
 mod delete_guard;
@@ -171,6 +172,7 @@ async fn delete_worktree(
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
+        .route("/api/chats/{id}/archive-check", get(archive_check::check))
         .route("/api/chats/{id}/enable-worktree", post(enable_worktree))
         .route("/api/chats/{id}/disable-worktree", post(disable_worktree))
         .route("/api/chats/{id}/fork-worktree", post(fork_worktree))

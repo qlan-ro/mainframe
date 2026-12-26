@@ -205,3 +205,21 @@ async fn create_chat_validates_and_persists_bound_project_path() {
     );
     client.assert_refused(400, &refused).await;
 }
+
+#[tokio::test]
+async fn a_delayed_archive_only_accepts_the_current_session_revision() {
+    let (client, _, chat) = RouteClient::with_chat().await;
+    let archive = format!(
+        "POST /api/chats/{}/archive?deleteWorktree=false&expectedUpdatedAt=",
+        chat.id
+    );
+    assert_eq!(client.send(&format!("{archive}old"), "").await.0, 409);
+    let current = chat.updated_at.replace('+', "%2B");
+    client.data(&format!("{archive}{current}"), "").await;
+    assert_eq!(
+        client
+            .data(&format!("GET /api/chats/{}", chat.id), "")
+            .await["status"],
+        "archived"
+    );
+}

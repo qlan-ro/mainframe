@@ -5,6 +5,7 @@
  * In memory only, like the fields themselves. An entry leaves when its field takes it back, when it is
  * sent, saved or discarded, or with its worker.
  */
+type Gone = (workerId: string) => boolean;
 type Entries<T> = Map<string, T>;
 
 export interface Shelf<T> {
@@ -12,6 +13,7 @@ export interface Shelf<T> {
   peek(workerId: string, id: string): T | undefined;
   /** Reads an entry and removes it. */
   take(workerId: string, id: string): T | undefined;
+  entries(): [string, string, T][];
   ids(workerId: string): string[];
 }
 
@@ -32,11 +34,14 @@ export function createShelf<T>(): Shelf<T> {
       workers.get(workerId)?.delete(id);
       return value;
     },
+    entries: () =>
+      [...workers].flatMap(([worker, entries]) =>
+        [...entries].map(([id, value]): [string, string, T] => [worker, id, value]),
+      ),
     ids: (workerId) => [...(workers.get(workerId)?.keys() ?? [])],
   };
 }
 
-type Gone = (workerId: string) => boolean;
 const listeners: ((gone: Gone, account?: string) => void)[] = [];
 export const onWorkersForgotten = (listener: (gone: Gone, account?: string) => void): void =>
   void listeners.push(listener);

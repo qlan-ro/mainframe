@@ -461,7 +461,7 @@ Below page names use 12 px for details and code, 13 px for controls and rows, an
 - **Label** (500, 12 px, `meta`): group headers (Today, Yesterday), panel section labels, gate eyebrows and shortcut-sheet groups, all in sentence case and never uppercase.
 - **Meta** (400, 12 px, `meta`): times, counts, values, tooltips, menu descriptions and table headers.
 - **Caption** (600, 12 px): menu group labels and the queued-row index.
-- **Mono** (400, 12 px, 19 px): code blocks, terminal, diffs, tool names and commands (13 px semibold for the tool name in gates), branches, paths and keycaps. Inline code sits at 0.92 em with a 5 px tint.
+- **Mono** (400, 12 px, 19 px): code blocks, terminal, diffs, tool names and commands (13 px semibold for the tool name in gates), branches and paths. Inline code sits at 0.92 em with a 5 px tint.
 
 ### Named Rules
 **System fonts.** Use the system UI and monospace stacks. In desktop chrome, use weights 400, 500 and 600 and sizes up to 14 px.
@@ -474,9 +474,10 @@ Below page names use 12 px for details and code, 13 px for controls and rows, an
 
 The window is a set of fixed columns that line up from the title bar to the composer.
 
-- Each pane has a 48 px drag header. Session tabs lead the chat header. The Info button ends the session tab row. A 6% foreground hairline divides each header from its pane and separates the two panes.
-- The full-height left column contains a 48 px header above the 55 px rail and resizable session list. Its header reserves 80 px for native traffic lights, followed by Chat, Workspace and right-aligned Search. Provider usage lives in a disclosure at the bottom. Collapsing the list hides the title controls and Usage. Show sidebar leads the first pane after the lights.
-- **Main pane**: a 48 px header with session tabs, New session and Session details. Side chat and the parent-session link sit below it. The transcript scrolls across the whole pane without a scrollbar thumb. The reading column and composer share `--mf-transcript-width` (780 px by default with 740 px for content). The composer sits 16 px above the window bottom.
+- Each pane has a 48 px drag header. A 6% foreground hairline divides each header from its pane and separates the two panes.
+- The sidebar header reserves 80 px for native traffic lights. Keep the sidebar toggle beside them, followed by More, updates, Search and appearance. When collapsed, move those controls to the first pane. Provider usage lives at the foot of the sidebar.
+- The session title opens its menu. Put Workspace at the right of the chat header, before Overview and Chat on Home and project pages. Once the workspace opens, put both pane toggles above it. Highlight only the panes on screen.
+- The transcript scrolls across the whole pane without a scrollbar thumb. The reading column and composer share `--mf-transcript-width` (780 px by default with 740 px for content). The composer sits 16 px above the window bottom.
 - **Session panel**: 300 px, inset 8 px from the sheet edges, as tall as its content up to the window height. It docks only when the chat column is at least 1044 px wide (720 transcript + 24 gap + 300 panel). Otherwise its toggle floats it over the chat, starting under the header and ending 8 px above the composer.
 - **Workspace panel**: slides in from the right and pushes the chat narrower. Its default width is 50 % of the area right of the sidebar, never under 320 px, and the chat column keeps at least 320 px. Below 641 px of available pane width, one pane is visible at a time and the view switch changes the visible pane. The resize grip starts below the headers, and the docked file tree is 224 px.
 - **Composer width behaviour** (container queries on the composer's own width): below 560 px the model label caps at 150 px. Below 400 px model and permissions merge into one chip, labels shorten and the card padding tightens to 8 px. Below 400 px the merged chip takes the model's place on the left. Between 320 and 400 px the model name in the chip truncates before anything wraps. Below 320 px the chip shows only the permission status, and the context ring and the one Send or Stop button wrap onto a second toolbar row only when they no longer fit.
@@ -555,7 +556,7 @@ A 16 px progress ring in a 28 px quiet button, immediately before the model name
 
 ### Chips
 - **Permission modes.** Interactive and Auto-Edits use neutral text. Auto uses `warn` text. Unattended adds a `warn-bg` fill and `warn-bd` outline. Plan status uses Blue Ink (“Planning · then Auto-Edits”).
-- **Sidebar Usage:** a footer disclosure with an inline header refresh icon and one row per provider: monochrome provider icon, name, inline progress bar, tabular percentage, and a muted subtitle row with window label (plus `· Stale` when outdated) on the left and `Resets in …` right-aligned. Selecting a provider reveals its individual limits. Google shows separate five-hour and weekly limits for Gemini and for Claude and GPT when Antigravity reports usage. When collapsed, the footer rolls through each provider's main limit at five-second intervals, or focuses only on limits at 75% and above (tightest first) when any are close to exhaustion. Hover pauses the rotation. Reduced motion switches rows without sliding.
+- **Sidebar Usage** shows all providers at once. Keep their icons and percentages still. Expand a provider to see limits, pace and reset times. Mark stale limits and offer refresh. The model picker shows the limits for the selected provider.
 - **Badges:** gate counters ("1 of 3") are 12 px mono in a 6 px outlined box.
 
 ### Cards / Containers
@@ -564,7 +565,7 @@ A 16 px progress ring in a 28 px quiet button, immediately before the model name
 - **Dialog close:** omit the × when Cancel is present. Otherwise centre it on the title line. In a dialog with a ruled header, that is the middle of the header.
 - **Leaving a form:** an unchanged form closes at once. A changed one ignores outside clicks and asks “Discard changes?” on Escape, Cancel or the close button when present. Deleting asks first and names the item.
 - **Confirmations** name the action, put the item on its own line and explain what will be lost. Repeat the action on the button. Ask beside the marked row when space permits, also when it is in an open menu, and centre other questions. Keep the question open during work. Show the reason and Try again on failure.
-- **Shortcuts sheet:** 448 px, centred over a scrim, grouped Sessions / Chat / Workspace / App, with 4 px keycaps in mono on `q`.
+- **Shortcuts sheet:** 448 px, centred over a scrim, grouped Sessions / Chat / Workspace / App, with 4 px keycaps in the interface font on `q`.
 
 ### Questionnaire
 
@@ -588,8 +589,8 @@ When Thinking takes over a command group, its Trace disclosure keeps the title's
 ### Navigation
 - **Workspace tabs** show filenames without icons. Add parent folders to distinguish duplicate names and a trailing dot for unsaved edits. Keep the active tab visible. The More menu lists overflow tabs and flags failures or requests for input.
 - **Session tabs:** 32 px, 9 px radius, 13 px text, 180 px default width shrinking to 96 px. An 8 px status dot leads (`idle-dot` idle, Live Blue running, amber ring for needs you). The selected tab uses the neutral tab fill. Close is a 24 px icon button.
-- **Sidebar rows:** 28 px, 8 px radius. A 16 px project letter tile leads (neutral, ink at 8 %; "–" for no project). The title fades when it overflows, and turns semibold while a response is unread. The right slot shows one value: the time, or a status in its place, which is a Live Blue spinner (no count) or "needs you" in amber 500 weight. "Needs you" outranks running. Selected rows take `sel` and `ink`. Hover uses the 3.5% fill and adds Pin, Tags and Archive before the right slot. A row under 216 px drops Tags and lets the actions take the right slot, so the title keeps its room. Everything else about the session is in its hover card, whose links are underlined body ink, 24 px tall; Tab from the row reaches them.
-- **Sidebar group headers:** 24 px, 12 px 500 `meta`, bottom-aligned, with 14 px above (4 px for the first). Each sticks below the first, which stays parked and carries Filter, Sort and More as 24 px buttons that appear on hover or keyboard focus, or while their menu is open. An active filter keeps Filter visible, in blue; its tooltip and name say what is filtered.
+- **Sidebar rows** use a 28 px height and 8 px radius. Fade long titles. Keep the state visible on hover, with a blue spinner during work, an amber prompt when waiting and Failed in muted rose until read. Hover or focus reveals Pin on the left and Archive on the right. Tags live in the session menu. Tab from the row reaches the hover card’s links.
+- **Sidebar group headers** use 12 px medium labels. The Projects heading names active filters and lets you clear them. View groups sessions by project, status or day. Project tools appear on hover or keyboard focus.
 - **Rail:** 38 px buttons with 10 px radius and 20 px icons. Pressed takes `chip`.
 
 ### Menus

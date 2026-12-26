@@ -1,26 +1,64 @@
 /** What was written for a chat of the active worker and never sent, wherever it waits. A hand-off asks before the chat goes. */
 import { boundSummary, NOTHING_BOUND } from '@/features/chat/composer/draft-content/bound-content';
-import type { DraftCodeNote, DraftItem } from '@/features/chat/composer/draft-content/draft-content-store';
+import {
+  useDraftContent,
+  type DraftCodeNote,
+  type DraftItem,
+} from '@/features/chat/composer/draft-content/draft-content-store';
 import { restOf, takeRest } from '@/features/chat/composer/draft-content/draft-rest';
+import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
+import { useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { filesAtRisk, keepBox, saveBox } from '@/features/chat/outbox/keep-box';
 import { writtenNow, clearOpen } from '@/features/chat/outbox/open-composers';
 import { recordsOf, placedIn } from '@/features/chat/outbox/outbox';
-import { isEmptyDraft, joinDrafts, peekStash, takeStash, type DraftStash } from '@/features/chat/runtime/draft-stash';
+import {
+  isEmptyDraft,
+  joinDrafts,
+  peekStash,
+  stashedChats,
+  takeStash,
+  type DraftStash,
+} from '@/features/chat/runtime/draft-stash';
 import { wholeDraft } from '@/features/chat/runtime/take-drafts';
-import { typedNotesOf, type PendingNote } from '@/features/editor/inline-comments/pending-notes-store';
+import {
+  threadsWithTypedNotes,
+  typedNotesOf,
+  type PendingNote,
+} from '@/features/editor/inline-comments/pending-notes-store';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
+
+type Listed = readonly { id: string; remoteId?: string }[];
+let readList: () => Listed = () => [];
+/** The open worker's session list. It knows the chat a draft became also after its controller was released. */
+export function readChatsFrom(read: () => Listed): () => void {
+  readList = read;
+  return () => {
+    readList = () => [];
+  };
+}
 
 export function chatIdOf(threadId: string): string | undefined {
   if (!isDraftSessionId(threadId)) return threadId;
   const controller = chatControllerRegistry.get(threadId);
-  return controller?.hasRemoteId() ? controller.getDaemonId() : undefined;
+  if (controller?.hasRemoteId()) return controller.getDaemonId();
+  return readList().find(({ id }) => id === threadId)?.remoteId;
 }
 
 const composersOf = (chatId: string) =>
   writtenNow().filter(({ threadId }) => (chatIdOf(threadId) ?? threadId) === chatId);
+/** Every thread of the active worker in which something may be written, its composer open or not. */
+const writtenThreads = () => [
+  ...writtenNow().map(({ threadId }) => threadId),
+  ...stashedChats(),
+  ...[useComposerSegments, useDraftContent, useFileReferences].flatMap((s) => Object.keys(s.getState().byThread)),
+  ...threadsWithTypedNotes(),
+];
+export const writtenChats = () => [...new Set(writtenThreads().map((id) => chatIdOf(id) ?? id))];
 /** A chat keeps the id of the draft it was until the next start. */
-const threadsOf = (chatId: string) => [...new Set([chatId, ...composersOf(chatId).map(({ threadId }) => threadId)])];
+const threadsOf = (chatId: string) => [
+  ...new Set([chatId, ...writtenThreads().filter((id) => (chatIdOf(id) ?? id) === chatId)]),
+];
 
 /** Everything written for the chat that its message box holds, or that waits for it. */
 function boxOf(chatId: string): DraftStash {
@@ -76,13 +114,14 @@ export function hasUnsentMessage(chatId: string): boolean {
   );
 }
 
-/** Puts it in the outbox, which brings it back should the app quit. Answers with the record `forgetTyped` is for. */
-function latest(chatId: string) {
+/** The box as last typed, and the comments that are not in it yet. */
+export function latest(chatId: string) {
   const box = boxOf(chatId);
   const bound = box.rest?.bound ?? NOTHING_BOUND;
   const { items, apart } = withTyped(bound.items, typedIn(chatId));
   return { box: { ...box, rest: { ...box.rest, bound: { ...bound, items } } }, apart };
 }
+/** Puts it in the outbox, which brings it back should the app quit. Answers with the record `forgetTyped` is for. */
 export function keepUnsent(chatId: string) {
   if (chatControllerRegistry.get(chatId)?.getState().chatConfig?.temporary) return;
   const { box, apart } = latest(chatId);

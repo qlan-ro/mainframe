@@ -41,6 +41,10 @@
  * the same status-flip inline; see its docstring for why this is safe
  * without an adapter round-trip.
  */
+import { useIsConnected } from '@/app/ConnectionStatusContext';
+import { checkDraftNotes } from '@/features/review/use-place-draft-notes';
+import { draftGeneration } from '@/features/sessions/new-thread/draft-generation';
+import { mfToast } from '@/lib/toast';
 import { isKnowledgeCommand, saveKnowledgeCommand } from '@/features/projects/knowledge-command';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { isDraftSessionId } from '@/store/layout-persist';
@@ -116,12 +120,30 @@ function keepUnsent(threadId: string, composer: Composer, body: string, files: P
   });
 }
 
+/** The files may have changed under the comments, so a send looks once more, and stops when the person left meanwhile. */
+function useCheckedNotes(threadId: string | undefined, submit: SubmitComposition): SubmitComposition {
+  const aui = useAui();
+  return (mode) => {
+    const checking = threadId == null ? undefined : checkDraftNotes(threadId);
+    if (threadId == null || !checking) return submit(mode);
+    const [runtime, generation] = [aui.composer.__internal_getRuntime?.(), draftGeneration(threadId)];
+    void checking.then(() => {
+      if (runtime === aui.composer.__internal_getRuntime?.() && generation === draftGeneration(threadId))
+        return submit(mode);
+      mfToast.error('Couldn’t send your message', {
+        description: 'You left the chat. It is still in the message box.',
+      });
+    });
+  };
+}
+
 export function useSubmitComposition(): SubmitComposition {
+  const connected = useIsConnected();
   const aui = useAui();
   const threadId = useActiveThreadId();
 
-  return (mode) => {
-    if (threadId == null || runOnBlocks(threadId)) return;
+  return useCheckedNotes(threadId, (mode) => {
+    if (!connected || threadId == null || runOnBlocks(threadId)) return;
     const composer = aui.composer;
     const state = readLiveComposerState(composer);
     if (state.attachments.some(isAttachmentUnready)) return;
@@ -163,7 +185,7 @@ export function useSubmitComposition(): SubmitComposition {
     useDraftContent.getState().clear(threadId);
     useSessionReferences.getState().clear(threadId);
     useFileReferences.getState().clear(threadId, chosen);
-  };
+  });
 }
 
 /** Whether submit() would send anything. worktree-missing is not folded in here — Composer.tsx combines it. */
@@ -178,7 +200,12 @@ export function useCanSubmit(): boolean {
 
   const quoted = composition?.liveQuote != null;
   const committed = composition?.committed.some((segment) => segment.quote != null || /\S/.test(segment.text)) ?? false;
-  return !blocked && !runOnBlocked && (typed || quoted || committed || liveAttachmentCount > 0 || itemCount > 0);
+  return (
+    useIsConnected() &&
+    !blocked &&
+    !runOnBlocked &&
+    (typed || quoted || committed || liveAttachmentCount > 0 || itemCount > 0)
+  );
 }
 
 /**

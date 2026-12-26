@@ -1,4 +1,4 @@
-import type { CreateQuery } from './http-port';
+import type { CreateQuery, ClientAbortSignal } from './http-port';
 /**
  * Minimal subset of the daemon chat REST API needed for Phase 1.
  * All routes are unauthenticated when called from localhost (daemon auth middleware
@@ -127,7 +127,7 @@ function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url
    * Tags and synthetic are comma-joined single params: ?tags=a,b&synthetic=c,d
    * (daemon splits on commas; repeated params would become an array and 400)
    */
-  function listChats(port: number, q?: ChatQuery): Promise<Chat[]> {
+  function listChats(port: number, q?: ChatQuery, signal?: ClientAbortSignal): Promise<Chat[]> {
     const query = createQuery();
     if (q?.project !== undefined) query.set('project', q.project);
     if (q?.tags?.length) query.set('tags', q.tags.join(','));
@@ -139,7 +139,7 @@ function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url
     if (q?.includeTemporary) query.set('includeTemporary', 'true');
     const params = query.toString();
     const url = normalizeUrl(`${http.apiBase(port)}/api/chats`);
-    return http.request<Chat[]>('GET', params ? `${url}?${params}` : url);
+    return http.request<Chat[]>('GET', params ? `${url}?${params}` : url, undefined, signal);
   }
 
   return { getChat, chatExists, listChats };
@@ -195,9 +195,15 @@ function chatDetails(http: ChatHttp) {
 
 function chatArchiving(http: ChatHttp) {
   // The flag is always sent: daemons before the removal guard deleted the worktree when it was absent.
-  async function archiveChat(port: number, chatId: string, deleteWorktree: boolean): Promise<ArchiveChatResult> {
+  async function archiveChat(
+    port: number,
+    chatId: string,
+    deleteWorktree: boolean,
+    expectedUpdatedAt?: string,
+  ): Promise<ArchiveChatResult> {
     const url = `${http.apiBase(port)}/api/chats/${chatId}/archive?deleteWorktree=${deleteWorktree}`;
-    const result = await http.request<ArchiveChatResult | undefined>('POST', url);
+    const check = expectedUpdatedAt === undefined ? '' : '&expectedUpdatedAt=' + encodeURIComponent(expectedUpdatedAt);
+    const result = await http.request<ArchiveChatResult | undefined>('POST', url + check);
     return { worktree: result?.worktree ?? null };
   }
 

@@ -1,3 +1,4 @@
+import { VisiblePanes } from './SurfaceRail';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { lazy, Suspense, memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
@@ -216,26 +217,28 @@ function SurfaceHostImpl() {
     useSurfacePanes();
   const setTopFrac = useLayoutStore((s) => s.setTopFrac);
   return (
-    <div data-testid="chat-thread-area" className="flex flex-1 flex-col overflow-hidden">
-      <div
-        ref={rowRef}
-        style={{ '--mf-workspace-frac': workspaceFrac } as React.CSSProperties}
-        className="@container relative flex min-h-0 flex-1 overflow-hidden"
-      >
-        {chatLit && <ChatPanel single={single} hidden={hideChat} select={select} />}
-        {beside && (
-          <SurfDivider
-            containerRef={rowRef}
-            frac={1 - workspaceFrac}
-            minLeft={MIN_CHAT}
-            minRight={MIN_WORKSPACE}
-            onGrab={settle}
-            onFrac={setTopFrac}
-          />
-        )}
-        <WorkspacePanel phase={phase} beside={beside} single={single} hidden={hideWorkspace} select={select} />
+    <VisiblePanes.Provider value={{ chat: chatLit && !hideChat, workspace: phase !== 'closed' && !hideWorkspace }}>
+      <div data-testid="chat-thread-area" className="flex flex-1 flex-col overflow-hidden">
+        <div
+          ref={rowRef}
+          style={{ '--mf-workspace-frac': workspaceFrac } as React.CSSProperties}
+          className="@container relative flex min-h-0 flex-1 overflow-hidden"
+        >
+          {chatLit && <ChatPanel single={single} hidden={hideChat} select={select} />}
+          {beside && (
+            <SurfDivider
+              containerRef={rowRef}
+              frac={1 - workspaceFrac}
+              minLeft={MIN_CHAT}
+              minRight={MIN_WORKSPACE}
+              onGrab={settle}
+              onFrac={setTopFrac}
+            />
+          )}
+          <WorkspacePanel phase={phase} beside={beside} single={single} hidden={hideWorkspace} select={select} />
+        </div>
       </div>
-    </div>
+    </VisiblePanes.Provider>
   );
 }
 

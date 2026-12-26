@@ -19,7 +19,9 @@ import { useComposerSegments } from '../composer/segments/segment-store';
 import { useFileReferences } from '../file-reference/file-reference-store';
 import { useSessionReferences } from '../composer/sessions/session-reference-store';
 import { usePendingNotesStore } from '@/features/editor/inline-comments/pending-notes-store';
+import { useIsDraftOpening } from '@/features/sessions/new-thread/draft-opening';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isDraftSessionId } from '@/store/layout-persist';
 
 /** The records of the conversation on screen: under its chat's id once the draft became one. */
 export function useShownRecords(): readonly OutboxRecord[] {
@@ -116,8 +118,11 @@ export function useBringBack() {
   // One the daemon still lists shows there until its list is new.
   const listed = new Set(Object.values(extras?.queued ?? {}).map(({ messageId }) => messageId));
   const stale = due.some(({ state, messageId }) => state === 'returned' && messageId && listed.has(messageId));
-  const ready = extras?.state.loadState.type === 'ready' && !stale;
-  const [opening, setOpening] = useState<readonly string[]>([]);
+  // A new session has nothing to load, but where it runs decides what comes back into it.
+  const opening = useIsDraftOpening(chat);
+  const loaded = isDraftSessionId(chat) ? !opening : extras?.state.loadState.type === 'ready';
+  const ready = loaded && !stale;
+  const [loading, setLoading] = useState<readonly string[]>([]);
   const bring = useEffectEvent(async () => {
     const here = box();
     if (!here?.current()) return;
@@ -130,8 +135,8 @@ export function useBringBack() {
 
   const run = (id: string, what: (here: BoxHost) => Promise<unknown>) => {
     const here = box();
-    if (!here || opening.includes(id)) return;
-    setOpening((ids) => [...ids, id]);
+    if (!here || loading.includes(id)) return;
+    setLoading((ids) => [...ids, id]);
     void what(here)
       .then(() => {
         if (here.current()) focusVisibleComposer();
@@ -140,12 +145,12 @@ export function useBringBack() {
         console.warn('[outbox] could not bring a message back', error);
         mfToast.error('Could not edit the message', { description: 'Its files could not be loaded.' });
       })
-      .finally(() => setOpening((ids) => ids.filter((other) => other !== id)));
+      .finally(() => setLoading((ids) => ids.filter((other) => other !== id)));
   };
   return {
     stopped: records.filter(({ state, stopped }) => state === 'placed' && stopped).length,
     /** Rows whose files are on their way to the box. */
-    opening,
+    opening: loading,
     editQueued: (ref: QueuedMessageRef) => run(ref.messageId, (here) => takeBack(here, ref)),
     edit: (id: string, at: 'above' | 'below') => run(id, (here) => editRecord(here, id, at)),
   };

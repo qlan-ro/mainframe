@@ -19,7 +19,7 @@ export interface BranchRowActions {
   onRename: (branch: string) => void;
   onDelete: (branch: string, isRemote?: boolean) => void;
   onNewBranchFrom: (branch: string) => void;
-  onNewSession?: (worktreeDirName: string, branchName: string | undefined) => void;
+  onNewSession?: (worktreePath: string, branchName: string) => void;
   onDeleteWorktree?: (
     worktreeDirName: string,
     worktreePath: string | undefined,
@@ -36,7 +36,7 @@ export interface BranchSubmenuProps {
   isRemote?: boolean;
   /** The worktree directory this branch is checked out in, if any. */
   worktree?: string;
-  /** That worktree's path, which the delete names. */
+  /** That worktree's path. Worktrees can share a directory name. */
   worktreePath?: string;
   actions: BranchRowActions;
 }
@@ -173,12 +173,12 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
   ];
 
   if (isWorktree) {
-    if (actions.onNewSession) {
+    if (actions.onNewSession && worktreePath) {
       items.unshift({
         label: 'New session in this worktree',
         icon: <Plus />,
         testid: 'git-submenu-new-session',
-        action: () => actions.onNewSession!(worktree, branch),
+        action: () => actions.onNewSession!(worktreePath, branch),
       });
     }
     if (actions.onDeleteWorktree) {

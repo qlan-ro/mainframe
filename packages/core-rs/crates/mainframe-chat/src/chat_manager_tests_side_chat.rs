@@ -261,6 +261,14 @@ async fn side_chat_waiting_follows_a_pending_gate_on_the_side_chat_not_the_paren
 
     let idle = mgr.get_chat("c1").unwrap();
     assert_eq!(idle.side_chat_waiting, Some(false));
+    assert_eq!(idle.side_chat_running, Some(false));
+    let mut running = side.clone();
+    running.process_state = Some(Some(ProcessState::Working));
+    mgr.shared.active_chats.insert(
+        side.id.clone(),
+        Arc::new(Mutex::new(ActiveChat::new(running, None))),
+    );
+    assert_eq!(mgr.get_chat("c1").unwrap().side_chat_running, Some(true));
 
     mgr.shared.permissions.lock().unwrap().enqueue(
         &side.id,

@@ -16,7 +16,6 @@ interface UnreadState {
 
 export const useUnreadStore = create<UnreadState>((set, get) => ({
   unread: new Set<string>(),
-
   markUnread: (id) =>
     set((state) => {
       const unread = setUnread(state.unread, id, true);

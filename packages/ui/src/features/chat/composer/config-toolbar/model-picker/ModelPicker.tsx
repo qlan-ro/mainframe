@@ -9,6 +9,7 @@
  * pick left behind never settles the next one.
  */
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
+import { UsagePill } from '@/features/quota/UsagePill';
 import { Search } from 'lucide-react';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { emitSurfaceIntent } from '@/store/surface-intents';
@@ -128,6 +129,7 @@ function PickerMain({ searchField, ...list }: PickerMainProps) {
               <span className="block">{view.reportDetail}</span>
             </p>
           )}
+          <UsagePill provider={view.sources.find((source) => source.id === view.shownId)?.adapterId ?? view.activeId} />
           <PickerList {...list} listLabel={listLabel(view)} />
           <hr className="h-px shrink-0 border-0 bg-picker-hair" />
           <PickerTune props={props} view={view} busy={pending != null} />

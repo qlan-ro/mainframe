@@ -58,5 +58,11 @@ export const typedNotesOf = (threadId: string): PendingNote[] =>
     isOf(key, threadId) ? notes.filter(({ text }) => text.trim()) : [],
   );
 
+/** The threads of the open worker that have some. */
+export const threadsWithTypedNotes = (): string[] =>
+  Object.keys(usePendingNotesStore.getState().bySession)
+    .map(threadOf)
+    .filter((id): id is string => typeof id === 'string' && typedNotesOf(id).length > 0);
+
 export const usePendingNotes = (session: string): readonly PendingNote[] =>
   usePendingNotesStore((s) => s.bySession[session] ?? NO_NOTES);

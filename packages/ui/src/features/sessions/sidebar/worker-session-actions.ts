@@ -1,3 +1,4 @@
+import { archiveIdle, archiveStopsWork } from './idle-archive';
 /** What a sidebar row changes about a session on another worker. Each goes to that worker, and the row follows its answer. */
 import { worktreeRemovalNotice } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 import { mfToast } from '@/lib/toast';
@@ -36,14 +37,14 @@ export async function setWorkerSessionTags(workerId: string, chatId: string, nam
 }
 
 /** Whether the session is gone: the person can still cancel over its worktree. */
-async function remove(workerId: string, { id, custom }: SessionItem): Promise<boolean> {
+async function remove(workerId: string, item: SessionItem): Promise<boolean> {
+  const { id, custom, title } = item;
   if (custom.temporary) {
     await (await workerApi(workerId)).sessions.discard(id);
     return true;
   }
-  const choice = custom.worktreePath
-    ? await requestWorktreeArchiveChoice(`${workerId}:${id}`, custom.worktreePath, workerId)
-    : { deleteWorktree: false };
+  const busy = archiveStopsWork(item);
+  const choice = await requestWorktreeArchiveChoice(id, custom.worktreePath, workerId, title, busy);
   if (choice === 'cancel') return false;
   const { worktree } = await (await workerApi(workerId)).sessions.archive(id, choice.deleteWorktree);
   const notice = worktreeRemovalNotice(worktree);
@@ -58,7 +59,11 @@ export async function archiveWorkerSession(workerId: string, item: SessionItem):
   leaving.add(key);
   const failure = item.custom.temporary ? 'Could not discard the chat' : 'Could not archive the chat';
   await attempt(failure, async () => {
-    if (await remove(workerId, item)) patchWorkerItem(workerId, item.id, () => null);
+    if (!item.custom.temporary && !item.custom.worktreePath && !archiveStopsWork(item)) {
+      await archiveIdle(workerId, item);
+    } else if (await remove(workerId, item)) {
+      patchWorkerItem(workerId, item.id, () => null);
+    }
   });
   leaving.delete(key);
 }

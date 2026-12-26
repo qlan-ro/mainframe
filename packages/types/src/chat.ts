@@ -103,6 +103,7 @@ export interface Chat {
   requiresFullReview?: boolean;
   /** When the last run failed. Cleared as soon as a new run starts. */
   failedAt?: string;
+  lastAnswer?: string;
   isRunning?: boolean;
   /** Live background work (agents/bash/workflows) — derived per response, never persisted. */
   backgroundActivity?: BackgroundActivity;
@@ -167,6 +168,7 @@ export interface Chat {
    * the parent's badge (todo #344).
    */
   sideChatWaiting?: boolean;
+  sideChatRunning?: boolean;
   /** Where the chat went, once this original takes no more input. Absent when it didn't move. */
   moved?: MovedTo;
   /**

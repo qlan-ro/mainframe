@@ -60,6 +60,12 @@ export type PullResult =
   | { status: 'up-to-date' }
   | { status: 'conflict'; conflicts: string[]; message: string };
 
+/** A file a merge leaves in conflict. `status` is git's: `UU`, or `DU` for one deleted in the branch you are on. */
+export interface ConflictFile {
+  path: string;
+  status: string;
+}
+
 export type MergeResult =
   | { status: 'success'; summary: { commits: number; insertions: number; deletions: number } }
   | { status: 'conflict'; conflicts: string[]; message: string };

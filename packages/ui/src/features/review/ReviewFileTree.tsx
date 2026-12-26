@@ -11,7 +11,7 @@
  * badge on a file nobody classified, or a flat meter on a file nobody counted,
  * both state something the payload never said.
  */
-import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
+import { StateRow } from '@/features/shared/StateRow';
 import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
 import { KIND_LABEL } from '@/lib/git-status-kind';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -40,7 +40,8 @@ interface ReviewFileTreeProps {
   onSelectFile: (path: string) => void;
   viewedFiles?: Set<string>;
   loading?: boolean;
-  failed?: boolean;
+  /** Why the changes could not be read. */
+  failure?: string;
   /** There is no branch to compare until the rebase in progress is finished. */
   comparisonWaits?: boolean;
   onRetry: () => void;
@@ -66,18 +67,24 @@ function StatMeter({ path, additions, deletions }: { path: string; additions: nu
 /** What the list says while it has no files to show. */
 function NoFiles({
   loading,
-  failed,
+  failure,
   comparisonWaits,
   onRetry,
-}: Pick<ReviewFileTreeProps, 'loading' | 'failed' | 'comparisonWaits' | 'onRetry'>) {
-  if (failed) {
+}: Pick<ReviewFileTreeProps, 'loading' | 'failure' | 'comparisonWaits' | 'onRetry'>) {
+  if (failure !== undefined) {
     return (
       <div data-testid="review-load-error">
-        <LoadError message="Couldn’t load the changes." onRetry={onRetry} testId="review-load-retry" />
+        <StateRow
+          state="failed"
+          message="Couldn’t load the changes"
+          reason={failure}
+          onRetry={onRetry}
+          testId="review-load-retry"
+        />
       </div>
     );
   }
-  if (loading) return <LoadingLine label="Loading changes…" />;
+  if (loading) return <StateRow state="loading" message="Loading changes…" />;
   return (
     <div data-testid="review-file-tree-empty" className="text-xs text-muted-foreground">
       {comparisonWaits
@@ -93,7 +100,7 @@ export function ReviewFileTree({
   onSelectFile,
   viewedFiles,
   loading,
-  failed,
+  failure,
   comparisonWaits,
   onRetry,
 }: ReviewFileTreeProps) {
@@ -102,7 +109,7 @@ export function ReviewFileTree({
       <div className="shrink-0 px-3.5 pb-1.5 pt-3 text-xs font-medium text-muted-foreground">Changed files</div>
       {files.length === 0 ? (
         <div className="px-3.5 py-4">
-          <NoFiles loading={loading} failed={failed} comparisonWaits={comparisonWaits} onRetry={onRetry} />
+          <NoFiles loading={loading} failure={failure} comparisonWaits={comparisonWaits} onRetry={onRetry} />
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">

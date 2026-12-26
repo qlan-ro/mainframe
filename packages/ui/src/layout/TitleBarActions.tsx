@@ -2,7 +2,6 @@ import { Moon, Search, Sun } from 'lucide-react';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useTheme } from '@/store/theme';
-import { SurfaceRail } from './SurfaceRail';
 import { TitleBarButton } from './TitleBarButton';
 import { TitleBarMore } from './TitleBarMore';
 import { UpdateButton } from './UpdateButton';
@@ -29,7 +28,6 @@ export function TitleBarActions() {
       data-testid="title-bar-actions"
       className="flex items-center justify-end gap-1 @max-[19.5rem]/title-bar:gap-px @max-[19.5rem]/title-bar:[&_button]:w-6.5"
     >
-      <SurfaceRail />
       <TitleBarMore />
       <UpdateButton />
       <TitleBarButton

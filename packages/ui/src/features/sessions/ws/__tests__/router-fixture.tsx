@@ -6,7 +6,13 @@ interface Item {
   id: string;
   remoteId?: string;
   status?: string;
-  custom?: { projectId: string; updatedAt: number; noProject?: boolean };
+  custom?: {
+    projectId: string;
+    updatedAt: number;
+    noProject?: boolean;
+    sideChatId?: string;
+    sideChatWaiting?: boolean;
+  };
 }
 
 const h = vi.hoisted(() => {

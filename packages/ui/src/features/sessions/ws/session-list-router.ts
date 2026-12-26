@@ -42,6 +42,7 @@ import { isRegisteredSideChatId } from '../../side-chat/side-chat-ids';
 export interface SessionListRouterDeps {
   /** These chats changed, or are gone. */
   onChatsNamed: (ids: string[]) => void;
+
   onMarkUnread: (chatId: string) => void;
   onChatUpdated: (chat: Chat) => void;
   /**

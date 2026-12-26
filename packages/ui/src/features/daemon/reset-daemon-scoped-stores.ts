@@ -55,11 +55,7 @@ export function resetDaemonScopedStores(): void {
     loading: true,
   });
 
-  useSessionFilters.setState({
-    statusFilter: 'all',
-    selectedTags: new Set<string>(),
-    selectedSynthetic: new Set(),
-  });
+  useSessionFilters.getState().clearSessionFilters();
 
   resetQuota();
 

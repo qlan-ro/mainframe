@@ -25,6 +25,25 @@ impl Adapter for ClaudeAdapter {
         })
     }
 
+    fn forget_sessions(&self, cwds: Vec<String>, transcripts: Vec<String>) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            let Some(index) = &self.history_index else {
+                return;
+            };
+            let files = transcripts.iter().map(std::path::Path::new);
+            let mut folders: std::collections::BTreeSet<_> = files
+                .filter_map(|file| file.parent().map(Into::into))
+                .collect();
+            for cwd in cwds {
+                let cwd = crate::external_session_paths::canonicalize_project_path(&cwd).await;
+                folders.insert(crate::layout::get_claude_project_dir(&cwd));
+            }
+            for folder in folders {
+                index.forget(&folder).await;
+            }
+        })
+    }
+
     fn external_sessions(&self) -> Option<Arc<dyn mainframe_adapter_api::ExternalSessions>> {
         Some(Arc::new(crate::external_sessions_provider::Provider(
             self.external_session_cache.clone(),

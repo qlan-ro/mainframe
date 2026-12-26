@@ -2,15 +2,19 @@ import { useState } from 'react';
 import { DownloadIcon } from 'lucide-react';
 import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
+import type { ContextMenuItem } from '@/components/ui/context-menu';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { downloadMarkdown } from '@/features/chat/messages/transcript-markdown';
 
 export function ConversationExportButton({
+  menuItem: MenuItem = DropdownMenuItem,
   label,
   testId,
   load,
   name,
 }: {
+  /** The item of the menu it stands in. */
+  menuItem?: typeof ContextMenuItem | typeof DropdownMenuItem;
   label: string;
   testId: string;
   load: () => Promise<string>;
@@ -28,7 +32,7 @@ export function ConversationExportButton({
     }
   };
   return (
-    <DropdownMenuItem
+    <MenuItem
       data-testid={testId}
       disabled={busy}
       onSelect={(event) => {
@@ -38,6 +42,6 @@ export function ConversationExportButton({
     >
       <DownloadIcon />
       {label}
-    </DropdownMenuItem>
+    </MenuItem>
   );
 }

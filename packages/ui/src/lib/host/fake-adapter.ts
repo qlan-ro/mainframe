@@ -172,7 +172,8 @@ export class FakeHostBridge implements HostBridge {
   updates = {
     check: (): Promise<UpdateStatus> => Promise.resolve(this.overrides.updates?.status ?? { state: 'not-available' }),
     download: (): Promise<void> => Promise.resolve(),
-    install: (): void => {},
+    liveWork: async () => 0,
+    install: async (_expected: number) => {},
     onStatus: (cb: (s: UpdateStatus) => void): Promise<Unsubscribe> => {
       cb(this.overrides.updates?.status ?? { state: 'not-available' });
       return Promise.resolve(() => {});

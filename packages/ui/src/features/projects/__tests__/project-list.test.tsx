@@ -4,6 +4,8 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { shortcutAction } from '@/features/shortcuts/action-store';
 import { useIndexHintsStore } from '@/features/shortcuts/index-hints';
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { buildLocalTarget } from '@/lib/daemon/local-target';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUnreadStore } from '@/store/unread-store';
 
@@ -22,6 +24,7 @@ const LOOSE: Partial<SessionCustom> = { projectId: 'scratch', noProject: true };
 const open = { web: false, api: false };
 
 afterEach(() => {
+  setActiveDaemon(buildLocalTarget(0));
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -82,12 +85,10 @@ it('goes Home from "No project" without folding or unfolding it', async () => {
   expect(screen.queryByTestId(`project-bots-${NO_PROJECT}`)).toBeNull();
 });
 
-it('lists a new session first in its project, and unfolds the project once it is sent', async () => {
+it('keeps drafts out of the list and unfolds the project after the first message', async () => {
   const chats = { alpha: { ...WEB, pinned: true }, beta: WEB };
-  const { update } = await show({ chats, draft: 'web' });
-  const draft = screen.getByTestId('sessions-draft-row');
-  expect(draft).toHaveTextContent('New session, Web,now');
-  expect(row('alpha')!.compareDocumentPosition(draft)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  const { update } = await show({ chats });
+  expect(screen.queryByTestId('sessions-draft-row')).toBeNull();
   expect(listed()).toEqual(['alpha']);
 
   let sent = '';
@@ -102,12 +103,13 @@ it('offers bots, a new session and pinning on a folded project as on an open one
   useSidebarPrefs.setState({ folded: { api: false } });
   await show({ chats: { alpha: API } });
   for (const id of ['web', 'api'])
-    for (const tool of ['bots', 'session', 'pin'])
+    for (const tool of ['bots', 'session', 'more'])
       expect(screen.getByTestId(`project-${tool}-${id}`)).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('project-bots-web'));
-  expect(showBots).toHaveBeenCalledExactlyOnceWith('web');
+  expect(showBots).toHaveBeenCalledExactlyOnceWith('web', screen.getByTestId('project-bots-web'));
 
-  fireEvent.click(screen.getByTestId('project-pin-api'));
+  fireEvent.click(screen.getByTestId('project-more-api'));
+  fireEvent.click(await screen.findByTestId('project-pin-api'));
   const names = () => screen.getAllByTestId(/^project-home-/).map((el) => el.dataset.testid);
   await waitFor(() => expect(names()).toEqual(['project-home-api', 'project-home-web']));
 });
@@ -121,7 +123,14 @@ it('says what waits in a folded project that lists nothing, and opens it', async
   await waitFor(() => expect(list.mainId).toBe('alpha'));
 });
 
+it('keeps waiting visible on this Mac while it reconnects', async () => {
+  useSidebarPrefs.setState({ folded: open });
+  await show({ offline: true, chats: { alpha: { ...WEB, hasPending: true } } });
+  expect(within(row('alpha')!).getByTestId('sessions-row-status')).toHaveAttribute('data-status', 'needs-you');
+});
+
 it('shows an unreachable worker’s chats as offline, without counting them as waiting', async () => {
+  setActiveDaemon({ id: 'remote', kind: 'remote', label: 'Worker', baseUrl: 'https://worker.invalid', token: null });
   useSidebarPrefs.setState({ folded: { web: false }, activityInFolded: false });
   await show({ offline: true, chats: { alpha: { ...WEB, hasPending: true }, beta: { ...API, hasPending: true } } });
   expect(within(row('alpha')!).getByTestId('sessions-row-status')).toHaveAttribute('data-status', 'offline');

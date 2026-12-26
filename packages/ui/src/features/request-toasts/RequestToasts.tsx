@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useRequestToastSync } from './request-queue';
+import { useVisibleRequests } from './visible-requests';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import type { AcpChatController } from '../chat/controller/acp-chat-controller';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
@@ -7,11 +9,11 @@ import { sessionFolder } from '@/features/sessions/session-folder';
 import { confirmLeavingFolder } from '@/features/shared/confirm-unsaved-files';
 import { useProjectsStore } from '@/store/projects';
 import { useSessionItems } from '../chat/orchestration/use-session-items';
-import { RequestGroupBody, RequestToastBody, describeGate, type RequestToast } from './RequestToastBody';
-import { gateKind, groupRequests, type GateKind } from './request-model';
+import { describeGate, type RequestToast } from './RequestToastBody';
+import { gateKind, type GateKind } from './request-model';
 import { useRequestToastPreferences } from './request-toast-preferences';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
-import { mfToast, type MfRequestToast } from '@/lib/toast';
+import { mfToast } from '@/lib/toast';
 import type { ReplyFn } from '../chat/gates/gate-types';
 
 type Report = (chatId: string, requests: RequestToast[]) => void;
@@ -161,72 +163,7 @@ function RequestProbe(props: ObserveProps) {
   return null;
 }
 
-const groupToastKey = (chatId: string) => JSON.stringify([chatId, 'group']);
-
-/**
- * Keeps one sonner toast per request (or per session, once grouped) in step
- * with `requests`. A request toast is persistent and owned here: it goes when
- * its request does. When a focused request folds into its session's group,
- * focus moves to that group's summary.
- *
- * Each raise after a dismissal gets a fresh sonner id: sonner merges a toast
- * raised under an id still leaving the screen into the leaving one, which then
- * can never be dismissed.
- */
-export function useRequestToastSync(requests: readonly RequestToast[]) {
-  const shown = useRef(new Map<string, string>());
-  const generation = useRef(0);
-  const pendingFocus = useRef<string | null>(null);
-  const claimFocus = useCallback((key: string) => {
-    if (pendingFocus.current !== key) return false;
-    pendingFocus.current = null;
-    return true;
-  }, []);
-
-  useEffect(() => {
-    const raised = new Map<string, string>();
-    const foldedInto = new Map<string, string>();
-    const raise = (key: string, toast: Omit<MfRequestToast, 'id'>) => {
-      const id = shown.current.get(key) ?? `${key}#${++generation.current}`;
-      raised.set(key, id);
-      mfToast.request({ id, ...toast });
-    };
-    for (const group of groupRequests(requests)) {
-      const first = group[0]!;
-      const tone = group.some((request) => request.kind === 'gate') ? 'warning' : 'info';
-      if (group.length === 1) {
-        raise(first.key, {
-          tone,
-          title: `${first.title} · ${first.session}`,
-          body: <RequestToastBody request={first} />,
-        });
-        continue;
-      }
-      const key = groupToastKey(first.chatId);
-      for (const request of group) foldedInto.set(request.key, key);
-      raise(key, {
-        tone,
-        title: first.session,
-        body: <RequestGroupBody requests={group} claimFocus={() => claimFocus(key)} />,
-      });
-    }
-    const focused = document.activeElement?.closest('[data-request-key]')?.getAttribute('data-request-key');
-    for (const [key, id] of shown.current) {
-      if (raised.has(key)) continue;
-      if (focused === key && foldedInto.has(key)) pendingFocus.current = foldedInto.get(key)!;
-      mfToast.dismiss(id);
-    }
-    shown.current = raised;
-  }, [requests, claimFocus]);
-
-  useEffect(
-    () => () => {
-      for (const id of shown.current.values()) mfToast.dismiss(id);
-      shown.current = new Map();
-    },
-    [],
-  );
-}
+export { useRequestToastSync };
 
 function sessionCandidates(items: SessionItem[], active: string | undefined) {
   const sessions = new Map<string, SessionItem>();
@@ -247,7 +184,7 @@ function sessionCandidates(items: SessionItem[], active: string | undefined) {
 }
 
 export function RequestToasts({ port }: { port: number }) {
-  const active = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id);
+  const selected = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id);
   const items = useSessionItems();
   const enabled = useRequestToastPreferences((s) => s.enabled);
   const showOffers = useRequestToastPreferences((s) => s.worktreeOffers);
@@ -262,6 +199,7 @@ export function RequestToasts({ port }: { port: number }) {
       return next;
     });
   }, []);
+  const { active, visible } = useVisibleRequests(selected, hasGateToasts);
   const sessions = sessionCandidates(items, active);
   const probes = Array.from(sessions).filter(([, item]) => item.status === 'regular' && item.custom.status !== 'ended');
 
@@ -270,7 +208,7 @@ export function RequestToasts({ port }: { port: number }) {
       (request) => request.kind === 'worktree' || (hasGateToasts && item.custom.hasPending && id !== active),
     ),
   );
-  useRequestToastSync(requests);
+  useRequestToastSync(requests.filter((request) => !visible(request)));
 
   return (
     <>
