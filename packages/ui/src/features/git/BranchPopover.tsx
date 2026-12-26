@@ -39,6 +39,8 @@ export interface BranchPopoverProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onBranchChanged?: () => void;
+  /** Asked before a checkout: false leaves the folder as it is. */
+  mayCheckout?: (branch: string) => Promise<boolean>;
   /** The composer of the open session that works in this folder. Absent when there is none. */
   agentComposer?: { put: (text: string) => void; focus: () => void };
   /** Bare trigger element — do NOT pre-wrap in `Hint` (see file header). */
@@ -61,6 +63,7 @@ export function BranchPopover({
   open,
   onOpenChange,
   onBranchChanged,
+  mayCheckout,
   agentComposer,
   children,
   triggerLabel,
@@ -147,7 +150,9 @@ export function BranchPopover({
 
   const rowActions: BranchRowActions = {
     onCheckout: (b) => {
-      void handleCheckout(b).then(() => onBranchChanged?.());
+      const checkout = () => void handleCheckout(b).then(() => onBranchChanged?.());
+      if (!mayCheckout) return checkout();
+      void mayCheckout(b).then((may) => may && checkout());
     },
     onPull: (b) => {
       void handlePull(b);

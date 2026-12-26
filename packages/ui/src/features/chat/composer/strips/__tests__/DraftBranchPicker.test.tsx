@@ -114,7 +114,7 @@ it('still leaves out the project checkout if the worktree list ever includes it'
 });
 
 it.each<[string, Partial<DraftCfg>, string[]]>([
-  ['main', {}, ['branch-option-main']],
+  ['Your folder · main', {}, ['branch-option-main']],
   ['Temporary', { temporary: true }, []],
   ['New worktree mine from main', { ...PENDING, temporary: true }, ['branch-option-main']],
   ['feat/old worktree', ATTACHED, ['branch-worktree-feat/old']],

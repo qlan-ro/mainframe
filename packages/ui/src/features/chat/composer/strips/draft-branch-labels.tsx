@@ -20,7 +20,17 @@ export function TriggerLabel({ env, branch }: { env: DraftEnvironment; branch: s
         </>
       );
     case 'local':
-      return branch ?? 'Branch';
+      return (
+        <>
+          Your folder
+          {branch && (
+            <>
+              {' · '}
+              <span className="font-medium text-foreground">{branch}</span>
+            </>
+          )}
+        </>
+      );
   }
 }
 

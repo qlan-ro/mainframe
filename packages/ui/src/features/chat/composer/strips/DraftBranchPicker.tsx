@@ -72,19 +72,19 @@ export function DraftBranchPicker({
   );
   const checked = env.kind === 'new-worktree' ? env.base : env.kind === 'local' ? current : null;
 
+  /** Asks before the files under a working agent change. */
+  const mayCheckout = async (name: string): Promise<boolean> =>
+    busy.length === 0 ||
+    requestGitConfirm({
+      title: 'Switch branches while an agent is working?',
+      body: `Switching to ${name} changes the files used by ${busy.map((item) => item.title || 'an active session').join(', ')}.`,
+      confirmLabel: 'Switch branch',
+    });
+
   const pickBranch = async (name: string) => {
     if (env.kind === 'new-worktree') set({ ...env, base: name });
     else {
-      if (
-        name !== current &&
-        busy.length &&
-        !(await requestGitConfirm({
-          title: 'Switch branches while an agent is working?',
-          body: `Switching to ${name} changes the files used by ${busy.map((item) => item.title || 'an active session').join(', ')}.`,
-          confirmLabel: 'Switch branch',
-        }))
-      )
-        return;
+      if (name !== current && busy.length > 0 && !(await mayCheckout(name))) return;
       if (env.kind === 'worktree') set({ kind: 'local' });
       if (name !== current) void handleCheckout(name).then(reload);
     }
@@ -121,6 +121,7 @@ export function DraftBranchPicker({
         open={managing}
         onOpenChange={setManaging}
         onBranchChanged={reload}
+        mayCheckout={mayCheckout}
         agentComposer={runsHere ? composer : undefined}
       >
         <button ref={anchor} type="button" tabIndex={-1} aria-hidden className="pointer-events-none -mr-1 h-7 w-0" />
