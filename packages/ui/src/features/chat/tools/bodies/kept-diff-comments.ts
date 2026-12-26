@@ -13,6 +13,9 @@ const workerId = () => getActiveDaemon().id;
 /** The session is gone. */
 export const dropDiffComments = (chatId: string): void => void shelf.take(workerId(), chatId);
 
+export const hasDiffComments = (): boolean =>
+  shelf.entries().some(([, , changes]) => Object.values(changes).some((texts) => Object.keys(texts).length > 0));
+
 export function useDiffComments(toolCallId: string) {
   const chatId = useTranscriptScope().chatId ?? '';
   const read = () => shelf.peek(workerId(), chatId)?.[toolCallId] ?? {};
