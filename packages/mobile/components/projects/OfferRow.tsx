@@ -1,13 +1,22 @@
+import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Alert } from 'react-native';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import { memberName } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
 import { declineOffer, type SharedProject } from '../../lib/shared-bots/directory';
 import { ListRow } from './ListRow';
 
+function declineReason(error: unknown) {
+  if (error instanceof CloudError) {
+    if (error.status === 401) return 'Your Cloud session ended. Sign in again.';
+    if (error.status === 403) return 'You no longer have permission to decline this chat.';
+    if ([404, 409, 410].includes(error.status))
+      return 'This offer is no longer available. Check the project for changes.';
+  }
+  return 'Cloud didn’t confirm the change. Check your connection and reopen the project.';
+}
+
 function decline(offer: CloudHandoffOffer) {
-  declineOffer(offer).catch((error: unknown) =>
-    Alert.alert('Couldn’t decline the chat', error instanceof Error ? error.message : undefined),
-  );
+  declineOffer(offer).catch((error: unknown) => Alert.alert('Couldn’t decline the chat', declineReason(error)));
 }
 
 function decide(offer: CloudHandoffOffer, ask: string) {

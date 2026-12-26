@@ -28,7 +28,11 @@ interface Props {
   onWrote?: () => void;
 }
 
-export function EmbeddedComposer({ chatId, chat, bots, notice, onWrote, activity }: Props) {
+function stopFailure() {
+  Alert.alert('Could not confirm Stop', 'The chat didn’t respond. If the agent is still working, tap Stop again.');
+}
+
+function useComposerState({ chatId, chat }: Props) {
   const { request, state, failure } = useTranscriptHost();
   const supportsSteer = useAdaptersStore((s) => adapterCanSteer(s.adapters, chat?.adapterId));
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === chat?.projectId));
@@ -48,92 +52,159 @@ export function EmbeddedComposer({ chatId, chat, bots, notice, onWrote, activity
     if (!(await request(chatId, command))) throw new Error('The transcript could not confirm the command.');
   }
 
+  const stop = () => void issue({ type: 'stop' }).catch(stopFailure);
+  return {
+    chatId,
+    chat,
+    state,
+    supportsSteer,
+    project,
+    editing,
+    setEditing,
+    prefill,
+    setPrefill,
+    draftKey,
+    sendPending,
+    copies,
+    current,
+    focused,
+    setFocused,
+    voice,
+    issue,
+    stop,
+  };
+}
+
+type ComposerState = ReturnType<typeof useComposerState>;
+
+function Queue({ model }: { model: ComposerState }) {
+  const { chatId, state, editing, sendPending, draftKey, setEditing, setPrefill, copies, issue } = model;
+  return (
+    <QueueTray
+      chatId={chatId}
+      rows={state.queueRows}
+      heldRows={state.heldRows}
+      editingId={editing?.messageId ?? null}
+      editLocked={sendPending}
+      onEdit={(row) => {
+        if (isDraftSending(draftKey)) return;
+        setEditing(row);
+        setPrefill(row.content);
+      }}
+      onCopy={(row) => {
+        setEditing(null);
+        setPrefill(null);
+        copies.copy(row.content, row.attachmentIds ?? []);
+      }}
+      onRemove={(row) => {
+        void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).then(
+          () => setEditing((current) => (current?.messageId === row.messageId ? null : current)),
+          () =>
+            Alert.alert(
+              'Could not remove queued message',
+              'The chat didn’t confirm removal. Check the queue before trying again.',
+            ),
+        );
+      }}
+      onSendHeld={(rows) => {
+        void issue({ type: 'send-held', chatId, rows }).catch((error) =>
+          error instanceof HeldBatchChanged
+            ? Alert.alert('Held messages changed', 'Nothing was sent. Review them, then tap Send again.')
+            : Alert.alert(
+                'Could not confirm delivery',
+                'The chat didn’t respond. Check for the message before sending it again.',
+              ),
+        );
+      }}
+    />
+  );
+}
+
+function MessageBox({ model, onWrote }: { model: ComposerState; onWrote?: () => void }) {
+  const {
+    voice,
+    setFocused,
+    current,
+    state,
+    chatId,
+    draftKey,
+    chat,
+    project,
+    supportsSteer,
+    editing,
+    copies,
+    prefill,
+    setPrefill,
+    setEditing,
+    stop,
+  } = model;
+  return (
+    <Composer
+      shared
+      voice={{ button: voice.button, panel: null }}
+      onFocusChange={setFocused}
+      contextPercent={current ? state.contextPercent : undefined}
+      hasMessages={current && state.hasMessages}
+      queuedCount={current ? state.queuedCount : 0}
+      chatId={chatId}
+      draftKey={draftKey}
+      projectId={chat?.projectId}
+      projectPath={chat?.worktreePath ?? chat?.boundProjectPath ?? project?.path}
+      adapterId={chat?.adapterId}
+      sendDisabled={!current || !state.canSend}
+      isWorking={current && (state.running || state.stopping)}
+      isStopping={current && state.stopping}
+      canSteer={current && state.running && !state.stopping && supportsSteer}
+      isEditing={editing !== null}
+      copiedDraft={copies.draft}
+      onCopiedDraftConsumed={copies.consumed}
+      prefillText={prefill}
+      onPrefillConsumed={() => setPrefill(null)}
+      onEndEdit={() => setEditing(null)}
+      onStop={stop}
+      onSend={sendMessage(model, onWrote)}
+    />
+  );
+}
+
+function sendMessage(
+  { editing, issue, chatId, draftKey, voice }: ComposerState,
+  onWrote?: () => void,
+): React.ComponentProps<typeof Composer>['onSend'] {
+  return async (text, images, steer) => {
+    if (editing) {
+      await issue({ type: 'edit-queued', chatId, messageId: editing.messageId, text });
+      if (images.length) Alert.alert('Images kept in the composer', 'Queued edits can update the text only.');
+      return;
+    }
+    onWrote?.();
+    // What voice cannot take, it gives back to this chat's draft.
+    if (!images.length && !steer && !isSentAgain(draftKey) && voice.send(text)) return;
+    voice.expect(text);
+    await issue({
+      type: 'send',
+      key: sendAs(draftKey, text).key,
+      text,
+      steer,
+      images: images.map(({ name, mediaType, base64 }) => ({ name, mediaType, base64 })),
+    });
+  };
+}
+
+export function EmbeddedComposer(props: Props) {
+  const { chatId, chat, bots, notice, onWrote, activity } = props;
+  const model = useComposerState(props);
+  const { current, voice, focused, state, editing, stop, draftKey } = model;
   return (
     <>
       <ChatActivity chatId={chatId} writable={current}>
         {activity}
-        {current && (
-          <QueueTray
-            chatId={chatId}
-            rows={state.queueRows}
-            heldRows={state.heldRows}
-            editingId={editing?.messageId ?? null}
-            editLocked={sendPending}
-            onEdit={(row) => {
-              if (isDraftSending(draftKey)) return;
-              setEditing(row);
-              setPrefill(row.content);
-            }}
-            onCopy={(row) => {
-              setEditing(null);
-              setPrefill(null);
-              copies.copy(row.content, row.attachmentIds ?? []);
-            }}
-            onRemove={(row) => {
-              void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).then(
-                () => setEditing((current) => (current?.messageId === row.messageId ? null : current)),
-                () => Alert.alert('Could not remove queued message'),
-              );
-            }}
-            onSendHeld={(rows) => {
-              void issue({ type: 'send-held', chatId, rows }).catch((error) =>
-                error instanceof HeldBatchChanged
-                  ? Alert.alert('Held messages changed', 'Nothing was sent. Review them, then tap Send again.')
-                  : Alert.alert('Could not send the message'),
-              );
-            }}
-          />
-        )}
+        {current && <Queue model={model} />}
       </ChatActivity>
       {voice.panel}
-      <GateDock
-        focused={focused}
-        pending={current && state.gatePending && !editing}
-        stop={() => void issue({ type: 'stop' }).catch(() => Alert.alert('Could not stop the turn'))}
-      >
+      <GateDock focused={focused} pending={current && state.gatePending && !editing} stop={stop}>
         <ComposerNotes {...{ chatId, draftKey, bots, notice }} projectId={chat?.projectId} />
-        <Composer
-          shared
-          voice={{ button: voice.button, panel: null }}
-          onFocusChange={setFocused}
-          contextPercent={current ? state.contextPercent : undefined}
-          hasMessages={current && state.hasMessages}
-          queuedCount={current ? state.queuedCount : 0}
-          chatId={chatId}
-          draftKey={draftKey}
-          projectId={chat?.projectId}
-          projectPath={chat?.worktreePath ?? chat?.boundProjectPath ?? project?.path}
-          adapterId={chat?.adapterId}
-          sendDisabled={!current || !state.canSend}
-          isWorking={current && (state.running || state.stopping)}
-          isStopping={current && state.stopping}
-          canSteer={current && state.running && !state.stopping && supportsSteer}
-          isEditing={editing !== null}
-          copiedDraft={copies.draft}
-          onCopiedDraftConsumed={copies.consumed}
-          prefillText={prefill}
-          onPrefillConsumed={() => setPrefill(null)}
-          onEndEdit={() => setEditing(null)}
-          onStop={() => void issue({ type: 'stop' }).catch(() => Alert.alert('Could not stop the turn'))}
-          onSend={async (text, images, steer) => {
-            if (editing) {
-              await issue({ type: 'edit-queued', chatId, messageId: editing.messageId, text });
-              if (images.length) Alert.alert('Images kept in the composer', 'Queued edits can update the text only.');
-              return;
-            }
-            onWrote?.();
-            // What voice cannot take, it gives back to this chat's draft.
-            if (!images.length && !steer && !isSentAgain(draftKey) && voice.send(text)) return;
-            voice.expect(text);
-            await issue({
-              type: 'send',
-              key: sendAs(draftKey, text).key,
-              text,
-              steer,
-              images: images.map(({ name, mediaType, base64 }) => ({ name, mediaType, base64 })),
-            });
-          }}
-        />
+        <MessageBox model={model} onWrote={onWrote} />
       </GateDock>
     </>
   );

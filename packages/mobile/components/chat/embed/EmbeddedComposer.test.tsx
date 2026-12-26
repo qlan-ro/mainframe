@@ -180,7 +180,7 @@ it.each([
 
 it.each([
   ['the held rows changed before the page could claim them', new HeldBatchChanged(), 'Held messages changed'],
-  ['the page could not confirm the send', new Error('unconfirmed'), 'Could not send the message'],
+  ['the page could not confirm the send', new Error('unconfirmed'), 'Could not confirm delivery'],
 ])('tells the user when %s', async (_what, error, title) => {
   run.heldRows = [{ messageId: 'q-1', content: 'Withdrawn draft' }];
   request.mockRejectedValueOnce(error);
@@ -190,6 +190,7 @@ it.each([
   await act(async () => fireEvent.click(getByRole('button', { name: 'Send the message that was not sent' })));
 
   expect(alert.mock.calls.map(([said]) => said)).toEqual([title]);
+  if (title === 'Could not confirm delivery') expect(alert.mock.lastCall?.[1]).toContain('before sending it again');
   alert.mockRestore();
 });
 
