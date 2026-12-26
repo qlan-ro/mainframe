@@ -38,6 +38,7 @@ test.describe('§hand-off', () => {
 
   /** Opens the dialog and picks the other worker, its project of the same name and the mock provider. */
   async function chooseWorker(page: Page): Promise<void> {
+    await page.getByTestId('chat-header-title').click();
     await page.getByTestId('session-action-hand-off').click();
     await page.getByTestId('hand-off-to').click();
     await page.getByRole('option', { name: '127' }).click();
@@ -62,11 +63,12 @@ test.describe('§hand-off', () => {
     cleanupTauriProject(project);
   });
 
-  test('without another worker, the action says what is missing', async () => {
+  test('without another worker, the menu omits hand off', async () => {
     const { page } = app;
-    const action = page.getByTestId('session-action-hand-off');
-    await expect(action).toHaveAttribute('aria-disabled', 'true');
-    await expect(action).toHaveAccessibleName(/Connect another worker first/);
+    await page.getByTestId('chat-header-title').click();
+    await expect(page.getByTestId('sessions-ctx-rename')).toBeVisible();
+    await expect(page.getByTestId('session-action-hand-off')).toHaveCount(0);
+    await page.keyboard.press('Escape');
   });
 
   test('the review lists what goes along, warns about secrets and names what stays', async () => {

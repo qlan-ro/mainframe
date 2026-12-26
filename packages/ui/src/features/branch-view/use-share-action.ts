@@ -10,6 +10,7 @@ import { shareOfChat, useProjectShares } from './shares';
 import { useShareScope } from './use-share-scope';
 
 export interface ShareAction {
+  hasReaders?: boolean;
   /** "Share…", or who can read the session while it is shared. */
   label: string;
   state:
@@ -53,13 +54,20 @@ function useSharing(localId: string | undefined, chatId: string) {
   const named = audience && (audience.audience === 'project' || members.length > 0);
   const label = named ? `Shared with ${audienceLabel(audience, members)}` : 'Shared';
   const stale = live !== undefined && (failed || !live.checked);
-  return { scope, linked, failed: failed && !status, shared: listed || live ? label : undefined, stale };
+  return {
+    scope,
+    linked,
+    hasReaders: members.some((m) => m.membershipId !== scope?.member),
+    failed: failed && !status,
+    shared: listed || live ? label : undefined,
+    stale,
+  };
 }
 
 export function useShareAction(chatId: string): ShareAction {
   const localId = useShareableProject(chatId);
   const project = useProjectsStore((s) => s.projects.find(({ id }) => id === localId)?.name);
-  const { scope, linked, failed, shared, stale } = useSharing(localId, chatId);
+  const { scope, linked, failed, shared, stale, hasReaders } = useSharing(localId, chatId);
   const moved = useMoveStatus(scope ? chatId : undefined);
   if (!linked) return unavailable(unshared(project));
   if (!scope)
@@ -70,7 +78,8 @@ export function useShareAction(chatId: string): ShareAction {
       shared,
     );
   if (moved) return unavailable('This session moved. Share it from where it continues.');
-  if (failed && !shared) return unavailable('Its worker isn’t answering. Share it once the worker is back.');
+  if (failed && !shared)
+    return { ...unavailable('Its worker isn’t answering. Share it once the worker is back.'), hasReaders };
   const state = shared ? { kind: 'shared' as const, ...(stale && { note: LAST_KNOWN }) } : { kind: 'ready' as const };
-  return { label: shared ?? 'Share…', state, run: () => openShareDialog({ scope, chatId }) };
+  return { hasReaders, label: shared ?? 'Share…', state, run: () => openShareDialog({ scope, chatId }) };
 }

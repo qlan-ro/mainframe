@@ -11,6 +11,7 @@
  */
 import { ChatsIcon } from '@/components/ui/glyphs';
 import { useAuiState } from '@assistant-ui/react';
+import { ContextMenuItem } from '@/components/ui/context-menu';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { activeSessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
@@ -34,7 +35,7 @@ const STATUS_TONE: Record<Status, string> = {
   waiting: 'text-warning',
 };
 
-export function SideChatToggle() {
+export function SideChatToggle({ menu = false, collapse = false }: { menu?: boolean; collapse?: boolean } = {}) {
   // A session started in this run keeps its local id as the item's id; the daemon knows it by `remoteId`.
   const parentChatId = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id ?? null);
   const itemStatus = useAuiState((s) => s.threadListItem?.status);
@@ -55,6 +56,19 @@ export function SideChatToggle() {
   const action = sideChatId == null ? 'Open side chat' : inFront ? 'Hide side chat' : 'Show side chat';
   const label = status === 'waiting' ? 'Side chat needs you' : action;
 
+  function toggle() {
+    if (!parentChatId) return;
+    if (sideChatId == null) void openSideChat(parentChatId, false);
+    else if (inFront) closeChatTab(sideChatId);
+    else openSideChatTab(sideChatId);
+  }
+  if (menu)
+    return (
+      <ContextMenuItem onSelect={toggle}>
+        <ChatsIcon />
+        {label}
+      </ContextMenuItem>
+    );
   return (
     <Hint label={label}>
       <Button
@@ -64,12 +78,12 @@ export function SideChatToggle() {
         aria-pressed={inFront}
         variant="ghost"
         size="icon-sm"
-        className="hover:bg-sidebar-accent"
-        onClick={() => {
-          if (sideChatId == null) void openSideChat(parentChatId, false);
-          else if (inFront) closeChatTab(sideChatId);
-          else openSideChatTab(sideChatId);
-        }}
+        className={
+          !collapse || isRunning || isWaiting
+            ? 'hover:bg-sidebar-accent'
+            : 'hover:bg-sidebar-accent @max-[26rem]/trailing:hidden'
+        }
+        onClick={toggle}
       >
         <ChatsIcon className={STATUS_TONE[status]} />
       </Button>
