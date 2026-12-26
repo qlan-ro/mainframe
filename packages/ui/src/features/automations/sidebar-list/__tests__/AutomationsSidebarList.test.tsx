@@ -111,9 +111,9 @@ it('"New automation" opens the editor on a new draft', async () => {
   expect(useAutomationsNav.getState().editorTarget).toEqual({ mode: 'new' });
 });
 
-it('shows each name with its last run, and a row click opens its details', async () => {
+it('shows each name without past times, and a row click opens its details', async () => {
   const rows = await renderList();
-  expect(rows.map((row) => row.textContent)).toEqual(['Daily standup5m', 'Nightly backup—']);
+  expect(rows.map((row) => row.textContent)).toEqual(['Daily standup', 'Nightly backup']);
   await userEvent.click(rows[1]!);
   expect(useAutomationsNav.getState().detailsAutomationId).toBe('a2');
 });

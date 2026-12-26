@@ -1,0 +1,101 @@
+import { useNow } from '@/lib/use-now';
+import { cn } from '@/lib/utils';
+import type { AutomationRunSummary } from '../contract';
+import { RUN_STATUS_LABEL } from '../library/LastRunPill';
+import { LoadState } from '../parts/LoadState';
+import { StateWord } from '@/features/shared/StateWord';
+import { formatRunMoment } from './run-moment';
+
+function RunRow({
+  run,
+  now,
+  selected,
+  onSelect,
+}: {
+  run: AutomationRunSummary;
+  now: number;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={`automations-runs-row-${run.id}`}
+      aria-pressed={selected}
+      onClick={onSelect}
+      className={cn(
+        'flex items-center gap-[8px] rounded-md px-[10px] py-[7px] text-left text-xs',
+        selected ? 'bg-chrome-selected' : 'hover:bg-accent',
+      )}
+    >
+      <span className="min-w-0 flex-1 truncate">{formatRunMoment(run.startedAt, now)}</span>
+      {run.status === 'failed' ? (
+        <StateWord state="failed" />
+      ) : run.status === 'running' ? (
+        <StateWord state="working" />
+      ) : (
+        <span className="text-muted-foreground">{RUN_STATUS_LABEL[run.status]}</span>
+      )}
+    </button>
+  );
+}
+
+export interface RunHistoryProps {
+  older?: boolean;
+  runs: AutomationRunSummary[];
+  /** The run history failed to load, so an empty list does not mean "never ran". */
+  runsUnknown: boolean;
+  /** Null while a retry is on its way. */
+  loadError: string | null;
+  onRetry: () => void;
+  selectedRunId: string | null;
+  onSelect: (runId: string | null) => void;
+}
+
+export function RunHistory({ older, runs, runsUnknown, loadError, onRetry, selectedRunId, onSelect }: RunHistoryProps) {
+  const now = useNow();
+  if (older && runs.length <= 5) return null;
+  return (
+    <div
+      data-testid={older ? 'automations-older-runs' : 'automations-recent-runs'}
+      className="flex min-w-0 flex-col pl-3"
+    >
+      {older ? (
+        <h3 className="text-meta text-muted-foreground">Older runs</h3>
+      ) : (
+        <button
+          type="button"
+          data-testid="automations-runs-overview"
+          aria-pressed={selectedRunId == null}
+          onClick={() => onSelect(null)}
+          className={cn(
+            'rounded-md px-[10px] py-[7px] text-left text-xs font-medium text-foreground',
+            selectedRunId == null ? 'bg-chrome-selected' : 'hover:bg-accent',
+          )}
+        >
+          Overview
+        </button>
+      )}
+      {runsUnknown && (
+        <div className="px-[10px] py-[7px]">
+          <LoadState what="the runs" error={loadError} onRetry={onRetry} testId="automations-runs" />
+        </div>
+      )}
+      {runs.length === 0
+        ? !runsUnknown && (
+            <div data-testid="automations-runs-empty" className="px-[10px] py-[7px] text-xs text-muted-foreground">
+              No runs yet
+            </div>
+          )
+        : (older ? runs.slice(5) : runs.slice(0, 5)).map((run) => (
+            <RunRow
+              key={run.id}
+              run={run}
+              now={now}
+              selected={run.id === selectedRunId}
+              onSelect={() => onSelect(run.id)}
+            />
+          ))}
+    </div>
+  );
+}

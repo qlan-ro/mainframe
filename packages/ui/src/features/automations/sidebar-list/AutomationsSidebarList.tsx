@@ -1,17 +1,11 @@
-/**
- * AutomationsSidebarList — the sidebar's Automations view (the nav rail's
- * third list), for every project. "New
- * automation" is its own action row (`NewAutomationRow`, mirroring Chats'
- * `NewSessionRow`) — there is no "Open the library" affordance any more
- * (2026-10 redesign: the body never lists automations, so there is nothing
- * to open). A row opens the automation's details in the body; "needs you" rows sort first. The
- * pending dot lives on the rail.
- */
-import { useMemo } from 'react';
+import { useEffect, useState, useMemo, Fragment } from 'react';
 import { Plus, Zap } from 'lucide-react';
 import { SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
-import { useNow } from '@/lib/use-now';
+import { SectionHeader } from '@/components/ui/section-header';
+import { RunHistory } from '../details/RunHistory';
+import { runsForAutomation } from '../data/library-cache';
+import type { AutomationRowVm } from './automation-row-view';
 import { useProjects } from '@/features/sessions/use-projects';
 import { useAutomationsLibrary } from '../data/use-automations-library';
 import { useAutomationsNav } from '../data/use-automations-nav';
@@ -36,7 +30,7 @@ function NewAutomationRow({ onClick }: { onClick: () => void }) {
   );
 }
 
-export function AutomationsSidebarList() {
+function useTimetable() {
   const library = useAutomationsLibrary(null);
   const loadLibrary = useAutomationsStore((s) => s.loadLibrary);
   const { projects } = useProjects();
@@ -48,17 +42,17 @@ export function AutomationsSidebarList() {
   const detailsAutomationId = useAutomationsNav((s) => s.detailsAutomationId);
   const openEditor = useAutomationsNav((s) => s.openEditor);
   const openDetails = useAutomationsNav((s) => s.openDetails);
-  // Ticks so the "last ran" column keeps counting while the list is idle.
-  const now = useNow();
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void loadLibrary(null);
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [loadLibrary]);
   const rows = useMemo(
     () => deriveAutomationRows(library.definitions, library.runs, interactions, waitingAgents),
     [library.definitions, library.runs, interactions, waitingAgents],
   );
 
-  // Highlights the row for whatever the body is actually showing: editing an
-  // existing automation keeps its row lit (details stays open underneath it,
-  // 2026-10 redesign); a brand-new draft or Describe lights nothing, even if
-  // some other row's details happened to be open a moment ago.
   const activeAutomationId =
     editorTarget?.mode === 'edit'
       ? editorTarget.automationId
@@ -71,6 +65,10 @@ export function AutomationsSidebarList() {
     openEditor({ mode: 'new' });
   };
 
+  return { library, loadLibrary, projects, rows, openNew, openHost, openDetails, activeAutomationId };
+}
+export function AutomationsSidebarList() {
+  const { library, loadLibrary, projects, rows, openNew, openHost, openDetails, activeAutomationId } = useTimetable();
   return (
     <>
       <SidebarHeader className="gap-3">
@@ -98,22 +96,86 @@ export function AutomationsSidebarList() {
               No automations yet.
             </div>
           ) : (
-            rows.map((row) => (
-              <AutomationSidebarRow
-                key={row.id}
-                row={row}
-                project={projects.length > 1 ? projects.find((p) => p.id === row.projectId) : undefined}
-                now={now}
-                selected={row.id === activeAutomationId}
-                onOpen={() => {
-                  openHost();
-                  openDetails(row.id);
-                }}
-              />
-            ))
+            <Timetable
+              rows={rows}
+              selected={activeAutomationId}
+              projects={projects}
+              open={(row) => {
+                openHost();
+                openDetails(row.id, row.active?.id);
+              }}
+            />
           )}
         </div>
       </SidebarScrollRegion>
     </>
   );
+}
+
+function Recent({ id }: { id: string }) {
+  const libraries = useAutomationsStore((s) => s.libraries);
+  const library = libraries.all;
+  const selected = useAutomationsNav((s) => s.selectedRunId);
+  const select = useAutomationsNav((s) => s.selectRun);
+  return (
+    <RunHistory
+      runs={runsForAutomation(libraries, id)}
+      selectedRunId={selected}
+      onSelect={select}
+      runsUnknown={!!library?.runsUnknown.includes(id)}
+      loadError={library?.error ?? null}
+      onRetry={() => void useAutomationsStore.getState().loadLibrary(null)}
+    />
+  );
+}
+
+const groups = ['', 'Next runs', 'No set time', 'Off'];
+export function Timetable({
+  rows,
+  selected,
+  projects,
+  open,
+}: {
+  rows: AutomationRowVm[];
+  selected: string | null;
+  projects: { id: string; name: string }[];
+  open: (row: AutomationRowVm) => void;
+}) {
+  const [folded, setFolded] = useState<string[]>([]);
+  return groups.map((group, index) => {
+    const items = rows.filter(
+      ({ status }) => index === (status === 'scheduled' ? 1 : status === 'idle' ? 2 : status === 'disabled' ? 3 : 0),
+    );
+    if (!items.length) return null;
+    const closed = folded.includes(group);
+    return (
+      <Fragment key={group}>
+        {group && (
+          <SectionHeader trailing={items.length}>
+            <button
+              type="button"
+              className="focus-visible:focus-line"
+              data-testid={'automations-group-' + index}
+              aria-expanded={!closed}
+              onClick={() => setFolded(closed ? folded.filter((g) => g !== group) : [...folded, group])}
+            >
+              {group}
+            </button>
+          </SectionHeader>
+        )}
+        {!closed &&
+          items.map((row) => (
+            <Fragment key={row.id}>
+              <AutomationSidebarRow
+                row={row}
+                project={projects.length > 1 ? projects.find((p) => p.id === row.projectId)?.name : undefined}
+                selected={selected === row.id}
+                onOpen={() => open(row)}
+              />
+              {selected === row.id && <Recent id={row.id} />}
+            </Fragment>
+          ))}
+      </Fragment>
+    );
+  });
 }

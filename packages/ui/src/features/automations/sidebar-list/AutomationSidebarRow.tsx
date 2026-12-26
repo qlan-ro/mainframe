@@ -1,88 +1,183 @@
-/**
- * AutomationSidebarRow — one 36px automation in the sidebar list: the trigger
- * glyph, its project when there are several, the name, a status dot (running `primary` pulsing / needs-you
- * `warning` / disabled muted), and the compact last-run time. Click opens the
- * automation's details in the modal (the same path the toasts take).
- *
- * data-testid: automations-sidebar-row-<id>.
- */
-import { CalendarClock, Hand, Webhook, Zap, type LucideIcon } from 'lucide-react';
+import { useState } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { Hint } from '@/components/ui/hint';
+import { Button, RowActions } from '@/components/ui/button';
+import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from '@/components/ui/context-menu';
+import { StateWord } from '@/features/shared/StateWord';
+import { requestConfirm } from '@/lib/confirm-bridge';
+import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import type { Project } from '@qlan-ro/mainframe-types';
-import { TaskProjectBadge } from '../../tasks/TaskProjectBadge';
-import type { AutomationRowStatus, AutomationRowVm, AutomationTriggerKind } from './automation-row-view';
-import { formatLastRun } from './automation-row-view';
+import { useAutomationsNav } from '../data/use-automations-nav';
+import { selectRunById, useAutomationsStore } from '../data/use-automations-store';
+import type { AutomationRowVm } from './automation-row-view';
+import { AgentState } from './AgentState';
 
-const TRIGGER_ICON: Record<AutomationTriggerKind, LucideIcon> = {
-  schedule: CalendarClock,
-  event: Zap,
-  webhook: Webhook,
-  manual: Hand,
-};
+function Status({ row }: { row: AutomationRowVm }) {
+  switch (row.status) {
+    case 'needs-you':
+      return row.agentId ? <AgentState chatId={row.agentId} /> : <StateWord state="question" />;
+    case 'running':
+      return <StateWord state="working" />;
+    case 'failed':
+      return <StateWord state="failed" />;
+    case 'disabled':
+      return 'Off';
+    case 'idle':
+      return null;
+    case 'scheduled':
+      return new Date(row.nextRunAt!).toLocaleString(undefined, {
+        weekday: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+  }
+}
 
-const STATUS_LABEL: Record<AutomationRowStatus, string> = {
-  running: 'Running',
-  'needs-you': 'Needs you',
-  disabled: 'Disabled',
-  idle: 'Idle',
-};
+function useActions(row: AutomationRowVm) {
+  const [busy, setBusy] = useState(false);
+  const gateway = useAutomationsStore((s) => s.gateway);
+  const enabled = useAutomationsStore((s) => s.libraries.all?.definitions.find((a) => a.id === row.id)?.enabled);
+  const nav = useAutomationsNav.getState;
+  const store = useAutomationsStore.getState;
+  async function perform(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await action();
+    } catch (error) {
+      mfToast.error('Couldn’t update the automation', {
+        description: error instanceof Error ? error.message : undefined,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const run = () =>
+    perform(async () => {
+      if (row.active) {
+        await gateway.cancelRun(row.active.id);
+        return;
+      }
+      const started = await gateway.startRun(row.id);
+      if (!selectRunById(started.id)(store())) store().patchRun(started);
+      nav().openDetails(row.id, started.id);
+    });
+  const toggle = () => perform(async () => store().patchDefinition(await gateway.setEnabled(row.id, !enabled)));
+  const remove = () =>
+    requestConfirm({
+      title: 'Delete automation?',
+      name: row.name,
+      body: 'This stops active runs and deletes the automation, its history and all its run sessions.',
+      destructive: true,
+      confirmLabel: 'Delete',
+      action: async () => {
+        await gateway.deleteAutomation(row.id);
+        store().removeDefinition(row.id);
+        if (nav().detailsAutomationId === row.id) nav().closeDetails();
+      },
+    });
+  return { run, toggle, remove, busy, enabled };
+}
 
-function StatusDot({ status }: { status: AutomationRowStatus }) {
+function RowMenu({ row, actions }: { row: AutomationRowVm; actions: ReturnType<typeof useActions> }) {
+  const id = 'automations-menu-' + row.id;
   return (
-    <Hint label={STATUS_LABEL[status]}>
-      <span
-        data-testid="automations-sidebar-row-status"
-        data-status={status}
-        aria-label={STATUS_LABEL[status]}
-        className={cn(
-          'size-2 shrink-0 rounded-full',
-          status === 'running' && 'animate-pulse bg-live motion-reduce:animate-none',
-          status === 'needs-you' && 'bg-warning-dot',
-          status === 'disabled' && 'border-[1.5px] border-muted-foreground',
-          status === 'idle' && 'bg-muted-foreground/50',
-        )}
-      />
-    </Hint>
+    <ContextMenuContent>
+      <ContextMenuItem disabled={actions.busy} data-testid={id + '-run'} onSelect={() => void actions.run()}>
+        {row.active ? 'Stop' : 'Run now'}
+      </ContextMenuItem>
+      <ContextMenuItem
+        data-testid={id + '-edit'}
+        onSelect={() => useAutomationsNav.getState().openEditor({ mode: 'edit', automationId: row.id })}
+      >
+        Edit
+      </ContextMenuItem>
+      <ContextMenuItem data-testid={id + '-toggle'} onSelect={() => void actions.toggle()}>
+        {actions.enabled ? 'Turn off' : 'Turn on'}
+      </ContextMenuItem>
+      <ContextMenuItem data-testid={id + '-delete'} variant="destructive" onSelect={() => void actions.remove()}>
+        Delete
+      </ContextMenuItem>
+    </ContextMenuContent>
   );
 }
 
-export function AutomationSidebarRow({
-  row,
-  project,
-  now,
-  selected = false,
-  onOpen,
-}: {
-  row: AutomationRowVm;
-  /** Set only when there are several projects. */
-  project?: Project;
-  now: number;
-  selected?: boolean;
-  onOpen: () => void;
-}) {
-  const Icon = TRIGGER_ICON[row.trigger];
-  const lastRun = formatLastRun(row.lastRunAt, now);
+function openMenu(e: React.KeyboardEvent<HTMLButtonElement>) {
+  if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, clientX: rect.left, clientY: rect.bottom }),
+    );
+  }
+}
+function RowLabel({ row, project }: { row: AutomationRowVm; project?: string }) {
   return (
-    <button
-      type="button"
-      data-testid={`automations-sidebar-row-${row.id}`}
-      aria-pressed={selected}
-      onClick={onOpen}
-      className={cn(
-        'flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm',
-        selected ? 'bg-chrome-selected' : 'hover:bg-sidebar-accent',
-        row.status === 'disabled' && 'text-muted-foreground',
-      )}
-    >
-      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      {project && <TaskProjectBadge project={project} testId={`automations-sidebar-row-project-${row.id}`} />}
-      <FadeLabel className="flex-1">{row.name}</FadeLabel>
-      <StatusDot status={row.status} />
-      <span className="w-7 shrink-0 text-right font-mono text-xs text-muted-foreground tabular-nums">
-        {lastRun ?? '—'}
+    <>
+      {' '}
+      <FadeLabel className="flex-1">
+        {row.name}
+        {project && (
+          <span
+            className="ml-1 text-meta text-muted-foreground"
+            data-testid={'automations-sidebar-row-project-' + row.id}
+          >
+            {project}
+          </span>
+        )}
+      </FadeLabel>
+      <span
+        data-testid="automations-sidebar-row-status"
+        data-status={row.status}
+        className="shrink-0 text-meta text-muted-foreground tabular-nums group-hover:hidden group-focus-within:hidden"
+      >
+        <Status row={row} />
       </span>
-    </button>
+    </>
+  );
+}
+interface RowProps {
+  row: AutomationRowVm;
+  project?: string;
+  selected: boolean;
+  onOpen: () => void;
+}
+export function AutomationSidebarRow({ row, project, selected, onOpen }: RowProps) {
+  const actions = useActions(row);
+  return (
+    <ContextMenu>
+      <div className="group relative flex items-center">
+        <ContextMenuTrigger asChild>
+          <button
+            type="button"
+            aria-pressed={selected}
+            onClick={onOpen}
+            data-testid={'automations-sidebar-row-' + row.id}
+            onKeyDown={openMenu}
+            className={cn(
+              'flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-body focus-visible:focus-line-inset group-hover:pr-20 group-focus-within:pr-20',
+              selected ? 'bg-chrome-selected' : 'hover:bg-sidebar-accent',
+              row.status === 'disabled' && 'text-muted-foreground',
+            )}
+          >
+            <RowLabel row={row} project={project} />
+          </button>
+        </ContextMenuTrigger>
+        <RowActions className="absolute right-1">
+          <Button
+            size="xs"
+            variant="ghost"
+            busy={actions.busy}
+            data-testid={'automations-quick-' + row.id}
+            onClick={(e) => {
+              if (e.detail < 2) void actions.run();
+            }}
+          >
+            {row.active ? 'Stop' : 'Run now'}
+          </Button>
+        </RowActions>
+      </div>
+      <RowMenu row={row} actions={actions} />
+    </ContextMenu>
   );
 }

@@ -48,6 +48,7 @@ function Details({
   return (
     <>
       {lines.length > 0 && <RunResult lines={lines} testId={`${id}-output`} />}
+      <RawOutput raw={node.entry.outputPreview} id={id} />
       {error && (
         <div data-testid={`${id}-error`} className="text-body wrap-anywhere text-fail">
           {error.split('\n')[0]}
@@ -101,6 +102,7 @@ export function RunStepRow({ node, context, prefix = '' }: Props) {
     <RunRow
       testId={id}
       status={state}
+      agentId={entry.chatId ?? undefined}
       label={prefix + (interaction?.title || nodeLabel(node, context.catalog))}
       keptGoing={isKeptGoing(node)}
       open={open}
@@ -118,5 +120,21 @@ export function RunStepRow({ node, context, prefix = '' }: Props) {
       )}
       {open && hasDetails && <Details node={node} lines={lines} id={id} context={context} />}
     </RunRow>
+  );
+}
+
+function RawOutput({ raw, id }: { raw?: string; id: string }) {
+  return (
+    <>
+      {' '}
+      {raw && (
+        <details className="text-meta text-muted-foreground">
+          <summary className="cursor-pointer focus-visible:focus-line-inset" data-testid={id + '-raw'}>
+            Details
+          </summary>
+          <pre className="whitespace-pre-wrap wrap-anywhere">{raw}</pre>
+        </details>
+      )}
+    </>
   );
 }

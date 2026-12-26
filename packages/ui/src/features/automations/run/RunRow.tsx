@@ -1,3 +1,5 @@
+import { AgentState } from '../sidebar-list/AgentState';
+import { StateWord } from '@/features/shared/StateWord';
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -8,6 +10,7 @@ import { STEP_STATUS_META, type RowState } from './status-meta';
 interface Props {
   testId: string;
   status: RowState;
+  agentId?: string;
   label: string;
   preview?: string;
   keptGoing?: boolean;
@@ -17,7 +20,7 @@ interface Props {
   toggle?: () => void;
 }
 
-function RowTitle({ status, label, preview, keptGoing, trailing, open, toggle }: Props) {
+function RowTitle({ agentId, status, label, preview, keptGoing, trailing, open, toggle }: Props) {
   const { Icon, iconClass, label: state } = STEP_STATUS_META[status];
   return (
     <>
@@ -38,7 +41,7 @@ function RowTitle({ status, label, preview, keptGoing, trailing, open, toggle }:
       <span className="ml-auto flex shrink-0 items-center gap-2 text-meta">
         {status === 'failed' && <span className="text-fail">Failed</span>}
         {keptGoing && 'Kept going'}
-        {status === 'attention' && <span className="text-warning">Needs you</span>}
+        {status === 'attention' && (agentId ? <AgentState chatId={agentId} /> : <StateWord state="question" />)}
         {trailing}
         {toggle && (
           <ChevronRight

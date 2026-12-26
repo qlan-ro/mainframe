@@ -1,6 +1,8 @@
 import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import '../editor/AutomationEditor';
+import '../details/AutomationDetails';
 import { AutomationsView } from '../AutomationsView';
 import { createFakeGateway } from '../data/__tests__/fake-gateway';
 import type { AutomationsGateway } from '../data/gateway';
@@ -63,7 +65,7 @@ it('opening an automation replaces an open editor or describe flow with its over
   useAutomationsNav.getState().openDetails('a1');
   render();
   expect(await findSection('details')).toBeInTheDocument();
-  expect(screen.getByTestId('automations-runs-overview')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByTestId('automations-details-overview')).toBeInTheDocument();
 });
 
 it('says it is loading until the first answer, then offers Retry in place of the creation cards when that fails', async () => {

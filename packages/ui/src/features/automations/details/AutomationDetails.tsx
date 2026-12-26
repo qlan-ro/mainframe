@@ -1,16 +1,4 @@
-/**
- * AutomationDetails — the Automations rail's single per-automation view
- * (todo #233; 2026-10 redesign retired its Runs/Overview tab switch): a
- * header (name + run-status suffix + actions) portaled into the shared slot,
- * a second-level `RunsColumn`, and the body that column's selection drives —
- * `DetailsOverview` or a run's trace (`run/RunTrace`). There is only ever ONE
- * automation open at a time; the sidebar list is the only "browse" surface.
- *
- * Self-sufficient like `AutomationEditor`/`RunTrace`: reads
- * `use-automations-nav`/`use-automations-store` directly rather than taking
- * props — `AutomationsView` only decides WHETHER to mount this.
- */
-import { useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useNow } from '@/lib/use-now';
 import type { AutomationRunSummary } from '../contract';
@@ -22,7 +10,7 @@ import { LoadState } from '../parts/LoadState';
 import { RUN_STATUS_LABEL } from '../library/LastRunPill';
 import { DetailsOverview } from './DetailsOverview';
 import { DetailsHeaderActions } from './DetailsHeaderActions';
-import { RunsColumn } from './RunsColumn';
+import { RunHistory } from './RunHistory';
 import { formatRunMoment } from './run-moment';
 import { RunTrace } from '../run/RunTrace';
 import { AutomationsHeaderPortal } from '../header-slot';
@@ -35,7 +23,9 @@ function runSummary(run: AutomationRunSummary, now: number): string {
     : `${status} ${formatRunMoment(run.finishedAt, now)}`;
 }
 
-export function AutomationDetails() {
+function useDetails() {
+  const [progress, setProgress] = useState<{ runId: string; label: string }>();
+  const openEditor = useAutomationsNav((s) => s.openEditor);
   const automationId = useAutomationsNav((s) => s.detailsAutomationId);
   const selectedRunId = useAutomationsNav((s) => s.selectedRunId);
   const selectRun = useAutomationsNav((s) => s.selectRun);
@@ -53,20 +43,53 @@ export function AutomationDetails() {
     [libraries, automationId],
   );
 
-  // Opening an automation that already ran lands on its most recent run —
-  // "click an automation, see its latest run's trace already open" (2026-10
-  // redesign). Keyed on automationId alone, not `runs`, so it fires once per
-  // open rather than snapping back to the latest run on every later WS
-  // update once the user has picked something else (Overview, an older run).
+  const opened = useRef<string | null>(null);
   useEffect(() => {
-    if (connectingWebhook) return;
-    if (automationId == null || selectedRunId != null || runs.length === 0) return;
-    selectRun(runs[0]!.id);
-  }, [automationId]);
+    if (opened.current === automationId) return;
+    opened.current = automationId;
+    if (!connectingWebhook && automationId && !selectedRunId && runs[0]) selectRun(runs[0].id);
+  }, [automationId, connectingWebhook, selectedRunId, runs, selectRun]);
+  const selectedRun = selectedRunId == null ? undefined : runs.find((r) => r.id === selectedRunId);
 
-  if (!automationId) return null;
-
-  if (!automation && (library.error != null || library.loadedAt == null)) {
+  return {
+    automation,
+    automationId,
+    selectedRun,
+    selectedRunId,
+    catalog,
+    library,
+    reload,
+    openEditor,
+    selectRun,
+    runs,
+    progress,
+    setProgress,
+    now,
+  };
+}
+type Details = ReturnType<typeof useDetails>;
+function Heading({ automation, selectedRun, progress, now }: Details) {
+  if (!automation) return null;
+  return (
+    <AutomationsHeaderPortal>
+      <FadeLabel className="flex-1 text-base font-semibold tracking-tight text-foreground">
+        {automation.name}
+        {selectedRun && (
+          <span className="ml-1.5 text-sm font-normal text-muted-foreground">
+            {' '}
+            {(selectedRun.status === 'waiting' || selectedRun.status === 'running') &&
+            progress?.runId === selectedRun.id
+              ? progress.label
+              : runSummary(selectedRun, now)}
+          </span>
+        )}
+      </FadeLabel>
+      <DetailsHeaderActions run={selectedRun} automation={automation} />
+    </AutomationsHeaderPortal>
+  );
+}
+function Missing({ library, reload }: Details) {
+  if (library.error != null || library.loadedAt == null) {
     return (
       <div className="grid h-full place-items-center p-[32px]">
         <LoadState what="this automation" error={library.error} onRetry={reload} testId="automations-details" />
@@ -74,51 +97,60 @@ export function AutomationDetails() {
     );
   }
 
-  if (!automation) {
-    return (
-      <div
-        data-testid="automations-details-not-found"
-        className="flex h-full items-center justify-center text-sm text-muted-foreground"
-      >
-        This automation couldn't be found.
-      </div>
-    );
-  }
+  return (
+    <div
+      data-testid="automations-details-not-found"
+      className="flex h-full items-center justify-center text-sm text-muted-foreground"
+    >
+      This automation couldn't be found.
+    </div>
+  );
+}
+export function AutomationDetails() {
+  const details = useDetails();
+  const {
+    automation,
+    automationId,
+    selectedRun,
+    selectedRunId,
 
-  const selectedRun = selectedRunId == null ? undefined : runs.find((r) => r.id === selectedRunId);
-  const isLatestRun = selectedRun != null && runs[0]?.id === selectedRun.id;
+    openEditor,
 
+    setProgress,
+  } = details;
+  if (!automationId) return null;
+  if (!automation) return <Missing {...details} />;
   return (
     <div data-testid="automations-details" className="flex h-full min-h-0">
-      <AutomationsHeaderPortal>
-        <FadeLabel className="flex-1 text-base font-semibold tracking-tight text-foreground">
-          {automation.name}
-          {selectedRun && (
-            <span className="ml-1.5 text-sm font-normal text-muted-foreground">· {runSummary(selectedRun, now)}</span>
-          )}
-        </FadeLabel>
-        <DetailsHeaderActions automation={automation} />
-      </AutomationsHeaderPortal>
-
-      <RunsColumn
-        runs={runs}
-        runsUnknown={library.runsUnknown.includes(automation.id)}
-        loadError={library.error}
-        onRetry={reload}
-        selectedRunId={selectedRunId}
-        onSelect={selectRun}
-      />
-
+      <Heading {...details} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {selectedRun ? (
-          <RunTrace runId={selectedRun.id} forceOpenDefault={isLatestRun} />
-        ) : (
-          <DetailsOverview
-            automationId={automation.id}
-            description={automation.description}
-            definition={automation.definition}
-            catalog={catalog}
+          <RunTrace
+            key={selectedRun.id}
+            runId={selectedRun.id}
+            onProgress={setProgress}
+            onEditStep={(id, reason) =>
+              openEditor({ mode: 'edit', automationId, failure: { key: 'step:' + id, reason } })
+            }
           />
+        ) : (
+          <>
+            <DetailsOverview
+              automationId={automation.id}
+              description={automation.description}
+              definition={automation.definition}
+              catalog={details.catalog}
+            />
+            <RunHistory
+              older
+              runs={details.runs}
+              runsUnknown={details.library.runsUnknown.includes(automation.id)}
+              loadError={details.library.error}
+              onRetry={details.reload}
+              selectedRunId={selectedRunId}
+              onSelect={details.selectRun}
+            />
+          </>
         )}
       </div>
     </div>

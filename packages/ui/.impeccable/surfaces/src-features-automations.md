@@ -7,7 +7,13 @@ related_targets: []
 
 # Automations
 
-Build one automation from When and Do, top to bottom. The sidebar list is the only place to browse. A new automation is never created half finished.
+Browse automations in the sidebar. Questions, requests for permission or plan approval, failures and active runs come first. Fold the groups for next runs, automations without a set time and those turned off. The worker supplies the next time. Run or stop on hover or focus. The context menu also offers Edit, Turn on or off, and Delete.
+
+The selected automation shows Overview and five recent runs under its name. Older runs live on Overview. A run shows the steps to come. Finished steps fold to one line, with raw results under Details. Answer a question as in chat. Stop replaces Run now while viewing a live run. Open a failed step in the editor to see the reason until the step changes.
+
+Build the automation from top to bottom. Choose when and where it runs together, then add steps. Each trigger can start it independently. New session triggers start with the automation’s project. Existing triggers without a project still match any project, once per session. A one-off must be in the future.
+
+Click a trigger or step to open and close it. A new step opens ready for typing. Drag the step to reorder it or use its menu to move it, insert a step above it or remove it.
 
 - The title bar says New automation or Edit automation, and the name stands once, in its own field. A step shows its summary while it is closed. Open, its fields say the same.
 - Create stays off until every step and trigger is filled in. The bar at the bottom lists what is missing, one line each, with the name of the step or trigger. A line opens that card and focuses its first empty part.

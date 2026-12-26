@@ -1,7 +1,5 @@
 import { useEffect } from 'react';
 import { openSessionById } from '@/lib/session-nav';
-import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
-import { threadItemsToSessionItems } from '@/features/sessions/view-model/chat-to-thread-custom';
 import type { AutomationTimelineEntry, AutomationRunSummary } from '../contract';
 import { selectAutomationById, selectRunById, useAutomationsStore } from '../data/use-automations-store';
 import { LoadState } from '../parts/LoadState';
@@ -25,8 +23,8 @@ function useRunPlan({ run, timeline, onEditStep, onProgress, reload }: BodyProps
   const interactions = useAutomationsStore((s) => s.interactions);
   const catalog = useAutomationsStore((s) => s.catalog);
   const automation = useAutomationsStore(selectAutomationById(run.automationId));
-  const sessions = threadItemsToSessionItems(useThreadItems());
-  const waitingChats = new Set(sessions.filter((s) => s.custom.hasPending).map((s) => s.remoteId ?? s.id));
+  const waitingAgents = useAutomationsStore((s) => s.waitingAgents);
+  const waitingChats = new Set(Object.keys(waitingAgents).filter((id) => waitingAgents[id] === run.id));
   const context = {
     catalog,
     interactions,
@@ -42,7 +40,14 @@ function useRunPlan({ run, timeline, onEditStep, onProgress, reload }: BodyProps
     nodes.find((n) => stateOf(n, context) === 'attention') ??
     nodes.find((n) => ['running', 'waiting'].includes(stateOf(n, context)));
   const state = current && stateOf(current, context);
-  const status = state === 'attention' ? 'Needs you' : state === 'waiting' ? 'waiting' : 'running';
+  const status =
+    state === 'attention'
+      ? waitingChats.size
+        ? 'Waiting for you'
+        : 'Question'
+      : state === 'waiting'
+        ? 'waiting'
+        : 'running';
   const index = steps.findIndex((s) => s.id === current?.ref);
   const label = index < 0 ? status : `${status} · step ${index + 1} of ${steps.length}`;
   useEffect(() => {
