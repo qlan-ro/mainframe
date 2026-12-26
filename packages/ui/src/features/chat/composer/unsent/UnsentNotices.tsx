@@ -4,6 +4,7 @@
 import { CircleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
+import { isDraftSessionId } from '@/store/layout-persist';
 import { mfToast } from '@/lib/toast';
 import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { change, drop, REMOVABLE, useRecordsOf } from '../../outbox/outbox';
@@ -148,7 +149,7 @@ export function UnsentNotices({ onEdit }: { onEdit: (id: string) => void }) {
         return (
           <Notice
             unarchive={remedy === 'unarchive_native_session'}
-            onRetry={extras && message && !lost?.length ? retry : undefined}
+            onRetry={extras && message && !lost?.length && !isDraftSessionId(entry.chat) ? retry : undefined}
             key={id}
             entry={entry}
             onRestore={() => onEdit(id)}

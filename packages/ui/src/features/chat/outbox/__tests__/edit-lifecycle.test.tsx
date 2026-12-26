@@ -2,6 +2,8 @@ import {
   flush,
   LOCAL,
   mount,
+  region,
+  toast,
   openDraft,
   press,
   reconnect,
@@ -37,6 +39,7 @@ it('restores a file reference even when creating the first session failed', asyn
   vi.mocked(createAcpSession).mockRejectedValueOnce(new Error('offline'));
   await type(WORDS);
   await send();
+  expect(region('main').queryByTestId('composer-unsent-retry')).toBeNull();
   await press('restore');
   expect(chosenFileFor(thread)?.reference).toEqual(reference);
 });
@@ -64,6 +67,7 @@ it.each([true, false])('a late delivery clears only the unchanged box (%s)', asy
   if (!unchanged) await type('keep this edit');
   vi.mocked(queuedMessageStatus).mockResolvedValue({ state: 'delivered' });
   await reconnect();
+  if (!unchanged) expect(toast.info).toHaveBeenCalledWith('The earlier version was already sent.');
   expect(text()).toBe(unchanged ? '' : 'keep this edit');
   expect(useOutbox.getState().records.some((r) => r.maybe)).toBe(false);
 });
@@ -147,4 +151,41 @@ it('leaves a closed issue alone when a linked message is accepted', async () => 
   expect(issue).toHaveBeenCalledWith('p1', 'i1');
   expect(updateIssue).not.toHaveBeenCalled();
   expect(readAll()).toEqual([]);
+});
+
+it('explains why Edit stopped when the reservation could not be saved', async () => {
+  await openChat();
+  await type(WORDS);
+  await send();
+  await refuse();
+  vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw Error('full');
+  });
+  await press('restore');
+  expect(text()).toBe('');
+  expect(readAll()).toMatchObject([{ state: 'failed', message: { text: WORDS } }]);
+  expect(toast.error).toHaveBeenCalledWith('Could not save your message.');
+});
+
+it('flushes the last edit when leaving the chat before the timer fires', async () => {
+  await uncertainEdit();
+  await type('just before switching');
+  await openDraft();
+  expect(readAll()).toMatchObject([{ draft: { text: 'just before switching' } }]);
+});
+
+it('shows a first message adopted after the new session screen mounted', async () => {
+  const { useDraftCarry } = await import('@/features/sessions/new-thread/draft-carry');
+  const { add, windowGone } = await import('./outbox-kit');
+  function Carry() {
+    useDraftCarry();
+    return null;
+  }
+  mount(<Carry />);
+  await openDraft();
+  const id = add({ chat: '__LOCALID_before', state: 'failed', message: { text: WORDS }, temporary: false });
+  await act(async () => {
+    await windowGone(id);
+  });
+  expect(region('main').getByTestId('composer-unsent')).toHaveTextContent(WORDS);
 });

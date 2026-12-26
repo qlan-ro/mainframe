@@ -18,7 +18,14 @@ import {
   type DraftRest,
   type LocalRest,
 } from '@/features/chat/composer/draft-content/draft-rest';
-import { carryDraft, closeDrafts, reopenDrafts, recordsHere } from '@/features/chat/outbox/outbox';
+import {
+  isClosedDraft,
+  carryDraft,
+  closeDrafts,
+  reopenDrafts,
+  recordsHere,
+  useOutbox,
+} from '@/features/chat/outbox/outbox';
 import { parkDraft, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { putDraft, takeDrafts } from '@/features/chat/runtime/take-drafts';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -197,7 +204,8 @@ export function useDraftCarry(): void {
     if (draft) putDraft(mainThreadId, aui.composer, reopen(mainThreadId, draft, first));
   }, [aui, mainThreadId]);
 
+  const waitingForDraft = useOutbox((s) => s.records.some(isClosedDraft));
   useEffect(() => {
-    if (mainThreadId && isDraftSessionId(mainThreadId)) reopenDrafts(mainThreadId);
-  }, [mainThreadId]);
+    if (waitingForDraft && isUnsentDraft(mainThreadId)) reopenDrafts(mainThreadId);
+  }, [mainThreadId, waitingForDraft]);
 }
