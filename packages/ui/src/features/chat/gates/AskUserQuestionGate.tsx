@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { QuestionnaireItemStatus } from '@shadcn/react/questionnaire';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,6 +26,9 @@ import { assembleAnswers, questionField, readEntries, readPicks, type AskQuestio
 import { questionDrafts } from './gate-drafts';
 import { askerParts, type GateContext, type ReplyFn } from './gate-types';
 import { visibleLine } from './visible-text';
+import { useGateArmed } from './GateGuard';
+import { focusComposerOf } from '../composer/focus-composer';
+import { useHasDraft } from '../composer/segments/use-submit-composition';
 
 export interface AskUserQuestionGateProps {
   entry: ChatPermissionEntry;
@@ -119,8 +122,32 @@ function GateActions({
   );
 }
 
+const isTextEntry = (target: EventTarget): boolean => target instanceof HTMLInputElement && target.type === 'text';
+
+const IDLE = 'body,[data-mf-composer-input]';
+
+/**
+ * With an empty message box the keys go to the card, once it takes input: a number picks, Enter goes on. Focus
+ * anywhere else, a terminal or another field, stays there. A letter goes back to the message box.
+ */
+function useKeysToCard(card: RefObject<HTMLDivElement | null>, writing: boolean) {
+  const armed = useGateArmed();
+  const taken = useRef(false);
+  useEffect(() => {
+    if (!armed || taken.current) return;
+    taken.current = true;
+    if (writing || !document.activeElement?.matches(IDLE)) return;
+    card.current?.querySelector<HTMLElement>('input:is([type=radio],[type=checkbox])')?.focus();
+  }, [armed, writing, card]);
+}
+
+function letterToComposer({ key, target, currentTarget, metaKey, ctrlKey, altKey }: KeyboardEvent<HTMLDivElement>) {
+  if (metaKey || ctrlKey || altKey || isTextEntry(target) || !/^\p{L}$/u.test(key)) return;
+  focusComposerOf(currentTarget);
+}
+
 function guardNumber(event: KeyboardEvent<HTMLDivElement>) {
-  if (!/^[0-9]$/.test(event.key) || (event.target instanceof HTMLInputElement && event.target.type === 'text')) return;
+  if (!/^[0-9]$/.test(event.key) || isTextEntry(event.target)) return;
   const footer = event.currentTarget.closest('[data-chat-footer]');
   const fields = footer?.querySelectorAll<HTMLElement>(
     '[data-mf-composer-input],[data-testid="composer-segment-input"]',
@@ -138,6 +165,9 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
   const { statuses, onStatusChange } = useStatuses();
   const waiting = (statuses[Number(item.slice(1))] ?? 'unanswered') === 'unanswered';
   const several = questions.length > 1;
+  const writing = useHasDraft();
+  const card = useRef<HTMLDivElement>(null);
+  useKeysToCard(card, writing);
   const asker = visibleLine(askerParts(context, true).join(' · '));
 
   const sendAnswers = (element: HTMLFormElement) => {
@@ -150,8 +180,13 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
 
   return (
     <div
+      ref={card}
       onKeyDownCapture={guardNumber}
-      className="[&:not(:focus-within)_[data-slot=questionnaire-choice-shortcut]]:hidden!"
+      onKeyDown={letterToComposer}
+      className={cn(
+        '[&:not(:focus-within)_[data-slot=questionnaire-choice-shortcut]]:hidden!',
+        writing && '[&_[data-slot=questionnaire-choice-shortcut]]:hidden!',
+      )}
       data-testid="chat-question-gate"
       role="group"
       aria-label="Question from the agent"

@@ -1,12 +1,9 @@
 import { editPreview } from './edit-preview';
+import { requestSummary } from './request-summary';
 import { useRef, useState } from 'react';
 import { ChevronRight, ShieldIcon, TerminalIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { PermissionOption } from '@qlan-ro/mainframe-types';
-import {
-  artifactPermissionInput,
-  describeArtifactCall,
-} from '@qlan-ro/mainframe-client-core/transcript/tools/cards/artifact-call';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { GateCardShell, GateHead, GATE_BODY_INSET } from './shared/GateShell';
 import { buildOptionResponse } from './build-control-response';
@@ -111,37 +108,6 @@ export interface PermissionGateProps {
   /** Called with the response for whichever adapter-supplied option the user picked. */
   reply: ReplyFn;
   context?: GateContext;
-}
-
-const ARTIFACT_TOOL = 'Artifact';
-const CODEX_EDIT_TOOL = 'file_change';
-const CODEX_EDIT_VERBS: Record<string, string> = { add: 'Create', delete: 'Delete' };
-
-interface CodexChange {
-  path?: string;
-  kind?: { type?: string; move_path?: string | null };
-}
-
-/** What a Codex edit does to each file it names. */
-function codexEdits(input: Record<string, unknown>): string[] {
-  const changes: CodexChange[] = Array.isArray(input.changes) ? input.changes : [];
-  return changes
-    .filter(({ path }) => typeof path === 'string')
-    .map(({ path, kind }) => {
-      if (kind?.move_path) return `Move: ${path} → ${kind.move_path}`;
-      return `${CODEX_EDIT_VERBS[kind?.type ?? ''] ?? 'Edit'}: ${path}`;
-    });
-}
-
-/** The row and details a request shows; `Artifact` and Codex edits need translating. */
-function requestSummary(toolName: string, input: Record<string, unknown>) {
-  if (toolName === CODEX_EDIT_TOOL) {
-    return { name: codexEdits(input).join(', ') || 'Edit files', details: input };
-  }
-  if (toolName !== ARTIFACT_TOOL) return { name: toolName, details: input };
-  const details = artifactPermissionInput(input);
-  const { verb, label } = describeArtifactCall(details, '');
-  return { name: label ? `${verb}: ${label}` : verb, details };
 }
 
 /** The command a shell-like request runs, shown without opening the details. */
@@ -251,7 +217,7 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
   const title = command
     ? 'Run a command'
     : preview && typeof request.input.file_path === 'string'
-      ? `${name} ${request.input.file_path}`
+      ? `${request.toolName} ${request.input.file_path}`
       : preview
         ? 'Review file changes'
         : 'Permission Required';
@@ -283,6 +249,14 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
           titleClassName={context?.title == null && !preview && !command ? 'gate-default-permission-title' : undefined}
         />
         <ToolNameRow preview={preview} toolName={name === 'command_execution' ? 'Bash' : name} command={command} />
+        {typeof request.input.description === 'string' && request.input.description.trim() && (
+          <p
+            data-testid="chat-permission-note"
+            className={cn('pr-4 pb-2 text-meta/[1.45] text-muted-foreground', GATE_BODY_INSET)}
+          >
+            Agent’s note: <bdi>{visibleText(request.input.description)}</bdi>
+          </p>
+        )}
         <DetailsDisclosure text={detailsText} open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
         {offersAlways && <GrantList grants={grants} />}
         <OmittedList omitted={omitted} offersAlways={offersAlways} />

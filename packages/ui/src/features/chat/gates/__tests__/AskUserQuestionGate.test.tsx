@@ -3,10 +3,10 @@
  * and the answers it sends in both shapes, `updatedInput.answers` (what the CLI
  * reads) and `questionAnswers` (what the daemon saves).
  */
-import { expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import type { GateSource } from '../use-gate-queue';
-import { arm, asker, click, gate, reply, show } from './gate-fixture';
+import { arm, asker, click, composerDraft, gate, reply, show } from './gate-fixture';
 
 const FORMAT = { question: 'Pick a format', options: [{ label: 'MP4' }, { label: 'GIF' }] };
 const TAGS = { question: 'Pick tags', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }] };
@@ -239,4 +239,40 @@ it('ignores a number as soon as the composer has text, including a space', () =>
   fireEvent.keyDown(choice, { key: '2' });
   expect(screen.getByRole('radio', { name: 'GIF' })).not.toBeChecked();
   expect(reply).not.toHaveBeenCalled();
+});
+
+describe('the keyboard when a question opens', () => {
+  const field = () => {
+    const input = document.createElement('textarea');
+    input.setAttribute('data-mf-composer-input', '');
+    document.body.append(input);
+    input.focus();
+    return input;
+  };
+  afterEach(() => {
+    composerDraft.written = false;
+    document.querySelectorAll('body > textarea, body > button').forEach((element) => element.remove());
+  });
+
+  it('goes from an empty message box to the first answer', () => {
+    field();
+    ask([FORMAT]);
+    expect(screen.getByRole('radio', { name: 'MP4' })).toHaveFocus();
+  });
+
+  it('stays with a message being written, and with anything else that has it', () => {
+    composerDraft.written = true;
+    const input = field();
+    const view = ask([FORMAT]);
+    expect(input).toHaveFocus();
+    view.next(undefined);
+
+    composerDraft.written = false;
+    const other = document.createElement('button');
+    document.body.append(other);
+    other.focus();
+    view.next(gate({ questions: [TAGS] }, { toolName: 'AskUserQuestion', id: 'r2' }));
+    arm();
+    expect(other).toHaveFocus();
+  });
 });

@@ -215,15 +215,27 @@ function usePlanDraft({ entry, chatId, composerMode, autoAllowed }: PlanGateProp
 // PlanGate
 // ---------------------------------------------------------------------------
 
+/** The plan's first `# ` heading outside a code block, taken out of the text only when it opens the plan. */
+export function planTitle(plan: string): { title?: string; body: string } {
+  let fenced = false;
+  const lines = plan.split('\n');
+  for (const [index, line] of lines.entries()) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    const title = fenced ? undefined : /^#\s+(.*\S)\s*$/.exec(line)?.[1];
+    if (!title) continue;
+    const opens = lines.slice(0, index).every((before) => before.trim() === '');
+    return { title, body: opens ? lines.slice(index + 1).join('\n') : plan };
+  }
+  return { body: plan };
+}
+
 export function PlanGate(props: PlanGateProps) {
   const { entry, reply, autoAllowed, chatId, composerMode, context } = props;
   const { execMode, clearContext, revising, feedback, change } = usePlanDraft(props);
 
   const plan = (entry.request.input.plan as string | undefined) ?? '';
 
-  const heading = /^#\s+([^\n]+)\n?/.exec(plan);
-  const title = heading?.[1]?.trim();
-  const body = title && heading ? plan.slice(heading[0].length) : plan;
+  const { title, body } = planTitle(plan);
   const unattended = useUnattendedGuard(chatId ?? null);
   const approveButton = useRef<HTMLButtonElement>(null);
 

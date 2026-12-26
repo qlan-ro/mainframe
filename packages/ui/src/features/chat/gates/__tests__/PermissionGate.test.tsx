@@ -116,3 +116,10 @@ it('hides, folds and reorders nothing in the words of a request', () => {
   expect(shown('.whitespace-pre')).toEqual([`Bash(${line})`]);
   expect(textOf('chat-permission-command-lines')).toBe('2 lines');
 });
+
+it('names the file a sub-agent wants to change without opening Details, and marks the agent’s own reason', () => {
+  const input = { file_path: '/repo/a.ts', old_string: 'x', new_string: 'y', description: 'Fix the typo' };
+  show(gate(input, { toolName: 'Edit', from: asker('reviewer', 'Review the diff') }));
+  expect(screen.getByTestId('chat-permission-gate')).toHaveTextContent('Edit: /repo/a.ts');
+  expect(screen.getByTestId('chat-permission-note')).toHaveTextContent('Agent’s note: Fix the typo');
+});
