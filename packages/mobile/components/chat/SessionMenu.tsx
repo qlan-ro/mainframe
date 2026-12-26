@@ -6,6 +6,7 @@ import { Pressable } from 'react-native';
 import { router } from 'expo-router';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { archiveSessionWithConfirm, togglePin } from '../../lib/archive-session';
+import { openScreen } from '../../lib/open-screen';
 import { Menu, type MenuRow } from '../ui/menu';
 import { Text } from '../ui/text';
 import { RenameSessionSheet } from '../sessions/RenameSessionSheet';
@@ -67,7 +68,9 @@ function sessionRows(
             chat,
             () => {},
             () => {
-              if (useChatsStore.getState().focusedChatId === chat.id) router.dismissTo('/(tabs)/sessions');
+              if (useChatsStore.getState().focusedChatId !== chat.id) return undefined;
+              router.dismissTo('/(tabs)/sessions');
+              return () => openScreen(`/chat/${chat.id}`);
             },
           ),
       },

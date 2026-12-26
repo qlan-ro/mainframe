@@ -6,6 +6,8 @@ import { workerInSentence } from '@/lib/daemon/local-target';
 import { createRelayDevice, type TrustedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
+import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
+import type { WorktreeCheck } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
@@ -158,7 +160,7 @@ export interface WorkerApi {
     replaceCoordinator(projectId: string, input: CoordinatorReplacement): Promise<ProjectBot>;
   };
   open(projectId: string, botId: string, adapterId?: string): Promise<Chat>;
-  archiveCheck(chatId: string): Promise<{ path: string; reason: string | null; keepBranch: boolean }>;
+  archiveCheck(chatId: string): Promise<WorktreeCheck>;
   chat(chatId: string): Promise<Chat>;
   messages(chatId: string): Promise<ChatHistoryPayload>;
   sessions: WorkerSessionsApi;
@@ -231,13 +233,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       replaceCoordinator: (projectId, input) => change(bots.replaceCoordinator(0, projectId, input)),
     },
     open: (projectId, botId, adapterId) => call(bots.open(0, projectId, botId, { adapterId })),
-    archiveCheck: (id) =>
-      call(
-        http.request<{ path: string; reason: string | null; keepBranch: boolean }>(
-          'GET',
-          chatUrl(id) + '/archive-check',
-        ),
-      ),
+    archiveCheck: (id) => call(createChatsApi(http, browserQuery, (url) => url).checkArchive(0, id)),
     chat: (chatId) => call(http.request<Chat>('GET', chatUrl(chatId))),
     messages: (chatId) => call(http.request<ChatHistoryPayload>('GET', `${chatUrl(chatId)}/messages`)),
     sessions: workerSessionsApi(http, target, call),

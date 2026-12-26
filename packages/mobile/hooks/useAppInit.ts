@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { daemonClient } from '../lib/daemon-client';
+import { useSandboxStore } from '../store/sandbox';
 import { noteReconnect } from '../lib/chat-window';
 import { createSessionListReload } from '../lib/session-list-reload';
 import { routeEvent } from '../lib/event-router';
@@ -30,7 +31,7 @@ export function useAppInit() {
       if (connected) {
         noteReconnect();
         loadInitialData();
-      }
+      } else useSandboxStore.getState().connectionLost();
     });
 
     const appStateSub = AppState.addEventListener('change', (state) => {

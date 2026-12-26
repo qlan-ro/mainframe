@@ -206,6 +206,7 @@ function FlatListImpl(props: FlatListProps) {
   FlatList.lastProps = props;
   React.useImperativeHandle(ref, () => ({
     scrollToIndex: (args: object) => FlatList.scrolls.push({ kind: 'index', ...args }),
+    scrollToEnd: (args: object) => FlatList.scrolls.push({ kind: 'end', ...args }),
     scrollToOffset: (args: object) => FlatList.scrolls.push({ kind: 'offset', ...args }),
     getNativeScrollRef: () => FlatList.scroller,
   }));

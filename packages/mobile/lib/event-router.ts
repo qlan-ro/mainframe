@@ -3,6 +3,7 @@ import { applyAdapterModelsEvent } from '@qlan-ro/mainframe-client-core/side-ban
 import { useAdaptersStore } from '../store/adapters';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { useChatsStore } from '../store/chats';
+import { outputEntry } from '../store/launch-log';
 import { launchScope, useSandboxStore } from '../store/sandbox';
 import { applyProviderQuota } from '../store/quota';
 import { applyProviderCliStatus } from '../store/cli-update';
@@ -139,7 +140,7 @@ function applyProcessEvent(event: DaemonEvent): boolean {
 function applyLaunchStatus(event: Extract<DaemonEvent, { type: 'launch.status' }>): void {
   const { setProcessStatus, clearTunnelUrl } = useSandboxStore.getState();
   const scope = launchScope(event.projectId, event.effectivePath);
-  if (event.status === 'starting') useSandboxStore.getState().clearLogs(scope, event.name);
+  if (event.status === 'starting') useSandboxStore.getState().beginRun(scope, event.name);
   setProcessStatus(scope, event.name, event.status);
   if (event.status === 'stopped' || event.status === 'failed') clearTunnelUrl(scope, event.name);
 }
@@ -147,11 +148,9 @@ function applyLaunchStatus(event: Extract<DaemonEvent, { type: 'launch.status' }
 function applySandboxEvent(event: DaemonEvent): void {
   switch (event.type) {
     case 'launch.output':
-      useSandboxStore.getState().appendLog(launchScope(event.projectId, event.effectivePath), event.name, {
-        timestamp: Date.now(),
-        level: event.stream === 'stderr' ? 'error' : 'info',
-        text: event.data,
-      });
+      useSandboxStore
+        .getState()
+        .appendLog(launchScope(event.projectId, event.effectivePath), event.name, outputEntry(event));
       break;
 
     case 'launch.status':
