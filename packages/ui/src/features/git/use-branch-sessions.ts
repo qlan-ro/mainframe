@@ -4,7 +4,7 @@ import { useProjectsStore } from '@/store/projects';
 import { regularThreadItemsToSessionItems, type SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { sessionFolder, usesItsFolder } from '../sessions/session-folder';
 import type { BranchActionsProps } from './use-branch-actions';
-import { baseName, isSameWorktree } from './worktree-resolve';
+import { baseName, isSameWorktree } from './same-worktree';
 
 export interface FolderSessions {
   /** The name of the folder this menu works in. */

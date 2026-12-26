@@ -7,7 +7,6 @@ import {
   confirm,
   get,
   git,
-  newSession,
   openFlyout,
   popover,
   query,
@@ -164,13 +163,6 @@ it('deletes a remote branch on the remote', async () => {
   click('submenu-delete');
   await waitFor(() => expect(raised).toEqual(["success: Deleted remote branch 'origin/main'"]));
   expect(git.gitDeleteBranch).toHaveBeenCalledExactlyOnceWith(1, 'project', 'origin/main', { remote: true, chatId });
-});
-
-it('starts a session on a worktree branch', async () => {
-  await renderPopover();
-  openFlyout('topic');
-  click('submenu-new-session');
-  expect(newSession).toHaveBeenCalledExactlyOnceWith('wt-dir', 'topic');
 });
 
 // The session may have run in the deleted worktree, so its branch list can no longer load.

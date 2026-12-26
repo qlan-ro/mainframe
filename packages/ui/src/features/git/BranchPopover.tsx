@@ -2,7 +2,7 @@ import { useBranchSessions } from './use-branch-sessions';
 import { requestGitConfirm } from './git-confirm';
 import { useBranchRefresh } from './use-branch-refresh';
 import { MergePreview } from './MergePreview';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
 import { useBranchActions } from './use-branch-actions';
@@ -107,8 +107,7 @@ function ScopedPopover({
   }, []);
 
   const closeMenu = useCallback(() => onOpenChange(false), [onOpenChange]);
-  const sessionScope = useMemo(() => (folder ? { folder } : chatId), [folder, chatId]);
-  const handleNewSession = useNewSessionAction(port, projectId, closeMenu, sessionScope);
+  const handleNewSession = useNewSessionAction(port, projectId, closeMenu);
 
   const handleCreate = useCallback(
     async (name: string, startPoint: string) => {

@@ -63,7 +63,7 @@ export function usePlaceDraftNotes(active: boolean, revision?: unknown): void {
   const wanted = active && files.length > 0 && threadId !== undefined && port != null && projectId !== undefined;
 
   const check = useCallback(
-    async (isStale = () => false) => {
+    async (isStale: () => boolean = () => false) => {
       if (!wanted) return;
       const reads = (JSON.parse(paths) as string[]).map(async (path) => {
         const text = await readText(port, projectId, path, { chatId, folder: draftFolder });

@@ -13,6 +13,7 @@ import {
   query,
   raised,
   renderPopover,
+  threads,
   type,
 } from './branch-popover-fixture';
 
@@ -188,8 +189,32 @@ it('keeps a failed fetch in the sync row and offers the next step after retry', 
   await waitFor(() => expect(raised).toEqual(['info: Already up to date']));
 });
 
-it('starts a new session when the worktree has none', async () => {
+// Codex puts every worktree of a project in a folder with the project's name.
+it.each([
+  ['its row', () => click('branch-row-fix/two')],
+  [
+    'its menu',
+    () => {
+      openFlyout('fix/two');
+      click('submenu-new-session');
+    },
+  ],
+])('starts a session from %s in that worktree, not in one with the same folder name', async (_name, start) => {
+  const worktrees = [
+    { path: '/codex/ab12/app', branch: 'fix/one' },
+    { path: '/codex/cd34/app', branch: 'fix/two' },
+  ];
+  git.getProjectWorktrees.mockResolvedValue(worktrees);
+  git.getGitBranches.mockResolvedValue({
+    ...BRANCHES,
+    local: [
+      BRANCHES.local[0]!,
+      ...worktrees.map(({ path, branch }) => ({ name: branch, current: false, worktree: 'app', worktreePath: path })),
+    ],
+  });
   await renderPopover();
-  click('branch-row-topic');
-  expect(newSession).toHaveBeenCalledWith('wt-dir', 'topic');
+  start();
+  await waitFor(() => expect(threads.switchToThread).toHaveBeenCalledWith('new'));
+  const worktree = { path: '/codex/cd34/app', branchName: 'fix/two' };
+  expect(newSession).toHaveBeenCalledExactlyOnceWith(1, 'claude', { projectId: 'project', worktree });
 });
