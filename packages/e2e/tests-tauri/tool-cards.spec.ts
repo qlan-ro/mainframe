@@ -65,7 +65,7 @@ test.describe('§tool-cards — Bash (messaging)', () => {
 
     await openRow(row);
     const output = row.getByTestId('chat-bash-output');
-    await expect(output).toContainText('exit 0');
+    await expect(output).toContainText('total 24');
     await expect(output).toContainText('ls -la');
     await expect(output).toContainText('CLAUDE.md');
     await expect(output).toContainText('index.ts');
@@ -510,11 +510,11 @@ test.describe('§tool-cards — Schedule/Cron/Monitor pills (schedule-pills)', (
     const jobs = page.getByTestId('chat-marker-cronlist-body');
     await expectRowClosed(marker('cronlist'));
     await expect(jobs).toBeHidden();
-    await marker('cronlist').click();
+    await page.getByTestId('chat-marker-cronlist-toggle').click();
     await expect(jobs).toContainText('cron-1');
     await expect(jobs).toContainText('every day at 9:00 AM');
     await expect(jobs).toContainText('Send the weekly report');
-    await marker('cronlist').click();
+    await page.getByTestId('chat-marker-cronlist-toggle').click();
     await expectRowClosed(marker('cronlist'));
     await expect(jobs).toBeHidden();
 
@@ -550,7 +550,10 @@ test.describe('§tool-cards — EnterWorktree / ExitWorktree pills (worktree-pil
 
     const enter = page.getByTestId('chat-marker-enterworktree');
     const exit = page.getByTestId('chat-marker-exitworktree');
-    await enter.nth(1).waitFor({ timeout: 60_000 });
+    await waitForIdle(page, 60_000);
+    await page.getByRole('button', { name: '4 events' }).click();
+    await expect(enter).toHaveCount(2);
+    await expect(exit).toHaveCount(2);
 
     await expect(enter.nth(0)).toContainText('Entered worktree feature-x');
     await expect(exit.nth(0)).toContainText('Left worktree');
@@ -558,8 +561,8 @@ test.describe('§tool-cards — EnterWorktree / ExitWorktree pills (worktree-pil
     await expect(enter.nth(1)).toContainText('Entered worktree feature-y');
     await expect(exit.nth(1)).toContainText('Removed worktree');
     // Nothing to open on any of the four.
-    await expect(enter.nth(0)).toBeDisabled();
-    await expect(exit.nth(1)).toBeDisabled();
+    await expect(enter.getByRole('button')).toHaveCount(0);
+    await expect(exit.getByRole('button')).toHaveCount(0);
   });
 });
 
@@ -731,10 +734,7 @@ test.describe('§tool-cards — a realistic thread (transcript-rows)', () => {
   test("a skill's text is in its marker, with no message of its own", async () => {
     const { page } = app;
     const skill = page.getByTestId('chat-marker-skill');
-    // The rows opened above may have pushed this turn out of the rendered window.
-    await page.getByTestId('chat-thread-viewport').evaluate((node) => node.scrollTo({ top: node.scrollHeight }));
-    const work = page.locator('[data-testid^="chat-work-toggle-"]').last();
-    if ((await work.getAttribute('aria-expanded')) === 'false') await work.click();
+    await openWork(page, 2);
     await expect(page.locator('[data-work-turn]').filter({ has: skill })).toHaveCount(1);
     await expect(skill).toContainText('Used skill /mainframe-design-system');
     await expect(page.getByTestId('chat-system-message')).toHaveCount(0);
