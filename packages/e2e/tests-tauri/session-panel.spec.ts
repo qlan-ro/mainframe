@@ -1,3 +1,4 @@
+import { expandActivity } from '../helpers/tauri/activity.js';
 /**
  * §session-panel — the session panel: a "Session" card whose sections (Pull
  * requests · Plan · Activity · Launch · Memory files · Mentioned files · Skills ·
@@ -759,6 +760,7 @@ test.describe('§session-panel — Activity section (task-subagent)', () => {
     await waitForIdle(page, 60_000);
 
     const card = await ensurePanelOpen(page).then(() => page.getByTestId('session-panel-card-activity'));
+    await expandActivity(page);
     await expect(card).toBeVisible({ timeout: 5_000 });
 
     const row = card.getByTestId('session-panel-activity-task:mock-toolu_task_1');
@@ -809,6 +811,7 @@ test.describe('§session-panel — Activity section (schedule-pills)', () => {
     await sendMessage(page, 'Schedule a wakeup, create a cron job, list schedules, delete one, and monitor the build');
     await waitForIdle(page, 60_000);
     await ensurePanelOpen(page);
+    await expandActivity(page);
 
     const row = page.getByTestId('session-panel-activity-schedule:toolu_sched_1');
     await expect(row).toContainText(/in 1h \d+m/, { timeout: 10_000 });
@@ -874,6 +877,7 @@ test.describe('§session-panel — Activity section (background-command)', () =>
     await sendMessage(app.page, 'Run the tests in the background and watch the build');
     await waitForIdle(app.page, 60_000);
     await ensurePanelOpen(app.page);
+    await expandActivity(app.page);
     await app.page.getByRole('button', { name: 'Earlier, 1 item' }).click();
   });
 
