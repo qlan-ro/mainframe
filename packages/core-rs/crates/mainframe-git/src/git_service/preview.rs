@@ -52,11 +52,11 @@ impl<E: GitExec> GitService<E> {
         let format = if head.len() == 64 { "sha256" } else { "sha1" };
         self.exec
             .exec(
-                &argv![
-                    "init",
-                    "--bare",
-                    "--template=",
-                    format!("--object-format={format}")
+                &[
+                    "init".into(),
+                    "--bare".into(),
+                    "--template=".into(),
+                    format!("--object-format={format}"),
                 ],
                 &scratch.path().to_string_lossy(),
                 GitTimeout::Default,
@@ -92,8 +92,7 @@ impl<E: GitExec> GitService<E> {
             "--no-messages",
             "-z",
             "--stdin"
-        ]
-        .to_vec();
+        ];
         if attributes {
             args.insert(0, format!("--attr-source={head}"));
         }

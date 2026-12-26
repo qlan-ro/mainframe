@@ -137,12 +137,12 @@ mod image_payload_sharing;
 mod image_wire_golden;
 #[path = "launch_port_in_use.rs"]
 mod launch_port_in_use;
-#[path = "removed_project_launch.rs"]
-mod removed_project_launch;
 #[path = "live_vs_cold_reload_golden.rs"]
 mod live_vs_cold_reload_golden;
 #[path = "presentation_hidden_boundary.rs"]
 mod presentation_hidden_boundary;
+#[path = "removed_project_launch.rs"]
+mod removed_project_launch;
 mod routes_artifact_drafts;
 mod routes_artifact_previews;
 #[path = "routes_attachments.rs"]
