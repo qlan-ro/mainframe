@@ -265,3 +265,19 @@ it('folds distant unchanged lines and opens them with Enter', async () => {
   fireEvent.keyDown(buttons[0]!, { key: 'Enter' });
   await waitFor(() => expect(firstLine()).toHaveLength(2));
 });
+
+it('keeps the middle of a comment visible between two changed lines', async () => {
+  const middle = Array.from({ length: 16 }, (_, i) => 'steady ' + i).join('\n');
+  disk['b.ts'] = 'start\n' + middle + '\nend';
+  git.getWorkingDiff.mockResolvedValue({ original: 'before\n' + middle + '\nafter', modified: disk['b.ts'] });
+  await click('review-file-row-b.ts');
+  fireEvent.keyDown((await screen.findAllByRole('button', { name: /unchanged lines/ }))[0]!, { key: 'Enter' });
+  const view = EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-merge-b')!)!;
+  act(() => view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } }));
+  fireEvent.keyDown(view.contentDOM, { key: 'Enter', keyCode: 13 });
+  typeInNote('Check this whole block');
+  await click('editor-comment-widget-save');
+  await click('review-file-row-a.ts');
+  await click('review-file-row-b.ts');
+  await waitFor(() => expect(byId('editor-diff')).toHaveTextContent('steady 8'));
+});

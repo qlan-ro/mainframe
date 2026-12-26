@@ -50,7 +50,7 @@ function NotedDiff({ file, diff, fromGit }: NotedDiffProps) {
       filePath={file}
       readOnly
       model={model}
-      reviewLines={model.notes.flatMap((note) => [note.startLine, note.endLine])}
+      reviewRanges={model.notes}
     />
   );
 }
