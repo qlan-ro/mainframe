@@ -1,7 +1,7 @@
 # e2e — test-ids not referenced by any test
 
 _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e references
-(642). Unused: 1627._
+(641). Unused: 1628._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -1797,6 +1797,11 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `app-shell-root`
 - `app-waiting-daemon`
 
+## comment (2)
+
+- `comment-jump-`
+- `comment-remove-`
+
 ## dialog (2)
 
 - `dialog-close`
@@ -1883,10 +1888,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 ## column (1)
 
 - `column-guest`
-
-## comment (1)
-
-- `comment-jump-`
 
 ## confirm (1)
 

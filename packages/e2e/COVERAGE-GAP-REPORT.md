@@ -14,8 +14,8 @@ read in both directions._
 | Metric | Count |
 |---|---|
 | Defined | 2269 |
-| Referenced | 642 |
-| Unused | 1627 |
+| Referenced | 641 |
+| Unused | 1628 |
 | Dead selectors | 22 |
 
 ## Dead selectors
@@ -59,7 +59,7 @@ read in both directions._
 | composer.spec.ts | 72 | 0 |
 | daemon.ts | 0 | 0 |
 | directory-picker.spec.ts | 57 | 0 |
-| editor-comments-review.spec.ts | 52 | 0 |
+| editor-comments-review.spec.ts | 53 | 0 |
 | editor-diff.spec.ts | 31 | 0 |
 | editor.spec.ts | 45 | 0 |
 | facade-protocol-partial.spec.ts | 0 | 0 |
@@ -228,6 +228,7 @@ read in both directions._
 | terminal | 3 | 3 |
 | tunnel | 3 | 3 |
 | app | 2 | 2 |
+| comment | 2 | 2 |
 | dialog | 2 | 2 |
 | home | 3 | 2 |
 | idle | 2 | 2 |
@@ -246,7 +247,6 @@ read in both directions._
 | assigned | 1 | 1 |
 | away | 1 | 1 |
 | column | 1 | 1 |
-| comment | 2 | 1 |
 | confirm | 1 | 1 |
 | delete | 1 | 1 |
 | discard | 1 | 1 |
