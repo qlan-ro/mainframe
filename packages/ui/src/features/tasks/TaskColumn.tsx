@@ -98,7 +98,7 @@ export function TaskColumn({
       <div className="flex min-h-0 flex-1 flex-col gap-[9px] overflow-y-auto px-3.5 pb-5">
         {entry}
         {shared.map((task) => (
-          <SharedTaskCard key={task.issue.id} task={task} multi={multi} onOpen={onOpenShared} />
+          <SharedTaskCard onMove={onDrop} key={task.issue.id} task={task} multi={multi} onOpen={onOpenShared} />
         ))}
         {todos.map((todo) => (
           <TaskCard
