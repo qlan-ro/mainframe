@@ -60,9 +60,8 @@ function projectPendingMessage(pending: PendingUserMessage): ProjectedUserMessag
           clientId: pending.clientId,
           ...(pending.status === 'failed'
             ? {
-                error: describeSendError(pending.error, { attachmentsRestored: pending.attachmentsRestored === true }),
+                error: describeSendError(pending.error),
                 remedy: sendRemedyOf(pending.error),
-                attachmentsRestored: pending.attachmentsRestored === true,
                 ...(pending.deliveryUnknown && { deliveryUnknown: true }),
               }
             : {}),
@@ -146,14 +145,16 @@ export const unsentNow = (): readonly UnsentMessage[] => useUnsentMessages.getSt
 
 /**
  * A send that a queue row, the transcript or, once its row says it failed, the message box already shows. A failed
- * one without such a row (the phone, an editor review) keeps its bubble: nothing else offers its text back.
+ * one keeps its bubble where there is no message box (the phone): nothing else offers its text back.
  */
 function shownElsewhere(
   pending: PendingUserMessage,
   unsent: readonly UnsentMessage[],
   ...shown: ReadonlySet<string>[]
 ): boolean {
-  if (pending.status === 'failed') return unsent.some(({ id, failure }) => failure && id === pending.unsentId);
+  if (pending.status === 'failed') {
+    return unsent.some(({ id, failure, inTranscript }) => failure && !inTranscript && id === pending.clientId);
+  }
   if (pending.status !== 'pending') return false;
   const { messageId } = pending;
   return pending.queueing === true || (messageId !== undefined && shown.some((ids) => ids.has(messageId)));

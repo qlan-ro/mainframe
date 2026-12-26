@@ -8,11 +8,10 @@ import { useAui, type AppendMessage } from '@assistant-ui/react';
 
 /**
  * 'no-session' signals the caller to keep every note and draft intact — the
- * send never reached the daemon, so nothing was submitted to clear. So do
- * 'read-only' (a delegated task's chat) and 'refused': the chat's working
- * directory is missing, which the controller has already said in a toast.
+ * send never reached the daemon, so nothing was submitted to clear. So does
+ * 'read-only' (a delegated task's chat).
  */
-export type SendReviewOutcome = 'sent' | 'no-session' | 'read-only' | 'empty' | 'refused';
+export type SendReviewOutcome = 'sent' | 'no-session' | 'read-only' | 'empty';
 
 export function useSendReview() {
   const port = useDaemonPort();
@@ -50,8 +49,11 @@ export function useSendReview() {
         runConfig: undefined,
       };
 
-      await controller.sendMessage(message);
-      return chatConfig?.directoryMissing === true ? 'refused' : 'sent';
+      // From here on a message that does not go in is a row in its session, so the notes leave the file either way.
+      await controller
+        .sendMessage(message)
+        .catch((error: unknown) => console.warn('[editor] review send failed', error));
+      return 'sent';
     },
     [chatId, draft, aui, port],
   );

@@ -17,7 +17,6 @@ import {
   acceptWorktreeOffer,
   dismissWorktreeOffer,
   dropFailedMessage,
-  markAttachmentsRestoredForFailure,
   retryChatMessage,
   sendChatMessage,
   sendHeldMessages,
@@ -220,22 +219,19 @@ export class AcpChatController {
   public retrySegmentHistory(segmentId: string): Promise<void> {
     return this.plane.reattach(segmentId).catch((error: unknown) => this.dispatch({ type: 'history.failed', error }));
   }
-  public sendMessage(message: AppendMessage, retainAttachmentsForRetry?: boolean): Promise<void> {
-    return sendChatMessage(this.actionHost, message, retainAttachmentsForRetry);
+  public sendMessage(message: AppendMessage, options?: Parameters<typeof sendChatMessage>[2]): Promise<void> {
+    return sendChatMessage(this.actionHost, message, options);
   }
   sendKeyed = (text: string, key: string) => sendKeyed(this.actionHost, text, key);
   private announceUserSend(): void {
     this.plane.history.returnToTail();
     emitUserSent([this.threadId, this.daemonId]);
   }
-  public markAttachmentsRestoredForFailure(error: unknown): void {
-    markAttachmentsRestoredForFailure(this.actionHost, error);
-  }
   public retryMessage(clientId: string, remedy?: PromptRemedy): Promise<void> {
     return retryChatMessage(this.actionHost, clientId, remedy);
   }
-  public dropFailedMessage(unsentId: string): void {
-    dropFailedMessage(this.actionHost, unsentId);
+  public dropFailedMessage(clientId: string): void {
+    dropFailedMessage(this.actionHost, clientId);
   }
   public cancel(): Promise<void> {
     return this.stop.cancel();

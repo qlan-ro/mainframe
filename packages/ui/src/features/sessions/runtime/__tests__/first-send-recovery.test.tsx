@@ -113,25 +113,22 @@ it.each<[string, () => void, string, string]>([
 it.each([
   ['creating the session', failCreate, 2],
   ['the first prompt', failPrompt, 1],
-])(
-  'every part of the draft is restored when %s fails, the failed bubble gone with it',
-  async (_what, fail, creates) => {
-    mount();
-    const id = await openDraft();
-    await fill(id);
-    const before = contentOf(id);
-    fail();
-    await send();
-    expect(unsent()[0]!.threadId).toBe(chatControllerRegistry.get(id)!.getDaemonId());
-    expect(screen.queryAllByTestId('chat-user-message-retry')).toHaveLength(prompts().length);
-    await press('restore');
-    expect(contentOf(id)).toEqual(before);
-    expect(screen.queryByTestId('chat-user-message-retry')).toBeNull();
-    await send();
-    expect(new Set(prompts()).size).toBe(1);
-    expect(createAcpSession).toHaveBeenCalledTimes(creates);
-  },
-);
+])('every part of the draft is restored when %s fails, and its row goes', async (_what, fail, creates) => {
+  mount();
+  const id = await openDraft();
+  await fill(id);
+  const before = contentOf(id);
+  fail();
+  await send();
+  expect(unsent()[0]!.threadId).toBe(chatControllerRegistry.get(id)!.getDaemonId());
+  expect(notices()).toHaveLength(1);
+  await press('restore');
+  expect(contentOf(id)).toEqual(before);
+  expect(notices()).toEqual([]);
+  await send();
+  expect(new Set(prompts()).size).toBe(1);
+  expect(createAcpSession).toHaveBeenCalledTimes(creates);
+});
 
 function switchBranch() {
   let settle!: (switched: boolean) => void;

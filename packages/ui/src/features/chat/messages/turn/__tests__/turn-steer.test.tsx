@@ -104,13 +104,7 @@ describe.each(PROVIDERS)('in a chat of %s', (_name, state) => {
       between,
       [
         [[...send(), sendFailed()], 'neutral'],
-        [
-          [
-            { type: 'local.message.retrying', clientId: 'p' },
-            { type: 'run.started', optimistic: true },
-          ],
-          'neutral',
-        ],
+        [[...send()], 'neutral'],
       ],
     ],
   ])('%s', async (_what, opened, steps) => play(Session.open(opened), steps));

@@ -13,11 +13,10 @@ import type { PendingUserMessage } from '@qlan-ro/mainframe-client-core/controll
 import { previewsById, type LocalAttachmentPreview } from '@qlan-ro/mainframe-client-core/controller/local-attachments';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
-import { forgetSentCaptures } from '../composer/draft-content/draft-content-store';
 import { useHeldQueue, type HeldMessage } from '../composer/queue/held-queue-store';
 import { keepDraft } from '../composer/queue/kept-drafts';
 import { reportUnsent } from '../composer/unsent/report-unsent';
-import { dropUnsent, failUnsent, getUnsent } from '../composer/unsent/unsent-store';
+import { dropUnsent, failUnsent, getUnsent, recordSend } from '../composer/unsent/unsent-store';
 import type { ChatActionHost } from './chat-actions';
 import { StoppedBeforeWrite, type SendAttempt } from './send-attempt';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
@@ -31,8 +30,6 @@ export type KeyedPending = PendingUserMessage & { readonly idempotencyKey: strin
 export interface SentMessage {
   readonly pending: KeyedPending;
   readonly uploadItems: readonly LocalAttachmentPreview[];
-  /** The composer attachments it took, whose preview captures go once it is in. */
-  readonly sentIds: readonly string[];
   /** Its run, and whether a Stop came before its prompt was written. */
   readonly attempt?: SendAttempt;
 }
@@ -57,13 +54,11 @@ export async function submitSend(host: ChatActionHost, sent: SentMessage): Promi
 
 function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome, steerOnly: boolean): void {
   const { pending } = sent;
-  // The composer moved on: what was attached now lives on in the message, its Retry or its held row.
-  forgetSentCaptures([...sent.sentIds]);
   if (outcome.kind === 'inserted') {
     host.dispatch({ type: 'local.message.inserted', clientId: pending.clientId });
     host.sendInserted(outcome.messageId, pending.clientId, pending.sendMeta?.delivery === 'steer');
-    const entry = getUnsent(pending.unsentId);
-    dropUnsent(pending.unsentId);
+    const entry = getUnsent(pending.clientId);
+    dropUnsent(pending.clientId);
     if (entry?.setup?.task && entry.daemonId === getActiveDaemon().id) {
       void entry.setup.task
         .accepted(host.getPort())
@@ -82,8 +77,7 @@ function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome,
 
 /** A Stop overtook the send before its prompt was written: it comes back once, as a written one the Stop withdrew. */
 export function recoverStopped(host: ChatActionHost, sent: SentMessage, error: StoppedBeforeWrite): void {
-  forgetSentCaptures([...sent.sentIds]);
-  // Files not uploaded yet exist only in its bubble: a held row would lose them, so it fails there for Retry.
+  // A held row has no place for files not uploaded yet: it fails whole instead.
   if (sent.uploadItems.length > 0 && !sent.pending.attachmentIds?.length) return fail(host, sent.pending, error);
   withdraw(host, sent, { kind: 'withdrawn', reason: 'session_cancel', error });
 }
@@ -92,18 +86,14 @@ function withdraw(host: ChatActionHost, sent: SentMessage, outcome: Extract<Prom
   const { pending } = sent;
   const { reason, draft } = outcome;
   const intended = INTENDED.has(reason);
+  const entry = getUnsent(pending.clientId);
   // A draft's first message goes back to the draft, through the failure its composer offers to restore.
-  if (
-    !intended &&
-    pending.unsentId &&
-    !getUnsent(pending.unsentId)?.existingSession &&
-    (draft === undefined || draft.content === pending.text)
-  ) {
+  if (!intended && entry && !entry.existingSession && (draft === undefined || draft.content === pending.text)) {
     return fail(host, pending, outcome.error);
   }
   host.dispatch({ type: 'local.message.reconciled', clientId: pending.clientId });
-  if (!intended) keepDraft(draft?.messageId ?? pending.clientId, pending.text, getUnsent(pending.unsentId)?.draft);
-  dropUnsent(pending.unsentId);
+  if (!intended) keepDraft(draft?.messageId ?? pending.clientId, pending.text, entry?.draft);
+  dropUnsent(pending.clientId);
   if (!intended) giveBack(host, sent, draft);
 }
 
@@ -114,11 +104,10 @@ function fail(host: ChatActionHost, pending: PendingUserMessage, error: unknown,
     error,
     stage: 'send',
     pending,
-    retainAttachments: true,
     ...(deliveryUnknown && { deliveryUnknown }),
   });
-  failUnsent(pending.unsentId, error);
-  reportUnsent(pending.unsentId);
+  failUnsent(pending.clientId, error);
+  reportUnsent(pending.clientId);
 }
 
 /** Not sent: back in the composer's queue, where it stood. */
@@ -153,6 +142,7 @@ function queueInstead(host: ChatActionHost, sent: SentMessage): void {
     idempotencyKey: crypto.randomUUID(),
     ...(host.showsQueue() && { queueing: true }),
   };
+  recordSend(pending);
   host.dispatch({ type: 'local.message.queued', pending });
   if (pending.attachmentIds?.length) {
     mfToast.info('Message queued', {

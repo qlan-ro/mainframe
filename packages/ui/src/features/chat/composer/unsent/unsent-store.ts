@@ -1,19 +1,24 @@
 /**
- * A submitted message, kept until the daemon has accepted it: what was
- * submitted, for the user to restore when creating the session or sending its
- * first prompt fails. In memory only: a reload loses it, like the composer.
+ * The one owner of a message that is not in yet, wherever it was sent from. It is kept until the
+ * daemon has it, or the person edits or removes it: no composer, tab or controller has to live on.
  *
- * An entry belongs to a thread, not to a composer: the draft's id, then the
- * session's once the draft became one. Every composer of that thread shows it.
+ * An entry belongs to a thread, not to a composer: the draft's id, then the session's once the draft
+ * became one. Every composer of that thread shows a failed one. A failed one of a session is also
+ * written down, for after a restart (`unsent-record.ts`).
  */
-import type { Attachment, CompleteAttachment } from '@assistant-ui/react';
+import type { AppendMessage, Attachment } from '@assistant-ui/react';
+import type { PromptRemedy } from '@qlan-ro/mainframe-types';
+import type { PendingUserMessage } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isDraftSessionId } from '@/store/layout-persist';
 import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
-import { sendFailureReason, sendRefusal } from '../../controller/describe-send-error';
+import { sendFailureReason, sendRefusal, sendRemedyOf } from '../../controller/describe-send-error';
 import type { DraftItem } from '../draft-content/draft-content-store';
 import type { Composition } from '../segments/segment-model';
+import { afterRestart, merged, written } from './unsent-record';
 
 /** A composer's content as it was submitted. Never changed after. */
 export interface SubmittedDraft {
@@ -25,48 +30,95 @@ export interface SubmittedDraft {
 }
 
 export interface UnsentMessage {
+  /** Also the `clientId` of its bubble. */
   readonly id: string;
   readonly threadId: string;
   readonly daemonId: string;
-  readonly draft: SubmittedDraft;
+  /** What Edit puts back. Without it (a send with no composer, or files a restart lost) Edit starts from `message`. */
+  readonly draft?: SubmittedDraft;
   /** The draft's setup when it was submitted: where its captures and annotations belong. */
   readonly setup?: DraftCfg;
   readonly existingSession?: boolean;
-  /** What went with the prompt, for a Retry to send again. */
-  readonly sent: readonly CompleteAttachment[];
+  /** What goes out, files and key included, for a Retry to send again. Undefined until its session exists. */
+  readonly message?: PendingUserMessage;
+  /** The page has no message box: a failed one keeps its bubble. The phone keeps the copy a restart needs. */
+  readonly inTranscript?: true;
+  /** From a temporary session: never written down. */
+  readonly temporary?: true;
+  /** The files a restart lost: they had not been uploaded. */
+  readonly lostFiles?: readonly string[];
   /** The prompt was handed to the connection: without a refusal, the agent may have it. */
   readonly prompted: boolean;
   readonly previousDeliveryUnknown?: boolean;
   /** Undefined while it is on its way. */
-  readonly failure?: { readonly reason: string; readonly delivery: 'none' | 'unknown' };
+  readonly failure?: {
+    readonly reason: string;
+    readonly delivery: 'none' | 'unknown';
+    readonly remedy?: PromptRemedy;
+  };
 }
 
 interface UnsentState {
   entries: readonly UnsentMessage[];
 }
 
-export const useUnsentMessages = create<UnsentState>(() => ({ entries: [] }));
+const STORAGE_KEY = 'mf:unsent';
+
+export const useUnsentMessages = create<UnsentState>()(
+  persist((): UnsentState => ({ entries: [] }), {
+    name: STORAGE_KEY,
+    storage: guardedStorage(),
+    version: 1,
+    partialize: ({ entries }) => ({ entries: entries.flatMap(written) }),
+    merge: (stored, current) => ({
+      entries: merged((stored as UnsentState | undefined)?.entries ?? [], current.entries),
+    }),
+  }),
+);
 
 /** Where a draft's entries wait while no draft of their daemon is open. */
 const NO_DRAFT = '__LOCALID_closed';
 
-function update(id: string | undefined, change: (entry: UnsentMessage) => UnsentMessage): void {
-  if (id === undefined) return;
-  useUnsentMessages.setState((s) => ({ entries: s.entries.map((entry) => (entry.id === id ? change(entry) : entry)) }));
+/** Another window may have changed the record: every change starts from what is stored now. */
+function change(next: (entries: readonly UnsentMessage[]) => readonly UnsentMessage[]): void {
+  void useUnsentMessages.persist?.rehydrate();
+  const { entries } = useUnsentMessages.getState();
+  const changed = next(entries);
+  if (changed !== entries) useUnsentMessages.setState({ entries: changed });
+}
+
+function update(id: string | undefined, edit: (entry: UnsentMessage) => UnsentMessage): void {
+  if (getUnsent(id)) change((entries) => entries.map((entry) => (entry.id === id ? edit(entry) : entry)));
 }
 
 function keep(test: (entry: UnsentMessage) => boolean): void {
-  useUnsentMessages.setState((s) => (s.entries.every(test) ? s : { entries: s.entries.filter(test) }));
+  if (!useUnsentMessages.getState().entries.every(test)) change((entries) => entries.filter(test));
 }
 
-export function holdUnsent(
-  entry: Pick<UnsentMessage, 'threadId' | 'draft' | 'setup' | 'sent' | 'existingSession'>,
-): string {
-  const id = crypto.randomUUID();
-  useUnsentMessages.setState((s) => ({
-    entries: [...s.entries, { ...entry, id, daemonId: getActiveDaemon().id, prompted: false }],
-  }));
+export function holdUnsent(entry: Omit<UnsentMessage, 'id' | 'daemonId' | 'prompted'> & { id?: string }): string {
+  const id = entry.id ?? crypto.randomUUID();
+  change((entries) => [
+    ...entries.filter((other) => other.id !== id),
+    { ...entry, id, daemonId: getActiveDaemon().id, prompted: false },
+  ]);
   return id;
+}
+
+/** The message as it goes out, for the session it goes to. A send nobody held is held from here. */
+export function recordSend(
+  message: PendingUserMessage,
+  { inTranscript = false, temporary = false }: { inTranscript?: boolean; temporary?: boolean } = {},
+): void {
+  const { clientId: id, chatId: threadId } = message;
+  if (!getUnsent(id)) {
+    holdUnsent({ id, threadId, existingSession: true, message, ...(inTranscript && { inTranscript }) });
+  }
+  update(id, (entry) => ({ ...entry, threadId, message, ...(temporary && { temporary }) }));
+}
+
+/** Its files are with the daemon: every later attempt names them. */
+export function recordUpload(id: string, attachmentIds: readonly string[]): void {
+  update(id, (entry) => ({ ...entry, message: entry.message && { ...entry.message, attachmentIds } }));
 }
 
 export function getUnsent(id: string | undefined): UnsentMessage | undefined {
@@ -77,6 +129,14 @@ export function getUnsent(id: string | undefined): UnsentMessage | undefined {
 export function hasUnsent(threadId: string): boolean {
   const daemonId = getActiveDaemon().id;
   return useUnsentMessages.getState().entries.some((e) => e.threadId === threadId && e.daemonId === daemonId);
+}
+
+/** What a chat of the active daemon has that did not go in. */
+export function failedUnsentOf(threadId: string): UnsentMessage[] {
+  const daemonId = getActiveDaemon().id;
+  return useUnsentMessages
+    .getState()
+    .entries.filter((entry) => entry.failure && entry.threadId === threadId && entry.daemonId === daemonId);
 }
 
 /** The draft became a session. */
@@ -108,6 +168,7 @@ export function failUnsent(id: string | undefined, error: unknown): void {
     ...entry,
     failure: {
       reason: sendFailureReason(error),
+      remedy: sendRemedyOf(error),
       delivery:
         entry.previousDeliveryUnknown || (entry.prompted && sendRefusal(error) === undefined) ? 'unknown' : 'none',
     },
@@ -122,18 +183,17 @@ export function dropUnsentOf(threadId: string): void {
 
 /** A daemon switch ends every open draft; the ids of the next ones are new. */
 export function closeUnsentDrafts(): void {
-  useUnsentMessages.setState((s) => ({
-    entries: s.entries.map((entry) => (isDraftSessionId(entry.threadId) ? { ...entry, threadId: NO_DRAFT } : entry)),
-  }));
+  change((entries) =>
+    entries.map((entry) => (isDraftSessionId(entry.threadId) ? { ...entry, threadId: NO_DRAFT } : entry)),
+  );
 }
 
 /** Gives a draft what an earlier draft of this daemon left. */
 export function reopenUnsentDrafts(threadId: string): void {
   const daemonId = getActiveDaemon().id;
-  const { entries } = useUnsentMessages.getState();
   const waits = (entry: UnsentMessage) => entry.threadId === NO_DRAFT && entry.daemonId === daemonId;
-  if (!isDraftSessionId(threadId) || !entries.some(waits)) return;
-  useUnsentMessages.setState({ entries: entries.map((entry) => (waits(entry) ? { ...entry, threadId } : entry)) });
+  if (!isDraftSessionId(threadId) || !useUnsentMessages.getState().entries.some(waits)) return;
+  change((entries) => entries.map((entry) => (waits(entry) ? { ...entry, threadId } : entry)));
 }
 
 // ── The message's link to its entry ──────────────────────────────────────────
@@ -144,7 +204,17 @@ export function unsentMetadata(id: string): { custom: Record<string, unknown> } 
   return { custom: { [META_KEY]: id } };
 }
 
-export function unsentIdOf(message: { metadata?: { custom?: Record<string, unknown> } }): string | undefined {
+export function unsentIdOf(message: Pick<AppendMessage, 'metadata'>): string | undefined {
   const id = message.metadata?.custom?.[META_KEY];
   return typeof id === 'string' ? id : undefined;
+}
+
+// ── Other windows, and the end of this one ───────────────────────────────────
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY || event.key === null) void useUnsentMessages.persist?.rehydrate();
+  });
+  // What is on its way when the app goes gets its answer nowhere: written down as failed, the next start shows it.
+  window.addEventListener('pagehide', () => change((entries) => entries.map(afterRestart)));
 }

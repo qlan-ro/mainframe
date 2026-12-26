@@ -93,28 +93,3 @@ export function draftItemsOf(threadId: string): readonly DraftItem[] {
 export function useDraftItems(threadId: string | undefined): readonly DraftItem[] {
   return useDraftContent((s) => (threadId ? (s.byThread[threadId] ?? NO_ITEMS) : NO_ITEMS));
 }
-
-// ── Captures a send has taken ────────────────────────────────────────────────
-
-/**
- * A capture leaves as an image attachment, which has nowhere to keep its note
- * and selector. Until the send settles the capture is kept here by attachment
- * id, so a failed one returns to its draft as the tile it was.
- */
-const inFlight = new Map<string, { threadId: string; capture: DraftCapture }>();
-
-export function holdSentCaptures(threadId: string, captures: readonly DraftCapture[]): void {
-  for (const capture of captures) inFlight.set(capture.id, { threadId, capture });
-}
-
-export function forgetSentCaptures(attachmentIds: readonly string[]): void {
-  for (const id of attachmentIds) inFlight.delete(id);
-}
-
-/** True when the attachment was a capture and is back in its draft. */
-export function restoreSentCapture(attachmentId: string): boolean {
-  const held = inFlight.get(attachmentId);
-  if (!held) return false;
-  useDraftContent.getState().restore(held.threadId, [held.capture]);
-  return true;
-}

@@ -53,7 +53,7 @@ import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { readLiveComposerState } from '../read-live-composer-state';
 import { isAttachmentUnready, toCompleteAttachment } from '../attachment-adapter';
 import { composeMessage } from '../draft-content/compose-message';
-import { draftItemsOf, holdSentCaptures, useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
+import { draftItemsOf, useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
 import { prependSessionReferences } from '../../session-references/reference-line';
 import { expandSessionMentions } from '../../session-references/session-mention';
 import { sessionReferencesFor, useSessionReferences } from '../sessions/session-reference-store';
@@ -90,28 +90,19 @@ function submitKnowledge(threadId: string, composer: Composer, text: string) {
   });
 }
 
-function keepUnsent(
-  threadId: string,
-  composer: Composer,
-  text: string,
-  attachments: Parameters<typeof holdUnsent>[0]['sent'],
-) {
-  const existingSession = chatControllerRegistry.get(threadId)?.hasRemoteId() === true;
-  return isDraftSessionId(threadId) || existingSession
-    ? holdUnsent({
-        threadId,
-        existingSession,
-        draft: {
-          text,
-          composition: useComposerSegments.getState().byThread[threadId],
-          items: [...draftItemsOf(threadId)],
-          attachments: [...readLiveComposerState(composer).attachments],
-          references: Object.fromEntries(sessionReferencesFor(threadId)),
-        },
-        setup: getDraftConfig(threadId),
-        sent: attachments,
-      })
-    : undefined;
+function keepUnsent(threadId: string, composer: Composer, text: string) {
+  return holdUnsent({
+    threadId,
+    existingSession: !isDraftSessionId(threadId) || chatControllerRegistry.get(threadId)?.hasRemoteId() === true,
+    draft: {
+      text,
+      composition: useComposerSegments.getState().byThread[threadId],
+      items: [...draftItemsOf(threadId)],
+      attachments: [...readLiveComposerState(composer).attachments],
+      references: Object.fromEntries(sessionReferencesFor(threadId)),
+    },
+    setup: getDraftConfig(threadId),
+  });
 }
 
 export function useSubmitComposition(): SubmitComposition {
@@ -150,14 +141,13 @@ export function useSubmitComposition(): SubmitComposition {
     const attachments = [...content.attachments, ...state.attachments.map(toCompleteAttachment)];
     const asked = mode === 'steer' ? withSteer(state.runConfig) : state.runConfig;
     const runConfig = chosen ? withFileReference(asked, chosen.reference) : asked;
-    const unsentId = keepUnsent(threadId, composer, state.text, attachments);
-    if (!unsentId) holdSentCaptures(threadId, content.captures);
+    const unsentId = keepUnsent(threadId, composer, state.text);
     aui.thread.append({
       role: 'user',
       content: [{ type: 'text', text: content.body }],
       attachments,
       runConfig,
-      ...(unsentId ? { metadata: unsentMetadata(unsentId) } : {}),
+      metadata: unsentMetadata(unsentId),
     });
     if (task) patchDraftConfig(threadId, { task: undefined });
     endRunOn(threadId);

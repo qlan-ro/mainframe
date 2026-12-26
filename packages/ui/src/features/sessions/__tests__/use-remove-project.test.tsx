@@ -50,7 +50,7 @@ beforeEach(() => {
   }
   useUnsentMessages.setState({ entries: [] });
   const draft = { text: 'x', items: [], attachments: [], references: {} };
-  for (const threadId of ['opened', 'elsewhere']) holdUnsent({ threadId, draft, sent: [] });
+  for (const threadId of ['opened', 'elsewhere']) holdUnsent({ threadId, draft });
 });
 
 it('removes a project with its sidebar choices and everything waiting in its chats, and nothing of another', async () => {

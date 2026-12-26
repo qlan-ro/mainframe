@@ -23,12 +23,8 @@ import { useComposerSegments } from '../segment-store';
 import type { Composition } from '../segment-model';
 import { useCanSubmit, useHasDraft, useSubmitComposition } from '../use-submit-composition';
 import { useSessionReferences } from '../../sessions/session-reference-store';
-import {
-  draftItemsOf,
-  restoreSentCapture,
-  useDraftContent,
-  type NewDraftItem,
-} from '../../draft-content/draft-content-store';
+import { draftItemsOf, useDraftContent, type NewDraftItem } from '../../draft-content/draft-content-store';
+import { unsentMetadata, useUnsentMessages } from '../../unsent/unsent-store';
 
 const CAPTURE: NewDraftItem = {
   kind: 'capture',
@@ -90,6 +86,7 @@ it('sends the draft whole, as it was before the reset, and leaves nothing of it'
     ],
     attachments: [{ ...FILE, status: { type: 'complete' } }],
     runConfig: RUN_CONFIG,
+    metadata: unsentMetadata(useUnsentMessages.getState().entries.slice(-1)[0]!.id),
   });
   expect(reset).toHaveBeenCalledOnce();
   expect(useComposerSegments.getState().byThread[THREAD_ID]).toEqual({ committed: [], liveQuote: null });
@@ -212,7 +209,7 @@ describe('the body', () => {
   });
 });
 
-it('sends captures ahead of the files, and gives them back when the send fails', () => {
+it('sends captures ahead of the files, and keeps the draft whole until they are in', () => {
   addItem(CAPTURE);
   const [capture] = draftItemsOf(THREAD_ID);
   composer.text = 'Fix it';
@@ -222,8 +219,7 @@ it('sends captures ahead of the files, and gives them back when the send fails',
   expect(sent().content[0]!.text).toContain('> - `element1` — selector `.btn` — "wide"\n\nFix it');
   expect(draftItemsOf(THREAD_ID)).toEqual([]);
 
-  expect(restoreSentCapture(capture!.id)).toBe(true);
-  expect(draftItemsOf(THREAD_ID)).toEqual([capture]);
+  expect(useUnsentMessages.getState().entries.slice(-1)[0]?.draft).toMatchObject({ text: 'Fix it', items: [capture] });
 });
 
 it('never sends a project knowledge command with a private file or drops the draft', () => {

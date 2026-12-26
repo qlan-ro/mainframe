@@ -10,7 +10,7 @@ import { AssistantRuntimeProvider, useAui, type AssistantClient } from '@assista
 import { PROMPT_REFUSED, type Chat, type PromptRequest } from '@qlan-ro/mainframe-types';
 
 vi.mock('@/lib/api/chats');
-vi.mock('@/lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
+vi.mock('@/lib/api/attachments', () => ({ uploadAttachments: vi.fn(), getAttachment: vi.fn() }));
 vi.mock('@/lib/api/projects', () => ({ getProjects: vi.fn(async () => []) }));
 const toast = vi.hoisted(() => ({
   error: vi.fn(),
@@ -70,9 +70,6 @@ import { useSubmitComposition, type SubmitComposition } from '@/features/chat/co
 import { sessionReferencesFor, useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { UnsentNotices } from '@/features/chat/composer/unsent/UnsentNotices';
 import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
-import { sendRemedyOf } from '@/features/chat/controller/describe-send-error';
-import { SendFailureNotice } from '@/features/chat/messages/SendFailureNotice';
-import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { ChatTabBody } from '@/features/workspace-chat/ChatTabBody';
 import { SideChatTabBody } from '@/features/workspace-chat/SideChatTabBody';
@@ -112,22 +109,6 @@ interface Live {
 }
 const live = {} as { current: Live };
 
-/** The failed messages' own notices, as the transcript draws them. */
-function Bubbles() {
-  const pending = Object.values(useChatExtras()?.state.pendingUserMessages ?? {});
-  return pending
-    .filter(({ status }) => status === 'failed')
-    .map(({ clientId, error, attachmentsRestored }) => (
-      <SendFailureNotice
-        key={clientId}
-        error=""
-        clientId={clientId}
-        remedy={sendRemedyOf(error)}
-        attachmentsRestored={attachmentsRestored}
-      />
-    ));
-}
-
 function Body({ tabId, liveRef }: { tabId?: string; liveRef: typeof live }) {
   liveRef.current = { client: useAui(), submit: useSubmitComposition(), row: useDraftRow([]) };
   return (
@@ -148,7 +129,6 @@ function Body({ tabId, liveRef }: { tabId?: string; liveRef: typeof live }) {
           </section>
         </>
       )}
-      <Bubbles />
     </>
   );
 }

@@ -35,12 +35,6 @@ vi.mock('@assistant-ui/react', async (original) => ({
 }));
 vi.mock('../../../sessions/runtime/new-thread-coordinator', () => ({ createForLocal: f.createForLocal }));
 
-import {
-  draftItemsOf,
-  holdSentCaptures,
-  restoreSentCapture,
-  type DraftCapture,
-} from '../../composer/draft-content/draft-content-store';
 import { handoffDraft, markForStash, takeStash } from '../draft-stash';
 import { useChatThreadRuntime } from '../use-chat-thread-runtime';
 
@@ -85,7 +79,6 @@ function makeController(id: string, { remote = true, send = async () => {} } = {
       order.push('send');
       await send();
     }),
-    markAttachmentsRestoredForFailure: vi.fn(),
   };
 }
 type Fake = ReturnType<typeof makeController>;
@@ -150,7 +143,7 @@ it('follows its controller’s state while dormant, over one subscription, and g
 });
 
 const fileNamed = (name: string) => new File(['x'], name, { type: 'image/png' });
-const [A, B] = [fileNamed('a.png'), fileNamed('b.png')];
+const A = fileNamed('a.png');
 const messageWith = (...files: File[]) =>
   ({
     role: 'user',
@@ -172,45 +165,6 @@ it.each([
   expect(f.createForLocal.mock.calls).toEqual(remote ? [] : [[id, PORT]]);
   expect(controller.sendMessage.mock.calls).toEqual([[message]]);
   expect(composer.files).toEqual([]);
-});
-
-const REFUSED = Object.assign(new Error('Unauthorized'), { status: 401 });
-it.each<[string, { create?: Error; files: File[]; lost?: boolean; back: File[]; marked: boolean }]>([
-  ['a refused send', { files: [A, B], back: [A, B], marked: true }],
-  ['a chat that could not be created', { create: REFUSED, files: [A], back: [A], marked: true }],
-  ['a refused send without attachments', { files: [], back: [], marked: false }],
-  ['a refused send, all but the one it cannot add again', { files: [A, B], lost: true, back: [B], marked: false }],
-])('gives the attachments back after %s, and the failure to the caller', async (_what, { create, files, ...then }) => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  if (create) f.createForLocal.mockRejectedValue(create);
-  if (then.lost) composer.addAttachment.mockRejectedValueOnce(new Error('add failed'));
-  const controller = makeController('chat', { remote: !create, send: () => Promise.reject(REFUSED) });
-  mount(controller);
-  await act(() => expect(f.store.onNew(messageWith(...files))).rejects.toBe(REFUSED));
-  expect(controller.sendMessage).toHaveBeenCalledTimes(create ? 0 : 1);
-  expect(composer.files).toEqual(then.back);
-  // Marked only when every attachment is back, so the failed bubble does not offer them too.
-  expect(controller.markAttachmentsRestoredForFailure.mock.calls).toEqual(then.marked ? [[REFUSED]] : []);
-});
-
-it('gives a capture back as its tile, not as a file', async () => {
-  const capture: DraftCapture = {
-    id: 'att-0',
-    kind: 'capture',
-    type: 'screenshot',
-    imageDataUrl: 'data:image/png;base64,AA',
-    note: 'wide',
-  };
-  holdSentCaptures('t1', [capture]);
-  f.createForLocal.mockRejectedValue(REFUSED);
-  const controller = makeController('__LOCALID_capture', { remote: false });
-  mount(controller);
-  await act(() => expect(f.store.onNew(messageWith(A))).rejects.toBe(REFUSED));
-  expect(draftItemsOf('t1')).toEqual([capture]);
-  expect(composer.files).toEqual([]);
-  expect(controller.markAttachmentsRestoredForFailure).toHaveBeenCalled();
-  // Settled: a later failure of something else does not bring it back again.
-  expect(restoreSentCapture('att-0')).toBe(false);
 });
 
 it('keeps the draft of a released chat for its next mount, once, and no other chat’s', () => {
