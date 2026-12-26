@@ -5,7 +5,6 @@ import { isTouchTranscript } from '../../transcript-density';
 const location = /(?<=^|[\s("'’\[])([\w./@+-]+\.[\w-]+):([1-9]\d{0,8})(?::([1-9]\d{0,8}))?(?!\d)/gu;
 
 export function OutputLocations({ text, fallback }: { text: string; fallback?: ReactNode }) {
-  const { openFile } = useOpenFile();
   if (isTouchTranscript()) return fallback ?? text;
   const nodes: ReactNode[] = [];
   let start = 0;
@@ -13,19 +12,25 @@ export function OutputLocations({ text, fallback }: { text: string; fallback?: R
     const [label, path, line, column] = match;
     nodes.push(text.slice(start, match.index));
     nodes.push(
-      <a
-        key={match.index}
-        href="#"
-        className="text-primary underline focus-visible:focus-line-inset"
-        onClick={(event) => {
-          event.preventDefault();
-          openFile(path!, { line: Number(line) - 1, character: Number(column ?? 1) - 1 });
-        }}
-      >
-        {label}
-      </a>,
+      <LocationLink key={match.index} label={label!} path={path!} line={Number(line)} column={Number(column ?? 1)} />,
     );
     start = match.index + label.length;
   }
   return start ? [...nodes, text.slice(start)] : (fallback ?? text);
+}
+
+function LocationLink({ label, path, line, column }: { label: string; path: string; line: number; column: number }) {
+  const { openFile } = useOpenFile();
+  return (
+    <a
+      href="#"
+      className="text-primary underline focus-visible:focus-line-inset"
+      onClick={(event) => {
+        event.preventDefault();
+        openFile(path, { line: line - 1, character: column - 1 });
+      }}
+    >
+      {label}
+    </a>
+  );
 }

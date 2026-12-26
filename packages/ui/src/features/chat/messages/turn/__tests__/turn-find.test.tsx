@@ -96,10 +96,13 @@ it('shows a match in a delivered result in its task’s row', async () => {
   ];
   await find(messages, 'Needle found', 'results');
   const row = document.querySelector<HTMLElement>('[data-activity-id="call-two"]')!;
-  expect(row).toHaveAttribute('data-activity-flash');
+  await waitFor(() => expect(row).toHaveAttribute('data-activity-flash'));
   // Of the two results in the message, only the one that matches is opened and marked.
   expect(row.style.outline).not.toBe('');
-  expect(screen.queryByText('All quiet')).toBeNull();
+  expect(document.querySelector('[data-activity-id="call-one"] [aria-expanded]')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   await waitFor(() => expect(useFindInChatStore.getState().loading).toBe(false));
   expect(useFindInChatStore.getState().error).toBeNull();
   // It stays on the row: the message itself draws nothing to go to.

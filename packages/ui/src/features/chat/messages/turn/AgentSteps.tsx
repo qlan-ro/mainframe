@@ -1,10 +1,3 @@
-/**
- * Another agent's work inside this transcript: what it was asked, its steps as
- * rows, what it answered. Everything else its transcript holds (an error, a
- * system message, a follow-up with its images) is drawn by the component that
- * draws it in a chat, in its place. Only the message the Prompt block already
- * shows is left out.
- */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { ReadonlyThreadProvider, ThreadPrimitive } from '@assistant-ui/react';
 import { toAuiMessages } from '../../view-model/aui-bridge';
