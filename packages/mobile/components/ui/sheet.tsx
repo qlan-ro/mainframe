@@ -136,6 +136,7 @@ function SheetBody({
   if (scroll) {
     return (
       <BottomSheetScrollView
+        keyboardShouldPersistTaps="handled"
         key={contentKey}
         testID={testID}
         pointerEvents={pointerEvents}

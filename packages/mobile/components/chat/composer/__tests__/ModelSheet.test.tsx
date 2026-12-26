@@ -63,6 +63,17 @@ function baseConfig(overrides: Partial<ComposerConfig> = {}): ComposerConfig {
 }
 
 describe('ModelSheetBody', () => {
+  it('switches provider with the first matching model on Go', () => {
+    const models = Array.from({ length: 9 }, (_, i) => ({ ...GPT_5_5, id: String(i), label: 'Model ' + i }));
+    const config = baseConfig({ providerSwitchable: true, providers: [ANTHROPIC, { ...OPENAI, models }] });
+    const view = render(<ModelSheetBody config={config} onNavigate={vi.fn()} />);
+    fireEvent.click(view.getByTestId('model-sheet-provider-openai'));
+    const input = view.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'el 6' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(config.switchProvider).toHaveBeenCalledExactlyOnceWith('openai', '6');
+  });
+
   it('renders only the active provider models', () => {
     const { getByTestId, queryByTestId, queryByText } = render(
       <ModelSheetBody config={baseConfig()} onNavigate={vi.fn()} testID="model-sheet" />,

@@ -114,12 +114,15 @@ BottomSheetScrollView.displayName = 'BottomSheetScrollView';
 export const BottomSheetModalProvider = ({ children }: Props) => <>{children}</>;
 
 export const BottomSheetTextInput = React.forwardRef<HTMLInputElement, Props>(
-  ({ testID, value, onChangeText, maxLength }, ref) => (
+  ({ testID, value, onChangeText, onSubmitEditing, maxLength }, ref) => (
     <input
       ref={ref}
       data-testid={testID}
       value={(value as string) ?? ''}
       onChange={(e) => (onChangeText as ((t: string) => void) | undefined)?.(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && typeof onSubmitEditing === 'function') onSubmitEditing();
+      }}
       maxLength={maxLength as number | undefined}
     />
   ),

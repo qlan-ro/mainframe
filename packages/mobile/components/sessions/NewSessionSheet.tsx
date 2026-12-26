@@ -1,3 +1,4 @@
+import { SheetOptions } from '../ui/sheet-options';
 import { View, Pressable } from 'react-native';
 import { Text } from '../ui/text';
 import { useUniwind } from 'uniwind';
@@ -28,9 +29,6 @@ export function NewSessionSheet({
   onSelect,
   testID = 'new-session-sheet',
 }: NewSessionSheetProps) {
-  const { theme: colorScheme } = useUniwind();
-  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-
   return (
     <Sheet
       testID={testID}
@@ -47,34 +45,46 @@ export function NewSessionSheet({
       </Text>
 
       <View className="mx-5 overflow-hidden rounded-r11 border-hairline border-mv-border bg-mv-content">
-        {projects.map((p, i) => (
-          <View key={p.id}>
-            {i > 0 ? <Divider /> : null}
-            <Pressable
-              testID={`${testID}-project-${p.id}`}
-              accessibilityRole="button"
-              onPress={() => onSelect(p.id)}
-              className="flex-row items-center"
-              style={{ paddingVertical: 11, paddingHorizontal: 14, gap: 12 }}
-            >
-              <FolderOpen size={19} color={t.accent} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={1} className="text-mv-text" style={{ fontSize: 16, fontWeight: '500' }}>
-                  {p.name}
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  className="text-mv-text-3"
-                  style={{ fontSize: 12, marginTop: 1, fontFamily: MV_MONO }}
-                >
-                  {p.path}
-                </Text>
-              </View>
-              <ChevronRight size={19} color={t.text4} />
-            </Pressable>
-          </View>
-        ))}
+        <SheetOptions
+          key={String(visible)}
+          items={projects}
+          noun="projects"
+          name={(p) => p.name}
+          select={(p) => onSelect(p.id)}
+        >
+          {(p, i, choose) => (
+            <View key={p.id}>
+              {i > 0 ? <Divider /> : null}
+              <ProjectRow p={p} testID={testID} choose={choose} />
+            </View>
+          )}
+        </SheetOptions>
       </View>
     </Sheet>
+  );
+}
+function ProjectRow({ p, testID, choose }: { p: NewSessionProject; testID: string; choose: () => void }) {
+  const { theme: colorScheme } = useUniwind();
+  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+
+  return (
+    <Pressable
+      testID={`${testID}-project-${p.id}`}
+      accessibilityRole="button"
+      onPress={choose}
+      className="flex-row items-center"
+      style={{ paddingVertical: 11, paddingHorizontal: 14, gap: 12 }}
+    >
+      <FolderOpen size={19} color={t.accent} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} className="text-mv-text" style={{ fontSize: 16, fontWeight: '500' }}>
+          {p.name}
+        </Text>
+        <Text numberOfLines={1} className="text-mv-text-3" style={{ fontSize: 12, marginTop: 1, fontFamily: MV_MONO }}>
+          {p.path}
+        </Text>
+      </View>
+      <ChevronRight size={19} color={t.text4} />
+    </Pressable>
   );
 }

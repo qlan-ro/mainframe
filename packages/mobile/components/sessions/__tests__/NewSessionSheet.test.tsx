@@ -52,6 +52,30 @@ const PROJECTS = [
 ];
 
 describe('NewSessionSheet', () => {
+  it('filters only above eight projects and opens the first match on Go', () => {
+    const onSelect = vi.fn();
+    const projects = Array.from({ length: 9 }, (_, i) => ({
+      id: String(i),
+      name: i < 7 ? 'Home' + i : 'Studio' + i,
+      path: '/work/' + i,
+    }));
+    const sheet = (count: number) => (
+      <NewSessionSheet visible onClose={vi.fn()} projects={projects.slice(0, count)} onSelect={onSelect} />
+    );
+    const view = render(sheet(8));
+    expect(view.queryByRole('textbox')).toBeNull();
+    view.rerender(sheet(9));
+    const input = view.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'xyz' } });
+    expect(view.getByText('No projects found')).toBeTruthy();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: 'UDI' } });
+    expect(view.queryByText('Home1')).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('7');
+  });
+
   it('renders one row per project', () => {
     const { getByTestId } = render(
       <NewSessionSheet visible onClose={vi.fn()} projects={PROJECTS} onSelect={vi.fn()} />,
