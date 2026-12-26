@@ -182,18 +182,17 @@ it('checks out another branch in place, and not the one already there', async ()
   expect(draftItemsOf('local-1')).toHaveLength(1);
 });
 
-it.each([
-  ['', 'false'],
-  ['a..b', 'true'],
-])('goes back to the suggested name while the field holds %j', async (value, invalid) => {
-  await openPicker(PENDING);
-  const name = screen.getByTestId('composer-worktree-branch-name');
-  fireEvent.change(name, { target: { value } });
-  const pendingWorktree = { baseBranch: 'main', branchName: 'session-1' };
-  expect(patch).toHaveBeenLastCalledWith('local-1', { ...NONE, pendingWorktree });
-  expect(name).toHaveAttribute('aria-invalid', invalid);
-  fireEvent.blur(name);
-  expect(name).toHaveValue('session-1');
+it('keeps the selected base and only changes the pending name on a valid pick', async () => {
+  await openPicker({ pendingWorktree: { baseBranch: 'feat/x', branchName: 'mine' } });
+  const search = screen.getByTestId('composer-branch-search');
+  fireEvent.change(search, { target: { value: 'a..b' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(patch).not.toHaveBeenCalled();
+  fireEvent.change(search, { target: { value: 'fix/navigation' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  const pendingWorktree = { baseBranch: 'feat/x', branchName: 'fix/navigation' };
+  expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', { ...NONE, pendingWorktree });
+  expect(checkout).not.toHaveBeenCalled();
 });
 
 it('says why the branches could not be read and disallows worktree creation', async () => {

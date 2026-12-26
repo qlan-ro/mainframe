@@ -29,10 +29,8 @@ const menu = (branches: BranchInfo[] | null, env: DraftEnvironment = LOCAL) => (
     env={env}
     checked="main"
     canUseGit={branches != null}
-    suggested={() => 'session-1'}
     onPickBranch={onPickBranch}
     onToggleNewWorktree={onToggleNewWorktree}
-    onNameBranch={vi.fn()}
     onToggleTemporary={vi.fn()}
     onPickWorktree={vi.fn()}
     onManage={vi.fn()}
@@ -70,7 +68,7 @@ it('puts the new worktree and its name above the branches, which then say what i
   const app = render(menu(local('main')));
   expect(screen.getByText('Switch your folder to a local branch')).toBeInTheDocument();
   app.rerender(menu(local('main'), NEW_WORKTREE));
-  const order = ['branch-new-worktree', 'worktree-branch-name', 'branch-option-main'].map((id) =>
+  const order = ['branch-new-worktree', 'worktree-suggestion', 'branch-option-main'].map((id) =>
     screen.getByTestId(`composer-${id}`),
   );
   for (const [i, element] of order.slice(1).entries()) {
@@ -107,7 +105,9 @@ it.each(['before', 'after'])('takes the branch on Enter when the search is typed
 it('names a new branch on Enter when the typed name only resembles one, and lists the likely ones below', async () => {
   const user = userEvent.setup();
   render(menu(local('main', 'fix/login-page')));
-  await user.keyboard('fix/login');
+  await user.keyboard('fix/{Enter}');
+  expect(onPickBranch).not.toHaveBeenCalled();
+  await user.keyboard('login');
   const createRow = screen.getByText('New worktree on fix/login');
   expect(options()).toEqual(['fix/login-page']);
   expect(createRow.compareDocumentPosition(screen.getByText('fix/login-page'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

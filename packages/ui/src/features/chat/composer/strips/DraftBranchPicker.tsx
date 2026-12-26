@@ -160,7 +160,6 @@ export function DraftBranchPicker({
             env={env}
             checked={checked}
             canUseGit={canUseGit}
-            suggested={suggested}
             sessionAt={label}
             onCreateWorktree={(branchName) => {
               if (!canUseGit || !current) return;
@@ -170,7 +169,6 @@ export function DraftBranchPicker({
             onPickBranch={pickBranch}
             onLocal={() => set({ kind: 'local' })}
             onToggleNewWorktree={toggleNewWorktree}
-            onNameBranch={(branchName) => env.kind === 'new-worktree' && set({ ...env, branchName })}
             onToggleTemporary={toggleTemporary}
             onPickWorktree={(branch, path) => {
               set({ kind: 'worktree', branch, path });

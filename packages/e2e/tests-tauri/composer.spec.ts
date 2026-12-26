@@ -384,7 +384,7 @@ test.describe('§composer worktree-missing degraded card', () => {
     // composer-advanced.spec.ts's "§composer worktree setup" describe.
     const { page } = app;
     await page.getByTestId('composer-worktree-trigger').click();
-    await expect(page.getByTestId('composer-worktree-tab-new')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('composer-worktree-branch-name')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('composer-worktree-branch-name').fill(branchName);
     await page.getByTestId('composer-worktree-enable').click();
     await expect(page.getByTestId('composer-worktree-popover')).toHaveCount(0, { timeout: 15_000 });

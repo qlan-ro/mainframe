@@ -74,45 +74,39 @@ beforeEach(() => {
   daemonIsLocal = false;
 });
 
-it('fetches nothing until the caller opens it, and Cancel asks the caller to close', async () => {
+it('fetches nothing until the caller opens it, and Escape closes it', async () => {
   render(<Host />);
   expect(part('popover')).toBeNull();
   expect(git.getGitBranches).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByTestId('trigger'));
   expect(onOpenChange).toHaveBeenLastCalledWith(true);
-  fireEvent.click(await find('cancel'));
+  fireEvent.keyDown(await find('branch-name'), { key: 'Escape' });
 
   expect(onOpenChange).toHaveBeenLastCalledWith(false);
   expect(part('enable')).toBeNull();
 });
 
 describe('a new worktree', () => {
-  it.each([
-    ['the current branch', null, 'main'],
-    ['a branch picked from the list', 'dev', 'dev'],
-  ])('starts from %s', async (_base, pick, base) => {
+  it('creates from the current branch even when an existing worktree partly matches', async () => {
     open();
-    const name = await find('branch-name');
+    const search = await find('branch-name');
+    fireEvent.change(search, { target: { value: 'feat' } });
     expect(part('mid-session-warning')).toBeNull();
-    fireEvent.click(part('base-branch')!);
-    expect(await find('base-branch-option-main')).toBeInTheDocument();
-    fireEvent.click(part(`base-branch-option-${pick ?? 'main'}`)!);
-
-    fireEvent.change(name, { target: { value: 'feat/new' } });
-    fireEvent.click(part('enable')!);
-
+    expect(part('attach-/wt/feat-a')).toBeVisible();
+    fireEvent.keyDown(search, { key: 'Enter' });
     await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
-    expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', base, 'feat/new');
+    expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', 'main', 'feat');
+    expect(git.attachWorktree).not.toHaveBeenCalled();
   });
 
-  it('starts with a free name filled in, ready to create', async () => {
+  it('offers a free name before typing', async () => {
     git.getProjectWorktrees.mockResolvedValueOnce([{ path: '/wt/session-1', branch: 'refs/heads/other' }]);
     open();
-    expect(await find('branch-name')).toHaveValue('session-2');
+    expect(await find('enable')).toHaveTextContent('session-2');
     expect(part('popover')).toHaveTextContent('Move to a worktree');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create and move' }));
+    fireEvent.click(part('enable')!);
 
     await waitFor(() => expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', 'main', 'session-2'));
   });
@@ -120,20 +114,22 @@ describe('a new worktree', () => {
   it('is not made without a valid branch name', async () => {
     open();
     const name = await find('branch-name');
-    for (const value of ['', 'bad..name']) {
+    for (const value of ['dev', 'bad..name', 'feat/']) {
       fireEvent.change(name, { target: { value } });
-      fireEvent.click(part('enable')!);
+      expect(part('enable')).toBeNull();
+      fireEvent.keyDown(name, { key: 'Enter' });
     }
     expect(git.enableWorktree).not.toHaveBeenCalled();
+    expect(git.attachWorktree).not.toHaveBeenCalled();
   });
 });
 
 describe('an existing worktree', () => {
-  it('takes the session from the Existing tab', async () => {
+  it('takes the session to the exact worktree on Enter', async () => {
     open();
-    fireEvent.mouseDown(await find('tab-existing'));
-
-    fireEvent.click(await find('attach-/wt/feat-a'));
+    const search = await find('branch-name');
+    fireEvent.change(search, { target: { value: 'feat-a' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
 
     await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
     expect(git.attachWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', '/wt/feat-a', 'feat-a');
@@ -145,8 +141,7 @@ describe('an existing worktree', () => {
     expect(part('active-info')).toHaveTextContent('feat/c1');
     expect(part('active-info')).not.toHaveTextContent('From');
     expect(part('attach-/wt/c1')).toBeNull();
-    expect(part('tab-new')).toBeNull();
-    expect(part('branch-name')).toBeNull();
+    expect(part('enable')).toBeNull();
 
     fireEvent.click(row);
 
@@ -159,10 +154,9 @@ describe('an existing worktree', () => {
       { path: '/wt/loose', branch: null },
     ]);
     open();
-    fireEvent.mouseDown(await find('tab-existing'));
 
     const detached = await find('attach-/wt/loose');
-    expect(detached).toBeDisabled();
+    expect(detached).toHaveAttribute('aria-disabled', 'true');
     expect(detached).toHaveTextContent('loose');
     expect(detached).toHaveTextContent('Detached HEAD. Check out a branch.');
     fireEvent.click(detached);
@@ -230,10 +224,9 @@ describe('while a turn is in flight', () => {
       'Available once the current response finishes — rebinding now would cut it off.',
     );
     expect(part('mid-session-warning')).toBeNull();
-    for (const id of ['branch-name', 'base-branch', 'enable']) expect(part(id)).toBeDisabled();
-    fireEvent.mouseDown(part('tab-existing')!);
-    expect(await find('attach-/wt/feat-a')).toBeDisabled();
-    fireEvent.mouseDown(part('tab-new')!);
+    expect(part('branch-name')).toBeDisabled();
+    expect(part('enable')).toHaveAttribute('aria-disabled', 'true');
+    expect(await find('attach-/wt/feat-a')).toHaveAttribute('aria-disabled', 'true');
 
     rerender(<Host hasMessages />);
 
@@ -245,7 +238,7 @@ describe('while a turn is in flight', () => {
   it('an isolated session cannot move either', async () => {
     open({ chat: ISOLATED, hasMessages: true, busy: true });
 
-    expect(await find('attach-/wt/feat-a')).toBeDisabled();
+    expect(await find('attach-/wt/feat-a')).toHaveAttribute('aria-disabled', 'true');
     expect(part('active-info')).toBeInTheDocument();
     expect(part('busy')).toBeInTheDocument();
   });
@@ -271,7 +264,6 @@ it('offers the bound folder’s branch and worktrees after reopening a session',
     scope?.chatId === CHAT.id ? [{ path: '/print/review', branch: 'refs/heads/review' }] : [],
   );
   open({ chat: { ...CHAT, boundProjectPath: '/print' } });
-  expect(await find('base-branch')).toHaveTextContent('print');
-  fireEvent.mouseDown(await find('tab-existing'));
+  expect(await find('enable')).toHaveTextContent('print');
   expect(await find('attach-/print/review')).toBeVisible();
 });

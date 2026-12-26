@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useBranchSelection } from './use-branch-selection';
 import { FolderGit2, FolderPlus, Loader2, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Command, CommandGroup, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
@@ -7,11 +8,9 @@ import { MENU_DETAIL, MENU_ITEM, MENU_SEPARATOR } from '@/components/ui/menu-ite
 import { MenuSearch } from '@/components/ui/menu-search';
 import { cn } from '@/lib/utils';
 import type { WorktreeEntry } from '@/lib/api/git';
-import { listedBranches, matchesSearch } from './branch-menu-list';
+import { listedBranches, matchesSearch, validateBranchName } from './branch-menu-list';
 import { worktreeNames } from './draft-branch-labels';
 import { DETACHED_WORKTREE_REASON, type DraftEnvironment } from './draft-environment';
-import { validateBranchName } from '../config-toolbar/WorktreeNewForm';
-import { NewBranchName } from './NewBranchName';
 import type { BranchData } from './use-branch-data';
 
 const GROUP =
@@ -40,11 +39,9 @@ interface DraftBranchMenuProps {
   /** The branch the session runs on, or its new worktree starts from. */
   checked: string | null | undefined;
   canUseGit: boolean;
-  suggested: () => string;
   onPickBranch: (name: string) => void;
   onLocal: () => void;
   onToggleNewWorktree: () => void;
-  onNameBranch: (name: string) => void;
   onToggleTemporary: () => void;
   onPickWorktree: (branch: string, path: string) => void;
   onManage: () => void;
@@ -205,13 +202,7 @@ function ManageRow({ canUseGit, onManage, query }: Searched) {
   );
 }
 
-/**
- * The row the keyboard is on, the top one at first. While the branches load, the
- * rows that need them are off and cmdk would settle on a later one, so its
- * choices count only once they are in.
- */
 function useSelectedRow({ data, checked, query, namesNewBranch, worktrees, env }: Searched) {
-  const [selected, setSelected] = useState<string>();
   const settled = data.branches != null || data.error != null;
   const exact = worktrees.find((tree) => worktreeNames(tree).name === query);
   const local = data.branches?.local ?? [];
@@ -220,25 +211,16 @@ function useSelectedRow({ data, checked, query, namesNewBranch, worktrees, env }
   let value = initial && env.kind !== 'worktree' ? branchValue(initial) : '';
   if (exact && (env.kind !== 'new-worktree' || !initial)) value = `worktree:${query}:${exact.path}`;
   if (namesNewBranch) value = createValue(query);
-  return {
-    value: selected ?? value,
-    onValueChange: (value: string) => {
-      if (settled) setSelected(value);
-    },
-    reset: () => setSelected(undefined),
-  };
+  return useBranchSelection(value, settled);
 }
 
-export function DraftBranchMenu(props: DraftBranchMenuProps) {
-  const [query, setQuery] = useState('');
+function searchRows(props: DraftBranchMenuProps, query: string) {
   const occupied = new Set(props.worktrees.map((tree) => worktreeNames(tree).name));
   const local = props.data.branches;
   const branches =
     local && props.env.kind !== 'new-worktree'
       ? { ...local, local: local.local.filter((row) => !occupied.has(row.name)) }
       : local;
-  const { error } = props.data;
-  const temporary = props.env.kind === 'temporary';
   const name = query.trim();
   const namesNewBranch =
     name !== '' &&
@@ -248,6 +230,14 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
     !local!.local.some((branch) => branch.name === name);
   const exactTree = occupied.has(name) && props.env.kind !== 'new-worktree';
   const rows = { ...props, data: { ...props.data, branches }, query: name, namesNewBranch };
+  return { rows, exactTree };
+}
+
+export function DraftBranchMenu(props: DraftBranchMenuProps) {
+  const [query, setQuery] = useState('');
+  const { rows, exactTree } = searchRows(props, query);
+  const { branches, error } = rows.data;
+  const temporary = props.env.kind === 'temporary';
   const { reset, ...selection } = useSelectedRow(rows);
   return (
     <Command shouldFilter={false} {...selection} className="rounded-none bg-transparent p-0">
@@ -257,6 +247,7 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
       ) : (
         <MenuSearch
           data-testid="composer-branch-search"
+          aria-label="Find a branch or name a new worktree"
           placeholder="Find a branch or name a new worktree"
           autoFocus
           value={query}
@@ -268,11 +259,10 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
       )}
       <CommandList className="max-h-[calc(100vh-8rem)]">
         {props.env.kind === 'new-worktree' && !rows.query && (
-          <NewBranchName
-            name={props.env.branchName}
-            suggested={branches ? props.suggested() : undefined}
-            onChange={props.onNameBranch}
-          />
+          <p data-testid="composer-worktree-suggestion" className="truncate px-2 py-1 text-xs text-muted-foreground">
+            New branch <span className="font-mono">{props.env.branchName}</span> from{' '}
+            <span className="font-mono">{props.env.base}</span>
+          </p>
         )}
         {branches == null && !error && (
           <div className="flex justify-center py-4">

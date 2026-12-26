@@ -1,0 +1,134 @@
+import { useState } from 'react';
+import { useBranchSelection } from '../strips/use-branch-selection';
+import { FolderPlus } from 'lucide-react';
+import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command';
+import { MenuSearch } from '@/components/ui/menu-search';
+import { MENU_ITEM, MENU_DETAIL } from '@/components/ui/menu-item';
+import { cn } from '@/lib/utils';
+import type { WorktreeEntry } from '@/lib/api/git';
+import { matchesSearch, validateBranchName } from '../strips/branch-menu-list';
+import { worktreeNames } from '../strips/draft-branch-labels';
+import { DETACHED_WORKTREE_REASON, suggestBranchName } from '../strips/draft-environment';
+
+interface Props {
+  branches: string[];
+  current: string;
+  worktrees: WorktreeEntry[];
+  disabled: boolean;
+  onEnable: (base: string, branch: string) => void;
+  onAttach: (tree: WorktreeEntry) => void;
+}
+
+const item = cn(MENU_ITEM, 'min-w-0 data-selected:bg-sidebar-accent');
+
+function destinations({ branches, current, worktrees }: Props, query: string) {
+  const matches = worktrees.filter(
+    (tree) => matchesSearch(worktreeNames(tree).label, query) || matchesSearch(tree.path, query),
+  );
+  const exact = matches.find((tree) => worktreeNames(tree).name === query);
+  if (exact) matches.unshift(...matches.splice(matches.indexOf(exact), 1));
+  const name =
+    query ||
+    suggestBranchName(
+      [...branches, ...worktrees.map((tree) => worktreeNames(tree).name ?? '')],
+      worktrees.map((tree) => tree.path),
+    );
+  let reason = validateBranchName(name);
+  if (branches.includes(name)) reason = 'That branch already exists. Choose a new name.';
+  const create = Boolean(current && !exact && !reason);
+  const hint = exact || create ? null : (current && reason) || (!matches.length && 'No matching worktrees.');
+  return { matches, name, create, hint, first: exact?.path ?? (create ? 'create' : '') };
+}
+
+function WorktreeOption({
+  tree,
+  disabled,
+  onAttach,
+}: {
+  tree: WorktreeEntry;
+  disabled: boolean;
+  onAttach: Props['onAttach'];
+}) {
+  const { name, title } = worktreeNames(tree);
+  return (
+    <CommandItem
+      value={tree.path}
+      className={item}
+      disabled={disabled || !name}
+      data-testid={`composer-worktree-attach-${tree.path}`}
+      onSelect={() => onAttach(tree)}
+    >
+      <span className="flex min-w-0 flex-1 flex-col" title={tree.path}>
+        <span className="truncate font-mono text-xs">{title}</span>
+        <span className={cn(MENU_DETAIL, 'truncate')}>{name ? tree.path : DETACHED_WORKTREE_REASON}</span>
+      </span>
+    </CommandItem>
+  );
+}
+
+function CreateWorktree({
+  current,
+  name,
+  disabled,
+  onEnable,
+  query,
+}: Pick<Props, 'current' | 'disabled' | 'onEnable'> & { name: string; query: string }) {
+  return (
+    <CommandItem
+      className={item}
+      value="create"
+      disabled={disabled}
+      data-testid="composer-worktree-enable"
+      onSelect={() => onEnable(current, name)}
+    >
+      <FolderPlus />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate">{query.trim() ? `New worktree on ${name}` : 'New worktree'}</span>
+        <span className={cn(MENU_DETAIL, 'truncate')}>
+          {query.trim() ? `Starts from ${current}` : `New branch ${name}, from ${current}`}
+        </span>
+      </span>
+    </CommandItem>
+  );
+}
+
+export function WorktreeMenu(props: Props) {
+  const { current, disabled, onEnable, onAttach } = props;
+  const [query, setQuery] = useState('');
+  const { matches, name, create, hint, first } = destinations(props, query.trim());
+  const { reset, ...selection } = useBranchSelection(first);
+  const label = current ? 'Find a worktree or name a branch' : 'Find a worktree';
+  return (
+    <Command shouldFilter={false} {...selection} className="bg-transparent p-0">
+      <MenuSearch
+        data-testid="composer-worktree-branch-name"
+        autoFocus
+        aria-label={label}
+        placeholder={label}
+        disabled={disabled}
+        value={query}
+        onValueChange={(next) => {
+          reset();
+          setQuery(next);
+        }}
+      />
+      <CommandList>
+        {hint && (
+          <p className="px-2 py-1 text-xs text-muted-foreground" role="status">
+            {hint}
+          </p>
+        )}
+        {create && (
+          <CreateWorktree current={current} name={name} disabled={disabled} onEnable={onEnable} query={query} />
+        )}
+        {matches.length > 0 && (
+          <CommandGroup heading="Previous worktrees">
+            {matches.map((tree) => (
+              <WorktreeOption key={tree.path} tree={tree} disabled={disabled} onAttach={onAttach} />
+            ))}
+          </CommandGroup>
+        )}
+      </CommandList>
+    </Command>
+  );
+}

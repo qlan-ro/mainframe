@@ -15,8 +15,8 @@
  *   composer-quote-preview/-dismiss — one segment's quote pill and its ✕, both carrying that
  *                                     segment's `data-segment-id` (address by id, not ordinal)
  *   composer-worktree-trigger/-popover/-active-info/-mid-session-warning
- *   composer-worktree-tab-new/-existing, -base-branch(-list/-option-*), -branch-name
- *   composer-worktree-enable/-cancel/-attach-{path}
+ *   composer-worktree-branch-name
+ *   composer-worktree-enable/-attach-{path}
  *   chat-queued-message/-edit/-cancel        — queued user turn + its hover actions
  *
  * `/` skills: the native mock-cli adapter scans only the temporary project's `.claude/skills`.
@@ -337,9 +337,9 @@ test.describe('§composer quote + worktree mid-session warning', () => {
     const { page } = app;
     await page.getByTestId('composer-worktree-trigger').click();
     // Loaded state (branches/worktrees fetched, not the loading spinner).
-    await expect(page.getByTestId('composer-worktree-tab-new')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('composer-worktree-branch-name')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('composer-worktree-mid-session-warning')).toBeVisible();
-    await page.getByTestId('composer-worktree-cancel').click();
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('composer-worktree-popover')).toHaveCount(0);
   });
 });
@@ -370,7 +370,7 @@ test.describe('§composer worktree setup', () => {
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
-    // A real, pre-existing worktree so the "Existing" tab has a row to list.
+    // A real, pre-existing worktree to list next to the suggested one.
     existingWorktreePath = `${project.projectPath}-wt`;
     execFileSync('git', ['worktree', 'add', '-b', 'preexisting-wt', existingWorktreePath, 'main'], {
       cwd: project.projectPath,
@@ -385,40 +385,37 @@ test.describe('§composer worktree setup', () => {
     await closeTauriApp(app);
   });
 
-  test('New tab shows the current base branch; invalid branch names disable Enable', async () => {
+  test('Worktree search shows the current base branch and rejects invalid names', async () => {
     const { page } = app;
     await page.getByTestId('composer-worktree-trigger').click();
-    const baseBranch = page.getByTestId('composer-worktree-base-branch');
-    await expect(baseBranch).toBeVisible({ timeout: 10_000 });
-    await expect(baseBranch).toContainText('main (current)');
-    await expect(page.getByTestId('composer-worktree-branch-name')).toHaveValue(/^session-\d+$/);
-    await expect(page.getByTestId('composer-worktree-enable')).toBeEnabled();
+    const create = page.getByTestId('composer-worktree-enable');
+    await expect(create).toContainText(/session-\d+, from main/);
+    await expect(create).toHaveAttribute('aria-disabled', 'false');
 
     const popover = page.getByTestId('composer-worktree-popover');
     const branchName = page.getByTestId('composer-worktree-branch-name');
     await branchName.fill('bad branch!');
     await expect(popover.getByText('Invalid characters')).toBeVisible();
-    await expect(page.getByTestId('composer-worktree-enable')).toBeDisabled();
+    await expect(create).toHaveCount(0);
 
     await branchName.fill('feat/e2e-worktree');
-    await expect(page.getByTestId('composer-worktree-enable')).toBeEnabled();
+    await expect(create).toContainText('feat/e2e-worktree');
 
-    await page.getByTestId('composer-worktree-cancel').click();
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('composer-worktree-popover')).toHaveCount(0);
   });
 
-  test('Existing tab lists the pre-existing project worktree', async () => {
+  test('Worktree search lists the pre-existing project worktree', async () => {
     test.skip(true, 'TODO(bug/infra): browser-crash cluster — see comment above the describe');
     const { page } = app;
     await page.getByTestId('composer-worktree-trigger').click();
-    await expect(page.getByTestId('composer-worktree-tab-new')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('composer-worktree-branch-name')).toBeVisible({ timeout: 10_000 });
 
-    await page.getByTestId('composer-worktree-tab-existing').click();
     const row = page.getByTestId(`composer-worktree-attach-${existingWorktreePath}`);
     await expect(row).toBeVisible();
     await expect(row).toContainText('preexisting-wt');
 
-    await page.getByTestId('composer-worktree-cancel').click();
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('composer-worktree-popover')).toHaveCount(0);
   });
 
@@ -426,7 +423,7 @@ test.describe('§composer worktree setup', () => {
     test.skip(true, 'TODO(bug/infra): browser-crash cluster — see comment above the describe');
     const { page } = app;
     await page.getByTestId('composer-worktree-trigger').click();
-    await expect(page.getByTestId('composer-worktree-tab-new')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('composer-worktree-branch-name')).toBeVisible({ timeout: 10_000 });
 
     await page.getByTestId('composer-worktree-branch-name').fill('feat/e2e-enable-test');
     await page.getByTestId('composer-worktree-enable').click();

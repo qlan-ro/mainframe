@@ -26,3 +26,12 @@ export function listedBranches(branches: readonly BranchInfo[], query: string, c
   const first = names.filter((name) => name === checked);
   return [...first, ...names.filter((name) => name !== checked)].slice(0, RECENT_BRANCHES);
 }
+
+export function validateBranchName(name: string): string | null {
+  if (!name) return 'Branch name is required';
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(name)) return 'Invalid characters. Use letters, digits, . _ / -';
+  if (name.includes('..')) return 'Branch name must not contain ".."';
+  if (name.endsWith('.') || name.split('/').some((part) => !part || part.startsWith('.') || part.endsWith('.lock')))
+    return 'Choose a valid branch name.';
+  return null;
+}
