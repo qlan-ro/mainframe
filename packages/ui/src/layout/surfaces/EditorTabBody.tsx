@@ -25,7 +25,7 @@ export function EditorTabBody({ tab, active }: { tab: RunTab; active?: boolean }
     );
 
   return (
-    <Suspense fallback={<CenteredState state="loading" message="Loading…" />}>
+    <Suspense fallback={<CenteredState state="loading" message="Loading…" onRetry={null} />}>
       {tab.kind === 'diff' ? (
         <DiffTab path={tab.path} original={tab.original} modified={tab.modified} />
       ) : tab.kind === 'viewer' ? (

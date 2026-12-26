@@ -143,6 +143,7 @@ export function InstallBand({ projectId, adapterId }: InstallBandProps) {
 
       <SkillPicker
         probing={probing}
+        onProbeAgain={probeSource}
         probe={probe}
         probeError={probeError}
         selected={selected}

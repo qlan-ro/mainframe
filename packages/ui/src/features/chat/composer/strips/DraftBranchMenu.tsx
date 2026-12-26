@@ -1,4 +1,3 @@
-import { FieldMessage } from '@/components/ui/field-feedback';
 import { StateRow } from '@/features/shared/StateRow';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
@@ -156,7 +155,7 @@ function searchRows(props: DraftBranchMenuProps, query: string) {
 export function DraftBranchMenu(props: DraftBranchMenuProps) {
   const [query, setQuery] = useState('');
   const { rows, exactTree } = searchRows(props, query);
-  const { branches, error } = rows.data;
+  const { branches, error, retry } = rows.data;
   const temporary = props.env.kind === 'temporary';
   const { reset, ...selection } = useSelectedRow(rows);
   return (
@@ -179,8 +178,24 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
       )}
       <CommandList className="max-h-[calc(var(--radix-popover-content-available-height,100vh)-5.5rem)]">
         <div className="px-2.5 empty:hidden">
-          {error && <FieldMessage error={error} />}
-          {!error && branches == null && <StateRow state="loading" message="Loading the branches…" />}
+          {error ? (
+            <StateRow
+              state="failed"
+              message="Couldn’t load the branches"
+              reason={error}
+              onRetry={retry}
+              testId="composer-branch-retry"
+            />
+          ) : (
+            branches == null && (
+              <StateRow
+                state="loading"
+                message="Loading the branches…"
+                onRetry={retry}
+                testId="composer-branch-retry"
+              />
+            )
+          )}
         </div>
         <SuggestionRow {...rows} />
         {!temporary && <CreateRow {...rows} />}

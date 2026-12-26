@@ -81,16 +81,22 @@ function show(state: Partial<ChatThreadState>, props?: Partial<TaskChatStepsProp
   );
 }
 const NOTE = 'chat-tool-delegate-task-empty-task_kid';
+const FAILED = 'Couldn’t load the task’s chat · The worker didn’t send it';
 const BOOM = { type: 'error', error: new Error('boom') } as const;
 
 it.each<[string, ChatThreadState['loadState'], Messages, string]>([
   ['it loads', { type: 'loading' }, [], 'Loading the task’s chat…'],
-  ['it could not be loaded', BOOM, [], 'Couldn’t load the task’s chat.'],
-  ['it could not be loaded again, over the messages it has', BOOM, [user('Held')], 'Couldn’t load the task’s chat.'],
+  ['it could not be loaded', BOOM, [], FAILED],
+  ['it could not be loaded again, over the messages it has', BOOM, [user('Held')], FAILED],
   ['it has no messages', { type: 'ready' }, [], 'No messages yet.'],
 ])('says how the task’s chat stands when %s', (_when, loadState, messages, note) => {
   show({ loadState, messages });
-  const row = loadState.type === 'loading' ? screen.getByRole('status') : screen.getByTestId(NOTE);
+  const row =
+    loadState.type === 'loading'
+      ? screen.getByRole('status')
+      : loadState.type === 'error'
+        ? screen.getByRole('alert')
+        : screen.getByTestId(NOTE);
   expect(row).toHaveTextContent(note);
   expect(screen.queryAllByText(/Held/)).toHaveLength(messages.length);
 });

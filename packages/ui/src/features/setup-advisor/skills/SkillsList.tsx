@@ -21,6 +21,8 @@ interface SkillsListProps {
   /** Key of the row whose install or uninstall is in flight, or null. */
   runningKey: string | null;
   disabled: boolean;
+  onReloadInstalled: () => void;
+  onReloadRegistry: () => void;
   onInstall: (row: SkillRow, scope: SkillsCliScope) => void;
   onUninstall: (row: SkillRow, scope: SkillsCliScope, anchor: HTMLElement | null) => void;
 }
@@ -32,7 +34,15 @@ export function SkillsList(props: SkillsListProps) {
   const registryLoading =
     mode === 'search' ? searchStatus === 'searching' : catalogStatus === 'idle' || catalogStatus === 'loading';
 
-  if (!manifestLoaded) return <StateRow state="loading" message="Loading skills…" />;
+  if (!manifestLoaded)
+    return (
+      <StateRow
+        state="loading"
+        message="Loading skills…"
+        onRetry={props.onReloadInstalled}
+        testId="skills-browse-manifest-retry"
+      />
+    );
 
   const renderRow = (row: SkillRow) => (
     <SkillListRow
@@ -86,16 +96,23 @@ function RegistryHalf({
   searchStatus,
   searchError,
   registryLoading,
+  onReloadRegistry,
   renderRow,
 }: SkillsListProps & { registryLoading: boolean; renderRow: (row: SkillRow) => React.ReactNode }) {
-  if (registryLoading) return <StateRow state="loading" message="Loading skills…" />;
+  const retry = { onRetry: onReloadRegistry, testId: 'skills-browse-registry-retry' };
+  if (registryLoading) return <StateRow state="loading" message="Loading skills…" {...retry} />;
 
   if (mode === 'search') {
     if (searchStatus === 'error') {
       return (
-        <p data-testid="skills-browse-search-error" className="px-2 py-1.5 text-xs text-fail">
-          {searchError ?? 'Couldn’t search the skills registry'}
-        </p>
+        <div data-testid="skills-browse-search-error" className="px-2">
+          <StateRow
+            state="failed"
+            message="Couldn’t search skills.sh"
+            reason={searchError ?? 'It didn’t answer'}
+            {...retry}
+          />
+        </div>
       );
     }
     if (rows.available.length === 0 && rows.installed.length === 0) {

@@ -1,3 +1,5 @@
+import { CenteredState } from '@/features/shared/CenteredState';
+import { errorMessage } from '@/lib/error-message';
 import { useEffect } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { SessionPanel } from '@/features/session-panel/SessionPanel';
@@ -70,22 +72,16 @@ function useDraftSurface(mainThreadId: string | null | undefined) {
 }
 
 function DraftInitializationView({ initialization }: Pick<ReturnType<typeof useDraftSurface>, 'initialization'>) {
+  if (initialization.status !== 'error')
+    return <CenteredState state="loading" message="Starting the session…" onRetry={null} />;
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto p-6">
-        <p>{initialization.status !== 'error' ? 'Initializing session…' : 'Couldn’t initialize session'}</p>
-        {initialization.status === 'error' && (
-          <button
-            type="button"
-            data-testid="new-session-initialization-retry"
-            className="rounded-md border px-3 py-1.5 text-sm"
-            onClick={() => void initialization.retry?.().catch(() => undefined)}
-          >
-            Retry
-          </button>
-        )}
-      </div>
-    </div>
+    <CenteredState
+      state="failed"
+      message="Couldn’t start the session"
+      reason={errorMessage(initialization.error)}
+      onRetry={async () => initialization.retry?.()}
+      testId="new-session-initialization-retry"
+    />
   );
 }
 

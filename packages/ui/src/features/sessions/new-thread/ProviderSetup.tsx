@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { StateRow } from '@/features/shared/StateRow';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useAdapters } from '@/store/adapters';
 import { InstallRow } from '@/features/provider-setup/InstallRow';
@@ -9,14 +9,13 @@ function SetupList({ onBegin }: { onBegin: () => void }) {
   const { setup, rows, failed, update, reload } = useLocalSetup(onBegin);
   if (failed)
     return (
-      <div>
-        <p role="alert" className="text-body text-fail">
-          Couldn’t check which providers are installed.
-        </p>
-        <Button data-testid="provider-check-retry" variant="outline" onClick={reload}>
-          Check providers again
-        </Button>
-      </div>
+      <StateRow
+        state="failed"
+        message="Couldn’t check which providers are installed"
+        reason="This Mac didn’t answer"
+        onRetry={reload}
+        testId="provider-check-retry"
+      />
     );
   if (!setup || rows.some((row) => row.account === 'signed-in') || !rows.length) return null;
   return (

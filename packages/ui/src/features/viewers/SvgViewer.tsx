@@ -82,7 +82,7 @@ export function SvgViewer({ content, path }: SvgViewerProps) {
       <div data-testid="viewer-svg" className="flex h-full flex-col">
         {commentsBar}
         {content === null ? (
-          <CenteredState state="loading" message="Loading the picture…" />
+          <CenteredState state="loading" message="Loading the picture…" onRetry={null} />
         ) : (
           <div data-testid="viewer-svg-source" className="mf-editor-selectable flex min-h-0 flex-1 flex-col">
             <CmEditorWithComments

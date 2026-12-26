@@ -1,7 +1,9 @@
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateRow } from '@/features/shared/StateRow';
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { useNow } from '@/lib/use-now';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { Check, CornerDownLeft, Loader2 } from 'lucide-react';
+import { Check, CornerDownLeft } from 'lucide-react';
 import { ChecklistIcon } from '@/components/ui/glyphs';
 import { showProjectTasks } from '@/features/tasks/show-project-tasks';
 import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
@@ -64,42 +66,6 @@ function Where({ draft, branch }: { draft: DraftCfg; branch: string | null | und
   }
 }
 
-/** A list that has nothing to show yet, or could not be read. Empty, it isn't there at all. */
-function ListNote({
-  state,
-  what,
-  testId,
-  retry,
-}: {
-  state: 'loading' | 'failed';
-  what: string;
-  testId: string;
-  retry: () => void;
-}) {
-  return (
-    <div role="status" className="flex h-8 items-center gap-2 px-2 text-body text-muted-foreground">
-      {state === 'loading' ? (
-        <>
-          <Loader2 aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
-          Loading {what}…
-        </>
-      ) : (
-        <>
-          Couldn’t load {what}.
-          <button
-            type="button"
-            data-testid={testId}
-            onClick={retry}
-            className="h-6 rounded-sm px-1.5 font-medium text-accent-ink hover:bg-sidebar-accent focus-visible:focus-line"
-          >
-            Try again
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
-
 function StartFromTask({ projectId }: { projectId: string }) {
   const threadId = useSideAwareThreadId();
   const selected = useDraftConfig(threadId)?.taskKey;
@@ -130,7 +96,24 @@ function StartFromTask({ projectId }: { projectId: string }) {
       }
     >
       {state !== 'ready' && (
-        <ListNote state={state} what="project tasks" testId="sessions-welcome-tasks-retry" retry={reload} />
+        <div className="px-2">
+          {state === 'loading' ? (
+            <StateRow
+              state="loading"
+              message="Loading project tasks…"
+              onRetry={reload}
+              testId="sessions-welcome-tasks-retry"
+            />
+          ) : (
+            <StateRow
+              state="failed"
+              message="Couldn’t load project tasks"
+              reason="The worker didn’t answer"
+              onRetry={reload}
+              testId="sessions-welcome-tasks-retry"
+            />
+          )}
+        </div>
       )}
       {tasks.map((todo) => (
         <button
@@ -142,8 +125,8 @@ function StartFromTask({ projectId }: { projectId: string }) {
           onClick={() => start(todo)}
         >
           <ChecklistIcon aria-hidden className={WELCOME_ICON} />
-          <span className="min-w-0 flex-1 truncate">{todo.title}</span>
-          <span className={WELCOME_NOTE}>{todo.label}</span>
+          <FadeLabel className="flex-1">{todo.title}</FadeLabel>
+          <FadeLabel className={WELCOME_NOTE}>{todo.label}</FadeLabel>
           {selected === todo.key ? (
             <Check aria-hidden className={WELCOME_ICON} />
           ) : (
@@ -194,8 +177,10 @@ function RecentProjects() {
           onClick={() => void select(project.id)}
         >
           <ProjectAvatar name={project.name} color={colorOf(project.id)} />
-          <span className="min-w-0 flex-1 truncate">{project.name}</span>
-          {usedAt(project.id) > 0 && <span className={WELCOME_NOTE}>{formatCompactTime(usedAt(project.id), now)}</span>}
+          <FadeLabel className="flex-1">{project.name}</FadeLabel>
+          {usedAt(project.id) > 0 && (
+            <FadeLabel className={WELCOME_NOTE}>{formatCompactTime(usedAt(project.id), now)}</FadeLabel>
+          )}
         </button>
       ))}
       <button

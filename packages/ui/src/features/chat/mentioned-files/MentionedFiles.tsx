@@ -19,7 +19,7 @@ function MentionedFile({ path }: { path: string }) {
   const slot = useRef<HTMLDivElement>(null);
   const visible = usePreviewVisibility(slot);
   const shown = useContext(ConversationVisibility) && visible;
-  const file = useChatFile(path, shown);
+  const { file } = useChatFile(path, shown);
   const [failed, setFailed] = useState(false);
   const title = fileName(path);
   return (

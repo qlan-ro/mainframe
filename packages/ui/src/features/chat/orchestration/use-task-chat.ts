@@ -33,6 +33,7 @@ export interface TaskChatView {
   hasEarlier?: boolean;
   loadEarlier?: () => Promise<boolean>;
   loadState: LoadState;
+  retry: () => Promise<void>;
   /** The calls of the child's that wait on a request. */
   pendingToolIds: ReadonlySet<string>;
   state: ChatThreadState;
@@ -103,6 +104,7 @@ export function useTaskChat(chatId: string, expanded = false): TaskChatView {
     hasEarlier: controller.liveHistory.hasMore,
     loadEarlier: () => controller.loadEarlierLive(),
     loadState: state.loadState,
+    retry: () => controller.refresh(),
     pendingToolIds,
     state,
     world,

@@ -109,7 +109,7 @@ it.each([
   renderPreview();
   await act(() => vi.advanceTimersByTimeAsync(after));
   expect(get('body-tunnel-failed').textContent).toBe(
-    `Couldn’t open the tunnel to this page.${error ? ` ${error}` : ''}Process logs are in the console below`,
+    `Couldn’t open the tunnel to this page · ${error ?? 'It took too long'}RetryRetry restarts the server. Its output is in the console below.`,
   );
   expect(query('body-running')).not.toBeInTheDocument();
   expect(mount).not.toHaveBeenCalled();

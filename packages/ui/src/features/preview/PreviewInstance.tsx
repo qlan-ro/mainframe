@@ -138,6 +138,7 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
           device={device}
           anchorRef={anchorRef}
           onStart={handleStart}
+          onRestart={handleRestart}
           tunnelPending={pendingTunnel}
           tunnelFailed={tunnelFailed}
           tunnelError={tunnelError}

@@ -31,20 +31,22 @@ function Revisions({ account, project, value }: Props) {
       live = false;
     };
   }, [project.id, account, value.revision, attempt]);
+  const retry = () => {
+    setFailed(false);
+    setAttempt((n) => n + 1);
+  };
   if (failed)
     return (
       <StateRow
         state="failed"
         message="Couldn’t load the changes"
         reason="Mainframe Cloud didn’t answer"
-        onRetry={() => {
-          setFailed(false);
-          setAttempt((n) => n + 1);
-        }}
+        onRetry={retry}
         testId="instruction-changes-retry"
       />
     );
-  if (!rows) return <StateRow state="loading" message="Loading changes…" />;
+  if (!rows)
+    return <StateRow state="loading" message="Loading changes…" onRetry={retry} testId="instruction-changes-retry" />;
   return (
     <div className="max-h-[55vh] space-y-4 overflow-auto">
       {rows.map((row, i) => (

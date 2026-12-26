@@ -1,7 +1,8 @@
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { StateRow } from '@/features/shared/StateRow';
-import { useState } from 'react';
+import { MenuStateRow } from '@/features/shared/MenuStateRow';
+import { useRef, useState } from 'react';
 import { Paperclip } from 'lucide-react';
 import type { ConsultDraftChoice } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -26,24 +27,16 @@ function DraftItems({
   retry: () => void;
   choose: (choice: ConsultDraftChoice) => void;
 }) {
-  if (error || !items?.length)
+  const again = { onRetry: retry, testId: 'consult-drafts-retry' };
+  if (error)
+    return (
+      <MenuStateRow state="failed" message="Couldn’t load the drafts" reason="The worker didn’t answer" {...again} />
+    );
+  if (!items) return <MenuStateRow state="loading" message="Loading the drafts…" {...again} />;
+  if (!items.length)
     return (
       <div className="px-2.5">
-        {error ? (
-          <StateRow
-            state="failed"
-            message="Couldn’t load the drafts"
-            reason="The worker didn’t answer"
-            onRetry={retry}
-            testId="consult-drafts-retry"
-          />
-        ) : (
-          <StateRow
-            {...(items
-              ? { state: 'empty', message: 'No drafts in this project' }
-              : { state: 'loading', message: 'Loading the drafts…' })}
-          />
-        )}
+        <StateRow state="empty" message="No drafts in this project" />
       </div>
     );
   return items.map((choice) => (
@@ -63,13 +56,18 @@ function DraftPicker({ chip, pending }: { chip: string; pending: boolean }) {
   const mentions = useBotMentions();
   const [items, setItems] = useState<ConsultDraftChoice[]>();
   const [error, setError] = useState(false);
+  const request = useRef(0);
   if (!mentions?.loadDrafts) return null;
   const { selection, select, loadDrafts } = mentions;
   const current = selection?.key === chip ? selection.choice : undefined;
   function load() {
     setItems(undefined);
     setError(false);
-    void loadDrafts().then(setItems, () => setError(true));
+    const current = ++request.current;
+    void loadDrafts().then(
+      (drafts) => current === request.current && setItems(drafts),
+      () => current === request.current && setError(true),
+    );
   }
   return (
     <DropdownMenu onOpenChange={(open) => open && load()}>

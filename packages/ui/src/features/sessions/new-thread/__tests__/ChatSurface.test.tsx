@@ -68,7 +68,8 @@ vi.mock('@/features/shared-bots/OpenedBot', () => ({ OpenedBot: () => <div data-
 vi.stubGlobal(
   'ResizeObserver',
   class {
-    observe = (el: Element) => void fake.observed.push(el);
+    // A label measures itself too.
+    observe = (el: Element) => void (el.matches('span') || fake.observed.push(el));
     unobserve() {}
     disconnect() {}
   },
@@ -121,13 +122,13 @@ beforeEach(() => {
 });
 
 const NEW_SESSION = ['thread', 'welcome', 'panel'];
-const INITIALIZING = ['Initializing session…'];
+const INITIALIZING = ['Starting the session…'];
 
 it.each<[string, string[], () => void]>([
   ['a draft with a project', NEW_SESSION, () => {}],
   ['a draft whose project nothing has chosen', NEW_SESSION, () => unseeded()],
   ['a draft still initializing', INITIALIZING, () => initialization({ status: 'initializing' })],
-  ['a draft that failed to', ['Couldn’t initialize session'], () => initialization({ status: 'error' })],
+  ['a draft that failed to', ['Couldn’t start the session'], () => initialization({ status: 'error' })],
   [
     'no projects',
     ['thread', 'first-run'],
@@ -183,7 +184,7 @@ it.each<[string, string[], () => void]>([
   render(surface());
   const shown = [
     ...['thread', 'welcome', 'first-run', 'panel'].filter((id) => screen.queryByTestId(id)),
-    ...['Initializing session…', 'Couldn’t initialize session'].filter((text) => screen.queryByText(text)),
+    ...['Starting the session…', 'Couldn’t start the session'].filter((text) => screen.queryByText(text)),
   ];
   expect(shown).toEqual(pieces);
   expect(fake.observed).toHaveLength(pieces.includes('panel') ? 1 : 0);

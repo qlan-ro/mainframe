@@ -110,7 +110,12 @@ function AgentBody({ chatId, run, agent, testKey, read }: AgentBodyProps) {
         />
       )}
       {!error && files === undefined && history.note === null && (
-        <StateRow state="loading" message="Loading the workflow agent…" />
+        <StateRow
+          state="loading"
+          message="Loading the workflow agent…"
+          onRetry={retry}
+          testId={`workspace-agent-retry-${testKey}`}
+        />
       )}
       {history.steps && shown.runId && (
         <AgentSteps chatId={chatId} run={run} agent={agent} shown={shown} prompt={prompt} result={result?.text ?? ''} />

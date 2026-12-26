@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { matchesSearch } from './branch-menu-list';
 import { worktreeNames } from './draft-branch-labels';
 import { DETACHED_WORKTREE_REASON, type DraftEnvironment } from './draft-environment';
-import type { BranchData } from './use-branch-data';
+import type { BranchRead } from './use-branch-data';
 import type { FolderUse } from './use-folder-sessions';
 
 export const GROUP =
@@ -32,7 +32,7 @@ export function TwoLine({ title, detail }: { title: string; detail: string }) {
 }
 
 export interface DraftBranchMenuProps {
-  data: BranchData;
+  data: BranchRead;
   /** The project's worktrees besides the selected folder. */
   worktrees: readonly WorktreeEntry[];
   env: DraftEnvironment;

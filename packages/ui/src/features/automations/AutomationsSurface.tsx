@@ -12,7 +12,7 @@ export function AutomationsSurface(): React.ReactElement {
   useAutomationsLibrary(null);
 
   return (
-    <Suspense fallback={<CenteredState state="loading" message="Loading automations…" />}>
+    <Suspense fallback={<CenteredState state="loading" message="Loading automations…" onRetry={null} />}>
       <AutomationsView />
     </Suspense>
   );

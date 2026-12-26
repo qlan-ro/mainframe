@@ -80,7 +80,7 @@ it('says so when the phone can’t load the draft', async () => {
   read.mockRejectedValueOnce(new Error('gone'));
   render(row());
   fireEvent.click(screen.getByTestId('saved-draft-open-draft-7'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('This draft couldn’t be loaded.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the draft');
 });
 
 it.each([

@@ -83,7 +83,10 @@ function OutputText({ text }: { text: string }) {
 /** Mounted while the dialog is open, so each opening reads afresh. */
 function OutputBody({ read, running }: Pick<CommandOutputDialogProps, 'read' | 'running'>) {
   const { output, error, retry } = useOutput(read, running);
-  if (!output && !error) return <StateRow state="loading" message="Loading the output…" />;
+  if (!output && !error)
+    return (
+      <StateRow state="loading" message="Loading the output…" onRetry={retry} testId="session-panel-output-retry" />
+    );
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {output?.truncated && (

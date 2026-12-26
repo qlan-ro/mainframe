@@ -239,9 +239,10 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
       const { port, projectId } = get();
       if (port === null || projectId === null) return;
       try {
+        set({ error: null });
         set({ report: await getReport(port, projectId, runId) });
       } catch (err) {
-        set({ error: messageOf(err, 'Couldn’t load the sync report') });
+        set({ error: messageOf(err, 'The worker didn’t answer') });
       }
     },
 

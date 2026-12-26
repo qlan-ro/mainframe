@@ -1,4 +1,3 @@
-import { FieldMessage } from '@/components/ui/field-feedback';
 import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import type { CloudApi, CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -22,6 +21,7 @@ interface IssueDetailDialogProps {
   issue: CloudIssue | null;
   loadingIssue: boolean;
   loadError: string;
+  onRetryLoad: () => void;
   members: readonly CloudMember[];
   onUpdated: (issue: CloudIssue) => void;
   onChanged: () => void;
@@ -35,6 +35,7 @@ export function IssueDetailDialog({
   issue,
   loadingIssue,
   loadError,
+  onRetryLoad,
   members,
   onUpdated,
   onChanged,
@@ -68,12 +69,23 @@ export function IssueDetailDialog({
         <CloudAway />
         {loadingIssue && (
           <div data-testid="cloud-issues-detail-loading">
-            <StateRow state="loading" message="Loading task…" />
+            <StateRow
+              state="loading"
+              message="Loading task…"
+              onRetry={onRetryLoad}
+              testId="cloud-issues-detail-retry"
+            />
           </div>
         )}
         {loadError && (
           <div data-testid="cloud-issues-detail-error">
-            <FieldMessage error={loadError} />
+            <StateRow
+              state="failed"
+              message="Couldn’t load the task"
+              reason={loadError}
+              onRetry={onRetryLoad}
+              testId="cloud-issues-detail-retry"
+            />
           </div>
         )}
         {issue && (

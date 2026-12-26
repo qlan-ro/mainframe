@@ -143,7 +143,7 @@ export function ImageViewer({ src, alt = '', path, extra, facts, children }: Ima
             <FieldMessage error="Couldn’t show this picture. The file may be damaged." />
           </span>
         ) : !src ? (
-          <CenteredState state="loading" message="Loading the picture…" />
+          <CenteredState state="loading" message="Loading the picture…" onRetry={null} />
         ) : (
           <div
             className="relative m-auto shrink-0 self-start shadow-md [&_button[data-slot=image-zoom-trigger]]:w-full"

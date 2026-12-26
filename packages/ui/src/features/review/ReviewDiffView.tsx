@@ -63,6 +63,7 @@ export function ReviewDiffView({ port, projectId, chatId, draftFolder, file, sou
   const oldPath = source.kind === 'git' ? source.oldPath : undefined;
   const [error, setError] = useState<string | null>(null);
   const [again, setAgain] = useState(0);
+  const retry = () => setAgain((count) => count + 1);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,7 +99,7 @@ export function ReviewDiffView({ port, projectId, chatId, draftFolder, file, sou
           state="failed"
           message="Couldn’t load the changes"
           reason={error}
-          onRetry={() => setAgain((count) => count + 1)}
+          onRetry={retry}
           testId="review-diff-retry"
         />
       )}
@@ -116,7 +117,9 @@ export function ReviewDiffView({ port, projectId, chatId, draftFolder, file, sou
         </div>
       )}
 
-      {!error && !diff && <CenteredState state="loading" message="Loading the changes…" />}
+      {!error && !diff && (
+        <CenteredState state="loading" message="Loading the changes…" onRetry={retry} testId="review-diff-retry" />
+      )}
     </div>
   );
 }

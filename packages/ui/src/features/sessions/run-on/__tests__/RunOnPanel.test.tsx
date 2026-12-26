@@ -275,7 +275,7 @@ describe('RunOnPanel', () => {
     getGitCheckoutStatus.mockResolvedValue(clean);
     getProjectFolders.mockRejectedValueOnce(new Error('offline'));
     const { unmount } = renderPanel();
-    await screen.findByText(/^Couldn’t read the folders on .+\. Trying again…$/);
+    await screen.findByText(/^Couldn’t load the folders on /);
     unmount();
     getProjectFolders.mockResolvedValue(['/srv/web', '/srv/briefs']);
 

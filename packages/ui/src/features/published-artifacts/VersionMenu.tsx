@@ -1,3 +1,4 @@
+import { MenuStateRow } from '@/features/shared/MenuStateRow';
 import { useCallback } from 'react';
 import { useNow } from '@/lib/use-now';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -39,18 +40,12 @@ function changed(time: string) {
 function Versions({ api, id, current, open, members = [] }: Props) {
   const now = useNow();
   const read = useRead(useCallback(() => api.history(id), [api, id]));
+  const retry = { onRetry: read.retry, testId: 'versions-retry' };
   if (!read.value)
-    return (
-      <DropdownMenuItem
-        data-testid="versions-retry"
-        disabled={!read.error}
-        onSelect={(event) => {
-          event.preventDefault();
-          read.retry();
-        }}
-      >
-        {read.error ? 'Couldn’t load versions. Retry' : 'Loading versions…'}
-      </DropdownMenuItem>
+    return read.error ? (
+      <MenuStateRow state="failed" message="Couldn’t load the versions" reason={read.error} {...retry} />
+    ) : (
+      <MenuStateRow state="loading" message="Loading the versions…" {...retry} />
     );
   return read.value.map(({ version, note, authorId, createdAt }) => (
     <DropdownMenuItem

@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import type { AutomationRecommendation as Rec, SetupAdvisorReport } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -22,12 +23,15 @@ interface SetupAdvisorSheetProps {
   onRetry: () => void;
 }
 
-function LoadingBody() {
+function LoadingBody({ onRetry }: { onRetry: () => void }) {
   return (
     <div data-testid="automation-recommender-loading" className="p-4">
-      <p className="mb-3 text-sm text-muted-foreground">Fingerprinting your project…</p>
-      <div className="mb-3 h-8 animate-pulse rounded-md bg-muted" />
-      <div className="h-16 animate-pulse rounded-md bg-muted" />
+      <StateRow
+        state="loading"
+        message="Looking at your project…"
+        onRetry={onRetry}
+        testId="automation-recommender-retry"
+      />
     </div>
   );
 }
@@ -35,18 +39,20 @@ function LoadingBody() {
 function ErrorBody({ error, onRetry }: { error: string; onRetry: () => void }) {
   return (
     <div className="p-4">
-      <p className="text-sm font-medium text-foreground">Couldn&apos;t analyze this project.</p>
-      <p className="mt-1 text-xs text-muted-foreground">{error}</p>
-      <Button size="sm" className="mt-3" data-testid="automation-recommender-retry" onClick={onRetry}>
-        Try again
-      </Button>
+      <StateRow
+        state="failed"
+        message="Couldn’t look at this project"
+        reason={error}
+        onRetry={onRetry}
+        testId="automation-recommender-retry"
+      />
     </div>
   );
 }
 
 export function SetupAdvisorSheet(props: SetupAdvisorSheetProps) {
   const { loading, error, report, onRetry } = props;
-  if (loading) return <LoadingBody />;
+  if (loading) return <LoadingBody onRetry={onRetry} />;
   if (error) return <ErrorBody error={error} onRetry={onRetry} />;
   if (!report) return null;
   const rows = report.recommendations.filter((r) => r.category !== 'skills');

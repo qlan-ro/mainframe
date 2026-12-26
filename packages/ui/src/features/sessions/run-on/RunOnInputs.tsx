@@ -20,7 +20,7 @@ export function RunOnInputs({ view, threadId }: { view: RunOnArrivalView; thread
   const draft = useDraftConfig(threadId);
   const origins = view.handoff.origin.setup?.inputFolders ?? [];
   const projectId = draft?.projectId ?? '';
-  const { folders, failed } = useNamedProjectFolders(
+  const { folders, failed, retry } = useNamedProjectFolders(
     port,
     projectId,
     projectId !== '' && origins.length > 0,
@@ -29,10 +29,14 @@ export function RunOnInputs({ view, threadId }: { view: RunOnArrivalView; thread
   if (origins.length === 0 || projectId === '') return null;
   if (folders == null) {
     const worker = workerInSentence(view.workerLabel);
+    const again = { onRetry: retry, testId: 'run-on-folders-retry' };
+    if (!failed) return <StateRow state="loading" message={`Loading folders on ${worker}…`} {...again} />;
     return (
       <StateRow
-        state="loading"
-        message={failed ? `Couldn’t read the folders on ${worker}. Trying again…` : `Loading folders on ${worker}…`}
+        state="failed"
+        message={`Couldn’t load the folders on ${worker}`}
+        reason="It didn’t answer"
+        {...again}
       />
     );
   }

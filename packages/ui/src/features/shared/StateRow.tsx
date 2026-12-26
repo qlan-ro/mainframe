@@ -6,18 +6,16 @@ import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 type Retry = { onRetry: () => void | Promise<unknown>; testId: string };
+/** For a wait on a person, a process or the app's own code: nothing can be fetched again. */
+type NoRetry = { onRetry: null; testId?: never };
 type StateRowProps = {
   message: string;
   /** Shows a long reason on several lines, for a panel too narrow to hold it. */
   wrap?: boolean;
-} & (
-  | { state: 'empty' }
-  | ({ state: 'loading' } & (Retry | { onRetry?: never }))
-  | ({ state: 'failed'; reason: string } & Retry)
-);
+} & ({ state: 'empty' } | ({ state: 'loading' } & (Retry | NoRetry)) | ({ state: 'failed'; reason: string } & Retry));
 
 /** Seconds spent loading, once that is long enough to say. */
-function useLongWait(loading: boolean) {
+export function useLongWait(loading: boolean) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     if (!loading) return;
@@ -33,6 +31,8 @@ function useLongWait(loading: boolean) {
   }, [loading]);
   return seconds;
 }
+
+export const stillLoading = (message: string) => message.replace(/^Loading/, 'Still loading');
 
 function RetryButton({ onRetry, testId, seconds }: Retry & { seconds?: number }) {
   const [pending, setPending] = useState(false);
@@ -61,7 +61,7 @@ function RetryButton({ onRetry, testId, seconds }: Retry & { seconds?: number })
 export function StateRow(props: StateRowProps) {
   const failed = props.state === 'failed';
   const seconds = useLongWait(props.state === 'loading');
-  const message = seconds ? props.message.replace(/^Loading/, 'Still loading') : props.message;
+  const message = seconds ? stillLoading(props.message) : props.message;
   const text = (
     <>
       <span className={failed ? 'text-fail' : undefined}>{message}</span>
@@ -88,7 +88,9 @@ export function StateRow(props: StateRowProps) {
           {seconds} s
         </span>
       )}
-      {props.state === 'loading' && seconds > 0 && props.onRetry && <RetryButton {...props} seconds={seconds} />}
+      {props.state === 'loading' && seconds > 0 && props.onRetry && (
+        <RetryButton onRetry={props.onRetry} testId={props.testId} seconds={seconds} />
+      )}
       {failed && <RetryButton {...props} />}
     </div>
   );

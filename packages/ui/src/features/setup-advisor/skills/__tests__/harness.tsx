@@ -74,8 +74,8 @@ export const rowAction = (key: string) => screen.getByTestId(`skills-row-action-
 /** Every explanatory line on screen, as [testid, text]. */
 export const notes = () =>
   screen
-    .queryAllByTestId(/^skills-browse-(catalog-|manifest-|no-results|search-error)/)
-    .map((note) => [note.dataset.testid, note.textContent]);
+    .queryAllByTestId(/^skills-browse-(catalog-|manifest-error|no-results|search-error)/)
+    .map((note) => [note.dataset.testid, note.textContent?.replace(/Retry$/, '')]);
 
 export const press = (testId: string) => flush(() => fireEvent.click(screen.getByTestId(testId)));
 

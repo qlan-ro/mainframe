@@ -1,5 +1,3 @@
-import { StateRow } from '@/features/shared/StateRow';
-import { FieldMessage } from '@/components/ui/field-feedback';
 import { ConversationMenu } from './ConversationMenu';
 import { ProseBlock, TextBlock } from './SubagentTextBlocks';
 import { ConversationExportButton } from './ConversationExportButton';
@@ -46,6 +44,7 @@ import { useHoldConversation } from './mounted-conversations';
 import { OwnFiles } from './OwnFiles';
 import { useChatTasks } from './use-chat-tasks';
 import { useKeepAttached } from './use-conversation-thread';
+import { CallState } from './SubagentCallState';
 import { useSubagentCall } from './use-subagent-call';
 import { focusInTab } from './tab-focus';
 import { SubagentScroller } from './SubagentScroller';
@@ -203,6 +202,7 @@ export function SubagentTabBody({
     detached,
     omitted,
     error,
+    retry,
   } = useSubagentCall({
     controller,
     state,
@@ -263,11 +263,7 @@ export function SubagentTabBody({
       </ConversationFooter>
       <SubagentScroller label={shownTitle}>
         {call == null || place == null ? (
-          error ? (
-            <FieldMessage error={error} />
-          ) : (
-            <StateRow state="loading" message="Loading the sub-agent…" />
-          )
+          <CallState error={error} retry={retry} toolCallId={toolCallId} />
         ) : (
           <ParentScope chatId={chatId} state={state} world={world} pending={place.pending}>
             <ProseBlock label="Brief" testId={`workspace-agent-brief-${toolCallId}`} source={text(args['prompt'])} />

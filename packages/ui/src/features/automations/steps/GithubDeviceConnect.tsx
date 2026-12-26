@@ -179,7 +179,7 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
             Copy &amp; open GitHub
           </Button>
         </div>
-        <StateRow state="loading" message="Waiting for GitHub…" />
+        <StateRow state="loading" message="Waiting for GitHub…" onRetry={null} />
         {consent}
       </div>
     );

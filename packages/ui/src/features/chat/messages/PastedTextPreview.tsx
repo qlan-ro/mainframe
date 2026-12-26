@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/
 
 const PastedTextEditor = lazy(() => import('./PastedTextEditor'));
 
-const LOADING = <StateRow state="loading" message="Loading the pasted text…" />;
+const LOADING = 'Loading the pasted text…';
 
 function PastedText({ text, failed, onRetry }: { text?: string; failed: boolean; onRetry: () => void }) {
   if (failed)
@@ -18,9 +18,10 @@ function PastedText({ text, failed, onRetry }: { text?: string; failed: boolean;
         testId="pasted-text-retry"
       />
     );
-  if (text === undefined) return LOADING;
+  if (text === undefined)
+    return <StateRow state="loading" message={LOADING} onRetry={onRetry} testId="pasted-text-retry" />;
   return (
-    <Suspense fallback={LOADING}>
+    <Suspense fallback={<StateRow state="loading" message={LOADING} onRetry={null} />}>
       <PastedTextEditor text={text} />
     </Suspense>
   );

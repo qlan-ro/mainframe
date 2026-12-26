@@ -130,7 +130,12 @@ export function WorkerFileBrowser({ projectId, chatId, chosen, onToggle }: Worke
       )}
       <div className="min-h-0 flex-1 overflow-auto">
         {loading ? (
-          <StateRow state="loading" message="Loading files…" />
+          <StateRow
+            state="loading"
+            message="Loading files…"
+            onRetry={retry}
+            testId="artifact-library-capture-files-retry"
+          />
         ) : error ? (
           <StateRow
             state="failed"

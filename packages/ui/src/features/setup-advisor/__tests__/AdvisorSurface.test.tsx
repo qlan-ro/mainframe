@@ -35,7 +35,7 @@ const load = vi.mocked(getAutomationRecommendations);
 const COMMAND = 'claude mcp add supabase npx @supabase/mcp-server\nclaude mcp list';
 const REPORT_A = makeReport([makeRec({ id: 'supabase', command: COMMAND }), makeRec({ id: 'github' })]);
 const REPORT_B = makeReport([makeRec({ id: 'supabase', title: 'Only in B' })]);
-const FAILED = "Couldn't analyze this project.";
+const FAILED = 'Couldn’t look at this project';
 
 let writeText: ReturnType<typeof vi.fn>;
 
@@ -89,14 +89,14 @@ describe('AdvisorSurface — load', () => {
     load.mockReturnValueOnce(first.promise).mockResolvedValueOnce(REPORT_A);
     render(<AdvisorSurface />);
 
-    expect(screen.getByTestId('automation-recommender-loading')).toHaveTextContent('Fingerprinting your project…');
+    expect(screen.getByTestId('automation-recommender-loading')).toHaveTextContent('Looking at your project…');
     expect(screen.queryByText('No recommendations for this project yet.')).toBeNull();
     expect(screen.queryByText(/copied$/)).toBeNull();
 
     await flush(() => first.reject(new Error('Network request failed')));
     expect(screen.queryByTestId('automation-recommender-loading')).toBeNull();
     expect(screen.getByText(FAILED)).toBeVisible();
-    expect(screen.getByText('Network request failed')).toBeVisible();
+    expect(screen.getByText(/Network request failed/)).toBeVisible();
 
     await flush(() => fireEvent.click(screen.getByTestId('automation-recommender-retry')));
     expect(load.mock.calls).toEqual([['proj-a'], ['proj-a']]);

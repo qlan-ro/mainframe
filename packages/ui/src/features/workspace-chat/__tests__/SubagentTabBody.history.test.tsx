@@ -156,7 +156,9 @@ it.each([
 ])('says of a call %s: %s', async (_, text, fetched, paged, arrange) => {
   arrange();
   await show(null);
-  await waitFor(() => expect(screen.getByRole(text === LOADING ? 'status' : 'alert')).toHaveTextContent(text));
+  await waitFor(() =>
+    expect(screen.getByRole(text === LOADING || text === ABSENT ? 'status' : 'alert')).toHaveTextContent(text),
+  );
   expect(fetchCall.mock.calls).toEqual(Array(fetched).fill(['call-1']));
   expect(controller.loadEarlierLive.mock.calls).toEqual(Array(paged).fill(['call-1']));
 });
