@@ -5,9 +5,13 @@ const controls = new RegExp(
   'g',
 );
 
+/** A code whose end has not arrived yet. */
+const cutOff = new RegExp(String.raw`${escape}(?:\[[0-?]*[ -/]*|\][^${bell}${escape}]*${escape}?)?$`);
+
 /** The phone and the collapsed preview show plain text, including the last update of a progress line. */
 export function terminalText(text: string): string {
   return text
+    .replace(cutOff, '')
     .replace(controls, '')
     .replace(/\r\n/g, '\n')
     .split('\n')
