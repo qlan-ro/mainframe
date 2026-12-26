@@ -12,6 +12,7 @@ use axum::{
 };
 use futures_util::{StreamExt, stream};
 use mainframe_acp::history_search::ConversationIndex;
+use mainframe_adapter_api::transcript_lookup;
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::Semaphore;
@@ -83,7 +84,8 @@ async fn search(
         .filter(|c| c.automation_run_id.is_none())
         .map(|c| c.id)
         .collect();
-    let (hits, skipped) = match_sessions(&ctx, &index, ids, &mut allowed, &query).await;
+    let matching = match_sessions(&ctx, &index, ids, &mut allowed, &query);
+    let (hits, skipped) = transcript_lookup::share_folders(matching).await;
     let elapsed = start.elapsed().as_millis();
     tracing::debug!(search_ms = %elapsed, matches = hits.len(), skipped, "conversation search");
     ok(json!({"hits": hits, "skipped": skipped, "elapsedMs": elapsed}))

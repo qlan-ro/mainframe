@@ -278,5 +278,9 @@ async fn a_pin_reaches_every_connected_device() {
     }
 }
 
+#[path = "conversation_search_tests.rs"]
+mod conversation_search;
 #[path = "conversation_search_bench.rs"]
 mod timing;
+#[path = "conversation_search_codex_bench.rs"]
+mod timing_codex;

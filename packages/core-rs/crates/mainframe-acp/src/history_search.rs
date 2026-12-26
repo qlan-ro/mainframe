@@ -185,7 +185,7 @@ impl ConversationIndex {
             };
             for item in encoder::encode_container(message, None) {
                 if let Some(text) = searchable_text(&item) {
-                    let text = visible_prose_text(&text);
+                    let text = visible_message_text(&text);
                     if !text.is_empty() {
                         entries.push((from_user, text));
                     }

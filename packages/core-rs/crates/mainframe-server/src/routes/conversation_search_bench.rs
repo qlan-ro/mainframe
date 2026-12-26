@@ -5,17 +5,22 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-const PER_PROJECT: usize = 30;
-
-struct Library {
+pub(super) struct Library {
     client: RouteClient,
     ids: Vec<String>,
+    paths: Vec<PathBuf>,
     root: tempfile::TempDir,
 }
 
-fn transcript(root: &Path, n: usize) -> PathBuf {
-    root.join(format!("project-{}", n / PER_PROJECT))
-        .join(format!("session-{n}.jsonl"))
+impl Library {
+    pub(super) async fn new(ctx: Arc<AppCtx>, ids: Vec<String>, root: tempfile::TempDir) -> Self {
+        Self {
+            client: RouteClient::start(ctx).await,
+            ids,
+            paths: Vec::new(),
+            root,
+        }
+    }
 }
 
 fn row(n: usize, line: usize, role: &str, content: Value) -> Value {
@@ -52,7 +57,7 @@ fn generate(path: &Path, n: usize, large: bool) -> u64 {
     out.into_inner().unwrap().metadata().unwrap().len()
 }
 
-async fn fixture(count: usize, large: usize) -> Library {
+async fn fixture(count: usize, per_folder: usize, large: usize) -> Library {
     let root = tempfile::tempdir().unwrap();
     let db =
         crate::Db::spawn(|| mainframe_db::DatabaseManager::open(Path::new(":memory:"))).unwrap();
@@ -71,37 +76,45 @@ async fn fixture(count: usize, large: usize) -> Library {
     let mut paths = Vec::new();
     let mut bytes = 0;
     for n in 0..count {
-        let file = transcript(root.path(), n);
+        let folder = root.path().join(format!("project-{}", n / per_folder));
+        let file = folder.join(format!("session-{n}.jsonl"));
         bytes += generate(&file, n, n >= count - large);
         paths.push(file);
     }
-    eprintln!("{count} Claude transcripts, {bytes} bytes, {large} large sessions");
-    let ids = seed_sessions(&ctx, paths).await;
-    Library {
-        client: RouteClient::start(ctx).await,
-        ids,
-        root,
-    }
+    eprintln!("{count} Claude transcripts, {per_folder} per folder, {bytes} bytes, {large} large");
+    let sessions = (0..count).map(|n| format!("session-{n}")).collect();
+    let ids = seed_sessions(&ctx, "claude", sessions, paths.clone(), per_folder).await;
+    let library = Library::new(ctx, ids, root).await;
+    Library { paths, ..library }
 }
 
-async fn seed_sessions(ctx: &AppCtx, paths: Vec<PathBuf>) -> Vec<String> {
+pub(super) async fn seed_sessions(
+    ctx: &AppCtx,
+    adapter: &'static str,
+    sessions: Vec<String>,
+    paths: Vec<PathBuf>,
+    per_folder: usize,
+) -> Vec<String> {
     ctx.core
         .db
         .call(move |db| {
             let mut ids = Vec::new();
             let mut project_id = String::new();
-            for (n, path) in paths.into_iter().enumerate() {
-                if n % PER_PROJECT == 0 {
+            for (n, (path, session)) in paths.into_iter().zip(sessions).enumerate() {
+                if n % per_folder == 0 {
                     project_id = db
                         .projects
                         .create(&path.parent().unwrap().to_string_lossy(), None)?
                         .id;
                 }
-                let chat = db.chats.create(&new_chat(&project_id))?;
+                let chat = db.chats.create(&NewChat {
+                    adapter_id: adapter.into(),
+                    ..new_chat(&project_id)
+                })?;
                 db.chats.update(
                     &chat.id,
                     &ChatPatch {
-                        vendor_session_id: Some(format!("session-{n}")),
+                        vendor_session_id: Some(session),
                         session_file_path: Some(path.to_string_lossy().into_owned()),
                         ..Default::default()
                     },
@@ -128,11 +141,7 @@ impl Library {
         let cache = self.root.path().join("data/cache");
         let history = cache.join("history");
         let search = history.join("search");
-        let (files, bytes) = if search.exists() {
-            usage(&search)
-        } else {
-            (0, 0)
-        };
+        let (files, bytes) = usage(&search);
         let (_, sources) = usage(&cache.join("history-sources"));
         eprintln!("Search index {files} files, {bytes} bytes. Provider index {sources} bytes.");
         for entry in fs::read_dir(history).unwrap() {
@@ -160,36 +169,61 @@ fn usage(dir: &Path) -> (usize, u64) {
 }
 
 #[tokio::test]
-#[ignore = "release benchmark over 3,000 generated Claude transcripts"]
+#[ignore = "release benchmark over up to 3,000 generated Claude transcripts per case"]
 async fn time_conversation_search() {
-    let library = fixture(3000, 3).await;
-    for label in ["first", "repeat"] {
+    for (count, per_folder, large) in [(3000, 30, 3), (600, 600, 0), (2000, 2000, 0)] {
+        let library = fixture(count, per_folder, large).await;
+        for label in ["first", "repeat"] {
+            library.time_search(label).await;
+        }
+        library.check_disk();
+        library.time_opening().await;
+    }
+}
+
+impl Library {
+    pub(super) async fn time_search(&self, label: &str) {
         let start = Instant::now();
-        for (page, chunk) in library.ids.chunks(24).enumerate() {
-            let result = library.search(chunk, "missing phrase").await;
+        let mut slowest = Duration::ZERO;
+        for (page, chunk) in self.ids.chunks(24).enumerate() {
+            let request = Instant::now();
+            let result = self.search(chunk, "missing phrase").await;
             assert_eq!(result["skipped"], 0);
             assert_eq!(result["hits"], json!([]));
+            slowest = slowest.max(request.elapsed());
             if page == 0 {
-                eprintln!("{label} first batch {:?}", start.elapsed());
+                eprintln!("  {label} batch of 24: {:?}", request.elapsed());
             }
         }
-        eprintln!("{label} full scan {:?}", start.elapsed());
-        for n in [0, 2999] {
-            let result = library.search(&library.ids[n..=n], "cart badge").await;
-            assert_eq!(result["hits"][0]["id"], library.ids[n]);
+        eprintln!(
+            "  {label} full search: {:?}, slowest batch {slowest:?}",
+            start.elapsed()
+        );
+        for n in [0, self.ids.len() - 1] {
+            let result = self.search(&self.ids[n..=n], "cart badge").await;
+            assert_eq!(result["hits"][0]["id"], self.ids[n]);
             assert_eq!(result["hits"][0]["role"], "assistant");
         }
     }
-    library.check_disk();
+
+    /// What opening a session costs, a check of its files against the folder included.
+    async fn time_opening(&self) {
+        let start = Instant::now();
+        for id in &self.ids[..24] {
+            let history = self.client.ctx.chat.chat_manager.get_display_messages(id);
+            assert!(!history.await.messages.is_empty());
+        }
+        eprintln!("  opening a session: {:?}", start.elapsed() / 24);
+    }
 }
 
 #[tokio::test]
 async fn conversation_search_refreshes_edited_files_without_writing_snapshots() {
-    let library = fixture(1, 0).await;
+    let library = fixture(1, 1, 0).await;
     let search = |query| library.search(&library.ids, query);
     assert_eq!(search("cart badge").await["hits"][0]["role"], "assistant");
     let edit = row(0, 0, "user", json!("Check the refund total."));
-    fs::write(transcript(library.root.path(), 0), edit.to_string()).unwrap();
+    fs::write(&library.paths[0], edit.to_string()).unwrap();
     assert_eq!(search("cart badge").await["hits"], json!([]));
     assert_eq!(search("refund total").await["hits"][0]["role"], "user");
     library.check_disk();
@@ -201,10 +235,10 @@ async fn conversation_search_drops_deleted_transcripts() {
     const CHILD: &str = "MF_SEARCH_TEST_HOME";
     if let Some(home) = std::env::var_os(CHILD) {
         assert_eq!(std::env::var_os("CLAUDE_CONFIG_DIR"), Some(home));
-        let library = fixture(1, 0).await;
+        let library = fixture(1, 1, 0).await;
         let search = || library.search(&library.ids, "cart badge");
         assert_eq!(search().await["hits"][0]["id"], library.ids[0]);
-        fs::remove_file(transcript(library.root.path(), 0)).unwrap();
+        fs::remove_file(&library.paths[0]).unwrap();
         assert_eq!(search().await["hits"], json!([]));
         return;
     }
@@ -220,35 +254,13 @@ async fn conversation_search_drops_deleted_transcripts() {
 
 #[tokio::test]
 async fn conversation_search_keeps_valid_matches_after_huge_and_broken_records() {
-    let library = fixture(2, 0).await;
-    let root = library.root.path();
-    fs::write(transcript(root, 0), "{broken\n").unwrap();
+    let library = fixture(2, 2, 0).await;
+    fs::write(&library.paths[0], "{broken\n").unwrap();
     let huge = row(1, 0, "user", json!("x".repeat(4 * 1024 * 1024)));
     let last = row(1, 1, "user", json!("Verify the payment receipt."));
-    fs::write(transcript(root, 1), format!("{huge}\n{{bad\n{last}\n")).unwrap();
+    fs::write(&library.paths[1], format!("{huge}\n{{bad\n{last}\n")).unwrap();
     let result = library.search(&library.ids, "payment receipt").await;
     assert_eq!(result["hits"].as_array().unwrap().len(), 1);
     assert_eq!(result["hits"][0]["id"], library.ids[1]);
     assert_eq!(result["hits"][0]["role"], "user");
-}
-
-#[tokio::test]
-async fn conversation_search_returns_the_last_visible_match_and_elapsed_time() {
-    let rows: Vec<ChatMessage> = serde_json::from_value(json!([
-        {"id":"a","chatId":"chat","type":"user","timestamp":"now",
-         "content":[{"type":"text","text":"first attempt"}]},
-        {"id":"b","chatId":"chat","type":"assistant","timestamp":"now",
-         "content":[{"type":"text","text":"Last Attempt"}]}
-    ]))
-    .unwrap();
-    let (client, id) = tool_client(StubAdapter::paged("claude", vec![rows])).await;
-    let route = "POST /api/chats/search/text";
-    let query = json!({"ids":[id, "missing"], "query":"ATTEMPT"});
-    let answer = client.data(route, query).await;
-    assert_eq!(
-        answer["hits"],
-        json!([{"id":id,"snippet":"Last Attempt","role":"assistant"}])
-    );
-    assert!(answer["elapsedMs"].is_u64());
-    assert_eq!(answer["skipped"], 0);
 }
