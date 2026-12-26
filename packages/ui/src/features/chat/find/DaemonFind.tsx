@@ -197,6 +197,7 @@ function applySearchResult(
     charStart: -1,
     charEnd: -1,
     snippet: match.snippet,
+    snippetAt: match.snippetAt,
   }));
   const restore = pendingPosition !== null && matches.length > 0;
   const activeIndex = restore

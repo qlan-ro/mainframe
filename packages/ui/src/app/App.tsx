@@ -17,6 +17,7 @@ import { seedAdaptersFor } from '@/store/adapters-seed';
 import { installProviderQuotaSubscriber } from '@/store/quota';
 import { installArtifactPublishSubscriber } from '@/features/artifacts/artifact-publish-subscriber';
 import { installPluginNotificationSubscriber } from '@/features/plugins/plugin-notifications';
+import { installTaskStartSubscriber } from '@/features/tasks/task-start-subscriber';
 import { seedQuota } from '@/store/quota-seed';
 import { installAppUpdateSubscriber } from '@/store/app-update';
 import { installProviderCliStatusSubscriber } from '@/store/cli-update';
@@ -89,6 +90,8 @@ function DaemonGatedShell({ fallbackPort, failure }: { fallbackPort: number; fai
     seedProviderCliStatusesFor(activePort);
     seedPortTunnels(activePort);
   }, [activePort]);
+
+  useEffect(() => installTaskStartSubscriber(activePort), [activePort]);
 
   // Transparent reconnect (same-port daemon restart): reseed off the WS reconnect signal —
   // the exact analogue of desktop's loadData-on-subscribeConnection. The [activePort] effect

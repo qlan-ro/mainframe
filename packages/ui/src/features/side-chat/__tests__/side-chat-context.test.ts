@@ -13,6 +13,22 @@ const parent = vi.hoisted(() => ({
   copyHistory: vi.fn(),
 }));
 vi.mock('../../sessions/runtime/chat-controller-registry', () => ({ chatControllerRegistry: { get: () => parent } }));
+
+const work = vi.hoisted(() => ({ replies: 0, turns: 0 }));
+vi.mock('@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-units', async (original) => {
+  const units = await original<typeof import('@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-units')>();
+  const messageUnits: typeof units.messageUnits = (message, scope) => {
+    if (message.role === 'assistant') work.replies += 1;
+    return units.messageUnits(message, scope);
+  };
+  return { ...units, messageUnits };
+});
+vi.mock('@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-roles', async (original) => {
+  const roles = await original<typeof import('@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-roles')>();
+  const turnChildren: typeof roles.turnChildren = (...args) => ((work.turns += 1), roles.turnChildren(...args));
+  return { ...roles, turnChildren };
+});
+
 it('attaches only finished replies and lets the user remove the conversation without losing the selection', async () => {
   parent.getState.mockReturnValue({
     ...createChatThreadState('p'),
@@ -97,6 +113,22 @@ it('reads the messages above the loaded ones on a copy, and stops at the limit',
   expect(quote).toMatch(/^The main chat so far \(latest part\)/);
   expect(quote.length).toBeLessThan(41_000);
   expect(parent.copyHistory).toHaveBeenCalledTimes(3);
+});
+
+it('works out each turn once, however many pages it reads', async () => {
+  const loaded = answered(999, 'Newest');
+  parent.getState.mockReturnValue({ ...createChatThreadState('p'), loadState: { type: 'ready' }, messages: loaded });
+  parent.liveHistory = { hasMore: true, floorItemId: 'u999' };
+  parent.copyHistory.mockImplementation(async (until: string) => {
+    const last = Number(until.slice(1));
+    const page = Array.from({ length: 20 }, (_, index) => last - 20 + index);
+    return { updates: page.flatMap((n) => wire(n, `Reply ${n}`)), hasBefore: true, firstItemId: `u${page[0]}` };
+  });
+  Object.assign(work, { replies: 0, turns: 0 });
+  const { text, cut } = await readMainChat(parent as never);
+  expect(text.match(/Reply \d+/g)).toHaveLength(100);
+  expect(cut).toBe(true);
+  expect(work).toEqual({ replies: 101, turns: 101 });
 });
 
 const read = (messages: object[]) => {

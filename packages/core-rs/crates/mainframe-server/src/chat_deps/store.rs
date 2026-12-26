@@ -55,11 +55,7 @@ impl ChatStore for DaemonChatDeps {
         super::store_queue::set_pause(&self.db, chat_id, reason)
     }
 
-    fn idle_queue_put(
-        &self,
-        chat_id: &str,
-        input: &mainframe_db::idle_compaction_queue::QueuedInput,
-    ) -> Result<(), SeamError> {
+    fn idle_queue_put(&self, chat_id: &str, input: &QueuedInput) -> Result<(), SeamError> {
         super::store_queue::put(&self.db, chat_id, input)
     }
     fn enqueue_task_result(&self, chat_id: &str, input: &QueuedInput) -> Result<bool, SeamError> {
@@ -70,17 +66,14 @@ impl ChatStore for DaemonChatDeps {
         &self,
         chat_id: &str,
         previous: &str,
-        input: &mainframe_db::idle_compaction_queue::QueuedInput,
+        input: &QueuedInput,
     ) -> Result<bool, SeamError> {
         super::store_queue::idle_queue_replace(&self.db, chat_id, previous, input)
     }
     fn idle_queue_put_back(&self, chat_id: &str, input: &QueuedInput) -> Result<bool, SeamError> {
         super::store_queue::put_back(&self.db, chat_id, input)
     }
-    fn idle_queue_list(
-        &self,
-        chat_id: &str,
-    ) -> Result<Vec<mainframe_db::idle_compaction_queue::QueuedInput>, SeamError> {
+    fn idle_queue_list(&self, chat_id: &str) -> Result<Vec<QueuedInput>, SeamError> {
         super::store_queue::idle_queue_list(&self.db, chat_id)
     }
     fn idle_queue_chat_ids(&self) -> Result<Option<std::collections::HashSet<String>>, SeamError> {
@@ -211,6 +204,9 @@ impl ChatStore for DaemonChatDeps {
     }
     fn chats_update(&self, chat_id: &str, patch: &ChatPatch) -> Result<(), SeamError> {
         self.db.chats_update(chat_id, patch)
+    }
+    fn start_task(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
+        self.db.start_task(chat_id)
     }
     fn record_claude_result(
         &self,

@@ -88,6 +88,11 @@ async fn around(
             return;
         }
     };
+    let owned = super::session_scope::profile_chat(ctx, connection, &params.session_id).await;
+    if let Err(error) = owned {
+        connection.send_json(&rpc::error_response(request.id, error));
+        return;
+    }
     let options = rows::page_options(connection);
     let mut result = mainframe_acp::history_around::around_chat(port, &params, options).await;
     if let Some(result) = result.as_mut() {

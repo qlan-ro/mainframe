@@ -11,6 +11,8 @@ export interface FindMatch {
   occurrence?: number;
   /** The words around a match the page may not draw. */
   snippet?: string;
+  /** Where in `snippet` the match starts. */
+  snippetAt?: number;
 }
 
 export interface FindInChatState {

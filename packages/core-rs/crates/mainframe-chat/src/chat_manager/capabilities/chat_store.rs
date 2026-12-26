@@ -38,6 +38,11 @@ pub trait ChatStore: Send + Sync {
         Ok(())
     }
 
+    /// Starts the chat's private task; returns when, if this call did.
+    fn start_task(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
+        Ok(None)
+    }
+
     fn idle_markers(&self, _chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {
         Ok(Vec::new())
     }

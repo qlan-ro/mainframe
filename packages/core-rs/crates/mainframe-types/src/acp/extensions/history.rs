@@ -177,6 +177,10 @@ pub struct HistoryMatch {
     /// connection has loaded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snippet: Option<String>,
+    /// Where in `snippet` this match starts, in UTF-16 units: the words can
+    /// hold several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snippet_at: Option<usize>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

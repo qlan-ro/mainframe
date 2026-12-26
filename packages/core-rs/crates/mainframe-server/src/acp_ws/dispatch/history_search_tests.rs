@@ -56,13 +56,17 @@ async fn only_matches_before_the_loaded_window_bring_their_words() {
     }
 }
 
-/// A connection serves one provider's chats, and a search reads the whole one.
+/// A connection serves one provider's chats; both methods read any part of one.
 #[tokio::test]
-async fn a_search_of_a_chat_the_connection_does_not_serve_finds_no_session() {
+async fn history_of_a_chat_the_connection_does_not_serve_finds_no_session() {
     let (_folder, ctx, chat) = chat_with_history().await;
-    for (case, profile, session) in [
-        ("another provider's chat", "codex", chat.as_str()),
-        ("a missing chat", "claude", "nope"),
+    let search = ("_mainframe.dev/history_search", "query", "message");
+    let around = ("_mainframe.dev/history_around", "itemId", "m50");
+    for (case, profile, session, (method, name, value)) in [
+        ("search another provider's", "codex", chat.as_str(), search),
+        ("search a missing one", "claude", "nope", search),
+        ("around another provider's", "codex", chat.as_str(), around),
+        ("around a missing one", "claude", "nope", around),
     ] {
         let (_, conn, mut rx) = ctx.chat.facade_hub.register(profile.into());
         conn.mark_negotiated();
@@ -71,8 +75,8 @@ async fn a_search_of_a_chat_the_connection_does_not_serve_finds_no_session() {
             heartbeat_interval_ms: 15000,
             scratch_root: None,
         };
-        let text = json!({"jsonrpc":"2.0","id":1,"method":"_mainframe.dev/history_search",
-            "params":{"sessionId":session,"query":"message"}});
+        let text = json!({"jsonrpc":"2.0","id":1,"method":method,
+            "params":{"sessionId":session,name:value}});
         handle_inbound(&text.to_string(), &daemon, &ctx, &conn).await;
         let reply = tokio::time::timeout(Duration::from_secs(5), rx.recv())
             .await

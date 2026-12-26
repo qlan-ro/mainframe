@@ -8,6 +8,12 @@ vi.mock('@/lib/api/todos', () => ({
   deleteTodo: vi.fn(),
 }));
 
+const ws = vi.hoisted(() => ({ emit: (_event: object) => {} }));
+vi.mock('@/lib/daemon/ws-client', () => ({
+  daemonWs: { onEvent: (listener: (event: object) => void) => ((ws.emit = listener), () => {}) },
+}));
+
+import { installTaskStartSubscriber } from '../task-start-subscriber';
 import { useTodosStore, selectProjectTodos } from '../use-todos-store';
 import * as todosApi from '@/lib/api/todos';
 import type { Todo } from '@/lib/api/todos';
@@ -137,6 +143,46 @@ describe('useTodosStore mutations', () => {
     expect(todosApi.listTodos).toHaveBeenLastCalledWith(PORT, B);
     expect(entry(B).todos).toEqual([TODO_B]);
     expect(entry(A).todos).toEqual([TODO_A]);
+  });
+});
+
+describe('a task started by a chat’s first message', () => {
+  const update = (chat: object) => ws.emit({ type: 'chat.updated', chat: { id: 'c', projectId: A, ...chat } });
+  const linked = { taskKey: 'todo:todo-a' };
+  const started = { ...linked, taskStartedAt: '2026-06-01T00:00:00.000Z' };
+
+  it('shows as moved, and stays where the user puts it afterwards', async () => {
+    installTaskStartSubscriber(PORT);
+    vi.mocked(todosApi.listTodos)
+      .mockResolvedValueOnce([TODO_A])
+      .mockResolvedValueOnce([{ ...TODO_A, status: 'in_progress' }])
+      .mockResolvedValue([TODO_A]);
+    await store().load(PORT, A);
+    update(linked);
+    expect(todosApi.listTodos).toHaveBeenCalledTimes(1);
+
+    update(started);
+    await vi.waitFor(() => expect(entry(A).todos[0]!.status).toBe('in_progress'));
+
+    await store().move(PORT, 'todo-a', 'open', A);
+    update(started);
+    expect(todosApi.listTodos).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks again when the tasks were being read as it moved, and reads no project nobody opened', async () => {
+    installTaskStartSubscriber(PORT);
+    const early = deferred();
+    vi.mocked(todosApi.listTodos)
+      .mockImplementationOnce(() => early.promise)
+      .mockResolvedValueOnce([{ ...TODO_A, status: 'in_progress' }]);
+    const first = store().load(PORT, A);
+    update(started);
+    early.resolve([TODO_A]);
+    await first;
+    await vi.waitFor(() => expect(entry(A).todos[0]!.status).toBe('in_progress'));
+
+    update({ ...started, id: 'other', projectId: B });
+    expect(todosApi.listTodos).toHaveBeenCalledTimes(2);
   });
 });
 

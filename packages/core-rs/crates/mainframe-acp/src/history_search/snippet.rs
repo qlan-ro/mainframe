@@ -34,19 +34,37 @@ impl<'a> Origin<'a> {
 
 /// The sentence of `text` that holds the match of `len` characters at `at`,
 /// and the next one when it fits. A longer one is cut between words, with an
-/// ellipsis. Lines are joined by a space.
-pub(super) fn around(text: &str, at: usize, len: usize) -> String {
+/// ellipsis. Lines are joined by a space. Also where the match starts in it,
+/// in UTF-16 units.
+pub(super) fn around(text: &str, at: usize, len: usize) -> (String, usize) {
+    #[cfg(test)]
+    BUILT.with(|built| built.set(built.get() + 1));
     let (start, cut_before) = start(text, at);
     let (end, cut_after) = end(&text[at..], len);
-    let words: Vec<&str> = text[start..at + end].split_whitespace().collect();
-    let mut snippet = words.join(" ");
+    let mut snippet = one_line(&text[start..at + end]);
+    let mut lead = one_line(&text[start..at]);
+    let spaced = text[start..at].ends_with(char::is_whitespace);
+    if spaced && !lead.is_empty() && !text[at..].starts_with(char::is_whitespace) {
+        lead.push(' ');
+    }
     if cut_before {
         snippet.insert(0, '\u{2026}');
+        lead.insert(0, '\u{2026}');
     }
     if cut_after {
         snippet = with_ellipsis(&snippet);
     }
-    snippet
+    (snippet, lead.encode_utf16().count())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Snippets this thread's searches have built.
+    pub(super) static BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn sentence_ends(c: char) -> bool {

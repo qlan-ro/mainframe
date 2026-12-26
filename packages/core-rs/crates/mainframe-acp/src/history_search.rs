@@ -40,12 +40,13 @@ struct Place<'a> {
     loaded: bool,
 }
 
-/// Holds no message text: only the words cut from it, so a long chat costs no
-/// more memory than a short one.
+/// Filled from the newest message back, so what is over a limit is counted
+/// and never made. Holds no message text, only the words cut from it.
 #[derive(Default)]
 struct Matches {
     total: usize,
-    newest: VecDeque<HistoryMatch>,
+    newest_first: Vec<HistoryMatch>,
+    with_words: usize,
 }
 
 impl Matches {
@@ -54,45 +55,69 @@ impl Matches {
             return;
         };
         let text = visible_message_text(&text);
-        let mut original = snippet::Origin::new(&text);
-        let mut unloaded = VecDeque::new();
-        for (occurrence, start) in occurrences(&text.to_lowercase(), &needle.lower).enumerate() {
-            if !place.loaded {
-                push_newest(&mut unloaded, original.offset(start), MAX_SNIPPETS);
-            }
-            let found = HistoryMatch {
+        let (count, starts) = newest_starts(
+            &text.to_lowercase(),
+            &needle.lower,
+            MAX_MATCHES - self.newest_first.len(),
+        );
+        self.total += count;
+        let mut words = self.words(&text, &starts, needle, place).into_iter().rev();
+        for occurrence in (count - starts.len()..count).rev() {
+            let (snippet, snippet_at) = words.next().unzip();
+            self.newest_first.push(HistoryMatch {
                 container_id: place.container_id.to_string(),
                 item_id: item.id().to_string(),
                 occurrence,
                 turn_id: place.turn_id.cloned(),
-                snippet: None,
-            };
-            self.total += 1;
-            push_newest(&mut self.newest, found, MAX_MATCHES);
-        }
-        for (found, at) in self.newest.iter_mut().rev().zip(unloaded.iter().rev()) {
-            found.snippet = Some(snippet::around(&text, *at, needle.length));
+                snippet,
+                snippet_at,
+            });
         }
     }
 
+    /// The words around the last of `starts`, as many as may still bring them.
+    fn words(
+        &mut self,
+        text: &str,
+        starts: &VecDeque<usize>,
+        needle: &Needle,
+        place: &Place<'_>,
+    ) -> Vec<(String, usize)> {
+        if place.loaded {
+            return Vec::new();
+        }
+        let count = starts.len().min(MAX_SNIPPETS - self.with_words);
+        self.with_words += count;
+        let mut original = snippet::Origin::new(text);
+        starts
+            .iter()
+            .skip(starts.len() - count)
+            .map(|start| snippet::around(text, original.offset(*start), needle.length))
+            .collect()
+    }
+
     fn finish(mut self) -> HistorySearchResult {
-        let with_words = self.newest.iter_mut().rev().filter(|m| m.snippet.is_some());
-        with_words
-            .skip(MAX_SNIPPETS)
-            .for_each(|found| found.snippet = None);
+        self.newest_first.reverse();
         HistorySearchResult {
             total: self.total,
-            matches: self.newest.into(),
+            matches: self.newest_first,
             truncated: (self.total > MAX_MATCHES).then_some(true),
         }
     }
 }
 
-fn push_newest<T>(newest: &mut VecDeque<T>, value: T, limit: usize) {
-    if newest.len() == limit {
-        newest.pop_front();
+/// How often `needle` is in `text`, and where the last `limit` of them start.
+fn newest_starts(text: &str, needle: &str, limit: usize) -> (usize, VecDeque<usize>) {
+    let mut count = 0;
+    let mut newest = VecDeque::new();
+    for start in occurrences(text, needle) {
+        count += 1;
+        newest.push_back(start);
+        if newest.len() > limit {
+            newest.pop_front();
+        }
     }
-    newest.push_back(value);
+    (count, newest)
 }
 
 pub fn search(messages: &[DisplayMessage], query: &str) -> HistorySearchResult {
@@ -121,7 +146,7 @@ pub fn search_with(
         length: query.chars().count(),
     };
     let mut matches = Matches::default();
-    for (index, message) in messages.iter().enumerate() {
+    for (index, message) in messages.iter().enumerate().rev() {
         if !matches!(
             message.r#type,
             DisplayMessageType::User | DisplayMessageType::Assistant
@@ -133,8 +158,8 @@ pub fn search_with(
             turn_id: turns.get(index),
             loaded: index >= loaded_from,
         };
-        for item in encoder::encode_container(message, None) {
-            matches.scan(&item, &needle, &place);
+        for item in encoder::encode_container(message, None).iter().rev() {
+            matches.scan(item, &needle, &place);
         }
     }
     matches.finish()

@@ -153,6 +153,8 @@ export interface Chat {
   parentChatId?: string | null;
   /** The task this session was started for. Several sessions may share one. */
   taskKey?: TaskKey;
+  /** When its first message went in, which moved the open private task of `taskKey` to In progress. */
+  taskStartedAt?: string;
   /**
    * The id of this chat's side chat (todo #344), derived on every DB read by a
    * correlated subquery — never stored. Absent when the chat has none.

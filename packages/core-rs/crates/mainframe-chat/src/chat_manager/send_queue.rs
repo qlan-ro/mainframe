@@ -67,6 +67,7 @@ impl ChatManager {
             .lock_recover()
             .reveal_prompt(chat_id, message_id);
         if revealed {
+            self.shared.message_inserted(chat_id);
             self.event_handler.emit_display(chat_id);
         }
     }
