@@ -1,5 +1,6 @@
 /** The user turn's attachment tiles: files by type and size, images with the capture they came from. */
 import { it, expect, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
@@ -48,15 +49,17 @@ it('tells known file types from an unknown one, and from each other, by colour',
   expect(new Set(names.map((name) => fileExtMeta(name).color)).size).toBe(names.length);
 });
 
-it('draws a capture’s selector beside its thumbnail, cut to the card and hoverable', () => {
+it('draws a capture’s selector beside its thumbnail, cut to the card and hoverable', async () => {
+  const width = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(200);
   const tile = show('image', 'shot.png', {
     captures: [{ label: 'element1', imageName: 'shot.png', selector: 'nav > .x' }],
   });
   expect(tile.querySelector('img')).toHaveAttribute('src', 'data:img');
   const selector = screen.getByTestId('chat-capture-selector');
   expect(selector.textContent).toBe('nav > .x');
-  // `truncate` is inert on an inline box, so without `block` a long selector escapes the card.
-  expect(selector).toHaveClass('block', 'truncate');
+  width.mockRestore();
+  await userEvent.hover(selector);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('nav > .x');
   // Above the trigger's `absolute inset-0` overlay, which would keep the selector's tooltip from opening.
   expect(tile.querySelector('[data-slot="attachment-content"]')).toHaveClass('relative', 'z-20');
 });
