@@ -71,6 +71,11 @@ function Picker({ pending }: { pending: PickRequest }) {
     resolve(path);
   }
 
+  function cancel() {
+    ticks.clear();
+    resolve(null);
+  }
+
   const showRecent = isDirectoryMode && rootPath === HOME_PATH && !browse && paths.length > 0;
 
   return (
@@ -158,7 +163,7 @@ function Picker({ pending }: { pending: PickRequest }) {
             </bdi>
           </span>
           <div className="flex shrink-0 items-center gap-2">
-            <Button variant="outline" size="sm" data-testid="directory-picker-cancel" onClick={() => resolve(null)}>
+            <Button variant="outline" size="sm" data-testid="directory-picker-cancel" onClick={cancel}>
               Cancel
             </Button>
             <Button
