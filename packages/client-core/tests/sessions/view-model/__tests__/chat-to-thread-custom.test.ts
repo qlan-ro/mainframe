@@ -25,6 +25,7 @@ it('fills the defaults of a bare chat and reads its times as milliseconds', () =
       updatedAt: 1780315200000,
       isRunning: false,
       sideChatWaiting: false,
+      sideChatRunning: false,
       delegatedWaiting: false,
       computerWaiting: undefined,
       agentOutbox: [],

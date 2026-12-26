@@ -3,6 +3,8 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import type { SessionCustom } from '../view-model/chat-to-thread-custom';
+import { useSeenFailures, markFailuresSeen, unseenFailure } from '../seen-failures';
+import { SessionActivity } from '../SessionActivity';
 import { RowBody } from '../SessionRowBody';
 import { rowItem } from './session-rows-fixture';
 
@@ -21,6 +23,15 @@ const working = { displayStatus: 'working' } as const;
 
 it.each<[string, Row]>([
   ['idle, with the time', { says: 'mainframe-ui' }],
+  [
+    'a question from an unopened session',
+    {
+      custom: { hasPending: true, waitingReason: 'question', waitingText: 'Which branch?' },
+      status: 'needs-you',
+      value: 'Question',
+      says: 'mainframe-ui',
+    },
+  ],
   ['running', { custom: working, status: 'running', value: 'Running', says: 'mainframe-ui' }],
   [
     'waiting, which outranks a running turn',
@@ -78,3 +89,21 @@ it.each<[string, Row]>([
     expect(screen.getByRole('button').textContent).toBe(`Fix the login race, ${says},${value}`);
   },
 );
+
+it('shows the last answer after restarting without a live chat controller', () => {
+  const item = rowItem('unopened', { lastAnswer: 'The tests passed.' });
+  render(<SessionActivity custom={item.custom} unread={false} />);
+  expect(screen.getByText('The tests passed.')).toBeVisible();
+});
+
+it('marks only the viewed failure as read, even when two workers use the same session ID', async () => {
+  const failed = rowItem('other', { displayStatus: 'idle', failedAt: '2026-12-01T10:00:00Z' });
+  const seen = useSeenFailures.getState;
+  expect(unseenFailure(seen(), failed)).toBe(true);
+  markFailuresSeen([failed], new Set([failed.id]));
+  await useSeenFailures.persist.rehydrate();
+  expect(unseenFailure(seen(), failed)).toBe(false);
+  expect(unseenFailure(seen(), failed, 'another-worker')).toBe(true);
+  const again = rowItem('other', { displayStatus: 'idle', failedAt: '2026-12-01T10:01:00Z' });
+  expect(unseenFailure(seen(), again)).toBe(true);
+});

@@ -1,3 +1,4 @@
+import { markFailuresSeen } from '../seen-failures';
 /**
  * useSessionListRouter — React glue around SessionListRouter (Task 7.3).
  *
@@ -88,8 +89,10 @@ function useReadWhileViewed(items: readonly SessionItem[], mainThreadId: string 
   useEffect(() => {
     if (!connected) return;
     const { clearUnread } = useUnreadStore.getState();
-    for (const id of [...(remoteId && mainThreadId ? [mainThreadId, remoteId] : []), ...inTabs]) clearUnread(id);
-  }, [connected, mainThreadId, remoteId, inTabs]);
+    const viewed = new Set([...(remoteId && mainThreadId ? [mainThreadId, remoteId] : []), ...inTabs]);
+    for (const id of viewed) clearUnread(id);
+    markFailuresSeen(items, viewed);
+  }, [connected, mainThreadId, remoteId, inTabs, items]);
 }
 
 export function useSessionListRouter(): void {
@@ -145,10 +148,6 @@ export function useSessionListRouter(): void {
       onChatUpdated: (chat: Chat) => {
         chatControllerRegistry.get(chat.id)?.observeChat(chat);
         updates.receive(chat);
-      },
-      onOutcome: (id, outcome) => {
-        const session = attentionSession(getActiveDaemon().id, id);
-        if (session) useUnreadStore.getState().outcome(session, outcome);
       },
       onMarkUnread: markUnread,
       // Deliberately outside the active-thread guard onMarkUnread uses: Claude

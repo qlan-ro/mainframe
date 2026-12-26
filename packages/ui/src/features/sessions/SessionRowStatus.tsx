@@ -1,3 +1,4 @@
+import type { SessionCustom } from './view-model/chat-to-thread-custom';
 import { WaitingSession } from './WaitingSession';
 /**
  * The row's one trailing value (L3): what the chat is doing, otherwise where
@@ -9,7 +10,7 @@ import { WaitingSession } from './WaitingSession';
 import type { ReactNode } from 'react';
 import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { MovedTo } from '@qlan-ro/mainframe-types';
-import { CircleAlertIcon, CloudOffIcon, Loader2Icon } from 'lucide-react';
+import { CloudOffIcon, Loader2Icon } from 'lucide-react';
 import { ShortcutIndexBadge } from '@/features/shortcuts/ShortcutIndexBadge';
 import { StateWord } from '../shared/StateWord';
 import { cn } from '@/lib/utils';
@@ -20,7 +21,7 @@ import { formatCompactTime } from './compact-time';
 import { useRowHint } from './sidebar/row-order';
 
 interface ValueProps {
-  chatId?: string;
+  waitingReason?: SessionCustom['waitingReason'];
   state: ChatState;
   failed?: boolean;
   offline: boolean;
@@ -57,7 +58,7 @@ export function SessionRowTrailing({ rowKey, yieldsToActions = false, ...value }
   );
 }
 
-function Value({ chatId, failed, state, offline, updatedAt, person, moved, projectId = '' }: ValueProps) {
+function Value({ waitingReason, failed, state, offline, updatedAt, person, moved, projectId = '' }: ValueProps) {
   const now = useNow();
   if (offline) return <Glyph label="Offline" icon={<CloudOffIcon aria-hidden />} />;
   if (state === 'running')
@@ -67,9 +68,7 @@ function Value({ chatId, failed, state, offline, updatedAt, person, moved, proje
         icon={<Loader2Icon aria-hidden className="animate-spin text-live motion-reduce:animate-none" />}
       />
     );
-  if (state === 'needs-you' && chatId) return <WaitingSession id={chatId} updatedAt={updatedAt} />;
-  if (state === 'needs-you')
-    return <Glyph label="Needs you" icon={<CircleAlertIcon aria-hidden className="text-warning" />} />;
+  if (state === 'needs-you') return <WaitingSession waitingReason={waitingReason} updatedAt={updatedAt} />;
   if (failed && state === 'unread') return <StateWord state="failed" />;
   if (state === 'unread')
     return <Glyph label="Unread" icon={<span aria-hidden className="mx-1 size-2 rounded-full bg-accent-fill" />} />;

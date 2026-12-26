@@ -1,3 +1,4 @@
+import { unseenFailure, useSeenFailures } from '../sessions/seen-failures';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
@@ -43,7 +44,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
   const filters = useSessionFilters();
   const entries = useDirectoryEntries();
   const sources = useLinkedChats((s) => s.sources);
-  const outcomes = useUnreadStore((s) => s.outcomes);
+  const seen = useSeenFailures();
   const unread = useUnreadStore((s) => s.unread);
   const connected = useIsConnected();
   const folded = useSidebarPrefs((s) => s.folded);
@@ -68,8 +69,8 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
         hiddenProjects: [],
         activityInFolded,
       },
-      isFailed: (item) => outcomes?.get(item.remoteId ?? item.id)?.failed === true,
-      isUnread: (item) => isSessionUnread(item, unread),
+      isFailed: (item, worker) => unseenFailure(seen, item, worker),
+      isUnread: (item) => unseenFailure(seen, item) || isSessionUnread(item, unread),
       isOffline: () => !connected && getActiveDaemon().kind === 'remote',
       active: shown,
       held,
@@ -88,7 +89,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
     pinnedProjects,
     hiddenProjects,
     activityInFolded,
-    outcomes,
+    seen,
     unread,
     connected,
     shown,

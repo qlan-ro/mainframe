@@ -1,3 +1,4 @@
+import { unseenFailure, useSeenFailures } from '../sessions/seen-failures';
 import { CommandItem, CommandShortcut } from '@/components/ui/command';
 import { SessionRowTrailing } from '../sessions/SessionRowStatus';
 import { sessionStatus } from '../sessions/view-model/session-status';
@@ -16,6 +17,11 @@ function Snippet({ text, term }: { text: string; term: string }) {
 }
 
 export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelect: (row: SpotlightRow) => void }) {
+  const failed = useSeenFailures(
+    (seen) =>
+      !!row.custom &&
+      unseenFailure(seen, { id: row.sessionRef?.id ?? row.id, custom: row.custom }, row.sessionRef?.workerId),
+  );
   const mono = ['file', 'symbol', 'change'].includes(row.type);
   return (
     <CommandItem
@@ -43,7 +49,9 @@ export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelec
               rowKey={row.id}
               offline={false}
               updatedAt={row.custom.updatedAt}
-              state={sessionStatus(row.custom)}
+              waitingReason={row.custom.waitingReason}
+              failed={failed}
+              state={failed && sessionStatus(row.custom) === 'idle' ? 'unread' : sessionStatus(row.custom)}
             />
           )}
           {row.hint && <CommandShortcut>{row.hint}</CommandShortcut>}

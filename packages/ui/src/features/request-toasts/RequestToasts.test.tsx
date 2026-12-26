@@ -4,7 +4,6 @@ import { useLayoutStore } from '@/store/layout';
 import { useDelegatedGates } from '../chat/gates/delegated-gates-store';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { useRequestToastPreferences } from './request-toast-preferences';
 import { buildOptionResponse } from '../chat/gates/build-control-response';
 import { makeController } from '../chat/controller/__tests__/acp-test-kit';

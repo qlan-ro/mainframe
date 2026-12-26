@@ -70,7 +70,7 @@ export interface TreeInput {
   /** Chats from anywhere but the active worker, by project. */
   linked: ReadonlyMap<string, readonly LinkedTreeRow[]>;
   prefs: TreePrefs;
-  isFailed?: (item: SessionItem) => boolean;
+  isFailed?: (item: SessionItem, worker?: string) => boolean;
   isUnread: (item: SessionItem) => boolean;
   isOffline: (item: SessionItem) => boolean;
   /** The open chat. */
@@ -193,7 +193,11 @@ function buildGroup(
   members?: Members,
 ): ProjectGroup {
   const { prefs, active, held } = input;
-  const failed = (row: ChatRow) => row.kind === 'session' && row.state === 'unread' && input.isFailed?.(row.item);
+  const failed = (row: ChatRow) =>
+    row.state === 'unread' &&
+    (row.kind === 'session'
+      ? input.isFailed?.(row.item)
+      : row.session && input.isFailed?.(row.session.item, row.session.workerId));
   const sessions = nest(members?.sessions ?? []);
   const bots = (members?.bots ?? []).filter(
     (row) => isActive(row, active) || failed(row) || (prefs.activityInFolded && row.state !== 'idle'),

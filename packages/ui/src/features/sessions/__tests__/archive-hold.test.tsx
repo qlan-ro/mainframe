@@ -50,7 +50,7 @@ it.each([false, true])('leaves immediately and opens again on Undo (switch worke
     fireEvent.click(await screen.findByTestId('worker-session-den-other'));
     await waitFor(() => expect(current()).toBe('den/other'));
   }
-  const undo = toast.mock.calls.at(-1)?.[1]?.action;
+  const undo = toast.mock.calls[toast.mock.calls.length - 1]?.[1]?.action;
   await act(async () => undo!.onClick());
   await waitFor(() => expect(current()).toBe('local/own'));
   await pass(6100);

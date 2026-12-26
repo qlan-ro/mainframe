@@ -97,8 +97,10 @@ export interface Chat {
   processState?: 'working' | 'idle' | null;
   displayStatus?: 'idle' | 'working' | 'waiting';
   waitingReason?: 'permission' | 'question' | 'plan';
+  waitingText?: string;
   requiresFullReview?: boolean;
   failedAt?: string;
+  lastAnswer?: string;
   isRunning?: boolean;
   /** Live background work (agents/bash/workflows) — derived per response, never persisted. */
   backgroundActivity?: BackgroundActivity;
@@ -159,6 +161,7 @@ export interface Chat {
    * the parent's badge (todo #344).
    */
   sideChatWaiting?: boolean;
+  sideChatRunning?: boolean;
   /** Where the chat went, once this original takes no more input. Absent when it didn't move. */
   moved?: MovedTo;
   /**

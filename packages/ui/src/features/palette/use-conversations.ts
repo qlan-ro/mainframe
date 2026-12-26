@@ -137,6 +137,7 @@ export function conversationRows(
       title: session.title ?? 'Untitled',
       preview: { term, text: snippet, speaker: role === 'user' ? 'You' : 'Agent' },
       custom: session.custom,
+      sessionRef: { workerId, id },
       sub: workerId === getActiveDaemon().id ? projects.get(session.custom.projectId) : workerLabel(workerId),
       tag: session.status === 'archived' ? 'Archived' : undefined,
       run: () => open(workerId, id, term),

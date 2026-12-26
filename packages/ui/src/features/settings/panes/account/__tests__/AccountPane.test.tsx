@@ -172,8 +172,15 @@ it('marks the avatar while the worker in use needs attention, and leaves the app
   await waitFor(() => expect(state()).toBe('Connected'));
   act(() => markAuthFailure('new'));
   expect(screen.getByTestId('account-attention')).toHaveTextContent('Pair New Mac again');
-  rerender(app('disconnected'));
-  expect(screen.getByTestId('account-attention')).toHaveTextContent('New Mac is offline');
+  vi.useFakeTimers();
+  try {
+    rerender(app('disconnected'));
+    expect(screen.queryByText('New Mac is offline')).toBeNull();
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(screen.getByTestId('account-attention')).toHaveTextContent('New Mac is offline');
+  } finally {
+    vi.useRealTimers();
+  }
   expect(screen.queryByTestId('daemon-unreachable')).toBeNull();
 });
 

@@ -1,3 +1,6 @@
+import { SessionActivity } from './SessionActivity';
+import { unseenFailure, useSeenFailures } from './seen-failures';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 /**
  * A session on one of the person's other workers. It looks and works like any
  * other row; its worker is named in the menu and to assistive tech. Nothing can
@@ -132,6 +135,7 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
   const [hovered, setHovered] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const picked = useIsPicked(session);
+  const failed = useSeenFailures((seen) => unseenFailure(seen, item, workerId));
   const actions = actionsOf(session);
   const where = `on ${workerInSentence(workerLabel(workerId))}${row.offline ? ', offline' : ''}${item.custom.pinned ? ', pinned' : ''}`;
   return (
@@ -146,57 +150,69 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
       >
-        <SidebarMenuButton
-          size="sm"
-          className="overflow-visible py-0 pr-2! pl-2 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!"
-          data-testid={`worker-session-${workerId}-${item.id}`}
-          onClick={row.open}
-        >
-          {renaming ? (
-            <SessionRowRename
-              initialTitle={row.title}
-              onCommit={(title) => {
-                setRenaming(false);
-                void renameWorkerSession(workerId, item, title);
-              }}
-              onCancel={() => setRenaming(false)}
-            />
-          ) : (
-            <FadeLabel
-              className={cn(
-                'flex-1 text-body',
-                row.offline && 'text-muted-foreground',
-                !row.offline &&
-                  (row.state === 'unread' || row.state === 'needs-you'
-                    ? 'text-sidebar-foreground'
-                    : 'text-ink-secondary'),
-                !row.offline && 'group-data-active/menu-item:text-sidebar-foreground',
-              )}
+        <HoverCard>
+          <HoverCardTrigger asChild>
+            <SidebarMenuButton
+              size="sm"
+              className="overflow-visible py-0 pr-2! pl-2 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!"
+              data-testid={`worker-session-${workerId}-${item.id}`}
+              onClick={row.open}
             >
-              {row.title}
-            </FadeLabel>
-          )}
-          <span className="sr-only">{`, ${where},`}</span>
-          {(hovered || focused) && !row.offline && !renaming && (
-            <RowHoverActions
-              pinned={item.custom.pinned}
-              temporary={item.custom.temporary}
-              onPin={() => actions.pin(true)}
-              onUnpin={() => actions.pin(false)}
+              {renaming ? (
+                <SessionRowRename
+                  initialTitle={row.title}
+                  onCommit={(title) => {
+                    setRenaming(false);
+                    void renameWorkerSession(workerId, item, title);
+                  }}
+                  onCancel={() => setRenaming(false)}
+                />
+              ) : (
+                <FadeLabel
+                  className={cn(
+                    'flex-1 text-body',
+                    row.offline && 'text-muted-foreground',
+                    !row.offline &&
+                      (row.state === 'unread' || row.state === 'needs-you'
+                        ? 'text-sidebar-foreground'
+                        : 'text-ink-secondary'),
+                    !row.offline && 'group-data-active/menu-item:text-sidebar-foreground',
+                  )}
+                >
+                  {row.title}
+                </FadeLabel>
+              )}
+              <span className="sr-only">{`, ${where},`}</span>
+              {(hovered || focused) && !row.offline && !renaming && (
+                <RowHoverActions
+                  pinned={item.custom.pinned}
+                  temporary={item.custom.temporary}
+                  onPin={() => actions.pin(true)}
+                  onUnpin={() => actions.pin(false)}
 
-              onArchive={actions.archive}
-            />
+                  onArchive={actions.archive}
+                />
+              )}
+              <SessionRowTrailing
+                rowKey={row.key}
+                failed={failed}
+                waitingReason={item.custom.waitingReason}
+                state={row.state}
+                offline={row.offline}
+                updatedAt={row.updatedAt}
+                moved={item.custom.moved}
+                projectId={item.custom.projectId}
+                yieldsToActions={(hovered || focused) && !row.offline}
+              />
+            </SidebarMenuButton>
+          </HoverCardTrigger>
+          {!row.offline && (
+            <HoverCardContent side="right" align="start">
+              <p className="line-clamp-2 break-words text-body">{row.title}</p>
+              <SessionActivity custom={item.custom} unread={row.state === 'unread'} />
+            </HoverCardContent>
           )}
-          <SessionRowTrailing
-            rowKey={row.key}
-            state={row.state}
-            offline={row.offline}
-            updatedAt={row.updatedAt}
-            moved={item.custom.moved}
-            projectId={item.custom.projectId}
-            yieldsToActions={(hovered || focused) && !row.offline}
-          />
-        </SidebarMenuButton>
+        </HoverCard>
       </SidebarMenuItem>
     </Menu>
   );

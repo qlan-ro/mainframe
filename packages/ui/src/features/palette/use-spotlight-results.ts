@@ -23,6 +23,7 @@ export interface SpotlightRow {
   title: string;
   sub?: string;
   custom?: SessionItem['custom'];
+  sessionRef?: { workerId: string; id: string };
   preview?: { text: string; term: string; speaker: string };
   hint?: string;
   tag?: string;

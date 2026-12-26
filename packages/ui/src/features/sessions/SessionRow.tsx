@@ -1,3 +1,4 @@
+import { unseenFailure, useSeenFailures } from './seen-failures';
 /**
  * One session in the sidebar list.
  *
@@ -69,10 +70,10 @@ function SessionRowInner({
   // A session showing in the workspace gets the dimmed selection tint — the
   // conversation itself keeps the native full data-active treatment.
   const inWorkspace = useMountedConversations((s) => s.viewed.has(item.id));
+  const failed = useSeenFailures((seen) => unseenFailure(seen, item));
   const unread = useUnreadStore(
-    (s) => isSessionUnread(item, s.unread) || !!(custom.sideChatId && s.unread.has(custom.sideChatId)),
+    (s) => failed || isSessionUnread(item, s.unread) || !!(custom.sideChatId && s.unread.has(custom.sideChatId)),
   );
-  const outcome = useUnreadStore((s) => s.outcomes?.get(item.remoteId ?? item.id));
   const elsewhere = useIsSelectionElsewhere(item.remoteId ?? item.id);
   const [isRenaming, setIsRenaming] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -187,7 +188,7 @@ function SessionRowInner({
                     item={item}
                     title={title}
                     unread={unread}
-                    failed={outcome?.failed}
+                    failed={failed}
                     offline={offline}
                     projectName={projectName}
                     actionsSlot={
@@ -220,9 +221,7 @@ function SessionRowInner({
             </HoverCardTrigger>
             <HoverCardContent ref={meta.cardRef} {...meta.cardProps} side="right" align="start">
               <SessionMetaCard
-                activity={
-                  <SessionActivity id={item.remoteId ?? item.id} custom={custom} outcome={outcome} unread={unread} />
-                }
+                activity={<SessionActivity custom={custom} unread={unread} />}
                 title={title}
                 projectId={custom.projectId}
                 projectName={projectName}
