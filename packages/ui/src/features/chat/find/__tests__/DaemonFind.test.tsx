@@ -270,6 +270,29 @@ it('lists each match with the words around it, whether or not the page draws its
   expect(before(rows[3]!)).toMatch(/and a $/);
 });
 
+it('quotes a later match of a folded reply in its own words, from the item it is in', async () => {
+  const said = (itemId: string, text: string) => ({
+    ...{ type: 'text', text },
+    providerMetadata: { mainframe: { itemId } },
+  });
+  f.messages = [
+    {
+      ...{ id: 'folded', role: 'assistant' },
+      content: [
+        said('one', 'A needle in the first item.'),
+        said('two', 'Lost the needle. Then found a needle in May.'),
+      ],
+    },
+  ];
+  f.search.mockResolvedValue({
+    total: 1,
+    matches: [{ containerId: 'folded', itemId: 'two', occurrence: 1 }],
+  });
+  await list('needle');
+  const mark = screen.getByTestId('chat-find-result-0').querySelector('mark')!;
+  expect(mark.nextSibling).toHaveTextContent('in May.');
+});
+
 it('marks the drawn word when its reply also matches where nothing is drawn, such as a link’s address', async () => {
   const marked = new Map<string, Set<Range>>();
   vi.stubGlobal('CSS', { ...globalThis.CSS, highlights: marked, escape: (value: string) => value });

@@ -1,11 +1,17 @@
-import { useContext } from 'react';
+import { useContext, useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import { FindContext } from './find-in-chat-store';
-import { matchPreview } from './match-preview';
+import { matchPreviews } from './match-preview';
 
 export function FindResults({ root, onChoose }: { root: Element | null; onChoose: (index: number) => void }) {
   const useFind = useContext(FindContext);
-  const { matches, activeIndex, query } = useFind();
+  const { matches, activeIndex, query, loaded } = useFind();
+  // Read again when a search answers, not on every step through its matches.
+  const previewOf = useMemo(
+    () => matchPreviews(query, root, loaded),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- new matches come with a changed page
+    [query, root, loaded, matches],
+  );
   const start = Math.max(0, activeIndex - 3);
   return (
     <div
@@ -13,7 +19,7 @@ export function FindResults({ root, onChoose }: { root: Element | null; onChoose
       className="absolute inset-x-0 top-full z-30 max-h-52 overflow-auto rounded-b-md border bg-popover shadow-mf-pop"
     >
       {matches.slice(start, start + 7).map((match, i) => {
-        const { author, time, before, hit, after } = matchPreview(match, query, root);
+        const { author, time, before, hit, after } = previewOf(match);
         const index = start + i;
         return (
           <button
