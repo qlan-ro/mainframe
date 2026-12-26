@@ -173,19 +173,24 @@ impl ChatManager {
     }
 
     /// Search must not activate every session or restore its pending permissions.
-    pub async fn search_history_rows(
+    pub async fn index_conversation<T: Send + 'static>(
         &self,
         chat_id: &str,
-    ) -> Result<Vec<mainframe_types::display::DisplayMessage>, AdapterError> {
+        build: impl FnOnce(&[mainframe_types::display::DisplayMessage]) -> T + Send + 'static,
+    ) -> Result<T, AdapterError> {
         let raw = match self.cached_messages(chat_id) {
             Some(messages) => messages,
             None => self.read_history(chat_id).await?.0,
         };
-        let categories = self.shared.deps.get_tool_categories(chat_id);
-        Ok(self
-            .shared
-            .deps
-            .prepare_messages_for_client(chat_id, &raw, categories.as_ref()))
+        let deps = self.shared.deps.clone();
+        let id = chat_id.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let categories = deps.get_tool_categories(&id);
+            let rows = deps.prepare_messages_for_client(&id, &raw, categories.as_ref());
+            build(&rows)
+        })
+        .await
+        .map_err(|_| AdapterError::Message("Could not index this session".into()))
     }
 
     /// Display history + transcript presence in one typed result, so the REST

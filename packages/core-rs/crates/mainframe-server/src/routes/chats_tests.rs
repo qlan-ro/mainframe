@@ -295,3 +295,6 @@ async fn conversation_search_returns_the_last_visible_match_and_elapsed_time() {
     assert!(answer["elapsedMs"].is_u64());
     assert_eq!(answer["skipped"], 0);
 }
+
+#[path = "conversation_search_bench.rs"]
+mod timing;

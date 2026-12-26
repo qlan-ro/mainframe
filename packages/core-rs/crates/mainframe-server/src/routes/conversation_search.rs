@@ -10,10 +10,11 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
+use futures_util::{StreamExt, stream};
 use mainframe_acp::history_search::ConversationIndex;
 use serde::Deserialize;
 use serde_json::json;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Semaphore};
 
 use crate::{
     ctx::AppCtx,
@@ -30,12 +31,13 @@ struct Search {
 struct Entry {
     id: String,
     revision: String,
-    index: ConversationIndex,
+    index: Arc<ConversationIndex>,
 }
 
 #[derive(Default)]
 struct Index {
-    entries: VecDeque<Entry>,
+    entries: HashMap<String, Entry>,
+    order: VecDeque<String>,
     bytes: usize,
 }
 
@@ -45,52 +47,75 @@ impl Index {
         if entry.index.bytes() > LIMIT || entry.index.bytes() == 0 {
             return;
         }
+        if let Some(old) = self.entries.remove(&entry.id) {
+            self.bytes -= old.index.bytes();
+            self.order.retain(|id| id != &entry.id);
+        }
         self.bytes += entry.index.bytes();
-        self.entries.push_back(entry);
-        while self.bytes > LIMIT || self.entries.len() > 2048 {
-            if let Some(old) = self.entries.pop_front() {
+        self.order.push_back(entry.id.clone());
+        self.entries.insert(entry.id.clone(), entry);
+        while self.bytes > LIMIT || self.entries.len() > 16384 {
+            if let Some(old) = self
+                .order
+                .pop_front()
+                .and_then(|id| self.entries.remove(&id))
+            {
                 self.bytes -= old.index.bytes();
             }
         }
     }
+}
 
+const READERS: usize = 4;
+struct Searches {
+    cache: Mutex<Index>,
+    slots: Semaphore,
+}
+impl Searches {
     async fn lookup(
-        &mut self,
+        &self,
         ctx: &AppCtx,
-        id: String,
+        id: &str,
         revision: String,
         query: &str,
     ) -> Result<Option<String>, ()> {
-        if let Some(entry) = self
+        let _slot = self.slots.acquire().await.map_err(|_| ())?;
+        let cached = self
+            .cache
+            .lock()
+            .await
             .entries
-            .iter()
-            .rev()
-            .find(|e| e.id == id && e.revision == revision)
-        {
-            return Ok(entry.index.latest(query));
-        }
-        let rows = ctx
-            .chat
-            .chat_manager
-            .search_history_rows(&id)
+            .get(id)
+            .filter(|e| e.revision == revision)
+            .map(|e| e.index.clone());
+        let index = match cached {
+            Some(index) => index,
+            None => {
+                let index = Arc::new(
+                    ctx.chat
+                        .chat_manager
+                        .index_conversation(id, ConversationIndex::build)
+                        .await
+                        .map_err(|_| ())?,
+                );
+                self.cache.lock().await.insert(Entry {
+                    id: id.to_owned(),
+                    revision,
+                    index: index.clone(),
+                });
+                index
+            }
+        };
+        let term = query.to_owned();
+        tokio::task::spawn_blocking(move || index.latest(&term))
             .await
-            .map_err(|_| ())?;
-        let index = tokio::task::spawn_blocking(move || ConversationIndex::build(&rows))
-            .await
-            .map_err(|_| ())?;
-        let snippet = index.latest(query);
-        self.insert(Entry {
-            id,
-            revision,
-            index,
-        });
-        Ok(snippet)
+            .map_err(|_| ())
     }
 }
 
 async fn search(
     State(ctx): State<Arc<AppCtx>>,
-    Extension(index): Extension<Arc<Mutex<Index>>>,
+    Extension(index): Extension<Arc<Searches>>,
     body: Bytes,
 ) -> Response {
     let start = Instant::now();
@@ -127,28 +152,32 @@ async fn search(
 pub(super) fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/chats/search/text", post(search))
-        .layer(Extension(Arc::new(Mutex::new(Index::default()))))
+        .layer(Extension(Arc::new(Searches {
+            cache: Mutex::default(),
+            slots: Semaphore::new(READERS),
+        })))
 }
 
 async fn match_sessions(
     ctx: &AppCtx,
-    index: &Mutex<Index>,
+    index: &Searches,
     ids: Vec<String>,
     revisions: &mut HashMap<String, String>,
     query: &str,
 ) -> (Vec<serde_json::Value>, usize) {
     let mut hits = Vec::new();
     let mut skipped = 0;
-    for id in ids {
-        let Some(revision) = revisions.remove(&id) else {
-            continue;
-        };
-        match index
-            .lock()
-            .await
-            .lookup(ctx, id.clone(), revision, query)
-            .await
-        {
+    let sessions = ids
+        .into_iter()
+        .filter_map(|id| revisions.remove(&id).map(|revision| (id, revision)));
+    let mut results = stream::iter(sessions)
+        .map(|(id, revision)| async move {
+            let result = index.lookup(ctx, &id, revision, query).await;
+            (id, result)
+        })
+        .buffered(READERS);
+    while let Some((id, result)) = results.next().await {
+        match result {
             Ok(Some(snippet)) => hits.push(json!({"id": id, "snippet": snippet})),
             Ok(None) => (),
             Err(()) => skipped += 1,
