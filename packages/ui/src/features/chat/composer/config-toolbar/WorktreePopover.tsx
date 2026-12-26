@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactElement } from 'react';
 import { FolderOpen, Loader2 } from 'lucide-react';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { Chat, BranchInfo } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
@@ -118,7 +118,7 @@ interface DestinationsProps {
 }
 
 function Destinations({ port, chat, disabled, move }: DestinationsProps) {
-  const [data, setData] = useState<{ branches: string[]; current: string; worktrees: WorktreeEntry[] }>();
+  const [data, setData] = useState<{ branches: BranchInfo[]; current: string; worktrees: WorktreeEntry[] }>();
   const [error, setError] = useState<string>();
   const { projectId, id: chatId, worktreePath } = chat;
   useEffect(() => {
@@ -130,7 +130,7 @@ function Destinations({ port, chat, disabled, move }: DestinationsProps) {
       .then(([branches, trees]) => {
         if (cancelled) return;
         setData({
-          branches: branches?.local.map((branch) => branch.name) ?? [],
+          branches: branches?.local ?? [],
           current: branches?.current ?? '',
           worktrees: trees.filter((tree) => tree.path !== worktreePath),
         });

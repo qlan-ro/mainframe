@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useBranchSelection } from './use-branch-selection';
 import { FolderGit2, FolderPlus, Loader2, Settings2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Segmented } from '@/components/ui/segmented';
 import { Command, CommandGroup, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
 
 import { MENU_DETAIL, MENU_ITEM, MENU_SEPARATOR } from '@/components/ui/menu-item';
@@ -60,34 +60,26 @@ type Searched = DraftBranchMenuProps & {
 };
 
 function PlaceSwitch({ env, onLocal, onToggleNewWorktree, onToggleTemporary, canUseGit }: DraftBranchMenuProps) {
-  const tree = env.kind === 'new-worktree' || env.kind === 'worktree';
-  const options = [
-    ['Your folder', 'composer-branch-local', env.kind === 'local', onLocal],
-    ['Worktree', 'composer-branch-new-worktree', tree, onToggleNewWorktree],
-    ['Temporary', 'composer-temporary-toggle', env.kind === 'temporary', onToggleTemporary],
-  ] as const;
+  const value = env.kind === 'new-worktree' ? 'worktree' : env.kind;
+  const actions = { local: onLocal, worktree: onToggleNewWorktree, temporary: onToggleTemporary };
   return (
-    <div role="group" aria-label="Where to work" className="flex gap-0.5 rounded-md bg-muted p-0.5">
-      {options.map(([name, id, active, choose]) => (
-        <Button
-          key={id}
-          type="button"
-          size="sm"
-          variant={active ? 'secondary' : 'ghost'}
-          className="min-w-0 flex-1 px-1 text-xs aria-pressed:bg-card"
-          aria-pressed={active}
-          data-testid={id}
-          disabled={name === 'Worktree' && !canUseGit}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.stopPropagation();
-          }}
-          onClick={() => {
-            if (!active) choose();
-          }}
-        >
-          {name}
-        </Button>
-      ))}
+    <div
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.stopPropagation();
+      }}
+    >
+      <Segmented
+        label="Where to work"
+        value={value}
+        className="w-full"
+        size="sm"
+        options={[
+          { id: 'local', label: 'Your folder', testId: 'composer-branch-local' },
+          { id: 'worktree', label: 'Worktree', testId: 'composer-branch-new-worktree', disabled: !canUseGit },
+          { id: 'temporary', label: 'Temporary', testId: 'composer-temporary-toggle' },
+        ]}
+        onChange={(next) => actions[next]()}
+      />
     </div>
   );
 }
@@ -118,14 +110,29 @@ function CreateRow({ data, env, query, namesNewBranch, onCreateWorktree }: Searc
   );
 }
 
-function BranchRows({ data, env, checked, onPickBranch, query, namesNewBranch }: Searched) {
-  const all = data.branches?.local ?? [];
+export function BranchRows({
+  all,
+  creating,
+  checked,
+  onPickBranch,
+  query,
+  namesNewBranch,
+  disabled,
+}: {
+  all: readonly import('@qlan-ro/mainframe-types').BranchInfo[];
+  creating: boolean;
+  checked?: string | null;
+  onPickBranch: (branch: string) => void;
+  query: string;
+  namesNewBranch: boolean;
+  disabled?: boolean;
+}) {
   const names = listedBranches(all, query, checked ?? null);
   if (names.length === 0) {
-    if (query === '' || data.branches == null || namesNewBranch) return null;
+    if (query === '' || namesNewBranch) return null;
     return <p className="py-3 text-center text-sm">No branch matches.</p>;
   }
-  const heading = env.kind === 'new-worktree' ? 'Start the new worktree from' : 'Switch your folder to a local branch';
+  const heading = creating ? 'Start the new worktree from' : 'Switch your folder to a local branch';
   const more = query === '' ? all.length - names.length : 0;
   return (
     <CommandGroup heading={heading} className={GROUP}>
@@ -134,6 +141,7 @@ function BranchRows({ data, env, checked, onPickBranch, query, namesNewBranch }:
           key={name}
           className={ITEM}
           value={branchValue(name)}
+          disabled={disabled}
           data-testid={`composer-branch-option-${name}`}
           data-checked={name === checked}
           onSelect={() => onPickBranch(name)}
@@ -272,7 +280,9 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
         {error && <p className="px-2 py-2 text-xs text-fail">{error}</p>}
         {!temporary && <CreateRow {...rows} />}
         {!temporary && exactTree && <WorktreeRows {...rows} />}
-        {!temporary && props.env.kind !== 'worktree' && <BranchRows {...rows} />}
+        {!temporary && branches && props.env.kind !== 'worktree' && (
+          <BranchRows {...rows} all={branches.local} creating={props.env.kind === 'new-worktree'} />
+        )}
         <CommandSeparator className={MENU_SEPARATOR} />
         {!temporary && !exactTree && <WorktreeRows {...rows} />}
         <CommandSeparator className={MENU_SEPARATOR} />

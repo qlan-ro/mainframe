@@ -119,7 +119,7 @@ it('names a new branch on Enter when the typed name only resembles one, and list
 it('selects Worktree with Enter without also checking out the highlighted branch', async () => {
   const user = userEvent.setup();
   render(menu(local('main', 'next')));
-  screen.getByRole('button', { name: 'Worktree' }).focus();
+  screen.getByRole('radio', { name: 'Worktree' }).focus();
   await user.keyboard('{Enter}');
   expect(onToggleNewWorktree).toHaveBeenCalledOnce();
   expect(onPickBranch).not.toHaveBeenCalled();

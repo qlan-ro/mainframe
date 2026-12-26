@@ -100,6 +100,18 @@ describe('a new worktree', () => {
     expect(git.attachWorktree).not.toHaveBeenCalled();
   });
 
+  it('uses the selected base branch without switching the folder', async () => {
+    open();
+    fireEvent.click(await screen.findByTestId('composer-branch-option-dev'));
+    expect(part('enable')).toHaveTextContent('from dev');
+    const search = await find('branch-name');
+    fireEvent.change(search, { target: { value: 'feature/reset' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() =>
+      expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', 'dev', 'feature/reset'),
+    );
+  });
+
   it('offers a free name before typing', async () => {
     git.getProjectWorktrees.mockResolvedValueOnce([{ path: '/wt/session-1', branch: 'refs/heads/other' }]);
     open();

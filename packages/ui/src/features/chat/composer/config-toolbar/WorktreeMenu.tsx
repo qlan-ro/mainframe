@@ -1,3 +1,5 @@
+import { BranchRows } from '../strips/DraftBranchMenu';
+import type { BranchInfo } from '@qlan-ro/mainframe-types';
 import { useState } from 'react';
 import { useBranchSelection } from '../strips/use-branch-selection';
 import { FolderPlus } from 'lucide-react';
@@ -11,7 +13,7 @@ import { worktreeNames } from '../strips/draft-branch-labels';
 import { DETACHED_WORKTREE_REASON, suggestBranchName } from '../strips/draft-environment';
 
 interface Props {
-  branches: string[];
+  branches: BranchInfo[];
   current: string;
   worktrees: WorktreeEntry[];
   disabled: boolean;
@@ -30,11 +32,11 @@ function destinations({ branches, current, worktrees }: Props, query: string) {
   const name =
     query ||
     suggestBranchName(
-      [...branches, ...worktrees.map((tree) => worktreeNames(tree).name ?? '')],
+      [...branches.map((b) => b.name), ...worktrees.map((tree) => worktreeNames(tree).name ?? '')],
       worktrees.map((tree) => tree.path),
     );
   let reason = validateBranchName(name);
-  if (branches.includes(name)) reason = 'That branch already exists. Choose a new name.';
+  if (branches.some((b) => b.name === name)) reason = 'That branch already exists. Choose a new name.';
   const create = Boolean(current && !exact && !reason);
   const hint = exact || create ? null : (current && reason) || (!matches.length && 'No matching worktrees.');
   return { matches, name, create, hint, first: exact?.path ?? (create ? 'create' : '') };
@@ -94,9 +96,15 @@ function CreateWorktree({
 
 export function WorktreeMenu(props: Props) {
   const { current, disabled, onEnable, onAttach } = props;
+  const [base, setBase] = useState(current);
   const [query, setQuery] = useState('');
   const { matches, name, create, hint, first } = destinations(props, query.trim());
   const { reset, ...selection } = useBranchSelection(first);
+  const chooseBase = (branch: string) => {
+    setBase(branch);
+    if (props.branches.some((row) => row.name === query.trim()) || validateBranchName(query.trim())) setQuery('');
+    reset();
+  };
   const label = current ? 'Find a worktree or name a branch' : 'Find a worktree';
   return (
     <Command shouldFilter={false} {...selection} className="bg-transparent p-0">
@@ -118,8 +126,17 @@ export function WorktreeMenu(props: Props) {
             {hint}
           </p>
         )}
-        {create && (
-          <CreateWorktree current={current} name={name} disabled={disabled} onEnable={onEnable} query={query} />
+        {create && <CreateWorktree current={base} name={name} disabled={disabled} onEnable={onEnable} query={query} />}
+        {current && (
+          <BranchRows
+            creating
+            all={props.branches}
+            checked={base}
+            disabled={disabled}
+            namesNewBranch={create || matches.length > 0}
+            query={query.trim()}
+            onPickBranch={chooseBase}
+          />
         )}
         {matches.length > 0 && (
           <CommandGroup heading="Previous worktrees">
