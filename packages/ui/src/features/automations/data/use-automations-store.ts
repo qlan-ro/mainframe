@@ -68,7 +68,10 @@ interface AutomationsState {
   loadInteractions: () => Promise<void>;
   /** Fill one scope's entry: that scope's automations plus their runs, and the (scope-free) catalog and credential labels. */
   loadLibrary: (projectId: string | null) => Promise<void>;
-  /** Reads every automation again for its next run, without their run histories. A change made meanwhile wins. */
+  /**
+   * Reads every automation again for its next run, without their run histories. A change made meanwhile wins.
+   * After a load that failed it reads everything.
+   */
   refreshDefinitions: () => Promise<void>;
   patchDefinition: (definition: AutomationSummary) => void;
   removeDefinition: (id: string) => void;
@@ -159,8 +162,9 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
   },
 
   refreshDefinitions: async () => {
-    const { definitions, loading } = entryOf(get().libraries, ALL_SCOPE);
+    const { definitions, loading, loadedAt, error } = entryOf(get().libraries, ALL_SCOPE);
     if (loading) return;
+    if (loadedAt == null || error != null) return get().loadLibrary(null);
     try {
       const fresh = await get().gateway.listAutomations(null);
       set((s) => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The scope-keyed library cache: one entry per `projectId | 'all'`, and neither a load nor a patch of one evicts another. */
 import { renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import type { AutomationInteractionSummary, AutomationRunSummary, AutomationSummary } from '../../contract';
 import type { AutomationsGateway } from '../gateway';
 import { EMPTY_LIBRARY, type LibraryEntry } from '../library-cache';
@@ -180,7 +180,7 @@ it('a credential label is stored once, and only the named one is removed', () =>
 });
 
 it('a late answer to a refresh of the next runs never undoes a newer change', async () => {
-  useAutomationsStore.setState({ libraries: { all: loaded([definition('a1')]) } });
+  useAutomationsStore.setState({ libraries: { all: { ...loaded([definition('a1')]), loadedAt: 1 } } });
   const stale = slowResponse([definition('a1')]);
   serve({ listAutomations: async () => stale.response });
   const refresh = store().refreshDefinitions();
@@ -188,4 +188,14 @@ it('a late answer to a refresh of the next runs never undoes a newer change', as
   stale.land();
   await refresh;
   expect(entry('all').definitions).toMatchObject([{ id: 'a1', enabled: false }]);
+});
+
+it('a refresh after a first load that failed reads the run histories too', async () => {
+  const listAutomations = vi.fn<AutomationsGateway['listAutomations']>();
+  listAutomations.mockRejectedValueOnce(new Error('Daemon is down')).mockResolvedValue([definition('a1')]);
+  serve({ listAutomations, listRuns: async (id) => [run('r1', id)] });
+  await store().loadLibrary(null);
+  expect(entry('all').error).toBe('Daemon is down');
+  await store().refreshDefinitions();
+  expect(entry('all')).toMatchObject({ error: null, definitions: [{ id: 'a1' }], runs: [{ id: 'r1' }] });
 });
