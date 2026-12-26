@@ -1,3 +1,4 @@
+import { invitationName } from '../cloud-team/invitation-names';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import type { ReactNode } from 'react';
 import { approveText } from '@qlan-ro/mainframe-client-core/computer/notice';
@@ -95,7 +96,9 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
       return { title: item.issue.title, ask: 'Assigned to you', project: item.project.name };
     case 'invitation':
       return {
-        title: item.expired ? 'An invitation link expired' : 'An invitation link is unused',
+        title:
+          invitationName(item.project.membershipId, item.invitation.id) ||
+          (item.expired ? 'An invitation link expired' : 'An invitation link is unused'),
         ask: `${item.expired ? 'Expired' : 'Expires'} ${formatShortDate(item.invitation.expiresAt)}`,
         project: item.project.name,
       };

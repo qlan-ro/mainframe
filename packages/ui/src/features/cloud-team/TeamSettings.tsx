@@ -6,6 +6,7 @@ import type { SavedMembers } from '../cloud/known';
 import type { DeviceTrust } from '../device-trust';
 import { TabAction } from '../projects/settings/tab-action';
 import type { ProjectSetup } from './ExistingSetup';
+import { CopyInvitation } from './CopyInvitation';
 import { InviteDialog } from './InviteDialog';
 import { TeamActionDialog } from './TeamActionDialog';
 import { InvitationRows, MemberRows, MembershipRows } from './TeamRows';
@@ -30,7 +31,20 @@ export function TeamSettings(props: TeamSettingsProps) {
   const [created, setCreated] = useState(0);
   return (
     <div className="grid grid-cols-1 gap-5" data-testid="cloud-team-settings">
-      {(!project || project.role === 'owner') && <InviteButton disabled={!api} onClick={() => setInviting(true)} />}
+      {!project && <InviteButton disabled={!api} onClick={() => setInviting(true)} />}
+      {project?.role === 'owner' && (
+        <TabAction>
+          <CopyInvitation
+            key={project.membershipId}
+            project={project}
+            api={api}
+            created={() => {
+              setCreated((n) => n + 1);
+              onChanged();
+            }}
+          />
+        </TabAction>
+      )}
       {project ? (
         <Team
           key={`${project.id}:${project.membershipId}:${project.role}`}
@@ -103,7 +117,22 @@ function Team({ api, saved, project, devices, onChanged, created }: TeamProps) {
       {members.length > 0 && (
         <MemberRows members={members} project={project} act={act} devices={api ? devices : undefined} />
       )}
-      <InvitationRows links={roster.links} act={act} />
+      <InvitationRows
+        member={project.membershipId}
+        links={roster.links}
+        act={act}
+        replace={(id) => (
+          <CopyInvitation
+            replace={id}
+            project={project}
+            api={api}
+            created={() => {
+              reload();
+              onChanged();
+            }}
+          />
+        )}
+      />
       <MembershipRows project={project} alone={members.length === 1} act={act} />
       <TeamActionDialog
         action={action}

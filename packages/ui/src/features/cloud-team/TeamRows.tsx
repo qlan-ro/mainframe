@@ -1,3 +1,5 @@
+import { Input } from '@/components/ui/input';
+import { useInvitationNames, nameInvitation } from './invitation-names';
 import { UnlinkIcon, UserMinusIcon, UserRoundCogIcon } from 'lucide-react';
 import type { CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
@@ -67,20 +69,38 @@ function MemberMenu({ member, act }: { member: KnownMember; act: NonNullable<Act
   );
 }
 
-export function InvitationRows({ links, act }: { links: readonly CloudInvitation[]; act: Act }) {
+export function InvitationRows({
+  member,
+  links,
+  act,
+  replace,
+}: {
+  member: string;
+  links: readonly CloudInvitation[];
+  act: Act;
+  replace: (id: string) => React.ReactNode;
+}) {
+  const names = useInvitationNames((s) => s.names);
   if (!act || links.length === 0) return null;
   return (
     <SettingGroup title="Pending invitations">
+      <p className="text-xs text-muted-foreground">
+        Links can’t be shown again. Replace a link to copy a new one and withdraw the old one.
+      </p>
       {links.map((link) => {
         const expires = formatDateTime(link.expiresAt);
         const testId = `cloud-team-pending-${link.id}`;
         return (
-          <SettingRow
-            key={link.id}
-            label="Invitation link"
-            description={`Not used yet. Expires ${expires}. The link can’t be shown again. Withdraw it to replace it.`}
-            testId={testId}
-          >
+          <SettingRow key={link.id} label="Invitation link" description={`Expires ${expires}`} testId={testId}>
+            <Input
+              className="max-w-40"
+              aria-label="Who is it for?"
+              placeholder="Who is it for?"
+              data-testid={testId + '-name'}
+              value={names[JSON.stringify([member, link.id])] ?? ''}
+              onChange={(e) => nameInvitation(member, link.id, e.target.value)}
+            />
+            {replace(link.id)}
             <RowMenu label={`Manage the invitation link that expires ${expires}`} testId={`${testId}-manage`}>
               <DropdownMenuItem
                 variant="destructive"

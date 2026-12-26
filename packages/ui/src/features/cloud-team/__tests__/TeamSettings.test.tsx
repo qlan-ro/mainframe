@@ -56,7 +56,7 @@ describe('inviting', () => {
   });
 
   it('creates a link once, copies it and shows when it expires', async () => {
-    const { user, props } = setup();
+    const { user, props } = setup({ project: null });
     await user.click(await screen.findByTestId('cloud-team-invite-open'));
     await user.click(screen.getByTestId('cloud-team-invite-create'));
     expect(await screen.findByTestId('cloud-team-invite-link')).toHaveValue(invitationUrl);
@@ -89,13 +89,15 @@ describe('inviting', () => {
     expect(api.promote).toHaveBeenCalledOnce();
   });
 
-  it('describes the shared project, not the local copy it is opened from', async () => {
-    const { user } = setup({ local: { id: 'my-local-copy', name: 'Private folder' } });
+  it('copies a link once for a shared project without displaying it again', async () => {
+    const { user, api } = setup();
     await user.click(await screen.findByTestId('cloud-team-invite-open'));
-    const dialog = screen.getByTestId('cloud-team-invite-dialog');
-    expect(dialog).toHaveTextContent('Invite to Northwind');
-    expect(dialog).not.toHaveTextContent(/my-local-copy|private folder/i);
-    expect(dialog).toHaveTextContent(/New members can use the workers .* read the shared bot conversations/);
+    expect(await navigator.clipboard.readText()).toBe(invitationUrl);
+    expect(api.invite).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull();
+    await user.type(await screen.findByTestId('cloud-team-pending-inv-1-name'), 'Alex');
+    await choose(user, 'cloud-team-pending-inv-1-manage', 'cloud-team-withdraw-inv-1');
+    expect(await screen.findByRole('alertdialog')).toHaveAccessibleName('Withdraw the invitation for Alex?');
   });
 });
 

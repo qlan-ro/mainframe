@@ -1,3 +1,4 @@
+import { invitationName } from './invitation-names';
 import type { CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import {
   AlertDialog,
@@ -36,7 +37,14 @@ export function TeamActionDialog({
   onClose,
   onConfirm,
 }: TeamActionDialogProps) {
-  const copy = action ? describeAction(action, project.name, pendingLinks) : null;
+  const copy = action
+    ? describeAction(
+        action,
+        project.name,
+        pendingLinks,
+        action.kind === 'withdraw' ? invitationName(project.membershipId, action.link.id) : '',
+      )
+    : null;
   return (
     <AlertDialog open={action !== null} onOpenChange={(open) => !open && !busy && onClose()}>
       <AlertDialogContent data-testid="cloud-team-action-dialog">
@@ -70,7 +78,7 @@ export function TeamActionDialog({
   );
 }
 
-function describeAction(action: TeamAction, project: string, pendingLinks: number) {
+function describeAction(action: TeamAction, project: string, pendingLinks: number, recipient: string) {
   switch (action.kind) {
     case 'remove': {
       const { name } = action.member;
@@ -94,7 +102,7 @@ function describeAction(action: TeamAction, project: string, pendingLinks: numbe
     }
     case 'withdraw':
       return {
-        title: 'Withdraw this invitation?',
+        title: recipient ? 'Withdraw the invitation for ' + recipient + '?' : 'Withdraw this invitation?',
         description: `The link stops working. You can create a new one for ${project} at any time.`,
         confirm: 'Withdraw link',
         pending: 'Withdrawing…',
