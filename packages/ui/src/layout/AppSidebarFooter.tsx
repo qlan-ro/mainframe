@@ -4,7 +4,6 @@ import { lazy, Suspense } from 'react';
 import { Settings } from 'lucide-react';
 import { AccountButton } from '@/features/daemon/AccountButton';
 import { openSettings } from '@/features/settings/open-settings';
-import { chordHint } from '@/features/shortcuts/chord-hint';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { useSettingsStore } from '@/store/settings';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -17,7 +16,6 @@ export function AppSidebarFooter() {
   const painted = useAfterFirstPaint();
   const inSettings = useUiPrefs((s) => s.sidebarView === 'settings');
   const onAccount = useSettingsStore((s) => s.activeTab === 'account');
-  const chord = chordHint('app.settings');
   return (
     <div data-testid="sidebar-footer" className="flex h-12 shrink-0 items-center gap-1 px-2">
       <div className="min-w-0 flex-1">
@@ -36,7 +34,7 @@ export function AppSidebarFooter() {
       <TitleBarButton
         testId="sidebar-settings"
         label="Settings"
-        hint={chord == null ? 'Settings' : `Settings\u00a0\u00a0${chord}`}
+        shortcut="app.settings"
         on={inSettings && !onAccount}
         onClick={() => openSettings(onAccount ? 'general' : undefined)}
       >

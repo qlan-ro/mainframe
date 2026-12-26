@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import type { TokenRef } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
+import { matchesQuery, MenuListSearch, SEARCH_ABOVE } from '../parts/MenuListSearch';
 import { sourceKindStyle, tokenIcon } from './TokenChip';
 
 export interface TokenPickerProps {
@@ -126,13 +127,16 @@ export function TokenPicker({ tokens, onInsert, testId }: TokenPickerProps) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const hasTokens = tokens.length > 0;
-  const groups = groupBySource(tokens);
+  const [query, setQuery] = useState('');
+  const found = tokens.filter((t) => matchesQuery(query, t.label, t.source, ...(t.fields ?? [])));
+  const groups = groupBySource(found);
 
   return (
     <DropdownMenu
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
+        setQuery('');
         if (!next) setExpanded(null);
       }}
     >
@@ -151,6 +155,15 @@ export function TokenPicker({ tokens, onInsert, testId }: TokenPickerProps) {
         </DropdownMenuTrigger>
       </Hint>
       <DropdownMenuContent data-testid={`${testId}-menu`} align="start" className="max-h-80 w-64">
+        {tokens.length > SEARCH_ABOVE && (
+          <MenuListSearch
+            query={query}
+            onQuery={setQuery}
+            label="Search values"
+            empty={found.length === 0}
+            testId={`${testId}-search`}
+          />
+        )}
         {groups.map((group) => (
           <DropdownMenuGroup key={group.source}>
             <DropdownMenuLabel>{group.source}</DropdownMenuLabel>

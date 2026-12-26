@@ -12,7 +12,7 @@ export function useOpenWorkerSession(): (session: SessionRef) => void {
     (session) =>
       void openSession(session).catch((error: unknown) => {
         if (error instanceof WorkerOffline) return showAwaySession(session);
-        mfToast.error('Couldn’t open session', { description: error instanceof Error ? error.message : undefined });
+        mfToast.error('Couldn’t open the session', { description: error instanceof Error ? error.message : undefined });
       }),
     [openSession],
   );

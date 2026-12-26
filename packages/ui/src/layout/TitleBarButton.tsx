@@ -6,14 +6,17 @@
 import type { ComponentProps } from 'react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
+import type { ShortcutId } from '@/features/shortcuts/registry';
 import { cn } from '@/lib/utils';
 
 interface TitleBarButtonProps extends Omit<ComponentProps<typeof Button>, 'variant'> {
   testId: string;
   /** Accessible name: an icon-only control has no other. */
   label: string;
-  /** Tooltip text, when it says more than the name (a chord, the next state). */
+  /** Tooltip text, when it says more than the name (the next state). */
   hint?: string;
+  /** Its key shows in the tooltip, and on the button while ⌘ is held. */
+  shortcut?: ShortcutId;
   /** Pressed state; leave out for a button that is not a toggle. */
   on?: boolean;
 }
@@ -22,13 +25,14 @@ export function TitleBarButton({
   testId,
   label,
   hint,
+  shortcut,
   on,
-  size = 'icon-sm',
+  size = 'icon',
   className,
   ...props
 }: TitleBarButtonProps) {
   return (
-    <Hint label={hint ?? label}>
+    <Hint label={hint ?? label} shortcut={shortcut}>
       <Button
         data-testid={testId}
         aria-label={label}

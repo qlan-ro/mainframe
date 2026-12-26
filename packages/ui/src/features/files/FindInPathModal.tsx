@@ -12,7 +12,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SearchContentResult } from '@qlan-ro/mainframe-types';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -170,11 +170,11 @@ export function FindInPathModal() {
           </DialogTitle>
           {scope?.scopeType === 'directory' && (
             <div className="flex shrink-0 items-center gap-1.5">
-              <Checkbox
+              <Switch
                 id="find-in-path-include-ignored"
                 data-testid="find-in-path-include-ignored"
                 checked={includeIgnored}
-                onCheckedChange={(value) => setIncludeIgnored(value === true)}
+                onCheckedChange={setIncludeIgnored}
               />
               <Label htmlFor="find-in-path-include-ignored" className="text-xs text-muted-foreground">
                 Include ignored

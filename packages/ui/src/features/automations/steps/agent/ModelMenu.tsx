@@ -9,6 +9,7 @@
  * turns Auto into Interactive for a provider without it, as a chat's provider
  * switch does.
  */
+import { useState } from 'react';
 import { Bot } from 'lucide-react';
 import type { AdapterInfo, AdapterModel, ProviderConfig } from '@qlan-ro/mainframe-types';
 import {
@@ -24,6 +25,7 @@ import { resolveModel } from '@/lib/cli-model';
 import { matchCatalogModel } from '@/lib/model-catalog';
 import { useAdapters } from '@/store/adapters';
 import type { AskAgentStep } from '../../contract';
+import { matchesQuery, MenuListSearch, SEARCH_ABOVE } from '../../parts/MenuListSearch';
 import { ChipButton } from './ChipButton';
 import { resolveStepAdapter } from './resolve-step-adapter';
 
@@ -59,6 +61,7 @@ function pickModel(adapter: AdapterInfo, model: string, permissionMode: string |
 
 export function ModelMenu({ adapterId, model, permissionMode, saved, onOpen, onChange, testId }: ModelMenuProps) {
   const adapters = useAdapters();
+  const [query, setQuery] = useState('');
   const activeAdapter = resolveStepAdapter(adapters, adapterId);
   const activeModel = activeAdapter ? runModel(activeAdapter, model, saved) : UNKNOWN_MODEL;
 
@@ -75,10 +78,19 @@ export function ModelMenu({ adapterId, model, permissionMode, saved, onOpen, onC
     );
   }
 
+  const all = adapters.flatMap((a) => a.models);
+  const found = adapters
+    .map((a) => ({ ...a, models: a.models.filter((m) => matchesQuery(query, m.label, a.name)) }))
+    .filter((a) => a.models.length > 0 || !query.trim());
   const label = activeAdapter ? `Model: ${activeAdapter.name} · ${activeModel.label}` : activeModel.label;
 
   return (
-    <DropdownMenu onOpenChange={(open) => open && onOpen()}>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        setQuery('');
+        if (open) onOpen();
+      }}
+    >
       {/* Hint WRAPS the trigger — inside it, TooltipTrigger's asChild would
           swallow the menu's own ref and onClick. */}
       <Hint label={label}>
@@ -95,7 +107,16 @@ export function ModelMenu({ adapterId, model, permissionMode, saved, onOpen, onC
         collisionPadding={8}
         className="max-h-[min(320px,var(--radix-dropdown-menu-content-available-height))] w-44 min-w-0 max-w-[calc(100dvw-1rem)]"
       >
-        {adapters.map((a) => (
+        {all.length > SEARCH_ABOVE && (
+          <MenuListSearch
+            query={query}
+            onQuery={setQuery}
+            label="Search models"
+            empty={found.length === 0}
+            testId={`${testId}-model-search`}
+          />
+        )}
+        {found.map((a) => (
           <div key={a.id}>
             <DropdownMenuLabel>{a.name}</DropdownMenuLabel>
             {a.models.map((m) => (

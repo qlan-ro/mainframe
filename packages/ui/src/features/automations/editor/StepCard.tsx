@@ -2,6 +2,7 @@ import { StepHeading, type Controls } from './StepHeading';
 import { useContext } from 'react';
 import { IssueFocusContext } from './issue-focus';
 import { createElement, useState, type FC } from 'react';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { cn } from '@/lib/utils';
 import type { ActionCatalogEntry, AutomationStep } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
@@ -109,7 +110,11 @@ function StepFields({ step, onChange, tokens, catalog, failure }: StepCardProps 
       data-testid={`automations-step-config-${step.id}`}
       className="border-t-[0.5px] border-border pt-3 pr-3 pb-3 pl-3"
     >
-      {failure && <p className="mb-2 break-words text-body text-fail">{failure}</p>}
+      {failure && (
+        <div className="mb-2">
+          <FieldMessage error={failure} />
+        </div>
+      )}
       <StepConfig
         kind={step.kind}
         props={{ step, onChange, tokens, catalog, testId: `automations-step-config-${step.id}` }}

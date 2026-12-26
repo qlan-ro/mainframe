@@ -1,5 +1,4 @@
 import { Moon, Search, Sun } from 'lucide-react';
-import { chordHint } from '@/features/shortcuts/chord-hint';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useTheme } from '@/store/theme';
 import { TitleBarButton } from './TitleBarButton';
@@ -21,8 +20,6 @@ function ThemeButton() {
 }
 
 export function TitleBarActions() {
-  const searchChord = chordHint('app.search-palette');
-
   return (
     <div
       data-testid="title-bar-actions"
@@ -34,7 +31,7 @@ export function TitleBarActions() {
         testId="main-toolbar-search"
         data-tut="search"
         label="Search"
-        hint={searchChord == null ? 'Search' : `Search\u00a0\u00a0${searchChord}`}
+        shortcut="app.search-palette"
         onClick={() => emitSurfaceIntent({ type: 'open-search-palette' })}
       >
         <Search className="size-4" />

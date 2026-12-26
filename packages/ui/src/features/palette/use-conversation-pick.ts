@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import { useAui } from '@assistant-ui/react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
 import { useFindInChatStore } from '../chat/find/find-in-chat-store';
 import { useSwitchToWorker } from '../daemon/use-switch-to-worker';
@@ -23,11 +24,11 @@ export function useConversationPick(showChat: () => void) {
     try {
       if (getActiveDaemon().id !== worker) await switchWorker(worker, current);
       if (!current()) return;
-      if (getActiveDaemon().id !== worker) throw new Error();
+      if (getActiveDaemon().id !== worker) throw new Error('The worker didn’t answer.');
       showChat();
       usePick.setState({ pick: { worker, id, term, current } });
-    } catch {
-      if (current()) mfToast.error('Couldn’t open the session on that worker.');
+    } catch (error) {
+      if (current()) mfToast.error('Couldn’t open the session', { description: errorMessage(error) });
     }
   };
 }

@@ -11,8 +11,8 @@
  * The fork is read at once so the list picks it up promptly; until
  * it does, the tab says it is opening.
  *
- * On failure the daemon's own message is shown verbatim (spec: "an error
- * toast shows the daemon's failure message") and nothing else happens.
+ * On failure a toast gives the daemon's own message as the reason, and nothing
+ * else happens.
  *
  * Returns a Promise so callers (and tests) can await settlement; menu
  * `onSelect` handlers ignore it under TypeScript's void-return compatibility.
@@ -21,6 +21,7 @@ import { NativeSessionNavigation } from '@/features/chat/thread/native-session-n
 import { useCallback, useContext } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { forkChat } from '@/lib/api/chats';
+import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
 import { isDraftThread } from '@/features/workspace-chat/open-session';
 import { openLateChat } from '@/features/workspace-chat/late-chat';
@@ -60,7 +61,7 @@ export function useForkChat(): ForkChatFn {
         } else if (aui.threads.getState().mainThreadId === mainThreadId) aui.threads.switchToThread(chat.id);
         void refreshChats(aui.threads, [chat.id]);
       } catch (err) {
-        mfToast.error(err instanceof Error ? err.message : 'Fork failed');
+        mfToast.error('Couldn’t fork the session', { description: errorMessage(err) });
       }
     },
     [port, aui, openNative],
