@@ -1,6 +1,7 @@
 import { GutterMarker, gutter, EditorView, keymap, ViewPlugin } from '@codemirror/view';
 import { StateField, StateEffect } from '@codemirror/state';
 import type { EditorState, Extension } from '@codemirror/state';
+import { chordHint } from '@/features/shortcuts/chord-hint';
 import { commentField } from './comment-gutter-state';
 import { resolveCommentRange } from './resolve-comment-range';
 
@@ -42,7 +43,9 @@ export class AddCommentMarker extends GutterMarker {
     // Enter stands in for it there, and a tab stop per line would keep Tab from the text.
     btn.tabIndex = -1;
     btn.className = 'cm-comment-gutter-add';
-    btn.setAttribute('aria-label', this.commentId ? 'Edit comment' : 'Add comment');
+    const label = this.commentId ? 'Edit comment' : 'Add comment';
+    btn.setAttribute('aria-label', label);
+    btn.title = this.commentId ? label : `${label} ${chordHint('workspace.comment')}`;
     btn.setAttribute('type', 'button');
     btn.style.cssText = [
       'width:15px',

@@ -159,6 +159,13 @@ export const SHORTCUTS = [
     group: 'Workspace',
   },
   {
+    id: 'workspace.comment',
+    chord: { code: 'KeyM', mod: true, shift: true },
+    label: 'Comment on the line you are on in a file',
+    group: 'Workspace',
+    fixed: true,
+  },
+  {
     id: 'app.search-palette',
     // ⌘K is what this palette is: a spotlight over files, sessions, symbols and
     // commands, the Slack/Linear/Notion gesture. ⌘O means "Open a file…" on
