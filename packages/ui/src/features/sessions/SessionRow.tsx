@@ -137,7 +137,9 @@ function SessionRowInner({
       onTags={openTagsFromMenu}
       onArchive={actions.onArchive}
       onOpenBeside={() => {
-        if (!openSessionBeside(aui.threads, item.id)) aui.threads.switchToThread(item.id);
+        if (openSessionBeside(aui.threads, item.id)) return;
+        takeTurn();
+        aui.threads.switchToThread(item.id);
       }}
       forkAvailability={actions.forkAvailability}
       onFork={actions.onFork}

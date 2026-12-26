@@ -27,8 +27,8 @@ beforeEach(() => {
 
 /** The thread switched to, and the front tab of its workspace once it is on screen. */
 async function navigate(id: string, getChat: () => Promise<Chat>) {
-  const switchToThread = vi.fn();
-  await navigateToSession(id, { switchToThread, getChat });
+  const switchToThread = vi.fn(async (_id: string) => true);
+  expect(await navigateToSession(id, { isCurrent: () => true, switchToThread, getChat })).toBe(true);
   expect(switchToThread).toHaveBeenCalledTimes(1);
   const thread = switchToThread.mock.calls[0]![0] as string;
   useLayoutStore.getState().setActiveSession(thread);
@@ -60,4 +60,24 @@ it.each([
   ['the id itself when the daemon cannot answer', () => Promise.reject(new Error('not found')), 'side', undefined],
 ])('sends an unregistered id to %s', async (_name, getChat, thread, front) => {
   expect(await navigate('side', getChat)).toEqual({ thread, front });
+});
+
+it('opens nothing, and says so, when something else was picked while the daemon was asked', async () => {
+  const switchToThread = vi.fn(async () => true);
+  let picked = false;
+  const getChat = async () => {
+    picked = true;
+    return sideChat;
+  };
+  expect(await navigateToSession('side', { isCurrent: () => !picked, switchToThread, getChat })).toBe(false);
+  expect(switchToThread).not.toHaveBeenCalled();
+  expect(useLayoutStore.getState().sessions.size).toBe(0);
+});
+
+it.each([
+  ['fails', () => Promise.reject(new Error('not found'))],
+  ['is overtaken', async () => false],
+])('says that nothing opened when the switch %s', async (_what, switchToThread) => {
+  const getChat = async () => chat({ id: 'plain' });
+  expect(await navigateToSession('plain', { isCurrent: () => true, switchToThread, getChat })).toBe(false);
 });

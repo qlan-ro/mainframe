@@ -5,6 +5,7 @@ import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { projectSessions, sessionFolder, workingIn } from '../sessions/session-folder';
 import type { BranchActionsProps } from './use-branch-actions';
 import { baseName, isSameWorktree } from './same-worktree';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 
 export interface FolderSessions {
   /** The name of the folder this menu works in. */
@@ -40,7 +41,10 @@ export function useBranchSessions({ projectId, chatId, folder }: BranchActionsPr
       here,
       latestIn,
       working: workingIn(sessions, path, projects).length > 0,
-      openSession: (id: string) => void aui.threads.switchToThread(id),
+      openSession(id: string) {
+        takeTurn();
+        aui.threads.switchToThread(id);
+      },
     };
   }, [aui, threads, projects, projectId, chatId, folder]);
 }

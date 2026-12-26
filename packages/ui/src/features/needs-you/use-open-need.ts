@@ -11,6 +11,7 @@ import { useOpenArtifact } from '../projects/page/open-artifact';
 import { workerLabel } from '../projects/placement/worker-client';
 import { useOpenSettingsHere } from '../projects/open-settings-here';
 import { openTakenOver, openTakeOver } from '../session-moves/hand-off-request';
+import { takeTurn } from '../sessions/navigation-turn';
 import { onlineSession, sessionRef } from '../sessions/runtime/worker-sessions';
 import { useOpenWorkerSession } from '../sessions/sidebar/use-open-worker-session';
 import { openBotChat } from '../shared-bots/listed-chats';
@@ -24,12 +25,17 @@ function openRun(runId: string) {
   openHost();
 }
 
+function openHere(aui: ReturnType<typeof useAui>, chatId: string) {
+  takeTurn();
+  aui.threads.switchToThread(chatId);
+}
+
 /** Opens a chat known by its ID only, on whichever worker has it. */
 function useOpenChatOn() {
   const aui = useAui();
   const openElsewhere = useOpenWorkerSession();
   return (workerId: string, chatId: string) => {
-    if (workerId === getActiveDaemon().id) return void aui.threads.switchToThread(chatId);
+    if (workerId === getActiveDaemon().id) return openHere(aui, chatId);
     const session = onlineSession(workerId, chatId);
     if (session) return openElsewhere(session);
     mfToast.error('Couldn’t open session', {
@@ -52,7 +58,7 @@ export function useOpenNeed() {
     switch (item.kind) {
       case 'session':
         if (item.elsewhere) return openElsewhere(sessionRef(item.elsewhere.workerId, item.session));
-        return void aui.threads.switchToThread(item.session.id);
+        return openHere(aui, item.session.id);
       case 'bot':
         return openBotChat(item.localId, item.entry, true);
       case 'automation':

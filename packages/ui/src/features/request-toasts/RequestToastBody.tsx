@@ -10,7 +10,7 @@ import { answerKey } from '../chat/gates/answers';
 import { buildAskUserQuestionResponse, buildOptionResponse } from '../chat/gates/build-control-response';
 import type { ReplyFn } from '../chat/gates/gate-types';
 import { grantLines, readSuggestions } from '../chat/gates/permission-grants';
-import { visibleLine } from '../chat/gates/visible-text';
+import { visibleLine, visibleName, visibleText } from '../chat/gates/visible-text';
 import { gateKind, gateKinds, gateWords, requestSummary, simpleQuestion, type RequestKind } from './request-model';
 
 interface Action {
@@ -46,16 +46,19 @@ interface GateBody extends Pick<RequestToast, 'description' | 'storedOrder' | 'a
   hidden: boolean;
 }
 
+const PATHS = ['cwd', 'file_path', 'path'];
+
 function toolActions(entry: ChatPermissionEntry, reply: ReplyFn): GateBody {
   const { input, suggestions } = entry.request;
   const args = Object.entries(input);
   const target = args
     .map(([key, value]) => {
-      const shown = typeof value === 'string' ? visibleLine(value) : '';
+      const spellOut = PATHS.includes(key) ? visibleName : visibleText;
+      const shown = typeof value === 'string' ? spellOut(value) : '';
       return args.length > 1 ? `${key}: ${shown}` : shown;
     })
     .join(' · ');
-  const name = visibleLine(entry.request.toolName);
+  const name = visibleName(entry.request.toolName);
   const canShowTarget =
     !entry.synthesizedRequest &&
     args.length > 0 &&
@@ -69,7 +72,7 @@ function toolActions(entry: ChatPermissionEntry, reply: ReplyFn): GateBody {
     ) &&
     target.length <= 190;
   const { updates, omitted } = readSuggestions(suggestions);
-  const grants = grantLines(updates).map(({ verb, subject, where }) => visibleLine(`${verb} ${subject} ${where}`));
+  const grants = grantLines(updates).map(({ verb, subject, where }) => `${verb} ${subject} ${where}`);
   const grantText = grants.join(', ');
   const canShowGrants = omitted.length === 0 && grantText.length <= 130;
   const actions = entry.options.flatMap((option) => {

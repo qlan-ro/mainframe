@@ -71,6 +71,8 @@ interface GateHeadProps {
   eyebrow: string;
   eyebrowClassName?: string;
   title: string;
+  /** The title went through `visible-text` already. */
+  titleSpelledOut?: boolean;
   /** Beside the title, such as how many lines change. */
   titleNote?: ReactNode;
   titleClassName?: string;
@@ -86,6 +88,7 @@ export function GateHead({
   eyebrow,
   eyebrowClassName = 'text-muted-foreground',
   title,
+  titleSpelledOut,
   titleNote,
   titleClassName,
   titleFades,
@@ -93,6 +96,7 @@ export function GateHead({
   tileClassName,
   right,
 }: GateHeadProps) {
+  const shownTitle = titleSpelledOut ? title : visibleLine(title);
   return (
     <ItemHeader className="justify-start gap-2.5 px-4 pt-3 pb-2">
       <ItemMedia
@@ -118,7 +122,7 @@ export function GateHead({
             titleClassName,
           )}
         >
-          {titleFades ? <FadeLabel>{visibleLine(title)}</FadeLabel> : visibleLine(title)}
+          {titleFades ? <FadeLabel>{shownTitle}</FadeLabel> : shownTitle}
           {titleNote}
         </ItemTitle>
         {subtitle != null && <span className="text-meta/[1.45] text-muted-foreground">{subtitle}</span>}

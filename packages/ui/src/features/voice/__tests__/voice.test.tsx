@@ -191,7 +191,7 @@ describe('a Live session', () => {
     expect(screen.getByRole('status').textContent).toBe('Waiting for your approval');
     useUiPrefs.setState({ sidebarView: 'tasks' });
     await userEvent.click(screen.getByTestId('voice-bar-open'));
-    expect(opened).toHaveBeenCalledWith('chat-1');
+    expect(opened).toHaveBeenCalledWith('chat-1', undefined);
     expect(useUiPrefs.getState().sidebarView).toBe('chats');
     app.rerender(<App chat={chat} />);
     expect(screen.queryByTestId('voice-bar')).toBeNull();

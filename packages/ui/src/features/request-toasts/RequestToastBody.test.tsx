@@ -54,6 +54,13 @@ it.each([
   expect(actions.map(({ main, label }) => (main ? `*${label}` : label))).toEqual(labels);
 });
 
+it('tells apart two files that differ by a space', () => {
+  const input = { file_path: '/repo/ a.ts' };
+  const request = { requestId: 'r', toolName: 'Read', toolUseId: 't', input, suggestions: [] };
+  const entry = { requestId: 'r', askedAt: 0, options: TOOL_OPTIONS, request };
+  expect(describeGate(entry, vi.fn(), 'chat-1').description).toBe('Read · /repo/⟨space⟩a.ts');
+});
+
 it('names what a group holds by kind', () => {
   expect(requestSummary(['question', 'tool', 'tool', 'plan'])).toBe('2 tool requests, 1 question, 1 plan');
 });

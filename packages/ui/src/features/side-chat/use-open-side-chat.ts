@@ -21,6 +21,7 @@ import { registerSideChat } from './side-chat-ids';
 import { prepareSideChat } from './side-chat-context';
 import { claimFirstOpen } from './side-chat-tab-store';
 import { openAutomaticSideChatTab, openSideChatTab } from './use-side-chat-tab';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 
 /** `activateParent` false opens it in the session on screen, whoever the parent is. */
 export type OpenSideChatFn = (parentChatId: string, activateParent?: boolean, selection?: string) => Promise<void>;
@@ -33,6 +34,7 @@ export function useOpenSideChat(): OpenSideChatFn {
     async (parentChatId: string, activateParent = true, selection?: string) => {
       const { mainThreadId } = aui.threads.getState();
       const switching = activateParent && mainThreadId !== parentChatId;
+      if (switching) takeTurn();
       const switched = switching ? aui.threads.switchToThread(parentChatId) : undefined;
       const sessionId = activateParent ? parentChatId : useLayoutStore.getState().activeSessionId;
       try {

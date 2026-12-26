@@ -123,5 +123,5 @@ it('leads from the answer back to the session that asked, by its title when it i
   expect(screen.getByText('Private question from “Launch plan”')).toBeVisible();
   vi.stubGlobal('fetch', async () => Response.json({ success: true, data: { id: 'ordinary', projectId: 'p' } }));
   fireEvent.click(screen.getByRole('button', { name: 'Back to session' }));
-  await waitFor(() => expect(fake.openOn).toHaveBeenCalledWith(getActiveDaemon().id, 'ordinary'));
+  await waitFor(() => expect(fake.openOn).toHaveBeenCalledWith(getActiveDaemon().id, 'ordinary', expect.any(Function)));
 });

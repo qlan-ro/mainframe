@@ -120,7 +120,10 @@ function Session({ port }: { port: number }) {
   useWorkerIndex();
   const aui = useAui();
   useEffect(() => {
-    setSessionNavigator((chatId) => void aui.threads.switchToThread(chatId));
+    setSessionNavigator(async (chatId) => {
+      await aui.threads.switchToThread(chatId);
+      return true;
+    });
     return () => setSessionNavigator(null);
   }, [aui]);
   const { worktreePath, projectPath, projectId, chatId, draftFolder } = useActiveIdentity();

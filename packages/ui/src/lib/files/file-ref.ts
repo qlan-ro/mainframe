@@ -123,10 +123,18 @@ export function fileOpenPaths(rawPath: string, bases: FileBases) {
   return { key: relative, absolute, path: relative };
 }
 
-/** A file under `folder` without it, and any other path whole, so two files never read alike. */
+/** Starts at a root, a home folder, a drive or a step up: read as a whole path wherever it stands. */
+const STANDS_ALONE = /^(?:[/\\~]|\.{1,2}(?:[/\\]|$)|[a-z][\w+.-]*:)/i;
+
+/**
+ * A file under `folder` without it, and any other path whole, so two files never read alike. A path that says no
+ * folder gets a `./`: where the agent stands is not known, and may not be `folder`.
+ */
 export function pathWithin(folder: string | undefined, path: string): string {
-  const inside = folder && relativeUnder(folder, path);
-  return inside && !inside.startsWith('/') ? inside : path;
+  if (!folder) return path;
+  const inside = relativeUnder(folder, path);
+  if (inside === null) return STANDS_ALONE.test(path) ? path : `./${path}`;
+  return inside && !STANDS_ALONE.test(inside) ? inside : path;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

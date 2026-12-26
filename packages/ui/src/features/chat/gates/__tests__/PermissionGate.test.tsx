@@ -173,7 +173,7 @@ it.each([
 it('hides, folds and reorders nothing in the words of a request', () => {
   // Right-to-left letters, a right-to-left override, a line break and two spaces.
   const words = '\u05E4\u05E8\u202E\nx  y';
-  const line = '\u05E4\u05E8⟨U+202E⟩⟨U+000A⟩x  y';
+  const line = '\u05E4\u05E8⟨U+202E⟩⟨U+000A⟩x⟨space⟩⟨space⟩y';
   const block = '\u05E4\u05E8⟨U+202E⟩\nx  y';
   show(
     gate(

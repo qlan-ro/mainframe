@@ -2,7 +2,7 @@
 import { parsePatch } from 'diff';
 import type { DiffHunk } from '@qlan-ro/mainframe-types';
 import { computeFallbackHunks, countDiffStats } from '../tools/shared';
-import { visibleText } from './visible-text';
+import { visibleName, visibleText } from './visible-text';
 
 export interface RequestedEdit {
   verb: string;
@@ -57,10 +57,11 @@ function codexEdit({ path, diff, kind }: CodexChange): RequestedEdit {
   const named = { path: text(path), movedTo: text(kind?.move_path) };
   if (kind?.type === 'add') return { verb: 'Create', ...named, hunks: wholeFile('+', change) };
   if (kind?.type === 'delete') return { verb: 'Delete', ...named, hunks: wholeFile('-', change) };
-  const verb = named.movedTo ? 'Move' : 'Edit';
+  const moves = named.movedTo !== undefined;
+  const verb = moves ? 'Move' : 'Edit';
   // Codex repeats where a file moves to after its diff.
   const note = `\n\nMoved to: ${named.movedTo}`;
-  const patch = named.movedTo && change.endsWith(note) ? change.slice(0, -note.length) : change;
+  const patch = moves && change.endsWith(note) ? change.slice(0, -note.length) : change;
   const hunks = patch.trim() ? readUnifiedDiff(patch) : [];
   return hunks ? { verb, ...named, hunks } : { verb, ...named, hunks: [], raw: patch };
 }
@@ -92,9 +93,13 @@ export function visibleEdits(edits: RequestedEdit[]): RequestedEdit[] {
   }));
 }
 
+// No file can be called this: `visibleText` spells out a bracket in a name.
+const NO_NAME = 'a file ⟨no name⟩';
+
+/** The verb and the files, each spelled out. */
 export function editName({ verb, path, movedTo }: RequestedEdit, shorten: (path: string) => string): string {
-  const name = path === undefined ? 'a file' : shorten(path);
-  return movedTo ? `${verb} ${name} → ${shorten(movedTo)}` : `${verb} ${name}`;
+  const name = (file: string | undefined) => (file ? visibleName(shorten(file)) : NO_NAME);
+  return movedTo === undefined ? `${verb} ${name(path)}` : `${verb} ${name(path)} → ${name(movedTo)}`;
 }
 
 /** "Edit src/a.ts", or how many files when there are several. */

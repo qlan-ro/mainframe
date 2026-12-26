@@ -18,7 +18,7 @@ vi.mock('@/lib/host', () => ({
     },
   }),
 }));
-vi.mock('@/lib/session-nav', () => ({ openSessionById: () => true, openSessionOn: vi.fn() }));
+vi.mock('@/lib/session-nav', () => ({ openSessionById: () => true, openSessionOn: vi.fn(async () => true) }));
 vi.mock('../../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
 
 const origin = { workerId: 'local', projectId: 'p' };

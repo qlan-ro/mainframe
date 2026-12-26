@@ -49,6 +49,12 @@ it.each([
   ['the folder itself', WORKTREE, WORKTREE],
   ['a backslash in a name', `${WORKTREE}/a\\b.ts`, 'a\\b.ts'],
   ['a rest that would read as another absolute path', `${WORKTREE}//etc/hosts`, `${WORKTREE}//etc/hosts`],
+  ['a rest that would read as the home folder', `${WORKTREE}/~/.zshrc`, `${WORKTREE}/~/.zshrc`],
+  ['a rest that leaves the folder', `${WORKTREE}/../a.ts`, `${WORKTREE}/../a.ts`],
+  ['a rest that would read as a drive', `${WORKTREE}/C:/a.ts`, `${WORKTREE}/C:/a.ts`],
+  ['a name that starts with two dots', `${WORKTREE}/..a`, '..a'],
+  ['a path from a folder not said', 'src/a.ts', './src/a.ts'],
+  ['a path from the folder the agent is in', '../a.ts', '../a.ts'],
 ])('shortens only what lies in the folder: %s', (_name, path, shown) => {
   expect(pathWithin(WORKTREE, path)).toBe(shown);
 });

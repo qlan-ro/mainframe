@@ -95,6 +95,10 @@ export async function signIn(role: 'owner' | 'member') {
       entry.text = text;
       return { status: 200, body: { data: structuredClone(cloud.knowledge) } };
     }
+    if (request.path.endsWith('/entries/launch') && request.method === 'DELETE') {
+      cloud.knowledge = { ...cloud.knowledge, entries: [] };
+      return { status: 200, body: { data: structuredClone(cloud.knowledge) } };
+    }
     if (request.path.endsWith('/instructions')) {
       const { instructions } = request.body as { instructions: string };
       cloud.knowledge = { ...cloud.knowledge, instructions, revision: cloud.knowledge.revision + 1 };

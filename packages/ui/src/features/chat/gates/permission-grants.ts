@@ -12,7 +12,7 @@
  */
 import type { ControlDestination, ControlUpdate, PermissionMode } from '@qlan-ro/mainframe-types';
 import { PERMISSION_MODES, permissionLabel } from '../composer/config-toolbar/permission-modes';
-import { visibleLine } from './visible-text';
+import { visibleLine, visibleName } from './visible-text';
 
 /** The modes a suggestion may switch to, in the CLI's spelling. */
 const GRANTABLE_MODES: readonly string[] = ['default', 'plan', 'acceptEdits'];
@@ -183,13 +183,13 @@ function linesFor(update: ControlUpdate): GrantLine[] {
     case 'addDirectories':
       return update.directories.map((dir) => ({
         verb: 'Work in',
-        subject: visibleLine(dir),
+        subject: visibleName(dir),
         where: where(update.destination),
       }));
     case 'removeDirectories':
       return update.directories.map((dir) => ({
         verb: 'Stop working in',
-        subject: visibleLine(dir),
+        subject: visibleName(dir),
         where: where(update.destination),
       }));
     default:

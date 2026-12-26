@@ -7,7 +7,7 @@ import { useProjectSettings } from '../../project-settings-store';
 import { resetNet, showSettings } from './worker-net';
 
 vi.mock('@/lib/host', () => ({ getHost: () => ({ daemons: { list: async () => [], getToken: async () => null } }) }));
-vi.mock('@/lib/session-nav', () => ({ openSessionById: () => true, openSessionOn: vi.fn() }));
+vi.mock('@/lib/session-nav', () => ({ openSessionById: () => true, openSessionOn: vi.fn(async () => true) }));
 vi.mock('../../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
 
 const NOTES = 'mf:local-knowledge:' + JSON.stringify([null, 'local', 'p']);

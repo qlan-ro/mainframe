@@ -1,11 +1,11 @@
 import { cn } from '@/lib/utils';
 import { GATE_BODY_INSET } from './shared/GateShell';
-import { visibleLine } from './visible-text';
+import { visibleName } from './visible-text';
 
 /** The folder a Codex edit asks to write in for the rest of the session. */
 export function requestedFolder(toolName: string, input: Record<string, unknown>): string | undefined {
   return toolName === 'file_change' && typeof input.grantRoot === 'string' && input.grantRoot
-    ? visibleLine(input.grantRoot)
+    ? visibleName(input.grantRoot)
     : undefined;
 }
 
