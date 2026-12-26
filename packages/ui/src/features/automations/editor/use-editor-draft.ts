@@ -7,11 +7,13 @@
  * there; it means every project again on close.
  *
  * Another view (Chats, Tasks, Settings) unmounts the editor, so unsaved changes
- * are parked in the nav store and picked up when it returns.
+ * are parked in the nav store and picked up when it returns. After a switch of
+ * worker they wait for the worker they were made on.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useProjects } from '@/features/sessions/use-projects';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { AutomationSummary } from '../contract';
 import { useAutomationsNav, type ParkedEditor } from '../data/use-automations-nav';
 import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
@@ -27,10 +29,13 @@ function useMirroredScope(projectId: string | null): void {
   useEffect(() => () => setScopeProjectId(null), []);
 }
 
-function useParkOnLeave(unsaved: ParkedEditor | null): void {
-  const latest = useRef(unsaved);
-  latest.current = unsaved;
-  useEffect(() => () => useAutomationsNav.getState().parkEditor(latest.current), []);
+function useParkOnLeave(unsaved: Omit<ParkedEditor, 'target' | 'workerId'> | null): void {
+  const target = useAutomationsNav((s) => s.editorTarget);
+  const [workerId] = useState(() => getActiveDaemon().id);
+  const latest = useRef<ParkedEditor | null>(null);
+  // A switch of worker takes the target away before the editor goes.
+  if (target) latest.current = unsaved && { ...unsaved, workerId, target };
+  useEffect(() => () => useAutomationsNav.getState().parkEditor(workerId, latest.current), [workerId]);
 }
 
 export function useEditorDraft() {
@@ -76,7 +81,7 @@ export function useEditorDraft() {
 
   const dirty = JSON.stringify(state) !== JSON.stringify(opened);
   useEffect(() => setEditorDirty(dirty), [dirty, setEditorDirty]);
-  useParkOnLeave(dirty && editorTarget ? { target: editorTarget, opened, state } : null);
+  useParkOnLeave(dirty ? { opened, state } : null);
 
   return {
     ...state,

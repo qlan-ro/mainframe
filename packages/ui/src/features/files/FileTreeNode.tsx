@@ -77,7 +77,6 @@ function FolderNode(props: NodeProps) {
             className="min-w-0"
             contentClassName="file-tree-path-tooltip font-mono break-all"
             delayDuration={500}
-            skipDelayDuration={0}
             disableHoverableContent
           />
         </button>
@@ -125,7 +124,6 @@ function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRo
           className="min-w-0"
           contentClassName="file-tree-path-tooltip font-mono break-all"
           delayDuration={500}
-          skipDelayDuration={0}
           disableHoverableContent
         />
       </button>

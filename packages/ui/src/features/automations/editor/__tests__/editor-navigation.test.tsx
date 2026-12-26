@@ -1,11 +1,15 @@
 /** The editor shell, driven through the nav and data stores and judged by what it sends to the gateway. */
+import { useEffect, useState } from 'react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { resetDaemonScopedStores } from '@/features/daemon/reset-daemon-scoped-stores';
 import { requestConfirm } from '@/lib/confirm-bridge';
+import { getActiveDaemon, setActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
+import { buildLocalTarget } from '@/lib/daemon/local-target';
 
-import type { AutomationStep } from '../../contract';
+import type { AutomationStep, AutomationSummary } from '../../contract';
 
 import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
@@ -80,4 +84,54 @@ it('changes survive a visit to another view, and still count as unsaved', async 
   await waitFor(() => expect(nav().editorTarget).toBeNull());
   expect(requestConfirm).toHaveBeenCalledOnce();
   expect(nav().parkedEditor).toBeNull();
+});
+
+/** Remounts the editor for each worker, as the window does. */
+function Window() {
+  const [workerId, setWorkerId] = useState(() => getActiveDaemon().id);
+  useEffect(() => subscribeActiveDaemon((target) => setWorkerId(target.id)), []);
+  return <AutomationEditor key={workerId} />;
+}
+
+function openInWindow() {
+  open([NOTIFY]);
+  cleanup();
+  render(<Window />);
+}
+
+const switchTo = (id: string) =>
+  act(() => {
+    setActiveDaemon({ ...buildLocalTarget(1), id });
+    resetDaemonScopedStores();
+  });
+
+it('unsaved changes wait for their worker and never show on another one', async () => {
+  openInWindow();
+  await type('!');
+  switchTo('studio');
+  expect(screen.queryByTestId('automations-editor')).toBeNull();
+  expect(nav()).toMatchObject({ editorTarget: null, editorDirty: false });
+
+  switchTo('local');
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup!');
+  expect(nav().editorDirty).toBe(true);
+  expect(requestConfirm).not.toHaveBeenCalled();
+});
+
+it('a save that ends after a switch closes only its own draft', async () => {
+  openInWindow();
+  const { gateway, libraries } = useAutomationsStore.getState();
+  let stored = (_automation: AutomationSummary) => {};
+  const updateAutomation = () => new Promise<AutomationSummary>((resolve) => (stored = resolve));
+  useAutomationsStore.setState({ gateway: { ...gateway, updateAutomation } });
+  await type('!');
+  await click('automations-editor-save');
+  switchTo('studio');
+  act(() => nav().openEditor({ mode: 'new' }));
+  await type('Weekly digest');
+  await act(async () => stored(libraries.all!.definitions[0]!));
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Weekly digest');
+
+  switchTo('local');
+  expect(nav().editorTarget).toBeNull();
 });

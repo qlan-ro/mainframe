@@ -68,7 +68,10 @@ interface AutomationsState {
   loadInteractions: () => Promise<void>;
   /** Fill one scope's entry: that scope's automations plus their runs, and the (scope-free) catalog and credential labels. */
   loadLibrary: (projectId: string | null) => Promise<void>;
-  /** Reads every automation again for its next run, without their run histories. A change made meanwhile wins. */
+  /**
+   * Reads every automation again for its next run, without their run histories. A change made meanwhile wins.
+   * After a load that failed it reads everything.
+   */
   refreshDefinitions: () => Promise<void>;
   patchDefinition: (definition: AutomationSummary) => void;
   removeDefinition: (id: string) => void;
@@ -104,15 +107,20 @@ async function fetchRuns(
   return { runs, runsUnknown, error };
 }
 
-export const useAutomationsStore = create<AutomationsState>((set, get) => ({
-  gateway: createFixtureGateway(),
-  scopeProjectId: null,
+/** What one worker told us. */
+const EMPTY = {
   libraries: {},
   runRevisions: {},
   interactions: [],
   waitingAgents: {},
   catalog: [],
   credentials: [],
+} satisfies Partial<AutomationsState>;
+
+export const useAutomationsStore = create<AutomationsState>((set, get) => ({
+  gateway: createFixtureGateway(),
+  scopeProjectId: null,
+  ...EMPTY,
 
   setGateway: (gateway) => set({ gateway }),
   setScopeProjectId: (scopeProjectId) => set({ scopeProjectId }),
@@ -159,8 +167,9 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
   },
 
   refreshDefinitions: async () => {
-    const { definitions, loading } = entryOf(get().libraries, ALL_SCOPE);
+    const { definitions, loading, loadedAt, error } = entryOf(get().libraries, ALL_SCOPE);
     if (loading) return;
+    if (loadedAt == null || error != null) return get().loadLibrary(null);
     try {
       const fresh = await get().gateway.listAutomations(null);
       set((s) => {
@@ -210,6 +219,13 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
 
   removeCredential: (label) => set((s) => ({ credentials: s.credentials.filter((c) => c !== label) })),
 }));
+
+/** Forgets the previous worker's automations, and what it still answers. */
+export function resetAutomationsStore(): void {
+  for (const [scope, seq] of librarySeqs) librarySeqs.set(scope, seq + 1);
+  interactionsSeq++;
+  useAutomationsStore.setState(EMPTY);
+}
 
 export const selectPendingInteractionCount = (s: AutomationsState): number => s.interactions.length;
 

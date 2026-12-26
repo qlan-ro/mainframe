@@ -104,3 +104,20 @@ it('shows a failed skill list with a retry, and creates without skills when none
     expect(projectBots.create).toHaveBeenCalledWith(41000, 'p', expect.objectContaining({ skills: [] })),
   );
 });
+
+it('keeps the keyboard in the search field, so Enter adds the highlighted skill when names are cut off', async () => {
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(200);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100);
+  const user = userEvent.setup();
+  vi.mocked(projectBots.skills).mockResolvedValue([skill('design-review'), skill('a11y-check')]);
+  render(
+    <DaemonPortProvider port={41000}>
+      <NewBotDialog id="p" close={vi.fn()} />
+    </DaemonPortProvider>,
+  );
+  await user.click(screen.getByTestId('bot-skills-add'));
+  await screen.findByTestId('bot-skills-option-a11y-check');
+  await user.tab();
+  expect(screen.getByPlaceholderText('Search skills…')).toHaveFocus();
+  vi.restoreAllMocks();
+});

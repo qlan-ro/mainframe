@@ -8,7 +8,6 @@ interface TruncatedWithTooltipProps extends Omit<ComponentPropsWithoutRef<'span'
   side?: 'top' | 'bottom' | 'left' | 'right';
   contentClassName?: string;
   delayDuration?: number;
-  skipDelayDuration?: number;
   disableHoverableContent?: boolean;
 }
 

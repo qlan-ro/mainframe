@@ -70,6 +70,7 @@ it.each<[name: string, where: Target, init: KeyboardEventInit, id: ShortcutId, c
   ['⌘=', 'terminal', cmd('Equal', { key: '=' }), 'chat.text-larger'],
   ['⌘−', 'editor', cmd('Minus', { key: '-' }), 'chat.text-smaller'],
   ['⌘− of a German keyboard, where ⌘/ stands on others,', 'window', cmd('Slash', { key: '-' }), 'chat.text-smaller'],
+  ['⌘− of a French Mac, where ⌘= stands on others,', 'window', cmd('Equal', { key: '-' }), 'chat.text-smaller'],
   ['⌘0', 'textarea', cmd('Digit0', { key: '0' }), 'chat.text-reset'],
   ['⌘;', 'textarea', cmd('Semicolon'), 'chat.project-picker'],
   ['⌘,', 'textarea', cmd('Comma'), 'app.settings'],

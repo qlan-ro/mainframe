@@ -5,20 +5,31 @@ import type { AutomationFormField, AutomationInteractionSummary } from '../contr
 import { useAutomationsStore } from '../data/use-automations-store';
 
 export type AnswerValue = string | string[];
+type Answers = Record<string, AnswerValue>;
+
+/** A field that belongs to a choice is asked only after that choice. */
+const askedFields = (fields: AutomationFormField[], answers: Answers) =>
+  fields.filter((f) => !f.showWhen || answers[f.showWhen.key] === f.showWhen.equals);
 
 export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmitted: () => void) {
   const gateway = useAutomationsStore((s) => s.gateway);
   const resolve = useAutomationsStore((s) => s.resolveInteraction);
-  const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
+  const [answers, setAnswers] = useState<Answers>({});
   const [statuses, setStatuses] = useState<Record<string, QuestionnaireItemStatus>>({});
   const [item, select] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // A field that belongs to a choice is asked only after that choice.
-  const fields = interaction.fields.filter((f) => !f.showWhen || answers[f.showWhen.key] === f.showWhen.equals);
+  const fields = askedFields(interaction.fields, answers);
   const missing = (f: AutomationFormField) => f.required && !answers[f.key]?.length;
   const current = fields.find((f) => f.key === item) ?? fields[0];
   const open = current && (statuses[current.key] ?? 'unanswered') === 'unanswered';
+
+  /** A field this hides starts over when it is asked again. */
+  function change(next: Answers) {
+    const asked = new Set(askedFields(interaction.fields, next).map((f) => f.key));
+    setAnswers(next);
+    setStatuses((all) => Object.fromEntries(Object.entries(all).filter(([key]) => asked.has(key))));
+  }
 
   async function submit() {
     if (busy || fields.some(missing)) return;
@@ -46,8 +57,11 @@ export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmi
     submit,
     /** The question on screen still needs an answer or a skip. */
     waiting: !!open,
-    answer: (key: string, value: AnswerValue) => setAnswers((all) => ({ ...all, [key]: value })),
-    clear: (key: string) => setAnswers(({ [key]: _, ...rest }) => rest),
+    answer: (key: string, value: AnswerValue) => change({ ...answers, [key]: value }),
+    clear: (key: string) => {
+      const { [key]: _, ...rest } = answers;
+      change(rest);
+    },
     setStatus: (key: string, status: QuestionnaireItemStatus) =>
       setStatuses((all) => (all[key] === status ? all : { ...all, [key]: status })),
   };
