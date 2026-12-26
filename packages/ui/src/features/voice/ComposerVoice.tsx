@@ -8,7 +8,7 @@ import { chatControllerRegistry } from '@/features/sessions/runtime/chat-control
 import { chatSubject } from './chat-subject';
 import { VoiceButton } from './VoiceButton';
 import { askForVoice, useVoiceIsHere, useVoiceUi } from './voice-session';
-import { VoicePanel } from './VoicePanel';
+import { VoicePanel, VoiceWords } from './VoicePanel';
 
 function useVoiceChat() {
   const threadId = useActiveThreadId();
@@ -40,7 +40,7 @@ function useTakeDraft(controller: ReturnType<typeof useVoiceChat>['controller'])
 export function ComposerVoicePanel() {
   const { controller, name, here } = useVoiceChat();
   useTakeDraft(controller);
-  return here ? <VoicePanel name={name} /> : null;
+  return here ? <VoicePanel inline name={name} /> : null;
 }
 
 /** Beside Send: starts voice in this chat. The microphone stays while voice is on, and says so. */
@@ -52,10 +52,24 @@ export function ComposerVoiceButton({ live = false }: { live?: boolean }) {
   return (
     <VoiceButton
       dictate={!live}
-      off={here ? 'Voice is already on' : undefined}
+      off={here ? 'End voice before dictating a message' : undefined}
       name={botName ?? 'the agent'}
       testId={live ? 'chat-composer-live' : 'chat-composer-voice'}
       start={() => void askForVoice({ ...chatSubject(controller, name, create), dictate: !live })}
     />
+  );
+}
+
+export function VoiceField() {
+  const { here } = useVoiceChat();
+  const empty = useAuiState((s) => !s.composer.text);
+  if (!here || !empty) return null;
+  return (
+    <div
+      data-voice-field=""
+      className="pointer-events-none absolute inset-x-1 top-1 text-composer-input text-muted-foreground"
+    >
+      <VoiceWords field />
+    </div>
   );
 }

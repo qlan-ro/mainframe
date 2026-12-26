@@ -1,3 +1,4 @@
+import { useInputLevel } from './platform/input-level';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import type { CaptionPiece } from '@qlan-ro/mainframe-client-core/voice/captions';
@@ -62,7 +63,7 @@ function VoiceUsage() {
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.floor(usage.elapsedMs / 1_000);
-  if (seconds === 0) return null;
+
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   return (
     <span data-testid="voice-usage" title="Voice time and its estimated cost" className="shrink-0 tabular-nums">
@@ -110,10 +111,10 @@ function usePanelPresence(name: string) {
 }
 
 /** The voice session of the chat on screen, at the top of its message box. */
-export function VoicePanel({ name }: { name: string }) {
+export function VoicePanel({ name, inline = false }: { name: string; inline?: boolean }) {
   const snapshot = useVoiceSnapshot();
   const view = useVoiceView(snapshot);
-  const caption = useVoiceUi((s) => s.caption);
+
   const panel = usePanelPresence(name);
   return (
     <section
@@ -133,10 +134,8 @@ export function VoicePanel({ name }: { name: string }) {
           <VoiceControls snapshot={snapshot} />
         </div>
       </div>
-      <div className="flex min-h-5 items-end gap-3">
-        <VoiceDetail view={view} caption={caption} />
-        <VoiceUsage />
-      </div>
+      <InputStatus />
+      {inline ? view.detail && <VoiceDetail view={view} caption={null} /> : <VoiceWords />}
       {snapshot.audience && (
         <p data-testid="voice-audience" className="wrap-anywhere">
           {snapshot.audience.readers} can read what you send.
@@ -145,5 +144,37 @@ export function VoicePanel({ name }: { name: string }) {
       <VoiceRemedies view={view} />
       <UnconfirmedWords snapshot={snapshot} />
     </section>
+  );
+}
+
+export function VoiceWords({ field = false }: { field?: boolean }) {
+  const view = useVoiceView(useVoiceSnapshot());
+  const caption = useVoiceUi((s) => s.caption);
+  if (field && view.detail) return <VoiceUsage />;
+  return (
+    <div className="flex min-h-5 items-end gap-3">
+      <VoiceDetail view={view} caption={caption} />
+      <VoiceUsage />
+    </div>
+  );
+}
+
+function InputStatus() {
+  const reading = useInputLevel((s) => s.reading);
+  if (!reading) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <meter aria-label="Microphone level" className="h-2 w-14" value={Math.min(1, reading.level * 8)} />
+      {reading.silent && (
+        <>
+          <span role="status" className="min-w-0 flex-1 wrap-anywhere">
+            No sound from {reading.name} for five seconds.
+          </span>
+          <Button size="xs" variant="outline" onClick={() => applyFix('microphone')}>
+            Open System Settings
+          </Button>
+        </>
+      )}
+    </div>
   );
 }

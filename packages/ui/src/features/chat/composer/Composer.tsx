@@ -44,7 +44,7 @@ import { isMacPlatform } from '@/features/shortcuts/platform';
 import { UnsentNotices } from './unsent/UnsentNotices';
 import { ComputerStrip } from './strips/ComputerRow';
 import { TopStrip } from './strips/TopStrip';
-import { ComposerVoiceButton, ComposerVoicePanel } from '@/features/voice/ComposerVoice';
+import { ComposerVoiceButton, ComposerVoicePanel, VoiceField } from '@/features/voice/ComposerVoice';
 
 /** What an empty field says (C7). Mid-run it is the only place the delivery choice shows (C9). */
 function usePlaceholder(hasLiveQuote: boolean): string {
@@ -180,7 +180,8 @@ function ComposerCard({
             </InputGroupAddon>
 
             {/* Scroll-wrapper owns max-h + overflow so overlay and textarea wrap/scroll together. */}
-            <div className="relative max-h-48 min-h-13 overflow-y-auto @max-[400px]/composer:min-h-0">
+            <div className="relative max-h-48 min-h-13 overflow-y-auto has-[[data-voice-field]]:[&_textarea]:placeholder:text-transparent @max-[400px]/composer:min-h-0">
+              {variant !== 'side' && <VoiceField />}
               <ComposerField
                 bridge={chipField}
                 textareaRef={textareaRef}
