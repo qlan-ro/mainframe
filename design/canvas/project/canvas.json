@@ -27,7 +27,7 @@
       "y": 1820
     },
     "Chat-ThreadAgentPrompts.dc.html": {
-      "h": 672,
+      "h": 666,
       "page": "transcript",
       "title": "Prompts from other sessions",
       "w": 900,
@@ -43,7 +43,7 @@
       "y": 1550
     },
     "Chat-Thread-Checkpoints.dc.html": {
-      "h": 544,
+      "h": 541,
       "page": "transcript",
       "title": "Transcript dividers",
       "w": 900,
@@ -125,7 +125,7 @@
       "y": 6196
     },
     "Automations-Run.dc.html": {
-      "h": 4876,
+      "h": 4197,
       "page": "automations",
       "title": "Automations · Run",
       "w": 3024,
@@ -141,7 +141,7 @@
       "y": 1060
     },
     "Chat-Composer.dc.html": {
-      "h": 3115,
+      "h": 5578,
       "page": "composer",
       "title": "Chat — composer",
       "w": 2772,
@@ -157,7 +157,7 @@
       "y": 2600
     },
     "Chat-ComposerFlow.dc.html": {
-      "h": 793,
+      "h": 3684,
       "page": "composer",
       "title": "Chat — composer, from draft to stop",
       "w": 2772,
@@ -165,7 +165,7 @@
       "y": 5739
     },
     "Chat-ComposerMenus.dc.html": {
-      "h": 3284,
+      "h": 3544,
       "page": "composer",
       "title": "Chat — composer menus",
       "w": 2772,
@@ -173,7 +173,7 @@
       "y": 9583
     },
     "Chat-SessionPanel-ActivitySection.dc.html": {
-      "h": 2800,
+      "h": 2792,
       "page": "session-panel",
       "title": "Session panel — Activity",
       "w": 1320,
@@ -197,7 +197,7 @@
       "y": 6922
     },
     "Chat-SessionPanel-States.dc.html": {
-      "h": 2030,
+      "h": 1974,
       "page": "session-panel",
       "title": "Session panel — sections",
       "w": 1668,
@@ -213,7 +213,7 @@
       "y": 0
     },
     "Chat-States.dc.html": {
-      "h": 3164,
+      "h": 4688,
       "page": "transcript",
       "title": "Chat — transcript states",
       "w": 1792,
@@ -327,7 +327,7 @@
       "y": 0
     },
     "Shell-SidebarMenus.dc.html": {
-      "h": 4296,
+      "h": 5268,
       "page": "sidebar",
       "title": "Shell — sidebar menus and hover cards",
       "w": 2352,
@@ -375,7 +375,7 @@
       "y": 1383
     },
     "Shell-TitleBar.dc.html": {
-      "h": 2078,
+      "h": 2300,
       "page": "shell",
       "title": "Shell — title bar and navigation",
       "w": 3072,
@@ -399,7 +399,7 @@
       "y": 0
     },
     "Tasks-Cards.dc.html": {
-      "h": 1088,
+      "h": 2060,
       "page": "tasks",
       "title": "Tasks · Cards",
       "w": 3024,
@@ -407,7 +407,7 @@
       "y": 7608
     },
     "Tasks-Details.dc.html": {
-      "h": 5948,
+      "h": 6920,
       "page": "tasks",
       "title": "Tasks · Details",
       "w": 3024,
@@ -418,12 +418,12 @@
       "h": 229,
       "page": "tasks",
       "title": "Tasks · Types",
-      "w": 2192,
+      "w": 1523,
       "x": 3088,
       "y": 7608
     },
     "Workspace-Branch.dc.html": {
-      "h": 4976,
+      "h": 5948,
       "page": "workspace",
       "title": "Workspace · Git branches",
       "w": 3024,
@@ -473,7 +473,7 @@
       "y": 2140
     },
     "Workspace-Run.dc.html": {
-      "h": 1280,
+      "h": 1460,
       "page": "workspace",
       "title": "Workspace — empty, process and URL entry",
       "w": 3024,
@@ -513,7 +513,7 @@
       "y": 4820
     },
     "Chat-ComposerFocus.dc.html": {
-      "h": 1841,
+      "h": 1860,
       "page": "composer",
       "title": "Chat — composer focus and gates",
       "w": 2772,
@@ -545,10 +545,10 @@
       "y": 9876
     },
     "Settings-Errors.dc.html": {
-      "h": 748,
+      "h": 2060,
       "page": "settings",
       "title": "Settings — field focus and errors",
-      "w": 2390,
+      "w": 1536,
       "x": 0,
       "y": 16536
     },
@@ -585,7 +585,7 @@
       "y": 11124
     },
     "Settings-Chat.dc.html": {
-      "h": 1784,
+      "h": 3032,
       "page": "settings",
       "title": "Settings — Chat",
       "w": 1536,
@@ -593,10 +593,10 @@
       "y": 18756
     },
     "Settings-General-Links.dc.html": {
-      "h": 748,
+      "h": 2060,
       "page": "settings",
       "title": "Settings — links and finished work",
-      "w": 2390,
+      "w": 1536,
       "x": 0,
       "y": 21948
     },
@@ -609,15 +609,15 @@
       "y": 12813
     },
     "Workspace-Agent.dc.html": {
-      "h": 1088,
+      "h": 1800,
       "page": "workspace",
       "title": "Workspace — agent tab",
-      "w": 2164,
+      "w": 3024,
       "x": 0,
       "y": 17905
     },
     "Chat-ComposerSteer.dc.html": {
-      "h": 2060,
+      "h": 3032,
       "page": "composer",
       "title": "Chat — steering with attachments",
       "w": 1536,
@@ -689,7 +689,7 @@
       "y": 15210
     },
     "Settings-History.dc.html": {
-      "h": 1088,
+      "h": 2060,
       "page": "settings",
       "title": "Clean up history",
       "w": 3024,
@@ -713,7 +713,7 @@
       "y": 0
     },
     "Projects-Page.dc.html": {
-      "h": 2060,
+      "h": 4004,
       "page": "projects",
       "title": "A project’s page",
       "w": 3024,
@@ -740,12 +740,12 @@
       "h": 2060,
       "page": "projects",
       "title": "Hand off a chat",
-      "w": 3024,
+      "w": 6000,
       "x": 0,
       "y": 11796
     },
     "Settings-Workers.dc.html": {
-      "h": 2060,
+      "h": 3032,
       "page": "settings",
       "title": "Settings — account and workers",
       "w": 3024,
