@@ -35,6 +35,7 @@ fn sanitize_signal(raw: &str) -> String {
 
 fn to_recommendation(rule: &Rule, signal: String) -> AutomationRecommendation {
     AutomationRecommendation {
+        configured_at: None,
         id: rule.id.to_string(),
         category: rule.category,
         title: rule.title.to_string(),

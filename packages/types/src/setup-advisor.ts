@@ -49,6 +49,7 @@ export interface AutomationRecommendation {
   command: string;
   /** Where the artifact lives once created, e.g. ".claude/settings.json". */
   targetPath?: string;
+  configuredAt?: string;
   /** Adapter ids this applies to; ["*"] = any adapter. Enables later filtering as a data change. */
   adapters: string[];
   provenance: RecommendationProvenance;
@@ -110,6 +111,7 @@ export const AutomationRecommendationSchema: z.ZodType<AutomationRecommendation>
   why: z.string().min(1),
   command: z.string().min(1),
   targetPath: z.string().min(1).optional(),
+  configuredAt: z.string().min(1).optional(),
   adapters: z.array(z.string().min(1)),
   provenance: RecommendationProvenanceSchema,
   source: RecommendationSourceSchema.optional(),

@@ -8,6 +8,14 @@ import type { SetupAdvisorReport } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 vi.mock('@/lib/api/setup-advisor');
+const slots = vi.hoisted(() => ({ newThreadId: null as string | null }));
+const openDraft = vi.hoisted(() => vi.fn());
+vi.mock('@assistant-ui/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@assistant-ui/react')>()),
+  useAui: () => ({ threads: { getState: () => slots } }),
+}));
+vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({ useOpenNewThreadDraft: () => openDraft }));
+import { handoffDraft, takeStash } from '@/features/chat/runtime/draft-stash';
 const session = vi.hoisted(() => ({ projectId: null as string | null }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ adapterId: 'claude', projectId: session.projectId }),
@@ -31,7 +39,11 @@ const FAILED = "Couldn't analyze this project.";
 let writeText: ReturnType<typeof vi.fn>;
 
 const scopeTo = (projectId: string) => useSetupAdvisor.setState({ projectId });
-const copyButton = (id: string) => screen.getByTestId(`automation-recommender-copy-${id}`);
+const copyButton = (id: string) => {
+  const detail = screen.getByTestId('advisor-detail-' + id);
+  if (detail.getAttribute('aria-expanded') === 'false') fireEvent.click(detail);
+  return screen.getByTestId('automation-recommender-copy-' + id);
+};
 const flush = (work: () => unknown = () => {}) => act(async () => void work());
 
 beforeEach(() => {
@@ -108,29 +120,31 @@ describe('AdvisorSurface — load', () => {
 });
 
 describe('AdvisorSurface — copy', () => {
-  it('copies the whole command and keeps marks per project, counting only ids still in the report', async () => {
+  it('copies the whole command and keeps marks per project, without counting a copy as setup', async () => {
     load.mockResolvedValueOnce(REPORT_A).mockResolvedValueOnce(REPORT_B);
     load.mockResolvedValueOnce(makeReport([makeRec({ id: 'supabase' }), makeRec({ id: 'linear' })]));
     render(<AdvisorSurface />);
     await flush();
-    expect(screen.getByText('0 of 2 copied')).toBeVisible();
+    expect(screen.getByText('0 of 2 set up')).toBeVisible();
 
-    await flush(() => fireEvent.click(copyButton('supabase')));
+    fireEvent.click(copyButton('supabase'));
+    await flush();
     expect(writeText).toHaveBeenCalledExactlyOnceWith(COMMAND);
     expect(copyButton('supabase').textContent?.trim()).toBe('Copied');
-    expect(screen.getByText('1 of 2 copied')).toBeVisible();
-    await flush(() => fireEvent.click(copyButton('github')));
-    expect(screen.getByText('2 of 2 copied')).toBeVisible();
+    expect(screen.getByText('0 of 2 set up')).toBeVisible();
+    fireEvent.click(copyButton('github'));
+    await flush();
+    expect(screen.getByText('0 of 2 set up')).toBeVisible();
 
     act(() => scopeTo('proj-b'));
     expect(useSetupAdvisorStore.getState()).toMatchObject({ report: null, reportProjectId: null });
     await flush();
     expect(copyButton('supabase').textContent?.trim()).toBe('Copy');
-    expect(screen.getByText('0 of 1 copied')).toBeVisible();
+    expect(screen.getByText('0 of 1 set up')).toBeVisible();
 
     await flush(() => scopeTo('proj-a'));
     expect(copyButton('supabase').textContent?.trim()).toBe('Copied');
-    expect(screen.getByText('1 of 2 copied')).toBeVisible();
+    expect(screen.getByText('0 of 2 set up')).toBeVisible();
   });
 
   it('says a refused clipboard write failed, then offers Copy again without counting it', async () => {
@@ -140,12 +154,13 @@ describe('AdvisorSurface — copy', () => {
     await flush();
     vi.useFakeTimers();
 
-    await flush(() => fireEvent.click(copyButton('supabase')));
+    fireEvent.click(copyButton('supabase'));
+    await flush();
     expect(copyButton('supabase')).toHaveTextContent('Copy failed');
 
     act(() => void vi.advanceTimersByTime(3000));
     expect(copyButton('supabase').textContent?.trim()).toBe('Copy');
-    expect(screen.getByText('0 of 2 copied')).toBeVisible();
+    expect(screen.getByText('0 of 2 set up')).toBeVisible();
   });
 });
 
@@ -162,5 +177,24 @@ describe('AdvisorSurface — daemon switch', () => {
     resetDaemonScopedStores();
 
     expect(useSetupAdvisorStore.getState()).toEqual(initial);
+  });
+});
+
+it('keeps an existing draft intact and opens a new unsent setup message only when the slot is free', async () => {
+  load.mockResolvedValue(REPORT_A);
+  render(<AdvisorSurface />);
+  await flush();
+  fireEvent.click(screen.getByTestId('advisor-check-supabase'));
+  slots.newThreadId = 'draft';
+  handoffDraft('draft', { text: 'unfinished', attachments: [] });
+  fireEvent.click(screen.getByTestId('advisor-setup'));
+  expect(openDraft).not.toHaveBeenCalled();
+  expect(takeStash('draft')?.text).toBe('unfinished');
+  slots.newThreadId = null;
+  fireEvent.click(screen.getByTestId('advisor-setup'));
+  expect(openDraft).toHaveBeenCalledWith({
+    projectId: 'proj-a',
+    adapterId: 'claude',
+    prefill: expect.stringContaining(COMMAND),
   });
 });
