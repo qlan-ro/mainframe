@@ -62,8 +62,8 @@ export function PreviewBodyState({
           onClick={onStart}
           className="group flex cursor-pointer flex-col items-center gap-2.5 rounded-xl border-none bg-transparent px-6 py-5 transition-colors hover:bg-muted"
         >
-          <div className="flex size-10 items-center justify-center rounded-full border border-border transition-colors group-hover:border-success">
-            <Play className="size-4 fill-current text-success" />
+          <div className="flex size-10 items-center justify-center rounded-full border border-border transition-colors group-hover:border-primary">
+            <Play className="size-4 fill-current text-primary" />
           </div>
           <span className="text-xs font-medium tracking-tight text-muted-foreground">Run {configName || 'server'}</span>
           <span className="font-mono text-xs text-muted-foreground">launches localhost:{port ?? '…'}</span>
@@ -88,8 +88,8 @@ export function PreviewBodyState({
             <div ref={anchorRef} className="absolute inset-0" />
           </div>
         ) : (
-          <div className="flex h-full items-center justify-center">
-            <div className="relative h-full w-full max-w-[390px] overflow-hidden">
+          <div className="flex h-full items-center justify-center bg-muted">
+            <div className="relative h-full w-full max-w-[392px] overflow-hidden border-x border-border bg-background">
               <div ref={anchorRef} className="size-full" />
             </div>
           </div>

@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, type CSSProperties } from 'react';
 import { ArrowDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { selectionPlace } from './selection-place';
 import { getCachedTerminal } from './terminal-cache-lifecycle';
 
 const Selection = lazy(() => import('./TerminalSelection'));
@@ -12,26 +13,38 @@ interface Props {
 
 export function TerminalActions({ terminalId, source }: Props) {
   const [text, setText] = useState('');
+  const [place, setPlace] = useState<CSSProperties | null>(null);
+  const top = useRef<HTMLSpanElement>(null);
   const [above, setAbove] = useState(false);
   useEffect(() => {
     const term = getCachedTerminal(terminalId)?.term;
     if (!term) return;
-    const scroll = () => setAbove(term.buffer.active.viewportY < term.buffer.active.baseY);
-    const select = () => setText(term.getSelection());
+    const put = () => setPlace(selectionPlace(term, top.current?.parentElement ?? null));
+    const scroll = () => {
+      setAbove(term.buffer.active.viewportY < term.buffer.active.baseY);
+      put();
+    };
+    const select = () => {
+      setText(term.getSelection());
+      put();
+    };
     const selection = term.onSelectionChange(select);
     const position = term.onScroll(scroll);
+    const size = term.onResize(put);
     scroll();
     select();
     return () => {
       selection.dispose();
       position.dispose();
+      size.dispose();
     };
   }, [terminalId]);
   return (
     <>
-      {text.trim() && (
+      <span ref={top} hidden />
+      {place && text.trim() && (
         <Suspense fallback={null}>
-          <Selection text={text} source={source} terminalId={terminalId} />
+          <Selection text={text} style={place} source={source} terminalId={terminalId} />
         </Suspense>
       )}
       {above && (

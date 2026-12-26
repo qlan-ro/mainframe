@@ -107,11 +107,14 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
         />
         {response.failed && (
           <div className="absolute inset-0 grid place-items-center bg-background">
-            <div className="w-[min(420px,90%)]">
+            <div className="max-w-[90%]">
               <StateRow
                 state="failed"
-                message={`${urlTabTitle(url)} hasn’t responded`}
-                reason="It may still be starting"
+                wrap
+                message={`Nothing answers at ${urlTabTitle(url)}`}
+                reason={
+                  response.reopens ? 'The page opens here as soon as the server is up' : 'It may still be starting'
+                }
                 onRetry={response.retry}
                 testId="url-retry-page"
               />
