@@ -114,7 +114,6 @@ function openMenu(e: React.KeyboardEvent<HTMLButtonElement>) {
 function RowLabel({ row, project }: { row: AutomationRowVm; project?: string }) {
   return (
     <>
-      {' '}
       <FadeLabel className="flex-1">
         {row.name}
         {project && (

@@ -117,6 +117,8 @@ function Recent({ id }: { id: string }) {
   const library = libraries.all;
   const selected = useAutomationsNav((s) => s.selectedRunId);
   const select = useAutomationsNav((s) => s.selectRun);
+  const editing = useAutomationsNav((s) => s.editorTarget != null);
+  if (editing) return null;
   return (
     <RunHistory
       runs={runsForAutomation(libraries, id)}

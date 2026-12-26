@@ -144,6 +144,8 @@ it.each<[string, Partial<NavState>, string[]]>([
 ])('highlights %s', async (_name, nav, pressed) => {
   const rows = await renderList(nav);
   expect(rows.map((row) => row.getAttribute('aria-pressed'))).toEqual(pressed);
+  const showingDetails = !nav.editorTarget && !nav.describeOpen;
+  expect(!!screen.queryByTestId('automations-runs-row-r1')).toBe(showingDetails);
 });
 
 it.each([
