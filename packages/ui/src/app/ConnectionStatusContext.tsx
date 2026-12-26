@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import type { ConnectionState } from './useConnectionState';
 
 export interface ConnectionStatus {
@@ -25,4 +25,16 @@ export function useConnectionLost(): boolean {
 export function useIsConnected(): boolean {
   const ctx = useContext(ConnectionStatusContext);
   return ctx == null || ctx.state === 'connected';
+}
+
+export function useReconnectPhase() {
+  const lost = useConnectionLost();
+  const [long, setLong] = useState(false);
+  if (!lost && long) setLong(false);
+  useEffect(() => {
+    if (!lost) return;
+    const timer = setTimeout(() => setLong(true), 10000);
+    return () => clearTimeout(timer);
+  }, [lost]);
+  return !lost ? 'online' : long ? 'offline' : 'retrying';
 }

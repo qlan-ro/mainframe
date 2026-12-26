@@ -44,7 +44,6 @@ import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { SharedSessionPane } from '@/features/branch-view/SharedSessionPane';
 import { useFollowedShare } from '@/features/branch-view/navigation';
 import { SharedBotMain } from '@/features/shared-bots';
-import { OfflineWorker } from '@/features/daemon/OfflineWorker';
 import { cn } from '@/lib/utils';
 import { useAwaySession } from './away-session';
 import { AwaySession } from './AwaySession';
@@ -192,17 +191,15 @@ function OpenSession() {
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <PanelColumnContext.Provider value="main">
             <BotWorkspace conversation={conversation}>
-              <OfflineWorker>
-                <ChatThread
-                  emptyState={empty}
-                  header={
-                    <>
-                      <FindBar />
-                      <DaemonFind />
-                    </>
-                  }
-                />
-              </OfflineWorker>
+              <ChatThread
+                emptyState={empty}
+                header={
+                  <>
+                    <FindBar />
+                    <DaemonFind />
+                  </>
+                }
+              />
             </BotWorkspace>
           </PanelColumnContext.Provider>
         </div>

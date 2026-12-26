@@ -54,8 +54,12 @@ it.each([
 ])('opens %s from More', (view, name) => {
   renderBar();
   openMenu('more');
-  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Automations', 'Setup Advisor']);
-  fireEvent.click(screen.getByRole('menuitem', { name }));
+  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+    expect.stringMatching(/^Automations/),
+    expect.stringMatching(/^Setup Advisor/),
+    expect.stringMatching(/^Keyboard shortcuts/),
+  ]);
+  fireEvent.click(screen.getByRole('menuitem', { name: new RegExp('^' + name) }));
   expect(useUiPrefs.getState().sidebarView).toBe(view);
 });
 
@@ -74,12 +78,13 @@ it('switches the theme and back', () => {
   expect(useTheme.getState().resolvedMode).toBe('light');
 });
 
-it('has no updates button until there is an update, and downloads a lone app update on click', () => {
+it('has no updates button until there is an update, and downloads a lone app update automatically', () => {
   applyProviderCliStatus(cli('codex', { updateAvailable: false }));
   renderBar();
   expect(screen.queryByTestId('title-bar-update')).toBeNull();
   appUpdate();
-  fireEvent.click(bar('update'));
+  openMenu();
+  expect(bar('update-app')).toHaveTextContent('Downloading');
   expect(host.updates.download).toHaveBeenCalledTimes(1);
 });
 
@@ -88,21 +93,16 @@ it('lists the app and every CLI update, and runs either from its row', async () 
   applyProviderCliStatus(cli('codex'));
   renderBar();
   expect(bar('update')).toHaveAccessibleName('An update is available for codex');
-  expect(bar('update-dot')).toBeInTheDocument();
+  expect(screen.queryByTestId('title-bar-update-dot')).toBeNull();
   appUpdate();
-  expect(bar('update')).toHaveAccessibleName('2 updates available');
-
+  expect(bar('update')).toHaveAccessibleName(/Downloading Mainframe/);
   openMenu();
-  expect(bar('update-app')).toHaveTextContent('Version 2.11.0 is available');
+  expect(bar('update-app')).toHaveTextContent('Downloading');
   expect(bar('update-cli-codex')).toHaveTextContent('0.155.1 → 0.163.0');
+  expect(updateProviderCli).not.toHaveBeenCalled();
   fireEvent.click(bar('update-cli-codex'));
   expect(updateProviderCli).toHaveBeenCalledWith('codex', 31415);
-  await waitFor(() => expect(bar('update')).toHaveAccessibleName('Updating codex…'));
-  expect(host.updates.download).not.toHaveBeenCalled();
-
-  openMenu();
-  expect(bar('update-cli-codex')).toHaveAttribute('data-disabled');
-  fireEvent.click(bar('update-app'));
+  await waitFor(() => expect(bar('update-cli-codex')).toHaveAttribute('data-disabled'));
   expect(host.updates.download).toHaveBeenCalledTimes(1);
 });
 

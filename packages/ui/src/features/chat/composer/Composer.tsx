@@ -1,4 +1,6 @@
 'use client';
+import { OfflineWorker } from '@/features/daemon/OfflineWorker';
+import { useIsConnected } from '@/app/ConnectionStatusContext';
 
 /**
  * Composer shell — one card over the native `ComposerPrimitive`, with a strip
@@ -69,6 +71,7 @@ export function Composer({ variant = 'main' }: { variant?: 'main' | 'side' } = {
   return (
     <ComposerCardProvider value={card}>
       <div data-testid="chat-composer-frame" className="@container/composer flex min-h-0 min-w-0 flex-col">
+        <OfflineWorker />
         {variant === 'side' ? <ComputerStrip /> : <TopStrip />}
         {editing ? (
           <ComposerEditMode key={editing.messageId} edit={editing} onDone={cancelEdit} />
@@ -92,6 +95,7 @@ function ComposerCard({
   const hasLiveQuote = useComposerSegments((s) =>
     threadId ? (s.byThread[threadId]?.liveQuote ?? null) !== null : false,
   );
+  const connected = useIsConnected();
   const send = useSubmitComposition();
   const longTextPaste = useLongTextPaste(threadId);
   const enterWhileRunning = useEnterMode();
@@ -111,6 +115,7 @@ function ComposerCard({
   // folds it into the turn. ⌥↵ does the other of the two (C9), unless the agent only queues.
   const sendFromKeyboard = useCallback(
     (altKey: boolean) => {
+      if (!connected) return;
       const steer = canSteer && (enterWhileRunning === 'steer') !== altKey;
       try {
         submit(isRunning ? (steer ? 'steer' : 'queue') : undefined);
@@ -118,7 +123,7 @@ function ComposerCard({
         console.warn('[composer] keyboard send failed', err);
       }
     },
-    [isRunning, submit, enterWhileRunning, canSteer],
+    [isRunning, submit, enterWhileRunning, canSteer, connected],
   );
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -147,7 +152,7 @@ function ComposerCard({
           // (which calls composer.send()) with ours via checkForDefaultPrevented,
           // so dropping this preventDefault double-sends every Enter.
           e.preventDefault();
-          submit();
+          if (connected) submit();
         }}
         className={cn(
           'relative z-1 min-h-0 min-w-0 overflow-y-auto rounded-[16px] bg-card shadow-card transition-colors',
@@ -205,7 +210,7 @@ function ComposerCard({
                 actions={
                   <>
                     {variant !== 'side' && <ComposerVoiceButton />}
-                    <SendControls submit={submit} pending={pending} bridge={chipField} />
+                    <SendControls submit={submit} pending={pending || !connected} bridge={chipField} />
                   </>
                 }
               />

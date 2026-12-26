@@ -167,7 +167,6 @@ it('is one tab stop: arrows move along it, and closing hands focus on, at the en
   render(
     <>
       <TitleBarWorkspace />
-      <button data-tut="workspace">Workspace</button>
     </>,
   );
   expect([pill('shell').tabIndex, pill('web').tabIndex]).toEqual([0, -1]);
@@ -180,7 +179,7 @@ it('is one tab stop: arrows move along it, and closing hands focus on, at the en
   expect(tabIds()).toEqual(['shell']);
   expect(pill('shell')).toHaveFocus();
   fireEvent.keyDown(pill('shell'), { key: 'Backspace' });
-  expect(screen.getByRole('button', { name: 'Workspace' })).toHaveFocus();
+  expect(screen.getByTestId('surface-rail-workspace')).toHaveFocus();
 });
 
 it('Home and End reach the ends, and Enter selects the focused tab', () => {

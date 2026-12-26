@@ -1,16 +1,13 @@
 /** The open session's area while its worker is out of reach. The rest of the window doesn't need that worker. */
-import { useSyncExternalStore, type ReactNode } from 'react';
-import { ConnectionOverlay } from '@/app/ConnectionOverlay';
-import { useConnectionLost } from '@/app/ConnectionStatusContext';
+import { useSyncExternalStore } from 'react';
+
+import { useReconnectPhase } from '@/app/ConnectionStatusContext';
 import { Button } from '@/components/ui/button';
-import { useTranscriptCovered } from '@/features/chat/thread/transcript-cover';
 import { LOCAL_WORKER } from '@/features/projects/placement/placement-store';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
-import { DaemonUnreachableBody } from './DaemonUnreachableBody';
 import { useSwitchToWorker } from './use-switch-to-worker';
 
-/** An overview page has nothing to hide: only its message box needs the worker. */
 function OfflineStrip({ label, onSwitchLocal }: { label: string; onSwitchLocal: () => void }) {
   return (
     <div
@@ -25,26 +22,20 @@ function OfflineStrip({ label, onSwitchLocal }: { label: string; onSwitchLocal: 
   );
 }
 
-export function OfflineWorker({ children }: { children: ReactNode }) {
-  const lost = useConnectionLost();
-  const onPage = useTranscriptCovered();
+export function OfflineWorker() {
+  const lost = useReconnectPhase();
+
   const switchToWorker = useSwitchToWorker();
   const { kind, label } = useSyncExternalStore(subscribeActiveDaemon, getActiveDaemon);
-  // A lost local daemon is App's reconnect overlay.
-  const offline = lost && kind === 'remote';
   const switchLocal = () =>
     void switchToWorker(LOCAL_WORKER, undefined, { carry: 'written' }).catch((error: unknown) =>
       mfToast.error('Couldn’t switch to this Mac', { description: error instanceof Error ? error.message : undefined }),
     );
+  if (lost !== 'offline') return null;
+  if (kind === 'remote') return <OfflineStrip label={label} onSwitchLocal={switchLocal} />;
   return (
-    <div className="relative isolate flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col *:min-h-0 *:flex-1" inert={offline && !onPage}>
-        {children}
-      </div>
-      {offline && onPage && <OfflineStrip label={label} onSwitchLocal={switchLocal} />}
-      <ConnectionOverlay embedded open={offline && !onPage}>
-        <DaemonUnreachableBody label={label} onSwitchLocal={switchLocal} />
-      </ConnectionOverlay>
-    </div>
+    <p role="status" className="px-3 py-1 text-meta text-muted-foreground">
+      This Mac is offline. Reconnecting…
+    </p>
   );
 }

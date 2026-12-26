@@ -52,6 +52,7 @@ test.describe('§personal-workers', () => {
   test('the account button opens the workers, with this machine connected', async () => {
     const { page } = app;
     await page.getByTestId('sidebar-account').click();
+    await page.getByTestId('account-settings').click();
     await expect(page.getByTestId('settings-pane-account')).toBeVisible();
     await expect(localRow(page)).toContainText('This Mac');
     await expect(localRow(page)).toContainText(ANSWERS);

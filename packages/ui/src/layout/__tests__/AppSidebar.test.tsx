@@ -1,6 +1,7 @@
 /** The sidebar is the only frame around every view, so each one has to lead back and keep Settings and the account in reach. */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
 import { ActiveDaemonProvider } from '@/features/daemon/active-daemon-context';
@@ -29,9 +30,11 @@ const show = (view: SidebarView) => {
   return render(
     <ActiveDaemonProvider>
       <ConnectionStatusProvider value={{ state: 'connected', daemonStatus: 'ok' }}>
-        <SidebarProvider>
-          <AppSidebar />
-        </SidebarProvider>
+        <DaemonPortProvider port={49012}>
+          <SidebarProvider>
+            <AppSidebar />
+          </SidebarProvider>
+        </DaemonPortProvider>
       </ConnectionStatusProvider>
     </ActiveDaemonProvider>,
   );
@@ -62,6 +65,7 @@ it('keeps Settings and the account apart in the footer', () => {
   const settings = screen.getByRole('button', { name: 'Settings' });
   const account = screen.getByTestId('sidebar-account');
   fireEvent.click(account);
+  fireEvent.click(screen.getByTestId('account-settings'));
   expect(view()).toEqual(['settings', 'account']);
   expect([settings, account].map((b) => b.getAttribute('aria-pressed') === 'true')).toEqual([false, true]);
   fireEvent.click(settings);
