@@ -1,13 +1,31 @@
+use std::process::Command;
+
 use tauri::AppHandle;
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AppInfo {
     pub version: String,
     pub author: String,
     pub homedir: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub computer_name: Option<String>,
 }
 
-#[tauri::command]
+/// The name in System Settings. Other workers show it in their list of paired devices.
+fn computer_name() -> Option<String> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let output = Command::new("/usr/sbin/scutil")
+        .args(["--get", "ComputerName"])
+        .output()
+        .ok()?;
+    let name = String::from_utf8(output.stdout).ok()?.trim().to_string();
+    (output.status.success() && !name.is_empty()).then_some(name)
+}
+
+#[tauri::command(async)]
 pub fn get_app_info(app: AppHandle) -> AppInfo {
     AppInfo {
         version: app.package_info().version.to_string(),
@@ -15,6 +33,7 @@ pub fn get_app_info(app: AppHandle) -> AppInfo {
         homedir: dirs::home_dir()
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_default(),
+        computer_name: computer_name(),
     }
 }
 

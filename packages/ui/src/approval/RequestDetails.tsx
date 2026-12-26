@@ -5,6 +5,9 @@ import { Name } from '@/features/credentials/Name';
 import { RequestIds } from './RequestIds';
 import { Warnings } from './Warnings';
 
+/** Characters the address box shows without scrolling. */
+const FITS = 180;
+
 /** What the approval makes possible, first in one sentence and then field by field. */
 export function RequestDetails({ view, children }: { view: ApprovalView; children?: ReactNode }) {
   return (
@@ -25,6 +28,9 @@ export function RequestDetails({ view, children }: { view: ApprovalView; childre
             >
               {view.request.grant.send}
             </code>
+            {view.request.grant.send.length > FITS && (
+              <p className="text-meta text-ink-secondary">Long address. Scroll to read all of it.</p>
+            )}
             <p className="text-meta text-ink-secondary">Query values, headers and the request body aren’t shown.</p>
           </>
         )}

@@ -1,7 +1,6 @@
 import type { AdapterModel, ProviderConfig, ProviderConfigUpdate } from '@qlan-ro/mainframe-types';
-import { cn } from '../../../../lib/utils';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { SaveError } from '../shared/SaveError';
+import { PickerRow } from '../shared/PickerRow';
+import { SettingRow } from '../shared/SettingRow';
 import type { ProviderSaveErrors } from './use-provider-config';
 
 const CLIPROXY_GROUP = 'CLIProxyAPI';
@@ -22,64 +21,49 @@ interface CliProxyStatusProps {
 }
 
 /**
- * Read-only status for a local CLIProxyAPI, plus the one override worth exposing.
- *
- * Detection is derived from the adapter catalog rather than a status route, so this
- * row can never disagree with the model picker: the models are here exactly when the
- * last probe reached the proxy. Neither the config path nor the API key is rendered —
- * the key is read at spawn and never leaves the daemon.
+ * Detection comes from the adapter catalog, so this row can never disagree with the model picker:
+ * the models are here exactly when the last probe reached the proxy.
  */
 export function CliProxyStatus({ adapterId, models, config, errors, onChange }: CliProxyStatusProps) {
   const proxyModels = models.filter((m) => m.group === CLIPROXY_GROUP);
   const detected = proxyModels.length > 0;
-
   return (
-    <div data-testid={`settings-${adapterId}-cliproxy`} className="flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-muted-foreground">{CLIPROXY_GROUP}</span>
-      <div className="flex items-center gap-1.5">
-        <span className={cn('size-1.5 rounded-full', detected ? 'bg-success' : 'bg-muted-foreground')} />
-        <span data-testid={`settings-${adapterId}-cliproxy-status`} className="text-sm text-foreground">
-          {detected ? `${proxyModels.length} models available` : 'Not detected'}
-        </span>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {detected
-          ? 'These models appear in the model picker under their own section.'
-          : 'Start it with `brew services start cliproxyapi`. Set MAINFRAME_CLIPROXY_CONFIG if its config lives outside the standard paths.'}
-      </p>
-
+    <>
+      <SettingRow
+        label={`More models from ${CLIPROXY_GROUP}`}
+        testId={`settings-${adapterId}-cliproxy`}
+        description={
+          <>
+            <span data-testid={`settings-${adapterId}-cliproxy-status`}>
+              {detected
+                ? proxyModels.length + (proxyModels.length === 1 ? ' model available' : ' models available')
+                : 'Not detected'}
+            </span>
+            {detected ? (
+              ', in their own part of the model menu.'
+            ) : (
+              <>
+                . Start it with <code>brew services start cliproxyapi</code>. Set <code>MAINFRAME_CLIPROXY_CONFIG</code>{' '}
+                if its config is somewhere else.
+              </>
+            )}
+          </>
+        }
+      />
       {detected && (
-        <label className="flex flex-col gap-1.5 pt-1.5">
-          <span className="text-xs font-medium text-muted-foreground">Background model</span>
-          <Select
-            value={config.cliproxySmallFastModel ?? AUTO}
-            onValueChange={(v) => onChange({ cliproxySmallFastModel: v === AUTO ? '' : v })}
-          >
-            <SelectTrigger size="sm" className="w-full" data-testid={`settings-${adapterId}-cliproxy-small-fast-model`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={AUTO} data-testid={`settings-${adapterId}-cliproxy-small-fast-model-option-auto`}>
-                Auto (fastest available)
-              </SelectItem>
-              {proxyModels.map((m) => (
-                <SelectItem
-                  key={m.id}
-                  value={bareId(m.id)}
-                  data-testid={`settings-${adapterId}-cliproxy-small-fast-model-option-${m.id}`}
-                >
-                  {m.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <SaveError message={errors.cliproxySmallFastModel} />
-          <p className="text-xs text-muted-foreground">
-            What the CLI uses for summaries, compaction, and its other background calls on a proxy session — the proxy
-            has no Haiku to fall back on.
-          </p>
-        </label>
+        <PickerRow
+          label="Background model"
+          description="Writes summaries and does other background work in sessions with these models."
+          prefix={`settings-${adapterId}-cliproxy-small-fast-model`}
+          options={[
+            { id: AUTO, label: 'Auto (fastest available)' },
+            ...proxyModels.map((m) => ({ id: bareId(m.id), label: m.label })),
+          ]}
+          current={config.cliproxySmallFastModel ?? AUTO}
+          error={errors.cliproxySmallFastModel}
+          onSelect={(value) => onChange({ cliproxySmallFastModel: value === AUTO ? '' : value })}
+        />
       )}
-    </div>
+    </>
   );
 }

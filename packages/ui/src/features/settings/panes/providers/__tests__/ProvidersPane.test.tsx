@@ -6,6 +6,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '@/store/settings';
 import { applyAdapterModels, resetAdapters, seedAdapters } from '@/store/adapters';
+import userEvent from '@testing-library/user-event';
+import { group, options, pick } from '../../shared/select-test';
 import { ProvidersPane } from '../ProvidersPane';
 
 const updateGeneralSettings = vi.hoisted(() => vi.fn((): Promise<void> => Promise.resolve()));
@@ -49,37 +51,74 @@ it('heads the pane with what the last check of the CLI found', async () => {
 it('keeps showing a saved default provider whose CLI is missing', async () => {
   useSettingsStore.getState().patchGeneral({ defaultAdapterId: 'gemini' });
   await act(async () => render(<ProvidersPane port={31415} />));
-  expect(screen.getByTestId('settings-default-provider-select')).toHaveTextContent('Gemini');
+  expect(group('Default provider')).toHaveTextContent('Gemini');
 });
 
 it('picks the default provider among the installed ones, or clears it with Auto', async () => {
   await act(async () => render(<ProvidersPane port={31415} />));
-  const select = screen.getByTestId('settings-default-provider-select');
-  const choose = (name: string) => act(async () => fireEvent.click(screen.getByRole('option', { name })));
-  expect(select).toHaveTextContent('Auto (first installed)');
-
-  fireEvent.click(select);
-  expect(screen.getAllByRole('option').map((item) => item.textContent)).toEqual(['Auto (first installed)', 'Claude']);
+  const choose = async (name: string) => {
+    const option = pick('Default provider', name);
+    await act(async () => fireEvent.click(option));
+  };
+  expect(group('Default provider')).toHaveTextContent('Auto (first installed)');
+  expect(options('Default provider').map((item) => item.textContent)).toEqual(['Auto (first installed)', 'Claude']);
+  fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
   await choose('Claude');
   expect(updateGeneralSettings).toHaveBeenLastCalledWith(31415, { defaultAdapterId: 'claude' });
   expect(useSettingsStore.getState().general.defaultAdapterId).toBe('claude');
-  expect(select).toHaveTextContent('Claude');
+  expect(group('Default provider')).toHaveTextContent('Claude');
 
-  fireEvent.click(select);
   await choose('Auto (first installed)');
   expect(updateGeneralSettings).toHaveBeenLastCalledWith(31415, { defaultAdapterId: null });
   expect(useSettingsStore.getState().general.defaultAdapterId).toBeNull();
 });
 
-it('keeps the old default provider and says why when saving a new one fails', async () => {
+it('keeps the old default provider and says which one still applies when saving a new one fails', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   updateGeneralSettings.mockRejectedValueOnce(new Error('disk full'));
   await act(async () => render(<ProvidersPane port={31415} />));
-  const select = screen.getByTestId('settings-default-provider-select');
-  fireEvent.click(select);
-  await act(async () => fireEvent.click(screen.getByRole('option', { name: 'Claude' })));
-  expect(select).toHaveTextContent('Auto (first installed)');
-  expect(screen.getByRole('alert')).toHaveTextContent('disk full');
+  const option = pick('Default provider', 'Claude');
+  await act(async () => fireEvent.click(option));
+  expect(group('Default provider')).toHaveTextContent('Auto (first installed)');
+  expect(screen.getByRole('alert')).toHaveTextContent('Still Auto (first installed). disk full');
+});
+
+it('leaves the next worker’s default provider alone when the last one answers late', async () => {
+  const local = getActiveDaemon();
+  let answer!: () => void;
+  updateGeneralSettings.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  await act(async () => render(<ProvidersPane port={31415} />));
+  fireEvent.click(pick('Default provider', 'Claude'));
+  try {
+    act(() => setActiveDaemon({ ...local, id: 'next' }));
+    await act(async () => answer());
+    expect(useSettingsStore.getState().general.defaultAdapterId).toBeNull();
+  } finally {
+    setActiveDaemon(local);
+  }
+});
+
+it('says when the sign-in could not be checked, instead of only offering to sign in', async () => {
+  const row = { provider: 'claude', installed: true, account: 'unknown' };
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json({
+      success: true,
+      data: url.endsWith('/provider-setup') ? [row] : [adapter('claude', 'Claude', true)],
+    }),
+  );
+  render(<ProvidersPane port={31524} />);
+  expect(await screen.findByText('Couldn’t check the sign-in.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+});
+
+it('copies the path of the program that runs', async () => {
+  const user = userEvent.setup();
+  const path = '/opt/homebrew/bin/claude';
+  useSettingsStore.setState({ providers: { claude: { resolvedExecutable: { path, valid: true } } as never } });
+  await act(async () => render(<ProvidersPane port={31524} />));
+  await user.click(screen.getByTestId('settings-claude-program'));
+  await user.click(screen.getByRole('menuitem', { name: 'Copy path' }));
+  expect(await navigator.clipboard.readText()).toBe(path);
 });
 
 it('offers the update without opening the provider', async () => {

@@ -31,7 +31,8 @@ export function saveLocal(id: string, text: string, previous?: string) {
   const rows = readLocalKnowledge(id);
   if (previous !== undefined) {
     const index = rows.indexOf(previous);
-    if (index < 0 || rows.includes(text)) throw new Error('Check the latest notes.');
+    if (index < 0) throw new Error('This note was removed or changed. Check the latest notes.');
+    if (rows.includes(text)) throw new Error('Another note already says this.');
     rows[index] = text;
   } else {
     if (rows.includes(text)) return;

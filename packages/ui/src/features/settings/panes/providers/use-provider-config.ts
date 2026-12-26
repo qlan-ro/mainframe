@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { ProviderConfig, ProviderConfigUpdate } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '@/store/settings';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { updateProviderSettings } from '@/lib/api/settings';
 import { saveErrorMessage } from '../shared/SaveError';
 
@@ -49,6 +50,7 @@ export function useProviderConfig(port: number, adapterId: string) {
       pending.current.set(field, entry);
       setErrors((current) => ({ ...current, [field]: undefined }));
       patchStore(adapterId, { [field]: value });
+      const sameWorker = sameWorkerCheck();
       try {
         await updateProviderSettings(port, adapterId, { [field]: value });
         entry.saved = value;
@@ -59,7 +61,7 @@ export function useProviderConfig(port: number, adapterId: string) {
       entry.inFlight -= 1;
       if (entry.inFlight > 0) return;
       pending.current.delete(field);
-      if (entry.failure === null) return;
+      if (entry.failure === null || !sameWorker()) return;
       patchStore(adapterId, { [field]: entry.saved });
       setErrors((current) => ({ ...current, [field]: entry.failure ?? undefined }));
     },

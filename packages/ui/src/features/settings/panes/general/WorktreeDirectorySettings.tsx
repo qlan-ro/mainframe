@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useSettingsStore } from '@/store/settings';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { updateGeneralSettings } from '@/lib/api/settings';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -22,9 +23,10 @@ function useWorktreeDirectory(port: number) {
   function handleSave() {
     if (!isDirty || localDir === null) return;
     const dir = localDir;
+    const sameWorker = sameWorkerCheck();
     updateGeneralSettings(port, { worktreeDir: dir })
       .then(() => {
-        patchGeneral({ worktreeDir: dir });
+        if (sameWorker()) patchGeneral({ worktreeDir: dir });
         setLocalDir(null);
       })
       .catch((err: unknown) => {

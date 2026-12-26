@@ -4,7 +4,7 @@ import { ProviderModel } from './ProviderModel';
 import { ToggleRow } from '../shared/ToggleRow';
 import { useCliModel } from '@/lib/use-cli-model';
 import { selectedModel, withCliModel } from '@/lib/cli-model';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Ref } from 'react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { getConfigConflicts } from '../../../../lib/api/settings';
 import { ConfigConflictsWarning } from './ConfigConflictsWarning';
@@ -16,12 +16,13 @@ import { useProviderConfig } from './use-provider-config';
 interface ProviderConfigFormProps {
   port: number;
   editing: boolean;
+  pathField?: Ref<HTMLInputElement>;
   local?: ReturnType<typeof useLocalSetup>;
   adapter: AdapterInfo;
 }
 
 /** Mount it keyed by adapter: its error lines and drafts belong to one provider. */
-export function ProviderConfigForm({ port, adapter: catalog, editing, local }: ProviderConfigFormProps) {
+export function ProviderConfigForm({ port, adapter: catalog, editing, pathField, local }: ProviderConfigFormProps) {
   const { id: adapterId, name: label } = catalog;
   const { config, errors, update } = useProviderConfig(port, adapterId);
   const cliModel = useCliModel(port, adapterId, undefined, undefined, undefined, config.executablePath ?? '');
@@ -32,10 +33,11 @@ export function ProviderConfigForm({ port, adapter: catalog, editing, local }: P
   const field = { adapterId, config, errors, onChange: update };
 
   return (
-    <div data-testid={`settings-pane-provider-${adapterId}`} className="flex flex-col gap-4">
+    <div data-testid={`settings-pane-provider-${adapterId}`} className="flex flex-col">
       <ProgramRepair local={local} adapter={adapter} reset={() => update({ executablePath: '' })} />
       {(editing || adapter.installed === false || errors.executablePath) && (
         <ExecutablePathField
+          ref={pathField}
           adapterId={adapterId}
           label={label}
           saved={config.executablePath ?? ''}

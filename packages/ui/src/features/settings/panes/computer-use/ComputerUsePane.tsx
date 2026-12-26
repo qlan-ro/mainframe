@@ -3,6 +3,7 @@ import type { ComputerState } from '@qlan-ro/mainframe-types';
 import { useComputerHost } from '@/features/computer-use/use-computer';
 import { useHelperApp } from '@/features/computer-use/use-helper-app';
 import { updateGeneralSettings } from '@/lib/api/settings';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { errorMessage } from '@/lib/error-message';
 import { useAdapters } from '@/store/adapters';
@@ -114,8 +115,10 @@ function ComputerSwitch({ port, mac, enabled, onSwitched }: SwitchProps) {
     saving.current = true;
     setPending(next);
     setError(null);
+    const sameWorker = sameWorkerCheck();
     try {
       await updateGeneralSettings(port, { computerUse: { enabled: next } });
+      if (!sameWorker()) return;
       useSettingsStore.getState().patchGeneral({ computerUse: { enabled: next } });
       onSwitched(next);
     } catch (e: unknown) {

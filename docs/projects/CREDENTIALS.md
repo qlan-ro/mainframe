@@ -71,14 +71,14 @@ A new credential has no grants. Each grant limits access to one credential on on
 
 | Duration | Grantee | Holds for |
 |---|---|---|
-| `once` | project or bot, with `chatId` | one use in that chat, restricted to the approved request for agent calls |
+| `once` | project or bot, with `chatId` | one use in that chat within an hour, restricted to the approved request for agent calls |
 | `chat` | project or bot, with `chatId` | that chat |
 | `always` | bot | every chat of that bot in its project |
 | `always` | `every_session`, with the credential id | eligible sessions across all projects on the worker, including private bots and delegated tasks |
 
 The daemon checks the chat's current owner. A project grant cannot cover a bot's chat. A private bot can use its own grants and every-session grants. Delegated children inherit no grants from their parent. A project grant can name the child, in which case the window marks it as delegated. Shared bots cannot use credential tools.
 
-The daemon checks grants again after reading the secret. Revoke a grant in Settings to stop further use. Changing sites or access removes all grants. Replacing the value preserves them.
+The daemon checks grants again after reading the secret. Revoke a grant in Settings to stop further use. An unused `once` grant stops counting an hour after it was given, both here and in Settings. Changing sites or access removes all grants. Replacing the value preserves them.
 
 ## Requests and approvals
 
@@ -106,7 +106,7 @@ The checked fields are `workerId`, `action`, `credential: {id, name, previousNam
 - `projectId` and `projectName` are the project a grant is for, or the one its bot belongs to. Two projects may each have a bot of the same name.
 - `valueFrom` is the paired device that sent a `held` value, otherwise null. Show its name.
 - `grant.delegated` is true when the chat works on a task that another chat delegated to it. Say so.
-- Only the daemon can set `grant.send`. Show the method and address, masking query values. Keep the access level, delegated task warning and scope visible while the address scrolls. Tell the person that query values, headers and body are hidden.
+- Only the daemon can set `grant.send`. Show the method and address, masking query values. A parameter without `=` has only a name, so it stays readable. Keep the access level, delegated task warning and scope visible while the address scrolls. Tell the person that query values, headers and body are hidden.
 
 The request API accepts only `project` and `bot` grantees. Only an agent request with a send preview can offer **Allow in every session**. Choosing it signs `everySession: true` alongside the original request. The daemon records an `always` grant with grantee kind `every_session` and the approved access level. **Allow once** leaves the scope field empty in the signature.
 
@@ -246,7 +246,7 @@ Every chat has them on the `mainframe` MCP server, except a shared bot's: other 
 
 **Approval.** Without a matching grant the daemon asks for one use by the chat’s bot or project, with the access the method needs. It keeps a digest of the method, full normalized URL, headers, body and authentication options with the request. This digest stays on the worker. A different payload needs its own approval, even when both previews look alike.
 
-The call waits up to 20 seconds. A `waiting_for_approval` reply includes `remainingMs` and means nothing was sent. Retry the same call to use a late approval. A decline returns `credential_refused`, and expiry returns `approval_expired`. A further attempt asks again. A signed every-session approval also settles pending requests it covers in other chats.
+The call waits up to 20 seconds. A `waiting_for_approval` reply includes `remainingMs` and means nothing was sent. Retry the same call to use a late approval. A decline returns `credential_refused`, and expiry returns `approval_expired`. A further attempt asks again. Each chat can have five requests waiting. The next one gets `too_many_requests` until one is answered or expires. A signed every-session approval also settles pending requests it covers in other chats.
 
 **Where the request goes.** Only to a public address. The daemon refuses a private, local or reserved one, also when a public name points to it, and connects to the address it checked. That holds even if the user put a private address among the hosts. It uses no proxy. A redirect is not followed: the agent gets the status and the `location`, and the next hop is a new call with all checks.
 

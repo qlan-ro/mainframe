@@ -4,10 +4,10 @@ import { mfToast } from '@/lib/toast';
 import { SetupError, stepError } from './step-text';
 import { findSetup, nextStep, removeSetup, saveSetup, setupName, type SetupStep, type WorkerSetup } from './setups';
 import { RUN } from './steps';
-import { setupOnScreen, showSetup } from './view';
+import { setupOnScreen, setupToast, showSetup } from './view';
 
 export type SetupRun =
-  | { state: 'running' | 'paused'; step: SetupStep }
+  | { state: 'running'; step: SetupStep }
   | { state: 'waiting'; step: SetupStep; waitingFor: WorkerProvider[] }
   | { state: 'failed'; step: SetupStep; message: string; without?: WorkerProvider; address?: string }
   | { state: 'finished'; setup: WorkerSetup };
@@ -18,18 +18,29 @@ const useRuns = create<{ runs: Record<string, SetupRun | undefined>; registered:
   registered: 0,
 }));
 export const useSetupRun = (id: string) => useRuns((s) => s.runs[id]);
+export const setupRunning = (id: string) => useRuns.getState().runs[id]?.state === 'running';
 /** Grows with each worker registered here, so an open worker list knows to load again. */
 export const useRegisteredCount = () => useRuns((s) => s.registered);
 
 const put = (id: string, run: SetupRun) => useRuns.setState((s) => ({ runs: { ...s.runs, [id]: run } }));
 
+const show = (id: string) => ({ label: 'Show', onClick: () => showSetup(id) });
+
+/** Asks for the person while nothing on screen does. */
+function call(setup: WorkerSetup, state: 'waiting' | 'failed') {
+  const { id } = setup;
+  if (setupOnScreen() === id) return;
+  const name = setupName(findSetup(id) ?? setup);
+  const options = { id: setupToast(id), action: show(id) };
+  if (state === 'waiting') mfToast.permission(name + ' needs you to sign in', options);
+  else mfToast.error(name + ' setup stopped', options);
+}
+
 function finish(setup: WorkerSetup) {
   removeSetup(setup.id);
   put(setup.id, { state: 'finished', setup });
   if (setupOnScreen() === setup.id) return;
-  mfToast.success(setupName(setup) + ' is ready', {
-    action: { label: 'Show', onClick: () => showSetup(setup.id) },
-  });
+  mfToast.success(setupName(setup) + ' is ready', { id: setupToast(setup.id), action: show(setup.id) });
 }
 
 function complete(id: string, step: SetupStep, patch: Partial<WorkerSetup>) {
@@ -49,15 +60,18 @@ async function advance(setup: WorkerSetup, step: SetupStep) {
       return true;
     }
     put(id, { state: 'waiting', step, waitingFor: result.waitingFor });
+    call(setup, 'waiting');
   } catch (error) {
     const { without, address } = error instanceof SetupError ? error : {};
     put(id, { state: 'failed', step, message: stepError(step, error), without, address });
+    call(setup, 'failed');
   }
   return false;
 }
 
 export async function runSetup(id: string) {
-  if (useRuns.getState().runs[id]?.state === 'running') return;
+  if (setupRunning(id)) return;
+  mfToast.dismissIfActive(setupToast(id));
   for (;;) {
     const setup = findSetup(id);
     if (!setup) return;
@@ -67,10 +81,7 @@ export async function runSetup(id: string) {
   }
 }
 
-export const unfinishedToast = (id: string) => 'worker-setup-' + id;
-
 export function resumeSetup(id: string) {
-  mfToast.dismiss(unfinishedToast(id));
   showSetup(id);
   void runSetup(id);
 }

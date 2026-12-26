@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { HISTORY_RELEASE_MINUTE_OPTIONS } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '@/store/settings';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { updateGeneralSettings } from '@/lib/api/settings';
 import { PickerRow } from '../shared/PickerRow';
 import { saveErrorMessage } from '../shared/SaveError';
@@ -38,9 +39,10 @@ export function HistoryReleaseSettings({ port }: { port: number }) {
     saving.current = true;
     setPending(next);
     setSaveError(null);
+    const sameWorker = sameWorkerCheck();
     try {
       await updateGeneralSettings(port, { historyRelease: { idleMinutes: next } });
-      useSettingsStore.getState().patchGeneral({ historyRelease: { idleMinutes: next } });
+      if (sameWorker()) useSettingsStore.getState().patchGeneral({ historyRelease: { idleMinutes: next } });
     } catch (error: unknown) {
       setSaveError(saveErrorMessage(error));
     } finally {

@@ -12,6 +12,9 @@ use mainframe_types::time::now_ms;
 use super::pending::Standing;
 use super::{Change, CredentialFailure, CredentialService, Lookup, Refusal};
 
+/// So that one session cannot take every place other sessions need.
+const MAX_WAITING_PER_CHAT: usize = 5;
+
 impl CredentialService {
     async fn identity(&self, chat_id: &str) -> Result<Option<ChatIdentity>, CredentialFailure> {
         let id = chat_id.to_string();
@@ -108,6 +111,9 @@ impl CredentialService {
         let _turn = self.changes.lock().await;
         if let Some(standing) = self.pending.standing(&change, &send.1, now_ms()) {
             return Ok(standing);
+        }
+        if self.pending.waiting_in(chat_id, now_ms()) >= MAX_WAITING_PER_CHAT {
+            return Err(CredentialFailure::TooManyRequests);
         }
         self.ask_for(change, None, Some(send)).await?;
         Ok(Standing::Waiting)

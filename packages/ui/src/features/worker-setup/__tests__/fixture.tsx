@@ -14,6 +14,8 @@ import { removeSetup, type WorkerSetup } from '../setups';
 import { closeWorkerSetup, openWorkerSetup } from '../view';
 import { WorkerSetupHost } from '../WorkerSetupHost';
 
+document.elementFromPoint ??= () => null;
+
 export const LOCAL: DaemonTarget = {
   id: 'local',
   kind: 'local',
@@ -120,7 +122,7 @@ export function fakeCloud(initial: CloudProject[] = [STUDIO]) {
 
 /** The daemon on the worker: pairs, answers for its health and lists its providers. */
 export function fakeNetwork() {
-  const network = vi.fn(async (input: string) => {
+  const network = vi.fn(async (input: string, _init?: RequestInit) => {
     if (input.endsWith('/health')) return Response.json({ status: 'ok' });
     if (input.endsWith('/api/adapters'))
       return Response.json({ data: [{ id: 'claude', name: 'Claude Code', installed: true }] });

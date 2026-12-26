@@ -19,14 +19,15 @@ export function InstallRow({ checkAgain, ...props }: InstallProps & { checkAgain
     run?.error ??
     blocked ??
     (running ? (run.step === 'sign-in' ? 'Finish signing in through your browser' : 'Installing…') : undefined);
+  const unsure = installed && account === 'unknown';
   const state = !installed ? 'Not installed' : account === 'signed-out' ? 'Needs sign-in' : 'Installed';
   const action = <SetupAction {...props} />;
   if (checkAgain)
     return (
       <>
-        {notice && (
+        {(notice || unsure) && (
           <p role="status" className="text-meta wrap-anywhere">
-            {notice}
+            {notice ?? 'Couldn’t check the sign-in.'}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">

@@ -171,7 +171,12 @@ export function PrivateBotPage({ row, origin, projectName, close, saved }: Props
       <Failure>{error}</Failure>
       <div className="sticky bottom-0 flex justify-end gap-2 bg-background py-3">
         {error && (
-          <Button variant="ghost" className="sm:mr-auto" data-testid="bot-edit-reload" onClick={edit.reload}>
+          <Button
+            variant="ghost"
+            className="sm:mr-auto"
+            data-testid="bot-edit-reload"
+            onClick={() => leave(edit.reload)}
+          >
             Reload settings
           </Button>
         )}
