@@ -153,7 +153,19 @@ fn an_address_loses_its_login_and_its_query() {
         ),
         (
             "GET https://me:p/w?x@y@api.example.com/v1 failed",
-            "GET https://api.example.com/v1 failed",
+            "GET https://\u{2026} failed",
+        ),
+        (
+            "GET https://api.example.com/login?user=dev@example.com&password=example-key failed",
+            "GET https://\u{2026} failed",
+        ),
+        (
+            "GET https://api.example.com/login?user=dev@example-key failed",
+            "GET https://\u{2026} failed",
+        ),
+        (
+            "GET https://api.example.com/users/dev@example-key failed",
+            "GET https://\u{2026} failed",
         ),
         (
             "GET https://api.example.com/v1?password=first second",

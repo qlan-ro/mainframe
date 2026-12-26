@@ -201,7 +201,12 @@ impl<'a> Reader<'a> {
 
 /// An address without its login and its query, up to the first odd part of its path.
 fn address(rest: &str) -> String {
-    let rest = &rest[rest.rfind('@').map_or(0, |at| at + 1)..];
+    let after_login = rest.rfind('@').map_or(0, |at| at + 1);
+    // An `@` behind the host may stand in the path or the query, so what follows it is no host.
+    if rest[..after_login].contains(['/', '?', '#']) {
+        return HIDDEN.to_owned();
+    }
+    let rest = &rest[after_login..];
     let rest = &rest[..rest.find(['?', '#']).unwrap_or(rest.len())];
     let mut parts = rest.split('/');
     let host = parts.next().unwrap_or_default();
