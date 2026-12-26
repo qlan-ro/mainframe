@@ -20,10 +20,10 @@ import { ActiveDaemonProvider, useActiveDaemon } from '@/features/daemon/active-
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
 import { useRecentChatNavigation } from '@/features/recent-chats/use-recent-chats';
 import { useShortcutDispatcher } from '@/features/shortcuts/use-shortcut-dispatcher';
+import { useSessionNavigator } from '@/features/side-chat/use-session-navigator';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
-import { setSessionNavigator } from '@/lib/session-nav';
 import { useLastSessionStore } from '@/store/last-session';
 import { useArrivingDraft } from '../new-thread/arriving-draft';
 import { useAwaySession } from '../new-thread/away-session';
@@ -32,10 +32,9 @@ import { useColumnGuest } from '../new-thread/column-guest';
 import { useColumnGuests } from '../new-thread/use-column-guests';
 import { useNewThreadSwitchPending } from '../new-thread/new-thread-switch-pending';
 import { makeChatsRemoteAdapter } from '../runtime/chats-remote-adapter';
-import { DaemonPortProvider } from '../runtime/daemon-port-context';
+import { DaemonPortProvider, useDaemonPort } from '../runtime/daemon-port-context';
 import { useWorkerIndex } from '../runtime/use-worker-index';
 import { SessionSidebar } from '../SessionSidebar';
-import { takeTurn } from '../navigation-turn';
 import { useSessionListRouter } from '../ws/use-session-list-router';
 
 export const NOW = Date.now();
@@ -192,20 +191,13 @@ function useStubThreadRuntime(): AssistantRuntime {
 
 /** What `AppShell` mounts beside the chrome. */
 function Runtime() {
-  const { threads } = useAui();
   useSessionListRouter();
   useColumnGuests();
   useWorkerIndex();
   useArrivingDraft();
   useRecentChatNavigation();
   useShortcutDispatcher();
-  useEffect(() => {
-    setSessionNavigator((id) => {
-      takeTurn();
-      threads.switchToThread(id);
-    });
-    return () => setSessionNavigator(null);
-  }, [threads]);
+  useSessionNavigator(useDaemonPort());
   return null;
 }
 

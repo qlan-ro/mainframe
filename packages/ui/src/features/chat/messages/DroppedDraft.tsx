@@ -5,6 +5,7 @@ import { writeToClipboard } from '@/lib/editor/copy-reference';
 import { mfToast } from '@/lib/toast';
 import { findByChatId } from '../orchestration/use-session-items';
 import { readLiveComposerState } from '../composer/read-live-composer-state';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 
 export function droppedContent(body: string): { reason: string; unsent?: string } {
   if (body.startsWith('{')) {
@@ -36,6 +37,7 @@ export function DroppedDraft({ chatId, text }: { chatId: string; text: string })
   async function prepare() {
     if (!id) return;
     const owner = watchOwner();
+    takeTurn();
     try {
       await aui.threads.switchToThread(id);
       if (!owner() || aui.threads.getState().mainThreadId !== id) return;

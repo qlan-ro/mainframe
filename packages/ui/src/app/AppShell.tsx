@@ -14,8 +14,8 @@ import { WorkerHost } from '@/features/daemon/WorkerHost';
 import { CloudSync } from '@/features/cloud/workspace';
 import { WorkerLinks } from '@/features/projects/WorkerLinks';
 import { ReleaseForks } from '@/features/cloud/release-forks';
-import { lazy, Suspense, useEffect } from 'react';
-import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
+import { lazy, Suspense } from 'react';
+import { AssistantRuntimeProvider } from '@assistant-ui/react';
 import { SettingsTitle } from '@/features/settings/SettingsTitle';
 import { ListChecks, ScanSearch, Settings, type LucideIcon } from 'lucide-react';
 import { BoltIcon } from '@/components/ui/glyphs';
@@ -42,14 +42,11 @@ import { GraphiteEffect } from '../layout/GraphiteEffect';
 import { useHeldPageFocus } from '../components/ui/page-focus';
 import { SidebarToggle, TitleBar } from '../layout/TitleBar';
 import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-activate';
-import { takeTurn } from '../features/sessions/navigation-turn';
 import { useArrivingDraft } from '../features/sessions/new-thread/arriving-draft';
 import { useColumnGuests } from '../features/sessions/new-thread/use-column-guests';
 import { useCoordinatorSync } from '../features/projects/coordinator-sync';
 import { useWorkerIndex } from '../features/sessions/runtime/use-worker-index';
-import { setSessionNavigator } from '../lib/session-nav';
-import { getChat } from '../lib/api/chats';
-import { navigateToSession } from '../features/side-chat/navigate-to-session';
+import { useSessionNavigator } from '../features/side-chat/use-session-navigator';
 import { ChatsSurface } from './ChatsSurface';
 import { useOnScreenProjects } from './use-on-screen-projects';
 import { useTrackConversationFocus } from './use-track-conversation-focus';
@@ -166,19 +163,7 @@ function ShellRuntime({ port }: { port: number }) {
   useCoordinatorSync();
   useArrivingDraft();
 
-  const aui = useAui();
-  useEffect(() => {
-    setSessionNavigator((chatId) => {
-      void navigateToSession(chatId, {
-        switchToThread: (id) => {
-          takeTurn();
-          aui.threads.switchToThread(id);
-        },
-        getChat: (id) => getChat(port, id),
-      });
-    });
-    return () => setSessionNavigator(null);
-  }, [aui, port]);
+  useSessionNavigator(port);
 
   // ⌘N, ⌘K, ⌘⇧R, ⌘,, ⌘B and ⌘/ — the chords whose owner is the always-mounted
   // shell. ⌘N resolves the same target as every other "+" entry point (pill →

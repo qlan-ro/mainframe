@@ -8,6 +8,7 @@ import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custo
 import { sessionStatus } from '../../sessions/view-model/session-status';
 import { StateWord } from '../../shared/StateWord';
 import { OverviewRow, type Lane } from './OverviewRow';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 
 const idOf = (session: SessionItem) => session.remoteId ?? session.id;
 
@@ -57,7 +58,10 @@ export function SessionRows({ sessions, finished = false }: Props) {
             outcome(session),
             { id: 'time', text: formatCompactTime(session.custom.updatedAt, now), className: 'w-10' },
           ]}
-          onOpen={() => void aui.threads.switchToThread(idOf(session))}
+          onOpen={() => {
+            takeTurn();
+            aui.threads.switchToThread(idOf(session));
+          }}
         />
       ))}
     </ul>

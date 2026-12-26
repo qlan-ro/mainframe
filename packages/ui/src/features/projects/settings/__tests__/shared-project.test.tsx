@@ -20,7 +20,7 @@ vi.mock('@/features/cloud/account', async (original) => ({
 }));
 
 vi.mock('@/lib/host', () => ({ getHost: () => ({ daemons: { list: async () => [], getToken: async () => null } }) }));
-vi.mock('@/lib/session-nav', () => ({ openSessionById: () => true, openSessionOn: vi.fn() }));
+vi.mock('@/lib/session-nav', () => ({ openSessionById: () => true, openSessionOn: vi.fn(async () => true) }));
 vi.mock('@/lib/api/projects', () => ({ getProjectFolders: async () => [] }));
 vi.mock('../../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
 

@@ -71,7 +71,9 @@ export async function openOnWorker(
   if (chat.id !== opened.id || !inProject(chat, dest.projectId))
     throw new Error(`${api.label} didn’t confirm this conversation. Nothing was opened.`);
   superseded();
-  openSessionOn(dest.workerId, chat.id);
+  const shown = await openSessionOn(dest.workerId, chat.id, isCurrent);
+  superseded();
+  if (!shown) throw new Error('Try opening the conversation again.');
   return { workerId: dest.workerId, projectId: dest.projectId, chatId: chat.id };
 }
 

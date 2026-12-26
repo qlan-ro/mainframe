@@ -54,7 +54,7 @@ it('does not open a stale conversation if the user picks a different project whi
   await result.current('next');
   slow.resolve(data);
   await first;
-  expect(openSessionById).toHaveBeenCalledExactlyOnceWith('selected');
+  expect(openSessionById).toHaveBeenCalledExactlyOnceWith('selected', expect.any(Function));
   expect(projectBots.open).toHaveBeenCalledExactlyOnceWith(42000, 'next', 'atlas', { adapterId: 'codex' });
 });
 it('discards a late answer from the previous worker, even with the same project ID', async () => {

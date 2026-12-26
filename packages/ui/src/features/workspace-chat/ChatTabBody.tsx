@@ -34,6 +34,7 @@ import { useCaretToColumn } from './tab-focus';
 import { listedTaskStatus, TaskStatusLabel, useUnlistedTaskStatus } from './task-tab';
 import { useConversationThread } from './use-conversation-thread';
 import { OwnFiles } from './OwnFiles';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 
 /** How long a chat may take to reach a loaded session list (a new fork's reload) before its tab calls it gone. */
 const LISTING_GRACE_MS = 5_000;
@@ -123,7 +124,13 @@ function PromoteChat({
 }) {
   const aui = useAui();
   return (
-    <MenuItem data-testid={`workspace-chat-promote-${chatId}`} onSelect={() => aui.threads.switchToThread(itemId)}>
+    <MenuItem
+      data-testid={`workspace-chat-promote-${chatId}`}
+      onSelect={() => {
+        takeTurn();
+        aui.threads.switchToThread(itemId);
+      }}
+    >
       <ArrowLeftToLine />
       Open in the chat column
     </MenuItem>

@@ -22,6 +22,7 @@ import {
   type LineageRelation,
   type ParentLineageState,
 } from '@/features/sessions/view-model/fork-lineage';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 
 export interface ChatHeaderParentLink {
   text: string;
@@ -41,7 +42,9 @@ export function useChatHeaderParentLink(): ChatHeaderParentLink | null {
   const external = useParentChat(localParent == null ? parentChatId : null);
 
   const activateParent = useCallback(() => {
-    if (parentChatId != null) aui.threads.switchToThread(parentChatId);
+    if (parentChatId == null) return;
+    takeTurn();
+    aui.threads.switchToThread(parentChatId);
   }, [aui, parentChatId]);
 
   if (parentChatId == null) return null;

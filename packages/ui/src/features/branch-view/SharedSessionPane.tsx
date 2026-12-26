@@ -18,7 +18,7 @@ import { viewer } from './viewer';
 
 function openFork(chatId: string) {
   stopFollowing();
-  openSessionOn(getActiveDaemon().id, chatId);
+  void openSessionOn(getActiveDaemon().id, chatId);
 }
 
 /** Saves a fork in the project's local copy and opens it, unless the person has moved to another worker since. */

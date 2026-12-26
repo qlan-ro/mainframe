@@ -105,7 +105,7 @@ export function refreshBots(port: number, id: string, personal?: boolean) {
   );
 }
 
-/** False when something else was picked before it could open. */
+/** False when something else was picked before it was on screen. */
 async function openHere(port: number, id: string, bot: ProjectBot, adapterId: string, isCurrent: () => boolean) {
   const chat = await projectBots.open(port, id, bot.id, { adapterId: bot.adapterId ?? adapterId });
   if (!isCurrent()) return false;
@@ -118,8 +118,9 @@ async function openHere(port: number, id: string, bot: ProjectBot, adapterId: st
     });
   // The read under way carries a change made before, but may not know this chat yet.
   if (reading) void refreshBots(port, id);
-  if (!openSessionById(chat.id)) throw new Error('Try opening the conversation again.');
-  return true;
+  if (await openSessionById(chat.id, isCurrent)) return true;
+  if (!isCurrent()) return false;
+  throw new Error('Try opening the conversation again.');
 }
 
 function useDefaultAdapterId() {

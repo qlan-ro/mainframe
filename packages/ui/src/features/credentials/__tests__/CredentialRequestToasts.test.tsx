@@ -51,7 +51,7 @@ it('notices a request from an agent, opens it in the approval window and stops a
   const navigate = vi.fn();
   setSessionNavigator(navigate);
   fireEvent.click(screen.getByTestId('credential-toast-open'));
-  expect(navigate).toHaveBeenCalledWith('chat-1');
+  expect(navigate).toHaveBeenCalledWith('chat-1', undefined);
   fireEvent.click(screen.getByTestId('credential-toast-review'));
   await wait(500);
   expect(app.open).toHaveBeenCalledExactlyOnceWith('local', 'req-agent');

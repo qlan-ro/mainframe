@@ -178,5 +178,5 @@ it.each([
   act(() => useConfirmBridge.getState().resolve(true));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   await waitFor(() => expect(useProjectSettings.getState()).toMatchObject({ projectId: 'p', tab: 'workers' }));
-  expect(fake.open).toHaveBeenLastCalledWith('home');
+  expect(fake.open).toHaveBeenLastCalledWith('home', expect.any(Function));
 });

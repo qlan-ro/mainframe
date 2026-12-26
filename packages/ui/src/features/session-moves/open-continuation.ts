@@ -77,7 +77,7 @@ export async function showOn(dest: MoveDestination, target: DaemonTarget, chatId
   await switchTo(dest, target, change);
   // A clone may have just added the project, or given it its folder.
   await reloadProjects(0);
-  openSessionOn(dest.id, chatId);
+  void openSessionOn(dest.id, chatId);
 }
 
 async function switchTo(dest: MoveDestination, target: DaemonTarget, change: Switch) {
