@@ -13,7 +13,9 @@
 import { useEffect } from 'react';
 import { chatExists } from '@/lib/api/chats';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { purgeChat, recordsHere } from '@/features/chat/outbox/outbox';
+import { startReconciling } from '@/features/chat/outbox/reconcile';
+import { useDaemonPort } from '../runtime/daemon-port-context';
 import { stashedChats, takeStash } from '@/features/chat/runtime/draft-stash';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { daemonWs } from '../../../lib/daemon/ws-client';
@@ -21,7 +23,7 @@ import { daemonWs } from '../../../lib/daemon/ws-client';
 async function forgetIfGone(chatId: string, daemon: string): Promise<void> {
   try {
     if ((await chatExists(chatId)) || getActiveDaemon().id !== daemon) return;
-    useHeldQueue.getState().clearChat(chatId);
+    purgeChat(chatId);
     takeStash(chatId);
   } catch (error) {
     console.warn('[held-queue] could not check a session with held messages', { chatId, error });
@@ -34,14 +36,14 @@ function forgetGoneChats(): void {
   // Not saved, so it was written for this daemon, a local one too.
   const held = new Set(stashedChats().filter((id) => !isDraftSessionId(id)));
   if (kind !== 'local') {
-    for (const [chatId, rows] of Object.entries(useHeldQueue.getState().byChat)) {
-      if (rows.some((row) => row.daemon === daemon)) held.add(chatId);
-    }
+    for (const { chat } of recordsHere()) if (!isDraftSessionId(chat)) held.add(chat);
   }
   for (const chatId of held) void forgetIfGone(chatId, daemon);
 }
 
 export function useHeldQueuePrune(): void {
+  const port = useDaemonPort();
+  useEffect(() => startReconciling(port), [port]);
   useEffect(() => {
     forgetGoneChats();
     return daemonWs.subscribeConnection(forgetGoneChats);

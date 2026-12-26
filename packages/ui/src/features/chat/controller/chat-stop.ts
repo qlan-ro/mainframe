@@ -1,6 +1,5 @@
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { getChat } from '../../../lib/api/chats';
-import { useHeldQueue } from '../composer/queue/held-queue-store';
 import type { ChatActionHost } from './chat-actions';
 import type { SendAttempt } from './send-attempt';
 
@@ -24,10 +23,15 @@ export class ChatStop {
     return { live: () => at === this.stops, revision: this.sendRevision() };
   }
 
+  /** What has not been written yet stays here, with only sub-agents running too. */
+  withhold(): void {
+    this.stops += 1;
+  }
+
   cancel(): Promise<void> {
     if (this.request) return this.request;
     if (this.host.getState().runState.type === 'cancelling') return Promise.resolve();
-    this.stops += 1;
+    this.withhold();
     this.request = this.stop().finally(() => {
       this.request = null;
     });
@@ -48,7 +52,6 @@ export class ChatStop {
 
   private async stop(): Promise<void> {
     const chatId = this.host.getDaemonId();
-    useHeldQueue.getState().releaseUnsent(chatId);
     const version = this.sendRevision();
     await this.cancelSession();
     if (this.host.getState().runState.type !== 'running') return;

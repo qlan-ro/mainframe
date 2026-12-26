@@ -2,6 +2,7 @@
  * The composer's right end (C8, C9): one button. Stop, naming and ending all that runs, while the draft is empty;
  * otherwise the send action, one arrow into a running turn. ⌘. stops either way.
  */
+import { hold } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -74,7 +75,6 @@ vi.mock('../../../runtime/chat-extras', async (importOriginal) => {
 });
 
 import { childOf, connectTaskStops } from '@/features/session-panel/__tests__/task-stop-kit';
-import { useHeldQueue } from '../../queue/held-queue-store';
 import { SendControls } from '../SendControls';
 import { useComposerStop } from '../use-stop';
 
@@ -200,7 +200,7 @@ describe('Stop', () => {
 
   it('with only sub-agents running, cancels no turn, and takes back the held rows not yet sent', async () => {
     const ref = { messageId: 'm1', chatId: 'chat-1', uuid: 'u1', content: 'held', timestamp: '2026-11-24T10:00:01Z' };
-    useHeldQueue.getState().hold('chat-1', ref);
+    hold('chat-1', ref);
     useHeldQueue.getState().claimOne('chat-1', 'm1', 'p1');
     show({ delegated: TWO_AGENTS.slice(0, 1) });
     click();

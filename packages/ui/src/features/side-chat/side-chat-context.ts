@@ -1,5 +1,5 @@
 import { mfToast } from '@/lib/toast';
-import { takeText } from '../chat/composer/unsent/open-composers';
+import { takeText } from '../chat/outbox/open-composers';
 import { useComposerSegments } from '../chat/composer/segments/segment-store';
 import { chatControllerRegistry } from '../sessions/runtime/chat-controller-registry';
 import { readMainChat } from './main-chat-text';

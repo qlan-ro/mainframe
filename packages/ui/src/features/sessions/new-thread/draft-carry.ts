@@ -18,12 +18,12 @@ import {
   type DraftRest,
   type LocalRest,
 } from '@/features/chat/composer/draft-content/draft-rest';
-import { closeUnsentDrafts, reopenUnsentDrafts } from '@/features/chat/composer/unsent/unsent-store';
+import { closeDrafts, reopenDrafts } from '@/features/chat/outbox/outbox';
 import { hasStash, parkDraft, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { putDraft, takeDrafts } from '@/features/chat/runtime/take-drafts';
 import { draftItemsOf } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
-import { writtenNow } from '@/features/chat/composer/unsent/open-composers';
+import { writtenNow } from '@/features/chat/outbox/open-composers';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { SwitchOptions } from '@/features/daemon/switch-options';
 import { mfToast } from '@/lib/toast';
@@ -153,7 +153,7 @@ export function leaveWorker(to: string, { carry: mode, backTo }: SwitchOptions =
   }
   useCarriedThread.setState({ id: null });
   onScreenId = null;
-  closeUnsentDrafts();
+  closeDrafts();
   endDraftGenerations();
   return left;
 }
@@ -208,6 +208,6 @@ export function useDraftCarry(): void {
   }, [aui, mainThreadId]);
 
   useEffect(() => {
-    if (mainThreadId && isDraftSessionId(mainThreadId)) reopenUnsentDrafts(mainThreadId);
+    if (mainThreadId && isDraftSessionId(mainThreadId)) reopenDrafts(mainThreadId);
   }, [mainThreadId]);
 }

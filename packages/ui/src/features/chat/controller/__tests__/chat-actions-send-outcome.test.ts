@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** What becomes of a written send once its prompt has an outcome other than insertion. */
+import { add, getRecord, outboxMetadata, recordsOf } from '@/features/chat/outbox/outbox';
+import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
 import type { PromptDraft } from '@qlan-ro/mainframe-types';
@@ -9,8 +11,6 @@ vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
 
 import { uploadAttachments } from '../../../../lib/api/attachments';
-import { useHeldQueue } from '../../composer/queue/held-queue-store';
-import { getUnsent, holdUnsent, unsentMetadata } from '../../composer/unsent/unsent-store';
 import { mfToast } from '@/lib/toast';
 import { retryChatMessage, sendChatMessage } from '../chat-actions';
 import { keyedMessageId } from '../keyed-message-id';
@@ -33,12 +33,12 @@ const edited = (messageId: string, content: string): PromptDraft => ({
   attachmentIds: ['att-1', 'att-2'],
   timestamp: QUEUED_AT,
 });
-const held = () => useHeldQueue.getState().byChat[CHAT] ?? [];
+const held = () => recordsOf(CHAT);
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(uploadAttachments).mockResolvedValue(['att-1']);
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(WRITTEN_AT));
 });
@@ -58,15 +58,15 @@ it.each<[string, PromptOutcome, object | null]>([
 ])('a send %s', async (_name, outcome, back) => {
   const rig = makeHost({ running: true });
   const draft = { text: 'later', items: [], attachments: [], references: {} };
-  const id = holdUnsent({ threadId: CHAT, draft, existingSession: true });
-  const message = { ...makeMsg('later', [makeCompleteAttachment('a.png')]), metadata: unsentMetadata(id) };
+  const id = add({ chat: CHAT, draft, existingSession: true });
+  const message = { ...makeMsg('later', [makeCompleteAttachment('a.png')]), metadata: outboxMetadata(id) };
   await sendChatMessage(rig.host, message as unknown as AppendMessage);
   vi.setSystemTime(new Date('2026-11-24T10:00:09.000Z'));
 
   await rig.settle(0, outcome);
 
   expect(rig.pending()).toBeUndefined();
-  expect(getUnsent(id)).toBeUndefined();
+  expect(getRecord(id)).toBeUndefined();
   expect(held()).toMatchObject(back ? [back] : []);
 });
 
@@ -102,29 +102,29 @@ it.each<[string, PromptOutcome, string]>([
   'keeps a draft’s first message %s for its composer, with its files, and holds nothing',
   async (_name, outcome, delivery) => {
     const draft = { text: 'hi', items: [], attachments: [], references: {} };
-    const id = holdUnsent({ threadId: CHAT, draft });
+    const id = add({ chat: CHAT, draft });
     const rig = makeHost();
-    const message = { ...makeMsg('hi', [makeCompleteAttachment('a.png')]), metadata: unsentMetadata(id) };
+    const message = { ...makeMsg('hi', [makeCompleteAttachment('a.png')]), metadata: outboxMetadata(id) };
     await sendChatMessage(rig.host, message as unknown as AppendMessage);
 
     await rig.settle(0, outcome);
 
     expect(rig.pending()).toMatchObject({ status: 'failed', stage: 'send', attachments: [{ name: 'a.png' }] });
-    expect(getUnsent(id)?.failure?.delivery).toBe(delivery);
+    expect(getRecord(id)?.failure?.delivery).toBe(delivery);
     expect(held()).toEqual([]);
   },
 );
 
 it('holds a draft’s first message a Stop withdrew after an edit elsewhere, as edited, and nothing for its composer', async () => {
   const draft = { text: 'hi', items: [], attachments: [], references: {} };
-  const id = holdUnsent({ threadId: CHAT, draft });
+  const id = add({ chat: CHAT, draft });
   const rig = makeHost();
-  await sendChatMessage(rig.host, { ...makeMsg('hi'), metadata: unsentMetadata(id) } as unknown as AppendMessage);
+  await sendChatMessage(rig.host, { ...makeMsg('hi'), metadata: outboxMetadata(id) } as unknown as AppendMessage);
 
   await rig.settle(0, withdrawn('session_cancel', edited('q-1', 'hi there')));
 
   expect(rig.pending()).toBeUndefined();
-  expect(getUnsent(id)).toBeUndefined();
+  expect(getRecord(id)).toBeUndefined();
   expect(held()).toMatchObject([{ messageId: 'q-1', content: 'hi there' }]);
 });
 
@@ -132,14 +132,14 @@ it('keeps a message whose upload fails as one not sent, and Retry sends it', asy
   const rig = makeHost();
   const draft = { text: 'look', items: [], attachments: [], references: {} };
   const sent = [makeCompleteAttachment('a.png')];
-  const id = holdUnsent({ threadId: CHAT, draft, existingSession: true });
-  const message = { ...makeMsg('look', sent), metadata: unsentMetadata(id) } as unknown as AppendMessage;
+  const id = add({ chat: CHAT, draft, existingSession: true });
+  const message = { ...makeMsg('look', sent), metadata: outboxMetadata(id) } as unknown as AppendMessage;
   vi.mocked(uploadAttachments).mockRejectedValueOnce(new Error('The worker is offline.'));
 
   // A workspace tab sends straight through the controller, with nothing around it to record the failure.
   await expect(sendChatMessage(rig.host, message)).rejects.toThrow('offline');
 
-  expect(getUnsent(id)?.failure).toMatchObject({ delivery: 'none' });
+  expect(getRecord(id)?.failure).toMatchObject({ delivery: 'none' });
   expect(mfToast.error).toHaveBeenCalledOnce();
   await retryChatMessage(rig.host, rig.pending()!.clientId);
   expect(rig.prompts()).toEqual([['look', { attachmentIds: ['att-1'] }]]);
@@ -148,16 +148,16 @@ it('keeps a message whose upload fails as one not sent, and Retry sends it', asy
 it('drops a send that seemed lost once the daemon shows it, so Edit cannot send it a second time', async () => {
   const rig = makeHost();
   const draft = { text: 'look', items: [], attachments: [], references: {} };
-  const id = holdUnsent({ threadId: CHAT, draft, existingSession: true });
-  await sendChatMessage(rig.host, { ...makeMsg('look'), metadata: unsentMetadata(id) } as unknown as AppendMessage);
+  const id = add({ chat: CHAT, draft, existingSession: true });
+  await sendChatMessage(rig.host, { ...makeMsg('look'), metadata: outboxMetadata(id) } as unknown as AppendMessage);
   await rig.settle(0, { kind: 'uncertain', error: new Error('connection closed') });
-  expect(getUnsent(id)?.failure).toMatchObject({ delivery: 'unknown' });
+  expect(getRecord(id)?.failure).toMatchObject({ delivery: 'unknown' });
 
   await reconcileKnown(rig.host, new Set(['another message']));
-  expect(getUnsent(id)).toBeDefined();
+  expect(getRecord(id)).toBeDefined();
   await reconcileKnown(rig.host, new Set([await keyedMessageId(CHAT, rig.keys()[0]!)]));
 
-  expect(getUnsent(id)).toBeUndefined();
+  expect(getRecord(id)).toBeUndefined();
   expect(rig.pending()).toBeUndefined();
 });
 
@@ -188,13 +188,13 @@ it.each(['inserted', 'withdrawn', 'uncertain'] as const)(
       },
     };
     const draft = { text: '', items: [], attachments: [], references: {} };
-    const id = holdUnsent({
+    const id = add({
       threadId: CHAT,
       draft,
       setup: { projectId: 'project', adapterId: 'claude', taskKey: 'todo:t3', task },
       existingSession: false,
     });
-    const message = { ...makeMsg(task.prompt), metadata: unsentMetadata(id) };
+    const message = { ...makeMsg(task.prompt), metadata: outboxMetadata(id) };
     await sendChatMessage(rig.host, message as unknown as AppendMessage);
     expect(status).toBe('open');
     if (kind === 'uncertain') {

@@ -2,7 +2,7 @@
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
-import { useOpenComposer } from '../../chat/composer/unsent/open-composers';
+import { useOpenComposer } from '../../chat/outbox/open-composers';
 import { moveOf } from '../moves';
 import { refreshOffers } from '../offers';
 import { fakeCloud } from './fake-cloud';

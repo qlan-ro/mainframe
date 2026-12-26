@@ -15,7 +15,8 @@ import type {
   TranscriptMessageLike,
   TranscriptMessageStatus,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
-import { useUnsentMessages, type UnsentMessage } from '../composer/unsent/unsent-store';
+import { useOutbox } from '../outbox/outbox';
+import type { OutboxRecord } from '../outbox/record';
 import { describeSendError, sendRemedyOf } from './describe-send-error';
 import type { ChatThreadState, PendingUserMessage } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import {
@@ -141,7 +142,7 @@ export function projectionInputs(state: ChatThreadState): readonly unknown[] {
 }
 
 /** What the message box keeps of the sends, the failed ones as rows of its own. */
-export const unsentNow = (): readonly UnsentMessage[] => useUnsentMessages.getState().entries;
+export const unsentNow = (): readonly OutboxRecord[] => useOutbox.getState().records;
 
 /**
  * A send that a queue row, the transcript or, once its row says it failed, the message box already shows. A failed
@@ -149,11 +150,11 @@ export const unsentNow = (): readonly UnsentMessage[] => useUnsentMessages.getSt
  */
 function shownElsewhere(
   pending: PendingUserMessage,
-  unsent: readonly UnsentMessage[],
+  unsent: readonly OutboxRecord[],
   ...shown: ReadonlySet<string>[]
 ): boolean {
   if (pending.status === 'failed') {
-    return unsent.some(({ id, failure, inTranscript }) => failure && !inTranscript && id === pending.clientId);
+    return unsent.some(({ id, bubble }) => !bubble && id === pending.clientId);
   }
   if (pending.status !== 'pending') return false;
   const { messageId } = pending;

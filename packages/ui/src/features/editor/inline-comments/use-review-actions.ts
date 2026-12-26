@@ -42,7 +42,7 @@ export function noteToItem(note: FileNote, draft?: string): LineCommentInput | n
 }
 
 /** Sends notes as one message. False when the notes are still the only copy; toasts on skip or failure. */
-export function useTrySendReview(): (reviews: readonly FileReview[]) => Promise<'sent' | 'held' | false> {
+export function useTrySendReview(): (reviews: readonly FileReview[]) => Promise<boolean> {
   const sendReview = useSendReview();
   return useCallback(
     async (reviews) => {
@@ -60,7 +60,7 @@ export function useTrySendReview(): (reviews: readonly FileReview[]) => Promise<
           });
           return false;
         }
-        return outcome === 'empty' ? false : outcome;
+        return outcome === 'held';
       } catch (err) {
         console.warn('[editor] review send failed', err);
         mfToast.error('Failed to send review', { description: err instanceof Error ? err.message : String(err) });
@@ -99,7 +99,7 @@ export function useReviewActions({ filePath, model, viewRef, closePortal }: UseR
       .sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine);
     if (items.length === 0) return;
 
-    // Notes go once their message is sent or held as unsent; otherwise every note and draft stays.
+    // Notes go once the outbox has their message; otherwise every note and draft stays.
     if (!(await trySend([{ filePath, items }]))) return;
 
     for (const note of model.notes) {

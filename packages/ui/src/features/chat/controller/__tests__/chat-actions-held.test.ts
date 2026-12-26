@@ -1,27 +1,27 @@
 // @vitest-environment jsdom
 /** What a Stop gives back to the composer's queue, and sending it again row by row. */
+import { recordsOf } from '@/features/chat/outbox/outbox';
+import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NotSentError, PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
 import { PROMPT_REFUSED, type PromptDraft } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { shownHeld } from '../../composer/queue/held-batch';
-import { CLAIM_MS, settled, useHeldQueue } from '../../composer/queue/held-queue-store';
 import { sendHeldMessages } from '../chat-actions';
 import { assertLive } from '../send-attempt';
 import { CHAT, makeHost, ref, type HostRig } from './chat-action-kit';
 import { deferred } from './acp-plane-kit';
 
-const rows = () => useHeldQueue.getState().byChat[CHAT] ?? [];
+const rows = () => recordsOf(CHAT);
 const held = () => rows().map((row) => row.messageId);
 const hold = (id: string, second: number, overrides?: Parameters<typeof ref>[2]) =>
-  useHeldQueue.getState().hold(CHAT, ref(id, second, overrides));
+  hold(CHAT, ref(id, second, overrides));
 const texts = ({ prompts }: HostRig) => prompts().map(([text]) => text);
 let warn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {

@@ -9,7 +9,8 @@ import {
 import type { EmbedEarlierSend } from '@qlan-ro/mainframe-client-core/embed/unsettled-send';
 import { ApiRequestError } from '@/lib/api/http';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { change, drop, REMOVABLE, useOutbox } from '@/features/chat/outbox/outbox';
+import { heldRecords, shownHeld } from '@/features/chat/outbox/held-rows';
 import { withSendKey, withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
@@ -19,7 +20,6 @@ import type {
   embedConfig,
   embedPreferences,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
-import { heldRows, isHeld } from './held-rows';
 import type { RulesAnswer } from './host-rules';
 import { answeredSends, type Result } from './send-answers';
 import { SendFollower, type FollowedController } from './unsettled-sends';
@@ -71,7 +71,7 @@ function observe(controller: Controller): () => void {
           pauseReason: delivery ? undefined : pauseReason,
           heldByWork,
         })),
-      heldRows: heldRows(state),
+      heldRows: heldRecords(state).map(shownHeld),
       gatePending: Object.keys(state.interactions.permissions).length > 0,
       canSend: canSend(state),
     };
@@ -85,7 +85,7 @@ function observe(controller: Controller): () => void {
   const commands = sessionCommandsFeed(controller, post);
   const config = sessionConfigFeed(controller, post);
   const unsubscribe = controller.subscribeState(publish);
-  const unsubscribeHeld = useHeldQueue.subscribe(publish);
+  const unsubscribeHeld = useOutbox.subscribe(publish);
   publish();
   return () => {
     unsubscribe();
@@ -109,7 +109,8 @@ async function act(controller: Controller, command: EmbedComposerCommand) {
     const outcome = await controller.sendHeld(command.rows[0]!.messageId, command.rows);
     return outcome === 'changed' ? ('held_changed' as const) : true;
   }
-  if (command.type !== 'send' && isHeld(state, command.messageId)) return actOnHeld(state.chatId, command);
+  if (command.type !== 'send' && heldRecords(state).some(({ id }) => id === command.messageId))
+    return actOnHeld(command);
   if (command.type === 'remove-queued') return controller.cancelQueued(command.messageId);
   if (command.type === 'edit-queued') {
     await controller.editQueued(command.messageId, command.text);
@@ -118,11 +119,18 @@ async function act(controller: Controller, command: EmbedComposerCommand) {
   return submit(controller, command);
 }
 
-function actOnHeld(chatId: string, command: Extract<EmbedComposerCommand, { type: 'edit-queued' | 'remove-queued' }>) {
-  const held = useHeldQueue.getState();
-  if (command.type === 'edit-queued') return held.edit(chatId, command.messageId, command.text);
-  held.remove(chatId, command.messageId);
-  return true;
+function actOnHeld(command: Extract<EmbedComposerCommand, { type: 'edit-queued' | 'remove-queued' }>) {
+  const { type, messageId } = command;
+  if (type === 'remove-queued') {
+    drop(messageId, REMOVABLE);
+    return true;
+  }
+  const { text } = command;
+  const edited = change(messageId, ['failed', 'uncertain', 'returned'], ({ message }) => ({
+    ...(text !== message?.text && { key: crypto.randomUUID(), draft: undefined }),
+    message: { ...message, text },
+  }));
+  return edited !== undefined;
 }
 
 async function submit(controller: Controller, command: Extract<EmbedComposerCommand, { type: 'send' }>) {
@@ -205,8 +213,6 @@ export function installBridge({
     removed: (messageId) => sends?.removed(messageId),
     start: (config, earlier) => {
       applyPreferences(config);
-      // The page is the only window of its storage: a claim it finds belongs to a page that is gone.
-      useHeldQueue.getState().releaseAllClaims();
       attach(init(config), earlier);
     },
     open: (chatId, earlier) => attach(openChat(chatId), earlier),

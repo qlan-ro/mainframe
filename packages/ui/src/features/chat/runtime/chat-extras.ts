@@ -52,8 +52,10 @@ export interface ChatRuntimeExtras {
   readonly takeQueued: (messageId: string) => Promise<QueueTakeBack>;
   /** After a Stop: mark what is still queued for the field. */
   readonly holdParked: () => Promise<void>;
-  /** These messages reached the daemon: drop their failed copies. */
-  readonly reconcileKnown: (messageIds: ReadonlySet<string>) => Promise<void>;
+  /** The outbox carries a queued message from here on, until the daemon has said whether it gives it back. */
+  readonly askBack: (ref: QueuedMessageRef) => Promise<string>;
+  /** Sends not written yet stay here. */
+  readonly withholdSends: () => void;
   /** Send a message a Stop held back (C10). */
   readonly sendHeld: (messageId: string) => Promise<void>;
   /** Resume a paused queue (C10). */
@@ -64,8 +66,6 @@ export interface ChatRuntimeExtras {
   /** Re-send a failed optimistic user message (the "Failed to send" indicator),
    *  applying the failure's `remedy` (Unarchive) first when given. */
   readonly retryMessage: (clientId: string, remedy?: PromptRemedy) => Promise<void>;
-  /** Take the failed bubble of a draft's first message off the transcript. */
-  readonly dropFailedMessage: (clientId: string) => void;
   /** Re-run the history load — used to retry after `state.loadState.type === 'error'`. */
   readonly retry: () => Promise<void>;
   readonly retrySegmentHistory: (segmentId: string) => Promise<void>;
@@ -107,10 +107,10 @@ export function buildChatExtras(
     cancelQueued: (messageId) => controller.cancelQueued(messageId),
     takeQueued: controller.takeQueued,
     holdParked: controller.holdParked,
-    reconcileKnown: controller.reconcileKnown,
+    askBack: controller.askBack,
+    withholdSends: controller.withholdSends,
     editQueued: (messageId, content) => controller.editQueued(messageId, content),
     retryMessage: (clientId, remedy) => controller.retryMessage(clientId, remedy),
-    dropFailedMessage: (clientId) => controller.dropFailedMessage(clientId),
     retry: () => controller.refresh(),
     retrySegmentHistory: (segmentId) => controller.retrySegmentHistory(segmentId),
   };

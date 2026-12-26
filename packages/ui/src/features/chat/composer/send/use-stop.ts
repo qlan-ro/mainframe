@@ -17,8 +17,7 @@ import { TASK_STOP_ADAPTER } from '@/features/session-panel/task-stop';
 import { delegatedTasksOf, type DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 import { useSessionItems } from '../../orchestration/use-session-items';
 import { isTurnOpen, useChatExtras } from '../../runtime/chat-extras';
-import { inOrder } from '../queue/collection';
-import { useHeldQueue } from '../queue/held-queue-store';
+import { inOrder } from '../../outbox/collection';
 import { focusComposerOf } from '../focus-composer';
 import { stopAgentTasks } from './stop-agent-tasks';
 
@@ -66,7 +65,7 @@ export function useComposerStop(): ComposerStop {
   const stop = (from: Element | null) => {
     if (!extras || chatId == null || stopping || (!running && agents === 0)) return;
     // What "Send now" has not sent yet, with only sub-agents running too.
-    useHeldQueue.getState().releaseUnsent(chatId);
+    if (!running) extras.withholdSends();
     // Each resolves to the sub-agents it was seen to stop.
     const work: Promise<number>[] = [
       stopAgentTasks(

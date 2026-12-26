@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { CLAIM_MS, useHeldQueue } from '../held-queue-store';
 import {
   focusVisibleComposer,
   mockChat,

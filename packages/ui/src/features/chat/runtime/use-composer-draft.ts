@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import type { AssistantRuntime } from '@assistant-ui/react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { useOpenComposer } from '../composer/unsent/open-composers';
+import { useOpenComposer } from '../outbox/open-composers';
 import { captureIfMarked, handoffDraft, isEmptyDraft, takeStash } from './draft-stash';
 import { putDraft, stashOf } from './take-drafts';
 

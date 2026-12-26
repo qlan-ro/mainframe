@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { noteToItem, useTrySendReview } from '@/features/editor/inline-comments/use-review-actions';
 import { getWorkingDiff } from '@/lib/api/git';
 import type { FileReview } from '@/lib/editor/format-line-comment';
-import { mfToast } from '@/lib/toast';
 import { locateNote, type NoteLocation } from './locate-note';
 import { reviewNotesOf, useReviewNotesStore, useSessionReviewNotes, type ReviewNote } from './review-notes-store';
 import type { WorkingChangeFile } from './use-working-changes';
@@ -112,10 +111,9 @@ export function useReviewNotes({
     setSending(true);
     try {
       const current = await readTexts(pathsOf(sent));
-      const outcome = await trySend(toReviews(sent.map((note) => locate(note, current))));
-      if (!outcome) return;
+      const held = await trySend(toReviews(sent.map((note) => locate(note, current))));
+      if (!held) return;
       useReviewNotesStore.getState().removeSent(session, sent);
-      if (outcome === 'sent') mfToast.success('Sent to the agent');
     } finally {
       setSending(false);
     }

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** A draft the person sends to another worker (C14). `draft-waits.test.tsx` has the ones that stay. */
+import { add, useOutbox } from '@/features/chat/outbox/outbox';
 import {
   client,
   codeNote,
@@ -22,7 +23,6 @@ import { act } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { sessionReferencesFor } from '@/features/chat/composer/sessions/session-reference-store';
-import { failUnsent, holdUnsent, useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { useSandboxStore } from '@/store/sandbox';
 import { chatControllerRegistry } from '../../runtime/chat-controller-registry';
@@ -139,9 +139,9 @@ it('leaves an unsent message on its daemon, for the draft opened on return', asy
   const id = await openDraft();
   act(() => {
     const entry = { threadId: id, draft: { text: 'unsent', items: [], attachments: [], references: {} } };
-    failUnsent(holdUnsent(entry), new Error('no'));
+    failUnsent(add(entry), new Error('no'));
   });
-  const owner = () => useUnsentMessages.getState().entries[0]!.threadId;
+  const owner = () => useOutbox.getState().records[0]!.chat;
   await go(REMOTE);
   expect(owner()).not.toBe(main());
   await go(LOCAL);

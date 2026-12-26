@@ -10,6 +10,7 @@
  * load can be older than the socket, so once it is in the list asks again, and a
  * failed second request leaves the first answer in place.
  */
+import { hold } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useMemo, type FC } from 'react';
 import { beforeEach, expect, it, vi, onTestFinished } from 'vitest';
@@ -43,7 +44,6 @@ vi.mock('@/lib/api/worker-id', () => ({ readWorkerId: () => new Promise(() => {}
 vi.mock('@/lib/api/chats', () => ({ listChats, chatExists, getChat: vi.fn() }));
 
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { useUnreadStore } from '@/store/unread-store';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { makeChatsRemoteAdapter } from '../../runtime/chats-remote-adapter';
@@ -117,7 +117,7 @@ it.each([
   await shows('running');
 
   act(() => setConnected(false));
-  useHeldQueue.getState().hold('removed', {
+  hold('removed', {
     messageId: 'm1',
     chatId: 'removed',
     uuid: 'u1',

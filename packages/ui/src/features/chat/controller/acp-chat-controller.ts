@@ -16,13 +16,13 @@ import { AcpSessionPlane } from './acp-session-plane';
 import {
   acceptWorktreeOffer,
   dismissWorktreeOffer,
-  dropFailedMessage,
   retryChatMessage,
   sendChatMessage,
   sendHeldMessages,
   type ChatActionHost,
 } from './chat-actions';
 import * as queue from './remove-queued';
+import { followOutbox } from './follow-outbox';
 import { ChatConfigReconciler, ChatPlaneLoader } from './chat-plane-loader';
 import { ChatActivation } from './chat-activation';
 import { ChatStop } from './chat-stop';
@@ -47,6 +47,7 @@ export class AcpChatController {
   private readonly liveSub: ChatLiveSubscription;
   private readonly threadId: string;
   private readonly actionHost: ChatActionHost;
+  private readonly stopFollowing: () => void;
 
   constructor(
     chatId: string,
@@ -86,6 +87,7 @@ export class AcpChatController {
       () => this.plane.cancel(),
       () => this.sendRevision,
     );
+    this.stopFollowing = followOutbox(this.actionHost, (listener) => this.subscribeState(listener));
     this.config = new ChatConfigReconciler(this.actionHost, () => this.disposed);
     this.loader = new ChatPlaneLoader(this.loaderHost);
     this.activation = new ChatActivation(this.activationHost);
@@ -208,6 +210,7 @@ export class AcpChatController {
   }
   public dispose(): void {
     this.disposed = true;
+    this.stopFollowing();
     this.liveSub.dispose();
     this.plane.dispose();
     this.listeners.clear();
@@ -228,11 +231,9 @@ export class AcpChatController {
     emitUserSent([this.threadId, this.daemonId]);
   }
   public retryMessage(clientId: string, remedy?: PromptRemedy): Promise<void> {
-    return retryChatMessage(this.actionHost, clientId, remedy);
+    return retryChatMessage(this.actionHost, clientId, { remedy });
   }
-  public dropFailedMessage(clientId: string): void {
-    dropFailedMessage(this.actionHost, clientId);
-  }
+  withholdSends = () => this.stop.withhold();
   public cancel(): Promise<void> {
     return this.stop.cancel();
   }
@@ -250,7 +251,7 @@ export class AcpChatController {
   }
   takeQueued = (messageId: string) => queue.takeQueuedMessage(this.actionHost, messageId);
   holdParked = () => queue.holdParked(this.actionHost);
-  reconcileKnown = (messageIds: ReadonlySet<string>) => queue.reconcileKnown(this.actionHost, messageIds);
+  askBack = (ref: Parameters<typeof queue.askBack>[1]) => queue.askBack(this.actionHost, ref);
   public editQueued(messageId: string, content: string): Promise<void> {
     return queue.editQueued(this.actionHost, messageId, content);
   }

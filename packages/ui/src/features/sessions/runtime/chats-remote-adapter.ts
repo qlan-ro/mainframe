@@ -42,7 +42,7 @@ import { sessionRows } from './session-rows';
 import { sessionListEpoch, useSessionListLoadState } from './list-load-state';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { renameAcpSession } from '@/lib/daemon/acp-sessions';
-import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
+import { purgeChat } from '@/features/chat/outbox/outbox';
 import { createForLocal } from './new-thread-coordinator';
 import { chatControllerRegistry } from './chat-controller-registry';
 
@@ -178,12 +178,11 @@ export function makeChatsRemoteAdapter(
     async archive(remoteId: string): Promise<void> {
       await archiveWithStagedChoice(port, remoteId);
       sessionRows.patch(remoteId, { status: 'archived' });
-      dropUnsentOf(remoteId);
     },
     async delete(remoteId: string): Promise<void> {
       await archiveWithStagedChoice(port, remoteId);
       sessionRows.drop([remoteId]);
-      dropUnsentOf(remoteId);
+      purgeChat(remoteId);
     },
     async unarchive(remoteId: string): Promise<void> {
       await unarchiveChat(port, remoteId);

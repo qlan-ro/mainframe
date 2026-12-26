@@ -1,21 +1,20 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { CircleAlert, Loader2, XIcon } from 'lucide-react';
 import { PencilIcon } from '@/components/ui/glyphs';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { useShallow } from 'zustand/react/shallow';
-import { useUnsentMessages } from '../unsent/unsent-store';
 import { confirmQueuedMessage } from '@/lib/api/chats';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { queueAction, report } from './queue-action';
-import { useHeldRowsOf, useTakeBack, useTranscriptIds } from './use-take-back';
+import { drop, REMOVABLE } from '../../outbox/outbox';
+import { useBringBack, useShownRecords } from '../../outbox/use-bring-back';
+import { UNSAVED, UnsentNotices } from '../unsent/UnsentNotices';
 import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { ComposerHint } from '../composer-card-context';
 import { focusVisibleComposer } from '../focus-composer';
-import { CLAIM_MS, settled, useHeldQueue, type HeldMessage } from './held-queue-store';
 
 interface QueueRow {
   messageId: string;
@@ -144,7 +143,7 @@ function Row({ row, number, alone }: { row: QueueRow; number: number; alone: boo
   );
 }
 
-type TakeBack = ReturnType<typeof useTakeBack>;
+type TakeBack = ReturnType<typeof useBringBack>;
 
 function useQueuedRows(takeBack: TakeBack): QueueRow[] {
   const extras = useChatExtras();
@@ -179,90 +178,46 @@ function useQueuedRows(takeBack: TakeBack): QueueRow[] {
   });
 }
 
-/** Refused, possibly arrived, or being sent: what waits for the field or is in it is no row. */
+/** Came back refused, may have arrived, or is being sent again: what is due in the message box is no row. */
 function useHeldRows(takeBack: TakeBack): QueueRow[] {
   const extras = useChatExtras();
-  const chatId = extras?.state.chatId ?? '';
-  const held = useHeldRowsOf(chatId);
-  const sentIds = useTranscriptIds(held.length > 0);
-  // One that reached the conversation after all is not held any more: forget it.
-  useEffect(() => {
-    const sent = new Set(sentIds.split('\n'));
-    const { byChat, remove } = useHeldQueue.getState();
-    for (const { messageId } of byChat[chatId] ?? []) if (sent.has(messageId)) remove(chatId, messageId);
-  }, [sentIds, chatId]);
-  const now = useClaimClock(held);
-  const known = new Set([...sentIds.split('\n'), ...Object.values(extras?.queued ?? {}).map((ref) => ref.messageId)]);
-  const rows = held.map((row) => settled(row, now)).filter((row) => !known.has(row.messageId));
-  const busy = rows.some((row) => row.claim);
-  return rows
-    .filter((row) => !row.back && (row.claim || row.unconfirmed || row.refused !== undefined))
-    .map((row) => {
-      const base = { messageId: row.messageId, content: row.content, attachments: row.attachmentIds?.length ?? 0 };
-      // On its way, or about to be: nothing to press until it is sent or comes back.
-      if (row.claim) {
-        const { started } = row.claim;
-        return { ...base, note: started ? 'Sending…' : undefined, leaving: true, sending: started };
-      }
-      return {
-        ...base,
-        failure: row.unconfirmed ? UNCONFIRMED : `Not sent: ${row.refused}`,
-        action: busy
-          ? undefined
-          : {
-              label: row.unconfirmed ? 'Send again (may duplicate)' : 'Send now',
-              testId: 'chat-queued-send-now',
-              onClick: () => {
-                void extras?.sendHeld(row.messageId).catch(report('send'));
-                focusVisibleComposer();
-              },
-            },
-        onEdit: () => takeBack.editHeld(row),
-        onRemove: () => useHeldQueue.getState().remove(chatId, row.messageId),
-      };
-    });
+  const daemonHas = new Set(Object.values(extras?.queued ?? {}).map(({ messageId }) => messageId));
+  const rows = useShownRecords().filter(
+    ({ queued, messageId, state }) =>
+      queued && ['sending', 'failed', 'uncertain'].includes(state) && !daemonHas.has(messageId ?? ''),
+  );
+  const busy = rows.some(({ state }) => state === 'sending');
+  return rows.map(({ id, state, message, reason, unsaved }) => {
+    const base = { messageId: id, content: message?.text ?? '', attachments: message?.attachmentIds?.length ?? 0 };
+    // On its way: nothing to press until it is in or comes back.
+    if (state === 'sending') return { ...base, note: 'Sending…', leaving: true, sending: true };
+    const send = () => {
+      void extras?.sendHeld(id).catch(report('send'));
+      focusVisibleComposer();
+    };
+    const label = state === 'uncertain' ? 'Send again (may duplicate)' : 'Send now';
+    return {
+      ...base,
+      failure: state === 'uncertain' ? UNCONFIRMED : `Not sent: ${reason}`,
+      detail: unsaved && UNSAVED,
+      action: busy ? undefined : { label, testId: 'chat-queued-send-now', onClick: send },
+      onEdit: () => takeBack.edit(id, 'below'),
+      onRemove: () => drop(id, REMOVABLE),
+    };
+  });
 }
 
 const UNCONFIRMED = 'It may already have reached the agent. Check the conversation before sending it again.';
 
-/** A failed send the daemon has after all is no longer offered, so it cannot go out twice. */
-function useArrivedSends(): void {
-  const extras = useChatExtras();
-  const chatId = extras?.state.chatId;
-  const failed = useUnsentMessages(
-    useShallow((s) => s.entries.filter((entry) => entry.failure && entry.threadId === chatId).map(({ id }) => id)),
-  );
-  const transcript = useTranscriptIds(failed.length > 0);
-  const queued = Object.values(extras?.queued ?? {}).map((ref) => ref.messageId);
-  const known = failed.length > 0 ? [...transcript.split('\n'), ...queued].join('\n') : '';
-  const reconcile = extras?.reconcileKnown;
-  const waiting = failed.join('\n');
-  useEffect(() => {
-    if (waiting && known.trim()) void reconcile?.(new Set(known.split('\n')));
-  }, [waiting, known, reconcile]);
-}
-
-/** The time, read again whenever a claim runs out. */
-function useClaimClock(held: readonly HeldMessage[]): number {
-  const [now, setNow] = useState(() => Date.now());
-  const newest = Math.max(0, ...held.map((row) => row.claim?.at ?? 0));
-  useEffect(() => {
-    if (newest === 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, newest + CLAIM_MS - Date.now()));
-    return () => clearTimeout(timer);
-  }, [newest]);
-  return now;
-}
-
 export function QueuedRows() {
-  useArrivedSends();
-  const takeBack = useTakeBack();
+  const takeBack = useBringBack();
   const held = useHeldRows(takeBack);
   const queued = useQueuedRows(takeBack);
   const rows = [...held.filter((row) => !row.leaving), ...queued, ...held.filter((row) => row.leaving)];
   const { stopped } = takeBack;
   return (
     <>
+      <UnsentNotices onEdit={(id) => takeBack.edit(id, 'above')} />
       {stopped > 0 && (
         <p
           role="status"

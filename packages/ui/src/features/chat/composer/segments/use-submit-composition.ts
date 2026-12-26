@@ -57,7 +57,7 @@ import { draftItemsOf, useDraftContent, useDraftItems } from '../draft-content/d
 import { prependSessionReferences } from '../../session-references/reference-line';
 import { expandSessionMentions } from '../../session-references/session-mention';
 import { sessionReferencesFor, useSessionReferences } from '../sessions/session-reference-store';
-import { holdUnsent, unsentMetadata } from '../unsent/unsent-store';
+import { add, clearPlaced, getRecord, outboxMetadata } from '../../outbox/outbox';
 import { useComposerSegments } from './segment-store';
 import { chosenFileFor, useFileReferences, withFileReference } from '../../file-reference/file-reference-store';
 import { refuseReference } from '../../file-reference/submit-guard';
@@ -91,9 +91,13 @@ function submitKnowledge(threadId: string, composer: Composer, text: string) {
 }
 
 function keepUnsent(threadId: string, composer: Composer, text: string) {
-  return holdUnsent({
-    threadId,
-    existingSession: !isDraftSessionId(threadId) || chatControllerRegistry.get(threadId)?.hasRemoteId() === true,
+  const controller = chatControllerRegistry.get(threadId);
+  const chat = !isDraftSessionId(threadId) || controller?.hasRemoteId() ? (controller?.getDaemonId() ?? threadId) : '';
+  const config = controller?.getState().chatConfig;
+  return add({
+    chat: chat || threadId,
+    ...(!chat && { first: true as const }),
+    ...(config && { temporary: config.temporary === true, projectId: config.projectId ?? undefined }),
     draft: {
       text,
       composition: useComposerSegments.getState().byThread[threadId],
@@ -147,9 +151,10 @@ export function useSubmitComposition(): SubmitComposition {
       content: [{ type: 'text', text: content.body }],
       attachments,
       runConfig,
-      metadata: unsentMetadata(unsentId),
+      metadata: outboxMetadata(unsentId),
     });
-    if (task) patchDraftConfig(threadId, { task: undefined });
+    if (task) patchDraftConfig(threadId, { task: undefined, taskKey: undefined });
+    clearPlaced(getRecord(unsentId)?.chat ?? threadId);
     endRunOn(threadId);
     composer.reset();
     useComposerSegments.getState().clear(threadId);

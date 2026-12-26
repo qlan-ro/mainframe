@@ -5,7 +5,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import type { Attachment } from '@assistant-ui/react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { takeStashedText } from '../../runtime/draft-stash';
+import { takeStashedText } from '../runtime/draft-stash';
 
 export interface Written {
   text: string;

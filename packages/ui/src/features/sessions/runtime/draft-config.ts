@@ -16,7 +16,7 @@ import { pickedFolder, type DraftCfg as SessionDraft } from '@qlan-ro/mainframe-
 
 export type DraftCfg = SessionDraft & {
   taskKey?: `todo:${string}` | `issue:${string}:${string}` | `today:${string}`;
-  task?: { title: string; prompt: string; accepted: (port: number) => Promise<void> };
+  task?: { title: string; prompt: string };
 };
 
 interface DraftConfigState {

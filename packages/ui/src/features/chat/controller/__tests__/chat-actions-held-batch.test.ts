@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 /** A phone's Send on held rows sends exactly the batch it showed, or nothing when that batch changed. */
+import { change, drop, recordsOf } from '@/features/chat/outbox/outbox';
+import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { useHeldQueue } from '../../composer/queue/held-queue-store';
 import { sendHeldMessages } from '../chat-actions';
 import { CHAT, makeHost, ref } from './chat-action-kit';
 
 const STORAGE_KEY = 'mf:held-queue';
-const rows = () => useHeldQueue.getState().byChat[CHAT] ?? [];
+const rows = () => recordsOf(CHAT);
 const hold = (id: string, second: number, options?: { unconfirmed?: boolean; attachmentIds?: string[] }) =>
   useHeldQueue
     .getState()
@@ -20,7 +21,7 @@ const shown = (id: string, extra: { unconfirmed?: boolean; attachmentIds?: strin
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
 });
 
 it('sends an unchanged batch exactly, in order, with its images', async () => {
@@ -47,7 +48,7 @@ it.each<[string, () => void]>([
   ['a later row that may have been sent joined it', () => hold('b', 2, { unconfirmed: true })],
   ['the shown row now may have been sent', () => hold('a', 1, { unconfirmed: true })],
   ['the shown row was edited', () => useHeldQueue.getState().edit(CHAT, 'a', 'changed')],
-  ['the shown row was removed', () => useHeldQueue.getState().remove(CHAT, 'a')],
+  ['the shown row was removed', () => drop('a')],
 ])('sends nothing and claims nothing when %s', async (_what, change) => {
   hold('a', 1);
   const rig = makeHost();

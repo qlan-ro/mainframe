@@ -4,9 +4,9 @@ import {
   splitSandboxCaptureBlock,
   stripReferenceLines,
 } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
-import { parseReferenceLine } from '../../session-references/reference-line';
-import type { DraftCapture } from '../draft-content/draft-content-store';
-import type { RestorableDraft } from '../unsent/restore-draft';
+import { parseReferenceLine } from '../session-references/reference-line';
+import type { DraftCapture } from '../composer/draft-content/draft-content-store';
+import type { RestorableDraft } from './restore-draft';
 
 export interface LoadedFile {
   file: File;

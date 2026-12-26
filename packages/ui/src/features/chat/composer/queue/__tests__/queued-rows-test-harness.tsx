@@ -1,3 +1,4 @@
+import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { createStore, useStore } from 'zustand';
@@ -63,7 +64,6 @@ vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 const focusVisibleComposer = vi.hoisted(() => vi.fn());
 vi.mock('../../focus-composer', () => ({ focusVisibleComposer }));
 
-import { useHeldQueue } from '../held-queue-store';
 import { QueuedRows } from '../QueuedRows';
 
 export const ref = (id: string, second: number, overrides: Partial<QueuedMessageRef> = {}): QueuedMessageRef => ({
@@ -91,7 +91,7 @@ export const rowIds = () => rows().map((row) => row.dataset.queuedId);
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
   mockChat.queued = {};
   mockChat.transcriptIds = [];
   composer.clear();

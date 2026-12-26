@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** Stop: one `session/cancel` for every provider, and when the chat reads as idle. */
+import { recordsOf } from '@/features/chat/outbox/outbox';
+import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
@@ -12,13 +14,12 @@ vi.mock('../../../../lib/api/chats', () => ({
 }));
 
 import { cancelQueuedMessage, getChat } from '../../../../lib/api/chats';
-import { useHeldQueue } from '../../composer/queue/held-queue-store';
 import { isRunningFromState, isTurnOpen } from '../../runtime/chat-extras';
 import { deferred } from './acp-plane-kit';
 import { CHAT_ID, makeChat, makeController, makeMsg, type ControllerRig } from './acp-test-kit';
 
 const ADAPTERS = ['claude', 'codex', 'mock'];
-const heldRows = () => useHeldQueue.getState().byChat[CHAT_ID] ?? [];
+const heldRows = () => recordsOf(CHAT_ID);
 const runState = ({ ctrl }: ControllerRig) => ctrl.getState().runState;
 /** What each later read of the chat says. */
 const chatReads = (...reads: Array<Parameters<typeof makeChat>[0]>) => {
@@ -38,7 +39,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue(null as never);
   localStorage.clear();
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
 });
 
 /** A loaded chat with one message queued behind it, its turn running unless said otherwise. */

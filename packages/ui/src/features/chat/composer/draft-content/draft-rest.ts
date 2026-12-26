@@ -3,7 +3,7 @@ import { chosenFileFor, useFileReferences, type ChosenFile } from '../../file-re
 import { rememberBot, takeBot, type RememberedBot } from '../bot-mention-memory';
 import type { Composition } from '../segments/segment-model';
 import { useComposerSegments } from '../segments/segment-store';
-import { asCommitted } from '../unsent/restore-draft';
+import { asCommitted } from '../../outbox/restore-draft';
 import { boundSummary, NOTHING_BOUND, putBound, takeBound, type BoundContent } from './bound-content';
 
 /** What belongs to where the draft would run. */

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** A Stop that overtakes a send of this window before its prompt is written: the send never goes out, and comes back once. */
+import { add, getRecord, outboxMetadata, recordsOf } from '@/features/chat/outbox/outbox';
+import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
 import { PROMPT_REFUSED } from '@qlan-ro/mainframe-types';
@@ -16,8 +18,6 @@ vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
 
 import { uploadAttachments } from '../../../../lib/api/attachments';
 import { getChat, unarchiveNativeSession } from '../../../../lib/api/chats';
-import { useHeldQueue } from '../../composer/queue/held-queue-store';
-import { getUnsent, holdUnsent, unsentMetadata } from '../../composer/unsent/unsent-store';
 import { withSteer } from '../steer';
 import { deferred } from './acp-plane-kit';
 import {
@@ -30,14 +30,14 @@ import {
   type ControllerRig,
 } from './acp-test-kit';
 
-const heldRows = () => useHeldQueue.getState().byChat[CHAT_ID] ?? [];
+const heldRows = () => recordsOf(CHAT_ID);
 const written = ({ acpClient }: ControllerRig) => acpClient.promptCalls.map(({ text }) => text);
 const pending = ({ ctrl }: ControllerRig) => Object.values(ctrl.getState().pendingUserMessages);
 
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
   vi.mocked(getChat).mockResolvedValue(makeChat({ isRunning: false }));
   vi.mocked(uploadAttachments).mockResolvedValue(['att-1']);
 });
@@ -112,14 +112,14 @@ it.each([
 
 it('a draft’s first message a Stop overtook goes back to its composer once, never sent', async () => {
   const draft = { text: 'first', items: [], attachments: [], references: {} };
-  const id = holdUnsent({ threadId: CHAT_ID, draft });
+  const id = add({ chat: CHAT_ID, draft });
   const rig = await loaded(false);
-  const message = { ...makeMsg('first', [makeCompleteAttachment('a.png')]), metadata: unsentMetadata(id) };
+  const message = { ...makeMsg('first', [makeCompleteAttachment('a.png')]), metadata: outboxMetadata(id) };
 
   await stopDuringUpload(rig, message as unknown as AppendMessage);
 
   expect(written(rig)).toEqual([]);
-  expect(getUnsent(id)?.failure).toEqual({ reason: 'It was taken back before the agent got it.', delivery: 'none' });
+  expect(getRecord(id)?.failure).toEqual({ reason: 'It was taken back before the agent got it.', delivery: 'none' });
   expect(pending(rig)).toMatchObject([{ status: 'failed', attachmentIds: ['att-1'] }]);
   expect(heldRows()).toEqual([]);
 });

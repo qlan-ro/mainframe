@@ -1,4 +1,6 @@
 /** Where a first message that did not go out (C14) is kept, and until when. */
+import { closeDrafts, reopenDrafts, purgeChat } from '@/features/chat/outbox/outbox';
+import { hold } from '@/features/chat/outbox/__tests__/outbox-kit';
 import {
   draftRow,
   flush,
@@ -21,8 +23,6 @@ import {
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { closeUnsentDrafts, dropUnsentOf, reopenUnsentDrafts } from '@/features/chat/composer/unsent/unsent-store';
 import { archiveChat } from '@/lib/api/chats';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -87,14 +87,14 @@ it('waits for its own daemon, and for the next draft there', async () => {
   await type('unsent');
   await send();
   act(() => {
-    closeUnsentDrafts();
+    closeDrafts();
     setActiveDaemon({ ...LOCAL, id: 'remote-1', kind: 'remote' });
-    reopenUnsentDrafts(id);
+    reopenDrafts(id);
   });
   expect(notices()).toEqual([]);
   act(() => {
     setActiveDaemon(LOCAL);
-    reopenUnsentDrafts(id);
+    reopenDrafts(id);
   });
   expect(notices()).toHaveLength(1);
 });
@@ -120,7 +120,7 @@ it.each<[string, (id: string) => void, string[]]>([
 it.each<[string, (chatId: string) => unknown]>([
   ['is archived', (chatId) => makeChatsRemoteAdapter(PORT).archive(chatId)],
   ['is deleted', (chatId) => makeChatsRemoteAdapter(PORT).delete(chatId)],
-  ['ends', dropUnsentOf],
+  ['ends', purgeChat],
 ])('goes when its session %s, and a later failure does not bring it back', async (_what, end) => {
   mount();
   await openDraft();
@@ -128,7 +128,7 @@ it.each<[string, (chatId: string) => unknown]>([
   prompt.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)));
   await type('unsent');
   await send();
-  await act(async () => end(unsent()[0]!.threadId));
+  await act(async () => end(unsent()[0]!.chat));
   expect(unsent()).toEqual([]);
   await act(async () => refuse(UNCONFIRMED));
   await flush();
@@ -142,7 +142,7 @@ it('returns a message a Stop took back to its own session, and not to the draft 
   await send();
   const chatId = chatControllerRegistry.get(id)!.getDaemonId();
   const held = { chatId, uuid: 'held', messageId: 'held', content: 'queued', timestamp: new Date().toISOString() };
-  act(() => useHeldQueue.getState().hold(chatId, held, { temporary: true }));
+  act(() => hold(chatId, held, { temporary: true }));
   await showChat();
   const column = region('chat column');
   await waitFor(() => expect(column.getByTestId('chat-composer-input')).toHaveValue('queued'));

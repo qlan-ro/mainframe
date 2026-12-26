@@ -1,7 +1,7 @@
 import type { AssistantClient, ThreadComposerRuntime } from '@assistant-ui/react';
 import { draftItemsOf } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
-import { hasUnsent } from '@/features/chat/composer/unsent/unsent-store';
+import { recordsOf } from '@/features/chat/outbox/outbox';
 import { chosenFileFor } from '@/features/chat/file-reference/file-reference-store';
 
 /** `aui.composer` is the shown chat's, and is empty for a moment during a switch: this reads the thread's own. */
@@ -35,6 +35,6 @@ export function draftHasContent(threads: AssistantClient['threads'], id: string)
     (composition?.committed.length ?? 0) > 0 ||
     draftItemsOf(id).length > 0 ||
     chosenFileFor(id) != null ||
-    hasUnsent(id)
+    recordsOf(id).length > 0
   );
 }

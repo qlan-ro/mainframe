@@ -1,4 +1,5 @@
 /** Unsent messages across a daemon switch: the real provider, its keyed remount and the real sessions runtime. Import it first: it mocks the network. */
+import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { AssistantRuntimeProvider, useAui, type AssistantClient } from '@assistant-ui/react';
@@ -53,7 +54,6 @@ import type { DaemonSwitch } from '@/features/daemon/switch-options';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
-import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { forgetWorkers } from '@/lib/unsent-shelf';
 import { useSandboxStore } from '@/store/sandbox';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
@@ -183,7 +183,7 @@ beforeEach(() => {
   // Each daemon has a last session, which it would otherwise open.
   listChats.mockResolvedValue([{ id: 'chat-9', title: 'Other', projectId: 'p9' } as Chat]);
   setActiveDaemon(LOCAL);
-  useUnsentMessages.setState({ entries: [] });
+  resetOutbox();
   useSandboxStore.setState({ captures: [] });
   useComposerSegments.setState({ byThread: {} });
   useDraftContent.setState({ byThread: {} });

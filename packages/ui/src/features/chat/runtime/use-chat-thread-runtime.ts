@@ -29,8 +29,9 @@ import type { StoreMessage } from '../view-model/aui-bridge';
 import { buildChatExtras, isRunningFromState, useChatExtrasState } from './chat-extras';
 import { createForLocal } from '../../sessions/runtime/new-thread-coordinator';
 import { chatControllerRegistry } from '../../sessions/runtime/chat-controller-registry';
-import { failUnsent, getUnsent, unsentIdOf, useUnsentMessages } from '../composer/unsent/unsent-store';
-import { reportUnsent } from '../composer/unsent/report-unsent';
+import { change, getRecord, outboxIdOf, useOutbox } from '../outbox/outbox';
+import { reportUnsent } from '../outbox/report-unsent';
+import { sendFailureReason } from '../controller/describe-send-error';
 import { useComposerDraft } from './use-composer-draft';
 
 // ---------------------------------------------------------------------------
@@ -89,7 +90,7 @@ export function useChatThreadRuntime(
   // every unchanged tool-call part) referentially stable across frames, which
   // is what lets assistant-ui skip the rest of the transcript on a chunk.
   const projector = useMemo(() => new TranscriptProjector(), []);
-  const unsent = useUnsentMessages((s) => s.entries);
+  const unsent = useOutbox((s) => s.records);
   const messageRepository = useMemo(() => projector.projectRepository(state, unsent), [projector, state, unsent]);
 
   const extrasState = useChatExtrasState(state);
@@ -100,20 +101,20 @@ export function useChatThreadRuntime(
   // (pre-existing chat, or one created earlier this session) just sends.
   const onNew = useCallback(
     async (message: AppendMessage): Promise<void> => {
-      const unsentId = unsentIdOf(message);
+      const id = outboxIdOf(message);
       // Creating the chat can fail before a pending bubble exists, after the composer reset.
       try {
         if (!controller.hasRemoteId()) {
-          const { remoteId } = await createForLocal(controller.getThreadId(), port);
+          const { remoteId } = await createForLocal(controller.getThreadId(), port, getRecord(id)?.setup?.taskKey);
           chatControllerRegistry.adopt(controller, remoteId);
         }
         await controller.sendMessage(message);
       } catch (error) {
-        // The unsent store keeps the message; a send that got as far as the controller has said so there.
-        if (!getUnsent(unsentId)?.failure) failUnsent(unsentId, error);
+        // A send that got as far as the controller has said so there.
+        const failed = change(id, ['sending'], () => ({ state: 'failed', reason: sendFailureReason(error) }));
+        if (failed) reportUnsent(failed);
         console.warn('[chat] send failed', error);
       }
-      reportUnsent(unsentId);
     },
     [controller, port],
   );

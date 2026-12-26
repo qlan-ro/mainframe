@@ -5,15 +5,14 @@ import { chatControllerRegistry } from '@/features/sessions/runtime/chat-control
 import { formatReviews, type FileReview } from '@/lib/editor/format-line-comment';
 import { useActiveDraftConfig } from '@/features/sessions/use-active-draft-config';
 import { useAui, type AppendMessage } from '@assistant-ui/react';
-import { getUnsent, unsentMetadata } from '@/features/chat/composer/unsent/unsent-store';
+import { add, delivered, outboxMetadata } from '@/features/chat/outbox/outbox';
+import { mfToast } from '@/lib/toast';
 
 /**
- * 'held': it did not go in, and is now an unsent message of its session, so the
- * notes can go. 'no-session' signals the caller to keep every note and draft intact — the
- * send never reached the daemon, so nothing was submitted to clear. So does
- * 'read-only' (a delegated task's chat).
+ * 'held': its session's outbox has it, so the notes can go; it says "Sent" itself once the agent has it. 'no-session'
+ * and 'read-only' (a delegated task's chat): nothing was sent, so every note and draft stays.
  */
-export type SendReviewOutcome = 'sent' | 'held' | 'no-session' | 'read-only' | 'empty';
+export type SendReviewOutcome = 'held' | 'no-session' | 'read-only' | 'empty';
 
 export function useSendReview() {
   const port = useDaemonPort();
@@ -40,25 +39,21 @@ export function useSendReview() {
       const { chatConfig } = controller.getState();
       if (chatConfig?.delegation) return 'read-only';
 
-      const unsentId = crypto.randomUUID();
+      const id = add({ chat: targetId, ...(chatConfig && { temporary: chatConfig.temporary === true }) });
       const message: AppendMessage = {
         role: 'user',
         content: [{ type: 'text', text: formatReviews(reviews) }],
         attachments: [],
-        metadata: unsentMetadata(unsentId),
+        metadata: outboxMetadata(id),
         createdAt: new Date(),
         parentId: null,
         sourceId: null,
         runConfig: undefined,
       };
 
-      try {
-        await controller.sendMessage(message);
-      } catch (error) {
-        if (!getUnsent(unsentId)?.failure) throw error;
-        console.warn('[editor] review send failed', error);
-      }
-      return getUnsent(unsentId)?.failure ? 'held' : 'sent';
+      void delivered(id).then((accepted) => accepted && mfToast.success('Sent to the agent'));
+      controller.sendMessage(message).catch((error: unknown) => console.warn('[editor] review send failed', error));
+      return 'held';
     },
     [chatId, draft, aui, port],
   );

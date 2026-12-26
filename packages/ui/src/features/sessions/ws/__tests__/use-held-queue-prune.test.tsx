@@ -2,6 +2,7 @@
  * A client that was offline when a project was removed got no `chat.ended`:
  * once it is connected again, what it held for a session that is gone goes too.
  */
+import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -24,7 +25,6 @@ vi.mock('@/lib/api/chats', () => ({ chatExists }));
 
 import { ApiRequestError } from '@/lib/api/http';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { handoffDraft, stashedChats } from '@/features/chat/runtime/draft-stash';
 import { forgetWorkers } from '@/lib/unsent-shelf';
 import { useHeldQueuePrune } from '../use-held-queue-prune';
@@ -44,7 +44,7 @@ async function connect(connected: boolean) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
   forgetWorkers(() => true);
   setActiveDaemon(PAIRED);
   ws.connected = true;

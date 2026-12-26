@@ -1,3 +1,4 @@
+import { startReconciling } from '@/features/chat/outbox/reconcile';
 import { DelegatedGateSessions } from '@/features/chat/gates/delegated-gate-sessions';
 import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
 import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
@@ -117,6 +118,7 @@ function boot() {
     init: (config) => {
       const url = new URL(config.endpoint);
       port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
+      startReconciling(port);
       restrictNavigation(url, openLink);
       applyDisplay(config);
       setActiveDaemon({

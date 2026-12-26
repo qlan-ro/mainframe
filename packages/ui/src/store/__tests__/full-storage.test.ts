@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /** With no room left in localStorage, a change to a saved store still happens and nothing throws. */
+import { change } from '@/features/chat/outbox/outbox';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { recordCoordinatorFork, useCoordinatorForkIndex } from '@/features/chat/messages/coordinator-fork-index';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { rememberConsults, useConsultChats } from '@/features/projects/consults/consult-chats';
 import { recordAnchor, useExchangeAnchors } from '@/features/projects/consults/exchange-anchors';
 import { useRequestToastPreferences } from '@/features/request-toasts/request-toast-preferences';

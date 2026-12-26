@@ -1,3 +1,4 @@
+import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import {
   type ThreadMessage,
   AssistantRuntimeProvider,
@@ -7,7 +8,6 @@ import {
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { QueueTakeBack } from '@/lib/api/chats';
-import { useHeldQueue } from '../held-queue-store';
 import { useTakeBack } from '../use-take-back';
 
 const takeQueued = vi.fn<(id: string) => Promise<QueueTakeBack>>();
@@ -59,7 +59,7 @@ const text = () => screen.getByRole('status').textContent;
 let reply: () => void;
 beforeEach(() => {
   localStorage.clear();
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
   takeQueued.mockReset().mockImplementationOnce(
     () =>
       new Promise((resolve) => {

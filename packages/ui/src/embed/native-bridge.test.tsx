@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@/lib/api/http';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { installBridge } from './native-bridge';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';

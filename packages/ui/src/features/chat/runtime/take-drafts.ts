@@ -3,8 +3,8 @@ import { fileOf } from '../composer/attachment-adapter';
 import { joinText, putRest, takeRest } from '../composer/draft-content/draft-rest';
 import { useDraftContent } from '../composer/draft-content/draft-content-store';
 import { useComposerSegments } from '../composer/segments/segment-store';
-import { writtenNow, type Written } from '../composer/unsent/open-composers';
-import { addAttachments, restoreDraft, type DraftComposer } from '../composer/unsent/restore-draft';
+import { writtenNow, type Written } from '../outbox/open-composers';
+import { addAttachments, restoreDraft, type DraftComposer } from '../outbox/restore-draft';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { isEmptyDraft, joinDrafts, stashedChats, takeStash, type DraftStash } from './draft-stash';
 

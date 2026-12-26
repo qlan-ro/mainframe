@@ -41,7 +41,6 @@ import { runningHint, WAITING_HINT } from './send/delivery-hint';
 import { useCanSteer, useEnterMode } from './send/use-enter-mode';
 import { useWaitsOnAnswer } from './send/use-waits-on-answer';
 import { isMacPlatform } from '@/features/shortcuts/platform';
-import { UnsentNotices } from './unsent/UnsentNotices';
 import { ComputerStrip } from './strips/ComputerRow';
 import { TopStrip } from './strips/TopStrip';
 import { ComposerVoiceButton, ComposerVoicePanel, useVoiceField } from '@/features/voice/ComposerVoice';
@@ -175,7 +174,6 @@ function ComposerCard({
             >
               {variant !== 'side' && <ComposerVoicePanel />}
               <QueuedRows />
-              <UnsentNotices />
               <KnowledgeAudience />
               {threadId && <DraftTask threadId={threadId} />}
               <ComposerAttachments insertAsText={longTextPaste.insertAsText} />

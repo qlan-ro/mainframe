@@ -1,4 +1,6 @@
 /** The real router, stores and layout over a double of the list; `session-list-reconnect.test.tsx` has the real list. */
+import { add, useOutbox } from '@/features/chat/outbox/outbox';
+import { hold } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { Fragment, type ComponentType, type PropsWithChildren } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
@@ -43,8 +45,6 @@ vi.mock('@assistant-ui/react', async (original) => ({
 }));
 
 import { handoffDraft, takeStash } from '@/features/chat/runtime/draft-stash';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { holdUnsent, useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
 import { __resetSideChatRegistryForTests, registerSideChat } from '@/features/side-chat/side-chat-ids';
 import { useMountedConversations } from '@/features/workspace-chat/mounted-conversations';
@@ -232,8 +232,8 @@ it('clears the dots of the chat it opens, under both of its ids', () => {
 
 it('forgets what an ended or archived chat left behind, and nothing of another chat', () => {
   for (const id of ['c1', 'c2']) {
-    useHeldQueue.getState().hold(id, { messageId: 'm', chatId: id, uuid: 'u', content: 'text', timestamp: 't' });
-    holdUnsent({ threadId: id, draft: { text: 'x', items: [], attachments: [], references: {} } });
+    hold(id, { messageId: 'm', chatId: id, uuid: 'u', content: 'text', timestamp: 't' });
+    add({ chat: id, draft: { text: 'x', items: [], attachments: [], references: {} } });
     disclosureStore.rememberAutomatic(`row-${id}`, [], { rootThreadId: id });
     handoffDraft(id, { text: 'half a thought', attachments: [] });
     useLayoutStore.getState().setActiveSession(id);
@@ -246,7 +246,7 @@ it('forgets what an ended or archived chat left behind, and nothing of another c
   emit({ type: 'chat.ended', chatId: 'c1' });
   expect(Object.keys(useHeldQueue.getState().byChat)).toEqual(['c2']);
   expect(['c1', 'c2'].map((id) => takeStash(id)?.text)).toEqual([undefined, 'half a thought']);
-  expect(useUnsentMessages.getState().entries.map(({ threadId }) => threadId)).toEqual(['c2']);
+  expect(useOutbox.getState().records.map(({ chat }) => chat)).toEqual(['c2']);
   expect(['row-c1', 'row-c2'].map((key) => disclosureStore.autoOpened(key))).toEqual([false, true]);
   expect(savedDiffs()).toEqual(['c2']);
   emit(updated({ id: 'c2', status: 'archived' }));

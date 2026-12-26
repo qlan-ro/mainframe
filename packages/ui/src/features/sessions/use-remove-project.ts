@@ -13,8 +13,7 @@
  */
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
+import { isHere, purge } from '@/features/chat/outbox/outbox';
 import { removeProject } from '@/lib/api/projects';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -75,8 +74,7 @@ export function useRemoveProject(
       try {
         await removeProject(port, project.id);
         // Done here too: a socket that is down when the daemon sends `chat.ended` never gets it.
-        useHeldQueue.getState().clearProject(project.id, chatIds);
-        for (const chatId of chatIds) dropUnsentOf(chatId);
+        purge((record) => isHere(record) && (record.projectId === project.id || chatIds.includes(record.chat)));
         removeProjectFromList(project.id);
         useSidebarPrefs.getState().forgetProject(project.id);
         mfToast.success(computer ? `Project removed from ${computer}` : 'Project removed', {

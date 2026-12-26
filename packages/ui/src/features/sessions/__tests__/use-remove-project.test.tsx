@@ -1,3 +1,5 @@
+import { add, useOutbox } from '@/features/chat/outbox/outbox';
+import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
@@ -12,8 +14,6 @@ vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm }));
 vi.mock('../runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { holdUnsent, useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { SidebarProject } from '../sidebar/sidebar-projects';
 import { useRemoveProject } from '../use-remove-project';
@@ -32,25 +32,25 @@ const prefs = useSidebarPrefs.getState;
 const kept = () => ({
   sidebar: [Object.keys(prefs().folded), prefs().pinnedProjects, prefs().hiddenProjects],
   held: Object.keys(useHeldQueue.getState().byChat).sort(),
-  unsent: useUnsentMessages.getState().entries.map((entry) => entry.threadId),
+  unsent: useOutbox.getState().records.map((entry) => entry.chat),
 });
 
 beforeEach(() => {
   vi.resetAllMocks();
   const both = ['p1', 'p2'];
   useSidebarPrefs.setState({ folded: { p1: false, p2: true }, pinnedProjects: both, hiddenProjects: both });
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
   for (const [chatId, projectId] of [
     ['opened', 'p1'],
     ['never-opened', 'p1'],
     ['elsewhere', 'p2'],
   ] as const) {
     const message = { messageId: `m-${chatId}`, chatId, uuid: 'u', content: 'held', timestamp: '2026-11-25T10:00:00Z' };
-    useHeldQueue.getState().hold(chatId, message, { projectId });
+    hold(chatId, message, { projectId });
   }
-  useUnsentMessages.setState({ entries: [] });
+  resetOutbox();
   const draft = { text: 'x', items: [], attachments: [], references: {} };
-  for (const threadId of ['opened', 'elsewhere']) holdUnsent({ threadId, draft });
+  for (const threadId of ['opened', 'elsewhere']) add({ threadId, draft });
 });
 
 it('removes a project with its sidebar choices and everything waiting in its chats, and nothing of another', async () => {

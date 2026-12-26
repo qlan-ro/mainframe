@@ -1,3 +1,4 @@
+import { moveDraft } from '../../chat/outbox/outbox';
 import { archiveChat, discardChat } from '../../../lib/api/chats';
 import { pendingCheckout } from '../../git/pending-checkouts';
 import { useDraftReturnTarget } from '../new-thread/use-draft-return-target';
@@ -118,12 +119,16 @@ async function runWorkflow(localId: string, workflow: CreateWorkflow): Promise<{
   return { remoteId: workflow.chatId };
 }
 
-function newWorkflow(localId: string, port: number): CreateWorkflow {
+function newWorkflow(localId: string, port: number, taskKey: TaskLink): CreateWorkflow {
   const stored = getDraftConfig(localId);
   if (!stored) throw new Error(`new-thread-coordinator: no draft config for ${localId}`);
   const cfg = requireInitializedDraft(localId, stored);
   return {
-    cfg: { ...cfg, ...(cfg.pendingWorktree ? { pendingWorktree: { ...cfg.pendingWorktree } } : {}) },
+    cfg: {
+      ...cfg,
+      ...(taskKey && { taskKey }),
+      ...(cfg.pendingWorktree ? { pendingWorktree: { ...cfg.pendingWorktree } } : {}),
+    },
     port,
     applyingWorktree: false,
     worktreeApplied: false,
@@ -132,12 +137,15 @@ function newWorkflow(localId: string, port: number): CreateWorkflow {
   };
 }
 
-export function createForLocal(localId: string, port: number): Promise<{ remoteId: string }> {
+type TaskLink = InitializedDraft['taskKey'];
+
+/** `taskKey`: of the message that starts the session, whatever the draft was given since. */
+export function createForLocal(localId: string, port: number, taskKey?: TaskLink): Promise<{ remoteId: string }> {
   const existing = workflows.get(localId);
   if (existing?.promise) return existing.promise;
   let workflow: CreateWorkflow;
   try {
-    workflow = existing ?? newWorkflow(localId, port);
+    workflow = existing ?? newWorkflow(localId, port, taskKey);
   } catch (error) {
     return Promise.reject(error);
   }
@@ -145,6 +153,7 @@ export function createForLocal(localId: string, port: number): Promise<{ remoteI
   const promise = runWorkflow(localId, workflow).then(
     (result) => {
       if (workflows.get(localId) === workflow) workflows.delete(localId);
+      moveDraft(localId, result.remoteId);
       publishLifecycle();
       return result;
     },

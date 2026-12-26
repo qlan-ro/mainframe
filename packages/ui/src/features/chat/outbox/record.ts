@@ -1,0 +1,150 @@
+/** A message the daemon does not have yet, and what of it may be written to disk. States and rules: `outbox.ts`. */
+import type { Attachment } from '@assistant-ui/react';
+import type { PromptRemedy } from '@qlan-ro/mainframe-types';
+import type { PendingUserMessage } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
+import type { DraftItem } from '../composer/draft-content/draft-content-store';
+import type { Composition } from '../composer/segments/segment-model';
+
+/** A composer's content as it was submitted. Never changed after. */
+export interface SubmittedDraft {
+  readonly text: string;
+  readonly composition?: Composition;
+  readonly items: readonly DraftItem[];
+  readonly attachments: readonly Attachment[];
+  readonly references: Readonly<Record<string, string>>;
+}
+
+export type OutboxState = 'sending' | 'failed' | 'uncertain' | 'asking' | 'returned' | 'placed' | 'accepted';
+
+/** What goes out. `clientId`, `chatId` and `idempotencyKey` are the record's own. */
+export type OutgoingMessage = Omit<
+  PendingUserMessage,
+  'clientId' | 'chatId' | 'idempotencyKey' | 'status' | 'createdAt'
+>;
+
+export interface OutboxRecord {
+  readonly id: string;
+  /** The Cloud account, for a project worker. */
+  readonly account: string;
+  readonly worker: string;
+  /** The chat, or the draft until it became one. */
+  readonly chat: string;
+  readonly key: string;
+  readonly state: OutboxState;
+  /** When it was written, which is also its place among the others. */
+  readonly at: number;
+  /** Counts the changes: of a stored and a remembered copy, the higher one is newer. */
+  readonly rev: number;
+  /** The window that moved it last. */
+  readonly by: string;
+  /** Undefined until the chat is known to be temporary or not. */
+  readonly temporary?: boolean;
+  /** Undefined until its chat exists. */
+  readonly message?: OutgoingMessage;
+  readonly draft?: SubmittedDraft;
+  readonly setup?: DraftCfg;
+  readonly projectId?: string;
+  /** The id the daemon last gave it. */
+  readonly messageId?: string;
+  /** The first message of a new session. */
+  readonly first?: true;
+  /** It came out of the daemon's queue, so it shows as a queue row. */
+  readonly queued?: true;
+  /** A Stop took it out. */
+  readonly stopped?: true;
+  /** The page has no message box: a failed one keeps its bubble. */
+  readonly bubble?: true;
+  /** Handed to the connection. */
+  readonly written?: true;
+  /** An earlier attempt may be in. */
+  readonly maybe?: true;
+  readonly reason?: string;
+  readonly remedy?: PromptRemedy;
+  /** Names of what a restart lost: files not uploaded, and a referenced file. */
+  readonly lost?: readonly string[];
+  /** The storage refused it: it lives as long as this window. */
+  readonly unsaved?: true;
+}
+
+const CLOSED = 'Mainframe closed before it was confirmed.';
+
+function storedItem(item: DraftItem): DraftItem {
+  const { id, note, selection } = item;
+  if (item.kind === 'capture') {
+    const { kind, type, selector, region } = item;
+    return { kind, id, note, selection, type, selector, region, imageDataUrl: '' };
+  }
+  const { kind, filePath, startLine, endLine, lineContent } = item;
+  return { kind, id, note, selection, filePath, startLine, endLine, lineContent };
+}
+
+function storedSetup(setup: DraftCfg | undefined): DraftCfg | undefined {
+  if (!setup) return undefined;
+  const { task, ...rest } = setup;
+  return { ...rest, ...(task && { task: { title: task.title, prompt: task.prompt } }) };
+}
+
+function lostNames({ message, draft, lost = [] }: OutboxRecord): string[] {
+  const uploaded = (message?.attachmentIds?.length ?? 0) > 0;
+  const files = uploaded ? [] : (message?.attachments ?? draft?.attachments ?? []).map(({ name }) => name);
+  const reference = message?.sendMeta?.turnContext?.fileReference?.name;
+  return [...new Set([...lost, ...files, ...(reference ? [reference] : [])])];
+}
+
+/** The listed fields, and nothing else, reach the disk. Undefined: this record must not be written. */
+export function stored(record: OutboxRecord): string | undefined {
+  if (record.temporary !== false) return undefined;
+  const { id, account, worker, chat, key, state, at, rev, by, projectId, messageId, message, draft } = record;
+  const { first, queued, stopped, bubble, written, maybe, reason, remedy, setup } = record;
+  const lost = lostNames(record);
+  const delivery = message?.sendMeta?.delivery;
+  return JSON.stringify({
+    ...{ id, account, worker, chat, key, state, at, rev, by, projectId, messageId, temporary: false },
+    ...{ first, queued, stopped, bubble, written, maybe, reason, remedy, setup: storedSetup(setup) },
+    ...(lost.length > 0 && { lost }),
+    ...(message && {
+      message: {
+        text: message.text,
+        attachmentIds: message.attachmentIds,
+        ...(delivery && { sendMeta: { delivery } }),
+      },
+    }),
+    ...(draft && {
+      draft: {
+        text: draft.text,
+        composition: draft.composition,
+        references: draft.references,
+        items: draft.items.map(storedItem),
+        attachments: [],
+      },
+    }),
+  } satisfies OutboxRecord);
+}
+
+const STATES: readonly string[] = ['sending', 'failed', 'uncertain', 'asking', 'returned', 'placed', 'accepted'];
+
+export function parsed(json: string | null): OutboxRecord | undefined {
+  if (!json) return undefined;
+  try {
+    const value = JSON.parse(json) as OutboxRecord;
+    const whole = [value.id, value.worker, value.chat, value.key, value.by].every((part) => typeof part === 'string');
+    return whole && STATES.includes(value.state) && typeof value.rev === 'number' && typeof value.at === 'number'
+      ? value
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Its window went: what it was doing stopped halfway. */
+export function orphaned(record: OutboxRecord): OutboxRecord {
+  const { state, written, maybe } = record;
+  if (state === 'placed') return { ...record, state: 'returned' };
+  if (state !== 'sending') return record;
+  return {
+    ...record,
+    reason: CLOSED,
+    ...(written || maybe ? { state: 'uncertain', maybe: true } : { state: 'failed' }),
+  };
+}

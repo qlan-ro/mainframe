@@ -1,19 +1,20 @@
 /** Puts a submitted draft back into a composer: as it was when the composer is empty, before what is there otherwise. */
 import type { Attachment, CreateAttachment } from '@assistant-ui/react';
 import { mfToast } from '@/lib/toast';
-import { nextFreeLabel } from '../../session-references/reference-label';
-import { findSessionMentions } from '../../session-references/session-mention';
-import { fileOf } from '../attachment-adapter';
-import { useDraftContent } from '../draft-content/draft-content-store';
-import { readLiveComposerState, type LiveReadableComposer } from '../read-live-composer-state';
-import { mintSegmentId, type Composition, type Segment } from '../segments/segment-model';
-import { useComposerSegments } from '../segments/segment-store';
-import { useSessionReferences } from '../sessions/session-reference-store';
-import type { SubmittedDraft } from './unsent-store';
+import { nextFreeLabel } from '../session-references/reference-label';
+import { findSessionMentions } from '../session-references/session-mention';
+import { fileOf } from '../composer/attachment-adapter';
+import { useDraftContent } from '../composer/draft-content/draft-content-store';
+import { readLiveComposerState, type LiveReadableComposer } from '../composer/read-live-composer-state';
+import { mintSegmentId, type Composition, type Segment } from '../composer/segments/segment-model';
+import { useComposerSegments } from '../composer/segments/segment-store';
+import { useSessionReferences } from '../composer/sessions/session-reference-store';
+import type { SubmittedDraft } from './record';
 
-export type DraftComposer = LiveReadableComposer<{ text: string }> & {
+export type DraftComposer = LiveReadableComposer<{ text: string; attachments: readonly Attachment[] }> & {
   setText: (text: string) => void;
   addAttachment: (attachment: CreateAttachment | File) => Promise<void>;
+  attachment?: (at: { id: string }) => { remove: () => Promise<void> };
 };
 
 type Rename = (text: string) => string;
@@ -87,6 +88,33 @@ export function addAttachments(composer: DraftComposer, attachments: readonly (A
 export type RestorableDraft = Omit<SubmittedDraft, 'attachments'> & {
   readonly attachments: readonly (Attachment | File)[];
 };
+
+/**
+ * Adds a draft's files, then its words, if the message box is still the one it was meant for. False: nothing of it is
+ * in the box.
+ */
+export async function restoreWhole(
+  threadId: string,
+  composer: DraftComposer,
+  draft: RestorableDraft,
+  { place, current }: { place: 'above' | 'below'; current: () => boolean },
+): Promise<boolean> {
+  const ids = () => readLiveComposerState(composer).attachments.map(({ id }) => id);
+  const before = new Set(ids());
+  try {
+    for (const attachment of draft.attachments) {
+      const file = attachment instanceof File ? attachment : fileOf(attachment);
+      await composer.addAttachment(file ?? withContent(attachment as Attachment));
+      if (!current()) return false;
+    }
+  } catch (error) {
+    for (const id of current() ? ids() : []) if (!before.has(id)) await composer.attachment?.({ id }).remove();
+    throw error;
+  }
+  if (!current()) return false;
+  restoreDraft(threadId, composer, { ...draft, attachments: [] }, place);
+  return true;
+}
 
 /** `below`: after what the composer holds, for a message written later than its draft would be. */
 export function restoreDraft(

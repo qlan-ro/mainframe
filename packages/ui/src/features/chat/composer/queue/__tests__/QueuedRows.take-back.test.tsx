@@ -2,8 +2,6 @@
 import { expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { QueueTakeBack } from '@/lib/api/chats';
-import { useHeldQueue } from '../held-queue-store';
-import { keepDraft } from '../kept-drafts';
 import { useComposerSegments } from '../../segments/segment-store';
 import {
   composer,

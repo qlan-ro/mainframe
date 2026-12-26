@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { prependSessionReferences } from '../../../session-references/reference-line';
-import { expandSessionMentions } from '../../../session-references/session-mention';
-import { composeMessage } from '../../draft-content/compose-message';
-import type { DraftItem } from '../../draft-content/draft-content-store';
+import { prependSessionReferences } from '../../session-references/reference-line';
+import { expandSessionMentions } from '../../session-references/session-mention';
+import { composeMessage } from '../../composer/draft-content/compose-message';
+import type { DraftItem } from '../../composer/draft-content/draft-content-store';
 import { draftOfSent } from '../sent-text';
 
 it('gives a sent message back with its captures, their notes and its session mentions, other files aside', () => {

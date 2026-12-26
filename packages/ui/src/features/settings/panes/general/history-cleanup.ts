@@ -1,11 +1,10 @@
 import { apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { hasStash, stashedChats } from '@/features/chat/runtime/draft-stash';
-import { writtenNow } from '@/features/chat/composer/unsent/open-composers';
+import { writtenNow } from '@/features/chat/outbox/open-composers';
 import { useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { recentIds } from '@/features/recent-chats/recent-chats';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
+import { recordsHere } from '@/features/chat/outbox/outbox';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
@@ -40,10 +39,9 @@ function protectedIds() {
       ...stashedChats().filter(hasStash),
       ...writtenNow().map(({ threadId }) => threadId),
       ...Object.keys(useFileReferences.getState().byThread),
-      ...Object.keys(useHeldQueue.getState().byChat),
       ...Object.keys(useComposerSegments.getState().byThread),
       ...Object.keys(useDraftContent.getState().byThread),
-      ...useUnsentMessages.getState().entries.map((row) => row.threadId),
+      ...recordsHere().map((row) => row.chat),
     ]),
   ];
 }

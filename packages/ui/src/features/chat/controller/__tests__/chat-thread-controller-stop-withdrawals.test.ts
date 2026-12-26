@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** What a Stop gives back: each prompt it withdrew comes back once, to the window that sent it. */
+import { recordsOf } from '@/features/chat/outbox/outbox';
+import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MainframeCapabilities, PromptDraft, QueuedMessageRef } from '@qlan-ro/mainframe-types';
 
@@ -10,13 +12,12 @@ vi.mock('../../../../lib/api/chats', () => ({
 }));
 
 import { getChat } from '../../../../lib/api/chats';
-import { useHeldQueue } from '../../composer/queue/held-queue-store';
 import { CHAT_ID, flushMicrotasks, makeChat, makeController, makeMsg, userMessageUpdate } from './acp-test-kit';
 
 const SENT_AT = '2026-11-24T10:00:05.000Z';
 const QUEUED_AT = '2026-11-24T10:00:06.000Z';
 const QUEUE: MainframeCapabilities = { queuedPrompts: true };
-const heldRows = () => useHeldQueue.getState().byChat[CHAT_ID] ?? [];
+const heldRows = () => recordsOf(CHAT_ID);
 /** What a reload would find. */
 const storedRows = () => JSON.parse(localStorage.getItem('mf:held-queue') ?? '{}').state?.byChat?.[CHAT_ID] ?? [];
 const draft = (messageId: string, content: string): PromptDraft => ({ messageId, content, timestamp: QUEUED_AT });
@@ -38,7 +39,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getChat).mockResolvedValue(null as never);
   localStorage.clear();
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(SENT_AT));
 });
@@ -55,8 +56,8 @@ async function running(adapterId: string, capabilities: MainframeCapabilities | 
 it.each(['claude', 'codex', 'mock'])(
   'gives back what a %s Stop withdrew once each, as last edited on any device, across a reload',
   async (adapterId) => {
-    useHeldQueue.getState().hold(CHAT_ID, queued('b', 'B', 1));
-    useHeldQueue.getState().hold(CHAT_ID, queued('c', 'C', 2));
+    hold(CHAT_ID, queued('b', 'B', 1));
+    hold(CHAT_ID, queued('c', 'C', 2));
     const { ctrl, acpClient } = await running(adapterId);
     await ctrl.sendHeld('b');
     await ctrl.sendHeld('c');

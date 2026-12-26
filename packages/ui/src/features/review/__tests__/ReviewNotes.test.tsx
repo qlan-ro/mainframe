@@ -1,9 +1,9 @@
 /** Notes in Review, over the real diff editor: on their lines, across files and openings, sent together. */
+import { add, outboxIdOf } from '@/features/chat/outbox/outbox';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
 import type { AppendMessage } from '@assistant-ui/react';
-import { failUnsent, holdUnsent, unsentIdOf } from '@/features/chat/composer/unsent/unsent-store';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useOverlaysStore } from '@/store/overlays';
 import { ReviewPanel } from '../ReviewPanel';
@@ -169,7 +169,7 @@ it('hands the notes over to the unsent message its session shows, and does not s
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   await addNote('a.ts', 2, 'rename this');
   sendMessage.mockImplementationOnce(async (message: AppendMessage) => {
-    const id = holdUnsent({ id: unsentIdOf(message), threadId: 'chat-1', existingSession: true });
+    const id = add({ id: outboxIdOf(message), threadId: 'chat-1', existingSession: true });
     failUnsent(id, new Error('offline'));
     throw new Error('offline');
   });

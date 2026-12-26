@@ -38,7 +38,7 @@ async function start() {
     ...(await import('../settle-move')),
     ...(await import('../last-worker')),
     ...(await import('../../chat/runtime/draft-stash')),
-    ...(await import('../../chat/composer/unsent/open-composers')),
+    ...(await import('../../chat/outbox/open-composers')),
     ...(await import('../fixed-worker')),
     ...(await import('../move-flow')),
   };
