@@ -161,3 +161,16 @@ it.each([
   await review('member', 'Noah');
   expect(screen.queryAllByText(/^Your unsent message doesn’t go along/)).toHaveLength(notes);
 });
+
+it.each([
+  ['worker', 'Studio server', [{}], 1],
+  ['worker', 'Studio server', [], 0],
+  ['member', 'Noah', [{}], 0],
+] as const)(
+  'says before a move to a %s (%s) that quitting loses attachments (%j)',
+  async (kind, name, files, notes) => {
+    renderHook(() => useOpenComposer('c1', () => ({ text: 'see this', attachments: files as never })));
+    await review(kind, name);
+    expect(screen.queryAllByText(/^If you quit Mainframe before the chat arrives/)).toHaveLength(notes);
+  },
+);

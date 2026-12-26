@@ -77,8 +77,10 @@ export function stashedChats(): string[] {
   return stash.ids(workerId());
 }
 
+export const peekStash = (chatId: string): DraftStash | undefined => stash.peek(workerId(), chatId);
+
 export function hasStash(chatId: string): boolean {
-  const stashed = stash.peek(workerId(), chatId);
+  const stashed = peekStash(chatId);
   return stashed != null && !isEmptyDraft(stashed);
 }
 
