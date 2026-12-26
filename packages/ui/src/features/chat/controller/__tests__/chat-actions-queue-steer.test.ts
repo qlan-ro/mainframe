@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Sending from the composer: steered, queued or plain, with attachments, and what a failure gives back. */
-import { add, getRecord, outboxMetadata } from '@/features/chat/outbox/outbox';
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { getRecord, outboxMetadata } from '@/features/chat/outbox/outbox';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
 import type { ChatStateEvent, ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';

@@ -1,4 +1,5 @@
-import { add, useOutbox } from '@/features/chat/outbox/outbox';
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { useOutbox } from '@/features/chat/outbox/outbox';
 import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';

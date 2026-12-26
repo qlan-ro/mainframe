@@ -118,7 +118,6 @@ function boot() {
     init: (config) => {
       const url = new URL(config.endpoint);
       port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
-      startReconciling(port);
       restrictNavigation(url, openLink);
       applyDisplay(config);
       setActiveDaemon({
@@ -128,6 +127,8 @@ function boot() {
         baseUrl: url.origin,
         token: config.token,
       });
+      const stop = startReconciling(port);
+      window.addEventListener('pagehide', stop, { once: true });
       daemonWs.setPort(port);
       daemonWs.connect();
       seedAdaptersFor(port);

@@ -19,7 +19,6 @@ const locks = {
       held.delete(name);
     }
   },
-  query: async () => ({ held: [...held].map((name) => ({ name })) }),
 };
 
 export function useSharedLocks(): void {
@@ -43,7 +42,8 @@ export async function openWindow() {
   const { makeHost } = await import('../../controller/__tests__/chat-action-kit');
   const { sendChatMessage, retryChatMessage } = await import('../../controller/chat-actions');
   const { makeMsg } = await import('../../controller/__tests__/acp-test-kit');
-  const { collect, editRecord } = await import('../bring-back');
+  const { askBack } = await import('../../controller/remove-queued');
+  const { collect, editRecord, takeBack } = await import('../bring-back');
   const outbox = await import('../outbox');
   const { thisWindow } = await import('../windows');
   await outbox.openOutbox();
@@ -52,10 +52,11 @@ export async function openWindow() {
   const takeQueued = vi.fn<(id: string) => Promise<QueueTakeBack>>(async () => ({ outcome: 'cancelled' }));
   const host: BoxHost = {
     ...{ port: 1, threadId: CHAT, composer: box, current: () => true, takeQueued },
-    askBack: async ({ messageId }) => messageId,
+    askBack: (ref) => askBack(rig.host, ref),
   };
   return {
     ...{ outbox, rig, takeQueued },
+    pencil: (ref: Parameters<typeof takeBack>[1]) => takeBack(host, ref),
     record: () => outbox.recordsOf(CHAT)[0],
     box: () => ({ text: box.getState().text, files: box.getState().attachments.map(({ name }) => name) }),
     send: (message = makeMsg('ship it')) => sendChatMessage(rig.host, message),
@@ -69,7 +70,6 @@ export async function openWindow() {
     /** It crashes: the browser frees what it had locked. */
     die: () => {
       held.delete(`mf:window:${thisWindow()}`);
-      for (const name of held) if (name.startsWith('mf:outbox:')) held.delete(name);
     },
   };
 }

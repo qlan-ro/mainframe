@@ -16,7 +16,7 @@ const FROM = { workerId: 'local', chatId: 'c1' };
 const TO = { worker: 'studio', chat: 'dest-chat' };
 const draftOf = (text: string, items: object[] = []) => ({ text, items, attachments: [], references: {} }) as never;
 const hold = (app: App, state: 'failed' | 'uncertain' | 'returned' | 'placed' | 'sending', text: string, over = {}) =>
-  app.outbox.add({ chat: 'c1', state, temporary: false, draft: draftOf(text), message: { text }, ...over });
+  app.outbox.add(app.outbox.scope('c1'), { state, temporary: false, draft: draftOf(text), message: { text }, ...over });
 const records = (app: App) => app.outbox.useOutbox.getState().records;
 
 beforeEach(() => void vi.spyOn(console, 'warn').mockImplementation(() => {}));
@@ -42,13 +42,13 @@ it('keeps everything where it is when the chat stays', async () => {
   expect(records(app)).toMatchObject([{ worker: 'local', chat: 'c1', state: 'failed' }]);
 });
 
-it('sends comments on the old checkout along as the text they were sent as', async () => {
+it('keeps the person’s comment without the old checkout’s code', async () => {
   const app = await start();
   const note = { kind: 'code', id: 'n', filePath: 'a.ts', startLine: 2, endLine: 2, lineContent: 'x', note: 'use let' };
   hold(app, 'failed', '', { draft: draftOf('', [note]), message: { text: 'At line 2: use let' } });
   await handOff(app);
   await wait();
-  expect(records(app)).toMatchObject([{ ...TO, draft: undefined, message: { text: 'At line 2: use let' } }]);
+  expect(records(app)).toMatchObject([{ ...TO, draft: undefined, message: { text: 'use let' } }]);
 });
 
 /** The old worker still has the file of a message whose own copy a restart lost. */
@@ -93,4 +93,27 @@ it('takes along a send that failed only after the chat had moved', async () => {
   await wait(0);
   expect(records(app)).toMatchObject([{ ...TO, state: 'failed' }]);
   expect(app.outbox.recordsOf(FROM.chatId)).toEqual([]);
+});
+
+it('blocks retry after a private file reference or unavailable upload was left behind', async () => {
+  const app = await start();
+  const reference = { name: 'notes.md', text: 'private words' };
+  const id = hold(app, 'failed', 'read', {
+    message: { text: 'read', sendMeta: { turnContext: { fileReference: reference } } },
+  });
+  const other = hold(app, 'failed', 'see the plan', uploaded);
+  serveUpload(() => Response.json({ success: false, error: 'gone' }, { status: 404 }));
+  await handOff(app);
+  await wait();
+  app.setActiveDaemon(STUDIO_TARGET);
+  const { retryChatMessage } = await import('../../chat/controller/chat-actions');
+  const { makeHost } = await import('../../chat/controller/__tests__/chat-action-kit');
+  const rig = makeHost();
+  rig.host.getDaemonId = () => TO.chat;
+  await retryChatMessage(rig.host, id);
+  await retryChatMessage(rig.host, other);
+  expect(rig.prompts()).toEqual([]);
+  expect(app.outbox.getRecord(id)).toMatchObject({ lost: ['notes.md'] });
+  expect(JSON.stringify(records(app))).not.toContain('private words');
+  expect(app.outbox.getRecord(other)?.lost?.length).toBe(1);
 });

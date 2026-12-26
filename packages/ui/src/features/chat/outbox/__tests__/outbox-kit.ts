@@ -1,8 +1,23 @@
 /** Records for tests, in the words of the daemon's queue. */
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
-import { erase, readAll } from '../disk';
-import { add, adoptOrphans, change, getRecord, recordsOf, useOutbox } from '../outbox';
+import { erase, readAll, write } from '../disk';
+import {
+  add as create,
+  adoptOrphans,
+  getRecord,
+  scope,
+  openOutbox,
+  type NewRecord,
+  recordsOf,
+  useOutbox,
+} from '../outbox';
 import type { OutboxRecord } from '../record';
+
+export const add = ({ chat, ...input }: NewRecord & { chat: string }) => create(scope(chat), input);
+export async function restartOutbox() {
+  const old = await windowGone(...readAll().map((r) => r.id));
+  return old + (await openOutbox());
+}
 
 type Held = Pick<QueuedMessageRef, 'messageId' | 'content' | 'timestamp'> & Partial<QueuedMessageRef>;
 
@@ -37,9 +52,13 @@ export const onDisk = (): string =>
   Array.from({ length: localStorage.length }, (_, index) => localStorage.getItem(localStorage.key(index)!)).join('\n');
 
 /** The window that was moving these is gone, and another one notices. */
-export async function windowGone(...ids: string[]): Promise<void> {
-  for (const id of ids) change(id, [getRecord(id)!.state], () => ({ by: 'gone' }));
-  await adoptOrphans();
+export async function windowGone(...ids: string[]) {
+  for (const id of ids) {
+    const r = readAll().find((r) => r.id === id) ?? getRecord(id);
+    if (r) write({ ...r, by: 'gone' });
+  }
+  useOutbox.setState({ records: useOutbox.getState().records.filter((r) => !ids.includes(r.id)) });
+  return adoptOrphans();
 }
 
 export const heldTexts = (chat: string) => recordsOf(chat).map(({ message }) => message?.text);

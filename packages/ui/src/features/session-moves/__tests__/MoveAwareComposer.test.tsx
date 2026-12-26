@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { handOffDialogs } from '../hand-off-request';
 import { showMove, type Move } from '../moves';
 import { resetOutbox } from '../../chat/outbox/__tests__/outbox-kit';
-import { add, recordsOf } from '../../chat/outbox/outbox';
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { recordsOf } from '../../chat/outbox/outbox';
 
 const request = vi.fn();
 let chatId = 'c1';

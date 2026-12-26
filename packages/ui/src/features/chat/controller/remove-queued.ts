@@ -8,7 +8,8 @@ import {
 } from '../../../lib/api/chats';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
-import { add, change, drop, recordsOf } from '../outbox/outbox';
+import { belongs, type Scope } from '../outbox/scope';
+import { add, change, drop, getRecord, scope, useOutbox } from '../outbox/outbox';
 import { isLeftInQueue, type OutboxRecord } from '../outbox/record';
 import type { ChatActionHost } from './chat-actions';
 import { keyedMessageId } from './keyed-message-id';
@@ -19,10 +20,11 @@ import { keyedMessageId } from './keyed-message-id';
  * or it is no longer in the queue. Resolves whether the row was removed.
  */
 export async function removeQueuedMessage(host: ChatActionHost, messageId: string): Promise<boolean> {
-  const outcome = await cancelQueuedMessage(host.getPort(), host.getDaemonId(), messageId);
+  const place = scope(host.getDaemonId(), host.getPort());
+  const outcome = await cancelQueuedMessage(place.port, place.chat, messageId);
   switch (outcome) {
     case 'cancelled':
-      drop((await recordOf(host.getDaemonId(), messageId))?.id);
+      drop((await recordOf(place, messageId))?.id, ['sending', 'uncertain']);
       return true;
     case 'sent':
       mfToast.info('This message was already sent', {
@@ -43,30 +45,45 @@ export async function removeQueuedMessage(host: ChatActionHost, messageId: strin
 }
 
 /** The record of a message in the daemon's queue: this window's send, or one already on its way back. */
-export async function recordOf(chat: string, messageId: string): Promise<OutboxRecord | undefined> {
-  for (const record of recordsOf(chat)) {
-    if (record.messageId === messageId || (await keyedMessageId(chat, record.key)) === messageId) return record;
+async function recordOf(place: Scope, messageId: string) {
+  const matches = (r: OutboxRecord) => belongs(r, place) && r.chat === place.chat;
+  for (const record of useOutbox.getState().records.filter(matches)) {
+    if (record.messageId === messageId || (await keyedMessageId(place.chat, record.key)) === messageId) {
+      const now = getRecord(record.id);
+      if (now && matches(now) && now.key === record.key) return now;
+    }
   }
-  return undefined;
 }
 
-/** Before the daemon is asked to give a queued message back: from here on the outbox carries it, across a quit too. */
-export async function askBack(host: ChatActionHost, ref: QueuedMessageRef, stopped?: true): Promise<string> {
+export async function askBack(
+  host: ChatActionHost,
+  ref: QueuedMessageRef,
+  stopped?: true,
+  place = scope(host.getDaemonId(), host.getPort()),
+): Promise<string> {
   const { messageId, content: text, attachmentIds } = ref;
-  const chat = host.getDaemonId();
-  const own = await recordOf(chat, messageId);
-  if (own) {
-    // A Stop's answer goes to the window that waits for it, if one does.
-    if (!stopped || isLeftInQueue(own))
-      change(own.id, ['sending', 'uncertain'], () => ({ state: 'asking', queued: true, stopped, messageId }));
-    return own.id;
-  }
   const config = host.getState().chatConfig;
-  return add({
-    ...{ id: messageId, chat, state: 'asking', at: Date.parse(ref.timestamp), queued: true, stopped, messageId },
-    ...(config && { temporary: config.temporary === true, projectId: config.projectId ?? undefined }),
-    message: { text, ...(attachmentIds?.length && { attachmentIds }) },
-  });
+  const found = await recordOf(place, messageId);
+  const own =
+    found ??
+    useOutbox.getState().records.find((r) => belongs(r, place) && r.chat === place.chat && r.messageId === messageId);
+  const fields = { state: 'asking', queued: true, stopped, messageId, inQueue: undefined } as const;
+  if (own) {
+    if (own.token || own.state === 'asking' || (stopped && !isLeftInQueue(own))) return '';
+    const asking = change(own.id, ['sending', 'uncertain'], () => fields, undefined, true);
+    if (!asking && getRecord(own.id)?.state === 'sending') throw new Error('Could not save your message.');
+    return asking?.id ?? '';
+  }
+  return add(
+    place,
+    {
+      ...fields,
+      at: Date.parse(ref.timestamp),
+      ...(config && { temporary: config.temporary === true, projectId: config.projectId ?? undefined }),
+      message: { text, ...(attachmentIds?.length && { attachmentIds }) },
+    },
+    true,
+  );
 }
 
 export const takeQueuedMessage = (host: ChatActionHost, messageId: string): Promise<QueueTakeBack> =>
@@ -76,9 +93,12 @@ export const takeQueuedMessage = (host: ChatActionHost, messageId: string): Prom
  * After a Stop: what is still queued has no sender waiting for it here, so the daemon parked it. Marked for the
  * message box to take back too, whichever is next on screen.
  */
-export async function holdParked(host: ChatActionHost): Promise<void> {
+export async function holdParked(
+  host: ChatActionHost,
+  place = scope(host.getDaemonId(), host.getPort()),
+): Promise<void> {
   for (const ref of Object.values(host.getState().interactions.queued)) {
-    if (!ref.steered && !ref.delivery) await askBack(host, ref, true);
+    if (!ref.steered && !ref.delivery) await askBack(host, ref, true, place);
   }
 }
 

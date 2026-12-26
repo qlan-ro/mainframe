@@ -1,5 +1,6 @@
 /** A message that did not go in stays above the field of its session, whole, until the person sends, edits or removes it. */
-import { openOutbox } from '@/features/chat/outbox/outbox';
+import { restartOutbox as openOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+
 import {
   aui,
   flush,

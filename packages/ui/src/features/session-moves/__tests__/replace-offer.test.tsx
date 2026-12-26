@@ -6,7 +6,8 @@ import { useDraftContent } from '../../chat/composer/draft-content/draft-content
 import { useFileReferences } from '../../chat/file-reference/file-reference-store';
 import { resetOutbox } from '../../chat/outbox/__tests__/outbox-kit';
 import { useOpenComposer } from '../../chat/outbox/open-composers';
-import { add } from '../../chat/outbox/outbox';
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+
 import { noteSessionKey, usePendingNotesStore } from '../../editor/inline-comments/pending-notes-store';
 import { moveOf } from '../moves';
 import { refreshOffers } from '../offers';

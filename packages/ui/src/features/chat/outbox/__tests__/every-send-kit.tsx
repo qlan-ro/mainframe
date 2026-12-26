@@ -27,7 +27,8 @@ import { PROMPT_REFUSED, type Chat, type QueuedMessageRef } from '@qlan-ro/mainf
 import { PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
 import { takeStash } from '@/features/chat/runtime/draft-stash';
 import { startReconciling } from '../reconcile';
-import { openOutbox } from '../outbox';
+import { restartOutbox as openOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+
 import { has, places, shown, WORDS } from './message-places';
 import { hold } from './outbox-kit';
 

@@ -2,6 +2,9 @@
  * Carries moves out while the app is open, whatever is on screen and whichever worker is active. A record is
  * saved before the first byte leaves, so a restart settles what was cut short. It never goes on after quitting.
  */
+import { holdMove, releaseMove } from '../chat/outbox/move-records';
+import { cloudId } from '../chat/outbox/scope';
+import { mfToast } from '@/lib/toast';
 import type { projectAccess } from '../cloud/workspace';
 import { reloadRemoteDaemons } from '../daemon/use-daemon-registry';
 import { isWorkspace } from '../project-workers/workspace-access';
@@ -71,6 +74,7 @@ const recordOf = ({ plan, to, localId, shared, suggestion }: MoveJob): MoveRecor
   projectId: plan.projectId,
   fingerprint: plan.check.fingerprint,
   sourceId: plan.sourceId,
+  owner: cloudId(),
   chatId: plan.chatId,
   phase: 'staging',
   localId,
@@ -156,7 +160,14 @@ export function startMove(job: MoveJob): void {
   const { plan, to } = job;
   const { sourceId, chatId } = plan;
   if (isUnderWay(moveOf(sourceId, chatId))) return;
-  const record = recordOf(job);
+  let record: MoveRecord;
+  try {
+    record = recordOf(job);
+    holdMove(record.moveId, { workerId: sourceId, chatId }, record.owner);
+  } catch {
+    mfToast.error('Could not save your message.');
+    return;
+  }
   const { moveId } = record;
   const stop = new AbortController();
   moveRecords.save(record);
@@ -178,6 +189,7 @@ export function cancelMove(moveId: string): boolean {
   const stop = cancellable.get(moveId);
   if (!stop) return false;
   cancellable.delete(moveId);
+  releaseMove(moveId);
   stop.abort();
   clearMove(moveId);
   return true;

@@ -55,7 +55,7 @@ import { isAttachmentUnready, toCompleteAttachment } from '../attachment-adapter
 import { composeDraft } from '../draft-content/compose-message';
 import { draftItemsOf, useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
 import { sessionReferencesFor, useSessionReferences } from '../sessions/session-reference-store';
-import { add, clearPlaced, getRecord, outboxMetadata, setupInBox } from '../../outbox/outbox';
+import { add, scope, clearPlaced, getRecord, outboxMetadata, setupInBox } from '../../outbox/outbox';
 import { useComposerSegments } from './segment-store';
 import { chosenFileFor, useFileReferences, withFileReference } from '../../file-reference/file-reference-store';
 import { refuseReference } from '../../file-reference/submit-guard';
@@ -92,8 +92,9 @@ function keepUnsent(threadId: string, composer: Composer, text: string) {
   const controller = chatControllerRegistry.get(threadId);
   const chat = !isDraftSessionId(threadId) || controller?.hasRemoteId() ? (controller?.getDaemonId() ?? threadId) : '';
   const config = controller?.getState().chatConfig;
-  return add({
-    chat: chat || threadId,
+  const fileReference = chosenFileFor(threadId)?.reference;
+  return add(scope(chat || threadId), {
+    ...(fileReference && { message: { text, sendMeta: { turnContext: { fileReference } } } }),
     ...(!chat && { first: true as const }),
     ...(config && { temporary: config.temporary === true, projectId: config.projectId ?? undefined }),
     draft: {

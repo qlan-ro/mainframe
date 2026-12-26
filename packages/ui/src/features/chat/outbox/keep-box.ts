@@ -8,7 +8,7 @@ import type { DraftItem } from '../composer/draft-content/draft-content-store';
 import { NOTHING_LOCAL, type DraftRest } from '../composer/draft-content/draft-rest';
 import { serializeComposition } from '../composer/segments/serialize-composition';
 import { isEmptyDraft, type DraftStash } from '../runtime/draft-stash';
-import { add, change, drop, recordsOf, setupInBox } from './outbox';
+import { add, scope, change, drop, recordsOf, setupInBox } from './outbox';
 import type { OutboxRecord, SubmittedDraft } from './record';
 import { thisWindow } from './windows';
 
@@ -102,15 +102,15 @@ export function keepBox(chat: string, box: DraftStash, typed: readonly DraftItem
     const record = recordOf(chat, box);
     const [first, ...others] = placedIn(chat);
     if (first) change(first.id, ['placed'], () => ({ ...record, key: crypto.randomUUID(), messageId: undefined }));
-    else add({ chat, ...record });
+    else add(scope(chat), { ...record });
     for (const { id } of others) drop(id, ['placed']);
   }
   if (typed.length === 0) return undefined;
   const bound = { items: typed, references: {} };
-  return add({ chat, ...recordOf(chat, { text: '', attachments: [], rest: { bound } }), setup: undefined });
+  return add(scope(chat), { ...recordOf(chat, { text: '', attachments: [], rest: { bound } }), setup: undefined });
 }
 
 /** The chat stayed, and the comments are where they were typed. Not after a restart, which left them only here. */
 export function forgetTyped(id: string | undefined): void {
-  drop(id, ['placed'], thisWindow());
+  drop(id, ['placed']);
 }

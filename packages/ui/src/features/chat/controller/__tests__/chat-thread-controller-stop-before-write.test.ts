@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** A Stop that overtakes a send of this window before its prompt is written: the send never goes out, and comes back once. */
-import { add, getRecord, outboxMetadata, recordsOf } from '@/features/chat/outbox/outbox';
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { getRecord, outboxMetadata, recordsOf } from '@/features/chat/outbox/outbox';
 import { heldRows, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';

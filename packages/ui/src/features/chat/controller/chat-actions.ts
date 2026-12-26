@@ -9,7 +9,7 @@ import {
 import { mfToast } from '@/lib/toast';
 import { matchCommandInvocation } from '../commands/command-registry';
 import { parseSendInput, type SendInput } from './parse-send-input';
-import { add, change, claim, getRecord, isHere, outboxIdOf, recordsOf, refresh } from '../outbox/outbox';
+import { add, change, scope, reserve, getRecord, isHere, outboxIdOf, recordsOf } from '../outbox/outbox';
 import { heldRecords, sameBatch, shownHeld, type ShownHeld } from '../outbox/held-rows';
 import { deliver, type Delivery } from './deliver';
 import type { SendAttempt } from './send-attempt';
@@ -87,7 +87,7 @@ function outgoing(host: ChatActionHost, message: AppendMessage, { text, uploadIt
   const own = sendKeyOf(message);
   const record =
     known === undefined
-      ? getRecord(add({ ...fields, ...(own && { id: own, key: own }) }))
+      ? getRecord(add(scope(fields.chat, host.getPort()), { ...fields, ...(own && { id: own, key: own }) }))
       : change(known, ['sending'], () => fields);
   return { record, queueing: running && sendMeta.delivery !== 'steer' && host.showsQueue() };
 }
@@ -103,15 +103,18 @@ export async function retryChatMessage(
   id: string,
   how: Pick<Delivery, 'remedy' | 'attempt' | 'quiet'> = {},
 ): Promise<boolean> {
-  const went = await claim(id, RESENDABLE, async (found) => {
-    if (!isHere(found, host.getDaemonId()) || !found.message || found.lost?.length) return false;
-    if (refuseIfDirectoryMissing(host)) return false;
-    const again = { state: 'sending', reason: undefined, remedy: undefined, stopped: undefined } as const;
-    const record = change(id, RESENDABLE, () => again);
-    if (record) await deliver(host, record, { ...how, before: found });
-    return record !== undefined;
-  });
-  return went ?? false;
+  const found = getRecord(id);
+  if (!found || !isHere(found, host.getDaemonId()) || !found.message || found.lost?.length) return false;
+  if (refuseIfDirectoryMissing(host)) return false;
+  const act = reserve(id, RESENDABLE, () => ({
+    state: 'sending',
+    reason: undefined,
+    remedy: undefined,
+    stopped: undefined,
+  }));
+  if (!act) return false;
+  await deliver(host, act.held, { ...how, before: found });
+  return true;
 }
 
 /**
@@ -123,7 +126,8 @@ export async function sendHeldMessages(
   id: string,
   seen?: readonly ShownHeld[],
 ): Promise<'changed' | void> {
-  refresh();
+  if (recordsOf(host.getDaemonId()).some((r) => r.queued && r.lost?.length && (!seen ? r.id === id : true)))
+    return 'changed';
   // Another press is on its way, and what goes out keeps its order.
   if (recordsOf(host.getDaemonId()).some(({ queued, state, written }) => queued && state === 'sending' && !written))
     return;

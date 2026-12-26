@@ -1,6 +1,6 @@
 /** Settles records on the daemon's word, for a whole worker: no message box or open chat is needed. */
 import { queuedMessageStatus } from '@/lib/api/chats';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { scope, belongs } from './scope';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { mfToast } from '@/lib/toast';
 import { useCloudAccount } from '@/features/cloud/account';
@@ -15,7 +15,7 @@ import {
   getRecord,
   onLeft,
   openOutbox,
-  recordsHere,
+  isHere,
   recordsOf,
   useOutbox,
 } from './outbox';
@@ -29,8 +29,11 @@ const idOf = async (record: OutboxRecord): Promise<string> =>
 
 /** A send without an answer arrived: it is in the daemon's queue. */
 function foundInQueue({ id, draft, bubble }: OutboxRecord): void {
-  if (!draft || bubble) return accept(id);
-  const left = { state: 'sending', written: true, by: '', queued: undefined, stopped: undefined } as const;
+  if (!draft || bubble) {
+    accept(id);
+    return;
+  }
+  const left = { state: 'sending', written: true, inQueue: true, queued: undefined, stopped: undefined } as const;
   change(id, ['uncertain'], () => ({ ...left, reason: undefined, remedy: undefined }));
 }
 
@@ -40,18 +43,26 @@ function foundInQueue({ id, draft, bubble }: OutboxRecord): void {
  */
 export async function saw(chat: string, ids: ReadonlySet<string>, where: 'transcript' | 'queue'): Promise<void> {
   for (const record of recordsOf(chat)) {
-    if (record.state === 'placed' || record.state === 'accepted') continue;
+    if (
+      record.token ||
+      record.state === 'asking' ||
+      record.state === 'accepted' ||
+      (record.state === 'placed' && !record.maybe)
+    )
+      continue;
     if (where === 'queue' && record.state !== 'uncertain') continue;
-    if (!ids.has(await idOf(record)) || getRecord(record.id)?.key !== record.key) continue;
+    if (!ids.has(await idOf(record)) || getRecord(record.id) !== record) continue;
     if (where === 'queue') foundInQueue(record);
     else accept(record.id);
   }
 }
 
 async function ask(port: number, record: OutboxRecord): Promise<void> {
-  const { state } = await queuedMessageStatus(port, record.chat, await idOf(record));
+  const id = await idOf(record);
+  if (!isHere(record) || getRecord(record.id) !== record) return;
+  const { state } = await queuedMessageStatus(port, record.chat, id);
   const now = getRecord(record.id);
-  if (!now || now.key !== record.key || (now.state !== 'uncertain' && !isLeftInQueue(now))) return;
+  if (now !== record || now.token) return;
   if (state === 'delivered') accept(now.id);
   else if (state === 'queued') foundInQueue(now);
   // It was in the queue, so it is not on its way: another device removed it.
@@ -59,21 +70,24 @@ async function ask(port: number, record: OutboxRecord): Promise<void> {
 }
 
 /** The daemon cannot reach Cloud, so the task of an accepted message is moved from here until Cloud has said it is. */
-async function startCloudTask({ id, setup }: OutboxRecord): Promise<void> {
+async function startCloudTask(record: OutboxRecord): Promise<void> {
+  const { id, setup, cloud } = record;
   const { account } = useCloudAccount.getState();
   const [, project, issue] = setup?.taskKey?.split(':') ?? [];
-  if (!account || !project || !issue) return;
+  if (!account || account.profile.id !== cloud || !project || !issue) return;
   const found = await account.api.issue(project, issue).catch((error: unknown) => {
     if ((error as { status?: number }).status === 404) return undefined;
     throw error;
   });
+  if (getRecord(id) !== record || useCloudAccount.getState().account !== account) return;
   const open = found?.status === 'open';
   if (open) await account.api.updateIssue(project, issue, { revision: found.revision, status: 'in_progress' });
   drop(id);
   if (open) await refreshCloud();
 }
 
-const waits = ({ state }: OutboxRecord) => state === 'uncertain' || state === 'accepted';
+const waits = ({ state, inQueue, maybe, token }: OutboxRecord) =>
+  !token && (inQueue || state === 'uncertain' || state === 'accepted' || (state === 'placed' && maybe));
 
 /** The daemon moved the task of an accepted message; the list on screen is read again. */
 function refreshTasks(port: number, { setup }: OutboxRecord): void {
@@ -83,25 +97,33 @@ function refreshTasks(port: number, { setup }: OutboxRecord): void {
 
 /** For the active worker, until the returned function is called. */
 export function startReconciling(port: number): () => void {
-  const worker = getActiveDaemon().id;
+  const place = scope('', port);
+  let stopped = false;
+  const dueHere = () => useOutbox.getState().records.filter((r) => belongs(r, place) && isHere(r) && waits(r));
+  const pending = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let wait = FIRST_WAIT_MS;
   let known = '';
   const run = async () => {
     clearTimeout(timer);
     await adoptOrphans();
-    if (getActiveDaemon().id !== worker) return;
-    const due = recordsHere().filter((record) => waits(record) || isLeftInQueue(record));
+    if (stopped) return;
+    const due = dueHere();
     known = due.map(({ id }) => id).join();
     await Promise.all(
-      due.map((record) =>
-        (record.state === 'accepted' ? startCloudTask(record) : ask(port, record)).catch((error: unknown) =>
-          console.warn('[outbox] could not settle a message yet', { id: record.id, error }),
-        ),
-      ),
+      due
+        .filter((r) => !pending.has(r.id))
+        .map((record) => {
+          pending.add(record.id);
+          return (record.state === 'accepted' ? startCloudTask(record) : ask(port, record))
+            .catch((error: unknown) =>
+              console.warn('[outbox] could not settle a message yet', { id: record.id, error }),
+            )
+            .finally(() => pending.delete(record.id));
+        }),
     );
     clearTimeout(timer);
-    if (!recordsHere().some(waits)) return;
+    if (stopped || !dueHere().length) return;
     timer = setTimeout(() => void run(), wait);
     wait = Math.min(wait * 2, LONGEST_WAIT_MS);
   };
@@ -112,14 +134,15 @@ export function startReconciling(port: number): () => void {
   void outboxOpened().then(again);
   const stops = [
     daemonWs.subscribeConnection(again),
-    onLeft((record, accepted) => accepted && refreshTasks(port, record)),
+    onLeft((record, accepted) => accepted && belongs(record, place) && isHere(record) && refreshTasks(port, record)),
     useOutbox.subscribe(() => {
-      const due = recordsHere().filter(waits);
+      const due = dueHere();
       if (due.some(({ id }) => !known.includes(id))) again();
     }),
   ];
   window.addEventListener('focus', again);
   return () => {
+    stopped = true;
     clearTimeout(timer);
     window.removeEventListener('focus', again);
     for (const stop of stops) stop();

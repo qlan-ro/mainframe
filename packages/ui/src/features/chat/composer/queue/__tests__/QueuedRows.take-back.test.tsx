@@ -2,7 +2,7 @@
 import { expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { QueueTakeBack } from '@/lib/api/chats';
-import { claim, recordsOf } from '../../../outbox/outbox';
+import { drop, REMOVABLE, recordsOf } from '../../../outbox/outbox';
 import { hold, windowGone } from '../../../outbox/__tests__/outbox-kit';
 import { useComposerSegments } from '../../segments/segment-store';
 import {
@@ -100,7 +100,7 @@ it('keeps the message queued when its files cannot be loaded', async () => {
 });
 
 it.each([
-  ['in neither the queue nor the conversation comes back', 'not_found', 'text m1'],
+  ['taken out by another device stays out', 'not_found', ''],
   ['already delivered does not', 'delivered', ''],
 ])('after a restart halfway, a message %s', async (_what, state, text) => {
   takeQueued.mockResolvedValue({ outcome: 'not_found' });
@@ -184,7 +184,7 @@ it('reserves an edit until its files fail, then offers the original message agai
   renderRows();
   fireEvent.click(screen.getByTestId('chat-queued-edit'));
   expect(screen.queryByTestId('chat-queued-send-now')).toBeNull();
-  expect(await claim('m1', ['failed'], async () => 'sent')).toBeUndefined();
+  expect(drop('m1', REMOVABLE)).toBe(false);
   await act(async () => reject(new Error('offline')));
   expect(await screen.findByTestId('chat-queued-send-now')).toBeVisible();
   expect(rows()[0]).toHaveTextContent('offline');

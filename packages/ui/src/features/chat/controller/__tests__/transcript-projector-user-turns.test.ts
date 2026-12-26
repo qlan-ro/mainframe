@@ -2,7 +2,8 @@
  * The user turns `TranscriptProjector` adds after the confirmed transcript: steers the agent has not
  * picked up yet, then the optimistic sends. Plain queued messages are rows in the composer instead.
  */
-import { add, change, drop } from '@/features/chat/outbox/outbox';
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { change, drop } from '@/features/chat/outbox/outbox';
 import { expect, it } from 'vitest';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';

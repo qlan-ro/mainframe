@@ -250,7 +250,7 @@ export class AcpChatController {
     return queue.removeQueuedMessage(this.actionHost, messageId);
   }
   takeQueued = (messageId: string) => queue.takeQueuedMessage(this.actionHost, messageId);
-  holdParked = () => queue.holdParked(this.actionHost);
+  holdParked = (place?: Parameters<typeof queue.holdParked>[1]) => queue.holdParked(this.actionHost, place);
   askBack = (ref: Parameters<typeof queue.askBack>[1]) => queue.askBack(this.actionHost, ref);
   public editQueued(messageId: string, content: string): Promise<void> {
     return queue.editQueued(this.actionHost, messageId, content);

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** A draft the person sends to another worker (C14). `draft-waits.test.tsx` has the ones that stay. */
-import { add, recordsOf, useOutbox } from '@/features/chat/outbox/outbox';
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { recordsOf, useOutbox } from '@/features/chat/outbox/outbox';
 import {
   client,
   codeNote,

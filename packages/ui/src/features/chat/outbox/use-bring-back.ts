@@ -37,7 +37,15 @@ function useBox(): () => BoxHost | undefined {
     const token = target.current;
     const runtime = composer.__internal_getRuntime?.();
     const current = () => token !== null && token === target.current && runtime === composer.__internal_getRuntime?.();
-    return { port: extras.port, threadId, composer, current, takeQueued: extras.takeQueued, askBack: extras.askBack };
+    return {
+      port: extras.port,
+      chat: extras.state.chatId,
+      threadId,
+      composer,
+      current,
+      takeQueued: extras.takeQueued,
+      askBack: extras.askBack,
+    };
   };
 }
 

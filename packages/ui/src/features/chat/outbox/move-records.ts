@@ -1,73 +1,107 @@
-/** A chat that goes on on another worker takes its records along: what stands in its message box, and its rows. */
 import type { LoadedAttachment } from '@/lib/api/attachments';
-import { boundSummary } from '../composer/draft-content/bound-content';
 import type { ParkedAt } from '../runtime/draft-stash';
 import { messageOf } from './keep-box';
-import { change, drop, rehome, useOutbox } from './outbox';
-import type { OutboxRecord, OutboxState } from './record';
+import { drop, reserve, useOutbox } from './outbox';
+import type { OutboxRecord } from './record';
+import { cloudId, scope, belongs } from './scope';
 
-/** What is on its way, or in the daemon's queue, is settled where it was sent. */
-const GOES: readonly OutboxState[] = ['failed', 'uncertain', 'returned', 'placed'];
-
+const GOES = ['failed', 'uncertain', 'returned', 'placed'] as const;
 type LoadFile = (chatId: string, id: string) => Promise<LoadedAttachment>;
+type Hold = NonNullable<ReturnType<typeof reserve>>;
+const moving = new Map<string, Hold[]>();
+const failure = () => new Error('Could not save your message.');
 
-/** What stood in the message box goes as the box itself does: without what belongs to the files it left. */
-function unbound({ draft, message, lost, by }: OutboxRecord): Partial<OutboxRecord> {
-  if (!draft) return {};
-  const pictures = messageOf(draft).attachments.map(({ name }) => name);
-  const prose = { ...draft, items: [], references: {} };
-  const { attachments, attachmentIds } = message ?? {};
-  const ofFiles = <T>(all?: readonly T[]) =>
-    all && all.length > pictures.length ? all.slice(pictures.length) : undefined;
+export function releaseMove(id: string) {
+  const held = moving.get(id);
+  moving.delete(id);
+  for (const act of held ?? []) act.release();
+}
+
+export function holdMove(id: string, from: ParkedAt, cloud = cloudId()) {
+  const source = scope(from.chatId, 0, from.workerId, cloud);
+  const rows = useOutbox.getState().records.filter((r) => belongs(r, source) && r.chat === source.chat);
+  const held: Hold[] = [];
+  moving.set(id, held);
+  for (const row of rows) {
+    if (row.state === 'accepted' || row.state === 'sending') continue;
+    const act = reserve(row.id, GOES, () => ({}), true);
+    if (!act) {
+      releaseMove(id);
+      throw failure();
+    }
+    held.push(act);
+  }
+  return held;
+}
+
+async function portable(r: OutboxRecord, load: LoadFile) {
+  const { draft, message, box } = r;
+  const lost = new Set(r.lost);
+  const ref = message?.sendMeta?.turnContext?.fileReference;
+  if (ref) lost.add(ref.name);
+  const pictures = draft ? messageOf(draft).attachments : [];
+  for (const picture of pictures) lost.add(picture.name);
+  const files = message?.attachments?.slice(pictures.length) ?? [];
+  const ids = message?.attachmentIds?.slice(pictures.length) ?? [];
+  if (!files.length)
+    for (const [i, id] of ids.entries()) {
+      try {
+        files.push(await load(r.chat, id));
+      } catch {
+        lost.add(r.fileNames?.[i + pictures.length] ?? id);
+      }
+    }
+  const plain = draft && { ...draft, items: [], references: {} };
+  const notes = !box && draft?.items.map((item) => item.note).filter(Boolean);
+  const text =
+    plain && (box || pictures.length || Object.keys(draft.references).length || draft.items.length)
+      ? [messageOf(plain).body, ...(notes || [])].filter(Boolean).join('\n\n')
+      : message?.text;
   return {
-    by,
-    draft: prose,
-    message: { text: messageOf(prose).body, attachments: ofFiles(attachments), attachmentIds: ofFiles(attachmentIds) },
-    lost: attachmentIds?.length ? lost : lost?.slice(pictures.length),
+    draft: notes && notes.length ? undefined : plain,
+    message: { text: text ?? '', attachments: files.length ? files : undefined },
+    lost: lost.size ? [...lost] : undefined,
   };
 }
 
-function leaveBoundBehind({ id }: OutboxRecord): void {
-  const left = change(id, GOES, unbound);
-  if (left && !left.message?.text && !left.message?.attachmentIds && !left.lost?.length) drop(id);
-}
-
-/** Its uploads stay with the old worker, so the files go as they were, and Send now uploads them there. */
-function moved({ draft, message, state }: OutboxRecord, files?: readonly LoadedAttachment[]): Partial<OutboxRecord> {
-  const lacks = Boolean(message?.attachmentIds?.length) && !files && !message?.attachments?.length;
-  // Notes and mentions point into the checkout the chat left: they go as the text that was sent.
-  const bound = draft !== undefined && message !== undefined && boundSummary(draft) !== '';
-  return {
-    ...(message && {
-      message: { ...message, attachmentIds: undefined, attachments: files ? [...files] : message.attachments },
-    }),
-    ...(bound && { draft: undefined }),
-    ...(lacks &&
-      state !== 'placed' && {
-        state: state === 'returned' ? 'failed' : state,
-        reason: 'Its files could not be taken along from the other worker.',
-      }),
-  };
-}
-
-export async function moveOutboxRecords(from: ParkedAt, to: ParkedAt, load: LoadFile): Promise<void> {
-  const going = () =>
-    useOutbox
-      .getState()
-      .records.filter(
-        ({ worker, chat, state }) => worker === from.workerId && chat === from.chatId && GOES.includes(state),
+export async function moveOutboxRecords(
+  from: ParkedAt,
+  to: ParkedAt,
+  load: LoadFile,
+  moveId = crypto.randomUUID() as string,
+  cloud = cloudId(),
+) {
+  const { worker, account, chat } = scope(to.chatId, 0, to.workerId, cloud);
+  const held = moving.get(moveId) ?? holdMove(moveId, from, cloud);
+  try {
+    for (const act of held) {
+      const r = act.before;
+      const fields = await portable(r, load);
+      if (!act.current()) continue;
+      if (r.box && !fields.message.text && !fields.message.attachments && !fields.lost) {
+        drop(r.id, GOES, act.token);
+        continue;
+      }
+      const missing = fields.lost?.length && r.state !== 'placed';
+      const moved = act.finish(
+        {
+          ...fields,
+          worker,
+          account,
+          chat,
+          projectId: undefined,
+          database: undefined,
+          setup: undefined,
+          cloud: undefined,
+          messageId: undefined,
+          fileNames: undefined,
+          ...(missing && { state: 'failed', reason: 'Its files could not be taken along from the other worker.' }),
+        },
+        true,
       );
-  for (const record of going()) if (record.box) leaveBoundBehind(record);
-  const records = going();
-  const needsFiles = ({ message }: OutboxRecord) => !message?.attachments?.length && !!message?.attachmentIds?.length;
-  for (const record of records) if (!needsFiles(record)) rehome(record.id, GOES, to, moved);
-  for (const { id, message } of records.filter(needsFiles)) {
-    const files = await Promise.all((message?.attachmentIds ?? []).map((file) => load(from.chatId, file))).catch(
-      (error: unknown) => {
-        console.warn('[outbox] could not take the files of a message along', { id, error });
-        return undefined;
-      },
-    );
-    rehome(id, GOES, to, (record) => moved(record, files));
+      if (!moved) throw failure();
+    }
+  } finally {
+    releaseMove(moveId);
   }
 }

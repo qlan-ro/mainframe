@@ -5,17 +5,8 @@ import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { forgetWorkers } from '@/lib/unsent-shelf';
 import { PREFIX, readAll } from '../disk';
-import {
-  add,
-  change,
-  closeDrafts,
-  getRecord,
-  openOutbox,
-  purgeChat,
-  recordsOf,
-  reopenDrafts,
-  useOutbox,
-} from '../outbox';
+import { add, restartOutbox as openOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { change, closeDrafts, getRecord, purgeChat, recordsOf, reopenDrafts, useOutbox } from '../outbox';
 import { onDisk, resetOutbox } from './outbox-kit';
 
 const LOCAL = getActiveDaemon();
@@ -209,4 +200,26 @@ it('saves the message without the commented files when the storage has no room f
   const id = comment('c', note);
   expect(getRecord(id)?.unsaved).toBeUndefined();
   expect(readBack(id)).toEqual([{ ...note, anchor: undefined }]);
+});
+
+it('never reimports a removed row if the next legacy write failed', async () => {
+  const rows = ['one', 'two'].map((messageId) => ({
+    messageId,
+    content: messageId,
+    timestamp: new Date().toISOString(),
+  }));
+  localStorage.setItem('mf:held-queue', JSON.stringify({ state: { byChat: { c: rows } } }));
+  const set = localStorage.setItem.bind(localStorage);
+  const fail = vi.spyOn(localStorage, 'setItem').mockImplementation((k, v) => {
+    if (k === PREFIX + 'two') throw new Error('full');
+    set(k, v);
+  });
+  await openOutbox();
+  const second = getRecord('two');
+  const { drop } = await import('../outbox');
+  drop('one');
+  fail.mockRestore();
+  await openOutbox();
+  expect(recordsOf('c').map((r) => r.message?.text)).toEqual(['two']);
+  expect(second).toMatchObject({ unsaved: true });
 });

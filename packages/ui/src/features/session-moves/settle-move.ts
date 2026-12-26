@@ -3,6 +3,7 @@
  * repeated. The source says whether the chat moved: then it opens on the destination, else its copy goes.
  */
 import { subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
+import { releaseMove } from '../chat/outbox/move-records';
 import { forgetTyped } from '../chat/outbox/keep-box';
 import { outboxOpened } from '../chat/outbox/reconcile';
 import type { ParkedAt } from '../chat/runtime/draft-stash';
@@ -110,7 +111,7 @@ async function arrive(record: MoveRecord, known?: MoveDestination) {
     continued.set(moveId, { from, to });
     // At the start of the app the stored messages may not be read yet.
     await outboxOpened();
-    await moveUnsent(from, to);
+    await moveUnsent(from, to, moveId, record.owner);
     moveRecords.drop(moveId);
     clearMove(moveId);
     const nextStep = chat.nextStep?.status === 'failed' ? chat.nextStep.error : undefined;
@@ -153,6 +154,7 @@ async function decided(record: MoveRecord): Promise<MoveRecord> {
   const next: MoveRecord =
     verdict.kind === 'committed' ? { ...record, phase: 'committed' } : { ...record, phase: 'cancelled' };
   moveRecords.save(next);
+  if (verdict.kind !== 'committed') releaseMove(record.moveId);
   if (verdict.kind === 'cancelled') forgetTyped(record.typedId);
   if (verdict.kind === 'cancelled' && record.phase === 'committing') failMove(record, CUT_SHORT);
   if (verdict.kind === 'elsewhere') {
@@ -179,6 +181,7 @@ export function explainStop(record: MoveRecord, error: unknown): boolean {
       lasting ? { kind: 'held', problem: describeProblem(error) } : { kind: 'arriving', waiting: true },
     );
   else if (lasting && now?.phase === 'committing') {
+    releaseMove(record.moveId);
     failMove(record, describeProblem(error));
     forgetTyped(record.typedId);
     moveRecords.drop(record.moveId);

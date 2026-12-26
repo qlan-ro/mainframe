@@ -62,17 +62,18 @@ export async function deliver(host: ChatActionHost, first: OutboxRecord, how: De
     if (how.remedy === 'unarchive_native_session') await unarchiveNativeSession(host.getPort(), host.getDaemonId());
     await host.load();
     assertLive(attempt.live);
-    learnPrivacy(host, id);
-    await uploadOnce(host, id);
+    if (!isHere(first, host.getDaemonId()) || first.lost?.length) throw new Error('Could not send this message.');
+    learnPrivacy(host, first);
+    await uploadOnce(host, first);
     assertLive(attempt.live);
-    if (!isHere(first)) throw new Error('Another computer was opened before it was sent.');
-    const record = change(id, ['sending'], () => ({ written: true, messageId: undefined }));
+    if (!isHere(first, host.getDaemonId())) throw new Error('Another computer was opened before it was sent.');
+    const record = change(id, ['sending'], () => ({ written: true, messageId: undefined }), first.token);
     // Removed, or found in the conversation, while it waited.
     if (!record) return host.dispatch({ type: 'local.message.reconciled', clientId: id });
     await write(host, record, attempt, how.queueing);
   } catch (error) {
-    if (error instanceof StoppedBeforeWrite) return overtaken(host, id, error, how.before);
-    const failed = fail(host, id, error, false);
+    if (error instanceof StoppedBeforeWrite) return overtaken(host, first, error, how.before);
+    const failed = fail(host, id, error, false, first.token);
     // Whoever pressed Send now says it.
     if (failed && !how.before) reportUnsent(failed);
     throw error;
@@ -80,33 +81,51 @@ export async function deliver(host: ChatActionHost, first: OutboxRecord, how: De
 }
 
 /** A Stop came before the write. A new send comes back like one the Stop withdrew; a retry stays where it was. */
-function overtaken(host: ChatActionHost, id: string, error: StoppedBeforeWrite, before?: OutboxRecord): void {
+function overtaken(host: ChatActionHost, first: OutboxRecord, error: StoppedBeforeWrite, before?: OutboxRecord): void {
+  const { id } = first;
   if (before?.queued) {
     const { state, reason, remedy, stopped } = before;
-    change(id, ['sending'], () => ({ state, reason, remedy, stopped, written: undefined }));
+    change(id, ['sending'], () => ({ state, reason, remedy, stopped, written: undefined }), first.token);
     return;
   }
   const { attachments, attachmentIds } = getRecord(id)?.message ?? {};
   if (!before && (!attachments?.length || attachmentIds?.length)) {
     return withdraw(host, id, { kind: 'withdrawn', reason: 'session_cancel', error });
   }
-  const failed = fail(host, id, error, false);
+  const failed = fail(host, id, error, false, first.token);
   if (failed && !before) reportUnsent(failed);
 }
 
-function learnPrivacy(host: ChatActionHost, id: string): void {
+function learnPrivacy(host: ChatActionHost, { id, token }: OutboxRecord): void {
   const chat = host.getState().chatConfig;
   if (!chat || getRecord(id)?.temporary === (chat.temporary === true)) return;
-  change(id, ['sending'], () => ({ temporary: chat.temporary === true, projectId: chat.projectId ?? undefined }));
+  change(
+    id,
+    ['sending'],
+    () => ({ temporary: chat.temporary === true, projectId: chat.projectId ?? undefined }),
+    token,
+    false,
+    true,
+  );
 }
 
 /** Uploads its files once: every later attempt names the ids recorded here. */
-async function uploadOnce(host: ChatActionHost, id: string): Promise<void> {
+async function uploadOnce(host: ChatActionHost, { id, token, chat }: OutboxRecord): Promise<void> {
   const { attachments = [], attachmentIds: known } = getRecord(id)?.message ?? {};
   if (attachments.length === 0 || known?.length) return;
-  const attachmentIds = await uploadAttachments(host.getPort(), host.getDaemonId(), [...attachments]);
-  if (attachmentIds.length === 0) return;
-  change(id, ['sending'], ({ message }) => ({ message: message && { ...message, attachmentIds } }));
+  const attachmentIds = await uploadAttachments(host.getPort(), chat, [...attachments]);
+  if (attachmentIds.length !== attachments.length) throw new Error('Could not upload all the files.');
+  change(
+    id,
+    ['sending'],
+    ({ message }) => ({
+      message: message && { ...message, attachmentIds },
+      fileNames: attachments.map((file) => file.name),
+    }),
+    token,
+    false,
+    true,
+  );
   host.dispatch({ type: 'local.message.uploaded', clientId: id, attachmentIds });
 }
 
@@ -129,6 +148,8 @@ async function write(host: ChatActionHost, record: OutboxRecord, attempt: SendAt
 
 function settle(host: ChatActionHost, sent: OutboxRecord, outcome: PromptOutcome, refused: boolean): void {
   const { id } = sent;
+  const now = getRecord(id);
+  if (!now || now.key !== sent.key || now.token || now.state !== 'sending') return;
   if (outcome.kind === 'inserted') {
     host.dispatch({ type: 'local.message.inserted', clientId: id });
     host.sendInserted(outcome.messageId, id, sent.message?.sendMeta?.delivery === 'steer');
@@ -141,15 +162,26 @@ function settle(host: ChatActionHost, sent: OutboxRecord, outcome: PromptOutcome
   if (failed && !failed.queued) reportUnsent(failed);
 }
 
-function fail(host: ChatActionHost, id: string, error: unknown, unanswered: boolean): OutboxRecord | undefined {
-  const failed = change(id, ['sending'], ({ maybe, queued }) => ({
-    state: unanswered || maybe ? 'uncertain' : 'failed',
-    // A queue row writes "Not sent:" before it.
-    reason: (queued ? sendRefusal(error) : undefined) ?? sendFailureReason(error),
-    remedy: sendRemedyOf(error),
-    written: undefined,
-    ...(unanswered && { maybe: true }),
-  }));
+function fail(
+  host: ChatActionHost,
+  id: string,
+  error: unknown,
+  unanswered: boolean,
+  token?: symbol,
+): OutboxRecord | undefined {
+  const failed = change(
+    id,
+    ['sending'],
+    ({ maybe, queued }) => ({
+      state: unanswered || maybe ? 'uncertain' : 'failed',
+      // A queue row writes "Not sent:" before it.
+      reason: (queued ? sendRefusal(error) : undefined) ?? sendFailureReason(error),
+      remedy: sendRemedyOf(error),
+      written: undefined,
+      ...(unanswered && { maybe: true }),
+    }),
+    token,
+  );
   if (!failed) return undefined;
   console.warn('[chat] a message was not confirmed', { chatId: failed.chat, id, raw: sendErrorMessage(error) });
   if (failed.queued) host.dispatch({ type: 'local.message.reconciled', clientId: id });
@@ -169,7 +201,7 @@ function withdraw(host: ChatActionHost, id: string, outcome: Extract<PromptOutco
   const edited = record && draft && givenBack(record, draft);
   if (INTENDED.has(reason)) {
     // The pencil's own withdrawal: the record is on its way to a message box.
-    if (record?.state === 'sending') drop(id);
+    drop(id, ['sending']);
   } else if (record?.first && !edited) {
     const failed = fail(host, id, error, false);
     if (failed) reportUnsent(failed);

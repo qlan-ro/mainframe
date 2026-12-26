@@ -30,7 +30,8 @@ import { getAttachment, uploadAttachments } from '@/lib/api/attachments';
 import { getChat, listChats } from '@/lib/api/chats';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { openOutbox, useOutbox } from '../outbox';
+import { restartOutbox as openOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { useOutbox } from '../outbox';
 import { accept, acp, comment, places, refuse, openChat, startDaemon, stopDaemon, WAYS, WORDS } from './every-send-kit';
 import { onDisk } from './outbox-kit';
 

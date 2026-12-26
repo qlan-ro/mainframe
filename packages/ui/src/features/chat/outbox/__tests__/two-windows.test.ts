@@ -34,32 +34,44 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** A message refused in the first window, and a second window that shows it too. */
 async function refusedInBoth() {
   const first = await openWindow();
   await first.send();
   await first.rig.settle(0, REFUSED);
   const second = await openWindow();
   const { id } = first.record()!;
-  expect(second.record()).toMatchObject({ id, state: 'failed' });
+  expect(second.record()).toBeUndefined();
   return { first, second, id };
 }
 
-it('does not send what the other window removed', async () => {
+it('only the owner can remove or edit a live row', async () => {
   const { first, second, id } = await refusedInBoth();
   second.remove(id);
-  expect(await first.retry(id)).toBe(false);
-  expect(first.rig.prompts()).toHaveLength(1);
-  expect(first.record()).toBeUndefined();
+  expect(first.record()?.id).toBe(id);
+  expect(await second.edit(id)).toBe(false);
+  first.remove(id);
+  first.die();
+  await second.outbox.adoptOrphans();
+  expect(second.record()).toBeUndefined();
 });
 
-it('does not remove what the other window is sending', async () => {
+it('does not take ownership or edit a durable row if storage refuses', async () => {
   const { first, second, id } = await refusedInBoth();
-  expect(await second.retry(id)).toBe(true);
-  first.remove(id);
-  await second.rig.settle(0, REFUSED);
-  expect(second.record()).toMatchObject({ id, state: 'failed', message: { text: 'ship it' } });
-  expect((await openWindow()).record()).toMatchObject({ id, state: 'failed' });
+  const third = await openWindow();
+  first.die();
+  const fail = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw Error('full');
+  });
+  await second.outbox.adoptOrphans();
+  expect(second.record()).toBeUndefined();
+  fail.mockRestore();
+  await Promise.all([second.outbox.adoptOrphans(), third.outbox.adoptOrphans()]);
+  expect([second.record(), third.record()].filter(Boolean)).toHaveLength(1);
+  const live = second.record() ? second : third;
+  const editing = live.edit(id);
+  live.remove(id);
+  expect(await editing).toBe(true);
+  expect(live.box().text).toBe('ship it');
 });
 
 it('sends once when Send now is pressed in both', async () => {
@@ -82,7 +94,6 @@ it('gives a message a Stop took back to one of the two message boxes on screen',
   const second = await openWindow();
   await first.send();
   await first.rig.settle(0, { kind: 'withdrawn', reason: 'session_cancel', error: new Error('stopped') });
-  second.outbox.refresh();
   await Promise.all([first.collect(), second.collect()]);
   expect([first.box().text, second.box().text].filter(Boolean)).toEqual(['ship it']);
 });
@@ -94,7 +105,7 @@ it('does not send a message without the files only the other window has', async 
   const { id } = first.record()!;
 
   const second = await openWindow();
-  expect(second.record()).toMatchObject({ lost: ['plan.txt'] });
+  expect(second.record()).toBeUndefined();
   expect(await second.retry(id)).toBe(false);
   expect(second.rig.prompts()).toEqual([]);
 
@@ -112,7 +123,7 @@ it.each([
   await vi.waitFor(() => expect(first.record()).toMatchObject(written ? { written: true } : { state: 'sending' }));
   const { id, key } = first.record()!;
   const second = await openWindow();
-  expect(second.record()).toMatchObject({ state: 'sending' });
+  expect(second.record()).toBeUndefined();
   expect(await second.retry(id)).toBe(false);
 
   first.die();
@@ -125,7 +136,6 @@ it.each([
 it('a message in the box of a window that closed comes back in the other one', async () => {
   const { first, second, id } = await refusedInBoth();
   await first.edit(id);
-  second.outbox.refresh();
   await second.collect();
   expect(second.box()).toEqual(EMPTY);
 
@@ -138,7 +148,14 @@ it('a message in the box of a window that closed comes back in the other one', a
 it('asks the daemon again for a message whose window closed before the answer', async () => {
   const first = await openWindow();
   const message = { text: 'ship it' };
-  first.outbox.add({ id: 'q1', chat: CHAT, messageId: 'q1', state: 'asking', queued: true, temporary: false, message });
+  first.outbox.add(first.outbox.scope(CHAT), {
+    id: 'q1',
+    messageId: 'q1',
+    state: 'asking',
+    queued: true,
+    temporary: false,
+    message,
+  });
   const second = await openWindow();
   await second.collect();
   expect(second.takeQueued).not.toHaveBeenCalled();
@@ -148,4 +165,60 @@ it('asks the daemon again for a message whose window closed before the answer', 
   await second.collect();
   expect(second.takeQueued).toHaveBeenCalledExactlyOnceWith('q1');
   expect(second.box()).toEqual({ text: 'ship it', files: [] });
+});
+
+it('a third window cannot take a live placement after takeover', async () => {
+  const first = await openWindow();
+  await first.send();
+  await first.rig.settle(0, REFUSED);
+  const { id } = first.record()!;
+  const second = await openWindow();
+  const third = await openWindow();
+  first.die();
+  await second.outbox.adoptOrphans();
+  await second.edit(id);
+  await third.outbox.adoptOrphans();
+  await third.edit(id);
+  expect([second.box().text, third.box().text]).toEqual(['ship it', '']);
+  expect(third.record()).toBeUndefined();
+});
+
+it('a withdrawal in the sender leaves the other window’s pending take-back intact', async () => {
+  const sender = await openWindow();
+  const other = await openWindow();
+  const { keyedMessageId } = await import('../../controller/keyed-message-id');
+  const { ref } = await import('../../controller/__tests__/chat-action-kit');
+  await sender.send();
+  const row = ref(await keyedMessageId(CHAT, sender.rig.keys()[0]!), 1, {
+    content: 'ship it',
+    timestamp: new Date().toISOString(),
+  });
+  let cancel!: () => void;
+  other.takeQueued.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        cancel = () => resolve({ outcome: 'cancelled', message: row });
+      }),
+  );
+  const taking = other.pencil(row);
+  await vi.waitFor(() => expect(cancel).toBeDefined());
+  await sender.rig.settle(0, { kind: 'withdrawn', reason: 'removed', error: new Error('removed') });
+  cancel();
+  await taking;
+  sender.takeQueued.mockResolvedValue({ outcome: 'not_found' });
+  api.status.mockResolvedValue({ state: 'not_found' });
+  await sender.pencil(row);
+  expect([sender.box().text, other.box().text]).toEqual(['', 'ship it']);
+  expect(other.record()?.state).toBe('placed');
+});
+
+it('does not cancel a queued message if the take-back cannot be saved', async () => {
+  const first = await openWindow();
+  const { ref } = await import('../../controller/__tests__/chat-action-kit');
+  vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw Error('full');
+  });
+  await expect(first.pencil(ref('q', 1))).rejects.toThrow();
+  expect(first.takeQueued).not.toHaveBeenCalled();
+  expect(first.box()).toEqual(EMPTY);
 });

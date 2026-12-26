@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** What becomes of a written send once its prompt has an outcome other than insertion. */
-import { add, getRecord, outboxMetadata, recordsOf } from '@/features/chat/outbox/outbox';
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { getRecord, outboxMetadata, recordsOf } from '@/features/chat/outbox/outbox';
 import { heldRows, onDisk, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { saw } from '@/features/chat/outbox/reconcile';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -175,7 +176,7 @@ it('marks what a Stop left parked for the field, but not a send of this window t
   await holdParked(rig.host);
 
   expect(recordsOf(CHAT)).toMatchObject([
-    { id: 'phone', state: 'asking', stopped: true },
+    { messageId: 'phone', state: 'asking', stopped: true },
     { state: 'sending', message: { text: 'mine' } },
   ]);
 });
@@ -203,4 +204,19 @@ it('does not take the removal of a queued message, after a lost reply, for its a
   expect(await removeQueuedMessage(rig.host, await keyedMessageId(CHAT, rig.keys()[0]!))).toBe(true);
   // An accepted one would stay until Cloud has moved its task.
   expect(recordsOf(CHAT)).toEqual([]);
+});
+
+it('a late Stop keeps every parked row on the original worker', async () => {
+  const { getActiveDaemon, setActiveDaemon } = await import('@/lib/daemon/active-daemon');
+  const original = getActiveDaemon();
+  const rig = makeHost({ queued: [ref('a', 1), ref('b', 2)] });
+  const stop = holdParked(rig.host);
+  setActiveDaemon({ ...original, id: 'elsewhere', kind: 'remote' });
+  try {
+    await stop;
+    expect(recordsOf(CHAT)).toEqual([]);
+  } finally {
+    setActiveDaemon(original);
+  }
+  expect(recordsOf(CHAT)).toHaveLength(2);
 });

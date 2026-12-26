@@ -13,6 +13,7 @@ const PHASES = ['staging', 'committing', 'committed', 'cancelled'] as const;
 
 export interface MoveRecord extends MoveLink {
   sourceId: string;
+  owner?: string;
   chatId: string;
   phase: (typeof PHASES)[number];
   /** The chat's project on the original's worker. */
@@ -36,7 +37,7 @@ export interface MoveRecord extends MoveLink {
 const KEY = 'mf:session-moves';
 const ID = /^[\w:.+/=-]{1,200}$/;
 const IDS = ['moveId', 'workerId', 'projectId', 'fingerprint', 'sourceId', 'chatId'];
-const OPTIONAL_IDS = ['localId', 'deviceId', 'cloudProjectId', 'requestId', 'adapterId', 'typedId'];
+const OPTIONAL_IDS = ['owner', 'localId', 'deviceId', 'cloudProjectId', 'requestId', 'adapterId', 'typedId'];
 
 function valid(value: unknown): value is MoveRecord {
   if (!value || typeof value !== 'object') return false;

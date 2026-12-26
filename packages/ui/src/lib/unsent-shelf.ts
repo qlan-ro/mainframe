@@ -37,11 +37,12 @@ export function createShelf<T>(): Shelf<T> {
 }
 
 type Gone = (workerId: string) => boolean;
-const listeners: ((gone: Gone) => void)[] = [];
-export const onWorkersForgotten = (listener: (gone: Gone) => void): void => void listeners.push(listener);
+const listeners: ((gone: Gone, account?: string) => void)[] = [];
+export const onWorkersForgotten = (listener: (gone: Gone, account?: string) => void): void =>
+  void listeners.push(listener);
 
 /** The person can no longer reach these workers, so nothing written for them can come back. */
-export function forgetWorkers(gone: Gone): void {
-  for (const listener of listeners) listener(gone);
+export function forgetWorkers(gone: Gone, account?: string): void {
+  for (const listener of listeners) listener(gone, account);
   for (const workers of shelves) for (const id of [...workers.keys()]) if (gone(id)) workers.delete(id);
 }

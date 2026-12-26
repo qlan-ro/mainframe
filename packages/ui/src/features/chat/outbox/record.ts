@@ -32,9 +32,14 @@ export interface OutboxRecord {
   readonly state: OutboxState;
   /** When it was written, which is also its place among the others. */
   readonly at: number;
-  /** Counts the changes: of a stored and a remembered copy, the higher one is newer. */
-  readonly rev: number;
-  /** The window that moved it last; empty once that one is gone and left it for any. */
+  readonly database?: string;
+  readonly cloud?: string;
+  readonly resuming?: true;
+  readonly token?: symbol;
+  readonly inQueue?: true;
+  readonly changed?: true;
+  readonly typed?: true;
+  readonly fileNames?: readonly string[];
   readonly by: string;
   /** Undefined until the chat is known to be temporary or not. */
   readonly temporary?: boolean;
@@ -98,13 +103,50 @@ function lostNames({ message, draft, lost = [] }: OutboxRecord): string[] {
  */
 export function stored(record: OutboxRecord, room: number): string | undefined {
   if (record.temporary !== false) return undefined;
-  const { id, account, worker, chat, key, state, at, rev, by, projectId, messageId, message, draft } = record;
+  const {
+    id,
+    account,
+    worker,
+    chat,
+    key,
+    state,
+    at,
+    database,
+    cloud,
+    inQueue,
+    changed,
+    typed,
+    fileNames,
+    by,
+    projectId,
+    messageId,
+    message,
+    draft,
+  } = record;
   const { first, queued, stopped, bubble, box, written, maybe, reason, remedy, setup } = record;
   const lost = lostNames(record);
   const delivery = message?.sendMeta?.delivery;
   const { items, sources } = packSources((draft?.items ?? []).map(storedItem), room);
   return JSON.stringify({
-    ...{ id, account, worker, chat, key, state, at, rev, by, projectId, messageId, temporary: false },
+    ...{
+      id,
+      account,
+      worker,
+      chat,
+      key,
+      state,
+      at,
+      database,
+      cloud,
+      inQueue,
+      changed,
+      typed,
+      fileNames,
+      by,
+      projectId,
+      messageId,
+      temporary: false,
+    },
     ...{ first, queued, stopped, bubble, box, written, maybe, reason, remedy, setup: storedSetup(setup) },
     ...(lost.length > 0 && { lost }),
     ...(sources.length > 0 && { sources }),
@@ -134,9 +176,7 @@ export function parsed(json: string | null): OutboxRecord | undefined {
   try {
     const value = JSON.parse(json) as StoredRecord;
     const whole = [value.id, value.worker, value.chat, value.key, value.by].every((part) => typeof part === 'string');
-    return whole && STATES.includes(value.state) && typeof value.rev === 'number' && typeof value.at === 'number'
-      ? unpackSources(value)
-      : undefined;
+    return whole && STATES.includes(value.state) && typeof value.at === 'number' ? unpackSources(value) : undefined;
   } catch {
     return undefined;
   }
@@ -157,16 +197,14 @@ export function givenBack(
  * The daemon has it in its queue, and no window waits for the answer: one closed, or lost its connection. The daemon's
  * row shows it. It is kept because only this copy knows its comments and quotes, should the person take it back.
  */
-export const isLeftInQueue = ({ state, written, by }: OutboxRecord): boolean =>
-  state === 'sending' && written === true && by === '';
+export const isLeftInQueue = ({ inQueue }: OutboxRecord): boolean => !!inQueue;
 
 /** Its window went: what it was doing stopped halfway. */
 export function orphaned(record: OutboxRecord): OutboxRecord {
   const { state, written, maybe } = record;
-  if (state === 'placed') return { ...record, state: 'returned' };
-  // Whichever message box is next on screen asks again.
-  if (state === 'asking') return { ...record, by: '' };
-  if (state !== 'sending') return record;
+  if (state === 'asking') return { ...record, resuming: true };
+  if (state === 'placed') return { ...record, state: 'returned', typed: undefined };
+  if (state !== 'sending' || record.inQueue) return record;
   return {
     ...record,
     reason: CLOSED,

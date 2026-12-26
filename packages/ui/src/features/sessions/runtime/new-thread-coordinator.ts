@@ -1,4 +1,4 @@
-import { moveDraft } from '../../chat/outbox/outbox';
+import { moveDraft, scope } from '../../chat/outbox/outbox';
 import { archiveChat, discardChat } from '../../../lib/api/chats';
 import { pendingCheckout } from '../../git/pending-checkouts';
 import { useDraftReturnTarget } from '../new-thread/use-draft-return-target';
@@ -150,10 +150,11 @@ export function createForLocal(localId: string, port: number, taskKey?: TaskLink
     return Promise.reject(error);
   }
   workflows.set(localId, workflow);
+  const place = scope(localId, port);
   const promise = runWorkflow(localId, workflow).then(
     (result) => {
       if (workflows.get(localId) === workflow) workflows.delete(localId);
-      moveDraft(localId, result.remoteId);
+      moveDraft(localId, result.remoteId, place);
       publishLifecycle();
       return result;
     },

@@ -104,3 +104,15 @@ it('puts a message a Stop parks after the restart back in the box, with its comm
   await waitFor(() => expect(text()).toBe('ship it'));
   expect(draftItemsOf(aui().threads.getState().mainThreadId)).toMatchObject([COMMENT]);
 });
+
+it('keeps structured comments when a take-back still finds the message queued', async () => {
+  const chat = await openChat(true);
+  await comment();
+  await send();
+  const ref = await queue(acp.promptCalls[1]!);
+  await restartWithQueue(chat, ref);
+  vi.mocked(takeBackQueuedMessage).mockResolvedValue({ outcome: 'unknown' });
+  await takeBack();
+  expect(useOutbox.getState().records).toMatchObject([{ draft: { items: [COMMENT] } }]);
+  expect(text()).toBe('');
+});

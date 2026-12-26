@@ -16,8 +16,8 @@ const records = (app: App) => app.outbox.useOutbox.getState().records;
 const draftOf = (text: string) => ({ text, items: [], attachments: [], references: {} });
 /** An earlier message that was put back in the box. */
 const putBack = (app: App, text: string, message = {}) =>
-  app.outbox.add({
-    ...{ chat: 'c1', state: 'placed', temporary: false },
+  app.outbox.add(app.outbox.scope('c1'), {
+    ...{ state: 'placed', temporary: false },
     ...{ draft: draftOf(text), message: { text, ...message } },
   });
 const typeIn = (app: App, text: string, attachments: object[] = []) =>

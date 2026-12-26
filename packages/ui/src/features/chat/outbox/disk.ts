@@ -1,4 +1,5 @@
 /** The outbox on disk: one key per record, so that windows never write each other's. Nothing here throws. */
+import { canWrite } from './windows';
 import { parsed, stored, type OutboxRecord } from './record';
 
 export const PREFIX = 'mf:outbox:';
@@ -44,6 +45,7 @@ function put(record: OutboxRecord, used: number, room: number): boolean {
 
 /** Writes what may be written, and marks a record the storage refused. */
 export function write(record: OutboxRecord): OutboxRecord {
+  if (!canWrite()) return { ...record, unsaved: true };
   const { unsaved: _, ...saved } = record;
   if (stored(record, 0) === undefined) return saved;
   try {
@@ -57,10 +59,13 @@ export function write(record: OutboxRecord): OutboxRecord {
   }
 }
 
-export function erase(id: string): void {
+export function erase(id: string): boolean {
+  if (!canWrite()) return false;
   try {
     localStorage.removeItem(PREFIX + id);
+    return true;
   } catch (error) {
     console.warn('[outbox] could not remove a stored message', { id, error });
+    return false;
   }
 }

@@ -100,3 +100,17 @@ it.each<[why: string, asked: boolean, arrange: () => void]>([
   expect(chatExists).toHaveBeenCalledTimes(asked ? 1 : 0);
   expect(heldChats()).toEqual(held);
 });
+
+vi.mock('@/lib/api/worker-id', () => ({ readWorkerId: async () => 'mac' }));
+it('prunes offline local deletions only for the same database', async () => {
+  const { nameWorkerDatabase } = await import('@/lib/daemon/worker-database');
+  setActiveDaemon(LOCAL);
+  nameWorkerDatabase('other');
+  hold('gone-other');
+  nameWorkerDatabase('mac');
+  hold('gone-mac');
+  renderHook(() => useOutboxUpkeep());
+  await act(async () => {});
+  expect(heldChats()).toEqual(['gone-other']);
+  nameWorkerDatabase(null);
+});

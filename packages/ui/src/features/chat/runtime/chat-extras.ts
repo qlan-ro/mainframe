@@ -51,7 +51,7 @@ export interface ChatRuntimeExtras {
   /** Take a queued message back for its text. */
   readonly takeQueued: (messageId: string) => Promise<QueueTakeBack>;
   /** After a Stop: mark what is still queued for the field. */
-  readonly holdParked: () => Promise<void>;
+  readonly holdParked: (place?: import('../outbox/scope').Scope) => Promise<void>;
   /** The outbox carries a queued message from here on, until the daemon has said whether it gives it back. */
   readonly askBack: (ref: QueuedMessageRef) => Promise<string>;
   /** Sends not written yet stay here. */
