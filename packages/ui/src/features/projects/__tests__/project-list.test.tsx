@@ -10,7 +10,11 @@ import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUnreadStore } from '@/store/unread-store';
 
 const openHome = vi.hoisted(() => vi.fn());
-vi.mock('../bot-directory', () => ({ useOpenBot: () => openHome, useDirectoryEntries: () => new Map() }));
+vi.mock('../bot-directory', () => ({
+  useOpenBot: () => openHome,
+  useOpenProjectPage: () => vi.fn(),
+  useDirectoryEntries: () => new Map(),
+}));
 
 import { list, row } from '../../sessions/__tests__/session-rows-fixture';
 import type { SessionCustom } from '../../sessions/view-model/chat-to-thread-custom';

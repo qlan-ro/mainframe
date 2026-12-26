@@ -5,7 +5,7 @@ import { startOnArrival } from '../sessions/new-thread/arriving-draft';
 import { endOpening, takeTurn } from '../sessions/navigation-turn';
 import { isHere, type ProjectPlace, type SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import { useSwitchToWorker } from '../daemon/use-switch-to-worker';
-import { useOpenBot } from './bot-directory';
+import { useOpenBot, useOpenProjectPage } from './bot-directory';
 import { NO_PROJECT } from './no-project';
 import { openOnWorker } from './placement/open-placed';
 import { useProjectSettings } from './project-settings-store';
@@ -56,19 +56,15 @@ export const settingsPlace = (project: SidebarProject): ProjectPlace | undefined
 
 /** The settings page covers the project's own page, so that opens first. */
 export function useOpenProjectSettings() {
-  const openHere = useOpenBot();
+  const openHere = useOpenProjectPage();
   const switchToWorker = useSwitchToWorker();
   return async (project: SidebarProject) => {
-    const { open } = useProjectSettings.getState();
     const place = settingsPlace(project);
-    if (!place) {
-      void openHere(project.id);
-      return open(project.id);
-    }
     const isCurrent = takeTurn();
     try {
-      await openOnWorker(place, switchToWorker, isCurrent);
-      open(place.projectId);
+      if (place) await openOnWorker(place, switchToWorker, isCurrent);
+      else if (!(await openHere(project.id, isCurrent))) return;
+      useProjectSettings.getState().open(place?.projectId ?? project.id);
     } catch (error) {
       if (!isCurrent()) return;
       endOpening();

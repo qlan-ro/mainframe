@@ -105,9 +105,10 @@ export function refreshBots(port: number, id: string, personal?: boolean) {
   );
 }
 
+/** False when something else was picked before it could open. */
 async function openHere(port: number, id: string, bot: ProjectBot, adapterId: string, isCurrent: () => boolean) {
   const chat = await projectBots.open(port, id, bot.id, { adapterId: bot.adapterId ?? adapterId });
-  if (!isCurrent()) return;
+  if (!isCurrent()) return false;
   const current = useDirectory.getState().entries.get(id)?.data;
   const reading = pending.has(id);
   if (current)
@@ -118,20 +119,41 @@ async function openHere(port: number, id: string, bot: ProjectBot, adapterId: st
   // The read under way carries a change made before, but may not know this chat yet.
   if (reading) void refreshBots(port, id);
   if (!openSessionById(chat.id)) throw new Error('Try opening the conversation again.');
+  return true;
+}
+
+function useDefaultAdapterId() {
+  const adapters = useAdapters();
+  return resolveDefaultAdapterId(
+    useSettingsStore((s) => s.general.defaultAdapterId),
+    adapters,
+  );
+}
+
+/** Opens a project's own page on the active worker, wherever its coordinator's conversation went. */
+export function useOpenProjectPage() {
+  const port = useDaemonPort();
+  const adapterId = useDefaultAdapterId();
+  return async (id: string, isCurrent: () => boolean): Promise<boolean> => {
+    const version = generation;
+    const bot = (await directory(port, id)).bots.find((b) => b.coordinator);
+    const isHere = () => isCurrent() && version === generation;
+    if (!isHere()) return false;
+    if (!bot) throw new Error('This bot is unavailable.');
+    return openHere(port, id, bot, adapterId, isHere);
+  };
 }
 
 /** Opens a bot where it lives: here, or on the worker its placement names (D57). */
 export function useOpenBot() {
   const port = useDaemonPort();
-  const adapters = useAdapters();
-  const defaultId = useSettingsStore((s) => s.general.defaultAdapterId);
+  const adapterId = useDefaultAdapterId();
   const switchToWorker = useSwitchToWorker();
   return async (id: string, selected?: ProjectBot | RemoteBot) => {
     const isCurrent = takeTurn();
     const version = generation;
     const isHere = () => isCurrent() && version === generation;
     useProjectSettings.getState().close();
-    const adapterId = resolveDefaultAdapterId(defaultId, adapters);
     try {
       if (selected && 'workerId' in selected)
         return void (await openRemoteBot(
@@ -144,13 +166,13 @@ export function useOpenBot() {
       if (!isHere()) return;
       const bot = list.bots.find((b) => (selected ? selected.id === b.id : b.coordinator));
       if (!bot) throw new Error('This bot is unavailable.');
-      if (!bot.coordinator) return await openHere(port, id, bot, adapterId, isHere);
+      if (!bot.coordinator) return void (await openHere(port, id, bot, adapterId, isHere));
       await openHome({
         projectId: id,
         originName: projectName(id),
         homeChatId: bot.chatId,
         adapterId: bot.adapterId ?? adapterId,
-        openHere: () => openHere(port, id, bot, adapterId, isHere),
+        openHere: async () => void (await openHere(port, id, bot, adapterId, isHere)),
         switchToWorker,
         isCurrent,
       });
