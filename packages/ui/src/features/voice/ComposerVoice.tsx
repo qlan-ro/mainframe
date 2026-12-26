@@ -1,5 +1,6 @@
 import { useContext, useEffect } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
+import { SendButton } from '@/features/chat/composer/send/SendButton';
 import { readLiveComposerState } from '@/features/chat/composer/read-live-composer-state';
 import { BotThreadName } from '@/features/chat/messages/bot-thread-context';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
@@ -46,7 +47,7 @@ export function ComposerVoicePanel() {
 export function ComposerVoiceButton({ live = false }: { live?: boolean }) {
   const aui = useAui();
   const { controller, name, botName, here } = useVoiceChat();
-  if (!controller || here) return null;
+  if (!controller || here) return live ? <SendButton ready={false} /> : null;
   const create = () => aui.threadListItem.initialize();
   return (
     <VoiceButton
