@@ -126,7 +126,7 @@ it.each<[string, string[], () => void]>([
   ['a draft that failed to', ['Couldn’t initialize session'], () => initialization({ status: 'error' })],
   [
     'no projects',
-    ['thread', 'first-run', 'panel'],
+    ['thread', 'first-run'],
     () => {
       unseeded();
       fake.projects = [];
@@ -143,7 +143,7 @@ it.each<[string, string[], () => void]>([
   ],
   [
     'no projects, and a draft set to "No project"',
-    ['thread', 'first-run', 'panel'],
+    ['thread', 'first-run'],
     () => {
       fake.projects = [];
       setDraftConfig(DRAFT, { projectId: null, adapterId: 'claude' });

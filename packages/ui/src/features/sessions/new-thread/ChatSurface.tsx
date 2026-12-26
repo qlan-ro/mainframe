@@ -149,7 +149,7 @@ function OpenSession() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
-        ref={panelState.hostRef}
+        ref={firstRun ? undefined : panelState.hostRef}
         data-chat-column
         {...conversationProps(conversation)}
         className="relative flex min-h-0 flex-1 overflow-hidden"
