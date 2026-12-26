@@ -19,3 +19,11 @@ Launches run in a real terminal: you can type into them, ⌃C stops them and ful
 A new web tab lists the servers running in your project and the last addresses you opened.
 
 Update all is gone from the branch menu. The row under New branch names the next step for your branch, such as Pull 3 commits.
+
+A new web tab opens a local page by itself once its server answers. In the terminal, a button by the selected text adds it to your message.
+
+Viewers show a file's folder, size and dimensions beside its name. Click a row of a table to read its long values in place and comment on it.
+
+The file tree lines names up by level and marks changed files. In the file search, Enter opens the first match. Files with the same name show their folder in their tabs.
+
+A comment on code marks the lines it covers while you drag and write.
