@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { mfToast } from '@/lib/toast';
-import { GATE_ARM_MS } from '../chat/gates/GateGuard';
+import { GateGuard, GATE_ARM_MS } from '../chat/gates/GateGuard';
 import { groupRequests } from './request-model';
 import { RequestGroupBody, RequestTitle, RequestToastBody, type RequestToast } from './RequestToastBody';
 
@@ -38,6 +38,7 @@ export function useRequestToastSync(requests: readonly RequestToast[]) {
     // Sonner merges a reused id into the outgoing toast during its exit animation.
     const id = previous?.id ?? crypto.randomUUID();
     shown.current = { key: current.key, id };
+    if (selected !== current.key) select(current.key);
     const defer = () => {
       setLater((keys) => new Set(keys).add(current.key));
       select(undefined);
@@ -48,7 +49,7 @@ export function useRequestToastSync(requests: readonly RequestToast[]) {
     };
     const toggle = () => expand(expanded === current.key ? undefined : current.key);
     showRequest(id, current, waiting, expanded === current.key, defer, pick, toggle);
-  }, [current, waiting, requests, generation, expanded]);
+  }, [current, waiting, requests, generation, expanded, selected]);
 }
 
 function showRequest(
@@ -63,12 +64,16 @@ function showRequest(
   mfToast.request({
     id,
     tone: current.kind === 'gate' ? 'warning' : 'info',
-    title: <RequestTitle request={current} later={defer} />,
+    title: (
+      <GateGuard key={current.key}>
+        <RequestTitle request={current} later={defer} />
+      </GateGuard>
+    ),
     body: (
-      <div key={current.key}>
+      <GateGuard key={current.key}>
         <RequestToastBody request={current} queued={waiting.length > 0} />
         <RequestGroupBody requests={waiting} current={current} expanded={expanded} toggle={toggle} select={pick} />
-      </div>
+      </GateGuard>
     ),
   });
 }

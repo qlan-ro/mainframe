@@ -1,3 +1,4 @@
+import { ready } from './test-ready';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { toast } from 'sonner';
@@ -100,7 +101,7 @@ it('keeps the queued permission actionable and restores only the pending offer w
   expect(await screen.findByText('3 more waiting')).toBeInTheDocument();
   showOffers(false);
   await waitFor(() => expect(screen.queryByText('3 more waiting')).toBeNull());
-  const allow = await screen.findByRole('button', { name: 'Allow once' });
+  const allow = await ready('Allow once');
   await act(async () => fireEvent.click(allow));
   expect(rig.acpClient.respondCalls.map(({ id }) => id)).toEqual(['gate']);
   view.rerender(app(false, true));
@@ -121,7 +122,8 @@ it.each([true, false])('keeps restart progress and confirmation with offers enab
   expect(await screen.findByText('New worktree · Review')).toBeVisible();
   source.active = '';
   view.rerender(app());
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stay here' })));
+  const stay = await ready('Stay here');
+  await act(async () => fireEvent.click(stay));
   expect(git.dismissWorktreeOffer).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, '/work/design');
   fireEvent.click(screen.getByRole('button', { name: 'Move to worktree' }));
   expect(await screen.findByText('Switching worktree · Review')).toBeVisible();
@@ -145,7 +147,7 @@ it('asks before a move leaves unsaved edits behind, and keeps the offer after a 
   onTestFinished(() => useEditorStore.setState({ buffers: new Map() }));
   render(app(false, false, '/work/old'));
   raise('design');
-  const move = await screen.findByRole('button', { name: 'Move to worktree' });
+  const move = await ready('Move to worktree');
   for (const [goOn, sent] of [
     [false, 0],
     [true, 1],
@@ -168,7 +170,7 @@ it.each([
   });
   render(app());
   raise('design');
-  fireEvent.click(await screen.findByRole('button', { name }));
+  fireEvent.click(await ready(name));
   showOffers(false);
   await act(async () => pending.resolve());
   expect(await screen.findByText(error)).toBeVisible();

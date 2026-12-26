@@ -1,3 +1,5 @@
+import { session, request, makeControllerFixture } from './request-fixture';
+import { ready } from './test-ready';
 import { useLayoutStore } from '@/store/layout';
 import { useDelegatedGates } from '../chat/gates/delegated-gates-store';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -39,41 +41,7 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 vi.mock('../chat/orchestration/use-session-items', () => ({ useSessionItems: () => source.items }));
 
-function session(id: string, status = 'active') {
-  return { id, remoteId: id, title: id, status: 'regular', custom: { status, hasPending: true } };
-}
-
-function request(id: string, askedAt = 1): ChatPermissionEntry {
-  return {
-    requestId: id,
-    askedAt,
-    request: { requestId: id, toolUseId: id, suggestions: [], toolName: 'Read', input: { file_path: 'README.md' } },
-    options: [{ optionId: 'yes', kind: 'allow_once', name: 'Allow once' }],
-  };
-}
-
-function controller(id: string, ...entries: ChatPermissionEntry[]) {
-  const listeners = new Set<() => void>();
-  const state = {
-    interactions: { permissions: Object.fromEntries(entries.map((entry) => [entry.requestId, entry])) },
-    worktreeOffers: {},
-    switching: null,
-  };
-  source.controllers.set(id, {
-    subscribeLive: () => () => {},
-    holdActive: () => () => {},
-    subscribeState(listener: () => void) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getState: () => state,
-  });
-  return (...next: ChatPermissionEntry[]) => {
-    state.interactions.permissions = Object.fromEntries(next.map((entry) => [entry.requestId, entry]));
-    listeners.forEach((listener) => listener());
-  };
-}
-
+const controller = makeControllerFixture(source);
 const getOrCreate = chatControllerRegistry.getOrCreate.bind(chatControllerRegistry);
 
 describe('request toast sync', () => {
@@ -119,7 +87,7 @@ describe('request toast sync', () => {
         const reply = vi.spyOn(ctrl, 'replyToPermission');
         const entry = ctrl.getState().interactions.permissions.tool!;
         const answerInSession = () => ctrl.replyToPermission(buildOptionResponse(entry, entry.options[0]!), 'yes');
-        const button = await screen.findByRole('button', { name: 'Allow once' });
+        const button = await ready('Allow once');
         await act(async () => {
           if (first === 'session') void answerInSession();
           fireEvent.click(button);
@@ -207,7 +175,7 @@ describe('request toast sync', () => {
     entry.request = { ...entry.request, toolName: 'Bash', input: { command } };
     controller('background', entry);
     render(app());
-    expect(await screen.findByRole('button', { name: 'Allow once' })).toBeEnabled();
+    expect(await ready('Allow once')).toBeEnabled();
     const text = await screen.findByText(`Bash · ${command}`, { normalizer: (value) => value });
     expect(text).toHaveAttribute('dir', 'ltr');
     expect(text).toHaveClass('stored-order', 'whitespace-pre-wrap');
@@ -218,13 +186,13 @@ describe('request toast sync', () => {
     controller('background', request('b', 3), request('a', 1));
     const publish = controller('other', request('c', 2));
     render(app());
-    const waiting = await screen.findByRole('button', { name: '2 more waiting' });
+    const waiting = await ready('2 more waiting');
     await expectToasts(1);
     expect(screen.getByText('Tool request · background')).toBeVisible();
     fireEvent.click(waiting);
     fireEvent.click(await screen.findByRole('button', { name: /other/ }));
     expect(await screen.findByText('Tool request · other')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+    fireEvent.click(await ready('Later'));
     act(() => publish(request('c', 2), request('d', 4)));
     expect(await screen.findByText('Tool request · background')).toBeVisible();
     expect(screen.getByText('2 more waiting')).toBeVisible();
@@ -245,18 +213,22 @@ describe('request toast sync', () => {
     controller('background', request('a'), request('b', 2));
     render(app());
     await screen.findByText('1 more waiting');
-    await new Promise(resolve => setTimeout(resolve, 600));
-    fireEvent.click(screen.getByLabelText('Later'));
+    fireEvent.click(await ready('Later'));
     await waitFor(() => expect(screen.queryByText('1 more waiting')).toBeNull());
     fireEvent.click(screen.getByLabelText('Later'));
-    await new Promise(resolve => setTimeout(resolve, 600));
-    fireEvent.click(screen.getByLabelText('Later'), {detail: 1});
+    await ready('Later');
+    fireEvent.click(screen.getByLabelText('Later'), { detail: 1 });
     await expectToasts(1);
   });
 
   it('shows a request in the selected session when the workspace covers it', async () => {
     source.active = 'background';
-    render(<><div data-surface="chat" className="invisible" />{app()}</>);
+    render(
+      <>
+        <div data-surface="chat" className="invisible" />
+        {app()}
+      </>,
+    );
     await expectToasts(1);
   });
 

@@ -184,7 +184,7 @@ function sessionCandidates(items: SessionItem[], active: string | undefined) {
 }
 
 export function RequestToasts({ port }: { port: number }) {
-  const active = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id);
+  const selected = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id);
   const items = useSessionItems();
   const enabled = useRequestToastPreferences((s) => s.enabled);
   const showOffers = useRequestToastPreferences((s) => s.worktreeOffers);
@@ -199,6 +199,7 @@ export function RequestToasts({ port }: { port: number }) {
       return next;
     });
   }, []);
+  const { active, visible } = useVisibleRequests(selected, hasGateToasts);
   const sessions = sessionCandidates(items, active);
   const probes = Array.from(sessions).filter(([, item]) => item.status === 'regular' && item.custom.status !== 'ended');
 
@@ -206,10 +207,6 @@ export function RequestToasts({ port }: { port: number }) {
     (byChat[id] ?? []).filter(
       (request) => request.kind === 'worktree' || (hasGateToasts && item.custom.hasPending && id !== active),
     ),
-  );
-  const visible = useVisibleRequests(
-    active,
-    requests.some((item) => item.kind === 'gate'),
   );
   useRequestToastSync(requests.filter((request) => !visible(request)));
 
