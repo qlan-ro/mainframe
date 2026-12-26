@@ -10,6 +10,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { requestConfirm } from '@/lib/confirm-bridge';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { ConfirmDialog } from '../ConfirmDialog';
 
 afterEach(() => {
@@ -121,6 +122,23 @@ it.each(['works', 'fails'])('asks the next question only once a running action %
   expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
   await user.keyboard('{Enter}');
   await expect(next).resolves.toBe(false);
+});
+
+it('starts nothing from the card that fades out after its worker was left', async () => {
+  const active = getActiveDaemon();
+  const action = vi.fn(async () => {});
+  render(<ConfirmDialogHost />);
+  let answer!: Promise<boolean>;
+  act(() => void (answer = requestConfirm({ title: 'Remove key?', action })));
+  const button = screen.getByRole('button', { name: 'Confirm' });
+  act(() => {
+    setActiveDaemon({ ...active, id: 'studio' });
+    fireEvent.click(button);
+  });
+  setActiveDaemon(active);
+  await expect(answer).resolves.toBe(false);
+  expect(action).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
 });
 
 /** A row standing at 40, 100. */

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { Alert } from 'react-native';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { Chat, IdleArchiveRequest } from '@qlan-ro/mainframe-types';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
 import { sessionUnchanged } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
 import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
@@ -30,9 +30,9 @@ async function chatsOn(server: Server) {
 }
 
 /** When the side chat was last used. The parent does not change with it, and an archive deletes it for good. */
-async function sideChatStamp(server: Server, { sideChatId }: Chat): Promise<string | null> {
-  if (!sideChatId) return null;
-  return (await (await chatsOn(server)).getChat(0, sideChatId)).updatedAt;
+async function sideChatStamp(server: Server, { sideChatId: id }: Chat): Promise<IdleArchiveRequest['sideChat']> {
+  if (!id) return null;
+  return { id, updatedAt: (await (await chatsOn(server)).getChat(0, id)).updatedAt };
 }
 
 /** Archives `chat` once its Undo time has passed, unless it changed meanwhile or the worker can't confirm it didn't. */
@@ -56,16 +56,20 @@ export function archiveIdle(server: Server, chat: Chat, undone?: () => void): vo
   const archive = async () => {
     const api = await chatsOn(server);
     const now = await api.getChat(0, chat.id);
-    const before = await sideBefore;
-    if (before === undefined) throw new Error('Check the worker connection and try again.');
-    if (changed || !sessionUnchanged(original, chatToSessionItem(now)) || before !== (await sideChatStamp(server, now)))
+    const sideChat = await sideBefore;
+    if (sideChat === undefined) throw new Error('Check the worker connection and try again.');
+    // Nothing may be awaited after this. The worker checks what happens from here on.
+    if (changed || !sessionUnchanged(original, chatToSessionItem(now)))
       return showToast('The session changed. It wasn’t archived.');
-    // The worker's own last check refuses every session that has a worktree.
-    await api.archiveChat(0, chat.id, false, now.worktreePath ? undefined : now.updatedAt);
+    await api.archiveIdleChat(0, chat.id, {
+      expectedUpdatedAt: now.updatedAt,
+      sideChat,
+      keepWorktree: now.worktreePath ?? null,
+    });
     if (isActive()) useChatsStore.getState().updateChat({ id: chat.id, status: 'archived' });
   };
   showToast(
-    'Session archived',
+    chat.sideChatId ? 'Session archived. Its side chat will be deleted and can’t be restored.' : 'Session archived',
     () => {
       settle();
       if (isActive()) undone?.();

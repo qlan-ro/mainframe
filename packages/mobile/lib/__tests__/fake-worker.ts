@@ -1,6 +1,6 @@
 /** A paired worker behind `fetch` and `WebSocket`, under the phone's own stores, API client and socket. */
 import { vi } from 'vitest';
-import type { Chat, DaemonEvent, WorktreeRemoval } from '@qlan-ro/mainframe-types';
+import type { Chat, DaemonEvent, IdleArchiveRequest, WorktreeRemoval } from '@qlan-ro/mainframe-types';
 import { useServersStore } from '../../store/servers';
 
 const BUFFER_CAP = 200;
@@ -11,6 +11,8 @@ class Refused extends Error {}
 
 export class FakeWorker {
   online = true;
+  /** Released before archives could be conditional: it archives whatever the request adds. */
+  old = false;
   chats: Chat[] = [];
   launches: Record<string, Launch> = {};
   archiveCheck: ArchiveCheck | undefined;
@@ -22,6 +24,8 @@ export class FakeWorker {
   typed: string[] = [];
   /** Every change asked of it, as `METHOD path`, with ` + worktree` for an archive that deletes one. */
   changes: string[] = [];
+  /** The sessions an archive cut off while they worked. */
+  stopped: string[] = [];
   sockets = new Set<WorkerSocket>();
   /** While set, the socket is slower than HTTP: its frames wait here. */
   late: string[] | undefined;
@@ -77,6 +81,8 @@ export class FakeWorker {
     if (!verb) return chat;
     if (verb === 'archive-check') return this.archiveCheck;
     if (verb === 'archive') return this.archive(chat, query);
+    if (verb === 'archive-idle' && !this.old)
+      return this.archiveIdle(chat, JSON.parse(body ?? '{}') as IdleArchiveRequest);
     if (verb === 'discard') {
       this.chats = this.chats.filter((item) => item !== chat);
       return {};
@@ -84,13 +90,23 @@ export class FakeWorker {
     return undefined;
   }
 
-  /** As the worker does it: a side chat is deleted for good, and a stale `expectedUpdatedAt` is refused. */
+  /** As the worker does it: only an idle session that is still what the phone saw. */
+  private archiveIdle(chat: Chat, seen: IdleArchiveRequest): unknown {
+    const side = this.chats.find((item) => item.id === chat.sideChatId);
+    const now: IdleArchiveRequest = {
+      expectedUpdatedAt: chat.updatedAt,
+      sideChat: side ? { id: side.id, updatedAt: side.updatedAt } : null,
+      keepWorktree: chat.worktreePath ?? null,
+    };
+    const busy = chat.displayStatus !== 'idle' || chat.sideChatRunning || chat.sideChatWaiting;
+    if (busy || JSON.stringify(seen) !== JSON.stringify(now)) throw new Refused('The session changed.');
+    return this.archive(chat, new URLSearchParams());
+  }
+
+  /** A side chat is deleted for good. */
   private archive(chat: Chat, query: URLSearchParams): unknown {
     if (this.refusal) throw new Refused(this.refusal);
-    const expected = query.get('expectedUpdatedAt');
-    const busy = chat.displayStatus !== 'idle' || chat.sideChatRunning || chat.sideChatWaiting;
-    if (expected !== null && (expected !== chat.updatedAt || busy || chat.worktreePath))
-      throw new Refused('The session changed.');
+    if (chat.displayStatus === 'working') this.stopped.push(chat.id);
     this.chats = this.chats.filter((item) => item.id !== chat.sideChatId);
     chat.status = 'archived';
     return { worktree: query.get('deleteWorktree') === 'true' ? this.removal : null };

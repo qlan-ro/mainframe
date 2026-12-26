@@ -15,6 +15,7 @@ import { create } from 'zustand';
 import type { SkillsCliEntry, SkillsCliProbe, SkillsCliScope } from '@qlan-ro/mainframe-types';
 import { getSkillsCliManifest, probeSkillsSource, installSkills, uninstallSkills } from '@/lib/api/skills-cli';
 import { bumpSkillsRevalidation } from '@/features/skills/use-skills-revalidation';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 
 let _loadSeq = 0;
@@ -147,6 +148,7 @@ export const useSkillsCliStore = create<SkillsCliState>((set, get) => ({
   },
 
   uninstall: async (projectId, skills, scope, adapterId, inline) => {
+    const here = sameWorkerCheck();
     set({ uninstallingKey: skillKey(scope, skills[0] ?? ''), failure: null });
     let ok = false;
     try {
@@ -161,7 +163,7 @@ export const useSkillsCliStore = create<SkillsCliState>((set, get) => ({
       mfToast.error('Couldn’t remove the skill', { description: failure.message });
     } finally {
       set({ uninstallingKey: null });
-      await get().loadManifest(projectId, adapterId);
+      if (here()) await get().loadManifest(projectId, adapterId);
     }
     return ok;
   },

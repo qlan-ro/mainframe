@@ -12,6 +12,7 @@ import type {
   ClaudeWorkflowRun,
   ExecutionMode,
   ForkChatRequest,
+  IdleArchiveRequest,
   SwitchProviderBody,
 } from '@qlan-ro/mainframe-types';
 import { SwitchProviderBodySchema } from '@qlan-ro/mainframe-types';
@@ -196,16 +197,22 @@ function chatDetails(http: ChatHttp) {
 
 function chatArchiving(http: ChatHttp) {
   // The flag is always sent: daemons before the removal guard deleted the worktree when it was absent.
-  async function archiveChat(
-    port: number,
-    chatId: string,
-    deleteWorktree: boolean,
-    expectedUpdatedAt?: string,
-  ): Promise<ArchiveChatResult> {
+  async function archiveChat(port: number, chatId: string, deleteWorktree: boolean): Promise<ArchiveChatResult> {
     const url = `${http.apiBase(port)}/api/chats/${chatId}/archive?deleteWorktree=${deleteWorktree}`;
-    const check = expectedUpdatedAt === undefined ? '' : '&expectedUpdatedAt=' + encodeURIComponent(expectedUpdatedAt);
-    const result = await http.request<ArchiveChatResult | undefined>('POST', url + check);
+    const result = await http.request<ArchiveChatResult | undefined>('POST', url);
     return { worktree: result?.worktree ?? null };
+  }
+
+  /** A route of its own: a daemon without it refuses, where `archive` ignores a condition it doesn't know. */
+  async function archiveIdleChat(port: number, chatId: string, seen: IdleArchiveRequest): Promise<void> {
+    try {
+      await http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/archive-idle`, seen);
+    } catch (error) {
+      if (!(error instanceof ApiRequestError) || error.status !== 404) throw error;
+      throw new Error(
+        'This worker can’t check that the session is still idle. Update Mainframe on it, then try again.',
+      );
+    }
   }
 
   /** Whether an archive could delete the chat's worktree without losing work. */
@@ -231,7 +238,7 @@ function chatArchiving(http: ChatHttp) {
   const discardChat = (port: number, chatId: string): Promise<void> =>
     http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/discard`);
 
-  return { archiveChat, checkArchive, unarchiveChat, unarchiveNativeSession, discardChat };
+  return { archiveChat, archiveIdleChat, checkArchive, unarchiveChat, unarchiveNativeSession, discardChat };
 }
 
 function chatActions(http: ChatHttp) {

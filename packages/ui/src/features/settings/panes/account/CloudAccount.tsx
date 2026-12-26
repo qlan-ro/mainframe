@@ -21,6 +21,7 @@ async function signOut(anchor: HTMLElement) {
     !hasTerminalsOf(isWorkspace) ||
     (await requestConfirm({
       anchor,
+      worker: null,
       title: 'Sign out?',
       body: 'Terminals open in sessions on project workers are closed, and what runs in them stops.',
       confirmLabel: 'Sign out',

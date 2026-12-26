@@ -39,6 +39,7 @@ export async function confirmArchivingWorktree(worktreePath: string, workerId?: 
   const body = unsavedLostWith(worktreePath, workerId);
   if (body === null) return true;
   return requestConfirm({
+    worker: workerId ? null : undefined,
     title: 'Delete the worktree and lose your unsaved edits?',
     body,
     confirmLabel: 'Archive and delete worktree',

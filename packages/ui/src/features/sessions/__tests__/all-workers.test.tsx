@@ -269,14 +269,14 @@ it('keeps what was typed in every session and in a new one until the person is b
 
 it.each([
   ['pin', 'PATCH /api/chats/c1/pinned {"pinned":true}'],
-  ['archive', 'POST /api/chats/c1/archive?'],
+  ['archive', 'POST /api/chats/c1/archive-idle'],
 ])('sends %s to the worker that has the session', async (action, request) => {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   await ready();
   fireEvent.contextMenu(await rowOf('den', 'c1'));
   await user.click(await screen.findByTestId(`worker-session-ctx-${action}`));
   if (action === 'archive') await pass(6100);
-  await waitFor(() => expect(den.changes).toEqual([request.replace('?', '')]));
+  await waitFor(() => expect(den.changes).toEqual([expect.stringContaining(request)]));
   expect([...local.changes, ...studio.changes]).toEqual([]);
   if (action === 'archive') await waitFor(() => expect(titles()).not.toContain('Den research'));
   expect(titles()).toContain('Studio landing page');

@@ -99,6 +99,18 @@ export interface DeleteWorktreeResult {
 export type WorktreeRemoval =
   'removed' | 'branch_kept' | 'in_use' | 'uncommitted_changes' | 'unpushed_commits' | 'refused';
 
+/**
+ * `POST /api/chats/{id}/archive-idle`: archives the session only while it is idle and still what the
+ * person saw. The worker checks and archives in one step, and never deletes the worktree.
+ */
+export interface IdleArchiveRequest {
+  expectedUpdatedAt: string;
+  /** The side chat that is deleted with it. Null when it has none. */
+  sideChat: { id: string; updatedAt: string } | null;
+  /** The worktree that stays on disk. Null when it has none. */
+  keepWorktree: string | null;
+}
+
 export interface ArchiveChatResult {
   /** Null when the archive did not ask for the worktree's removal, or the chat had none. */
   worktree: WorktreeRemoval | null;

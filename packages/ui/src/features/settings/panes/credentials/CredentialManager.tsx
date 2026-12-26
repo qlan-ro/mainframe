@@ -110,19 +110,16 @@ function OpenDialog({ open, data, worker, onChanged, onClose }: DialogProps) {
   }
 }
 
-function askRemove(data: Credentials, credential: Credential, worker: string, anchor: HTMLElement) {
+async function askRemove(data: Credentials, credential: Credential, worker: string, anchor: HTMLElement) {
   const automation = credential.purpose === 'automation';
   async function remove() {
     try {
-      if (automation) {
-        await deleteAutomationCredential(credential.name);
-        useAutomationsStore.getState().removeCredential(credential.name);
-      } else await credentialsApi.remove(credential.id);
+      await (automation ? deleteAutomationCredential(credential.name) : credentialsApi.remove(credential.id));
     } catch (error) {
       throw new Error(removalText(error, worker));
     }
   }
-  return requestConfirm({
+  const removed = await requestConfirm({
     anchor,
     title: 'Remove credential?',
     name: automation ? providerDisplayName(credential.name) : credential.name,
@@ -137,4 +134,6 @@ function askRemove(data: Credentials, credential: Credential, worker: string, an
     destructive: true,
     testid: 'credentials-remove',
   });
+  if (removed && automation) useAutomationsStore.getState().removeCredential(credential.name);
+  return removed;
 }

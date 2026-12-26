@@ -42,10 +42,10 @@ it('archives the session its menu was opened on, after activity moved it up the 
     createdAt: new Date(0).toISOString(),
     updatedAt: new Date().toISOString(),
   } as Chat;
-  const archived: string[] = [];
+  const archived: unknown[] = [];
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const target = new URL(url);
-    if (init.method === 'POST') archived.push(target.pathname + target.search);
+    if (init.method === 'POST') archived.push([target.pathname, JSON.parse(init.body as string)]);
     return Response.json({ success: true, data: init.method === 'POST' ? {} : current });
   });
   onTestFinished(() => {
@@ -62,7 +62,7 @@ it('archives the session its menu was opened on, after activity moved it up the 
   }
 
   expect(archived).toEqual([
-    `/api/chats/gamma/archive?deleteWorktree=false&expectedUpdatedAt=${encodeURIComponent(current.updatedAt)}`,
+    ['/api/chats/gamma/archive-idle', { expectedUpdatedAt: current.updatedAt, sideChat: null, keepWorktree: null }],
   ]);
 });
 

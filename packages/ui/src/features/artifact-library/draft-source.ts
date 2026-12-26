@@ -49,6 +49,10 @@ export interface DraftSource {
   previews?: ArtifactPreviewsApi;
 }
 
+/** The worker a question about a draft belongs to. A linked draft names its own. */
+export const questionWorker = ({ workerId, reachesWorker }: DraftSource): string | null =>
+  reachesWorker() && workerId !== getActiveDaemon().id ? null : workerId;
+
 const chatTitle = (workerId: string) => async (chatId: string) =>
   (await (await workerApi(workerId)).chat(chatId)).title;
 

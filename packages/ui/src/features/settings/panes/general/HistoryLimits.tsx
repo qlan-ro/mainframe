@@ -74,6 +74,7 @@ function useDaily({ port, id }: Context) {
       if (
         !(await requestConfirm({
           anchor,
+          worker: id,
           title: 'Delete ' + scopes[group].toLowerCase() + ' after ' + days + ' days?',
           body:
             (n ? 'Delete ' + describe(rows) + ' now. ' : 'Nothing to delete now. ') +

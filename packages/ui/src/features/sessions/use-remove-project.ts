@@ -58,6 +58,17 @@ function question(project: SidebarProject, computer: string | undefined) {
   };
 }
 
+/** Done here too: a socket that is down when the daemon sends `chat.ended` never gets it. */
+function forgetUnsent(place: ReturnType<typeof scope>, projectId: string, chatIds: readonly string[]) {
+  purge(
+    (record) =>
+      belongs(record, place) &&
+      (record.setup?.projectId === projectId || record.projectId === projectId || chatIds.includes(record.chat)),
+  );
+  forgetWaiting(place.worker, projectId);
+  for (const chat of chatIds) forgetChat({ ...place, chat });
+}
+
 function forgetProjectDrafts(place: ReturnType<typeof scope>, projectId: string) {
   for (const [chat, setup] of useDraftConfigStore.getState().drafts)
     if (setup.projectId === projectId) forgetChat({ ...place, chat });
@@ -76,7 +87,6 @@ export function useRemoveProject(
       const place = scope('', port);
       const current = () => belongs(place, scope('', port));
       const computer = copyOn(project);
-      let chatIds: readonly string[] = [];
       const confirmed = await requestConfirm({
         ...question(project, computer),
         anchor,
@@ -84,23 +94,15 @@ export function useRemoveProject(
         pendingLabel: 'Removing…',
         destructive: true,
         testid: 'sessions-remove-project-dialog',
-        action: () => {
-          if (!current()) return Promise.reject(new Error('You opened another computer meanwhile.'));
+        action: async () => {
+          if (!current()) throw new Error('You opened another computer meanwhile.');
           // Before the list reloads without them.
-          chatIds = chatIdsOf(project.id);
-          return removeProject(port, project.id);
+          const chatIds = chatIdsOf(project.id);
+          await removeProject(port, project.id);
+          forgetUnsent(place, project.id, chatIds);
         },
       });
-      if (!confirmed) return;
-      // Done here too: a socket that is down when the daemon sends `chat.ended` never gets it.
-      purge(
-        (record) =>
-          belongs(record, place) &&
-          (record.setup?.projectId === project.id || record.projectId === project.id || chatIds.includes(record.chat)),
-      );
-      forgetWaiting(place.worker, project.id);
-      for (const chat of chatIds) forgetChat({ ...place, chat });
-      if (!current()) return;
+      if (!confirmed || !current()) return;
       forgetProjectDrafts(place, project.id);
       removeProjectFromList(project.id);
       useSidebarPrefs.getState().forgetProject(project.id);

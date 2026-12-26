@@ -11,7 +11,7 @@ import { render } from '@testing-library/react';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { VirtuosoMockContext } from 'react-virtuoso';
 import { vi } from 'vitest';
-import type { Chat, DaemonEvent, Project, ProjectBot } from '@qlan-ro/mainframe-types';
+import type { Chat, DaemonEvent, IdleArchiveRequest, Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useComposerDraft } from '@/features/chat/runtime/use-composer-draft';
@@ -71,22 +71,28 @@ export class FakeWorker {
     if (path === '/health') return Response.json({ status: 'ok' });
     if (path === '/api/chats') this.reads++;
     if (method !== 'GET') this.changes.push([method, path, body].filter(Boolean).join(' '));
-    const data = this.route(method, path);
+    const data = this.route(method, path, body);
     return data === undefined
       ? Response.json({ error: 'Not found' }, { status: 404 })
       : Response.json({ success: true, data });
   }
-  private route(method: string, path: string): unknown {
+  private route(method: string, path: string, body?: string): unknown {
     if (path === '/api/projects/continuation-worker-id') return { id: this.baseUrl };
     if (path === '/api/projects') return this.projects;
-    if (path === '/api/chats') return this.chats;
+    if (path === '/api/chats') return this.chats.filter((c) => !(c.temporary && c.parentChatId));
     if (/\/bots$/.test(path)) return { bots: this.bots, instructions: '' };
     const talkingTo = /\/bots\/([^/]+)\/conversation$/.exec(path)?.[1];
     if (talkingTo) return this.chats.find((c) => c.id === this.bots.find((b) => b.id === talkingTo)?.chatId);
     if (path === '/api/tags') return [];
-    const [, id, action] = /^\/api\/chats\/([^/]+)(?:\/(\w+))?$/.exec(path) ?? [];
+    const [, id, action] = /^\/api\/chats\/([^/]+)(?:\/([\w-]+))?$/.exec(path) ?? [];
     const chat = this.chats.find((c) => c.id === id);
-    if (action === 'archive' && chat) {
+    const seen = action === 'archive-idle' ? (JSON.parse(body!) as IdleArchiveRequest) : undefined;
+    if (
+      seen?.sideChat &&
+      !this.chats.some((c) => c.id === seen.sideChat!.id && c.updatedAt === seen.sideChat!.updatedAt)
+    )
+      return undefined;
+    if ((action === 'archive' || seen) && chat) {
       chat.status = 'archived';
       return {};
     }

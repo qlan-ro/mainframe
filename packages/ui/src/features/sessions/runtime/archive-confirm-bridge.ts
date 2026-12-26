@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { confirmArchivingWorktree } from '@/features/shared/confirm-unsaved-files';
+import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 
 export type ArchiveChoice = { deleteWorktree: boolean } | 'cancel';
 
@@ -41,6 +42,11 @@ export const useArchivePrompt = create<ArchivePromptState>((set, get) => ({
   },
 }));
 
+let askedOn: string | null = null;
+subscribeActiveDaemon(({ id }) => {
+  if (askedOn && askedOn !== id) useArchivePrompt.getState().resolve('cancel');
+});
+
 /** What the row calls. Resolves with the dialog's choice, or 'cancel' when the person keeps unsaved edits instead. */
 export async function requestWorktreeArchiveChoice(
   remoteId: string,
@@ -49,6 +55,7 @@ export async function requestWorktreeArchiveChoice(
   title?: string,
   busy = false,
 ): Promise<ArchiveChoice> {
+  askedOn = workerId ? null : getActiveDaemon().id;
   const choice = await useArchivePrompt.getState().request({ remoteId, worktreePath, workerId, title, busy });
   if (choice === 'cancel' || !choice.deleteWorktree) return choice;
   if (!worktreePath) return 'cancel';

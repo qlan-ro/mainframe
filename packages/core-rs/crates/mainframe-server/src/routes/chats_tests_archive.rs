@@ -68,6 +68,64 @@ async fn archive_removes_a_worktree_only_when_asked_and_nothing_would_be_lost() 
     );
 }
 
+/// Each request saw something the session is no longer; only the one that saw it as it is archives it.
+#[tokio::test]
+async fn an_idle_archive_takes_only_the_session_the_person_saw_and_keeps_its_worktree() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "an_idle_archive_takes_only_the_session_the_person_saw_and_keeps_its_worktree",
+    ) {
+        return;
+    }
+    let (ctx, project_id, _repo) = crate::worktree_base_tests::project().await;
+    let client = RouteClient::start(ctx.clone()).await;
+    let chat = chat_in_new_worktree(&ctx, &project_id, "kept").await;
+    let route = format!("/api/chats/{}", chat.id);
+    let side = client.data(&format!("POST {route}/side-chat"), "").await;
+    let chat = client.data(&format!("GET {route}"), "").await;
+    let seen = json!({
+        "expectedUpdatedAt": chat["updatedAt"],
+        "sideChat": { "id": side["id"], "updatedAt": side["updatedAt"] },
+        "keepWorktree": chat["worktreePath"],
+    });
+    let archive = format!("POST {route}/archive-idle");
+
+    let earlier = "2020-01-01T00:00:00.000Z";
+    for (field, value) in [
+        ("expectedUpdatedAt", json!(earlier)),
+        ("sideChat", Value::Null),
+        (
+            "sideChat",
+            json!({ "id": side["id"], "updatedAt": earlier }),
+        ),
+        ("keepWorktree", Value::Null),
+        ("keepWorktree", json!("/another/worktree")),
+    ] {
+        let mut stale = seen.clone();
+        stale[field] = value;
+        let (status, refused) = client.send(&archive, stale.clone()).await;
+        assert_eq!(status, 409, "{stale}: {refused}");
+    }
+    assert_eq!(client.send(&archive, "").await.0, 400);
+    let missing = client.send("POST /api/chats/gone/archive-idle", seen.clone());
+    assert_eq!(missing.await.0, 409, "404 means a daemon without the route");
+    assert_eq!(
+        client.data(&format!("GET {route}"), "").await["status"],
+        "active"
+    );
+    let side_route = format!("GET /api/chats/{}", side["id"].as_str().unwrap());
+    client.data(&side_route, "").await;
+
+    let (status, archived) = client.send(&archive, seen).await;
+    assert_eq!(status, 200, "{archived}");
+    assert_eq!(
+        client.data(&format!("GET {route}"), "").await["status"],
+        "archived"
+    );
+    assert_eq!(client.send(&side_route, "").await.0, 404);
+    assert!(std::path::Path::new(chat["worktreePath"].as_str().unwrap()).exists());
+}
+
 /// A session that will not stop refuses the archive, a delete from the branch menu still finds it, and a retry archives.
 #[tokio::test]
 async fn archive_refuses_a_session_that_will_not_stop_and_the_worktree_stays_protected() {

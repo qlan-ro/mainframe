@@ -19,9 +19,41 @@ it.each([true, false])('keeps the worktree and gives an idle session its Undo ti
   expect(row('Plans')).toBeNull();
   if (undo) await press('Undo');
   await pass(7000);
-  expect(archives()).toEqual(undo ? [] : ['POST /api/chats/Plans/archive']);
+  expect(archives()).toEqual(undo ? [] : ['POST /api/chats/Plans/archive-idle']);
   expect(row('Plans') === null).toBe(!undo);
   expect(stored('aside') !== undefined).toBe(undo);
+});
+
+it.each([
+  ['the side chat', 'GET /api/chats/aside', true],
+  ['the session', 'GET /api/chats/Plans', true],
+  ['the session, out of touch', 'GET /api/chats/Plans', false],
+])('stops no work that starts while the phone waits for %s', async (_name, held, connected) => {
+  await start([inWorktree({ sideChatId: 'aside' }), sideChat]);
+  swipe('Plans');
+  await pressLast('Archive');
+  await pass(1000);
+  const release = worker.hold(held);
+  await pass(6000);
+  if (!connected) act(() => worker.dropSockets());
+  act(() => worker.update({ id: 'Plans', displayStatus: 'working', updatedAt: '2026-12-01T11:00:00.000Z' }));
+  release();
+  await pass(100);
+  expect(worker.stopped).toEqual([]);
+});
+
+it('archives nothing after Undo on a worker too old to check first', async () => {
+  await start([inWorktree({ sideChatId: 'aside' }), sideChat]);
+  worker.old = true;
+  swipe('Plans');
+  await pressLast('Archive');
+  await pass(7000);
+  expect(stored('Plans')?.status).toBe('active');
+  expect(stored('aside')).toBeDefined();
+  expect(alert).toHaveBeenCalledWith(
+    'Could not archive session',
+    'This worker can’t check that the session is still idle. Update Mainframe on it, then try again.',
+  );
 });
 
 it('says what stops when the session starts working while the sheet is open', async () => {
@@ -66,7 +98,7 @@ it.each([
   expect(screen.queryByRole('checkbox', { name: 'Delete worktree' }) !== null).toBe(offered);
   await pressLast('Archive');
   await pass(7000);
-  expect(archives()).toEqual(['POST /api/chats/Plans/archive']);
+  expect(archives()).toEqual(['POST /api/chats/Plans/archive-idle']);
 });
 
 it('archives and keeps the worktree while the check still runs', async () => {
@@ -77,7 +109,7 @@ it('archives and keeps the worktree while the check still runs', async () => {
   await pressLast('Archive');
   release();
   await pass(7000);
-  expect(archives()).toEqual(['POST /api/chats/Plans/archive']);
+  expect(archives()).toEqual(['POST /api/chats/Plans/archive-idle']);
 });
 
 it.each([

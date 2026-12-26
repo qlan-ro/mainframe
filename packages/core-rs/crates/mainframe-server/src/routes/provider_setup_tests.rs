@@ -25,6 +25,9 @@ const INSTALL: &str = "POST /api/provider-setup/claude/install";
 const SIGN_IN: &str = "POST /api/provider-setup/claude/sign-in";
 const CANCEL: &str = "DELETE /api/provider-setup/claude/sign-in";
 
+#[path = "provider_setup_strict_tests.rs"]
+mod strict;
+
 struct App {
     client: RouteClient,
     computer: Arc<Computer>,
@@ -34,11 +37,16 @@ struct App {
 
 impl App {
     async fn on(computer: Computer) -> Self {
+        Self::with(computer, false).await
+    }
+
+    async fn with(computer: Computer, strict: bool) -> Self {
         let computer = Arc::new(computer);
         let events = computer.events.subscribe();
         let mut ctx = AppCtx::test_ctx();
         let ctx_mut = Arc::get_mut(&mut ctx).unwrap();
         ctx_mut.core.auth_secret = Some(AUTH.into());
+        ctx_mut.core.strict_auth = strict;
         ctx_mut.services.provider_setup = Arc::new(ProviderSetup::new(computer.clone()));
         Self {
             client: RouteClient::start(ctx).await,

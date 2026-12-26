@@ -101,6 +101,7 @@ export function ProjectKnowledge(props: NotesProps) {
   const ask = (note: Note, anchor: HTMLElement) =>
     void requestConfirm({
       anchor,
+      worker: null,
       title: 'Remove note?',
       name: note.text,
       body: 'Bots stop using it from their next turn.',

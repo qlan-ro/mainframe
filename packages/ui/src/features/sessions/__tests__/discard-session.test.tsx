@@ -5,6 +5,7 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import { resetHostForTesting } from '@/lib/host';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { useConfirmBridge } from '@/lib/confirm-bridge';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useWorkerSessions } from '../runtime/worker-sessions';
 import { clearDiscardStarted } from '../sidebar/use-archive-session';
@@ -80,6 +81,22 @@ it.each(paths)('asks before a session with messages goes for good (%s, %s)', asy
   fireEvent.click(within(question()!).getByRole('button', { name: 'Discard' }));
   await waitFor(() => expect(worker.changes).toEqual([`POST /api/chats/${id}/discard`]));
 });
+
+it.each(['here', 'elsewhere'] as const)(
+  'follows only a session it names through a switch of workers (%s)',
+  async (place) => {
+    await discard(await open(place, {}), place, 'menu');
+    const discardIt = within(question()!).getByRole('button', { name: 'Discard' });
+    const before = getActiveDaemon();
+    act(() => setActiveDaemon({ ...before, id: 'studio' }));
+    if (place === 'here') expect(question()).toBeNull();
+    fireEvent.click(discardIt);
+    await settle();
+    setActiveDaemon(before);
+    expect(local.changes).toEqual([]);
+    expect(den.changes).toEqual(place === 'here' ? [] : ['POST /api/chats/other/discard']);
+  },
+);
 
 it.each(paths)('discards an empty session without a question (%s, %s)', async (place, from) => {
   const row = await open(place, EMPTY);

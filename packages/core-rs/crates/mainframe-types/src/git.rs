@@ -159,6 +159,24 @@ pub enum PushResult {
     Rejected { message: String },
 }
 
+/// `POST /api/chats/{id}/archive-idle` body: the session as the person saw it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IdleArchiveRequest {
+    pub expected_updated_at: String,
+    /// The side chat that is deleted with it.
+    pub side_chat: Option<SideChatSeen>,
+    /// The worktree that stays on disk.
+    pub keep_worktree: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SideChatSeen {
+    pub id: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status")]
 pub enum DeleteBranchResult {

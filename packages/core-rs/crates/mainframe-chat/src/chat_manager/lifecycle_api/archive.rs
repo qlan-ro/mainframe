@@ -1,18 +1,32 @@
 use super::*;
 use mainframe_types::chat::{ChatStatus, DisplayStatus};
+use mainframe_types::git::{IdleArchiveRequest, SideChatSeen};
 
 impl ChatManager {
+    /// Called while the archive holds both chats, so whatever this accepts is what the archive ends.
     fn check_idle_archive(
         &self,
         id: &str,
-        expected: &str,
+        seen: &IdleArchiveRequest,
         side: Option<&str>,
     ) -> Result<(), ArchiveError> {
+        let in_flight = self.lifecycle.chats_in_flight();
         let chat = self.get_chat(id).ok_or(ArchiveError::Changed)?;
-        if chat.updated_at != expected
+        let side_chat = side
+            .and_then(|side| self.get_chat(side))
+            .map(|side| SideChatSeen {
+                id: side.id,
+                updated_at: side.updated_at,
+            });
+        if side
+            .into_iter()
+            .chain([id])
+            .any(|id| in_flight.contains(id))
+            || side_chat != seen.side_chat
+            || chat.updated_at != seen.expected_updated_at
             || chat.temporary
             || chat.status == ChatStatus::Archived
-            || chat.worktree_path.is_some()
+            || chat.worktree_path != seen.keep_worktree
             || chat.side_chat_id.as_deref() != side
             || chat.is_running == Some(true)
             || chat
@@ -53,17 +67,26 @@ impl ChatManager {
         chat_id: &str,
         delete_worktree: bool,
     ) -> Result<Option<mainframe_services::workspace::WorktreeRemoval>, ArchiveError> {
-        self.archive_if_unchanged(chat_id, delete_worktree, None)
-            .await
+        self.archive_checked(chat_id, delete_worktree, None).await
     }
 
-    pub async fn archive_if_unchanged(
+    /// Archives the chat only while it and its side chat are idle and still `seen`. Its worktree stays.
+    pub async fn archive_idle_chat(
+        &self,
+        chat_id: &str,
+        seen: &IdleArchiveRequest,
+    ) -> Result<(), ArchiveError> {
+        self.archive_checked(chat_id, false, Some(seen)).await?;
+        Ok(())
+    }
+
+    async fn archive_checked(
         &self,
         chat_id: &str,
         delete_worktree: bool,
-        expected_updated_at: Option<&str>,
+        seen: Option<&IdleArchiveRequest>,
     ) -> Result<Option<mainframe_services::workspace::WorktreeRemoval>, ArchiveError> {
-        let refused = || match expected_updated_at {
+        let refused = || match seen {
             Some(_) => Err(ArchiveError::Changed),
             None => Ok(None),
         };
@@ -76,8 +99,8 @@ impl ChatManager {
             .chain([chat_id])
             .collect();
         let _closing = self.lifecycle.claim_closing(&held).await;
-        if let Some(expected) = expected_updated_at {
-            self.check_idle_archive(chat_id, expected, side_chat_id.as_deref())?;
+        if let Some(seen) = seen {
+            self.check_idle_archive(chat_id, seen, side_chat_id.as_deref())?;
         }
         self.stop_archive_side_chat(side_chat_id.as_deref()).await?;
         let stopped = self.lifecycle.stop_for_archive(chat_id).await?;

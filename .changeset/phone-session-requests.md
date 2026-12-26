@@ -10,6 +10,6 @@ Find waiting sessions first, answer requests from the list and undo an archive. 
 
 When two devices answer the same request, the one whose answer wasn't used now says so. A session that failed keeps saying so when the agent refuses the next message.
 
-A session archived on the phone leaves the list at once, and its worker archives it only when the time for Undo has passed. The phone asks first when archiving would stop work, and says when a side chat is deleted with the session. For a session with a worktree, the phone shows what the worker's safety check found and offers to delete the worktree only when nothing would be lost.
+A session archived on the phone leaves the list at once, and its worker archives it only when the time for Undo has passed and nothing new happened in it. An older worker is asked to update first. The phone asks first when archiving would stop work, and says when a side chat is deleted with the session. For a session with a worktree, the phone shows what the worker's safety check found and offers to delete the worktree only when nothing would be lost.
 
 When a launch asked something while the phone was away, the console on the phone now shows the question before you can type an answer.
