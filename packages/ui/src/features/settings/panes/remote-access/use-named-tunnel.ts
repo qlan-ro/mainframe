@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import type { UseTunnelStatusResult } from './use-tunnel-status';
 
@@ -21,10 +21,6 @@ export function useNamedTunnelForm({ tunnel, savedUrl, onConfigSaved }: NamedTun
   const [url, setUrl] = useState(savedUrl ?? '');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (savedUrl) setUrl(savedUrl);
-  }, [savedUrl]);
 
   const handleSaveAndStart = useCallback(async () => {
     if (!token.trim() || !url.trim()) return;
