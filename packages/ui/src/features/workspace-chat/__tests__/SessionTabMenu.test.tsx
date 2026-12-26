@@ -5,7 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import type { RunTab } from '@/store/run-pane';
 
-const called = vi.hoisted(() => ({ rename: vi.fn(), archive: vi.fn(async () => undefined) }));
+const called = vi.hoisted(() => ({ rename: vi.fn() }));
 // A session started in this run keeps its local id in the list.
 const item = {
   id: '__LOCALID_1',
@@ -16,8 +16,10 @@ const item = {
 } as unknown as SessionItem;
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({
-    threads: { item: ({ id }: { id: string }) => ({ rename: called.rename.bind(null, id) }) },
-    threadListItem: { archive: called.archive },
+    threads: {
+      item: ({ id }: { id: string }) => ({ rename: called.rename.bind(null, id) }),
+      getState: () => ({ mainThreadId: 'main', threadItems: [item] }),
+    },
   }),
   useAuiState: (select: (s: unknown) => unknown) => select({ threads: { threadItems: [item] }, threadListItem: item }),
 }));
@@ -27,6 +29,8 @@ vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
 }));
 vi.mock('@/features/session-actions/SessionActions', () => ({ SessionActions: () => null }));
 
+import { useArchiving } from '@/features/sessions/sidebar/undo-archive';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { WorkspaceTabPill } from '@/layout/WorkspaceTabPill';
 import { ConversationMenuSlot } from '../ConversationMenu';
 import { SessionTabMenu } from '../SessionTabMenu';
@@ -52,7 +56,7 @@ it('has the menu of the main chat, and acts on the chat of its own tab', async (
   const rows = String(screen.getAllByRole('menuitem').map((row) => row.textContent));
   expect(rows).toMatch(/^Pin,Rename,Tags,Fork.*,First,Search,Last,Archive$/);
   await act(async () => fireEvent.click(screen.getByText('Archive')));
-  expect(called.archive).toHaveBeenCalledOnce();
+  expect([...useArchiving.getState()]).toEqual([JSON.stringify([getActiveDaemon().id, 'kid'])]);
 
   openMenu();
   fireEvent.click(screen.getByText('Rename'));
