@@ -1,6 +1,7 @@
 {
   "totalTokens": 44449,
   "maxTokens": 1000000,
+  "autoCompactTokens": 967000,
   "categories": [
     {
       "id": "system_prompt",

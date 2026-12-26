@@ -72,7 +72,7 @@ impl Stream {
                         percentage: 100. * used as f64 / size as f64,
                         total_tokens: used,
                         max_tokens: size,
-                        breakdown: None,
+                        ..Default::default()
                     });
                 }
             }

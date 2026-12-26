@@ -41,6 +41,18 @@ fn a_context_usage_response_carries_its_breakdown_to_the_sink() {
     assert_eq!(served, rendered);
 }
 
+#[test]
+fn an_automatic_threshold_is_only_named_while_automatic_compaction_is_on() {
+    let response =
+        |on| serde_json::json!({"autoCompactThreshold": 167_000, "isAutoCompactEnabled": on});
+    assert_eq!(parse_auto_compact_tokens(&response(true)), Some(167_000));
+    assert_eq!(parse_auto_compact_tokens(&response(false)), None);
+    assert_eq!(
+        parse_auto_compact_tokens(&serde_json::json!({"isAutoCompactEnabled": true})),
+        None
+    );
+}
+
 /// CLIs before `id` and `kind` sent only the SDK schema's name, tokens, color
 /// and `isDeferred`.
 #[test]

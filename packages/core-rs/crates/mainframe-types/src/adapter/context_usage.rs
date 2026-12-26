@@ -2,7 +2,7 @@
 //! per-category breakdown (Claude's `/context`) behind the composer's card.
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextUsage {
     pub percentage: f64,
@@ -13,6 +13,9 @@ pub struct ContextUsage {
     /// never rides the per-turn usage frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breakdown: Option<Vec<ContextCategory>>,
+    /// Tokens at which the agent compacts by itself. `None` when it does not or has not said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_compact_tokens: Option<i64>,
 }
 
 /// One slice of the context window.
@@ -44,6 +47,8 @@ pub enum ContextCategoryKind {
 pub struct ContextBreakdown {
     pub total_tokens: i64,
     pub max_tokens: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_compact_tokens: Option<i64>,
     pub categories: Vec<ContextCategory>,
 }
 
@@ -54,6 +59,7 @@ impl ContextBreakdown {
         Some(Self {
             total_tokens: usage.total_tokens,
             max_tokens: usage.max_tokens,
+            auto_compact_tokens: usage.auto_compact_tokens,
             categories,
         })
     }
@@ -75,6 +81,7 @@ mod tests {
                 tokens: 33_000,
                 kind: ContextCategoryKind::Buffer,
             }]),
+            auto_compact_tokens: None,
         };
         assert_eq!(
             serde_json::to_value(ContextBreakdown::of(&usage)).unwrap(),

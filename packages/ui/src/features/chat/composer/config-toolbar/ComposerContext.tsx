@@ -4,6 +4,7 @@ import { useAui, useAuiState } from '@assistant-ui/react';
 import { Minimize2 } from 'lucide-react';
 import { ComposerHint } from '../composer-card-context';
 import { useId, useRef, useState } from 'react';
+import type { ContextBreakdown } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Progress } from '@/components/ui/progress';
@@ -105,7 +106,8 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
             data-testid="composer-context-percent"
             className={cn(
               'size-7 rounded-md hover:bg-sidebar-accent focus-visible:focus-line',
-              percent >= WARN_AT && 'w-auto gap-1 px-1 text-xs tabular-nums',
+              percent >= WARN_AT &&
+                'w-auto gap-1 px-1 text-xs tabular-nums @max-[400px]/composer:w-7 @max-[400px]/composer:px-0',
               tone,
             )}
             onKeyDown={(event) => {
@@ -116,7 +118,7 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
             }}
           >
             <ContextRing percent={displayPercent} />
-            {percent >= WARN_AT && <span>{displayPercent}%</span>}
+            {percent >= WARN_AT && <span className="@max-[400px]/composer:hidden">{displayPercent}%</span>}
           </Button>
         </PopoverTrigger>
       </ComposerHint>
@@ -137,8 +139,13 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
           {breakdown && <ContextBreakdownView breakdown={breakdown} percent={displayPercent} tone={tone} />}
         </ContextUsageMeter>
         {/* Before the first message there is nothing to compact, and no telling whether the agent can. */}
-        {source.chatId != null && (
-          <CompactContextAction action={action} enabled={canCompact} dismiss={dismiss} compact={compact} />
+        {canCompact && (
+          <CompactContextAction
+            action={action}
+            automaticAt={automaticPercent(breakdown)}
+            dismiss={dismiss}
+            compact={compact}
+          />
         )}
       </PopoverContent>
     </Popover>
@@ -192,25 +199,32 @@ function ContextUsageMeter({ percent, tokens, tone, children }: MeterProps) {
   );
 }
 
+/** Where the agent compacts by itself, in percent of the window, when it reports that. */
+function automaticPercent(breakdown: ContextBreakdown | null): number | null {
+  const tokens = breakdown?.autoCompactTokens;
+  return breakdown == null || tokens == null ? null : Math.round((tokens / breakdown.maxTokens) * 100);
+}
+
 function CompactContextAction({
   action,
-  enabled,
+  automaticAt,
   dismiss,
   compact,
 }: {
   action: React.RefObject<HTMLButtonElement | null>;
-  enabled: boolean;
+  automaticAt: number | null;
   dismiss: () => void;
   compact: () => void;
 }) {
+  const note = useId();
   return (
     <div className="border-t pt-2">
       <Button
         ref={action}
+        aria-describedby={note}
         data-testid="composer-context-compact"
         className="w-full justify-start"
         variant="ghost"
-        disabled={!enabled}
         onKeyDown={(event) => {
           if (event.key !== 'Tab') return;
           dismiss();
@@ -223,10 +237,9 @@ function CompactContextAction({
       >
         <Minimize2 /> Compact conversation
       </Button>
-      {enabled && (
-        <p className="px-2 text-xs text-muted-foreground">Keeps a summary of the conversation to free up space.</p>
-      )}
-      {!enabled && <p className="px-2 text-meta text-muted-foreground">This agent has no compact command</p>}
+      <p id={note} className="pr-2 pl-8 text-xs text-muted-foreground">
+        Keeps a summary.{automaticAt != null && ` Automatic at ${automaticAt}%.`}
+      </p>
     </div>
   );
 }
