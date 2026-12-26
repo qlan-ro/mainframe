@@ -372,6 +372,7 @@ test.describe('§tasks', () => {
     // several filters can be ticked in one open); Escape is the deterministic close,
     // and the next click must not race the menu's exit.
     await page.getByTestId('tasks-filter').click();
+    await page.getByTestId('tasks-filter-priority').click();
     await page.getByTestId('tasks-filter-opt-critical').click();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('tasks-filter-opt-critical')).toHaveCount(0, { timeout: 5_000 });

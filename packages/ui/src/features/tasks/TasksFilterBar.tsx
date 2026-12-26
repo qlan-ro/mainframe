@@ -103,6 +103,7 @@ export function TasksFilterBar(props: Props): React.ReactElement {
             <button
               onClick={() => onChange({ ...filters, search: '' })}
               className="absolute right-1.5 text-muted-foreground hover:text-foreground"
+              data-testid="tasks-filter-clear-search"
               aria-label="Clear search"
             >
               <X size={12} />
@@ -111,6 +112,7 @@ export function TasksFilterBar(props: Props): React.ReactElement {
         </div>
 
         <FilterMenu
+          clear={active ? clearAll : undefined}
           groups={[
             {
               label: 'Project',

@@ -56,13 +56,15 @@ function renderBar(filters: TodoFilters = EMPTY, allLabels: string[] = [], sort?
 
 describe('TasksFilterBar — filters', () => {
   it('names types and priorities as the rest of Tasks does', async () => {
-    renderBar({ ...EMPTY, types: ['wont_fix'] });
+    renderBar({ ...EMPTY, types: ['question'] });
     await userEvent.click(screen.getByTestId('tasks-filter'));
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
+    await userEvent.click(screen.getByRole('menuitem', { name: /Type/ }));
     expect(
-      within(screen.getByTestId('tasks-filter-type'))
+      within(screen.getByTestId('tasks-filter-options-type'))
         .getAllByRole('menuitemcheckbox')
         .map((row) => row.textContent),
-    ).toEqual(['Bug1', 'Feature1', 'Won’t fix']);
+    ).toEqual(['Bug1', 'Feature1', 'Question']);
   });
 
   it('shows no Clear, no count pill and no Label menu when nothing is filtered and no labels exist', async () => {
@@ -97,6 +99,7 @@ describe('TasksFilterBar — projects', () => {
   it('names projects as they are written and adds the picked one to the filter', async () => {
     const { onChange } = renderBar();
     await userEvent.click(screen.getByTestId('tasks-filter'));
+    await userEvent.click(screen.getByRole('menuitem', { name: /Project/ }));
     await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /field_notes/ }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...EMPTY, projects: ['proj-1'] });
   });
