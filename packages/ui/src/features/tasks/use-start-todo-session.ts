@@ -1,10 +1,13 @@
+import { watchOwner } from '../chat/outbox/scope';
 import { useTaskStart } from './use-task-start';
 import { getAttachment, listAttachments, startTodoSession } from '@/lib/api/todos';
 import { mfToast } from '@/lib/toast';
 
 async function loadImages(port: number, todoId: string): Promise<File[]> {
   try {
+    const current = watchOwner();
     const metas = await listAttachments(port, todoId);
+    if (!current()) return [];
     return await Promise.all(
       metas.map(async ({ id, filename, mimeType }) => {
         const { data } = await getAttachment(port, todoId, id);

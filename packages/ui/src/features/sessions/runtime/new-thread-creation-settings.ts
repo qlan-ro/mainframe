@@ -1,3 +1,4 @@
+import { requireOwner, watchOwner } from '@/features/chat/outbox/scope';
 import type { AdapterModel, Chat } from '@qlan-ro/mainframe-types';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { pickedFolder } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
@@ -41,7 +42,9 @@ async function shownModel(port: number, cfg: InitializedDraft): Promise<AdapterM
 
 /** The draft's settings on the new chat, through `session/set_config_option` on its adapter's connection. */
 export async function applyDraftTuning(port: number, chatId: string, cfg: InitializedDraft): Promise<void> {
+  const current = watchOwner();
   const model = cfg.effort ? await shownModel(port, cfg) : null;
+  requireOwner(current);
   await applySetupConfig(port, cfg.adapterId, chatId, draftConfigValues(cfg, model));
 }
 

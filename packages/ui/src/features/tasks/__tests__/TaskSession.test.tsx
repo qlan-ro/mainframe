@@ -30,7 +30,11 @@ beforeEach(() => {
   localStorage.clear();
   text = '';
   seedAdapters([{ id: 'claude', name: 'Claude', installed: true, models: [{ id: 'opus' }] } as unknown as AdapterInfo]);
-  aui.threads = { reload: async () => {}, switchToThread };
+  aui.threads = {
+    getState: () => ({ mainThreadId: switchToThread.mock.lastCall?.[0] ?? 'origin', threadItems: [] }),
+    reload: async () => {},
+    switchToThread,
+  };
   aui.composer = { getState: () => ({ text }), setText: (next: string) => void (text = next) };
   vi.mocked(createAcpSession).mockResolvedValue({ id: 'chat-1' } as Chat);
   vi.mocked(getChat).mockResolvedValue({ id: 'chat-1' } as Chat);

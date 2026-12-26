@@ -1,3 +1,4 @@
+import { watchOwner, requireOwner } from '../../chat/outbox/scope';
 import { moveDraft, scope } from '../../chat/outbox/outbox';
 import { archiveChat, discardChat } from '../../../lib/api/chats';
 import { pendingCheckout } from '../../git/pending-checkouts';
@@ -14,6 +15,7 @@ import {
 } from './new-thread-creation-settings';
 
 interface CreateWorkflow {
+  current: () => boolean;
   cfg: InitializedDraft;
   port: number;
   chatId?: string;
@@ -43,7 +45,7 @@ export function isCreatePending(localId: string): boolean {
 }
 
 function archiveAbandonedWorkflow(workflow: CreateWorkflow): void {
-  if (!workflow.chatId || workflow.applyingWorktree || workflow.archiveRequested) return;
+  if (!workflow.current() || !workflow.chatId || workflow.applyingWorktree || workflow.archiveRequested) return;
   workflow.archiveRequested = true;
   const chatId = workflow.chatId;
   const createdWorktree = workflow.cfg.pendingWorktree != null && workflow.cfg.worktreePath === undefined;
@@ -73,6 +75,7 @@ export function isCreateInFlight(localId: string): boolean {
 }
 
 function requireOwnedWorkflow(localId: string, workflow: CreateWorkflow): void {
+  requireOwner(workflow.current);
   if (!workflow.abandoned && workflows.get(localId) === workflow) return;
   archiveAbandonedWorkflow(workflow);
   throw new Error('The new session was closed before it started.');
@@ -86,6 +89,7 @@ function branchSwitch(cfg: InitializedDraft): Promise<boolean> | undefined {
 
 async function runWorkflow(localId: string, workflow: CreateWorkflow): Promise<{ remoteId: string }> {
   const { cfg, port } = workflow;
+  requireOwnedWorkflow(localId, workflow);
   const switching = branchSwitch(cfg);
   if (switching) {
     const switched = await switching;
@@ -119,6 +123,7 @@ function newWorkflow(localId: string, port: number, taskKey: TaskLink): CreateWo
   if (!stored) throw new Error(`new-thread-coordinator: no draft config for ${localId}`);
   const cfg = requireInitializedDraft(localId, stored);
   return {
+    current: watchOwner(),
     cfg: {
       ...cfg,
       ...(taskKey && { taskKey }),
@@ -136,6 +141,7 @@ type TaskLink = InitializedDraft['taskKey'];
 
 /** `taskKey`: of the message that starts the session, whatever the draft was given since. */
 export function createForLocal(localId: string, port: number, taskKey?: TaskLink): Promise<{ remoteId: string }> {
+  if (workflows.get(localId)?.current() === false) workflows.delete(localId);
   const existing = workflows.get(localId);
   if (existing?.promise) return existing.promise;
   let workflow: CreateWorkflow;
@@ -148,6 +154,7 @@ export function createForLocal(localId: string, port: number, taskKey?: TaskLink
   const place = scope(localId, port);
   const promise = runWorkflow(localId, workflow).then(
     (result) => {
+      requireOwner(workflow.current);
       if (workflows.get(localId) === workflow) workflows.delete(localId);
       moveDraft(localId, result.remoteId, place);
       publishLifecycle();

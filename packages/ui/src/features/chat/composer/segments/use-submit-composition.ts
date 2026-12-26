@@ -41,10 +41,12 @@
  * the same status-flip inline; see its docstring for why this is safe
  * without an adapter round-trip.
  */
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { checkDraftNotes } from '@/features/review/use-place-draft-notes';
-import { draftGeneration } from '@/features/sessions/new-thread/draft-generation';
+import { watchPlace } from '@/features/sessions/new-thread/draft-place';
+import { readDraft, subscribeDrafts } from '../../runtime/take-drafts';
+import { isEmptyDraft } from '../../runtime/draft-stash';
 import { mfToast } from '@/lib/toast';
 import { isKnowledgeCommand, saveKnowledgeCommand } from '@/features/projects/knowledge-command';
 import { useAui, useAuiState } from '@assistant-ui/react';
@@ -73,23 +75,15 @@ export type SubmitComposition = (mode?: EnterWhileRunning) => void;
 type Composer = ReturnType<typeof useAui>['composer'];
 
 function plainNote(threadId: string, composer: Composer) {
-  const segments = useComposerSegments.getState().byThread[threadId];
-  return (
-    !readLiveComposerState(composer).attachments.length &&
-    !getDraftConfig(threadId)?.task &&
-    !draftItemsOf(threadId).length &&
-    !sessionReferencesFor(threadId).size &&
-    !chosenFileFor(threadId) &&
-    !segments?.liveQuote &&
-    !segments?.committed.length
-  );
+  return isEmptyDraft(readDraft(threadId, [{ ...readLiveComposerState(composer), text: '' }]));
 }
 
 function submitKnowledge(threadId: string, composer: Composer, text: string) {
   const chat = chatControllerRegistry.get(threadId)?.getState().chatConfig;
   const runtime = composer.__internal_getRuntime?.();
+  const current = watchPlace(threadId);
   void saveKnowledgeCommand(chat?.noProject ? undefined : chat?.projectId, text, plainNote(threadId, composer), () => {
-    if (runtime !== composer.__internal_getRuntime?.()) return;
+    if (!current() || runtime !== composer.__internal_getRuntime?.()) return;
     if (readLiveComposerState(composer).text === text && plainNote(threadId, composer)) composer.reset();
   });
 }
@@ -121,22 +115,40 @@ function keepUnsent(threadId: string, composer: Composer, body: string, files: P
   });
 }
 
-/** The files may have changed under the comments, so a send looks once more, and stops when the person left meanwhile. */
+function contentAt(threadId: string, composer: Composer) {
+  const { text, attachments } = readLiveComposerState(composer);
+  const draft = readDraft(threadId, []);
+  // The check itself may relocate anchored lines. The anchor stays the same.
+  return JSON.stringify([draft, text, attachments], (_, value) => {
+    if (value?.kind !== 'code' || !value.anchor) return value;
+    const { startLine, endLine, locationState, ...original } = value;
+    return original;
+  });
+}
+
 function useCheckedNotes(threadId: string | undefined, submit: SubmitComposition): SubmitComposition {
-  // The main composer's runtime stays the same object when another session opens, so it cannot tell.
-  const shown = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    shown.current = threadId;
-    return () => void (shown.current = undefined);
-  }, [threadId]);
+  const { composer } = useAui();
+  const visit = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      visit.current++;
+    },
+    [threadId],
+  );
   return (mode) => {
-    const checking = threadId == null ? undefined : checkDraftNotes(threadId);
-    if (threadId == null || !checking) return submit(mode);
-    const generation = draftGeneration(threadId);
+    if (!threadId) return;
+    const checking = checkDraftNotes(threadId);
+    if (!checking) return submit(mode);
+    const here = watchPlace(threadId);
+    const before = contentAt(threadId, composer);
+    const started = visit.current;
     void checking.then(() => {
-      if (shown.current === threadId && generation === draftGeneration(threadId)) return submit(mode);
+      if (started === visit.current && here() && contentAt(threadId, composer) === before) return submit(mode);
       mfToast.error('Couldn’t send your message', {
-        description: 'You left the chat. It is still in the message box.',
+        description:
+          started !== visit.current || !here()
+            ? 'You left the chat. It is still in the message box.'
+            : 'The draft changed. Check it before sending again.',
       });
     });
   };
@@ -219,14 +231,15 @@ export function useCanSubmit(): boolean {
  */
 export function useHasDraft(): boolean {
   const threadId = useActiveThreadId();
-  const composed = useComposerSegments((s) => {
-    const composition = threadId ? s.byThread[threadId] : undefined;
-    if (composition?.liveQuote != null) return true;
-    // Dismissing a quote and erasing its reply can leave an empty segment behind.
-    return composition?.committed.some((segment) => segment.quote != null || segment.text !== '') ?? false;
+  const composed = useSyncExternalStore(subscribeDrafts, () => {
+    if (!threadId) return false;
+    const draft = readDraft(threadId, []);
+    // Deleting the last mention leaves its lookup entry behind.
+    return !isEmptyDraft({
+      ...draft,
+      rest: draft.rest && { ...draft.rest, bound: { ...draft.rest.bound, references: {} } },
+    });
   });
-  const typed = useAuiState((s) => (s.composer?.text ?? '') !== '');
-  const attached = useAuiState((s) => (s.composer?.attachments?.length ?? 0) > 0);
-  const itemCount = useDraftItems(threadId).length + (useDraftConfig(threadId ?? null)?.task ? 1 : 0);
-  return composed || typed || attached || itemCount > 0;
+  const typed = useAuiState((s) => (s.composer?.text ?? '') !== '' || (s.composer?.attachments?.length ?? 0) > 0);
+  return composed || typed;
 }

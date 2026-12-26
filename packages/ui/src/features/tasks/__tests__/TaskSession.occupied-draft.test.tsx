@@ -10,7 +10,13 @@ import {
   SETUP,
   switchTo,
 } from '../../sessions/runtime/__tests__/sessions-runtime-fixture';
-import { screen, waitFor } from '@testing-library/react';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import {
+  noteSessionKey,
+  typedNotesOf,
+  usePendingNotesStore,
+} from '@/features/editor/inline-comments/pending-notes-store';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
@@ -20,7 +26,8 @@ import { seedAdapters } from '@/store/adapters';
 import { getDraftConfig, useDraftConfigStore } from '../../sessions/runtime/draft-config';
 import { TaskSession } from '../TaskSession';
 
-vi.mock('@/lib/api/settings', () => ({ getProviderSettings: async () => ({ claude: { defaultModel: 'opus' } }) }));
+const providers = vi.hoisted(() => vi.fn(async () => ({ claude: { defaultModel: 'opus' } })));
+vi.mock('@/lib/api/settings', () => ({ getProviderSettings: providers }));
 
 const TASK = <TaskSession id="issue:p2:i1" projectId="p2" text="Fix the login" detail />;
 const start = async () => {
@@ -66,4 +73,32 @@ it('leaves the unfinished new session as it was when the task cannot start, and 
   expect(aui().threads.getState().mainThreadId).toBe(draft);
   expect(contentOf(draft)).toEqual(written);
   expect(configs()).toEqual(setups);
+});
+
+it('leaves a pending-only comment behind when starting a task', async () => {
+  seed();
+  vi.mocked(listChats).mockResolvedValue([{ id: 'task-chat', projectId: 'p2' } as Chat]);
+  vi.mocked(createAcpSession).mockResolvedValue({ id: 'task-chat' } as Chat);
+  mount(TASK);
+  const draft = await openDraft();
+  const note = { id: 'n', text: 'unfinished', filePath: 'a', lineContent: 'a', startLine: 1, endLine: 1 };
+  act(() => usePendingNotesStore.getState().put(noteSessionKey(draft, 'p1'), note));
+  await start();
+  expect(aui().threads.getState().mainThreadId).toBe('task-chat');
+  expect(typedNotesOf(draft)).toEqual([note]);
+  expect(getDraftConfig(draft)).toEqual(SETUP);
+});
+
+it('cancels task creation when the worker changes during the provider read', async () => {
+  seed();
+  mount(TASK);
+  const draft = await openDraft();
+  const worker = getActiveDaemon();
+  providers.mockImplementationOnce(async () => {
+    setActiveDaemon({ ...worker, id: 'other' });
+    return { claude: { defaultModel: 'opus' } };
+  });
+  await start();
+  expect(aui().threads.getState().mainThreadId).toBe(draft);
+  expect(createAcpSession).not.toHaveBeenCalled();
 });

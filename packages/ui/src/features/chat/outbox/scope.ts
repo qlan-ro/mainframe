@@ -2,6 +2,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { workerDatabase } from '@/lib/daemon/worker-database';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { useCloudAccount } from '@/features/cloud/account';
+import { draftGeneration } from '@/features/sessions/new-thread/draft-generation';
 import type { OutboxRecord } from './record';
 
 export const cloudId = () => useCloudAccount.getState().account?.profile.id;
@@ -23,4 +24,14 @@ export function belongs(record: Pick<OutboxRecord, 'worker' | 'account' | 'datab
 
 export function isHere(record: OutboxRecord, chat?: string): boolean {
   return belongs(record, scope('')) && (chat === undefined || chat === record.chat);
+}
+
+export function watchOwner() {
+  const place = scope('');
+  const generation = draftGeneration('');
+  return () => generation === draftGeneration('') && place.cloud === cloudId() && belongs(place, scope(''));
+}
+
+export function requireOwner(current: () => boolean) {
+  if (!current()) throw new Error('The worker or account changed.');
 }

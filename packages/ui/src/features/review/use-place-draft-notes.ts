@@ -5,6 +5,7 @@ import {
   useDraftContent,
   useDraftItems,
 } from '@/features/chat/composer/draft-content/draft-content-store';
+import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -26,9 +27,15 @@ async function readText(...file: Parameters<typeof getFileForView>): Promise<str
 /** The daemon puts these in place of bytes that are not text. */
 const isGarbled = (text: string, source: string) => text.includes('\uFFFD') && !source.includes('\uFFFD');
 
-async function placeNotes(threadId: string, filePath: string, text: string | null): Promise<void> {
+async function placeNotes(
+  threadId: string,
+  filePath: string,
+  text: string | null,
+  current: () => boolean,
+): Promise<void> {
   // It brings the diff editor's code along, which a composer alone should not load.
   const { locateNote } = await import('./locate-note');
+  if (!current()) return;
   for (const item of draftItemsOf(threadId)) {
     if (item.kind !== 'code' || !item.anchor || item.filePath !== filePath) continue;
     const { anchor, startLine, endLine } = item;
@@ -65,9 +72,11 @@ export function usePlaceDraftNotes(active: boolean, revision?: unknown): void {
   const check = useCallback(
     async (isStale: () => boolean = () => false) => {
       if (!wanted) return;
+      const here = watchPlace(threadId);
+      const current = () => here() && !isStale();
       const reads = (JSON.parse(paths) as string[]).map(async (path) => {
         const text = await readText(port, projectId, path, { chatId, folder: draftFolder });
-        if (!isStale() && text !== undefined) await placeNotes(threadId, path, text);
+        if (current() && text !== undefined) await placeNotes(threadId, path, text, current);
       });
       await Promise.all(reads);
     },

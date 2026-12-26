@@ -1,3 +1,4 @@
+import { requireOwner, watchOwner } from '@/features/chat/outbox/scope';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { pickedFolder } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
 import { getAdapters, getEffectiveModel } from '@/lib/api/adapters';
@@ -10,6 +11,7 @@ import { resolveDefaultAdapterId } from './default-adapter';
 import { resolveDraftDefaults } from './resolve-draft-defaults';
 
 export interface InitializeDraftArgs {
+  current?: () => boolean;
   localId: string;
   /** null means "No project" (todo #346). */
   projectId: string | null;
@@ -28,6 +30,7 @@ export interface InitializeDraftArgs {
 }
 
 export async function initializeDraft(args: InitializeDraftArgs): Promise<DraftCfg> {
+  const current = args.current ?? watchOwner();
   const retry = () => initializeDraft(args);
   const store = useNewThreadReady.getState();
   const attempt = store.beginInitialization(args.localId, retry, args.projectId);
@@ -37,10 +40,12 @@ export async function initializeDraft(args: InitializeDraftArgs): Promise<DraftC
       getProviderSettings(args.port),
       args.adapters.length ? args.adapters : getAdapters(args.port),
     ]);
+    requireOwner(current);
     const adapterId = args.adapterId ?? resolveDefaultAdapterId(args.defaultAdapterId, adapters);
     const adapter = adapters.find((candidate) => candidate.id === adapterId);
     if (!adapter) throw new Error(`Cannot initialize draft: adapter ${adapterId} is unavailable`);
     const resolved = await resolveSnapshot(args, adapter, providers[adapterId]);
+    requireOwner(current);
     const snapshot: DraftCfg = args.temporary !== undefined ? { ...resolved, temporary: args.temporary } : resolved;
     const initialization = useNewThreadReady.getState().getInitialization(args.localId);
     if (initialization.attempt !== attempt) return getDraftConfig(args.localId) ?? snapshot;

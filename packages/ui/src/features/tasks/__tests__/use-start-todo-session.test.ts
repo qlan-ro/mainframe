@@ -11,7 +11,11 @@ let composerText = '';
 
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({
-    threads: { reload, switchToThread },
+    threads: {
+      reload,
+      switchToThread,
+      getState: () => ({ mainThreadId: switchToThread.mock.lastCall?.[0] ?? 'origin', threadItems: [] }),
+    },
     composer: { setText, addAttachment, getState: () => ({ text: composerText }) },
   }),
 }));
