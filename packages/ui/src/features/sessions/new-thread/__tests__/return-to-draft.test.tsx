@@ -80,12 +80,7 @@ it('keeps the task tile after visiting another worker then choosing New in the s
   await flush();
   await openSession();
   expect(waitingDrafts()).toHaveLength(1);
-  await act(async () => {
-    fireEvent.click(screen.getByText('New in P1'));
-    await new Promise((r) => setTimeout(r, 40));
-  });
-  await flush();
-  expect(getDraftConfig(main())?.projectId).toBe('p1');
+  await begin();
   expect(screen.getByText('Water plants')).toBeVisible();
 });
 
