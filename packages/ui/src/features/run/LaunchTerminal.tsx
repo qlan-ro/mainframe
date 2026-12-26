@@ -91,7 +91,8 @@ function useOutput(id: string, entries: LogEntry[], replays: RefObject<number>) 
     if (old.length) {
       replays.current += 1;
       term.write(textOf(old), () => {
-        replays.current -= 1;
+        // A terminal thrown away in the meantime was already taken off the count.
+        if (getCachedTerminal(id)?.term === term) replays.current -= 1;
       });
     }
     if (old.length < fresh.length) term.write(textOf(fresh.filter((entry) => !old.includes(entry))));

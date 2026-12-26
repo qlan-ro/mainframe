@@ -150,7 +150,7 @@ function LaunchRows() {
     <div className="px-2 py-1">
       <StateRow
         state="failed"
-        message="Couldn’t load launch configurations"
+        message="Couldn’t load"
         reason={configsFailure}
         onRetry={refetch}
         testId="workspace-picker-launch-retry"

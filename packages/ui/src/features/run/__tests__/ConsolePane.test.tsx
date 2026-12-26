@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useSandboxStore } from '@/store/sandbox';
@@ -147,13 +148,13 @@ describe('a large paste', () => {
     const api = await import('@/lib/api/launch');
     vi.spyOn(api, 'launchTerminal').mockReturnValue({ attach: async () => run.id, write });
     useSandboxStore.getState().setProcessStatus(SCOPE, 'dev', 'running');
-    render(dev);
+    render(dev, { wrapper: StrictMode });
     await waitFor(() => expect(write).toHaveBeenCalled());
     [...cache.values()][0]!.term.input(paste);
     return taken;
   }
 
-  it('reaches the program whole and in order', async () => {
+  it('reaches the program whole and in order, also when React mounts the terminal twice', async () => {
     const taken = await openWith({ id: 'first', room: Infinity });
     await waitFor(() => expect(taken.join('')).toBe(paste));
     expect(taken.join('')).not.toContain('\uFFFD');

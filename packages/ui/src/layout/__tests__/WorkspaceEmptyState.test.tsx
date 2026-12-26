@@ -100,9 +100,7 @@ it.each([
 ])('says why the launch configs could not be loaded, %s, and tries again', (_name, configs) => {
   Object.assign(project, { configs, configsState: 'failed', configsFailure: 'launch.json is not valid JSON' });
   render(<WorkspaceEmptyState />);
-  expect(screen.getByRole('alert')).toHaveTextContent(
-    'Couldn’t load launch configurations · launch.json is not valid JSON',
-  );
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load · launch.json is not valid JSON');
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(project.refetch).toHaveBeenCalledOnce();
 });
