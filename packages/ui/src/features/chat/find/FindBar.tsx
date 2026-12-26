@@ -1,13 +1,15 @@
-import React, { useEffect, useRef, useCallback } from 'react';
-import { X, ChevronUp, ChevronDown } from 'lucide-react';
+import { FindResults } from './FindResults';
+import React, { useContext, useEffect, useRef, useCallback } from 'react';
+import { X, ChevronUp, ChevronDown, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { findPosition, useFindInChatStore } from './find-in-chat-store';
+import { findPosition, FindContext } from './find-in-chat-store';
 import { useLegacyFind } from './legacy-find';
 import { focusVisibleComposer } from '../composer/focus-composer';
 
 /** Focuses the field when find opens; closing find gives the keyboard back to what had it, else to the composer. */
 function useFindFocus() {
-  const isOpen = useFindInChatStore((s) => s.isOpen);
+  const useFind = useContext(FindContext);
+  const isOpen = useFind((s) => s.isOpen);
   const inputRef = useRef<HTMLInputElement>(null);
   const cameFrom = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -23,29 +25,32 @@ function useFindFocus() {
   }, []);
   const close = useCallback(() => {
     const target = cameFrom.current;
-    useFindInChatStore.getState().close();
+    useFind.getState().close();
     target?.focus({ preventScroll: true });
     if (!target || document.activeElement !== target) focusVisibleComposer();
-  }, []);
+  }, [useFind]);
   return { inputRef, onFocus, close };
 }
 
-function useFindKeyboard(close: () => void) {
-  const { next, prev } = useFindInChatStore();
+function useFindKeyboard(close: () => void, choose: () => void, listing: boolean) {
+  const useFind = useContext(FindContext);
+  const { next, prev } = useFind();
   return useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       if (!['Enter', 'Escape', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
       event.preventDefault();
       if (event.key === 'Escape') close();
+      else if (event.key === 'Enter' && listing && !event.shiftKey) choose();
       else if (event.key === 'ArrowUp' || (event.key === 'Enter' && event.shiftKey)) prev();
       else next();
     },
-    [next, prev, close],
+    [next, prev, close, choose, listing],
   );
 }
 
 function FindNavigation({ count, close }: { count: number; close: () => void }) {
-  const { prev, next } = useFindInChatStore();
+  const useFind = useContext(FindContext);
+  const { prev, next } = useFind();
   const buttons = [
     { id: 'prev', label: 'Previous match', action: prev, Icon: ChevronUp },
     { id: 'next', label: 'Next match', action: next, Icon: ChevronDown },
@@ -67,39 +72,54 @@ function FindNavigation({ count, close }: { count: number; close: () => void }) 
 }
 
 export function FindBar(): React.ReactElement | null {
-  const { isOpen, serverTotal, loading, error, truncated, query, matches, activeIndex, setQuery } =
-    useFindInChatStore();
+  const useFind = useContext(FindContext);
+  const { isOpen, serverTotal, loading, error, truncated, query, matches, activeIndex, setQuery } = useFind();
   const { current, total: count } = findPosition({ serverTotal, matches, activeIndex });
   const { inputRef, onFocus, close } = useFindFocus();
-  const handleKeyDown = useFindKeyboard(close);
+  const [list, setList] = React.useState(false);
+  const [root, setRoot] = React.useState<Element | null>(null);
+  const choose = (index = activeIndex) => {
+    setList(false);
+    useFind.setState((s) => ({ activeIndex: index, unseen: false, navigation: s.navigation + 1 }));
+    inputRef.current?.focus();
+  };
+  const handleKeyDown = useFindKeyboard(close, () => choose(), list && !!matches.length);
   useLegacyFind();
   if (!isOpen) return null;
   return (
     <div
       data-testid="find-bar"
-      className="flex items-center gap-2 border-b border-border bg-card px-[12px] py-[6px] text-xs"
+      className="relative flex items-center gap-2 border-b border-border bg-card px-[12px] py-[6px] text-meta"
     >
-      <input
-        ref={inputRef}
-        data-testid="thread-find-input"
-        type="text"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        onFocus={onFocus}
-        onKeyDown={handleKeyDown}
-        placeholder="Find in chat…"
-        aria-label="Find in chat"
-        className={cn(
-          'min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-sm text-foreground',
-          'placeholder:text-muted-foreground focus:focus-line-inset',
-        )}
-      />
-      <span className="min-w-[3rem] shrink-0 text-center text-muted-foreground">
-        {query ? `${current}/${count}` : ''}
-      </span>
-      {loading && <span role="status">Searching...</span>}
+      <div className="relative flex min-w-0 flex-1 items-center rounded border border-border bg-background has-[input:focus-visible]:focus-line-inset">
+        <Search aria-hidden className="ml-2 size-3.5 shrink-0 text-muted-foreground" />
+        <input
+          ref={inputRef}
+          data-testid="thread-find-input"
+          type="text"
+          value={query}
+          onChange={(event) => {
+            setList(true);
+            setRoot(event.target.closest('[data-testid="chat-thread"]'));
+            setQuery(event.target.value);
+          }}
+          onFocus={onFocus}
+          onKeyDown={handleKeyDown}
+          placeholder="Find in chat…"
+          aria-label="Find in chat"
+          className={cn(
+            'min-w-0 flex-1 bg-transparent px-2 outline-none py-1 text-sm text-foreground',
+            'placeholder:text-muted-foreground',
+          )}
+        />
+        <span className="min-w-0 truncate pr-2 text-center text-muted-foreground">
+          {query ? (count ? `${current} of ${count}` : 'No results in messages') : ''}
+        </span>
+      </div>
+      {loading && <span role="status">Searching…</span>}
       {truncated && <span data-testid="thread-find-limit">Stepping through the newest 2,000 matches</span>}
       {error && <span role="alert">{error}</span>}
+      {list && query && !!matches.length && <FindResults root={root} onChoose={choose} />}
       <FindNavigation count={count} close={close} />
     </div>
   );

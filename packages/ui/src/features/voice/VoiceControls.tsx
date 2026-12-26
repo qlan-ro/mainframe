@@ -26,7 +26,7 @@ export function MuteButton({ snapshot, testId }: { snapshot: VoiceSnapshot; test
   );
 }
 
-/** One press to talk, one to send. The same button stays in every phase, so the keyboard keeps its place. */
+/** One press to talk, one to transcribe. The same button stays in every phase, so the keyboard keeps its place. */
 function TalkButton({ phase }: { phase: VoicePhase }) {
   const talk = useRef<HTMLButtonElement>(null);
   const recording = phase === 'listening';
@@ -60,7 +60,7 @@ function TalkButton({ phase }: { phase: VoicePhase }) {
         }}
       >
         {recording ? (
-          'Send'
+          'Finish dictation'
         ) : (
           <>
             <MicIcon /> Talk

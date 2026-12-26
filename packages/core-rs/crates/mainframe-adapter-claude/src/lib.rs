@@ -57,6 +57,7 @@ mod quota_parse;
 mod quota_pull;
 mod quota_rate_limit;
 mod quota_usage;
+mod recent_folders;
 pub mod session;
 mod session_control;
 mod skill_path;

@@ -5,6 +5,7 @@ import type { DestinationClient } from './destinations';
 
 /** `clone` names the repository's project. `into` is the project there that has no code yet and gets it. */
 export type Landing = { projectId: string } | { clone: string; folder: string; into?: string };
+export type MoveChoice = { adapterId: string } & Landing;
 
 /** A project made from a name or an invitation has no code until a folder is added to it. */
 export const lacksCode = ({ kind, git }: Pick<Project, 'kind' | 'git'>) => kind === 'named' && git === false;

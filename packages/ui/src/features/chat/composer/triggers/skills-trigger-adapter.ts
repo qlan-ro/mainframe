@@ -11,6 +11,7 @@ const toItem = (s: Skill): TriggerItem => ({
   type: 'skill',
   label: s.displayName || s.name,
   description: s.description,
+  ...(s.argumentHint && { argumentHint: s.argumentHint }),
 });
 
 export function buildSkillsTriggerAdapter(skills: Skill[]): TriggerAdapter {
@@ -23,7 +24,9 @@ export function buildSkillsTriggerAdapter(skills: Skill[]): TriggerAdapter {
     search: (q) => {
       const needle = q.toLowerCase();
       return skills
-        .filter((s) => `${s.name} ${s.displayName} ${s.description}`.toLowerCase().includes(needle))
+        .filter((s) =>
+          `${s.name} ${s.invocationName ?? ''} ${s.displayName} ${s.description}`.toLowerCase().includes(needle),
+        )
         .map(toItem);
     },
   };

@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
-import { click, confirm, get, git, renderPopover, threads } from './branch-popover-fixture';
+import { click, confirm, get, git, openFlyout, renderPopover, threads, type } from './branch-popover-fixture';
 
 function session(id: string, path: string, updatedAt: number, branchName?: string) {
   return {
@@ -63,4 +63,40 @@ it('counts the other sessions that a new branch switches too', async () => {
   await renderPopover();
   click('new-branch');
   expect(get('new-branch-dialog')).toHaveTextContent('atlas switches to it at once, also for the other session');
+});
+
+it('leaves the question to the menu it opened from, and asks it once', async () => {
+  threads.threadItems = [session('chat', '/wt/wt-dir', 1)];
+  const mayCheckout = vi.fn().mockResolvedValue(true);
+  await renderPopover({ mayCheckout });
+  click('branch-row-feat/login');
+  await waitFor(() => expect(git.gitCheckout).toHaveBeenCalledTimes(1));
+  expect(mayCheckout).toHaveBeenCalledExactlyOnceWith('feat/login');
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+it('asks before a new branch switches the folder of an agent that waits for an answer', async () => {
+  const waiting = session('chat', '/wt/wt-dir', 1);
+  Object.assign(waiting.custom, { isRunning: false, displayStatus: 'waiting' });
+  threads.threadItems = [waiting];
+  confirm.mockResolvedValue(false);
+  await renderPopover();
+  click('new-branch');
+  type('new-branch-name', 'feat/new');
+  click('new-branch-create');
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  expect(git.gitCreateBranch).not.toHaveBeenCalled();
+  expect(get('new-branch-name')).toHaveValue('feat/new');
+});
+
+it('keeps the branch name and leaves the busy folder alone when switching is declined', async () => {
+  const mayCheckout = vi.fn().mockResolvedValue(false);
+  await renderPopover({ mayCheckout });
+  openFlyout('feat/login');
+  click('submenu-new-branch-from');
+  type('new-branch-name', 'feat/new');
+  click('new-branch-create');
+  await waitFor(() => expect(mayCheckout).toHaveBeenCalledWith('feat/new'));
+  expect(git.gitCreateBranch).not.toHaveBeenCalled();
+  expect(get('new-branch-name')).toHaveValue('feat/new');
 });

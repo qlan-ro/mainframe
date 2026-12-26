@@ -1,25 +1,21 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { useAui, useAuiState } from '@assistant-ui/react';
 import { CircleAlert, Loader2, XIcon } from 'lucide-react';
 import { PencilIcon } from '@/components/ui/glyphs';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { mfToast } from '@/lib/toast';
+import { useShallow } from 'zustand/react/shallow';
+import { useUnsentMessages } from '../unsent/unsent-store';
 import { confirmQueuedMessage } from '@/lib/api/chats';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { queueAction, report } from './queue-action';
+import { useHeldRowsOf, useTakeBack, useTranscriptIds } from './use-take-back';
 import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { ComposerHint } from '../composer-card-context';
-import { useComposerEdit } from '../edit/composer-edit-context';
-import { appendQueuedDraft } from './copy-queued-to-composer';
-import { sendHeldLabel } from './held-batch';
 import { focusVisibleComposer } from '../focus-composer';
 import { CLAIM_MS, settled, useHeldQueue, type HeldMessage } from './held-queue-store';
-
-const NO_ROWS: readonly HeldMessage[] = [];
 
 interface QueueRow {
   messageId: string;
@@ -38,8 +34,7 @@ interface QueueRow {
 }
 
 const DELIVERY_FAILURE: Record<string, string> = {
-  'context-lost':
-    'The worker restarted and lost the private instructions. Copy the message, then remove the queued original before sending.',
+  'context-lost': 'Not sent: the worker restarted and lost its private instructions. Edit it to send it again.',
   rejected: 'The message was not sent. The queue is paused.',
   unconfirmed: 'Not confirmed by the agent. It may have been received.',
 };
@@ -72,7 +67,7 @@ function IconAction({
         data-testid={testId}
         aria-label={`${label} queued message`}
         onClick={onClick}
-        className="size-6 rounded-sm text-muted-foreground hover:bg-sidebar-accent"
+        className="opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 size-6 rounded-sm text-muted-foreground hover:bg-sidebar-accent"
       >
         {children}
       </Button>
@@ -80,7 +75,7 @@ function IconAction({
   );
 }
 
-function Row({ row }: { row: QueueRow }) {
+function Row({ row, number, alone }: { row: QueueRow; number: number; alone: boolean }) {
   const text = visibleMessageText(row.content);
   const files = row.attachments > 0 ? `${row.attachments} file${row.attachments === 1 ? '' : 's'}` : '';
   return (
@@ -91,7 +86,7 @@ function Row({ row }: { row: QueueRow }) {
       data-failed={row.failure ? true : undefined}
       data-sending={row.sending || undefined}
       className={cn(
-        'flex min-h-8 min-w-0 items-center gap-2 rounded-md py-0.5 pr-0.5 pl-2.5 text-body motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1',
+        'group/row flex min-h-8 min-w-0 items-center gap-2 rounded-md py-0.5 pr-0.5 pl-2.5 text-body motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1',
         row.failure ? 'bg-fail/6 ring-1 ring-fail/28 ring-inset' : 'bg-queue-well',
       )}
     >
@@ -106,16 +101,17 @@ function Row({ row }: { row: QueueRow }) {
               role={row.sending ? 'status' : undefined}
               className="shrink-0 self-center text-caption/[1.45] font-semibold text-muted-foreground"
             >
-              {row.note ?? 'Queued'}
+              {row.note ?? (alone ? 'Queued' : number)}
             </span>
           )}
           <span className="min-w-0 truncate" title={text} data-testid="chat-queued-bubble">
-            {[text, files].filter(Boolean).join(' · ')}
+            {text}
           </span>
         </span>
         {row.failure && <span className="text-meta/[1.3] text-fail">{row.failure}</span>}
         {row.detail && <span className="text-meta/[1.3] text-muted-foreground">{row.detail}</span>}
       </span>
+      {files && <span className="shrink-0 text-xs text-muted-foreground">{files}</span>}
       {row.onMarkSent && (
         <Button type="button" variant="ghost" size="xs" onClick={row.onMarkSent} className="shrink-0">
           Mark as sent
@@ -148,10 +144,10 @@ function Row({ row }: { row: QueueRow }) {
   );
 }
 
-function useQueuedRows(): QueueRow[] {
+type TakeBack = ReturnType<typeof useTakeBack>;
+
+function useQueuedRows(takeBack: TakeBack): QueueRow[] {
   const extras = useChatExtras();
-  const { startEdit } = useComposerEdit();
-  const { composer } = useAui();
   const queued = Object.values(extras?.queued ?? {})
     .filter((ref): ref is QueuedMessageRef => ref != null && ref.steered !== true)
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
@@ -176,91 +172,75 @@ function useQueuedRows(): QueueRow[] {
         delivery === 'unconfirmed' && extras
           ? () => void confirmQueuedMessage(extras.port, chatId, messageId).catch(report('mark as sent'))
           : undefined,
-      action: extras && queueAction(row, extras, composer, canResume),
-      onEdit: delivery
-        ? undefined
-        : () =>
-            startEdit({
-              messageId,
-              content,
-              recover: extras
-                ? async (replacement) => {
-                    const failed = await appendQueuedDraft(composer, extras.port, chatId, replacement, attachmentIds);
-                    mfToast.info('This message was already sent. Your edit is still in the composer.', {
-                      description: failed.length ? `Could not copy: ${failed.join(', ')}` : undefined,
-                    });
-                  }
-                : undefined,
-            }),
+      action: extras && queueAction(row, extras, canResume),
+      onEdit: () => takeBack.editQueued(row),
       onRemove: () => void extras?.cancelQueued(messageId).catch(report('remove')),
     };
   });
 }
 
-function useHeldRows(): QueueRow[] {
+/** Refused, possibly arrived, or being sent: what waits for the field or is in it is no row. */
+function useHeldRows(takeBack: TakeBack): QueueRow[] {
   const extras = useChatExtras();
   const chatId = extras?.state.chatId ?? '';
-  const { startEdit } = useComposerEdit();
-  const held = useHeldQueue((s) => s.byChat[chatId] ?? NO_ROWS);
-  const sentIds = useAuiState((s) =>
-    s.thread.messages
-      .filter((m) => held.some((row) => row.messageId === m.id))
-      .map((m) => m.id)
-      .join('\n'),
-  );
+  const held = useHeldRowsOf(chatId);
+  const sentIds = useTranscriptIds(held.length > 0);
   // One that reached the conversation after all is not held any more: forget it.
   useEffect(() => {
-    for (const id of sentIds.split('\n')) if (id) useHeldQueue.getState().remove(chatId, id);
+    const sent = new Set(sentIds.split('\n'));
+    const { byChat, remove } = useHeldQueue.getState();
+    for (const { messageId } of byChat[chatId] ?? []) if (sent.has(messageId)) remove(chatId, messageId);
   }, [sentIds, chatId]);
   const now = useClaimClock(held);
-  const queuedIds = new Set(Object.values(extras?.queued ?? {}).map((ref) => ref.messageId));
-  const rows = held
-    .filter((row) => !sentIds.split('\n').includes(row.messageId) && !queuedIds.has(row.messageId))
-    .map((row) => settled(row, now));
+  const known = new Set([...sentIds.split('\n'), ...Object.values(extras?.queued ?? {}).map((ref) => ref.messageId)]);
+  const rows = held.map((row) => settled(row, now)).filter((row) => !known.has(row.messageId));
   const busy = rows.some((row) => row.claim);
-  return rows.map((row, index) => {
-    const base = { messageId: row.messageId, content: row.content, attachments: row.attachmentIds?.length ?? 0 };
-    // On its way, or about to be: nothing to press until it is sent or comes back.
-    if (row.claim) {
-      const { started } = row.claim;
-      return { ...base, note: started ? 'Sending…' : 'Waiting', leaving: true, sending: started };
-    }
-    return {
-      ...base,
-      failure: heldFailure(row, index),
-      note: 'Waiting',
-      action:
-        index === 0 && !busy
-          ? {
-              label: sendHeldLabel(rows),
+  return rows
+    .filter((row) => !row.back && (row.claim || row.unconfirmed || row.refused !== undefined))
+    .map((row) => {
+      const base = { messageId: row.messageId, content: row.content, attachments: row.attachmentIds?.length ?? 0 };
+      // On its way, or about to be: nothing to press until it is sent or comes back.
+      if (row.claim) {
+        const { started } = row.claim;
+        return { ...base, note: started ? 'Sending…' : undefined, leaving: true, sending: started };
+      }
+      return {
+        ...base,
+        failure: row.unconfirmed ? UNCONFIRMED : `Not sent: ${row.refused}`,
+        action: busy
+          ? undefined
+          : {
+              label: row.unconfirmed ? 'Send again (may duplicate)' : 'Send now',
               testId: 'chat-queued-send-now',
               onClick: () => {
                 void extras?.sendHeld(row.messageId).catch(report('send'));
                 focusVisibleComposer();
               },
-            }
-          : undefined,
-      onEdit: () =>
-        startEdit({ messageId: row.messageId, content: row.content, save: saveHeld(chatId, row.messageId) }),
-      onRemove: () => useHeldQueue.getState().remove(chatId, row.messageId),
-    };
-  });
-}
-
-function heldFailure(row: HeldMessage, index: number): string | undefined {
-  if (row.unconfirmed) return UNCONFIRMED;
-  if (row.refused) return `Not sent: ${row.refused}`;
-  return index === 0 ? 'Not sent: the session stopped.' : undefined;
+            },
+        onEdit: () => takeBack.editHeld(row),
+        onRemove: () => useHeldQueue.getState().remove(chatId, row.messageId),
+      };
+    });
 }
 
 const UNCONFIRMED = 'It may already have reached the agent. Check the conversation before sending it again.';
 
-/** An edit never fails in silence: a row on its way is not changed. */
-const saveHeld = (chatId: string, messageId: string) => async (content: string) => {
-  if (!useHeldQueue.getState().edit(chatId, messageId, content)) {
-    throw new Error('This message is being sent, or is gone.');
-  }
-};
+/** A failed send the daemon has after all is no longer offered, so it cannot go out twice. */
+function useArrivedSends(): void {
+  const extras = useChatExtras();
+  const chatId = extras?.state.chatId;
+  const failed = useUnsentMessages(
+    useShallow((s) => s.entries.filter((entry) => entry.failure && entry.threadId === chatId).map(({ id }) => id)),
+  );
+  const transcript = useTranscriptIds(failed.length > 0);
+  const queued = Object.values(extras?.queued ?? {}).map((ref) => ref.messageId);
+  const known = failed.length > 0 ? [...transcript.split('\n'), ...queued].join('\n') : '';
+  const reconcile = extras?.reconcileKnown;
+  const waiting = failed.join('\n');
+  useEffect(() => {
+    if (waiting && known.trim()) void reconcile?.(new Set(known.split('\n')));
+  }, [waiting, known, reconcile]);
+}
 
 /** The time, read again whenever a claim runs out. */
 function useClaimClock(held: readonly HeldMessage[]): number {
@@ -275,19 +255,36 @@ function useClaimClock(held: readonly HeldMessage[]): number {
 }
 
 export function QueuedRows() {
-  const held = useHeldRows();
-  const rows = [...held.filter((row) => !row.leaving), ...useQueuedRows(), ...held.filter((row) => row.leaving)];
-  if (rows.length === 0) return null;
+  useArrivedSends();
+  const takeBack = useTakeBack();
+  const held = useHeldRows(takeBack);
+  const queued = useQueuedRows(takeBack);
+  const rows = [...held.filter((row) => !row.leaving), ...queued, ...held.filter((row) => row.leaving)];
+  const { stopped } = takeBack;
   return (
-    <div
-      role="list"
-      aria-label="Queued messages"
-      data-testid="chat-composer-queue"
-      className="mb-2 flex max-h-40 flex-col gap-1.5 overflow-y-auto"
-    >
-      {rows.map((row) => (
-        <Row key={row.messageId} row={row} />
-      ))}
-    </div>
+    <>
+      {stopped > 0 && (
+        <p
+          role="status"
+          data-testid="composer-stopped"
+          className="mb-2 flex items-center gap-2 rounded-md bg-fail/6 px-2.5 py-1.5 text-body text-fail ring-1 ring-fail/28 ring-inset"
+        >
+          <CircleAlert className="size-4 shrink-0" aria-hidden />
+          {stopped === 1 ? 'Not sent: the session stopped.' : `${stopped} messages not sent: the session stopped.`}
+        </p>
+      )}
+      {rows.length > 0 && (
+        <div
+          role="list"
+          aria-label="Queued messages"
+          data-testid="chat-composer-queue"
+          className="mb-2 flex max-h-40 flex-col gap-1.5 overflow-y-auto"
+        >
+          {rows.map((row, index) => (
+            <Row number={index + 1} alone={rows.length === 1} key={row.messageId} row={row} />
+          ))}
+        </div>
+      )}
+    </>
   );
 }

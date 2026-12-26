@@ -54,7 +54,7 @@ describe('held queue store (C10)', () => {
     store().hold('chat-temp', ref('m1', 1, 'private words'), { temporary: true });
     store().hold('chat-1', ref('m2', 2, 'saved'));
     expect(localStorage.getItem(KEY)).not.toContain('private words');
-    store().claimFrom('chat-temp', 'm1', 'p1');
+    store().claimOne('chat-temp', 'm1', 'p1');
     store().startSending('chat-temp', 'm1', 'p1', 'key-m1');
 
     expect(Object.keys(stored())).toEqual(['chat-1']);
@@ -66,7 +66,7 @@ describe('held queue store (C10)', () => {
     store().hold('chat-1', ref('m1', 1));
     storeElsewhere({ 'chat-2': [{ messageId: 'theirs', content: 'theirs', timestamp: 't' }] });
     // Sent over there: nothing left to claim here.
-    expect(store().claimFrom('chat-1', 'm1', 'p1')).toEqual([]);
+    expect(store().claimOne('chat-1', 'm1', 'p1')).toEqual([]);
     expect(Object.keys(store().byChat)).toEqual(['chat-2']);
 
     storeElsewhere({ 'chat-3': [{ messageId: 'x', content: 'theirs', timestamp: 't' }] });
@@ -99,12 +99,17 @@ describe('a row being sent', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  const claim = (messageId: string, press = 'p1') => store().claimFrom('chat-1', messageId, press);
+  const claim = (messageId: string, press = 'p1') => store().claimOne('chat-1', messageId, press);
+  /** The phone sends every row it shows with one press. */
+  const claimBoth = (press = 'p1') => {
+    const shown = ids('chat-1').map((messageId) => ({ messageId, content: messageId }));
+    return store().claimShown('chat-1', shown, press, new Set());
+  };
   const start = (messageId: string, press = 'p1') =>
     store().startSending('chat-1', messageId, press, `key-${messageId}`);
   const claims = () => stored()['chat-1'].map((row: { claim?: { press: string } }) => row.claim?.press);
 
-  it('is claimed once, with the rows behind it, and not edited meanwhile; the one before it stays free', () => {
+  it('is claimed once and not edited meanwhile; the others stay free', () => {
     expect(claim('m2').map((row) => row.messageId)).toEqual(['m2']);
     expect([claim('m1'), claim('m2')]).toEqual([[], []]);
     expect(store().edit('chat-1', 'm2', 'changed')).toBe(false);
@@ -117,7 +122,7 @@ describe('a row being sent', () => {
   });
 
   it('stays stored while its prompt is out, and a window that quits gives it back unconfirmed, with its key', () => {
-    claim('m1');
+    claimBoth();
     start('m1');
     expect(claims()).toEqual(['p1', 'p1']);
 
@@ -135,7 +140,7 @@ describe('a row being sent', () => {
   });
 
   it('is lost to a window that leaves it too long, while each one sent renews the rows behind it', () => {
-    claim('m1');
+    claimBoth();
     vi.setSystemTime(NOW + CLAIM_MS - 1);
     expect(start('m1')).toBe(true);
     store().remove('chat-1', 'm1');
@@ -147,9 +152,9 @@ describe('a row being sent', () => {
   });
 
   it('goes out once, only for the press that claimed it, and is given back only by that press', () => {
-    claim('m1');
+    claimBoth();
     store().releaseUnsent('chat-1');
-    claim('m1', 'p2');
+    claimBoth('p2');
 
     expect(start('m1')).toBe(false);
     store().releasePress('chat-1', 'p1');

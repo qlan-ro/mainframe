@@ -283,6 +283,7 @@ async fn a_chat_that_opened_on_another_worker_leaves_the_list_but_can_still_be_r
         worker_id: "worker:studio".into(),
         project_id: "there".into(),
         fingerprint: "print".into(),
+        left_out: Vec::new(),
     };
     let store = move |db: &mainframe_db::DatabaseManager| commit(db.connection(), &id, &record);
     ctx.core.db.call(store).await.unwrap();

@@ -1,14 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { mfToast } from '@/lib/toast';
-import { ArtifactLibraryDialog } from '../artifact-library/ArtifactLibraryDialog';
-import { OPEN_ARTIFACT, parseArtifactLink, type ArtifactTarget } from '../published-artifacts/artifact-link';
+import { emitSurfaceIntent } from '@/store/surface-intents';
+import { OPEN_ARTIFACT, parseArtifactLink } from '../published-artifacts/artifact-link';
 import { boundProject, useSharedWork } from './workspace';
-
-type Target = ArtifactTarget & { localId: string; membershipId: string };
 
 export function SharedArtifactHost() {
   const work = useSharedWork();
-  const [target, setTarget] = useState<Target>();
   useEffect(() => {
     function open(event: Event) {
       const parsed =
@@ -24,19 +21,20 @@ export function SharedArtifactHost() {
         mfToast.error(`Open ${project.name} from Home on this worker first.`);
         return;
       }
-      setTarget({ ...parsed, localId, membershipId: project.membershipId });
+      emitSurfaceIntent({
+        type: 'open-artifact-tab',
+        title: 'Artifact',
+        target: {
+          projectId: localId,
+          artifactId: parsed.artifactId,
+          version: parsed.version,
+          membershipId: project.membershipId,
+          cloudProjectId: project.id,
+        },
+      });
     }
     window.addEventListener(OPEN_ARTIFACT, open);
     return () => window.removeEventListener(OPEN_ARTIFACT, open);
   }, [work]);
-  if (!target || !work?.open?.projects.some((p) => p.id === target.projectId && p.membershipId === target.membershipId))
-    return null;
-  return (
-    <ArtifactLibraryDialog
-      key={JSON.stringify(target)}
-      projectId={target.localId}
-      initialVersion={target}
-      close={() => setTarget(undefined)}
-    />
-  );
+  return null;
 }

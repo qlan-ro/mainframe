@@ -115,7 +115,7 @@ const EXEMPT: Record<string, Exemption> = {
     count: 1,
     shownBy: 'the model search’s 2 px Focus Blue underline, drawn on its label with `focus-within`',
   },
-  'features/chat/composer/edit/ComposerEditMode.tsx': { count: 1, shownBy: 'the edit card’s line' },
+  'features/chat/find/FindBar.tsx': { count: 1, shownBy: 'the find field’s line, around its search icon too' },
   'features/editor/inline-comments/InlineCommentWidget.tsx': {
     count: 1,
     shownBy: 'the comment card’s `focus-within` line',
@@ -176,8 +176,7 @@ it('draws the fallback line for bare elements, and `data-noring` drops it only w
   const files = PRODUCTION_SOURCES.filter(({ rel, text }) => rel.endsWith('.tsx') && /\sdata-noring\b/.test(text));
   expect(files.map(({ rel }) => rel).sort()).toEqual([
     'features/chat/composer/composer-field.tsx',
-    'features/chat/composer/edit/ComposerEditMode.tsx',
-    // In the composer card or the edit card, which draw the line.
+    // In the composer card, which draws the line.
     'features/chat/composer/lexical/ChipTextEditor.tsx',
     'features/session-panel/TasksSection.tsx',
   ]);

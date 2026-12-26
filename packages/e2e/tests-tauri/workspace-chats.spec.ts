@@ -60,6 +60,9 @@ test.describe('§workspace-chats', () => {
     await expect(tab).toHaveCount(1);
     const sideId = (await tab.getAttribute('data-testid'))!.replace('workspace-tab-chat-', '');
     await expect(tab).toContainText('Side chat');
+    await expect(chatBody(page, sideId).getByTestId(`side-chat-header-${sideId}`)).toContainText(
+      'Works in the same folder',
+    );
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     // The chat column holds one conversation: the side chat is nowhere in it.
     await expect(conversation(page).getByTestId('chat-thread')).toHaveCount(1);

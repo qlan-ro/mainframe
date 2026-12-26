@@ -12,6 +12,9 @@ export function Spinner({ className }: { className?: string }) {
 }
 
 export function RowGlyph({ icon: Icon, status }: { icon: RowIcon; status: RowStatus }) {
-  const Shown = status === 'running' || status === 'success' || status === 'denied' ? Icon : STATUS_ICONS[status];
+  const Shown =
+    status === 'awaiting-approval' || status === 'running' || status === 'success' || status === 'denied'
+      ? Icon
+      : STATUS_ICONS[status];
   return <Shown aria-hidden className="shrink-0" />;
 }

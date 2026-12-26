@@ -30,7 +30,7 @@ export interface UseLaunchActionsResult {
   selectedConfigName: string | null;
   handleLaunch: (config: LaunchConfiguration) => void;
   /** What a click on a config's row does: opens the console of a live one, starts any other. */
-  handleActivate: (config: LaunchConfiguration) => void;
+  handleActivate: (config: LaunchConfiguration, inspect?: boolean) => void;
   handleStop: (config: LaunchConfiguration) => void;
   refetch: () => void;
 }
@@ -125,9 +125,9 @@ export function useLaunchActions(
     [port, projectId, chatId, draftFolder, isLastChats, refetch],
   );
 
-  const handleActivate = (config: LaunchConfiguration) => {
+  const handleActivate = (config: LaunchConfiguration, inspect = false) => {
     if (isLastChats) return;
-    if (!isLaunchStatusLive(scopeStatuses[config.name])) return handleLaunch(config);
+    if (!inspect && !isLaunchStatusLive(scopeStatuses[config.name])) return handleLaunch(config);
     addRunTab(runTabForConfig(config, scopeKey));
     // A preview's console is the drawer under the page.
     if (config.preview && scopeKey) setConsoleDrawerOpen(scopeKey, config.name, true);

@@ -70,21 +70,19 @@ it('lists every configuration in order, with its state and what a click does', a
     'Start dev server',
     'Open console of preview-app, starting',
     'Open console of api, running',
-    'Start worker, failed',
+    'Open console of worker, failed',
   ]);
   expect(screen.getAllByRole('button', { name: /^Stop / }).map((stop) => stop.getAttribute('aria-label'))).toEqual([
     'Stop preview-app',
     'Stop api',
   ]);
   expect(rows[1]).toContainElement(screen.getByTestId(/launch-spinner/));
-  expect(rows[3]).toHaveTextContent('failed');
-  // The selected one is in bold.
-  expect(rows.map((row) => row.querySelector('.font-semibold')?.textContent)).toEqual([
-    undefined,
-    undefined,
-    'api',
-    undefined,
-  ]);
+  expect(rows[3]).toHaveTextContent('Failed');
+  fireEvent.click(row('worker'));
+  expect(tabs()).toMatchObject([{ kind: 'console', config: 'worker' }]);
+  expect(start).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Restart worker' }));
+  await waitFor(() => expect(start).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'worker', 'chat-9'));
 });
 
 it('starts a configuration for its chat, selects it, and opens a tab of its kind', async () => {

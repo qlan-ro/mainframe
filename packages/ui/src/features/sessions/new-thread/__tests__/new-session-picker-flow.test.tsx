@@ -77,9 +77,17 @@ vi.mock('../../use-projects', () => ({
     ],
   }),
 }));
-vi.mock('@/features/chat/composer/Composer', () => ({
-  Composer: () => <div data-testid="chat-composer" />,
-}));
+vi.mock('@/features/chat/composer/Composer', async () => {
+  const { DraftStrip } = await import('@/features/chat/composer/strips/DraftStrip');
+  return {
+    Composer: ({ needsProject }: { needsProject: boolean }) => (
+      <div data-testid="chat-composer">
+        <DraftStrip />
+        <button disabled={needsProject}>Send</button>
+      </div>
+    ),
+  };
+});
 vi.mock('@/features/chat/composer/strips/BottomStrip', () => ({ BottomStrip: () => null }));
 vi.mock('@/features/chat/composer/strips/DraftBranchPicker', () => ({ DraftBranchPicker: () => null }));
 vi.mock('@/features/chat/orchestration/AgentOutboxChip', () => ({ AgentOutboxChip: () => null }));
@@ -129,38 +137,34 @@ beforeEach(() => {
   useDraftConfigStore.setState({ drafts: new Map() });
 });
 
-it('opens Choose a project with no composer, composes after picking a project or No project, and resets from another draft', async () => {
+it('keeps the composer available and waits for a destination on each new draft', async () => {
   render(
     <DaemonPortProvider port={31415}>
       <Harness />
     </DaemonPortProvider>,
   );
 
-  // 1. Global New session from an existing chat.
   fireEvent.click(screen.getByTestId('global-new-session'));
   await waitFor(() => expect(screen.getByTestId('welcome-project')).toHaveTextContent('Choose a project'));
   expect(screen.getByTestId('sessions-welcome-where')).toHaveTextContent('Choose a project to get started.');
-  expect(screen.queryByTestId('chat-composer')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   expect(screen.getByTestId('active-project')).toHaveTextContent('none');
 
-  // 2. Pick Northwind -> composer appears.
   fireEvent.pointerDown(screen.getByTestId('welcome-project'), { button: 0 });
   fireEvent.click(screen.getByTestId('welcome-project-proj-b'));
-  await waitFor(() => expect(screen.getByTestId('chat-composer')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
   expect(getDraftConfig('__LOCALID_1')?.projectId).toBe('proj-b');
   expect(screen.getByRole('heading')).toHaveTextContent('What’s next for Northwind?');
   expect(screen.getByTestId('active-project')).toHaveTextContent('proj-b');
 
-  // 3. Global New session from the Northwind draft -> back to Choose a project, no composer, no leaked project.
   fireEvent.click(screen.getByTestId('global-new-session'));
   await waitFor(() => expect(screen.getByTestId('welcome-project')).toHaveTextContent('Choose a project'));
-  expect(screen.queryByTestId('chat-composer')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   expect(screen.getByTestId('active-project')).toHaveTextContent('none');
 
-  // 4. Pick No project -> composer appears.
   fireEvent.pointerDown(screen.getByTestId('welcome-project'), { button: 0 });
   fireEvent.click(screen.getByTestId('welcome-project-picker-no-project'));
-  await waitFor(() => expect(screen.getByTestId('chat-composer')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
   expect(getDraftConfig('__LOCALID_1')?.projectId).toBeNull();
   expect(screen.getByTestId('sessions-welcome-where')).toHaveTextContent(
     'No project: the agent works without a repository',

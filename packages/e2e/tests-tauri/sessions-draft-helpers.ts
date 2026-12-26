@@ -23,7 +23,7 @@ export async function pickProjectFromWelcome(page: Page, projectId: string): Pro
   await expect(page.getByTestId('welcome-project-picker')).toHaveCount(0, { timeout: 10_000 });
 }
 
-/** New session, which asks for a project before there is anything to write in. */
+/** New session, which can be written in before a project is chosen. */
 export async function openUnpickedDraft(page: Page): Promise<void> {
   await sessionsSidebar(page).newButton().click();
   await expectUnpicked(page);
@@ -32,7 +32,7 @@ export async function openUnpickedDraft(page: Page): Promise<void> {
 export async function expectUnpicked(page: Page): Promise<void> {
   await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
-  await expect(page.getByTestId('chat-composer-input')).toHaveCount(0);
+  await expect(page.getByTestId('chat-composer-input')).toBeVisible();
 }
 
 /** A new session that was told it has no project. */

@@ -35,6 +35,7 @@ const PROJECTS_DIR = path.join(WORK_DIR, 'projects');
 /** What the run's own paths are drawn as on the boards, longest first. */
 export const PATH_ALIASES: [string, string][] = [
   [PROJECTS_DIR, '~/Code'],
+  [PROJECTS_DIR.replaceAll('/', '/<wbr>'), '~/<wbr>Code'],
   [path.join(WORK_DIR, 'home'), '~'],
 ];
 

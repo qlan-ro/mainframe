@@ -21,7 +21,7 @@ type BlockingStatus = Extract<ConnStatus, 'unreachable' | 'needs-repair' | 'disc
 const BLOCKING: readonly string[] = ['unreachable', 'needs-repair', 'disconnected'] satisfies BlockingStatus[];
 
 /** Screens that don't read the active worker, or name its state themselves. */
-const EXEMPT = ['/welcome', '/projects', '/workers', '/conversation', '/cloud', '/invite', '/shared-bot'];
+const EXEMPT = ['/welcome', '/settings', '/projects', '/conversation', '/cloud', '/invite', '/shared-bot'];
 
 function Frame({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
@@ -131,7 +131,9 @@ export function DaemonOverlays({ force = false }: { force?: boolean } = {}) {
     </>
   );
 
-  const routeExempt = !force && (EXEMPT.includes(pathname) || pathname.startsWith('/gallery'));
+  const routeExempt =
+    !force &&
+    (EXEMPT.includes(pathname) || pathname.startsWith('/settings/worker/') || pathname.startsWith('/gallery'));
   if (routeExempt || !active || !isBlocking(activeStatus)) return switcher;
 
   return (

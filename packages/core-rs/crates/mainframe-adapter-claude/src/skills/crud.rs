@@ -50,6 +50,7 @@ pub async fn create_skill(
         file_path: file_path.to_string_lossy().into_owned(),
         content,
         invocation_name: Some(input.name.clone()),
+        argument_hint: None,
     })
 }
 
@@ -71,6 +72,7 @@ pub async fn update_skill(
         content: content.to_string(),
         display_name: nonempty_attr(&attributes, "name").unwrap_or_else(|| skill.name.clone()),
         description: attributes.get("description").cloned().unwrap_or_default(),
+        argument_hint: super::argument_hint(&attributes),
         ..skill
     })
 }

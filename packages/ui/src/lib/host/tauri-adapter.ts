@@ -49,6 +49,7 @@ export class TauriAdapter implements HostBridge {
     getInfo: (): Promise<AppInfo> => bridge.getAppInfo(),
     getHomedir: (): Promise<string> => bridge.getHomedir(),
     getLocalVoiceToken: (): Promise<string | null> => bridge.getLocalVoiceToken(),
+    getLocalProviderSetupToken: (): Promise<string | null> => bridge.getLocalProviderSetupToken(),
     platform: (): Promise<Platform> => bridge.getPlatform(),
   };
 

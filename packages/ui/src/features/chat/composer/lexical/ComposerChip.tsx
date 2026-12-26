@@ -35,10 +35,18 @@ const TINT: Record<string, string> = {
 };
 
 export function ComposerChip({ directiveType, label }: DirectiveChipProps) {
+  return <ChipLabel directiveType={directiveType} label={label} />;
+}
+
+export function ChipLabel({
+  directiveType,
+  label,
+  mirror,
+}: Pick<DirectiveChipProps, 'directiveType' | 'label'> & { mirror?: boolean }) {
   const Icon = ICONS[directiveType] ?? AtSignIcon;
   return (
     <span
-      data-testid={`composer-chip-${directiveType}`}
+      data-testid={mirror ? undefined : `composer-chip-${directiveType}`}
       data-directive-type={directiveType}
       title={label}
       className={cn(

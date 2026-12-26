@@ -1,3 +1,4 @@
+import { projectTodosKey, useTodosStore } from '../tasks/use-todos-store';
 import { useRef, useState } from 'react';
 import { OverviewError, OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
 import { useProjects } from '../sessions/use-projects';
@@ -23,7 +24,14 @@ export function TodaySection({ today, taskOf, missingTask, openTask }: Props) {
   const { projects } = useProjects();
   const [added, setAdded] = useState<string>();
   const addField = useRef<HTMLInputElement>(null);
-  const open = items.filter((item) => !item.done);
+  const entries = useTodosStore((s) => s.entries);
+  const current = items.map((item) => {
+    if (item.kind === 'assignment') return { ...item, done: taskOf(item.id)?.issue.status === 'done' };
+    if (!item.todoId || !item.projectId) return item;
+    const todo = entries[projectTodosKey(item.projectId)]?.todos.find((t) => t.id === item.todoId);
+    return todo ? { ...item, title: todo.title, done: todo.status === 'done' } : item;
+  });
+  const open = current.filter((item) => !item.done);
   return (
     <OverviewSection title="Today" testId="today" detail={open.length > 0 ? `${open.length} open` : undefined}>
       {failed && (
@@ -35,7 +43,7 @@ export function TodaySection({ today, taskOf, missingTask, openTask }: Props) {
       <OverviewList
         label="Today"
         testId="today"
-        items={[...open, ...items.filter((item) => item.done)]}
+        items={[...open, ...current.filter((item) => item.done)]}
         unfoldOn={added}
       >
         {(item) => (
@@ -55,6 +63,11 @@ export function TodaySection({ today, taskOf, missingTask, openTask }: Props) {
         )}
       </OverviewList>
       <PersonalItemForm
+        items={items}
+        pick={(item) => {
+          save([...items, item]);
+          setAdded(item.id);
+        }}
         titleRef={addField}
         projects={projects}
         save={(item) => {

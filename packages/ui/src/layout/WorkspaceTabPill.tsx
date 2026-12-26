@@ -1,7 +1,8 @@
 import { closeTabChord, fileTitle, WorkspaceTabMenu } from './WorkspaceTabMenu';
 import { isFileTab } from '@/store/run-pane-file-tabs';
 import { emitSurfaceIntent } from '@/store/surface-intents';
-import { Bot, Code, Diff, Eye, FileText, Globe, Split, Square, SquareTerminal, Terminal, X } from 'lucide-react';
+import { useArtifactLabels } from '@/features/artifact-library/tab-context';
+import { Bot, Lock, Code, Diff, Eye, FileText, Globe, Split, Square, SquareTerminal, Terminal, X } from 'lucide-react';
 import { ChatIcon, ChatsIcon } from '@/components/ui/glyphs';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,8 @@ import { useLayoutStore } from '@/store/layout';
 import { closeWorkspaceTabs } from '@/store/workspace-tab-actions';
 import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
 import { requestTerminalFocus } from '@/features/terminal/terminal-focus';
+import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
+import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
 import { ConversationTabDot, useConversationTitle } from '@/features/workspace-chat/conversation-tab-state';
 import { workspaceTabAttr } from '@/features/workspace-chat/tab-focus';
 import { UnsavedDot } from './UnsavedDot';
@@ -29,6 +32,7 @@ import { isConversationTab, type ChatTabRole, type RunPane, type RunTab } from '
 const GLYPHS: Record<Exclude<RunTab['kind'], 'chat'>, typeof Eye> = {
   preview: Eye,
   url: Globe,
+  artifact: FileText,
   html: Globe,
   console: SquareTerminal,
   terminal: Terminal,
@@ -61,7 +65,8 @@ interface WorkspaceTabPillProps {
 
 /** Reads the chat's title off the session list, which the other kinds have no need of. */
 function ConversationTabPill(props: WorkspaceTabPillProps) {
-  return <TabPill {...props} title={useConversationTitle(props.tab)} />;
+  const parent = useChatTitle(props.tab.role === 'side' ? (parentOfSideChat(props.tab.chatId ?? '') ?? '') : '');
+  return <TabPill {...props} parent={parent} title={useConversationTitle(props.tab)} />;
 }
 
 export function WorkspaceTabPill(props: WorkspaceTabPillProps) {
@@ -69,7 +74,15 @@ export function WorkspaceTabPill(props: WorkspaceTabPillProps) {
   return <TabPill {...props} title={fileTitle(props.tab, props.pane.tabs)} />;
 }
 
-function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: WorkspaceTabPillProps & { title: string }) {
+function TabPill({
+  pane,
+  tab,
+  title: name,
+  configs,
+  scopeStatuses,
+  onStop,
+  parent,
+}: WorkspaceTabPillProps & { title: string; parent?: string }) {
   const activateRunTab = useLayoutStore((s) => s.activateRunTab);
   const promoteFileTab = useLayoutStore((s) => s.promoteFileTab);
   const isActive = tab.id === pane.active;
@@ -78,13 +91,16 @@ function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: Workspace
   // toolbar uses; only launch tabs carry a `config`, so terminals keep their glyph.
   const config = tab.config ? configs.find((c) => c.name === tab.config) : undefined;
   const live = config ? isLaunchStatusLive(scopeStatuses[config.name]) : false;
-  const { glyph: Glyph, className: glyphClass } = tabGlyph(tab);
+  const { glyph, className: glyphClass } = tabGlyph(tab);
+  const label = useArtifactLabels((labels) => tab.artifact && labels.get(tab.artifact));
+  const Glyph = label?.privateDraft ? Lock : glyph;
+  const title = label?.title ?? name;
   const closeChord = closeTabChord(pane, tab);
 
   return (
     <WorkspaceTabMenu pane={pane} tab={tab}>
       <div
-        title={tab.path}
+        title={tab.path ?? (parent && `Side chat beside ${parent}`)}
         data-testid={`workspace-tab-${tab.id}`}
         role="tab"
         {...TAB_KEYS_ATTR}

@@ -1,5 +1,7 @@
 /** A project's artifacts: the list, and one of them open over it. */
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { ArtifactTabContext, tabComments } from './tab-context';
+import { markArtifactDirty, type ArtifactLocation } from '@/store/artifact-tab';
+import { type Ref, useContext, useLayoutEffect, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { ArtifactPage } from '../published-artifacts/ArtifactPage';
@@ -30,8 +32,28 @@ export interface ArtifactLibraryProps {
 
 type Page =
   | { kind: 'draft'; source: DraftSource; draftId: string; title?: string; view?: DraftViewName }
-  | { kind: 'shared'; artifactId: string; version?: number }
+  | { kind: 'shared'; artifactId: string; version?: number; view?: 'comments' | 'history' }
   | { kind: 'new' };
+
+const places = new WeakMap<ArtifactLocation, Page>();
+
+function useTabPage(page: Page | null, dirty: boolean) {
+  const tab = useContext(ArtifactTabContext);
+  useLayoutEffect(() => {
+    if (!tab || !page) return;
+    places.set(tab, page);
+    if (!dirty || page.kind === 'new') return markArtifactDirty(tab);
+    markArtifactDirty(tab, {
+      kind: page.kind,
+      discard: () => {
+        if (page.kind === 'draft') dropKeptEdits(page.source, page.draftId);
+        places.delete(tab);
+        tabComments.delete(tab);
+      },
+    });
+  }, [tab, page, dirty]);
+  return tab;
+}
 
 type Drafts = ReturnType<typeof useDrafts>;
 
@@ -45,22 +67,29 @@ function firstPage(props: ArtifactLibraryProps, { sources }: Drafts): Page | nul
 
 /** Leaving unsaved edits or an unsent comment waits for the person's answer. */
 function usePages(props: ArtifactLibraryProps, drafts: Drafts) {
-  const [page, setPage] = useState(() => firstPage(props, drafts));
+  const target = useContext(ArtifactTabContext);
+  const [page, setPage] = useState(() => (target && places.get(target)) ?? firstPage(props, drafts));
   const [dirty, setDirty] = useState(false);
   const [leaving, setLeaving] = useState<{ to: Page | null | 'close' }>();
+  const tab = useTabPage(page, dirty);
   const opener = useRef<Element | null>(null);
   useEffect(() => {
     if (!page && opener.current instanceof HTMLElement) opener.current.focus();
   }, [page]);
   function go(to: Page | null | 'close') {
+    if (tab) tabComments.delete(tab);
     setLeaving(undefined);
     setDirty(false);
-    if (to === 'close') return props.onClose();
+    if (to === 'close' || (tab && !to)) {
+      if (tab) markArtifactDirty(tab);
+      return props.onClose();
+    }
     if (!page) opener.current = document.activeElement;
     setPage(to);
   }
   return {
     page,
+    tab,
     go,
     setDirty,
     asking: dirty && leaving !== undefined,
@@ -88,7 +117,7 @@ function useLibrary(props: ArtifactLibraryProps) {
   };
   const openNew = (draft: ArtifactDraft, view?: DraftViewName) => {
     changed();
-    pages.go({ kind: 'draft', source: drafts.sources[0]!, draftId: draft.id, title: draft.title, view });
+    pages.request({ kind: 'draft', source: drafts.sources[0]!, draftId: draft.id, title: draft.title, view });
   };
   const openDraft = ({ source, draft }: DraftEntry, view?: DraftViewName) =>
     pages.request({ kind: 'draft', source, draftId: draft.id, title: draft.title, view });
@@ -111,7 +140,13 @@ function SharedPage({
   const { artifactId, version } = page;
   const mine = draftOf(artifactId, drafts.drafts);
   const nav = { onBack: () => pages.request(null), onClose: () => pages.request('close') };
-  if (!access)
+  const target = pages.tab;
+  if (
+    !access ||
+    (target &&
+      'artifactId' in target &&
+      (target.membershipId !== access.project.membershipId || target.cloudProjectId !== access.project.id))
+  )
     return (
       <>
         <ArtifactBar title="Artifact" {...nav} />
@@ -132,6 +167,7 @@ function SharedPage({
       previews={drafts.sources[0]!.previews}
       artifactId={artifactId}
       version={version}
+      initialView={page.view}
       issues={access.issues}
       folders={shelf.value?.folders ?? []}
       members={shelf.members ?? []}
@@ -168,6 +204,8 @@ function OpenPage({ library, page, ...props }: ArtifactLibraryProps & { library:
       access={open}
       publishBlock={library.publishBlock}
       visible={drafts.visible}
+      members={library.shelf.members ?? []}
+      onVersion={(artifactId, version, view) => pages.request({ kind: 'shared', artifactId, version, view })}
       listed={
         drafts.drafts.find((d) => d.source.workerId === page.source.workerId && d.draft.id === page.draftId)?.draft
       }
@@ -204,19 +242,21 @@ export function ArtifactLibrary(props: ArtifactLibraryProps) {
         </DirtyGuardBanner>
       )}
       {/* Kept mounted so going back finds the same search and scroll position. */}
-      <div hidden={page !== null} className="flex min-h-0 flex-1 flex-col">
-        <LibraryList
-          projectId={props.projectId}
-          access={access}
-          shelf={shelf}
-          drafts={drafts}
-          onOpenDraft={library.openDraft}
-          onOpenShared={(artifactId, version) => pages.request({ kind: 'shared', artifactId, version })}
-          onNewDraft={() => pages.request({ kind: 'new' })}
-          onChanged={library.changed}
-          onClose={() => pages.request('close')}
-        />
-      </div>
+      {!pages.tab && (
+        <div hidden={page !== null} className="flex min-h-0 flex-1 flex-col">
+          <LibraryList
+            projectId={props.projectId}
+            access={access}
+            shelf={shelf}
+            drafts={drafts}
+            onOpenDraft={library.openDraft}
+            onOpenShared={(artifactId, version) => pages.request({ kind: 'shared', artifactId, version })}
+            onNewDraft={() => pages.request({ kind: 'new' })}
+            onChanged={library.changed}
+            onClose={() => pages.request('close')}
+          />
+        </div>
+      )}
       {page && <OpenPage {...props} library={library} page={page} />}
     </section>
   );

@@ -194,7 +194,12 @@ describe('ActivitySection — a background command’s output', () => {
 
   it('is a Tab away from the row, before Stop', async () => {
     renderSection(command);
-    for (const control of [rowOf('Build'), button('Full output of Build'), button('Stop Build')]) {
+    for (const control of [
+      screen.getByTestId('session-panel-activity-toggle'),
+      rowOf('Build'),
+      button('Full output of Build'),
+      button('Stop Build'),
+    ]) {
       await userEvent.tab();
       expect(control).toHaveFocus();
     }

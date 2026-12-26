@@ -1,15 +1,18 @@
+import { FileRefLink } from '../parts/FileRefLink';
+import { SentQuote } from './SentQuote';
+import { FromAnotherWorker } from '../links/another-worker';
 /**
  * user-directive-renderers — inline renderers for directives inside user text.
  *
  * Three tokens reach here from `mainframeUserFormatter`:
  *   /command      → boxed chip (design 7.1)
- *   @mention      → plain accent text, no box
+ *   @mention      → file link
  *   @session[…]   → SessionChip, the only token with its own chrome
  *
  * Only the first string child of a paragraph can open a slash-command, so the
  * inline formatter (no command recognition) renders every later child.
  */
-import { Children, type ReactNode } from 'react';
+import { Children, useContext, type ReactNode } from 'react';
 import { MessageSquare, Wrench } from 'lucide-react';
 import { createDirectiveText } from '@/components/ui/assistant-ui/directive-text';
 import { markdownComponents } from '../parts/markdown-text';
@@ -42,16 +45,24 @@ function SessionChip({ id }: { id: string }) {
   );
 }
 
-const CHIP_RENDERERS = { session: ({ id }: { id: string }) => <SessionChip id={id} /> };
+function Mention({ id, label }: { id: string; label: string }) {
+  const elsewhere = useContext(FromAnotherWorker);
+  if (elsewhere || /^[a-z][a-z0-9+.-]*:/i.test(id)) return <>{label}</>;
+  return (
+    <FileRefLink data-directive-type="mention" href={id} fileTarget={{ path: id }}>
+      {label}
+    </FileRefLink>
+  );
+}
+
+const CHIP_RENDERERS = { mention: Mention, session: ({ id }: { id: string }) => <SessionChip id={id} /> };
 
 const UserDirectiveText = createDirectiveText(mainframeUserFormatter, {
   iconMap: { command: Wrench },
-  plainTypes: ['mention'],
   renderers: CHIP_RENDERERS,
 });
 
 const UserInlineDirectiveText = createDirectiveText(mainframeUserInlineFormatter, {
-  plainTypes: ['mention'],
   renderers: CHIP_RENDERERS,
 });
 
@@ -76,4 +87,4 @@ function DirectiveParagraph({ children, ...props }: React.HTMLAttributes<HTMLPar
   );
 }
 
-export const userMarkdownComponents = { ...markdownComponents, p: DirectiveParagraph };
+export const userMarkdownComponents = { ...markdownComponents, p: DirectiveParagraph, blockquote: SentQuote };

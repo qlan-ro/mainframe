@@ -3,10 +3,13 @@
 //! pauses its automations.
 
 use chrono::{DateTime, Duration, Utc};
+use chrono_tz::{America::New_York, UTC};
 
 use crate::domain::OnMissed;
 
-use super::sweep_tests::{SweepHarness, at, create, daily_definition, harness, input, saved_at};
+use super::sweep_tests::{
+    SweepHarness, at, create, daily_definition, harness, harness_in, input, saved_at,
+};
 
 #[tokio::test]
 async fn run_once_does_not_fire_a_slot_that_passed_before_the_automation_existed() {
@@ -64,7 +67,7 @@ async fn assert_made_up_only_after_save(h: &SweepHarness, id: &str, saved_ms: i6
 
 #[tokio::test]
 async fn run_once_ignores_a_slot_that_passed_while_disabled() {
-    let h = harness().await;
+    let h = harness_in(UTC).await;
     let definition = daily_definition("t1", &two_hours_ago_utc(), OnMissed::RunOnce);
     let id = h
         .automations
@@ -87,7 +90,7 @@ async fn run_once_ignores_a_slot_that_passed_while_disabled() {
 
 #[tokio::test]
 async fn run_once_ignores_a_slot_that_passed_before_the_schedule_was_edited() {
-    let h = harness().await;
+    let h = harness_in(UTC).await;
     let definition = daily_definition("t1", "00:00", OnMissed::RunOnce);
     let id = h
         .automations
@@ -143,7 +146,7 @@ async fn a_fresh_slot_follows_the_last_save() {
 
 #[tokio::test]
 async fn a_fresh_slot_before_a_re_enable_does_not_fire() {
-    let h = harness().await;
+    let h = harness_in(UTC).await;
     let now = Utc::now().timestamp_millis();
     let definition = daily_definition("t1", &utc_minute(now - 60_000), OnMissed::RunOnce);
     let id = h
@@ -166,7 +169,7 @@ async fn a_fresh_slot_before_a_re_enable_does_not_fire() {
 
 #[tokio::test]
 async fn a_fresh_slot_before_an_edit_does_not_fire() {
-    let h = harness().await;
+    let h = harness_in(UTC).await;
     let definition = daily_definition("t1", "00:00", OnMissed::RunOnce);
     let id = h
         .automations
@@ -207,4 +210,21 @@ async fn a_removed_project_pauses_its_automation_until_it_is_added_again() {
     .await;
     h.sweeper.sweep(at("2026-07-12T21:02:00+02:00")).await;
     assert_eq!(h.runs.list_runs(&id, 10).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_slot_in_the_hour_the_clock_skips_fires_when_that_hour_ends() {
+    // New York goes from 02:00 to 03:00 on 8 March 2026.
+    let h = harness_in(New_York).await;
+    let id = create(&h, "a", daily_definition("t1", "02:30", OnMissed::Skip)).await;
+    saved_at(&h, &id, at("2026-03-07T12:00:00-05:00")).await;
+
+    h.sweeper.sweep(at("2026-03-08T03:01:00-04:00")).await;
+
+    let runs = h.runs.list_runs(&id, 10).await.unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(
+        runs[0].checkpoint.trigger.scheduled_for.as_deref(),
+        Some("2026-03-08T03:00:00")
+    );
 }

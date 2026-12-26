@@ -5,6 +5,7 @@ import type { PersonReview } from '@qlan-ro/mainframe-client-core/api/person-han
 import type { Account } from '../cloud/account';
 import { transientCloudFailure } from '../cloud/transient';
 import { makeWay } from './make-way';
+import { leaving } from './move-flow';
 import { handoffsApi } from './offers';
 import { activeHandoffs } from './person-transfer';
 
@@ -13,6 +14,8 @@ export interface NewOffer {
   title: string;
   recipientId: string;
   review: PersonReview;
+  /** New files the owner keeps here. */
+  leftOut?: string[];
   /** The open offer this one replaces, as its owner was told. */
   replaces?: string;
   /** Sent again on a retry, so one review makes one offer. */
@@ -21,10 +24,10 @@ export interface NewOffer {
 
 /** What the owner agrees to send, noted by the worker once per review. */
 export async function noteAgreed(account: Account, project: CloudProject, offer: NewOffer) {
-  const { chatId, recipientId, review, replaces } = offer;
+  const { chatId, recipientId, review, replaces, leftOut } = offer;
   await makeWay(account, project, chatId, replaces);
   const { advert, updatedAt, git } = review;
-  const check = { advert, fingerprint: git.manifest.fingerprint, updatedAt };
+  const check = { advert, fingerprint: git.manifest.fingerprint, updatedAt, ...leaving(leftOut) };
   const input = { check, projectId: project.id, ownerId: project.membershipId, recipientId };
   return (await activeHandoffs().source.offer(chatId, input)).sourceId;
 }

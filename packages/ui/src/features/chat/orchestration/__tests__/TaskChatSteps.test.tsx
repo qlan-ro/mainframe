@@ -57,7 +57,7 @@ vi.mock('@/features/workspace-chat/OwnFiles', () => ({
   ),
 }));
 
-import { TaskChatSteps, type TaskChatStepsProps } from '../TaskChatSteps';
+import { RunningTaskPreview, TaskChatSteps, type TaskChatStepsProps } from '../TaskChatSteps';
 
 let controller: FakeController;
 let rows = 0;
@@ -68,15 +68,7 @@ beforeEach(() => {
 
 type Messages = ChatThreadState['messages'];
 const steps = (props: Partial<TaskChatStepsProps> = {}) => (
-  <TaskChatSteps
-    chatId="kid"
-    taskId="task_kid"
-    messageId="m-parent"
-    toolCallId="tu-1"
-    outcome="done"
-    promptFromChatId="parent"
-    {...props}
-  />
+  <TaskChatSteps chatId="kid" taskId="task_kid" messageId="m-parent" toolCallId="tu-1" outcome="done" {...props} />
 );
 function show(state: Partial<ChatThreadState>, props?: Partial<TaskChatStepsProps>, host = steps(props)) {
   controller.set({ loadState: { type: 'ready' }, ...state });
@@ -133,12 +125,12 @@ it.each([
   const earlier = Array.from({ length: 24 }, (_, i) => assistant([text(`step ${i}`)], `a${i}`));
   show({ messages: [...earlier, user(again, 'follow-up')] }, { prompt: BRIEF });
   const prompt = within(screen.getByTestId('chat-agent-prompt'));
-  expect(prompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From another chat');
+  expect(prompt.queryByTestId('chat-agent-message-attribution')).toBeNull();
   expect(screen.queryAllByTestId('chat-agent-message-card-follow-up').map((card) => card.textContent)).toEqual(
     by.map((from) => expect.stringContaining(from)),
   );
-  await userEvent.click(prompt.getByRole('button', { name: 'Read more', expanded: false }));
-  expect(prompt.getByRole('button', { name: 'Show less', expanded: true })).toBeVisible();
+  await userEvent.click(prompt.getByText(/^Asked:/));
+  expect(screen.getByTestId('chat-agent-prompt')).toHaveAttribute('open');
   expect(screen.getAllByText(BRIEF)).toHaveLength(2);
 });
 
@@ -219,4 +211,13 @@ it('holds the child’s stream while it is open, and re-renders only itself for 
   expect(controller.release).not.toHaveBeenCalled();
   view.unmount();
   expect([controller.unsubscribe.mock.calls.length, controller.release.mock.calls.length]).toEqual([1, 1]);
+});
+
+it('says under a closed row what the running task does now, and lets go of its stream with the row', () => {
+  const read = tool({ toolCallId: 'r', toolName: 'Read', args: { file_path: 'docs/quota.md' } });
+  const row = <RunningTaskPreview chatId="kid" rowKey="closed" failed={false} />;
+  const { unmount } = show({ messages: [user('Go'), assistant([text('Looking.'), read], 'a')] as Messages }, {}, row);
+  expect(screen.getByTestId('chat-agent-preview')).toHaveTextContent(/^Reading .*quota\.md$/);
+  unmount();
+  expect(controller.release).toHaveBeenCalledOnce();
 });

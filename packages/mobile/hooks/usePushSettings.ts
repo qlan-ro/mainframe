@@ -6,51 +6,38 @@ import { getGeneralSettings, updateGeneralSettings } from '../lib/api';
 type Choice = {
   id: string;
   label: string;
-  read: (config: NotificationConfig) => boolean;
+  read: (config: NotificationConfig) => boolean | 'mixed';
   patch: (on: boolean) => GeneralConfigPatch['notifications'];
 };
 
-/** What the worker pushes, named as in the desktop's notification settings. */
 export const PUSH_CHOICES: readonly Choice[] = [
   {
-    id: 'tool-request',
-    label: 'Tool request',
-    read: (c) => c.permission.toolRequest,
-    patch: (toolRequest) => ({ permission: { toolRequest } }),
-  },
-  {
-    id: 'user-question',
-    label: 'User question',
-    read: (c) => c.permission.userQuestion,
-    patch: (userQuestion) => ({ permission: { userQuestion } }),
-  },
-  {
-    id: 'plan-approval',
-    label: 'Plan approval',
-    read: (c) => c.permission.planApproval,
-    patch: (planApproval) => ({ permission: { planApproval } }),
+    id: 'needs-you',
+    label: 'An agent needs you',
+    read: ({ permission, chat }) => {
+      const flags = [permission.toolRequest, permission.userQuestion, permission.planApproval, chat.attentionRequest];
+      return flags.every(Boolean) || (flags.some(Boolean) ? 'mixed' : false);
+    },
+    patch: (on) => ({
+      permission: { toolRequest: on, userQuestion: on, planApproval: on },
+      chat: { attentionRequest: on },
+    }),
   },
   {
     id: 'task-complete',
-    label: 'Task complete',
+    label: 'A task is done',
     read: (c) => c.chat.taskComplete,
     patch: (taskComplete) => ({ chat: { taskComplete } }),
   },
   {
     id: 'session-error',
-    label: 'Session error',
+    label: 'A session failed',
     read: (c) => c.chat.sessionError,
     patch: (sessionError) => ({ chat: { sessionError } }),
   },
-  {
-    id: 'attention-request',
-    label: 'When Claude asks for your attention',
-    read: (c) => c.chat.attentionRequest,
-    patch: (attentionRequest) => ({ chat: { attentionRequest } }),
-  },
 ];
 
-type Values = Record<string, boolean>;
+type Values = Record<string, boolean | 'mixed'>;
 
 const valuesOf = (config: NotificationConfig): Values =>
   Object.fromEntries(PUSH_CHOICES.map(({ id, read }) => [id, read(config)]));

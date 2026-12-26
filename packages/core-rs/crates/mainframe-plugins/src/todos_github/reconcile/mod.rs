@@ -7,7 +7,10 @@ mod fields;
 mod labels;
 mod state;
 
-pub(crate) use state::project_status;
+pub(crate) use state::{close_reason, project_status};
+
+use crate::github_port::StateReason;
+use crate::todos::types::TodoResolution;
 
 /// The local task's synced fields, read fresh for this run. `status` is the
 /// real three-value board status — `state.rs` needs it verbatim to detect the
@@ -18,6 +21,7 @@ pub struct LocalTask {
     pub title: String,
     pub body: String,
     pub status: String,
+    pub resolution: Option<TodoResolution>,
     pub labels: Vec<String>,
 }
 
@@ -30,6 +34,7 @@ pub struct RemoteIssueView {
     pub title: String,
     pub body: String,
     pub state: String,
+    pub reason: Option<StateReason>,
     pub labels: Vec<String>,
     pub updated_at: String,
     pub title_at: Option<String>,
@@ -44,6 +49,8 @@ pub struct Baseline {
     pub title: String,
     pub body: String,
     pub state: String,
+    /// GitHub's reason while `state` is closed. `None` reads as completed.
+    pub reason: Option<StateReason>,
     pub labels: Vec<String>,
 }
 
@@ -62,6 +69,8 @@ pub struct LocalWrites {
     pub title: Option<String>,
     pub body: Option<String>,
     pub status: Option<String>,
+    /// Written together with a `status`.
+    pub resolution: Option<TodoResolution>,
     pub labels: Option<Vec<String>>,
 }
 
@@ -70,6 +79,8 @@ pub struct RemoteWrites {
     pub title: Option<String>,
     pub body: Option<String>,
     pub state: Option<String>,
+    /// Set while `state` closes the issue.
+    pub reason: Option<StateReason>,
     pub labels: Option<Vec<String>>,
 }
 
@@ -117,15 +128,7 @@ pub fn reconcile(
         &mut report_rows,
     );
 
-    let body = fields::reconcile_scalar(fields::ScalarInput {
-        field: "body",
-        local_value: &local.body,
-        remote_value: &remote.body,
-        baseline_value: &baseline.body,
-        local_at: touch.body_at.as_deref(),
-        remote_at: Some(&remote.updated_at),
-        remote_coarse: true,
-    });
+    let body = reconcile_body(local, remote, baseline, touch);
     fields::apply(
         body.clone(),
         &mut local_writes.body,
@@ -134,8 +137,14 @@ pub fn reconcile(
     );
 
     let state_outcome = state::reconcile_state(local, remote, baseline, touch);
-    local_writes.status = state_outcome.local_status;
-    remote_writes.state = state_outcome.remote_state;
+    if let Some((status, resolution)) = state_outcome.local {
+        local_writes.status = Some(status.to_owned());
+        local_writes.resolution = resolution;
+    }
+    if let Some(sent) = state_outcome.remote {
+        remote_writes.state = Some(sent.state.to_owned());
+        remote_writes.reason = sent.reason;
+    }
     if let Some(row) = state_outcome.report_row {
         report_rows.push(row);
     }
@@ -151,10 +160,28 @@ pub fn reconcile(
         next_baseline: Baseline {
             title: title.next_value,
             body: body.next_value,
-            state: state_outcome.next_state,
+            state: state_outcome.next.state.to_owned(),
+            reason: state_outcome.next.reason,
             labels: label_outcome.next_labels,
         },
     }
+}
+
+fn reconcile_body(
+    local: &LocalTask,
+    remote: &RemoteIssueView,
+    baseline: &Baseline,
+    touch: &TouchTimes,
+) -> fields::ScalarOutcome {
+    fields::reconcile_scalar(fields::ScalarInput {
+        field: "body",
+        local_value: &local.body,
+        remote_value: &remote.body,
+        baseline_value: &baseline.body,
+        local_at: touch.body_at.as_deref(),
+        remote_at: Some(&remote.updated_at),
+        remote_coarse: true,
+    })
 }
 
 fn reconcile_title(

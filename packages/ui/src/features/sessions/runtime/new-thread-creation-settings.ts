@@ -64,6 +64,8 @@ export function createDraftChat(port: number, cfg: InitializedDraft): Promise<Ch
     ...(cfg.projectId != null && boundProjectPath !== undefined && { boundProjectPath }),
     ...(cfg.projectId != null && inputFolders?.length && { inputFolders }),
     ...(useWorktree && path !== undefined && branchName !== undefined && { worktree: { path, branchName } }),
+    ...(cfg.taskKey && { taskKey: cfg.taskKey }),
+    ...(cfg.requestId && { requestId: cfg.requestId }),
     model: cfg.model,
     permissionMode: cfg.permissionMode,
     ...(cfg.temporary === true && { temporary: true }),

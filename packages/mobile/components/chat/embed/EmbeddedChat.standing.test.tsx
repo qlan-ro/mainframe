@@ -126,11 +126,13 @@ it('keeps a removed bot’s chat readable, with its queue and an unsent message 
   expect(screen.getByText('Iris was removed. You can still read this conversation.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Queued message 1,/ }));
   expect(screen.queryByRole('button', { name: 'Edit queued message 1' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Copy queued message 1 to composer' }));
   fireEvent.click(screen.getByText('Copy your unsent message'));
   expect(copied.mock.calls).toEqual([['Water the ferns'], ['Half a thought']]);
   fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Queued message 1,/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Remove queued message 1' }));
   expect(page.request).toHaveBeenCalledWith('c1', { type: 'remove-queued', chatId: 'c1', messageId: 'q1' });
 });

@@ -139,7 +139,7 @@ function ThreadActions({
   return (
     <>
       <ConversationMenu tabId={tab.id}>
-        {custom?.delegation == null && <SideChatToggle menu />}
+        {custom?.delegation == null && <SideChatToggle menuItem={DropdownMenuItem} />}
         <ConversationExportButton
           label="Export chat as Markdown"
           testId="workspace-chat-export"

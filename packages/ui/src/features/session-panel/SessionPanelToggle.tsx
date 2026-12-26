@@ -46,7 +46,7 @@ export function SessionPanelToggle({
 
   const Icon = infoIcon ? Info : PanelRight;
   return (
-    <Hint label={label}>
+    <Hint label={label + ' ⌘I'}>
       <Button
         data-testid={testId}
         data-session-panel-toggle

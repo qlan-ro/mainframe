@@ -41,7 +41,7 @@ export function useConversationThread(controller: AcpChatController, itemId?: st
   const state = useControllerState(controller);
   useKeepAttached(controller);
 
-  const messages = useNativeThreadMessages(state);
+  const messages = useNativeThreadMessages(state, state.windowMessages ?? state.messages);
   const isRunning = isRunningFromState(state);
   const extrasState = useChatExtrasState(state);
   const extras = useMemo(() => buildChatExtras(controller, port, extrasState), [controller, port, extrasState]);
@@ -49,7 +49,8 @@ export function useConversationThread(controller: AcpChatController, itemId?: st
   // A tab only ever holds a chat the daemon knows, so send needs no createForLocal branch.
   const onNew = useCallback(
     (message: AppendMessage) => {
-      void controller.sendMessage(message);
+      // The failure is already kept as a red row above the field, with its Retry.
+      controller.sendMessage(message).catch((error: unknown) => console.warn('[chat] send from a tab failed', error));
     },
     [controller],
   );

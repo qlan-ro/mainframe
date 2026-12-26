@@ -89,9 +89,22 @@ async fn push_service(db: &Db, push: PushService) -> PushService {
             .inspect_err(|err| tracing::warn!(error = %err, "pushes will not name this worker"))
             .ok(),
     );
-    match db.call(|db| db.devices.push_tokens()).await {
+    match db
+        .call(|db| {
+            db.devices
+                .push_tokens()?
+                .into_iter()
+                .map(|(id, token)| {
+                    let enabled = db.devices.request_previews(&id, None)?.unwrap_or(false);
+                    Ok((id, token, enabled))
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .await
+    {
         Ok(tokens) => {
-            for (device_id, push_token) in tokens {
+            for (device_id, push_token, enabled) in tokens {
+                push.set_previews(&device_id, enabled);
                 push.register_device(&device_id, &push_token);
             }
         }

@@ -6,6 +6,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ToolCallMessagePart } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { onSurfaceIntent } from '@/store/surface-intents';
 import { assistant, bash, denied, failed, running, text, tool, user } from './fixtures';
 import { show } from './transcript-harness';
 
@@ -81,6 +82,14 @@ it('keeps the failure count while another call runs and settles with a neutral s
   expect(line(toggle)).not.toHaveAttribute('data-status');
 });
 
+it('counts the failures at the end of the line on the phone, which cuts a long label', () => {
+  document.documentElement.dataset.transcriptDensity = 'touch';
+  onTestFinished(() => void delete document.documentElement.dataset.transcriptDensity);
+  show(done(bash('b', 'pnpm lint', failed), read('r1'), bash('c', 'ls')));
+  expect(title(group('b'))).toBe('Read 1 file, ran 2 commands');
+  expect(screen.getByTestId('chat-step-group-b-receipt')).toHaveTextContent(/^1 failed$/);
+});
+
 it('folds repeated calls of one integration tool inside the run, with their own count', () => {
   const mcp = (id: string) => tool({ toolCallId: id, toolName: 'mcp__linear__get_issue', args: { id } });
   show(done(mcp('m1'), mcp('m2'), mcp('m3'), bash('b', 'ls')));
@@ -147,10 +156,32 @@ it.each([
   expect(group('r1')).toHaveAccessibleName('Done: Read 1 file, ran 1 command');
   expect(title(row('b'))).toBe(settled);
   expect(row('b')).toHaveAttribute('title', settled);
-  expect(screen.getByTestId('chat-row-b-receipt')).toHaveTextContent('exit 0');
+  expect(screen.queryByTestId('chat-row-b-receipt')).toBeNull();
   update(done(read('r1'), bash('b', compound, failed)));
   expect(row('b')).toHaveAttribute('title', failure);
   expect(line(row('b'))).toHaveAttribute('data-status', 'error');
   expect(screen.getByTestId('chat-row-b-receipt')).toHaveTextContent('exit 1');
   expect(screen.getByTestId('chat-row-b-body')).toHaveTextContent(compound);
+});
+
+it('opens an edit at the change after its leading context', () => {
+  const events: unknown[] = [];
+  onTestFinished(onSurfaceIntent((event) => events.push(event)));
+  const structuredPatch = [
+    { oldStart: 41, oldLines: 2, newStart: 41, newLines: 2, lines: [' context', '-before', '+after'] },
+  ];
+  show(
+    done(
+      tool({
+        toolName: 'Edit',
+        toolCallId: 'change',
+        args: { file_path: 'src/file.ts' },
+        result: { content: 'ok', structuredPatch },
+      }),
+    ),
+  );
+  fireEvent.click(screen.getByTestId('chat-row-open-file-change'));
+  expect(events).toContainEqual(
+    expect.objectContaining({ type: 'open-file', path: 'src/file.ts', source: true, line: 41, character: 0 }),
+  );
 });

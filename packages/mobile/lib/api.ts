@@ -48,6 +48,10 @@ export const getChats = (recent = 100, focused?: string | null) =>
 export const discardChat = (chatId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).discardChat(0, chatId));
 
+export const pinChat = (id: string, pinned: boolean) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).pinChat(0, id, pinned));
+export const restoreChat = (id: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).unarchiveChat(0, id));
 export const archiveChat = (chatId: string, deleteWorktree: boolean) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).archiveChat(0, chatId, deleteWorktree));
 

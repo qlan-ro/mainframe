@@ -1,5 +1,4 @@
 import { Fragment } from 'react';
-import { Users } from 'lucide-react-native';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { BotSessionSummary } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import { openScreen } from '../../lib/open-screen';
@@ -8,7 +7,7 @@ import { personName, type SharedProject } from '../../lib/shared-bots/directory'
 import { Divider } from '../ui/group';
 import { ListRow } from './ListRow';
 
-function open(entry: SharedProject, bot: SharedBot, sessionId?: string) {
+export function openSharedBot(entry: SharedProject, bot: SharedBot, sessionId?: string) {
   const { id: projectId, membershipId } = entry.project;
   openScreen({
     pathname: '/shared-bot',
@@ -38,15 +37,18 @@ export function SharedBotRows({ entry, bot }: { entry: SharedProject; bot: Share
   const mine = entry.project.membershipId;
   const others = (sessions ?? []).filter((s) => s.kind !== 'direct' || s.membershipId !== mine);
   const base = `shared-bot-${entry.project.id}-${bot.id}`;
-  const row = { icon: Users, title: bot.name, context: entry.project.name };
+  const row = { title: bot.name, context: entry.project.name };
   return (
     <>
       <ListRow
         {...row}
         testID={base}
-        warning={warning}
+        warning={
+          warning ??
+          (sessions?.some((s) => s.waiting && s.kind === 'direct' && s.membershipId === mine) ? 'Needs you' : undefined)
+        }
         detail={ownDetail(sessions, mine)}
-        onPress={() => open(entry, bot)}
+        onPress={() => openSharedBot(entry, bot)}
       />
       {others.map((session) => (
         <Fragment key={session.id}>
@@ -56,7 +58,7 @@ export function SharedBotRows({ entry, bot }: { entry: SharedProject; bot: Share
             testID={`${base}-session-${session.id}`}
             warning={warning}
             detail={sessionDetail(entry, session)}
-            onPress={() => open(entry, bot, session.id)}
+            onPress={() => openSharedBot(entry, bot, session.id)}
           />
         </Fragment>
       ))}
@@ -71,13 +73,12 @@ export function RemovedBotRows({ entry, bot }: { entry: SharedProject; bot: Shar
     <Fragment key={session.id}>
       <Divider />
       <ListRow
-        icon={Users}
         title={bot.name}
         context={entry.project.name}
         testID={`removed-bot-${bot.id}-session-${session.id}`}
         warning={offline ? 'Offline' : undefined}
         detail={`Removed · ${sessionDetail(entry, session)}`}
-        onPress={() => open(entry, bot, session.id)}
+        onPress={() => openSharedBot(entry, bot, session.id)}
       />
     </Fragment>
   ));

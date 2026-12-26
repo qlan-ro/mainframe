@@ -85,7 +85,7 @@ it.each([
   ],
   ['a mail address', '[mail](mailto:a@x.dev)', 'mail', ['mailto:a@x.dev', ['Copy link', 'mailto:a@x.dev']]],
   ['a file link', '[notes](docs/notes.md)', 'notes', file('docs/notes.md')],
-  ['a bare path', 'See /repo/src/a.ts', '/repo/src/a.ts', file('src/a.ts')],
+  ['a bare path', 'See /repo/src/a.ts', 'src/a.ts', file('src/a.ts')],
   ['a tool row’s file', 'Done', 'row.ts', file('src/row.ts')],
 ])('holding %s offers its actions and opens nothing', (_what, text, name, expected) => {
   setup(text);

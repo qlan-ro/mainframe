@@ -97,7 +97,7 @@ describe('ActivitySection — tasks that are not known', () => {
   it('says why they could not be loaded, and loads them again', () => {
     Object.assign(state, { known: false, loadError: 'offline' });
     renderSection();
-    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load all activity: offline');
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load all activity · offline');
     expect(claims()).toBeNull();
     fireEvent.click(button('Retry'));
     expect(state.retry).toHaveBeenCalledOnce();
@@ -241,4 +241,33 @@ describe('ActivitySection — a jump that waits for history', () => {
       expect(loading()).toBe(false);
     }
   });
+});
+
+it('keeps finished siblings with the running agent when activity is collapsed', () => {
+  renderSection(
+    row('active', { source }),
+    row('done', { state: 'completed', source: { ...source, toolCallId: 'two' } }),
+    row('older', { startedAt: 1 }),
+  );
+  fireEvent.click(screen.getByTestId('session-panel-activity-toggle'));
+  expect(screen.queryByTestId('session-panel-activity-older')).toBeNull();
+  fireEvent.click(screen.getByText('2 agents'));
+  expect(rowOf('done')).toBeVisible();
+  expect(rowOf('active')).toBeVisible();
+});
+
+it.each([
+  ['what is scheduled', ['scheduled'], '1 scheduled'],
+  ['what is queued', ['queued', 'queued'], '2 queued'],
+  [
+    'both together, beside what runs and failed',
+    ['running', 'queued', 'scheduled', 'failed'],
+    '1 running · 2 waiting · 1 failed',
+  ],
+] as const)('counts %s in the header, also while the section is folded', (_what, states, counts) => {
+  renderSection(...states.map((state, index) => row(`${state}-${index}`, { state })));
+  const header = screen.getByTestId('session-panel-activity-toggle');
+  expect(header).toHaveTextContent(`Activity${counts}`);
+  fireEvent.click(header);
+  expect(header).toHaveTextContent(counts);
 });

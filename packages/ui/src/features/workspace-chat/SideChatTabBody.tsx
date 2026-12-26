@@ -14,7 +14,6 @@ import { useCallback, useMemo, useState } from 'react';
 import { AuiProvider, useAui } from '@assistant-ui/react';
 import { Trash2 } from 'lucide-react';
 import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
-
 import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
@@ -74,6 +73,7 @@ export function SideChatTabBody({ chatId, active }: { chatId: string; active: bo
   const sessionId = useLayoutStore((s) => s.activeSessionId);
   const parentChatId = parentOfSideChat(chatId) ?? sessionId ?? '';
   const parentTitle = useChatTitle(parentChatId);
+
   const scope = useMemo(() => ({ parentChatId, sideChatId: chatId }), [parentChatId, chatId]);
   return (
     <AuiProvider extends={aui} config={config}>
@@ -83,6 +83,12 @@ export function SideChatTabBody({ chatId, active }: { chatId: string; active: bo
           {parentTitle && <DropdownMenuLabel className="max-w-60 truncate">Beside “{parentTitle}”</DropdownMenuLabel>}
           {discard}
         </ConversationMenu>
+        <p
+          data-testid={`side-chat-header-${chatId}`}
+          className="shrink-0 border-b px-3 py-1.5 text-xs text-muted-foreground"
+        >
+          Works in the same folder. Only sees what you send here.
+        </p>
         <SideChatNotice parentChatId={parentChatId} />
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <OwnFiles chatId={parentChatId}>

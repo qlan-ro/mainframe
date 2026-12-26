@@ -3,11 +3,11 @@ use super::*;
 use mainframe_types::sync::LockExt as _;
 
 /// What became of a Remove on a queued message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum QueuedCancel {
-    /// Taken back before any of it went out.
-    Cancelled,
+    /// Taken back, as the queue last held it, edits from any device included.
+    /// One whose delivery reads `unconfirmed` may have gone out before.
+    Cancelled(Box<QueuedMessageRef>),
     /// Its line already reached the provider, so it is part of the
     /// conversation.
     Sent,
@@ -106,10 +106,8 @@ impl ChatManager {
         chat_id: &str,
         message_id: &str,
     ) -> Result<bool, SendError> {
-        Ok(self
-            .cancel_queued_message_outcome(chat_id, message_id)
-            .await?
-            == QueuedCancel::Cancelled)
+        let outcome = self.cancel_queued_message_outcome(chat_id, message_id);
+        Ok(matches!(outcome.await?, QueuedCancel::Cancelled(_)))
     }
 
     /// Takes a queued message back, or says why it could not: its line
@@ -133,9 +131,9 @@ impl ChatManager {
     ) -> Result<QueuedCancel, SendError> {
         let edit = QueueEdit::Remove(removal);
         match self.edit_maintenance_input(chat_id, message_id, edit).await {
-            Ok(MaintenanceEdit::Done) => return Ok(QueuedCancel::Cancelled),
+            Ok(MaintenanceEdit::Taken(queued)) => return Ok(QueuedCancel::Cancelled(queued)),
             Ok(MaintenanceEdit::Vanished) => return Ok(QueuedCancel::Unknown),
-            Ok(MaintenanceEdit::NotQueued) => {}
+            Ok(MaintenanceEdit::NotQueued | MaintenanceEdit::Done) => {}
             Ok(MaintenanceEdit::Sent) => return Ok(QueuedCancel::Sent),
             Err(error) => return Err(error),
         }
@@ -158,10 +156,10 @@ impl ChatManager {
         }
 
         let queued = self.take_queued_ref(chat_id, &r.uuid);
-        self.settle_taken_prompt(chat_id, &r.message_id, removal, queued);
+        self.settle_taken_prompt(chat_id, &r.message_id, removal, queued.clone());
         self.event_handler.emit_display(chat_id);
         info!(chat_id, uuid = r.uuid, "queued message cancelled in CLI");
-        Ok(QueuedCancel::Cancelled)
+        Ok(QueuedCancel::Cancelled(Box::new(queued.unwrap_or(r))))
     }
 
     /// Ends the watch on a message taken out of the queue. A withdrawn one

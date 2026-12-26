@@ -72,6 +72,15 @@ export function takeStash(chatId: string): DraftStash | undefined {
   return stash.take(workerId(), chatId);
 }
 
+/** The stashed message's text alone, for the quote it answered. Its files wait on for the composer. */
+export function takeStashedText(chatId: string): string {
+  const stashed = stash.take(workerId(), chatId);
+  if (!stashed) return '';
+  const rest = { ...stashed, text: '' };
+  if (!isEmptyDraft(rest)) stash.keep(workerId(), chatId, rest);
+  return stashed.text;
+}
+
 /** The active worker's chats with a stashed message. */
 export function stashedChats(): string[] {
   return stash.ids(workerId());
@@ -105,6 +114,11 @@ export function parkDraft(chatId: string, draft: DraftStash): void {
 export interface ParkedAt {
   workerId: string;
   chatId: string;
+}
+
+/** For a chat no composer holds yet. */
+export function parkText({ workerId, chatId }: ParkedAt, text: string): void {
+  park(workerId, chatId, { text, attachments: [] });
 }
 
 /** Gives the chat that stands for another one now what waits for it. What was bound to the old checkout is dropped. */

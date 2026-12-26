@@ -67,6 +67,7 @@ function ListSections({ props, view, pending, pick, light, toggleFavourite }: Om
     if (pending || key === view.hi) return;
     light(key, document.activeElement?.closest('[role=listbox]') != null);
   };
+  const icons = view.query.trim() !== '' || view.shownId === 'favourites';
   return view.sections.map((section) => (
     <div key={section.id} role="group" aria-label={section.label}>
       {section.label && (
@@ -79,7 +80,7 @@ function ListSections({ props, view, pending, pick, light, toggleFavourite }: Om
             <div key={row.key} onPointerMove={() => hover(row.key)}>
               <PickerRow
                 row={row}
-                group={sourceOf(view.sources, row)?.group}
+                mark={icons ? { adapterId: row.adapterId, group: sourceOf(view.sources, row)?.group } : undefined}
                 selected={row.key === view.selectedKey}
                 lit={view.hi === row.key}
                 tabbable={view.anchor === row.key}

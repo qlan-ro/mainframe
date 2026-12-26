@@ -49,26 +49,32 @@ function displayLanguage(language: string | undefined): string {
  * only its new lines are tokenized. Past the size limits (`isLargeCode`) it is one plain
  * text node: no numbers, no per-line elements, no tokenizing.
  */
-export function MarkdownCodeBlock({ code, language }: { code: string; language?: string }) {
+export function MarkdownCodeBlock({ code, language, compact }: { code: string; language?: string; compact?: boolean }) {
   const large = isLargeCode(code);
   // No language for a large block: the hook then never loads or runs Shiki.
   const lines = useHighlightedCode(code, large ? '' : (language ?? ''));
   const [wrap, setWrap] = useState(isTouchTranscript);
+  const short = compact && code.split('\n', 4).length <= 3;
+  const copy = <CodeBlockCopyButton value={code} data-testid="chat-code-copy" />;
   return (
     <CodeBlock size="sm" className="my-3" data-testid="chat-code-block">
-      <CodeBlockHeader>
-        <CodeBlockTitle>{displayLanguage(language)}</CodeBlockTitle>
-        <CodeBlockActions>
-          <WrapToggle wrap={wrap} onToggle={() => setWrap(!wrap)} testId="chat-code-wrap" />
-          <CodeBlockCopyButton value={code} data-testid="chat-code-copy" />
-        </CodeBlockActions>
-      </CodeBlockHeader>
+      {short ? (
+        <CodeBlockActions>{copy}</CodeBlockActions>
+      ) : (
+        <CodeBlockHeader>
+          <CodeBlockTitle>{displayLanguage(language)}</CodeBlockTitle>
+          <CodeBlockActions>
+            <WrapToggle wrap={wrap} onToggle={() => setWrap(!wrap)} testId="chat-code-wrap" />
+            {copy}
+          </CodeBlockActions>
+        </CodeBlockHeader>
+      )}
       {large ? (
-        <CodeBlockContent wrap={wrap} data-plain>
+        <CodeBlockContent className={short ? 'pe-10!' : undefined} wrap={short || wrap} data-plain>
           {code}
         </CodeBlockContent>
       ) : (
-        <CodeBlockContent wrap={wrap} lineNumbers>
+        <CodeBlockContent className={short ? 'pe-10!' : undefined} wrap={short || wrap} lineNumbers={!short}>
           {lines.map((line, i) => (
             <CodeBlockLine key={i}>{line}</CodeBlockLine>
           ))}
@@ -95,7 +101,7 @@ export function MarkdownPre({ children }: ComponentProps<'pre'>) {
   const chip = useInstructionChipForLine(fence?.code ?? '');
   if (!fence) return <pre>{children}</pre>;
   if (chip) return <InstructionChip target={chip} variant="block" />;
-  return <MarkdownCodeBlock code={fence.code} language={fence.language} />;
+  return <MarkdownCodeBlock compact code={fence.code} language={fence.language} />;
 }
 
 export function MarkdownInlineCode({

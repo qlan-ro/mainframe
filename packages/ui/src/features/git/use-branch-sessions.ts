@@ -2,7 +2,7 @@ import { useAui, useAuiState } from '@assistant-ui/react';
 import { useMemo } from 'react';
 import { useProjectsStore } from '@/store/projects';
 import { regularThreadItemsToSessionItems, type SessionItem } from '../sessions/view-model/chat-to-thread-custom';
-import { sessionFolder } from '../sessions/session-folder';
+import { sessionFolder, usesItsFolder } from '../sessions/session-folder';
 import type { BranchActionsProps } from './use-branch-actions';
 import { baseName, isSameWorktree } from './worktree-resolve';
 
@@ -41,7 +41,7 @@ export function useBranchSessions({ projectId, chatId, folder }: BranchActionsPr
     return {
       here,
       latestIn,
-      working: inFolder.some(({ custom }) => custom.isRunning || custom.displayStatus === 'working'),
+      working: inFolder.some(({ custom }) => usesItsFolder(custom)),
       openSession: (id: string) => void aui.threads.switchToThread(id),
     };
   }, [aui, threads, projects, projectId, chatId, folder]);

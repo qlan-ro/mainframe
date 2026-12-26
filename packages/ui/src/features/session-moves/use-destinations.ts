@@ -41,26 +41,25 @@ export type DestinationOptions = { projects: Project[]; adapters: AdapterInfo[];
 
 type Loaded = { client: DestinationClient; options?: DestinationOptions; failed?: string };
 
+async function readOptions(client: DestinationClient, localId: string): Promise<DestinationOptions> {
+  const [projects, adapters] = await Promise.all([client.projects(), client.adapters()]);
+  const here = getActiveDaemon().id;
+  const key = { originWorkerId: here, originProjectId: localId, workerId: client.id };
+  return {
+    projects: projects.filter((p) => p.available !== false && !p.parentProjectId),
+    adapters: adapters.filter((a) => a.installed),
+    bound:
+      getWorkerBinding(key) ?? getBindingBack(key) ?? linkedCopy(client.id, { workerId: here, projectId: localId }),
+  };
+}
+
 export function useDestinationOptions(client: DestinationClient | undefined, localId = '') {
   const [loaded, setLoaded] = useState<Loaded>();
   useEffect(() => {
     if (!client) return;
     let current = true;
-    Promise.all([client.projects(), client.adapters()]).then(
-      ([projects, adapters]) => {
-        if (!current) return;
-        const here = getActiveDaemon().id;
-        const key = { originWorkerId: here, originProjectId: localId, workerId: client.id };
-        const options = {
-          projects: projects.filter((p) => p.available !== false && !p.parentProjectId),
-          adapters: adapters.filter((a) => a.installed),
-          bound:
-            getWorkerBinding(key) ??
-            getBindingBack(key) ??
-            linkedCopy(client.id, { workerId: here, projectId: localId }),
-        };
-        setLoaded({ client, options });
-      },
+    readOptions(client, localId).then(
+      (options) => current && setLoaded({ client, options }),
       (e: unknown) => {
         if (current) setLoaded({ client, failed: e instanceof Error ? e.message : `Couldn’t read ${client.label}.` });
       },
@@ -69,5 +68,9 @@ export function useDestinationOptions(client: DestinationClient | undefined, loc
       current = false;
     };
   }, [client, localId]);
-  return loaded && loaded.client === client ? loaded : { options: undefined, failed: undefined };
+  const reload = async () => {
+    if (client) setLoaded({ client, options: await readOptions(client, localId) });
+  };
+  const { options, failed } = loaded?.client === client && loaded ? loaded : {};
+  return { options, failed, reload };
 }

@@ -1,6 +1,6 @@
 /**
- * §hand-off — the Hand off dialog up to its review: what would go along, and a
- * chat that can't go. Nothing is moved.
+ * §hand-off — the Hand off dialog up to its last button: what would go along,
+ * and a chat that can't go. Nothing is moved.
  *
  * The harness runs one daemon. The other worker is an address the page sends on
  * to that same daemon, so both sides of the review are the daemon's own.
@@ -36,11 +36,11 @@ test.describe('§hand-off', () => {
     await expect(page.getByTestId('chat-header-title')).toContainText('Sums');
   }
 
-  /** Opens the dialog and picks the other worker, its project of the same name and the mock provider. */
+  /** Opens the dialog on the one other worker and picks its project of the same name and the mock provider. */
   async function chooseWorker(page: Page): Promise<void> {
+    await page.getByTestId('chat-header-title').click();
     await page.getByTestId('session-action-hand-off').click();
-    await page.getByTestId('hand-off-to').click();
-    await page.getByRole('option', { name: '127' }).click();
+    await expect(page.getByTestId('hand-off-to')).toContainText('127');
     await page.getByTestId('hand-off-project').click();
     await page.getByTestId(`hand-off-project-${project.projectId}`).click();
     await expect(page.getByTestId('hand-off-provider')).toContainText('Mock');
@@ -62,11 +62,12 @@ test.describe('§hand-off', () => {
     cleanupTauriProject(project);
   });
 
-  test('without another worker, the action says what is missing', async () => {
+  test('without another worker, the menu omits hand off', async () => {
     const { page } = app;
-    const action = page.getByTestId('session-action-hand-off');
-    await expect(action).toHaveAttribute('aria-disabled', 'true');
-    await expect(action).toHaveAccessibleName(/Connect another worker first/);
+    await page.getByTestId('chat-header-title').click();
+    await expect(page.getByTestId('sessions-ctx-rename')).toBeVisible();
+    await expect(page.getByTestId('session-action-hand-off')).toHaveCount(0);
+    await page.keyboard.press('Escape');
   });
 
   test('the review lists what goes along, warns about secrets and names what stays', async () => {
@@ -75,7 +76,6 @@ test.describe('§hand-off', () => {
     writeFileSync(inProject('.env'), 'TOKEN=not-a-real-one\n');
     await pairAndReturn(page);
     await chooseWorker(page);
-    await page.getByTestId('hand-off-review').click();
 
     const review = page.getByTestId('hand-off-review-body');
     await expect(review).toContainText('Branch main');
@@ -86,7 +86,6 @@ test.describe('§hand-off', () => {
     await expect(review).toContainText('What is 2 + 2?');
     await expect(page.getByTestId('hand-off-confirm')).toBeEnabled();
 
-    await page.getByTestId('hand-off-back').click();
     await page.getByTestId('hand-off-cancel').click();
     await expect(page.getByTestId('hand-off-dialog')).toHaveCount(0);
     await expect(page.getByTestId('chat-composer-input')).toBeVisible();
@@ -97,9 +96,9 @@ test.describe('§hand-off', () => {
     rmSync(inProject('.env'));
     symlinkSync('index.ts', inProject('shortcut.ts'));
     await chooseWorker(page);
-    await page.getByTestId('hand-off-review').click();
     await expect(page.getByTestId('hand-off-problem')).toContainText('A symbolic link changed: shortcut.ts');
-    await expect(page.getByTestId('hand-off-review-body')).toHaveCount(0);
+    await expect(page.getByTestId('hand-off-contents')).toHaveCount(0);
+    await expect(page.getByTestId('hand-off-confirm')).toHaveCount(0);
     await page.getByTestId('hand-off-cancel').click();
   });
 });

@@ -37,7 +37,8 @@ test.describe('§bots', () => {
 
   async function openCoordinatorSettings(page: Page): Promise<void> {
     await openProjectPage(page, project.projectId);
-    await page.getByTestId('chat-header-coordinator-settings').click();
+    await page.getByTestId('chat-header-project-settings').click();
+    await page.getByTestId('project-settings-bots').click();
     await expect(page.getByTestId('coordinator-settings')).toBeInViewport();
   }
 
@@ -60,7 +61,7 @@ test.describe('§bots', () => {
     await expect(page.getByRole('region', { name: 'Conversation with Librarian' })).toBeVisible();
     await expect(page.getByTestId('chat-header-title')).toContainText('Librarian');
     // A bot's chat stays where the bot is.
-    await expect(page.getByTestId('session-action-hand-off')).toHaveAccessibleName(/Bot chats stay on their worker/);
+    await expect(page.getByTestId('session-action-hand-off')).toHaveCount(0);
 
     await composer(page).submit('What is 2 + 2? Reply with just the number.');
     await waitForIdle(page);

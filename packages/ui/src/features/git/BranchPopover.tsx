@@ -23,6 +23,8 @@ export interface BranchPopoverProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onBranchChanged?: () => void;
+  /** Asked before the folder switches, in place of the menu's own question: false leaves it as it is. */
+  mayCheckout?: (branch: string) => Promise<boolean>;
   /** The composer of the open session that works in this folder. Absent when there is none. */
   agentComposer?: { put: (text: string) => void; focus: () => void };
   /** Pass the bare trigger so Radix can forward its ref. */
@@ -30,6 +32,13 @@ export interface BranchPopoverProps {
   /** Optional tooltip label for the trigger; wraps `DropdownMenuTrigger` in `Hint`. */
   triggerLabel?: string;
 }
+
+const confirmSwitch = (branch: string) =>
+  requestGitConfirm({
+    title: `Switch to ${branch}?`,
+    body: 'An agent is working in this folder. Switching changes the files it is using.',
+    confirmLabel: 'Switch branch',
+  });
 
 export function BranchPopover(props: BranchPopoverProps) {
   const { port, projectId, chatId, folder } = props;
@@ -44,6 +53,7 @@ function ScopedPopover({
   open,
   onOpenChange,
   onBranchChanged,
+  mayCheckout,
   agentComposer,
   children,
   triggerLabel,
@@ -70,16 +80,8 @@ function ScopedPopover({
   const refresh = useBranchRefresh({ port, projectId, folder, chatId }, open, loadBranches);
   const [trial, setTrial] = useState<{ branch: string; files: string[] } | null>(null);
   const [started, setStarted] = useState(false);
-  const confirmSwitch = useCallback(
-    async (branch: string) =>
-      !sessions.working ||
-      requestGitConfirm({
-        title: `Switch to ${branch}?`,
-        body: 'An agent is working in this folder. Switching changes the files it is using.',
-        confirmLabel: 'Switch branch',
-      }),
-    [sessions.working],
-  );
+  // One question, the caller's own when it has one. Without a question the checkout starts at once: a send waits for it.
+  const maySwitch = mayCheckout ?? (sessions.working ? confirmSwitch : undefined);
 
   const [dialog, setDialog] = useState<DialogState>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
@@ -110,12 +112,12 @@ function ScopedPopover({
 
   const handleCreate = useCallback(
     async (name: string, startPoint: string) => {
-      if (!(await confirmSwitch(name))) return;
+      if (maySwitch && !(await maySwitch(name))) return;
       await handleCreateBranch(name, startPoint);
       onBranchChanged?.();
       setDialog(null);
     },
-    [handleCreateBranch, onBranchChanged, confirmSwitch],
+    [handleCreateBranch, onBranchChanged, maySwitch],
   );
 
   const handleRenameSubmit = useCallback(
@@ -137,7 +139,7 @@ function ScopedPopover({
   const rowActions: BranchRowActions = {
     sessions,
     onCheckout: async (b) => {
-      if (sessions.working && !(await confirmSwitch(b))) return;
+      if (maySwitch && !(await maySwitch(b))) return;
       if (await handleCheckout(b)) onBranchChanged?.();
     },
     onPull: (b) => {

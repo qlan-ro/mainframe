@@ -1,16 +1,21 @@
 'use client';
 
-/** A draft's preview captures and code annotations, as tiles beside its files (C14). */
+import { mfToast } from '@/lib/toast';
 import { captureLabels } from '@/features/run/format-captures';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
-import { useDraftContent, useDraftItems, type DraftCapture, type DraftCodeNote } from './draft-content-store';
-import { ExtensionLead, ThumbLead } from './DraftTile';
-import { NoteTile } from './NoteTile';
-
-interface TileActions {
-  setNote: (note: string) => void;
-  remove: () => void;
-}
+import {
+  useDraftContent,
+  useDraftItems,
+  type DraftCapture,
+  type DraftCodeNote,
+  type DraftItem,
+} from './draft-content-store';
+import { DraftTile, ExtensionLead, ThumbLead, RemoveTileButton } from './DraftTile';
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { Button, RowActions } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { AttachmentTrigger } from '@/components/ui/attachment';
+import { NoteTile, type NoteActions } from './NoteTile';
 
 function captureDetail(capture: DraftCapture, label: string): string {
   if (capture.selector) return `${label} · ${capture.selector}`;
@@ -18,11 +23,16 @@ function captureDetail(capture: DraftCapture, label: string): string {
   return label;
 }
 
-function CaptureTile({ capture, label, ...actions }: { capture: DraftCapture; label: string } & TileActions) {
+function CaptureTile({
+  capture,
+  label,
+  ...actions
+}: { capture: DraftCapture; label: string } & Omit<NoteActions, 'note'>) {
   const detail = captureDetail(capture, label);
   return (
     <NoteTile
       testId="composer-capture-tile"
+      preview={<img src={capture.imageDataUrl} alt={detail} className="max-h-52 object-contain" />}
       lead={<ThumbLead src={capture.imageDataUrl} />}
       subject={label}
       detail={detail}
@@ -33,13 +43,15 @@ function CaptureTile({ capture, label, ...actions }: { capture: DraftCapture; la
   );
 }
 
-function CodeTile({ annotation, ...actions }: { annotation: DraftCodeNote } & TileActions) {
+function CodeTile({ annotation, ...actions }: { annotation: DraftCodeNote } & Omit<NoteActions, 'note'>) {
   const { filePath, startLine, endLine, note } = annotation;
   const file = filePath.split(/[\\/]/).pop() ?? filePath;
   const lines = startLine === endLine ? `${startLine}` : `${startLine}–${endLine}`;
   return (
     <NoteTile
       testId="composer-code-tile"
+      preview={<CodeLines item={annotation} />}
+      excerpt={annotation.lineContent}
       lead={<ExtensionLead name={file} />}
       subject={`${file}:${lines}`}
       detail={`${file}:${lines}`}
@@ -50,17 +62,144 @@ function CodeTile({ annotation, ...actions }: { annotation: DraftCodeNote } & Ti
   );
 }
 
-export function DraftContentTiles() {
+function CodeLines({ item }: { item: DraftCodeNote }) {
+  return (
+    <pre aria-label="Selected lines" className="max-h-32 overflow-auto text-xs">
+      {item.lineContent.split('\n').map((line, i) => (
+        <div key={i}>
+          <span className="mr-2 text-muted-foreground">{item.startLine + i}</span>
+          {line}
+        </div>
+      ))}
+    </pre>
+  );
+}
+
+function removeGroup(threadId: string, items: DraftCodeNote[], name: string) {
+  const undo = useDraftContent.getState().removeGroup(
+    threadId,
+    items.map((item) => item.id),
+  );
+  mfToast.info(`Removed ${items.length} notes on ${name}`, {
+    action: { label: 'Undo', onClick: undo },
+  });
+}
+
+function GroupNote({ item, threadId }: { item: DraftCodeNote; threadId: string }) {
+  return (
+    <div className="group space-y-1">
+      <div className="flex items-center justify-between text-meta">
+        <span>{item.startLine === item.endLine ? item.startLine : `${item.startLine}–${item.endLine}`}</span>
+        <RowActions>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            data-testid={`composer-note-remove-${item.id}`}
+            aria-label={`Remove note on line ${item.startLine}`}
+            onClick={() => useDraftContent.getState().remove(threadId, item.id)}
+          >
+            Remove
+          </Button>
+        </RowActions>
+      </div>
+      <CodeLines item={item} />
+      <Textarea
+        data-testid={`composer-note-${item.id}`}
+        aria-label={`Note on line ${item.startLine}`}
+        placeholder="Add a note…"
+        rows={1}
+        className="min-h-10"
+        value={item.note}
+        onChange={(event) => useDraftContent.getState().setNote(threadId, item.id, event.target.value)}
+      />
+    </div>
+  );
+}
+
+function FileNotes({ items, threadId }: { items: DraftCodeNote[]; threadId: string }) {
+  const path = items[0]!.filePath;
+  const name = path.split(/[\\/]/).pop() ?? path;
+  const empty = items.filter((item) => !item.note.trim()).length;
+  const count = `${items.length} notes${empty ? `, ${empty} empty` : ''}`;
+  return (
+    <Popover>
+      <DraftTile
+        testId="composer-file-notes"
+        lead={<ExtensionLead name={name} />}
+        title={name}
+        detail={count}
+        full={path}
+        remove={
+          <RemoveTileButton
+            data-testid={`composer-notes-remove-${items[0]!.id}`}
+            label={`Remove ${items.length} notes on ${name}`}
+            onClick={() => removeGroup(threadId, items, name)}
+          />
+        }
+      >
+        <PopoverTrigger asChild>
+          <AttachmentTrigger
+            data-testid="composer-code-tile"
+            aria-label={`${path}, ${count}`}
+            className="rounded-md focus-visible:focus-line-inset"
+          />
+        </PopoverTrigger>
+      </DraftTile>
+      <PopoverContent side="top" className="max-h-[45vh] w-80 space-y-2 overflow-auto p-2">
+        <div className="font-mono text-meta text-muted-foreground wrap-anywhere">{path}</div>
+        {items.map((item) => (
+          <GroupNote key={item.id} item={item} threadId={threadId} />
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function groupNotes(items: readonly DraftItem[]) {
+  const captures = items.filter((item): item is DraftCapture => item.kind === 'capture');
+  const labels = new Map(captureLabels(captures).map((label, index) => [captures[index]!.id, label]));
+  const groups = new Map<string, DraftCodeNote[]>();
+  for (const item of items)
+    if (item.kind === 'code' && !item.selection) {
+      const group = groups.get(item.filePath) ?? [];
+      group.push(item);
+      groups.set(item.filePath, group);
+    }
+  return { labels, groups };
+}
+
+export function DraftContentTiles({
+  editing,
+  setEditing,
+}: {
+  editing: string | undefined;
+  setEditing: (id?: string) => void;
+}) {
   const threadId = useActiveThreadId();
   const items = useDraftItems(threadId);
   const setNote = useDraftContent((s) => s.setNote);
   const remove = useDraftContent((s) => s.remove);
   if (threadId == null) return null;
 
-  const captures = items.filter((item): item is DraftCapture => item.kind === 'capture');
-  const labels = new Map(captureLabels(captures).map((label, index) => [captures[index]!.id, label]));
+  const { labels, groups } = groupNotes(items);
   return items.map((item) => {
+    if (item.kind === 'code' && !item.selection) {
+      const group = groups.get(item.filePath)!;
+      if (group[0] !== item) return null;
+      if (group.length > 1)
+        return (
+          <FileNotes
+            key={item.filePath}
+            threadId={threadId}
+            items={[...group].sort((a, b) => a.startLine - b.startLine)}
+          />
+        );
+    }
     const actions = {
+      selection: item.selection,
+      editing: editing === item.id,
+      setEditing: (open: boolean) => setEditing(open ? item.id : undefined),
       setNote: (note: string) => setNote(threadId, item.id, note),
       remove: () => remove(threadId, item.id),
     };

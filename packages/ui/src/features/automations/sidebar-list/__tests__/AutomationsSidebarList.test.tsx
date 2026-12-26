@@ -4,6 +4,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
+import { requestConfirm } from '@/lib/confirm-bridge';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
@@ -12,6 +13,8 @@ import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import type { AutomationSummary } from '../../contract';
 import { AutomationsSidebarList } from '../AutomationsSidebarList';
+
+vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn() }));
 
 const local = vi.hoisted(() => ({ projects: [] as { id: string; name: string }[] }));
 vi.mock('@/features/sessions/use-projects', () => ({ useProjects: () => local }));
@@ -111,9 +114,9 @@ it('"New automation" opens the editor on a new draft', async () => {
   expect(useAutomationsNav.getState().editorTarget).toEqual({ mode: 'new' });
 });
 
-it('shows each name with its last run, and a row click opens its details', async () => {
+it('shows each name without past times, and a row click opens its details', async () => {
   const rows = await renderList();
-  expect(rows.map((row) => row.textContent)).toEqual(['Daily standup5m', 'Nightly backup—']);
+  expect(rows.map((row) => row.textContent)).toEqual(['Daily standup', 'Nightly backup']);
   await userEvent.click(rows[1]!);
   expect(useAutomationsNav.getState().detailsAutomationId).toBe('a2');
 });
@@ -144,6 +147,8 @@ it.each<[string, Partial<NavState>, string[]]>([
 ])('highlights %s', async (_name, nav, pressed) => {
   const rows = await renderList(nav);
   expect(rows.map((row) => row.getAttribute('aria-pressed'))).toEqual(pressed);
+  const showingDetails = !nav.editorTarget && !nav.describeOpen;
+  expect(!!screen.queryByTestId('automations-runs-row-r1')).toBe(showingDetails);
 });
 
 it.each([
@@ -193,4 +198,49 @@ it('needs you while the agent of a run waits for a permission, also one asked be
     act(() => daemon.connectionChanged());
   }
   await waitFor(() => expect(status()).toBe('running'));
+});
+
+it('gives the date of a run that is more than a week away', async () => {
+  const nextRunAt = Date.now() + 40 * 86_400_000;
+  useAutomationsStore.setState({
+    gateway: createFakeGateway({ listAutomations: async () => [{ ...automation('a1', 'Yearly'), nextRunAt }] }),
+  });
+  await renderList();
+  const date = new Date(nextRunAt).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  expect(screen.getByTestId('automations-sidebar-row-status')).toHaveTextContent(date);
+});
+
+it('reads only the automations again as time passes, not every run history', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    const listRuns = vi.fn(async () => []);
+    const listAutomations = vi.fn(async () => [automation('a1', 'Before')]);
+    useAutomationsStore.setState({ gateway: createFakeGateway({ listAutomations, listRuns }) });
+    await renderList();
+    listRuns.mockClear();
+    listAutomations.mockResolvedValue([automation('a1', 'After')]);
+    act(() => void vi.advanceTimersByTime(30_000));
+    expect(await screen.findByText('After')).toBeInTheDocument();
+    expect(listRuns).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('deleting the automation being edited closes its editor, unsaved changes and all', async () => {
+  const rows = await renderList({ detailsAutomationId: 'a1', editorTarget: { mode: 'edit', automationId: 'a1' } });
+  act(() => useAutomationsNav.getState().setEditorDirty(true));
+  vi.mocked(requestConfirm).mockImplementation(async ({ action }) => {
+    await action?.();
+    return true;
+  });
+  await userEvent.pointer({ keys: '[MouseRight]', target: rows[0]! });
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+  await waitFor(() =>
+    expect(useAutomationsNav.getState()).toMatchObject({
+      editorTarget: null,
+      editorDirty: false,
+      detailsAutomationId: null,
+    }),
+  );
 });

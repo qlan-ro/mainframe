@@ -1,9 +1,11 @@
 //! What a sync does with each field, as cases for the table in
 //! `sync_table.rs`.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::sync_table::{Case, WORKFLOW, check};
+use crate::github_port::{IssueState, StateReason};
+use crate::test_support::Harness;
 
 const EARLY: &str = "2026-01-10T00:00:00Z";
 const LATE: &str = "2026-01-20T00:00:00Z";
@@ -236,4 +238,59 @@ async fn done_maps_to_closed_and_in_progress_is_kept() {
         },
     ])
     .await;
+}
+
+#[tokio::test]
+async fn the_reason_a_task_closed_travels_both_ways() {
+    let h = Harness::new().await;
+    h.link().await;
+    let todo = h
+        .create_todo(json!({ "title": "T", "status": "done" }))
+        .await;
+    let request = format!("PATCH /todos/{}", todo["id"].as_str().unwrap());
+    let edit = |body: Value| h.call(&request, body);
+    let sync = async || {
+        h.github.take_calls();
+        let overwrites = h.sync().await["overwrites"].take();
+        let mut calls = h.github.take_calls();
+        calls.retain(|call| call[0] == "update");
+        let sent: Vec<Value> = calls
+            .iter()
+            .map(|call| call[2]["state_reason"].clone())
+            .collect();
+        let task = h.get("/todos").await["todos"][0].take();
+        json!([sent, overwrites, task["status"], task["resolution"]])
+    };
+    let on_github = |state: IssueState, reason: Option<StateReason>| {
+        h.github.edit_issue(1, |issue| {
+            (issue.state, issue.state_reason) = (state, reason);
+        });
+    };
+
+    edit(json!({ "resolution": "duplicate" })).await;
+    let publish = json!({ "projectId": h.project, "todoId": todo["id"] });
+    h.call("POST /github/publish", publish).await;
+    let closed = h.github.take_calls().pop().unwrap();
+    assert_eq!(closed[2]["state_reason"], "duplicate", "published");
+    assert_eq!(sync().await, json!([[], 0, "done", "duplicate"]));
+
+    edit(json!({ "resolution": "invalid" })).await;
+    assert_eq!(sync().await, json!([["not_planned"], 0, "done", "invalid"]));
+    assert_eq!(sync().await, json!([[], 0, "done", "invalid"]));
+    edit(json!({ "resolution": null })).await;
+    assert_eq!(sync().await, json!([["completed"], 0, "done", null]));
+
+    on_github(IssueState::Closed, Some(StateReason::NotPlanned));
+    assert_eq!(sync().await, json!([[], 0, "done", "wont_fix"]));
+    on_github(IssueState::Open, None);
+    assert_eq!(sync().await, json!([[], 0, "open", null]));
+    on_github(IssueState::Closed, None);
+    assert_eq!(sync().await, json!([[], 0, "done", null]));
+
+    edit(json!({ "resolution": "duplicate" })).await;
+    on_github(IssueState::Closed, Some(StateReason::NotPlanned));
+    assert_eq!(sync().await, json!([[], 1, "done", "wont_fix"]));
+    let row = h.get("/github/report").await["report"]["rows"][0].take();
+    let told = json!([row["winningValue"], row["replacedValue"]]);
+    assert_eq!(told, json!(["closed as not planned", "done (duplicate)"]));
 }

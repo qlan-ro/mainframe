@@ -53,6 +53,7 @@ pub fn build_app_with(
         .merge(routes::artifact_preview::router())
         .merge(routes::bundle_previews::router())
         .merge(routes::branch_sources::router(&ctx))
+        .merge(routes::provider_setup::router(&ctx))
         .merge(routes::voice::router(&ctx));
 
     // Plugin routes — the PluginManager owns a parent router (listing + per-plugin
@@ -184,6 +185,7 @@ fn chat_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::chat_commands::router())
         .merge(routes::chat_fork::router())
         .merge(routes::chat_create::router())
+        .merge(routes::task_sessions::router())
         .merge(routes::chat_native_session::router())
         .merge(routes::chat_side_chat::router())
         .merge(routes::chat_switch::router())
@@ -223,6 +225,7 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::commands::router())
         .merge(routes::artifact_drafts::router())
         .merge(routes::files::router())
+        .merge(routes::recent_folders::router())
         .merge(routes::search::router())
         .merge(git_routes())
         .merge(routes::attachments::router())

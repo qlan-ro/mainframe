@@ -8,6 +8,9 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ControlUpdate, PermissionOption } from '@qlan-ro/mainframe-types';
 
 vi.mock('../use-gate-queue', () => ({ useGateQueue: vi.fn() }));
+/** Whether the message box holds anything. */
+const composerDraft = vi.hoisted(() => ({ written: false }));
+vi.mock('../../composer/segments/use-submit-composition', () => ({ useHasDraft: () => composerDraft.written }));
 vi.mock('../DelegatedGateProbes', () => ({ DelegatedGateProbes: () => null }));
 import { useGateQueue, type GateSource, type PendingGate } from '../use-gate-queue';
 import { ChatGateMount } from '../ChatGateMount';
@@ -157,3 +160,5 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+export { composerDraft };

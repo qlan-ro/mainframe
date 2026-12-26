@@ -1,3 +1,4 @@
+import { TouchFooter } from './TouchFooter';
 /**
  * The line under a message (T1b): its time beside Copy, Fork and More. It shows
  * on hover or keyboard focus and keeps its height, so nothing moves. The
@@ -6,6 +7,7 @@
 import { useContext } from 'react';
 import { NativeMessageActions } from './native-message-actions';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { formatClock } from '@/lib/format-clock';
 import { cn } from '@/lib/utils';
 import { formatTurnDuration } from '../format-step';
 import { useMessageId, useMessageSelector } from '../view-model/message-data';
@@ -17,8 +19,6 @@ function formatCostUsd(usd: number): string {
   if (usd < 0.01) return `$${usd.toFixed(4)}`;
   return `$${usd.toFixed(3)}`;
 }
-
-export const formatClock = (date: Date) => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** What the turn the message is in took and cost, as the daemon read it of the whole turn. */
 function useTook(): { totalMs?: number; cost?: number } {
@@ -69,18 +69,22 @@ export function MessageTime({ user = false }: { user?: boolean }) {
 
 export function MessageFooter({ user = false, hideTime = false }: { user?: boolean; hideTime?: boolean }) {
   const touch = useContext(NativeMessageActions) !== null;
+  if (touch)
+    return hideTime ? null : (
+      <TouchFooter user={user}>
+        {!user && <MessageTime />}
+        <MessageActionBar user={user} />
+        {user && <MessageTime user />}
+      </TouchFooter>
+    );
   return (
     <div
       data-testid="chat-message-footer"
-      className={cn(
-        'mt-1 flex items-center gap-0.5 empty:hidden',
-        touch ? 'min-h-11' : 'mf-tr-footer h-6',
-        user && 'justify-end',
-      )}
+      className={cn('mt-1 flex items-center gap-0.5 empty:hidden', 'mf-tr-footer h-6', user && 'justify-end')}
     >
-      {!touch && !user && !hideTime && <MessageTime />}
+      {!user && !hideTime && <MessageTime />}
       <MessageActionBar user={user} />
-      {!touch && user && <MessageTime user />}
+      {user && <MessageTime user />}
     </div>
   );
 }

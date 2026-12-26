@@ -5,34 +5,122 @@ use mainframe_types::acp::extensions::{
     HistoryMatch, HistorySearchResult, ItemMeta, MAINFRAME_META_NAMESPACE,
 };
 use mainframe_types::display::{DisplayMessage, DisplayMessageType};
-use mainframe_types::message_markers::visible_prose_text;
+use mainframe_types::message_markers::visible_message_text;
 
+use crate::history_window::find_item;
 use crate::{EncodedItem, encoder};
 
-pub const MAX_MATCHES: usize = 2000;
+#[path = "history_search/snippet.rs"]
+mod snippet;
 
-pub fn search(messages: &[DisplayMessage], query: &str) -> HistorySearchResult {
-    search_with(messages, query, false)
+pub const MAX_MATCHES: usize = 2000;
+/// Only the newest matches bring their words, so a one-letter query stays small.
+const MAX_SNIPPETS: usize = 500;
+
+/// What a connection wants of a search, and what it already has.
+#[derive(Default)]
+pub struct SearchOptions<'a> {
+    /// Name each match's turn row (a connection that opted into `turnRows`).
+    pub turn_rows: bool,
+    /// The oldest item the connection has loaded. Matches before it bring
+    /// their words.
+    pub floor: Option<&'a str>,
 }
 
-/// [`search`], naming each match's turn row when `turn_rows` (a connection
-/// that opted into `turnRows`).
+struct Needle {
+    lower: String,
+    /// In characters, as typed.
+    length: usize,
+}
+
+/// The message a scanned item belongs to.
+struct Place<'a> {
+    container_id: &'a str,
+    turn_id: Option<&'a String>,
+    loaded: bool,
+}
+
+/// Holds no message text: only the words cut from it, so a long chat costs no
+/// more memory than a short one.
+#[derive(Default)]
+struct Matches {
+    total: usize,
+    newest: VecDeque<HistoryMatch>,
+}
+
+impl Matches {
+    fn scan(&mut self, item: &EncodedItem, needle: &Needle, place: &Place<'_>) {
+        let Some(text) = searchable_text(item) else {
+            return;
+        };
+        let text = visible_message_text(&text);
+        let mut original = snippet::Origin::new(&text);
+        let mut unloaded = VecDeque::new();
+        for (occurrence, start) in occurrences(&text.to_lowercase(), &needle.lower).enumerate() {
+            if !place.loaded {
+                push_newest(&mut unloaded, original.offset(start), MAX_SNIPPETS);
+            }
+            let found = HistoryMatch {
+                container_id: place.container_id.to_string(),
+                item_id: item.id().to_string(),
+                occurrence,
+                turn_id: place.turn_id.cloned(),
+                snippet: None,
+            };
+            self.total += 1;
+            push_newest(&mut self.newest, found, MAX_MATCHES);
+        }
+        for (found, at) in self.newest.iter_mut().rev().zip(unloaded.iter().rev()) {
+            found.snippet = Some(snippet::around(&text, *at, needle.length));
+        }
+    }
+
+    fn finish(mut self) -> HistorySearchResult {
+        let with_words = self.newest.iter_mut().rev().filter(|m| m.snippet.is_some());
+        with_words
+            .skip(MAX_SNIPPETS)
+            .for_each(|found| found.snippet = None);
+        HistorySearchResult {
+            total: self.total,
+            matches: self.newest.into(),
+            truncated: (self.total > MAX_MATCHES).then_some(true),
+        }
+    }
+}
+
+fn push_newest<T>(newest: &mut VecDeque<T>, value: T, limit: usize) {
+    if newest.len() == limit {
+        newest.pop_front();
+    }
+    newest.push_back(value);
+}
+
+pub fn search(messages: &[DisplayMessage], query: &str) -> HistorySearchResult {
+    search_with(messages, query, &SearchOptions::default())
+}
+
 pub fn search_with(
     messages: &[DisplayMessage],
     query: &str,
-    turn_rows: bool,
+    options: &SearchOptions<'_>,
 ) -> HistorySearchResult {
     if query.is_empty() {
         return HistorySearchResult::default();
     }
-    let turns = if turn_rows {
+    let turns = if options.turn_rows {
         turn_ids(messages)
     } else {
         Vec::new()
     };
-    let needle = query.to_lowercase();
-    let mut total = 0;
-    let mut matches = VecDeque::new();
+    let loaded_from = options
+        .floor
+        .and_then(|floor| find_item(messages, floor))
+        .unwrap_or(0);
+    let needle = Needle {
+        lower: query.to_lowercase(),
+        length: query.chars().count(),
+    };
+    let mut matches = Matches::default();
     for (index, message) in messages.iter().enumerate() {
         if !matches!(
             message.r#type,
@@ -40,35 +128,23 @@ pub fn search_with(
         ) {
             continue;
         }
+        let place = Place {
+            container_id: &message.id,
+            turn_id: turns.get(index),
+            loaded: index >= loaded_from,
+        };
         for item in encoder::encode_container(message, None) {
-            let Some(text) = searchable_text(&item) else {
-                continue;
-            };
-            let text = visible_prose_text(&text).to_lowercase();
-            let mut occurrence = 0;
-            for (start, _) in text.char_indices() {
-                if !text[start..].starts_with(&needle) {
-                    continue;
-                }
-                total += 1;
-                matches.push_back(HistoryMatch {
-                    container_id: message.id.clone(),
-                    item_id: item.id().to_string(),
-                    occurrence,
-                    turn_id: turns.get(index).cloned(),
-                });
-                occurrence += 1;
-                if matches.len() > MAX_MATCHES {
-                    matches.pop_front();
-                }
-            }
+            matches.scan(&item, &needle, &place);
         }
     }
-    HistorySearchResult {
-        total,
-        matches: matches.into(),
-        truncated: (total > MAX_MATCHES).then_some(true),
-    }
+    matches.finish()
+}
+
+/// Where `needle` starts in `text`, overlaps included.
+fn occurrences<'a>(text: &'a str, needle: &'a str) -> impl Iterator<Item = usize> + 'a {
+    text.char_indices()
+        .map(|(start, _)| start)
+        .filter(move |start| text[*start..].starts_with(needle))
 }
 
 /// Each container's turn row id.
@@ -95,13 +171,16 @@ fn searchable_text(item: &EncodedItem) -> Option<String> {
     if meta.parent_tool_call_id.is_some() || meta.kind.is_some() || meta.provider_switch.is_some() {
         return None;
     }
-    Some(
-        content
-            .iter()
-            .filter_map(|block| match block {
-                ContentBlock::Text { text, .. } => Some(text.as_str()),
-                _ => None,
-            })
-            .collect(),
-    )
+    let blocks: Vec<&str> = content
+        .iter()
+        .filter_map(|block| match block {
+            ContentBlock::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    Some(blocks.join("\n"))
 }
+
+#[cfg(test)]
+#[path = "history_search/tests.rs"]
+mod tests;

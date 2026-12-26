@@ -18,7 +18,7 @@ import {
   type,
   unsent,
 } from './sessions-runtime-fixture';
-import { act, fireEvent } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
@@ -29,7 +29,7 @@ import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { resetNewThreadDraft } from '../../new-thread/reset-new-thread-draft';
 import { chatControllerRegistry } from '../chat-controller-registry';
 import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
-import { getDraftConfig } from '../draft-config';
+import { getDraftConfig, patchDraftConfig } from '../draft-config';
 
 const create = vi.mocked(createAcpSession);
 const MAYBE_SENT = 'Your message may not have been sent.';
@@ -135,19 +135,37 @@ it.each<[string, (chatId: string) => unknown]>([
   expect(unsent()).toEqual([]);
 });
 
-it('closes queued editing when the chat column switches threads', async () => {
+it('returns a message a Stop took back to its own session, and not to the draft opened next', async () => {
   const { showChat } = mount();
   const id = await openDraft();
   await type('initial message');
   await send();
   const chatId = chatControllerRegistry.get(id)!.getDaemonId();
-  const queued = { chatId, uuid: 'held', messageId: 'held', content: 'queued', timestamp: new Date().toISOString() };
-  act(() => useHeldQueue.getState().hold(chatId, queued, { temporary: true }));
+  const held = { chatId, uuid: 'held', messageId: 'held', content: 'queued', timestamp: new Date().toISOString() };
+  act(() => useHeldQueue.getState().hold(chatId, held, { temporary: true }));
   await showChat();
   const column = region('chat column');
-  fireEvent.click(column.getByTestId('chat-queued-edit'));
-  expect(column.getByText('Editing queued message')).toBeVisible();
+  await waitFor(() => expect(column.getByTestId('chat-composer-input')).toHaveValue('queued'));
   await openDraft();
-  expect(column.queryByText('Editing queued message')).toBeNull();
   expect(column.getByTestId('chat-composer-input')).toHaveValue('');
+});
+
+it('removing a failed task message leaves the next draft unrelated', async () => {
+  mount();
+  const id = await openDraft();
+  act(() =>
+    patchDraftConfig(id, {
+      taskKey: 'todo:t3',
+      task: { title: 'Clock', prompt: 'Check the clock', accepted: async () => {} },
+    }),
+  );
+  create.mockRejectedValueOnce(new Error('offline'));
+  await type('Check the time zone');
+  await send();
+  expect(getDraftConfig(id)?.taskKey).toBe('todo:t3');
+  await press('discard');
+  expect(getDraftConfig(id)?.taskKey).toBeUndefined();
+  await type('Update the changelog');
+  await send();
+  expect(notices()).toEqual([]);
 });

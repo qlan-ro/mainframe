@@ -97,7 +97,7 @@ const AGENT_MESSAGE_CLOSE: &str = "</mainframe-agent-message>";
 /// prompts from the orchestration MCP server), so a chat an agent launched is
 /// titled after the prompt, not the marker. Anything else passes through
 /// unchanged.
-fn unwrap_agent_message(text: &str) -> String {
+pub fn unwrap_agent_message(text: &str) -> String {
     let trimmed = text.trim();
     let Some(rest) = trimmed.strip_prefix(AGENT_MESSAGE_OPEN) else {
         return text.to_string();

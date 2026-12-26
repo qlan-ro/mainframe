@@ -24,11 +24,10 @@ import { DescribeFlow } from './describe/DescribeFlow';
 import { BlankState } from './library/BlankState';
 import { DESCRIBE_ENABLED } from './flags';
 import { LoadState } from './parts/LoadState';
+import { loadDetails, loadEditor } from './sections';
 
-const AutomationEditor = lazy(() => import('./editor/AutomationEditor').then((m) => ({ default: m.AutomationEditor })));
-const AutomationDetails = lazy(() =>
-  import('./details/AutomationDetails').then((m) => ({ default: m.AutomationDetails })),
-);
+const AutomationEditor = lazy(loadEditor);
+const AutomationDetails = lazy(loadDetails);
 
 function SectionFallback(): React.ReactElement {
   return <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">Loading…</div>;

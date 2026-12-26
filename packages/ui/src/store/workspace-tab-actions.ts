@@ -1,4 +1,5 @@
 import { requestConfirm } from '@/lib/confirm-bridge';
+import { discardArtifacts, unsavedIn } from './artifact-tab';
 import { useLayoutStore } from './layout';
 import { useActiveBasesStore } from './active-bases-store';
 import { filterRunByScope } from './run-scope-filter';
@@ -37,6 +38,7 @@ export async function closeWorkspaceTabs(pane: RunPane, tabs: RunTab[]) {
     }))
   )
     return;
+  if (unsavedIn(tabs).length && !(await discardArtifacts(tabs))) return;
   const current = useLayoutStore.getState();
   if (current.activeSessionId !== activeSessionId) return;
   const open = current.run?.panes.find((p) => p.id === pane.id);

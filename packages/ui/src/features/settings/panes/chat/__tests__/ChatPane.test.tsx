@@ -10,8 +10,8 @@ beforeEach(() => {
 
 it('sends on Enter from the queue unless the user picks Steer, and explains the choice', () => {
   render(<ChatPane />);
-  const queue = screen.getByRole('radio', { name: 'Queue' });
-  const steer = screen.getByRole('radio', { name: 'Steer' });
+  const queue = screen.getByRole('radio', { name: 'When the agent finishes' });
+  const steer = screen.getByRole('radio', { name: 'Send now' });
   expect(queue).toBeChecked();
   expect(steer).not.toBeChecked();
   expect(

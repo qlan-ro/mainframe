@@ -96,7 +96,9 @@ it.each([
 
 it('keeps the ordinary compaction’s own label', () => {
   show({ isCompacted: true });
-  expect(screen.getByRole('separator', { name: 'Context compacted' })).toBe(screen.getByTestId('chat-compaction-pill'));
+  expect(screen.getByRole('separator', { name: 'Context compacted · the agent continues from a summary' })).toBe(
+    screen.getByTestId('chat-compaction-pill'),
+  );
   expect(screen.queryByText('Compacted while idle')).toBeNull();
 });
 
@@ -149,6 +151,11 @@ it.each([
     'a worker it never saw, with nothing but the conversation',
     { worker: 'worker:b2', commits: 0, files: [], fileCount: 0 },
     'Moved from another worker',
+  ],
+  [
+    'a worker that kept files back',
+    { worker: 'worker:b2', commits: 0, files: [], fileCount: 0, leftOut: ['.env', 'a.pem', 'b.pem', 'c.pem', 'd.pem'] },
+    'Moved from another worker.env, a.pem, b.pem and 2 more files stayed there.',
   ],
   [
     'another person',

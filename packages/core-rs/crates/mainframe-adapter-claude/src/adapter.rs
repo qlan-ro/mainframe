@@ -57,6 +57,7 @@ pub struct ClaudeAdapter {
     /// packaged builds find it outside the bare launchd `PATH`.
     resolved_path: ResolvedPath,
     original_prompts: Arc<crate::prompt_snapshot::OriginalPrompts>,
+    reported_commands: crate::slash_catalog::ReportedCommands,
     history_index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
 }
 
@@ -75,6 +76,7 @@ impl ClaudeAdapter {
             proxy_models: Arc::new(Mutex::new(Vec::new())),
             resolved_path,
             original_prompts: Default::default(),
+            reported_commands: Default::default(),
             history_index: None,
         }
     }

@@ -6,6 +6,7 @@
  */
 import type { ReactElement, ReactNode, Ref } from 'react';
 import { Slot } from 'radix-ui';
+import { isTouchTranscript } from '../../transcript-density';
 import { cn } from '@/lib/utils';
 import {
   TraceCollapsible,
@@ -38,6 +39,8 @@ export interface RowDisclosureProps {
   icon: ReactNode;
   verb: ReactNode;
   strong?: boolean;
+  /** One of a plain list: no icon of its own, and how it ended stands at the right edge. */
+  listed?: boolean;
   target?: string;
   mono?: boolean;
   where?: string;
@@ -57,14 +60,9 @@ export interface RowDisclosureProps {
   anchor?: { 'data-activity-id'?: string; 'data-activity-group'?: string };
 }
 
-/**
- * The status Trace draws for a row's own: needs-you warns, stopped is muted, queued waits. A call waiting on an
- * approval runs (the question is the gate's card), and a denied one has no status, as in shadcn's Tool recipe.
- */
 export function traceStatus(status: string): TraceStatus | undefined {
   switch (status) {
     case 'running':
-    case 'awaiting-approval':
       return 'running';
     case 'failed':
       return 'error';
@@ -84,24 +82,52 @@ function spokenStatus({ statusWord, verb }: RowDisclosureProps): string | undefi
   return statusWord && typeof verb === 'string' && verb.startsWith(statusWord) ? '' : statusWord;
 }
 
-/** The row's words: verb, target, where and receipt. */
+function FileTarget({ path }: { path: string }) {
+  const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+  return (
+    <>
+      <span className="sr-only">{path}</span>
+      <span aria-hidden className="mf-tr-mono max-w-[calc(100%-3.5rem)] shrink-0 truncate text-foreground">
+        {path.slice(slash + 1)}
+      </span>
+      {slash >= 0 && (
+        <span
+          aria-hidden
+          className="mf-tr-mono min-w-0 overflow-hidden mask-r-from-[calc(100%-1rem)] pr-4 text-muted-foreground"
+        >
+          {' '}
+          {path.slice(0, slash || 1)}
+        </span>
+      )}
+    </>
+  );
+}
+
 function RowLine(props: RowDisclosureProps) {
   const { target, where, receipt, status } = props;
   return (
     // A live row's verb may say its status already ("Running pnpm test"): it is spoken once.
-    <TraceLine status={status} statusLabel={spokenStatus(props)}>
-      <TraceIcon className="empty:hidden">{props.icon}</TraceIcon>
-      <TraceTitle className={cn(props.strong && 'font-medium')}>
+    <TraceLine status={status} statusLabel={spokenStatus(props)} className={cn(props.listed && 'w-full flex-1')}>
+      <TraceIcon className="empty:hidden">{!props.listed && props.icon}</TraceIcon>
+      <TraceTitle className={cn(props.strong && 'font-medium', props.filePath && 'flex items-baseline gap-1')}>
         {props.verb}
         {target && (
           <>
             {' '}
-            <span className={cn(props.mono && 'mf-tr-mono')}>{target}</span>
+            {props.filePath ? (
+              <FileTarget path={target} />
+            ) : (
+              <span className={cn(props.mono && 'mf-tr-mono')}>{target}</span>
+            )}
           </>
         )}
       </TraceTitle>
       {where && <span className="max-w-[40%] shrink-0 truncate">{where}</span>}
-      {receipt && <TraceDescription data-testid={`${props.testId}-receipt`}>{receipt}</TraceDescription>}
+      {receipt && (
+        <TraceDescription data-testid={`${props.testId}-receipt`} className={cn(props.listed && 'ml-auto')}>
+          {receipt}
+        </TraceDescription>
+      )}
       {props.trailing && <TraceIcon>{props.trailing}</TraceIcon>}
     </TraceLine>
   );
@@ -117,7 +143,7 @@ function Line({ props, trigger }: { props: RowDisclosureProps; trigger?: ReactNo
       data-file-path={props.filePath}
       data-transcript-row-line
       className={cn(
-        'relative flex w-full min-w-0 items-center gap-1',
+        'group/step-line relative flex w-full min-w-0 items-center gap-1',
         props.thinkingCandidate ? 'min-h-6.5' : 'min-h-6',
       )}
     >
@@ -146,6 +172,12 @@ function DisclosureLine({ props }: { props: RowDisclosureProps }) {
           data-testid={`${props.testId}-toggle`}
           title={props.name}
           quietChevron={!!props.statusLine}
+          className={cn(
+            props.listed && 'flex-1',
+            props.tool &&
+              !isTouchTranscript() &&
+              '[&>[data-slot=trace-icon]]:opacity-0 group-hover/step-line:[&>[data-slot=trace-icon]]:opacity-100 group-focus-within/step-line:[&>[data-slot=trace-icon]]:opacity-100',
+          )}
         >
           {props.statusLine ?? <RowLine {...props} />}
         </TraceCollapsibleTrigger>
@@ -230,7 +262,9 @@ export function RowAction({
       onClick={busy ? undefined : onClick}
       className={cn(
         'size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:focus-line-inset [&_svg]:size-3.5',
-        hoverOnly ? 'hidden group-focus-within/row:grid group-hover/row:grid [@media(hover:none)]:grid' : 'grid',
+        hoverOnly
+          ? 'hidden group-focus-within/step-line:grid group-hover/step-line:grid [@media(hover:none)]:grid'
+          : 'grid',
       )}
     >
       {children}

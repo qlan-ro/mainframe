@@ -1,11 +1,10 @@
 /** StepOutline — an automation's steps, read-only: each one's summary, and for a block what decides it and the steps inside. */
 import { cn } from '@/lib/utils';
 import type { ActionCatalogEntry, AutomationDefinition, AutomationStep } from '../contract';
-import { scopeAt, stepProduces, type TokenDescriptor } from '../domain/tokens';
-import { ConditionSummary, StepSummary, TokenRefChip, type LeafStep } from '../editor/StepSummary';
+import { scopeAt } from '../domain/tokens';
+import { BlockSummary, type BlockStep } from '../editor/BlockSummary';
+import { StepSummary } from '../editor/StepSummary';
 import { VERB_META } from '../editor/verb-meta';
-
-type BlockStep = Exclude<AutomationStep, LeafStep>;
 
 interface OutlineContext {
   definition: AutomationDefinition;
@@ -13,46 +12,6 @@ interface OutlineContext {
 }
 
 const isBlock = (step: AutomationStep): step is BlockStep => VERB_META[step.kind].block === true;
-
-const times = (count: number) => `${count} time${count === 1 ? '' : 's'}`;
-
-function BlockRule({
-  step,
-  tokens,
-  catalog,
-}: {
-  step: BlockStep;
-  tokens: TokenDescriptor[];
-  catalog: ActionCatalogEntry[];
-}) {
-  switch (step.kind) {
-    case 'if':
-      return <ConditionSummary conditions={step.conditions} match={step.match} tokens={tokens} />;
-    case 'loop': {
-      // A loop's condition reads what the pass before it produced.
-      const own = step.steps.flatMap((inner) => stepProduces(inner, catalog));
-      return (
-        <ConditionSummary
-          lead={step.mode}
-          conditions={step.conditions}
-          match={step.match}
-          tokens={[...tokens, ...own]}
-          tail={`at most ${times(step.maxIterations)}`}
-        />
-      );
-    }
-    case 'repeat':
-      return (
-        <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-xs text-muted-foreground">
-          For each item in <TokenRefChip tokens={tokens} tokenRef={step.items} />
-        </span>
-      );
-    case 'retry':
-      return <span className="text-xs text-muted-foreground">Tried up to {times(step.maxAttempts)}</span>;
-    case 'parallel':
-      return <span className="text-xs text-muted-foreground">{step.branches.length} branches running at once</span>;
-  }
-}
 
 function blockSections(step: BlockStep): Array<{ label?: string; steps: AutomationStep[] }> {
   switch (step.kind) {
@@ -84,7 +43,7 @@ function StepCard({ step, context }: { step: AutomationStep; context: OutlineCon
         <div className="text-xs font-semibold text-foreground">{meta.label}</div>
         <div className="mt-0.5">
           {isBlock(step) ? (
-            <BlockRule step={step} tokens={tokens} catalog={catalog} />
+            <BlockSummary step={step} tokens={tokens} catalog={catalog} />
           ) : (
             <StepSummary step={step} tokens={tokens} catalog={catalog} />
           )}

@@ -18,16 +18,13 @@ vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (state: unknown) => unknown) => select({ threadListItem: { id: THREAD_ID }, composer }),
 }));
 
+import { setDraftConfig, clearDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { useComposerSegments } from '../segment-store';
 import type { Composition } from '../segment-model';
 import { useCanSubmit, useHasDraft, useSubmitComposition } from '../use-submit-composition';
 import { useSessionReferences } from '../../sessions/session-reference-store';
-import {
-  draftItemsOf,
-  restoreSentCapture,
-  useDraftContent,
-  type NewDraftItem,
-} from '../../draft-content/draft-content-store';
+import { draftItemsOf, useDraftContent, type NewDraftItem } from '../../draft-content/draft-content-store';
+import { unsentMetadata, useUnsentMessages } from '../../unsent/unsent-store';
 
 const CAPTURE: NewDraftItem = {
   kind: 'capture',
@@ -89,6 +86,7 @@ it('sends the draft whole, as it was before the reset, and leaves nothing of it'
     ],
     attachments: [{ ...FILE, status: { type: 'complete' } }],
     runConfig: RUN_CONFIG,
+    metadata: unsentMetadata(useUnsentMessages.getState().entries.slice(-1)[0]!.id),
   });
   expect(reset).toHaveBeenCalledOnce();
   expect(useComposerSegments.getState().byThread[THREAD_ID]).toEqual({ committed: [], liveQuote: null });
@@ -211,7 +209,7 @@ describe('the body', () => {
   });
 });
 
-it('sends captures ahead of the files, and gives them back when the send fails', () => {
+it('sends captures ahead of the files, and keeps the draft whole until they are in', () => {
   addItem(CAPTURE);
   const [capture] = draftItemsOf(THREAD_ID);
   composer.text = 'Fix it';
@@ -221,8 +219,7 @@ it('sends captures ahead of the files, and gives them back when the send fails',
   expect(sent().content[0]!.text).toContain('> - `element1` — selector `.btn` — "wide"\n\nFix it');
   expect(draftItemsOf(THREAD_ID)).toEqual([]);
 
-  expect(restoreSentCapture(capture!.id)).toBe(true);
-  expect(draftItemsOf(THREAD_ID)).toEqual([capture]);
+  expect(useUnsentMessages.getState().entries.slice(-1)[0]?.draft).toMatchObject({ text: 'Fix it', items: [capture] });
 });
 
 it('never sends a project knowledge command with a private file or drops the draft', () => {
@@ -232,4 +229,26 @@ it('never sends a project knowledge command with a private file or drops the dra
   expect(append).not.toHaveBeenCalled();
   expect(composer.text).toBe('Save to project knowledge: Use navy.');
   expect(composer.attachments).toEqual([FILE]);
+});
+
+it('sends an attached task with the typed draft once and retains its full description', () => {
+  const prompt = 'Work on task #3: Clock\nHandle daylight saving time.';
+  setDraftConfig(THREAD_ID, {
+    projectId: 'project',
+    adapterId: 'claude',
+    taskKey: 'todo:t3',
+    task: { title: 'Clock', prompt, accepted: async () => {} },
+  });
+  try {
+    expect(renderHook(() => useCanSubmit()).result.current).toBe(true);
+    composer.text = 'Keep the existing tests';
+    submit();
+    submit();
+    expect(append).toHaveBeenCalledOnce();
+    expect(sent().content[0]?.text).toBe(
+      'Keep the existing tests\n\nWork on task #3: Clock\nHandle daylight saving time.',
+    );
+  } finally {
+    act(() => clearDraftConfig(THREAD_ID));
+  }
 });

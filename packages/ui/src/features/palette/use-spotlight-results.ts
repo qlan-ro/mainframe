@@ -78,8 +78,8 @@ function useGitChanges(
   };
 }
 
-function commandRows(term: string, projectId?: string): SpotlightRow[] {
-  return filterCommands(getPaletteCommands(projectId), term).map((c) => ({
+function commandRows(term: string, projectId?: string, vendorId?: string): SpotlightRow[] {
+  return filterCommands(getPaletteCommands(projectId, vendorId), term).map((c) => ({
     type: 'command' as const,
     id: c.id,
     testid: `search-palette-command-row-${c.id}`,
@@ -194,7 +194,10 @@ export function useSpotlightResults({
   const changes = changeSearch.files;
 
   const rows = useMemo<SpotlightRow[]>(() => {
-    if (mode === 'cmd') return commandRows(term, projectId);
+    if (mode === 'cmd') {
+      const current = sessions.find((s) => (s.remoteId ?? s.id) === chatId);
+      return commandRows(term, projectId, current?.custom.vendorSessionId);
+    }
     if (mode === 'sym') return symbolRows(symbolSearch.symbols);
     if (mode === 'chg') return changeRows(changes, term);
     return fileModeRows(sessions, projectNames, fileSearch.results, term, switchToThread, destinations, chatId);

@@ -120,6 +120,7 @@ it.each<[name: string, event: DaemonEvent, reads: string[], dots: string[], bann
   ['a completed run', updated({ displayStatus: 'idle' }, 'completed'), ['c1'], ['c1']],
   ['a failed run', updated({ displayStatus: 'idle' }, 'error'), ['c1'], ['c1']],
   ['an interrupted run', updated({ displayStatus: 'idle' }, 'interrupted'), ['c1'], []],
+  ['a side chat answer', updated({ temporary: true, parentChatId: 'p' }, 'completed'), ['p'], ['c1']],
   ['a side chat', updated({ temporary: true, parentChatId: 'p', displayStatus: 'waiting' }), ['p'], []],
   ['a pull request', { type: 'chat.prDetected', chatId: 'c1', pr: {} as DetectedPr }, ['c1'], []],
   ['a delegated task', { type: 'delegated_task.updated', task: DELEGATED }, ['child', 'c1'], []],
@@ -232,7 +233,7 @@ it('clears the dots of the chat it opens, under both of its ids', () => {
 it('forgets what an ended or archived chat left behind, and nothing of another chat', () => {
   for (const id of ['c1', 'c2']) {
     useHeldQueue.getState().hold(id, { messageId: 'm', chatId: id, uuid: 'u', content: 'text', timestamp: 't' });
-    holdUnsent({ threadId: id, draft: { text: 'x', items: [], attachments: [], references: {} }, sent: [] });
+    holdUnsent({ threadId: id, draft: { text: 'x', items: [], attachments: [], references: {} } });
     disclosureStore.rememberAutomatic(`row-${id}`, [], { rootThreadId: id });
     handoffDraft(id, { text: 'half a thought', attachments: [] });
     useLayoutStore.getState().setActiveSession(id);

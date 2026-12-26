@@ -1,6 +1,10 @@
 import type { Chat, MovedTo } from '@qlan-ro/mainframe-types';
 
 export interface SessionCustom {
+  waitingReason?: Chat['waitingReason'];
+  waitingText?: Chat['waitingText'];
+  failedAt?: Chat['failedAt'];
+  taskKey?: Chat['taskKey'];
   projectId: string;
   adapterId: string;
   model?: string;

@@ -14,6 +14,7 @@ import { TaskColumn } from './TaskColumn';
 const COLUMNS: TodoStatus[] = ['open', 'in_progress', 'done'];
 
 interface Props {
+  entry?: React.ReactNode;
   port: number;
   todos: Todo[];
   shared?: readonly SharedTask[];
@@ -33,6 +34,7 @@ interface Props {
 }
 
 export function TaskBoardView({
+  entry,
   port,
   todos,
   shared = [],
@@ -59,6 +61,7 @@ export function TaskBoardView({
     <div className="grid min-h-0 flex-1 grid-cols-[repeat(3,minmax(14rem,1fr))] gap-px overflow-auto bg-border">
       {COLUMNS.map((status) => (
         <TaskColumn
+          entry={status === 'open' ? entry : undefined}
           key={status}
           status={status}
           todos={todos.filter((t) => t.status === status)}

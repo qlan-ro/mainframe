@@ -1,7 +1,7 @@
 /** The user turn's attachment tiles: files by type and size, images with the capture they came from. */
 import { it, expect, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { fileExtMeta } from '../file-ext-colors';
@@ -80,4 +80,16 @@ it('offers the preview of a pasted text only once the daemon has it', () => {
   cleanup();
   show('file', pasted.name, { attachmentPreviews: [pasted] });
   expect(screen.getByTestId('chat-pasted-text-preview')).toBeInTheDocument();
+});
+
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useKnownDaemonPort: () => 1 }));
+vi.mock('@/lib/api/attachments', () => ({
+  getAttachment: async () => ({ data: 'bG9nIGVudHJ5', name: 'output.log', mediaType: 'text/plain' }),
+}));
+
+it('opens the stored log from its sent tile', async () => {
+  Object.assign(state, { threadListItem: { remoteId: 'session' } });
+  show('file', 'output.log', { attachmentPreviews: [{ id: 'a1', kind: 'file', name: 'output.log' }] });
+  fireEvent.click(screen.getByRole('button', { name: 'Open output.log' }));
+  expect(await screen.findByText('log entry')).toBeVisible();
 });

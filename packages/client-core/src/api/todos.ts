@@ -1,3 +1,4 @@
+import type { TodoResolution } from '@qlan-ro/mainframe-types';
 /**
  * Todos plugin REST client.
  *
@@ -10,8 +11,7 @@ import { expectField } from './http';
 import type { createHttpClient } from './http';
 
 export type TodoStatus = 'open' | 'in_progress' | 'done';
-export type TodoType =
-  'bug' | 'feature' | 'enhancement' | 'documentation' | 'question' | 'wont_fix' | 'duplicate' | 'invalid';
+export type TodoType = 'bug' | 'feature' | 'enhancement' | 'documentation' | 'question';
 export type TodoPriority = 'low' | 'medium' | 'high' | 'critical';
 export interface Todo {
   id: string;
@@ -20,6 +20,7 @@ export interface Todo {
   title: string;
   body: string;
   status: TodoStatus;
+  resolution?: TodoResolution | null;
   type: TodoType;
   priority: TodoPriority;
   labels: string[];
@@ -31,6 +32,7 @@ export interface Todo {
   updated_at: string;
 }
 export interface CreateTodoInput {
+  requestId?: string;
   projectId?: string;
   title: string;
   body?: string;
@@ -42,7 +44,7 @@ export interface CreateTodoInput {
   milestone?: string;
   dependencies?: number[];
 }
-export type UpdateTodoInput = Partial<CreateTodoInput>;
+export type UpdateTodoInput = Partial<Omit<CreateTodoInput, 'requestId'>> & { resolution?: TodoResolution | null };
 export interface AttachmentMeta {
   id: string;
   filename: string;
@@ -91,11 +93,12 @@ function todoRequests(http: Http, base: (port: number) => string) {
     port: number,
     id: string,
     projectId: string,
+    requestId?: string,
   ): Promise<{ chatId: string; initialMessage: string }> =>
     http.requestPlugin<{ chatId: string; initialMessage: string }>(
       'POST',
       `${base(port)}/${encodeURIComponent(id)}/start-session`,
-      { projectId },
+      { projectId, requestId },
     );
 
   return { listTodos, createTodo, updateTodo, moveTodo, deleteTodo, startTodoSession };

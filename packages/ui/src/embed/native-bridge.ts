@@ -145,7 +145,7 @@ async function submit(controller: Controller, command: Extract<EmbedComposerComm
         sourceId: null,
         runConfig: withSendKey(command.steer ? withSteer(undefined) : undefined, command.key),
       },
-      true,
+      { inTranscript: true },
     );
     return true;
   } catch (error) {

@@ -1,6 +1,6 @@
 /** Find through the daemon's history search, which also knows the messages that are not loaded. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { HistorySearchResult } from '@qlan-ro/mainframe-types';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useFindInChatStore } from '../find-in-chat-store';
@@ -67,7 +67,7 @@ it.each([
   window.addEventListener('jump', onJump);
   f.load.mockImplementation(async () => (mountMessage('old'), true));
   render(ui);
-  expect(await screen.findByText('57/57')).toBeInTheDocument();
+  expect(await screen.findByText('57 of 57')).toBeInTheDocument();
   expect(f.load).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByTestId('thread-find-next'));
@@ -141,9 +141,13 @@ const apples = (total: number): HistorySearchResult => ({
 });
 
 it.each([
-  { name: 'first shows the counted match when it is out of sight', at: rect(-300, -280), positions: ['3/3', '1/3'] },
-  { name: 'first shows the counted match when its turn is folded', at: null, positions: ['3/3', '1/3'] },
-  { name: 'goes on from the counted match when it is on screen', at: rect(300, 320), positions: ['1/3', '2/3'] },
+  {
+    name: 'first shows the counted match when it is out of sight',
+    at: rect(-300, -280),
+    positions: ['3 of 3', '1 of 3'],
+  },
+  { name: 'first shows the counted match when its turn is folded', at: null, positions: ['3 of 3', '1 of 3'] },
+  { name: 'goes on from the counted match when it is on screen', at: rect(300, 320), positions: ['1 of 3', '2 of 3'] },
 ])('Enter $name', async ({ at, positions }) => {
   mountMessage('third');
   if (!at) document.querySelector('[data-text-part]')!.textContent = 'Worked for 3s';
@@ -152,7 +156,7 @@ it.each([
   f.search.mockResolvedValue(apples(3));
   f.load.mockResolvedValue(true);
   render(ui);
-  expect(await screen.findByText('3/3')).toBeInTheDocument();
+  expect(await screen.findByText('3 of 3')).toBeInTheDocument();
   for (const position of positions) {
     fireEvent.keyDown(screen.getByTestId('thread-find-input'), { key: 'Enter' });
     expect(screen.getByText(position)).toBeInTheDocument();
@@ -172,9 +176,9 @@ it('Enter first shows a counted match that is cut off behind Read more', async (
   f.search.mockResolvedValue(apples(3));
   f.load.mockResolvedValue(true);
   render(ui);
-  expect(await screen.findByText('3/3')).toBeInTheDocument();
+  expect(await screen.findByText('3 of 3')).toBeInTheDocument();
   fireEvent.keyDown(screen.getByTestId('thread-find-input'), { key: 'Enter' });
-  expect(screen.getByText('3/3')).toBeInTheDocument();
+  expect(screen.getByText('3 of 3')).toBeInTheDocument();
 });
 
 it('Enter goes on from a counted match that is on screen in the row standing for its message', async () => {
@@ -189,15 +193,15 @@ it('Enter goes on from a counted match that is on screen in the row standing for
   f.search.mockResolvedValue(apples(3));
   f.load.mockResolvedValue(true);
   render(ui);
-  expect(await screen.findByText('3/3')).toBeInTheDocument();
+  expect(await screen.findByText('3 of 3')).toBeInTheDocument();
   fireEvent.keyDown(screen.getByTestId('thread-find-input'), { key: 'Enter' });
-  expect(screen.getByText('1/3')).toBeInTheDocument();
+  expect(screen.getByText('1 of 3')).toBeInTheDocument();
 });
 
 it.each([
-  { name: 'the same count', position: 1, total: 2, shown: '1/2' },
-  { name: 'a lost match', position: 3, total: 2, shown: '2/2' },
-  { name: 'no matches left', position: 1, total: 0, shown: '0/0' },
+  { name: 'the same count', position: 1, total: 2, shown: '1 of 2' },
+  { name: 'a lost match', position: 3, total: 2, shown: '2 of 2' },
+  { name: 'no matches left', position: 1, total: 0, shown: 'No results in messages' },
 ])('a restarted page lands back on the replayed position with $name', async ({ position, total, shown }) => {
   useFindInChatStore.setState(useFindInChatStore.getInitialState());
   f.search.mockResolvedValue(apples(total));
@@ -215,6 +219,72 @@ it('lets typing replace a replayed position before the page answers', async () =
   render(ui);
   act(() => find().replay('apples', 1));
   act(() => find().setQuery('apple'));
-  expect(await screen.findByText('2/2')).toBeInTheDocument();
+  expect(await screen.findByText('2 of 2')).toBeInTheDocument();
   expect(f.load).not.toHaveBeenCalled();
+});
+
+/** Types the query, which is what lists the matches. */
+async function list(query: string) {
+  useFindInChatStore.setState({ query: '' });
+  render(
+    <div data-testid="chat-thread">
+      <div data-mf-chat-thread data-mf-chat-id="chat">
+        <div data-message-id="drawn" data-search-item-id="drawn">
+          <div data-text-part>
+            <p>Run the whole suite again.</p>
+            <p>A needle here, and a needle there.</p>
+          </div>
+        </div>
+      </div>
+      {ui}
+    </div>,
+  );
+  fireEvent.change(screen.getByTestId('thread-find-input'), { target: { value: query } });
+  return screen.findByTestId('chat-find-results');
+}
+
+it('lists each match with the words around it, whether or not the page draws its message', async () => {
+  const said = (itemId: string, text: string) => ({ type: 'text', text, providerMetadata: { mainframe: { itemId } } });
+  const folded = [said('one', 'A needle first.'), said('two', 'Threaded the\nneedle, then a needle')];
+  f.messages = [
+    { id: 'drawn', role: 'assistant', content: [] },
+    { id: 'folded', role: 'assistant', content: folded },
+  ];
+  f.search.mockResolvedValue({
+    total: 4,
+    matches: [
+      { containerId: 'far', itemId: 'far', occurrence: 0, snippet: '…lost a Needle in May' },
+      { containerId: 'folded', itemId: 'two', occurrence: 1 },
+      { containerId: 'drawn', itemId: 'drawn', occurrence: 0 },
+      { containerId: 'drawn', itemId: 'drawn', occurrence: 1 },
+    ],
+  });
+  await list('needle');
+  const rows = screen.getAllByTestId(/^chat-find-result-/);
+  expect(rows.map((row) => row.textContent)).toEqual([
+    'Earlier message…lost a Needle in May',
+    'Earlier messageThreaded the needle, then a needle',
+    'AgentRun the whole suite again. A needle here, and a needle there.',
+    'Agent…suite again. A needle here, and a needle there.',
+  ]);
+  const before = (row: HTMLElement) => row.querySelector('mark')!.previousSibling!.textContent;
+  expect(rows.map((row) => row.querySelector('mark')!.textContent)).toEqual(['Needle', 'needle', 'needle', 'needle']);
+  expect(before(rows[1]!)).toMatch(/then a $/);
+  expect(before(rows[3]!)).toMatch(/and a $/);
+});
+
+it('marks the drawn word when its reply also matches where nothing is drawn, such as a link’s address', async () => {
+  const marked = new Map<string, Set<Range>>();
+  vi.stubGlobal('CSS', { ...globalThis.CSS, highlights: marked, escape: (value: string) => value });
+  vi.stubGlobal('Highlight', Set);
+  onTestFinished(() => void vi.unstubAllGlobals());
+  mountMessage('third');
+  f.search.mockResolvedValue({
+    total: 2,
+    matches: [0, 1].map((occurrence) => ({ containerId: 'third', itemId: 'third', occurrence })),
+  });
+  f.load.mockResolvedValue(true);
+  render(ui);
+  await waitFor(() => expect([...(marked.get('mf-find-active') ?? [])].map(String)).toEqual(['needle']));
+  expect(document.querySelector<HTMLElement>('[data-message-id="third"]')!.style.outline).toBe('');
 });

@@ -54,7 +54,7 @@ impl SessionSinkImpl {
         if reason == ChatUpdatedReason::Error {
             self.record_result_error(&data);
         }
-        let turn = self.turn_result(&data, remaining);
+        let turn = self.turn_result(&data, remaining, reason);
         let (update, cost) = self.persist_result(&cell, turn, source);
         self.deliver_handoff();
         let completed =
@@ -122,7 +122,12 @@ impl SessionSinkImpl {
         }
     }
 
-    fn turn_result(&self, data: &SessionResult, remaining: usize) -> TurnResult {
+    fn turn_result(
+        &self,
+        data: &SessionResult,
+        remaining: usize,
+        reason: ChatUpdatedReason,
+    ) -> TurnResult {
         let (first_message_id, last_message_id) = self.turn_message_ids();
         let usage = data.usage.as_ref();
         TurnResult {
@@ -139,6 +144,7 @@ impl SessionSinkImpl {
             } else {
                 ProcessState::Idle
             },
+            failed_at: (reason == ChatUpdatedReason::Error && remaining == 0).then(now_iso8601),
             updated_at: now_iso8601(),
         }
     }
@@ -177,6 +183,7 @@ impl SessionSinkImpl {
         let mut active = cell.lock_recover();
         let chat = &mut active.chat;
         chat.process_state = Some(Some(turn.process_state));
+        chat.failed_at = turn.failed_at;
         chat.updated_at = turn.updated_at;
         if let Some(totals) = totals {
             chat.total_cost = totals.total_cost;

@@ -4,7 +4,7 @@ import type { PersonReview } from '@qlan-ro/mainframe-client-core/api/person-han
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { acceptedOffers, busyUntil, holdUpProblem } from './accepted-offers';
 import type { CheckRequest } from './hand-off-request';
-import { readTogether } from './move-flow';
+import { leaving, readTogether } from './move-flow';
 import { activeHandoffs } from './person-transfer';
 import { describeProblem, type Problem } from './review-rules';
 import { requireWorker, sourceMoves } from './status';
@@ -31,6 +31,7 @@ const checkOf = ({ advert, updatedAt, git }: PersonReview) => ({
   advert,
   updatedAt,
   fingerprint: git.manifest.fingerprint,
+  ...leaving(git.leftOut?.items),
 });
 
 /** The accepted chat as it is now, and its sender's word that it may go like that. */

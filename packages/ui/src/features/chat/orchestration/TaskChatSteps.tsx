@@ -1,7 +1,7 @@
 /**
  * A delegated task's read-only steps inside its row.
  *
- * The child's stream attaches only while the row is open. An expanded live
+ * The child's stream attaches while the row is open, or closed over a running task to say what it does. An expanded live
  * row previews three steps and pages earlier steps on request.
  */
 import { useState } from 'react';
@@ -13,7 +13,8 @@ import { AgentSteps, type AgentStepsProps } from '../messages/turn/AgentSteps';
 import { BodyNote } from '../tools/bodies/Surface';
 import { isRunningFromState } from '../runtime/chat-extras';
 import { OwnChatStateProvider } from '../runtime/own-chat-state';
-import { useTaskChat, type TaskChatView } from './use-task-chat';
+import { AgentPreview, type AgentPreviewProps } from '../messages/turn/AgentPreview';
+import { useTaskChat, useTaskStep, type TaskChatView } from './use-task-chat';
 
 export interface TaskChatStepsProps extends Omit<AgentStepsProps, 'messages' | 'before' | 'after' | 'startsLate'> {
   chatId: string;
@@ -130,4 +131,9 @@ export function TaskChatSteps({ chatId, taskId, onOpen, fullTranscript = false, 
       </AgentWorldProvider>
     </div>
   );
+}
+
+/** The line under a closed row whose task runs. */
+export function RunningTaskPreview({ chatId, ...row }: { chatId: string } & AgentPreviewProps) {
+  return <AgentPreview {...row} text={useTaskStep(chatId)} />;
 }

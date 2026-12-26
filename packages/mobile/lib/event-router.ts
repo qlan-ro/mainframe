@@ -40,6 +40,7 @@ const eventDisposition = {
   'provider.quota.updated': 'native',
   'artifact.published': 'none',
   'provider.cli.updated': 'native',
+  'provider.setup.updated': 'none',
   'chat.prDetected': 'native',
   'worktree.offer.raised': 'embed',
   'worktree.offer.resolved': 'embed',

@@ -492,17 +492,16 @@ test.describe('§tool-cards — Schedule/Cron/Monitor pills (schedule-pills)', (
     await sendMessage(page, 'Schedule a wakeup, create a cron job, list schedules, delete one, and monitor the build');
 
     const marker = (tool: string) => page.getByTestId(`chat-marker-${tool}`);
-    await marker('monitor').waitFor({ timeout: 60_000 });
     await waitForIdle(page, 60_000);
-
-    // Markers stay on the spine: a turn of events alone has no work row at all.
-    await expect(workRows(page)).toHaveCount(0);
-
-    await expect(marker('schedulewakeup')).toContainText('Scheduled a wakeup in 1h 30m');
-    await expect(marker('croncreate')).toContainText('Scheduled every day at 9:00 AM');
-    await expect(marker('croncreate')).toContainText('recurring');
-    await expect(marker('crondelete')).toContainText('Removed schedule cron-1');
-    await expect(marker('crondelete')).toBeDisabled();
+    const work = page.locator('[data-testid^="chat-work-toggle-"]').last();
+    if ((await work.getAttribute('aria-expanded')) === 'false') await work.click();
+    const events = page.locator('[data-testid^="chat-events-"]').first();
+    if (await events.isVisible()) await events.click();
+    await expect(marker('schedulewakeup')).toContainText('Scheduled a wakeup');
+    await expect(marker('croncreate')).toContainText('every day at 9:00 AM');
+    await expect(marker('crondelete')).toContainText('Removed schedule');
+    await page.getByTestId('chat-marker-crondelete-toggle').click();
+    await expect(marker('crondelete')).toContainText('cron-1');
 
     await expect(marker('cronlist')).toContainText('Listed schedules');
     await expect(marker('cronlist')).toContainText('1 job');
@@ -516,7 +515,7 @@ test.describe('§tool-cards — Schedule/Cron/Monitor pills (schedule-pills)', (
     await expect(jobs).toHaveCount(0);
 
     await expect(marker('monitor')).toContainText('Monitored Watch the build');
-    await marker('monitor').click();
+    await page.getByTestId('chat-marker-monitor-toggle').click();
     await expect(page.getByTestId('chat-marker-monitor-body')).toContainText('Build succeeded in 42s');
   });
 });
@@ -731,14 +730,12 @@ test.describe('§tool-cards — a realistic thread (transcript-rows)', () => {
     const skill = page.getByTestId('chat-marker-skill');
     // The rows opened above may have pushed this turn out of the rendered window.
     await page.getByTestId('chat-thread-viewport').evaluate((node) => node.scrollTo({ top: node.scrollHeight }));
-    // On the spine, outside the folded work: centred in its message, above its turn's answer.
-    const message = page.getByTestId('chat-assistant-message').filter({ has: skill });
-    const [pill, column] = [(await skill.boundingBox())!, (await message.boundingBox())!];
-    expect(Math.abs(pill.x + pill.width / 2 - (column.x + column.width / 2))).toBeLessThan(2);
-    await expect(message.locator('[data-work-turn]').filter({ has: skill })).toHaveCount(0);
+    const work = page.locator('[data-testid^="chat-work-toggle-"]').last();
+    if ((await work.getAttribute('aria-expanded')) === 'false') await work.click();
+    await expect(page.locator('[data-work-turn]').filter({ has: skill })).toHaveCount(1);
     await expect(skill).toContainText('Used skill /mainframe-design-system');
     await expect(page.getByTestId('chat-system-message')).toHaveCount(0);
-    await skill.click();
+    await page.getByTestId('chat-marker-skill-toggle').click();
     await expect(page.getByTestId('chat-skill-content')).toContainText('# Design system');
   });
 

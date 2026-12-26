@@ -53,7 +53,7 @@ const details = [
     await click(p, 'edit-title');
     await p.getByRole('button', { name: 'Cancel', exact: true }).click();
     await p.getByRole('button', { name: 'Discard' }).click();
-    await click(p, 'filter-priority');
+    await click(p, 'filter');
   }),
   shot('sort-menu', 'Sort tasks', async (p) => {
     await p.keyboard.press('Escape');
@@ -81,6 +81,7 @@ export function addTasks(area: CaptureArea) {
   group('Cards', populated, [
     { id: 'cards-window', caption: 'Task cards' },
     shot('cards-window-hover', 'Card actions', (p) => p.getByTestId('tasks-card-1').hover()),
+    shot('read-task', 'Read a task', (p) => click(p, 'card-1')),
   ]);
   group('Details', open, [{ id: 'empty-columns', caption: 'Before the first task' }]);
   group('Details', populated, [

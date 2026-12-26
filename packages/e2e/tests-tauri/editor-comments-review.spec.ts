@@ -153,7 +153,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(tile).toBeVisible({ timeout: 5_000 });
     await expect(tile).toContainText('review.ts:2');
 
-    await tile.getByTestId('composer-note-add').click();
+    await expect(tile.getByTestId('composer-note-input')).toBeFocused();
     await page.getByTestId('composer-note-input').fill('Return early here');
     await page.getByTestId('composer-note-input').press('Enter');
     await expect(tile).toContainText('Return early');

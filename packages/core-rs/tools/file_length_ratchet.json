@@ -16,7 +16,6 @@
   "mainframe-automations/src/engine/test_support.rs": 359,
   "mainframe-automations/src/interactions_tests.rs": 447,
   "mainframe-automations/src/tokens/compare_tests.rs": 306,
-  "mainframe-automations/src/triggers/router_tests.rs": 454,
   "mainframe-chat/src/chat_manager/send.rs": 149,
   "mainframe-chat/src/event_handler/partial_overlay_tests.rs": 370,
   "mainframe-claude-workflows/tests/store_lifecycle.rs": 444,

@@ -1,3 +1,5 @@
+import { stub } from '../seed.mts';
+import { examples } from './groups/composer-examples.mts';
 import { addQuestions } from './groups/questions.mts';
 import type { CaptureArea } from '../types.mts';
 import { groups as input } from './groups/composer-input.mts';
@@ -36,7 +38,25 @@ const area: CaptureArea = {
       width: 2800,
     },
   ],
-  groups: [...input, ...menus, ...focus],
+  groups: [
+    {
+      board: 'Chat-Composer',
+      launch: { suppressTour: false },
+      before: (page) =>
+        stub(page, /\/api\/provider-setup$/, [{ provider: 'claude', installed: true, account: 'signed-in' }]),
+      states: [
+        {
+          id: 'first-run',
+          caption: '**First run.** Write without a repository, create a project or join one.',
+          wait: 1500,
+        },
+      ],
+    },
+    ...examples,
+    ...input,
+    ...menus,
+    ...focus,
+  ],
 };
 
 addQuestions(area, false);

@@ -46,14 +46,14 @@ import { useAui, useAuiState } from '@assistant-ui/react';
 import { isDraftSessionId } from '@/store/layout-persist';
 import type { EnterWhileRunning } from '@/store/ui-prefs';
 import { withSteer } from '../../controller/steer';
-import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
+import { getDraftConfig, patchDraftConfig, useDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { endRunOn, runOnBlocks, useRunOnBlocks } from '@/features/sessions/run-on/run-on-handoff';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { readLiveComposerState } from '../read-live-composer-state';
 import { isAttachmentUnready, toCompleteAttachment } from '../attachment-adapter';
 import { composeMessage } from '../draft-content/compose-message';
-import { draftItemsOf, holdSentCaptures, useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
+import { draftItemsOf, useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
 import { prependSessionReferences } from '../../session-references/reference-line';
 import { expandSessionMentions } from '../../session-references/session-mention';
 import { sessionReferencesFor, useSessionReferences } from '../sessions/session-reference-store';
@@ -72,6 +72,7 @@ function plainNote(threadId: string, composer: Composer) {
   const segments = useComposerSegments.getState().byThread[threadId];
   return (
     !readLiveComposerState(composer).attachments.length &&
+    !getDraftConfig(threadId)?.task &&
     !draftItemsOf(threadId).length &&
     !sessionReferencesFor(threadId).size &&
     !chosenFileFor(threadId) &&
@@ -89,26 +90,19 @@ function submitKnowledge(threadId: string, composer: Composer, text: string) {
   });
 }
 
-function keepUnsent(
-  threadId: string,
-  composer: Composer,
-  text: string,
-  attachments: Parameters<typeof holdUnsent>[0]['sent'],
-) {
-  return isDraftSessionId(threadId) && !chatControllerRegistry.get(threadId)?.hasRemoteId()
-    ? holdUnsent({
-        threadId,
-        draft: {
-          text,
-          composition: useComposerSegments.getState().byThread[threadId],
-          items: [...draftItemsOf(threadId)],
-          attachments: [...readLiveComposerState(composer).attachments],
-          references: Object.fromEntries(sessionReferencesFor(threadId)),
-        },
-        setup: getDraftConfig(threadId),
-        sent: attachments,
-      })
-    : undefined;
+function keepUnsent(threadId: string, composer: Composer, text: string) {
+  return holdUnsent({
+    threadId,
+    existingSession: !isDraftSessionId(threadId) || chatControllerRegistry.get(threadId)?.hasRemoteId() === true,
+    draft: {
+      text,
+      composition: useComposerSegments.getState().byThread[threadId],
+      items: [...draftItemsOf(threadId)],
+      attachments: [...readLiveComposerState(composer).attachments],
+      references: Object.fromEntries(sessionReferencesFor(threadId)),
+    },
+    setup: getDraftConfig(threadId),
+  });
 }
 
 export function useSubmitComposition(): SubmitComposition {
@@ -126,8 +120,9 @@ export function useSubmitComposition(): SubmitComposition {
       quote: composition?.liveQuote?.text ?? null,
       text: state.text,
     });
+    const task = getDraftConfig(threadId)?.task;
     const items = draftItemsOf(threadId);
-    if (text === '' && state.attachments.length === 0 && items.length === 0) return;
+    if (!task && text === '' && state.attachments.length === 0 && items.length === 0) return;
 
     const references = sessionReferencesFor(threadId);
     if (isKnowledgeCommand(state.text)) {
@@ -139,20 +134,22 @@ export function useSubmitComposition(): SubmitComposition {
     const wireText = expandSessionMentions(text, [...references.keys()]);
     // Captures and code annotations go in last: their block must open the
     // message, and a label inside quoted code is not a session mention.
-    const content = composeMessage(prependSessionReferences(wireText, references), items);
+    const content = composeMessage(
+      [prependSessionReferences(wireText, references), task?.prompt].filter(Boolean).join('\n\n'),
+      items,
+    );
     const attachments = [...content.attachments, ...state.attachments.map(toCompleteAttachment)];
     const asked = mode === 'steer' ? withSteer(state.runConfig) : state.runConfig;
     const runConfig = chosen ? withFileReference(asked, chosen.reference) : asked;
-    // A draft's first message is kept whole; in a session only its captures need keeping.
-    const unsentId = keepUnsent(threadId, composer, state.text, attachments);
-    if (!unsentId) holdSentCaptures(threadId, content.captures);
+    const unsentId = keepUnsent(threadId, composer, state.text);
     aui.thread.append({
       role: 'user',
       content: [{ type: 'text', text: content.body }],
       attachments,
       runConfig,
-      ...(unsentId ? { metadata: unsentMetadata(unsentId) } : {}),
+      metadata: unsentMetadata(unsentId),
     });
+    if (task) patchDraftConfig(threadId, { task: undefined });
     endRunOn(threadId);
     composer.reset();
     useComposerSegments.getState().clear(threadId);
@@ -167,7 +164,7 @@ export function useCanSubmit(): boolean {
   const threadId = useActiveThreadId();
   const composition = useComposerSegments((s) => (threadId ? s.byThread[threadId] : undefined));
   const typed = useAuiState((s) => /\S/.test(s.composer?.text ?? ''));
-  const itemCount = useDraftItems(threadId).length;
+  const itemCount = useDraftItems(threadId).length + (useDraftConfig(threadId ?? null)?.task ? 1 : 0);
   const blocked = useAuiState((s) => s.composer?.attachments?.some(isAttachmentUnready) ?? false);
   const liveAttachmentCount = useAuiState((s) => s.composer?.attachments?.length ?? 0);
   const runOnBlocked = useRunOnBlocks(threadId);
@@ -191,6 +188,6 @@ export function useHasDraft(): boolean {
   });
   const typed = useAuiState((s) => (s.composer?.text ?? '') !== '');
   const attached = useAuiState((s) => (s.composer?.attachments?.length ?? 0) > 0);
-  const itemCount = useDraftItems(threadId).length;
+  const itemCount = useDraftItems(threadId).length + (useDraftConfig(threadId ?? null)?.task ? 1 : 0);
   return composed || typed || attached || itemCount > 0;
 }

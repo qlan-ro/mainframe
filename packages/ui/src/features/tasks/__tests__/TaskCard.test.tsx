@@ -12,7 +12,7 @@ const TODO: Todo = {
   title: 'Water the ferns',
   body: '',
   status: 'open',
-  type: 'wont_fix',
+  type: 'bug',
   priority: 'medium',
   labels: [],
   assignees: [],
@@ -43,11 +43,13 @@ it('takes focus and opens with Enter, and leaves each button its own Enter', asy
   expect(onEdit).toHaveBeenCalledOnce();
 });
 
-it('calls the type by its name', () => {
+it('shows why a task closed instead of its priority and keeps its type', () => {
+  const closed: Todo = { ...TODO, status: 'done', resolution: 'wont_fix', priority: 'high' };
   render(
     <TooltipProvider>
-      <TaskCard todo={TODO} onEdit={vi.fn()} onDelete={vi.fn()} onStartSession={vi.fn()} />
+      <TaskCard todo={closed} onEdit={vi.fn()} onDelete={vi.fn()} onStartSession={vi.fn()} />
     </TooltipProvider>,
   );
-  expect(screen.getByText('Won’t fix')).toBeVisible();
+  expect(screen.getByText(/Bug.*Won’t fix/)).toBeVisible();
+  expect(screen.queryByText(/High/)).toBeNull();
 });

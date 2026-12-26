@@ -27,6 +27,7 @@ import { selectProjectTodos, useTodosStore } from './use-todos-store';
 import { useTasksProjects } from './use-tasks-projects';
 import { QuickTaskDialog } from './QuickTaskDialog';
 import { SharedTaskDialog } from './shared/SharedTaskDialog';
+import { TaskPage } from './TaskPage';
 import { TaskEditModal } from './sidebar/TaskEditModal';
 import { extractAllLabels } from './todos-filters';
 import { useStartTodoSession } from './use-start-todo-session';
@@ -43,9 +44,23 @@ function TaskEditHost({ port, edit, onClose }: { port: number; edit: TaskEditTar
   const { projects: allProjects } = useProjects();
   const scopeProjectIds = useTasksProjects();
   const startSession = useStartTodoSession(port);
+  const [editing, setEditing] = React.useState(false);
   const todo = edit.todoId == null ? null : (todos.find((t) => t.id === edit.todoId) ?? null);
   // A todo deleted out from under an open edit has nothing left to edit.
   if (edit.todoId != null && todo == null) return null;
+  if (todo && !editing)
+    return (
+      <TaskPage
+        port={port}
+        todo={todo}
+        close={onClose}
+        edit={() => setEditing(true)}
+        start={() => {
+          onClose();
+          void startSession(todo.id, todo.project_id, todo.status);
+        }}
+      />
+    );
   const scopedProjects = allProjects.filter((p) => scopeProjectIds.includes(p.id));
   return (
     <TaskEditModal
@@ -96,7 +111,7 @@ export function TasksModalHost({ port }: Props): React.ReactElement {
 
   return (
     <>
-      {edit != null && <TaskEditHost port={port} edit={edit} onClose={closeEdit} />}
+      {edit != null && <TaskEditHost key={edit.todoId} port={port} edit={edit} onClose={closeEdit} />}
       <SharedTaskDialog />
 
       {/* Quick-add dialog */}

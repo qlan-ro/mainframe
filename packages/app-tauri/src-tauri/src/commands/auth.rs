@@ -12,6 +12,8 @@ use zeroize::Zeroizing;
 const LOCAL_CREDENTIAL_PURPOSE: &[u8] = b"mainframe-local-credential-key-v1";
 /// Must equal `PURPOSE` in `mainframe-runtime/src/auth/local_voice.rs`.
 const LOCAL_VOICE_PURPOSE: &[u8] = b"mainframe-local-voice-v1";
+/// Must equal `PURPOSE` in `mainframe-runtime/src/auth/local_provider_setup.rs`.
+const LOCAL_PROVIDER_SETUP_PURPOSE: &[u8] = b"mainframe-local-provider-setup-v1";
 
 /// The token that lets this app register its signing key with the local daemon.
 pub fn local_credential_token() -> Option<Zeroizing<String>> {
@@ -34,6 +36,22 @@ pub fn get_local_voice_token(webview: tauri::Webview) -> Option<String> {
     auth_secret()
         .as_deref()
         .and_then(|secret| local_token(secret, LOCAL_VOICE_PURPOSE))
+}
+
+/// The bearer token this Mac's daemon asks for before it installs a provider's
+/// CLI or signs in to it. Only the app's own window gets it, as for voice.
+#[tauri::command]
+pub fn get_local_provider_setup_token(webview: tauri::Webview) -> Option<String> {
+    if webview.label() != "main" {
+        tracing::warn!(
+            label = webview.label(),
+            "provider setup token refused to a webview"
+        );
+        return None;
+    }
+    auth_secret()
+        .as_deref()
+        .and_then(|secret| local_token(secret, LOCAL_PROVIDER_SETUP_PURPOSE))
 }
 
 /// The daemon prefers `AUTH_TOKEN_SECRET`, and it inherits this process's environment.
@@ -102,6 +120,15 @@ mod tests {
         assert_eq!(
             local_token("test-secret", LOCAL_VOICE_PURPOSE).as_deref(),
             Some("524046cbdeaf368ac9f869795b84005e389899e15bcc5295db211b060feec5a9")
+        );
+    }
+
+    /// The daemon's own test pins the same pair.
+    #[test]
+    fn the_provider_setup_token_is_the_one_the_daemon_accepts() {
+        assert_eq!(
+            local_token("test-secret", LOCAL_PROVIDER_SETUP_PURPOSE).as_deref(),
+            Some("380c9dee4826dfe3942aabbb0a74d88bf8820db7683b4a30ec1198933345bc9a")
         );
     }
 }

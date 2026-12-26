@@ -21,7 +21,7 @@ import { createAttachmentAdapter } from '../composer/attachment-adapter';
 export const CHAT_ATTACHMENT_ADAPTER = createAttachmentAdapter();
 const ATTACHMENT_ADAPTER = CHAT_ATTACHMENT_ADAPTER;
 import type { AppendMessage, AssistantRuntime } from '@assistant-ui/react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import type { AcpChatController } from '../controller/acp-chat-controller';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { TranscriptProjector } from '../controller/transcript-projector';
@@ -29,8 +29,7 @@ import type { StoreMessage } from '../view-model/aui-bridge';
 import { buildChatExtras, isRunningFromState, useChatExtrasState } from './chat-extras';
 import { createForLocal } from '../../sessions/runtime/new-thread-coordinator';
 import { chatControllerRegistry } from '../../sessions/runtime/chat-controller-registry';
-import { forgetSentCaptures, restoreSentCapture } from '../composer/draft-content/draft-content-store';
-import { failUnsent, moveUnsent, unsentIdOf } from '../composer/unsent/unsent-store';
+import { failUnsent, getUnsent, unsentIdOf, useUnsentMessages } from '../composer/unsent/unsent-store';
 import { reportUnsent } from '../composer/unsent/report-unsent';
 import { useComposerDraft } from './use-composer-draft';
 
@@ -47,38 +46,6 @@ export function useControllerState(controller: AcpChatController): ChatThreadSta
   const subscribe = useCallback((listener: () => void) => controller.subscribeState(listener), [controller]);
   const getSnapshot = useCallback(() => controller.getState(), [controller]);
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-}
-
-// ---------------------------------------------------------------------------
-// Failed send → attachments back to the composer
-// ---------------------------------------------------------------------------
-
-async function restoreAttachments(
-  runtime: AssistantRuntime | null,
-  attachments: AppendMessage['attachments'],
-): Promise<boolean> {
-  const composer = runtime?.thread.composer;
-  const pending = attachments ?? [];
-  if (!composer || pending.length === 0) return false;
-
-  let restored = 0;
-  for (const attachment of pending) {
-    // A preview capture returns as its tile, note included. The controller may already have put it back.
-    if (restoreSentCapture(attachment.id)) {
-      restored += 1;
-      continue;
-    }
-    const file = attachment.file;
-    if (!file) continue;
-    try {
-      await composer.addAttachment(file);
-      restored += 1;
-    } catch (error) {
-      console.warn('[chat-runtime] could not restore an attachment to the composer', error);
-    }
-  }
-  forgetSentCaptures(pending.map((attachment) => attachment.id));
-  return restored === pending.length;
 }
 
 // ---------------------------------------------------------------------------
@@ -122,14 +89,11 @@ export function useChatThreadRuntime(
   // every unchanged tool-call part) referentially stable across frames, which
   // is what lets assistant-ui skip the rest of the transcript on a chunk.
   const projector = useMemo(() => new TranscriptProjector(), []);
-  const messageRepository = useMemo(() => projector.projectRepository(state), [projector, state]);
+  const unsent = useUnsentMessages((s) => s.entries);
+  const messageRepository = useMemo(() => projector.projectRepository(state, unsent), [projector, state, unsent]);
 
   const extrasState = useChatExtrasState(state);
   const extras = useMemo(() => buildChatExtras(controller, port, extrasState), [controller, port, extrasState]);
-
-  // The restore below needs the runtime this hook produces, which doesn't exist
-  // yet when onNew is created — the ref closes that loop.
-  const runtimeRef = useRef<AssistantRuntime | null>(null);
 
   // onNew: a new (__LOCALID_*) thread has no daemon chat yet — create it, adopt
   // its id (setRemoteId), then send. A thread that already has a remoteId
@@ -143,24 +107,13 @@ export function useChatThreadRuntime(
           const { remoteId } = await createForLocal(controller.getThreadId(), port);
           chatControllerRegistry.adopt(controller, remoteId);
         }
-        if (unsentId) moveUnsent(unsentId, controller.getDaemonId());
         await controller.sendMessage(message);
-        reportUnsent(unsentId);
       } catch (error) {
-        // A draft's first message is kept whole for the user to restore.
-        if (unsentId) {
-          failUnsent(unsentId, error);
-          reportUnsent(unsentId);
-          return;
-        }
-        // Safe against the composer reset: sendMessage cannot reject before its
-        // first await (the upload fetch), so this lands after append() has
-        // dropped this promise and use-submit-composition has reset the composer.
-        if (await restoreAttachments(runtimeRef.current, message.attachments)) {
-          controller.markAttachmentsRestoredForFailure(error);
-        }
-        throw error;
+        // The unsent store keeps the message; a send that got as far as the controller has said so there.
+        if (!getUnsent(unsentId)?.failure) failUnsent(unsentId, error);
+        console.warn('[chat] send failed', error);
       }
+      reportUnsent(unsentId);
     },
     [controller, port],
   );
@@ -176,7 +129,6 @@ export function useChatThreadRuntime(
       await controller.cancel();
     },
   });
-  runtimeRef.current = runtime;
 
   useComposerDraft(runtime, {
     threadId: opts?.chatId ?? controller.getThreadId(),

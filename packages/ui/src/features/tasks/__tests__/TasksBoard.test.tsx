@@ -163,11 +163,13 @@ describe('TasksBoard — project scope', () => {
     expect(screen.getByTestId('tasks-card-project-1')).toBeInTheDocument();
     expect(screen.getByTestId('tasks-card-project-2')).toBeInTheDocument();
 
+    await userEvent.click(screen.getByTestId('tasks-card-menu-2'));
     await userEvent.click(screen.getByTestId('tasks-card-delete-2'));
     expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete “todo-b”?');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(mockRemove).not.toHaveBeenCalled();
 
+    await userEvent.click(screen.getByTestId('tasks-card-menu-2'));
     await userEvent.click(screen.getByTestId('tasks-card-delete-2'));
     await userEvent.click(screen.getByRole('button', { name: 'Delete task' }));
     expect(mockRemove).toHaveBeenCalledExactlyOnceWith(31415, 'todo-b', 'proj-2');
@@ -289,7 +291,7 @@ describe('TasksBoard — project filter and shared tasks', () => {
 
     await userEvent.click(card);
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue('Finalize launch brief');
+    expect(dialog.getByRole('heading', { name: 'Finalize launch brief' })).toBeVisible();
   });
 
   it.each<[string, Partial<TodoFilters>, string[]]>([

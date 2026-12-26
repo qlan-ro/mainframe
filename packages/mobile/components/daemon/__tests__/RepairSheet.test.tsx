@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 
+const switchWorker = vi.hoisted(() => vi.fn(async (_id: string) => {}));
+vi.mock('../../../lib/switch-server', () => ({ switchServer: switchWorker }));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
   const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
@@ -50,6 +52,8 @@ vi.mock('../../../lib/daemon-client', () => ({ daemonClient: { connectTo } }));
 
 import * as SecureStore from 'expo-secure-store';
 import { useServersStore } from '../../../store/servers';
+import { composerDraftKey, updateDraft, useComposerDrafts, sendAs, earlierSends } from '../../../store/composer-drafts';
+import { useSessionScope } from '../../../store/session-scope';
 import { RepairSheet } from '../RepairSheet';
 
 const SERVER = { id: 's1', label: 'Studio', host: 'https://studio.mainframe.dev', pairedAt: 0 };
@@ -64,8 +68,9 @@ describe('RepairSheet', () => {
     connectTo.mockClear();
   });
 
-  it('renders the locked host row for the target server', () => {
+  it('renders the address for the target server', () => {
     const { getByTestId } = render(<RepairSheet visible server={SERVER} onClose={vi.fn()} />);
+    expect(getByTestId('repair-address')).toHaveValue(SERVER.host);
     expect(getByTestId('repair-sheet-title').textContent).toBe('Pair Studio again');
     expect(getByTestId('repair-sheet-submit').textContent).toBe('Pair again');
   });
@@ -88,6 +93,33 @@ describe('RepairSheet', () => {
     expect(SecureStore.setItemAsync).toHaveBeenCalledWith('daemon_token_s1', 'tok-123');
     expect(useServersStore.getState().status.s1).toBe('connected');
     expect(connectTo).toHaveBeenCalledWith({ id: 's1', host: 'https://studio.mainframe.dev' });
+  });
+
+  it('keeps the previous pairing until a fresh code works at the new address', async () => {
+    const key = composerDraftKey('s1', 'chat');
+    updateDraft(key, () => ({ text: 'Keep me', images: [] }));
+    const sent = sendAs(key, 'Keep me', 'chat');
+    useSessionScope.getState().setScope('s1', ['project']);
+    fetchMock
+      .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: 'Invalid code' }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, data: { token: 'new-token' } }) });
+    const { getByTestId, findByText } = render(<RepairSheet visible server={SERVER} onClose={vi.fn()} />);
+    fireEvent.change(getByTestId('repair-address'), { target: { value: 'https://new.example/' } });
+    fireEvent.change(getByTestId('pair-code-input-hidden'), { target: { value: 'BAD123' } });
+    await findByText('Invalid code');
+    expect(useServersStore.getState().servers).toEqual([SERVER]);
+    fireEvent.change(getByTestId('pair-code-input-hidden'), { target: { value: 'NEW123' } });
+    await waitFor(() => expect(useServersStore.getState().activeId).toBe('uuid'));
+    expect(useServersStore.getState().servers).toEqual([
+      expect.objectContaining({ label: 'Studio', host: 'https://new.example', id: 'uuid' }),
+    ]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(Array(2).fill('https://new.example/api/auth/confirm'));
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('daemon_token_uuid', 'new-token');
+    const next = composerDraftKey('uuid', 'chat');
+    expect(useComposerDrafts.getState().drafts[next]?.text).toBe('Keep me');
+    expect(earlierSends(next)).toContainEqual({ id: sent.key, key: sent.key, returned: true });
+    expect(useSessionScope.getState().scopes.uuid).toEqual(['project']);
+    expect(switchWorker).toHaveBeenCalledWith('uuid');
   });
 
   it('shows an error and keeps the sheet open when the server rejects the code', async () => {

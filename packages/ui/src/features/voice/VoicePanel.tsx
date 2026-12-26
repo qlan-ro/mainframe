@@ -1,10 +1,11 @@
+import { useInputLevel } from './platform/input-level';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { VoiceMode } from '@qlan-ro/mainframe-types';
+
 import type { CaptionPiece } from '@qlan-ro/mainframe-client-core/voice/captions';
 import { Button } from '@/components/ui/button';
-import { Segmented, type SegmentedOption } from '@/components/ui/segmented';
+
 import { applyFix, FIX_LABELS, retryVoice } from './voice-actions';
-import { startVoice, useVoiceSnapshot, useVoiceUi, voiceEngine } from './voice-session';
+import { useVoiceSnapshot, useVoiceUi, voiceEngine } from './voice-session';
 import { UnconfirmedWords } from './UnconfirmedWords';
 import { useVoiceView } from './use-voice-view';
 import { VoiceControls } from './VoiceControls';
@@ -18,7 +19,7 @@ function focusUnlessUsed(panel: RefObject<HTMLElement | null>): void {
   const used = new AbortController();
   const frame = requestAnimationFrame(() => {
     used.abort();
-    panel.current?.focus();
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
   });
   for (const input of ['keydown', 'pointerdown'])
     window.addEventListener(input, () => cancelAnimationFrame(frame), {
@@ -62,26 +63,13 @@ function VoiceUsage() {
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.floor(usage.elapsedMs / 1_000);
-  if (seconds === 0) return null;
+
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   return (
     <span data-testid="voice-usage" title="Voice time and its estimated cost" className="shrink-0 tabular-nums">
       {time} · about ${usage.estimatedCostUsd.toFixed(2)}
     </span>
   );
-}
-
-const MODES: SegmentedOption<VoiceMode>[] = [
-  { id: 'live', label: 'Live', testId: 'voice-mode-live' },
-  { id: 'exact', label: 'Exact', testId: 'voice-mode-exact' },
-];
-
-function VoiceModeSwitch({ mode }: { mode: VoiceMode | null }) {
-  const change = (next: VoiceMode) => {
-    const { subject } = useVoiceUi.getState();
-    if (subject) void startVoice(subject, next);
-  };
-  return <Segmented size="sm" label="Voice mode" options={MODES} value={mode} onChange={change} />;
 }
 
 function VoiceRemedies({ view }: { view: VoiceView }) {
@@ -123,10 +111,10 @@ function usePanelPresence(name: string) {
 }
 
 /** The voice session of the chat on screen, at the top of its message box. */
-export function VoicePanel({ name }: { name: string }) {
+export function VoicePanel({ name, inline = false }: { name: string; inline?: boolean }) {
   const snapshot = useVoiceSnapshot();
   const view = useVoiceView(snapshot);
-  const caption = useVoiceUi((s) => s.caption);
+
   const panel = usePanelPresence(name);
   return (
     <section
@@ -135,7 +123,7 @@ export function VoicePanel({ name }: { name: string }) {
       aria-label={`Voice with ${name}`}
       data-testid="voice-panel"
       data-phase={snapshot.phase}
-      className="mb-2 flex flex-col gap-1.5 rounded-lg bg-muted/60 px-2.5 py-2 text-meta text-muted-foreground focus-visible:focus-line-inset"
+      className="mb-2 flex flex-col gap-1.5 py-1 text-meta text-muted-foreground focus-visible:focus-line-inset"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <VoiceStateIcon phase={snapshot.phase} tone={view.tone} />
@@ -143,14 +131,11 @@ export function VoicePanel({ name }: { name: string }) {
           {view.label}
         </span>
         <div className="flex shrink-0 items-center gap-1 @max-[400px]/composer:ml-auto">
-          <VoiceModeSwitch mode={snapshot.mode} />
           <VoiceControls snapshot={snapshot} />
         </div>
       </div>
-      <div className="flex min-h-5 items-end gap-3">
-        <VoiceDetail view={view} caption={caption} />
-        <VoiceUsage />
-      </div>
+      <InputStatus listening={snapshot.phase === 'listening'} />
+      {inline ? view.detail && <VoiceDetail view={view} caption={null} /> : <VoiceWords />}
       {snapshot.audience && (
         <p data-testid="voice-audience" className="wrap-anywhere">
           {snapshot.audience.readers} can read what you send.
@@ -159,5 +144,42 @@ export function VoicePanel({ name }: { name: string }) {
       <VoiceRemedies view={view} />
       <UnconfirmedWords snapshot={snapshot} />
     </section>
+  );
+}
+
+export function VoiceWords({ field = false }: { field?: boolean }) {
+  const view = useVoiceView(useVoiceSnapshot());
+  const caption = useVoiceUi((s) => s.caption);
+  if (field && view.detail) return <VoiceUsage />;
+  return (
+    <div className="flex min-h-5 items-end gap-3">
+      <VoiceDetail view={view} caption={caption} />
+      <VoiceUsage />
+    </div>
+  );
+}
+
+function InputStatus({ listening }: { listening: boolean }) {
+  const reading = useInputLevel((s) => s.reading);
+  if (!reading) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <meter aria-label="Microphone level" className="h-2 w-14" value={Math.min(1, reading.level * 8)} />
+      {listening && reading.silent && (
+        <>
+          <span role="status" className="min-w-0 flex-1 wrap-anywhere">
+            No sound from {reading.name} for five seconds.
+          </span>
+          <Button
+            data-testid="voice-open-microphone-settings"
+            size="xs"
+            variant="outline"
+            onClick={() => applyFix('microphone')}
+          >
+            Open System Settings
+          </Button>
+        </>
+      )}
+    </div>
   );
 }

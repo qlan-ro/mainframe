@@ -65,6 +65,7 @@ mod quota_identity;
 mod quota_pull;
 mod quota_rate_limit;
 mod read_tool_result_from_rollout;
+mod recent_folders;
 mod rollout_apply_patch;
 mod rollout_fork;
 pub mod rollout_reader;

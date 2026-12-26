@@ -74,12 +74,25 @@ async fn the_list_scopes_to_a_project_plus_the_automations_every_project_may_run
 }
 
 #[tokio::test]
+async fn a_schedule_preview_gives_the_next_two_runs() {
+    let h = automations_ctx().await;
+    let every = r#"{"type":"every_n_hours","n":4}"#;
+    let route = "POST /api/automation-schedule/preview";
+    let runs = &h.client.data(route, every).await["nextRuns"];
+    assert!(runs[0].as_i64() < runs[1].as_i64(), "{runs}");
+    let never = json!({ "type": "daily", "at": "25:00" });
+    let (status, refused) = h.client.send(route, never).await;
+    assert_eq!(status, 400, "{refused}");
+}
+
+#[tokio::test]
 async fn a_request_that_cannot_be_served_names_the_reason() {
     let h = automations_ctx().await;
     let mut broken = notify_body("Broken", json!([]));
     let body = broken.to_string();
     let malformed = r#"
         POST /api/automations | {nope | invalid automation body
+        POST /api/automation-schedule/preview | {nope | Invalid request body
         PATCH /api/automations/ghost/enabled | {"enabled":"yes"} | body must be { enabled: boolean }
         POST /api/automation-interactions/ghost/respond | {"nope":true} | body must be { response: object }
         # Webhook secrets are stored under labels the credential routes refuse.

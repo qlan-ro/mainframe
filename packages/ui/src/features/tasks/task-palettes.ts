@@ -6,7 +6,7 @@
  * typeTint/priorityTint/priorityDotClass map to semantic theme tokens
  * (`--mf-task-type-*` / `--mf-priority-*`, defined once in globals.css from
  * the design's TD_TYPE/TD_PRI palettes, 12-todos.jsx:12-27). `feature` and
- * chip-backed entries (documentation/wont_fix/invalid/low) reuse existing
+ * chip-backed entries (documentation/low) reuse existing
  * tokens (`bg-primary`, `bg-accent`). statusTint/statusDotColor have no
  * design ground truth (not defined in 12-todos.jsx) and keep generic Tailwind
  * swatches.
@@ -47,12 +47,6 @@ export function typeTint(type: TodoType): string {
       return 'bg-accent text-muted-foreground';
     case 'question':
       return 'bg-mf-task-type-question/[0.12] text-foreground';
-    case 'wont_fix':
-      return 'bg-accent text-muted-foreground';
-    case 'duplicate':
-      return 'bg-mf-task-type-duplicate/10 text-foreground';
-    case 'invalid':
-      return 'bg-accent text-muted-foreground';
     default:
       return 'bg-accent text-muted-foreground';
   }

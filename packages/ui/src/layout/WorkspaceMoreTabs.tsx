@@ -9,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useArtifactLabels } from '@/features/artifact-library/tab-context';
 import { ConversationTabDot, useConversationTitle } from '@/features/workspace-chat/conversation-tab-state';
 import { useLayoutStore } from '@/store/layout';
 import { isConversationTab, type RunTab } from '@/store/run-pane';
@@ -16,6 +17,11 @@ import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 
 function ChatName({ tab }: { tab: RunTab }) {
   return <>{useConversationTitle(tab)}</>;
+}
+
+function TabName({ tab }: { tab: RunTab }) {
+  const label = useArtifactLabels((labels) => tab.artifact && labels.get(tab.artifact));
+  return isConversationTab(tab) ? <ChatName tab={tab} /> : <>{label?.title ?? tab.title}</>;
 }
 
 export function WorkspaceMoreTabs({
@@ -56,7 +62,9 @@ export function WorkspaceMoreTabs({
             data-testid={`workspace-more-${tab.id}`}
             onSelect={() => activate(paneId, tab.id)}
           >
-            <FadeLabel>{isConversationTab(tab) ? <ChatName tab={tab} /> : tab.title}</FadeLabel>
+            <FadeLabel>
+              <TabName tab={tab} />
+            </FadeLabel>
             {(tab.kind === 'code' || tab.kind === 'skill') && tab.path && <UnsavedDot tab={tab} />}
             {tab.path?.includes('/') && (
               <FadeLabel className="ml-auto max-w-1/2 text-xs font-normal text-muted-foreground">

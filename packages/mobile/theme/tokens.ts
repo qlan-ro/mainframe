@@ -30,6 +30,7 @@ export interface MVTheme {
   termCyan: string;
   termAmber: string;
   red: string;
+  fail: string;
   amber: string;
   green: string;
   codeBg: string;

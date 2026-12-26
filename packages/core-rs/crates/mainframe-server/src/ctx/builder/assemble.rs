@@ -1,5 +1,6 @@
 use super::*;
 use crate::credentials::CredentialService;
+use crate::provider_setup::ProviderSetup;
 use crate::voice::{VoiceConfig, VoiceService};
 use crate::worker_role::personal_worker_from_env as from_env;
 
@@ -20,6 +21,28 @@ pub(super) fn voice_over(
 ) -> Arc<VoiceService> {
     let stored = || VoiceService::new(VoiceConfig::default(), credentials.cloned());
     given.unwrap_or_else(|| Arc::new(stored()))
+}
+
+fn services_ctx(
+    core: &CoreCtx,
+    services: Services,
+    quota: Arc<dyn QuotaService>,
+    automations: Option<Arc<AutomationsEngine>>,
+    voice: Arc<VoiceService>,
+    credentials: Arc<CredentialService>,
+) -> ServicesCtx {
+    let cli_updates = crate::cli_update::CliUpdateManager::for_daemon(core);
+    ServicesCtx {
+        attachments: services.attachments,
+        push: services.push,
+        watcher: services.watcher,
+        quota,
+        provider_setup: ProviderSetup::for_daemon(core, cli_updates.clone()),
+        cli_updates,
+        automations,
+        voice,
+        credentials: Some(credentials),
+    }
 }
 
 impl AppCtxBuilder {
@@ -44,16 +67,14 @@ impl AppCtxBuilder {
         };
         let credentials = required!(self, credentials);
         Ok(AppCtx {
-            services: ServicesCtx {
-                attachments: services.attachments,
-                push: services.push,
-                watcher: services.watcher,
-                quota: required!(self, quota),
-                cli_updates: crate::cli_update::CliUpdateManager::for_daemon(&core),
-                automations: required!(self, automations),
-                voice: voice_over(self.voice, Some(&credentials)),
-                credentials: Some(credentials),
-            },
+            services: services_ctx(
+                &core,
+                services,
+                required!(self, quota),
+                required!(self, automations),
+                voice_over(self.voice, Some(&credentials)),
+                credentials,
+            ),
             core,
             infra: InfraCtx {
                 tunnel_boot: Default::default(),

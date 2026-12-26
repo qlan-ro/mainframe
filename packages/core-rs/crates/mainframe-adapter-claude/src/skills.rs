@@ -98,6 +98,17 @@ pub(crate) fn nonempty_attr(attributes: &HashMap<String, String>, key: &str) -> 
     attributes.get(key).filter(|v| !v.is_empty()).cloned()
 }
 
+/// A command's or skill's `argument-hint`. The front matter reader keeps the
+/// quotes a hint in brackets needs in YAML.
+pub(crate) fn argument_hint(attributes: &HashMap<String, String>) -> Option<String> {
+    let raw = attributes.get("argument-hint")?.trim();
+    let unquoted = ['"', '\'']
+        .into_iter()
+        .find_map(|quote| raw.strip_prefix(quote)?.strip_suffix(quote));
+    let hint = unquoted.unwrap_or(raw).trim();
+    (!hint.is_empty()).then(|| hint.to_owned())
+}
+
 async fn write_definition(path: &Path, content: &[u8]) -> std::io::Result<()> {
     let resolved;
     let destination = match fs::symlink_metadata(path).await {

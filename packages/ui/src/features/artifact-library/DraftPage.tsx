@@ -1,3 +1,4 @@
+import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { useCallback, useEffect } from 'react';
 import type { ArtifactDraftSummary } from '@/lib/api/artifacts';
 import { Spinner } from '@/components/ui/spinner';
@@ -13,7 +14,12 @@ import type { PublishedVersion } from './PublishDraft';
 import { useDraft } from './use-draft';
 import { WorkerUnavailablePanel } from './WorkerUnavailablePanel';
 
-interface Props {
+export interface DraftVersions {
+  members?: CloudMember[];
+  onVersion?: (artifactId: string, version: number, view?: 'comments' | 'history') => void;
+}
+
+interface Props extends DraftVersions {
   source: DraftSource;
   draftId: string;
   title?: string;
@@ -50,6 +56,8 @@ export function DraftPage({ source, draftId, initialView = 'preview', access, vi
         source={opened.source}
         draft={draft}
         newer={newer}
+        members={props.members}
+        onVersion={props.onVersion}
         access={access}
         publishBlock={props.publishBlock}
         initialEdits={kept?.edits}

@@ -1,9 +1,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { useDraftContent } from '../../../composer/draft-content/draft-content-store';
 import { CodeBody } from '../CodeBody';
 import { DiffBody } from '../DiffBody';
 import { TerminalBody } from '../TerminalBody';
 
+vi.mock('@assistant-ui/react', async (original) => ({
+  ...(await original<typeof import('@assistant-ui/react')>()),
+  useAuiState: (read: (state: object) => unknown) => read({ threadListItem: { id: 'draft' } }),
+}));
 vi.mock('../../chat-tool-context', () => ({ useOpenFile: () => files }));
 const files = vi.hoisted(() => ({ openFile: vi.fn(), revealFile: vi.fn(), openDiff: vi.fn() }));
 const writeText = vi.fn().mockResolvedValue(undefined);
@@ -43,7 +48,7 @@ it('heads a read with its file, language, wrap, Open in editor and Copy', async 
   expect(screen.getByTestId('read').querySelector('pre')).toHaveAttribute('data-wrap', 'true');
 });
 
-it('opens an edit in the diff editor, copies it as a patch and marks the break between its hunks', async () => {
+it('copies a patch, marks changed words and counts omitted lines without repeating the file header', async () => {
   const hunks = [
     {
       oldStart: 41,
@@ -63,10 +68,13 @@ it('opens an edit in the diff editor, copies it as a patch and marks the break b
     'true',
     'line 90',
   ]);
-  const open = screen.getByTestId('diff-open-diff');
-  expect(open).toHaveAttribute('data-transcript-desktop-action');
-  fireEvent.click(open);
-  expect(openDiff).toHaveBeenCalled();
+  expect(screen.queryByTestId('diff-open-diff')).toBeNull();
+  expect(screen.getByText('47 lines not changed')).toBeVisible();
+  expect(
+    rows('diff')
+      .slice(0, 2)
+      .map((row) => row.querySelector('mark')?.textContent),
+  ).toEqual(['1', '2']);
   await copy();
   expect(writeText).toHaveBeenCalledWith(
     '-const count = 1;\n+const count = 2;\n const total = count * 3;\n return total;',
@@ -107,4 +115,30 @@ it('wraps a terminal by default and keeps a trailing blank row, once, in the row
   expect(rows('chat-bash-output').map((row) => row.textContent)).toEqual(['$ ls', 'first', '\n']);
   await copy();
   expect(writeText).toHaveBeenCalledWith('first\n');
+});
+
+it('previews distant changes and adds a keyboard-selected line to the draft', () => {
+  const lines = ['-first', '+start', ...Array.from({ length: 22 }, (_, i) => ' middle ' + i), '-last', '+finish'];
+  const hunks = [{ oldStart: 1, newStart: 1, oldLines: 24, newLines: 24, lines }];
+  render(<DiffBody id="long" hunks={hunks} path="guide.txt" testId="long" />);
+  expect(screen.getByText('finish')).toBeVisible();
+  expect(screen.queryByText('middle 9')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show 20 more lines' }));
+  expect(screen.getByText('middle 9')).toBeVisible();
+  const old = screen.getByRole('button', { name: 'Comment on removed line 24' });
+  fireEvent.keyDown(old, { key: 'ArrowDown' });
+  const added = screen.getByRole('button', { name: 'Comment on added line 24' });
+  expect(added).toHaveFocus();
+  fireEvent.click(added);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep the original ending' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add to message' }));
+  expect(useDraftContent.getState().byThread.draft).toEqual([
+    expect.objectContaining({
+      filePath: 'guide.txt',
+      startLine: 24,
+      endLine: 24,
+      lineContent: 'finish',
+      note: 'Keep the original ending',
+    }),
+  ]);
 });

@@ -1,12 +1,8 @@
-/**
- * The question gate on shadcn Questionnaire (#472): what it shows of a question,
- * and the answers it sends in both shapes, `updatedInput.answers` (what the CLI
- * reads) and `questionAnswers` (what the daemon saves).
- */
-import { expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
+import { compile } from 'tailwindcss';
 import type { GateSource } from '../use-gate-queue';
-import { arm, asker, click, gate, reply, show } from './gate-fixture';
+import { arm, asker, click, composerDraft, gate, reply, show } from './gate-fixture';
 
 const FORMAT = { question: 'Pick a format', options: [{ label: 'MP4' }, { label: 'GIF' }] };
 const TAGS = { question: 'Pick tags', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }] };
@@ -121,8 +117,7 @@ it('asks several questions one at a time, and keys the answers by Codex’s ids'
   expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
     'Back',
     'Skip question',
-    'Skip all',
-    'Submit',
+    'Send 1 answer',
   ]);
   expect(byId('chat-question-option-0-Prod')).not.toBeVisible();
   expect(byId('chat-question-option-1-Prod')).toBeVisible();
@@ -158,7 +153,8 @@ it('leaves out a question skipped on its own', () => {
 
 it.each([
   ['Skip', [FORMAT], ['chat-question-skip']],
-  ['Skip all, whatever was chosen', [TAGS, FORMAT], ['chat-question-option-0-a', 'chat-question-skip']],
+  ['Skip after choosing', [FORMAT], ['chat-question-option-0-GIF', 'chat-question-skip']],
+  ['Skip all before choosing', [TAGS, FORMAT], ['chat-question-skip']],
   ['every question skipped on its own', [TAGS, FORMAT], ['chat-question-skip-one', 'chat-question-skip-one']],
 ])('%s refuses the request', async (_how, questions, clicks) => {
   ask(questions);
@@ -166,6 +162,16 @@ it.each([
   clicks.forEach(click);
 
   await vi.waitFor(() => expect(reply.mock.calls).toStrictEqual([[{ ...ids, behavior: 'deny' }]]));
+});
+
+it('keeps the selected tags when skipping the rest', () => {
+  ask([TAGS, FORMAT]);
+  click('chat-question-option-0-a');
+  expect(byId('chat-question-skip')).toHaveTextContent('Skip the rest');
+  click('chat-question-skip');
+  expect(reply.mock.calls).toStrictEqual(
+    answered([TAGS, FORMAT], { 'Pick tags': ['a'] }, { 'Pick tags': { options: ['a'] } }),
+  );
 });
 
 it('a number key picks the option with that shortcut', () => {
@@ -214,4 +220,79 @@ it('starts empty for another question under the same request id', () => {
   next(undefined);
   next(asking({ ...FORMAT, question: 'Pick another format' }));
   expect(byId('chat-question-other-input-0')).toHaveValue('');
+});
+
+it('ignores a number as soon as the composer has text, including a space', () => {
+  ask([FORMAT]);
+  const footer = byId('chat-thread');
+  footer.setAttribute('data-chat-footer', '');
+  const input = document.createElement('textarea');
+  input.setAttribute('data-mf-composer-input', '');
+  footer.append(input);
+  const choice = screen.getByRole('radio', { name: 'MP4' });
+  choice.focus();
+  input.value = ' ';
+  fireEvent.keyDown(choice, { key: '2' });
+  expect(screen.getByRole('radio', { name: 'GIF' })).not.toBeChecked();
+  expect(reply).not.toHaveBeenCalled();
+});
+
+describe('the keyboard when a question opens', () => {
+  const field = () => {
+    const input = document.createElement('textarea');
+    input.setAttribute('data-mf-composer-input', '');
+    document.body.append(input);
+    input.focus();
+    return input;
+  };
+  afterEach(() => {
+    composerDraft.written = false;
+    document.querySelectorAll('body > textarea, body > button').forEach((element) => element.remove());
+  });
+
+  it('moves from an empty message box to the first answer and back on a letter', () => {
+    const input = field();
+    ask([FORMAT]);
+    const first = screen.getByRole('radio', { name: 'MP4' });
+    expect(first).toHaveFocus();
+
+    fireEvent.keyDown(first, { key: 'a' });
+    expect(input).toHaveFocus();
+  });
+
+  it.each([
+    ['shows', 'without', false],
+    ['hides', 'with', true],
+  ] as const)('%s shortcuts on a focused question %s a draft', async (_, _when, written) => {
+    composerDraft.written = written;
+    ask([FORMAT]);
+    screen.getByRole('radio', { name: 'MP4' }).focus();
+    const card = byId('chat-question-gate');
+    const { build } = await compile('@tailwind utilities;');
+    const sheet = document.createElement('style');
+    sheet.textContent = build([...card.classList]);
+    card.append(sheet);
+
+    for (const digit of ['1', '2']) {
+      const shortcut = screen.getByText(digit);
+      if (written) expect(shortcut).not.toBeVisible();
+      else expect(shortcut).toBeVisible();
+    }
+  });
+
+  it('stays with a message being written, and with anything else that has it', () => {
+    composerDraft.written = true;
+    const input = field();
+    const view = ask([FORMAT]);
+    expect(input).toHaveFocus();
+    view.next(undefined);
+
+    composerDraft.written = false;
+    const other = document.createElement('button');
+    document.body.append(other);
+    other.focus();
+    view.next(gate({ questions: [TAGS] }, { toolName: 'AskUserQuestion', id: 'r2' }));
+    arm();
+    expect(other).toHaveFocus();
+  });
 });

@@ -22,6 +22,8 @@ describe('sync-format labels', () => {
   it.each([
     ['statusLabel open', statusLabel('open'), 'Open'],
     ['statusLabel in_progress', statusLabel('in_progress'), 'In progress'],
+    ['local close reason', statusLabel('done (wont_fix)'), 'Won’t fix'],
+    ['remote close reason', statusLabel('closed as not planned'), 'Closed as not planned'],
     ['statusLabel done', statusLabel('done'), 'Done'],
     ['fieldLabel title', fieldLabel('title'), 'Title'],
     ['fieldLabel body', fieldLabel('body'), 'Body'],

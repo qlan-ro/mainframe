@@ -8,10 +8,11 @@ export function alternateEnterLabel(isMac: boolean): string {
 }
 
 /** The empty field's placeholder while the turn waits on an open request. */
-export const WAITING_HINT = 'Answer above · Enter to queue a message';
+export const WAITING_HINT = 'Answer above · Enter sends when the agent finishes';
 
 /** The empty field's placeholder while a turn runs. */
 export function runningHint(enter: EnterWhileRunning, canSteer: boolean, isMac: boolean): string {
-  if (!canSteer) return 'Enter to queue';
-  return `Enter to ${enter} · ${alternateEnterLabel(isMac)} to ${otherDelivery(enter)}`;
+  const words = { queue: 'sends when the agent finishes', steer: 'sends now' };
+  if (!canSteer) return 'Enter sends when the agent finishes';
+  return `Enter ${words[enter]} · ${alternateEnterLabel(isMac)} ${words[otherDelivery(enter)]}`;
 }

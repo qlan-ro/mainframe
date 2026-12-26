@@ -25,8 +25,8 @@ it('keeps personal items through edits, completion and the first sign-in, and pu
   await user.click(screen.getByRole('combobox', { name: 'Project' }));
   await user.click(await screen.findByRole('option', { name: 'Fieldnotes' }));
   await user.click(screen.getByRole('button', { name: 'Add' }));
-  expect(rows('Today')[0]).toHaveTextContent('Check the planFieldnotes');
-  await user.click(screen.getByRole('button', { name: 'Edit Check the plan' }));
+  expect(rows('Today')[0]).toHaveTextContent(/Check the plan.*Fieldnotes/);
+  await user.click(screen.getByRole('button', { name: 'Check the plan' }));
   await user.clear(screen.getByRole('textbox', { name: 'Item title' }));
   await user.type(screen.getByRole('textbox', { name: 'Item title' }), 'Send the plan{Enter}');
   expect(screen.getByRole('checkbox', { name: 'Complete Send the plan' })).toHaveFocus();
@@ -172,4 +172,50 @@ it('keeps the day and names unopened projects after the sign-in ends, and asks f
   expect(screen.getByTestId('assigned')).toHaveTextContent('Your sign-in ended. Sign in again to see tasks');
   expect(list('Shared projects').getByText('Northwind')).toBeVisible();
   expect(list('Shared projects').queryByRole('button', { name: 'Northwind' })).toBeNull();
+});
+
+it('finds a team task from Today and follows a teammate completing it', async () => {
+  const user = userEvent.setup();
+  renderHome();
+  await share({ issues: [mine()] });
+  await user.type(screen.getByRole('textbox', { name: 'New item for today' }), 'launch{ArrowDown}{Enter}');
+  expect(today().getByRole('button', { name: mine().title })).toBeVisible();
+  await update({ issues: [mine({ status: 'done', revision: 4 })] });
+  expect(today().getByRole('checkbox')).toBeChecked();
+  expect(today().getByText('Done for the team')).toBeVisible();
+});
+
+it('keeps a team task open on failure and retries the change with its revision', async () => {
+  const user = userEvent.setup();
+  renderHome();
+  await share({ issues: [mine()] });
+  await user.click(screen.getByRole('button', { name: 'Add Finalize launch brief to Today' }));
+  const api = useCloudAccount.getState().account!.api;
+  vi.mocked(api.updateIssue).mockRejectedValueOnce(new Error('offline'));
+  await user.click(today().getByRole('checkbox'));
+  await today().findByRole('button', { name: /Retry/ });
+  await update({ issues: [mine({ revision: 8 })] });
+  const retry = await today().findByRole('button', { name: /Retry/ });
+  expect(today().getByRole('checkbox')).not.toBeChecked();
+  await user.click(retry);
+  expect(api.updateIssue).toHaveBeenLastCalledWith(ownerProject.id, mine().id, {
+    status: 'done',
+    revision: 8,
+  });
+  expect(today().queryByRole('button', { name: /Retry/ })).toBeNull();
+});
+
+it('finishes and reopens the original private task when its Today checkbox changes', async () => {
+  const user = userEvent.setup();
+  fake.todos = [{ id: 'release', project_id: 'desk', title: 'Release notes', status: 'open' }];
+  renderHome();
+  await user.type(screen.getByRole('textbox', { name: 'New item for today' }), 'Release');
+  await user.click(await screen.findByTestId('my-work-match-release'));
+  const check = () => today().getByRole('checkbox', { name: 'Complete Release notes' });
+  await user.click(check());
+  await waitFor(() => expect(fake.todos[0]?.status).toBe('done'));
+  await waitFor(() => expect(check()).toBeChecked());
+  await user.click(check());
+  await waitFor(() => expect(fake.todos[0]?.status).toBe('open'));
+  await waitFor(() => expect(check()).not.toBeChecked());
 });

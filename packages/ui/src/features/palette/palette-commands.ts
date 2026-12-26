@@ -38,7 +38,7 @@ function scrollDiagnosticsCommand(): PaletteCommand {
   };
 }
 
-export function getPaletteCommands(projectId?: string): PaletteCommand[] {
+export function getPaletteCommands(projectId?: string, vendorId?: string): PaletteCommand[] {
   return [
     {
       id: 'review',
@@ -58,6 +58,16 @@ export function getPaletteCommands(projectId?: string): PaletteCommand[] {
       hint: chordHint('sessions.toggle-sidebar') ?? undefined,
       run: () => emitSurfaceIntent({ type: 'toggle-sidebar' }),
     },
+    ...(vendorId
+      ? [
+          {
+            id: 'copy-session-id',
+            label: 'Copy Session ID',
+            run: () =>
+              void navigator.clipboard.writeText(vendorId).catch(() => mfToast.error('Could not copy the session ID')),
+          },
+        ]
+      : []),
     ...(projectId ? [openFile] : []),
     { id: 'files', label: 'Toggle files', run: () => emitSurfaceIntent({ type: 'toggle-workspace-files' }) },
     {

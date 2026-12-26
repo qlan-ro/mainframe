@@ -18,9 +18,20 @@ export function slashListFromSession(listed: readonly SlashCommand[], known: rea
   const skills: Skill[] = [];
   for (const command of listed) {
     if (command.origin?.source === 'skill') skills.push(knownSkill(command, known) ?? listedSkill(command));
-    else commands.push({ name: command.name, description: command.description, source: sourceOf(command) });
+    else
+      commands.push({
+        name: command.name,
+        description: command.description,
+        source: sourceOf(command),
+        ...hintOf(command),
+      });
   }
   return { commands, skills };
+}
+
+/** The reported hint only: `command.hint` also carries the daemon's stand-in for a skill that has none. */
+function hintOf({ origin }: SlashCommand): { argumentHint?: string } {
+  return origin?.argumentHint ? { argumentHint: origin.argumentHint } : {};
 }
 
 function sourceOf(command: SlashCommand): string {
@@ -45,5 +56,6 @@ function listedSkill(command: SlashCommand): Skill {
     filePath: '',
     content: '',
     invocationName: command.name,
+    ...hintOf(command),
   };
 }
