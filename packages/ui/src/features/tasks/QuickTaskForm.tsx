@@ -18,7 +18,7 @@ function PendingImages({ files, onRemove }: { files: PendingAttachment[]; onRemo
             type="button"
             data-testid={'tasks-quick-remove-' + f.id}
             onClick={() => onRemove(f.id)}
-            className="absolute top-0.5 right-0.5 p-0.5 rounded bg-black/50 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+            className="absolute top-0.5 right-0.5 p-0.5 rounded bg-background text-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
             aria-label={`Remove ${f.filename}`}
           >
             <X size={12} />
@@ -80,6 +80,7 @@ export function QuickTaskForm({ draft: d }: { draft: Draft }) {
         <Textarea
           disabled={locked}
           ref={titleRef}
+          className="min-h-9 max-h-48 resize-none overflow-auto"
           rows={1}
           aria-label="Title"
           data-testid="tasks-quick-title"

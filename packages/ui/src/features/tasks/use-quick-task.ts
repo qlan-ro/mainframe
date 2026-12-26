@@ -1,10 +1,9 @@
 import { useEffect, type ClipboardEvent } from 'react';
 import { mfToast } from '@/lib/toast';
-import { uploadAttachment } from '@/lib/api/todos';
+import { uploadAttachment, type Todo } from '@/lib/api/todos';
 import { readBase64 } from './sidebar/use-task-attachments';
 import { selectProjectTodos, useTodosStore } from './use-todos-store';
 import { useTasksModal } from './use-tasks-modal';
-
 import { emptyDraft, type useQuickDraft } from './quick-draft';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 const EMPTY = { title: '', body: '' };
@@ -19,19 +18,7 @@ interface Options {
   onClose: () => void;
 }
 
-export function useQuickTask({ storage, port, projectId, projectName, open, onClose }: Options) {
-  const create = useTodosStore((s) => s.create);
-  const load = useTodosStore((s) => s.load);
-  const { todos } = useTodosStore(selectProjectTodos(projectId));
-  const {
-    store,
-    change,
-    saving,
-    reading,
-    draft: { fields, pending, created },
-  } = storage;
-  const current = () => store.getState().draft;
-  const active = () => storage.worker === getActiveDaemon().id;
+function suggestions(fields: typeof EMPTY, todos: readonly Todo[]) {
   const titles = fields.title
     .split(/\r?\n/)
     .map((line) => line.trim().replace(/^(?:[-*+•]|\d+[.)])\s+/, ''))
@@ -53,60 +40,60 @@ export function useQuickTask({ storage, port, projectId, projectName, open, onCl
           .slice(0, 2)
       : [];
 
-  useEffect(() => {
-    if (open && projectId !== null) void load(port, projectId);
-  }, [open, port, projectId, load]);
-
-  function clear() {
-    void change(emptyDraft());
-  }
-
-  async function attachPasted(e: ClipboardEvent) {
-    const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
-    if (!files.length) return;
-    e.preventDefault();
-    store.setState({ reading: store.getState().reading + 1 });
-    try {
-      for (const file of files) {
-        if (file.size > MAX_BYTES) {
-          mfToast.error('Choose an image smaller than 10 MB');
-          continue;
-        }
-        const data = await readBase64(file);
-        const image = { id: crypto.randomUUID(), filename: file.name, mimeType: file.type, data, sizeBytes: file.size };
-        void change({ pending: [...current().pending, image], project: current().project ?? projectId });
+  return { titles, batch, matches };
+}
+async function attachPasted({ storage, projectId }: Options, e: ClipboardEvent) {
+  const { store, change } = storage;
+  const current = () => store.getState().draft;
+  const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
+  if (!files.length) return;
+  e.preventDefault();
+  store.setState({ reading: store.getState().reading + 1 });
+  try {
+    for (const file of files) {
+      if (file.size > MAX_BYTES) {
+        mfToast.error('Choose an image smaller than 10 MB');
+        continue;
       }
-    } catch {
-      mfToast.error('Couldn’t read this image. Paste it again.');
-    } finally {
-      store.setState({ reading: store.getState().reading - 1 });
+      const data = await readBase64(file);
+      const image = { id: crypto.randomUUID(), filename: file.name, mimeType: file.type, data, sizeBytes: file.size };
+      void change({ pending: [...current().pending, image], project: current().project ?? projectId });
     }
+  } catch {
+    mfToast.error('Couldn’t read this image. Paste it again.');
+  } finally {
+    store.setState({ reading: store.getState().reading - 1 });
   }
+}
 
-  function show(todoId: string) {
-    if (!projectId) return;
-    onClose();
-    useTasksModal.getState().openEdit({ projectId, todoId });
-  }
+async function createLine(port: number, projectId: string, title: string, body: string, requestId: string) {
+  const task = await useTodosStore
+    .getState()
+    .create(
+      port,
+      { projectId, title, requestId, body: body.trim() || undefined, type: 'feature', priority: 'medium' },
+      projectId,
+    );
+  return task.id;
+}
 
-  const removePending = (id: string) => change({ pending: current().pending.filter((file) => file.id !== id) });
-  const blocked = batch && (!!fields.body || pending.length > 0);
-  async function submit() {
-    if (!titles.length || store.getState().saving || reading || blocked || !projectId) return;
+function saveTask({ storage, port, projectId, projectName, onClose }: Options, titles: string[], blocked: boolean) {
+  const {
+    change,
+    store,
+    draft: { fields, created, pending },
+  } = storage;
+  const batch = titles.length > 1;
+  const active = () => storage.worker === getActiveDaemon().id;
+  const current = () => store.getState().draft;
+  return async function submit() {
+    if (!titles.length || store.getState().saving || store.getState().reading || blocked || !projectId) return;
     store.setState({ saving: true });
     let id = created;
     try {
       for (const [index, title] of titles.entries()) {
         if (!(await change({ project: projectId })) || !active()) return;
-        const input = {
-          requestId: current().requestId,
-          projectId,
-          title,
-          body: fields.body.trim() || undefined,
-          type: 'feature' as const,
-          priority: 'medium' as const,
-        };
-        id = created ?? (await create(port, input, projectId)).id;
+        id = created ?? (await createLine(port, projectId, title, fields.body, current().requestId));
         if (batch)
           await change({
             ...emptyDraft(),
@@ -117,11 +104,11 @@ export function useQuickTask({ storage, port, projectId, projectName, open, onCl
         for (const { id: fileId, ...file } of pending) {
           if (!active()) return;
           await uploadAttachment(port, id, file);
-          await removePending(fileId);
+          await change({ pending: current().pending.filter((f) => f.id !== fileId) });
         }
       }
       const last = id;
-      clear();
+      await change(emptyDraft());
       if (!active()) return;
       onClose();
       mfToast.success(`Added ${titles.length === 1 ? 'a task' : titles.length + ' tasks'} to ${projectName}`, {
@@ -139,8 +126,37 @@ export function useQuickTask({ storage, port, projectId, projectName, open, onCl
     } finally {
       store.setState({ saving: false });
     }
+  };
+}
+export function useQuickTask(options: Options) {
+  const { storage, port, projectId, open, onClose } = options;
+  const {
+    store,
+    change,
+    saving,
+    reading,
+    draft: { fields, pending, created },
+  } = storage;
+  const load = useTodosStore((s) => s.load);
+  const { todos } = useTodosStore(selectProjectTodos(projectId));
+  const { titles, batch, matches } = suggestions(fields, todos);
+  const current = () => store.getState().draft;
+  useEffect(() => {
+    if (open && projectId !== null) void load(port, projectId);
+  }, [open, port, projectId, load]);
+
+  function clear() {
+    void change(emptyDraft());
   }
 
+  function show(todoId: string) {
+    if (!projectId) return;
+    onClose();
+    useTasksModal.getState().openEdit({ projectId, todoId });
+  }
+
+  const removePending = (id: string) => change({ pending: current().pending.filter((file) => file.id !== id) });
+  const blocked = batch && (!!fields.body || pending.length > 0);
   return {
     fields,
     titles,
@@ -153,10 +169,10 @@ export function useQuickTask({ storage, port, projectId, projectName, open, onCl
     change: (part: Partial<typeof EMPTY>) => change({ project: projectId, fields: { ...current().fields, ...part } }),
     pending,
     removePending,
-    attachPasted,
+    attachPasted: (event: ClipboardEvent) => attachPasted(options, event),
     saving,
     reading,
     changed: !!(fields.title || fields.body || pending.length || reading),
-    submit,
+    submit: saveTask(options, titles, blocked),
   };
 }

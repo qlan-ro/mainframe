@@ -135,5 +135,11 @@ describe('QuickTaskDialog', () => {
     await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
     await waitFor(() => expect(screen.getByTestId('tasks-quick-title')).toHaveValue('Two\nThree'));
     expect(todosApi.createTodo).toHaveBeenCalledTimes(2);
+    const calls = vi.mocked(todosApi.createTodo).mock.calls;
+    await userEvent.click(screen.getByTestId('tasks-quick-create'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls.map(([, input]) => input.title)).toEqual(['One', 'Two', 'Two', 'Three']);
+    expect(calls[2]![1].requestId).toBe(calls[1]![1].requestId);
+    expect(new Set(calls.map(([, input]) => input.requestId)).size).toBe(3);
   });
 });
