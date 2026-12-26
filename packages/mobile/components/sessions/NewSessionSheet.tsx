@@ -1,3 +1,4 @@
+import { useRowDetails } from '../ui/use-row-details';
 import { SheetOptions } from '../ui/sheet-options';
 import { View, Pressable } from 'react-native';
 import { Text } from '../ui/text';
@@ -64,6 +65,7 @@ export function NewSessionSheet({
   );
 }
 function ProjectRow({ p, testID, choose }: { p: NewSessionProject; testID: string; choose: () => void }) {
+  const { details, lines } = useRowDetails(`${p.name}, ${p.path}`);
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
@@ -71,16 +73,21 @@ function ProjectRow({ p, testID, choose }: { p: NewSessionProject; testID: strin
     <Pressable
       testID={`${testID}-project-${p.id}`}
       accessibilityRole="button"
+      {...details}
       onPress={choose}
       className="flex-row items-center"
       style={{ paddingVertical: 11, paddingHorizontal: 14, gap: 12 }}
     >
       <FolderOpen size={19} color={t.accent} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} className="text-mv-text" style={{ fontSize: 16, fontWeight: '500' }}>
+        <Text numberOfLines={lines} className="text-mv-text" style={{ fontSize: 16, fontWeight: '500' }}>
           {p.name}
         </Text>
-        <Text numberOfLines={1} className="text-mv-text-3" style={{ fontSize: 12, marginTop: 1, fontFamily: MV_MONO }}>
+        <Text
+          numberOfLines={lines}
+          className="text-mv-text-3"
+          style={{ fontSize: 12, marginTop: 1, fontFamily: MV_MONO }}
+        >
           {p.path}
         </Text>
       </View>

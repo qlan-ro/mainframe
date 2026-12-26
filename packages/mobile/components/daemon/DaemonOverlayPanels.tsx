@@ -21,9 +21,7 @@ function HostCapsule({ host, badge }: { host: string; badge?: ReactNode }) {
       className="mt-3 max-w-full flex-row items-center gap-1.5 rounded-r11 border-hairline border-mv-border bg-mv-content px-3 py-1.5"
     >
       <Server size={13} color={t.text3} />
-      <Text numberOfLines={1} ellipsizeMode="middle" className="shrink font-mono text-mv-12 text-mv-text-2">
-        {host}
-      </Text>
+      <Text className="shrink font-mono text-mv-12 text-mv-text-2">{host}</Text>
       {badge}
     </View>
   );
@@ -51,7 +49,7 @@ function PanelShell({
       </View>
       <Text
         accessibilityRole="header"
-        numberOfLines={2}
+
         className="mt-[18px] text-center text-mv-20 font-bold -tracking-[0.3px] text-mv-text"
       >
         {title}

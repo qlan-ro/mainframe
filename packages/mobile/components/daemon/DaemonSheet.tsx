@@ -1,3 +1,4 @@
+import { useRowDetails } from '../ui/use-row-details';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
@@ -23,17 +24,18 @@ interface DaemonRowProps {
   testID: string;
 }
 
-function StatusLine({ status, host }: { status: ConnStatus; host: string }) {
+function StatusLine({ status, host, lines }: { status: ConnStatus; host: string; lines: number | undefined }) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
-    <View className="mt-0.5 flex-row items-center gap-1.5">
-      <ConnDot status={status} size={7} />
-      <Text style={{ color: statusTone(t, status) }} className="text-[13px] font-semibold">
-        {STATUS_COPY[status]}
-      </Text>
-      <Text className="text-[13px] text-mv-text-4">·</Text>
-      <Text numberOfLines={1} className="flex-1 font-mono text-[11.5px] text-mv-text-3">
+    <View className="mt-0.5 gap-1.5">
+      <View className="flex-row items-center gap-1.5">
+        <ConnDot status={status} size={7} />
+        <Text style={{ color: statusTone(t, status) }} className="text-[13px] font-semibold">
+          {STATUS_COPY[status]}
+        </Text>
+      </View>
+      <Text numberOfLines={lines} className="font-mono text-[11.5px] text-mv-text-3">
         {host}
       </Text>
     </View>
@@ -43,6 +45,7 @@ function StatusLine({ status, host }: { status: ConnStatus; host: string }) {
 function DaemonRow({ server, active, status, last, onPress, onManage, testID }: DaemonRowProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  const { details, lines } = useRowDetails(`${server.label}, ${STATUS_COPY[status]}, ${server.host}`);
   const dim = status === 'unreachable' || status === 'disconnected';
 
   return (
@@ -52,7 +55,8 @@ function DaemonRow({ server, active, status, last, onPress, onManage, testID }: 
         <Pressable
           testID={testID}
           accessibilityRole="button"
-          accessibilityState={{ selected: active }}
+          {...details}
+          accessibilityState={{ ...details.accessibilityState, selected: active }}
           onPress={onPress}
           className="min-w-0 flex-1 flex-row items-center gap-2.5 px-2.5 py-2.5"
         >
@@ -61,10 +65,14 @@ function DaemonRow({ server, active, status, last, onPress, onManage, testID }: 
           </View>
           <ServerChip d={server} size={38} dim={dim} testID={`${testID}-chip`} />
           <View style={{ opacity: dim ? 0.72 : 1 }} className="min-w-0 flex-1">
-            <Text numberOfLines={1} style={{ letterSpacing: -0.2 }} className="text-[16px] font-semibold text-mv-text">
+            <Text
+              numberOfLines={lines}
+              style={{ letterSpacing: -0.2 }}
+              className="text-[16px] font-semibold text-mv-text"
+            >
               {server.label}
             </Text>
-            <StatusLine status={status} host={server.host} />
+            <StatusLine lines={lines} status={status} host={server.host} />
           </View>
         </Pressable>
         <Pressable
