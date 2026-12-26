@@ -7,7 +7,7 @@ import { SkillListRow } from './SkillListRow';
 import type { SkillRow, SkillRows } from './skill-rows';
 import type { CatalogStatus, SearchStatus } from './use-skills-browse-store';
 
-const SKELETON_ROWS = 5;
+import { StateRow } from '@/features/shared/StateRow';
 
 interface SkillsListProps {
   rows: SkillRows & { files: AutomationRecommendation[]; suggested: SkillRow[] };
@@ -22,7 +22,7 @@ interface SkillsListProps {
   runningKey: string | null;
   disabled: boolean;
   onInstall: (row: SkillRow, scope: SkillsCliScope) => void;
-  onUninstall: (row: SkillRow, scope: SkillsCliScope) => void;
+  onUninstall: (row: SkillRow, scope: SkillsCliScope, anchor: HTMLElement | null) => void;
 }
 
 export function SkillsList(props: SkillsListProps) {
@@ -32,7 +32,7 @@ export function SkillsList(props: SkillsListProps) {
   const registryLoading =
     mode === 'search' ? searchStatus === 'searching' : catalogStatus === 'idle' || catalogStatus === 'loading';
 
-  if (!manifestLoaded) return <Skeletons />;
+  if (!manifestLoaded) return <StateRow state="loading" message="Loading skills…" />;
 
   const renderRow = (row: SkillRow) => (
     <SkillListRow
@@ -88,7 +88,7 @@ function RegistryHalf({
   registryLoading,
   renderRow,
 }: SkillsListProps & { registryLoading: boolean; renderRow: (row: SkillRow) => React.ReactNode }) {
-  if (registryLoading) return <Skeletons />;
+  if (registryLoading) return <StateRow state="loading" message="Loading skills…" />;
 
   if (mode === 'search') {
     if (searchStatus === 'error') {
@@ -112,16 +112,6 @@ function RegistryHalf({
   }
 
   return <>{rows.available.map(renderRow)}</>;
-}
-
-function Skeletons() {
-  return (
-    <div className="flex flex-col gap-0.5">
-      {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-        <div key={i} data-testid="skills-browse-skeleton" className="h-9 animate-pulse rounded-md bg-muted" />
-      ))}
-    </div>
-  );
 }
 
 function Note({ testId, children }: { testId: string; children: string }) {

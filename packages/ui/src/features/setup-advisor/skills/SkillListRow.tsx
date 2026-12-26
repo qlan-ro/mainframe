@@ -35,7 +35,7 @@ interface SkillListRowProps {
   running: boolean;
   disabled: boolean;
   onInstall: (row: SkillRow, scope: SkillsCliScope) => void;
-  onUninstall: (row: SkillRow, scope: SkillsCliScope) => void;
+  onUninstall: (row: SkillRow, scope: SkillsCliScope, anchor: HTMLElement | null) => void;
 }
 
 export function SkillListRow({ row, running, disabled, onInstall, onUninstall }: SkillListRowProps) {

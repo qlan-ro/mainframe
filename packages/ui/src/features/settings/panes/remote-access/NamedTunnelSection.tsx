@@ -62,7 +62,7 @@ function useClear(
 ) {
   return useCallback(
     async (anchor: HTMLElement) => {
-      const confirmed = await requestConfirm({
+      await requestConfirm({
         anchor,
         title: 'Clear the tunnel configuration?',
         name: savedUrl ?? undefined,
@@ -70,23 +70,22 @@ function useClear(
         confirmLabel: 'Clear configuration',
         destructive: true,
         testid: 'named-tunnel-clear-confirm',
+        pendingLabel: 'Clearing…',
+        action: async () => {
+          setSaveError(null);
+          const result = await tunnel.stop({ clearConfig: true });
+          if (!result.ok || !result.saved) {
+            await onConfigReload();
+            throw new Error(
+              result.ok
+                ? notSavedMessage('The tunnel stopped, but its configuration wasn’t cleared', result.saveError)
+                : result.error,
+            );
+          }
+          onConfigCleared();
+          setUrl('');
+        },
       });
-      if (!confirmed) return;
-      setSaveError(null);
-      const result = await tunnel.stop({ clearConfig: true });
-      // Only a clear the daemon saved removes the configuration. After any
-      // other outcome, show what the daemon actually kept, read back from it.
-      if (!result.ok || !result.saved) {
-        setSaveError(
-          result.ok
-            ? notSavedMessage('The tunnel stopped, but its configuration wasn’t cleared', result.saveError)
-            : result.error,
-        );
-        await onConfigReload();
-        return;
-      }
-      onConfigCleared();
-      setUrl('');
     },
     [tunnel, savedUrl, onConfigCleared, onConfigReload, setSaveError, setUrl],
   );

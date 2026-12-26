@@ -11,6 +11,7 @@
  * button takes no focus, which would put uninstall out of reach of the
  * keyboard entirely. What you click is always what the label says.
  */
+import { useRef } from 'react';
 import { Check, Trash2 } from 'lucide-react';
 import type { SkillsCliScope } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -36,12 +37,13 @@ interface SkillActionProps {
   openScope: boolean;
   onOpenScope: (open: boolean) => void;
   onInstall: (row: SkillRow, scope: SkillsCliScope) => void;
-  onUninstall: (row: SkillRow, scope: SkillsCliScope) => void;
+  onUninstall: (row: SkillRow, scope: SkillsCliScope, anchor: HTMLElement | null) => void;
 }
 
 export function SkillAction(props: SkillActionProps) {
   const { row, running, disabled, revealed, openScope, onOpenScope } = props;
   const { onInstall, onUninstall } = props;
+  const anchor = useRef<HTMLButtonElement>(null);
   const testId = `skills-row-action-${row.key}`;
 
   if (running) {
@@ -63,7 +65,8 @@ export function SkillAction(props: SkillActionProps) {
         data-testid={testId}
         disabled={disabled}
         className={cn(revealed ? 'text-destructive hover:text-destructive' : 'text-muted-foreground')}
-        onClick={only ? () => onUninstall(row, only) : undefined}
+        ref={anchor}
+        onClick={only ? () => onUninstall(row, only, anchor.current) : undefined}
       >
         {revealed ? <Trash2 aria-hidden /> : <Check aria-hidden />}
         {label}
@@ -79,7 +82,7 @@ export function SkillAction(props: SkillActionProps) {
         open={openScope}
         onOpenChange={onOpenScope}
         trigger={trigger}
-        onPick={onUninstall}
+        onPick={(item, scope) => onUninstall(item, scope, anchor.current)}
       />
     );
   }

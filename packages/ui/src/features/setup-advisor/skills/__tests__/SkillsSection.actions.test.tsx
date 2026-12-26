@@ -194,3 +194,17 @@ it('offers a third-party recommendation once and installs only the selected scop
   expect(api.installSkills).toHaveBeenCalledWith('p', 'acme/skills', ['pdf'], 'project', undefined);
   expect(rowAction(ACME_KEY)).toHaveAttribute('aria-busy', 'true');
 });
+
+it('retries a failed hand-made skill removal inside the question', async () => {
+  mockManifest([makeEntry('release-notes', 'project', null)]);
+  api.uninstallSkills.mockRejectedValueOnce(new Error('Folder is read-only'));
+  render(<ConfirmDialogHost />);
+  await renderSkills();
+  await press('skills-row-action-local:release-notes');
+  const confirm = 'skills-uninstall-confirm-local:release-notes-confirm';
+  await press(confirm);
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('Folder is read-only');
+  expect(screen.getByTestId(confirm)).toHaveTextContent('Try again');
+  await press(confirm);
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+});

@@ -108,7 +108,10 @@ it.each([
   await click('named-tunnel-clear-config');
   await click('named-tunnel-clear-confirm-confirm');
   expect(api.stopTunnel).toHaveBeenCalledWith(31415, { clearConfig: true });
-  expect(document.querySelector('.text-fail')?.textContent ?? null).toBe(message);
+  if (message) {
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(message);
+    await click('named-tunnel-clear-confirm-cancel');
+  } else expect(screen.queryByRole('alertdialog')).toBeNull();
   expectSaved(kept.hasToken);
   expect(screen.queryByText(URL) !== null).toBe(kept.hasToken);
   view.unmount();

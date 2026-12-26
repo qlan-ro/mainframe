@@ -195,7 +195,10 @@ export function HistoryCleanup({ port }: { port: number }) {
         Clean up…
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] gap-4 overflow-auto text-body sm:max-w-md">
+        <DialogContent
+          showCloseButton={mode === 'daily'}
+          className="max-h-[90vh] gap-4 overflow-auto text-body sm:max-w-md"
+        >
           <DialogTitle>Clean up history</DialogTitle>
           <DialogDescription>
             Across all projects on {workerInSentence(label)}. Open, busy and pinned sessions and unsent drafts in this
