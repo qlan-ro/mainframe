@@ -3,9 +3,18 @@ import type { Project } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useProjectsStore } from '@/store/projects';
 import { useRecentDirectories } from '@/store/recent-directories';
-import { workerApi } from '../../projects/placement/worker-client';
+import { workerApi, type WorkerApi } from '../../projects/placement/worker-client';
 import { folderName } from '../../projects/folder-name';
-import { readEach, useLinkedFolders } from './use-linked-folders';
+import { useWorkerAnswers } from './use-worker-answers';
+
+const linkedFolders = (api: WorkerApi, projectId: string) => api.projectFolders(projectId);
+
+const foldersIn = async (api: WorkerApi, parent: string) =>
+  (await api.folders.openFolder(0, parent, { includeFiles: false })).entries.map((entry) => entry.path);
+
+const parentsOf = (paths: string[]) => [
+  ...new Set(paths.filter((p) => p.lastIndexOf('/') > 0).map((p) => p.slice(0, p.lastIndexOf('/')))),
+];
 
 export function useFolderSuggestions(workerId: string, query: string, enabled = true) {
   const localProjects = useProjectsStore((s) => s.projects);
@@ -47,38 +56,17 @@ export function useFolderSuggestions(workerId: string, query: string, enabled = 
       ...projects.map((p) => p.path).filter(Boolean),
     ]),
   ];
-  const searching = !!query.trim();
-  const siblings = useSiblings(workerId, paths, searching);
-  const linked = useLinkedFolders(workerId, projects, enabled && searching);
-  const matches = [...new Set([...paths, ...linked.flatMap(([, folders]) => folders), ...siblings])].filter((path) =>
-    folderName(path).toLowerCase().includes(query.trim().toLowerCase()),
+  const searching = enabled && !!query.trim();
+  const linked = useWorkerAnswers(
+    workerId,
+    projects.filter((p) => p.kind === 'named').map((p) => p.id),
+    searching,
+    linkedFolders,
   );
-  const projectOf = (path: string) =>
-    projects.find((p) => p.path === path || linked.some(([id, folders]) => id === p.id && folders.includes(path)));
-  return { projects, paths, matches, projectOf };
-}
-
-function useSiblings(workerId: string, paths: string[], enabled: boolean) {
-  const parents = [...new Set(paths.filter((p) => p.lastIndexOf('/') > 0).map((p) => p.slice(0, p.lastIndexOf('/'))))];
-  const key = JSON.stringify(parents);
-  const [result, set] = useState<{ workerId: string; key: string; paths: string[] }>();
-  useEffect(() => {
-    if (!enabled || key === '[]') return;
-    let live = true;
-    const timer = setTimeout(async () => {
-      const api = await workerApi(workerId).catch(() => null);
-      if (!api || !live) return;
-      const found = await readEach(
-        JSON.parse(key) as string[],
-        () => live,
-        async (parent) => (await api.folders.openFolder(0, parent, { includeFiles: false })).entries.map((e) => e.path),
-      );
-      if (live) set({ workerId, key, paths: found });
-    }, 180);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [enabled, key, workerId]);
-  return enabled && result?.workerId === workerId && result.key === key ? result.paths : [];
+  const siblings = useWorkerAnswers(workerId, parentsOf(paths), searching, foldersIn);
+  const matches = [...new Set([...paths, ...linked.answers.values(), ...siblings.answers.values()].flat())].filter(
+    (path) => folderName(path).toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const projectOf = (path: string) => projects.find((p) => p.path === path || linked.answers.get(p.id)?.includes(path));
+  return { projects, paths, matches, projectOf, loading: linked.loading || siblings.loading };
 }

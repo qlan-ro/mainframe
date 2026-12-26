@@ -11,12 +11,14 @@ interface RecentDirsProps {
   filter: (text: string) => void;
   navigate: (path: string) => void;
   paths: string[];
+  /** More may still match. */
+  loading?: boolean;
   picked?: string[];
   existing?: string[];
   onPick: (path: string) => void;
 }
 
-export function RecentDirs({ query, filter, navigate, paths, picked, existing, onPick }: RecentDirsProps) {
+export function RecentDirs({ query, filter, navigate, paths, loading, picked, existing, onPick }: RecentDirsProps) {
   return (
     <div data-testid="directory-picker-recent" className="border-b pt-1 pb-1.5">
       <div className="flex items-center px-3 gap-1">
@@ -35,9 +37,11 @@ export function RecentDirs({ query, filter, navigate, paths, picked, existing, o
       {paths.length > 0 ? (
         <SectionHeader className="px-3.5">{query ? 'Matching folders' : 'Recent folders and projects'}</SectionHeader>
       ) : (
-        <div className="px-3.5">
-          <StateRow state="empty" message="No folder has this in its name" />
-        </div>
+        !loading && (
+          <div className="px-3.5">
+            <StateRow state="empty" message="No folder has this in its name" />
+          </div>
+        )
       )}
       {paths.map((path) => {
         const name = folderName(path);
@@ -75,6 +79,11 @@ export function RecentDirs({ query, filter, navigate, paths, picked, existing, o
           </div>
         );
       })}
+      {loading && (
+        <div className="px-3.5">
+          <StateRow state="loading" message="Loading folders…" />
+        </div>
+      )}
     </div>
   );
 }
