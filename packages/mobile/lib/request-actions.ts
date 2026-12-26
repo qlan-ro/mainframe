@@ -17,6 +17,9 @@ export async function registerActions() {
   ]);
 }
 
+const shows = (body: unknown, command: string) =>
+  body === `Wants to run: ${command}` || body === `Wants to run outside the sandbox: ${command}`;
+
 type Content = Pick<Notifications.NotificationContent, 'categoryIdentifier' | 'data' | 'body'>;
 export function notificationDecision({ categoryIdentifier, data, body }: Content, action: 'allow-once' | 'reject') {
   const chatId = pushTargetChatId(data);
@@ -31,7 +34,7 @@ export function notificationDecision({ categoryIdentifier, data, body }: Content
       data.kind !== 'command' ||
       typeof command !== 'string' ||
       !/^[ -~]{1,80}$/.test(command) ||
-      body !== `Wants to run: ${command}`)
+      !shows(body, command))
   )
     return;
   return { workerId, chatId, requestId, action, ...(action === 'allow-once' ? { command } : {}) };

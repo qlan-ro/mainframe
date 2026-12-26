@@ -43,6 +43,8 @@ pub fn notice_choice<'a>(request: &'a ControlRequest, folder: Option<&str>) -> N
             command_choice(request, |key, value| match key {
                 "reason" => value.is_string(),
                 "cwd" => folder.is_some() && value.as_str() == folder,
+                // Codex's name for the computer it runs on.
+                "environmentId" => value == "local",
                 _ => false,
             })
         }
@@ -139,9 +141,10 @@ fn detail(request: &ControlRequest) -> Option<String> {
             .as_str()
             .map(|question| format!("Asks: {question}")),
         "command_execution" if request.input.contains_key("networkApprovalContext") => None,
-        "Bash" | "command_execution" => {
-            text(request, "command").map(|command| format!("Wants to run: {command}"))
-        }
+        "Bash" => text(request, "command").map(|command| format!("Wants to run: {command}")),
+        // Codex may ask to leave its sandbox without giving a reason.
+        "command_execution" => text(request, "command")
+            .map(|command| format!("Wants to run outside the sandbox: {command}")),
         "Edit" | "Write" | "MultiEdit" | "NotebookEdit" => {
             file_name(request).map(|name| format!("Wants to change {name}"))
         }

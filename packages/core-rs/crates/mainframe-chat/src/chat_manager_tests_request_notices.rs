@@ -123,12 +123,17 @@ async fn a_claude_command_is_allowed_from_the_notice_only_when_all_of_it_shows()
 
 const RUN: &str = "item/commandExecution/requestApproval";
 const EDIT: &str = "item/fileChange/requestApproval";
+const OUTSIDE: &str = "Wants to run outside the sandbox: /bin/zsh -lc 'pnpm test'";
 
-/// `RecSession` runs in `/tmp/test`.
+/// All that Codex 0.177.1 sends for a plain command. `RecSession` runs in `/tmp/test`.
 fn codex_command(extra: Value) -> Value {
     let mut params = json!({
-        "threadId": "thread-1", "turnId": "turn-1", "itemId": "command-1",
+        "kind": "command", "threadId": "thread-1", "turnId": "turn-1", "itemId": "command-1",
+        "approvalId": null, "environmentId": "local", "startedAtMs": 1,
         "command": "/bin/zsh -lc 'pnpm test'", "cwd": "/tmp/test",
+        "commandActions": [{"type": "unknown", "command": "pnpm test"}],
+        "proposedExecpolicyAmendment": ["pnpm", "test"],
+        "availableDecisions": ["accept", "cancel"],
     });
     params
         .as_object_mut()
@@ -139,19 +144,20 @@ fn codex_command(extra: Value) -> Value {
 
 #[tokio::test]
 async fn a_codex_command_is_accepted_once_or_declined_from_the_notice() {
-    for (behavior, command, decision) in [
+    let asked = json!({"reason": "Run the tests outside the sandbox?"});
+    for (behavior, command, extra, decision) in [
         (
             ControlBehavior::Allow,
             Some("/bin/zsh -lc 'pnpm test'"),
+            json!({}),
             "accept",
         ),
-        (ControlBehavior::Deny, None, "decline"),
+        (ControlBehavior::Deny, None, asked, "decline"),
     ] {
         let phone = Phone::new();
-        let params = codex_command(json!({"reason": "Run the tests outside the sandbox?"}));
-        let (codex, replies) = phone.codex_asks(RUN, params);
+        let (codex, replies) = phone.codex_asks(RUN, codex_command(extra));
         let (body, category, id) = phone.notice();
-        assert_eq!(body, "Wants to run: /bin/zsh -lc 'pnpm test'");
+        assert_eq!(body, OUTSIDE);
         assert_eq!(category, COMMAND);
 
         assert!(phone.mgr.answer_notice("c1", &id, behavior, command).await);
@@ -169,12 +175,27 @@ async fn a_codex_request_that_grants_more_than_its_command_only_opens() {
         (
             "another folder",
             codex_command(json!({"cwd": "/"})),
-            "Wants to run: /bin/zsh -lc 'pnpm test'",
+            OUTSIDE,
         ),
         (
             "more permissions",
             codex_command(json!({"additionalPermissions": {"network": {"enabled": true}}})),
-            "Wants to run: /bin/zsh -lc 'pnpm test'",
+            OUTSIDE,
+        ),
+        (
+            "another computer",
+            codex_command(json!({"environmentId": "build-server"})),
+            OUTSIDE,
+        ),
+        (
+            "a kind nobody knows yet",
+            codex_command(json!({"kind": "humanCommand"})),
+            OUTSIDE,
+        ),
+        (
+            "an input nobody knows yet",
+            codex_command(json!({"runAs": "root"})),
+            OUTSIDE,
         ),
         (
             "the network",

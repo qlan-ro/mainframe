@@ -83,7 +83,11 @@ it('allows only the complete short command and binds the answer to its worker an
     command: 'pnpm test',
     action: 'allow-once',
   });
+  const outside = { ...content, body: 'Wants to run outside the sandbox: pnpm test' };
+  expect(notificationDecision(outside, 'allow-once')).toMatchObject({ command: 'pnpm test' });
   for (const unsafe of [
+    { ...content, body: 'Wants to run outside the sandbox: pnpm test…' },
+    { ...content, body: 'Wants to run outside: pnpm test' },
     { ...content, categoryIdentifier: 'mfReview' },
     { ...content, body: 'Wants to run: pnpm' },
     { ...content, body: 'pnpm test' },
