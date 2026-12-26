@@ -11,15 +11,20 @@ export interface BlockSummaryProps {
   catalog: ActionCatalogEntry[];
   /** Cuts it off at the end of the line instead of wrapping it. */
   oneLine?: boolean;
+  /** Leaves out what is missing, for a block that says so itself. */
+  hideEmpty?: boolean;
 }
 
 const times = (count: number) => `${count} time${count === 1 ? '' : 's'}`;
 
-export function BlockSummary({ step, tokens, catalog, oneLine }: BlockSummaryProps) {
+export function BlockSummary({ step, tokens, catalog, oneLine, hideEmpty }: BlockSummaryProps) {
   switch (step.kind) {
     case 'if':
       return <ConditionSummary conditions={step.conditions} match={step.match} tokens={tokens} oneLine={oneLine} />;
     case 'loop': {
+      const limit = `at most ${times(step.maxIterations)}`;
+      if (hideEmpty && step.conditions.length === 0)
+        return <span className="text-xs text-muted-foreground">{limit}</span>;
       // A loop's condition reads what the pass before it produced.
       const own = step.steps.flatMap((inner) => stepProduces(inner, catalog));
       return (
@@ -28,7 +33,7 @@ export function BlockSummary({ step, tokens, catalog, oneLine }: BlockSummaryPro
           conditions={step.conditions}
           match={step.match}
           tokens={[...tokens, ...own]}
-          tail={`at most ${times(step.maxIterations)}`}
+          tail={limit}
           oneLine={oneLine}
         />
       );

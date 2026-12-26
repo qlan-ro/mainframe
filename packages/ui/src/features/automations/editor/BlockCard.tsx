@@ -102,6 +102,8 @@ export function BlockCard(props: BlockCardProps) {
   const { meta, open, setOpen, failure, myIssues, bad, ref } = useBlock(step, props, props.issues);
   const inside = issuesInside(step, props.issues);
   const count = innerSteps(step).length;
+  const unfinished = myIssues.length > 0;
+  const undecided = unfinished && step.kind === 'if' && step.conditions.length === 0;
   async function remove() {
     if (await confirmBlockRemoval(step, meta.label)) onChange(null);
   }
@@ -125,8 +127,12 @@ export function BlockCard(props: BlockCardProps) {
         toggle={() => setOpen(!open)}
         remove={() => void remove()}
       >
-        <BlockSummary step={step} tokens={tokens} catalog={catalog} oneLine /> · {count}{' '}
-        {count === 1 ? 'step' : 'steps'}
+        {!undecided && (
+          <>
+            <BlockSummary step={step} tokens={tokens} catalog={catalog} oneLine hideEmpty={unfinished} /> ·{' '}
+          </>
+        )}
+        {count} {count === 1 ? 'step' : 'steps'}
       </StepHeading>
       {failure && (
         <div className="px-2 pb-1">
@@ -136,7 +142,7 @@ export function BlockCard(props: BlockCardProps) {
       <IssueStrip issues={myIssues} className="px-2 pb-2" testId={`automations-step-issues-${step.id}`} />
       {!open && <InnerIssues issues={inside} stepId={step.id} />}
       {open && (
-        <div className={cn('pr-[10px] pb-[11px] pl-[12px]', myIssues.length > 0 && 'pt-[10px]')}>
+        <div className={cn('pr-[10px] pb-[11px] pl-[12px]', unfinished && 'pt-[10px]')}>
           <div className={cn('flex flex-col gap-[11px] border-l-2 pl-[12px]', meta.borderClass)}>
             <Body {...props} />
           </div>

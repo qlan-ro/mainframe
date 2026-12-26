@@ -157,6 +157,21 @@ it('a choice an action needs starts with the option it shows, and an older step 
   expect(sent[0]!.definition.steps[1]).toMatchObject({ params: { script: ['pwd'], runIn: ['project root'] } });
 });
 
+it.each<[string, AutomationStep, string]>([
+  ['a timer', { id: 's', kind: 'wait', seconds: 0 }, 'Wait'],
+  ['a form', { id: 's', kind: 'ask_me', title: 'Pick one', fields: [] }, 'Pick one'],
+  ['a condition', { ...NO_CONDITION, id: 's' }, 'If … otherwise1 step'],
+  [
+    'a loop',
+    { id: 's', kind: 'loop', mode: 'until', match: 'all', conditions: [], maxIterations: 5, steps: [notify('n1')] },
+    'Repeat while / untilat most 5 times · 1 step',
+  ],
+])('says once what %s still needs, not also in its summary', (_name, step, heading) => {
+  open('edit', [step]);
+  expect(screen.getByTestId('automations-step-issues-s')).toBeInTheDocument();
+  expect(screen.getByTestId('automations-step-setup-s').textContent).toBe(heading);
+});
+
 it('an automation saved with empty steps warns about them and still saves another change', async () => {
   const sent = open('edit', [NO_PROMPT, NO_CONDITION]);
   expect(screen.getByText('2 to check · ready to save')).toBeInTheDocument();
