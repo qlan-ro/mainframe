@@ -233,7 +233,7 @@ it('clears the dots of the chat it opens, under both of its ids', () => {
 it('forgets what an ended or archived chat left behind, and nothing of another chat', () => {
   for (const id of ['c1', 'c2']) {
     useHeldQueue.getState().hold(id, { messageId: 'm', chatId: id, uuid: 'u', content: 'text', timestamp: 't' });
-    holdUnsent({ threadId: id, draft: { text: 'x', items: [], attachments: [], references: {} }, sent: [] });
+    holdUnsent({ threadId: id, draft: { text: 'x', items: [], attachments: [], references: {} } });
     disclosureStore.rememberAutomatic(`row-${id}`, [], { rootThreadId: id });
     handoffDraft(id, { text: 'half a thought', attachments: [] });
     useLayoutStore.getState().setActiveSession(id);

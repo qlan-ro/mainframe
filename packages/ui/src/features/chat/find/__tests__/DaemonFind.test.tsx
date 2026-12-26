@@ -244,15 +244,17 @@ async function list(query: string) {
 }
 
 it('lists each match with the words around it, whether or not the page draws its message', async () => {
+  const said = (itemId: string, text: string) => ({ type: 'text', text, providerMetadata: { mainframe: { itemId } } });
+  const folded = [said('one', 'A needle first.'), said('two', 'Threaded the\nneedle, then a needle')];
   f.messages = [
     { id: 'drawn', role: 'assistant', content: [] },
-    { id: 'folded', role: 'assistant', content: [{ type: 'text', text: 'Threaded the\nneedle' }] },
+    { id: 'folded', role: 'assistant', content: folded },
   ];
   f.search.mockResolvedValue({
     total: 4,
     matches: [
       { containerId: 'far', itemId: 'far', occurrence: 0, snippet: '…lost a Needle in May' },
-      { containerId: 'folded', itemId: 'folded', occurrence: 0 },
+      { containerId: 'folded', itemId: 'two', occurrence: 1 },
       { containerId: 'drawn', itemId: 'drawn', occurrence: 0 },
       { containerId: 'drawn', itemId: 'drawn', occurrence: 1 },
     ],
@@ -261,12 +263,13 @@ it('lists each match with the words around it, whether or not the page draws its
   const rows = screen.getAllByTestId(/^chat-find-result-/);
   expect(rows.map((row) => row.textContent)).toEqual([
     'Earlier message…lost a Needle in May',
-    'Earlier messageThreaded the needle',
+    'Earlier messageThreaded the needle, then a needle',
     'AgentRun the whole suite again. A needle here, and a needle there.',
     'Agent…suite again. A needle here, and a needle there.',
   ]);
   const before = (row: HTMLElement) => row.querySelector('mark')!.previousSibling!.textContent;
   expect(rows.map((row) => row.querySelector('mark')!.textContent)).toEqual(['Needle', 'needle', 'needle', 'needle']);
+  expect(before(rows[1]!)).toMatch(/then a $/);
   expect(before(rows[3]!)).toMatch(/and a $/);
 });
 

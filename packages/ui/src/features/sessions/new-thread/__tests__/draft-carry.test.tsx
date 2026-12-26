@@ -138,7 +138,7 @@ it('leaves an unsent message on its daemon, for the draft opened on return', asy
   chatList.mockResolvedValue([]);
   const id = await openDraft();
   act(() => {
-    const entry = { threadId: id, draft: { text: 'unsent', items: [], attachments: [], references: {} }, sent: [] };
+    const entry = { threadId: id, draft: { text: 'unsent', items: [], attachments: [], references: {} } };
     failUnsent(holdUnsent(entry), new Error('no'));
   });
   const owner = () => useUnsentMessages.getState().entries[0]!.threadId;

@@ -6,6 +6,8 @@ import { PencilIcon } from '@/components/ui/glyphs';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { useShallow } from 'zustand/react/shallow';
+import { useUnsentMessages } from '../unsent/unsent-store';
 import { confirmQueuedMessage } from '@/lib/api/chats';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { queueAction, report } from './queue-action';
@@ -226,8 +228,10 @@ const UNCONFIRMED = 'It may already have reached the agent. Check the conversati
 /** A failed send the daemon has after all is no longer offered, so it cannot go out twice. */
 function useArrivedSends(): void {
   const extras = useChatExtras();
-  const pending = Object.values(extras?.state.pendingUserMessages ?? {});
-  const failed = pending.filter(({ status }) => status === 'failed').map(({ clientId }) => clientId);
+  const chatId = extras?.state.chatId;
+  const failed = useUnsentMessages(
+    useShallow((s) => s.entries.filter((entry) => entry.failure && entry.threadId === chatId).map(({ id }) => id)),
+  );
   const transcript = useTranscriptIds(failed.length > 0);
   const queued = Object.values(extras?.queued ?? {}).map((ref) => ref.messageId);
   const known = failed.length > 0 ? [...transcript.split('\n'), ...queued].join('\n') : '';

@@ -14,7 +14,7 @@ vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ threadListItem: () => ({ initialize: mockInitialize }) }),
 }));
 const mockSendMessage = vi.fn();
-const chatConfig = { directoryMissing: false, delegation: undefined as unknown };
+const chatConfig = { delegation: undefined as unknown };
 const mockGetOrCreate = vi.fn();
 vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
   chatControllerRegistry: { getOrCreate: (...args: unknown[]) => mockGetOrCreate(...args) },
@@ -32,7 +32,6 @@ beforeEach(() => {
   draft.current = { projectId: 'proj-1' };
   mockInitialize.mockResolvedValue({ remoteId: 'chat-new', externalId: undefined });
   mockSendMessage.mockResolvedValue(undefined);
-  chatConfig.directoryMissing = false;
   chatConfig.delegation = undefined;
   mockGetOrCreate.mockReturnValue({ sendMessage: mockSendMessage, getState: () => ({ chatConfig }) });
 });
@@ -58,12 +57,6 @@ describe('useSendReview', () => {
     expect(mockSendMessage).toHaveBeenCalledTimes(1);
   });
 
-  it('does not claim a send the chat refuses because its directory is missing', async () => {
-    identity.chatId = 'chat-abc';
-    chatConfig.directoryMissing = true;
-    await expect(send()).resolves.toBe('refused');
-  });
-
   it('sends nothing into the read-only chat of a delegated task', async () => {
     identity.chatId = 'chat-abc';
     chatConfig.delegation = { taskId: 't', status: 'completed' };
@@ -82,12 +75,9 @@ describe('useSendReview', () => {
     expect(mockSendMessage).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { name: 'initialize', setup: () => mockInitialize.mockRejectedValue(new Error('boom')), sent: 0 },
-    { name: 'sendMessage', setup: () => mockSendMessage.mockRejectedValue(new Error('boom')), sent: 1 },
-  ])('rejects when $name fails so the notes are kept', async ({ setup, sent }) => {
-    setup();
+  it('rejects when its session cannot be created, so the notes are kept', async () => {
+    mockInitialize.mockRejectedValue(new Error('boom'));
     await expect(send()).rejects.toThrow('boom');
-    expect(mockSendMessage).toHaveBeenCalledTimes(sent);
+    expect(mockSendMessage).not.toHaveBeenCalled();
   });
 });

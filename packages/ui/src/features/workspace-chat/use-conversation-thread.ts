@@ -41,7 +41,7 @@ export function useConversationThread(controller: AcpChatController, itemId?: st
   const state = useControllerState(controller);
   useKeepAttached(controller);
 
-  const messages = useNativeThreadMessages(state);
+  const messages = useNativeThreadMessages(state, state.windowMessages ?? state.messages);
   const isRunning = isRunningFromState(state);
   const extrasState = useChatExtrasState(state);
   const extras = useMemo(() => buildChatExtras(controller, port, extrasState), [controller, port, extrasState]);

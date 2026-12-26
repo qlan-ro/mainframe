@@ -8,7 +8,7 @@ import { closeUnsentDrafts, dropUnsentOf, hasUnsent, holdUnsent, useUnsentMessag
 const LOCAL = getActiveDaemon();
 const REMOTE: DaemonTarget = { ...LOCAL, id: 'remote-1', kind: 'remote' };
 const hold = (threadId: string) =>
-  holdUnsent({ threadId, draft: { text: 'x', items: [], attachments: [], references: {} }, sent: [] });
+  holdUnsent({ threadId, draft: { text: 'x', items: [], attachments: [], references: {} } });
 const owners = () => useUnsentMessages.getState().entries.map(({ threadId }) => threadId);
 
 beforeEach(() => useUnsentMessages.setState({ entries: [] }));

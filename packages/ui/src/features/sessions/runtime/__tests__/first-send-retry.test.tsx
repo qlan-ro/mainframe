@@ -1,4 +1,4 @@
-/** A failed first message has two remedies in its notice, Send now and Edit; only one of them may take it. Without a notice its bubble has Retry. */
+/** A failed first message has two remedies in its notice, Send now and Edit; only one of them may take it. */
 import {
   contentOf,
   EMPTY,
@@ -19,14 +19,10 @@ import {
   unsent,
 } from './sessions-runtime-fixture';
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
-import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
-import { uploadAttachments } from '@/lib/api/attachments';
 import { unarchiveNativeSession } from '@/lib/api/chats';
-import { chatControllerRegistry } from '../chat-controller-registry';
 
-const upload = vi.mocked(uploadAttachments);
 const ARCHIVED = refusal('Archived', { remedy: 'unarchive_native_session', neverDelivered: true });
 const MAYBE_SENT = 'Your message may not have been sent.';
 
@@ -38,9 +34,6 @@ async function failFirst(error: unknown = refusal('No')) {
   await send();
   return id;
 }
-/** The one place that offers to send it again: its notice, else its bubble. */
-const bubble = (which = 'retry') =>
-  notices().length ? notice('retry') : screen.getByTestId(`chat-user-message-${which}`);
 const notice = (action: string) => within(notices()[0]!).getByTestId(`composer-unsent-${action}`);
 /** Presses in one go, before any repaint. */
 const pressAll = async (...buttons: HTMLElement[]) => {
@@ -50,14 +43,15 @@ const pressAll = async (...buttons: HTMLElement[]) => {
 
 it.each<[string, object, number]>([
   ['retry', refusal('No'), 0],
-  ['unarchive', ARCHIVED, 1],
   ['unarchive from composer', ARCHIVED, 1],
 ])(
   '%s sends the whole message, once however often it is pressed, and takes the notice along',
   async (which, error, n) => {
     const id = await failFirst(error);
     const button =
-      which === 'unarchive from composer' ? screen.getByRole('button', { name: 'Unarchive and send' }) : bubble(which);
+      which === 'unarchive from composer'
+        ? screen.getByRole('button', { name: 'Unarchive and send' })
+        : notice('retry');
     await pressAll(button, button);
     expect(unarchiveNativeSession).toHaveBeenCalledTimes(n);
     const [first, retried] = promptRequests();
@@ -70,16 +64,6 @@ it.each<[string, object, number]>([
     expect(contentOf(id)).toEqual(EMPTY);
   },
 );
-
-it('retries the message once, with the files it uploaded, when the unsent entry was removed', async () => {
-  const id = await failFirst();
-  act(() => dropUnsentOf(chatControllerRegistry.get(id)!.getDaemonId()));
-  await pressAll(bubble(), bubble());
-  const [sent, retried] = promptRequests();
-  expect(promptRequests()).toHaveLength(2);
-  expect(retried).toEqual(sent);
-  expect(upload).toHaveBeenCalledOnce();
-});
 
 it('keeps a later failed message until one retry from the composer succeeds', async () => {
   mount();
@@ -99,7 +83,7 @@ it.each(['restore', 'discard'])('a Retry on its way takes the notice, and a stal
   const id = await failFirst();
   let accept!: (value: object) => void;
   prompt.mockReturnValueOnce(new Promise((resolve) => (accept = resolve)));
-  await pressAll(bubble(), notice(action));
+  await pressAll(notice('retry'), notice(action));
   expect(notices()).toEqual([]);
   expect(unsent()).toHaveLength(1);
   expect(contentOf(id)).toEqual(EMPTY);
@@ -114,7 +98,7 @@ it.each([
   ['discard', ''],
 ])('%s takes the failed message off the transcript, and a stale Retry does nothing', async (action, text) => {
   const id = await failFirst();
-  await pressAll(notice(action), bubble());
+  await pressAll(notice(action), notice('retry'));
   expect(prompts()).toHaveLength(1);
   expect(contentOf(id).text).toBe(text);
   expect(screen.queryByTestId('chat-user-message-retry')).toBeNull();
@@ -130,7 +114,7 @@ it.each<[string, object, () => void]>([
 ])('gives the notice back with everything, still unsure, when a Retry %s', async (_how, first, failRetry) => {
   const id = await failFirst(first);
   failRetry();
-  await pressAll(bubble());
+  await pressAll(notice('retry'));
   expect(notices()[0]).toHaveTextContent(MAYBE_SENT);
   await press('restore');
   expect(contentOf(id).items.map(({ note }) => note)).toEqual(['why', 'sketch']);

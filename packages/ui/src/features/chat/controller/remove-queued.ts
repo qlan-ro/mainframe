@@ -9,9 +9,9 @@ import {
 import { mfToast } from '@/lib/toast';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { keepDraft } from '../composer/queue/kept-drafts';
+import { failedUnsentOf, getUnsent } from '../composer/unsent/unsent-store';
+import { dropFailedMessage, type ChatActionHost } from './chat-actions';
 import { acceptUnsent } from './send-outcome';
-import { getUnsent } from '../composer/unsent/unsent-store';
-import type { ChatActionHost } from './chat-actions';
 import { keyedMessageId } from './keyed-message-id';
 
 /**
@@ -45,9 +45,9 @@ export async function removeQueuedMessage(host: ChatActionHost, messageId: strin
 
 /** Takes a queued message back for its text. What this window wrote it as is kept first: the removal drops it. */
 export async function takeQueuedMessage(host: ChatActionHost, messageId: string): Promise<QueueTakeBack> {
-  for (const { idempotencyKey, text, unsentId } of Object.values(host.getState().pendingUserMessages)) {
+  for (const { clientId, idempotencyKey, text } of Object.values(host.getState().pendingUserMessages)) {
     if (!idempotencyKey || (await keyedMessageId(host.getDaemonId(), idempotencyKey)) !== messageId) continue;
-    keepDraft(messageId, text, getUnsent(unsentId)?.draft);
+    keepDraft(messageId, text, getUnsent(clientId)?.draft);
   }
   const reply = await takeBackQueuedMessage(host.getPort(), host.getDaemonId(), messageId);
   if (reply.outcome === 'cancelled') await settleRemoved(host, messageId, true);
@@ -83,11 +83,12 @@ async function settleRemoved(host: ChatActionHost, messageId: string, returning 
 
 /** The daemon has, or had, these messages: a send of theirs left failed by a lost connection did arrive. */
 export async function reconcileKnown(host: ChatActionHost, messageIds: ReadonlySet<string>): Promise<void> {
-  for (const { clientId, status, idempotencyKey, unsentId } of Object.values(host.getState().pendingUserMessages)) {
-    if (status !== 'failed' || !idempotencyKey) continue;
-    if (!messageIds.has(await keyedMessageId(host.getDaemonId(), idempotencyKey))) continue;
-    host.dispatch({ type: 'local.message.reconciled', clientId });
-    acceptUnsent(host, unsentId);
+  const chatId = host.getDaemonId();
+  for (const { id, message } of failedUnsentOf(chatId)) {
+    if (!message?.idempotencyKey) continue;
+    if (!messageIds.has(await keyedMessageId(chatId, message.idempotencyKey))) continue;
+    acceptUnsent(host, id);
+    dropFailedMessage(host, id);
   }
 }
 

@@ -146,11 +146,9 @@ describe('UserMessage', () => {
 describe('a failed send', () => {
   const remedy = 'unarchive_native_session';
   it.each<[string, MainframeMessageMeta, string[]]>([
-    ['offers Retry', { error: 'Not authorized' }, ['Retry']],
+    ['offers Retry', { error: 'Not authorized' }, ['Retry', 'Remove']],
     // A text-only retry would drop the attachments that are back in the composer.
-    ['offers nothing once its attachments were restored', { error: 'x', attachmentsRestored: true }, []],
-    ['offers Unarchive for an archived thread', { error: 'Archived', remedy }, ['Unarchive', 'Retry']],
-    ['drops Unarchive with restored attachments', { error: 'x', remedy, attachmentsRestored: true }, []],
+    ['offers Unarchive for an archived thread', { error: 'Archived', remedy }, ['Unarchive', 'Retry', 'Remove']],
   ])('%s', (_what, meta, actions) => {
     show('Hello', { pending: true, clientId: 'c1', ...meta });
     expect(screen.getByTestId('chat-user-message-send-failed')).toHaveTextContent('Failed to send');

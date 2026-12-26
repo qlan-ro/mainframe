@@ -28,7 +28,10 @@ type Verdict = { kind: 'back'; message?: Message } | { kind: 'sent' | 'queued' |
 
 const FILES_LOST = 'its files could not be loaded.';
 
-async function loadFiles({ port, chatId }: TakeBackHost, ids: readonly string[] = []): Promise<LoadedFile[]> {
+export async function loadFiles(
+  { port, chatId }: Pick<TakeBackHost, 'port' | 'chatId'>,
+  ids: readonly string[] = [],
+): Promise<LoadedFile[]> {
   return Promise.all(
     ids.map(async (id) => {
       const { name, data, mediaType } = await getAttachment(port, chatId, id);

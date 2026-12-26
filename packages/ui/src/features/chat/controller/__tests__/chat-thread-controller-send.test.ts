@@ -150,9 +150,6 @@ it.each([
   expect(acpClient.prompts.start).toHaveBeenCalledTimes(prompts);
   expect(ctrl.getState().runState).toEqual({ type: 'error', error: failure });
   expect(pendings(ctrl)).toEqual([expect.objectContaining({ status: 'failed', error: failure, stage })]);
-
-  ctrl.markAttachmentsRestoredForFailure(failure);
-  expect(pendings(ctrl)).toEqual([expect.objectContaining({ stage, attachmentsRestored: true })]);
 });
 
 it('a queued send leaves the thread, keeps its previews under the daemon’s attachment ids, and goes once inserted', async () => {

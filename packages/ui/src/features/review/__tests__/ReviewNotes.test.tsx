@@ -2,6 +2,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
+import type { AppendMessage } from '@assistant-ui/react';
+import { failUnsent, holdUnsent, unsentIdOf } from '@/features/chat/composer/unsent/unsent-store';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useOverlaysStore } from '@/store/overlays';
 import { ReviewPanel } from '../ReviewPanel';
@@ -161,6 +163,19 @@ it('keeps every note when sending fails, and sends them on another try', async (
   await click('editor-submit-review-btn');
   expect(sendMessage).toHaveBeenCalledTimes(2);
   expect(dots()).toHaveLength(0);
+});
+
+it('hands the notes over to the unsent message its session shows, and does not say it was sent', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  await addNote('a.ts', 2, 'rename this');
+  sendMessage.mockImplementationOnce(async (message: AppendMessage) => {
+    const id = holdUnsent({ id: unsentIdOf(message), threadId: 'chat-1', existingSession: true });
+    failUnsent(id, new Error('offline'));
+    throw new Error('offline');
+  });
+  await click('editor-submit-review-btn');
+  expect(dots()).toHaveLength(0);
+  expect(toast.success).not.toHaveBeenCalled();
 });
 
 it('sends once, and keeps what was edited or added while it was going out', async () => {

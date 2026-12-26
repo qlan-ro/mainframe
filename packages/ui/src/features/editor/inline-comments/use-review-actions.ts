@@ -41,8 +41,8 @@ export function noteToItem(note: FileNote, draft?: string): LineCommentInput | n
   return { startLine: note.startLine, endLine: note.endLine, lineContent: note.lineContent, comment };
 }
 
-/** Sends notes as one message. True only when it was actually sent; toasts on skip or failure. */
-export function useTrySendReview(): (reviews: readonly FileReview[]) => Promise<boolean> {
+/** Sends notes as one message. False when the notes are still the only copy; toasts on skip or failure. */
+export function useTrySendReview(): (reviews: readonly FileReview[]) => Promise<'sent' | 'held' | false> {
   const sendReview = useSendReview();
   return useCallback(
     async (reviews) => {
@@ -60,7 +60,7 @@ export function useTrySendReview(): (reviews: readonly FileReview[]) => Promise<
           });
           return false;
         }
-        return outcome === 'sent';
+        return outcome === 'empty' ? false : outcome;
       } catch (err) {
         console.warn('[editor] review send failed', err);
         mfToast.error('Failed to send review', { description: err instanceof Error ? err.message : String(err) });
@@ -99,7 +99,7 @@ export function useReviewActions({ filePath, model, viewRef, closePortal }: UseR
       .sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine);
     if (items.length === 0) return;
 
-    // Only a confirmed send clears notes; a skip or failure keeps every note and draft.
+    // Notes go once their message is sent or held as unsent; otherwise every note and draft stays.
     if (!(await trySend([{ filePath, items }]))) return;
 
     for (const note of model.notes) {

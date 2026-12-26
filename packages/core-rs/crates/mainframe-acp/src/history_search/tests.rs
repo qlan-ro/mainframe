@@ -96,3 +96,23 @@ fn only_the_newest_matches_bring_their_words() {
     assert_eq!(result.total, 700);
     assert_eq!(with_words, (100..600).collect::<Vec<_>>());
 }
+
+#[test]
+fn a_long_message_brings_the_words_of_its_newest_matches() {
+    let text: String = (0..2500).map(|i| format!("Row {i} here. ")).collect();
+    let messages = [message("old", &[&text]), message("loaded", &["here"])];
+    let options = SearchOptions {
+        floor: Some("message:0:top:loaded"),
+        ..SearchOptions::default()
+    };
+    let result = search_with(&messages, "here", &options);
+    assert_eq!((result.total, result.matches.len()), (2501, MAX_MATCHES));
+    let words: Vec<_> = result
+        .matches
+        .iter()
+        .filter_map(|found| Some((found.occurrence, found.snippet.as_deref()?)))
+        .collect();
+    assert_eq!(words.len(), 500);
+    assert_eq!(words[0], (2000, "Row 2000 here. Row 2001 here."));
+    assert_eq!(words[499], (2499, "Row 2499 here."));
+}

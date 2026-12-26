@@ -58,7 +58,7 @@ it.each<[string, PromptOutcome, object | null]>([
 ])('a send %s', async (_name, outcome, back) => {
   const rig = makeHost({ running: true });
   const draft = { text: 'later', items: [], attachments: [], references: {} };
-  const id = holdUnsent({ threadId: CHAT, draft, sent: [], existingSession: true });
+  const id = holdUnsent({ threadId: CHAT, draft, existingSession: true });
   const message = { ...makeMsg('later', [makeCompleteAttachment('a.png')]), metadata: unsentMetadata(id) };
   await sendChatMessage(rig.host, message as unknown as AppendMessage);
   vi.setSystemTime(new Date('2026-11-24T10:00:09.000Z'));
@@ -102,7 +102,7 @@ it.each<[string, PromptOutcome, string]>([
   'keeps a draft’s first message %s for its composer, with its files, and holds nothing',
   async (_name, outcome, delivery) => {
     const draft = { text: 'hi', items: [], attachments: [], references: {} };
-    const id = holdUnsent({ threadId: CHAT, draft, sent: [] });
+    const id = holdUnsent({ threadId: CHAT, draft });
     const rig = makeHost();
     const message = { ...makeMsg('hi', [makeCompleteAttachment('a.png')]), metadata: unsentMetadata(id) };
     await sendChatMessage(rig.host, message as unknown as AppendMessage);
@@ -117,7 +117,7 @@ it.each<[string, PromptOutcome, string]>([
 
 it('holds a draft’s first message a Stop withdrew after an edit elsewhere, as edited, and nothing for its composer', async () => {
   const draft = { text: 'hi', items: [], attachments: [], references: {} };
-  const id = holdUnsent({ threadId: CHAT, draft, sent: [] });
+  const id = holdUnsent({ threadId: CHAT, draft });
   const rig = makeHost();
   await sendChatMessage(rig.host, { ...makeMsg('hi'), metadata: unsentMetadata(id) } as unknown as AppendMessage);
 
@@ -132,7 +132,7 @@ it('keeps a message whose upload fails as one not sent, and Retry sends it', asy
   const rig = makeHost();
   const draft = { text: 'look', items: [], attachments: [], references: {} };
   const sent = [makeCompleteAttachment('a.png')];
-  const id = holdUnsent({ threadId: CHAT, draft, sent, existingSession: true });
+  const id = holdUnsent({ threadId: CHAT, draft, existingSession: true });
   const message = { ...makeMsg('look', sent), metadata: unsentMetadata(id) } as unknown as AppendMessage;
   vi.mocked(uploadAttachments).mockRejectedValueOnce(new Error('The worker is offline.'));
 
@@ -148,7 +148,7 @@ it('keeps a message whose upload fails as one not sent, and Retry sends it', asy
 it('drops a send that seemed lost once the daemon shows it, so Edit cannot send it a second time', async () => {
   const rig = makeHost();
   const draft = { text: 'look', items: [], attachments: [], references: {} };
-  const id = holdUnsent({ threadId: CHAT, draft, sent: [], existingSession: true });
+  const id = holdUnsent({ threadId: CHAT, draft, existingSession: true });
   await sendChatMessage(rig.host, { ...makeMsg('look'), metadata: unsentMetadata(id) } as unknown as AppendMessage);
   await rig.settle(0, { kind: 'uncertain', error: new Error('connection closed') });
   expect(getUnsent(id)?.failure).toMatchObject({ delivery: 'unknown' });
@@ -192,7 +192,6 @@ it.each(['inserted', 'withdrawn', 'uncertain'] as const)(
       threadId: CHAT,
       draft,
       setup: { projectId: 'project', adapterId: 'claude', taskKey: 'todo:t3', task },
-      sent: [],
       existingSession: false,
     });
     const message = { ...makeMsg(task.prompt), metadata: unsentMetadata(id) };
