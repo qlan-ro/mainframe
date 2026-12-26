@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { setConsoleDrawerOpen } from '../run/console-drawer';
+import { useEffect, useRef, useState } from 'react';
 import { usePreviewLifecycle } from './use-preview-lifecycle';
 import { usePreviewGeometry } from './use-preview-geometry';
 import { usePreviewVisibility } from './use-preview-visibility';
@@ -9,7 +10,6 @@ import { readScoped, resolvePreviewUrl } from './resolve-preview-url';
 import { PreviewToolbar } from './PreviewToolbar';
 import { PreviewBodyState } from './PreviewBodyState';
 import { ConsolePane } from '@/features/run/ConsolePane';
-import { CaptureAnnotationPopover } from './CaptureAnnotationPopover';
 import { mfToast } from '@/lib/toast';
 import { useSandboxStore } from '@/store/sandbox';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
@@ -72,21 +72,8 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
   // it otherwise). Electron's <webview> stacks in the DOM so no hiding is needed
   // there; skip the MutationObserver entirely when compositesAboveDom is false.
   const occluded = usePreviewOcclusion(anchorRef, status === 'running' && (handle?.compositesAboveDom ?? false));
-  const [, setOverlayMounted] = usePreviewVisibility(handle, visible, occluded);
-
-  const {
-    pendingCaptures,
-    regionSelectActive,
-    annotationPopoverOpen,
-    annotationBackdrop,
-    inspectActive,
-    onCaptureClick,
-    onRegionClick,
-    onInspectClick,
-    onAnnotationChange,
-    onAnnotationSubmit,
-    onAnnotationCancel,
-  } = usePreviewCapture(handle, setOverlayMounted);
+  usePreviewVisibility(handle, visible, occluded);
+  const { inspectActive, onInspectClick } = usePreviewCapture(handle, visible);
 
   function handleStart() {
     if (!config) return;
@@ -106,13 +93,9 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
     });
   }
 
-  function handleStop() {
-    if (!config || !effectiveProjectId) return;
-    stopLaunchConfig(daemonPort, effectiveProjectId, config, scope).catch((e) => {
-      mfToast.error(`Failed to stop "${config}"`);
-      console.warn('[preview] stop', e);
-    });
-  }
+  useEffect(() => {
+    if (config && status === 'failed') setConsoleDrawerOpen(scopeKey ?? '', config, true);
+  }, [config, scopeKey, status]);
 
   async function handleRestart() {
     if (!config || !effectiveProjectId) return;
@@ -141,14 +124,8 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
         status={status}
         device={device}
         onDeviceChange={setDevice}
-        onRun={handleStart}
-        onStop={handleStop}
-        onRestart={handleRestart}
-        onCaptureClick={onCaptureClick}
-        onRegionClick={onRegionClick}
         onInspectClick={onInspectClick}
         inspectActive={inspectActive}
-        regionActive={regionSelectActive}
         handle={handle}
       />
       <div ref={containerRef} className="relative min-h-0 flex-1">
@@ -164,23 +141,13 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
           tunnelFailed={tunnelFailed}
           tunnelError={tunnelError}
         />
-        {annotationBackdrop && (
-          <img
-            data-testid="preview-annotation-backdrop"
-            src={annotationBackdrop}
-            alt=""
-            className="pointer-events-none absolute inset-0 z-40 h-full w-full object-contain"
-          />
-        )}
       </div>
-      {config && <ConsolePane scopeKey={scopeKey ?? ''} processName={config} variant="drawer" />}
-
-      {annotationPopoverOpen && (
-        <CaptureAnnotationPopover
-          captures={pendingCaptures}
-          onAnnotationChange={onAnnotationChange}
-          onSubmit={onAnnotationSubmit}
-          onCancel={onAnnotationCancel}
+      {config && (
+        <ConsolePane
+          scopeKey={scopeKey ?? ''}
+          processName={config}
+          variant="drawer"
+          onRestart={status === 'running' ? handleRestart : undefined}
         />
       )}
     </div>

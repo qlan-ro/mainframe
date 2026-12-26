@@ -15,7 +15,10 @@ import { applyPortTunnelEvent, usePortTunnelsStore } from '@/store/port-tunnels'
 import { clearUrlTunnelConsumers, releaseUrlTunnelConsumers } from '../tunnel-consumers';
 import { UrlTabInstance } from '../UrlTabInstance';
 
-vi.mock('@/features/chat/composer/draft-content/use-add-to-draft', () => ({ useAddToDraft: () => vi.fn() }));
+vi.mock('@/features/chat/composer/draft-content/use-add-to-draft', () => {
+  const add = vi.fn();
+  return { useAddToDraft: () => add };
+});
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj-A', chatId: 'chat-1' }),
 }));

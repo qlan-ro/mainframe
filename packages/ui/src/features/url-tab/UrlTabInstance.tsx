@@ -1,3 +1,6 @@
+import { AddressSuggestions, rememberAddress } from './AddressSuggestions';
+import { usePageResponse } from './use-page-response';
+import { Button } from '@/components/ui/button';
 /**
  * A `url` workspace tab: the same native webview the preview tab drives, pointed at an
  * arbitrary address instead of a launch config (#281). Everything process-shaped
@@ -10,7 +13,6 @@ import { usePreviewGeometry } from '@/features/preview/use-preview-geometry';
 import { usePreviewVisibility } from '@/features/preview/use-preview-visibility';
 import { usePreviewOcclusion } from '@/features/preview/use-preview-occlusion';
 import { usePreviewCapture } from '@/features/preview/use-preview-capture';
-import { CaptureAnnotationPopover } from '@/features/preview/CaptureAnnotationPopover';
 import { useLayoutStore } from '@/store/layout';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useAddressFocus } from './address-focus';
@@ -59,21 +61,13 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
   });
   usePreviewGeometry({ handle, anchorRef, containerRef, active: visible, mounted: loadUrl !== null });
   const occluded = usePreviewOcclusion(anchorRef, loadUrl !== null && (handle?.compositesAboveDom ?? false));
-  const [, setOverlayMounted] = usePreviewVisibility(handle, visible, occluded);
-
-  const {
-    pendingCaptures,
-    regionSelectActive,
-    annotationPopoverOpen,
-    annotationBackdrop,
-    inspectActive,
-    onCaptureClick,
-    onRegionClick,
-    onInspectClick,
-    onAnnotationChange,
-    onAnnotationSubmit,
-    onAnnotationCancel,
-  } = usePreviewCapture(handle, setOverlayMounted);
+  const response = usePageResponse(handle, loadUrl, visible);
+  usePreviewVisibility(handle, visible && !response.failed, occluded);
+  const commit = (next: string) => {
+    rememberAddress(effectiveProjectId, next);
+    setUrlTabTarget(tabId, next, urlTabTitle(next));
+  };
+  const { inspectActive, onInspectClick } = usePreviewCapture(handle, visible && !response.failed);
 
   // The tunnel's edge DNS resolved after this tab already loaded, so what the
   // webview is showing is a 404 until it navigates again (D11).
@@ -96,12 +90,9 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
         handle={handle}
         device={device}
         onDeviceChange={setDevice}
-        onCommitUrl={(next) => setUrlTabTarget(tabId, next, urlTabTitle(next))}
-        onCaptureClick={onCaptureClick}
-        onRegionClick={onRegionClick}
+        onCommitUrl={commit}
         onInspectClick={onInspectClick}
         inspectActive={inspectActive}
-        regionActive={regionSelectActive}
       />
       {dns.recheck && <UrlTabDnsNotice onRecheck={dns.recheck} checking={dns.checking} />}
       <div ref={containerRef} className="relative min-h-0 flex-1">
@@ -111,25 +102,17 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
           inspectActive={inspectActive}
           anchorRef={anchorRef}
           onRetry={retry}
+          suggestions={<AddressSuggestions project={effectiveProjectId} onOpen={commit} />}
         />
-        {annotationBackdrop && (
-          <img
-            data-testid="url-tab-annotation-backdrop"
-            src={annotationBackdrop}
-            alt=""
-            className="pointer-events-none absolute inset-0 z-40 h-full w-full object-contain"
-          />
+        {response.failed && (
+          <div role="alert" className="absolute inset-0 flex items-center justify-center gap-2 bg-background text-sm">
+            <span className="truncate">{urlTabTitle(url)} hasn’t responded.</span>
+            <Button data-testid="url-retry-page" size="sm" variant="outline" onClick={response.retry}>
+              Retry
+            </Button>
+          </div>
         )}
       </div>
-
-      {annotationPopoverOpen && (
-        <CaptureAnnotationPopover
-          captures={pendingCaptures}
-          onAnnotationChange={onAnnotationChange}
-          onSubmit={onAnnotationSubmit}
-          onCancel={onAnnotationCancel}
-        />
-      )}
     </div>
   );
 }

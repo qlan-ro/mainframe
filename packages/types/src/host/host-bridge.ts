@@ -87,6 +87,7 @@ export interface PreviewHandle {
    */
   readonly compositesAboveDom: boolean;
   navigate(url: string): Promise<void>;
+  retryIfBlank?(url: string): Promise<void>;
   /** Step through native webview history. A missing entry is a no-op. */
   goHistory?(direction: -1 | 1): Promise<void>;
   capture(region?: Region): Promise<Uint8Array>;

@@ -97,7 +97,7 @@ export function PreviewBodyState({
         data-testid="preview-inspect-active-indicator"
         className="absolute top-2 left-2 z-10 rounded-sm bg-accent-fill px-1.5 py-0.5 font-mono text-xs font-semibold text-primary-foreground"
       >
-        Click an element
+        Click or drag · Enter for page · Esc to finish
       </div>
     ) : null;
     return (
@@ -109,9 +109,7 @@ export function PreviewBodyState({
           </div>
         ) : (
           <div className="flex h-full items-center justify-center">
-            <div
-              className={`relative h-[420px] w-[230px] overflow-hidden rounded-[22px] border border-border shadow-md ${inspectFrame}`}
-            >
+            <div className={`relative h-full w-full max-w-[390px] overflow-hidden ${inspectFrame}`}>
               <div ref={anchorRef} className="size-full" />
               {inspectBadge}
             </div>
@@ -126,7 +124,15 @@ export function PreviewBodyState({
     <div data-testid="preview-body-failed" className="absolute inset-0 grid place-items-center bg-card">
       <div className="flex items-center">
         <span className="mr-2 size-2 rounded-full bg-fail" />
-        <span className="text-sm text-muted-foreground">Failed to start</span>
+        <span className="text-sm text-fail">{configName || 'Server'} stopped with an error.</span>
+        <button
+          type="button"
+          className="ml-2 text-sm text-primary focus-visible:focus-line"
+          data-testid="preview-retry"
+          onClick={onStart}
+        >
+          Run again
+        </button>
       </div>
     </div>
   );

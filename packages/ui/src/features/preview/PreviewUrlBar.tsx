@@ -1,5 +1,6 @@
+import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from '@/components/ui/context-menu';
 import { useEffect, useState, type Ref } from 'react';
-import { ChevronLeft, ChevronRight, RotateCw, ExternalLink, Eraser } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RotateCw, ExternalLink } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { usePreviewAddress } from './use-preview-address';
@@ -102,17 +103,32 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
             <ChevronRight />
           </InputGroupButton>
         </Hint>
-        <Hint label="Reload preview">
-          <InputGroupButton
-            data-testid="preview-url-reload"
-            size="icon-xs"
-            aria-label="Reload preview"
-            onClick={handleReload}
-            disabled={!canAct}
-          >
-            <RotateCw className="size-4" />
-          </InputGroupButton>
-        </Hint>
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <span>
+              <Hint label="Reload preview">
+                <InputGroupButton
+                  data-testid="preview-url-reload"
+                  size="icon-xs"
+                  aria-label="Reload preview"
+                  onClick={handleReload}
+                  disabled={!canAct}
+                >
+                  <RotateCw className="size-4" />
+                </InputGroupButton>
+              </Hint>
+            </span>
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem
+              data-testid="preview-url-clear-cache"
+              disabled={!canAct || !handle?.clearCache}
+              onSelect={handleClearCache}
+            >
+              Clear saved data and reload
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
       </InputGroupAddon>
 
       <InputGroupInput
@@ -142,17 +158,6 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
             disabled={!canAct}
           >
             <ExternalLink />
-          </InputGroupButton>
-        </Hint>
-        <Hint label="Clear cache">
-          <InputGroupButton
-            data-testid="preview-url-clear-cache"
-            size="icon-xs"
-            aria-label="Clear cache"
-            onClick={handleClearCache}
-            disabled={!canAct}
-          >
-            <Eraser />
           </InputGroupButton>
         </Hint>
       </InputGroupAddon>

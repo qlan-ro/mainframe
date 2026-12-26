@@ -10,6 +10,7 @@ import type { UrlTabTarget } from './resolve-url-target';
 
 interface UrlTabBodyStateProps {
   target: UrlTabTarget;
+  suggestions?: ReactNode;
   device: 'desktop' | 'mobile';
   inspectActive: boolean;
   anchorRef: RefObject<HTMLDivElement | null>;
@@ -27,7 +28,7 @@ function LoadedBody({
       data-testid="url-tab-inspect-active-indicator"
       className="absolute top-2 left-2 z-10 rounded-sm bg-accent-fill px-1.5 py-0.5 font-mono text-xs font-semibold text-primary-foreground"
     >
-      Click an element
+      Click or drag · Enter for page · Esc to finish
     </div>
   ) : null;
 
@@ -40,9 +41,7 @@ function LoadedBody({
         </div>
       ) : (
         <div className="flex h-full items-center justify-center">
-          <div
-            className={`relative h-[420px] w-[230px] overflow-hidden rounded-[22px] border border-border shadow-md ${inspectFrame}`}
-          >
+          <div className={`relative h-full w-full max-w-[390px] overflow-hidden ${inspectFrame}`}>
             <div ref={anchorRef} className="size-full" />
             {inspectBadge}
           </div>
@@ -77,7 +76,14 @@ function RetryButton({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-export function UrlTabBodyState({ target, device, inspectActive, anchorRef, onRetry }: UrlTabBodyStateProps) {
+export function UrlTabBodyState({
+  target,
+  device,
+  inspectActive,
+  anchorRef,
+  onRetry,
+  suggestions,
+}: UrlTabBodyStateProps) {
   if (target.kind === 'direct' || target.kind === 'tunnelled') {
     return <LoadedBody device={device} inspectActive={inspectActive} anchorRef={anchorRef} />;
   }
@@ -126,6 +132,7 @@ export function UrlTabBodyState({ target, device, inspectActive, anchorRef, onRe
     return (
       <MessageBody testId="url-tab-body-blank">
         <span className="text-xs text-muted-foreground">Type an address above to open a page</span>
+        {suggestions}
       </MessageBody>
     );
   }

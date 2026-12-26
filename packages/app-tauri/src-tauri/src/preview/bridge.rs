@@ -35,8 +35,30 @@ pub const BRIDGE_JS: &str = r#"
   // (b) Inspect element picker — installed/removed on demand.
   var _overlay = null;
   var _highlight = null;
+  var _origin = null;
+  function _onDown(e) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    _origin = { x: e.clientX, y: e.clientY };
+  }
+  function _selection(e) {
+    if (!_origin) return null;
+    var x = Math.max(0, Math.min(innerWidth, e.clientX));
+    var y = Math.max(0, Math.min(innerHeight, e.clientY));
+    var w = Math.abs(_origin.x - x), h = Math.abs(_origin.y - y);
+    if (w < 3 || h < 3) return null;
+    return { x: Math.min(_origin.x, x), y: Math.min(_origin.y, y), w: w, h: h };
+  }
+  function _pickRegion(region) {
+    removeInspect();
+    window.__TAURI_INTERNALS__.invoke('plugin:preview-bridge|region_result', {
+      result: { tabId: window.__mfPreviewTabId || '', region: region }
+    });
+  }
 
   function removeInspect() {
+    _origin = null;
+    document.removeEventListener('mousedown', _onDown, true);
     if (_overlay) { _overlay.remove(); _overlay = null; }
     if (_highlight) { _highlight.remove(); _highlight = null; }
     document.removeEventListener('mousemove', _onMove, true);
@@ -48,7 +70,8 @@ pub const BRIDGE_JS: &str = r#"
     var el = document.elementFromPoint(e.clientX, e.clientY);
     if (!el || el === _overlay || el === _highlight) return;
     if (_highlight) { _highlight.remove(); }
-    var r = el.getBoundingClientRect();
+    var selection = _selection(e);
+    var r = selection ? { left: selection.x, top: selection.y, width: selection.w, height: selection.h } : el.getBoundingClientRect();
     _highlight = document.createElement('div');
     Object.assign(_highlight.style, {
       position: 'fixed', pointerEvents: 'none', zIndex: '2147483646',
@@ -74,6 +97,8 @@ pub const BRIDGE_JS: &str = r#"
   }
 
   function _onClick(e) {
+    var selection = _selection(e);
+    if (selection) { e.preventDefault(); e.stopPropagation(); _pickRegion(selection); return; }
     var el = document.elementFromPoint(e.clientX, e.clientY);
     if (!el || el === _overlay || el === _highlight) return;
     e.preventDefault(); e.stopPropagation();
@@ -89,6 +114,11 @@ pub const BRIDGE_JS: &str = r#"
   }
 
   function _onKey(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault(); e.stopPropagation();
+      _pickRegion({ x: 0, y: 0, w: innerWidth, h: innerHeight });
+      return;
+    }
     if (e.key === 'Escape') {
       removeInspect();
       window.__TAURI_INTERNALS__.invoke('plugin:preview-bridge|inspect_result', {
@@ -106,6 +136,7 @@ pub const BRIDGE_JS: &str = r#"
       cursor: 'crosshair', pointerEvents: 'none',
     });
     document.body.appendChild(_overlay);
+    document.addEventListener('mousedown', _onDown, true);
     document.addEventListener('mousemove', _onMove, true);
     document.addEventListener('click', _onClick, true);
     document.addEventListener('keydown', _onKey, true);
@@ -191,7 +222,11 @@ pub const BRIDGE_JS: &str = r#"
       result: { tabId: window.__mfPreviewTabId || '', url: location.href },
     });
   }
-  _mfReportNav(); // initial full-page load
+  window.__mfReportCurrent = function () {
+    _mfLastUrl = null;
+    _mfReportNav();
+  };
+  _mfReportNav();
   var _mfPush = history.pushState;
   history.pushState = function () { _mfPush.apply(this, arguments); _mfReportNav(); };
   var _mfReplace = history.replaceState;

@@ -2,6 +2,7 @@
  * UrlTabInstance on a local daemon, where no address needs a tunnel: the webview lifecycle, the
  * toolbar, and the address bar that stays live when nothing is mounted (#281).
  */
+import { rememberAddress } from '../AddressSuggestions';
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { daemonSays, handle, mount, renderTab } from './url-tab-tunnel-harness';
@@ -24,7 +25,7 @@ it('loads a local address with no launch config and keeps one webview until it u
   expect(screen.getByTestId('url-tab-instance-t1')).toContainElement(screen.getByTestId('url-tab-body-loaded'));
 
   // The device toggle is the v2 Tabs recipe — triggers activate on mouse-down.
-  fireEvent.mouseDown(screen.getByTestId('preview-device-mobile'));
+  fireEvent.click(screen.getByTestId('preview-device-mobile'));
   expect(handle.reanchor).toHaveBeenCalled();
   expect(mount).toHaveBeenCalledTimes(1);
   expect(handle.destroy).not.toHaveBeenCalled();
@@ -37,15 +38,7 @@ it('has the browsing and capture controls, and none that run a process (AC5)', (
   renderTab('http://localhost:5173/');
 
   const toolbar = screen.getByTestId('url-tab-toolbar');
-  for (const id of [
-    'preview-url-input',
-    'preview-url-reload',
-    'preview-url-open-browser',
-    'preview-url-clear-cache',
-    'preview-toolbar-inspect',
-    'preview-toolbar-capture',
-    'preview-toolbar-region',
-  ]) {
+  for (const id of ['preview-url-input', 'preview-url-reload', 'preview-url-open-browser', 'preview-toolbar-inspect']) {
     expect(toolbar).toContainElement(screen.getByTestId(id));
   }
   for (const id of ['preview-run-start', 'preview-run-stop', 'preview-toolbar']) {
@@ -136,4 +129,13 @@ it.each<[string, leave: (pane: string) => void]>([
   useLayoutStore.getState().activateRunTab('pane-1', id);
   renderTab('', { tabId: id });
   expect(document.body).toHaveFocus();
+});
+
+it('suggests a recently typed page only in its project and omits private URL details', () => {
+  rememberAddress('proj-A', 'https://docs.example.test/help');
+  rememberAddress('proj-B', 'https://other.example.test/');
+  rememberAddress('proj-A', 'https://private.example.test/?session=example');
+  renderTab('');
+  expect(screen.getByText('https://docs.example.test/help')).toBeVisible();
+  expect(screen.queryByText(/other.example.test|private.example.test/)).toBeNull();
 });
