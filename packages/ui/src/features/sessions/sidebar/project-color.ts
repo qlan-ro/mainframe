@@ -46,8 +46,13 @@ function hashString(input: string): number {
 }
 
 /** Deterministic identity color (oklch string) for a project id, the same for each worker's copy of one project. */
-export function projectColor(projectId: string): string {
-  const index = hashString(useSidebarPrefs.getState().families[projectId]?.[0] ?? projectId) % PROJECT_PALETTE.length;
+export function useProjectColors() {
+  const families = useSidebarPrefs((s) => s.families);
+  return (projectId: string) => projectColor(projectId, families);
+}
+
+export function projectColor(projectId: string, families = useSidebarPrefs.getState().families): string {
+  const index = hashString(families[projectId]?.[0] ?? projectId) % PROJECT_PALETTE.length;
   // Safe-by-construction: index is always within bounds of a non-empty palette.
   return PROJECT_PALETTE[index] as string;
 }

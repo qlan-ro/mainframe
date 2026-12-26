@@ -22,7 +22,7 @@ import { buildChatExtras } from '../chat-extras';
 
 const store = vi.hoisted(() => ({ controller: undefined as unknown }));
 vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
-  chatControllerRegistry: { get: () => store.controller },
+  chatControllerRegistry: { subscribe: () => () => undefined, get: () => store.controller },
 }));
 import { useLiveMessages } from '../use-live-messages';
 import { useGateQueue } from '../../gates/use-gate-queue';

@@ -6,11 +6,7 @@ import { mfToast } from '@/lib/toast';
 import { useAppUpdate } from '@/store/app-update';
 
 const useWaiting = create<boolean>(() => false);
-let sameDrafts: (() => boolean) | undefined;
-const setWaiting = (value: boolean) => {
-  sameDrafts = value ? watchRestart() : undefined;
-  useWaiting.setState(value);
-};
+const setWaiting = (value: boolean) => useWaiting.setState(value);
 useAppUpdate.subscribe(({ status }) => {
   if (status.state !== 'downloaded') setWaiting(false);
 });
@@ -61,7 +57,7 @@ async function restart(expected: number, updates: ReturnType<typeof useHost>['up
       undo();
       mfToast.error('Couldn’t confirm running sessions. Check again before restarting.');
     } else {
-      mfToast.error('Couldn’t save every draft. Send or clear unsent messages before restarting.');
+      mfToast.error('Couldn’t check drafts. Reopen the update menu and try again.');
     }
   } finally {
     restarting = false;
@@ -69,21 +65,23 @@ async function restart(expected: number, updates: ReturnType<typeof useHost>['up
   }
 }
 
-export function useRestart(ready: boolean) {
-  const { updates } = useHost();
-  const { busy, unreachable, setBusy } = useLiveWork(ready);
-  const waiting = useWaiting();
-  const countdown = ready && waiting && busy === 0;
+function useCountdown(
+  countdown: boolean,
+  updates: ReturnType<typeof useHost>['updates'],
+  setBusy: (n: number | null) => void,
+) {
   useEffect(() => {
     if (!countdown) return;
+    const changed = watchRestart();
     let cancelled = false;
     let seconds = 10;
     async function finish() {
       const current = await updates.liveWork().catch(() => null);
       if (cancelled || !useWaiting.getState()) return;
-      if (!sameDrafts?.()) {
+      const reason = changed();
+      if (reason) {
         setWaiting(false);
-        mfToast.info('A draft changed. Check it before restarting.');
+        mfToast.info(reason);
         return;
       }
       if (current !== 0) setBusy(current);
@@ -108,6 +106,14 @@ export function useRestart(ready: boolean) {
       mfToast.dismiss(id);
     };
   }, [countdown, updates, setBusy]);
+}
+
+export function useRestart(ready: boolean) {
+  const { updates } = useHost();
+  const { busy, unreachable, setBusy } = useLiveWork(ready);
+  const waiting = useWaiting();
+  const countdown = ready && waiting && busy === 0;
+  useCountdown(countdown, updates, setBusy);
   return {
     busy,
     unreachable,

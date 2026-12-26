@@ -58,6 +58,15 @@ export function forgetWorkspace(id: string) {
   write(useWorkspaceStore.getState().list.filter((w) => workspaceKey(w) !== id));
 }
 
+export function subscribeKnownWorkspaces(listener: () => void) {
+  const cloud = useKnownCloud.subscribe(listener);
+  const local = useWorkspaceStore.subscribe(listener);
+  return () => {
+    cloud();
+    local();
+  };
+}
+
 export const knownWorkspace = (id: string) =>
   usable(useWorkspaceStore.getState().list, useKnownCloud.getState().known).find((w) => workspaceKey(w) === id);
 

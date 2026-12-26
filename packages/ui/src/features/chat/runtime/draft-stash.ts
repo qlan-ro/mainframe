@@ -16,6 +16,7 @@ import { isEmptyRest, joinProse, proseOnly, type DraftRest } from '../composer/d
 
 export interface DraftStash {
   readonly boxId?: string;
+  readonly parked?: { temporary?: boolean; title?: string; workerLabel: string };
   readonly setup?: DraftCfg;
   readonly incomplete?: boolean;
   readonly text: string;
@@ -36,10 +37,16 @@ export function isEmptyDraft({ text, attachments, rest, setup, incomplete }: Dra
   );
 }
 
+export function composerOnly(draft: DraftStash): DraftStash {
+  const { rest } = draft;
+  return rest ? { ...draft, rest: { ...rest, bound: { ...rest.bound, pending: undefined } } } : draft;
+}
+
 export function joinDrafts(first: DraftStash, second: DraftStash): DraftStash {
   return {
     ...joinProse(first, second),
     boxId: first.boxId ?? second.boxId,
+    parked: second.parked ?? first.parked,
     setup: first.setup ?? second.setup,
     incomplete: first.incomplete || second.incomplete,
     attachments: [...first.attachments, ...second.attachments],
@@ -134,7 +141,7 @@ export interface ParkedAt {
 export function moveParkedDraft(from: ParkedAt, to: ParkedAt): void {
   const parked = stash.take(from.workerId, from.chatId);
   if (!parked) return;
-  const draft = { ...parked, setup: undefined, rest: proseOnly(parked.rest?.composition) };
+  const draft = { ...parked, parked: undefined, setup: undefined, rest: proseOnly(parked.rest?.composition) };
   if (!isEmptyDraft(draft)) park(to.workerId, to.chatId, draft);
 }
 

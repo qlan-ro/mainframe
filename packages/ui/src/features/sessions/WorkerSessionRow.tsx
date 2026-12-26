@@ -22,7 +22,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import type { LinkedTreeRow } from '../projects/project-tree';
-import { workerLabel } from '../projects/placement/worker-client';
+import { useWorkerLabel } from '../projects/placement/use-worker-label';
 import { moveMark, useMove } from '../session-moves/moves';
 import { sameSession, useIsSelectionElsewhere, useOpening } from './navigation-turn';
 import { useColumnGuest, workerRowKey } from './new-thread/column-guest';
@@ -54,9 +54,65 @@ interface MenuProps {
   children: ReactNode;
 }
 
+interface ActionProps {
+  item: SessionItem;
+  offline: boolean;
+  actions: ReturnType<typeof actionsOf>;
+  requestRename: () => void;
+  point: React.RefObject<DOMRect | null>;
+}
+
+function SessionActions({ item, offline, actions, requestRename, point }: ActionProps) {
+  const { pinned, temporary, vendorSessionId } = item.custom;
+  return (
+    <>
+      {!offline && !temporary && (
+        <ContextMenuItem data-testid="worker-session-ctx-pin" onSelect={() => actions.pin(!pinned)}>
+          {pinned ? <PinOffIcon /> : <PinIcon />}
+          {pinned ? 'Unpin' : 'Pin'}
+        </ContextMenuItem>
+      )}
+      {!offline && (
+        <ContextMenuItem data-testid="worker-session-ctx-rename" onSelect={requestRename}>
+          <PencilIcon />
+          Rename
+        </ContextMenuItem>
+      )}
+      {!offline && !temporary && (
+        // After the menu's own focus restore, which the popover would take for a dismissal.
+        <ContextMenuItem
+          data-testid="worker-session-ctx-tags"
+          onSelect={() => setTimeout(() => actions.tags(point.current), 0)}
+        >
+          <TagIcon />
+          Tags
+        </ContextMenuItem>
+      )}
+      {!offline && (
+        <ContextMenuItem data-testid="worker-session-ctx-archive" onSelect={actions.archive}>
+          {temporary ? <Trash2Icon /> : <ArchiveIcon />}
+          {temporary ? 'Discard' : 'Archive'}
+        </ContextMenuItem>
+      )}
+      {vendorSessionId && (
+        <>
+          {!offline && <ContextMenuSeparator />}
+          <ContextMenuItem
+            data-testid="worker-session-ctx-copy-id"
+            onSelect={() => void copySessionId(vendorSessionId)}
+          >
+            <CopyIcon />
+            Copy Session ID
+          </ContextMenuItem>
+        </>
+      )}
+    </>
+  );
+}
+
 function Menu({ session, offline, onRename, children }: MenuProps) {
   const { item, workerId } = session;
-  const { pinned, temporary, vendorSessionId } = item.custom;
+  const label = useWorkerLabel(workerId);
   const actions = actionsOf(session);
   const point = useRef<DOMRect | null>(null);
   const renaming = useRef(false);
@@ -76,48 +132,14 @@ function Menu({ session, offline, onRename, children }: MenuProps) {
         }}
       >
         <ContextMenuLabel className="text-meta font-normal text-muted-foreground">
-          <FadeLabel>{workerLabel(workerId) + (offline ? ' is offline' : '')}</FadeLabel>
+          <FadeLabel>{label + (offline ? ' is offline' : '')}</FadeLabel>
         </ContextMenuLabel>
-        {!offline && !temporary && (
-          <ContextMenuItem data-testid="worker-session-ctx-pin" onSelect={() => actions.pin(!pinned)}>
-            {pinned ? <PinOffIcon /> : <PinIcon />}
-            {pinned ? 'Unpin' : 'Pin'}
-          </ContextMenuItem>
-        )}
-        {!offline && (
-          <ContextMenuItem data-testid="worker-session-ctx-rename" onSelect={() => (renaming.current = true)}>
-            <PencilIcon />
-            Rename
-          </ContextMenuItem>
-        )}
-        {!offline && !temporary && (
-          // After the menu's own focus restore, which the popover would take for a dismissal.
-          <ContextMenuItem
-            data-testid="worker-session-ctx-tags"
-            onSelect={() => setTimeout(() => actions.tags(point.current), 0)}
-          >
-            <TagIcon />
-            Tags
-          </ContextMenuItem>
-        )}
-        {!offline && (
-          <ContextMenuItem data-testid="worker-session-ctx-archive" onSelect={actions.archive}>
-            {temporary ? <Trash2Icon /> : <ArchiveIcon />}
-            {temporary ? 'Discard' : 'Archive'}
-          </ContextMenuItem>
-        )}
-        {vendorSessionId && (
-          <>
-            {!offline && <ContextMenuSeparator />}
-            <ContextMenuItem
-              data-testid="worker-session-ctx-copy-id"
-              onSelect={() => void copySessionId(vendorSessionId)}
-            >
-              <CopyIcon />
-              Copy Session ID
-            </ContextMenuItem>
-          </>
-        )}
+        <SessionActions
+          {...{ item, offline, actions, point }}
+          requestRename={() => {
+            renaming.current = true;
+          }}
+        />
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -130,17 +152,93 @@ function useIsPicked(session: Session): boolean {
   return useColumnGuest()?.row === workerRowKey(ref.workerId, ref.chatId) || opening;
 }
 
+interface RowProps {
+  session: Session;
+  row: LinkedTreeRow;
+  state: LinkedTreeRow['state'];
+  renaming: boolean;
+}
+
+function WorkerTitle({
+  session,
+  row,
+  renaming,
+  setRenaming,
+  state,
+}: RowProps & { setRenaming: (value: boolean) => void }) {
+  const { workerId, item } = session;
+  return renaming ? (
+    <SessionRowRename
+      initialTitle={row.title}
+      onCommit={(title) => {
+        setRenaming(false);
+        void renameWorkerSession(workerId, item, title);
+      }}
+      onCancel={() => setRenaming(false)}
+    />
+  ) : (
+    <FadeLabel
+      className={cn(
+        'flex-1 text-body',
+        row.offline && 'text-muted-foreground',
+        !row.offline &&
+          (state === 'unread' || state === 'needs-you' ? 'text-sidebar-foreground' : 'text-ink-secondary'),
+        !row.offline && 'group-data-active/menu-item:text-sidebar-foreground',
+      )}
+    >
+      {row.title}
+    </FadeLabel>
+  );
+}
+
+function WorkerStatus({
+  session,
+  row,
+  state,
+  move,
+  renaming,
+  showActions,
+}: RowProps & { move: ReturnType<typeof moveMark>; showActions: boolean }) {
+  const { workerId, item } = session;
+  const failed = useSeenFailures((seen) => unseenFailure(seen, item, workerId));
+  const actions = actionsOf(session);
+  return (
+    <>
+      {showActions && !renaming && (
+        <RowHoverActions
+          pinned={item.custom.pinned}
+          temporary={item.custom.temporary}
+          onPin={() => actions.pin(true)}
+          onUnpin={() => actions.pin(false)}
+          onArchive={actions.archive}
+        />
+      )}
+      <SessionRowTrailing
+        rowKey={row.key}
+        failed={failed}
+        waitingReason={item.custom.waitingReason}
+        state={state}
+        move={move}
+        offline={row.offline}
+        updatedAt={row.updatedAt}
+        moved={item.custom.moved}
+        projectId={item.custom.projectId}
+        yieldsToActions={showActions}
+      />
+    </>
+  );
+}
+
 export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session: Session }) {
   const { item, workerId } = session;
+  const label = useWorkerLabel(workerId);
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const picked = useIsPicked(session);
-  const failed = useSeenFailures((seen) => unseenFailure(seen, item, workerId));
-  const actions = actionsOf(session);
   const move = moveMark(useMove(item.remoteId ?? item.id, workerId));
   const state = move === 'stopped' ? 'needs-you' : row.state;
-  const where = `on ${workerInSentence(workerLabel(workerId))}${row.offline ? ', offline' : ''}${item.custom.pinned ? ', pinned' : ''}`;
+  const where = `on ${workerInSentence(label)}${row.offline ? ', offline' : ''}${item.custom.pinned ? ', pinned' : ''}`;
   return (
     <Menu session={session} offline={row.offline} onRename={() => setRenaming(true)}>
       <SidebarMenuItem
@@ -162,50 +260,11 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
               data-testid={`worker-session-${workerId}-${item.id}`}
               onClick={row.open}
             >
-              {renaming ? (
-                <SessionRowRename
-                  initialTitle={row.title}
-                  onCommit={(title) => {
-                    setRenaming(false);
-                    void renameWorkerSession(workerId, item, title);
-                  }}
-                  onCancel={() => setRenaming(false)}
-                />
-              ) : (
-                <FadeLabel
-                  className={cn(
-                    'flex-1 text-body',
-                    row.offline && 'text-muted-foreground',
-                    !row.offline &&
-                      (state === 'unread' || state === 'needs-you' ? 'text-sidebar-foreground' : 'text-ink-secondary'),
-                    !row.offline && 'group-data-active/menu-item:text-sidebar-foreground',
-                  )}
-                >
-                  {row.title}
-                </FadeLabel>
-              )}
+              <WorkerTitle {...{ session, row, renaming, setRenaming, state }} />
               <span className="sr-only">{`, ${where},`}</span>
-              {(hovered || focused) && !row.offline && !renaming && (
-                <RowHoverActions
-                  pinned={item.custom.pinned}
-                  temporary={item.custom.temporary}
-                  onPin={() => actions.pin(true)}
-                  onUnpin={() => actions.pin(false)}
-
-                  onArchive={actions.archive}
-                />
-              )}
-              <SessionRowTrailing
-                rowKey={row.key}
-                failed={failed}
-                waitingReason={item.custom.waitingReason}
-                state={state}
-                move={move}
-                offline={row.offline}
-                updatedAt={row.updatedAt}
-                moved={item.custom.moved}
-                projectId={item.custom.projectId}
-                yieldsToActions={(hovered || focused) && !row.offline}
+              <WorkerStatus
+                {...{ session, row, state, move, renaming }}
+                showActions={(hovered || focused) && !row.offline}
               />
             </SidebarMenuButton>
           </HoverCardTrigger>

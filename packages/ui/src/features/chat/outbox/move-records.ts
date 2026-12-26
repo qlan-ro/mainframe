@@ -10,8 +10,8 @@ import { settleBox } from './reconcile';
 const GOES = ['failed', 'uncertain', 'returned', 'placed'] as const;
 type LoadFile = (chatId: string, id: string) => Promise<LoadedAttachment>;
 type Hold = NonNullable<ReturnType<typeof reserve>>;
-const moving = new Map<string, Hold[]>();
-export const hasMovingDrafts = () => moving.size > 0;
+const moving = new Map<string, { held: Hold[]; from: ParkedAt }>();
+export const movingDraft = () => moving.values().next().value?.from;
 export class MessageBusy extends Error {}
 const failure = () => new Error('Couldn’t save your message.');
 
@@ -23,7 +23,7 @@ function release(act: Hold) {
 }
 
 export function releaseMove(id: string) {
-  const held = moving.get(id);
+  const held = moving.get(id)?.held;
   moving.delete(id);
   for (const act of held ?? []) release(act);
 }
@@ -32,7 +32,7 @@ export function holdMove(id: string, from: ParkedAt, cloud = cloudId()) {
   const source = scope(from.chatId, 0, from.workerId, cloud);
   const rows = useOutbox.getState().records.filter((r) => belongs(r, source) && r.chat === source.chat);
   const held: Hold[] = [];
-  moving.set(id, held);
+  moving.set(id, { held, from });
   for (const row of rows) {
     if (row.state === 'asking' || row.token) {
       releaseMove(id);
@@ -106,7 +106,7 @@ export async function moveOutboxRecords(
   cloud = cloudId(),
 ) {
   const { worker, account, chat } = scope(to.chatId, 0, to.workerId, cloud);
-  const held = moving.get(moveId) ?? holdMove(moveId, from, cloud);
+  const held = moving.get(moveId)?.held ?? holdMove(moveId, from, cloud);
   try {
     for (const act of held) {
       const before = getRecord(act.before.id);

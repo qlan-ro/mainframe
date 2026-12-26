@@ -5,7 +5,7 @@ import { useDraftContent, type DraftCodeNote } from '@/features/chat/composer/dr
 import { locateNote } from '@/features/review/locate-note';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { MessageNotesBar, useMessageComments } from './message-notes';
-import { noteSessionKey, usePendingNotes, usePendingNotesStore, type PendingNote } from './pending-notes-store';
+import { useNoteKey, usePendingNotes, usePendingNotesStore, type PendingNote } from './pending-notes-store';
 
 export interface FileNote {
   id: string;
@@ -85,8 +85,8 @@ function fileNotes(
 export function useNoteSession(): string {
   const { thread } = useMessageComments();
   const projectId = useActiveBasesStore((s) => s.tree?.projectId);
-  useDraftConfig(thread ?? null);
-  return noteSessionKey(thread, projectId);
+  const setup = useDraftConfig(thread ?? null);
+  return useNoteKey(thread, projectId, setup);
 }
 
 function useDropBlank(filePath: string | undefined, session: string) {
@@ -114,17 +114,15 @@ export function useFileNotes(options: UseFileNotesOptions): UseFileNotesResult {
   const add = useAddToDraft();
   const dropBlank = useDropBlank(filePath, session);
   return useMemo<UseFileNotesResult>(() => {
-    const store = usePendingNotesStore.getState();
-    const draft = useDraftContent.getState();
     const notes = fileNotes({ filePath, source, sayChanged }, pending, comments);
     const inMessage = (id: string) => comments.find((note) => note.id === id);
-    const typed = (id: string) => store.bySession[session]?.find((note) => note.id === id);
-    const putBack = (id: string) => store.remove(session, id);
+    const typed = (id: string) => usePendingNotesStore.getState().bySession[session]?.find((note) => note.id === id);
+    const putBack = (id: string) => usePendingNotesStore.getState().remove(session, id);
     return {
       notes,
       addNote: (params) => {
         const id = `comment-${crypto.randomUUID()}`;
-        store.put(session, { source, ...params, id, filePath: filePath ?? '', text: '' });
+        usePendingNotesStore.getState().put(session, { source, ...params, id, filePath: filePath ?? '', text: '' });
         return id;
       },
       setText: (id, text) => setComment(session, id, text, inMessage(id)),
@@ -132,7 +130,7 @@ export function useFileNotes(options: UseFileNotesOptions): UseFileNotesResult {
         const note = typed(id);
         if (!note) return true;
         if (!filePath || !note.text.trim()) return false;
-        if (thread && inMessage(id)) draft.setNote(thread, id, note.text);
+        if (thread && inMessage(id)) useDraftContent.getState().setNote(thread, id, note.text);
         else {
           const { startLine, endLine } = notes.find((n) => n.id === id) ?? note;
           const anchor =
@@ -148,7 +146,7 @@ export function useFileNotes(options: UseFileNotesOptions): UseFileNotesResult {
       closeNote: (id) => !typed(id)?.text.trim() && putBack(id),
       deleteNote: (id) => {
         putBack(id);
-        if (thread) draft.remove(thread, id);
+        if (thread) useDraftContent.getState().remove(thread, id);
       },
       dropBlank,
       getNotesForLine: (line) => notes.filter((note) => line >= note.startLine && line <= note.endLine),

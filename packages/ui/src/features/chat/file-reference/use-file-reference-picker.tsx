@@ -4,7 +4,7 @@ import { useRef, type ReactNode } from 'react';
 import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
-import { isSharedConversation } from '@/features/projects/bot-listings';
+import { isSharedConversation, useDirectory, directBot } from '@/features/projects/bot-listings';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { useFileReferences } from './file-reference-store';
 import { FileReferenceRefused, readFileReference } from './read-file-reference';
@@ -16,7 +16,8 @@ import { FileReferenceRefused, readFileReference } from './read-file-reference';
 export function useFileReferencePicker(): { eligible: boolean; open: () => void; input: ReactNode } {
   const threadId = useActiveThreadId();
   const ref = useRef<HTMLInputElement>(null);
-  const eligible = !!threadId && getActiveDaemon().kind === 'remote' && !isSharedConversation(threadId);
+  const shared = useDirectory((s) => directBot(s.entries, threadId)?.shared === true);
+  const eligible = !!threadId && getActiveDaemon().kind === 'remote' && !shared;
 
   async function choose(file: File | undefined) {
     if (!file || !threadId) return;
@@ -24,7 +25,7 @@ export function useFileReferencePicker(): { eligible: boolean; open: () => void;
     const current = watchPlace(threadId);
     try {
       const reference = await readFileReference(file);
-      if (!current()) return;
+      if (!current() || isSharedConversation(threadId)) return;
       useFileReferences.getState().choose(threadId, { reference, workerId });
     } catch (error) {
       const description = error instanceof FileReferenceRefused ? error.message : 'Couldn’t read the file.';

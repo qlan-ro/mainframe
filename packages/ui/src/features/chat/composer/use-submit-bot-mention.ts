@@ -12,7 +12,7 @@ import { forgetBot, recallBot } from './bot-mention-memory';
 import { ConsultRefused, useBotMentions } from './bot-mentions';
 import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { readDraft } from '../runtime/take-drafts';
-import { isEmptyDraft } from '../runtime/draft-stash';
+import { composerOnly, isEmptyDraft } from '../runtime/draft-stash';
 import type { BotMentionDraft } from './lexical/bot-mention-draft';
 import type { LexicalComposerBridge } from './lexical/lexical-bridge';
 import { readLiveComposerState } from './read-live-composer-state';
@@ -21,7 +21,7 @@ import { referenceRefusal } from '../file-reference/submit-guard';
 import type { SubmitComposition } from './segments/use-submit-composition';
 
 function hasExtraContent(threadId: string) {
-  const draft = readDraft(threadId, []);
+  const draft = composerOnly(readDraft(threadId, []));
   return !isEmptyDraft({ ...draft, rest: draft.rest && { ...draft.rest, file: undefined } });
 }
 

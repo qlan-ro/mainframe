@@ -16,13 +16,12 @@ import { proseOnly, type DraftRest, type LocalRest } from '@/features/chat/compo
 import {
   carryDraft,
   closeDrafts,
-  isClosedDraft,
   NO_DRAFT,
   placedIn,
   recordsHere,
   recordsOf,
   reopenDrafts,
-  useOutbox,
+  useRecordsOf,
 } from '@/features/chat/outbox/outbox';
 import { parkDraft, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { putDraft, takeDrafts } from '@/features/chat/runtime/take-drafts';
@@ -45,7 +44,9 @@ import { isCreatePending } from '../runtime/new-thread-coordinator';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { draftGeneration, endDraftGenerations } from './draft-generation';
 import { draftHasContent } from './draft-has-content';
-import { isDraftOpening } from './draft-opening';
+import { temporaryAt } from './draft-privacy';
+import { chatControllerRegistry } from '../runtime/chat-controller-registry';
+import { isDraftOpening, useIsDraftOpening } from './draft-opening';
 import { sayRemoved } from './move-draft';
 import { chatIdOf, flushBox, readChatsFrom } from './unsent-in-chat';
 
@@ -133,7 +134,7 @@ function carry(to: string, threadId: string, message: DraftStash, backTo?: LeftD
   push(to, {
     message: { ...message, setup: backTo?.setup, rest: { ...(backTo?.local ?? proseOnly()), composition } },
     setup: backTo?.setup,
-    temporary: wasTemporary(threadId),
+    temporary: wasTemporary(threadId) || temporaryAt(threadId),
     onScreen: true,
     carried: true,
     left,
@@ -163,14 +164,19 @@ export function leaveWorker(to: string, { carry: mode, backTo }: SwitchOptions =
       boxId: placedIn(chatIdOf(threadId) ?? threadId)[0]?.id ?? content.boxId ?? crypto.randomUUID(),
     };
     const chatId = chatIdOf(threadId);
-    if (chatId) parkDraft(chatId, message);
-    else if (threadId === going) left = carry(to, threadId, message, backTo);
+    if (chatId) {
+      const title = chatControllerRegistry.get(chatId)?.getState().chatConfig?.title;
+      parkDraft(chatId, {
+        ...message,
+        parked: { temporary: temporaryAt(chatId), title, workerLabel: getActiveDaemon().label },
+      });
+    } else if (threadId === going) left = carry(to, threadId, message, backTo);
     else {
       const setup = getDraftConfig(threadId);
       push(getActiveDaemon().id, {
         message,
         setup,
-        temporary: wasTemporary(threadId),
+        temporary: wasTemporary(threadId) || temporaryAt(threadId),
         onScreen: threadId === main,
         carried: isCarriedDraft(threadId),
       });
@@ -225,6 +231,10 @@ function reopen(threadId: string, draft: WaitingDraft, arriving: boolean): Draft
   }
   const { bound, file } = message.rest ?? proseOnly();
   if (!setup || !boundSummary(bound, file ? 1 : 0, !!(setup.task || setup.taskKey))) return message;
+  const current = getDraftConfig(threadId);
+  if (current && current.projectId === setup.projectId && (setup.task || setup.taskKey)) {
+    setDraftConfig(threadId, { ...current, task: setup.task, taskKey: setup.taskKey });
+  }
   sayRemoved(threadId, bound, setup, file);
   return { ...message, rest: proseOnly(message.rest?.composition) };
 }
@@ -233,6 +243,7 @@ export function useDraftCarry(): void {
   const aui = useAui();
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
   const arriving = useRef(true);
+  const opening = useIsDraftOpening(mainThreadId);
 
   useEffect(() => {
     readSlots = () => aui.threads.getState();
@@ -244,17 +255,17 @@ export function useDraftCarry(): void {
   }, [aui]);
 
   useEffect(() => {
-    if (!mainThreadId) return;
+    if (!mainThreadId || opening) return;
     const first = arriving.current;
     arriving.current = false;
     if (!isDraftSessionId(mainThreadId)) return;
     if (!first && (!isUnsentDraft(mainThreadId) || draftHasContent(aui.threads, mainThreadId))) return;
     const draft = pop(getActiveDaemon().id);
     if (draft) putDraft(mainThreadId, aui.composer, reopen(mainThreadId, draft, first));
-  }, [aui, mainThreadId]);
+  }, [aui, mainThreadId, opening]);
 
   // They may arrive after the new session is on screen.
-  const closed = useOutbox((s) => s.records.some(isClosedDraft));
+  const closed = useRecordsOf(NO_DRAFT).length > 0;
   useEffect(() => {
     if (closed && isUnsentDraft(mainThreadId)) reopenClosed(mainThreadId);
   }, [mainThreadId, closed]);

@@ -1,7 +1,3 @@
-/**
- * A record on its way into a message box: Edit, the pencil, a Stop, or what a closed window left halfway. The record
- * stays until all of it is in, and the box is checked again after every wait.
- */
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { samePlace, watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { sayRemoved } from '@/features/sessions/new-thread/move-draft';
@@ -10,7 +6,7 @@ import { getAttachment } from '@/lib/api/attachments';
 import { queuedMessageStatus, type QueueTakeBack } from '@/lib/api/chats';
 
 import { mfToast } from '@/lib/toast';
-import type { DraftCapture, DraftItem } from '../composer/draft-content/draft-content-store';
+import { isCapture } from '../composer/draft-content/compose-message';
 import { useFileReferences } from '../file-reference/file-reference-store';
 import { accept, change, consumeAnswer, getRecord, OutboxSaveError, reserve, isHere, useOutbox } from './outbox';
 import { givenBack, type OutboxRecord } from './record';
@@ -49,8 +45,6 @@ async function filesOf({ message, chat }: OutboxRecord, port: number, loaded?: L
   const files = uploaded.every((id) => loaded?.has(id)) ? loaded! : await loadFiles(port, chat, uploaded);
   return uploaded.flatMap((id) => files.get(id) ?? []);
 }
-
-const isCapture = (item: DraftItem): item is DraftCapture => item.kind === 'capture';
 
 /** What the message was written as; else what went out, with its files. */
 async function draftOf(record: OutboxRecord, filesOf: () => Promise<LoadedFile[]>): Promise<RestorableDraft> {

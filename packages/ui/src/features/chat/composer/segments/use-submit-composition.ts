@@ -46,7 +46,7 @@ import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { checkDraftNotes } from '@/features/review/use-place-draft-notes';
 import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { readDraft, subscribeDrafts } from '../../runtime/take-drafts';
-import { isEmptyDraft } from '../../runtime/draft-stash';
+import { composerOnly, isEmptyDraft } from '../../runtime/draft-stash';
 import { mfToast } from '@/lib/toast';
 import { isKnowledgeCommand, saveKnowledgeCommand } from '@/features/projects/knowledge-command';
 import { useAui, useAuiState } from '@assistant-ui/react';
@@ -77,7 +77,7 @@ export type SubmitComposition = (mode?: EnterWhileRunning) => void;
 type Composer = ReturnType<typeof useAui>['composer'];
 
 function plainNote(threadId: string, composer: Composer) {
-  return isEmptyDraft(readDraft(threadId, [{ ...readLiveComposerState(composer), text: '' }]));
+  return isEmptyDraft(composerOnly(readDraft(threadId, [{ ...readLiveComposerState(composer), text: '' }])));
 }
 
 function submitKnowledge(threadId: string, composer: Composer, text: string) {
@@ -137,6 +137,7 @@ function contentAt(threadId: string, composer: Composer) {
 function useCheckedNotes(threadId: string | undefined, submit: SubmitComposition): SubmitComposition {
   const { composer } = useAui();
   const visit = useRef(0);
+  const pending = useRef<number | null>(null);
   useLayoutEffect(
     () => () => {
       visit.current++;
@@ -144,13 +145,15 @@ function useCheckedNotes(threadId: string | undefined, submit: SubmitComposition
     [threadId],
   );
   return (mode) => {
-    if (!threadId) return;
+    if (!threadId || pending.current === visit.current) return;
     const checking = checkDraftNotes(threadId);
     if (!checking) return submit(mode);
     const here = watchPlace(threadId);
     const before = contentAt(threadId, composer);
     const started = visit.current;
+    pending.current = started;
     void checking.then(() => {
+      if (pending.current === started) pending.current = null;
       if (started === visit.current && here() && contentAt(threadId, composer) === before) return submit(mode);
       mfToast.error('Couldn’t send your message', {
         description:
@@ -240,7 +243,7 @@ export function useHasDraft(): boolean {
   const threadId = useActiveThreadId();
   const composed = useSyncExternalStore(subscribeDrafts, () => {
     if (!threadId) return false;
-    const draft = readDraft(threadId, []);
+    const draft = composerOnly(readDraft(threadId, []));
     // Deleting the last mention leaves its lookup entry behind.
     return !isEmptyDraft({
       ...draft,

@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import type { TaskKey } from '@qlan-ro/mainframe-types';
 import { watchPlace } from '../sessions/new-thread/draft-place';
 import { watchTurn } from '../sessions/navigation-turn';
+import { useCloudAccount } from '../cloud/account';
 import { cloudId, watchOwner } from '../chat/outbox/scope';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { getChat } from '@/lib/api/chats';
@@ -12,11 +13,12 @@ import { mfToast } from '@/lib/toast';
 import { joinText } from '../chat/composer/draft-content/draft-rest';
 import { readLiveComposerState } from '../chat/composer/read-live-composer-state';
 
-const busy = create<Record<string, boolean>>(() => ({}));
-const scope = (key: TaskKey) => JSON.stringify([getActiveDaemon().id, key, cloudId()]);
+const useBusyTasks = create<Record<string, boolean>>(() => ({}));
+const scope = (key: TaskKey, account: string | undefined) => JSON.stringify([getActiveDaemon().id, key, account]);
 export function useStartingTask(key: TaskKey) {
-  const id = scope(key);
-  return busy((s) => !!s[id]);
+  const account = useCloudAccount((s) => s.account?.profile.id);
+  const id = scope(key, account);
+  return useBusyTasks((s) => !!s[id]);
 }
 
 interface Started {
@@ -51,12 +53,13 @@ export function useTaskStart(port: number) {
   const aui = useAui();
   return useCallback(
     async (key: TaskKey, createSession: Create) => {
-      const id = scope(key);
-      if (busy.getState()[id]) return;
-      busy.setState({ [id]: true });
+      const id = scope(key, cloudId());
+      if (useBusyTasks.getState()[id]) return;
+      useBusyTasks.setState({ [id]: true });
       let created = false;
       try {
-        const owner = watchOwner();
+        const sameWorker = watchOwner();
+        const owner = () => sameWorker() && scope(key, cloudId()) === id;
         const turn = watchTurn();
         const main = () =>
           aui.threads.__internal_getAssistantRuntime?.()?.threads.getState().mainThreadId ??
@@ -90,7 +93,7 @@ export function useTaskStart(port: number) {
       } catch {
         mfToast.error(created ? 'Session created. Open it from the task.' : 'Couldn’t start a session');
       } finally {
-        busy.setState({ [id]: false });
+        useBusyTasks.setState({ [id]: false });
       }
     },
     [aui, port],

@@ -6,6 +6,8 @@ import { useDraftContent } from '@/features/chat/composer/draft-content/draft-co
 import { saveRestartDrafts } from '@/features/chat/runtime/restart-drafts';
 import { SessionListRouter } from '@/features/sessions/ws/session-list-router';
 import type { DaemonWsClient } from '@/lib/daemon/ws-client';
+import { useWorkerSessions } from '@/features/sessions/runtime/worker-sessions';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { forgetWorkers } from '@/lib/unsent-shelf';
 import { TranscriptScopeProvider } from '../../../messages/turn/transcript-scope';
 import { DiffBody } from '../DiffBody';
@@ -34,6 +36,17 @@ function write(name: string, text: string) {
 
 beforeEach(() => {
   forgetWorkers(() => true);
+  useWorkerSessions.setState({
+    workers: {
+      [getActiveDaemon().id]: {
+        online: true,
+        items: [{ id: 'chat-1', title: 'Changes', custom: { temporary: false } } as never],
+        projects: [],
+        unread: [],
+        bots: {},
+      },
+    },
+  });
   useDraftContent.setState({ byThread: {} });
 });
 
@@ -72,6 +85,27 @@ it('keeps it when Escape closes it and when the change leaves the screen, for th
   show();
   fireEvent.click(screen.getByRole('button', { name: 'Keep this' }));
   expect(field()).toHaveValue('Keep this');
+});
+
+it('names the other session and worker that have an unfinished diff comment', () => {
+  const { id, label } = getActiveDaemon();
+  useWorkerSessions.setState({
+    workers: {
+      [id]: {
+        online: true,
+        items: [{ id: 'chat-2', title: 'Review icons', custom: { temporary: false } } as never],
+        projects: [],
+        unread: [],
+        bots: {},
+      },
+    },
+  });
+  const other = show({ chatId: 'chat-2' });
+  write('added line 1', 'Still thinking');
+  other.unmount();
+  show();
+  expect(() => saveRestartDrafts()).toThrow(/Review icons/);
+  expect(() => saveRestartDrafts()).toThrow(new RegExp(label, 'i'));
 });
 
 const ended = () => {

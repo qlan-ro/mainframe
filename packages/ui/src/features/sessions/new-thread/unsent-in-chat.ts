@@ -14,11 +14,12 @@ import { clearOpen } from '@/features/chat/outbox/open-composers';
 import { recordsOf, placedIn, purgeChat } from '@/features/chat/outbox/outbox';
 import { isEmptyDraft, joinDrafts, takeStash, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { readDraft, writtenThreads } from '@/features/chat/runtime/take-drafts';
-import type { PendingNote } from '@/features/editor/inline-comments/pending-notes-store';
+import { usePendingNotesStore, type PendingNote } from '@/features/editor/inline-comments/pending-notes-store';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 
-type Listed = readonly { id: string; remoteId?: string }[];
+type Listed = readonly { id: string; remoteId?: string; title?: string }[];
+export const listedChat = (id: string) => readList().find((item) => item.id === id || item.remoteId === id);
 let readList: () => Listed = () => [];
 /** The open worker's session list. It knows the chat a draft became also after its controller was released. */
 export function readChatsFrom(read: () => Listed): () => void {
@@ -116,6 +117,7 @@ export function emptyBox(chatId: string) {
 
 function clearThread(thread: string) {
   startDraftGeneration(thread);
+  usePendingNotesStore.getState().clearThread(thread);
   readDraft(thread, [], true);
   clearOpen(thread);
   clearDraftConfig(thread);

@@ -1,3 +1,4 @@
+import { movePendingNotes } from '@/features/editor/inline-comments/pending-notes-store';
 import { watchOwner, requireOwner } from '../../chat/outbox/scope';
 import { moveDraft, scope } from '../../chat/outbox/outbox';
 import { archiveChat, discardChat } from '../../../lib/api/chats';
@@ -111,6 +112,7 @@ async function runWorkflow(localId: string, workflow: CreateWorkflow): Promise<{
   requireOwnedWorkflow(localId, workflow);
   await applyDraftTuning(port, workflow.chatId, cfg);
   requireOwnedWorkflow(localId, workflow);
+  movePendingNotes(localId, cfg);
   clearDraftConfig(localId);
   useNewThreadReady.getState().clearReady(localId);
   // Both first-send callers converge here, including native adapter.initialize.

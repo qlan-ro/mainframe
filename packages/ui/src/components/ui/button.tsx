@@ -50,6 +50,7 @@ type ButtonProps = React.ComponentProps<'button'> &
     saved?: boolean;
     error?: string;
     disabledReason?: string;
+    disabledReasonSide?: 'top' | 'bottom';
   };
 
 /** True for a moment after a save, so the button can say so before it reads as before. */
@@ -114,6 +115,7 @@ function Button(input: ButtonProps) {
     saved,
     error,
     disabledReason,
+    disabledReasonSide: side,
     disabled,
     ref,
     ...props
@@ -122,7 +124,7 @@ function Button(input: ButtonProps) {
   const reason = busy ? undefined : disabledReason;
   const hinted = (props as { 'data-slot'?: string })['data-slot'] === 'tooltip-trigger';
   const description = props['aria-describedby'];
-  const { attach, explanation, describedBy, show } = useButtonReason({ reason, hinted, description, ref });
+  const { attach, explanation, describedBy, show } = useButtonReason({ side, reason, hinted, description, ref });
   const savedNow = useSavedMoment(!!saved && !busy && !error && !asChild);
   const look = savedNow && variant === 'default' ? 'outline' : variant;
   return (

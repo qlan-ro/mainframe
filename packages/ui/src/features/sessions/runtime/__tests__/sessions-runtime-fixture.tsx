@@ -20,6 +20,7 @@ const toast = vi.hoisted(() => ({
   success: vi.fn(),
   warning: vi.fn(),
   dismissIfActive: vi.fn(),
+  dismiss: vi.fn(),
 }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 const connection = vi.hoisted(() => new Set<() => void>());

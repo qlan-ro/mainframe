@@ -11,7 +11,7 @@ import type { Project } from '@qlan-ro/mainframe-types';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
-import { projectColor } from '@/features/sessions/sidebar/project-color';
+import { useProjectColors } from '@/features/sessions/sidebar/project-color';
 import { ProjectAvatar } from './ProjectAvatar';
 import { ImportSessionList } from './ImportSessionList';
 
@@ -21,6 +21,7 @@ interface ProjectPickerProps {
 }
 
 function ProjectPicker({ projects, onSelect }: ProjectPickerProps) {
+  const projectColor = useProjectColors();
   const sorted = useMemo(() => [...projects].sort((a, b) => a.name.localeCompare(b.name)), [projects]);
 
   return (

@@ -1,9 +1,11 @@
 import { scope } from '@/features/chat/outbox/scope';
 import { getDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
-import { folderOf } from '@/features/sessions/new-thread/draft-place';
+import { useSyncExternalStore } from 'react';
+import { useCloudAccount } from '@/features/cloud/account';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { onWorkersForgotten } from '@/lib/unsent-shelf';
 import { create } from 'zustand';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 
 /** What was typed on some lines and is not in the message: a new comment, or an edit to one that is (same id). */
 export interface PendingNote {
@@ -27,22 +29,50 @@ interface PendingNotesState {
 
 const NO_NOTES: readonly PendingNote[] = [];
 
-function folder(thread?: string, config?: DraftCfg) {
-  const cfg = config ?? (thread && getDraftConfig(thread));
-  return cfg ? [folderOf(cfg), cfg.worktreePath, !!cfg.pendingWorktree] : [];
+function noteKey(worker: string, account: string, thread?: string, project?: string, config?: DraftCfg) {
+  return JSON.stringify([
+    worker,
+    thread,
+    project,
+    account,
+    config?.boundProjectPath,
+    config?.worktreePath,
+    !!config?.pendingWorktree,
+  ]);
 }
 
-export const noteSessionKey = (
-  threadId: string | undefined,
-  projectId: string | undefined,
-  config?: DraftCfg,
-): string =>
-  JSON.stringify([getActiveDaemon().id, threadId, projectId, scope('').account, ...folder(threadId, config)]);
+export function useNoteKey(thread: string | undefined, project: string | undefined, config: DraftCfg | undefined) {
+  const worker = useSyncExternalStore(subscribeActiveDaemon, getActiveDaemon).id;
+  const account = useCloudAccount((s) => (isWorkspace(worker) ? (s.account?.profile.id ?? '') : ''));
+  return noteKey(worker, account, thread, project, config);
+}
 
-const parts = (key: string) => JSON.parse(key) as [string, string | null, string | null];
+export function noteSessionKey(
+  thread: string | undefined,
+  project: string | undefined,
+  config = thread ? getDraftConfig(thread) : undefined,
+) {
+  const { worker, account } = scope('');
+  return noteKey(worker, account, thread, project, config);
+}
+
+export function movePendingNotes(thread: string, from: DraftCfg, to?: DraftCfg) {
+  const { worker, account } = scope('');
+  const project = from.projectId ?? undefined;
+  const before = noteKey(worker, account, thread, project, from);
+  const after = noteKey(worker, account, thread, project, to);
+  if (before === after) return;
+  usePendingNotesStore.setState((s) => {
+    const { [before]: notes, ...others } = s.bySession;
+    if (!notes) return s;
+    return { bySession: { ...others, [after]: [...(others[after] ?? []), ...notes] } };
+  });
+}
+
+const parts = (key: string) => JSON.parse(key) as [string, string | null, string | null, string];
 const isOf = (session: string, threadId: string): boolean => {
-  const [worker, id] = parts(session);
-  return id === threadId && worker === getActiveDaemon().id;
+  const [worker, id, , account] = parts(session);
+  return id === threadId && worker === getActiveDaemon().id && account === scope('').account;
 };
 
 export const usePendingNotesStore = create<PendingNotesState>((set) => {
@@ -72,16 +102,27 @@ export interface PendingGroup {
   notes: readonly PendingNote[];
 }
 
-export function hasUnplacedNotes() {
-  return Object.entries(usePendingNotesStore.getState().bySession).some(([key, notes]) => {
+export function removePending(thread: string, groups: readonly PendingGroup[]) {
+  const taken = new Set(groups.flatMap(({ notes }) => notes));
+  if (!taken.size) return;
+  usePendingNotesStore.setState(({ bySession }) => ({
+    bySession: Object.fromEntries(
+      Object.entries(bySession).map(([key, notes]) => [
+        key,
+        isOf(key, thread) ? notes.filter((note) => !taken.has(note)) : notes,
+      ]),
+    ),
+  }));
+}
+
+export function unplacedNotes() {
+  return Object.entries(usePendingNotesStore.getState().bySession).flatMap(([key, notes]) => {
     const [worker, thread, project] = parts(key);
-    if (!notes.some((note) => note.text.trim())) return false;
-    const cfg = thread && getDraftConfig(thread);
-    return (
-      !thread ||
-      worker !== getActiveDaemon().id ||
-      (!!cfg && (cfg.projectId !== project || key !== noteSessionKey(thread, project ?? undefined)))
-    );
+    if (!thread || !isOf(key, thread)) return [];
+    const cfg = getDraftConfig(thread);
+    if (!cfg || cfg.projectId === project || key !== noteSessionKey(thread, project ?? undefined, cfg)) return [];
+    const note = notes.find((n) => n.text.trim() && n.filePath);
+    return note ? [{ worker, thread, file: note.filePath }] : [];
   });
 }
 

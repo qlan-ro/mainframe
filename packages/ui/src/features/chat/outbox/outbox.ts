@@ -6,7 +6,7 @@ import { isDraftSessionId } from '@/store/layout-persist';
 import { erase, read, readAll, write } from './disk';
 import { forgetLegacy, importHeldQueue } from './import-held-queue';
 import { orphaned, type OutboxRecord, type OutboxState } from './record';
-import { belongs, isHere, scope, type Scope } from './scope';
+import { useOutboxPlace, belongs, isHere, scope, type Scope } from './scope';
 import { canWrite, opened, thisWindow, whileAbsent } from './windows';
 
 export { isHere, scope };
@@ -18,8 +18,10 @@ const all = () => useOutbox.getState().records;
 export const getRecord = (id?: string) => all().find((record) => record.id === id);
 export const recordsOf = (chat: string) => all().filter((record) => isHere(record, chat));
 export const recordsHere = () => all().filter((record) => isHere(record));
-export const useRecordsOf = (chat: string): readonly OutboxRecord[] =>
-  useOutbox(useShallow((s) => s.records.filter((record) => isHere(record, chat))));
+export function useRecordsOf(chat: string): readonly OutboxRecord[] {
+  const place = useOutboxPlace();
+  return useOutbox(useShallow((s) => s.records.filter((record) => record.chat === chat && belongs(record, place))));
+}
 
 function remember(record: OutboxRecord) {
   const others = all().filter(({ id }) => id !== record.id);
@@ -68,7 +70,7 @@ export function change(
   const current = getRecord(id);
   if (!current || current.token !== token || !states.includes(current.state)) return;
   const updated = { ...current, ...edit(current), by: current.by, id: current.id, token: keep ? token : undefined };
-  const removed = current.temporary !== false || updated.temporary === false || erase(current.id);
+  const removed = updated.temporary !== true || current.temporary === true || erase(current.id);
   const next = removed ? write(updated) : { ...updated, unsaved: true as const };
   if (durable && next.unsaved) return;
   if (!next.unsaved && current.unsaved) forgetLegacy(current.id);
@@ -106,7 +108,7 @@ export function onLeft(watcher: Left) {
   return () => void watchers.delete(watcher);
 }
 function leave(record: OutboxRecord, accepted = false) {
-  if (canWrite() && record.temporary === false && (!forgetLegacy(record.id) || !erase(record.id))) return false;
+  if (canWrite() && record.temporary !== true && (!forgetLegacy(record.id) || !erase(record.id))) return false;
   useOutbox.setState({ records: all().filter((r) => r.id !== record.id) });
   for (const watcher of watchers) watcher(record, accepted);
   return true;
@@ -193,7 +195,6 @@ export function moveDraft(draft: string, chat: string, place = scope(draft)) {
 export function closeDrafts() {
   for (const r of recordsHere()) if (isDraftSessionId(r.chat)) moveDraft(r.chat, NO_DRAFT);
 }
-export const isClosedDraft = (r: OutboxRecord) => isHere(r, NO_DRAFT);
 
 export function reopenDrafts(draft: string, boxId?: string) {
   if (!isDraftSessionId(draft)) return;

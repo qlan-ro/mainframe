@@ -175,7 +175,12 @@ export function saveBox(chat: string, box: DraftStash, durable = false) {
   if (isEmptyDraft(box) || rows.some((r) => r.token)) return;
   const [first, ...others] = rows;
   if (!first && !durable) return;
-  const record = { ...recordOf(rows, box, setup), temporary: temporaryAt(chat) };
+  const temporary = temporaryAt(chat);
+  if (temporary === undefined) {
+    if (durable) throw new Error('Cannot save a private draft.');
+    return;
+  }
+  const record = { ...recordOf(rows, box, setup), temporary };
   if (!first) return add(scope(chat), record, true);
   const next = change(first.id, ['placed'], () => record, undefined, durable);
   if (!next) throw new Error('Couldn’t save your message.');

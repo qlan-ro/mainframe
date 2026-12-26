@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PreviewHandle, Region } from '@qlan-ro/mainframe-types';
+import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
+import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { useAddToDraft } from '@/features/chat/composer/draft-content/use-add-to-draft';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { mfToast } from '@/lib/toast';
@@ -52,7 +54,23 @@ async function captureItem(handle: PreviewHandle, region?: Region, selector?: st
 const isOnPickButton = ({ target }: KeyboardEvent) =>
   target instanceof HTMLElement && target.closest('[data-testid="preview-toolbar-inspect"]') !== null;
 
-function startPicking(handle: PreviewHandle, add: ReturnType<typeof useAddToDraft>, stop: () => void): () => void {
+function listenForKeys(stop: () => void, take: () => Promise<void>) {
+  function key(event: KeyboardEvent) {
+    if (event.key === 'Escape') stop();
+    if (event.key !== 'Enter' || !isOnPickButton(event)) return;
+    event.preventDefault();
+    void take();
+  }
+  window.addEventListener('keydown', key);
+  return () => window.removeEventListener('keydown', key);
+}
+
+function startPicking(
+  thread: string | undefined,
+  handle: PreviewHandle,
+  add: ReturnType<typeof useAddToDraft>,
+  stop: () => void,
+): () => void {
   let alive = true;
   let busy = false;
   function fail() {
@@ -66,9 +84,10 @@ function startPicking(handle: PreviewHandle, add: ReturnType<typeof useAddToDraf
     busy = true;
     gate.close();
     try {
+      const current = thread && watchPlace(thread);
       const item = await captureItem(handle, region, selector);
       if (!alive) return;
-      if (!add([item])) return stop();
+      if ((current && !current()) || !add([item])) return stop();
       emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' });
       gate.arm();
     } catch {
@@ -85,32 +104,27 @@ function startPicking(handle: PreviewHandle, add: ReturnType<typeof useAddToDraf
     if (!region) stop();
     else if (gate.admits()) void take(region);
   });
-  function key(event: KeyboardEvent) {
-    if (event.key === 'Escape') stop();
-    if (event.key !== 'Enter' || !isOnPickButton(event)) return;
-    event.preventDefault();
-    void take();
-  }
-  window.addEventListener('keydown', key);
+  const unlisten = listenForKeys(stop, take);
   gate.arm();
   return () => {
     alive = false;
     gate.close();
     inspect();
     region();
-    window.removeEventListener('keydown', key);
+    unlisten();
     void handle.cancelInspect?.().catch(() => undefined);
   };
 }
 
 export function usePreviewCapture(handle: PreviewHandle | null, visible: boolean) {
+  const thread = useActiveThreadId();
   const add = useAddToDraft();
   const [owner, setOwner] = useState<typeof add | null>(null);
   const active = owner === add;
   const setActive = (value: boolean) => setOwner(value ? () => add : null);
   useEffect(() => {
-    if (handle && visible && active) return startPicking(handle, add, () => setOwner(null));
+    if (handle && visible && active) return startPicking(thread, handle, add, () => setOwner(null));
     setOwner(null);
-  }, [handle, visible, active, add]);
+  }, [handle, visible, active, add, thread]);
   return { inspectActive: active, onInspectClick: () => setActive(!active) };
 }

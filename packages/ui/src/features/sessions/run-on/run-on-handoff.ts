@@ -176,7 +176,7 @@ const blocks = (handoff: RunOnHandoff, draft?: DraftCfg) => {
 export function useRunOnHandoff(threadId: ThreadId): RunOnHandoff | null {
   const handoff = useRunOnStore((s) => s.handoff);
   const carried = useCarriedThread((s) => s.id === threadId);
-  return carried && appliesTo(handoff, threadId) ? handoff : null;
+  return threadId != null && carried && handoff?.workerId === getActiveDaemon().id ? handoff : null;
 }
 
 /** Send waits for a confirmed project, a checkout the person accepted and a pick for each additional folder. */

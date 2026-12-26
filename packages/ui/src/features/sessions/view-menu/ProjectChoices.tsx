@@ -6,7 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { ProjectAvatar } from '../ProjectAvatar';
-import { projectColor } from '../sidebar/project-color';
+import { useProjectColors } from '../sidebar/project-color';
 
 /** Pinned projects first, as in the sidebar. */
 function inSidebarOrder(projects: readonly Project[], pinned: readonly string[]): Project[] {
@@ -15,6 +15,7 @@ function inSidebarOrder(projects: readonly Project[], pinned: readonly string[])
 }
 
 function Choice({ project, shown }: { project: Project; shown: boolean }) {
+  const projectColor = useProjectColors();
   const id = useId();
   const setHidden = useSidebarPrefs((s) => s.setProjectsHidden);
   return (
