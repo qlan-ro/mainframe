@@ -75,7 +75,7 @@ it('counts the matches of the chat column as you type, steps around them and res
 it.each([
   { from: 'message', key: '{Escape}', to: 'message' },
   { from: 'transcript', key: '{Escape}', to: 'transcript' },
-  { from: 'message', key: '{Tab}{Enter}', to: 'message' },
+  { from: 'message', key: '{Tab}{Tab}{Tab}{Enter}', to: 'message' },
   { from: null, key: '{Escape}', to: 'message' },
 ])('closing with $key gives the keyboard to the $to when it came from the $from', async ({ from, key, to }) => {
   render(

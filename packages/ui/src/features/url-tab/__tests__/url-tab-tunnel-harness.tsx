@@ -15,6 +15,7 @@ import { applyPortTunnelEvent, usePortTunnelsStore } from '@/store/port-tunnels'
 import { clearUrlTunnelConsumers, releaseUrlTunnelConsumers } from '../tunnel-consumers';
 import { UrlTabInstance } from '../UrlTabInstance';
 
+vi.mock('@/features/chat/runtime/use-active-thread-id', () => ({ useActiveThreadId: () => 'chat' }));
 vi.mock('@/features/chat/composer/draft-content/use-add-to-draft', () => {
   const add = vi.fn();
   return { useAddToDraft: () => add };

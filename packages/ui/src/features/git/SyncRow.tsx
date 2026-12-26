@@ -3,8 +3,8 @@ import { ArrowDown, ArrowUp, Check, CircleAlert, X, type LucideIcon } from 'luci
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { FadeLabel } from '@/components/ui/fade-label';
-
 import type { PushRejection } from './use-branch-actions';
+
 interface SyncRowProps {
   rejection?: PushRejection;
   branch: BranchInfo | undefined;
@@ -50,14 +50,14 @@ function nextStep({ rejection, branch, checking, failed, retry, onPull, onPush }
   }
   if (branch?.ahead)
     return { Icon: ArrowUp, label: `Push ${commits(branch.ahead)}`, detail: name, run: () => onPush(name) };
-  return { Icon: Check, label: branch ? 'Up to date' : 'Sync', detail: name };
+  return branch
+    ? { Icon: Check, label: 'Up to date', detail: name, run: retry }
+    : { Icon: Check, label: 'Sync', detail: '' };
 }
 
-function blocked(props: SyncRowProps, run: SyncStep['run']) {
-  if (props.busy) return 'Another Git action is running.';
-  if (run) return;
-  if (props.checking) return 'Wait for Git to finish checking.';
-  return props.branch ? 'There are no commits to pull or push.' : 'No branch is selected.';
+function blocked({ busy, checking, branch }: SyncRowProps, run: SyncStep['run']) {
+  if (busy) return 'Another Git action is running.';
+  if (!run && !checking && !branch) return 'No branch is selected.';
 }
 
 /** The one thing to do next with the current branch: check again, publish, pull or push. */

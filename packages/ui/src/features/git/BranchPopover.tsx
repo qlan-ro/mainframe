@@ -2,11 +2,12 @@ import { useBranchSessions } from './use-branch-sessions';
 import { requestGitConfirm } from './git-confirm';
 import { useBranchRefresh } from './use-branch-refresh';
 import { MergePreview } from './MergePreview';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import type { ConflictFile } from '@qlan-ro/mainframe-types';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
-import { useBranchActions } from './use-branch-actions';
+import { mfToast } from '@/lib/toast';
+import { useBranchActions, type PushRejection } from './use-branch-actions';
 import { useNewSessionAction } from './use-new-session-action';
 import { BranchListView } from './BranchListView';
 import { ConflictDialog } from './ConflictDialog';
@@ -101,6 +102,14 @@ function ScopedPopover({
       setConflictOpen(true);
     }
   }, [open, hasConflict, onOpenChange, started]);
+
+  // The sync row shows the reason only while the menu is open.
+  const sayPushFailed = useEffectEvent(({ branch, reason }: PushRejection) => {
+    if (!open) mfToast.error(`Couldn’t push ${branch}`, { description: reason });
+  });
+  useEffect(() => {
+    if (rejection) sayPushFailed(rejection);
+  }, [rejection]);
 
   const closeConflicts = useCallback(() => {
     setStarted(false);
