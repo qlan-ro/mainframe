@@ -19,6 +19,7 @@ import { usePairLink } from '../lib/pair-link';
 import { ConnectionOverlay } from '../components/ConnectionOverlay';
 import { ThemedStatusBar } from '../components/ThemedStatusBar';
 import { RootStack } from '../components/RootStack';
+import { ArchiveWorktreeSheet } from '../components/sessions/ArchiveWorktreeSheet';
 import { ToastHost } from '../components/ui/toast';
 import { VoiceHost } from '../components/voice/VoiceHost';
 import { settingsHydrated, useSettingsStore } from '../store/settings';
@@ -83,6 +84,7 @@ function ConnectedLayout() {
           <RootStack />
         </TranscriptContainer>
         <VoiceHost />
+        <ArchiveWorktreeSheet />
         <ConnectionOverlay />
         <ScannedWorker />
       </BottomSheetModalProvider>
