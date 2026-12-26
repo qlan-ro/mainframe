@@ -48,6 +48,7 @@ import { ReviewCommentCard } from './ReviewCommentCard';
 import { PlanApprovedMarker } from './PlanApprovedMarker';
 import { parsePlanUserMessage } from '@qlan-ro/mainframe-client-core/transcript/messages/plan-message';
 import { AgentMessageCard } from './AgentMessageCard';
+import { SendFailureNotice } from './SendFailureNotice';
 import { parseAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { userMessageWireId } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
 
@@ -194,6 +195,16 @@ function UserMessageImpl() {
               {body && <UserBubble>{body}</UserBubble>}
               {extras}
             </>
+          )}
+
+          {meta.error != null && (
+            <SendFailureNotice
+              error={meta.error}
+              clientId={meta.clientId}
+              remedy={meta.remedy}
+              attachmentsRestored={meta.attachmentsRestored}
+              deliveryUnknown={meta.deliveryUnknown}
+            />
           )}
         </MessageContent>
       </Message>

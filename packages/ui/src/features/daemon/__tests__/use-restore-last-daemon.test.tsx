@@ -44,7 +44,7 @@ it.each<[what: string, expected: boolean, act: () => void]>([
   ['nothing', true, () => {}],
   ['a session was opened', false, () => void takeTurn()],
   ['another worker was chosen', false, () => setActiveDaemon({ ...getActiveDaemon(), id: 'den' })],
-  ['a message was started', false, () => void renderHook(() => useOpenComposer('chat-1', () => written))],
+  ['a message was started', false, () => void renderHook(() => useOpenComposer('chat-1', () => written, vi.fn()))],
 ])('goes to the last worker once it is reachable, unless something happened first: %s', (_what, expected, happen) => {
   setLastDaemonId('studio');
   const switchTo = vi.fn();

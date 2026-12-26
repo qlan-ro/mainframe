@@ -1,4 +1,3 @@
-import { describeSendError } from '../describe-send-error';
 /** A written send whose reply a dropped connection lost: never sent again by itself; Retry sends the same prompt. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
@@ -48,14 +47,14 @@ async function afterLostReplies(...texts: string[]) {
 }
 
 it('sends nothing by itself once the session is back, and says the message may be in already', async () => {
-  const { ctrl, requests, pending } = await afterLostReplies('ship it');
+  const { ctrl, requests } = await afterLostReplies('ship it');
 
   expect(requests()).toHaveLength(1);
-  expect(projectChatThreadMessages(ctrl.getState())).toHaveLength(0);
-  expect(pending()[0]).toMatchObject({ status: 'failed', deliveryUnknown: true });
-  expect(describeSendError(pending()[0]!.error, { attachmentsRestored: false })).toContain(
-    'may be in the conversation already',
-  );
+  const [bubble] = projectChatThreadMessages(ctrl.getState()).slice(-1);
+  expect(bubble?.metadata?.custom?.mainframe).toMatchObject({
+    deliveryUnknown: true,
+    error: expect.stringContaining('may be in the conversation already'),
+  });
 });
 
 it('retries it as the same prompt under the same key, with the files it uploaded before', async () => {

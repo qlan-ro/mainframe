@@ -16,7 +16,11 @@ interface Where {
 export function useComposerDraft(runtime: AssistantRuntime, { threadId, ownsComposer, shownInTab }: Where): void {
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
-  useOpenComposer(threadId, () => runtimeRef.current.thread?.composer?.getState());
+  useOpenComposer(
+    threadId,
+    () => runtimeRef.current.thread?.composer?.getState(),
+    () => runtimeRef.current.thread?.composer?.setText(''),
+  );
 
   // Only the composer the user sees takes it (`useChatRuntimeHook`): a chat open
   // in a workspace tab restores there instead (`DraftKeeper`).

@@ -1,4 +1,3 @@
-import { describeSendError, sendRemedyOf } from '../describe-send-error';
 /**
  * The user turns `TranscriptProjector` adds after the confirmed transcript: steers the agent has not
  * picked up yet, then the optimistic sends. Plain queued messages are rows in the composer instead.
@@ -13,6 +12,7 @@ import {
   type ChatStateEvent,
   type PendingUserMessage,
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import { dropUnsent, holdUnsent } from '../../composer/unsent/unsent-store';
 import { TranscriptProjector } from '../transcript-projector';
 
 const IMAGE = { name: 'shot.png', mediaType: 'image/png', data: 'aGVsbG8=' };
@@ -75,7 +75,7 @@ it('shows a steer’s attachments from the local previews, or a placeholder, unt
   expect(stateAfter(...steered, notListedYet, queue()).queuedAttachmentPreviews).toEqual({ 'att-2': FILE });
 });
 
-it('shows the optimistic sends last, oldest first, and keeps failed queued sends out of the transcript', () => {
+it('shows the optimistic sends last, oldest first, and one that only queues once it failed', () => {
   const events = [
     confirmed('a1', 'assistant'),
     sending('steer', 2, { sendMeta: { delivery: 'steer' } }),
@@ -96,10 +96,10 @@ it('shows the optimistic sends last, oldest first, and keeps failed queued sends
   expect(steered!.metadata.custom.mainframe).toEqual({ pending: true, clientId: 'steer', steered: true });
 
   const afterFailure = project(...events, failed('queues', new Error('boom')));
-  expect(afterFailure.map(({ id }) => id).slice(2)).toEqual(['local:plain', 'local:steer']);
+  expect(afterFailure.map(({ id }) => id).slice(2)).toEqual(['local:plain', 'local:steer', 'local:queues']);
 });
 
-it('shows a pending send’s files from the composer’s bytes, until it fails', () => {
+it('shows a pending send’s files from the composer’s bytes, until it fails: a retry sends the text only', () => {
   const pending = sending('p1', 1, { attachments: [IMAGE, FILE] });
   const [turn] = project(pending);
   expect(turn!.content).toEqual([{ type: 'text', text: 'text p1' }, IMAGE_PART]);
@@ -117,7 +117,8 @@ it('shows a pending send’s files from the composer’s bytes, until it fails',
   });
 
   const [afterFailure] = project(pending, failed('p1', new Error('boom')));
-  expect(afterFailure).toBeUndefined();
+  expect(afterFailure!.content).toEqual([{ type: 'text', text: 'text p1' }]);
+  expect(afterFailure!.attachments).toEqual([]);
 });
 
 it.each<[string, ChatStateEvent[]]>([
@@ -186,6 +187,20 @@ it.each<[string, unknown, string, { restored?: boolean; remedy?: string }?]>([
   ],
   ['a refusal without one', refusal({ reason: 'boom' }), 'boom'],
 ])('says why a send failed: %s', (_why, error, sentence, { restored = false, remedy } = {}) => {
-  expect(describeSendError(error, { attachmentsRestored: restored })).toBe(sentence);
-  expect(sendRemedyOf(error)).toBe(remedy);
+  const events = [sending('p1', 1), failed('p1', error)];
+  if (restored) events.push({ type: 'local.message.attachments_restored', clientId: 'p1' });
+  const [turn] = project(...events);
+  expect(turn!.metadata.custom.mainframe).toEqual({
+    ...{ pending: true, clientId: 'p1', error: sentence },
+    ...{ remedy, attachmentsRestored: restored },
+  });
+});
+
+it('drops a failed send from the transcript only while the message box has its unsent row', () => {
+  const draft = { text: 'text p1', items: [], attachments: [], references: {} };
+  const unsentId = holdUnsent({ threadId: 'chat-1', draft, sent: [] });
+  const events = [sending('p1', 1, { unsentId }), sending('p2', 2), failed('p1', 'no'), failed('p2', 'no')];
+  expect(project(...events).map(({ id }) => id)).toEqual(['local:p2']);
+  dropUnsent(unsentId);
+  expect(project(...events).map(({ id }) => id)).toEqual(['local:p1', 'local:p2']);
 });

@@ -111,9 +111,9 @@ it.each([
     shown: ['row other', 'bubble 1', 'bubble 2'],
   },
   {
-    name: 'the first failed and the queue still lists it',
+    name: 'the first failed: its failure stays in sight',
     events: (ids: string[], clientIds: string[]) => [rows(ids[0]!), failFirst(clientIds)],
-    shown: ['row 1', 'bubble 2'],
+    shown: ['row 1', 'bubble 1', 'bubble 2'],
   },
 ])('shows two steers of the same words once each when $name', async ({ events, shown }) => {
   const rig = makeHost({ running: true });

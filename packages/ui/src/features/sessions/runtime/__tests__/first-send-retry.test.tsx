@@ -1,4 +1,4 @@
-/** A failed first message has two remedies, its bubble's Retry and its notice's Restore; only one of them may take it. */
+/** A failed first message has two remedies in its notice, Send now and Edit; only one of them may take it. Without a notice its bubble has Retry. */
 import {
   contentOf,
   EMPTY,
@@ -38,7 +38,9 @@ async function failFirst(error: unknown = refusal('No')) {
   await send();
   return id;
 }
-const bubble = (which = 'retry') => screen.getByTestId(`chat-user-message-${which}`);
+/** The one place that offers to send it again: its notice, else its bubble. */
+const bubble = (which = 'retry') =>
+  notices().length ? notice('retry') : screen.getByTestId(`chat-user-message-${which}`);
 const notice = (action: string) => within(notices()[0]!).getByTestId(`composer-unsent-${action}`);
 /** Presses in one go, before any repaint. */
 const pressAll = async (...buttons: HTMLElement[]) => {
@@ -131,7 +133,7 @@ it.each<[string, object, () => void]>([
   expect(screen.queryByTestId('chat-user-message-retry')).toBeNull();
 });
 
-it('in the transcript, each failure shows once above the field and once on the message, until Retry goes through', async () => {
+it('a failure shows once, above the field and not in the transcript, until it goes through', async () => {
   const { showChat } = mount();
   await openDraft();
   await type('first');
@@ -139,11 +141,10 @@ it('in the transcript, each failure shows once above the field and once on the m
   await send();
   await showChat();
   const column = region('chat column');
-  const retryThere = () => column.getByTestId('chat-user-message-retry');
+  const retryThere = () => column.getByTestId('composer-unsent-retry');
   const expectOneOfEach = () => {
     expect(notices('chat column')).toHaveLength(1);
-    expect(column.getAllByTestId('chat-user-message-send-failed')).toHaveLength(1);
-    expect(column.getAllByTestId('chat-user-message-send-error')).toHaveLength(1);
+    expect(column.queryByTestId('chat-user-message-send-failed')).toBeNull();
     expect(column.getAllByText('first')).toHaveLength(1);
   };
   expectOneOfEach();
