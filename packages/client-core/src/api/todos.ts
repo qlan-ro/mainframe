@@ -37,7 +37,6 @@ export interface CreateTodoInput {
   title: string;
   body?: string;
   status?: TodoStatus;
-  resolution?: TodoResolution | null;
   type?: TodoType;
   priority?: TodoPriority;
   labels?: string[];
@@ -45,7 +44,7 @@ export interface CreateTodoInput {
   milestone?: string;
   dependencies?: number[];
 }
-export type UpdateTodoInput = Partial<CreateTodoInput>;
+export type UpdateTodoInput = Partial<Omit<CreateTodoInput, 'requestId'>> & { resolution?: TodoResolution | null };
 export interface AttachmentMeta {
   id: string;
   filename: string;

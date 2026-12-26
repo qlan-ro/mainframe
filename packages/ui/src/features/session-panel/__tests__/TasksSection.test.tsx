@@ -141,6 +141,7 @@ describe('TasksSection — adding a task', () => {
     await waitFor(() => expect(input()).toHaveValue(''));
     expect(fake.api.createTodo).toHaveBeenCalledExactlyOnceWith(31415, {
       title: 'Ship the panel',
+      requestId: expect.any(String),
       projectId: 'proj-1',
     });
   });
@@ -153,6 +154,34 @@ describe('TasksSection — adding a task', () => {
     expect(input()).toHaveValue('Ship the panel');
     fireEvent.change(input(), { target: { value: 'Ship the panels' } });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps only the image that failed and retries on the same task after a lost reply', async () => {
+    mount();
+    fake.api.createTodo.mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(todo(21, 'Check images'));
+    fake.api.uploadAttachment
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValue(undefined);
+    paste('first.png');
+    await waitFor(() => expect(chip()).toHaveTextContent('1 attachment'));
+    paste('second.png');
+    await waitFor(() => expect(chip()).toHaveTextContent('2 attachments'));
+    enter('Check images');
+    await screen.findByRole('alert');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    await waitFor(() => expect(chip()).toHaveTextContent('1 attachment'));
+    const [first, retry] = fake.api.createTodo.mock.calls;
+    expect(first?.[1].requestId).toBeTruthy();
+    expect(retry?.[1].requestId).toBe(first?.[1].requestId);
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    await waitFor(() => expect(chip()).toBeNull());
+    expect(fake.api.createTodo).toHaveBeenCalledTimes(2);
+    expect(fake.api.uploadAttachment.mock.calls.map(([, id, file]) => [id, file.filename])).toEqual([
+      ['todo-21', 'first.png'],
+      ['todo-21', 'second.png'],
+      ['todo-21', 'second.png'],
+    ]);
   });
 
   it('uploads the images pasted into it, which can be discarded before', async () => {

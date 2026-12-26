@@ -71,6 +71,7 @@ function QuickAddRow({ port, projectId }: { port: number; projectId: string }) {
           data-noring
           value={quick.draft}
           disabled={quick.adding}
+          readOnly={quick.saved}
           onChange={(event) => quick.setDraft(event.target.value)}
           onPaste={quick.onPaste}
           onKeyDown={quick.onKeyDown}
@@ -156,7 +157,7 @@ export function TasksSection() {
         <PanelEmpty data-testid="session-panel-tasks-no-project">No active project</PanelEmpty>
       ) : (
         <>
-          <QuickAddRow port={port} projectId={projectId} />
+          <QuickAddRow key={projectId} port={port} projectId={projectId} />
           <LoadStatus entry={entry} empty={active.length === 0} onRetry={() => void load(port, projectId)} />
           {(all ? active : active.slice(0, TASKS_SHOWN)).map((task) => (
             <Hint key={task.id} label={task.title}>

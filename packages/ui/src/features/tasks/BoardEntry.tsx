@@ -22,14 +22,19 @@ export function BoardEntry({ port, projects }: { port: number; projects: FilterO
     setError('');
     try {
       const shared = projectAccess(id);
+      request.current ||= crypto.randomUUID();
       if (shared) {
-        request.current ||= crypto.randomUUID();
         await shared.account.api.createIssue(shared.project.id, { title: title.trim(), requestId: request.current });
         void refreshCloud();
       } else if (hasBinding(null, id)) {
         setError('Reconnect to this project to add a team task.');
         return;
-      } else await create(port, { projectId: id, title: title.trim(), priority: 'medium', type: 'feature' }, id);
+      } else
+        await create(
+          port,
+          { requestId: request.current, projectId: id, title: title.trim(), priority: 'medium', type: 'feature' },
+          id,
+        );
       setTitle('');
       request.current = '';
     } catch {

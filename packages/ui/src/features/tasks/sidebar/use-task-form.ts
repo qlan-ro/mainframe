@@ -91,6 +91,8 @@ export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Optio
   const { create, update, remove } = useTodosStore();
   const [initial] = useState(() => fieldsOf(todo));
   const [fields, setFields] = useState(initial);
+  const [requestId] = useState(() => crypto.randomUUID());
+  const [created, setCreated] = useState('');
   const [saving, setSaving] = useState(false);
   const [unknownLabel, setUnknownLabel] = useState('');
   const labelInput = useRef<HTMLInputElement>(null);
@@ -112,9 +114,18 @@ export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Optio
     }
     setSaving(true);
     try {
-      if (todo) await update(port, todo.id, toInput(fields, labels), projectId);
-      const { id } = todo ?? (await create(port, toInput(fields, labels), projectId));
-      await Promise.all(pending.map(({ id: _, ...file }) => uploadAttachment(port, id, file)));
+      const input = toInput(fields, labels);
+      let id = todo?.id ?? created;
+      if (id) await update(port, id, input, projectId);
+      else {
+        const { resolution: _, ...fieldsToCreate } = input;
+        id = (await create(port, { ...fieldsToCreate, requestId }, projectId)).id;
+        setCreated(id);
+      }
+      for (const { id: fileId, ...file } of pending) {
+        await uploadAttachment(port, id, file);
+        attachments.setPending((files) => files.filter((f) => f.id !== fileId));
+      }
       onClose();
     } catch (err) {
       console.warn('[tasks] save task failed', err);
@@ -131,5 +142,5 @@ export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Optio
 
   const changed = pending.length > 0 || JSON.stringify(fields) !== JSON.stringify(initial);
   const askLabel = unknownLabel !== '' && unknownLabel === fields.labelDraft;
-  return { ...attachments, fields, set, askLabel, labelInput, changed, saving, submit, destroy };
+  return { ...attachments, created, fields, set, askLabel, labelInput, changed, saving, submit, destroy };
 }
