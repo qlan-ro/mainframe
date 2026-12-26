@@ -72,7 +72,10 @@ export const groups: CaptureGroup[] = [
         id: 'new-session-typed',
         caption: '**Ready to send.** Send turns into a filled ↑; the field draws the card’s focus line (C3, C8).',
         crop: around(40),
-        setup: async ({ page }) => field(page).fill('Fix the quota reset after the machine sleeps'),
+        setup: async ({ page }) => {
+          await page.locator('[data-testid^="sessions-welcome-task-"]').first().click();
+          await field(page).fill('Fix the quota reset after the machine sleeps');
+        },
       },
       {
         id: 'new-worktree',
@@ -134,7 +137,6 @@ export const groups: CaptureGroup[] = [
           await page.getByTestId('editor-code').locator('.cm-line').first().click();
           await page.getByTestId('editor-code').locator('.cm-line').first().click({ button: 'right' });
           await page.getByTestId('editor-context-menu-add-context').click();
-          await page.getByTestId('composer-note-add').click();
           await page.getByTestId('composer-note-input').fill('Keep the greeting');
           await page.getByTestId('composer-note-input').press('Enter');
           await page.getByTestId('surface-rail-workspace').click();
