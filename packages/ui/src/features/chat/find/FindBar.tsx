@@ -1,6 +1,5 @@
 import { FindResults } from './FindResults';
-import { useContext } from 'react';
-import React, { useEffect, useRef, useCallback } from 'react';
+import React, { useContext, useEffect, useRef, useCallback } from 'react';
 import { X, ChevronUp, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { findPosition, FindContext } from './find-in-chat-store';
@@ -29,7 +28,7 @@ function useFindFocus() {
     useFind.getState().close();
     target?.focus({ preventScroll: true });
     if (!target || document.activeElement !== target) focusVisibleComposer();
-  }, []);
+  }, [useFind]);
   return { inputRef, onFocus, close };
 }
 
@@ -90,31 +89,33 @@ export function FindBar(): React.ReactElement | null {
   return (
     <div
       data-testid="find-bar"
-      className="relative flex items-center gap-2 border-b border-border bg-card px-[12px] py-[6px] text-xs"
+      className="relative flex items-center gap-2 border-b border-border bg-card px-[12px] py-[6px] text-[12px]"
     >
-      <input
-        ref={inputRef}
-        data-testid="thread-find-input"
-        type="text"
-        value={query}
-        onChange={(event) => {
-          setList(true);
-          setRoot(event.target.closest('[data-testid="chat-thread"]'));
-          setQuery(event.target.value);
-        }}
-        onFocus={onFocus}
-        onKeyDown={handleKeyDown}
-        placeholder="Find in chat…"
-        aria-label="Find in chat"
-        className={cn(
-          'min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-sm text-foreground',
-          'placeholder:text-muted-foreground focus:focus-line-inset',
-        )}
-      />
-      <span className="min-w-[3rem] shrink-0 text-center text-muted-foreground">
-        {query ? (count ? `${current} of ${count}` : 'No results in messages') : ''}
-      </span>
-      {loading && <span role="status">Searching...</span>}
+      <div className="relative flex min-w-0 flex-1 items-center rounded border border-border bg-background focus-within:focus-line-inset">
+        <input
+          ref={inputRef}
+          data-testid="thread-find-input"
+          type="text"
+          value={query}
+          onChange={(event) => {
+            setList(true);
+            setRoot(event.target.closest('[data-testid="chat-thread"]'));
+            setQuery(event.target.value);
+          }}
+          onFocus={onFocus}
+          onKeyDown={handleKeyDown}
+          placeholder="Find in chat…"
+          aria-label="Find in chat"
+          className={cn(
+            'min-w-0 flex-1 bg-transparent outline-none px-2 py-1 text-sm text-foreground',
+            'placeholder:text-muted-foreground',
+          )}
+        />
+        <span className="min-w-0 truncate pr-2 text-center text-muted-foreground">
+          {query ? (count ? `${current} of ${count}` : 'No results in messages') : ''}
+        </span>
+      </div>
+      {loading && <span role="status">Searching…</span>}
       {truncated && <span data-testid="thread-find-limit">Stepping through the newest 2,000 matches</span>}
       {error && <span role="alert">{error}</span>}
       {list && query && !!matches.length && <FindResults root={root} onChoose={choose} />}

@@ -208,6 +208,17 @@ const area: CaptureArea = {
             await page.getByTestId('chat-assistant-message').first().hover();
           },
         },
+        {
+          id:'find',
+          caption:'**Find in chat.** Review matching lines, then press Enter to keep reading there.',
+          crop:COLUMN,
+          setup:async({page})=>{
+            await page.keyboard.press('Meta+f');
+            await page.getByTestId('thread-find-input').fill('quota');
+            await page.getByTestId('chat-find-results').waitFor();
+            await parkPointer(page);
+          },
+        },
       ],
     },
     {
