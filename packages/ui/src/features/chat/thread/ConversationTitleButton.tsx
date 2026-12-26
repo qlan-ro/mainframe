@@ -33,7 +33,7 @@ export function ConversationTitleButton({ title }: { title: ConversationTitle })
         </>
       )}
       {Icon && <Icon aria-hidden className="text-muted-foreground" />}
-      <FadeLabel tooltipDelay={600}>{name}</FadeLabel>
+      <FadeLabel>{name}</FadeLabel>
       <ChevronDown aria-hidden className="text-muted-foreground" />
     </Button>
   );

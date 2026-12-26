@@ -35,11 +35,7 @@ export function GuestHeader({ kind, name, projectId, projectName, note, children
       <div className="flex min-w-0 flex-1 items-center gap-1">
         <ConversationTitleButton title={{ kind, name, projectName: projectName ?? listed }} />
         {note && (
-          <FadeLabel
-            tooltipDelay={600}
-            data-testid="chat-header-note"
-            className="flex-1 text-meta text-muted-foreground"
-          >
+          <FadeLabel data-testid="chat-header-note" className="flex-1 text-meta text-muted-foreground">
             {note}
           </FadeLabel>
         )}

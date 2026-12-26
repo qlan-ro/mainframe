@@ -80,7 +80,7 @@ const levelsShown = ({ row }: PickerRowProps) => effortLevels(row.model).length 
 
 function FavouriteStar(props: PickerRowProps) {
   return (
-    <Hint label={`${props.favourite ? 'Remove from' : 'Add to'} Favourites (${FAVOURITE_CHORD})`}>
+    <Hint fixedChord={FAVOURITE_CHORD} label={`${props.favourite ? 'Remove from' : 'Add to'} Favourites`}>
       <span
         aria-hidden
         data-testid={`composer-model-favourite-${props.row.model.id}`}

@@ -27,7 +27,7 @@ function PathLinks({ title, parent, project }: PathProps) {
             className="max-w-[18cqi] min-w-0 shrink px-1 font-normal"
             onClick={project}
           >
-            <FadeLabel tooltipDelay={600}>{title.projectName}</FadeLabel>
+            <FadeLabel>{title.projectName}</FadeLabel>
           </Button>
           /
         </>
@@ -42,7 +42,7 @@ function PathLinks({ title, parent, project }: PathProps) {
             aria-label={'Open parent session. ' + parent.text}
             onClick={parent.onActivate}
           >
-            <FadeLabel tooltipDelay={600}>{parent.name ?? parent.text}</FadeLabel>
+            <FadeLabel>{parent.name ?? parent.text}</FadeLabel>
           </Button>
           /
         </>
@@ -110,7 +110,7 @@ function NamedSession({ title, item }: { title: ConversationTitle; item: Session
           <TitleButtons anchor={anchor} more={more} title={title} />
         </div>
       </SessionContextMenu>
-      <TitleBarButton testId="session-search" label="Search" hint="Search (⌘K)" onClick={openSearch}>
+      <TitleBarButton testId="session-search" label="Search" shortcut="app.search-palette" onClick={openSearch}>
         <Search />
       </TitleBarButton>
     </div>
@@ -132,7 +132,7 @@ function TitleButtons({
         onClick={showMenu}
         className="min-w-0 shrink gap-1 px-2 text-body"
       >
-        <FadeLabel tooltipDelay={600}>{title.name}</FadeLabel>
+        <FadeLabel>{title.name}</FadeLabel>
         <ChevronDown className="@max-[26rem]/trailing:hidden" />
       </Button>
       <TitleBarButton

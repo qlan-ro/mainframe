@@ -68,7 +68,6 @@ function PhaseRow({ view, position, onOpen }: { view: PhaseView; position: numbe
       <div className="flex h-6 items-center gap-2">
         <StatusGlyph status={view.status} />
         <FadeLabel
-          tooltipDelay={300}
           className={cn(
             'flex-1',
             view.status === 'running' && 'font-medium text-foreground',

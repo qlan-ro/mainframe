@@ -162,14 +162,7 @@ function TabPill({
             !isActive && live && 'right-8.5',
           )}
         >
-          <Hint
-            label={
-              <>
-                Close {title}
-                {closeChord && <kbd>{closeChord}</kbd>}
-              </>
-            }
-          >
+          <Hint fixedChord={closeChord} label={`Close ${title}`}>
             <Button
               data-testid={`workspace-tab-close-${tab.id}`}
               {...TAB_CLOSE_ATTR}

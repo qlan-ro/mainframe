@@ -15,16 +15,23 @@ interface HintProps extends Placement {
   side?: ComponentPropsWithoutRef<typeof TooltipContent>['side'];
   sideOffset?: number;
   shortcut?: ShortcutId;
+  fixedChord?: string | null;
+  visibleLabel?: React.RefObject<HTMLElement | null>;
 }
 
 export function Hint(props: HintProps) {
-  if (props.shortcut) return <ShortcutHint {...props} shortcut={props.shortcut} />;
-  return <ControlHint {...props} />;
+  const { fixedChord, ...other } = props;
+  if (fixedChord) return <ChordHint {...other} chord={fixedChord} inside />;
+  if (props.shortcut) return <ShortcutHint {...other} shortcut={props.shortcut} />;
+  return <ControlHint {...other} />;
 }
 
 function ShortcutHint({ shortcut, ...props }: HintProps & { shortcut: ShortcutId }) {
-  const revealed = useIndexHintsStore((s) => s.revealed);
   const chord = useKeybindingsStore(() => chordHint(shortcut));
+  return <ChordHint {...props} chord={chord} />;
+}
+function ChordHint({ chord, ...props }: HintProps & { chord: string | null; inside?: boolean }) {
+  const revealed = useIndexHintsStore((s) => s.revealed);
   const key = chord?.replace(/^(⌘|Ctrl\+)/, '');
   return <ControlHint {...props} chord={chord} badge={revealed && key !== chord ? key : undefined} />;
 }
@@ -36,15 +43,17 @@ function ControlHint({
   sideOffset = 8,
   chord,
   badge,
+  inside,
+  visibleLabel,
   ...placement
-}: HintProps & { chord?: string | null; badge?: string }) {
+}: HintProps & { chord?: string | null; badge?: string; inside?: boolean }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<string>();
   const slot = useMemo(() => ({ setReason, show: () => setOpen(true) }), []);
   if (!chord && (!label || label === (children.props as { children?: ReactNode }).children)) return children;
   return (
     <HintReasonContext value={slot}>
-      <Tooltip open={open} onOpenChange={setOpen}>
+      <Tooltip open={open} onOpenChange={(next) => setOpen(next && (!!chord || !visibleLabel?.current?.offsetWidth))}>
         <TooltipTrigger
           asChild
           data-shortcut={badge}
@@ -52,7 +61,11 @@ function ControlHint({
             badge &&
             cn(
               'relative after:pointer-events-none after:absolute after:z-50 after:rounded-sm after:bg-tooltip after:px-1 after:text-meta after:text-tooltip-foreground after:shadow-tooltip after:content-[attr(data-shortcut)]',
-              side === 'top' ? 'after:bottom-full' : 'after:top-full',
+              inside
+                ? 'after:top-1/2 after:left-1/2 after:-translate-1/2'
+                : side === 'top'
+                  ? 'after:bottom-full'
+                  : 'after:top-full',
             )
           }
         >
