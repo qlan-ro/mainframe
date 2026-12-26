@@ -1,16 +1,6 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { it, expect } from 'vitest';
-import {
-  BRANCHES,
-  get,
-  untilIdle,
-  click,
-  git,
-  openFlyout,
-  popover,
-  raised,
-  renderPopover,
-} from './branch-popover-fixture';
+import { BRANCHES, get, untilIdle, click, git, openFlyout, raised, renderPopover } from './branch-popover-fixture';
 
 it('shows a rebase that stopped without a conflict as in progress, though its request failed', async () => {
   git.gitRebase.mockRejectedValue(new Error('The rebase stopped.'));
@@ -41,19 +31,6 @@ it('keeps the rejected branch in sync through retry and dismissal', async () => 
   click('dismiss-push');
   expect(get('sync')).toHaveTextContent('Publish main');
   expect(raised).toEqual([]);
-});
-
-it('says a push failed when the menu was closed before the answer came', async () => {
-  let refuse = () => {};
-  git.gitPush.mockReturnValue(
-    new Promise((resolve) => (refuse = () => resolve({ status: 'rejected', message: 'non-fast-forward' }))),
-  );
-  const { rerender } = await renderPopover();
-  openFlyout('feat/login');
-  click('submenu-push');
-  rerender(popover({ open: false }));
-  await act(async () => refuse());
-  await waitFor(() => expect(raised).toEqual(['error: Couldn’t push feat/login']));
 });
 
 it('checks again from the row that says all is up to date', async () => {

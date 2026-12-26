@@ -5,12 +5,14 @@ import { getGitStatus, gitMerge, gitPreviewMerge } from '@/lib/api/git';
 import type { GitScope } from '@/lib/api/git';
 import { mfToast } from '@/lib/toast';
 import { requestGitConfirm } from './git-confirm';
+import { toastConflicts, type MenuView } from './use-menu-view';
 
 interface MergeActionProps {
   port: number;
   projectId: string;
   scope: string | GitScope | undefined;
   current: string | undefined;
+  menu?: MenuView;
   loadBranches: () => Promise<void>;
   withBusy: (title: string, action: () => Promise<void>) => Promise<boolean>;
 }
@@ -34,7 +36,15 @@ function confirmDirty(branch: string, current: string | undefined, count: number
   });
 }
 
-export function useMergeAction({ port, projectId, scope, current, loadBranches, withBusy }: MergeActionProps) {
+/** In place of the preview, which goes with the menu. */
+function toastPreview(branch: string, current: string | undefined): void {
+  mfToast.error(`Couldn’t merge ${branch}`, {
+    description: `It has conflicts with ${current}. Nothing was merged.`,
+  });
+}
+
+export function useMergeAction(props: MergeActionProps) {
+  const { port, projectId, scope, current, menu, loadBranches, withBusy } = props;
   /** True when the merge may start now. */
   const tryOut = useCallback(
     async (branch: string, preview: (files: ConflictFile[]) => void): Promise<boolean> => {
@@ -46,13 +56,14 @@ export function useMergeAction({ port, projectId, scope, current, loadBranches, 
         return confirmUnchecked(branch, current, error);
       }
       if (files.length) {
-        preview(files);
+        if (menu?.() === 'gone') toastPreview(branch, current);
+        else preview(files);
         return false;
       }
       const dirty = await getGitStatus(port, projectId, scope);
       return dirty.length === 0 || confirmDirty(branch, current, dirty.length);
     },
-    [port, projectId, scope, current],
+    [port, projectId, scope, current, menu],
   );
 
   return useCallback(
@@ -64,9 +75,9 @@ export function useMergeAction({ port, projectId, scope, current, loadBranches, 
           const { insertions, deletions } = result.summary;
           const detail = insertions || deletions ? `+${insertions} -${deletions}` : undefined;
           mfToast.success(`Merged ${branch}${detail ? ` (${detail})` : ''}`);
-        }
+        } else if (menu?.() === 'gone') toastConflicts('Merge', branch);
         await loadBranches();
       }),
-    [port, projectId, scope, tryOut, loadBranches, withBusy],
+    [port, projectId, scope, menu, tryOut, loadBranches, withBusy],
   );
 }

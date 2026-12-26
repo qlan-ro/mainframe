@@ -19,6 +19,7 @@ import { gitReason, requestGitConfirm } from './git-confirm';
 import { trackCheckout } from './pending-checkouts';
 import { useDeleteBranch, type DeleteBranch } from './use-delete-branch';
 import { useMergeAction } from './use-merge-action';
+import { toastConflicts, type MenuView } from './use-menu-view';
 import { useWorktreeActions } from './use-worktree-actions';
 
 export interface PushRejection {
@@ -32,6 +33,11 @@ export interface BranchActionsProps {
   projectId: string;
   chatId?: string;
   folder?: string;
+}
+
+interface MenuActionsProps extends BranchActionsProps {
+  /** Where the menu that shows their results is. */
+  menu?: MenuView;
 }
 
 export interface BranchActions {
@@ -60,7 +66,7 @@ export interface BranchActions {
   handleCreateBranch: (name: string, startPoint: string) => Promise<void>;
 }
 
-export function useBranchActions({ port, projectId, chatId, folder }: BranchActionsProps): BranchActions {
+export function useBranchActions({ port, projectId, chatId, folder, menu }: MenuActionsProps): BranchActions {
   const scope = useMemo<string | GitScope | undefined>(() => (folder ? { folder } : chatId), [folder, chatId]);
   const { branches, conflictFiles, loadBranches } = useBranchList({ port, projectId, chatId, folder });
   const { busy, runBusy, withBusy } = useBranchBusy();
@@ -143,15 +149,16 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
         mfToast.success(`Pushed to ${result.remote}/${result.remoteBranch}`);
         await loadBranches();
       }).catch((error) => {
-        const { description } = failureDetails(error, 'The remote didn’t accept the push.');
-        setRejection({ branch, reason: description, dismiss: () => setRejection(undefined) });
+        const failure = failureDetails(error, 'The remote didn’t accept the push.');
+        if (menu?.() !== 'open') mfToast.error(`Couldn’t push ${branch}`, failure);
+        setRejection({ branch, reason: failure.description, dismiss: () => setRejection(undefined) });
       });
     },
-    [port, projectId, chatId, folder, loadBranches, runBusy],
+    [port, projectId, chatId, folder, menu, loadBranches, runBusy],
   );
 
   const current = branches?.current;
-  const handleMerge = useMergeAction({ port, projectId, scope, current, loadBranches, withBusy });
+  const handleMerge = useMergeAction({ port, projectId, scope, current, menu, loadBranches, withBusy });
 
   const handleRebase = useCallback(
     async (branch: string) =>
@@ -161,12 +168,13 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
         try {
           const result = await gitRebase(port, projectId, branch, scope);
           if (result.status !== 'conflict') mfToast.success('Rebase complete');
+          else if (menu?.() === 'gone') toastConflicts('Rebase', branch);
         } finally {
           // A rebase that stops without a conflict fails the request and is still in progress.
           await loadBranches();
         }
       }),
-    [port, projectId, scope, confirmDirtyTree, loadBranches, withBusy],
+    [port, projectId, scope, menu, confirmDirtyTree, loadBranches, withBusy],
   );
 
   const handleRename = useCallback(
