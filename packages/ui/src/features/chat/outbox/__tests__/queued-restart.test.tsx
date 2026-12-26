@@ -129,7 +129,7 @@ it('gives back what another device made of a queued message, not what this one w
   expect(draftItemsOf(aui().threads.getState().mainThreadId)).toEqual([]);
 });
 
-it.each(['delivered', 'not_found'] as const)('forgets a queued message that is %s after the restart', async (state) => {
+it.each(['delivered', 'not_found'] as const)('reconciles a queued message after restart on %s', async (state) => {
   const chat = await openChat(true);
   await comment();
   await send();
@@ -138,8 +138,13 @@ it.each(['delivered', 'not_found'] as const)('forgets a queued message that is %
   expect(useOutbox.getState().records).toHaveLength(1);
   vi.mocked(queuedMessageStatus).mockResolvedValue({ state });
   await reconnect();
-  expect(useOutbox.getState().records).toEqual([]);
-  expect(onDisk()).not.toContain(WORDS);
+  if (state === 'delivered') {
+    expect(useOutbox.getState().records).toEqual([]);
+    expect(onDisk()).not.toContain(WORDS);
+  } else {
+    expect(useOutbox.getState().records).toMatchObject([{ state: 'uncertain', draft: { items: [COMMENT] } }]);
+    expect(onDisk()).toContain(WORDS);
+  }
 });
 
 it('puts a message a Stop parks after the restart back in the box, with its comments', async () => {

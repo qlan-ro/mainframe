@@ -80,7 +80,14 @@ export async function askBack(
   const own =
     found ??
     useOutbox.getState().records.find((r) => belongs(r, place) && r.chat === place.chat && r.messageId === messageId);
-  const fields = { state: 'asking', queued: true, stopped, messageId, inQueue: undefined } as const;
+  const fields = {
+    state: 'asking',
+    queued: true,
+    stopped,
+    messageId,
+    inQueue: undefined,
+    resuming: undefined,
+  } as const;
   if (own) {
     if (own.token || own.state === 'asking' || (stopped && !isLeftInQueue(own))) return '';
     const asking = change(own.id, ['sending', 'uncertain'], () => fields, undefined, true);

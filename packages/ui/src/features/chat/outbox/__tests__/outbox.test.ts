@@ -234,3 +234,9 @@ it.each([true, false])('keeps the assigned chat when a reserved draft finishes (
   expect(recordsOf('created')).toMatchObject([{ id }]);
   expect(readAll()).toMatchObject([{ chat: 'created', id }]);
 });
+
+it.each(['sent', 'removed'] as const)('restores a changed draft on restart after %s during a move', async (answer) => {
+  add({ chat: 'one', state: 'placed', changed: true, draft: draftOf('edited'), temporary: false, answer });
+  await openOutbox();
+  expect(recordsOf('one')).toMatchObject([{ state: 'returned', draft: { text: 'edited' } }]);
+});
