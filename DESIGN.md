@@ -526,12 +526,12 @@ Native and restrained throughout. Controls are quiet text until hovered, fills c
 - **Primary:** Deep Blue Fill with white 500-weight text. Hover brightens it by 8 %. Used for "Allow once", "Approve & run" and confirm primaries.
 - **Outline:** card fill with a `hair2` outline and `ink` text, hover `hover`. Used for "Always allow `rule`" and "Cancel".
 - **Danger:** `red` text on an 11 % red tint (19 % on hover). Used for "Reject".
-- **Row actions** use plain buttons. Show them on row hover and keyboard focus, and keep them visible on touchscreens.
+- **Row actions** use plain buttons. Show them on row hover and keyboard focus, while one is open, working or failed, and always on touchscreens.
 - **Cancel:** always the outline button.
 - **Segmented control** (`components/ui/segmented.tsx`): one choice of a few. The chosen option is a white pill with `ink` text and a small shadow on a grey track, and the others are `meta`. Options are as wide as their labels. 28 px in forms and settings, 24 px in viewer headers and cards. Never blue text.
 - **Disabled buttons** stay readable on grey. Keep temporarily unavailable actions focusable and explain why on hover, focus or press. A working button keeps its colour and label with a spinner. Show Saved briefly or Try again beside the reason.
 - **Fields** show the error in place of help with a warning icon. For a one-line address the reason can sit inside the field.
-- **Choices** use a switch for yes or no and a segmented control for two to four short options. Underline the open page tab. Explain longer choices in a Settings menu or a short radio list elsewhere. Open selects below the field and offer search from nine entries. Name the order in words, such as “Newest first”. Keep blocked menu actions reachable and give the reason below the name.
+- **Choices** use a switch for yes or no and a segmented control for two to four short options. Underline the open page tab. Explain longer choices in a Settings menu or a short radio list elsewhere. Open selects below the field and offer search from nine entries, where Enter keeps the current choice until something is typed. Name the order in words, such as “Newest first”. Keep blocked menu actions reachable and give the reason below the name.
 
 ### Send, Stop and Queue (signature)
 The bottom-right slot of the composer always holds the action that matters now. Each is a 28 px circle:
@@ -563,7 +563,7 @@ A 16 px progress ring in a 28 px quiet button, immediately before the model name
 - **Session panel:** 14 px radius, `sheet` fill (in dark, card at 55 % over the sheet), a real 1 px `hair` border, and a sticky 44 px header ("Session" plus a "Sections" button). Sections are separated by inset hairlines.
 - **Dialog close:** omit the × when Cancel is present. Otherwise centre it on the title line. In a dialog with a ruled header, that is the middle of the header.
 - **Leaving a form:** an unchanged form closes at once. A changed one ignores outside clicks and asks “Discard changes?” on Escape, Cancel or the close button when present. Deleting asks first and names the item.
-- **Confirmations** name the action, put the item on its own line and explain what will be lost. Repeat the action on the button. Ask beside the marked row when space permits and centre other questions. Keep the question open during work. Show the reason and Try again on failure.
+- **Confirmations** name the action, put the item on its own line and explain what will be lost. Repeat the action on the button. Ask beside the marked row when space permits, also when it is in an open menu, and centre other questions. Keep the question open during work. Show the reason and Try again on failure.
 - **Shortcuts sheet:** 448 px, centred over a scrim, grouped Sessions / Chat / Workspace / App, with 4 px keycaps in mono on `q`.
 
 ### Questionnaire
@@ -627,7 +627,7 @@ Exception: the HTML file preview keeps the engine's own scrollbars. It is a sand
 ### Tooltips and toasts
 Wait 500 ms once for tooltips and hover cards, then open adjacent ones immediately. Show keyboard hints on focus and reveal registered shortcuts while ⌘ is held. Fade clipped names and show the full name on focus or hover. Skip labels that only repeat visible text.
 
-Use Permission, Question or Plan in amber when work needs someone. Show a spinner while working and Failed in muted rose. Keep loading, failure and empty messages on one row. Give the reason and keep Retry in place as Retrying…. Offer Retry after ten seconds of loading. Skip empty copy when the next action is obvious. Keep render failures within the affected pane and put diagnostics behind Copy details.
+Use Permission, Question or Plan in amber when work needs someone. Show a spinner while working and Failed in muted rose. Keep loading, failure and empty messages on one row. Give the reason and keep Retry in place as Retrying…. Offer Retry after ten seconds of loading. Skip empty copy when the next action is obvious. Keep render failures within the affected pane, say that everything else keeps working and put diagnostics behind Copy details.
 
 Use a short error title and a plain reason beneath it. Keep raw output behind Details.
 

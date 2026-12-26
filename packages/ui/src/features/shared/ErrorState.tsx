@@ -65,7 +65,7 @@ export function ErrorState({ error, part, file, onRetry, embedded = false, compo
           </p>
         )}
         {!error && <p className="text-meta text-muted-foreground">{fallback}</p>}
-        <div className="flex flex-wrap justify-center gap-2">
+        <div className="flex flex-wrap justify-center gap-2 pt-1">
           <CopyDetails details={details} />
           {!embedded && (
             <Button variant="outline" data-testid="error-state-reload" onClick={() => window.location.reload()}>
