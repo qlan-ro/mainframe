@@ -2,7 +2,7 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { alert, archives, pass, press, row, sideChat, start, stored, swipe, worker } from './archive-app';
-import { workerChat } from '../../../lib/__tests__/fake-worker';
+import { workerChat, type FakeWorker } from '../../../lib/__tests__/fake-worker';
 
 const inWorktree = (change = {}) => workerChat('Plans', { worktreePath: '/garden/.worktrees/plans', ...change });
 /** The sheet's own buttons come after the rows' in the page. */
@@ -35,16 +35,60 @@ it('says what stops when the session starts working while the sheet is open', as
   expect(screen.queryByText('Undo')).toBeNull();
 });
 
+const safe = { path: '/garden/.worktrees/plans', reason: null, keepBranch: false };
+/** Opens the sheet with this answer to the worker's safety check. */
+async function ask(check?: FakeWorker['archiveCheck']) {
+  await start([inWorktree()]);
+  worker.archiveCheck = check;
+  swipe('Plans');
+  await pass(0);
+}
+
+it.each([
+  ['nothing would be lost', safe, 'No unsaved work.', true],
+  [
+    'its branch stays',
+    { ...safe, keepBranch: true },
+    'No unsaved work. The branch has unique commits and will stay.',
+    true,
+  ],
+  [
+    'another session uses it',
+    { ...safe, reason: 'another open session uses it' },
+    'Keeping the worktree because another open session uses it.',
+    false,
+  ],
+  ['it checked another folder', { ...safe, path: '/garden' }, 'Couldn’t check the worktree. It will stay.', false],
+  ['it could not check', undefined, 'Couldn’t check the worktree. It will stay.', false],
+])('offers to delete a worktree only when the worker says it is safe: %s', async (_name, check, says, offered) => {
+  await ask(check);
+  expect(screen.getByText(new RegExp(says.replaceAll('.', '\\.') + '$'))).toBeVisible();
+  expect(screen.queryByRole('checkbox', { name: 'Delete worktree' }) !== null).toBe(offered);
+  await pressLast('Archive');
+  await pass(7000);
+  expect(archives()).toEqual(['POST /api/chats/Plans/archive']);
+});
+
+it('archives and keeps the worktree while the check still runs', async () => {
+  const release = worker.hold('GET /api/chats/Plans/archive-check');
+  await ask(safe);
+  expect(screen.getByText(/Checking worktree…$/)).toBeVisible();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  await pressLast('Archive');
+  release();
+  await pass(7000);
+  expect(archives()).toEqual(['POST /api/chats/Plans/archive']);
+});
+
 it.each([
   ['removed', undefined],
   ['branch_kept', 'Worktree deleted, branch kept'],
   ['uncommitted_changes', 'Worktree kept'],
 ] as const)('deletes the worktree at once when asked, and says what was kept: %s', async (removal, notice) => {
-  await start([inWorktree()]);
+  await ask(safe);
   worker.removal = removal;
-  swipe('Plans');
-  await act(async () => fireEvent.click(screen.getByRole('checkbox')));
-  await press('Archive and delete');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Delete worktree' }));
+  await press('Archive and delete worktree');
   expect(archives()).toEqual(['POST /api/chats/Plans/archive + worktree']);
   expect(alert.mock.calls.map(([title]) => title)).toEqual(notice ? [notice] : []);
   expect(screen.queryByText('Undo')).toBeNull();
