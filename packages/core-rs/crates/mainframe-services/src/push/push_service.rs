@@ -47,6 +47,8 @@ pub struct PushMessage {
 /// pushes, omitted otherwise.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 struct ExpoPushMessage {
+    #[serde(rename = "categoryId", skip_serializing_if = "Option::is_none")]
+    category: Option<&'static str>,
     to: String,
     title: String,
     body: String,
@@ -82,6 +84,7 @@ struct Inner {
     /// The computers someone is at, each with the timer that ends its report.
     active_desktops: HashMap<String, Option<JoinHandle<()>>>,
     held: Vec<HeldPush>,
+    previews: HashMap<String, std::collections::VecDeque<String>>,
 }
 
 /// Told `(device_id, push_token)` for each token Expo reports as no longer
@@ -114,6 +117,7 @@ impl PushService {
                 devices: HashMap::new(),
                 active_desktops: HashMap::new(),
                 held: Vec::new(),
+                previews: HashMap::new(),
             }),
             rt: Handle::try_current().ok(),
             client: mainframe_runtime::http::client(),
@@ -153,7 +157,9 @@ impl PushService {
     }
 
     pub fn unregister_device(&self, device_id: &str) {
-        self.lock().devices.remove(device_id);
+        let mut inner = self.lock();
+        inner.devices.remove(device_id);
+        inner.previews.remove(device_id);
     }
 
     #[must_use]
@@ -165,7 +171,11 @@ impl PushService {
     /// Failures are logged; a token Expo reports as no longer registered is
     /// dropped until its device registers again.
     pub async fn send_push(&self, message: PushMessage) {
-        let messages = self.collect_push_messages(&message);
+        self.send_notice(message, None).await;
+    }
+
+    async fn send_notice(&self, message: PushMessage, notice: Option<RequestNotice>) {
+        let messages = self.collect_notices(&message, notice.as_ref());
         if messages.is_empty() {
             return;
         }
@@ -232,41 +242,15 @@ impl PushService {
         }
     }
 
-    /// One Expo message per distinct token, or none while the desktop is
-    /// active. Kept apart from the network call so it is testable offline.
+    #[cfg(test)]
     fn collect_push_messages(&self, message: &PushMessage) -> Vec<ExpoPushMessage> {
-        let tokens: Vec<String> = {
-            let inner = self.lock();
-            if inner.desktop_active() {
-                tracing::debug!("push suppressed — desktop is active");
-                return Vec::new();
-            }
-            let mut seen = HashSet::new();
-            inner
-                .devices
-                .values()
-                .filter(|token| seen.insert(token.as_str()))
-                .cloned()
-                .collect()
-        };
-        let mut data = message.data.clone();
-        if let (Some(id), Some(fields)) = (&self.worker_id, data.as_object_mut()) {
-            fields.insert("workerId".into(), id.as_str().into());
-        }
-        let sound = (message.priority == PushPriority::High).then_some("default");
-        tokens
-            .into_iter()
-            .map(|to| ExpoPushMessage {
-                to,
-                title: truncate_with_ellipsis(&message.title, TITLE_MAX_CHARS),
-                body: truncate_with_ellipsis(&message.body, BODY_MAX_CHARS),
-                data: data.clone(),
-                priority: message.priority,
-                sound,
-            })
-            .collect()
+        self.collect_notices(message, None)
     }
 }
+
+#[path = "request_notice.rs"]
+mod request_notice;
+pub use request_notice::{RequestNotice, review_only, short_command};
 
 #[path = "desktop_activity.rs"]
 mod desktop_activity;

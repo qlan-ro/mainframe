@@ -37,6 +37,7 @@ pub(crate) fn assignments(
         "process_state",
         patch.process_state.as_ref().map(Option::as_ref),
     )?;
+    set.nullable_text("failed_at", patch.failed_at.as_ref());
     set.text("created_at", patch.created_at.as_deref());
     set.text("updated_at", patch.updated_at.as_deref());
     set.flag("pinned", patch.pinned.map(Some));

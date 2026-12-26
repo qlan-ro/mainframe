@@ -28,6 +28,28 @@ impl DevicesRepository {
         Ok(())
     }
 
+    pub fn request_previews(
+        &self,
+        id: &str,
+        change: Option<bool>,
+    ) -> Result<Option<bool>, DbError> {
+        use rusqlite::OptionalExtension;
+        if let Some(value) = change {
+            self.db.execute(
+                "UPDATE devices SET request_previews = ? WHERE device_id = ?",
+                rusqlite::params![value, id],
+            )?;
+        }
+        Ok(self
+            .db
+            .query_row(
+                "SELECT request_previews FROM devices WHERE device_id = ?",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
     pub fn remove(&self, device_id: &str) -> Result<(), DbError> {
         self.db
             .execute("DELETE FROM devices WHERE device_id = ?", [device_id])?;

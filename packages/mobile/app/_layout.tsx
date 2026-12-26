@@ -14,9 +14,12 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { setupNotificationHandlers } from '../lib/notifications';
 import { useAppInit } from '../hooks/useAppInit';
+import { ScannedWorker } from '../components/daemon/ScannedWorker';
+import { usePairLink } from '../lib/pair-link';
 import { ConnectionOverlay } from '../components/ConnectionOverlay';
 import { ThemedStatusBar } from '../components/ThemedStatusBar';
 import { RootStack } from '../components/RootStack';
+import { ArchiveWorktreeSheet } from '../components/sessions/ArchiveWorktreeSheet';
 import { ToastHost } from '../components/ui/toast';
 import { VoiceHost } from '../components/voice/VoiceHost';
 import { settingsHydrated, useSettingsStore } from '../store/settings';
@@ -51,7 +54,8 @@ function ConnectedLayout() {
       await settingsHydrated;
       const usesCloud = await restoreCloud();
       // Shared projects and invitations need no paired worker.
-      if (useInvitationLink.getState().link) router.replace('/invite');
+      if (usePairLink.getState().scan !== undefined) router.replace('/(tabs)/settings');
+      else if (useInvitationLink.getState().link) router.replace('/invite');
       else if (!token || !url) router.replace(usesCloud ? '/(tabs)/projects' : '/welcome');
       setReady(true);
     })();
@@ -80,7 +84,9 @@ function ConnectedLayout() {
           <RootStack />
         </TranscriptContainer>
         <VoiceHost />
+        <ArchiveWorktreeSheet />
         <ConnectionOverlay />
+        <ScannedWorker />
       </BottomSheetModalProvider>
       {/* After the sheets, so that what a sheet reports isn't said behind it. */}
       <ToastHost />

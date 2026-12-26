@@ -14,6 +14,8 @@ it('connects Cloud through device sign-in without touching personal workers, and
   fireEvent.click(await screen.findByRole('button', { name: 'Open sign-in page' }));
   await waitFor(() => expect(open).toHaveBeenCalledWith(`${CLOUD}/device`));
   expect(setStringAsync).toHaveBeenCalledWith(screen.getByTestId('cloud-sign-in-code').textContent);
+  fireEvent.click(await screen.findByText('Garden', undefined, { timeout: 3000 }));
+  view.rerender(<Stack />);
   expect(
     await screen.findByRole(
       'button',
@@ -21,16 +23,18 @@ it('connects Cloud through device sign-in without touching personal workers, and
       { timeout: 3000 },
     ),
   ).toBeVisible();
-  expect(screen.getByText('Garden · Shared')).toBeVisible();
+  expect(screen.getByText('Shared')).toBeVisible();
   expect(JSON.stringify(stored.writes)).not.toMatch(/access-|ticket-/);
   fireEvent.click(screen.getByText('Sign out'));
-  expect(screen.queryByText('Garden · Shared')).toBeNull();
+  expect(screen.queryByText('Shared')).toBeNull();
   expect(screen.getByRole('button', { name: 'Sign in to Mainframe Cloud' })).toBeVisible();
   await waitFor(() => expect(world.cloud.state.auth.refresh).toBe(''));
+  fireEvent.click(screen.getByTestId('nav-bar-back'));
+  view.rerender(<Stack />);
   expect(screen.getByText('Private garden')).toBeVisible();
   route.params = { projectId: 'garden', membershipId: 'm-james', botId: 'atlas' };
   view.rerender(<Stack />);
-  expect(screen.getByText('Sign in to Mainframe Cloud from Projects to open shared bots.')).toBeVisible();
+  expect(screen.getByText('Sign in to Mainframe Cloud from Settings to open shared bots.')).toBeVisible();
 });
 
 it('does not offer to start a conversation on a worker that did not answer', async () => {
@@ -47,7 +51,9 @@ it('shows a chat someone handed over, and declines it', async () => {
     { ...offer, id: 'o2', status: 'pending', title: 'Not mine', recipientId: 'm-olivia' },
   ] as typeof world.cloud.state.offers;
   const alert = vi.spyOn(Alert, 'alert');
-  await signIn();
+  await signIn(false);
+  expect(await screen.findByText('Needs you')).toBeVisible();
+  expect(screen.getAllByText('Fix the pump')).toHaveLength(2);
   await openRow(/Garden, Fix the pump, Olivia handed you this chat/);
   expect(screen.queryByText('Not mine')).toBeNull();
   const [title, message, buttons] = alert.mock.lastCall as unknown as [

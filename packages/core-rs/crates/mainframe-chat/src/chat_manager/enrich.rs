@@ -14,6 +14,20 @@ pub(crate) struct EnrichCache {
 }
 
 impl ChatShared {
+    fn request_review(&self, chat_id: &str) -> (String, bool) {
+        let Some(request) = self.first_gate(chat_id) else {
+            return ("permission".into(), true);
+        };
+        let reason = match request.tool_name.as_str() {
+            "AskUserQuestion" => "question",
+            "ExitPlanMode" => "plan",
+            _ => "permission",
+        };
+        let full = reason == "plan"
+            || serde_json::to_vec(&request.input).map_or(true, |bytes| bytes.len() > 500);
+        (reason.into(), full)
+    }
+
     fn has_pending(&self, chat_id: &str) -> bool {
         self.permissions.lock_recover().has_pending(chat_id)
     }
@@ -64,6 +78,9 @@ impl ChatShared {
         // Another chat's panel on the Mac's screen counts too.
         let waits = |id: &str| gated(id) || self.orchestration.computer_waiting(id).is_some();
         let has_pending = gated(&chat.id);
+        let review = has_pending.then(|| self.request_review(&chat.id));
+        chat.requires_full_review = review.as_ref().and_then(|(_, full)| full.then_some(true));
+        chat.waiting_reason = review.map(|(reason, _)| reason);
         // The side chat's gate shows on its parent.
         let side_chat_waiting = chat.side_chat_id.as_deref().map(&waits);
         // Apart from `display_status`: no client can answer that panel.
