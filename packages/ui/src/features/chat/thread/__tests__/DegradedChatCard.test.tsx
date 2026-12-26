@@ -101,7 +101,7 @@ it('shows why a worktree could not be recreated, and leaves the project root', a
 it('discards a temporary chat through the thread list, which drops its row too (#346)', async () => {
   show({ transcriptMissing: true, temporary: true, title: 'Notes' });
   await press('delete');
-  expect(useConfirmBridge.getState().pending?.title).toBe('Discard Notes?');
+  expect(useConfirmBridge.getState().pending).toMatchObject({ title: 'Discard this session?', name: 'Notes' });
   expect(app.deleteItem).not.toHaveBeenCalled();
   await agree();
   expect(app.stageDiscard).toHaveBeenCalledExactlyOnceWith('chat-9');
