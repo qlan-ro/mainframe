@@ -56,10 +56,12 @@ it('replaces stalled progress with retry after a failed automatic download', asy
   render(<UpdateButton />, { wrapper: TooltipProvider });
   await screen.findByRole('button', { name: 'Update failed' });
   menu();
-  expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent('Try again');
+  expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent(
+    'Download failed. Check Settings, General, Updates.Try again',
+  );
 });
 
-it('refuses restart when the daemon cannot report work', async () => {
+it('says how to finish the update when the daemon cannot report work', async () => {
   vi.spyOn(getHost().updates, 'liveWork').mockRejectedValue(new Error('offline'));
   const install = vi.spyOn(getHost().updates, 'install');
   useAppUpdate.setState({ status: { state: 'downloaded', version: '2.0' } });
@@ -69,5 +71,7 @@ it('refuses restart when the daemon cannot report work', async () => {
   menu();
   fireEvent.click(screen.getByTestId('title-bar-update-app'));
   expect(install).not.toHaveBeenCalled();
-  expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent('Waiting for this Mac');
+  expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent(
+    'Can’t check for running sessions. Quit and reopen Mainframe to finish the update.',
+  );
 });

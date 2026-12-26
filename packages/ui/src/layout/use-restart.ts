@@ -14,9 +14,11 @@ useAppUpdate.subscribe(({ status }) => {
 function useLiveWork(ready: boolean) {
   const { updates } = useHost();
   const [busy, setBusy] = useState<number | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
   useEffect(() => {
     if (!ready) {
       setBusy(null);
+      setUnreachable(false);
       return;
     }
     let stopped = false;
@@ -25,6 +27,7 @@ function useLiveWork(ready: boolean) {
       const n = await updates.liveWork().catch(() => null);
       if (stopped) return;
       setBusy(n);
+      setUnreachable(n === null);
       timer = setTimeout(() => void poll(), 1000);
     }
     void poll();
@@ -33,7 +36,7 @@ function useLiveWork(ready: boolean) {
       clearTimeout(timer);
     };
   }, [ready, updates]);
-  return { busy, setBusy };
+  return { busy, unreachable, setBusy };
 }
 
 let restarting = false;
@@ -61,7 +64,7 @@ async function restart(expected: number, updates: ReturnType<typeof useHost>['up
 
 export function useRestart(ready: boolean) {
   const { updates } = useHost();
-  const { busy, setBusy } = useLiveWork(ready);
+  const { busy, unreachable, setBusy } = useLiveWork(ready);
   const waiting = useWaiting();
   const countdown = ready && waiting && busy === 0;
   useEffect(() => {
@@ -95,6 +98,7 @@ export function useRestart(ready: boolean) {
   }, [countdown, updates, setBusy]);
   return {
     busy,
+    unreachable,
     waiting,
     setWaiting,
     now: () => {

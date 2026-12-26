@@ -20,7 +20,7 @@ import { TitleBarButton } from './TitleBarButton';
 interface Props {
   app: UpdateStatus;
   clis: ProviderCliStatus[];
-  restart: { busy: number | null; waiting: boolean; setWaiting: (value: boolean) => void };
+  restart: { busy: number | null; unreachable: boolean; waiting: boolean; setWaiting: (value: boolean) => void };
   onAppAction: () => void;
 }
 
@@ -95,7 +95,9 @@ function appLabels(app: UpdateStatus, busy: boolean) {
     case 'error':
       return {
         action: 'Try again',
-        detail: app.message === 'Download failed' ? app.message : 'Couldn’t check for updates',
+        detail:
+          (app.message === 'Download failed' ? app.message : 'Couldn’t check for updates') +
+          '. Check Settings, General, Updates.',
       };
     case 'downloading':
       return { action: '', detail: 'Downloading… ' + Math.round(app.percent) + '%' };
@@ -104,8 +106,10 @@ function appLabels(app: UpdateStatus, busy: boolean) {
   }
 }
 
+const QUIT_TO_FINISH = 'Can’t check for running sessions. Quit and reopen Mainframe to finish the update.';
+
 function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
-  const { busy, waiting, setWaiting } = restart;
+  const { busy, unreachable, waiting, setWaiting } = restart;
   if (app.state === 'checking' || app.state === 'not-available') return null;
   const ready = app.state === 'downloaded';
   const sessions = busy + ' ' + (busy === 1 ? 'session' : 'sessions');
@@ -131,7 +135,7 @@ function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
       ) : null}
       <DropdownMenuItem
         data-testid="title-bar-update-app"
-        disabledReason={ready && busy === null ? 'Can’t confirm running sessions on this Mac' : undefined}
+        disabledReason={ready && busy === null ? (unreachable ? QUIT_TO_FINISH : 'Waiting for this Mac') : undefined}
         disabled={app.state === 'downloading'}
         onSelect={(event) => {
           event.preventDefault();
@@ -141,11 +145,7 @@ function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
         {ready ? <RefreshCw /> : app.state === 'error' ? <TriangleAlert className="text-fail" /> : <Download />}
         <span className="flex-1">
           Mainframe<span className="block text-xs text-muted-foreground">{detail}</span>
-          {ready && busy !== 0 && (
-            <span className="block text-xs text-muted-foreground">
-              {busy === null ? 'Waiting for this Mac' : 'Stops ' + sessions}
-            </span>
-          )}
+          {ready && !!busy && <span className="block text-xs text-muted-foreground">{'Stops ' + sessions}</span>}
         </span>
         <span className="text-xs text-primary">{action}</span>
       </DropdownMenuItem>
