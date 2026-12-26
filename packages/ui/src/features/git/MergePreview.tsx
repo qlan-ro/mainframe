@@ -7,7 +7,7 @@ import type { BranchPopoverProps } from './BranchPopover';
 export function FileName({ path }: { path: string }) {
   const slash = path.lastIndexOf('/');
   return (
-    <span className="flex min-w-0 items-center gap-2" title={path}>
+    <span className="flex min-w-0 flex-1 items-center gap-2" title={path}>
       <FadeLabel className="max-w-[75%] shrink-0 text-sm">{path.slice(slash + 1)}</FadeLabel>
       {slash > 0 && <FadeLabel className="text-xs text-muted-foreground">{path.slice(0, slash)}</FadeLabel>}
     </span>

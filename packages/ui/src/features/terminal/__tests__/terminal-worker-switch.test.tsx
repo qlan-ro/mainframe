@@ -137,7 +137,8 @@ it('quotes a selection into the current draft without typing anything into the t
   await screen.findByTestId('terminal-quote');
   await press('Quote');
   const quotes = Object.values(useComposerSegments.getState().byThread).map((draft) => draft.liveQuote);
-  expect(quotes).toContainEqual(expect.objectContaining({ text: 'ready on :3000', source: 'Terminal' }));
+  const source = expect.stringMatching(/^From the output of Terminal at \d/);
+  expect(quotes).toContainEqual(expect.objectContaining({ text: 'ready on :3000', source }));
   expect(server.typed).toBe('');
   expect(term.hasSelection()).toBe(false);
 });
