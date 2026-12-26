@@ -130,7 +130,7 @@ impl ChatManager {
         queue_control: tokio::sync::OwnedMutexGuard<()>,
     ) -> Result<(), SendError> {
         self.record_message_context(post, chat_id, &input.content);
-        let prior = post.lock_recover().chat.process_state.flatten();
+        let prior = super::send::delivery::PriorState::of(post);
         if !self.guard_queue_write(chat_id, post, session.as_ref(), &input) {
             self.set_working(post, &now_iso8601());
         }

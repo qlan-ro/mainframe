@@ -92,19 +92,18 @@ async fn get_effective_path_falls_back_to_the_project_root() {
 /// The adapter refuses the turn before it starts (Codex rejecting
 /// `thread/resume` for a thread archived in Codex). No result will ever
 /// arrive, so the chat must not stay Working, and the never-delivered message
-/// must not sit in the transcript beside the client's failed-send bubble.
+/// must not sit in the transcript beside the client's failed-send bubble. A
+/// failure the person has not dealt with is still the chat's last word.
 #[tokio::test]
 async fn a_send_the_adapter_refuses_restores_idle_and_drops_the_message() {
     let deps = FakeDeps::arc();
     let mgr = ChatManager::new(deps.clone());
     let session = RecSession::new("c1", false, true);
     *session.send_err.lock().unwrap() = Some(AdapterError::Message("session t1 is archived".into()));
-    seed_active(
-        &mgr,
-        "c1",
-        working_chat("c1", Some("t"), false),
-        session.clone(),
-    );
+    let failed_at = Some("2026-01-01T00:00:00.000Z".to_string());
+    let mut failed = working_chat("c1", Some("t"), false);
+    failed.failed_at = failed_at.clone();
+    seed_active(&mgr, "c1", failed, session.clone());
 
     let err = mgr.send_message("c1", "continue", None, None).await;
 
@@ -121,6 +120,10 @@ async fn a_send_the_adapter_refuses_restores_idle_and_drops_the_message() {
         .find_map(|(_, patch)| patch.process_state)
         .expect("the rollback persists a process state");
     assert_eq!(last_patch, Some(ProcessState::Idle));
+    assert_eq!(chat.failed_at, failed_at);
+    let stored = deps.store.updates.lock().unwrap();
+    assert_eq!(stored.last().unwrap().1.failed_at, Some(failed_at));
+    drop(stored);
     assert!(
         mgr.get_messages("c1").await.is_empty(),
         "a refused send must not leave the undelivered message in the transcript"
