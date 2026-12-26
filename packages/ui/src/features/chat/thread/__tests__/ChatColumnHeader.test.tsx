@@ -39,7 +39,7 @@ const bots = (...list: object[]) => ({ loading: false, data: { bots: list } as u
 beforeEach(() => {
   active.titles = { fix: 'Fix the parser' };
   useOverlaysStore.setState({ paletteOpen: false });
-  useProjectSettings.setState({ projectId: undefined, tab: 'general', coordinatorAsked: false });
+  useProjectSettings.setState({ projectId: undefined, tab: 'general' });
   localStorage.clear();
   useKnownCloud.setState({ known: null });
   useDirectory.setState({

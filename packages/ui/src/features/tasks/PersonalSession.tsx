@@ -1,10 +1,10 @@
+import { useStartingTask } from './use-task-start';
 import { Button } from '@/components/ui/button';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { SessionLink } from './TaskSession';
 import { useTaskSessions } from './task-sessions';
 import { useStartTodoSession } from './use-start-todo-session';
 import type { Todo } from '@/lib/api/todos';
-import { mfToast } from '@/lib/toast';
 
 export function PersonalSession({ todo }: { todo: Todo }) {
   const id = useTaskSessions(todo.id)?.[0];
@@ -15,14 +15,14 @@ export function PersonalSession({ todo }: { todo: Todo }) {
 
 function Start({ todo, port }: { todo: Todo; port: number }) {
   const start = useStartTodoSession(port);
+  const busy = useStartingTask(`todo:${todo.id}`);
   return (
     <Button
+      busy={busy}
       data-testid={'task-start-' + todo.id}
       size="xs"
       variant="ghost"
-      onClick={() =>
-        void start(todo.id, todo.project_id, todo.status).catch(() => mfToast.error('Couldn’t start a session'))
-      }
+      onClick={() => void start(todo.id, todo.project_id, todo.status)}
     >
       Start
     </Button>

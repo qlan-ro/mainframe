@@ -1,5 +1,7 @@
 import { useSessionRequest } from '../needs-you/use-session-request';
-import { useState } from 'react';
+import { useStartingTask, useTaskStart } from './use-task-start';
+import { patchDraftConfig } from '../sessions/runtime/draft-config';
+import type { TaskKey } from '@qlan-ro/mainframe-types';
 import { useAui } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
 import { openSessionById } from '@/lib/session-nav';
@@ -11,18 +13,19 @@ import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { sessionStatus } from '../sessions/view-model/session-status';
 import { useOpenNewThreadDraft } from '../sessions/new-thread/use-open-new-thread-draft';
 import { StateWord } from '../shared/StateWord';
-import { rememberSession, taskKey, useTaskSessions } from './task-sessions';
+import { useTaskSessions } from './task-sessions';
 
 export function SessionLink({ id, close }: { id: string; close?: () => void }) {
-  const request = useSessionRequest(id);
   const entry = useThreadItems().find((item) => item.remoteId === id);
   const item = entry && threadItemsToSessionItems([entry])[0];
+  const request = useSessionRequest(id, item?.custom);
   const unread = useUnreadStore((s) => s.unread.has(id));
   const status = item?.custom && sessionStatus(item.custom);
   return (
     <Button
       variant="ghost"
       size="xs"
+      data-session-link=""
       data-testid={`task-open-session-${id}`}
       onClick={(event) => {
         event.stopPropagation();
@@ -50,11 +53,12 @@ export function SessionLink({ id, close }: { id: string; close?: () => void }) {
 }
 
 interface Props {
-  id: string;
+  id: TaskKey;
   projectId: string;
   text: string;
   started?: () => Promise<void>;
   detail?: boolean;
+  allowStart?: boolean;
   close?: () => void;
 }
 
@@ -66,39 +70,42 @@ export function TaskSession(props: Props) {
   return (
     <>
       {props.detail && ids?.map((id) => <SessionLink key={id} id={id} close={props.close} />)}
-      <StartDraft {...props} />
+      {props.allowStart !== false && <StartDraft {...props} port={port} />}
     </>
   );
 }
 
-function StartDraft({ id, projectId, text, started, detail }: Props) {
+function StartDraft({ id, projectId, text, started, detail, port }: Props & { port: number }) {
   const aui = useAui();
   const open = useOpenNewThreadDraft();
-  const [busy, setBusy] = useState(false);
-  async function start() {
-    const key = taskKey(id);
-    setBusy(true);
-    try {
-      let localId: string | undefined;
-      await open({
-        projectId,
-        prefill: text,
-        onPrefill: (thread) => {
-          localId = thread;
-        },
-      });
-      if (!localId) return;
-      const { remoteId } = await aui.threads.item({ id: localId }).initialize();
-      rememberSession(key, remoteId);
-      await started?.().catch(() => mfToast.error('Session opened. Couldn’t update the task.'));
-    } catch {
-      mfToast.error('Couldn’t start a session');
-    } finally {
-      setBusy(false);
-    }
-  }
+  const busy = useStartingTask(id);
+  const run = useTaskStart(port);
+  const start = () =>
+    run(
+      id,
+      async () => {
+        let localId: string | undefined;
+        await open({
+          projectId,
+          prefill: text,
+          onPrefill: (thread) => {
+            localId = thread;
+          },
+        });
+        if (!localId) return;
+        patchDraftConfig(localId, { taskKey: id });
+        const { remoteId } = await aui.threads.item({ id: localId }).initialize();
+        return { chatId: remoteId };
+      },
+      started,
+    );
   return (
     <Button
+      className={
+        detail
+          ? undefined
+          : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100'
+      }
       busy={busy}
       size={detail ? 'default' : 'xs'}
       variant={detail ? 'default' : 'ghost'}

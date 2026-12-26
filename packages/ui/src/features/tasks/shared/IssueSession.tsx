@@ -19,7 +19,8 @@ export function IssueSession({ project, issue, close }: Assignment & { close?: (
   }
   return (
     <TaskSession
-      id={`issue:${project.membershipId}:${issue.id}`}
+      allowStart={issue.status !== 'done' && (!issue.assigneeId || issue.assigneeId === project.membershipId)}
+      id={`issue:${project.id}:${issue.id}`}
       projectId={projectId}
       detail={!!close}
       close={close}

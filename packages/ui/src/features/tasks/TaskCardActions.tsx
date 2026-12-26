@@ -1,3 +1,4 @@
+import { useStartingTask } from './use-task-start';
 import { Ellipsis, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,6 +25,7 @@ interface Props {
 }
 
 export function TaskCardActions({ todo, menu, onMenu, onMove, onDelete, onStartSession }: Props) {
+  const busy = useStartingTask(`todo:${todo.id}`);
   const session = useTaskSessions(todo.id)?.[0];
   const paired = useGitHubSyncStore((s) => !!s.pairs[todo.id]);
   const prefix = 'tasks-card-';
@@ -39,6 +41,7 @@ export function TaskCardActions({ todo, menu, onMenu, onMove, onDelete, onStartS
           <Button
             size="xs"
             variant="ghost"
+            busy={busy}
             aria-label="Start session"
             data-testid={prefix + 'start-' + todo.number}
             onClick={() => onStartSession(todo)}

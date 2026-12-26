@@ -141,7 +141,7 @@ export function TodayRow({ item, projects, task, missingTask, openTask, update, 
             item.kind === 'personal' &&
             !linked &&
             item.projectId &&
-            project && <TaskSession id={'today:' + item.id} projectId={item.projectId} text={title} />
+            project && <TaskSession id={`today:${item.id}`} projectId={item.projectId} text={title} />
           )}
           <RowAction
             hint="Remove from Today"

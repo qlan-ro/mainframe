@@ -31,6 +31,13 @@ function sessionAsk({ session, elsewhere }: Extract<NeedsYouItem, { kind: 'sessi
   if (elsewhere?.offline) return names.worker(elsewhere.workerId) + ' is offline';
   const { computerWaiting, hasPending } = session.custom;
   if (computerWaiting && !hasPending) return approveText(computerWaiting, where ? `${where}’s` : 'the Mac’s');
+  const { waitingReason, waitingText } = session.custom;
+  const ask =
+    waitingReason === 'plan'
+      ? 'Plan ready to review'
+      : waitingText ||
+        (waitingReason === 'permission' ? 'Permission' : waitingReason === 'question' ? 'Question' : undefined);
+  if (ask) return where ? `${where} · ${ask}` : ask;
   return where ? `Waiting for you on ${where}` : 'Waiting for your answer';
 }
 

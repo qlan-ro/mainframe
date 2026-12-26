@@ -96,7 +96,7 @@ function NeedRow({
   acrossProjects: boolean;
 }) {
   const local = item.kind === 'session' && !item.elsewhere ? item.session : undefined;
-  const request = useSessionRequest(local?.remoteId ?? local?.id ?? '');
+  const request = useSessionRequest(local?.remoteId ?? local?.id ?? '', local?.custom);
   const offline = (i: NeedsYouItem) => i.kind === 'session' && i.elsewhere?.offline;
   const { title: text, ask, project } = describeNeed(item, names);
   const Icon = ICONS[item.kind];

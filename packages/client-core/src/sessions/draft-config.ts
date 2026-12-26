@@ -2,6 +2,7 @@ import type { EffortLevel, PermissionMode } from '@qlan-ro/mainframe-types';
 
 export interface DraftCfg {
   /** null means "No project" — an explicit, equally-valid choice (todo #346). */
+  taskKey?: import('@qlan-ro/mainframe-types').TaskKey;
   projectId: string | null;
   adapterId: string;
   /**

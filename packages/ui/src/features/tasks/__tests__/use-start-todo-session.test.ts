@@ -12,6 +12,9 @@ vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ threads: { reload, switchToThread }, composer: { setText, addAttachment } }),
 }));
 
+const listChats = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/chats', () => ({ listChats }));
+
 vi.mock('@/lib/api/todos', () => ({
   startTodoSession: vi.fn(),
   moveTodo: vi.fn(),
@@ -50,6 +53,20 @@ describe('useStartTodoSession', () => {
     expect(reload).toHaveBeenCalledTimes(1);
     expect(switchToThread).toHaveBeenCalledWith('chat-9');
     expect(setText).toHaveBeenCalledWith('Implement the thing');
+  });
+
+  it('leaves status alone when creation fails and starts only once on two clicks', async () => {
+    vi.mocked(startTodoSession).mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useStartTodoSession(PORT));
+    const start = () => result.current('todo-2', 'proj-1', 'open');
+    await Promise.allSettled([start(), start()]);
+    expect(moveTodo).not.toHaveBeenCalled();
+    expect(startTodoSession).toHaveBeenCalledOnce();
+    expect(mfToast.error).toHaveBeenCalled();
+    listChats.mockResolvedValueOnce([{ id: 'recovered', taskKey: 'todo:todo-2' }]);
+    await start();
+    expect(switchToThread).toHaveBeenCalledWith('recovered');
+    expect(startTodoSession).toHaveBeenCalledOnce();
   });
 
   it('prefills the composer only AFTER the thread switch resolves (no race)', async () => {

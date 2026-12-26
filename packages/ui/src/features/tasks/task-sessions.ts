@@ -1,22 +1,8 @@
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import { guardedStorage } from '@/lib/guarded-storage';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { createContext, useContext } from 'react';
+import type { TaskKey } from '@qlan-ro/mainframe-types';
 
-type Links = Record<string, string[]>;
-const links = create<{ sessions: Links }>()(
-  persist(() => ({ sessions: {} }), { name: 'mf-task-sessions', storage: guardedStorage() }),
-);
-
-export const taskKey = (id: string) => JSON.stringify([getActiveDaemon().id, id]);
-
-export function rememberSession(key: string, chat: string) {
-  links.setState(({ sessions }) => ({
-    sessions: { ...sessions, [key]: [chat, ...(sessions[key] ?? []).filter((id) => id !== chat)] },
-  }));
-}
-
+export const TaskSessions = createContext<ReadonlyMap<TaskKey, string[]>>(new Map());
 export function useTaskSessions(id: string) {
-  const key = taskKey(id);
-  return links((state) => state.sessions[key]);
+  const key: TaskKey = id.startsWith('issue:') || id.startsWith('today:') ? (id as TaskKey) : `todo:${id}`;
+  return useContext(TaskSessions).get(key);
 }
