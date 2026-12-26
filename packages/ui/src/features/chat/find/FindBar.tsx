@@ -89,7 +89,7 @@ export function FindBar(): React.ReactElement | null {
   return (
     <div
       data-testid="find-bar"
-      className="relative flex items-center gap-2 border-b border-border bg-card px-[12px] py-[6px] text-[12px]"
+      className="relative flex items-center gap-2 border-b border-border bg-card px-[12px] py-[6px] text-meta"
     >
       <div className="relative flex min-w-0 flex-1 items-center rounded border border-border bg-background">
         <input

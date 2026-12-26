@@ -30,7 +30,7 @@ function SystemTextMarker({ text }: { text: string }) {
   return (
     <div
       className={cn(
-        'my-1.5 flex items-center gap-2 text-[12px]',
+        'my-1.5 flex items-center gap-2 text-meta',
         isError ? 'justify-end text-fail' : 'text-muted-foreground',
       )}
     >
@@ -62,7 +62,7 @@ function SkillMarker({ skill, messageId }: { skill: LoadedSkill; messageId: stri
 function SegmentLoadError({ text, segmentId }: { text: string; segmentId: string }) {
   const extras = useChatExtras();
   return (
-    <div role="alert" className="my-1.5 flex items-center gap-2 text-[12px] text-fail">
+    <div role="alert" className="my-1.5 flex items-center gap-2 text-meta text-fail">
       <AlertTriangleIcon className="size-4" />
       Couldn’t load the earlier messages
       <details>

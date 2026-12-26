@@ -51,7 +51,7 @@ export function FindResults({ root, onChoose }: { root: Element | null; onChoose
             data-testid={'chat-find-result-' + index}
             aria-current={index === activeIndex}
             onClick={() => onChoose(index)}
-            className="flex w-full items-center gap-2 px-3 py-1 text-left text-[13px] hover:bg-accent focus-visible:focus-line-inset aria-current:bg-accent"
+            className="flex w-full items-center gap-2 px-3 py-1 text-left text-sm hover:bg-accent focus-visible:focus-line-inset aria-current:bg-accent"
           >
             <span className="shrink-0 text-muted-foreground">{author}</span>
             <span className="min-w-0 flex-1 truncate">{text}</span>

@@ -60,7 +60,7 @@ function Steps({ rows }: { rows: SharedRow[] }) {
         {rows.map((row) => (
           <pre
             key={row.id}
-            className="max-h-80 overflow-auto rounded-md border border-border bg-code-surface p-2.5 font-mono text-[12px] wrap-anywhere whitespace-pre-wrap text-foreground select-text"
+            className="max-h-80 overflow-auto rounded-md border border-border bg-code-surface p-2.5 font-mono text-meta wrap-anywhere whitespace-pre-wrap text-foreground select-text"
           >
             {rows.length === 1 ? row.text.slice(row.text.indexOf('\n') + 1) : row.text}
           </pre>

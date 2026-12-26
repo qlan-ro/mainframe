@@ -217,7 +217,7 @@ function StepPrompt({ props, asked }: { props: AgentStepsProps; asked: string })
     <details data-testid="chat-agent-prompt" className="min-w-0">
       <summary
         data-testid={'chat-agent-request-' + props.toolCallId}
-        className="cursor-pointer truncate text-[13px] text-muted-foreground focus-visible:focus-line-inset"
+        className="cursor-pointer truncate text-sm text-muted-foreground focus-visible:focus-line-inset"
       >
         Asked: {asked}
       </summary>
