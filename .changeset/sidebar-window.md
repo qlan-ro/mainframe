@@ -3,4 +3,4 @@
 "@qlan-ro/mainframe-ui": minor
 ---
 
-Search conversations and changed files, read archived sessions before restoring them, and filter sessions across projects. Undo an idle session archive and check a worktree before deleting it. Search stays fast in projects with thousands of sessions. An update that waits for a restart keeps unsent drafts and starts no new work on the way. A project's bots are grouped into yours and shared ones. The sidebar also shows provider limits together and keeps requests and connection notices out of the way.
+Search conversations and changed files, read archived sessions before restoring them, and filter sessions across projects. Undo an idle session archive and check a worktree before deleting it. Search stays fast in projects with thousands of sessions. An update that waits for a restart keeps unsent drafts and starts no new work on the way. A failed update says why and can be downloaded again. A project's bots are grouped into yours and shared ones. The sidebar also shows provider limits together and keeps requests and connection notices out of the way.

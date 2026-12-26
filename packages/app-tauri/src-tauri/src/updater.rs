@@ -12,7 +12,7 @@ use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 static STAGED: tokio::sync::Mutex<Option<String>> = tokio::sync::Mutex::const_new(None);
 
 use channel::UpdateChannel;
-use error_classifier::{classify, UpdateErrorKind};
+use error_classifier::{classify, UpdateErrorKind, CHECK_TIMED_OUT};
 
 /// Resolve the updater for the current channel setting. Stable keeps using
 /// the static endpoint from `tauri.conf.json`; prerelease looks up the
@@ -131,7 +131,7 @@ pub async fn updater_download(app: AppHandle) -> Result<(), String> {
 async fn find(updater: &Updater) -> Result<Option<Update>, String> {
     match tokio::time::timeout(stall::LIMIT, updater.check()).await {
         Ok(found) => found.map_err(|e| e.to_string()),
-        Err(_) => Err("update check timed out".into()),
+        Err(_) => Err(CHECK_TIMED_OUT.into()),
     }
 }
 
