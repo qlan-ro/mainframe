@@ -6,6 +6,7 @@ import { ProjectChip } from '@/components/ui/project-chip';
 import { ProjectPickList } from '@/features/project-scope/ProjectPickList';
 import { Button } from '@/components/ui/button';
 import { QuickTaskForm } from './QuickTaskForm';
+import { useQuickDraft } from './quick-draft';
 import { useQuickTask } from './use-quick-task';
 
 interface Props {
@@ -19,26 +20,26 @@ interface Props {
 }
 
 export function QuickTaskDialog({ port, projectId: suggested, projects, onSelectProject, open, onClose }: Props) {
-  const [saved, setSaved] = useState<string | null>(null);
+  const storage = useQuickDraft();
+  const saved = storage.draft.project;
   const [picking, setPicking] = useState(false);
   const projectId = saved && projects.some((p) => p.id === saved) ? saved : saved ? null : suggested;
   const projectName = projects.find((p) => p.id === projectId)?.name ?? '';
   const draft = useQuickTask({
+    storage,
     port,
     projectId,
     projectName,
     open,
-    onClose: () => {
-      setSaved(null);
-      onClose();
-    },
+    onClose,
   });
   function leave() {
     if (draft.saving) return;
-    setSaved(draft.changed ? projectId : null);
+    if (!draft.changed) void storage.change({ project: null });
     setPicking(false);
     onClose();
   }
+  if (!storage.ready) return null;
   return (
     <Dialog
       open={open}
@@ -80,7 +81,7 @@ export function QuickTaskDialog({ port, projectId: suggested, projects, onSelect
             surface="tasks-quick"
             projects={projects}
             onSelect={(id) => {
-              setSaved(id);
+              void storage.change({ project: id });
               onSelectProject(id);
               setPicking(false);
             }}

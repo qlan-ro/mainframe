@@ -16,6 +16,7 @@ function PendingImages({ files, onRemove }: { files: PendingAttachment[]; onRemo
           <img src={`data:${f.mimeType};base64,${f.data}`} alt={f.filename} className="w-16 h-16 object-cover block" />
           <button
             type="button"
+            data-testid={'tasks-quick-remove-' + f.id}
             onClick={() => onRemove(f.id)}
             className="absolute top-0.5 right-0.5 p-0.5 rounded bg-black/50 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
             aria-label={`Remove ${f.filename}`}
@@ -75,8 +76,9 @@ export function QuickTaskForm({ draft: d }: { draft: Draft }) {
   }
   return (
     <>
-      <fieldset disabled={locked} className="flex min-h-0 flex-col gap-3 overflow-auto px-4 py-3">
+      <fieldset disabled={d.saving} className="flex min-h-0 flex-col gap-3 overflow-auto px-4 py-3">
         <Textarea
+          disabled={locked}
           ref={titleRef}
           rows={1}
           aria-label="Title"
@@ -114,6 +116,7 @@ export function QuickTaskForm({ draft: d }: { draft: Draft }) {
         ) : (
           <Textarea
             data-testid="tasks-quick-body"
+            disabled={locked}
             aria-label="Details"
             value={d.fields.body}
             onChange={(e) => d.change({ body: e.target.value })}

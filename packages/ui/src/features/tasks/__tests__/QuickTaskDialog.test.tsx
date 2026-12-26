@@ -81,6 +81,7 @@ describe('QuickTaskDialog', () => {
     await waitFor(() =>
       expect(todosApi.createTodo).toHaveBeenCalledExactlyOnceWith(31415, {
         projectId: 'proj-1',
+        requestId: expect.any(String),
         title: 'Long task',
         body: `${longDescription} revised`,
         type: 'feature',
@@ -100,7 +101,7 @@ describe('QuickTaskDialog', () => {
 
   it('retains a draft and pasted image on close, retries only the upload and clears on success', async () => {
     const user = userEvent.setup();
-    render(<QuickTaskHarness />);
+    const shell = render(<QuickTaskHarness />);
     await titleFocused();
     await user.type(screen.getByTestId('tasks-quick-title'), 'Draft');
     await user.type(screen.getByTestId('tasks-quick-body'), 'Details');
@@ -110,7 +111,8 @@ describe('QuickTaskDialog', () => {
     await screen.findByAltText('image.png');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
-    await user.click(screen.getByText('Reopen'));
+    shell.unmount();
+    render(<QuickTaskHarness />);
     expect(screen.getByTestId('tasks-quick-body')).toHaveValue('Details');
     expect(screen.getByAltText('image.png')).toBeVisible();
     vi.mocked(todosApi.uploadAttachment).mockRejectedValueOnce(new Error('offline'));
@@ -129,7 +131,7 @@ describe('QuickTaskDialog', () => {
       .mockResolvedValueOnce({ id: 'one' } as todosApi.Todo)
       .mockRejectedValueOnce(new Error('offline'));
     await titleFocused();
-    await userEvent.paste('One\nTwo\nThree');
+    await userEvent.paste('1. One\n- Two\n• Three');
     await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
     await waitFor(() => expect(screen.getByTestId('tasks-quick-title')).toHaveValue('Two\nThree'));
     expect(todosApi.createTodo).toHaveBeenCalledTimes(2);
