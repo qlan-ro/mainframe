@@ -242,3 +242,16 @@ describe('ActivitySection — a jump that waits for history', () => {
     }
   });
 });
+
+it('keeps finished siblings with the running agent when activity is collapsed', () => {
+  renderSection(
+    row('active', { source }),
+    row('done', { state: 'completed', source: { ...source, toolCallId: 'two' } }),
+    row('older', { startedAt: 1 }),
+  );
+  fireEvent.click(screen.getByTestId('session-panel-activity-toggle'));
+  expect(screen.queryByTestId('session-panel-activity-older')).toBeNull();
+  fireEvent.click(screen.getByText('2 agents'));
+  expect(rowOf('done')).toBeVisible();
+  expect(rowOf('active')).toBeVisible();
+});
