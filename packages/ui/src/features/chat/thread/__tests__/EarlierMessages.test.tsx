@@ -214,7 +214,7 @@ describe('the row above the first message', () => {
   const pending = { get: () => true, subscribe: () => () => undefined, set: () => undefined };
   it.each<[string, Partial<typeof chat.now>, Partial<TranscriptScrollController>, string]>([
     ['more', {}, {}, 'Earlier messages'],
-    ['loading', { loading: true }, {}, 'Loading earlier messages'],
+    ['loading', { loading: true }, {}, 'Loading earlier messages…'],
     ['error', { error: 'Could not load' }, {}, 'Couldn’t load the earlier messages · Could not loadRetry'],
     ['start', { hasMore: false }, {}, 'Beginning of conversation'],
     ['pending', { hasMore: false }, { tailPending: pending }, ''],
@@ -228,7 +228,7 @@ describe('the row above the first message', () => {
     expect(boundary().matches('[aria-live]')).toBe(state !== 'error');
     expect(screen.queryAllByRole('alert')).toHaveLength(state === 'error' ? 1 : 0);
     const spinner = screen.queryByTestId('chat-history-spinner');
-    expect(spinner?.getAttribute('aria-hidden')).toBe(state === 'loading' ? 'true' : undefined);
+    expect(spinner?.querySelector('svg')?.getAttribute('aria-hidden')).toBe(state === 'loading' ? 'true' : undefined);
   });
 
   it('holds the spinner for a minimum time, but not into another chat', () => {
@@ -266,7 +266,7 @@ describe('the row above the first message', () => {
     fireEvent.click(screen.getByTestId('chat-load-earlier'));
     expect(chat.load).toHaveBeenCalledTimes(1);
     update({ loading: true });
-    expect(boundary()).toHaveTextContent('Loading earlier messages...');
+    expect(boundary()).toHaveTextContent('Loading earlier messages…');
     expect(boundary()).not.toHaveAttribute('data-state');
     expect(screen.queryByTestId('chat-history-spinner')).toBeNull();
     update({ loading: false, hasMore: false });
