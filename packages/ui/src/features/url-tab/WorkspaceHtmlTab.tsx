@@ -1,5 +1,5 @@
+import { CenteredState } from '@/features/shared/CenteredState';
 import { useLayoutEffect, useReducer, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import type { WorkspaceHtmlPreview } from '@qlan-ro/mainframe-types';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { getWorkspaceHtmlPreview } from '@/lib/api/workspace-html';
@@ -101,17 +101,17 @@ function HtmlDocument({ tab, path }: { tab: RunTab; path: string }) {
           />
         )}
         {state.status === 'error' ? (
-          <div role="alert" className="grid h-full place-items-center p-4 text-center text-sm wrap-anywhere text-fail">
-            {state.message}
-          </div>
+          <CenteredState
+            state="failed"
+            message="Couldn’t open this page"
+            reason={state.message}
+            onRetry={reload}
+            testId="html-retry"
+          />
         ) : (
           !ready && (
-            <div
-              role="status"
-              className="absolute inset-0 flex items-center justify-center gap-2 bg-background text-sm text-muted-foreground"
-            >
-              <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden />
-              Loading document…
+            <div className="absolute inset-0 bg-background">
+              <CenteredState state="loading" message="Loading the page…" onRetry={reload} testId="html-retry" />
             </div>
           )
         )}

@@ -1,5 +1,6 @@
+import { Spinner } from '@/components/ui/spinner';
 import { useRef } from 'react';
-import { Eye, LoaderCircle, Terminal } from 'lucide-react';
+import { Eye, Terminal } from 'lucide-react';
 import { PlayIcon } from '@/components/ui/glyphs';
 import { Hint } from '@/components/ui/hint';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -11,7 +12,6 @@ import {
   useSetUpLaunchConfigs,
 } from '@/features/run/use-set-up-launch-configs';
 import type { LaunchConfigsState } from '@/features/run/use-launch-configs';
-import { LoadError } from '@/features/settings/panes/shared/LoadState';
 import { StateRow } from '@/features/shared/StateRow';
 import { cn } from '@/lib/utils';
 import { deriveLaunchRows, NO_PROJECT_LAUNCH_LABEL, type LaunchRow } from './launch-view';
@@ -24,10 +24,11 @@ function LaunchValue({ row }: { row: LaunchRow }) {
     return (
       <span className={cn('flex items-center gap-1 text-live', LAUNCH_VALUE_AWAY)}>
         {status === 'starting' && (
-          <LoaderCircle
-            data-testid={`session-panel-launch-spinner-${name}`}
-            className="size-3 animate-spin motion-reduce:animate-none"
+          <Spinner
             aria-hidden
+            role="presentation"
+            data-testid={`session-panel-launch-spinner-${name}`}
+            className="size-3"
           />
         )}
         {status}
@@ -85,15 +86,17 @@ function LaunchRowView({ row, disabled, onActivate, onStop, onRestart }: LaunchR
         />
       </Hint>
       {row.status === 'failed' && !disabled && (
-        <button
-          type="button"
-          className="absolute inset-y-0 right-2 grid w-6 place-items-center rounded opacity-0 group-hover/launch:opacity-100 group-focus-within/launch:opacity-100 focus-visible:focus-line-inset"
-          data-testid={'session-panel-launch-restart-' + row.name}
-          aria-label={'Restart ' + row.name}
-          onClick={onRestart}
-        >
-          <PlayIcon className="size-3" fill="currentColor" />
-        </button>
+        <Hint label="Restart">
+          <button
+            type="button"
+            className="absolute inset-y-0 right-2 grid w-6 place-items-center rounded opacity-0 group-hover/launch:opacity-100 group-focus-within/launch:opacity-100 focus-visible:focus-line-inset"
+            data-testid={'session-panel-launch-restart-' + row.name}
+            aria-label={'Restart ' + row.name}
+            onClick={onRestart}
+          >
+            <PlayIcon className="size-3" fill="currentColor" />
+          </button>
+        </Hint>
       )}
       {row.live && !disabled && (
         <LaunchStop
@@ -112,8 +115,10 @@ function NoRows({ state, onRetry }: { state: LaunchConfigsState; onRetry: () => 
   if (state === 'failed') {
     return (
       <div className="px-4 py-1">
-        <LoadError
-          message="Couldn’t load launch configurations."
+        <StateRow
+          state="failed"
+          message="Couldn’t load the launches"
+          reason="The worker didn’t answer"
           onRetry={onRetry}
           testId="session-panel-launch-retry"
         />
@@ -123,7 +128,7 @@ function NoRows({ state, onRetry }: { state: LaunchConfigsState; onRetry: () => 
   if (state === 'loading') {
     return (
       <PanelEmpty data-testid="session-panel-launch-loading">
-        <StateRow state="loading" message="Loading launch configurations…" />
+        <StateRow state="loading" message="Loading launches…" onRetry={onRetry} testId="session-panel-launch-retry" />
       </PanelEmpty>
     );
   }

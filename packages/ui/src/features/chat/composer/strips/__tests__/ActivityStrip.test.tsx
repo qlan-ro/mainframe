@@ -116,7 +116,7 @@ describe('ActivityStrip', () => {
         'the history could not be loaded',
         async () => Promise.reject(new Error('offline')),
         [],
-        ['Could not load the message', { description: 'offline' }],
+        ['Couldn’t load the message', { description: 'offline' }],
       ],
     ])('reports a failed jump only: %s', async (_name, outcome, info, error) => {
       jumpToActivitySource.mockImplementationOnce(outcome);

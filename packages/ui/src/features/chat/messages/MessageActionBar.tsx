@@ -59,11 +59,11 @@ const CopyButton: FC<{ nativeCopy?: () => void }> = ({ nativeCopy }) => {
   return (
     <span className="relative inline-flex">
       <ActionIconButton
-        tooltip={status ? '' : 'Copy'}
+        tooltip={status || 'Copy'}
         aria-label="Copy message"
         data-testid="chat-message-copy"
         data-copied={status ? String(copied) : undefined}
-        disabled={!hasText}
+        disabledReason={hasText ? undefined : 'There is no text to copy'}
         onClick={nativeCopy ?? copy}
       >
         {copied ? <CheckIcon /> : status ? <TriangleAlert className="text-fail" /> : <CopyIcon />}
@@ -90,7 +90,7 @@ function QuoteItem() {
   return (
     <DropdownMenuItem
       data-testid="chat-message-quote"
-      disabled={!hasText}
+      disabledReason={hasText ? undefined : 'This message has no text'}
       onSelect={() => quote(replyText(), quoteSource({ role, createdAt }))}
     >
       <QuoteIcon className="shrink-0" />
@@ -102,7 +102,7 @@ function QuoteItem() {
 const exportReply = (text: string) =>
   downloadMarkdown(text, 'message').catch((error: unknown) => {
     console.warn('[MessageActionBar] export failed', error);
-    mfToast.error('Could not export the message', { description: errorMessage(error) });
+    mfToast.error('Couldn’t export the message', { description: errorMessage(error) });
   });
 
 const MoreMenu: FC<{ user: boolean; bookmark: ReturnType<typeof useTurnBookmarkAction> }> = ({ user, bookmark }) => {

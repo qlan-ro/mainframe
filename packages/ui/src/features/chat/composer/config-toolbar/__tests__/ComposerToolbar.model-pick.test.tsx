@@ -88,7 +88,7 @@ it('a refused pick says why and unlocks the menu on the old model', async () => 
 
   await waitFor(() => expect(isLocked('opus')).toBe(false));
   expect(modelRow('sonnet')).toHaveAccessibleName('Sonnet 4.5, selected');
-  expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not switch model', {
+  expect(toastError).toHaveBeenCalledExactlyOnceWith('Couldn’t switch the model', {
     description: 'Model is not available',
   });
 });

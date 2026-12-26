@@ -1,30 +1,21 @@
 /**
  * ActionIconButton — the ghost icon button with a tooltip that every message
  * action bar uses (assistant Copy/More/Fork).
- *
- * A disabled button gets no pointer events, so its tooltip would never open:
- * the trigger is then a wrapping span (the same idiom `SessionContextMenu`
- * uses for its disabled Fork item), and the tooltip carries the reason.
+ * With `disabledReason` the tooltip carries the reason instead.
  */
 import type { ComponentProps } from 'react';
 import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
 
 type ActionIconButtonProps = Omit<ComponentProps<typeof Button>, 'variant' | 'size'> & {
   tooltip: string;
 };
 
-export const ActionIconButton = ({ tooltip, children, className, ...rest }: ActionIconButtonProps) => {
-  const button = (
+export const ActionIconButton = ({ tooltip, children, className, ...rest }: ActionIconButtonProps) => (
+  <Hint label={tooltip} side="bottom">
     <Button variant="ghost" size="icon-xs" className={cn('text-muted-foreground', className)} {...rest}>
       {children}
     </Button>
-  );
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{rest.disabled ? <span className="inline-flex">{button}</span> : button}</TooltipTrigger>
-      {tooltip && <TooltipContent side="bottom">{tooltip}</TooltipContent>}
-    </Tooltip>
-  );
-};
+  </Hint>
+);

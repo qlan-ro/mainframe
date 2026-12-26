@@ -174,7 +174,7 @@ export function startMove(job: MoveJob): void {
     mfToast.error(
       error instanceof MessageBusy
         ? 'Wait for the message to come back before moving this chat.'
-        : 'Could not save your message.',
+        : 'Couldn’t save your message.',
     );
     return;
   }

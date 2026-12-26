@@ -1,5 +1,4 @@
 import { useRef } from 'react';
-import { Loader2Icon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { InputGroupButton } from '@/components/ui/input-group';
 import { ComposerHint } from '../composer-card-context';
@@ -12,14 +11,14 @@ type Stop = Omit<ComposerStop, 'available' | 'count'> & { count?: number };
 export function StopButton({ stop, testId = 'chat-composer-cancel' }: { stop: Stop; testId?: string }) {
   const label = stop.stopping ? 'Stopping' : `Stop ${stop.target}`;
   return (
-    <ComposerHint label={stop.stopping ? 'Stopping…' : `${label} ⌘.`}>
+    <ComposerHint label={stop.stopping ? 'Stopping…' : label} shortcut="chat.stop">
       <InputGroupButton
         size="sm"
         type="button"
         data-testid={testId}
         data-stopping={stop.stopping || undefined}
         aria-label={label}
-        disabled={stop.stopping}
+        busy={stop.stopping}
         onClick={(event) => stop.stop(event.currentTarget)}
         className={cn(
           ROUND,
@@ -27,9 +26,7 @@ export function StopButton({ stop, testId = 'chat-composer-cancel' }: { stop: St
           stop.stopping ? 'border-input text-muted-foreground' : FILLED,
         )}
       >
-        {stop.stopping ? (
-          <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" />
-        ) : (stop.count ?? 1) > 1 ? (
+        {stop.stopping ? null : (stop.count ?? 1) > 1 ? (
           <span>
             <span className="@max-[400px]/composer:hidden">Stop all </span>
             {stop.count}

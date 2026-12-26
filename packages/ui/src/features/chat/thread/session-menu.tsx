@@ -56,9 +56,13 @@ export function SessionMenuExtras({ parent, projectName, project, sideChat }: Se
         </ContextMenuItem>
       )}
       {parent && (
-        <ContextMenuItem data-testid="session-menu-parent" disabled={!parent.onActivate} onSelect={parent.onActivate}>
+        <ContextMenuItem
+          data-testid="session-menu-parent"
+          disabledReason={parent.onActivate ? undefined : parent.text}
+          onSelect={parent.onActivate}
+        >
           <CornerLeftUp />
-          {parent.onActivate ? 'Open parent session' : parent.text}
+          Open parent session
         </ContextMenuItem>
       )}
       <SessionActions menu narrow={sideChat} />

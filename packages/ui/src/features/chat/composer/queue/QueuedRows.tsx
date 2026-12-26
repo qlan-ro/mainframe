@@ -1,7 +1,9 @@
 'use client';
 
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Spinner } from '@/components/ui/spinner';
 import type { ReactNode } from 'react';
-import { CircleAlert, Loader2, XIcon } from 'lucide-react';
+import { CircleAlert, XIcon } from 'lucide-react';
 import { PencilIcon } from '@/components/ui/glyphs';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -124,9 +126,7 @@ function Row({ row, number, alone }: { row: QueueRow; number: number; alone: boo
         row.failure ? 'bg-fail/6 ring-1 ring-fail/28 ring-inset' : 'bg-queue-well',
       )}
     >
-      {row.sending && (
-        <Loader2 className="size-3.5 shrink-0 animate-spin text-live motion-reduce:animate-none" aria-hidden />
-      )}
+      {row.sending && <Spinner aria-hidden role="presentation" className="size-3.5 shrink-0 text-live" />}
       {row.failure && <CircleAlert className="size-4 shrink-0 text-fail" aria-hidden />}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 gap-2">
@@ -138,9 +138,7 @@ function Row({ row, number, alone }: { row: QueueRow; number: number; alone: boo
               {row.note ?? (alone ? 'Queued' : number)}
             </span>
           )}
-          <span className="min-w-0 truncate" title={text} data-testid="chat-queued-bubble">
-            {text}
-          </span>
+          <FadeLabel data-testid="chat-queued-bubble">{text}</FadeLabel>
         </span>
         {row.failure && <span className="text-meta/[1.3] text-fail">{row.failure}</span>}
         {row.detail && <span className="text-meta/[1.3] text-muted-foreground">{row.detail}</span>}

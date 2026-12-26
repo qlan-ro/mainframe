@@ -120,7 +120,7 @@ it('connects again to a worker that was offline', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Studio server is offline or unreachable.');
   expect(screen.queryByText(/Connecting to/)).toBeNull();
   offline = false;
-  press('Try again');
+  press('Retry');
   await ready('Studio server');
   expect(screen.queryByRole('alert')).toBeNull();
 });

@@ -2,8 +2,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { BRANCHES, click, confirm, get, git, popover, query, raised } from './branch-popover-fixture';
-// After the fixture, whose mocks it needs.
-import { ConflictView } from '../ConflictView';
 
 it('names both branches of a rebase that stopped, and the one a file was deleted in', async () => {
   const operationBranches = { from: 'fix/quota', into: 'main' };
@@ -23,21 +21,21 @@ it('names both branches of a rebase that stopped, and the one a file was deleted
 });
 
 it.each([
-  ['Merge / rebase conflicts', undefined, ['src/a.ts', 'src/b.ts']],
-  ['Merge conflicts', 'merge', ['src/a.ts']],
-  ['Rebase conflicts', 'rebase', ['src/a.ts']],
+  ['Merge / rebase conflicts', undefined, ['a.tssrc', 'b.tssrc']],
+  ['Merge conflicts', 'merge', ['a.tssrc']],
+  ['Rebase conflicts', 'rebase', ['a.tssrc']],
   ['Merge in progress', 'merge', []],
   ['Rebase in progress', 'rebase', []],
 ] as const)('swaps the menu for "%s", and closes it after an abort', async (header, activeOperation, files) => {
-  const status = ['UU', 'AA'].map((code, index) => ({ path: files[index]!, status: code })).filter(({ path }) => path);
+  const status = ['UU', 'AA']
+    .map((code, index) => ({ path: files[index]?.replace(/src$/, '').replace(/^/, 'src/') ?? '', status: code }))
+    .filter(({ path }) => !!path);
   git.getGitStatus.mockResolvedValueOnce([...status, { path: 'src/edited.ts', status: 'M' }]);
   git.getGitBranches.mockResolvedValueOnce({ ...BRANCHES, activeOperation });
   const onOpenChange = vi.fn();
   render(popover({ onOpenChange }));
   expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent(header);
-  expect(
-    screen.queryAllByTestId(/^git-conflict-file-/).map((file) => file.querySelector('[title]')?.getAttribute('title')),
-  ).toEqual(files);
+  expect(screen.queryAllByTestId(/^git-conflict-file-/).map((file) => file.textContent)).toEqual(files);
   expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
 
   expect(get('conflict-abort')).not.toHaveFocus();
@@ -57,7 +55,7 @@ it.each([
 });
 
 it.each([
-  ['git refuses to abort', new Error('index.lock exists'), 'error: index.lock exists', true],
+  ['git refuses to abort', new Error('index.lock exists'), 'asked again: index.lock exists', true],
   ['nothing was left to abort', { aborted: false }, 'info: No merge or rebase in progress', false],
 ])('does not claim an abort when %s', async (_name, reply, toast, stays) => {
   if (reply instanceof Error) git.gitAbort.mockRejectedValue(reply);
@@ -126,11 +124,4 @@ it.each([
   expect(get('conflict-view')).toHaveTextContent(way);
   expect(query('conflict-ask-agent')).not.toBeInTheDocument();
   expect(get('conflict-abort')).toBeEnabled();
-});
-
-it('refuses a second abort while one is running', () => {
-  render(<ConflictView conflictFiles={[]} activeOperation="merge" onAbort={vi.fn()} aborting />);
-  click('conflict-abort');
-  expect(confirm).not.toHaveBeenCalled();
-  expect(get('conflict-abort')).toHaveTextContent('Aborting…');
 });

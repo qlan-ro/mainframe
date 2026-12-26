@@ -64,10 +64,10 @@ export async function sendChatMessage(
   const existing = own && recordsOf(host.getDaemonId()).find((r) => r.key === own);
   if (existing) {
     const { message } = existing;
-    if (message?.text !== input.text) throw new Error('Could not send this message.');
+    if (message?.text !== input.text) throw new Error('Couldn’t send this message.');
     if (existing.lost?.length) {
       const names = new Set(input.uploadItems.map((file) => file.name));
-      if (existing.lost.some((name) => !names.has(name))) throw new Error('Could not send this message.');
+      if (existing.lost.some((name) => !names.has(name))) throw new Error('Couldn’t send this message.');
       change(existing.id, RESENDABLE, () => ({
         message: { ...message, attachments: input.uploadItems, attachmentIds: undefined },
         lost: undefined,
@@ -176,7 +176,7 @@ export async function acceptWorktreeOffer(host: ChatActionHost, worktreePath: st
     await postAcceptWorktreeOffer(host.getPort(), host.getDaemonId(), worktreePath);
   } catch (error) {
     host.dispatch({ type: 'worktree.switch.failed' });
-    mfToast.error('Could not switch worktree', {
+    mfToast.error('Couldn’t switch the worktree', {
       description: error instanceof Error ? error.message : String(error),
     });
     throw error;
@@ -187,7 +187,7 @@ export async function dismissWorktreeOffer(host: ChatActionHost, worktreePath: s
   try {
     await postDismissWorktreeOffer(host.getPort(), host.getDaemonId(), worktreePath);
   } catch (error) {
-    mfToast.error('Could not dismiss worktree offer', {
+    mfToast.error('Couldn’t dismiss the worktree offer', {
       description: error instanceof Error ? error.message : String(error),
     });
     throw error;

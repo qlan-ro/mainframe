@@ -1,5 +1,6 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import type { RefObject } from 'react';
-import { Play, Loader2 } from 'lucide-react';
+import { Play } from 'lucide-react';
 import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { StateRow } from '@/features/shared/StateRow';
 
@@ -37,11 +38,7 @@ export function PreviewBodyState({
     return (
       <div data-testid="preview-body-tunnel-failed" className="absolute inset-0 grid place-items-center bg-card">
         <div className="flex max-w-[80%] flex-col items-center gap-2.5 text-center">
-          <div className="flex items-center gap-2">
-            <span className="size-2 rounded-full bg-fail" />
-            <span className="text-sm text-muted-foreground">Preview tunnel unavailable</span>
-          </div>
-          {tunnelError && <span className="line-clamp-2 font-mono text-xs text-muted-foreground">{tunnelError}</span>}
+          <FieldMessage error={`Couldn’t open the tunnel to this page.${tunnelError ? ` ${tunnelError}` : ''}`} />
           <span className="text-xs text-muted-foreground">Process logs are in the console below</span>
         </div>
       </div>
@@ -51,10 +48,7 @@ export function PreviewBodyState({
   if (tunnelPending) {
     return (
       <div data-testid="preview-tunnel-pending" className="absolute inset-0 grid place-items-center bg-card">
-        <div className="flex items-center gap-2">
-          <Loader2 className="size-3 animate-spin text-muted-foreground" />
-          <span className="text-xs text-muted-foreground">Starting tunnel…</span>
-        </div>
+        <StateRow state="loading" message="Starting tunnel…" />
       </div>
     );
   }
@@ -81,10 +75,7 @@ export function PreviewBodyState({
   if (status === 'starting') {
     return (
       <div data-testid="preview-body-starting" className="absolute inset-0 grid place-items-center bg-card">
-        <div className="flex items-center gap-2">
-          <Loader2 className="size-3 animate-spin text-muted-foreground" />
-          <span className="text-xs text-muted-foreground">Waiting for localhost:{port ?? '…'}…</span>
-        </div>
+        <StateRow state="loading" message={`Waiting for localhost:${port ?? '…'}…`} />
       </div>
     );
   }

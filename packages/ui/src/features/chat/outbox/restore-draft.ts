@@ -79,7 +79,7 @@ export function addAttachments(composer: DraftComposer, attachments: readonly (A
     const file = attachment instanceof File ? attachment : fileOf(attachment);
     composer.addAttachment(file ?? withContent(attachment as Attachment)).catch((error: unknown) => {
       console.warn('[composer] could not restore an attachment', error);
-      mfToast.error(`Could not restore ${attachment.name}`);
+      mfToast.error(`Couldn’t restore ${attachment.name}`);
     });
   }
 }

@@ -178,7 +178,6 @@ function FrozenPager({ page, total, onPage }: { page: number; total: number; onP
     >
       <Button
         variant="outline"
-        size="sm"
         className={PAGER_BUTTON}
         data-testid="chat-ask-previous"
         aria-label="Back to the previous question"
@@ -190,7 +189,6 @@ function FrozenPager({ page, total, onPage }: { page: number; total: number; onP
       <div className="flex-1" />
       <Button
         variant="outline"
-        size="sm"
         className={PAGER_BUTTON}
         data-testid="chat-ask-next"
         aria-label="Next question"

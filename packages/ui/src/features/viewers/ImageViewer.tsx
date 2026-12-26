@@ -1,3 +1,5 @@
+import { CenteredState } from '@/features/shared/CenteredState';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { ImageRegion } from './ImageRegion';
 import { useRef, useLayoutEffect, useState } from 'react';
 import { ZoomOut, ZoomIn, Maximize2 } from 'lucide-react';
@@ -147,11 +149,11 @@ export function ImageViewer({ src, alt = '', path, extra, status, children }: Im
     >
       <div ref={frame} data-testid="viewer-image" className="relative flex min-h-0 flex-1 overflow-auto p-4">
         {failed ? (
-          <span role="alert" className="m-auto text-xs text-fail">
-            Could not read this picture. The file may be damaged.
+          <span className="m-auto max-w-full">
+            <FieldMessage error="Couldn’t show this picture. The file may be damaged." />
           </span>
         ) : !src ? (
-          <span className="m-auto text-sm text-muted-foreground">Loading image…</span>
+          <CenteredState state="loading" message="Loading the picture…" />
         ) : (
           <div
             className="relative m-auto shrink-0 self-start [&_button[data-slot=image-zoom-trigger]]:w-full"

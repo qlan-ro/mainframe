@@ -171,7 +171,9 @@ it('Delete asks first: cancelling keeps the automation open, confirming deletes 
   const deleteAutomation = vi.fn(async () => {});
   open({ deleteAutomation });
 
-  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  vi.mocked(requestConfirm)
+    .mockResolvedValueOnce(false)
+    .mockImplementationOnce(async ({ action }) => action!().then(() => true));
   await click('details-delete');
   expect(requestConfirm).toHaveBeenCalledOnce();
   expect(deleteAutomation).not.toHaveBeenCalled();

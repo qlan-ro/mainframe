@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * useSubmitComposition / useCanSubmit — the one submit path for the
+ * useSubmitComposition / useSendBlock — the one submit path for the
  * multi-quote composer (spec §2.3, 280-A6/A7), shared by all three entry
  * points: the send button, idle Enter (via `ComposerPrimitive.Root`'s composed
  * `onSubmit`), and the mid-run Enter interception in `Composer.tsx`.
@@ -9,7 +9,7 @@
  * The two are split because only the enabled/disabled predicate needs the
  * live draft text: `useSubmitComposition` subscribes to nothing but the active
  * thread id, so typing a character no longer re-renders the whole composer —
- * `useCanSubmit` is consumed inside the send button alone.
+ * `useSendBlock` is consumed inside the send button alone.
  *
  * `submit()`'s imperative read of text/attachments/runConfig goes through
  * `readLiveComposerState` (the live `ComposerRuntimeCore`), not the
@@ -213,24 +213,23 @@ export function useSubmitComposition(): SubmitComposition {
   });
 }
 
-/** Whether submit() would send anything. worktree-missing is not folded in here — Composer.tsx combines it. */
-export function useCanSubmit(): boolean {
+/** Why submit() would send nothing, in words; undefined when it would. */
+export function useSendBlock(): string | undefined {
   const threadId = useActiveThreadId();
   const composition = useComposerSegments((s) => (threadId ? s.byThread[threadId] : undefined));
   const typed = useAuiState((s) => /\S/.test(s.composer?.text ?? ''));
   const itemCount = useDraftItems(threadId).length + (useDraftConfig(threadId ?? null)?.task ? 1 : 0);
-  const blocked = useAuiState((s) => s.composer?.attachments?.some(isAttachmentUnready) ?? false);
+  const unready = useAuiState((s) => s.composer?.attachments?.find(isAttachmentUnready)?.status?.type);
   const liveAttachmentCount = useAuiState((s) => s.composer?.attachments?.length ?? 0);
   const runOnBlocked = useRunOnBlocks(threadId);
 
   const quoted = composition?.liveQuote != null;
   const committed = composition?.committed.some((segment) => segment.quote != null || /\S/.test(segment.text)) ?? false;
-  return (
-    useIsConnected() &&
-    !blocked &&
-    !runOnBlocked &&
-    (typed || quoted || committed || liveAttachmentCount > 0 || itemCount > 0)
-  );
+  if (!useIsConnected()) return 'This worker is offline';
+  if (unready) return unready === 'running' ? 'Wait until the file is read' : 'Remove the file that couldn’t be read';
+  if (runOnBlocked) return 'Choose where it runs first';
+  if (typed || quoted || committed || liveAttachmentCount > 0 || itemCount > 0) return undefined;
+  return 'Write a message first';
 }
 
 /**

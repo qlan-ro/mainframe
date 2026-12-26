@@ -44,7 +44,7 @@ export function useExternalSessions(port: number, projectId: string): ExternalSe
       })
       .catch((e: unknown) => {
         console.warn('[v2/useExternalSessions] page 0 failed', e);
-        if (!cancelled) setError('Failed to load sessions.');
+        if (!cancelled) setError('The worker didn’t answer');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

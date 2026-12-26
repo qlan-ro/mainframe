@@ -3,6 +3,8 @@
  * docs compose it: a file's path as the title, the wrap toggle and the editor action
  * in `CodeBlockActions`, and Show More in `CodeBlockFooter`.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Hint } from '@/components/ui/hint';
 import { useId, type ReactNode } from 'react';
 import { ChevronDownIcon, FileCodeIcon, WrapTextIcon } from 'lucide-react';
 import { toFileRef } from '@/lib/files/file-ref';
@@ -110,20 +112,21 @@ export function CodeAction({
   'aria-pressed'?: boolean;
 }) {
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      data-transcript-desktop-action={desktopOnly || undefined}
-      aria-label={label}
-      aria-pressed={pressed}
-      title={label}
-      data-testid={testId}
-      className={className}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
+    <Hint label={label}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        data-transcript-desktop-action={desktopOnly || undefined}
+        aria-label={label}
+        aria-pressed={pressed}
+        data-testid={testId}
+        className={className}
+        onClick={onClick}
+      >
+        {children}
+      </Button>
+    </Hint>
   );
 }
 
@@ -131,9 +134,9 @@ export function CodeAction({
 export function FileTitle({ path }: { path: string }) {
   const relative = toFileRef(path, useFileBases()).relative;
   return (
-    <CodeBlockTitle title={relative}>
-      <FileCodeIcon />
-      {relative}
+    <CodeBlockTitle className="flex items-center">
+      <FileCodeIcon className="shrink-0" />
+      <FadeLabel>{relative}</FadeLabel>
     </CodeBlockTitle>
   );
 }

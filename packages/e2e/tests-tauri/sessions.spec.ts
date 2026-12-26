@@ -607,7 +607,7 @@ test.describe('§35 External session import — retry on error', () => {
     await expect(retryButton).toBeVisible({ timeout: 10_000 });
     // "Please try again" moved out of the message and into the Retry button asserted
     // above (use-external-sessions.ts sets the bare sentence).
-    await expect(page.getByText('Failed to load sessions.')).toBeVisible();
+    await expect(page.getByText('Couldn’t load the sessions')).toBeVisible();
 
     await retryButton.click();
 

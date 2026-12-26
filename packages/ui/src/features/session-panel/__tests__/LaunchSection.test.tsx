@@ -193,7 +193,7 @@ it.each([
   expect(rowNames()).toEqual([]);
   expect(screen.getByTestId(LOADING)).toBeInTheDocument();
   await act(async () => answer().refuse(new Error('two previews')));
-  expect(screen.getByText('Couldn’t load launch configurations.')).toBeInTheDocument();
+  expect(screen.getByText('Couldn’t load the launches')).toBeInTheDocument();
   expect(rowNames()).toEqual([]);
 });
 
@@ -228,7 +228,7 @@ it('keeps the list over a switch to another chat of the project, and starts noth
 it('drops the kept list when the other chat’s could not be read', async () => {
   const answer = await switchChat();
   await act(async () => answer.refuse(new Error('two previews')));
-  expect(screen.getByText('Couldn’t load launch configurations.')).toBeInTheDocument();
+  expect(screen.getByText('Couldn’t load the launches')).toBeInTheDocument();
   expect(rowNames()).toEqual([]);
 });
 
@@ -263,5 +263,5 @@ it('still lists and stops a live server whose configurations were deleted with i
   fake.api.fetchLaunchStatuses.mockResolvedValue(web('stopped'));
   fireEvent.click(button);
   await waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'web', 'chat-9'));
-  expect(await screen.findByText('Couldn’t load launch configurations.')).toBeInTheDocument();
+  expect(await screen.findByText('Couldn’t load the launches')).toBeInTheDocument();
 });

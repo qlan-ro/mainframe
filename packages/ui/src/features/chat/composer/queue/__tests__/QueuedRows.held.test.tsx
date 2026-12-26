@@ -99,7 +99,7 @@ describe('QueuedRows — messages that failed or are on their way', () => {
 
     fireEvent.click(screen.getByTestId('chat-queued-send-now'));
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not send the queued message', { description }),
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Couldn’t send the queued message', { description }),
     );
   });
 });

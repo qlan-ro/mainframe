@@ -1,4 +1,5 @@
 /** One item of the strip above the composer: its icon, title, action and status, on the list's columns. */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useWorkflowRun } from '../../workflow/use-workflow-run';
 import { activityStatus } from '@/features/session-panel/activity-status';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,7 @@ function jumpToEntry(chatId: string, entry: ActivityEntry) {
     (outcome) => {
       if (outcome === 'missing') mfToast.info(`“${entry.title}” started before the history shown here`);
     },
-    (error: unknown) => mfToast.error('Could not load the message', { description: errorMessage(error) }),
+    (error: unknown) => mfToast.error('Couldn’t load the message', { description: errorMessage(error) }),
   );
 }
 
@@ -114,7 +115,6 @@ export function ItemRow({ item, chatId, adapterId, now, trailing, hidden }: Item
         <button
           type="button"
           data-testid="composer-activity-row-open"
-          title={entry.title}
           aria-label={`Open ${entry.title}`}
           onClick={open}
           className="absolute inset-0 -z-10 cursor-pointer rounded-md outline-none hover:bg-sidebar-accent focus-visible:focus-line-inset"
@@ -122,7 +122,10 @@ export function ItemRow({ item, chatId, adapterId, now, trailing, hidden }: Item
       )}
       <Icon aria-hidden className="pointer-events-none size-4 shrink-0 text-muted-foreground" />
       <div className="pointer-events-none flex min-w-0 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-foreground">{entry.title}</span>
+        {/* Over the row's own button, which has the name and the focus. */}
+        <FadeLabel tabIndex={-1} onClick={open} className="pointer-events-auto flex-1 cursor-pointer text-foreground">
+          {entry.title}
+        </FadeLabel>
         {hidden != null && (
           <span className="shrink-0 text-meta/[1.45] text-muted-foreground tabular-nums">+{hidden}</span>
         )}

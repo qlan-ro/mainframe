@@ -110,7 +110,7 @@ export function useOwnSubagentCall(options: {
         setHeld((current) =>
           current.kind === 'call'
             ? current
-            : { kind: 'error', message: cause instanceof Error ? cause.message : 'Could not load the sub-agent' },
+            : { kind: 'error', message: cause instanceof Error ? cause.message : 'Couldn’t load the sub-agent' },
         );
       },
     );

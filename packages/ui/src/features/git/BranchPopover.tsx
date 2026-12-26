@@ -63,7 +63,6 @@ function ScopedPopover({
     branches,
     conflictFiles,
     busy,
-    busyAction,
     loadBranches,
     handleCheckout,
     handlePull,
@@ -121,13 +120,10 @@ function ScopedPopover({
   );
 
   const handleRenameSubmit = useCallback(
-    (target: string, next: string) => {
-      void handleRename(target, next).then((ok) => {
-        if (ok) {
-          onBranchChanged?.();
-          setDialog(null);
-        }
-      });
+    async (target: string, next: string) => {
+      await handleRename(target, next);
+      onBranchChanged?.();
+      setDialog(null);
     },
     [handleRename, onBranchChanged],
   );
@@ -164,13 +160,13 @@ function ScopedPopover({
       void handleRebase(b).then(() => onBranchChanged?.());
     },
     onRename: (b) => setDialog({ kind: 'rename', target: b }),
-    onDelete: (b, isRemote) => {
-      void handleDelete(b, isRemote).then(() => onBranchChanged?.());
+    onDelete: (b, isRemote, row) => {
+      void handleDelete(b, isRemote, row).then(() => onBranchChanged?.());
     },
     onNewBranchFrom: (b) => setDialog({ kind: 'new-branch', startFrom: b }),
     onNewSession: handleNewSession,
-    onDeleteWorktree: (dirName, path, branchName) => {
-      void handleDeleteWorktree(dirName, path, branchName);
+    onDeleteWorktree: (dirName, path, branchName, row) => {
+      void handleDeleteWorktree(dirName, path, branchName, row);
     },
     busy,
   };
@@ -221,8 +217,8 @@ function ScopedPopover({
           if (!o) setDialog(null);
         }}
         target={dialog?.kind === 'rename' ? dialog.target : ''}
-        onSubmit={(next) => {
-          if (dialog?.kind === 'rename') handleRenameSubmit(dialog.target, next);
+        onSubmit={async (next) => {
+          if (dialog?.kind === 'rename') await handleRenameSubmit(dialog.target, next);
         }}
         busy={busy}
       />
@@ -245,12 +241,7 @@ function ScopedPopover({
         branches={branches}
         conflictFiles={conflictFiles}
         agentComposer={agentComposer}
-        onAbort={() => {
-          void handleAbort().then((ok) => {
-            if (ok) closeConflicts();
-          });
-        }}
-        aborting={busyAction === 'abort'}
+        onAbort={handleAbort}
       />
     </>
   );

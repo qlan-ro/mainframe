@@ -63,7 +63,7 @@ export function useStop(title: string, request: StopRequest | undefined, work: s
       if (end === undefined || end === 'stopped') mfToast.success(`Stopped “${title}”`);
     } catch (error) {
       if (pending.get(work) === mine) release(work);
-      mfToast.error(`Could not stop “${title}”`, { description: errorMessage(error) });
+      mfToast.error(`Couldn’t stop “${title}”`, { description: errorMessage(error) });
     }
   };
   return { onStop: request && (() => void stop()), stopping: request !== undefined && stopping };

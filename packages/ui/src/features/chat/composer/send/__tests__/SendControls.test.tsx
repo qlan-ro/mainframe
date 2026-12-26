@@ -43,9 +43,9 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 vi.mock('../../segments/use-submit-composition', () => ({
   useHasDraft: () => useWorld().draft ?? false,
-  useCanSubmit: () => {
+  useSendBlock: () => {
     const { ready, draft } = useWorld();
-    return ready ?? draft ?? false;
+    return (ready ?? draft) ? undefined : 'Not ready';
   },
 }));
 vi.mock('@/lib/api/background-tasks', () => tasks);
@@ -115,7 +115,7 @@ beforeEach(() => {
 const buttons = () =>
   screen.getAllByRole('button').map((button) => {
     const name = button.getAttribute('aria-label');
-    return (button as HTMLButtonElement).disabled ? `(${name})` : name;
+    return (button as HTMLButtonElement).disabled || button.ariaDisabled === 'true' ? `(${name})` : name;
   });
 
 describe('what it shows', () => {
@@ -215,7 +215,7 @@ describe('Stop', () => {
     show({ running: true });
     click();
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not stop everything', { description: 'daemon gone' }),
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Couldn’t stop everything', { description: 'daemon gone' }),
     );
   });
 
@@ -225,7 +225,7 @@ describe('Stop', () => {
     show({ tasks: ['agent'] });
     click();
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not stop everything', {
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Couldn’t stop everything', {
         description: '“A sub-agent” can no longer be stopped here.',
       }),
     );

@@ -117,7 +117,7 @@ async function sendModel(
     else await request().then(onAccepted);
   } catch (err) {
     warn('setModel', err);
-    const title = accepted ? 'Model changed, but the chat did not refresh' : 'Could not switch model';
+    const title = accepted ? 'Model changed, but the chat did not refresh' : 'Couldn’t switch the model';
     mfToast.error(title, { description: errorText(err) });
   }
   await follow;
@@ -140,7 +140,7 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
     (effort: EffortLevel | null) => {
       if (!chat) return;
       guard({ kind: 'effort', to: effort }, () => {
-        const title = effort === null ? 'Could not return to the default effort' : 'Could not change the effort';
+        const title = effort === null ? 'Couldn’t return to the default effort' : 'Couldn’t change the effort';
         sendOption(chat, SESSION_CONFIG_IDS.effort, effort ?? PROVIDER_DEFAULT, 'setEffort', title);
       });
     },
@@ -165,7 +165,7 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
       setFeature: (key: FeatureKey, on: boolean) => {
         if (!chat) return;
         guard({ kind: 'feature', key, to: on }, () => {
-          const title = `Could not change ${FEATURE_LABELS[key].label}`;
+          const title = `Couldn’t change ${FEATURE_LABELS[key].label}`;
           sendOption(chat, FEATURE_CONFIG_IDS[key], on, `setFeature(${key})`, title);
         });
       },
@@ -175,7 +175,7 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
           : moveProvider(port, chat, id, model ?? startingModel(adapters, id), effort),
       setPermissionMode: (mode: ExecutionMode) => {
         if (!chat) return;
-        sendOption(chat, SESSION_CONFIG_IDS.mode, mode, 'setPermissionMode', 'Could not change the permission mode');
+        sendOption(chat, SESSION_CONFIG_IDS.mode, mode, 'setPermissionMode', 'Couldn’t change the permission mode');
       },
     }),
     [adapters, chat, guard, port, setEffort, setModel],

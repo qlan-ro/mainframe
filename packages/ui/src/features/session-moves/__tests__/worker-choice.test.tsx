@@ -63,13 +63,17 @@ it('shows a project’s whole name and the end of its path', async () => {
   openList('Project');
   const row = within(await screen.findByTestId('hand-off-project-p9'));
   expect(row.getByText('Storefront redesign')).toBeVisible();
-  expect(row.getByText('…/north/storefront-redesign')).toHaveAttribute('title', path);
+  const folder = row.getByText('…/north/storefront-redesign');
+  fireEvent.pointerMove(folder, { pointerType: 'mouse' });
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(path);
 });
 
 it('says when the agent’s suggestion is not available and selects nothing', async () => {
   await open({}, { requestId: 'r', target: { kind: 'worker', name: 'Old laptop' }, nextStep: null });
   expect(await screen.findByText(/The agent suggested Old laptop, which isn’t available/)).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Hand off' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Hand off' })).toHaveAccessibleDescription(
+    'Choose a worker or a person first',
+  );
 });
 
 const bindTo = (workerId: string, projectId: string) => {
@@ -107,7 +111,9 @@ it('opens on the worker used last with one sentence, and shows the boxes on Chan
 it('asks which worker when several could take the chat and none was used before', async () => {
   await open();
   expect(field('Hand off to')).toHaveTextContent('Choose a worker or a person');
-  expect(screen.getByRole('button', { name: 'Hand off' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Hand off' })).toHaveAccessibleDescription(
+    'Choose a worker or a person first',
+  );
 });
 
 it('sends what was checked last, however late an earlier check answers', async () => {

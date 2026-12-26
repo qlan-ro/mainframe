@@ -1,6 +1,7 @@
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Spinner } from '@/components/ui/spinner';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { LoaderCircle } from 'lucide-react';
 
 /** A sub-agent's tab uses four of these (`agent-status`); a delegated task's record has them all. */
 export type AgentStatus = 'running' | 'needs-you' | 'queued' | 'completed' | 'failed' | 'stopped' | 'cancelled';
@@ -26,7 +27,7 @@ export function AgentStatusLabel({ status, label, testId }: AgentStatusLabelProp
   const { label: word, className } = STATUS[status];
   return (
     <span data-testid={testId} data-status={status} className={`shrink-0 text-meta/[1.45] ${className}`}>
-      {status === 'running' && <LoaderCircle aria-hidden className="mr-1 inline size-3 animate-spin" />}
+      {status === 'running' && <Spinner aria-hidden role="presentation" className="mr-1 inline size-3" />}
       {label ?? word}
     </span>
   );
@@ -38,11 +39,11 @@ export function StopButton({ title, busy, onStop, testId }: StopButtonProps) {
     <Button
       data-testid={testId}
       variant="ghost"
-      size="sm"
+      size="xs"
       aria-label={`Stop ${title}`}
-      disabled={busy}
+      busy={busy}
       onClick={onStop}
-      className="h-7 shrink-0 text-destructive hover:bg-destructive/12 hover:text-destructive"
+      className="shrink-0 text-destructive hover:bg-destructive/12 hover:text-destructive"
     >
       Stop
     </Button>
@@ -71,7 +72,7 @@ export function ConversationFooter({ testId, title, kind, children }: Conversati
       data-testid={testId}
       className="order-last flex shrink-0 items-center gap-2 border-t border-border px-3 py-1.5 text-xs text-muted-foreground"
     >
-      <span className="min-w-0 flex-1 truncate">{kind}</span>
+      <FadeLabel className="flex-1">{kind}</FadeLabel>
       {children}
     </div>
   );

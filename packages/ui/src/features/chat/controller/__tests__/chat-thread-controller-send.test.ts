@@ -93,7 +93,7 @@ it('keeps the send out of the conversation when only one of two files uploaded',
   vi.mocked(uploadAttachments).mockResolvedValueOnce(['one']);
   const { ctrl, acpClient } = makeController();
   const files = [makeCompleteAttachment('first.png'), makeCompleteAttachment('second.png')];
-  await expect(ctrl.sendMessage(makeMsg('both', files))).rejects.toThrow('Could not upload all the files.');
+  await expect(ctrl.sendMessage(makeMsg('both', files))).rejects.toThrow('Couldn’t upload all the files.');
   expect(requests(acpClient)).toEqual([]);
   expect(pendings(ctrl)).toMatchObject([{ status: 'failed', text: 'both' }]);
 });

@@ -79,7 +79,7 @@ it('keeps the streamed steps of an expanded agent that settles live, without a h
   openAll();
   expect(steps()).toEqual(['Step 1']);
   // The saved view would fetch the child's page (here, with no daemon, it says it could not).
-  expect(screen.queryByText(/sub-agent history/)).toBeNull();
+  expect(screen.queryByText(/sub-agent’s steps/)).toBeNull();
   expect(loadSubagentPage).not.toHaveBeenCalled();
 });
 
@@ -90,11 +90,11 @@ it('draws only the last 3 steps of a card whose row left earlier ones out, and l
   show(accumulator, 'earlier');
   openAll();
   expect(steps()).toEqual(['Step 3', 'Step 4', 'Step 5']);
-  expect(screen.queryByText(/sub-agent history/)).toBeNull();
+  expect(screen.queryByText(/sub-agent’s steps/)).toBeNull();
 
   // The saved view takes over (here, with no daemon, it says it could not load).
   fireEvent.click(screen.getByTestId('chat-agent-earlier-steps-task'));
-  expect(screen.getByText(/Could not load sub-agent history/)).toBeVisible();
+  expect(screen.getByText('Couldn’t load the sub-agent’s steps')).toBeVisible();
 });
 
 it('keeps the facts a replay brings, and reads the card’s steps from its history when the transcript holds none', () => {
@@ -106,5 +106,5 @@ it('keeps the facts a replay brings, and reads the card’s steps from its histo
   });
   show(accumulator, 'saved');
   openAll();
-  expect(screen.getByText(/Could not load sub-agent history/)).toBeVisible();
+  expect(screen.getByText('Couldn’t load the sub-agent’s steps')).toBeVisible();
 });

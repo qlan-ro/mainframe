@@ -164,7 +164,7 @@ it('explains why Edit stopped when the reservation could not be saved', async ()
   await press('restore');
   expect(text()).toBe('');
   expect(readAll()).toMatchObject([{ state: 'failed', message: { text: WORDS } }]);
-  expect(toast.error).toHaveBeenCalledWith('Could not save your message.');
+  expect(toast.error).toHaveBeenCalledWith('Couldn’t save your message.');
 });
 
 it('flushes the last edit when leaving the chat before the timer fires', async () => {

@@ -31,7 +31,7 @@ export function RecentDirs({ query, filter, navigate, paths, picked, existing, o
         </Button>
       </div>
       <p className="px-3.5 py-1 text-xs font-medium text-muted-foreground">
-        {query ? (paths.length ? 'Matching folders' : 'No matching folders.') : 'Recent folders and projects'}
+        {query ? (paths.length ? 'Matching folders' : 'No folder has this in its name') : 'Recent folders and projects'}
       </p>
       {paths.map((path) => {
         const name = folderName(path);

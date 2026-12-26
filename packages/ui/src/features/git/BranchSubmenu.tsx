@@ -5,7 +5,7 @@
  * owns the Sub + SubTrigger).
  */
 import type { useBranchSessions } from './use-branch-sessions';
-import { cn } from '@/lib/utils';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { ArrowDown, ArrowUp, Check, GitBranch, Pencil, Plus, Trash2 } from 'lucide-react';
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSubContent } from '@/components/ui/dropdown-menu';
 
@@ -17,13 +17,14 @@ export interface BranchRowActions {
   onMerge: (branch: string) => void;
   onRebase: (branch: string) => void;
   onRename: (branch: string) => void;
-  onDelete: (branch: string, isRemote?: boolean) => void;
+  onDelete: (branch: string, isRemote: boolean, anchor: HTMLElement) => void;
   onNewBranchFrom: (branch: string) => void;
   onNewSession?: (worktreePath: string, branchName: string) => void;
   onDeleteWorktree?: (
     worktreeDirName: string,
     worktreePath: string | undefined,
     branchName: string | undefined,
+    anchor: HTMLElement,
   ) => void;
   sessions: ReturnType<typeof useBranchSessions>;
   busy: boolean;
@@ -45,7 +46,8 @@ interface MenuItemDef {
   label: string;
   icon: React.ReactNode;
   testid: string;
-  action: () => void;
+  /** A destructive one gets its own row, to ask beside it. */
+  action: (row: HTMLElement) => void;
   disabled?: boolean;
   /** Why a disabled action is unavailable. */
   reason?: string;
@@ -99,7 +101,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
         label: 'Delete remote branch',
         icon: <Trash2 />,
         testid: 'git-submenu-delete',
-        action: () => onDelete(branch, true),
+        action: (row) => onDelete(branch, true, row),
         disabled: busy,
         destructive: true,
       },
@@ -164,7 +166,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       label: 'Delete branch',
       icon: <Trash2 />,
       testid: 'git-submenu-delete',
-      action: () => onDelete(branch, false),
+      action: (row) => onDelete(branch, false, row),
       disabled: isCurrent || busy,
       localOnly: true,
       reason: current,
@@ -186,7 +188,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
         label: 'Delete worktree',
         icon: <Trash2 />,
         testid: 'git-submenu-delete-worktree',
-        action: () => actions.onDeleteWorktree!(worktree, worktreePath, branch),
+        action: (row) => actions.onDeleteWorktree!(worktree, worktreePath, branch, row),
         destructive: true,
       });
     }
@@ -215,14 +217,14 @@ export function BranchSubmenu(props: BranchSubmenuProps) {
             data-testid={item.testid}
             variant={item.destructive ? 'destructive' : 'default'}
             disabled={item.disabled}
-            onSelect={item.action}
-            className={item.reason && 'data-disabled:opacity-100 data-disabled:*:[svg]:opacity-50'}
+            disabledReason={item.reason}
+            onSelect={(event) => {
+              if (item.destructive) event.preventDefault();
+              item.action(event.target as HTMLElement);
+            }}
           >
             {item.icon}
-            <span className="min-w-0 flex-1">
-              <span className={cn('block truncate', item.reason && 'opacity-50')}>{item.label}</span>
-              {item.reason && <span className="block text-meta font-normal text-muted-foreground">{item.reason}</span>}
-            </span>
+            <FadeLabel className="flex-1">{item.label}</FadeLabel>
           </DropdownMenuItem>
         );
       })}

@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { WorkingChangeFile } from '@/features/review/use-working-changes';
@@ -48,7 +49,7 @@ export function FileTree(props: FileTreeProps) {
 
 function useFileTreeRows({ port, projectId, chatId, draftFolder }: FileTreeProps) {
   const [roots, setRoots] = useState<FileTreeEntry[] | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const { revealPath, listings, onVerifiedRow, refreshListings, clearReveal } = useFileTreeReveal(
@@ -68,7 +69,7 @@ function useFileTreeRows({ port, projectId, chatId, draftFolder }: FileTreeProps
       .catch((err: unknown) => {
         if (cancelled) return;
         console.warn('[FileTree] failed to load root', projectId, err);
-        setError(true);
+        setError(err instanceof Error ? err.message : 'The worker didn’t answer');
       });
     return () => {
       cancelled = true;
@@ -78,7 +79,7 @@ function useFileTreeRows({ port, projectId, chatId, draftFolder }: FileTreeProps
   const refresh = useCallback(() => {
     refreshListings();
     setRoots(null);
-    setError(false);
+    setError(null);
     setRefreshKey((k) => k + 1);
   }, [refreshListings]);
 
@@ -158,9 +159,21 @@ function FileTreeView(props: FileTreeViewProps) {
       )}
       <div className={showTree ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
         {!displayedRoots?.length && (
-          <p className="px-3 py-2 text-xs text-muted-foreground">
-            {error ? 'Couldn’t load files.' : displayedRoots ? 'No files.' : 'Loading…'}
-          </p>
+          <div className="px-3 py-1">
+            {error ? (
+              <StateRow
+                state="failed"
+                message="Couldn’t load the files"
+                reason={error}
+                onRetry={refresh}
+                testId="files-retry"
+              />
+            ) : displayedRoots ? (
+              <StateRow state="empty" message="This folder is empty" />
+            ) : (
+              <StateRow state="loading" message="Loading files…" onRetry={refresh} testId="files-retry" />
+            )}
+          </div>
         )}
         {displayedRoots && (
           <SidebarScrollRegion key={collapseKey}>
@@ -212,7 +225,7 @@ function FileTreeHeader({
       onCollapseAll={collapseAll}
       onRefresh={refresh}
     >
-      <div data-testid="file-tree-root" title={lastSegment(label)}>
+      <div data-testid="file-tree-root">
         <ToggleGroup
           type="single"
           variant="segmented"
@@ -222,7 +235,7 @@ function FileTreeHeader({
           onValueChange={(v) => {
             if (v === 'changes' || v === 'all') choose(v);
           }}
-          aria-label="Show files"
+          aria-label={`Files of ${lastSegment(label)}`}
         >
           <ToggleGroupItem className="h-6 text-xs" value="changes" disabled={!count} data-testid="files-changed">
             Changed {count}

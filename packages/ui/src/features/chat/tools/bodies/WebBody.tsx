@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { SmartLink } from '../../smart-actions/SmartLink';
@@ -18,7 +19,7 @@ function Sources({ sources }: { sources: readonly WebSource[] }) {
       {sources.map(({ url, title }) => (
         <Badge key={url} variant="secondary" asChild className="max-w-full">
           <SmartLink href={url} title={title} aria-label={title} className="no-underline!">
-            <span className="truncate">{sourceHostname(url)}</span>
+            <FadeLabel>{sourceHostname(url)}</FadeLabel>
           </SmartLink>
         </Badge>
       ))}

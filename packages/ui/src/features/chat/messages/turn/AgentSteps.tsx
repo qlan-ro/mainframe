@@ -1,3 +1,4 @@
+import { FadeName } from '@/features/chat/parts/FadeName';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { ReadonlyThreadProvider, ThreadPrimitive } from '@assistant-ui/react';
 import { toAuiMessages } from '../../view-model/aui-bridge';
@@ -217,9 +218,9 @@ function StepPrompt({ props, asked }: { props: AgentStepsProps; asked: string })
     <details data-testid="chat-agent-prompt" className="min-w-0">
       <summary
         data-testid={'chat-agent-request-' + props.toolCallId}
-        className="cursor-pointer truncate text-sm text-muted-foreground focus-visible:focus-line-inset"
+        className="flex cursor-pointer text-sm text-muted-foreground focus-visible:focus-line-inset"
       >
-        Asked: {asked}
+        <FadeName>Asked: {asked}</FadeName>
       </summary>
       <Prose text={asked} />
     </details>

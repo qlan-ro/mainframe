@@ -4,6 +4,7 @@
  * The child's stream attaches while the row is open, or closed over a running task to say what it does. An expanded live
  * row previews three steps and pages earlier steps on request.
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import { PanelRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -27,7 +28,7 @@ export interface TaskChatStepsProps extends Omit<AgentStepsProps, 'messages' | '
 function EarlierMessages({ count, taskId, onOpen }: { count: number; taskId: string; onOpen?: () => void }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="mf-tr-meta min-w-0 flex-1 truncate text-muted-foreground">
+      <span className="mf-tr-meta min-w-0 flex-1 text-muted-foreground">
         {count} earlier {count === 1 ? 'message' : 'messages'}
       </span>
       <Button
@@ -35,7 +36,7 @@ function EarlierMessages({ count, taskId, onOpen }: { count: number; taskId: str
         data-testid={`chat-tool-delegate-task-open-full-${taskId}`}
         variant="ghost"
         size="xs"
-        disabled={onOpen == null}
+        disabledReason={onOpen ? undefined : 'This chat can’t be found any more'}
         onClick={onOpen}
         className="text-muted-foreground"
       >
@@ -47,8 +48,7 @@ function EarlierMessages({ count, taskId, onOpen }: { count: number; taskId: str
 }
 
 function emptyText(loadState: TaskChatView['loadState']): string {
-  if (loadState.type === 'error') return "Couldn't load the task's chat.";
-  return loadState.type === 'ready' ? 'No messages yet.' : "Loading the task's chat…";
+  return loadState.type === 'error' ? 'Couldn’t load the task’s chat.' : 'No messages yet.';
 }
 
 function EarlierSteps({
@@ -81,13 +81,12 @@ function EarlierSteps({
         data-transcript-row-action
         data-testid={`chat-tool-delegate-task-earlier-${taskId}`}
         variant="ghost"
-        size="sm"
-        disabled={loading}
+        busy={loading}
+        error={error ? 'Couldn’t load the earlier steps' : undefined}
         onClick={() => void onClick()}
       >
-        {loading ? 'Loading steps…' : 'Earlier steps'}
+        Earlier steps
       </Button>
-      {error && <BodyNote>Couldn't load earlier steps.</BodyNote>}
     </>
   );
 }
@@ -103,7 +102,10 @@ export function TaskChatSteps({ chatId, taskId, onOpen, fullTranscript = false, 
     />
   );
   const showEarlier = view.hasEarlier || (!expanded && view.hiddenCount > 0);
-  const note = view.messages.length === 0 || view.loadState.type === 'error' ? emptyText(view.loadState) : undefined;
+  const known = view.loadState.type === 'ready' || view.loadState.type === 'error';
+  const loading = view.messages.length === 0 && !known;
+  const note =
+    known && (view.messages.length === 0 || view.loadState.type === 'error') ? emptyText(view.loadState) : undefined;
   return (
     <div data-testid={`chat-tool-delegate-task-transcript-${taskId}`} className="min-w-0">
       <AgentWorldProvider value={view.world}>
@@ -122,6 +124,7 @@ export function TaskChatSteps({ chatId, taskId, onOpen, fullTranscript = false, 
                 <>
                   {showEarlier && earlier}
                   {view.hiddenCount > 0 && <EarlierMessages count={view.hiddenCount} taskId={taskId} onOpen={onOpen} />}
+                  {loading && <StateRow state="loading" message="Loading the task’s chat…" />}
                   {note && <BodyNote testId={`chat-tool-delegate-task-empty-${taskId}`}>{note}</BodyNote>}
                 </>
               }

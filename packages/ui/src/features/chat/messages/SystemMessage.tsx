@@ -74,7 +74,7 @@ function SegmentLoadError({ text, segmentId }: { text: string; segmentId: string
           data-testid="chat-segment-retry"
           className="shrink-0"
           variant="outline"
-          size="sm"
+          size="xs"
           onClick={() => void extras.retrySegmentHistory(segmentId)}
         >
           Retry

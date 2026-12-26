@@ -18,7 +18,7 @@ export function useReplyOnce(send: ReplyFn): ReplyFn {
     } catch (error) {
       answered.current = false;
       console.warn('[chat/gates] answer not sent', { error });
-      mfToast.error('Could not send your answer', {
+      mfToast.error('Couldn’t send your answer', {
         description: error instanceof Error ? error.message : String(error),
       });
     }

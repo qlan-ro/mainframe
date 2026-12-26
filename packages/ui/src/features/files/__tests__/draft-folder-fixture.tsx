@@ -207,7 +207,11 @@ export const type = (added: string) => act(() => view().dispatch({ changes: { fr
 
 /** The folder the panel names, and the files it lists. */
 export function panel() {
-  const names = screen.getByTestId('file-tree').querySelector('[title]')?.getAttribute('title');
+  const names = screen
+    .getByTestId('file-tree')
+    .querySelector('[aria-label^="Files of "]')
+    ?.getAttribute('aria-label')
+    ?.slice('Files of '.length);
   return { names, lists: screen.getAllByTestId(/^file-tree-row-/).map((row) => row.textContent) };
 }
 export async function openFile(path: string) {

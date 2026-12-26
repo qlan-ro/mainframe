@@ -1,3 +1,4 @@
+import { Hint } from '@/components/ui/hint';
 import { Switch } from '@/components/ui/switch';
 import { TUNABLE_FEATURES, type AdapterModel, type FeatureKey } from '@qlan-ro/mainframe-types';
 import { effectiveFeature, FEATURE_LABELS } from '@/lib/model-tuning';
@@ -24,19 +25,17 @@ export function PickerFooter({ props, model, catalog, busy }: PickerFooterProps)
         const on = able && effectiveFeature(props.chat, props.providerDefaults, f.key);
         const { label, desc } = FEATURE_LABELS[f.key];
         return (
-          <label
-            key={f.key}
-            className="flex items-center gap-1.5 text-xs text-picker-ink"
-            title={able ? desc : `${model.label} has no ${label}`}
-          >
-            {SHORT[f.key]}
-            <Switch
-              disabled={!able || busy}
-              checked={on}
-              data-testid={`composer-model-${model.id}-feature-${f.key}`}
-              onCheckedChange={(value) => props.setFeature(f.key, value)}
-            />
-          </label>
+          <Hint key={f.key} label={able ? desc : `${model.label} has no ${label}`} side="top">
+            <label className="flex items-center gap-1.5 text-xs text-picker-ink">
+              {SHORT[f.key]}
+              <Switch
+                disabled={!able || busy}
+                checked={on}
+                data-testid={`composer-model-${model.id}-feature-${f.key}`}
+                onCheckedChange={(value) => props.setFeature(f.key, value)}
+              />
+            </label>
+          </Hint>
         );
       })}
     </div>

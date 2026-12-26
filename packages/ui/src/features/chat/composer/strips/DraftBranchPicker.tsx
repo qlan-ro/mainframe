@@ -8,6 +8,7 @@
  * one it checks the branch out, as today's branch menu does, asking first when
  * the checkout has uncommitted changes.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useMemo, useRef, useState } from 'react';
 import { ChevronDown, FolderGit2, FolderPlus, Timer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -161,9 +162,9 @@ function trigger({ env, current, open }: Picker) {
           )}
         >
           <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 truncate">
+          <FadeLabel>
             <TriggerLabel env={env} branch={current} />
-          </span>
+          </FadeLabel>
           <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden />
         </button>
       </PopoverTrigger>

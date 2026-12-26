@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { WorkingChangeFile } from '@/features/review/use-working-changes';
@@ -39,9 +40,7 @@ export function ChangedFiles({ files, active, rootName }: ChangedFilesProps) {
           {entries.map((file) => (
             <Button
               variant="ghost"
-              size="sm"
               key={file.path}
-              title={file.path}
               data-testid={`files-change-${file.path}`}
               className="h-7 w-full justify-start gap-1.5 px-1.5 text-small font-normal aria-current:bg-chrome-selected"
               aria-current={file.path === active}
@@ -68,12 +67,24 @@ interface SearchProps {
 }
 
 export function SearchFiles({ port, projectId, chatId, draftFolder, query }: SearchProps) {
-  const { loading, failed, results } = useFileSearch(port, projectId, chatId, draftFolder, query, 1);
+  const { loading, failed, results, retry } = useFileSearch(port, projectId, chatId, draftFolder, query, 1);
   if (loading || !results.length)
     return (
-      <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
-        {loading ? 'Searching…' : failed ? 'Couldn’t search files.' : 'No files found.'}
-      </p>
+      <div className="px-3">
+        {loading ? (
+          <StateRow state="loading" message="Searching…" />
+        ) : failed ? (
+          <StateRow
+            state="failed"
+            message="Couldn’t search the files"
+            reason="The worker didn’t answer"
+            onRetry={retry}
+            testId="files-search-retry"
+          />
+        ) : (
+          <StateRow state="empty" message="No file has this in its name" />
+        )}
+      </div>
     );
   return (
     <div className="min-h-0 overflow-auto px-1.5">
@@ -81,8 +92,6 @@ export function SearchFiles({ port, projectId, chatId, draftFolder, query }: Sea
         <Button
           key={path}
           variant="ghost"
-          size="sm"
-          title={path}
           data-testid={`files-match-${path}`}
           className="h-7 w-full justify-start gap-1.5 px-1.5 text-small font-normal"
           onClick={() => emitSurfaceIntent({ type: 'open-file', path, resolved: true })}

@@ -237,7 +237,7 @@ describe('ActivitySection — a jump that waits for history', () => {
       clickRow('slow');
       await wait(200);
       await act(async () => held.pop()!.fail(rejection));
-      expect(state.toast.error).toHaveBeenLastCalledWith('Could not load the message', { description });
+      expect(state.toast.error).toHaveBeenLastCalledWith('Couldn’t load the message', { description });
       expect(loading()).toBe(false);
     }
   });

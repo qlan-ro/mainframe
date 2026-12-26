@@ -30,7 +30,7 @@ export function useLoadParentCall(
         if (!cancelled && !found) setError('Not in this transcript');
       },
       (cause: unknown) => {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : 'Could not load the transcript');
+        if (!cancelled) setError(cause instanceof Error ? cause.message : 'Couldn’t load the transcript');
       },
     );
     return () => {

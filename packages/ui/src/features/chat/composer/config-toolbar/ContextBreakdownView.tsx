@@ -10,6 +10,7 @@
  * auto-compact buffer sits hatched at the right end, and free space is the
  * track between them.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { ContextBreakdown, ContextCategory } from '@qlan-ro/mainframe-types';
@@ -112,7 +113,7 @@ export function ContextBreakdownView({ breakdown, percent, tone }: Props) {
             className={cn('flex items-center gap-2', category.id !== 'messages' && 'order-2')}
           >
             <span aria-hidden className={cn('size-2 shrink-0 rounded-[2px]', className)} />
-            <span className="min-w-0 flex-1 truncate text-foreground">
+            <FadeLabel className="flex-1 text-foreground">
               {category.id === 'messages'
                 ? 'Conversation'
                 : category.kind === 'buffer'
@@ -120,7 +121,7 @@ export function ContextBreakdownView({ breakdown, percent, tone }: Props) {
                   : category.kind === 'free'
                     ? 'Free'
                     : category.label}
-            </span>
+            </FadeLabel>
             <span className="text-muted-foreground tabular-nums">{formatTokenCount(category.tokens)}</span>
             <span className="w-11 text-right text-muted-foreground tabular-nums">
               {windowShare(category.tokens, breakdown.maxTokens)}

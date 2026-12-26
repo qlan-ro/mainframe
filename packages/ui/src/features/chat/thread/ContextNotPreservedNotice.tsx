@@ -24,6 +24,7 @@
  * which stays the chat's own id (`chat.id` — the side chat's own, inside the
  * panel) matching #346's dismissal rule.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { History, Info, X } from 'lucide-react';
 import { useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -48,7 +49,7 @@ function ProviderTranscriptBody({ testId, compact }: { testId: string; compact: 
     return (
       <div data-testid={testId} className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-muted-foreground">
         <Info className="size-3.5 shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1 truncate">{copy}</span>
+        <FadeLabel className="flex-1">{copy}</FadeLabel>
       </div>
     );
   }
@@ -78,15 +79,8 @@ function NotPreservedBody({
     return (
       <div data-testid={testId} className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-muted-foreground">
         <History className="size-3.5 shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1 truncate">Earlier context was not preserved</span>
-        <Button
-          data-testid={dismissTestId}
-          aria-label="Dismiss"
-          variant="ghost"
-          size="icon-sm"
-          className="size-5 shrink-0"
-          onClick={onDismiss}
-        >
+        <FadeLabel className="flex-1">Earlier context was not preserved</FadeLabel>
+        <Button data-testid={dismissTestId} aria-label="Dismiss" variant="ghost" size="icon-xs" onClick={onDismiss}>
           <X className="size-3" />
         </Button>
       </div>
@@ -106,8 +100,8 @@ function NotPreservedBody({
         data-testid={dismissTestId}
         aria-label="Dismiss"
         variant="ghost"
-        size="icon-sm"
-        className="absolute top-2 right-2 size-6"
+        size="icon-xs"
+        className="absolute top-2 right-2"
         onClick={onDismiss}
       >
         <X className="size-3.5" />

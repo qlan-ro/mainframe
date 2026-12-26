@@ -78,5 +78,6 @@ export function useCheck({ chatId, sent }: CheckRequest, close: () => void) {
       .finally(() => setBusy(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opened dialog
   }, []);
-  return { checked, error, busy, look, confirm };
+  // Files that changed only need another look, so the button keeps its name.
+  return { checked, error, failed: !!error && error !== CHANGED, busy, look, confirm };
 }

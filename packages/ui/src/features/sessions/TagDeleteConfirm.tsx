@@ -4,6 +4,7 @@
  * Deleting cascades across every session that carries the tag, which is not
  * recoverable from the UI, so it asks first.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -29,10 +30,11 @@ export function TagDeleteConfirm({ tagName, onCancel, onConfirm }: TagDeleteConf
         if (!open) onCancel();
       }}
     >
-      <DialogContent data-testid="sessions-tag-delete-confirm" className="sm:max-w-sm">
+      <DialogContent data-testid="sessions-tag-delete-confirm" className="sm:max-w-sm" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>Delete tag</DialogTitle>
-          <DialogDescription>Delete “{tagName}”? This removes it from all sessions.</DialogDescription>
+          <DialogTitle>Delete this tag?</DialogTitle>
+          <FadeLabel className="font-medium">{tagName}</FadeLabel>
+          <DialogDescription>It goes from every session. You can’t undo this.</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button type="button" variant="outline" data-testid="sessions-tag-delete-confirm-cancel" onClick={onCancel}>
@@ -46,7 +48,7 @@ export function TagDeleteConfirm({ tagName, onCancel, onConfirm }: TagDeleteConf
               if (tagName !== null) onConfirm(tagName);
             }}
           >
-            Delete
+            Delete tag
           </Button>
         </DialogFooter>
       </DialogContent>

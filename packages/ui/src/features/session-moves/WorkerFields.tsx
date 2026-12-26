@@ -2,11 +2,11 @@
 import { workerInSentence } from '@/lib/daemon/local-target';
 import type { ReactNode } from 'react';
 import type { CloneProgress } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { StateRow } from '@/features/shared/StateRow';
 import { pathEnd } from '../sessions/run-on/panel-parts';
 import { defaultCloneFolder } from './clone-project';
 import type { DestinationOptions } from './use-destinations';
@@ -43,7 +43,15 @@ export function workerChoice(options: DestinationOptions | undefined, picked: Pi
       : undefined;
   const choice: MoveChoice | undefined =
     landing && adapter && (!clones || folder.trim()) ? { adapterId: adapter, ...landing } : undefined;
-  return { project, adapter, folder: clones ? folder : undefined, empty: empty?.name, choice };
+  const missing = choice ? undefined : missingPart({ landing, clones, adapters });
+  return { project, adapter, folder: clones ? folder : undefined, empty: empty?.name, choice, missing };
+}
+
+/** Without a provider there, the line under the fields says to install one. */
+function missingPart(part: { landing?: Landing; clones: boolean; adapters: DestinationOptions['adapters'] }) {
+  if (!part.landing) return 'Choose a project first';
+  if (part.clones && 'folder' in part.landing && !part.landing.folder) return 'Enter a folder first';
+  return part.adapters.length ? 'Choose a provider first' : undefined;
 }
 
 export function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
@@ -114,14 +122,7 @@ function CloneFolder(props: WorkerFieldsProps & { folder: string }) {
 /** In place of the fields while the worker can't be read. */
 export function WorkerFailed({ text, retry }: { text: string; retry: () => void }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <p role="alert" className="text-sm text-fail">
-        {text}
-      </p>
-      <Button variant="outline" size="sm" onClick={retry} data-testid="hand-off-reconnect">
-        Try again
-      </Button>
-    </div>
+    <StateRow state="failed" message="Couldn’t connect" reason={text} onRetry={retry} testId="hand-off-reconnect" />
   );
 }
 
@@ -160,7 +161,7 @@ function ProjectField({ name, options, project, empty, disabled, worker, onPick 
             className="*:[span]:last:min-w-0"
           >
             <FadeLabel className="max-w-full shrink-0">{p.name}</FadeLabel>
-            <FadeLabel title={p.path} className="font-mono text-muted-foreground">
+            <FadeLabel tooltip={p.path} className="font-mono text-muted-foreground">
               {pathEnd(p.path)}
             </FadeLabel>
           </SelectItem>

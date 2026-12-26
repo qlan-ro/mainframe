@@ -550,13 +550,13 @@ test.describe('§git-branch — session branch popover', () => {
 
     const confirmDialog = page.getByTestId('git-confirm-dialog');
     await expect(confirmDialog).toBeVisible({ timeout: 5_000 });
-    await expect(confirmDialog).toContainText("Delete branch 'feature/delete-me'?");
+    await expect(confirmDialog).toContainText('feature/delete-me');
     await page.getByTestId('git-confirm-dialog-confirm').click();
 
     // Not merged into the worktree's current branch — a second, force-delete
     // confirm follows (use-branch-actions.ts handleDelete two-step flow).
     await expect(confirmDialog).toBeVisible({ timeout: 5_000 });
-    await expect(confirmDialog).toContainText('Force delete');
+    await expect(confirmDialog).toContainText('Delete anyway');
     await page.getByTestId('git-confirm-dialog-confirm').click();
 
     await expect

@@ -4,7 +4,7 @@ import { TriangleAlert } from 'lucide-react';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { Button, RowActions } from '@/components/ui/button';
 import { Section } from './ListSection';
 import { secretFiles } from './review-rules';
 
@@ -86,19 +86,21 @@ export function KeptHere({ keeping, checking }: { keeping: Keeping; checking: bo
         title="Kept here by you"
         list={{ total: files.length, items: files }}
         render={(file) => (
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="group flex min-w-0 items-center gap-2">
             <span className="min-w-0">{file}</span>
-            <Button
-              variant="ghost"
-              size="xs"
-              className="font-sans text-accent-ink"
-              aria-label={`Undo keeping ${file} here`}
-              disabled={checking}
-              onClick={() => letGo(file)}
-              data-testid={`hand-off-kept-undo-${file}`}
-            >
-              Undo
-            </Button>
+            <RowActions>
+              <Button
+                variant="ghost"
+                size="xs"
+                className="font-sans"
+                aria-label={`Undo keeping ${file} here`}
+                disabled={checking}
+                onClick={() => letGo(file)}
+                data-testid={`hand-off-kept-undo-${file}`}
+              >
+                Undo
+              </Button>
+            </RowActions>
           </span>
         )}
       />

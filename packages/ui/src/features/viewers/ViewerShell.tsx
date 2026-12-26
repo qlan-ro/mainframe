@@ -43,16 +43,14 @@ function FileMenu({ path, onFilter }: Pick<ViewerShellProps, 'path' | 'onFilter'
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="viewer-shell-reveal-finder"
-          disabled={!!reveal.disabledReason}
-          title={reveal.disabledReason ?? undefined}
+          disabledReason={reveal.disabledReason ?? undefined}
           onSelect={() => void reveal.run()}
         >
           Reveal in Finder
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="viewer-shell-open"
-          disabled={!!open.disabledReason}
-          title={open.disabledReason ?? undefined}
+          disabledReason={open.disabledReason ?? undefined}
           onSelect={() => void open.run()}
         >
           Open externally

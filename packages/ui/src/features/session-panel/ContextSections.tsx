@@ -11,8 +11,6 @@
  */
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
-import { Hint } from '@/components/ui/hint';
-import { LoadError } from '@/features/settings/panes/shared/LoadState';
 import { StateRow } from '@/features/shared/StateRow';
 import { useSessionContext, type SessionContextState } from '@/features/sessions/use-session-context';
 import { useSetupAdvisor } from '@/features/setup-advisor/use-setup-advisor';
@@ -37,21 +35,20 @@ export function SessionContextProvider({ children }: { children: ReactNode }) {
 
 function MemoryFileRow({ row }: { row: ContextFileRow }) {
   return (
-    <Hint label={row.path}>
-      <PanelRow
-        data-testid={`session-panel-context-file-${row.path}`}
-        onClick={() => emitSurfaceIntent({ type: 'open-file', path: row.path })}
-        icon={<FileText />}
-        label={row.label}
-        value={
-          <>
-            {/* The tilde marks an estimate. */}
-            {formatTokens(row.tokens)}
-            <span className="w-13 text-right">{row.scope}</span>
-          </>
-        }
-      />
-    </Hint>
+    <PanelRow
+      data-testid={`session-panel-context-file-${row.path}`}
+      onClick={() => emitSurfaceIntent({ type: 'open-file', path: row.path })}
+      icon={<FileText />}
+      label={row.label}
+      tooltip={row.path}
+      value={
+        <>
+          {/* The tilde marks an estimate. */}
+          {formatTokens(row.tokens)}
+          <span className="w-13 text-right">{row.scope}</span>
+        </>
+      }
+    />
   );
 }
 
@@ -97,14 +94,20 @@ function NoSkills() {
   if (context === null && failed) {
     return (
       <div className="px-4 py-1">
-        <LoadError message="Couldn’t load skills." onRetry={retry} testId="session-panel-skills-retry" />
+        <StateRow
+          state="failed"
+          message="Couldn’t load the skills"
+          reason="The worker didn’t answer"
+          onRetry={retry}
+          testId="session-panel-skills-retry"
+        />
       </div>
     );
   }
   if (context === null && chatId) {
     return (
       <PanelEmpty data-testid="session-panel-skills-loading">
-        <StateRow state="loading" message="Loading skills…" />
+        <StateRow state="loading" message="Loading skills…" onRetry={retry} testId="session-panel-skills-retry" />
       </PanelEmpty>
     );
   }

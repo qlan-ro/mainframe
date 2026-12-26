@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import {
   BRANCHES,
   click,
+  answer,
   confirm,
   get,
   git,
@@ -73,7 +74,7 @@ it.each<[action: string, api: keyof typeof git, args: unknown[], toast: string, 
 const conflict = { status: 'conflict', conflicts: ['a.ts'], message: 'conflict' } as const;
 it.each<[action: string, api: 'gitPull' | 'gitPush' | 'gitMerge', reply: object, toasts: string[]]>([
   ['pull', 'gitPull', { status: 'up-to-date' }, ['info: Already up to date']],
-  ['pull', 'gitPull', conflict, ['error: Pull resulted in conflicts']],
+  ['pull', 'gitPull', conflict, ['error: Pull stopped at conflicts']],
   ['push', 'gitPush', { status: 'rejected', message: 'non-fast-forward' }, ['error: Push rejected: non-fast-forward']],
   ['merge', 'gitMerge', conflict, []],
 ])('%s reports what %s answered: %j', async (action, api, reply, toasts) => {
@@ -100,7 +101,7 @@ it('refuses to pull a branch that tracks no remote', async () => {
   openFlyout('main');
   click('submenu-pull');
   await untilIdle();
-  expect(raised).toEqual(['error: No tracking remote for main']);
+  expect(raised).toEqual(['error: Couldn’t pull main']);
   expect(git.gitPull).not.toHaveBeenCalled();
 });
 
@@ -145,7 +146,7 @@ it.each([
   ],
   ['keeps an unmerged branch when the second is declined', [true, false], [plain], []],
 ])('delete %s', async (_name, answers, deletes, toasts) => {
-  answers.forEach((answer) => confirm.mockResolvedValueOnce(answer));
+  answers.forEach((yes) => confirm.mockImplementationOnce(answer(yes)));
   git.gitDeleteBranch.mockResolvedValueOnce({ status: 'not-merged', message: 'Branch not fully merged' });
   await renderPopover();
   run('delete');
@@ -167,12 +168,8 @@ it('deletes a remote branch on the remote', async () => {
 
 // The session may have run in the deleted worktree, so its branch list can no longer load.
 it.each<[name: string, branchKept: boolean, toasts: string[]]>([
-  ['with its branch', false, ["success: Deleted worktree 'wt-dir' (branch: topic)"]],
-  [
-    'keeping a branch that moved',
-    true,
-    ["success: Deleted worktree 'wt-dir' (branch: topic)", 'warning: Kept branch topic'],
-  ],
+  ['with its branch', false, ["success: Deleted worktree 'wt-dir'"]],
+  ['keeping a branch that moved', true, ["success: Deleted worktree 'wt-dir'", 'warning: Kept branch topic']],
 ])('deletes a worktree %s, without a failed reload toast', async (_name, branchKept, toasts) => {
   git.deleteWorktree.mockResolvedValue({ branchKept });
   await renderPopover();
@@ -274,7 +271,7 @@ it('checks the fetched upstream for conflicts before a divergent pull', async ()
   git.gitPreviewMerge.mockResolvedValue([{ path: 'a.ts', status: 'UU' }]);
   await renderPopover();
   click('sync');
-  expect(await screen.findByTestId('git-merge-preview')).toHaveTextContent('Merge origin/main into main?');
+  expect(await screen.findByTestId('git-merge-preview')).toHaveTextContent('Merge this branch into main?origin/main');
   click('merge-cancel');
   expect(git.gitPull).not.toHaveBeenCalled();
   expect(git.gitMerge).not.toHaveBeenCalled();
@@ -297,4 +294,13 @@ it.each([
     }),
   );
   expect(git.gitMerge).toHaveBeenCalledTimes(merges);
+});
+
+it('keeps the rename form open with the reason when git refuses the name', async () => {
+  git.gitRenameBranch.mockRejectedValueOnce(new Error('fatal: a branch named feat/signup already exists'));
+  await renderPopover();
+  run('rename');
+  expect(await screen.findByRole('alert')).toHaveTextContent('a branch named feat/signup already exists');
+  expect(get('rename-input')).toHaveValue('feat/signup');
+  expect(raised).toEqual([]);
 });

@@ -1,5 +1,6 @@
+import { Spinner } from '@/components/ui/spinner';
 import type { ReactNode } from 'react';
-import { Check, Clock, LoaderCircle } from 'lucide-react';
+import { Check, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Trace,
@@ -20,7 +21,7 @@ import { planSteps, stepList, type PlanStep, type PlanStepState } from './plan-v
 const STEP_STYLE: Record<PlanStepState, { glyph: ReactNode; label: string; status?: TraceStatus }> = {
   done: { glyph: <Check className="text-success" />, label: 'Done' },
   running: {
-    glyph: <LoaderCircle className="animate-spin text-live motion-reduce:animate-none" />,
+    glyph: <Spinner aria-hidden role="presentation" className="text-live" />,
     label: 'In progress',
     status: 'running',
   },

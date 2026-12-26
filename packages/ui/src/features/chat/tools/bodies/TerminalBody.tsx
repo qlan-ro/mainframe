@@ -43,7 +43,11 @@ export function TerminalBody({ id, command, output }: { id: string; command?: st
         </CodeBlockTitle>
         <CodeBlockActions>
           <WrapToggle wrap={wrap} onToggle={toggle} testId="chat-bash-wrap" />
-          <CodeBlockCopyButton value={text} disabled={!text} data-testid="chat-bash-copy" />
+          <CodeBlockCopyButton
+            value={text}
+            disabledReason={text ? undefined : 'There is no output to copy'}
+            data-testid="chat-bash-copy"
+          />
         </CodeBlockActions>
       </CodeBlockHeader>
       <CodeBlockContent

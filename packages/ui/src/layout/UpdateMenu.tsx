@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Download, LoaderCircle, RefreshCw, Settings, TriangleAlert, Clock } from 'lucide-react';
 import type { ProviderCliStatus, UpdateStatus } from '@qlan-ro/mainframe-types';
 import {
@@ -13,6 +13,7 @@ import { useAdapters } from '@/store/adapters';
 import { applyProviderCliUpdateStarted } from '@/store/cli-update';
 import { useSettingsStore } from '@/store/settings';
 import { openSettings } from '@/features/settings/open-settings';
+import { restartLosses } from '@/features/chat/runtime/restart-losses';
 import { updateProviderCli } from '@/lib/api/cli-update';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { TitleBarButton } from './TitleBarButton';
@@ -104,34 +105,49 @@ function appLabels(app: UpdateStatus, busy: boolean) {
 
 const QUIT_TO_FINISH = 'Can’t check for running sessions. Quit and reopen Mainframe to finish the update.';
 
+function WaitRow({ restart, sessions, told }: Pick<Props, 'restart'> & { sessions: string; told: object }) {
+  const { busy, waiting, setWaiting } = restart;
+  return (
+    <DropdownMenuItem
+      data-testid="title-bar-update-wait"
+      {...told}
+      onSelect={(event) => {
+        event.preventDefault();
+        setWaiting(!waiting);
+      }}
+    >
+      <Clock />
+      <span>
+        {waiting ? 'Don’t restart' : 'Restart when sessions finish'}
+        <span className="block text-xs text-muted-foreground">
+          {busy === null ? 'Waiting for this Mac' : busy ? sessions + ' left' : 'Restarting soon'}
+        </span>
+      </span>
+    </DropdownMenuItem>
+  );
+}
+
+/** Mounted when the menu opens, so it reads what is unsent then. */
 function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
-  const { busy, unreachable, waiting, setWaiting } = restart;
-  if (app.state === 'checking' || app.state === 'not-available') return null;
+  const { busy, unreachable, waiting } = restart;
   const ready = app.state === 'downloaded';
   const sessions = busy + ' ' + (busy === 1 ? 'session' : 'sessions');
   const { detail, action } = appLabels(app, !!busy);
   const unknown = ready && busy === null;
+  const [losses] = useState(restartLosses);
+  const lossesId = useId();
+  const told = ready && losses ? { 'aria-describedby': lossesId } : {};
   return (
     <>
-      {ready && (busy || waiting) ? (
-        <DropdownMenuItem
-          data-testid="title-bar-update-wait"
-          onSelect={(event) => {
-            event.preventDefault();
-            setWaiting(!waiting);
-          }}
-        >
-          <Clock />
-          <span>
-            {waiting ? 'Don’t restart' : 'Restart when sessions finish'}
-            <span className="block text-xs text-muted-foreground">
-              {busy === null ? 'Waiting for this Mac' : busy ? sessions + ' left' : 'Restarting soon'}
-            </span>
-          </span>
-        </DropdownMenuItem>
-      ) : null}
+      {ready && losses && (
+        <p id={lossesId} data-testid="title-bar-update-losses" className="px-2.5 py-1 text-xs text-warning">
+          {losses}
+        </p>
+      )}
+      {ready && (busy || waiting) ? <WaitRow restart={restart} sessions={sessions} told={told} /> : null}
       <DropdownMenuItem
         data-testid="title-bar-update-app"
+        {...told}
         disabledReason={unknown ? (unreachable ? QUIT_TO_FINISH : 'Waiting for this Mac') : undefined}
         disabled={app.state === 'downloading'}
         onSelect={(event) => {
@@ -212,7 +228,7 @@ export function UpdateMenu({ app, clis, ...props }: Props) {
       <Trigger restart={props.restart} app={app} clis={clis} failed={failed} nameOf={nameOf} />
       <DropdownMenuContent align="end" className="w-80" data-testid="title-bar-update-menu">
         <DropdownMenuLabel>Updates</DropdownMenuLabel>
-        <AppRows app={app} {...props} />
+        {app.state !== 'checking' && app.state !== 'not-available' && <AppRows app={app} {...props} />}
         {clis.map((cli) => (
           <CliRow
             key={cli.adapterId}

@@ -1,6 +1,8 @@
 'use client';
 
 /** A message that did not go out, above the field of every composer of its thread. */
+import { sendErrorMessage } from '@/features/chat/controller/describe-send-error';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { CircleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
@@ -46,7 +48,7 @@ interface NoticeProps {
 function actions({ namesOnly, onRestore, onRetry, unarchive, onDiscard }: NoticeProps, text: string) {
   const copy = async () => {
     if (await writeToClipboard(text)) mfToast.success('Copied');
-    else mfToast.error('Could not copy the text');
+    else mfToast.error('Couldn’t copy the text');
   };
   return (
     <span className="ml-auto flex flex-wrap items-center gap-1">
@@ -89,11 +91,7 @@ function Notice(props: NoticeProps) {
     >
       <CircleAlert className="size-4 shrink-0 text-fail" aria-hidden />
       <span className="flex min-w-40 flex-1 flex-col">
-        {text && (
-          <span className="truncate" title={text}>
-            {text}
-          </span>
-        )}
+        {text && <FadeLabel>{text}</FadeLabel>}
         <span className="font-medium">{namesOnly ? 'Missing files' : unsentTitle(entry)}</span>
         <span data-testid="composer-unsent-reason" className="text-xs wrap-anywhere text-muted-foreground">
           {explanation(entry, namesOnly)}
@@ -144,7 +142,11 @@ export function UnsentNotices({ onEdit }: { onEdit: (id: string) => void }) {
             />
           );
         const retry = () => {
-          extras?.retryMessage(id, remedy).catch(() => mfToast.error('Could not send the message'));
+          extras
+            ?.retryMessage(id, remedy)
+            .catch((error: unknown) =>
+              mfToast.error('Couldn’t send the message', { description: sendErrorMessage(error) }),
+            );
         };
         return (
           <Notice

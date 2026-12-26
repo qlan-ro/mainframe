@@ -6,6 +6,7 @@
  * states: load-error, empty (loaded, zero children), and Loading… (expanding,
  * children not yet arrived).
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { ChevronDownIcon, ChevronRightIcon, FileIcon, FolderIcon } from 'lucide-react';
 import type { FlatNode, FlatTree } from '@/components/overlays/directory-picker/picker-tree-model';
 
@@ -128,17 +129,17 @@ export function FlatTreeView({ tree, selectedPath, emptyLabel, onSelect, onToggl
               className="px-3 py-0.5 text-xs text-fail"
               style={{ paddingLeft: `${nodeStateIndent(node.depth)}px` }}
             >
-              Failed to load
+              Couldn’t open this folder
             </p>
           )}
           {isLoadingChildren && (
-            <p
+            <div
               data-testid={`directory-picker-node-loading-${node.entry.path}`}
-              className="animate-pulse px-2.5 py-1 text-xs text-muted-foreground/70"
+              className="px-2.5"
               style={{ paddingLeft: `${nodeStateIndent(node.depth)}px` }}
             >
-              Loading…
-            </p>
+              <StateRow state="loading" message="Loading…" />
+            </div>
           )}
           {isEmpty && (
             <p

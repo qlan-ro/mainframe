@@ -6,9 +6,10 @@
  * and the dialog closes on the first success, since one import is the whole
  * errand.
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { useCallback, useState } from 'react';
 import { useAui } from '@assistant-ui/react';
-import { ChevronLeftIcon, Loader2Icon } from 'lucide-react';
+import { ChevronLeftIcon } from 'lucide-react';
 import type { ExternalSession } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { refreshChats } from './ws/refresh-chats';
@@ -35,27 +36,23 @@ function ImportRows({
   onImport,
 }: ImportRowsProps) {
   if (loading) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-8 text-muted-foreground">
-        <Loader2Icon className="size-3.5 animate-spin" />
-        Loading sessions…
-      </div>
-    );
+    return <StateRow state="loading" message="Loading sessions…" onRetry={retry} testId="sessions-import-retry" />;
   }
 
   if (error !== null) {
     return (
-      <div className="flex flex-col items-center gap-2 py-8 text-center text-muted-foreground">
-        {error}
-        <Button data-testid="sessions-import-retry" variant="outline" size="xs" onClick={retry}>
-          Try again
-        </Button>
-      </div>
+      <StateRow
+        state="failed"
+        message="Couldn’t load the sessions"
+        reason={error}
+        onRetry={retry}
+        testId="sessions-import-retry"
+      />
     );
   }
 
   if (sessions.length === 0) {
-    return <p className="py-8 text-center text-muted-foreground">No importable sessions</p>;
+    return <StateRow state="empty" message="No session outside Mainframe was found for this project." />;
   }
 
   return (
@@ -67,13 +64,8 @@ function ImportRows({
       )}
       footer={
         hasMore ? (
-          <div
-            ref={sentinelRef}
-            data-testid="sessions-import-load-more"
-            className="flex items-center justify-center gap-2 py-3 text-xs text-muted-foreground"
-          >
-            <Loader2Icon className="size-3.5 animate-spin" />
-            Loading more…
+          <div ref={sentinelRef} data-testid="sessions-import-load-more">
+            <StateRow state="loading" message="Loading more sessions…" />
           </div>
         ) : undefined
       }

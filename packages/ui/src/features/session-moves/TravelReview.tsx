@@ -1,7 +1,8 @@
 /** What goes along with a chat and what stays behind: the one review for workers, people and taking over. */
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import { SectionHeader } from '@/components/ui/section-header';
 import { Fold, ITEM, Section } from './ListSection';
 import { sizeText } from './review-rules';
 import { KeptHere, Secrets, type Keeping } from './SecretFiles';
@@ -18,12 +19,9 @@ const KINDS: Record<Change['kind'], string> = {
 };
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
-      <h3 id={id} className="text-sm font-semibold">
-        {title}
-      </h3>
+    <section aria-label={title} className="flex min-w-0 flex-col gap-3">
+      <SectionHeader className="p-0">{title}</SectionHeader>
       {children}
     </section>
   );

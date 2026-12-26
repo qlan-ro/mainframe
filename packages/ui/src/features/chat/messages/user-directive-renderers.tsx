@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { FileRefLink } from '../parts/FileRefLink';
 import { SentQuote } from './SentQuote';
 import { FromAnotherWorker } from '../links/another-worker';
@@ -40,7 +41,7 @@ function SessionChip({ id }: { id: string }) {
       className={SESSION_CHIP}
     >
       <MessageSquare size={12} className="shrink-0" />
-      <span className="truncate">{id}</span>
+      <FadeLabel>{id}</FadeLabel>
     </span>
   );
 }

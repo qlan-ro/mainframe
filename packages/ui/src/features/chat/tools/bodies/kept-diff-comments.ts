@@ -13,8 +13,8 @@ const workerId = () => getActiveDaemon().id;
 /** The session is gone. */
 export const dropDiffComments = (chatId: string, worker = workerId()): void => void shelf.take(worker, chatId);
 
-export const hasDiffComments = () =>
-  shelf.entries().some(([, , tools]) => Object.values(tools).some((lines) => Object.keys(lines).length > 0));
+export const hasDiffComments = (): boolean =>
+  shelf.entries().some(([, , changes]) => Object.values(changes).some((texts) => Object.keys(texts).length > 0));
 
 export function useDiffComments(toolCallId: string) {
   const chatId = useTranscriptScope().chatId ?? '';

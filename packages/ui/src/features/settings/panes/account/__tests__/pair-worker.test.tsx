@@ -123,8 +123,8 @@ describe('pairing a new daemon', () => {
     await type('daemon-add-url', 'https://tunnel.example.com');
     network.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce(Response.json({}));
     fireEvent.keyDown(screen.getByTestId('daemon-add-url'), { key: 'Enter' });
-    expect(await screen.findByTestId('daemon-add-unreachable')).toHaveTextContent("Couldn't reach this URL");
-    await click('daemon-add-retry');
+    expect(await screen.findByTestId('daemon-add-unreachable')).toHaveTextContent('Couldn’t reach this address');
+    await click('daemon-add-verify');
     expect(await screen.findByText('The server answered.')).toBeInTheDocument();
   });
 
@@ -167,8 +167,8 @@ describe('re-pairing the active daemon', () => {
   const rejected = () => network.mockResolvedValueOnce(Response.json({ success: false }, { status: 401 }));
   const lostToken = () => vi.spyOn(host.daemons, 'getToken').mockResolvedValue(null);
   it.each([
-    ['the code is rejected', STUDIO, rejected, "That code didn't work", OLD_TOKEN],
-    ['the network fails', STUDIO, offline, 'Re-pair', OLD_TOKEN],
+    ['the code is rejected', STUDIO, rejected, 'This code didn’t work. Check it, or generate a new one.', OLD_TOKEN],
+    ['the network fails', STUDIO, offline, 'Couldn’t reach the worker. Check that it is on.', OLD_TOKEN],
     ['the host is refused', LAN, () => {}, /^Plain http works only on this machine/, OLD_TOKEN],
     ['the keyring returns no token', STUDIO, lostToken, 'Paired with Studio Mac', null],
   ])('keeps the live token and the marker when %s', async (_when, daemon, arrange, shows, stored) => {

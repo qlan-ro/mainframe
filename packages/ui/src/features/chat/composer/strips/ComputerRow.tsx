@@ -1,4 +1,5 @@
 /** The Mac app a chat uses or asks for, first in the strip above the composer and never folded away. */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { MousePointerClick } from 'lucide-react';
 import { approveText, type ComputerNotice } from '@qlan-ro/mainframe-client-core/computer/notice';
 import type { ComputerMode } from '@qlan-ro/mainframe-types';
@@ -43,11 +44,11 @@ export function ComputerRow({ chatId, computer }: { chatId: string; computer: Ch
         role="status"
         className={cn(
           'min-w-0',
-          notice.kind === 'active' ? 'truncate' : 'py-1 text-balance wrap-anywhere',
+          notice.kind !== 'active' && 'py-1 text-balance wrap-anywhere',
           !ended && 'text-foreground',
         )}
       >
-        {noticeText(notice, whose)}
+        {notice.kind === 'active' ? <FadeLabel>{noticeText(notice, whose)}</FadeLabel> : noticeText(notice, whose)}
       </span>
       {ended ? (
         <Button

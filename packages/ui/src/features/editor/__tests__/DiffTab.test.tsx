@@ -52,7 +52,7 @@ describe('DiffTab', () => {
     render(<DiffTab path="src/index.ts" />);
     await expectSides('const x = 1;', 'const x = 2;');
     expect(mockGetWorkingDiff).toHaveBeenCalledWith(31415, 'proj-1', 'src/index.ts', { chatId: 'chat-1' });
-    expect(screen.queryByText(/No diff available/)).toBeNull();
+    expect(screen.queryByText(/no uncommitted changes/)).toBeNull();
   });
 
   it('takes no edits, because a diff tab cannot save them', async () => {
@@ -67,10 +67,10 @@ describe('DiffTab', () => {
       mock: () => mockGetWorkingDiff.mockResolvedValue({ original: '', modified: '', diff: '', source: 'git' }),
     },
     { name: 'the fetch rejects', mock: () => mockGetWorkingDiff.mockRejectedValue(new Error('network error')) },
-  ])('shows "No diff available" when $name', async ({ mock }) => {
+  ])('shows that nothing changed when $name', async ({ mock }) => {
     mock();
     render(<DiffTab path="src/clean.ts" />);
-    await screen.findByText(/No diff available/);
+    await screen.findByText(/no uncommitted changes/);
     expect(diffProps).toHaveLength(0);
   });
 

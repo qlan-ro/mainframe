@@ -59,7 +59,7 @@ function reportStops(work: Promise<number>[], running: boolean) {
     }
     const { reason } = failed as PromiseRejectedResult;
     console.warn('[composer] stop failed', { reason });
-    mfToast.error('Could not stop everything', {
+    mfToast.error('Couldn’t stop everything', {
       description: reason instanceof Error ? reason.message : String(reason),
     });
   });

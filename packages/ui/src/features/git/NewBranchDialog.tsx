@@ -44,8 +44,9 @@ export interface NewBranchDialogProps {
 
 function validate(name: string, localBranches: string[]): string | null {
   if (!name.trim()) return 'Branch name is required';
-  if (!BRANCH_NAME_RE.test(name)) return 'Start with a letter or number. Use letters, numbers, /, _, . or -.';
-  if (localBranches.includes(name)) return 'Branch already exists';
+  if (!/^[a-zA-Z0-9]/.test(name)) return 'A branch name starts with a letter or a number.';
+  if (!BRANCH_NAME_RE.test(name)) return 'A branch name can only have letters, numbers and - _ . /';
+  if (localBranches.includes(name)) return 'A branch with this name already exists.';
   return null;
 }
 
@@ -126,13 +127,9 @@ export function NewBranchDialog({
               }}
               placeholder="feature/my-branch"
               disabled={creating}
-              aria-invalid={error ? true : undefined}
+              help="Letters, numbers and - _ . / but no spaces."
+              error={error ?? undefined}
             />
-            {error && (
-              <p role="alert" className="break-words text-xs text-fail">
-                {error}
-              </p>
-            )}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -174,7 +171,12 @@ export function NewBranchDialog({
             >
               Cancel
             </Button>
-            <Button data-testid="git-new-branch-create" type="submit" busy={creating} disabled={!name.trim()}>
+            <Button
+              data-testid="git-new-branch-create"
+              type="submit"
+              busy={creating}
+              disabledReason={name.trim() ? undefined : 'Name the branch first'}
+            >
               Create and switch
             </Button>
           </DialogFooter>

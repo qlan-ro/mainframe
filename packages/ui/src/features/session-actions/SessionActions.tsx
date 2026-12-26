@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { ArrowRightLeft, UsersRound } from 'lucide-react';
 import { ContextMenuItem } from '@/components/ui/context-menu';
 import { useDirectBot } from '../projects/bot-directory';
@@ -13,12 +14,9 @@ function Share({ chatId, menu, specialist }: { chatId: string; menu: boolean; sp
   if (menu) {
     if (!shared && !hasReaders) return null;
     return (
-      <ContextMenuItem data-testid="session-menu-share" disabled={!!reason} onSelect={run}>
+      <ContextMenuItem data-testid="session-menu-share" disabledReason={reason} onSelect={run}>
         <UsersRound />
-        <span>
-          {shared ? label : 'Share…'}
-          {reason && <span className="block text-xs">{reason}</span>}
-        </span>
+        {shared ? label : 'Share…'}
       </ContextMenuItem>
     );
   }
@@ -33,7 +31,7 @@ function Share({ chatId, menu, specialist }: { chatId: string; menu: boolean; sp
       onClick={run}
     >
       <UsersRound className="@max-[26rem]/trailing:fill-current" />
-      {shared && <span className="max-w-[22cqi] truncate @max-[26rem]/trailing:hidden">{label}</span>}
+      {shared && <FadeLabel className="max-w-[22cqi] @max-[26rem]/trailing:hidden">{label}</FadeLabel>}
     </ActionIcon>
   );
 }
@@ -42,9 +40,9 @@ function HandOff({ chatId }: { chatId: string }) {
   const action = useHandOffAction(chatId);
   if (!action?.hasTarget) return null;
   return (
-    <ContextMenuItem data-testid="session-action-hand-off" disabled={!!action.reason} onSelect={() => action.run()}>
+    <ContextMenuItem data-testid="session-action-hand-off" disabledReason={action.reason} onSelect={() => action.run()}>
       <ArrowRightLeft />
-      <span>Hand off…{action.reason && <span className="block text-xs">{action.reason}</span>}</span>
+      Hand off…
     </ContextMenuItem>
   );
 }

@@ -83,7 +83,7 @@ describe('context sections', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading skills…');
     state.failed = true;
     show(null);
-    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load skills.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the skills · The worker didn’t answer');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(state.retry).toHaveBeenCalledOnce();
   });

@@ -1,7 +1,9 @@
 'use client';
 
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useState, type ReactElement } from 'react';
-import { FolderOpen, Loader2 } from 'lucide-react';
+import { FolderOpen } from 'lucide-react';
 import type { Chat, BranchInfo } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -15,16 +17,8 @@ import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { mfToast } from '@/lib/toast';
 import { WorktreeNotice } from './WorktreeNotice';
 import { WorktreeMenu } from './WorktreeMenu';
+import { ComposerHint } from '../composer-card-context';
 import { useWorktreeMove } from './use-worktree-move';
-
-/** Centered spinner for the first-open fetch. */
-function WorktreeLoading() {
-  return (
-    <div className="flex items-center justify-center py-5">
-      <Loader2 size={14} className="animate-spin text-muted-foreground" />
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Active-info panel (chat already isolated into a worktree)
@@ -81,6 +75,8 @@ export interface WorktreePopoverProps {
   busy: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The whole path, over the trigger. */
+  hint: string;
   /** The bare trigger element. */
   children: ReactElement;
 }
@@ -92,13 +88,12 @@ function OpenFolder({ path, onDone }: { path: string; onDone: () => void }) {
   return (
     <Button
       variant="ghost"
-      size="sm"
       data-testid="composer-worktree-open-folder"
       className="justify-start"
       onClick={() => {
         onDone();
         host.fs.openPath(path).catch((error: unknown) =>
-          mfToast.error('Could not open the folder', {
+          mfToast.error('Couldn’t open the folder', {
             description: error instanceof Error ? error.message : String(error),
           }),
         );
@@ -117,10 +112,14 @@ interface DestinationsProps {
   move: ReturnType<typeof useWorktreeMove>;
 }
 
-function Destinations({ port, chat, disabled, move }: DestinationsProps) {
+function useWorktrees(port: number, { projectId, id: chatId, worktreePath }: Chat) {
   const [data, setData] = useState<{ branches: BranchInfo[]; current: string; worktrees: WorktreeEntry[] }>();
   const [error, setError] = useState<string>();
-  const { projectId, id: chatId, worktreePath } = chat;
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => {
+    setError(undefined);
+    setAttempt((n) => n + 1);
+  };
   useEffect(() => {
     let cancelled = false;
     Promise.all([
@@ -136,22 +135,46 @@ function Destinations({ port, chat, disabled, move }: DestinationsProps) {
         });
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load worktrees.');
+        if (!cancelled) setError(err instanceof Error ? err.message : 'The worker didn’t answer');
       });
     return () => {
       cancelled = true;
     };
-  }, [port, projectId, chatId, worktreePath]);
+  }, [port, projectId, chatId, worktreePath, attempt]);
+  return { data, error, retry };
+}
+
+function Destinations({ port, chat, disabled, move }: DestinationsProps) {
+  const { data, error, retry } = useWorktrees(port, chat);
   if (error)
     return (
-      <p role="alert" className="px-2 text-xs text-fail">
-        {error}
-      </p>
+      <div className="px-2.5">
+        <StateRow
+          state="failed"
+          message="Couldn’t load the worktrees"
+          reason={error}
+          onRetry={retry}
+          testId="composer-worktree-retry"
+        />
+      </div>
     );
-  if (!data) return <WorktreeLoading />;
+  if (!data)
+    return (
+      <div className="px-2.5">
+        <StateRow state="loading" message="Loading the worktrees…" />
+      </div>
+    );
   return (
     <WorktreeMenu {...data} disabled={disabled || move.submitting} onEnable={move.enable} onAttach={move.attach} />
   );
+}
+
+/** A cut-off path would take the focus on open, and its tooltip would cover the panel. */
+function focusFirstButton(event: Event) {
+  const button = event.currentTarget instanceof Element && event.currentTarget.querySelector('button');
+  if (!button) return;
+  event.preventDefault();
+  button.focus();
 }
 
 export function WorktreePopover({
@@ -162,6 +185,7 @@ export function WorktreePopover({
   busy,
   open,
   onOpenChange: setOpen,
+  hint,
   children,
 }: WorktreePopoverProps) {
   const port = useDaemonPort();
@@ -181,7 +205,9 @@ export function WorktreePopover({
 
   return (
     <Popover open={open} onOpenChange={changeOpen}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <ComposerHint label={hint}>
+        <PopoverTrigger asChild>{children}</PopoverTrigger>
+      </ComposerHint>
 
       <PopoverContent
         data-testid="composer-worktree-popover"
@@ -189,6 +215,7 @@ export function WorktreePopover({
         side="top"
         sideOffset={6}
         className="gap-2 p-2"
+        onOpenAutoFocus={isIsolated ? focusFirstButton : undefined}
       >
         {chat.worktreePath && (
           <>
@@ -210,9 +237,9 @@ export function WorktreePopover({
           )
         )}
         {apiError && (
-          <p role="alert" className="px-2 text-xs text-fail">
-            {apiError}
-          </p>
+          <div className="px-2.5">
+            <FieldMessage error={apiError} />
+          </div>
         )}
         {open && (
           <Destinations

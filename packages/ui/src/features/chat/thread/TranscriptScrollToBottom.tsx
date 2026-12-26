@@ -35,7 +35,7 @@ export function TranscriptScrollToBottom({
       data-preview-overlay
       aria-label="Scroll to bottom"
       variant="outline"
-      size="icon-sm"
+      size="icon"
       disabled={pinned}
       onClick={onPin}
       style={{ bottom: `calc(${footerHeight}px + 0.5rem)` }}

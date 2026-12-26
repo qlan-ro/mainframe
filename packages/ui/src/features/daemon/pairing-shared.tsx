@@ -5,7 +5,8 @@
  * Ported from the v1 warm-chrome originals onto the v2 tokens — success is
  * `--success`, resting ink is `muted-foreground`, fills are `muted`.
  */
-import { AlertTriangleIcon, CheckIcon, GlobeIcon, Loader2Icon, LockIcon } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { AlertTriangleIcon, CheckIcon, GlobeIcon, LockIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /** Lives here, not in AddRemoteDialog, so apply-pairing can read it without a cycle. */
@@ -83,7 +84,7 @@ export function UrlChip({ url }: { url: string }) {
   return (
     <div className="flex items-center gap-1.5 rounded-md border bg-muted px-2.5 py-1.5">
       <CheckIcon className="size-3 shrink-0 text-success" />
-      <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{url}</span>
+      <FadeLabel className="flex-1 font-mono text-xs text-foreground">{url}</FadeLabel>
       <LockIcon className="size-3 shrink-0 text-muted-foreground" />
     </div>
   );
@@ -91,12 +92,3 @@ export function UrlChip({ url }: { url: string }) {
 
 /** `refused` is the endpoint policy rejecting the URL; no request was made. */
 export type UrlPhase = 'idle' | 'verifying' | 'reachable' | 'unreachable' | 'refused';
-
-/** Right-side status icon for the URL input. */
-export function UrlAdornment({ phase }: { phase: UrlPhase }) {
-  if (phase === 'verifying') return <Loader2Icon className="size-3.5 shrink-0 animate-spin text-muted-foreground" />;
-  if (phase === 'reachable') return <CheckIcon className="size-3.5 shrink-0 text-success" />;
-  if (phase === 'unreachable' || phase === 'refused')
-    return <AlertTriangleIcon className="size-3.5 shrink-0 text-fail" />;
-  return <GlobeIcon className="size-3.5 shrink-0 text-muted-foreground" />;
-}

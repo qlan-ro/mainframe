@@ -13,12 +13,13 @@
  * Props accept chatId/toolUseId explicitly so the component can be used
  * anywhere in the tool-card tree without requiring a full ChatRuntime.
  */
+import { Button } from '@/components/ui/button';
+import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import { OutputLocations } from './bodies/OutputLocations';
 import { useState, useEffect, type ReactNode } from 'react';
 import { useHost } from '@/lib/host';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { getToolResultContent } from '@/lib/api/chats';
-import { cn } from '@/lib/utils';
 import { useRetainedValue } from '@/components/ui/disclosure-state';
 
 // ---------------------------------------------------------------------------
@@ -46,7 +47,7 @@ export interface ToolResultExpandProps {
   lead?: ReactNode;
 }
 
-type FetchState = 'idle' | 'loading' | 'error';
+type FetchState = 'idle' | 'loading' | 'error' | 'gone';
 
 export function ToolResultExpand({
   chatId,
@@ -83,7 +84,7 @@ export function ToolResultExpand({
       setFetchState('idle');
     } catch (err: unknown) {
       console.warn('[tool-result-expand] fetch failed', err);
-      setFetchState('error');
+      setFetchState(err instanceof ApiRequestError && err.status === 404 ? 'gone' : 'error');
     }
   };
 
@@ -100,10 +101,6 @@ export function ToolResultExpand({
     <ExpandedToolResult content={full} lead={lead} onCollapse={() => setFull(null)} />
   );
 }
-
-const buttonClass = cn(
-  'text-xs text-muted-foreground hover:text-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-);
 
 function ExpandedToolResult({
   content,
@@ -123,9 +120,15 @@ function ExpandedToolResult({
         {lead}
         <OutputLocations text={content} />
       </pre>
-      <button data-testid="tool-result-expand-collapse" type="button" className={buttonClass} onClick={onCollapse}>
+      <Button
+        data-testid="tool-result-expand-collapse"
+        variant="ghost"
+        size="xs"
+        className="self-start text-muted-foreground"
+        onClick={onCollapse}
+      >
         Collapse
-      </button>
+      </Button>
     </div>
   );
 }
@@ -154,18 +157,23 @@ function ToolResultPreview({
           <OutputLocations text={content} />
         </pre>
       )}
-      {state === 'error' ? (
-        <span className="text-xs text-muted-foreground">full output no longer available</span>
+      {state === 'gone' ? (
+        <span className="text-xs text-muted-foreground">The full output is no longer kept</span>
       ) : (
-        <button
-          data-testid="tool-result-expand-toggle"
-          type="button"
-          disabled={state === 'loading' || disabled}
-          className={buttonClass}
-          onClick={onExpand}
-        >
-          {state === 'loading' ? 'Loading…' : `Show full output · ${fmtBytes(fullBytes)}`}
-        </button>
+        <div className="flex min-w-0 items-center gap-2">
+          <Button
+            data-testid="tool-result-expand-toggle"
+            variant="ghost"
+            size="xs"
+            className="text-muted-foreground"
+            busy={state === 'loading'}
+            disabledReason={disabled ? 'This worker is offline' : undefined}
+            error={state === 'error' ? 'Couldn’t load the full output' : undefined}
+            onClick={onExpand}
+          >
+            Show full output · {fmtBytes(fullBytes)}
+          </Button>
+        </div>
       )}
     </div>
   );

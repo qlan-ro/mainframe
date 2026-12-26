@@ -8,6 +8,7 @@
  * `chat-thread-running` exists only while the turn runs (e2e waits read its
  * removal as the turn's end).
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
@@ -89,14 +90,14 @@ function RunningStatus() {
       <span
         key={reconnecting ? 'Reconnecting' : phase}
         data-testid={reconnecting ? retryStatusTestId(chatId) : undefined}
-        className={cn('min-w-0 truncate', ENTER)}
+        className={cn('min-w-0', ENTER)}
       >
-        <span
+        <FadeLabel
           data-testid="chat-thread-running-text"
           className={cn('mf-phase-pulse font-medium', attention ? 'text-warning' : 'text-muted-foreground')}
         >
           {phase}
-        </span>
+        </FadeLabel>
       </span>
       {elapsed !== undefined && <Elapsed seconds={elapsed} />}
     </div>

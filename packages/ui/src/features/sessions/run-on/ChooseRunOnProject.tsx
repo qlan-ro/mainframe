@@ -80,23 +80,21 @@ export function ChooseRunOnProject(props: Props) {
       <Actions>
         {projects.length > 0 && (
           <Button
-            size="sm"
             data-testid="run-on-confirm"
-            disabled={picked === ''}
+            disabledReason={picked === '' ? 'Choose a project first' : undefined}
             onClick={() => view.confirmProject(picked)}
           >
             Use this project
           </Button>
         )}
         <Button
-          size="sm"
           variant={projects.length > 0 ? 'outline' : 'default'}
           data-testid="run-on-clone"
           onClick={() => setCloning(true)}
         >
           Clone…
         </Button>
-        <Button size="sm" variant="outline" data-testid="run-on-add-folder" onClick={() => void addFolder()}>
+        <Button variant="outline" data-testid="run-on-add-folder" onClick={() => void addFolder()}>
           Add folder…
         </Button>
         {back}

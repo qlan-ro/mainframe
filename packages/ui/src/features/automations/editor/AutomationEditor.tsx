@@ -174,7 +174,8 @@ export function AutomationEditor() {
       <EditorHeader
         title={isNew ? 'New automation' : 'Edit automation'}
         saveLabel={isNew ? 'Create' : 'Save'}
-        canSave={!saving && !issues.some((issue) => issue.level === 'error')}
+        saving={saving}
+        problem={issues.some((issue) => issue.level === 'error') ? 'Fill in what is missing first' : undefined}
         onCancel={cancelEditor}
         onSave={() => void save()}
       />

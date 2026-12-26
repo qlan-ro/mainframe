@@ -72,14 +72,15 @@ function MovedNote({ link, chat, held }: { link: MoveLink; chat: Chat; held?: Pr
         · {held ? problemText(held) : 'This original is read-only'}
       </span>
       <Button
-        size="sm"
+        size="xs"
         variant="outline"
+        busy={busy}
         disabled={!ready}
         onClick={() => void open(link)}
         data-testid="session-moved-open"
       >
-        <ArrowRightLeft />
-        {busy ? 'Opening…' : 'Open chat'}
+        {!busy && <ArrowRightLeft />}
+        Open chat
       </Button>
     </div>
   );

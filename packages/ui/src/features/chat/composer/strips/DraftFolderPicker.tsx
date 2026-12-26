@@ -6,6 +6,7 @@
  * exact registered folder on the active daemon. Additional folders stay
  * unselected until picked (J40).
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Folder } from 'lucide-react';
 import {
@@ -94,10 +95,8 @@ function changeFolder(localId: string, patch: Partial<DraftCfg>): void {
 function FolderPath({ folder, folders }: { folder: string; folders: readonly string[] }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col">
-      <span className="truncate">{folderLabel(folder, folders)}</span>
-      <span className="truncate font-mono text-caption text-muted-foreground" title={folder}>
-        {folder}
-      </span>
+      <FadeLabel>{folderLabel(folder, folders)}</FadeLabel>
+      <FadeLabel className="font-mono text-caption text-muted-foreground">{folder}</FadeLabel>
     </span>
   );
 }
@@ -235,9 +234,7 @@ export function DraftFolderPicker({
           className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-body text-ink-secondary hover:bg-sidebar-accent focus-visible:focus-line"
         >
           <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 truncate" title={active}>
-            {activeLabel}
-          </span>
+          <FadeLabel tooltip={active}>{activeLabel}</FadeLabel>
           <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden />
         </button>
       </DropdownMenuTrigger>

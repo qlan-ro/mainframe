@@ -13,7 +13,7 @@ type Hold = NonNullable<ReturnType<typeof reserve>>;
 const moving = new Map<string, Hold[]>();
 export const hasMovingDrafts = () => moving.size > 0;
 export class MessageBusy extends Error {}
-const failure = () => new Error('Could not save your message.');
+const failure = () => new Error('Couldn’t save your message.');
 
 function release(act: Hold) {
   const r = getRecord(act.before.id);

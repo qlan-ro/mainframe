@@ -1,3 +1,4 @@
+import { CenteredState } from '@/features/shared/CenteredState';
 import { useEffect, useState } from 'react';
 import { ViewerShell } from './ViewerShell';
 import { Segmented } from '@/components/ui/segmented';
@@ -92,9 +93,7 @@ export function SvgViewer({ content, path }: SvgViewerProps) {
       <div data-testid="viewer-svg" className="flex h-full flex-col">
         {commentsBar}
         {content === null ? (
-          <div className="flex flex-1 items-center justify-center overflow-auto">
-            <span className="text-sm text-muted-foreground">Loading…</span>
-          </div>
+          <CenteredState state="loading" message="Loading the picture…" />
         ) : (
           <div data-testid="viewer-svg-source" className="mf-editor-selectable flex min-h-0 flex-1 flex-col">
             <CmEditorWithComments

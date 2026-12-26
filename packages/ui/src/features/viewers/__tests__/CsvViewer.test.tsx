@@ -54,8 +54,8 @@ beforeEach(() => {
 });
 
 it.each([
-  ['Loading…', null],
-  ['No data', ''],
+  ['Loading the table…', null],
+  ['This table is empty.', ''],
 ])('says "%s" in place of a table when there is none', (placeholder, content) => {
   render(content);
   expect(screen.getByTestId('viewer-csv')).toHaveTextContent(placeholder);

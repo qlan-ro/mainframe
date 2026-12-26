@@ -103,7 +103,7 @@ it('keeps planning with the trimmed feedback, once there is some', () => {
   expect(reply).not.toHaveBeenCalled();
 
   click('chat-plan-keep-planning');
-  expect(screen.getByTestId('chat-plan-send-feedback')).toBeDisabled();
+  expect(screen.getByTestId('chat-plan-send-feedback')).toHaveAttribute('aria-disabled', 'true');
   fireEvent.change(feedback()!, { target: { value: '  please revise  ' } });
   click('chat-plan-send-feedback');
   expect(reply.mock.calls).toStrictEqual([[{ ...ids, behavior: 'deny', message: 'please revise' }]]);

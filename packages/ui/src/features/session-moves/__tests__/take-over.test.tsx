@@ -149,7 +149,7 @@ it('says when the files didn’t arrive, and tries again with a new grant', asyn
   await copy(mine);
   expect(await screen.findByRole('alert')).toHaveTextContent(/didn’t arrive.*The connection closed\. Try again\./);
   mine.state.arrives = recipientWorker().state.arrives;
-  press('Continue');
+  press('Try again');
   expect(await screen.findByTestId('take-over-review')).toBeVisible();
   expect(new Set(mine.state.tickets).size).toBe(2);
 });

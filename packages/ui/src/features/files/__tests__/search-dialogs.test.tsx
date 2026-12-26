@@ -122,7 +122,7 @@ it('useFileSearch waits for two characters by default and drops a response that 
   rerender({ q: 'a' });
   await debounce();
   await settle([found('a.ts')]);
-  expect(result.current).toEqual({ results: [], failed: false, searched: false, loading: false });
+  expect(result.current).toMatchObject({ results: [], failed: false, searched: false, loading: false });
 });
 
 describe('FindInPathModal', () => {

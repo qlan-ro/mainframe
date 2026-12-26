@@ -10,7 +10,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
-import { Spinner } from '@/components/ui/spinner';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateRow } from '@/features/shared/StateRow';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { ReviewContents } from './HandOffReview';
 import type { HandOffRequest } from './hand-off-request';
@@ -44,10 +45,9 @@ function intro(target: Target | undefined): string {
 
 function Checking() {
   return (
-    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="hand-off-checking">
-      <Spinner aria-hidden className="text-live" />
-      Checking what goes along…
-    </p>
+    <div data-testid="hand-off-checking">
+      <StateRow state="loading" message="Checking what goes along…" />
+    </div>
   );
 }
 
@@ -79,11 +79,11 @@ function Contents({ handOff, withdraws }: { handOff: HandOff; withdraws?: string
 }
 
 function MainButton({ handOff, refused }: { handOff: HandOff; refused: boolean }) {
-  const { choice, plan, there, clone, sending, send } = handOff;
+  const { choice, plan, there, clone, cloneFailed, sending, sendFailed, send } = handOff;
   if (clone)
     return (
       <Button busy={there.cloning} onClick={clone} data-testid="hand-off-clone">
-        {there.cloning ? 'Cloning…' : 'Clone'}
+        {cloneFailed ? 'Try again' : 'Clone'}
       </Button>
     );
   if (plan.problem)
@@ -94,15 +94,17 @@ function MainButton({ handOff, refused }: { handOff: HandOff; refused: boolean }
     );
   const { target } = choice;
   const tooLarge = plan.value && sizeProblem(plan.value.plan.review.git);
+  const label = target ? `Hand off to ${targetLabel(target)}` : 'Hand off';
   return (
     <Button
       busy={sending}
+      disabledReason={choice.missing}
       disabled={!plan.value || !!tooLarge || refused}
       onClick={send}
       className="min-w-0 max-w-full"
       data-testid="hand-off-confirm"
     >
-      <span className="truncate">{target ? `Hand off to ${targetLabel(target)}` : 'Hand off'}</span>
+      <FadeLabel>{sendFailed ? 'Try again' : label}</FadeLabel>
     </Button>
   );
 }
@@ -115,13 +117,14 @@ export function HandOffDialog({ request, close }: { request: HandOffRequest; clo
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
+        showCloseButton={false}
         className="flex max-h-[85vh] flex-col gap-4 wrap-anywhere"
         onEscapeKeyDown={holdOpen}
         onInteractOutside={holdOpen}
         data-testid="hand-off-dialog"
       >
         <DialogHeader>
-          <DialogTitle className="pr-6">Hand off “{request.title}”</DialogTitle>
+          <DialogTitle fade>Hand off “{request.title}”</DialogTitle>
           <DialogDescription>{intro(choice.target)}</DialogDescription>
         </DialogHeader>
         <ProblemAlert problem={earlier.problem ?? handOff.problem} />

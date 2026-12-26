@@ -13,6 +13,14 @@ const { removeProject, requestConfirm, toast } = vi.hoisted(() => ({
 vi.mock('@/lib/api/projects', () => ({ removeProject }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm }));
+/** Answers the question. A failed action leaves it open, and the person then cancels. */
+const answer = (yes: boolean) => async (question: { action: () => Promise<unknown> }) => {
+  if (!yes) return false;
+  return question.action().then(
+    () => true,
+    () => false,
+  );
+};
 vi.mock('../runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -53,7 +61,7 @@ beforeEach(() => {
 });
 
 it('removes a project with its sidebar choices and everything waiting in its chats, and nothing of another', async () => {
-  requestConfirm.mockResolvedValue(true);
+  requestConfirm.mockImplementation(answer(true));
   await remove();
 
   expect(removeProject).toHaveBeenCalledExactlyOnceWith(31415, 'p1');
@@ -73,8 +81,9 @@ it.each([
     await remove({ ...PROJECT, kind });
 
     expect(requestConfirm.mock.lastCall?.[0]).toMatchObject({
-      title: 'Remove "alpha"?',
-      body: `Its sessions are stopped and deleted, along with its artifact drafts, its own bots and its instructions. This cannot be undone. Files on disk are not affected. ${note}`,
+      title: 'Remove this project?',
+      name: 'alpha',
+      body: `Its sessions are stopped and deleted, along with its artifact drafts, its own bots and its instructions. Files on disk stay. You can’t undo this. ${note}`,
     });
   },
 );
@@ -90,7 +99,7 @@ it.each([
   ['local', 'This Mac', 'this Mac'],
   ['studio', 'Studio', 'Studio'],
 ])('names the computer whose copy goes when there are several (%s)', async (id, label, named) => {
-  requestConfirm.mockResolvedValue(true);
+  requestConfirm.mockImplementation(answer(true));
   const before = getActiveDaemon();
   setActiveDaemon({ ...before, id, label });
   const places = ['local', 'studio'].map((workerId) => ({ workerId, projectId: 'p1', online: true }));
@@ -98,7 +107,7 @@ it.each([
   setActiveDaemon(before);
 
   const { title, body } = requestConfirm.mock.lastCall![0];
-  expect(title).toBe(`Remove "alpha" from ${named}?`);
+  expect(title).toBe(`Remove this project from ${named}?`);
   expect(body).toMatch(/ Its copies on other computers stay\.$/);
   expect(toast.success).toHaveBeenCalledExactlyOnceWith(`Project removed from ${named}`, {
     description: 'alpha. Its copies on other computers stay.',
@@ -110,14 +119,15 @@ it.each([
   ['the daemon refuses', true],
 ])('keeps everything when %s', async (_why, confirmed) => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  requestConfirm.mockResolvedValue(confirmed);
+  requestConfirm.mockImplementation(answer(confirmed));
   if (confirmed) removeProject.mockRejectedValueOnce(new Error('database is locked'));
   const before = kept();
   await remove();
 
   expect(requestConfirm).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
-      title: 'Remove "alpha"?',
+      title: 'Remove this project?',
+      name: 'alpha',
       destructive: true,
       testid: 'sessions-remove-project-dialog',
     }),
@@ -126,9 +136,7 @@ it.each([
   expect(removeFromList).not.toHaveBeenCalled();
   expect(kept()).toEqual(before);
   expect(toast.success).not.toHaveBeenCalled();
-  expect(toast.error.mock.calls).toEqual(
-    confirmed ? [['Failed to remove project', { description: 'database is locked' }]] : [],
-  );
+  expect(toast.error).not.toHaveBeenCalled();
 });
 
 it('cancels deletion if the project worker changed accounts during confirmation', async () => {

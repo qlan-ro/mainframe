@@ -97,6 +97,7 @@ function GateActions({
   waiting: boolean;
   onSkipAll: () => void;
 }) {
+  const render = <Button disabledReason={waiting ? 'Answer this question first' : undefined} />;
   return (
     <QuestionnaireActions className={cn('pr-4 pb-3', GATE_BODY_INSET)}>
       <QuestionnairePrevious className={OUTLINE} data-testid="chat-question-back">
@@ -108,15 +109,15 @@ function GateActions({
         </QuestionnaireSkip>
       )}
       {(!several || !last) && (
-        <Button variant="outline" size="sm" className={OUTLINE} data-testid="chat-question-skip" onClick={onSkipAll}>
+        <Button variant="outline" className={OUTLINE} data-testid="chat-question-skip" onClick={onSkipAll}>
           {!several ? 'Skip' : answered ? 'Skip the rest' : 'Skip all'}
         </Button>
       )}
       <div data-gate-action-spacer className="flex-1" />
-      <QuestionnaireNext className={PRIMARY} data-testid="chat-question-next" disabled={waiting}>
+      <QuestionnaireNext className={PRIMARY} data-testid="chat-question-next" render={render}>
         Next
       </QuestionnaireNext>
-      <QuestionnaireSubmit className={PRIMARY} data-testid="chat-question-submit" disabled={waiting}>
+      <QuestionnaireSubmit className={PRIMARY} data-testid="chat-question-submit" render={render}>
         {answered ? `Send ${answered} answer${answered === 1 ? '' : 's'}` : 'Send answers'}
       </QuestionnaireSubmit>
     </QuestionnaireActions>

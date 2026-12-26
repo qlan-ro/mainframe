@@ -1,3 +1,6 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import { Paperclip } from 'lucide-react';
 import type { ConsultDraftChoice } from '@qlan-ro/mainframe-types';
@@ -15,24 +18,43 @@ import { useBotMentionDraft, type LexicalComposerBridge } from './lexical/lexica
 function DraftItems({
   items,
   error,
+  retry,
   choose,
 }: {
   items?: ConsultDraftChoice[];
   error: boolean;
+  retry: () => void;
   choose: (choice: ConsultDraftChoice) => void;
 }) {
-  if (error) return <p role="alert">Couldn’t load drafts. Reopen to try again.</p>;
-  if (!items) return <p>Loading drafts…</p>;
-  if (!items.length) return <p>No drafts in this project.</p>;
+  if (error || !items?.length)
+    return (
+      <div className="px-2.5">
+        {error ? (
+          <StateRow
+            state="failed"
+            message="Couldn’t load the drafts"
+            reason="The worker didn’t answer"
+            onRetry={retry}
+            testId="consult-drafts-retry"
+          />
+        ) : (
+          <StateRow
+            {...(items
+              ? { state: 'empty', message: 'No drafts in this project' }
+              : { state: 'loading', message: 'Loading the drafts…' })}
+          />
+        )}
+      </div>
+    );
   return items.map((choice) => (
     <DropdownMenuItem
       key={choice.id}
-      disabled={choice.cloud}
+      disabledReason={choice.cloud ? 'Shared drafts can’t be attached' : undefined}
       data-testid={`consult-draft-${choice.id}`}
       onSelect={() => choose(choice)}
     >
-      <span className="truncate">{choice.title}</span>
-      <span className="shrink-0">{choice.cloud ? 'Cloud draft unavailable' : `Revision ${choice.revision}`}</span>
+      <FadeLabel>{choice.title}</FadeLabel>
+      {!choice.cloud && <span className="shrink-0">Revision {choice.revision}</span>}
     </DropdownMenuItem>
   ));
 }
@@ -44,27 +66,17 @@ function DraftPicker({ chip, pending }: { chip: string; pending: boolean }) {
   if (!mentions?.loadDrafts) return null;
   const { selection, select, loadDrafts } = mentions;
   const current = selection?.key === chip ? selection.choice : undefined;
-  function refresh(open: boolean) {
-    if (!open) return;
+  function load() {
     setItems(undefined);
     setError(false);
     void loadDrafts().then(setItems, () => setError(true));
   }
   return (
-    <DropdownMenu onOpenChange={refresh}>
+    <DropdownMenu onOpenChange={(open) => open && load()}>
       <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          disabled={pending}
-          data-testid="consult-draft"
-          variant="ghost"
-          size="sm"
-          className="max-w-full"
-        >
+        <Button type="button" disabled={pending} data-testid="consult-draft" variant="ghost" className="max-w-full">
           <Paperclip />
-          <span className="truncate">
-            {current ? `${current.title} · revision ${current.revision}` : 'Attach private draft'}
-          </span>
+          <FadeLabel>{current ? `${current.title} · revision ${current.revision}` : 'Attach private draft'}</FadeLabel>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" className="w-72">
@@ -74,7 +86,7 @@ function DraftPicker({ chip, pending }: { chip: string; pending: boolean }) {
           </DropdownMenuItem>
         )}
         <p className="px-2 py-1 text-meta text-muted-foreground">Text files only, up to 128 KiB total.</p>
-        <DraftItems items={items} error={error} choose={(choice) => select({ key: chip, choice })} />
+        <DraftItems items={items} error={error} retry={load} choose={(choice) => select({ key: chip, choice })} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -93,9 +105,9 @@ export function BotMentionNotice({
   const mentions = useBotMentions();
   if (!draft) {
     return failure && !failure.draft ? (
-      <p className="px-1 pb-1 text-xs text-fail" role="alert">
-        {failure.message}
-      </p>
+      <div className="px-1 pb-1">
+        <FieldMessage error={failure.message} />
+      </div>
     ) : null;
   }
   const [target] = draft.targets;
@@ -117,11 +129,7 @@ export function BotMentionNotice({
         </>
       )}
       {pending && <p>{mentions?.sending ?? 'Sending your question…'}</p>}
-      {failure?.draft === draft && (
-        <p className="text-fail" role="alert">
-          {failure.message}
-        </p>
-      )}
+      {failure?.draft === draft && <FieldMessage error={failure.message} />}
     </div>
   );
 }

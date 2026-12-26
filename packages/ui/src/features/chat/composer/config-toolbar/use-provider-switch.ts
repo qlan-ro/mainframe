@@ -32,7 +32,9 @@ export function useProviderSwitch(
       void (reconcile ? reconcile(chatId, request) : request())
         .catch((err: unknown) => {
           console.warn('[composer/useProviderSwitch] switch failed', { err });
-          mfToast.error('Could not switch provider', { description: err instanceof Error ? err.message : String(err) });
+          mfToast.error('Couldn’t switch the provider', {
+            description: err instanceof Error ? err.message : String(err),
+          });
         })
         .finally(onSettled);
     },

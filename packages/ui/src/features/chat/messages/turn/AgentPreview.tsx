@@ -1,4 +1,5 @@
 /** The line under a closed agent's row: what it found, why it failed, or what it does now. */
+import { FadeName } from '@/features/chat/parts/FadeName';
 import { rowName, toolRowFacts } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
 import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
@@ -34,15 +35,11 @@ export function AgentPreview({ rowKey, failed, status, listed, text }: AgentPrev
   const { open } = useRowOpen(rowKey, failed);
   if (open || !text) return null;
   return (
-    <div
+    <FadeName
       data-testid="chat-agent-preview"
-      className={cn(
-        'truncate text-meta',
-        status === 'failed' ? 'text-fail' : 'text-muted-foreground',
-        !listed && 'pl-6',
-      )}
+      className={cn('text-meta', status === 'failed' ? 'text-fail' : 'text-muted-foreground', !listed && 'pl-6')}
     >
       {plainReply(text.slice(0, 300))}
-    </div>
+    </FadeName>
   );
 }

@@ -1,3 +1,5 @@
+import { StateRow } from '@/features/shared/StateRow';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { FolderList } from './directory-picker/FolderList';
 import { useFolderSuggestions } from './directory-picker/use-folder-suggestions';
 import { useFolderTicks } from './directory-picker/use-folder-ticks';
@@ -92,10 +94,10 @@ function Picker({ pending }: { pending: PickRequest }) {
       <DialogContent
         data-testid="directory-picker"
         className="flex max-h-[70vh] flex-col gap-0 p-0"
-        closeButtonClassName="top-1.5"
+        showCloseButton={false}
       >
-        <DialogHeader className="shrink-0 border-b px-4 py-3 pr-12">
-          <DialogTitle>
+        <DialogHeader className="shrink-0 border-b px-4 py-3">
+          <DialogTitle fade>
             {isDirectoryMode
               ? `Add folder on ${workerId === 'local' ? 'this Mac' : workerLabel(workerId)}`
               : 'Select file'}
@@ -117,14 +119,14 @@ function Picker({ pending }: { pending: PickRequest }) {
             />
           )}
           {!showRecent && rootError && (
-            <p data-testid="directory-picker-error" className="px-4 py-4 text-xs text-fail">
-              {rootError}
-            </p>
+            <div data-testid="directory-picker-error" className="p-4">
+              <FieldMessage error={rootError} />
+            </div>
           )}
           {!showRecent && !rootError && loading && (
-            <p data-testid="directory-picker-loading" className="px-4 py-8 text-center text-muted-foreground">
-              Loading…
-            </p>
+            <div data-testid="directory-picker-loading" className="px-4 py-2">
+              <StateRow state="loading" message="Loading folders…" />
+            </div>
           )}
           {!isDirectoryMode && !rootError && !loading && tree.rootPaths.length === 0 && (
             <p data-testid="directory-picker-empty" className="px-4 py-6 text-center text-xs text-muted-foreground">
@@ -163,13 +165,12 @@ function Picker({ pending }: { pending: PickRequest }) {
             {shownPath || 'No folder picked yet'}
           </FadeLabel>
           <div className="flex shrink-0 items-center gap-2">
-            <Button variant="outline" size="sm" data-testid="directory-picker-cancel" onClick={cancel}>
+            <Button variant="outline" data-testid="directory-picker-cancel" onClick={cancel}>
               Cancel
             </Button>
             <Button
-              size="sm"
               data-testid="directory-picker-confirm"
-              disabled={!target}
+              disabledReason={target ? undefined : isDirectoryMode ? 'Choose a folder first' : 'Choose a file first'}
               onClick={() => target && confirm(target)}
             >
               {isDirectoryMode ? (picked.length > 1 ? `Add ${picked.length} folders` : 'Add folder') : 'Select'}

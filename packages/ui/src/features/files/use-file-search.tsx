@@ -74,6 +74,7 @@ export function useFileSearch(
 ) {
   const debounced = useDebounce(query, 300);
   const place = placeKey(port, projectId, chatId, draftFolder);
+  const [again, setAgain] = useState(0);
   const [latest, setAnswer] = useState<Answer>(NO_ANSWER);
   const reqIdRef = useRef(0);
   useEffect(() => {
@@ -92,9 +93,15 @@ export function useFileSearch(
         console.warn('[use-file-search] searchFiles failed', err);
         setAnswer({ place, query: debounced, results: [], failed: true });
       });
-  }, [place, port, projectId, chatId, draftFolder, debounced, minLength]);
+  }, [place, port, projectId, chatId, draftFolder, debounced, minLength, again]);
   const wanted = Boolean(projectId) && query.trim().length >= minLength;
   const answer = latest.place === place ? latest : NO_ANSWER;
   const { results, failed } = answer;
-  return { results, failed, searched: answer.query !== null, loading: wanted && answer.query !== query };
+  return {
+    results,
+    failed,
+    retry: () => setAgain((count) => count + 1),
+    searched: answer.query !== null,
+    loading: wanted && answer.query !== query,
+  };
 }

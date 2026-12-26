@@ -29,11 +29,10 @@ export function ForkHistory({ createdAt, children }: { createdAt: number; childr
       {count > 0 && (
         <Button
           variant="ghost"
-          size="sm"
           data-testid="fork-history-toggle"
           className="my-1 text-muted-foreground"
           aria-expanded={expanded}
-          disabled={searching}
+          disabledReason={searching ? 'Close Find to fold these messages' : undefined}
           onClick={() => setOpen(!open)}
         >
           <ChevronRight className={expanded ? 'rotate-90' : ''} />

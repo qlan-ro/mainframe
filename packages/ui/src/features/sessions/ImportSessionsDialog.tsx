@@ -5,6 +5,7 @@
  * Two steps, because discovery is per project: pick the project, then the
  * transcript.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useEffect, useMemo, useState } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -29,12 +30,11 @@ function ProjectPicker({ projects, onSelect }: ProjectPickerProps) {
           <Button
             data-testid={`sessions-import-project-${project.id}`}
             variant="ghost"
-            size="sm"
             className="w-full justify-start font-normal"
             onClick={() => onSelect(project.id)}
           >
             <ProjectAvatar name={project.name} color={projectColor(project.id)} />
-            <span className="min-w-0 truncate">{project.name}</span>
+            <FadeLabel>{project.name}</FadeLabel>
           </Button>
         </Hint>
       ))}

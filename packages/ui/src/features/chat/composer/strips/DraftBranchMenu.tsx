@@ -1,6 +1,9 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
 import { useBranchSelection } from './use-branch-selection';
-import { FolderGit2, FolderPlus, Loader2, Settings2 } from 'lucide-react';
+import { FolderGit2, FolderPlus, Settings2 } from 'lucide-react';
 import { Segmented } from '@/components/ui/segmented';
 import { Command, CommandGroup, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
 
@@ -25,8 +28,8 @@ const ITEM = cn(
 function TwoLine({ title, detail }: { title: string; detail: string }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col">
-      <span className="truncate">{title}</span>
-      <span className={cn(MENU_DETAIL, 'truncate')}>{detail}</span>
+      <FadeLabel>{title}</FadeLabel>
+      <FadeLabel className={MENU_DETAIL}>{detail}</FadeLabel>
     </span>
   );
 }
@@ -146,7 +149,7 @@ export function BranchRows({
           data-checked={name === checked}
           onSelect={() => onPickBranch(name)}
         >
-          <span className="min-w-0 flex-1 truncate">{name}</span>
+          <FadeLabel className="flex-1">{name}</FadeLabel>
           <BranchDate time={all.find((branch) => branch.name === name)?.lastCommitAt} />
         </CommandItem>
       ))}
@@ -180,10 +183,12 @@ function WorktreeRows({ worktrees, env, onPickWorktree, query, sessionAt }: Sear
             onSelect={() => name !== null && onPickWorktree(name, path)}
           >
             <FolderGit2 className="text-muted-foreground" />
-            <span className="flex min-w-0 flex-1 flex-col" title={path}>
-              {session && <span className="truncate">{session}</span>}
-              <span className="truncate font-mono text-small/[20px] font-normal">{title}</span>
-              {name === null && <span className={cn(MENU_DETAIL, 'truncate')}>{DETACHED_WORKTREE_REASON}</span>}
+            <span className="flex min-w-0 flex-1 flex-col">
+              {session && <FadeLabel>{session}</FadeLabel>}
+              <FadeLabel tooltip={path} className="font-mono text-small/[20px] font-normal">
+                {title}
+              </FadeLabel>
+              {name === null && <FadeLabel className={MENU_DETAIL}>{DETACHED_WORKTREE_REASON}</FadeLabel>}
             </span>
           </CommandItem>
         ))}
@@ -267,17 +272,15 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
       )}
       <CommandList className="max-h-[calc(100vh-8rem)]">
         {props.env.kind === 'new-worktree' && !rows.query && (
-          <p data-testid="composer-worktree-suggestion" className="truncate px-2 py-1 text-xs text-muted-foreground">
+          <FadeLabel data-testid="composer-worktree-suggestion" className="px-2 py-1 text-xs text-muted-foreground">
             New branch <span className="font-mono">{props.env.branchName}</span> from{' '}
             <span className="font-mono">{props.env.base}</span>
-          </p>
+          </FadeLabel>
         )}
-        {branches == null && !error && (
-          <div className="flex justify-center py-4">
-            <Loader2 className="size-3.5 animate-spin text-muted-foreground motion-reduce:animate-none" />
-          </div>
-        )}
-        {error && <p className="px-2 py-2 text-xs text-fail">{error}</p>}
+        <div className="px-2.5 empty:hidden">
+          {error && <FieldMessage error={error} />}
+          {!error && branches == null && <StateRow state="loading" message="Loading the branches…" />}
+        </div>
         {!temporary && <CreateRow {...rows} />}
         {!temporary && exactTree && <WorktreeRows {...rows} />}
         {!temporary && branches && props.env.kind !== 'worktree' && (

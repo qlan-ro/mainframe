@@ -12,6 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 
 export interface RenameBranchDialogProps {
@@ -19,51 +21,71 @@ export interface RenameBranchDialogProps {
   onOpenChange: (open: boolean) => void;
   /** The branch being renamed; seeds the input on every open. */
   target: string;
-  onSubmit: (nextName: string) => void;
+  /** Rejects with the reason the field shows. */
+  onSubmit: (nextName: string) => Promise<void>;
   busy: boolean;
 }
 
 export function RenameBranchDialog({ open, onOpenChange, target, onSubmit, busy }: RenameBranchDialogProps) {
   const [value, setValue] = useState(target);
+  const [error, setError] = useState<string>();
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setValue(target);
+    setError(undefined);
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [open, target]);
 
-  const submit = () => {
-    if (!busy && value.trim()) onSubmit(value.trim());
-  };
+  const next = value.trim();
+  const missing = !next ? 'Type a name first' : next === target ? 'The name is still the same' : undefined;
+
+  async function submit() {
+    if (busy || missing) return;
+    setError(undefined);
+    try {
+      await onSubmit(next);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-testid="git-rename-view" className="sm:max-w-sm" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="min-w-0">
-            Rename branch <span className="font-normal text-muted-foreground">'{target}'</span>
-          </DialogTitle>
-          <DialogDescription className="sr-only">Choose a new name for the branch.</DialogDescription>
+          <DialogTitle>Rename this branch</DialogTitle>
+          <DialogDescription asChild>
+            <FadeLabel className="font-medium text-foreground">{target}</FadeLabel>
+          </DialogDescription>
         </DialogHeader>
 
-        <Input
-          data-testid="git-rename-input"
-          ref={inputRef}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') submit();
-          }}
-          disabled={busy}
-        />
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="git-rename-input">New name</Label>
+          <Input
+            id="git-rename-input"
+            data-testid="git-rename-input"
+            ref={inputRef}
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setError(undefined);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void submit();
+            }}
+            disabled={busy}
+            error={error}
+          />
+        </div>
 
         <DialogFooter>
           <Button data-testid="git-rename-cancel" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button data-testid="git-rename-submit" onClick={submit} busy={busy} disabled={!value.trim()}>
-            Rename
+          <Button data-testid="git-rename-submit" onClick={() => void submit()} busy={busy} disabledReason={missing}>
+            Rename branch
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -112,7 +112,7 @@ it('says the tasks are loading or could not be loaded, and nothing beside New ta
   mount();
   expect(screen.getByRole('status')).toHaveTextContent('Loading tasks…');
   fail(new Error('offline'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load tasks.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the tasks · offline');
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(screen.getByTestId('session-panel-card-tasks')).toHaveTextContent(/^Project tasks$/));
   expect(input()).toBeInTheDocument();

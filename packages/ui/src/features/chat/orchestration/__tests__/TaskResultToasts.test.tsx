@@ -213,7 +213,7 @@ it('offers to retry a stalled result, and once dismissed stays quiet until it st
 
   f.requestEmpty.mockRejectedValueOnce(new Error('Offline'));
   await userEvent.click(screen.getByRole('button', { name: 'Retry delivery' }));
-  expect(await screen.findByText('Could not retry task result delivery')).toBeVisible();
+  expect(await screen.findByText('Couldn’t deliver the task result')).toBeVisible();
 
   const stallAgain = () => {
     list('completed');

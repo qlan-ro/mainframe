@@ -122,7 +122,9 @@ export function useHandOff(request: HandOffRequest, withdraws: string | undefine
     letGo: (path: string) => setLeftOut(leftOut.filter((kept) => kept !== path)),
     reconnect: () => void connection.connect(choice.target?.kind === 'worker' ? choice.target.worker : undefined),
     clone: landing && 'clone' in landing && client ? () => void there.start(landing, client, sourceId) : undefined,
+    cloneFailed: !!cloneError,
     sending: person.busy,
+    sendFailed: !!person.error,
     problem: cloneError ?? person.error ?? plan.problem,
     send,
   };

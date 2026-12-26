@@ -204,7 +204,6 @@ describe('the provider strip', () => {
     expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { adapterId: 'gemini', model: 'flash' });
 
     broadcast({ adapterId: 'gemini', model: 'flash' });
-    expect(modelRow('flash')).toHaveAttribute('title', 'Gemini Flash — Fast model');
     expect(modelRow('flash')).toHaveAccessibleName('Gemini Flash, selected');
   });
 

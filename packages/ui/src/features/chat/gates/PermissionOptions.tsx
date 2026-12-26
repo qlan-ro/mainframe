@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { VariantProps } from 'class-variance-authority';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -89,7 +89,6 @@ function ShowRest({ part, onShow }: { part: AllowedPart; onShow: () => void }) {
     <div className="basis-full">
       <Button
         variant="outline"
-        size="sm"
         data-testid="chat-permission-show-rest"
         data-gate-show-rest
         onClick={(event) => {
@@ -106,29 +105,22 @@ function ShowRest({ part, onShow }: { part: AllowedPart; onShow: () => void }) {
 function PermissionAnswer({
   option,
   grants,
-  lockedId,
+  locked,
   onSelect,
 }: Pick<FooterProps, 'grants' | 'onSelect'> & {
   option: PermissionOption;
-  lockedId: string | undefined;
+  /** What to read to its end first. */
+  locked: string | undefined;
 }) {
-  const blocked = lockedId !== undefined && !REFUSING.includes(option.kind);
+  const reason = REFUSING.includes(option.kind) ? undefined : locked;
   return (
     <Button
       variant={KIND_VARIANT[option.kind as PermissionOptionKind] ?? 'secondary'}
-      size="sm"
-      className={cn(
-        GATE_BUTTON,
-        'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:brightness-100',
-        KIND_CLASS[option.kind as PermissionOptionKind],
-      )}
+      className={cn(GATE_BUTTON, KIND_CLASS[option.kind as PermissionOptionKind])}
       data-permission-kind={option.kind}
       data-testid={`chat-permission-option-${option.optionId}`}
-      aria-disabled={blocked || undefined}
-      aria-describedby={blocked ? lockedId : undefined}
-      onClick={() => {
-        if (!blocked) onSelect(option);
-      }}
+      disabledReason={reason}
+      onClick={() => onSelect(option)}
     >
       {(
         {
@@ -143,7 +135,6 @@ function PermissionAnswer({
 }
 
 export function OptionsFooter({ options, grants, parts, shown, onSelect }: FooterProps) {
-  const lockedId = useId();
   const { rest, locked } = shown;
   const footer = useRef<HTMLDivElement>(null);
   const thread = useRef<HTMLElement | null>(null);
@@ -177,17 +168,12 @@ export function OptionsFooter({ options, grants, parts, shown, onSelect }: Foote
           onRead={() => shown.confirmRest(reading)}
         />
       )}
-      {locked && (
-        <span id={lockedId} className="sr-only">
-          Not available until you have seen the end of {rest?.name ?? 'the request'}.
-        </span>
-      )}
       {orderedOptions.map((option) => (
         <PermissionAnswer
           key={option.optionId}
           option={option}
           grants={grants}
-          lockedId={locked ? lockedId : undefined}
+          locked={locked ? `Read ${rest?.name ?? 'the request'} to the end first` : undefined}
           onSelect={onSelect}
         />
       ))}

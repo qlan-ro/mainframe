@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { mfToast } from '@/lib/toast';
@@ -49,7 +50,7 @@ export function PersonalWorkerDialog({ registry, repair, close }: Props) {
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && close()}>
-      <DialogContent showCloseButton={!busy} data-testid="worker-pair-again-dialog">
+      <DialogContent showCloseButton={false} data-testid="worker-pair-again-dialog">
         <DialogHeader>
           <DialogTitle>Pair again</DialogTitle>
           <DialogDescription>
@@ -76,17 +77,13 @@ export function PersonalWorkerDialog({ registry, repair, close }: Props) {
               onChange={(event) => setLabel(event.target.value)}
             />
           </div>
-          {error && (
-            <p role="alert" className="text-sm text-fail">
-              {error}
-            </p>
-          )}
+          <FieldMessage error={error} />
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" disabled={busy} data-testid="worker-pair-again-submit">
-              {busy ? 'Connecting…' : 'Pair again'}
+            <Button type="submit" busy={busy} data-testid="worker-pair-again-submit">
+              {error ? 'Try again' : 'Pair again'}
             </Button>
           </DialogFooter>
         </form>

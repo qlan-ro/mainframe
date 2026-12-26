@@ -30,7 +30,7 @@ export function ActionIcon({ label, reason, hint, lit = false, testId, onClick, 
       onClick={reason ? undefined : onClick}
       className={cn(
         lit && 'text-accent-ink hover:text-accent-ink',
-        reason && 'opacity-50 hover:bg-transparent hover:text-muted-foreground active:translate-y-0!',
+        reason && 'hover:text-muted-foreground active:translate-y-0!',
       )}
     >
       {children}

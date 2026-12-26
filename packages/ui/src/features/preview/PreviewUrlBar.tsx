@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from '@/components/ui/context-menu';
 import { useEffect, useState, type Ref } from 'react';
 import { ChevronLeft, ChevronRight, RotateCw, ExternalLink } from 'lucide-react';
@@ -29,6 +30,7 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
   const [draft, setDraft] = useState(currentUrl);
   const [invalid, setInvalid] = useState(false);
   const canAct = enabled && handle !== null;
+  const off = canAct ? undefined : enabled ? 'No page is open yet' : 'Start the server first';
 
   // Keep the editable draft in sync when the current URL changes (re-seed or an
   // in-webview navigation). Overwrites an in-progress edit by design — the bar
@@ -112,7 +114,7 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
                   size="icon-xs"
                   aria-label="Reload preview"
                   onClick={handleReload}
-                  disabled={!canAct}
+                  disabledReason={off}
                 >
                   <RotateCw className="size-4" />
                 </InputGroupButton>
@@ -120,12 +122,12 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
             </span>
           </ContextMenuTrigger>
           <ContextMenuContent>
-            <ContextMenuItem data-testid="preview-url-reload-item" disabled={!canAct} onSelect={handleReload}>
+            <ContextMenuItem data-testid="preview-url-reload-item" disabledReason={off} onSelect={handleReload}>
               Reload
             </ContextMenuItem>
             <ContextMenuItem
               data-testid="preview-url-clear-cache"
-              disabled={!canAct || !handle?.clearCache}
+              disabledReason={off ?? (handle?.clearCache ? undefined : 'This page doesn’t support it')}
               onSelect={handleClearCache}
             >
               Clear saved data and reload
@@ -152,13 +154,14 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
       />
 
       <InputGroupAddon align="inline-end" className="gap-1">
+        {invalid && <FieldMessage error={/\s/.test(draft.trim()) ? 'Can’t have spaces' : 'Not a web address'} />}
         <Hint label="Open in browser">
           <InputGroupButton
             data-testid="preview-url-open-browser"
             size="icon-xs"
             aria-label="Open in browser"
             onClick={handleOpenBrowser}
-            disabled={!canAct}
+            disabledReason={off}
           >
             <ExternalLink />
           </InputGroupButton>

@@ -8,11 +8,12 @@
 import { REGEXP_ONLY_DIGITS_AND_CHARS } from 'input-otp';
 import { ShieldIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Input } from '@/components/ui/input';
 import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from '@/components/ui/input-otp';
 import { Label } from '@/components/ui/label';
 import { INSECURE_ENDPOINT_MESSAGE } from './endpoint-policy';
-import { NoticeCard, UrlAdornment, UrlChip, type UrlPhase } from './pairing-shared';
+import { NoticeCard, UrlChip, type UrlPhase } from './pairing-shared';
 
 export interface Step0BodyProps {
   url: string;
@@ -22,61 +23,39 @@ export interface Step0BodyProps {
   onVerify: () => void;
 }
 
+const URL_PROBLEMS: Partial<Record<UrlPhase, { testId: string; text: string }>> = {
+  unreachable: {
+    testId: 'daemon-add-unreachable',
+    text: 'Couldn’t reach this address. Check it, and check that the worker is on.',
+  },
+  refused: { testId: 'daemon-add-insecure', text: INSECURE_ENDPOINT_MESSAGE },
+};
+
 export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0BodyProps) {
+  const problem = URL_PROBLEMS[phase];
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1.5" data-testid={problem?.testId}>
         <Label htmlFor="daemon-add-url">Server URL</Label>
-        <div className="relative flex items-center">
-          <Input
-            id="daemon-add-url"
-            data-testid="daemon-add-url"
-            type="url"
-            value={url}
-            placeholder="https://worker.example.com"
-            onChange={(e) => onUrlChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && url.trim()) onVerify();
-            }}
-            disabled={phase === 'verifying'}
-            className="pr-8"
-          />
-          <div className="pointer-events-none absolute right-2.5">
-            <UrlAdornment phase={phase} />
-          </div>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Enter the worker’s HTTPS address. If you use a tunnel, choose its permanent URL in Connections.
-        </p>
+        <Input
+          id="daemon-add-url"
+          data-testid="daemon-add-url"
+          type="url"
+          value={url}
+          placeholder="https://worker.example.com"
+          onChange={(e) => onUrlChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && url.trim()) onVerify();
+          }}
+          disabled={phase === 'verifying'}
+          help="Enter the worker’s HTTPS address. If you use a tunnel, choose its permanent URL in Connections."
+          error={problem?.text}
+        />
       </div>
 
       {phase === 'reachable' && (
         <NoticeCard kind="success" testId="daemon-add-reachable">
           The server answered{version != null && `. It runs Mainframe ${version}`}.
-        </NoticeCard>
-      )}
-      {phase === 'unreachable' && (
-        <NoticeCard
-          kind="error"
-          testId="daemon-add-unreachable"
-          action={
-            <button
-              type="button"
-              data-testid="daemon-add-retry"
-              onClick={onVerify}
-              className="text-xs font-semibold text-accent-ink hover:underline"
-            >
-              Retry
-            </button>
-          }
-        >
-          Couldn&apos;t reach this URL
-        </NoticeCard>
-      )}
-      {phase === 'refused' && (
-        // No Retry action: the same URL can never pass the policy.
-        <NoticeCard kind="error" testId="daemon-add-insecure">
-          {INSECURE_ENDPOINT_MESSAGE}
         </NoticeCard>
       )}
     </div>
@@ -98,6 +77,15 @@ export interface Step1BodyProps {
   onDeviceChange: (v: string) => void;
 }
 
+const PAIR_PROBLEMS: Partial<Record<Step1Phase, { testId: string; text: string }>> = {
+  insecure: { testId: 'daemon-pair-insecure', text: INSECURE_ENDPOINT_MESSAGE },
+  unreachable: { testId: 'daemon-pair-unreachable', text: 'Couldn’t reach the worker. Check that it is on.' },
+  storage: {
+    testId: 'daemon-add-storage-error',
+    text: 'Paired, but couldn’t save the connection on this computer. Check Keychain access and free disk space.',
+  },
+};
+
 const OTP_SLOT = 'h-11 w-9 font-mono text-lg font-bold';
 
 export function Step1Body({
@@ -113,6 +101,7 @@ export function Step1Body({
 }: Step1BodyProps) {
   const isInvalid = phase === 'invalid';
   const isDone = phase === 'done';
+  const problem = PAIR_PROBLEMS[phase];
   const disabled = phase === 'confirming' || isDone;
 
   return (
@@ -142,31 +131,18 @@ export function Step1Body({
             ))}
           </InputOTPGroup>
         </InputOTP>
-        <p className="text-xs text-muted-foreground">
-          On the server, open{' '}
-          <strong className="font-semibold text-foreground">Connections → Generate pairing code</strong> (or{' '}
-          <code className="font-mono">mainframe-daemon pair</code>). It&apos;s valid for 5 minutes.
-        </p>
+        {isInvalid ? (
+          <div data-testid="daemon-add-error">
+            <FieldMessage error="This code didn’t work. Check it, or generate a new one." />
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            On the server, open{' '}
+            <strong className="font-semibold text-foreground">Connections → Generate pairing code</strong> (or{' '}
+            <code className="font-mono">mainframe-daemon pair</code>). It&apos;s valid for 5 minutes.
+          </p>
+        )}
       </div>
-
-      {isInvalid && (
-        <NoticeCard kind="error" testId="daemon-add-error">
-          That code didn&apos;t work
-        </NoticeCard>
-      )}
-
-      {phase === 'insecure' && (
-        <NoticeCard kind="error" testId="daemon-pair-insecure">
-          {INSECURE_ENDPOINT_MESSAGE}
-        </NoticeCard>
-      )}
-
-      {phase === 'storage' && (
-        <NoticeCard kind="error" testId="daemon-add-storage-error">
-          Paired, but couldn&apos;t save the connection on this computer. Check Keychain access and free disk space,
-          then try again.
-        </NoticeCard>
-      )}
 
       {isDone && pairedLabel != null && <NoticeCard kind="success">Paired with {pairedLabel}</NoticeCard>}
 
@@ -197,6 +173,12 @@ export function Step1Body({
           disabled={disabled}
         />
       </div>
+
+      {problem && (
+        <div data-testid={problem.testId}>
+          <FieldMessage error={problem.text} />
+        </div>
+      )}
     </div>
   );
 }
@@ -225,16 +207,21 @@ export function FooterStep0({ phase, url, onCancel, onVerify, onContinue }: Foot
     <div className="flex w-full items-center justify-between">
       <PairingNote />
       <div className="flex items-center gap-1.5">
-        <Button variant="outline" size="sm" data-testid="daemon-add-cancel" onClick={onCancel}>
+        <Button variant="outline" data-testid="daemon-add-cancel" onClick={onCancel}>
           Cancel
         </Button>
         {phase === 'reachable' ? (
-          <Button size="sm" data-testid="daemon-add-continue" onClick={onContinue}>
+          <Button data-testid="daemon-add-continue" onClick={onContinue}>
             Continue
           </Button>
         ) : (
-          <Button size="sm" data-testid="daemon-add-verify" disabled={!url.trim() || isVerifying} onClick={onVerify}>
-            {isVerifying ? 'Verifying…' : 'Verify'}
+          <Button
+            data-testid="daemon-add-verify"
+            busy={isVerifying}
+            disabledReason={url.trim() ? undefined : 'Enter the address first'}
+            onClick={onVerify}
+          >
+            {phase === 'unreachable' ? 'Try again' : 'Verify'}
           </Button>
         )}
       </div>
@@ -255,28 +242,28 @@ export function FooterStep1({ mode, phase, codeReady, onBack, onCancel, onConfir
   const isConfirming = phase === 'confirming';
   const isDone = phase === 'done';
   const label = mode === 'repair' ? 'Re-pair' : 'Pair worker';
-  const loadingLabel = mode === 'repair' ? 'Re-pairing…' : 'Pairing…';
 
   return (
     <div className="flex w-full items-center justify-between">
       <PairingNote />
       <div className="flex items-center gap-1.5">
         {mode === 'add' ? (
-          <Button variant="outline" size="sm" data-testid="daemon-add-back" onClick={onBack}>
+          <Button variant="outline" data-testid="daemon-add-back" onClick={onBack}>
             Back
           </Button>
         ) : (
-          <Button variant="outline" size="sm" data-testid="daemon-add-cancel" onClick={onCancel}>
+          <Button variant="outline" data-testid="daemon-add-cancel" onClick={onCancel}>
             Cancel
           </Button>
         )}
         <Button
-          size="sm"
           data-testid="daemon-add-confirm"
-          disabled={!codeReady || isConfirming || isDone}
+          busy={isConfirming}
+          disabled={isDone}
+          disabledReason={codeReady || isDone ? undefined : 'Enter the 6 characters of the code first'}
           onClick={onConfirm}
         >
-          {isDone ? 'Paired' : isConfirming ? loadingLabel : label}
+          {isDone ? 'Paired' : PAIR_PROBLEMS[phase] ? 'Try again' : label}
         </Button>
       </div>
     </div>

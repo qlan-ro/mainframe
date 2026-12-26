@@ -39,7 +39,7 @@ export function PanelSection({ section, action, header, className, children, ...
     >
       {header ?? (
         <div className={SECTION_HEADER}>
-          <h3 className="min-w-0 truncate">{SECTION_LABEL[section]}</h3>
+          <h3 className="min-w-0">{SECTION_LABEL[section]}</h3>
           {action != null && <span className="ml-auto flex">{action}</span>}
         </div>
       )}
@@ -69,11 +69,22 @@ interface PanelRowProps extends Omit<ComponentPropsWithRef<'button'>, 'title' | 
   smallIcon?: boolean;
   label: ReactNode;
   labelClassName?: string;
+  /** What the label's tooltip adds to the name; without it, it opens only for a name that is cut off. */
+  tooltip?: ReactNode;
   /** The value lane at the row's end. */
   value?: ReactNode;
 }
 
-export function PanelRow({ icon, smallIcon, label, labelClassName, value, className, ...props }: PanelRowProps) {
+export function PanelRow({
+  icon,
+  smallIcon,
+  label,
+  labelClassName,
+  tooltip,
+  value,
+  className,
+  ...props
+}: PanelRowProps) {
   return (
     <button
       type="button"
@@ -85,7 +96,9 @@ export function PanelRow({ icon, smallIcon, label, labelClassName, value, classN
       {...props}
     >
       <RowIcon small={smallIcon}>{icon}</RowIcon>
-      <FadeLabel className={cn('flex-1', labelClassName)}>{label}</FadeLabel>
+      <FadeLabel tooltip={tooltip} className={cn('flex-1', labelClassName)}>
+        {label}
+      </FadeLabel>
       {value != null && <RowValue>{value}</RowValue>}
     </button>
   );

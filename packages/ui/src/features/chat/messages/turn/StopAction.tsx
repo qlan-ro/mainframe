@@ -20,7 +20,7 @@ export function StopAction({ title, testId, stopping, onStop }: StopActionProps)
     <RowAction
       ref={(button) => {
         ref.current = button;
-        if (button) row.current = button.closest<HTMLElement>('[data-state]');
+        if (button) row.current = button.parentElement?.closest<HTMLElement>('[data-state]') ?? null;
       }}
       label={stopping ? `Stopping ${title}` : `Stop ${title}`}
       testId={testId}

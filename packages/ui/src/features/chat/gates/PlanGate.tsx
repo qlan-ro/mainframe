@@ -105,7 +105,6 @@ function ActionRow({
   const touch = document.documentElement.dataset.transcriptDensity === 'touch';
   const approve = (
     <Button
-      size="sm"
       ref={approveRef}
       data-testid="chat-plan-approve"
       onClick={onApprove}
@@ -119,7 +118,6 @@ function ActionRow({
       {!touch && approve}
       <Button
         variant="outline"
-        size="sm"
         className={cn(GATE_BUTTON, GATE_OUTLINE)}
         data-testid="chat-plan-keep-planning"
         onClick={onKeepPlanning}
@@ -128,7 +126,6 @@ function ActionRow({
       </Button>
       <Button
         variant="outline"
-        size="sm"
         className={cn(GATE_BUTTON, GATE_OUTLINE)}
         data-testid="chat-plan-reject"
         onClick={onReject}
@@ -173,7 +170,6 @@ function ReviseRow({
       <div className="flex items-center justify-end gap-2">
         <Button
           variant="outline"
-          size="sm"
           className={cn(GATE_BUTTON, GATE_OUTLINE)}
           data-testid="chat-plan-revise-cancel"
           onClick={onCancel}
@@ -181,10 +177,9 @@ function ReviseRow({
           Cancel
         </Button>
         <Button
-          size="sm"
           className={cn(GATE_BUTTON, GATE_PRIMARY)}
           data-testid="chat-plan-send-feedback"
-          disabled={feedback.trim() === ''}
+          disabledReason={feedback.trim() ? undefined : 'Write what to change first'}
           onClick={onSend}
         >
           Send feedback
@@ -262,7 +257,7 @@ export function PlanGate(props: PlanGateProps) {
           tileClassName="bg-primary/12 text-accent-ink"
           eyebrow={gateEyebrow(title ? 'Ready to implement' : 'Plan', context, { withTitle: true })}
           title={title || 'Ready to implement'}
-          titleClassName={title ? 'truncate' : undefined}
+          titleFades={!!title}
         />
         {body && <PlanBody plan={body} />}
         <ControlsPanel

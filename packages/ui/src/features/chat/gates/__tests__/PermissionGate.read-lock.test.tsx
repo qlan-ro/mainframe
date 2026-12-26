@@ -41,7 +41,7 @@ it('locks every answer that may allow, for the pointer and the keyboard, and lea
   expect(showRest()).toHaveAccessibleName('Show the rest of the command');
   for (const id of ['allow-once', 'allow-always', 'new']) {
     expect(option(id)).toHaveAttribute('aria-disabled', 'true');
-    expect(option(id)).toHaveAccessibleDescription('Not available until you have seen the end of the command.');
+    expect(option(id)).toHaveAccessibleDescription('Read the command to the end first');
     press(option(id));
     enter(option(id));
     // Still in the tab order, so a screen reader can reach it and hear why.

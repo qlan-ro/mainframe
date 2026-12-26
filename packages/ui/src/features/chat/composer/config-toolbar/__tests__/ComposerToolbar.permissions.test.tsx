@@ -65,7 +65,6 @@ describe('what the controls say', () => {
 
     const full = requested ? `${status} · Requested: ${requested}` : status;
     expect(trigger()).toHaveAccessibleName(`Permission mode: ${full}`);
-    expect(trigger()).toHaveAttribute('title', full);
     expect(trigger()).toHaveTextContent(status);
     expect(chip()).toHaveAccessibleName(`Model and permissions: Claude · Sonnet 4.5 High · ${full}`);
     expect(screen.queryAllByTestId('permission-mode-mismatch')).toHaveLength(requested ? 2 : 0);
@@ -81,13 +80,12 @@ describe('what the controls say', () => {
     expect(chip()).toHaveTextContent('Unattended');
   });
 
-  it('tints an Unattended control, and lets only the model name truncate', () => {
+  it('tints an Unattended control, and keeps the mode whole when the model name has to give way', () => {
     renderToolbar({ permissionMode: 'yolo' });
 
     expect(trigger()).toHaveClass('shrink-0', 'border', 'text-warning', 'border-warning-border', 'bg-warning-surface');
-    expect(trigger().querySelector('.truncate')).toBeNull();
     expect(within(chip()).getByText('Unattended')).toHaveClass('shrink-0');
-    expect(within(chip()).getByText(/Sonnet 4.5/)).toHaveClass('truncate');
+    expect(within(chip()).getByText(/Sonnet 4.5/)).toHaveClass('min-w-0', 'overflow-hidden');
   });
 });
 

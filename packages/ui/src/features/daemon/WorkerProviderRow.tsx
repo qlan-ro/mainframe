@@ -22,14 +22,18 @@ function RowAction({ provider, state }: { provider: WorkerProvider; state: Worke
   if (!status || !state.selected[provider]) return null;
   if (!status.installed)
     return (
-      <Button size="sm" data-testid={testId} disabled={busy} onClick={() => void state.install(provider)}>
-        {state.installing === provider ? 'Installing…' : 'Install'}
+      <Button
+        data-testid={testId}
+        disabled={busy}
+        busy={state.installing === provider}
+        onClick={() => void state.install(provider)}
+      >
+        Install
       </Button>
     );
   const again = status.account === 'signed-in';
   return (
     <Button
-      size="sm"
       variant={again ? 'ghost' : 'default'}
       data-testid={testId}
       disabled={busy || state.signIn?.provider === provider}

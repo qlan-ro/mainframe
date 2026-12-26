@@ -4,6 +4,8 @@
  * without one. A row with a body is a `TraceCollapsible` whose trigger is the line; actions sit beside the trigger,
  * never in it. The trigger is the first `aria-expanded` control inside, which is how an Activity jump opens the row.
  */
+import { Hint } from '@/components/ui/hint';
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReactElement, ReactNode, Ref } from 'react';
 import { Slot } from 'radix-ui';
 import { isTouchTranscript } from '../../transcript-density';
@@ -87,9 +89,9 @@ function FileTarget({ path }: { path: string }) {
   return (
     <>
       <span className="sr-only">{path}</span>
-      <span aria-hidden className="mf-tr-mono max-w-[calc(100%-3.5rem)] shrink-0 truncate text-foreground">
+      <FadeLabel aria-hidden tooltip={path} className="mf-tr-mono max-w-[calc(100%-3.5rem)] shrink-0 text-foreground">
         {path.slice(slash + 1)}
-      </span>
+      </FadeLabel>
       {slash >= 0 && (
         <span
           aria-hidden
@@ -122,7 +124,7 @@ function RowLine(props: RowDisclosureProps) {
           </>
         )}
       </TraceTitle>
-      {where && <span className="max-w-[40%] shrink-0 truncate">{where}</span>}
+      {where && <FadeLabel className="max-w-[40%] shrink-0">{where}</FadeLabel>}
       {receipt && (
         <TraceDescription data-testid={`${props.testId}-receipt`} className={cn(props.listed && 'ml-auto')}>
           {receipt}
@@ -250,24 +252,25 @@ export function RowAction({
   children: ReactNode;
 }) {
   return (
-    <button
-      ref={ref}
-      type="button"
-      data-testid={testId}
-      data-transcript-row-action
-      data-transcript-desktop-action={desktopOnly || undefined}
-      aria-label={label}
-      title={label}
-      aria-disabled={busy || undefined}
-      onClick={busy ? undefined : onClick}
-      className={cn(
-        'size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:focus-line-inset [&_svg]:size-3.5',
-        hoverOnly
-          ? 'hidden group-focus-within/step-line:grid group-hover/step-line:grid [@media(hover:none)]:grid'
-          : 'grid',
-      )}
-    >
-      {children}
-    </button>
+    <Hint label={label}>
+      <button
+        ref={ref}
+        type="button"
+        data-testid={testId}
+        data-transcript-row-action
+        data-transcript-desktop-action={desktopOnly || undefined}
+        aria-label={label}
+        aria-disabled={busy || undefined}
+        onClick={busy ? undefined : onClick}
+        className={cn(
+          'size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:focus-line-inset [&_svg]:size-3.5',
+          hoverOnly
+            ? 'hidden group-focus-within/step-line:grid group-hover/step-line:grid [@media(hover:none)]:grid'
+            : 'grid',
+        )}
+      >
+        {children}
+      </button>
+    </Hint>
   );
 }

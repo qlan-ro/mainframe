@@ -48,7 +48,7 @@ export function useChoice(request: HandOffRequest, { client, failed: lost, conne
   const [changing, setChanging] = useState(false);
   const name = local?.name ?? 'the project';
   const defaults = { name, folder: repositoryFolder(name, local?.path), adapter: request.adapterId };
-  const { choice, ...shown } = workerChoice(options, picked, defaults);
+  const { choice, missing, ...shown } = workerChoice(options, picked, defaults);
   const connected = target?.kind === 'worker' && client?.id === target.worker.id;
   return {
     targets,
@@ -56,6 +56,8 @@ export function useChoice(request: HandOffRequest, { client, failed: lost, conne
     options,
     failed: lost ?? failed,
     choice: connected ? choice : undefined,
+    /** What the person still has to choose. */
+    missing: target ? (connected ? missing : undefined) : 'Choose a worker or a person first',
     /** One sentence says it all, unless something is missing or the person wants to see the boxes. */
     settled: !changing && !!choice && !('clone' in choice),
     change: () => setChanging(true),

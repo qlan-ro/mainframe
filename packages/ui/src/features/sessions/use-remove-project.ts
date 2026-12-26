@@ -44,10 +44,11 @@ function copyOn({ places }: SidebarProject): string | undefined {
 function question(project: SidebarProject, computer: string | undefined) {
   const { name, cloud } = project;
   return {
-    title: computer ? `Remove "${name}" from ${computer}?` : `Remove "${name}"?`,
+    title: computer ? `Remove this project from ${computer}?` : 'Remove this project?',
+    name,
     body: [
       'Its sessions are stopped and deleted, along with its artifact drafts, its own bots and its instructions.',
-      'This cannot be undone. Files on disk are not affected.',
+      'Files on disk stay. You can’t undo this.',
       whatRemains(project),
       cloud && 'What it shares through Mainframe Cloud stays.',
       computer && 'Its copies on other computers stay.',
@@ -75,41 +76,36 @@ export function useRemoveProject(
       const place = scope('', port);
       const current = () => belongs(place, scope('', port));
       const computer = copyOn(project);
+      let chatIds: readonly string[] = [];
       const confirmed = await requestConfirm({
         ...question(project, computer),
-        confirmLabel: 'Remove',
+        confirmLabel: 'Remove project',
+        pendingLabel: 'Removing…',
         destructive: true,
         testid: 'sessions-remove-project-dialog',
+        action: () => {
+          if (!current()) return Promise.reject(new Error('You opened another computer meanwhile.'));
+          // Before the list reloads without them.
+          chatIds = chatIdsOf(project.id);
+          return removeProject(port, project.id);
+        },
       });
-      if (!confirmed || !current()) return;
-
-      // Before the list reloads without them.
-      const chatIds = chatIdsOf(project.id);
-      try {
-        await removeProject(port, project.id);
-        // Done here too: a socket that is down when the daemon sends `chat.ended` never gets it.
-        purge(
-          (record) =>
-            belongs(record, place) &&
-            (record.setup?.projectId === project.id ||
-              record.projectId === project.id ||
-              chatIds.includes(record.chat)),
-        );
-        forgetWaiting(place.worker, project.id);
-        for (const chat of chatIds) forgetChat({ ...place, chat });
-        if (!current()) return;
-        forgetProjectDrafts(place, project.id);
-        removeProjectFromList(project.id);
-        useSidebarPrefs.getState().forgetProject(project.id);
-        mfToast.success(computer ? `Project removed from ${computer}` : 'Project removed', {
-          description: computer ? `${project.name}. Its copies on other computers stay.` : project.name,
-        });
-      } catch (error) {
-        console.warn('[sessions] remove project failed', error);
-        mfToast.error('Failed to remove project', {
-          description: error instanceof Error ? error.message : String(error),
-        });
-      }
+      if (!confirmed) return;
+      // Done here too: a socket that is down when the daemon sends `chat.ended` never gets it.
+      purge(
+        (record) =>
+          belongs(record, place) &&
+          (record.setup?.projectId === project.id || record.projectId === project.id || chatIds.includes(record.chat)),
+      );
+      forgetWaiting(place.worker, project.id);
+      for (const chat of chatIds) forgetChat({ ...place, chat });
+      if (!current()) return;
+      forgetProjectDrafts(place, project.id);
+      removeProjectFromList(project.id);
+      useSidebarPrefs.getState().forgetProject(project.id);
+      mfToast.success(computer ? `Project removed from ${computer}` : 'Project removed', {
+        description: computer ? `${project.name}. Its copies on other computers stay.` : project.name,
+      });
     },
     [port, removeProjectFromList, chatIdsOf],
   );

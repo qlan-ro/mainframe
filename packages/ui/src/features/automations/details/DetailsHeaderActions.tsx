@@ -64,30 +64,25 @@ function useDelete(automation: AutomationSummary) {
   const gateway = useAutomationsStore((s) => s.gateway);
   const removeDefinition = useAutomationsStore((s) => s.removeDefinition);
   const forget = useAutomationsNav((s) => s.forget);
-  const [deleting, setDeleting] = useState(false);
-  async function handleDelete(): Promise<void> {
-    if (deleting) return;
-    const confirmed = await requestConfirm({
-      title: `Delete "${automation.name}"?`,
-      body: 'This stops active runs and deletes the automation, its run history, run chats and delegated chats. This cannot be undone.',
-      confirmLabel: 'Delete',
+  async function handleDelete(anchor: HTMLElement): Promise<void> {
+    await requestConfirm({
+      title: 'Delete this automation?',
+      name: automation.name,
+      body: 'This stops active runs and deletes the automation, its history and all its run sessions. You can’t undo this.',
+      confirmLabel: 'Delete automation',
+      pendingLabel: 'Deleting…',
       destructive: true,
+      anchor,
       testid: 'automations-delete-confirm',
+      action: async () => {
+        await gateway.deleteAutomation(automation.id);
+        removeDefinition(automation.id);
+        forget(automation.id);
+      },
     });
-    if (!confirmed) return;
-    setDeleting(true);
-    try {
-      await gateway.deleteAutomation(automation.id);
-      removeDefinition(automation.id);
-      forget(automation.id);
-    } catch (err) {
-      mfToast.error('Could not delete the automation', { description: errorMessage(err) });
-    } finally {
-      setDeleting(false);
-    }
   }
 
-  return { deleting, handleDelete };
+  return { handleDelete };
 }
 export function DetailsHeaderActions({ automation, run }: DetailsHeaderActionsProps) {
   const { running, toggling, projectName, handleRun, handleToggle } = useActions(automation);
@@ -160,7 +155,7 @@ export function Stop({ id, started }: { id: string; started?: React.RefObject<nu
   );
 }
 function EditActions({ automation }: { automation: AutomationSummary }) {
-  const { deleting, handleDelete } = useDelete(automation);
+  const { handleDelete } = useDelete(automation);
   const openEditor = useAutomationsNav((s) => s.openEditor);
   return (
     <>
@@ -180,8 +175,7 @@ function EditActions({ automation }: { automation: AutomationSummary }) {
           type="button"
           aria-label="Delete"
           data-testid="automations-details-delete"
-          disabled={deleting}
-          onClick={() => void handleDelete()}
+          onClick={(event) => void handleDelete(event.currentTarget)}
           className="flex size-[28px] shrink-0 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-45"
         >
           <Trash2 size={14} aria-hidden />

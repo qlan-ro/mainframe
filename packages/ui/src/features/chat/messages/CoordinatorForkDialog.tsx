@@ -120,13 +120,12 @@ function ForkForm({ source, close }: { source: ForkSource; close: () => void }) 
             value={name}
             onChange={(event) => setName(event.target.value)}
             disabled={working}
+            error={
+              error &&
+              `${created ? 'The fork was created, but its name wasn’t saved.' : 'Couldn’t create the fork.'} ${error}`
+            }
           />
         </Label>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {created ? 'The fork was created, but its name could not be saved.' : 'Could not create the fork.'} {error}
-          </p>
-        )}
         <DialogFooter>
           <Button
             data-testid="chat-coordinator-fork-cancel"
@@ -137,8 +136,13 @@ function ForkForm({ source, close }: { source: ForkSource; close: () => void }) 
           >
             {created ? 'Close' : 'Cancel'}
           </Button>
-          <Button data-testid="chat-coordinator-fork-submit" type="submit" disabled={working || !name.trim()}>
-            {working ? 'Saving…' : created ? 'Save name' : 'Create fork'}
+          <Button
+            data-testid="chat-coordinator-fork-submit"
+            type="submit"
+            busy={working}
+            disabledReason={name.trim() ? undefined : 'Type a name first'}
+          >
+            {error ? 'Try again' : created ? 'Save name' : 'Create fork'}
           </Button>
         </DialogFooter>
       </form>

@@ -17,7 +17,7 @@ import { InputGroupButton } from '@/components/ui/input-group';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { useHasBotMention, type LexicalComposerBridge } from '../lexical/lexical-bridge';
 import { ComposerHint } from '../composer-card-context';
-import { useCanSubmit, useHasDraft, type SubmitComposition } from '../segments/use-submit-composition';
+import { useHasDraft, useSendBlock, type SubmitComposition } from '../segments/use-submit-composition';
 import { runningHint } from './delivery-hint';
 import { useCanSteer, useEnterMode } from './use-enter-mode';
 import { useComposerStop } from './use-stop';
@@ -28,7 +28,7 @@ import { StopButton, StopShortcut } from './StopButton';
 
 const DELIVERY_LABEL = { queue: 'Send when the agent finishes', steer: 'Send now' } as const;
 
-function DeliverButton({ submit, ready }: { submit: SubmitComposition; ready: boolean }) {
+function DeliverButton({ submit, ready, reason }: { submit: SubmitComposition; ready: boolean; reason?: string }) {
   const preferred = useEnterMode();
   const canSteer = useCanSteer();
   const hint = runningHint(preferred, canSteer, isMacPlatform());
@@ -43,6 +43,7 @@ function DeliverButton({ submit, ready }: { submit: SubmitComposition; ready: bo
         aria-keyshortcuts="Enter"
         aria-description={canSteer ? hint.split(' · ')[1] : undefined}
         disabled={!ready}
+        disabledReason={reason}
         onClick={() => submit(preferred)}
         className={cn(ROUND, ready ? FILLED : IDLE)}
       >
@@ -56,11 +57,13 @@ export function SendControls({
   live,
   submit,
   pending = false,
+  needsProject = false,
   bridge = null,
 }: {
   live?: React.ReactNode;
   submit: SubmitComposition;
   pending?: boolean;
+  needsProject?: boolean;
   bridge?: LexicalComposerBridge | null;
 }) {
   const [guard, setGuard] = useState(false);
@@ -72,7 +75,9 @@ export function SendControls({
   const hasBotMention = useHasBotMention(bridge);
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const hasDraft = useHasDraft();
-  const canSubmit = useCanSubmit();
+  const block = useSendBlock();
+  const reason = needsProject ? 'Choose a project first' : block;
+  const ready = !reason && !pending;
   const stop = useComposerStop();
   const waiting = useWaitsOnAnswer();
 
@@ -90,18 +95,19 @@ export function SendControls({
     >
       <StopShortcut stop={stop} />
       {guard && !hasDraft && !stop.stopping ? (
-        <SendButton ready={false} />
+        <SendButton ready={false} reason={reason} />
       ) : stop.stopping || (stop.available && !hasDraft) ? (
         // Stopping shows until the turn ends, draft or not; Stop itself needs an empty draft.
         <StopButton stop={stop} />
       ) : !hasDraft && live ? (
         live
       ) : isRunning && !hasBotMention ? (
-        <DeliverButton submit={submit} ready={canSubmit && !pending} />
+        <DeliverButton submit={submit} ready={ready} reason={reason} />
       ) : (
         // With sub-agents alone, a new message starts a turn: plain Send.
         <SendButton
-          ready={canSubmit && !pending}
+          ready={ready}
+          reason={reason}
           label={waiting && !hasBotMention ? DELIVERY_LABEL.queue : undefined}
         />
       )}
