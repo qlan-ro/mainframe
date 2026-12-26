@@ -123,11 +123,11 @@ const area: CaptureArea = {
         },
         {
           id: 'markers',
-          caption: '**Markers.** Skills, schedules, monitors, worktrees and notifications stay outside the fold.',
+          caption: '**Markers.** Schedules, worktrees and notifications stay visible.',
           crop: COLUMN,
           setup: async ({ page }) => {
             await checks(page).click();
-            await page.getByTestId('chat-marker-skill').scrollIntoViewIfNeeded();
+            await openTurn(page,header(page,2));
             await parkPointer(page);
           },
         },
@@ -177,11 +177,13 @@ const area: CaptureArea = {
         },
         {
           id: 'marker-open',
-          caption: '**A marker, open.** The skill’s SKILL.md in a card under its pill.',
+          caption: '**A marker, open.** The skill’s instructions inside its step.',
           crop: COLUMN,
           setup: async ({ page }) => {
-            await page.getByTestId('chat-marker-skill').click();
-            await page.getByTestId('chat-marker-cronlist').click();
+            await openTurn(page,header(page,2));
+            await page.getByTestId('chat-marker-skill-toggle').click();
+            const events=page.locator('[data-testid^="chat-events-"]').first();
+            if(await events.isVisible())await events.click();
             await parkPointer(page);
           },
         },

@@ -137,7 +137,7 @@ describe('what its transcript holds', () => {
     const loaded = system('s', { skillLoaded: skill, turn: stamp('p', 'marker', { absorbedBy: ['sk'] }) });
     show([asked, assistant([call], 'a'), loaded], { prompt: PROMPT });
     expect(agent().queryByTestId('chat-skill-loaded-pill')).toBeNull();
-    fireEvent.click(agent().getByTestId('chat-marker-skill'));
+    fireEvent.click(agent().getByTestId('chat-marker-skill-toggle'));
     expect(agent().getByTestId('chat-skill-content')).toHaveTextContent('# Design');
   });
 });

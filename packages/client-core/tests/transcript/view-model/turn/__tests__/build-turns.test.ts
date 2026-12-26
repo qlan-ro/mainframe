@@ -126,7 +126,7 @@ describe('steps, markers and the answer', () => {
     });
   });
 
-  it('takes event tools and questions out of the work', () => {
+  it('folds completed skills and monitors but keeps questions visible', () => {
     const marker = stamp('u1', 'marker');
     const model = build([
       prompt('u1', 'u1'),
@@ -137,8 +137,8 @@ describe('steps, markers and the answer', () => {
       ),
     ]);
     expect(roles(model, 'a1')).toEqual({
-      work: ['Bash'],
-      markers: ['Skill', 'AskUserQuestion', 'Monitor'],
+      work: ['Skill', 'Bash', 'Monitor'],
+      markers: ['AskUserQuestion'],
       answer: ['Done'],
     });
   });
@@ -161,7 +161,11 @@ describe('steps, markers and the answer', () => {
     expect(only(plain).hasWork).toBe(false);
     const model = build([
       prompt('u1', 'u1'),
-      assistant('a1', [call('Skill', { skill: 'x' }), text('Hi')], stamped([stamp('u1', 'marker'), answer('u1')])),
+      assistant(
+        'a1',
+        [call('EnterWorktree', { name: 'x' }), text('Hi')],
+        stamped([stamp('u1', 'marker'), answer('u1')]),
+      ),
     ]);
     expect(only(model).hasWork).toBe(false);
     expect(model.slices.get('a1')!.header).toBe(false);

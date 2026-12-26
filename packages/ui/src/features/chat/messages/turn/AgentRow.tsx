@@ -140,7 +140,8 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
     historical?.toolUseCount == null ? undefined : `${historical.toolUseCount} tools`,
     historical?.tokens == null ? undefined : `${historical.tokens} tokens`,
   );
-  const latest = part.messages?.findLast((m) => m.role === 'assistant')?.content.at(-1);
+  const last = part.messages?.[part.messages.length - 1];
+  const latest = last?.role === 'assistant' ? last.content[last.content.length - 1] : undefined;
   const preview = latest?.type === 'tool-call' ? latest.toolName : latest?.type === 'text' ? latest.text : undefined;
   return (
     <>
