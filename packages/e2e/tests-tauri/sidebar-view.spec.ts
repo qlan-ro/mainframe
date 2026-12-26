@@ -67,6 +67,7 @@ test.describe('§sidebar-view folded projects', () => {
     const { page } = app;
     const fold = page.getByTestId(`project-fold-${project.projectId}`);
     await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await sessionsSidebar(page).row(pinned).click();
     await expect(rows(page)).toHaveCount(1);
     await expect(
       sessionsSidebar(page).row(pinned).locator('xpath=ancestor::*[.//*[@data-testid="sessions-row-pinned"]][1]'),

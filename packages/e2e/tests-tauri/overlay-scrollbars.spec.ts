@@ -42,7 +42,8 @@ test.describe('§overlay-scrollbars', () => {
   test('a scrolling pane keeps its full width, shows a thumb under the pointer and scrolls by dragging it', async () => {
     const { page } = app;
     await openView(page, 'settings');
-    const pane = page.getByTestId('settings-pane-general');
+    await page.getByTestId('settings-nav-keybindings').click();
+    const pane = page.getByTestId('settings-pane-keybindings');
     await pane.waitFor({ timeout: 10_000 });
     const area = await scroller(pane);
     expect(await area.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
@@ -117,7 +118,7 @@ test.describe('§overlay-scrollbars', () => {
       await page.mouse.down();
       await page.mouse.move(x + 30, y, { steps: 4 });
       await page.mouse.up();
-      expect((await width()) - before).toBe(30);
+      await expect.poll(async () => (await width()) - before).toBe(30);
     }
   });
 

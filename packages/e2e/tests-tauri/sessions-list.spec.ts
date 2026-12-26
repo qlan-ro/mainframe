@@ -331,6 +331,7 @@ test.describe('§sessions-list A day later', () => {
 
   test('a row’s age moves on by itself', async () => {
     const { page } = app;
+    await page.getByTestId('chat-composer-input').click();
     const age = page.getByTestId('sessions-row-relative-time');
     await expect(age).toHaveText('now');
     await page.clock.fastForward('24:00:00');

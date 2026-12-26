@@ -55,11 +55,11 @@ test.describe('§sidebar-chrome', () => {
     await expect(page.getByTestId('automations-blank')).toBeVisible();
   });
 
-  test('one view opens from another, and the surface switch leads back to the chat', async () => {
+  test('one view opens from another, and the back button leads back to the chat', async () => {
     const { page } = app;
     await openView(page, 'advisor');
     await expect(page.getByTestId('advisor-surface')).toBeVisible();
-    await page.getByTestId('surface-rail-chat').click();
+    await page.getByTestId('sidebar-back').click();
     await expect(page.locator('[data-slot="sidebar"][data-view="chats"]')).toBeVisible();
     await expect(composerInput(page)).toBeVisible();
   });
