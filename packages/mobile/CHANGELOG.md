@@ -1,5 +1,204 @@
 # @qlan-ro/mainframe-mobile
 
+## 0.3.0
+
+### Minor Changes
+
+- [#1377](https://github.com/qlan-ro/mainframe/pull/1377) [`070a28e`](https://github.com/qlan-ro/mainframe/commit/070a28e9970ab0bce7b66beb829e0d4e50aec120) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Computer Use lets an agent see and control one Mac app you approve, such as the one your project builds. It is off until you switch it on in Settings, and it needs a Mac of your own. Mainframe then starts a small helper app that comes with it. The helper asks you to confirm, and the settings page leads you through the two macOS permissions the helper needs.
+  
+  An agent asks for one app at a time, in a panel on the Mac's screen. You choose whether it may only look or also click and type, and whether to always allow that app. Pressing a button or a key that may send, delete, publish or buy something needs its own approval, each time. Mainframe itself, other coding agents, terminals, code editors, automation, launcher and remote desktop apps, password managers and System Settings are always blocked.
+  
+  Each chat uses the app with its own model. In Settings you can choose one model for all of them, for example a quick one. The chat then hands it a goal, and the panel names the provider that gets the pictures and the one that gets the report. Temporary and side chats always use their own model.
+  
+  The strip above the message field says what waits for your approval or which app is in use, and has a Stop button. Each look and action is one line in the chat, without pictures or typed text. The phone shows the same state and can stop it, but not approve it.
+
+- [#1368](https://github.com/qlan-ro/mainframe/pull/1368) [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Settings → Notifications lists each kind of request once, with separate choices for In Mainframe and Push to phone. The notification switches on the phone now work. Before, they changed nothing. The phone's Show Live Activity switch is gone, because nothing used it.
+  
+  The phone keeps unsent text when you leave a chat or close the app, and unsent photos until you close it. A message that failed to send goes back to the composer when the conversation has to reload or the app restarts. The phone tells you when something failed to load, save or send, instead of showing an empty list or nothing at all. The sandbox screen no longer loads forever when a project has no launch configurations. More buttons and menus work with VoiceOver and TalkBack.
+  
+  A new session on the phone starts on the provider set on its worker, or on the first one installed there. If a worker can't be reached while pairing, the phone says why in plain words. VoiceOver can reach the pairing code, sessions with the same name show their project, and the tab bar fits with larger text.
+  
+  Every worker paired with the phone can now send it notifications, from the moment you pair it. Before, only the worker in use when the app started could. The phone asks for permission once, after your first worker connects.
+  
+  The phone app now follows the phone's light or dark setting, unless you chose a look in Settings.
+
+- [#1368](https://github.com/qlan-ro/mainframe/pull/1368) [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9) Thanks [@doruchiulan](https://github.com/doruchiulan)! - The phone app shows the projects, bots and sessions of all your paired workers in one list. If a worker is offline, only its own chats are unavailable. You can talk to your bots, approve or decline what a coordinator suggests, and read the drafts an agent saved.
+  
+  With Mainframe Cloud, you can also sign in on the phone and use shared bots. To join a project or take over a chat, use Mainframe on your computer.
+
+- [#1368](https://github.com/qlan-ro/mainframe/pull/1368) [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Talk to your sessions, bots and personal assistant on the desktop and the phone, with your own OpenAI key. In Live, a voice talks with you and sums up the agent's answers. In Exact, you press to talk and hear the answer word for word. You can talk to a shared bot once the project's owner allows it.
+  
+  You can also have any reply read aloud in your device's own voice, which needs no key. On the desktop, Settings has a Voice page for keys, the voice and its speed.
+
+### Patch Changes
+
+- [#1374](https://github.com/qlan-ro/mainframe/pull/1374) [`c29062a`](https://github.com/qlan-ro/mainframe/commit/c29062a0b2a3e2ccf65da6f6bf92d3a43657419c) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Open folder in the worktree menu opens the worktree's folder.
+  
+  A new session sends its first message even when the chosen model does not have your default effort level. It uses the level the picker shows.
+  
+  A permission mode you choose in a new session while another provider is loading is kept.
+  
+  The Compact conversation button in the context card works for Claude sessions.
+  
+  When a session refuses a change of permission mode, effort or feature, the app says so and shows the reason.
+  
+  Antigravity chats without a chosen model keep the thinking level of the model they run on, and start even if your preferred level isn't available there.
+  
+  The context meter no longer shows an old number after you switch a chat to another provider or approve a plan with Clear context. It fills in again when the new session reports its usage.
+  
+  SVG, HEIC and other images an agent cannot read directly are now passed to it as files, so the message no longer fails.
+
+- [#1382](https://github.com/qlan-ro/mainframe/pull/1382) [`2c482cd`](https://github.com/qlan-ro/mainframe/commit/2c482cd02c82bc45736fd1ffa471c3e1d07f2da7) Thanks [@doruchiulan](https://github.com/doruchiulan)! - A new session on the phone runs with the settings you chose. Retrying a failed first message, or changing the defaults on the computer, no longer swaps them. A quick double tap on the permission button no longer picks a mode, and a new session you left and reopened keeps its plan mode and model.
+  
+  The phone no longer loses a message without telling you. If the conversation reloads or the app restarts before a message is delivered, the message goes back to the message box. This also holds when you write something else while it is being sent. The phone says when it may have arrived anyway, and when its photos are gone. Sending it again unchanged does not deliver it twice or start a second session, and another first message does not land in a session that already started. A message that comes back keeps its quote and the sessions it names. A message that did arrive no longer comes back as unsent, and leaves the message box when the conversation shows it.
+  
+  A message you send, or a Stop, right after the connection returns goes out at once, also when an earlier attempt to connect hangs. Other chats open while photos still upload. A held message shows again if the phone closed the conversation while sending it.
+
+- [#1375](https://github.com/qlan-ro/mainframe/pull/1375) [`c17fcb9`](https://github.com/qlan-ro/mainframe/commit/c17fcb946d7ffcbbc61a73e56575195884e98ea9) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Running a launch configuration whose port is already taken now says so instead of showing the other server's app. Docker Compose and Podman configurations still attach to containers that are already up, and a restart waits for the old server to let go of its port.
+  
+  When a launch script crashes, the other servers it started are stopped too.
+  
+  Stopping a remote preview while it is still connecting no longer shows a tunnel error.
+  
+  A remote preview whose tunnel dies gets a new one by itself, and says so when it can't.
+  
+  Closing a remote localhost tab and opening it again right away no longer fails.
+  
+  If the background service stops, the app now starts it again and shows why it went down.
+  
+  Reloading the window now ends the programs that were running in its terminal tabs.
+  
+  The app now repeats a failed 'at the desk' report within seconds, so your phone stops getting alerts while you work at the Mac.
+  
+  While you work on a paired computer from the desktop app, that computer now holds back its phone alerts. They stay held back until nobody is at any of the computers that work with it.
+  
+  Launch configurations your agent adds or changes show up in the list without switching chats.
+  
+  After the background service restarts or the connection drops, a dev server that no longer runs shows as stopped, on the desktop and on the phone.
+
+- [#1376](https://github.com/qlan-ro/mainframe/pull/1376) [`0b62e5f`](https://github.com/qlan-ro/mainframe/commit/0b62e5f7985743aa77c37e722b6cad99de733512) Thanks [@doruchiulan](https://github.com/doruchiulan)! - A dev server that is still running after its worktree was deleted now stays in the Launch section and in the phone's Sandbox, where you can stop it.
+  
+  The desktop launch console now keeps the line breaks a process prints, so error traces and startup banners are readable.
+  
+  Starting a session from a task now uses your default provider and its plan mode setting instead of always using Claude.
+  
+  Mainframe now warns you when you close a task whose dependencies are still open.
+  
+  Starting a session from a task now attaches the task's images to the message.
+  
+  Deleting a task, or clearing completed tasks, now also removes its attached files from disk.
+  
+  GitHub sync no longer removes a task's labels when your account cannot set labels on the repository.
+  
+  A Run command or Read file step set to treat its output as Lines can now be used in Repeat for each, and an If on it offers the list comparisons.
+  
+  An automation that waits past midnight inside an If or loop on today's date now continues in the branch it started, instead of switching to the other one.
+  
+  Mainframe now opens right away when an automation was interrupted partway, and finishes that automation's remaining steps in the background.
+  
+  Pressing Escape in an automation text field now closes the suggestion list and keeps it closed, so the next Enter starts a new line.
+  
+  The Automations sidebar now shows "Needs you" only when an automation has a question for you or its agent waits for your permission, not while its agent works or a Wait step runs.
+  
+  When Codex asks to change files, the permission card now names each file and shows the changes in its details.
+  
+  Codex chats now ask you before running a tool from your own MCP server that needs approval, instead of declining it. In Unattended mode the tool runs without asking.
+  
+  When Codex asks for network access, the permission card now names the site.
+  
+  Quitting or updating the app now gives agents time to shut down, so a dev server they started no longer keeps running.
+  
+  You can switch provider, or to a model that restarts the session, while a command from before an app restart is still running.
+  
+  A dev server or other background command that survived a restart is no longer shown as stopped when the agent's process closes, and it no longer blocks approving a plan with Clear context.
+  
+  A session opened in an existing worktree now remembers which project folder it belongs to, so archiving, moving or recreating that worktree works in the right repository.
+  
+  A skill sent as the first message of a new Codex chat now runs, even when the skill list is still loading.
+  
+  A message sent right after stopping an unresponsive Claude turn now starts a new turn instead of staying paused in the queue.
+  
+  A chat saved without a permission mode now shows Interactive, the mode its agent really runs in, instead of your current default.
+  
+  After you change provider defaults in Settings, an open chat keeps showing the effort and Fast settings its agent is really using.
+  
+  Reopening and saving an automation no longer breaks a variable that is followed directly by text, such as `.log`.
+  
+  Inside a Repeat within a Repeat, automation steps can now use the outer item as well as the inner one. In text there, `$item` now means the item of the outermost Repeat, and `$item_2` that of the next one in.
+  
+  A Claude workflow that ends while you are disconnected or in another chat now shows as finished when you return.
+  
+  A chat you opened while offline now loads by itself when the connection returns.
+  
+  Find in chat now scrolls to the matching words in long replies instead of the middle of the reply.
+  
+  The first Enter in Find now shows the match the bar counts as current instead of jumping to the oldest one.
+  
+  Closing Find in chat now returns the keyboard to where you were, or to the message field.
+  
+  Temporary chats no longer offer to move to a new worktree, which used to restart the agent with no memory of the conversation.
+  
+  When an agent shows an image again at the same path, the new message shows the current picture, and an image that failed once is tried again.
+  
+  File links with a line number such as src/a.ts#L42 in a reply open the file at that line.
+  
+  Links to files in the project root with a line number, such as package.json:12, open the file at that line.
+  
+  You now get the Session Error alert, also on your phone, when an agent's process dies in the middle of a turn.
+  
+  A turn that has to be forced to quit after you press Stop now shows as stopped instead of as an error.
+  
+  Reopening a chat whose agent crashed no longer leaves a process running after the chat goes idle.
+  
+  The context meter now updates after Claude compacts an idle chat.
+  
+  Automation steps that use Codex now run the skill you pick with / at the start of the prompt.
+  
+  Long automation notifications now reach your phone, shortened to fit.
+  
+  Tapping an automation notification on your phone now opens the agent's session.
+  
+  If the network is not ready when Mainframe starts, remote access now keeps trying until it connects.
+  
+  Removing a credential now also ends the requests that were waiting for it.
+  
+  Removing a paired device now also closes the connections it has open.
+  
+  A session that starts with only an image or file can now be shared, and one sent after a stopped reply no longer keeps the session from being moved.
+  
+  Tasks delegated from a chat without a project now run in that chat's folder, so the helper agent sees its files and saves its work there.
+  
+  Codex chats show pictures from connected tools as pictures and their text as plain text.
+  
+  Files that Codex creates or deletes show their content in the chat.
+  
+  Reopening, forking and restoring Codex chats, listing Codex skills and generating titles use the Executable Path from Settings.
+  
+  Edits by Codex helper agents show their changes after a reload.
+  
+  Earlier steps of a Codex sub-agent can be opened, searched and exported.
+  
+  The phone no longer shows an alert or plays a sound for the chat you are already reading.
+  
+  Sessions that finished or began to wait for you while the app was disconnected are now marked unread when it reconnects.
+  
+  The phone's Sandbox now shows and controls the servers of the folder its session works in, so a worktree's server is no longer mixed up with the main project's.
+  
+  Pairing an SSH worker again while you are using it now reconnects the app to it, without switching away and back.
+  
+  Adding a worker by an address you already paired on the desktop now renews that worker instead of listing it twice.
+  
+  Agents and terminal programs can now ask to control other Mac apps, such as Finder; macOS asks you before it allows each app.
+  
+  Accented letters now show and copy correctly in the built-in terminal on Macs whose shell files set no language.
+  
+  The built-in terminal now follows your own oh-my-zsh dotenv plugin settings.
+  
+  If another Mainframe background service already runs on this computer, the app now says the port is taken and connects once its own service has started.
+- Updated dependencies [[`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9), [`c17fcb9`](https://github.com/qlan-ro/mainframe/commit/c17fcb946d7ffcbbc61a73e56575195884e98ea9), [`c29062a`](https://github.com/qlan-ro/mainframe/commit/c29062a0b2a3e2ccf65da6f6bf92d3a43657419c), [`070a28e`](https://github.com/qlan-ro/mainframe/commit/070a28e9970ab0bce7b66beb829e0d4e50aec120), [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9), [`c17fcb9`](https://github.com/qlan-ro/mainframe/commit/c17fcb946d7ffcbbc61a73e56575195884e98ea9), [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9), [`3ff64ff`](https://github.com/qlan-ro/mainframe/commit/3ff64ff1c63ac875bc8d8d8b36cebf08356b0fec), [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9), [`2c482cd`](https://github.com/qlan-ro/mainframe/commit/2c482cd02c82bc45736fd1ffa471c3e1d07f2da7), [`c17fcb9`](https://github.com/qlan-ro/mainframe/commit/c17fcb946d7ffcbbc61a73e56575195884e98ea9), [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9), [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9), [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9), [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9), [`80a513b`](https://github.com/qlan-ro/mainframe/commit/80a513bddea88543aa41dee23da445f37b069ca6), [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9), [`ede7602`](https://github.com/qlan-ro/mainframe/commit/ede76027021bcbb7ce2a6feae83cb9397962ce08), [`c29062a`](https://github.com/qlan-ro/mainframe/commit/c29062a0b2a3e2ccf65da6f6bf92d3a43657419c), [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9), [`0b62e5f`](https://github.com/qlan-ro/mainframe/commit/0b62e5f7985743aa77c37e722b6cad99de733512), [`e11ef03`](https://github.com/qlan-ro/mainframe/commit/e11ef039577dcd11a6aee9595bd66b5b99c19728), [`35c2705`](https://github.com/qlan-ro/mainframe/commit/35c27052ee85a3df8ea219c3eab2307f637e8c5a), [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9), [`9c3ab74`](https://github.com/qlan-ro/mainframe/commit/9c3ab74a87497bd7394844d9d5d3cf331dfa23a9)]:
+  - @qlan-ro/mainframe-types@2.18.0
+  - @qlan-ro/mainframe-client-core@0.2.0
+
 ## 0.2.0
 
 ### Minor Changes

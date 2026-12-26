@@ -1,8 +1,0 @@
----
-"@qlan-ro/mainframe-app-tauri": patch
-"@qlan-ro/mainframe-ui": minor
----
-
-It is easier to see what an agent is doing. A group of running steps shows how long the current step has taken, and a turn that ends on a failed step keeps its steps open. The full output of a running command keeps updating, a delegated task's tab shows its answer, and side chats show when they need you.
-
-The composer says when a message will wait in the queue. Unsent messages stay when you switch to another worker, and what you entered in a question or plan card is still there after a lost connection. Picking a model no longer closes the model picker, and text you select in a reply stays selected while the reply is being written.
