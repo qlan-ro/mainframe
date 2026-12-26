@@ -16,32 +16,28 @@ import { Failure } from './settings/Failure';
 import { cloudConfigured } from '@/features/cloud/account';
 import { JoinProject } from '@/features/cloud/JoinProject';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
-import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
-import { createNamedProject } from '@/lib/api/projects';
-import { useCreationWorker } from './use-creation-worker';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { isWorkspace } from '@/lib/daemon/workspace';
-import { useRecentDirectories } from '@/store/recent-directories';
-import { useProjectsStore } from '@/store/projects';
-import { reloadProjects } from '@/store/projects';
+import { useCreateProject } from './use-create-project';
+import { useFolderSuggestions } from '../files/directory-picker/use-folder-suggestions';
+import { WorkerSelect, useWorkerChoices } from './placement/WorkerSelect';
+
 import { FadeLabel } from '@/components/ui/fade-label';
-import { useOpenBot } from './bot-directory';
 import { folderName } from './folder-name';
-import { preferredWorker, setCoordinatorWorker, usePlacement, type Origin } from './placement/placement-store';
-import { explainMissing } from './placement/worker-client';
 
 interface FoldersProps {
+  workerId: string;
   clone: () => void;
   folders: string[];
   change: (paths: string[]) => void;
   disabled: boolean;
 }
 
-function FolderLinks({ folders, change, disabled, clone }: FoldersProps) {
+function FolderLinks({ folders, change, disabled, clone, workerId }: FoldersProps) {
   const pick = useDirectoryPicker((s) => s.pickDirectory);
   async function add() {
     const path = await pick({
       mode: 'directory',
+      workerId,
+      scope: 'create',
       existing: folders,
       onMultiple: (added) => void change([...(folders ?? []), ...added]),
     });
@@ -91,42 +87,6 @@ function FolderLinks({ folders, change, disabled, clone }: FoldersProps) {
   );
 }
 
-/** The coordinator starts where the person made the project. A shared project worker never holds a private one. */
-function startCoordinatorHere(place: Origin) {
-  if (isWorkspace(place.workerId) || preferredWorker(usePlacement.getState(), place) === place.workerId) return;
-  setCoordinatorWorker(place, place.workerId);
-}
-
-function useCreateProject(close: () => void) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const daemon = useCreationWorker(close);
-  const port = useDaemonPort();
-  const openHome = useOpenBot();
-  async function create(name: string, folders: string[]) {
-    if (!name || busy) return;
-    setBusy(true);
-    try {
-      const project = await createNamedProject(port, name, folders).catch((e: unknown) =>
-        explainMissing(getActiveDaemon().label, e),
-      );
-      await done(project.id);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t create project.');
-      setBusy(false);
-    }
-  }
-  async function done(id: string) {
-    startCoordinatorHere({ workerId: daemon, projectId: id });
-    if (daemon !== getActiveDaemon().id) return;
-    await reloadProjects(port);
-    if (daemon !== getActiveDaemon().id) return;
-    close();
-    await openHome(id);
-  }
-  return { create, busy, error, done };
-}
-
 type FormProps = ReturnType<typeof useCreateProject> & { close: () => void; join: () => void };
 
 type ActionsProps = Pick<FormProps, 'busy' | 'close' | 'join'> & { ready: boolean };
@@ -156,20 +116,22 @@ function FormActions({ ready, busy, close, join }: ActionsProps) {
   );
 }
 
-function ProjectForm({ create, busy, error, close, join, done }: FormProps) {
+function ProjectForm({ create, busy, error, close, join, done, workerId, chooseWorker, setBusy }: FormProps) {
   const [cloning, clone] = useState(false);
   const [name, setName] = useState('');
   const [folders, setFolders] = useState<string[]>([]);
-  const worker = getActiveDaemon();
-  const recent = useRecentDirectories((s) => (worker.kind === 'local' ? s.paths : s.workers[worker.id]));
-  const projects = useProjectsStore((s) => s.projects);
+  const choices = useWorkerChoices();
   const [index, highlight] = useState(-1);
-  const matches =
-    name.trim() && !folders.length
-      ? [...new Set([...(recent ?? []), ...projects.map((p) => p.path)])]
-          .filter((path) => path && folderName(path).toLowerCase().includes(name.trim().toLowerCase()))
-          .slice(0, 5)
-      : [];
+  const query = !folders.length && !cloning ? name.trim() : '';
+  const suggestions = useFolderSuggestions(workerId, query);
+  const { projects } = suggestions;
+  const matches = query ? suggestions.matches.slice(0, 5) : [];
+  function switchWorker(id?: string) {
+    if (!id || workerId === id) return;
+    setFolders([]);
+    highlight(-1);
+    chooseWorker(id);
+  }
   function choose(path: string) {
     setName(folderName(path));
     setFolders([path]);
@@ -180,13 +142,24 @@ function ProjectForm({ create, busy, error, close, join, done }: FormProps) {
     if (added) setName((typed) => (typed.trim() ? typed : folderName(added)));
     setFolders(paths);
   }
-  if (cloning) return <CloneProject initialName={name} cancel={() => clone(false)} done={done} />;
+  if (cloning)
+    return (
+      <CloneProject
+        workerId={workerId}
+        projects={projects}
+        busy={busy}
+        setBusy={setBusy}
+        initialName={name}
+        cancel={() => clone(false)}
+        done={done}
+      />
+    );
   function submit(event: FormEvent) {
     event.preventDefault();
     void create(name.trim(), folders);
   }
   return (
-    <form className="grid gap-4" onSubmit={submit}>
+    <form className="grid min-w-0 gap-4" onSubmit={submit}>
       <Label className="grid gap-2">
         Project name
         <Input
@@ -229,8 +202,18 @@ function ProjectForm({ create, busy, error, close, join, done }: FormProps) {
           </Button>
         );
       })}
-      <FolderLinks clone={() => clone(true)} folders={folders} change={link} disabled={busy} />
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      {choices.length > 1 && (
+        <WorkerSelect
+          label="Runs on"
+          choices={choices}
+          testId="project-worker"
+          value={workerId}
+          onChange={switchWorker}
+          disabled={busy}
+        />
+      )}
+      <FolderLinks workerId={workerId} clone={() => clone(true)} folders={folders} change={link} disabled={busy} />
+      <div className="wrap-anywhere text-sm text-muted-foreground">
         {folders[0]
           ? 'Sessions start in ' + folderName(folders[0]) + '.'
           : 'Sessions start in a new folder in ~/Mainframe/Projects.'}
@@ -248,7 +231,7 @@ export function CreateProjectDialog({ close }: { close: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => !open && !project.busy && close()}>
       <DialogContent
-        className="sm:max-w-md"
+        className="sm:max-w-md overflow-y-auto max-h-[85vh]"
         showCloseButton={!project.busy}
         onEscapeKeyDown={(event) => {
           // The folder picker opening on top takes a moment to claim the key.
