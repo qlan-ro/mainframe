@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { FolderGit2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -36,13 +37,48 @@ function useCheck(pending: PendingArchiveRequest) {
   return result;
 }
 
+interface WorktreeProps {
+  path: string;
+  result?: WorktreeVerdict;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}
+
+function Worktree({ path, result, checked, onChange }: WorktreeProps) {
+  return (
+    <div className="flex gap-2.5 rounded-lg border border-border px-3 py-2.5">
+      <FolderGit2 aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <p className="text-body font-medium break-words">
+          Worktree “{worktreeBasename(path)}”{result?.safe === false && ' stays'}
+        </p>
+        <p role="status" className="text-body break-words text-muted-foreground">
+          {result?.message ?? 'Checking for unsaved work…'}
+        </p>
+        {result?.safe && (
+          <label className="mt-1.5 flex items-center gap-2 text-body">
+            <Checkbox
+              data-testid="sessions-archive-delete-check"
+              checked={checked}
+              onCheckedChange={(v) => onChange(v === true)}
+            />
+            Also delete the worktree
+          </label>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Question({ pending }: { pending: PendingArchiveRequest }) {
+  const { busy, worktreePath } = pending;
   const result = useCheck(pending);
   const [checked, set] = useState(false);
   const remove = checked && !!result?.safe;
   const resolve = useArchivePrompt((s) => s.resolve);
   const cancel = useRef<HTMLButtonElement>(null);
   const [row] = useState(() => rowOf(pending.remoteId));
+  const name = pending.title ? `“${pending.title}”` : 'this session';
   return (
     <DialogContent
       {...useDialogAnchor(row, true)}
@@ -50,43 +86,31 @@ function Question({ pending }: { pending: PendingArchiveRequest }) {
       data-testid="sessions-archive-confirm-dialog"
       showCloseButton={false}
       overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none"
-      className="w-80 gap-4 p-4"
+      className="w-96 gap-4 p-5"
       onOpenAutoFocus={(event) => {
         event.preventDefault();
         cancel.current?.focus();
       }}
     >
       <DialogHeader>
-        <DialogTitle fade>Archive {pending.title || 'this session'}?</DialogTitle>
+        <DialogTitle fade>{`${busy ? 'Stop and archive' : 'Archive'} ${name}?`}</DialogTitle>
         <DialogDescription>
-          {pending.busy && 'Archiving stops this session and its background tasks. '}
-          {pending.worktreePath && (
-            <span className="block break-words" role="status">
-              {worktreeBasename(pending.worktreePath)} · {result?.message ?? 'Checking worktree…'}
-            </span>
-          )}
+          {busy
+            ? 'It hasn’t finished. Archiving stops it, and everything it runs in the background.'
+            : 'The conversation stays in Archived sessions.'}
         </DialogDescription>
       </DialogHeader>
-      {result?.safe && (
-        <label className="flex items-center gap-2 text-body">
-          <Checkbox
-            data-testid="sessions-archive-delete-check"
-            checked={checked}
-            onCheckedChange={(v) => set(v === true)}
-          />
-          Delete worktree
-        </label>
-      )}
+      {worktreePath && <Worktree path={worktreePath} result={result} checked={checked} onChange={set} />}
       <DialogFooter>
         <Button ref={cancel} variant="outline" data-testid="sessions-archive-cancel" onClick={() => resolve('cancel')}>
           Cancel
         </Button>
         <Button
           data-testid={remove ? 'sessions-archive-delete-worktree' : 'sessions-archive-keep-worktree'}
-          variant={remove ? 'destructive' : 'default'}
+          variant={remove || busy ? 'destructive' : 'default'}
           onClick={() => resolve({ deleteWorktree: remove })}
         >
-          {remove ? 'Archive and delete worktree' : 'Archive'}
+          {remove ? 'Archive and delete worktree' : busy ? 'Stop and archive' : 'Archive'}
         </Button>
       </DialogFooter>
     </DialogContent>

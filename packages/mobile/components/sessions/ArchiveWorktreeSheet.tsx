@@ -61,7 +61,7 @@ function ArchiveChoice({ chat, path, archive }: NonNullable<ReturnType<typeof us
       <View className="gap-3 px-5">
         {warning !== '' && <Text className="text-mv-14 text-mv-text">{warning}</Text>}
         <Text accessibilityLiveRegion="polite" className="text-mv-14 text-mv-text">
-          {`${worktreeLabel({ worktreePath: path })} · ${verdict?.message ?? 'Checking worktree…'}`}
+          {`Worktree “${worktreeLabel({ worktreePath: path })}”${verdict?.safe === false ? ' stays' : ''}. ${verdict?.message ?? 'Checking for unsaved work…'}`}
         </Text>
         {verdict?.safe && <DeleteCheckbox checked={checked} onChange={setChecked} />}
         <Btn

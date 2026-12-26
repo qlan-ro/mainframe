@@ -22,28 +22,32 @@ it('tells a kept branch apart from a kept worktree', () => {
 
 const clean = { path: '/wt/plans', reason: null, keepBranch: false };
 it.each([
-  ['a clean worktree', clean, { safe: true, message: 'No unsaved work.' }],
+  [
+    'a clean worktree',
+    clean,
+    { safe: true, message: 'No unsaved work. Deleting it removes ignored files too, like .env.' },
+  ],
   [
     'a branch with commits of its own',
     { ...clean, keepBranch: true },
-    { safe: true, message: 'No unsaved work. The branch has unique commits and will stay.' },
+    {
+      safe: true,
+      message:
+        'No unsaved work. Deleting it removes ignored files too, like .env. Its branch has commits of its own and stays.',
+    },
   ],
   [
     'a shared worktree',
     { ...clean, reason: 'another open session uses it' },
-    { safe: false, message: 'Keeping the worktree because another open session uses it.' },
+    { safe: false, message: 'Another open session uses it.' },
   ],
-  ['no answer', null, { safe: false, message: 'Couldn’t check the worktree. It will stay.' }],
+  ['no answer', null, { safe: false, message: 'Mainframe couldn’t check it.' }],
   [
     'an answer about another folder',
     { ...clean, path: '/wt/other' },
-    { safe: false, message: 'Couldn’t check the worktree. It will stay.' },
+    { safe: false, message: 'Mainframe couldn’t check it.' },
   ],
-  [
-    'a reason without words',
-    { ...clean, reason: '' },
-    { safe: false, message: 'Couldn’t check the worktree. It will stay.' },
-  ],
+  ['a reason without words', { ...clean, reason: '' }, { safe: false, message: 'Mainframe couldn’t check it.' }],
 ])('allows deleting only what the worker found safe: %s', (_name, check, verdict) => {
   expect(worktreeVerdict(check, '/wt/plans')).toEqual(verdict);
 });

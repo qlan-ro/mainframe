@@ -77,21 +77,31 @@ async function ask(check?: FakeWorker['archiveCheck']) {
 }
 
 it.each([
-  ['nothing would be lost', safe, 'No unsaved work.', true],
+  [
+    'nothing would be lost',
+    safe,
+    'Worktree “plans”. No unsaved work. Deleting it removes ignored files too, like .env.',
+    true,
+  ],
   [
     'its branch stays',
     { ...safe, keepBranch: true },
-    'No unsaved work. The branch has unique commits and will stay.',
+    'No unsaved work. Deleting it removes ignored files too, like .env. Its branch has commits of its own and stays.',
     true,
   ],
   [
     'another session uses it',
     { ...safe, reason: 'another open session uses it' },
-    'Keeping the worktree because another open session uses it.',
+    'Worktree “plans” stays. Another open session uses it.',
     false,
   ],
-  ['it checked another folder', { ...safe, path: '/garden' }, 'Couldn’t check the worktree. It will stay.', false],
-  ['it could not check', undefined, 'Couldn’t check the worktree. It will stay.', false],
+  [
+    'it checked another folder',
+    { ...safe, path: '/garden' },
+    'Worktree “plans” stays. Mainframe couldn’t check it.',
+    false,
+  ],
+  ['it could not check', undefined, 'Worktree “plans” stays. Mainframe couldn’t check it.', false],
 ])('offers to delete a worktree only when the worker says it is safe: %s', async (_name, check, says, offered) => {
   await ask(check);
   expect(screen.getByText(new RegExp(says.replaceAll('.', '\\.') + '$'))).toBeVisible();
@@ -104,7 +114,7 @@ it.each([
 it('archives and keeps the worktree while the check still runs', async () => {
   const release = worker.hold('GET /api/chats/Plans/archive-check');
   await ask(safe);
-  expect(screen.getByText(/Checking worktree…$/)).toBeVisible();
+  expect(screen.getByText(/Checking for unsaved work…$/)).toBeVisible();
   expect(screen.queryByRole('checkbox')).toBeNull();
   await pressLast('Archive');
   release();

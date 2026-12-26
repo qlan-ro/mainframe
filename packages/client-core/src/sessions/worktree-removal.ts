@@ -36,15 +36,17 @@ export interface WorktreeCheck {
 }
 
 export interface WorktreeVerdict {
+  /** False when the worktree stays. The message then says why. */
   safe: boolean;
   message: string;
 }
 
+const CLEAN = 'No unsaved work. Deleting it removes ignored files too, like .env.';
+
 /** Whether an archive may offer to delete the worktree at `path`. Without a usable answer it may not. */
 export function worktreeVerdict(check: WorktreeCheck | null, path: string): WorktreeVerdict {
-  if (check?.path !== path || check.reason === '')
-    return { safe: false, message: 'Couldn’t check the worktree. It will stay.' };
-  if (check.reason) return { safe: false, message: `Keeping the worktree because ${check.reason}.` };
-  if (check.keepBranch) return { safe: true, message: 'No unsaved work. The branch has unique commits and will stay.' };
-  return { safe: true, message: 'No unsaved work.' };
+  if (check?.path !== path || check.reason === '') return { safe: false, message: 'Mainframe couldn’t check it.' };
+  if (check.reason) return { safe: false, message: `${check.reason[0]!.toUpperCase()}${check.reason.slice(1)}.` };
+  if (check.keepBranch) return { safe: true, message: `${CLEAN} Its branch has commits of its own and stays.` };
+  return { safe: true, message: CLEAN };
 }
