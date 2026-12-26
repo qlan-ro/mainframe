@@ -15,6 +15,7 @@ export type SharedBot = {
   workerName: string;
   audienceRevision: number;
   name: string;
+  purpose?: string;
   adapterId: string | null;
   model: string | null;
   createdBy: string;
