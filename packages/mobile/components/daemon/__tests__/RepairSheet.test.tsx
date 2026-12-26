@@ -7,7 +7,7 @@ vi.mock('../../../lib/switch-server', () => ({ switchServer: switchWorker }));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
   const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
-  return { Check: Icon, Lock: Icon, X: Icon };
+  return { TriangleAlert: Icon, Check: Icon, Lock: Icon, X: Icon };
 });
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
 vi.mock('expo-secure-store', () => ({
@@ -83,6 +83,9 @@ describe('RepairSheet', () => {
     const hidden = getByTestId('pair-code-input-hidden');
     fireEvent.change(hidden, { target: { value: 'ABC123' } });
 
+    expect(getByTestId('repair-sheet-spin')).toBeTruthy();
+    expect(getByTestId('repair-sheet-submit')).toHaveTextContent('Pair again');
+    await waitFor(() => expect(getByTestId('repair-sheet-submit')).toHaveTextContent('Paired'));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(fetchMock).toHaveBeenCalledWith(
       'https://studio.mainframe.dev/api/auth/confirm',
@@ -130,6 +133,7 @@ describe('RepairSheet', () => {
     fireEvent.change(getByTestId('pair-code-input-hidden'), { target: { value: 'ABC123' } });
 
     await waitFor(() => expect(getByTestId('repair-sheet-error').textContent).toBe('Invalid code'));
+    expect(getByTestId('repair-sheet-submit')).toHaveTextContent('Try again');
     expect(onClose).not.toHaveBeenCalled();
   });
 });
