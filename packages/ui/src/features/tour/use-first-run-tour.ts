@@ -1,61 +1,79 @@
-/**
- * First-run gate for the TutorialOverlay.
- *
- * The tour opens on a workspace that has a project but no sessions yet — never
- * for a returning user who already has sessions, and never on a truly bare
- * install. Both halves of that are deliberate:
- *
- *  - No sessions on any worker, because this is a first-run tour. The remote list loads
- *    asynchronously, so an empty list on the first frame isn't proof of a fresh
- *    install; we wait a settle window and arm only if no REAL session (drafts
- *    excluded) has appeared.
- *  - At least one project, because with none the app renders its first-run hero
- *    instead of a chat surface, and the session rail the tour points at doesn't
- *    mount at all. That screen already carries its own "Create project" call to
- *    action, so nothing is lost by waiting: adding the first project puts the
- *    workspace into the state the tour describes, and the tour follows.
- *
- * Once armed — or already mid-tour from a persisted step — the gate latches, so
- * creating the first session *during* the tour does not dismiss it.
- */
-import { useEffect, useRef, useState } from 'react';
-import { useAui } from '@assistant-ui/react';
-import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-chats';
-import { useProjects } from '../sessions/use-projects';
-import { elsewhere, useWorkerSessions } from '../sessions/runtime/worker-sessions';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useCallback, useEffect, useState } from 'react';
+import { useAuiState } from '@assistant-ui/react';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { useDelayedVisible } from '@/lib/use-delayed-visible';
 import { useTutorialStore } from '@/store/tutorial';
-
-/** Time to let the remote chats list load before deciding the workspace is empty. */
-const SETTLE_MS = 1500;
+import { guardedLocalStorage } from '@/lib/guarded-storage';
+import { useSessionItems } from '../chat/orchestration/use-session-items';
+import { resolveTourPlan, type TourStep } from './steps';
 
 export function useFirstRunTour(): boolean {
-  const completed = useTutorialStore((s) => s.completed);
-  const step = useTutorialStore((s) => s.step);
-  const aui = useAui();
-  const { projects } = useProjects();
-  const hasProject = projects.length > 0;
-  // A persisted step > 0 means the tour was already running (e.g. a reload
-  // mid-tour) — keep showing it without re-checking the workspace.
-  const [armed, setArmed] = useState(step > 0);
-  const armedRef = useRef(armed);
-  armedRef.current = armed;
+  return !useTutorialStore((s) => s.completed);
+}
 
+const minute = 60_000;
+const seenKey = (target: string) => 'mf:tip:' + target;
+
+function useLongRun() {
+  const running = useAuiState((s) => (s.thread.isRunning ? s.threadListItem?.id : undefined));
+  return useDelayedVisible(!!running, { delay: minute, minVisible: 0, resetKey: running ?? null });
+}
+
+function useTipTriggers() {
+  const [start] = useState(Date.now);
+  const long = useLongRun();
+  const sessions = useSessionItems().filter((item) => item.status === 'regular' && item.remoteId);
+  const crowded = sessions.length >= 10;
+  const search = useDelayedVisible(crowded, { delay: 5000, minVisible: 0 });
+  const edited = useAuiState((s) => {
+    const messages = s.thread.messages;
+    for (let i = messages.length - 1; i >= Math.max(0, messages.length - 4); i--) {
+      const message = messages[i]!;
+      if (message.role !== 'assistant' || message.createdAt.getTime() < start) continue;
+      if (
+        message.content.some(
+          (part) =>
+            part.type === 'tool-call' &&
+            !part.isError &&
+            !part.isPreliminary &&
+            part.result !== undefined &&
+            ['edit', 'write'].includes(toolKind(part.toolName)),
+        )
+      )
+        return true;
+    }
+    return false;
+  });
+  return { workspace: edited, search: search && crowded, daemon: long };
+}
+
+export function useTip() {
+  const { workspace, search, daemon } = useTipTriggers();
+  const [tip, setTip] = useState<TourStep>();
+  const [cooling, setCooling] = useState(false);
   useEffect(() => {
-    if (completed || armedRef.current || !hasProject) return;
-    // Regular-only: counting archived sessions would suppress the tour for someone
-    // whose every session is archived — an empty workspace as far as the tour cares.
-    const hasSessions = () =>
-      listedThreadItemsToSessionItems(aui.threads.getState().threadItems).length > 0 ||
-      elsewhere(useWorkerSessions.getState(), getActiveDaemon().id, 'items');
-    // Returning user with sessions already loaded — never auto-open.
-    if (hasSessions()) return;
-
-    const timer = setTimeout(() => {
-      if (!hasSessions()) setArmed(true);
-    }, SETTLE_MS);
+    if (!cooling) return;
+    const timer = setTimeout(() => setCooling(false), minute);
     return () => clearTimeout(timer);
-  }, [completed, hasProject, aui]);
-
-  return !completed && armed;
+  }, [cooling]);
+  useEffect(() => {
+    if (tip || cooling) return;
+    const useful = { workspace, search, daemon };
+    const [next] = resolveTourPlan((target) => {
+      if (!useful[target] || guardedLocalStorage.getItem(seenKey(target))) return false;
+      const button = document.querySelector<HTMLElement>(`[data-tut="${target}"]`);
+      return !!button?.getBoundingClientRect().width && button.getAttribute('aria-pressed') !== 'true';
+    });
+    if (!next) return;
+    const frame = requestAnimationFrame(() => setTip(next));
+    return () => cancelAnimationFrame(frame);
+  }, [workspace, search, daemon, tip, cooling]);
+  useEffect(() => {
+    if (tip) guardedLocalStorage.setItem(seenKey(tip.target), '1');
+  }, [tip]);
+  const dismiss = useCallback(() => {
+    setTip(undefined);
+    setCooling(true);
+  }, []);
+  return { tip, dismiss };
 }
