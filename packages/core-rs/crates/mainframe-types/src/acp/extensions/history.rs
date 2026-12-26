@@ -163,12 +163,25 @@ pub struct HistorySearchParams {
     pub query: String,
 }
 
+/// Who wrote a matching message. What another chat's agent sent here is an
+/// agent's, although it stands in the user's place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HistoryMatchRole {
+    User,
+    Assistant,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryMatch {
     pub container_id: String,
     pub item_id: String,
     pub occurrence: usize,
+    pub role: HistoryMatchRole,
+    /// When the message was written; absent when its record has no time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<String>,
     /// The turn row holding the item, for a connection that opted into
     /// `turnRows`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -122,6 +122,10 @@ export const HistoryMatchSchema = z
     containerId: z.string(),
     itemId: z.string(),
     occurrence: z.number().int().nonnegative(),
+    /** Who wrote it. What another chat's agent sent here is `assistant`, although it stands in the user's place. */
+    role: z.enum(['user', 'assistant']),
+    /** When it was written; absent when its record has no time. */
+    timestamp: z.string().optional(),
     /** The turn row holding the item, for a connection that opted into `turnRows`. */
     turnId: z.string().optional(),
     /** The words around the match, for a match outside the messages this connection has loaded. */

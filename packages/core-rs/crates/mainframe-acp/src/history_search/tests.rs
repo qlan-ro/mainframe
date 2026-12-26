@@ -72,6 +72,40 @@ fn a_match_that_is_not_loaded_brings_the_sentence_around_it() {
     }
 }
 
+/// The list names a message the client has not loaded, so the match must say
+/// whose it is and when it was written, and never make a time up.
+#[test]
+fn a_match_says_who_wrote_it_and_when() {
+    let told =
+        "<mainframe-agent-message from=\"a\" kind=\"send\">\nA needle\n</mainframe-agent-message>";
+    let asked = message("ask", &["A needle?"]);
+    let mut replied = message("reply", &["The needle."]);
+    replied.r#type = DisplayMessageType::Assistant;
+    replied.timestamp = "2026-07-04T09:12:00.000Z".into();
+    let mut undated = message("undated", &["Another needle"]);
+    undated.metadata = Some([(TIME_UNKNOWN_KEY.into(), true.into())].into());
+    let messages = [asked, replied, message("told", &[told]), undated];
+
+    let found = search(&messages, "needle").matches;
+    let said: Vec<_> = found
+        .iter()
+        .map(|m| (m.container_id.as_str(), m.role, m.timestamp.as_deref()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("ask", HistoryMatchRole::User, Some("now")),
+            (
+                "reply",
+                HistoryMatchRole::Assistant,
+                Some("2026-07-04T09:12:00.000Z")
+            ),
+            ("told", HistoryMatchRole::Assistant, Some("now")),
+            ("undated", HistoryMatchRole::User, None),
+        ]
+    );
+}
+
 #[test]
 fn words_never_match_across_blocks() {
     assert!(words(&["nee", "dle"], "needle").is_empty());

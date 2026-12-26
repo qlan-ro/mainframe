@@ -1,6 +1,7 @@
 /** What the result list says for a match: the words around it, from the page when it draws them. */
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { searchItemId } from '@qlan-ro/mainframe-client-core/transcript/find/search-item';
+import { formatClock } from '@/lib/format-clock';
 import type { FindMatch } from './find-in-chat-store';
 import { hitAcross, type Span, TextHits } from './text-hits';
 
@@ -98,10 +99,20 @@ export function matchPreviews(query: string, root: Element | null, loaded: Loade
     return folded ? cut(folded.hits.text, folded.at) : snippetParts(query, query);
   };
   return (match: FindMatch): MatchPreview => {
-    const message = messageIn(root, match);
-    const author = message?.dataset.testid === 'chat-user-message' ? 'You' : message ? 'Agent' : 'Earlier message';
-    return { author, time: message?.querySelector('time')?.textContent, ...around(match) };
+    const said = match.role ? { role: match.role, time: clock(match.timestamp) } : drawnSaid(messageIn(root, match));
+    return { author: said.role === 'user' ? 'You' : 'Agent', time: said.time, ...around(match) };
   };
+}
+
+function clock(timestamp: string | undefined): string | undefined {
+  const at = Date.parse(timestamp ?? '');
+  return Number.isNaN(at) ? undefined : formatClock(at);
+}
+
+/** For the in-page find, whose matches are all drawn. */
+function drawnSaid(message: HTMLElement | null | undefined) {
+  const role = message?.dataset.testid === 'chat-user-message' ? 'user' : 'assistant';
+  return { role, time: message?.querySelector('time')?.textContent };
 }
 
 const messageIn = (root: Element | null, { messageId }: FindMatch) =>

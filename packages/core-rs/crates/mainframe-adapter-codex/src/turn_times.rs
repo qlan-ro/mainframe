@@ -26,6 +26,8 @@ pub(crate) fn stamp(messages: &mut [ChatMessage], turns: &[ThreadReadTurn]) {
         replied |= message.r#type != ChatMessageType::User;
         if let Some(at) = turns.get(current).and_then(|turn| time(turn, replied)) {
             message.timestamp = at;
+        } else {
+            message.mark_time_unknown();
         }
     }
 }

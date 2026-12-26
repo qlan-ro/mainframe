@@ -65,7 +65,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const inReply = Array.from({ length: HITS }, (_, occurrence) => ({ containerId: 'big', itemId: 'big', occurrence }));
+const inReply = Array.from({ length: HITS }, (_, occurrence) => ({
+  containerId: 'big',
+  itemId: 'big',
+  occurrence,
+  role: 'assistant',
+}));
 
 it.each([
   ['drawn', true],
@@ -148,7 +153,12 @@ it('looks at the listed results alone when thousands of messages match', async (
   }));
   f.search.mockResolvedValue({
     total: HITS,
-    matches: Array.from({ length: HITS }, (_, n) => ({ containerId: `m${n}`, itemId: `m${n}`, occurrence: 0 })),
+    matches: Array.from({ length: HITS }, (_, n) => ({
+      containerId: `m${n}`,
+      itemId: `m${n}`,
+      occurrence: 0,
+      role: 'assistant',
+    })),
   });
   const { work, rows } = await find();
   expect(rows[rows.length - 1]).toContain(`Point ${HITS - 1} was met.`);

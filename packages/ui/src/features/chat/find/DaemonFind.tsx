@@ -193,6 +193,8 @@ function applySearchResult(
     messageId: match.containerId,
     itemId: match.itemId,
     occurrence: match.occurrence,
+    role: match.role,
+    timestamp: match.timestamp,
     partIndex: 0,
     charStart: -1,
     charEnd: -1,
