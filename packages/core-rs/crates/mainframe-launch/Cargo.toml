@@ -9,6 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+pty-process = { workspace = true }
+nanoid = { workspace = true }
 mainframe-runtime = { workspace = true }
 tokio = { workspace = true }
 thiserror = { workspace = true }

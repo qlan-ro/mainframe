@@ -20,6 +20,8 @@ export interface BranchListResult {
   remote: string[];
   worktrees: string[];
   activeOperation?: GitOperation;
+  /** A merge brings `from` into `into`; a rebase puts `from` on top of `into`. */
+  operationBranches?: { from: string; into: string };
 }
 
 /** Addition/deletion counts for a single working-tree file. */
@@ -81,18 +83,6 @@ export type PushResult =
 
 export type DeleteBranchResult =
   { status: 'success' } | { status: 'not-merged'; message: string } | { status: 'is-current'; message: string };
-
-export interface BranchUpdateStatus {
-  branch: string;
-  status: 'updated' | 'up-to-date' | 'error';
-  error?: string;
-}
-
-export interface UpdateAllResult {
-  fetched: boolean;
-  pull: PullResult;
-  branches: BranchUpdateStatus[];
-}
 
 export interface DeleteWorktreeResult {
   /** The worktree is gone but its branch stayed: the branch moved during the delete, or another checkout has it. */

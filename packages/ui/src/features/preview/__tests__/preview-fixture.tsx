@@ -44,7 +44,7 @@ beforeEach(() => {
   host.shell.openExternal = vi.fn(async () => {});
   setHostForTesting(host);
   useLayoutStore.setState({ layout: { top: ['chat', 'workspace'], topFlex: {} } });
-  useSandboxStore.setState({ captures: [], processStatuses: {}, tunnelUrls: {}, tunnelErrors: {} });
+  useSandboxStore.setState({ processStatuses: {}, tunnelUrls: {}, tunnelErrors: {} });
 });
 afterEach(resetHostForTesting);
 

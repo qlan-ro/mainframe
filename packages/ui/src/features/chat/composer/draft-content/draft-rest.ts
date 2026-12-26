@@ -30,11 +30,11 @@ export function isEmptyRest(rest: DraftRest | undefined): boolean {
   return rest == null || (!isQuoting(rest.composition) && boundSummary(rest.bound) === '' && rest.file == null);
 }
 
-/** Takes it out of the stores. Captures still waiting in the preview's list go with the thread on screen. */
-export function takeRest(threadId: string, onScreen: boolean): DraftRest {
+/** Takes it out of the stores. */
+export function takeRest(threadId: string): DraftRest {
   const rest: DraftRest = {
     composition: useComposerSegments.getState().byThread[threadId],
-    bound: takeBound(threadId, onScreen),
+    bound: takeBound(threadId),
     file: chosenFileFor(threadId),
     bot: takeBot(threadId),
   };
@@ -71,7 +71,6 @@ function joinLocal(first: LocalRest, second: LocalRest): LocalRest {
     bound: {
       items: [...first.bound.items, ...second.bound.items],
       references: { ...second.bound.references, ...first.bound.references },
-      waiting: [...first.bound.waiting, ...second.bound.waiting],
     },
     file: first.file ?? second.file,
     bot: first.bot ?? second.bot,

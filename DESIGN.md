@@ -587,8 +587,8 @@ When Thinking takes over a command group, its Trace disclosure keeps the title's
 - **Caret:** System Blue. Placeholders use `meta` at full opacity.
 
 ### Navigation
+- **Workspace tabs** show filenames without icons. Add parent folders to distinguish duplicate names and a trailing dot for unsaved edits. Keep the active tab visible. The More menu lists overflow tabs and flags failures or requests for input.
 - **Session tabs:** 32 px, 9 px radius, 13 px text, 180 px default width shrinking to 96 px. An 8 px status dot leads (`idle-dot` idle, Live Blue running, amber ring for needs you). The selected tab uses the neutral tab fill. Close is a 24 px icon button.
-- **Workspace tabs:** the same shape with a 12 px type glyph instead of the dot. Unselected tabs truncate down to 84 px, and their close button overlays the title's end on hover.
 - **Sidebar rows** use a 28 px height and 8 px radius. Fade long titles. Keep the state visible on hover, with a blue spinner during work, an amber prompt when waiting and Failed in muted rose until read. Hover or focus reveals Pin on the left and Archive on the right. Tags live in the session menu. Tab from the row reaches the hover card’s links.
 - **Sidebar group headers** use 12 px medium labels. The Projects heading names active filters and lets you clear them. View groups sessions by project, status or day. Project tools appear on hover or keyboard focus.
 - **Rail:** 38 px buttons with 10 px radius and 20 px icons. Pressed takes `chip`.

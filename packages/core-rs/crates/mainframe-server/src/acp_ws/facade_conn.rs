@@ -21,6 +21,8 @@ mod children;
 mod delivery;
 mod membership;
 pub(super) use delivery::RowReplay;
+mod settled;
+use settled::SettledGates;
 mod slots;
 pub(super) use slots::{LazyFullEncoding, SessionSlot, StreamOp};
 pub use slots::{PendingGate, SessionLockWait};
@@ -34,6 +36,7 @@ pub struct FacadeConnection {
     binary_rx: Mutex<Option<mpsc::UnboundedReceiver<Vec<u8>>>>,
     sessions: Mutex<HashMap<String, SessionSlot>>,
     pending_gates: Mutex<HashMap<String, PendingGate>>,
+    settled: SettledGates,
     /// Set by the first successful `initialize`.
     negotiated: AtomicBool,
     /// Set by the first request after `initialize`; a later `initialize` is
@@ -73,6 +76,7 @@ impl FacadeConnection {
             binary_rx: Mutex::new(Some(binary_rx)),
             sessions: Mutex::new(HashMap::new()),
             pending_gates: Mutex::new(HashMap::new()),
+            settled: SettledGates::default(),
             negotiated: AtomicBool::new(false),
             sealed: AtomicBool::new(false),
             options: Mutex::new(ClientOptions::default()),

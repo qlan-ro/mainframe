@@ -8,7 +8,6 @@ interface FadeLabelProps extends React.ComponentPropsWithoutRef<'span'> {
   tooltipSide?: React.ComponentProps<typeof TooltipContent>['side'];
   tooltip?: React.ReactNode;
   contentClassName?: string;
-  skipDelayDuration?: number;
   disableHoverableContent?: boolean;
 }
 
@@ -23,6 +22,7 @@ const OWNER = [
   ),
   'li[tabindex]',
   'tr[tabindex]',
+  '[cmdk-item]',
 ].join();
 
 /** Whether the control around the label has the keyboard focus. A press focuses it too, and opens nothing. */
@@ -36,7 +36,9 @@ function useOwnerFocus(ref: React.RefObject<HTMLSpanElement | null>, enabled: bo
     const listening = new AbortController();
     let pressed = false;
     owner.addEventListener('pointerdown', () => (pressed = true), listening);
-    document.addEventListener('pointerup', () => (pressed = false), listening);
+    // A native drag ends the press with a cancel.
+    for (const end of ['pointerup', 'pointercancel'])
+      document.addEventListener(end, () => (pressed = false), listening);
     owner.addEventListener('focus', () => setFocused(!pressed), listening);
     owner.addEventListener('blur', () => setFocused(false), listening);
     return () => {
@@ -54,7 +56,6 @@ export function FadeLabel({
   tooltipSide = 'bottom',
   tooltip,
   contentClassName,
-  skipDelayDuration,
   disableHoverableContent,
   ...props
 }: FadeLabelProps) {
@@ -73,7 +74,6 @@ export function FadeLabel({
         if (!next) setFocused(false);
       }}
       delayDuration={tooltipDelay}
-      skipDelayDuration={skipDelayDuration}
       disableHoverableContent={disableHoverableContent}
     >
       <TooltipTrigger asChild>

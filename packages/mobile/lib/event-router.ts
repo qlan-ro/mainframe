@@ -139,6 +139,7 @@ function applyProcessEvent(event: DaemonEvent): boolean {
 function applyLaunchStatus(event: Extract<DaemonEvent, { type: 'launch.status' }>): void {
   const { setProcessStatus, clearTunnelUrl } = useSandboxStore.getState();
   const scope = launchScope(event.projectId, event.effectivePath);
+  if (event.status === 'starting') useSandboxStore.getState().clearLogs(scope, event.name);
   setProcessStatus(scope, event.name, event.status);
   if (event.status === 'stopped' || event.status === 'failed') clearTunnelUrl(scope, event.name);
 }

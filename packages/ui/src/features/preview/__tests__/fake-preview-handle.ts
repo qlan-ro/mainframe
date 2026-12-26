@@ -23,8 +23,6 @@ export function fakePreviewHandle(compositesAboveDom = true) {
     startInspect: vi.fn(async () => {}),
     cancelInspect: vi.fn(async () => {}),
     onInspect: subscribe('inspected'),
-    startRegionSelect: vi.fn(async () => {}),
-    cancelRegionSelect: vi.fn(async () => {}),
     onRegionSelect: subscribe('regionPicked'),
     onNavigate: subscribe('navigated'),
     refit: vi.fn(() => {}),

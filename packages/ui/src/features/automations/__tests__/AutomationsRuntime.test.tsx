@@ -4,16 +4,28 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { AutomationInteractionSummary, AutomationRunSummary, AutomationSummary, DaemonEvent } from '../contract';
 
 type Listener = (event: DaemonEvent) => void;
-const { listeners, subscribe, toasts } = vi.hoisted(() => {
+const { listeners, subscribe, toasts, connection } = vi.hoisted(() => {
   const listeners: Listener[] = [];
   const subscribe = (listener: Listener) => {
     listeners.push(listener);
     return () => {};
   };
-  return { listeners, subscribe, toasts: [] as unknown[][] };
+  const connection = { connected: true, changed: () => {} };
+  return { listeners, subscribe, toasts: [] as unknown[][], connection };
 });
 
-vi.mock('@/lib/daemon/ws-client', () => ({ daemonWs: { onEvent: subscribe } }));
+vi.mock('@/lib/daemon/ws-client', () => ({
+  daemonWs: {
+    onEvent: subscribe,
+    get connected() {
+      return connection.connected;
+    },
+    subscribeConnection: (changed: () => void) => {
+      connection.changed = changed;
+      return () => {};
+    },
+  },
+}));
 vi.mock('@/lib/toast', () => {
   const channel =
     (name: string) =>
@@ -93,6 +105,17 @@ it('loads the pending interactions at boot without fetching any library', async 
   expect(library().interactions).toEqual([INTERACTION]);
   expect(library().libraries).toEqual({});
   expect(listAutomations).not.toHaveBeenCalled();
+});
+
+it('reads the pending interactions again once the connection is back', async () => {
+  const listInteractions = vi.fn(async () => [] as AutomationInteractionSummary[]);
+  await mount({ listInteractions });
+  listInteractions.mockResolvedValue([INTERACTION]);
+  for (const connected of [false, true]) {
+    connection.connected = connected;
+    await act(async () => connection.changed());
+  }
+  expect(library().interactions).toEqual([INTERACTION]);
 });
 
 it('patches runs and pending interactions from daemon events, without duplicates', async () => {

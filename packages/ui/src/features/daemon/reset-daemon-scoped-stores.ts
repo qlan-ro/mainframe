@@ -16,6 +16,8 @@ import { resetBotDirectories } from '@/features/projects/bot-directory';
  *   ui-prefs, tutorial, theme, tabs, editor, overlays.
  */
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
+import { resetAutomationsNav } from '@/features/automations/data/use-automations-nav';
+import { resetAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { useUnreadStore } from '@/store/unread-store';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useSandboxStore } from '@/store/sandbox';
@@ -38,7 +40,6 @@ export function resetDaemonScopedStores(): void {
   useActiveBasesStore.setState({ bases: {}, scopeKey: null, tree: null });
 
   useSandboxStore.setState({
-    captures: [],
     processStatuses: {},
     logsOutput: [],
     selectedConfigByScope: {},
@@ -70,6 +71,8 @@ export function resetDaemonScopedStores(): void {
   resetSessionListLoadState();
   resetProjectsStore();
   resetBotDirectories();
+  resetAutomationsStore();
+  resetAutomationsNav();
 
   useSetupAdvisorStore.setState({
     report: null,

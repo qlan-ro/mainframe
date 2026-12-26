@@ -1,10 +1,14 @@
 /**
- * ConflictView — lists the conflicted files, hands them to the agent, or aborts,
+ * ConflictView — opens a conflicted file, hands them all to the agent, or aborts,
  * which asks first. Shown for an active merge/rebase operation. No in-app
  * conflict editor.
  */
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
+import type { BranchListResult } from '@qlan-ro/mainframe-types';
+import { FileName } from './MergePreview';
+import { emitSurfaceIntent } from '@/store/surface-intents';
 import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { requestGitConfirm } from './git-confirm';
 
 export interface ConflictFile {
@@ -14,6 +18,9 @@ export interface ConflictFile {
 
 export interface ConflictViewProps {
   conflictFiles: ConflictFile[];
+  /** Absent when git doesn't say which branches are involved. */
+  branches?: BranchListResult['operationBranches'];
+  onOpenFile?: () => void;
   activeOperation?: 'merge' | 'rebase';
   /** Absent when no open session works in this folder: the dialog then says what to do instead. */
   onAskAgent?: () => void;
@@ -36,7 +43,24 @@ async function confirmAbort(label: string, operation: string): Promise<boolean> 
   });
 }
 
-export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbort, aborting }: ConflictViewProps) {
+/** During a rebase git calls the branch you land on "ours", so the letters read the same in both. */
+function DeletedIn({ status, branches }: { status: string; branches: ConflictViewProps['branches'] }) {
+  const branch = { DU: branches?.into, UD: branches?.from }[status];
+  if (!branch) return null;
+  return (
+    <FadeLabel className="ml-auto max-w-[45%] shrink-0 text-xs text-muted-foreground">deleted in {branch}</FadeLabel>
+  );
+}
+
+export function ConflictView({
+  branches,
+  onOpenFile,
+  conflictFiles,
+  activeOperation,
+  onAskAgent,
+  onAbort,
+  aborting,
+}: ConflictViewProps) {
   const hasConflicts = conflictFiles.length > 0;
   const operationInProgress = !hasConflicts && activeOperation;
 
@@ -59,6 +83,13 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
         )}
       </div>
 
+      {branches && (
+        <p className="break-words px-3 pt-2 text-sm">
+          {rebasing
+            ? `Rebasing ${branches.from} onto ${branches.into}`
+            : `Merging ${branches.from} into ${branches.into}`}
+        </p>
+      )}
       {operationInProgress ? (
         <div className="px-3 py-3 text-sm leading-relaxed text-muted-foreground">
           A {activeOperation} is in progress. {rebasing ? 'Continue' : 'Finish'} it in Review, ask an agent to do it, or
@@ -68,25 +99,31 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
         <>
           <div className="max-h-40 overflow-y-auto py-1">
             {conflictFiles.map((f) => (
-              <div key={f.path} className="flex items-center gap-2 px-3 py-1 text-sm">
-                <span className="inline-flex size-4.5 shrink-0 items-center justify-center rounded-sm bg-fail/6 font-mono text-xs font-bold text-fail">
-                  C
-                </span>
-                <span className="truncate text-foreground" style={{ direction: 'rtl', textAlign: 'left' }}>
-                  {f.path}
-                </span>
-              </div>
+              <Button
+                key={f.path}
+                data-testid={`git-conflict-file-${f.path}`}
+                variant="ghost"
+                className="flex w-full justify-start"
+                onClick={() => {
+                  onOpenFile?.();
+                  emitSurfaceIntent({ type: 'open-file', path: f.path });
+                }}
+              >
+                <FileName path={f.path} />
+                <DeletedIn status={f.status} branches={branches} />
+              </Button>
             ))}
           </div>
 
           <div className="border-t border-border px-3 py-2">
             <p className="text-xs leading-relaxed text-muted-foreground">
               {onAskAgent ? (
-                'The agent gets a message with these files. You can read and change it before you send it.'
+                'Press a file to open it. The agent gets a message with these files; you can change it before you send it.'
               ) : (
                 <>
-                  No session is open in this folder. Open one and ask its agent to resolve these files, or resolve them
-                  in your editor, mark them with <code className="font-mono whitespace-nowrap">git add</code> and{' '}
+                  Press a file to open it. No session is open in this folder. Open one and ask its agent to resolve
+                  these files, or resolve them in your editor, mark them with{' '}
+                  <code className="font-mono whitespace-nowrap">git add</code> and{' '}
                   {rebasing ? 'continue the rebase' : 'commit'}.
                 </>
               )}
@@ -101,9 +138,8 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
           variant="outline"
           size="sm"
           onClick={() => void confirmAbort(abortLabel, operation).then((ok) => ok && onAbort())}
-          disabled={aborting}
+          busy={aborting}
         >
-          {aborting && <Loader2 className="size-3 animate-spin" />}
           {aborting ? 'Aborting…' : abortLabel}
         </Button>
         {hasConflicts && onAskAgent && (

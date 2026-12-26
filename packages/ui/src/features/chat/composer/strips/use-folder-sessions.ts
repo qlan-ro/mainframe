@@ -1,3 +1,4 @@
+import { usesItsFolder } from '@/features/sessions/session-folder';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { listedThreadItemsToSessionItems } from '@/features/sessions/view-model/task-chats';
 
@@ -8,8 +9,7 @@ export function useFolderSessions(projectId: string, projectPath?: string) {
   const active = (folder?: string) =>
     sessions.filter(
       ({ custom }) =>
-        (custom.worktreePath ?? custom.boundProjectPath ?? projectPath) === folder &&
-        (custom.isRunning || custom.displayStatus === 'working' || custom.displayStatus === 'waiting'),
+        (custom.worktreePath ?? custom.boundProjectPath ?? projectPath) === folder && usesItsFolder(custom),
     );
   function label(folder: string) {
     const running = active(folder);

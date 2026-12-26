@@ -1,6 +1,7 @@
 import type { TerminalHandle, TerminalHandlers } from '@qlan-ro/mainframe-types';
 import { getHost } from '@/lib/host';
 import { getOrCreate, disposeCachedTerminal } from './terminal-cache';
+import { PROCESS_EXITED } from './terminal-cache-lifecycle';
 
 export interface CreateTerminalSessionOpts {
   cwd: string;
@@ -44,7 +45,7 @@ export async function attachTerminal(
     const handle = await open(id, {
       onData: (bytes) => cached.term.write(decoder.decode(bytes, { stream: true })),
       onExit: () => {
-        cached.term.write('\r\n\x1b[2m[process exited]\x1b[0m\r\n');
+        cached.term.write(PROCESS_EXITED);
         onExit?.();
       },
     });

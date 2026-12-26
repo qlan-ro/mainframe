@@ -2,80 +2,153 @@ use super::{
     BODY_MAX_CHARS, ExpoPushMessage, Inner, PushMessage, PushPriority, PushService,
     TITLE_MAX_CHARS, truncate_with_ellipsis,
 };
+use mainframe_types::acp::permission::PermissionOptionKind;
 use mainframe_types::adapter::ControlRequest;
+use serde_json::Value;
 use std::collections::{HashSet, VecDeque};
 
-const LINE_MAX_CHARS: usize = 200;
+/// The longest command a notification shows whole.
+const COMMAND_MAX_CHARS: usize = 80;
 
 pub struct RequestNotice {
     pub id: String,
     pub title: String,
     pub body: String,
     pub category: Option<&'static str>,
+    /// The whole command, when the notification can allow it.
+    command: Option<String>,
 }
 
-pub fn short_command(request: &ControlRequest) -> Option<&str> {
-    if request.tool_name != "Bash" || request.options.is_some() || request.input.len() != 1 {
-        return None;
-    }
-    request.input.get("command")?.as_str().filter(|s| {
-        !s.trim().is_empty() && s.len() <= 80 && s.bytes().all(|c| (32..=126).contains(&c))
-    })
+/// What a person may decide from the notification alone.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NoticeChoice<'a> {
+    /// Allow this command once, or reject it.
+    Command(&'a str),
+    Reject,
+    /// Only the session shows enough to decide.
+    Open,
 }
 
-pub fn review_only(request: &ControlRequest) -> bool {
-    matches!(
-        request.tool_name.as_str(),
-        "Edit" | "Write" | "MultiEdit" | "Bash"
-    ) && request.options.is_none()
-}
-
-/// What the request asks, where it says so: the first question, the command or
-/// the file. `None` for a plan and for tools whose input isn't for a glance.
-fn asked(request: &ControlRequest) -> Option<String> {
-    let input = &request.input;
+/// `folder` is where the session runs. Whatever the notification does not show
+/// must be known here to change nothing, or the request only opens.
+pub fn notice_choice<'a>(request: &'a ControlRequest, folder: Option<&str>) -> NoticeChoice<'a> {
+    let claude = request.options.is_none();
     match request.tool_name.as_str() {
-        "AskUserQuestion" => {
-            let first = input.get("questions")?.pointer("/0/question")?;
-            first.as_str().map(str::to_owned)
+        "Bash" if claude => command_choice(request, |key, value| match key {
+            "description" => value.is_string(),
+            "timeout" => value.is_number(),
+            _ => false,
+        }),
+        "command_execution" if answers_once(request) => {
+            command_choice(request, |key, value| match key {
+                "reason" => value.is_string(),
+                "cwd" => folder.is_some() && value.as_str() == folder,
+                // Codex's name for the computer it runs on.
+                "environmentId" => value == "local",
+                _ => false,
+            })
         }
-        "ExitPlanMode" => None,
-        "Bash" => input.get("command")?.as_str().map(str::to_owned),
-        tool => {
-            let path = input.get("file_path")?.as_str()?;
-            Some(format!("{tool} {path}"))
-        }
+        "Edit" | "Write" | "MultiEdit" | "NotebookEdit" if claude => NoticeChoice::Reject,
+        "file_change" if answers_once(request) => NoticeChoice::Reject,
+        _ => NoticeChoice::Open,
     }
 }
 
-/// [`asked`] on one short line, for lists of the owner's own clients.
-pub fn request_line(request: &ControlRequest) -> Option<String> {
-    let text = asked(request)?;
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    (!line.is_empty()).then(|| truncate_with_ellipsis(&line, LINE_MAX_CHARS))
+/// Codex's own words for one yes and one no. "For the session" is neither.
+fn answers_once(request: &ControlRequest) -> bool {
+    let offers = |id: &str, kind| {
+        request
+            .options
+            .iter()
+            .flatten()
+            .any(|option| option.option_id == id && option.kind == kind)
+    };
+    offers("accept", PermissionOptionKind::AllowOnce)
+        && offers("decline", PermissionOptionKind::RejectOnce)
+}
+
+fn command_choice(
+    request: &ControlRequest,
+    harmless: impl Fn(&str, &Value) -> bool,
+) -> NoticeChoice<'_> {
+    let Some(command) = text(request, "command") else {
+        return NoticeChoice::Open;
+    };
+    let known = |(key, value): (&String, &Value)| key == "command" || harmless(key, value);
+    if !request.input.iter().all(known) {
+        return NoticeChoice::Open;
+    }
+    let whole = !command.trim().is_empty()
+        && command.len() <= COMMAND_MAX_CHARS
+        && command.bytes().all(|c| (32..=126).contains(&c));
+    if whole {
+        NoticeChoice::Command(command)
+    } else {
+        NoticeChoice::Reject
+    }
+}
+
+fn text<'a>(request: &'a ControlRequest, key: &str) -> Option<&'a str> {
+    request.input.get(key)?.as_str()
+}
+
+/// The name alone: folders can name a client or a person.
+fn file_name(request: &ControlRequest) -> Option<&str> {
+    let path = text(request, "file_path").or_else(|| text(request, "notebook_path"))?;
+    path.rsplit(['/', '\\']).find(|name| !name.is_empty())
 }
 
 impl RequestNotice {
-    pub fn new(request: &ControlRequest, id: String, title: String) -> Self {
-        let category = if short_command(request).is_some() {
-            Some("mfCommand")
-        } else if review_only(request) {
-            Some("mfReview")
-        } else {
-            None
+    pub fn new(request: &ControlRequest, folder: Option<&str>, id: String, title: String) -> Self {
+        let (category, command) = match notice_choice(request, folder) {
+            NoticeChoice::Command(command) => (Some("mfCommand"), Some(command.to_owned())),
+            NoticeChoice::Reject => (Some("mfReview"), None),
+            NoticeChoice::Open => (None, None),
         };
-        let body = asked(request).unwrap_or_else(|| match request.tool_name.as_str() {
-            "AskUserQuestion" => "Open the session to answer a question.".into(),
-            "ExitPlanMode" => "Open the session to review the plan.".into(),
-            "Bash" => "Review a command".into(),
-            tool => format!("Review {tool}"),
-        });
         Self {
             id,
             title,
-            body,
+            body: detail(request).unwrap_or_else(|| Self::summary(request).to_owned()),
             category,
+            command,
         }
+    }
+
+    /// What the agent wants, without a word of the request itself.
+    pub fn summary(request: &ControlRequest) -> &'static str {
+        match request.tool_name.as_str() {
+            "AskUserQuestion" => "Asks a question",
+            "ExitPlanMode" => "Has a plan for you to review",
+            "command_execution" if request.input.contains_key("networkApprovalContext") => {
+                "Wants to use the network"
+            }
+            "Bash" | "command_execution" => "Wants to run a command",
+            "write_stdin" => "Wants to type into a running command",
+            "Edit" | "Write" | "MultiEdit" | "NotebookEdit" | "file_change" => {
+                "Wants to change files"
+            }
+            _ => "Wants to use a tool",
+        }
+    }
+}
+
+fn detail(request: &ControlRequest) -> Option<String> {
+    match request.tool_name.as_str() {
+        "AskUserQuestion" => request
+            .input
+            .get("questions")?
+            .pointer("/0/question")?
+            .as_str()
+            .map(|question| format!("Asks: {question}")),
+        "command_execution" if request.input.contains_key("networkApprovalContext") => None,
+        "Bash" => text(request, "command").map(|command| format!("Wants to run: {command}")),
+        // Codex may ask to leave its sandbox without giving a reason.
+        "command_execution" => text(request, "command")
+            .map(|command| format!("Wants to run outside the sandbox: {command}")),
+        "Edit" | "Write" | "MultiEdit" | "NotebookEdit" => {
+            file_name(request).map(|name| format!("Wants to change {name}"))
+        }
+        _ => None,
     }
 }
 
@@ -146,9 +219,9 @@ impl ExpoPushMessage {
         }
         self.category = notice.category;
         self.data["requestId"] = notice.id.as_str().into();
-        if self.category == Some("mfCommand") {
+        if let Some(command) = &notice.command {
             self.data["kind"] = "command".into();
-            self.data["command"] = self.body.as_str().into();
+            self.data["command"] = command.as_str().into();
         }
         if ids.len() >= 128 {
             ids.pop_front();
@@ -175,11 +248,11 @@ mod tests {
             data: json!({"chatId":"chat"}),
         };
         let request=serde_json::from_value(json!({"requestId":"req","toolName":"Bash","toolUseId":"use","input":{"command":"pwd"},"suggestions":[]})).unwrap();
-        let notice = RequestNotice::new(&request, "notice".into(), "Example".into());
+        let notice = RequestNotice::new(&request, None, "notice".into(), "Example".into());
         let mut batch = service.collect_notices(&push, Some(&notice));
         batch.sort_by_key(|msg| msg.to.clone());
         assert_eq!(batch[0].title, "Example");
-        assert_eq!(batch[0].body, "pwd");
+        assert_eq!(batch[0].body, "Wants to run: pwd");
         assert_eq!(batch[0].data["command"], "pwd");
         assert_eq!(batch[0].category, Some("mfCommand"));
         assert_eq!(batch[1].body, "Open session");

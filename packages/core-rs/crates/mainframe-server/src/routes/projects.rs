@@ -168,10 +168,11 @@ fn removal_response(result: Result<(), RemoveProjectError>) -> Response {
 
 async fn remove(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
     let removed = ctx.chat.chat_manager.remove_project(&id).await;
-    if removed.is_ok()
-        && let Err(error) = resolve_removed_paths(&ctx).await
-    {
-        tracing::warn!(project_id = id, %error, "removed project keeps its linked path");
+    if removed.is_ok() {
+        ctx.infra.launch_registry.stop_project(&id).await;
+        if let Err(error) = resolve_removed_paths(&ctx).await {
+            tracing::warn!(project_id = id, %error, "removed project keeps its linked path");
+        }
     }
     removal_response(removed)
 }

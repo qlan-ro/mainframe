@@ -28,6 +28,13 @@ pub enum ActiveOperation {
     Rebase,
 }
 
+/// A merge brings `from` into `into`; a rebase puts `from` on top of `into`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationBranches {
+    pub from: String,
+    pub into: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BranchListResult {
@@ -37,6 +44,8 @@ pub struct BranchListResult {
     pub worktrees: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_operation: Option<ActiveOperation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operation_branches: Option<OperationBranches>,
 }
 
 /// Addition/deletion counts for a single working-tree file.
@@ -151,27 +160,4 @@ pub enum DeleteBranchResult {
     NotMerged { message: String },
     #[serde(rename = "is-current")]
     IsCurrent { message: String },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum BranchUpdateStatusKind {
-    Updated,
-    UpToDate,
-    Error,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BranchUpdateStatus {
-    pub branch: String,
-    pub status: BranchUpdateStatusKind,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UpdateAllResult {
-    pub fetched: bool,
-    pub pull: PullResult,
-    pub branches: Vec<BranchUpdateStatus>,
 }

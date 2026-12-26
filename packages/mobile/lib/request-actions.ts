@@ -17,24 +17,27 @@ export async function registerActions() {
   ]);
 }
 
+const shows = (body: unknown, command: string) =>
+  body === `Wants to run: ${command}` || body === `Wants to run outside the sandbox: ${command}`;
+
 type Content = Pick<Notifications.NotificationContent, 'categoryIdentifier' | 'data' | 'body'>;
 export function notificationDecision({ categoryIdentifier, data, body }: Content, action: 'allow-once' | 'reject') {
   const chatId = pushTargetChatId(data);
   const workerId = pushWorkerId(data);
   const requestId = data?.requestId;
+  const command = data?.command;
   if (!chatId || !workerId || typeof requestId !== 'string' || !requestId) return;
   if (categoryIdentifier !== COMMAND && categoryIdentifier !== REVIEW) return;
   if (
     action === 'allow-once' &&
     (categoryIdentifier !== COMMAND ||
       data.kind !== 'command' ||
-      !body ||
-      body.length > 80 ||
-      /[^ -~]/.test(body) ||
-      body !== data.command)
+      typeof command !== 'string' ||
+      !/^[ -~]{1,80}$/.test(command) ||
+      !shows(body, command))
   )
     return;
-  return { workerId, chatId, requestId, action, ...(action === 'allow-once' ? { command: body } : {}) };
+  return { workerId, chatId, requestId, action, ...(action === 'allow-once' ? { command } : {}) };
 }
 
 export async function replyToRequest(content: Content, action: 'allow-once' | 'reject') {

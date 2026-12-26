@@ -16,19 +16,16 @@ function TooltipProvider({ delayDuration = 500, skipDelayDuration = 300, childre
   );
 }
 
-function Tooltip({
-  skipDelayDuration,
-  ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Root> & { skipDelayDuration?: number }) {
+function Tooltip(props: React.ComponentProps<typeof TooltipPrimitive.Root>) {
   const defaults = React.useContext(Defaults);
   const { instant, onOpenChange } = useHoverDelay(props);
   // A shared Radix pointer grace area can block the next trigger as the pointer crosses rows.
   return (
-    <TooltipPrimitive.Provider {...defaults} skipDelayDuration={skipDelayDuration ?? defaults.skipDelayDuration}>
+    <TooltipPrimitive.Provider {...defaults}>
       <TooltipPrimitive.Root
         data-slot="tooltip"
         {...props}
-        delayDuration={instant && skipDelayDuration === undefined ? 0 : props.delayDuration}
+        delayDuration={instant ? 0 : props.delayDuration}
         onOpenChange={onOpenChange}
       />
     </TooltipPrimitive.Provider>

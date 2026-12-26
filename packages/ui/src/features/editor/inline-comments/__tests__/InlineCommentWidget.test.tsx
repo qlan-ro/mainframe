@@ -14,8 +14,15 @@ const defaultProps = {
 };
 
 describe('InlineCommentWidget', () => {
-  it('renders both lines in the snippet block when lineContent is set', () => {
-    render(<InlineCommentWidget {...defaultProps} lineContent={'const a = 1\nconst b = 2'} lineNumber={4} />);
+  it('renders both lines in the snippet block when the quoted line has changed', () => {
+    render(
+      <InlineCommentWidget
+        {...defaultProps}
+        lineContent={'const a = 1\nconst b = 2'}
+        lineNumber={4}
+        notice="Line changed"
+      />,
+    );
     expect(screen.getByTestId('editor-comment-widget-snippet')).toBeTruthy();
     expect(screen.getByText('const a = 1')).toBeTruthy();
     expect(screen.getByText('const b = 2')).toBeTruthy();
@@ -34,12 +41,13 @@ describe('InlineCommentWidget', () => {
   it.each([
     { text: '', enabled: false },
     { text: 'my review note', enabled: true },
-  ])('Send and Add comment work only with text (text=$text)', async ({ text, enabled }) => {
-    const onSend = vi.fn();
-    render(<InlineCommentWidget {...defaultProps} text={text} onSend={onSend} />);
+  ])('Add to message works only with text (text=$text)', async ({ text, enabled }) => {
+    const onSave = vi.fn();
+    render(<InlineCommentWidget {...defaultProps} text={text} onSave={onSave} />);
     expect((screen.getByTestId('editor-comment-widget-save') as HTMLButtonElement).disabled).toBe(!enabled);
-    await userEvent.click(screen.getByTestId('editor-comment-widget-send'));
-    expect(onSend).toHaveBeenCalledTimes(enabled ? 1 : 0);
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Add to message' }));
+    expect(onSave).toHaveBeenCalledTimes(enabled ? 1 : 0);
   });
 
   it('typing reports text changes, plain Enter does not save, ⌘↩ does', async () => {

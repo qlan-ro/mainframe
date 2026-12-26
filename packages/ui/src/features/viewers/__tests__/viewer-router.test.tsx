@@ -12,6 +12,7 @@ vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: (
 vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftConfig: () => undefined }));
 vi.mock('@assistant-ui/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@assistant-ui/react')>()),
+  useAuiState: () => undefined,
   useAui: () => ({ threadListItem: () => ({ initialize: vi.fn() }) }),
 }));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));

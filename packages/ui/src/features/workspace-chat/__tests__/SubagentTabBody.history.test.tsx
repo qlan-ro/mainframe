@@ -1,8 +1,4 @@
-/**
- * Which copy of its call a sub-agent's tab shows (todo #460, #451): the stream's while the parent's
- * window holds it, else its own, asked for with `history_around` and kept current. The parent is
- * never paged for it, but for a daemon that cannot answer.
- */
+import { ConversationMenuSlot } from '../ConversationMenu';
 import {
   ARGS,
   RESULT,
@@ -96,11 +92,11 @@ it.each([
   fetchCall.mockResolvedValue(around(shape as Shape));
   controller.subagentHistory.page.mockResolvedValue(pageOf('saved'));
   await show(null);
-  const header = screen.getByTestId('workspace-agent-header-call-1');
-  expect(header).toHaveTextContent('Review the diff');
+  const footer = screen.getByTestId('workspace-agent-footer-call-1');
+  expect(footer).toHaveAccessibleName('Review the diff');
   expect(brief()).toBe('BriefLook for races.');
   const omitted = screen.queryByTestId('workspace-agent-steps-omitted-call-1')?.textContent ?? null;
-  const kind = /Sub-agent · (reviewer|Codex agent)/.exec(header.textContent)?.[1];
+  const kind = /Sub-agent · (reviewer|Codex agent)/.exec(footer.textContent)?.[1];
   const [paged] = (controller.subagentHistory.page.mock.calls[0] ?? []) as string[];
   expect([status(), steps(), result(), omitted, kind, paged]).toEqual(shown);
   expect(fetchCall).toHaveBeenCalledExactlyOnceWith('call-1');
@@ -249,6 +245,7 @@ it('shows a saved nested call from its own pages, and offers Retry once they are
   const fact = { status: 'failed', summary: 'The inner task failed.', nativeAgentId: 'native-inner' };
   const view = render(
     <TooltipProvider>
+      <ConversationMenuSlot tabId="agent-nested" />
       <HistoricalAgentSteps {...props} nativeAgentId="native-inner" />
       <SubagentTabBody
         {...props}
@@ -273,7 +270,9 @@ it('shows a saved nested call from its own pages, and offers Retry once they are
   expect(screen.getByTestId('workspace-agent-brief-nested')).toHaveTextContent('Investigate the inner failure.');
   expect(screen.getByTestId('workspace-agent-result-nested')).toHaveTextContent('The inner task failed.');
   expect(screen.getAllByTestId('steps').map((el) => el.textContent)).toEqual(['nested-step', 'nested-step']);
+  fireEvent.keyDown(screen.getByTestId('workspace-actions-agent-nested'), { key: 'Enter' });
   expect(screen.getByTestId('workspace-agent-export')).toBeVisible();
+  fireEvent.keyDown(screen.getByTestId('workspace-agent-export'), { key: 'Escape' });
   const retries = () => screen.queryAllByRole('button', { name: 'Retry' });
   expect(retries()).toHaveLength(0);
 

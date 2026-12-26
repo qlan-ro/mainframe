@@ -2,6 +2,9 @@
 import { expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
+import { useAutomationsNav } from '@/features/automations/data/use-automations-nav';
+import { EMPTY_LIBRARY } from '@/features/automations/data/library-cache';
+import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { setProjectBranch, useProjectBranches } from '@/features/chat/composer/strips/project-branches';
@@ -18,7 +21,6 @@ import { resetDaemonScopedStores } from '../reset-daemon-scoped-stores';
 const STATE: [string, () => unknown, unknown][] = [
   ['file bases', () => useActiveBasesStore.getState().bases, {}],
   ['launch scope', () => useActiveBasesStore.getState().scopeKey, null],
-  ['preview captures', () => useSandboxStore.getState().captures, []],
   ['process statuses', () => useSandboxStore.getState().processStatuses, {}],
   ['process logs', () => useSandboxStore.getState().logsOutput, []],
   ['launch configs', () => useSandboxStore.getState().selectedConfigByScope, {}],
@@ -35,6 +37,16 @@ const STATE: [string, () => unknown, unknown][] = [
   ['project branches', () => useProjectBranches.getState().byProject, {}],
   ['session list loaded', () => useSessionListLoadState.getState().loaded, false],
   ['session list failed', () => useSessionListLoadState.getState().failed, false],
+  ['automations', () => useAutomationsStore.getState().libraries, {}],
+  ['run revisions', () => useAutomationsStore.getState().runRevisions, {}],
+  ['run questions', () => useAutomationsStore.getState().interactions, []],
+  ['waiting agents', () => useAutomationsStore.getState().waitingAgents, {}],
+  ['automation actions', () => useAutomationsStore.getState().catalog, []],
+  ['automation logins', () => useAutomationsStore.getState().credentials, []],
+  ['open automation', () => useAutomationsNav.getState().detailsAutomationId, null],
+  ['open run', () => useAutomationsNav.getState().selectedRunId, null],
+  ['open editor', () => useAutomationsNav.getState().editorTarget, null],
+  ['webhooks to connect', () => useAutomationsNav.getState().webhooksToConnect, []],
 ];
 const FRESH = Object.fromEntries(STATE.map(([name, , fresh]) => [name, fresh]));
 const read = () => Object.fromEntries(STATE.map(([name, get]) => [name, get()]));
@@ -42,7 +54,6 @@ const read = () => Object.fromEntries(STATE.map(([name, get]) => [name, get()]))
 function fillFromOtherDaemon() {
   useActiveBasesStore.getState().setActiveBases({ worktreePath: '/projects/app' }, 'p1:/projects/app');
   const sandbox = useSandboxStore.getState();
-  sandbox.addCapture({ type: 'screenshot', imageDataUrl: 'data:image/png;base64,A' });
   sandbox.setProcessStatus('p1:/projects/app', 'web', 'running');
   sandbox.appendLog('p1:/projects/app', 'web', 'started', 'stdout');
   sandbox.setSelectedConfig('p1:/projects/app', 'dev');
@@ -60,6 +71,17 @@ function fillFromOtherDaemon() {
     .add('t1', [{ kind: 'capture', type: 'screenshot', imageDataUrl: 'data:image/png;base64,A', note: '' }]);
   setProjectBranch('p1', 'main');
   useSessionListLoadState.setState({ loaded: true, failed: true });
+  useAutomationsStore.setState({
+    libraries: { all: EMPTY_LIBRARY },
+    runRevisions: { r1: 1 },
+    interactions: [{ id: 'i1' } as never],
+    waitingAgents: { c1: 'r1' },
+    catalog: [{ id: 'run_command' } as never],
+    credentials: ['GitHub'],
+  });
+  useAutomationsNav.getState().closeEditorToConnect('a1', ['t1']);
+  useAutomationsNav.getState().selectRun('r1');
+  useAutomationsNav.getState().openEditor({ mode: 'edit', automationId: 'a1' });
 }
 
 it('leaves nothing of the previous daemon in the shared stores', () => {

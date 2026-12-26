@@ -189,6 +189,11 @@ async fn a_waiting_session_says_in_one_short_line_what_it_asks_until_it_is_answe
         ),
         ("Bash", json!({ "command": long }), Some(cut.as_str())),
         (
+            "command_execution",
+            json!({ "command": "npm install", "environmentId": "local" }),
+            Some("npm install"),
+        ),
+        (
             "Edit",
             json!({ "file_path": "src/a.rs", "new_string": "secret" }),
             Some("Edit src/a.rs"),

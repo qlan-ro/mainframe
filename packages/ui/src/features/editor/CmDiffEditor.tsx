@@ -1,19 +1,4 @@
-/**
- * CmDiffEditor — side-by-side diff editor using @codemirror/merge MergeView.
- *
- * Props:
- *   original  — base document string (always read-only)
- *   modified  — changed document string
- *   language  — CM6 lang-pack id (see lib/editor/file-types.ts)
- *   path      — file path; reserved for future view-state caching (unused by render)
- *   readOnly  — when true, the modified pane is also read-only (default false)
- *
- * Warm-chrome diff tints come from the existing --mf-diff-* tokens in globals.css
- * applied via an EditorView.theme overlay on both panes.
- *
- * setActiveMergeView is called on mount so that external nav controls
- * (nextChange / prevChange in diff-nav.ts) always hold the live MergeView.
- */
+import { enableFoldKeys, revealComments } from './review-folds';
 import { useEffect, useRef } from 'react';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -71,6 +56,7 @@ export interface DiffStats {
 }
 
 export interface CmDiffEditorProps {
+  reviewLines?: number[];
   original: string;
   modified: string;
   language: LangPackId;
@@ -115,6 +101,7 @@ export function CmDiffEditor({
   modified,
   language,
   readOnly = false,
+  reviewLines,
   onChunksChange,
   onStats,
   onLineSelect,
@@ -200,10 +187,12 @@ export function CmDiffEditor({
         ],
       },
       parent: hostRef.current,
+      collapseUnchanged: reviewLines ? { margin: 3, minSize: 4 } : undefined,
       highlightChanges: true,
       gutter: true,
     });
 
+    const cleanup = reviewLines ? enableFoldKeys(mv.dom) : undefined;
     mergeViewRef.current = mv;
     // @codemirror/merge forces each pane's own `.cm-scroller` to
     // `height: auto !important; overflow-y: visible !important` (so the two
@@ -238,6 +227,7 @@ export function CmDiffEditor({
     }
 
     return () => {
+      cleanup?.();
       clearActiveMergeView(mv);
       mv.destroy();
       mergeViewRef.current = null;
@@ -254,6 +244,10 @@ export function CmDiffEditor({
     applyTextEdits(mv.a, original);
     applyTextEdits(mv.b, modified);
   }, [original, modified]);
+
+  useEffect(() => {
+    if (mergeViewRef.current && reviewLines?.length) revealComments(mergeViewRef.current, reviewLines);
+  }, [reviewLines]);
 
   // ── Sync language changes ────────────────────────────────────────────────
 

@@ -87,6 +87,7 @@ export interface PreviewHandle {
    */
   readonly compositesAboveDom: boolean;
   navigate(url: string): Promise<void>;
+  retryIfBlank?(url: string): Promise<void>;
   /** Step through native webview history. A missing entry is a no-op. */
   goHistory?(direction: -1 | 1): Promise<void>;
   capture(region?: Region): Promise<Uint8Array>;
@@ -96,9 +97,6 @@ export interface PreviewHandle {
   /** Tear down an in-progress inspect picker for a toggle-off. Optional (Tauri implements it). */
   cancelInspect?(): Promise<void>;
   onInspect(cb: (result: InspectResult) => void): Unsubscribe;
-  startRegionSelect(): Promise<void>;
-  /** Tear down an in-progress region-select drag for a toggle-off. Optional (Tauri implements it). */
-  cancelRegionSelect?(): Promise<void>;
   onRegionSelect(cb: (result: RegionSelectResult) => void): Unsubscribe;
   /**
    * Subscribe to navigations that occur inside the preview webview — link

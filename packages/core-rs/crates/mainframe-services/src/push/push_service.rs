@@ -250,7 +250,11 @@ impl PushService {
 
 #[path = "request_notice.rs"]
 mod request_notice;
-pub use request_notice::{RequestNotice, request_line, review_only, short_command};
+pub use request_notice::{NoticeChoice, RequestNotice, notice_choice};
+
+#[path = "request_line.rs"]
+mod request_line;
+pub use request_line::request_line;
 
 #[path = "desktop_activity.rs"]
 mod desktop_activity;

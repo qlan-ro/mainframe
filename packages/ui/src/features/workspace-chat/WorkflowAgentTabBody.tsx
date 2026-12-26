@@ -7,7 +7,7 @@
  * daemon holds its task (`withTaskEvidence`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot } from 'lucide-react';
+
 import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { useControllerState } from '@/features/chat/runtime/use-chat-thread-runtime';
@@ -15,7 +15,7 @@ import { useChatController } from '@/features/sessions/runtime/use-chat-controll
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { getChatWorkflowRuns } from '@/lib/api/chats';
-import { ConversationHeader } from './ConversationHeader';
+import { ConversationFooter } from './ConversationFooter';
 import { useHoldConversation } from './mounted-conversations';
 import { focusInTab } from './tab-focus';
 import { useKeepAttached } from './use-conversation-thread';
@@ -85,12 +85,7 @@ export function WorkflowAgentTabBody({ tabId, chatId, taskId, agentIndex, title,
         <WorkflowAgentDetail chatId={chatId} state={state} run={run} agent={agent} testKey={testKey} active={active} />
       ) : (
         <>
-          <ConversationHeader
-            testId={`workspace-agent-header-${testKey}`}
-            glyph={<Bot aria-hidden />}
-            title={title}
-            kind="Workflow agent"
-          />
+          <ConversationFooter testId={`workspace-agent-footer-${testKey}`} title={title} kind="Workflow agent" />
           <RunStatus read={read} retry={retry} testKey={testKey} />
         </>
       )}

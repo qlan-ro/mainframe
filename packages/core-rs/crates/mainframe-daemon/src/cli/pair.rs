@@ -1,9 +1,10 @@
 //! The `mainframe pair` command.
 //!
 //! Requests a pairing code from the running daemon, prints it (with a QR code when
-//! a tunnel is active), then polls `/api/auth/pair-status` until the device pairs
+//! a phone can reach the daemon), then polls `/api/auth/pair-status` until the device pairs
 //! or the code's 5-minute window elapses.
 
+use std::net::IpAddr;
 use std::time::Duration;
 
 use mainframe_runtime::auth::local_pairing::{LOCAL_PAIRING_HEADER, local_pairing_key};
@@ -11,6 +12,7 @@ use qrcode::QrCode;
 use qrcode::render::unicode;
 use serde::Deserialize;
 use serde_json::json;
+use url::{Url, form_urlencoded};
 
 use super::CliError;
 use super::daemon_client::DaemonClient;
@@ -56,14 +58,7 @@ pub(super) async fn run(code_only: bool) -> Result<(), CliError> {
     }
 
     println!("{}", format_pairing_header(&code));
-    if let Some(tunnel_url) = &tunnel_url {
-        println!("  Enter this code in the Mainframe mobile app, or scan the QR code:\n");
-        println!("{}", render_qr(&qr_payload_json(tunnel_url, &code)));
-        println!("\n  Tunnel URL: {tunnel_url}");
-    } else {
-        println!("  Enter this code in the Mainframe mobile app.");
-        println!("  No tunnel active — start daemon with TUNNEL=true for remote pairing.\n");
-    }
+    println!("{}", pairing_steps(tunnel_url.as_deref(), &code));
     println!("  Waiting for device to pair...");
 
     let device = wait_for_pairing(&client, &code, POLL_INTERVAL, PAIRING_WINDOW).await?;
@@ -124,10 +119,48 @@ fn format_pairing_header(code: &str) -> String {
     format!("\n  Pairing code: {code}\n  Expires in 5 minutes\n")
 }
 
-/// The JSON payload encoded into the pairing QR code, matching the mobile
-/// app's expected `{ url, code }` shape.
-fn qr_payload_json(tunnel_url: &str, code: &str) -> String {
-    json!({ "url": tunnel_url, "code": code }).to_string()
+/// The address a phone can reach this daemon on. The app refuses any other form.
+fn phone_origin(address: &str) -> Option<String> {
+    let url = Url::parse(address).ok()?;
+    let local = match url.host_str()? {
+        host if host == "localhost" || host.ends_with(".localhost") => true,
+        host => host
+            .trim_matches(['[', ']'])
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback() || ip.is_unspecified()),
+    };
+    let bare = url.path() == "/"
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && url.username().is_empty()
+        && url.password().is_none();
+    (url.scheme() == "https" && bare && !local).then(|| url.origin().ascii_serialization())
+}
+
+/// The link the Mainframe app opens when it scans the code.
+fn pair_link(origin: &str, code: &str) -> String {
+    let query = form_urlencoded::Serializer::new(String::new())
+        .append_pair("address", origin)
+        .append_pair("code", code)
+        .finish();
+    format!("mainframe://pair?{query}")
+}
+
+/// How to use the code on a phone, or what is missing before one can.
+fn pairing_steps(address: Option<&str>, code: &str) -> String {
+    if let Some(origin) = address.and_then(phone_origin) {
+        return format!(
+            "  Scan this with the Mainframe app, or type the address and the code:\n\n{}\n\n  Address: {origin}",
+            render_qr(&pair_link(&origin, code))
+        );
+    }
+    let problem = match address {
+        Some(address) => format!("{address} is not a public HTTPS address"),
+        None => "Mainframe doesn't know an HTTPS address for this computer".to_owned(),
+    };
+    format!(
+        "  {problem}.\n  If you have one, type it with the code, or start Mainframe with TUNNEL_URL set to get a QR code.\n  If you don't, turn on remote access in Mainframe's settings.\n"
+    )
 }
 
 /// The success message printed once the device pairs.

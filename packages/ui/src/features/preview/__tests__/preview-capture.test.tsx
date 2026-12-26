@@ -1,126 +1,68 @@
-/** Capturing a running preview into the message being written: whole page, region or element. */
 import { act, fireEvent, screen } from '@testing-library/react';
-import { beforeEach, expect, it } from 'vitest';
-import { useSandboxStore } from '@/store/sandbox';
-import { fakePreviewHandle } from './fake-preview-handle';
-import { get, mocks, native, query, renderPreview, sandbox, setStatus } from './preview-fixture';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { get, mocks, native, renderPreview, setStatus, SCOPE } from './preview-fixture';
 
+import { PreviewInstance } from '../PreviewInstance';
+
+let view: ReturnType<typeof renderPreview>;
 const PNG = 'data:image/png;base64,iVBORw==';
-const click = (name: string) => fireEvent.click(get(name));
-const isPressed = (name: string) => get(`toolbar-${name}`).getAttribute('aria-pressed') === 'true';
-const notes = () => screen.queryAllByTestId(/^preview-annotation-input-/);
-const capturePage = () => act(async () => click('toolbar-capture'));
-const pickElement = (rect: object, selector: string | null = '.btn', viewport = { x: 0, y: 0, w: 800, h: 600 }) =>
-  act(async () => native.page.inspected({ tabId: 't1', selector, rect, viewport } as never));
-const pickRegion = (region: { x: number; y: number; w: number; h: number } | null) =>
-  act(async () => native.page.regionPicked({ tabId: 't1', region }));
+const picker = () => get('toolbar-inspect');
+const element = () =>
+  native.page.inspected({
+    tabId: 't1',
+    selector: '.btn',
+    rect: { x: 5, y: 5, w: 790, h: 590 },
+    viewport: { w: 800, h: 600 },
+  } as never);
 
 beforeEach(async () => {
   await setStatus('running');
+  view = renderPreview();
 });
-
-it('shows a page capture to annotate over a still of the hidden webview, until it is cancelled', async () => {
-  renderPreview();
-  expect(native.handle.setVisible).toHaveBeenLastCalledWith(true);
-  await capturePage();
-  expect(native.handle.capture.mock.calls).toEqual([[], []]);
-  expect(sandbox().captures).toEqual([{ id: expect.any(String), type: 'screenshot', imageDataUrl: PNG }]);
-  expect(get('annotation-backdrop')).toHaveAttribute('src', PNG);
-  expect(native.handle.setVisible).toHaveBeenLastCalledWith(false);
-
-  click('annotation-cancel');
-  expect(query('annotation-popover')).not.toBeInTheDocument();
-  expect(query('annotation-backdrop')).not.toBeInTheDocument();
-  expect(sandbox().captures).toEqual([]);
-  expect(native.handle.setVisible).toHaveBeenLastCalledWith(true);
-});
-
-it('needs no still for a webview that stacks inside the page', async () => {
-  Object.assign(native, fakePreviewHandle(false));
-  renderPreview();
-  await capturePage();
-  expect(get('annotation-popover')).toBeInTheDocument();
-  expect(native.handle.capture).toHaveBeenCalledTimes(1);
-  expect(query('annotation-backdrop')).not.toBeInTheDocument();
-});
-
-it('adds an element and a region to the message with their notes, and keeps them while there is none', async () => {
-  renderPreview();
-  click('toolbar-inspect');
-  await pickElement({ x: 100, y: 100, w: 200, h: 50 });
-  expect(native.handle.capture).toHaveBeenNthCalledWith(1, { x: 80, y: 80, w: 240, h: 90 });
-  click('toolbar-region');
-  await pickRegion({ x: 10, y: 20, w: 30, h: 40 });
-  expect(native.handle.capture).toHaveBeenNthCalledWith(3, { x: 10, y: 20, w: 30, h: 40 });
-  expect(notes()).toHaveLength(2);
-  expect(get('annotation-list')).toHaveTextContent('.btn');
-  fireEvent.change(notes()[0]!, { target: { value: 'old' } });
-  fireEvent.change(notes()[0]!, { target: { value: 'new note' } });
-
-  mocks.addToDraft.mockReturnValueOnce(false);
-  expect(get('annotation-submit')).toHaveTextContent('Add to message');
-  click('annotation-submit');
-  expect(get('annotation-popover')).toBeInTheDocument();
-  expect(sandbox().captures).toHaveLength(2);
-
-  click('annotation-submit');
-  expect(mocks.addToDraft).toHaveBeenLastCalledWith([
-    { kind: 'capture', type: 'element', imageDataUrl: PNG, selector: '.btn', note: 'new note' },
-    { kind: 'capture', type: 'screenshot', imageDataUrl: PNG, region: { w: 30, h: 40 }, note: '' },
+it('adds successive picks directly to the draft until Escape', async () => {
+  fireEvent.click(picker());
+  // The native page view covers the body, so a hint in there is never seen.
+  expect(get('body-running')).not.toContainElement(get('inspect-active-indicator'));
+  await act(async () => element());
+  expect(native.handle.capture).toHaveBeenCalledWith({ x: 0, y: 0, w: 800, h: 600 });
+  expect(mocks.addToDraft).toHaveBeenCalledWith([
+    { kind: 'capture', type: 'element', selector: '.btn', imageDataUrl: PNG, note: '' },
   ]);
-  expect(sandbox().captures).toEqual([]);
-  expect(query('annotation-popover')).not.toBeInTheDocument();
-  expect(query('annotation-backdrop')).not.toBeInTheDocument();
+  await act(async () => native.page.regionPicked({ tabId: 't1', region: { x: 1, y: 2, w: 30, h: 40 } }));
+  expect(mocks.addToDraft).toHaveBeenCalledWith([
+    { kind: 'capture', type: 'screenshot', region: { w: 30, h: 40 }, imageDataUrl: PNG, note: '' },
+  ]);
+  expect(picker()).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByTestId('preview-annotation-popover')).toBeNull();
+  await act(async () => void fireEvent.keyDown(picker(), { key: 'Enter' }));
+  expect(mocks.addToDraft).toHaveBeenCalledTimes(3);
+  fireEvent.keyDown(picker(), { key: 'Escape' });
+  expect(picker()).toHaveAttribute('aria-pressed', 'false');
+  await act(async () => element());
+  expect(mocks.addToDraft).toHaveBeenCalledTimes(3);
 });
-
-it('closes when a project switch takes the captures, which keep their notes', async () => {
-  renderPreview();
-  await capturePage();
-  fireEvent.change(notes()[0]!, { target: { value: 'half a note' } });
-  const taken = sandbox().captures;
-  act(() => useSandboxStore.setState({ captures: [] }));
-  expect(query('annotation-popover')).not.toBeInTheDocument();
-  expect(query('annotation-backdrop')).not.toBeInTheDocument();
-  expect(native.handle.setVisible).toHaveBeenLastCalledWith(true);
-  expect(taken).toEqual([expect.objectContaining({ annotation: 'half a note' })]);
-});
-
-it('keeps an element capture inside the page', async () => {
-  renderPreview();
-  await pickElement({ x: 5, y: 5, w: 790, h: 590 });
-  expect(native.handle.capture).toHaveBeenNthCalledWith(1, { x: 0, y: 0, w: 800, h: 600 });
-});
-
-it('arms one picker at a time, and disarms it on a second click, a pick or an escape', async () => {
-  const { handle } = native;
-  renderPreview();
-  click('toolbar-inspect');
-  expect([isPressed('inspect'), isPressed('region')]).toEqual([true, false]);
-  expect(handle.startInspect).toHaveBeenCalledTimes(1);
-
-  click('toolbar-region');
-  expect([isPressed('inspect'), isPressed('region')]).toEqual([false, true]);
-  expect(handle.cancelInspect).toHaveBeenCalledTimes(1);
-  expect(handle.startRegionSelect).toHaveBeenCalledTimes(1);
-  await pickRegion(null);
-  expect(isPressed('region')).toBe(false);
-
-  click('toolbar-inspect');
-  click('toolbar-inspect');
-  expect(isPressed('inspect')).toBe(false);
-  expect(handle.cancelInspect).toHaveBeenCalledTimes(2);
-  expect(handle.startInspect).toHaveBeenCalledTimes(2);
-
-  click('toolbar-inspect');
-  await pickElement({}, null);
-  expect(isPressed('inspect')).toBe(false);
-  expect(handle.capture).not.toHaveBeenCalled();
-
-  click('toolbar-inspect');
-  await pickElement({ x: 48, y: 48, w: 416, h: 110 });
-  expect(isPressed('inspect')).toBe(false);
-  click('toolbar-region');
-  await pickRegion({ x: 1, y: 2, w: 3, h: 4 });
-  expect(isPressed('region')).toBe(false);
-  expect(notes()).toHaveLength(2);
+it.each(['a crash', 'closing the tab', 'switching sessions'])('drops late captures after %s', async (action) => {
+  let resolve!: (data: Uint8Array<ArrayBuffer>) => void;
+  native.handle.capture.mockReturnValueOnce(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  fireEvent.click(picker());
+  element();
+  const previous = mocks.addToDraft;
+  if (action === 'a crash') await setStatus('failed');
+  else if (action === 'closing the tab') view.unmount();
+  else {
+    mocks.place = { chatId: 'chat-2' };
+    mocks.addToDraft = vi.fn().mockReturnValue(true);
+    view.rerender(<PreviewInstance tabId="t1" config="web" visible scopeKey={SCOPE} port={3000} projectId="proj" />);
+    expect(picker()).toHaveAttribute('aria-pressed', 'false');
+  }
+  await act(async () => resolve(new Uint8Array()));
+  expect(mocks.addToDraft).not.toHaveBeenCalled();
+  expect(previous).not.toHaveBeenCalled();
+  if (action !== 'a crash') return;
+  expect(get('body-failed')).toHaveTextContent('web stopped with an error');
+  expect(screen.getByTestId('run-console-drawer-toggle')).toHaveAttribute('aria-expanded', 'true');
 });

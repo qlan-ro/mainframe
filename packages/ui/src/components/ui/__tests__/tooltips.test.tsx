@@ -71,31 +71,27 @@ it('TruncatedWithTooltip repeats its text only once that is cut off', async () =
   expect(await screen.findByRole('tooltip')).toHaveTextContent('a long label that gets clipped');
 });
 
-it('TruncatedWithTooltip always offers a richer tooltip: at once on focus, after the delay on every hover', async () => {
+it('TruncatedWithTooltip always offers a richer tooltip: after the delay on hover, at once on focus', async () => {
   vi.useFakeTimers();
   render(
     <TruncatedWithTooltip
       text="file.ts"
       tooltip="/workspace/file.ts"
       delayDuration={500}
-      skipDelayDuration={0}
       disableHoverableContent
       tabIndex={0}
     />,
   );
   const label = screen.getByText('file.ts');
+  fireEvent.pointerMove(label, { pointerType: 'mouse' });
+  await act(() => vi.advanceTimersByTimeAsync(499));
+  expect(tooltip()).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(tooltip()).toHaveTextContent('/workspace/file.ts');
+  fireEvent.pointerLeave(label, { pointerType: 'mouse' });
+  expect(tooltip()).toBeNull();
   fireEvent.focus(label);
   expect(tooltip()).toHaveTextContent('/workspace/file.ts');
-  fireEvent.blur(label);
-  for (const visit of ['first', 'second']) {
-    fireEvent.pointerMove(label, { pointerType: 'mouse' });
-    await act(() => vi.advanceTimersByTimeAsync(499));
-    expect(tooltip(), `${visit} hover`).toBeNull();
-    await act(() => vi.advanceTimersByTimeAsync(1));
-    expect(tooltip(), `${visit} hover`).toHaveTextContent('/workspace/file.ts');
-    fireEvent.pointerLeave(label, { pointerType: 'mouse' });
-    await act(() => vi.advanceTimersByTimeAsync(1));
-  }
 });
 
 it('waits once across labels and cards and resets when the pointer leaves', async () => {
@@ -248,7 +244,7 @@ it('opens a cut-off name with its own control, one at a time, and not with the p
   }
 });
 
-it('opens no label for a row that takes the focus from a press', async () => {
+it('opens no label for a row that takes the focus from a press, and one for the keyboard after a drag', async () => {
   const user = userEvent.setup();
   sizeLabels()(100);
   render(
@@ -256,9 +252,15 @@ it('opens no label for a row that takes the focus from a press', async () => {
       <FadeLabel>Reconcile the November export</FadeLabel>
     </button>,
   );
-  await user.click(screen.getByRole('button'));
-  expect(screen.getByRole('button')).toHaveFocus();
+  const row = screen.getByRole('button');
+  await user.click(row);
+  expect(row).toHaveFocus();
   expect(tooltip()).toBeNull();
+  fireEvent.pointerDown(row);
+  fireEvent.pointerCancel(row);
+  act(() => row.blur());
+  await user.tab();
+  expect(tooltip()).toHaveTextContent('Reconcile the November export');
 });
 
 it('shows one card at a time while the pointer goes down a list', async () => {

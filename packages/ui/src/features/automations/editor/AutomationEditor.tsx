@@ -4,9 +4,10 @@
  * decides whether to mount it.
  */
 import { useMemo, useState } from 'react';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { AutomationCreateInput, AutomationSummary } from '../contract';
-import { useAutomationsNav } from '../data/use-automations-nav';
+import { dropWaitingEditor, useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
 import { builtinTokens, triggerTokens } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
@@ -96,7 +97,7 @@ function EditorBody({
   );
 }
 
-/** Sends the draft to the daemon; resolves with the stored automation, or `null`. */
+/** Sends the draft to the daemon; resolves with the stored automation, or `null` when that failed or the worker changed. */
 function useSaveAutomation({ draft, projectId, setSaveIssues }: Editor) {
   const editorTarget = useAutomationsNav((s) => s.editorTarget);
   const catalog = useAutomationsStore((s) => s.catalog);
@@ -106,6 +107,7 @@ function useSaveAutomation({ draft, projectId, setSaveIssues }: Editor) {
 
   async function save(): Promise<AutomationSummary | null> {
     if (saving) return null;
+    const workerId = getActiveDaemon().id;
     setSaving(true);
     try {
       const input = toInput(draft, projectId, definitionToSave(draft.definition, catalog, projectId));
@@ -113,6 +115,10 @@ function useSaveAutomation({ draft, projectId, setSaveIssues }: Editor) {
         editorTarget?.mode === 'edit'
           ? await gateway.updateAutomation(editorTarget.automationId, input)
           : await gateway.createAutomation(input);
+      if (workerId !== getActiveDaemon().id) {
+        dropWaitingEditor(workerId);
+        return null;
+      }
       patchDefinition(stored);
       return stored;
     } catch (err) {

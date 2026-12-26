@@ -3,7 +3,6 @@
  * menu's Rename… item — forms don't live inside Radix menus).
  */
 import { useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -40,7 +39,7 @@ export function RenameBranchDialog({ open, onOpenChange, target, onSubmit, busy 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="git-rename-view" className="sm:max-w-sm">
+      <DialogContent data-testid="git-rename-view" className="sm:max-w-sm" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="min-w-0">
             Rename branch <span className="font-normal text-muted-foreground">'{target}'</span>
@@ -63,8 +62,7 @@ export function RenameBranchDialog({ open, onOpenChange, target, onSubmit, busy 
           <Button data-testid="git-rename-cancel" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button data-testid="git-rename-submit" onClick={submit} disabled={busy || !value.trim()}>
-            {busy && <Loader2 className="size-3 animate-spin" />}
+          <Button data-testid="git-rename-submit" onClick={submit} busy={busy} disabled={!value.trim()}>
             Rename
           </Button>
         </DialogFooter>

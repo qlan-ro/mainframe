@@ -142,6 +142,13 @@ export const SHORTCUTS = [
     group: 'Workspace',
   },
   {
+    id: 'workspace.search-files',
+    chord: { code: 'KeyP', mod: true },
+    label: 'Search project files',
+    group: 'Workspace',
+    modalYielding: true,
+  },
+  {
     id: 'workspace.new-terminal',
     // ⌘J is VS Code's Toggle Panel, which is where its terminal lives — the
     // habit issue #374 asked for. Here it opens a terminal outright; the
@@ -157,6 +164,13 @@ export const SHORTCUTS = [
     chord: { code: 'KeyT', mod: true },
     label: 'New browser tab',
     group: 'Workspace',
+  },
+  {
+    id: 'workspace.comment',
+    chord: { code: 'KeyM', mod: true, shift: true },
+    label: 'Comment on the line you are on in a file',
+    group: 'Workspace',
+    fixed: true,
   },
   {
     id: 'app.search-palette',

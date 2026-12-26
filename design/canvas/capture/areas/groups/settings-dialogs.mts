@@ -63,7 +63,7 @@ function branch(action: string) {
   return async (p: Page) => {
     await escape(p);
     await click(p, 'composer-branch');
-    await click(p, 'git-branch-row-release');
+    await click(p, 'git-branch-actions-release');
     await click(p, 'git-submenu-' + action);
   };
 }

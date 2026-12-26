@@ -15,6 +15,7 @@ import { AttachmentPrimitive, ComposerPrimitive, useAui, useAuiState } from '@as
 import { AttachmentPreviewDialog, useAttachmentSrc } from '@/components/ui/assistant-ui/attachment';
 import { AttachmentTrigger } from '@/components/ui/attachment';
 import { formatBytes } from '@/features/viewers/viewer-status';
+import { usePlaceDraftNotes } from '@/features/review/use-place-draft-notes';
 import { fileExtMeta } from '../../messages/file-ext-colors';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { useDraftItems } from '../draft-content/draft-content-store';
@@ -130,12 +131,20 @@ function useFocusOnAdd() {
   return { ref, editing, setEditing };
 }
 
+/** Keeps the comments on their code while the message is written: a file may change before it is sent. */
+function PlacedNotes() {
+  const typing = useAuiState((s) => s.composer.text !== '');
+  usePlaceDraftNotes(true, typing);
+  return null;
+}
+
 /**
  * The strip itself. `empty:hidden` and the margin sit on the SAME element so an
  * empty strip costs no space. Past four rows it
  * scrolls, with the fifth showing.
  */
 export function ComposerAttachments({ insertAsText }: { insertAsText?: InsertPasteAsText }) {
+  const noted = useDraftItems(useActiveThreadId()).some((item) => item.kind === 'code' && item.anchor);
   const { ref, editing, setEditing } = useFocusOnAdd();
   return (
     <div
@@ -148,6 +157,7 @@ export function ComposerAttachments({ insertAsText }: { insertAsText?: InsertPas
       </ComposerPrimitive.Attachments>
       <DraftContentTiles editing={editing} setEditing={setEditing} />
       <FileReferenceTile />
+      {noted && <PlacedNotes />}
     </div>
   );
 }

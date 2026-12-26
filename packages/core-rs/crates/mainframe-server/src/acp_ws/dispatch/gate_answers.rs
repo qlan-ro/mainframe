@@ -7,12 +7,16 @@
 use mainframe_acp::{AnswerOutcome, GateAnswerError, deny_gate, parse_gate_reply};
 use mainframe_chat::permission_handler::PermissionError;
 use mainframe_types::acp::jsonrpc::{JsonRpcOutcome, JsonRpcResponse, RequestId};
+use mainframe_types::acp::update::{Notice, NoticeSeverity, SessionUpdate};
 use mainframe_types::adapter::ControlResponse;
 use tracing::{debug, warn};
 
 use super::super::facade_conn::{FacadeConnection, PendingGate};
 use super::super::hub::FacadeHub;
 use super::super::ports::GatePort;
+
+const ANSWERING: &str = "Another answer to this request is already on its way.";
+const SETTLED: &str = "This request is no longer waiting for an answer.";
 
 pub(super) async fn handle_gate_answer(
     response: JsonRpcResponse,
@@ -26,6 +30,11 @@ pub(super) async fn handle_gate_answer(
     };
     let Some(pending) = connection.peek_gate(&rpc_id) else {
         debug!(rpc_id, "answer to a gate no longer open here dropped");
+        if is_an_answer(&response.outcome)
+            && let Some(chat_id) = connection.take_settled_gate(&rpc_id)
+        {
+            say_unused(connection, &chat_id, SETTLED);
+        }
         return;
     };
     let control = match response.outcome {
@@ -40,6 +49,38 @@ pub(super) async fn handle_gate_answer(
         }
     };
     apply_control_response(&rpc_id, pending, control, hub, ports, connection).await;
+}
+
+/// A client also replies when its request is withdrawn; nobody chose that.
+fn is_an_answer(outcome: &JsonRpcOutcome) -> bool {
+    let JsonRpcOutcome::Result { result } = outcome else {
+        return false;
+    };
+    result["outcome"]["outcome"] == "selected"
+        || result["action"] == "accept"
+        || result["action"] == "decline"
+}
+
+fn say_unused(connection: &FacadeConnection, chat_id: &str, why: &str) {
+    let notice =
+        Notice::new(NoticeSeverity::Warning, "Your answer wasn’t used").with_description(why);
+    connection.send_update(chat_id, SessionUpdate::Notice(notice));
+}
+
+/// Another answer won, or may still fail: say so, and ask again while the
+/// request is open.
+fn hand_back(rpc_id: &str, pending: &PendingGate, hub: &FacadeHub, connection: &FacadeConnection) {
+    let (chat_id, request) = (&pending.chat_id, &pending.request);
+    let settled = || hub.is_gate_resolved(chat_id, &request.request_id);
+    if settled() {
+        return say_unused(connection, chat_id, SETTLED);
+    }
+    connection.deliver_gate(chat_id, request);
+    // Settled in between, it missed the withdrawal every other holder got.
+    if settled() {
+        connection.settle_gate(rpc_id);
+    }
+    say_unused(connection, chat_id, ANSWERING);
 }
 
 fn decide(rpc_id: &str, pending: &PendingGate, result: serde_json::Value) -> ControlResponse {
@@ -70,7 +111,8 @@ async fn apply_control_response(
     connection.remove_gate(rpc_id);
     match hub.claim_gate(&pending.chat_id, &request_id) {
         AnswerOutcome::AlreadyResolved => {
-            debug!(rpc_id, "late answer to a resolved gate");
+            debug!(rpc_id, "answer behind another one");
+            hand_back(rpc_id, &pending, hub, connection);
         }
         AnswerOutcome::Apply => {
             if let Err(err) = ports.respond_to_permission(&pending.chat_id, control).await {
@@ -78,14 +120,15 @@ async fn apply_control_response(
                 // transport failure must not strand the CLI on a gate the
                 // client believes it already answered.
                 hub.release_gate(&pending.chat_id, &request_id);
-                if matches!(
-                    err,
-                    PermissionError::BackgroundWork(_) | PermissionError::ModeRefused(_)
-                ) {
+                match err {
+                    PermissionError::AlreadyAnswering => {
+                        hand_back(rpc_id, &pending, hub, connection);
+                    }
                     // The client let go of the request when it answered.
-                    connection.deliver_gate(&pending.chat_id, &pending.request);
-                } else {
-                    connection.restore_gate(rpc_id, pending);
+                    PermissionError::BackgroundWork(_) | PermissionError::ModeRefused(_) => {
+                        connection.deliver_gate(&pending.chat_id, &pending.request);
+                    }
+                    _ => connection.restore_gate(rpc_id, pending),
                 }
                 warn!(rpc_id, error = %err, "respond_to_permission failed");
             }

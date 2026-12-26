@@ -52,8 +52,11 @@ it.each([
     ['viewer-unsupported-open', openPath],
     ['viewer-shell-reveal-finder', showItemInFolder],
   ] as const) {
+    if (testId === 'viewer-shell-reveal-finder') await userEvent.click(screen.getByTestId('viewer-menu'));
     const button = screen.getByTestId(testId);
-    expect(button.hasAttribute('disabled'), testId).toBe(absolute === null);
+    expect(button.hasAttribute('disabled') || button.getAttribute('aria-disabled') === 'true', testId).toBe(
+      absolute === null,
+    );
     await userEvent.click(button);
     expect(action.mock.calls, testId).toEqual(absolute === null ? [] : [[absolute]]);
   }
@@ -68,6 +71,7 @@ it('names the file it cannot preview, and reveals it in the tree from the card a
   expect(screen.getByTestId('viewer-shell-status')).toHaveTextContent('ZIP · No preview');
 
   await userEvent.click(screen.getByTestId('viewer-unsupported-reveal'));
+  await userEvent.click(screen.getByTestId('viewer-menu'));
   await userEvent.click(screen.getByTestId('viewer-shell-reveal'));
   unsubscribe();
   const reveal = { type: 'reveal-file', resolved: true, path: '/a/archive.zip' };

@@ -5,9 +5,9 @@
 
 use std::sync::{Arc, OnceLock};
 
+use mainframe_acp::OptInNotification;
 use mainframe_acp::encoder::delta::EncodedDelta;
 use mainframe_acp::encoder::{self, EncodedItem};
-use mainframe_acp::{OptInNotification, gate_request_id, rpc};
 use mainframe_chat::chat_surface::{ChatSurface, ChatSurfaceEvent, TurnStopReason};
 use mainframe_display::DisplayDelta;
 use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, RetryMarker, UsageMeta};
@@ -139,11 +139,8 @@ impl FacadeHub {
         self.rows_gate_resolved(chat_id, request_id);
         let rpc_id = super::rpc_id_string(request_id);
         self.apply_stream_op(chat_id, StreamOp::GateSettled(rpc_id.clone()));
-        let withdrawal = rpc::cancel_request_notification(&gate_request_id(request_id));
         for entry in self.connections.iter() {
-            let connection = entry.value();
-            if connection.remove_gate(&rpc_id).is_some() {
-                connection.send_json(&withdrawal);
+            if entry.value().settle_gate(&rpc_id) {
                 debug!(chat_id, request_id, "pending gate withdrawn");
             }
         }

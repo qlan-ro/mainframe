@@ -101,19 +101,20 @@ test.describe('§mcp-delegate (mock CLI calls the real /mcp endpoint)', () => {
     await expect(tab).toContainText('Review the diff for data races', { timeout: 15_000 });
     await expect(page.locator('[data-surface="chat"]').getByTestId('chat-tool-delegate-task-card')).toBeVisible();
 
-    const header = tab.locator('[data-testid^="workspace-chat-header-"]');
+    const header = tab.locator('[data-testid^="workspace-chat-footer-"]');
     await expect(header).toContainText('Delegated task');
     await expect(page.getByTestId('sessions-row')).toHaveCount(1);
   });
 
   test('its tab says that the task completed, and offers no Stop', async () => {
-    const header = app.page.locator('[data-testid^="workspace-chat-header-"]');
+    const header = app.page.locator('[data-testid^="workspace-chat-footer-"]');
     await expect(header.locator('[data-testid^="workspace-chat-status-"]')).toHaveAttribute('data-status', 'completed');
     await expect(header.locator('[data-testid^="workspace-chat-stop-"]')).toHaveCount(0);
   });
 
   test('moved to the chat column, the child links back to its delegator', async () => {
     const { page } = app;
+    await page.locator('[data-testid^="workspace-actions-chat-"]').click();
     await page.locator('[data-testid^="workspace-chat-promote-"]').click();
     const parentLink = page.getByTestId('session-action-parent');
     await expect(parentLink).toHaveAccessibleName(/Delegated by/, { timeout: 15_000 });

@@ -15,7 +15,6 @@ import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-co
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { sessionReferencesFor, useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { useProjectsStore } from '@/store/projects';
-import { useSandboxStore } from '@/store/sandbox';
 import { getDraftConfig, patchDraftConfig, setDraftConfig, type DraftCfg } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
 import { endDraftGenerations } from '../draft-generation';
@@ -45,7 +44,6 @@ beforeEach(() => {
   useDraftContent.setState({ byThread: {} });
   useComposerSegments.setState({ byThread: {} });
   useSessionReferences.setState({ byThread: {} });
-  useSandboxStore.setState({ captures: [] });
   useProjectsStore.setState({
     projects: [
       { id: 'atlas', name: 'atlas-web', path: '/p/atlas' },
@@ -64,13 +62,11 @@ it('leaves what belongs to the old project, says so, and Undo restores it', () =
 
   useDraftContent.getState().add(ID, [CAPTURE, CODE]);
   useSessionReferences.getState().record(ID, 'Prior', '/logs/prior.jsonl');
-  useSandboxStore.getState().addCapture({ type: 'screenshot', imageDataUrl: 'data:image/png;base64,B' });
   move(BEACON);
   expect(items()).toEqual([]);
-  expect(useSandboxStore.getState().captures).toEqual([]);
   expect(sessionReferencesFor(ID).size).toBe(0);
   expect(useComposerSegments.getState().byThread[ID]).toBe(quotes);
-  expect(lastToast()[1].description).toBe('Removed 2 captures, 1 code note and 1 session mention from atlas-web');
+  expect(lastToast()[1].description).toBe('Removed 1 capture, 1 code note and 1 session mention from atlas-web');
   expect(lastToast()[1].duration).toBeGreaterThan(10_000);
 
   undo();
@@ -78,7 +74,6 @@ it('leaves what belongs to the old project, says so, and Undo restores it', () =
   expect(useNewThreadReady.getState().isReady(ID)).toBe(true);
   expect(items()).toEqual(['c', 'n']);
   expect(Object.fromEntries(sessionReferencesFor(ID))).toEqual({ Prior: '/logs/prior.jsonl' });
-  expect(useSandboxStore.getState().captures).toHaveLength(1);
   expect(toast.info).toHaveBeenCalledTimes(1);
 });
 

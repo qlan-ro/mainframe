@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use mainframe_chat::chat_surface::{ChatSurface as _, ChatSurfaceEvent};
 use mainframe_chat::permission_handler::PermissionError;
 use mainframe_types::acp::jsonrpc::JsonRpcErrorObject;
 use mainframe_types::adapter::{ControlBehavior, ControlRequest, ControlResponse};
@@ -190,5 +191,74 @@ async fn an_answer_that_approves_nothing_denies_the_gate_once() {
             .collect();
         assert_eq!(denies, vec![("req-1", ControlBehavior::Deny)], "{case}");
         assert!(connection.peek_gate(&rpc_id).is_none(), "{case}");
+    }
+}
+
+fn frames_of(frames: &mut tokio::sync::mpsc::UnboundedReceiver<String>) -> Vec<Value> {
+    std::iter::from_fn(|| frames.try_recv().ok())
+        .map(|frame| serde_json::from_str(&frame).unwrap())
+        .collect()
+}
+
+fn notice(description: &str) -> Value {
+    json!({
+        "sessionUpdate": "notice", "severity": "warning",
+        "title": "Your answer wasn’t used", "description": description,
+    })
+}
+
+/// Another client's answer is being applied, which may still fail: the
+/// request comes back to this client, which is told why.
+#[tokio::test]
+async fn an_answer_behind_another_clients_is_said_and_the_request_comes_back() {
+    let (hub, connection, rpc_id, mut frames) = receiving_a_gate();
+    let asked = frames_of(&mut frames).remove(0);
+    hub.claim_gate("chat-1", "req-1");
+    let ports = FlakyPort::new(0);
+
+    handle_gate_answer(reply(&rpc_id, allow_once()), &hub, &ports, &connection).await;
+
+    let sent = frames_of(&mut frames);
+    assert_eq!(ports.call_count(), 0);
+    assert_eq!(sent[0], asked);
+    assert_eq!(
+        sent[1]["params"]["update"],
+        notice("Another answer to this request is already on its way.")
+    );
+
+    hub.release_gate("chat-1", "req-1");
+    handle_gate_answer(reply(&rpc_id, allow_once()), &hub, &ports, &connection).await;
+    assert_eq!(ports.call_count(), 1);
+}
+
+/// The withdrawal and this client's answer cross on the wire. The client's own
+/// reply to a withdrawal says nothing: nobody answered with it.
+#[tokio::test]
+async fn an_answer_to_a_settled_request_is_said_to_be_unused() {
+    let withdrawn = json!({ "outcome": { "outcome": "cancelled" } });
+    for (answer, said) in [
+        (
+            allow_once(),
+            vec![notice("This request is no longer waiting for an answer.")],
+        ),
+        (withdrawn, vec![]),
+    ] {
+        let (hub, connection, rpc_id, mut frames) = receiving_a_gate();
+        hub.on_chat_surface_event(ChatSurfaceEvent::GateResolved {
+            chat_id: "chat-1".to_string(),
+            request_id: "req-1".to_string(),
+        });
+        frames_of(&mut frames);
+
+        let ports = FlakyPort::new(0);
+        handle_gate_answer(reply(&rpc_id, answer.clone()), &hub, &ports, &connection).await;
+        handle_gate_answer(reply(&rpc_id, answer), &hub, &ports, &connection).await;
+
+        let updates: Vec<Value> = frames_of(&mut frames)
+            .into_iter()
+            .map(|frame| frame["params"]["update"].clone())
+            .collect();
+        assert_eq!(updates, said);
+        assert_eq!(ports.call_count(), 0);
     }
 }

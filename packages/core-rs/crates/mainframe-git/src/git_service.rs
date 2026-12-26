@@ -25,12 +25,13 @@ mod branches;
 mod commit;
 mod commit_all;
 mod operation;
+mod operation_branches;
+mod preview;
 mod push;
 mod revs;
 mod submodule;
 mod sync;
 mod tree_state;
-mod update;
 
 pub use tree_state::{ListedFile, WorkingTree};
 

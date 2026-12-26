@@ -14,6 +14,7 @@ import { sessionRows } from '@/features/sessions/runtime/session-rows';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { requestGitConfirm } from './git-confirm';
 import type { BranchBusy } from './use-branch-busy';
+import { isSameWorktree } from './worktree-resolve';
 
 export interface WorktreeActionsProps {
   port: number;
@@ -32,19 +33,14 @@ export interface WorktreeActions {
   ) => Promise<boolean>;
 }
 
-const folderName = (path: string) => path.split('/').pop();
-
-/**
- * The paths its sessions, and so their files, know the worktree by. Git names the real path, which
- * differs when the project was opened through a symlink. A branch is checked out in one worktree only.
- */
-function sessionPathsOf(projectId: string, path: string, branchName: string | undefined): string[] {
-  if (!branchName) return [];
+/** The paths its sessions, and so their files, know the worktree by. */
+function sessionPathsOf(projectId: string, path: string, branch: string | undefined): string[] {
+  if (!branch) return [];
   return [...sessionRows.all().values()].flatMap(({ custom }) => {
     const session = custom as Partial<SessionCustom> | undefined;
     const known = session?.worktreePath;
-    const same = session?.projectId === projectId && session.branchName === branchName;
-    return known && same && folderName(known) === folderName(path) ? [known] : [];
+    if (!known || session.projectId !== projectId || session.branchName !== branch) return [];
+    return isSameWorktree({ path: known, branch }, { path, branch }) ? [known] : [];
   });
 }
 
