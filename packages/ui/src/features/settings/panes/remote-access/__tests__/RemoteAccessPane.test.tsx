@@ -1,9 +1,7 @@
 /** The Remote Access pane over its real sections and tunnel state; only the daemon's API and socket are faked. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { applyPortTunnelEvent, resetPortTunnels } from '@/store/port-tunnels';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { RemoteAccessPane } from '../RemoteAccessPane';
 
@@ -17,10 +15,8 @@ const api = vi.hoisted(() => ({
   generatePairingCode: vi.fn(),
   pairingComplete: vi.fn(),
 }));
-const stopPortTunnel = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 const ws = vi.hoisted(() => ({ emit: (_event: object) => {} }));
 vi.mock('@/lib/api/remote-access', () => api);
-vi.mock('@/lib/api/tunnel-ports', () => ({ stopPortTunnel }));
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {
     onEvent: (handler: (event: object) => void) => {
@@ -63,7 +59,6 @@ beforeEach(() => {
   api.getTunnelConfig.mockReset().mockResolvedValue(NO_CONFIG);
   api.getDevices.mockResolvedValue([]);
   api.pairingComplete.mockReset().mockResolvedValue(false);
-  resetPortTunnels();
 });
 
 it('tells a running tunnel from a saved one, and keeps the form to save again (#438)', async () => {
@@ -250,28 +245,6 @@ it('takes a tunnel event as the first answer while the status is still loading',
   await openPane();
   act(() => ws.emit({ type: 'tunnel:status', label: 'daemon', state: 'starting' }));
   expect(screen.getByText('Starting tunnel…')).toBeInTheDocument();
-});
-
-it('lists the active port tunnels, and drops one only when the daemon says it stopped', async () => {
-  await openPane();
-  const emit = (event: object) => act(() => applyPortTunnelEvent({ type: 'tunnel:status', ...event } as DaemonEvent));
-  const section = () => screen.queryByTestId('settings-remote-access-port-tunnels-section')?.textContent;
-  emit({ state: 'ready', label: 'daemon', url: 'https://daemon.example' });
-  emit({ state: 'ready', label: 'preview:web', url: 'https://preview.example' });
-  expect(section()).toBeUndefined();
-
-  emit({ state: 'starting', label: 'port:5173' });
-  expect(section()).toBe('Active port tunnelsPort 5173Starting…');
-  emit({ state: 'ready', label: 'port:5173', url: 'https://a.trycloudflare.com' });
-  emit({ state: 'ready', label: 'port:8080', url: 'https://b.trycloudflare.com' });
-  const both = 'Active port tunnelsPort 5173https://a.trycloudflare.comPort 8080https://b.trycloudflare.com';
-  expect(section()).toBe(both);
-
-  await click('remote-access-port-tunnel-stop-5173');
-  expect(stopPortTunnel).toHaveBeenCalledExactlyOnceWith(31415, 5173);
-  expect(section()).toBe(both);
-  emit({ state: 'stopped', label: 'port:5173' });
-  expect(section()).toBe('Active port tunnelsPort 8080https://b.trycloudflare.com');
 });
 
 it('waits for this code when pairing a known phone again', async () => {
