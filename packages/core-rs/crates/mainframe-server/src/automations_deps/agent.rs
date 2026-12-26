@@ -11,7 +11,7 @@ use mainframe_automations::ports::{
 use mainframe_chat::chat_manager::SendError;
 use mainframe_types::BoxFuture;
 use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
-use tokio::sync::broadcast;
+use tokio::sync::{Notify, broadcast};
 
 use crate::ctx::GitFactory;
 use crate::db::Db;
@@ -28,6 +28,8 @@ pub struct DaemonAgentPort {
     /// Receivers subscribed BEFORE the prompt send, so a session that
     /// finishes instantly cannot slip between send and the watch call.
     pending: StdMutex<HashMap<String, broadcast::Receiver<DaemonEvent>>>,
+    /// Corrections waiting for a restart to be called off, each with what ends its wait.
+    waiting: StdMutex<HashMap<String, Arc<Notify>>>,
 }
 
 impl DaemonAgentPort {
@@ -42,7 +44,8 @@ impl DaemonAgentPort {
             broadcast,
             db,
             git,
-            pending: StdMutex::new(HashMap::new()),
+            pending: StdMutex::default(),
+            waiting: StdMutex::default(),
         }
     }
 
@@ -132,6 +135,21 @@ impl DaemonAgentPort {
                 }
             }
         }
+    }
+
+    /// Returns once no restart is pending, or fails when the run is cancelled meanwhile.
+    async fn wait_out_restart(&self, chat_id: &str) -> Result<(), AgentPortError> {
+        let cancelled = Arc::new(Notify::new());
+        self.waiting
+            .lock_recover()
+            .insert(chat_id.to_owned(), cancelled.clone());
+        let waited = tokio::select! {
+            biased;
+            () = cancelled.notified() => Err(AgentPortError("agent chat stopped".to_string())),
+            () = self.chats.restart_over() => Ok(()),
+        };
+        self.waiting.lock_recover().remove(chat_id);
+        waited
     }
 
     async fn outcome(&self, chat_id: &str, reason: ChatUpdatedReason) -> AgentOutcome {
@@ -239,17 +257,23 @@ impl AgentPort for DaemonAgentPort {
         correction: &'a str,
     ) -> BoxFuture<'a, Result<AgentOutcome, AgentPortError>> {
         Box::pin(async move {
-            let rx = self.broadcast.subscribe();
-            self.chats
-                .send_message(chat_id, correction)
-                .await
-                .map_err(step_error)?;
-            self.wait_terminal(chat_id, rx).await
+            loop {
+                self.wait_out_restart(chat_id).await?;
+                let rx = self.broadcast.subscribe();
+                match self.chats.send_message(chat_id, correction).await {
+                    Err(SendError::Restarting) => {}
+                    Err(err) => return Err(step_error(err)),
+                    Ok(()) => return self.wait_terminal(chat_id, rx).await,
+                }
+            }
         })
     }
 
     fn cancel<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<(), AgentPortError>> {
         Box::pin(async move {
+            if let Some(waiting) = self.waiting.lock_recover().remove(chat_id) {
+                waiting.notify_one();
+            }
             self.chats.interrupt(chat_id).await;
             Ok(())
         })

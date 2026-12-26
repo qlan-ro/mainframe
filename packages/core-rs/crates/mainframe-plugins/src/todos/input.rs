@@ -95,6 +95,19 @@ pub(crate) struct PatchTodo {
 }
 
 impl PatchTodo {
+    /// Closes the todo as done, not for a reason. An older client names the reason as the type.
+    pub fn completes(&self) -> bool {
+        let old_reason = self
+            .type_field
+            .as_ref()
+            .is_some_and(TodoType::is_old_reason);
+        self.status == Some(TodoStatus::Done)
+            && match &self.resolution {
+                Some(reason) => reason.is_none(),
+                None => !old_reason,
+            }
+    }
+
     /// A non-object body patches nothing (only `updated_at` moves); an empty
     /// `title` or an enum value outside the known set is rejected.
     pub fn parse(value: &Value) -> Option<Self> {

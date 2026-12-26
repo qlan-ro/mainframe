@@ -18,18 +18,18 @@ it('waits for the local check, then offers sign-in after the requested install',
     ...host,
     shell: { ...host.shell, openExternal },
     daemon: { ...host.daemon, port: async () => 31524 },
-    app: { ...host.app, getLocalProviderSetupToken: async () => crypto.randomUUID() },
+    app: { ...host.app, getLocalProviderSetupToken: async () => 'app-token' },
   });
   const adapters = (installed: boolean) => ({ claude: { id: 'claude', installed } as AdapterInfo });
   let installed = false;
   let signingIn = false;
   const signInUrl = 'https://example.test/sign-in';
-  const rows = () => [
+  const rows = (forApp = false) => [
     {
       provider: 'claude',
       installed,
       account: 'signed-out',
-      run: signingIn ? { state: 'running', step: 'sign-in', signInUrl } : undefined,
+      run: signingIn ? { state: 'running', step: 'sign-in', ...(forApp && { signInUrl }) } : undefined,
     },
     { provider: 'codex', installed: false, account: 'unknown' },
   ];
@@ -40,7 +40,7 @@ it('waits for the local check, then offers sign-in after the requested install',
       ? Object.values(adapters(installed))
       : url.endsWith('/install') || url.endsWith('/sign-in')
         ? rows()[0]
-        : rows();
+        : rows(new Headers(init.headers).get('authorization') === 'Bearer app-token');
     return Response.json({ success: true, data });
   });
   render(<ProviderSetup />);

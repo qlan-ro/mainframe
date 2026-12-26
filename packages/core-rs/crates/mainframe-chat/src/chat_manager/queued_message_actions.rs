@@ -53,6 +53,8 @@ impl ChatManager {
             return Err(SendError::QueuedMessageGone);
         };
 
+        // Before the original is taken back: its edit could not be sent.
+        self.refuse_while_restarting()?;
         let cancelled = session.cancel_queued_message(r.uuid.clone()).await?;
         if !cancelled {
             info!(

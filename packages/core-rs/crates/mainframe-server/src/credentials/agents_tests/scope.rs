@@ -217,7 +217,7 @@ async fn an_unused_one_time_grant_stops_counting_after_an_hour() {
         agent.approve().await;
         assert_eq!(agent.asks(&w.chat, "GET").await, Approval::Approved);
         let aged = move |db: &DatabaseManager| {
-            let sql = "UPDATE credential_grants SET created_at =
+            let sql = "UPDATE credential_approvals SET created_at =
                  strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?1)";
             Ok(db
                 .connection()
