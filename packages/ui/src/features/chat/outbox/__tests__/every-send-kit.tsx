@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 /** Every way to send, over the real composers, controllers and outbox. Only the daemon and the storage are fakes. */
 import {
   aui,
@@ -142,7 +143,7 @@ export async function restart(sent: Sent) {
 
 // ── The ways to send ─────────────────────────────────────────────────────────
 
-export const show = () => mount();
+export const show = (extra?: ReactNode) => mount(extra);
 
 const attach = () =>
   act(async () => {
@@ -161,8 +162,8 @@ async function write(words = WORDS) {
 
 const chatOf = (thread: string) => chatControllerRegistry.get(thread)!.getDaemonId()!;
 /** A chat with a message in it, on screen. */
-export async function openChat(running = false): Promise<string> {
-  show();
+export async function openChat(running = false, extra?: ReactNode): Promise<string> {
+  show(extra);
   const thread = await openDraft();
   await type('hello');
   await send();

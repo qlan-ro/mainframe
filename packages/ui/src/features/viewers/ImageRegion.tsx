@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
-import { watchPlace } from '@/features/sessions/new-thread/draft-place';
+import { draftGeneration } from '@/features/sessions/new-thread/draft-generation';
 import { useAddToDraft } from '@/features/chat/composer/draft-content/use-add-to-draft';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -35,7 +35,7 @@ function crop(image: HTMLImageElement, area: ReturnType<typeof rect>) {
   return { imageDataUrl, region: { w: canvas.width, h: canvas.height } };
 }
 
-const destination = (thread?: string) => ({ thread, current: thread ? watchPlace(thread) : () => false });
+const destination = (thread?: string) => ({ thread, generation: draftGeneration(thread ?? '') });
 type Destination = ReturnType<typeof destination>;
 function useSelection() {
   const thread = useActiveThreadId();
@@ -70,7 +70,14 @@ export function ImageRegion({ close }: { close: () => void }) {
   const add = useAddToDraft();
   const [note, setNote] = useState('');
   function attach() {
-    if (!selected || thread !== selected.target.thread || !selected.target.current()) return close();
+    if (!selected) return;
+    const { target } = selected;
+    if (thread !== target.thread || target.generation !== draftGeneration(thread ?? '')) {
+      mfToast.warning('This picture belongs to another session or folder', {
+        description: 'Copy your note, then select the picture again.',
+      });
+      return;
+    }
     if (add([{ kind: 'capture', type: 'screenshot', ...selected.image, note }])) close();
   }
   return (
