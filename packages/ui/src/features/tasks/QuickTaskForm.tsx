@@ -1,29 +1,11 @@
-/**
- * QuickTaskForm — the quick-add body: type, title, details (paste an image to
- * attach), priority, and ⌘↵ to create. `useQuickTask` owns the draft; the
- * dialog owns the frame and the project.
- */
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Segmented } from '@/components/ui/segmented';
 import { Textarea } from '@/components/ui/textarea';
 import type { PendingAttachment } from './sidebar/use-task-attachments';
-import { PRIORITY_NAMES, TYPE_NAMES } from './task-names';
-import type { QuickPriority, QuickType, useQuickTask } from './use-quick-task';
-
-const TYPES = (['feature', 'bug'] satisfies QuickType[]).map((id) => ({
-  id,
-  label: TYPE_NAMES[id],
-  testId: `tasks-quick-${id}`,
-}));
-const PRIORITIES = (['low', 'medium', 'high'] satisfies QuickPriority[]).map((id) => ({
-  id,
-  label: PRIORITY_NAMES[id],
-  testId: `tasks-quick-priority-${id}`,
-}));
+import { STATUS_NAMES } from './task-names';
+import type { useQuickTask } from './use-quick-task';
+import { useState } from 'react';
 
 function PendingImages({ files, onRemove }: { files: PendingAttachment[]; onRemove: (id: string) => void }) {
   if (files.length === 0) return null;
@@ -46,80 +28,106 @@ function PendingImages({ files, onRemove }: { files: PendingAttachment[]; onRemo
   );
 }
 
-function QuickTaskFooter({ draft }: { draft: ReturnType<typeof useQuickTask> }) {
+type Draft = ReturnType<typeof useQuickTask>;
+
+function QuickTaskFooter({ draft: d }: { draft: Draft }) {
   return (
-    <div className="flex items-center justify-between px-4 py-3 border-t border-border shrink-0">
-      <span className="text-xs text-muted-foreground">
-        <kbd className="rounded border bg-muted px-1 py-0.5 text-xs">⌘↵</kbd> to create ·{' '}
-        <kbd className="rounded border bg-muted px-1 py-0.5 text-xs">Esc</kbd> to cancel
-      </span>
+    <div className="flex items-center justify-between gap-2 px-4 py-3 border-t">
       <Button
-        size="sm"
-        data-testid="tasks-quick-create"
-        onClick={() => void draft.submit()}
-        disabled={!draft.fields.title.trim() || draft.saving}
+        variant="ghost"
+        data-testid="tasks-quick-clear"
+        disabled={!d.changed || d.saving || !!d.reading}
+        onClick={d.clear}
       >
-        {draft.saving ? 'Creating…' : 'Create'}
+        Clear
+      </Button>
+      <Button
+        busy={d.saving}
+        data-testid="tasks-quick-create"
+        disabled={!d.titles.length || d.blocked || !!d.reading}
+        onClick={() => void d.submit()}
+      >
+        {d.created ? 'Retry' : d.batch ? `Create ${d.titles.length} tasks ⌘↵` : 'Create'}
       </Button>
     </div>
   );
 }
 
-export function QuickTaskForm({ draft }: { draft: ReturnType<typeof useQuickTask> }) {
-  const { fields, change } = draft;
-  const titleRef = useRef<HTMLInputElement>(null);
+export function QuickTaskForm({ draft: d }: { draft: Draft }) {
+  const [index, setIndex] = useState(-1);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const frame = requestAnimationFrame(() => titleRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, []);
-
-  const createOnModEnter = (e: React.KeyboardEvent) => {
-    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
+  const locked = d.saving || !!d.created;
+  function key(e: React.KeyboardEvent, title = false) {
+    if (e.nativeEvent.isComposing) return;
+    if (title && d.matches.length && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault();
+      setIndex(Math.max(-1, Math.min(d.matches.length - 1, index + (e.key === 'ArrowDown' ? 1 : -1))));
+    }
+    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey || (title && !d.batch))) return;
     e.preventDefault();
-    void draft.submit();
-  };
-
+    const match = d.matches[index];
+    if (title && match && !e.metaKey && !e.ctrlKey) d.show(match.id);
+    else void d.submit();
+  }
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
-        <Segmented label="Type" options={TYPES} value={fields.type} onChange={(type) => change({ type })} />
-        <Input
+      <fieldset disabled={locked} className="flex min-h-0 flex-col gap-3 overflow-auto px-4 py-3">
+        <Textarea
           ref={titleRef}
-          data-testid="tasks-quick-title"
+          rows={1}
           aria-label="Title"
-          type="text"
-          value={fields.title}
-          onChange={(e) => change({ title: e.target.value })}
+          data-testid="tasks-quick-title"
           placeholder="What needs to be done?"
-          className="shrink-0"
-          onKeyDown={createOnModEnter}
+          value={d.fields.title}
+          onChange={(e) => {
+            setIndex(-1);
+            d.change({ title: e.target.value });
+          }}
+          onKeyDown={(e) => key(e, true)}
+          onPaste={(e) => void d.attachPasted(e)}
         />
-        <div className="flex flex-col gap-1">
+        {d.matches.map((task, i) => (
+          <button
+            type="button"
+            className="truncate text-left text-sm hover:bg-muted aria-current:bg-muted"
+            aria-current={index === i}
+            data-testid={'tasks-quick-match-' + task.id}
+            key={task.id}
+            onClick={() => d.show(task.id)}
+          >
+            {task.title} · {STATUS_NAMES[task.status]}
+          </button>
+        ))}
+        {d.batch ? (
+          <button
+            type="button"
+            data-testid="tasks-quick-one"
+            className="text-sm text-accent-ink"
+            onClick={() => d.change({ title: d.titles[0]!, body: [...d.titles.slice(1), d.fields.body].join('\n') })}
+          >
+            Make it one task
+          </button>
+        ) : (
           <Textarea
             data-testid="tasks-quick-body"
             aria-label="Details"
-            value={fields.body}
-            onChange={(e) => change({ body: e.target.value })}
-            onPaste={(e) => void draft.attachPasted(e)}
+            value={d.fields.body}
+            onChange={(e) => d.change({ body: e.target.value })}
+            onPaste={(e) => void d.attachPasted(e)}
             placeholder="Details (optional)"
             rows={2}
-            className="max-h-[min(16rem,40dvh)] overflow-y-auto resize-none"
-            onKeyDown={createOnModEnter}
+            className="max-h-[min(16rem,40dvh)] overflow-auto"
+            onKeyDown={(e) => key(e)}
           />
-          <span className="text-xs text-muted-foreground">Paste image to attach</span>
-        </div>
-        <PendingImages files={draft.pending} onRemove={draft.removePending} />
-        <div className="flex items-center gap-2">
-          <Label className="text-muted-foreground">Priority</Label>
-          <Segmented
-            label="Priority"
-            options={PRIORITIES}
-            value={fields.priority}
-            onChange={(priority) => change({ priority })}
-          />
-        </div>
-      </div>
-      <QuickTaskFooter draft={draft} />
+        )}
+        {d.blocked && <span role="alert">Make it one task to keep details and images together.</span>}
+        <PendingImages files={d.pending} onRemove={d.removePending} />
+      </fieldset>
+      <QuickTaskFooter draft={d} />
     </>
   );
 }
