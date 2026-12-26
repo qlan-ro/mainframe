@@ -1,7 +1,8 @@
+import { PairChoice } from './PairChoice';
 import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
-import { ChevronLeft, Server, Shield } from 'lucide-react-native';
+import { ChevronLeft, Server } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { useServersStore } from '../../store/servers';
@@ -18,7 +19,7 @@ function hostLabel(url: string): string {
   return url.replace(/^\w+:\/\//, '').replace(/[/:].*$/, '') || url;
 }
 
-type Step = 'url' | 'code';
+type Step = 'url' | 'code' | 'scanned';
 
 interface AddServerSheetProps {
   visible: boolean;
@@ -27,33 +28,62 @@ interface AddServerSheetProps {
   testID?: string;
 }
 
-/** URL-verify step feeding into the pairing-code step; on success registers the server and switches to it. */
-export function AddServerSheet({ visible, onClose, scan, testID = 'add-server-sheet' }: AddServerSheetProps) {
-  const { theme: colorScheme } = useUniwind();
-  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-
-  const [step, setStep] = useState<Step>(scan ? 'code' : 'url');
+function usePairForm({ scan, onClose, testID = 'add-server-sheet' }: AddServerSheetProps) {
+  const [step, setStep] = useState<Step>(scan ? 'scanned' : 'url');
   const [url, setUrl] = useState(scan?.address ?? '');
   const [code, setCode] = useState(scan?.code ?? '');
-  const [error, setError] = useState(scan === null ? 'Invalid pairing link. Scan a new code or type the address.' : '');
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const submittingRef = useRef(false);
 
-  // Nothing of the code step may carry over: an old code would send itself, an old error would accuse the URL.
   const backToUrl = () => {
     setStep('url');
     setCode('');
     setError('');
   };
 
-  /** A swipe closes the sheet as easily as a tap beside it, so the address stays for the next opening. */
   const handleClose = () => {
     backToUrl();
     setLoading(false);
-    submittingRef.current = false;
     onClose();
   };
 
+  function scanCode({ address, code }: NonNullable<AddServerSheetProps['scan']>) {
+    setUrl(address);
+    setCode(code);
+    setError('');
+    setStep('scanned');
+  }
+  return {
+    testID,
+    step,
+    setStep,
+    url,
+    setUrl,
+    code,
+    setCode,
+    error,
+    setError,
+    loading,
+    setLoading,
+    backToUrl,
+    handleClose,
+    scanCode,
+  };
+}
+
+type Form = ReturnType<typeof usePairForm>;
+
+function PairError({ testID, error }: { testID: string; error: string }) {
+  if (!error) return null;
+  return (
+    <Text testID={testID} accessibilityRole="alert" className="mt-3 text-center text-mv-13 text-mv-red">
+      {error}
+    </Text>
+  );
+}
+
+function AddressForm({ form }: { form: Form }) {
+  const { url, setUrl, setError, setLoading, setStep } = form;
   const handleVerify = async () => {
     const trimmedUrl = url.trim().replace(/\/+$/, '');
     if (!trimmedUrl) {
@@ -74,7 +104,62 @@ export function AddServerSheet({ visible, onClose, scan, testID = 'add-server-sh
     }
   };
 
-  const handlePair = async () => {
+  return <AddressFields form={form} verify={handleVerify} />;
+}
+
+function AddressFields({ form, verify: handleVerify }: { form: Form; verify: () => void }) {
+  const t = useUniwind().theme === 'dark' ? MV_DARK : MV_LIGHT;
+  const { testID, url, setUrl, error, loading } = form;
+  return (
+    <>
+      <Text style={{ letterSpacing: 0.03 * 13 }} className="px-1 pb-[7px] text-[13px] uppercase text-mv-text-3">
+        Worker URL
+      </Text>
+      <View className="flex-row items-center gap-2.5 rounded-r11 border-hairline border-mv-border bg-mv-content px-4 py-[13px]">
+        <BottomSheetTextInput
+          testID={`${testID}-url-input`}
+          accessibilityLabel="Worker URL"
+          className="flex-1 font-mono text-[15px] text-mv-text"
+          placeholder="https://your-tunnel.trycloudflare.com"
+          placeholderTextColor={t.text4}
+          value={url}
+          onChangeText={setUrl}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          editable={!loading}
+        />
+        <Server size={16} color={t.text4} />
+      </View>
+      <Text className="pt-2 text-mv-13 text-mv-text-3">
+        Copy the address from Remote access in the worker’s settings.
+      </Text>
+      <PairError testID={`${testID}-error`} error={error} />
+      <View className="mt-5">
+        <Btn
+          testID={`${testID}-verify`}
+          kind="primary"
+          accessibilityLabel="Verify"
+          onPress={handleVerify}
+          disabled={loading}
+        >
+          {loading ? <Spin testID={`${testID}-verify-spin`} color={MV_LIGHT.onAccent} size={18} /> : 'Verify'}
+        </Btn>
+      </View>
+    </>
+  );
+}
+
+async function registerWorker(url: string, code: string) {
+  const { token } = await pairWorker(url, code);
+  const id = useServersStore.getState().addServer({ label: hostLabel(url), host: url });
+  await setToken(id, token);
+  await switchServer(id);
+}
+
+function usePairWorker({ url, setUrl, code, setError, setLoading, handleClose }: Form) {
+  const submittingRef = useRef(false);
+  return async () => {
     if (submittingRef.current) return;
     const trimmedCode = code.trim().toUpperCase();
     if (trimmedCode.length !== 6) {
@@ -86,11 +171,7 @@ export function AddServerSheet({ visible, onClose, scan, testID = 'add-server-sh
     setLoading(true);
     setError('');
     try {
-      const { token } = await pairWorker(url, trimmedCode);
-      const id = useServersStore.getState().addServer({ label: hostLabel(url), host: url });
-      await setToken(id, token);
-      await switchServer(id);
-
+      await registerWorker(url, trimmedCode);
       setUrl('');
       handleClose();
     } catch (err) {
@@ -100,7 +181,41 @@ export function AddServerSheet({ visible, onClose, scan, testID = 'add-server-sh
       setLoading(false);
     }
   };
+}
 
+function ConfirmCode({ form }: { form: Form }) {
+  const { testID, step, url, code, setCode, error, loading } = form;
+  const scanned = step === 'scanned';
+  const handlePair = usePairWorker(form);
+  return (
+    <View className="flex-1 items-center px-7">
+      <Text className="mb-4 max-w-[260px] text-center text-[15px] leading-[21px] text-mv-text-2">
+        {scanned
+          ? 'Check this address against the one on your computer before pairing.'
+          : 'Enter the pairing code shown on the worker'}
+      </Text>
+      {scanned && <Text className="mb-3 text-mv-14 text-mv-text">{url}</Text>}
+      <PairCodeInput
+        InputComponent={BottomSheetTextInput}
+        value={code}
+        onChange={setCode}
+        onComplete={scanned ? undefined : handlePair}
+      />
+      <PairError testID={`${testID}-code-error`} error={error} />
+      <View className="mt-6 w-full">
+        <Btn testID={`${testID}-pair`} kind="primary" accessibilityLabel="Pair" onPress={handlePair} disabled={loading}>
+          {loading ? <Spin testID={`${testID}-pair-spin`} color={MV_LIGHT.onAccent} size={18} /> : 'Pair'}
+        </Btn>
+      </View>
+    </View>
+  );
+}
+
+export function AddServerSheet(props: AddServerSheetProps) {
+  const form = usePairForm(props);
+  const { visible, scan } = props;
+  const { testID, step, handleClose, backToUrl } = form;
+  const t = useUniwind().theme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <Sheet visible={visible} onClose={handleClose} testID={testID}>
       {step === 'url' ? (
@@ -121,92 +236,19 @@ export function AddServerSheet({ visible, onClose, scan, testID = 'add-server-sh
 
       {step === 'url' ? (
         <View className="flex-1 px-5">
-          <Text className="mb-3 text-mv-14 text-mv-text-2">
-            Scan the code in Remote access with your phone’s Camera app, or enter the address below.
-          </Text>
-          <Text style={{ letterSpacing: 0.03 * 13 }} className="px-1 pb-[7px] text-[13px] uppercase text-mv-text-3">
-            Worker URL
-          </Text>
-          <View className="flex-row items-center gap-2.5 rounded-r11 border-hairline border-mv-border bg-mv-content px-4 py-[13px]">
-            <BottomSheetTextInput
-              testID={`${testID}-url-input`}
-              accessibilityLabel="Worker URL"
-              className="flex-1 font-mono text-[15px] text-mv-text"
-              placeholder="https://your-tunnel.trycloudflare.com"
-              placeholderTextColor={t.text4}
-              value={url}
-              onChangeText={setUrl}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              editable={!loading}
-            />
-            <Server size={16} color={t.text4} />
-          </View>
-          <Text className="px-1 pt-2 text-[13px] leading-[18px] text-mv-text-3">
-            Copy the permanent URL from Remote access in the worker’s settings. A temporary one changes when the worker
-            restarts.
-          </Text>
-          <View className="flex-row items-center gap-1.5 px-1 pt-4">
-            <Shield size={13} color={t.text4} />
-            <Text className="text-[12px] text-mv-text-4">Encrypted over your Cloudflare tunnel.</Text>
-          </View>
-          {error ? (
-            <Text
-              testID={`${testID}-error`}
-              accessibilityRole="alert"
-              className="pt-2 text-center text-[13px] text-mv-red"
-            >
-              {error}
+          {scan === null && (
+            <Text accessibilityRole="alert" className="mb-3 text-mv-14 text-mv-red">
+              Invalid pairing link. Scan a new code or type the address.
             </Text>
-          ) : null}
-          <View className="mt-5">
-            <Btn
-              testID={`${testID}-verify`}
-              kind="primary"
-              accessibilityLabel="Verify"
-              onPress={handleVerify}
-              disabled={loading}
-            >
-              {loading ? <Spin testID={`${testID}-verify-spin`} color={MV_LIGHT.onAccent} size={18} /> : 'Verify'}
-            </Btn>
-          </View>
+          )}
+          {visible && (
+            <PairChoice onScan={form.scanCode}>
+              <AddressForm form={form} />
+            </PairChoice>
+          )}
         </View>
       ) : (
-        <View className="flex-1 items-center px-7">
-          <Text className="mb-4 max-w-[260px] text-center text-[15px] leading-[21px] text-mv-text-2">
-            {scan
-              ? 'Check this address against the one on your computer before pairing.'
-              : 'Enter the pairing code shown on the worker'}
-          </Text>
-          {scan && <Text className="mb-3 text-mv-14 text-mv-text">{url}</Text>}
-          <PairCodeInput
-            InputComponent={BottomSheetTextInput}
-            value={code}
-            onChange={setCode}
-            onComplete={scan ? undefined : handlePair}
-          />
-          {error ? (
-            <Text
-              testID={`${testID}-code-error`}
-              accessibilityRole="alert"
-              className="mt-3 text-center text-[13px] text-mv-red"
-            >
-              {error}
-            </Text>
-          ) : null}
-          <View className="mt-6 w-full">
-            <Btn
-              testID={`${testID}-pair`}
-              kind="primary"
-              accessibilityLabel="Pair"
-              onPress={handlePair}
-              disabled={loading}
-            >
-              {loading ? <Spin testID={`${testID}-pair-spin`} color={MV_LIGHT.onAccent} size={18} /> : 'Pair'}
-            </Btn>
-          </View>
-        </View>
+        <ConfirmCode form={form} />
       )}
     </Sheet>
   );
