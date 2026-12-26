@@ -350,7 +350,7 @@ This guards against accidents. It is not a wall:
   the one for checkouts included, apply only to a command the CLI stops. A delete that
   the agent rewrites after a refusal usually isn't checked again.
 - A delete in other words isn't recognised in a command the CLI does report. Examples
-  are `git clean`, `rsync --delete`, Go's `os.RemoveAll`, Rust's `remove_dir_all` and
+  are `git clean`, `git worktree remove --force`, `rsync --delete`, Go's `os.RemoveAll`, Rust's `remove_dir_all` and
   .NET's `Directory.Delete`.
 - A checkout deeper than one folder below the target, a disk mounted inside it, and
   other programs' files in a temp folder are not noticed.
