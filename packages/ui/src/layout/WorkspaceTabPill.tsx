@@ -1,4 +1,4 @@
-import { fileTitle, WorkspaceTabMenu } from './WorkspaceTabMenu';
+import { closeTabChord, fileTitle, WorkspaceTabMenu } from './WorkspaceTabMenu';
 import { isFileTab } from '@/store/run-pane-file-tabs';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { Bot, Code, Diff, Eye, FileText, Globe, Split, Square, SquareTerminal, Terminal, X } from 'lucide-react';
@@ -79,6 +79,7 @@ function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: Workspace
   const config = tab.config ? configs.find((c) => c.name === tab.config) : undefined;
   const live = config ? isLaunchStatusLive(scopeStatuses[config.name]) : false;
   const { glyph: Glyph, className: glyphClass } = tabGlyph(tab);
+  const closeChord = closeTabChord(pane, tab);
 
   return (
     <WorkspaceTabMenu pane={pane} tab={tab}>
@@ -139,7 +140,14 @@ function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: Workspace
             !isActive && live && 'right-8.5',
           )}
         >
-          <Hint label={`Close ${title}`}>
+          <Hint
+            label={
+              <>
+                Close {title}
+                {closeChord && <kbd>{closeChord}</kbd>}
+              </>
+            }
+          >
             <Button
               data-testid={`workspace-tab-close-${tab.id}`}
               {...TAB_CLOSE_ATTR}

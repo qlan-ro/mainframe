@@ -102,8 +102,9 @@ it('selects a tab on click, keeps a preview on double-click, and closes a backgr
   expect(pane().active).toBe('peek');
 });
 
-it('opens a launch config, a terminal or a blank URL tab from the +, in its own pane', () => {
-  const receive = vi.fn();
+it('opens a launch config, a terminal or a blank URL tab from the +, in its own pane', async () => {
+  const field = document.body.appendChild(document.createElement('input'));
+  const receive = vi.fn(() => field.focus());
   const unsubscribe = onSurfaceIntent(receive);
   launch.configs = [config('Web', true), config('Sleeper')];
   launch.scopeStatuses = { Web: 'failed', Sleeper: 'running' };
@@ -120,11 +121,15 @@ it('opens a launch config, a terminal or a blank URL tab from the +, in its own 
 
   openMenu();
   fireEvent.click(screen.getByTestId('workspace-pane-new-terminal-pane-1'));
-  expect(receive).toHaveBeenLastCalledWith({ type: 'new-terminal', paneId: 'pane-1' });
+  await waitFor(() => expect(receive).toHaveBeenLastCalledWith({ type: 'new-terminal', paneId: 'pane-1' }));
 
   openMenu();
   fireEvent.click(screen.getByTestId('workspace-pane-open-url-pane-1'));
-  expect(receive).toHaveBeenLastCalledWith({ type: 'open-url-tab', paneId: 'pane-1' });
+  await waitFor(() => expect(receive).toHaveBeenLastCalledWith({ type: 'open-url-tab', paneId: 'pane-1' }));
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  await act(async () => new Promise((settled) => setTimeout(settled, 20)));
+  expect(field).toHaveFocus();
+  field.remove();
   expect(pill('shell')).toBeInTheDocument();
   unsubscribe();
 });

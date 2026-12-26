@@ -82,8 +82,8 @@ interface WorkspaceAddMenuProps {
 export function WorkspaceAddMenu({ paneId: pane, projectId, ...launch }: WorkspaceAddMenuProps) {
   const [open, setOpen] = useState(false);
   const setUp = useSetUpLaunchConfigs();
-  // The closing menu hands focus back to its trigger; the composer takes it after that.
-  const setUpOnClose = useRef(false);
+  // The closing menu hands focus back to its trigger, so what takes the focus itself waits for that.
+  const onClosed = useRef<(() => void) | null>(null);
   const reopen = useReopenWorkspaceTab(pane);
   const paneId = pane ?? 'empty';
   const terminalChord = chordHint('workspace.new-terminal');
@@ -118,10 +118,11 @@ export function WorkspaceAddMenu({ paneId: pane, projectId, ...launch }: Workspa
         align="start"
         collisionPadding={8}
         onCloseAutoFocus={(event) => {
-          if (!setUpOnClose.current) return;
-          setUpOnClose.current = false;
+          const run = onClosed.current;
+          if (!run) return;
+          onClosed.current = null;
           event.preventDefault();
-          setUp();
+          run();
         }}
       >
         {workspaceFileActions(projectId).map(({ id, label, icon: Icon, run }) => (
@@ -135,7 +136,9 @@ export function WorkspaceAddMenu({ paneId: pane, projectId, ...launch }: Workspa
         ))}
         <DropdownMenuItem
           data-testid={`workspace-pane-new-terminal-${paneId}`}
-          onSelect={() => emitSurfaceIntent({ type: 'new-terminal', paneId: pane })}
+          onSelect={() => {
+            onClosed.current = () => emitSurfaceIntent({ type: 'new-terminal', paneId: pane });
+          }}
         >
           <Terminal />
           <span className="min-w-0 flex-1 truncate">New terminal</span>
@@ -143,7 +146,9 @@ export function WorkspaceAddMenu({ paneId: pane, projectId, ...launch }: Workspa
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid={`workspace-pane-open-url-${paneId}`}
-          onSelect={() => emitSurfaceIntent({ type: 'open-url-tab', paneId: pane })}
+          onSelect={() => {
+            onClosed.current = () => emitSurfaceIntent({ type: 'open-url-tab', paneId: pane });
+          }}
         >
           <Globe />
           <span className="min-w-0 flex-1 truncate">URL…</span>
@@ -156,7 +161,7 @@ export function WorkspaceAddMenu({ paneId: pane, projectId, ...launch }: Workspa
           projectId={projectId}
           {...launch}
           onSetUp={() => {
-            setUpOnClose.current = true;
+            onClosed.current = setUp;
           }}
         />
         {reopen && (

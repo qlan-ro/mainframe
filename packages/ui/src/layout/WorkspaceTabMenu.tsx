@@ -1,18 +1,32 @@
 import type { ReactNode } from 'react';
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger, ContextMenuItem } from '@/components/ui/context-menu';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+  ContextMenuItem,
+  ContextMenuShortcut,
+} from '@/components/ui/context-menu';
+import { isMacPlatform } from '@/features/shortcuts/platform';
 import { isFileTab } from '@/store/run-pane-file-tabs';
 import type { RunPane, RunTab } from '@/store/run-pane';
 import { closeWorkspaceTabs } from '@/store/workspace-tab-actions';
 
+/** The Mac menu bar owns ⌘W, so no other platform has it and the shortcut list can't rebind it. */
+export function closeTabChord(pane: RunPane, tab: RunTab): string | null {
+  return tab.id === pane.active && isMacPlatform() ? '⌘W' : null;
+}
+
 export function WorkspaceTabMenu({ pane, tab, children }: { pane: RunPane; tab: RunTab; children: ReactNode }) {
   const others = pane.tabs.filter((t) => t.id !== tab.id);
   const files = pane.tabs.filter(isFileTab);
+  const chord = closeTabChord(pane, tab);
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem data-testid="workspace-close-tab" onSelect={() => void closeWorkspaceTabs(pane, [tab])}>
           Close
+          {chord && <ContextMenuShortcut>{chord}</ContextMenuShortcut>}
         </ContextMenuItem>
         <ContextMenuItem
           data-testid="workspace-close-others"
