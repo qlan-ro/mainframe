@@ -76,6 +76,7 @@ function NoFiles({
       <div data-testid="review-load-error">
         <StateRow
           state="failed"
+          wrap
           message="Couldn’t load the changes"
           reason={failure}
           onRetry={onRetry}

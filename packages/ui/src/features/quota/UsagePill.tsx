@@ -26,7 +26,7 @@ function Limit({ item, now }: { item: UsageWindow; now: number }) {
   const { mark, forecast } = usagePace(item, now);
   const close = item.usedPercent >= USAGE_WARNING_PERCENT;
   return (
-    <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(2rem,1fr)_2.5rem_7rem] items-center gap-2 text-xs tabular-nums">
+    <div className="grid grid-cols-[minmax(0,1.9fr)_minmax(2rem,1fr)_2.5rem_7rem] items-center gap-2 text-xs tabular-nums">
       <FadeLabel>{item.label}</FadeLabel>
       <span className="relative">
         <Progress
@@ -166,7 +166,7 @@ export function UsagePill({ provider }: { provider?: string } = {}) {
         align="start"
         aria-label="Usage"
         data-testid="sidebar-usage-details"
-        className="max-h-(--radix-popover-content-available-height) w-96 max-w-[95vw] gap-1 overflow-auto p-1.5"
+        className="max-h-(--radix-popover-content-available-height) w-104 max-w-[95vw] gap-1 overflow-auto p-1.5"
       >
         <div className="flex h-8 shrink-0 items-center gap-1 pl-2">
           <PopoverTitle className="flex-1">Usage</PopoverTitle>

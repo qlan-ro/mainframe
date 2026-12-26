@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { mfToast } from '@/lib/toast';
 import { useSettingsStore } from '@/store/settings';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { delegatedStopKey, resetStops, useStop } from '@/features/session-panel/use-stop';
 import { useRequestToastPreferences as preferences } from '@/features/request-toasts/request-toast-preferences';
 import { TaskResultToasts } from '../TaskResultToasts';
 
@@ -70,6 +71,7 @@ afterEach(() => {
   cleanup();
   setActiveDaemon(originalDaemon);
   toast.dismiss();
+  resetStops();
   preferences.persist.clearStorage();
 });
 const app = (at: number | null = port) => (
@@ -92,6 +94,21 @@ it('shows only new visible results once across remounts with Task Complete off',
   view.rerender(app());
   expect(screen.getAllByText('Review filters')).toHaveLength(1);
   expect(screen.queryByText(/Run an automation|Audit the store/)).toBeNull();
+});
+
+it.each([
+  ['stops it', undefined, 'Stopped “Review filters”', 0],
+  ['fails to stop it, and it ends elsewhere', new Error('Timed out'), 'Couldn’t stop “Review filters”', 1],
+])('says once how a task ended when the person %s', async (_what, failure, said, results) => {
+  list('running');
+  const view = render(app());
+  const request = failure ? () => Promise.reject(failure) : () => Promise.resolve();
+  const stop = renderHook(() => useStop('Review filters', request, delegatedStopKey('parent', 't-child')));
+  await act(async () => stop.result.current.onStop?.());
+  list('cancelled');
+  view.rerender(app());
+  expect(await screen.findByText(said)).toBeInTheDocument();
+  expect(screen.queryAllByText('Stopped')).toHaveLength(results);
 });
 
 it.each([

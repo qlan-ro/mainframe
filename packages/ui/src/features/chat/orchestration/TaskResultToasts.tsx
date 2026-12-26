@@ -8,6 +8,7 @@ import { sessionListEpoch, useSessionListLoadState } from '@/features/sessions/r
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { delegatedStopKey, wasStoppedHere } from '@/features/session-panel/use-stop';
 import { useSessionItems } from './use-session-items';
 
 interface SeenTasks {
@@ -157,6 +158,8 @@ export function TaskResultToasts({ port }: { port: number }) {
       if (notify && (!child.custom.parentChatId || !visible.has(child.custom.parentChatId))) continue;
       seen.finished.add(task.taskId);
       if (!notify) continue;
+      if (task.status === 'cancelled' && wasStoppedHere(delegatedStopKey(child.custom.parentChatId, task.taskId)))
+        continue;
       mfToast({
         id: `task-result-${port}-${task.taskId}`,
         type: task.status === 'completed' ? 'success' : 'warning',
