@@ -60,6 +60,13 @@ pub(crate) fn stamp_patch(
     if let Some(next) = &patch.status {
         stamp_move(db, &existing.id, &existing.status, next, at)?;
     }
+    if patch
+        .resolution
+        .as_ref()
+        .is_some_and(|reason| *reason != existing.resolution)
+    {
+        stamp(db, &existing.id, "state", at)?;
+    }
     Ok(())
 }
 

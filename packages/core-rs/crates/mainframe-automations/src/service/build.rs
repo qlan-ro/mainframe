@@ -151,6 +151,10 @@ fn trigger_services(
         Some(agent_verb.clone()),
     ));
     completion.bind_router(router.clone());
-    let sweeper = Arc::new(ScheduleSweeper::new(automations.clone(), firer));
+    let sweeper = Arc::new(ScheduleSweeper::new(
+        automations.clone(),
+        firer,
+        chrono::Local,
+    ));
     (router, sweeper)
 }

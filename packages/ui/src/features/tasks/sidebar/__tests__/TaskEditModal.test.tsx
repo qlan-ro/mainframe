@@ -277,8 +277,24 @@ describe('TaskEditModal — labels', () => {
   });
 });
 
-it('calls a type by its name', () => {
-  renderModal({ todo: { ...TODO, type: 'wont_fix', status: 'in_progress' } });
-  expect(screen.getByTestId('tasks-edit-type')).toHaveTextContent('Won’t fix');
-  expect(screen.getByTestId('tasks-edit-status')).toHaveTextContent('In progress');
+it('closes a bug as a duplicate without changing its type', async () => {
+  renderModal({ todo: { ...TODO, type: 'bug' } });
+  await userEvent.click(screen.getByTestId('tasks-edit-type'));
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+    'Bug',
+    'Feature',
+    'Enhancement',
+    'Documentation',
+    'Question',
+  ]);
+  await userEvent.keyboard('{Escape}');
+  await userEvent.click(screen.getByTestId('tasks-edit-status'));
+  await userEvent.click(screen.getByRole('option', { name: 'Duplicate' }));
+  expect(screen.getByTestId('tasks-edit-type')).toHaveTextContent('Bug');
+  await userEvent.click(screen.getByTestId('tasks-edit-save'));
+  expect(vi.mocked(todosApi.updateTodo).mock.calls[0]?.[2]).toMatchObject({
+    status: 'done',
+    resolution: 'duplicate',
+    type: 'bug',
+  });
 });

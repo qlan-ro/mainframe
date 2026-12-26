@@ -50,11 +50,11 @@ afterEach(() => act(() => useDirectoryPicker.getState().resolve(null)));
 
 it('picks a directory listed under home once its row is selected, then closes', async () => {
   const { picked } = await open();
-  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select project directory');
+  expect(screen.getByRole('dialog')).toHaveAccessibleName('Add folder on this Mac');
   expect(browse).toHaveBeenCalledExactlyOnceWith(31415, '~', { includeFiles: false });
   expect(query('recent')).toBeNull();
-  expect(get('selected-path').textContent).toBe('/Users/me');
-  expect(get('confirm').textContent).toBe('Select');
+  expect(get('confirm')).toBeDisabled();
+  expect(get('confirm').textContent).toBe('Add folder');
 
   await click(get(`row-${PROJ}`));
   expect(get('selected-path').textContent).toBe(PROJ);
@@ -137,7 +137,7 @@ it.each([
   ['that it failed to load', `load-error-${PROJ}`, new Error('EACCES')],
 ])('an expanded folder shows a loading row, then %s', async (_name, shown, children) => {
   let settle!: () => void;
-  await open();
+  await open([folder(PROJ)], 'file');
   browse.mockReturnValueOnce(
     new Promise((resolve, reject) => {
       settle = () => (children instanceof Error ? reject(children) : resolve(children));
@@ -251,4 +251,44 @@ it('keeps recent folders on the worker where they were picked', async () => {
   } finally {
     act(() => setActiveDaemon(previous));
   }
+});
+
+it('adds several folders together and excludes ones already linked', async () => {
+  const onMultiple = vi.fn();
+  browse.mockResolvedValueOnce([folder('/a'), folder('/b'), folder('/c')]);
+  render(<DirectoryPickerModal />);
+  await act(async () => {
+    void useDirectoryPicker.getState().pickDirectory({ existing: ['/a'], onMultiple });
+  });
+  expect(get('row-/a')).toBeDisabled();
+  await click(get('row-/b'));
+  await click(get('row-/c'));
+  await click(get('confirm'));
+  expect(onMultiple).toHaveBeenCalledWith(['/b', '/c']);
+});
+
+it('keeps ticks through empty folders, keyboard navigation and a restart until confirmed', async () => {
+  browse.mockResolvedValueOnce([folder('/a'), folder('/b')]);
+  const view = render(<DirectoryPickerModal />);
+  const pick = () =>
+    act(async () => {
+      void useDirectoryPicker.getState().pickDirectory({ onMultiple: vi.fn(), scope: 'create' });
+    });
+  await pick();
+  await click(get('row-/a'));
+  typePath('/empty');
+  await press('Enter');
+  expect(get('up')).toBeVisible();
+  expect(get('filter')).toHaveFocus();
+  await act(async () => fireEvent.keyDown(get('filter'), { key: 'ArrowLeft' }));
+  expect(get('path-input')).toHaveValue('/');
+  await click(get('cancel'));
+  view.unmount();
+  browse.mockResolvedValueOnce([folder('/a'), folder('/b')]);
+  render(<DirectoryPickerModal />);
+  await pick();
+  expect(get('row-/a')).toHaveAttribute('aria-pressed', 'true');
+  await click(get('confirm'));
+  await pick();
+  expect(get('confirm')).toBeDisabled();
 });

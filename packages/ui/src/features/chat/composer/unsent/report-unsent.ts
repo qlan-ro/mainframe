@@ -6,10 +6,10 @@ export const unsentTitle = (failure: NonNullable<UnsentMessage['failure']>) =>
 
 const reported = new WeakSet<object>();
 
-/** Says a first message failed, once per failure, wherever the user is; the notice in its composer offers what to do. */
+/** Says a message failed, once per failure, wherever the user is; the row above its field offers what to do. */
 export function reportUnsent(id: string | undefined): void {
-  const failure = getUnsent(id)?.failure;
-  if (!failure || reported.has(failure)) return;
+  const { failure, inTranscript } = getUnsent(id) ?? {};
+  if (!failure || inTranscript || reported.has(failure)) return;
   reported.add(failure);
   mfToast.error(unsentTitle(failure), { description: failure.reason });
 }

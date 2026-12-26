@@ -1,5 +1,6 @@
 export type PersonalItem = {
   kind: 'personal';
+  todoId?: string;
   id: string;
   done: boolean;
   title: string;

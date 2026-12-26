@@ -5,26 +5,17 @@ interface SendFailureNoticeProps {
   readonly error: string;
   readonly clientId?: string;
   readonly remedy?: PromptRemedy;
-  /** The failed send's attachments went back into the composer. */
-  readonly attachmentsRestored?: boolean;
   /** Its prompt went out and no answer came back. */
   readonly deliveryUnknown?: boolean;
 }
 
 /**
- * The failed optimistic send's footer: the reason, Retry, and the remedy the
- * daemon offered for the refusal (Unarchive, for a Codex thread archived in
- * Codex). Both actions are hidden once the attachments are back in the composer.
+ * The failed optimistic send's footer, where no message box shows it (the phone): the reason, Retry, Remove, and
+ * the remedy the daemon offered for the refusal (Unarchive, for a Codex thread archived in Codex).
  */
-export function SendFailureNotice({
-  error,
-  clientId,
-  remedy,
-  attachmentsRestored,
-  deliveryUnknown,
-}: SendFailureNoticeProps) {
+export function SendFailureNotice({ error, clientId, remedy, deliveryUnknown }: SendFailureNoticeProps) {
   const chatExtras = useChatExtras();
-  const canResend = clientId != null && chatExtras != null && attachmentsRestored !== true;
+  const canResend = clientId != null && chatExtras != null;
   // A retry that fails says so in this notice again.
   const resend = async (withRemedy?: PromptRemedy) => {
     if (clientId == null) return;
@@ -59,6 +50,16 @@ export function SendFailureNotice({
             className="text-xs font-medium text-accent-ink hover:underline"
           >
             Retry
+          </button>
+        )}
+        {canResend && (
+          <button
+            type="button"
+            data-testid="chat-user-message-remove"
+            onClick={() => chatExtras.dropFailedMessage(clientId)}
+            className="text-xs font-medium text-accent-ink hover:underline"
+          >
+            Remove
           </button>
         )}
       </div>

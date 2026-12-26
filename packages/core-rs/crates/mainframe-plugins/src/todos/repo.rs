@@ -7,14 +7,14 @@ use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, params};
 
 use super::input::{CreateTodo, PatchTodo};
-use super::types::{Todo, TodoStatus};
+use super::types::{Todo, TodoResolution};
 use crate::PluginError;
 use crate::context::PluginContext;
 use crate::todos_github::touch;
 
 /// Reads the mark and inserts in one statement, so no other writer can slip in between.
-const INSERT: &str = "INSERT INTO todos (id, number, project_id, title, body, status, type, priority, labels, assignees, milestone, dependencies, order_index, created_at, updated_at) \
-     VALUES (?1, COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = ?2), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, ?12, ?12) \
+const INSERT: &str = "INSERT INTO todos (id, number, project_id, title, body, status, type, priority, labels, assignees, milestone, dependencies, order_index, created_at, updated_at, request_id) \
+     VALUES (?1, COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = ?2), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, ?12, ?12, ?13) \
      RETURNING number";
 
 pub(crate) fn fetch_in(db: &Connection, id: &str) -> Result<Option<Todo>, PluginError> {
@@ -89,26 +89,35 @@ pub(crate) fn insert_row(
             input.milestone,
             JsonCol(&input.dependencies),
             now,
+            input.request_id,
         ],
         |row| row.get(0),
     )
 }
 
 /// Inserts a todo created through the board, stamping every tracked field.
+/// Returns the todo and whether it is new: a repeated request gets its first one.
 pub(super) async fn insert(
     ctx: &PluginContext,
     id: &str,
     input: CreateTodo,
     now: &str,
-) -> Result<(), PluginError> {
+) -> Result<(Todo, bool), PluginError> {
     let (id, now) = (id.to_string(), now.to_string());
     ctx.db()?
         .call_mut(move |db| {
             let transaction = db.transaction()?;
+            let request = params![input.project_id, input.request_id];
+            let made = "SELECT * FROM todos WHERE project_id = ? AND request_id = ?";
+            if let Some(first) = query_opt(&transaction, made, request)? {
+                return Ok((first, false));
+            }
             insert_row(&transaction, &id, &input, &now)?;
             touch::stamp_create(&transaction, &id, &now)?;
+            let todo = fetch_in(&transaction, &id)?
+                .ok_or(PluginError::Invariant("inserted row not found"))?;
             transaction.commit()?;
-            Ok(())
+            Ok((todo, true))
         })
         .await
 }
@@ -171,31 +180,17 @@ fn assignments(patch: &PatchTodo, now: &str) -> Result<Assignments, PluginError>
     if let Some(dependencies) = &patch.dependencies {
         set("dependencies = ?", &serde_json::to_string(dependencies)?);
     }
+    if let Some(resolution) = &patch.resolution {
+        sets.push("resolution = ?");
+        values.push(stored_reason(resolution.as_ref()));
+    }
     Ok((sets, values))
 }
 
-/// Moves a todo to `status`, stamping `state` when the move crosses `done`.
-pub(super) async fn set_status(
-    ctx: &PluginContext,
-    id: &str,
-    previous: &TodoStatus,
-    status: &TodoStatus,
-    now: &str,
-) -> Result<(), PluginError> {
-    let (id, now) = (id.to_string(), now.to_string());
-    let (previous, status) = (previous.clone(), status.clone());
-    ctx.db()?
-        .call_mut(move |db| {
-            let transaction = db.transaction()?;
-            transaction.execute(
-                "UPDATE todos SET status = ?, updated_at = ? WHERE id = ?",
-                params![status.as_str(), now, id],
-            )?;
-            touch::stamp_move(&transaction, &id, &previous, &status, &now)?;
-            transaction.commit()?;
-            Ok(())
-        })
-        .await
+fn stored_reason(resolution: Option<&TodoResolution>) -> SqlValue {
+    resolution.map_or(SqlValue::Null, |reason| {
+        SqlValue::Text(reason.as_str().to_owned())
+    })
 }
 
 /// Removes the todo with its touch stamps and GitHub pair row.

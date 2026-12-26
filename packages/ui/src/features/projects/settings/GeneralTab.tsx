@@ -1,3 +1,4 @@
+import { DeleteSharedProject } from '../../cloud-team/DeleteSharedProject';
 import { useId } from 'react';
 import type { BotDirectory, Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -88,6 +89,7 @@ export function GeneralTab(props: Props) {
         </>
       )}
       <ProjectFolders project={project} />
+      <DeleteSharedProject localId={project.id} />
     </>
   );
 }

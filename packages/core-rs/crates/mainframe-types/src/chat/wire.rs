@@ -163,6 +163,9 @@ pub struct Chat {
         skip_serializing_if = "Option::is_none"
     )]
     pub parent_chat_id: Option<Option<String>>,
+    /// The task it was started for (`task_key`). Several chats may share one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_key: Option<String>,
     /// Id of this chat's side chat, derived on every read by a
     /// correlated subquery — never a stored column. `None` when this chat has
     /// no side chat, or when this chat is itself a side chat (side chats never

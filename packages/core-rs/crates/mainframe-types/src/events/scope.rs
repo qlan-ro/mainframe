@@ -20,6 +20,7 @@ impl DaemonEvent {
             | Self::ClaudeWorkflowRunUpdated { chat_id, .. } => Some(chat_id),
             Self::Error { chat_id, .. } => chat_id.as_deref(),
             Self::ComputerUpdated(update) => update.chat_id.as_deref(),
+            Self::ProviderCliUpdated { .. } | Self::ProviderSetupUpdated { .. } => None,
             Self::ConnectionReady { .. }
             | Self::ChatCreated { .. }
             | Self::ChatUpdated { .. }
@@ -41,8 +42,6 @@ impl DaemonEvent {
             | Self::AdapterModelsUpdated { .. }
             | Self::ProviderQuotaUpdated { .. }
             | Self::ArtifactPublished { .. }
-            | Self::ProviderCliUpdated { .. }
-            | Self::ProviderSetupUpdated { .. }
             | Self::TunnelStatus { .. }
             | Self::FileChanged { .. }
             | Self::SubscribeFileAck { .. }

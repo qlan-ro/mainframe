@@ -13,22 +13,32 @@ afterEach(() => {
 
 it('waits for the local check, then offers sign-in after the requested install', async () => {
   const host = getHost();
+  const openExternal = vi.fn().mockResolvedValue(undefined);
   setHostForTesting({
     ...host,
+    shell: { ...host.shell, openExternal },
     daemon: { ...host.daemon, port: async () => 31524 },
     app: { ...host.app, getLocalProviderSetupToken: async () => crypto.randomUUID() },
   });
   const adapters = (installed: boolean) => ({ claude: { id: 'claude', installed } as AdapterInfo });
   let installed = false;
+  let signingIn = false;
+  const signInUrl = 'https://example.test/sign-in';
   const rows = () => [
-    { provider: 'claude', installed, account: 'signed-out' },
+    {
+      provider: 'claude',
+      installed,
+      account: 'signed-out',
+      run: signingIn ? { state: 'running', step: 'sign-in', signInUrl } : undefined,
+    },
     { provider: 'codex', installed: false, account: 'unknown' },
   ];
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url.endsWith('/claude/install') && init.method === 'POST') installed = true;
+    if (url.endsWith('/claude/sign-in')) signingIn = true;
     const data = url.endsWith('/adapters')
       ? Object.values(adapters(installed))
-      : url.endsWith('/install')
+      : url.endsWith('/install') || url.endsWith('/sign-in')
         ? rows()[0]
         : rows();
     return Response.json({ success: true, data });
@@ -41,4 +51,9 @@ it('waits for the local check, then offers sign-in after the requested install',
   fireEvent.click(buttons[0]!);
   expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Install' })).toBeVisible();
+  expect(screen.getByText('Needs sign-in')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open sign-in page' }));
+  expect(openExternal).toHaveBeenCalledWith(signInUrl);
+  expect(screen.getByRole('button', { name: 'Cancel sign-in' })).toBeVisible();
 });

@@ -7,18 +7,13 @@ import { createCloudWorkersApi, type CloudWorker } from '@qlan-ro/mainframe-clie
 import { createRelayDevice, type RelayDevice } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
-import {
-  createMoveTransferApi,
-  createSessionMovesApi,
-  type SessionMovesApi,
-} from '@qlan-ro/mainframe-client-core/api/session-moves';
+import { createSessionMovesApi, type SessionMovesApi } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { AdapterInfo, DaemonTarget, Project } from '@qlan-ro/mainframe-types';
 import { daemonTarget } from '../daemon/use-daemon-registry';
 import type { Account } from '../cloud/account';
 import { projectAccess } from '../cloud/workspace';
 import { isWorkspace, obtain, release, workspaceOrigin } from '../project-workers/workspace-access';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import type { TransferPort } from './move-flow';
 import { handoffClient, type HandoffClient } from './person-transfer';
 import { isWorkerLink, resolveWorker, workerLink } from './worker-identity';
 
@@ -44,9 +39,9 @@ export interface DestinationClient {
   close(): void;
 }
 
-const TIMEOUT_MS = 120_000;
+export const TIMEOUT_MS = 120_000;
 /** 50 MB over a slow connection. */
-const TRANSFER_MS = 20 * 60_000;
+export const TRANSFER_MS = 20 * 60_000;
 const PROBE_MS = 10_000;
 const LEGACY =
   'This move was saved before Mainframe could tell which worker holds it. Mainframe can’t open it from this link.';
@@ -68,17 +63,6 @@ export function fetcher(label: string, timeout = TIMEOUT_MS, stop?: AbortSignal)
 }
 
 export const accessTo = ({ baseUrl, token }: DaemonTarget) => ({ getBaseUrl: () => baseUrl, getToken: () => token });
-
-/** Streams a chat's files from the worker in use to `destination`, until `stop`. */
-export function transferTo({ target, label }: DestinationClient, stop: AbortSignal): TransferPort {
-  const source = getActiveDaemon();
-  const files = (worker: DaemonTarget, name: string) =>
-    createMoveTransferApi(createHttpClient(accessTo(worker), fetcher(name, TRANSFER_MS, stop)), 0);
-  return {
-    exportBundle: files(source, source.label).exportBundle,
-    uploadBundle: files(target, label).uploadBundle,
-  };
-}
 
 async function workspaceTarget(dest: MoveDestination) {
   const grant = dest.grant;

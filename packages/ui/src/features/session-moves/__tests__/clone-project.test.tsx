@@ -5,7 +5,7 @@ import { defaultCloneFolder, repositoryFolder } from '../clone-project';
 import type { HandOffRequest } from '../hand-off-request';
 import { fakeCloud } from './fake-cloud';
 import { conversation, type Routes } from './hand-off-fixtures';
-import { show, signIn } from './hand-off-harness';
+import { ready, show, signIn } from './hand-off-harness';
 
 vi.mock('../../daemon/active-daemon-context', () => ({ useDaemonSwitch: () => vi.fn() }));
 vi.mock('../../project-workers/use-workspaces', () => ({ useGranted: () => undefined }));
@@ -63,8 +63,8 @@ async function openMissing(routes: Routes) {
     ...routes,
   });
   const view = show(<HandOffDialog request={request} close={vi.fn()} />);
-  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Project on Studio server' })).toBeEnabled());
-  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Project on Studio server' }), { key: 'Enter' });
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Project' })).toBeEnabled());
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Project' }), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('option', { name: 'Clone North there' }));
   return { worker, view };
 }
@@ -78,10 +78,11 @@ it('clones a missing project beside the others, into the folder the person chose
   const folder = screen.getByRole('textbox', { name: 'Folder on Studio server' });
   expect(folder).toHaveValue('/srv/code/north');
   fireEvent.change(folder, { target: { value: '/srv/work/north' } });
-  press('Review');
+  press('Clone');
   expect(await screen.findByText('Downloading the repository… 40%')).toBeVisible();
   expect(worker.calls.some((call) => call.key.endsWith('/move/review'))).toBe(false);
-  expect(await screen.findByTestId('hand-off-review-body', {}, { timeout: 4000 })).toBeVisible();
+  expect(await screen.findByTestId('hand-off-contents', {}, { timeout: 4000 })).toBeVisible();
+  await ready('Studio server');
   const asked = worker.calls.find((call) => call.key === 'POST /api/projects/clones')!.body;
   expect(asked).toMatchObject({ url: 'https://example.com/north.git', folder: '/srv/work/north', name: 'North' });
 });
@@ -93,12 +94,12 @@ it('finds the same clone again after its answer was lost, and starts another aft
     cloneOf({ status: 'done', projectId: 'dest-new' }),
   ];
   const { worker } = await openMissing({ 'POST /api/projects/clones': () => answers.shift() });
-  press('Review');
+  press('Clone');
   expect(await screen.findByRole('alert')).toHaveTextContent('Studio server is offline');
-  press('Review');
+  press('Clone');
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Sign in to Git on that worker.'));
-  press('Review');
-  await screen.findByTestId('hand-off-review-body');
+  press('Clone');
+  await ready('Studio server');
   const ids = worker.calls
     .filter((call) => call.key === 'POST /api/projects/clones')
     .map((call) => (call.body as { cloneId: string }).cloneId);
@@ -112,7 +113,7 @@ it('stops a clone when the dialog closes', async () => {
     'POST /api/projects/clones': cloneOf(running),
     'POST /api/projects/clones/*/cancel': cloneOf({ status: 'cancelled' }),
   });
-  press('Review');
+  press('Clone');
   await screen.findByText('Downloading the repository…');
   view.unmount();
   const { cloneId } = worker.calls.find((call) => call.key === 'POST /api/projects/clones')!.body as {

@@ -16,12 +16,15 @@ import { StateWord } from '../shared/StateWord';
 import { cn } from '@/lib/utils';
 import { useNow } from '@/lib/use-now';
 import type { ChatState } from '../projects/project-tree';
+import type { MoveMark } from '../session-moves/moves';
 import { useHolder } from '../session-moves/use-members';
 import { formatCompactTime } from './compact-time';
 import { useRowHint } from './sidebar/row-order';
 
 interface ValueProps {
   waitingReason?: SessionCustom['waitingReason'];
+  /** A hand-off to another worker that this app carries out, or that stopped. */
+  move?: MoveMark;
   state: ChatState;
   failed?: boolean;
   offline: boolean;
@@ -39,10 +42,12 @@ interface SessionRowTrailingProps extends ValueProps {
   yieldsToActions?: boolean;
 }
 
-export function SessionRowTrailing({ rowKey, yieldsToActions = false, ...value }: SessionRowTrailingProps) {
+export function SessionRowTrailing({ rowKey, yieldsToActions = false, ...given }: SessionRowTrailingProps) {
+  const value: ValueProps = given.move === 'stopped' ? { ...given, state: 'needs-you' } : given;
   const hint = useRowHint(rowKey);
   if (hint != null) return <ShortcutIndexBadge index={hint} data-testid="sessions-row-hint" />;
-  if (yieldsToActions && !value.offline && value.state === 'idle' && !value.moved && !value.person) return null;
+  if (yieldsToActions && !value.offline && value.state === 'idle' && !value.move && !value.moved && !value.person)
+    return null;
   return (
     <span
       data-testid="sessions-row-status"
@@ -58,8 +63,9 @@ export function SessionRowTrailing({ rowKey, yieldsToActions = false, ...value }
   );
 }
 
-function Value({ waitingReason, failed, state, offline, updatedAt, person, moved, projectId = '' }: ValueProps) {
+function Value({ move, waitingReason, failed, state, offline, updatedAt, person, moved, projectId = '' }: ValueProps) {
   const now = useNow();
+  if (move === 'moving') return <Moving />;
   if (offline) return <Glyph label="Offline" icon={<CloudOffIcon aria-hidden />} />;
   if (state === 'running')
     return (
@@ -73,7 +79,7 @@ function Value({ waitingReason, failed, state, offline, updatedAt, person, moved
   if (state === 'unread')
     return <Glyph label="Unread" icon={<span aria-hidden className="mx-1 size-2 rounded-full bg-accent-fill" />} />;
   if (moved?.to.startsWith(MEMBER_LINK)) return <Holder projectId={projectId} link={moved.to} />;
-  if (moved) return <span data-testid="sessions-row-moved">Moving</span>;
+  if (moved) return <Moving />;
   if (person) return <span className="truncate">{person}</span>;
   return (
     <span data-testid="sessions-row-relative-time" className="tabular-nums">
@@ -81,6 +87,8 @@ function Value({ waitingReason, failed, state, offline, updatedAt, person, moved
     </span>
   );
 }
+
+const Moving = () => <span data-testid="sessions-row-moved">Moving</span>;
 
 /** Who has a chat this person handed over. */
 function Holder({ projectId, link }: { projectId: string; link: string }) {

@@ -1,8 +1,9 @@
+import path from 'node:path';
 /** §project-page — a project's page: which tab it starts on, what its overview lists, and its conversation. */
 import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { seedChat } from '../helpers/tauri/chats.js';
-import { chatThread, composer } from '../helpers/tauri/page-objects.js';
+import { chatThread, composer, sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { choosePageTab, expectPageTab, openProjectPage } from '../helpers/tauri/pages.js';
 import {
   createTauriProject,
@@ -49,14 +50,14 @@ test.describe('§project-page', () => {
     await expect(page.getByTestId('needs-you')).toContainText('Nothing needs you right now.');
     await expect(page.getByTestId('project-tasks')).toContainText('Oil the hinges');
     await expect(page.getByTestId('project-tasks-all')).toHaveText('All 1 open');
-    await expect(page.getByTestId(`project-activity-session:${chatId}`)).toContainText('You worked on Hinge research');
+    await expect(sessionsSidebar(page).row(chatId)).toContainText('Hinge research');
   });
 
   test('its tasks lead to the Tasks page, narrowed to the project', async () => {
     const { page } = app;
     await page.getByTestId('project-tasks-all').click();
     await expect(page.getByTestId('tasks-board')).toContainText('Oil the hinges');
-    await expect(page.getByTestId('tasks-filter-project-count')).toHaveText('1');
+    await expect(page.getByTestId('tasks-filter-remove-project')).toContainText(path.basename(busy.projectPath));
     await openChats(page);
     await expectPageTab(page, 'overview');
   });
@@ -80,13 +81,13 @@ test.describe('§project-page', () => {
 
     await choosePageTab(page, 'overview');
     await expect(page.getByTestId('project-overview')).toBeVisible();
-    // The page's own conversation is no session of the project.
-    await expect(page.getByTestId('project-activity').getByRole('listitem')).toHaveCount(1);
+    await expect(page.getByTestId('project-activity').getByRole('listitem')).toHaveCount(0);
+    await expect(sessionsSidebar(page).row(chatId)).toBeVisible();
   });
 
-  test('a session in the activity opens from there', async () => {
+  test('the session opens from the sidebar', async () => {
     const { page } = app;
-    await page.getByTestId(`project-activity-session:${chatId}-open`).click();
+    await sessionsSidebar(page).open(chatId);
     await expect(page.getByTestId('chat-header-title')).toContainText('Hinge research');
   });
 });

@@ -18,14 +18,12 @@ export interface HeldMessage {
   unconfirmed?: true;
   /** The key its prompt went out under: sent again unchanged, it carries the same one. */
   idempotencyKey?: string;
-  /**
-   * On its way back to the field. `asking` until the daemon says it took the message out of its queue, then `field`:
-   * its text is in the composer of window `by`, which is in memory only, so the row stays until that is sent or cleared.
-   */
+  // Keep the row through the daemon reply and file downloads until its field is sent or cleared.
   back?: {
-    state: 'asking' | 'field';
+    state: 'asking' | 'loading' | 'field';
     by?: string;
     stopped?: true;
+    /** An unsent draft's own files, which the daemon doesn't have. */
     files?: { name: string; type: string; data: string; lastModified: number }[];
   };
 }
@@ -70,4 +68,14 @@ export const ownedBack = (row: HeldMessage): boolean => row.back?.by === WINDOW_
 export function wantsField(row: HeldMessage, alive: ReadonlySet<string>): boolean {
   if (row.back) return row.back.by === undefined || (row.back.by !== WINDOW_ID && !alive.has(row.back.by));
   return !row.claim && row.refused === undefined && !row.unconfirmed;
+}
+
+/** What another window stored, plus this window's own unsaved rows. */
+export function withUnsaved(stored: Readonly<Record<string, Rows>>, current: Readonly<Record<string, Rows>>) {
+  const next: Record<string, Rows> = { ...stored };
+  for (const [chatId, rows] of Object.entries(current)) {
+    const unsaved = rows.filter((row) => row.unsaved);
+    if (unsaved.length > 0) next[chatId] = merged(next[chatId] ?? [], unsaved);
+  }
+  return next;
 }

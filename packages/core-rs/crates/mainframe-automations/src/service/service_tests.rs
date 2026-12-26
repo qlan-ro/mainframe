@@ -146,7 +146,7 @@ fn standup_input(name: &str) -> AutomationCreateInput {
     }
 }
 
-fn notify_input(name: &str) -> AutomationCreateInput {
+pub(super) fn notify_input(name: &str) -> AutomationCreateInput {
     AutomationCreateInput {
         name: name.to_string(),
         description: None,

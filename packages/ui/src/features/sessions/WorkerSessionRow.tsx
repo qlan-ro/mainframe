@@ -23,6 +23,7 @@ import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import type { LinkedTreeRow } from '../projects/project-tree';
 import { workerLabel } from '../projects/placement/worker-client';
+import { moveMark, useMove } from '../session-moves/moves';
 import { sameSession, useIsSelectionElsewhere, useOpening } from './navigation-turn';
 import { useColumnGuest, workerRowKey } from './new-thread/column-guest';
 import { sessionRef } from './runtime/worker-sessions';
@@ -138,6 +139,8 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
   const picked = useIsPicked(session);
   const failed = useSeenFailures((seen) => unseenFailure(seen, item, workerId));
   const actions = actionsOf(session);
+  const move = moveMark(useMove(item.remoteId ?? item.id, workerId));
+  const state = move === 'stopped' ? 'needs-you' : row.state;
   const where = `on ${workerInSentence(workerLabel(workerId))}${row.offline ? ', offline' : ''}${item.custom.pinned ? ', pinned' : ''}`;
   return (
     <Menu session={session} offline={row.offline} onRename={() => setRenaming(true)}>
@@ -174,9 +177,7 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
                     'flex-1 text-body',
                     row.offline && 'text-muted-foreground',
                     !row.offline &&
-                      (row.state === 'unread' || row.state === 'needs-you'
-                        ? 'text-sidebar-foreground'
-                        : 'text-ink-secondary'),
+                      (state === 'unread' || state === 'needs-you' ? 'text-sidebar-foreground' : 'text-ink-secondary'),
                     !row.offline && 'group-data-active/menu-item:text-sidebar-foreground',
                   )}
                 >
@@ -198,7 +199,8 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
                 rowKey={row.key}
                 failed={failed}
                 waitingReason={item.custom.waitingReason}
-                state={row.state}
+                state={state}
+                move={move}
                 offline={row.offline}
                 updatedAt={row.updatedAt}
                 moved={item.custom.moved}

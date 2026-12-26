@@ -35,11 +35,12 @@ interface ModalFooterProps {
   todo?: Todo | null;
   saving: boolean;
   canSave: boolean;
+  retry: boolean;
   onDelete: () => void;
   onStartSession?: (todoId: string) => void;
 }
 
-function ModalFooter({ todo, saving, canSave, onDelete, onStartSession }: ModalFooterProps) {
+function ModalFooter({ todo, retry, saving, canSave, onDelete, onStartSession }: ModalFooterProps) {
   return (
     <DialogFooter className="items-center">
       {todo && (
@@ -72,7 +73,7 @@ function ModalFooter({ todo, saving, canSave, onDelete, onStartSession }: ModalF
         </Button>
       </DialogClose>
       <Button type="submit" data-testid="tasks-edit-save" disabled={!canSave || saving}>
-        {saving ? 'Saving…' : todo ? 'Save changes' : 'Create task'}
+        {saving ? 'Saving…' : retry ? 'Retry' : todo ? 'Save changes' : 'Create task'}
       </Button>
     </DialogFooter>
   );
@@ -143,7 +144,7 @@ export function TaskEditModal({
               />
             </div>
 
-            {showProjectField && (
+            {showProjectField && !form.created && !form.saving && (
               <div className="flex flex-col gap-1.5">
                 <Label>Project</Label>
                 <TaskProjectChips projects={projects} value={projectId} onChange={setProjectId} />
@@ -151,6 +152,7 @@ export function TaskEditModal({
             )}
 
             <TaskSelectFields
+              canResolve={todo != null}
               type={fields.type}
               onTypeChange={set('type')}
               priority={fields.priority}
@@ -207,6 +209,7 @@ export function TaskEditModal({
 
           <ModalFooter
             todo={todo}
+            retry={!!form.created}
             saving={form.saving}
             canSave={fields.title.trim().length > 0}
             onDelete={() => void form.destroy()}

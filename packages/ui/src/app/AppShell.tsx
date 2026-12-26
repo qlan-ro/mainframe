@@ -1,6 +1,7 @@
 import { SurfaceRail } from '../layout/SurfaceRail';
 import { useHome } from '@/features/projects/use-home';
 import { useShortcutAction as useNavShortcut } from '@/features/shortcuts/action-store';
+import { TaskSessionIndex } from '../features/tasks/TaskSessionIndex';
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
 import { BranchHost } from '@/features/branch-view';
@@ -258,7 +259,9 @@ export function AppShell({ port }: { port: number }) {
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <RuntimeBody port={port} />
+      <TaskSessionIndex port={port}>
+        <RuntimeBody port={port} />
+      </TaskSessionIndex>
     </AssistantRuntimeProvider>
   );
 }

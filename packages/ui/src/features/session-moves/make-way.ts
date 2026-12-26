@@ -42,8 +42,13 @@ async function withdraw(account: Account, offer: CloudHandoffOffer) {
 }
 
 /** `shown` is the offer the owner was told about. Any other open one is theirs to look at first. */
-export async function makeWay(account: Account, project: CloudProject, chatId: string, shown?: string) {
-  const { source, arrivals } = activeHandoffs();
+export async function makeWay(
+  account: Account,
+  project: CloudProject,
+  chatId: string,
+  shown?: string,
+  { source, arrivals } = activeHandoffs(),
+) {
   const kept = (await arrivals.list()).outgoing.find((held) => held.chatId === chatId);
   if (!kept) return;
   const { offerId, sourceId, projectId } = kept;

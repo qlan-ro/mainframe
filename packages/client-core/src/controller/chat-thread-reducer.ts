@@ -134,8 +134,6 @@ function reduceDelegated(state: ChatThreadState, event: LocalMessageEvent | Envi
     case 'local.message.inserted':
     case 'local.message.reconciled':
     case 'local.message.failed':
-    case 'local.message.attachments_restored':
-    case 'local.message.retrying':
     case 'local.attachments.queued':
       return reduceLocalMessageEvent(state, event);
     default:

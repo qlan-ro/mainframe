@@ -1,5 +1,6 @@
 import { createContext } from 'react';
 import { create } from 'zustand';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 export interface FindMatch {
   messageId: string;
@@ -24,6 +25,8 @@ export interface FindInChatState {
   query: string;
   /** All matches in message order. */
   matches: FindMatch[];
+  /** The messages that were loaded when the matches came, for the words around those the page folds away. */
+  loaded: readonly TranscriptMessage[];
   /** Index into matches[] of the currently focused match. */
   activeIndex: number;
   /** The search counts the active match but it is out of sight, so the first step shows it instead of passing it. */
@@ -96,6 +99,7 @@ export const createFindStore = () =>
     isOpen: false,
     query: '',
     matches: [],
+    loaded: [],
     activeIndex: 0,
     unseen: false,
     pendingPosition: null,

@@ -6,6 +6,7 @@ import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUnreadStore } from '@/store/unread-store';
 import { useColumnGuest } from '../sessions/new-thread/column-guest';
+import { useStoppedMoves } from '../session-moves/moves';
 import { useIsSelectionElsewhere } from '../sessions/navigation-turn';
 import type { SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import { linkedByProject, useLinkedChats } from '../sessions/sidebar/linked-chats';
@@ -47,6 +48,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
   const seen = useSeenFailures();
   const unread = useUnreadStore((s) => s.unread);
   const connected = useIsConnected();
+  const stoppedOf = useStoppedMoves();
   const folded = useSidebarPrefs((s) => s.folded);
   const pinnedProjects = useSidebarPrefs((s) => s.pinnedProjects);
   const hiddenProjects = useSidebarPrefs((s) => s.hiddenProjects);
@@ -72,6 +74,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
       isFailed: (item, worker) => unseenFailure(seen, item, worker),
       isUnread: (item) => unseenFailure(seen, item) || isSessionUnread(item, unread),
       isOffline: () => !connected && getActiveDaemon().kind === 'remote',
+      isStopped: (item) => stoppedOf(item) !== undefined,
       active: shown,
       held,
       guest: guest?.row,
@@ -92,6 +95,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
     seen,
     unread,
     connected,
+    stoppedOf,
     shown,
     held,
     guest?.row,

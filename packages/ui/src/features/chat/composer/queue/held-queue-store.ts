@@ -1,22 +1,3 @@
-/**
- * Queued messages that were not sent (C10). One a Stop or the user's pencil took
- * back goes to the field (`use-take-back.ts`) and stays here until that is sent
- * or cleared; one refused or uncertain stays a row the user sends, edits or removes.
- *
- * Persisted: the daemon no longer has them, so a reload must not lose them.
- * What a temporary session holds is never written down, and a chat's rows go
- * when the chat does (`clearChat`). Every change starts from what is stored,
- * and a change in one window reaches the others, so two windows neither
- * overwrite each other nor send the same row.
- *
- * A row being sent stays, claimed by the press that sends it, until its prompt
- * is written: the daemon keeps it from then on, so quitting in between loses
- * nothing. A press sends only what it still holds, so one that was stopped, or
- * whose claim ran out, sends nothing when it wakes up, and gives back nothing of
- * a later one's. A claim ends with its window, or after `CLAIM_MS` when the window
- * went without saying so. A row that does not go in comes back where it stood:
- * with the reason when it was refused, `unconfirmed` when the agent may have it.
- */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { guardedStorage } from '@/lib/guarded-storage';
@@ -25,6 +6,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { sameBatch, shownHeld, type ShownHeld } from './held-batch';
 import {
   merged,
+  withUnsaved,
   mine,
   orphaned,
   ownedBack,
@@ -59,7 +41,12 @@ interface HeldQueueState {
     },
   ) => void;
   /** Changes a row as it stands; a key set to undefined goes. */
-  amend: (chatId: string, messageId: string, change: Partial<HeldMessage>) => void;
+  transition: (
+    chatId: string,
+    messageId: string,
+    from: (row: HeldMessage) => boolean,
+    change: Partial<HeldMessage> | null,
+  ) => boolean;
   /** Takes over, in time order, every row that belongs in the field; `alive` are the windows still open, `hidden` the messages the daemon has. */
   takeForField: (chatId: string, alive: ReadonlySet<string>, hidden: ReadonlySet<string | undefined>) => Rows;
   /** The field was sent or cleared: what this window had put there is settled. */
@@ -97,16 +84,6 @@ interface HeldQueueState {
   clearProject: (projectId: string, knownChats: readonly string[]) => void;
 }
 
-/** What another window stored, plus this window's own unsaved rows. */
-function withUnsaved(stored: Readonly<Record<string, Rows>>, current: Readonly<Record<string, Rows>>) {
-  const next: Record<string, Rows> = { ...stored };
-  for (const [chatId, rows] of Object.entries(current)) {
-    const unsaved = rows.filter((row) => row.unsaved);
-    if (unsaved.length > 0) next[chatId] = merged(next[chatId] ?? [], unsaved);
-  }
-  return next;
-}
-
 export const useHeldQueue = create<HeldQueueState>()(
   persist(
     (set, get) => {
@@ -125,7 +102,13 @@ export const useHeldQueue = create<HeldQueueState>()(
         hold: (chatId, ref, { temporary = false, timestamp = ref.timestamp, projectId, ...sent } = {}) =>
           update(chatId, (rows) => {
             // A stale queue snapshot after Stop must not replace the message the daemon already returned.
-            if (sent.back?.stopped && rows.some((row) => row.messageId === ref.messageId)) return rows;
+            const existing = rows.find((row) => row.messageId === ref.messageId);
+            if (
+              existing &&
+              (sent.back?.stopped || existing.back?.state === 'field' || existing.back?.state === 'loading')
+            )
+              return rows;
+            if (sent.back && existing?.back) return rows;
             return merged(rows, [
               {
                 messageId: ref.messageId,
@@ -142,16 +125,32 @@ export const useHeldQueue = create<HeldQueueState>()(
               },
             ]);
           }),
-        amend: (chatId, messageId, change) =>
-          update(chatId, (rows) => rows.map((row) => (row.messageId === messageId ? { ...row, ...change } : row))),
+        transition: (chatId, messageId, from, change) => {
+          let applied = false;
+          update(chatId, (rows) =>
+            rows.flatMap((row) => {
+              if (row.messageId !== messageId || !from(row)) return [row];
+              applied = true;
+              return change ? [{ ...row, ...change }] : [];
+            }),
+          );
+          return applied;
+        },
         takeForField: (chatId, alive, hidden) => {
           let taken: Rows = [];
           update(chatId, (rows) => {
+            const worker = getActiveDaemon().id;
+            const due = (row: HeldMessage) => (row.daemon ?? 'local') === worker && wantsField(row, alive);
+            if (rows.some((row) => due(row) && hidden.has(row.messageId))) return rows;
             const next = rows.map((row) =>
-              (row.daemon ?? 'local') === getActiveDaemon().id && wantsField(row, alive) && !hidden.has(row.messageId)
+              due(row)
                 ? {
                     ...row,
-                    back: { ...(row.back ?? { state: 'field' as const, stopped: true as const }), by: WINDOW_ID },
+                    back: {
+                      ...(row.back ?? { stopped: true as const }),
+                      state: row.back?.state === 'asking' ? ('asking' as const) : ('loading' as const),
+                      by: WINDOW_ID,
+                    },
                   }
                 : row,
             );

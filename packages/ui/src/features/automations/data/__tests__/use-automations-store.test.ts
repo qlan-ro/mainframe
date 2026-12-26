@@ -178,3 +178,14 @@ it('a credential label is stored once, and only the named one is removed', () =>
   store().removeCredential('GitHub');
   expect(store().credentials).toEqual(['Notion']);
 });
+
+it('a late answer to a refresh of the next runs never undoes a newer change', async () => {
+  useAutomationsStore.setState({ libraries: { all: loaded([definition('a1')]) } });
+  const stale = slowResponse([definition('a1')]);
+  serve({ listAutomations: async () => stale.response });
+  const refresh = store().refreshDefinitions();
+  store().patchDefinition({ ...definition('a1'), enabled: false });
+  stale.land();
+  await refresh;
+  expect(entry('all').definitions).toMatchObject([{ id: 'a1', enabled: false }]);
+});

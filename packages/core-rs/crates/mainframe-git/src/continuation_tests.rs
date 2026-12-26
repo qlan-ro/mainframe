@@ -40,7 +40,7 @@ async fn moves_unpushed_staged_unstaged_deleted_and_new_files_once() {
     let mac_head = git(&fx.mac, &["rev-parse", "HEAD"]).await;
 
     let advert = advertise_destination(&fx.server).await.unwrap();
-    let prepared = prepare_continuation(&fx.mac, &advert).await.unwrap();
+    let prepared = prepare_continuation(&fx.mac, &advert, &[]).await.unwrap();
     let review = &prepared.review;
     assert_eq!(review.manifest.head, mac_head);
     assert_eq!(review.branch.as_deref(), Some("main"));
@@ -93,13 +93,13 @@ async fn recheck_matches_until_the_source_changes() {
     let fx = Fixture::new().await;
     session_with_unpushed_work(&fx).await;
     let advert = advertise_destination(&fx.server).await.unwrap();
-    let prepared = prepare_continuation(&fx.mac, &advert).await.unwrap();
+    let prepared = prepare_continuation(&fx.mac, &advert, &[]).await.unwrap();
     let fingerprint = prepared.review.manifest.fingerprint;
 
-    recheck_source(&fx.mac, &advert, &fingerprint)
+    recheck_source(&fx.mac, &advert, &[], &fingerprint)
         .await
         .unwrap();
-    let again = prepare_continuation(&fx.mac, &advert).await.unwrap();
+    let again = prepare_continuation(&fx.mac, &advert, &[]).await.unwrap();
     assert_eq!(again.payload.manifest, prepared.payload.manifest);
 
     let edits: [(&str, &str); 3] = [
@@ -110,7 +110,7 @@ async fn recheck_matches_until_the_source_changes() {
     for (name, path) in edits {
         let before = tokio::fs::read_to_string(fx.mac.join(path)).await.unwrap();
         write(&fx.mac, path, "changed\n").await;
-        let result = recheck_source(&fx.mac, &advert, &fingerprint).await;
+        let result = recheck_source(&fx.mac, &advert, &[], &fingerprint).await;
         if path == "local.env" {
             assert!(result.is_ok(), "{name}");
         } else {
@@ -128,7 +128,7 @@ async fn status_reports_ready_and_discard_removes_only_the_continuation() {
     let fx = Fixture::new().await;
     session_with_unpushed_work(&fx).await;
     let advert = advertise_destination(&fx.server).await.unwrap();
-    let prepared = prepare_continuation(&fx.mac, &advert).await.unwrap();
+    let prepared = prepare_continuation(&fx.mac, &advert, &[]).await.unwrap();
     let fingerprint = prepared.review.manifest.fingerprint.clone();
     let target = fx.target("m2");
 
@@ -179,7 +179,7 @@ async fn moves_a_session_running_in_a_linked_worktree() {
     write(&linked, "a.txt", "edited in topic\n").await;
 
     let advert = advertise_destination(&fx.server).await.unwrap();
-    let prepared = prepare_continuation(&linked, &advert).await.unwrap();
+    let prepared = prepare_continuation(&linked, &advert, &[]).await.unwrap();
     assert_eq!(prepared.review.branch.as_deref(), Some("topic"));
     let fingerprint = prepared.review.manifest.fingerprint.clone();
     import_continuation(&fx.target("m3"), &prepared.payload, &fingerprint)
@@ -209,7 +209,7 @@ async fn moves_a_branch_that_merged_the_base_branch() {
     commit("last.txt").await;
 
     let advert = advertise_destination(&fx.server).await.unwrap();
-    let prepared = prepare_continuation(&fx.mac, &advert).await.unwrap();
+    let prepared = prepare_continuation(&fx.mac, &advert, &[]).await.unwrap();
     let fingerprint = prepared.review.manifest.fingerprint.clone();
     import_continuation(&fx.target("m1"), &prepared.payload, &fingerprint)
         .await
@@ -234,7 +234,7 @@ async fn edits_git_was_told_to_ignore_are_reviewed_and_moved() {
         }
         let flags = git(&fx.mac, &["ls-files", "-v"]).await;
         let advert = advertise_destination(&fx.server).await.unwrap();
-        let prepared = prepare_continuation(&fx.mac, &advert).await.unwrap();
+        let prepared = prepare_continuation(&fx.mac, &advert, &[]).await.unwrap();
         assert_eq!(
             kinds(&prepared.review.unstaged),
             vec![(ChangeKind::Modified, "a.txt")],
@@ -255,7 +255,7 @@ async fn discard_removes_what_an_interrupted_import_left() {
     let fx = Fixture::new().await;
     session_with_unpushed_work(&fx).await;
     let advert = advertise_destination(&fx.server).await.unwrap();
-    let prepared = prepare_continuation(&fx.mac, &advert).await.unwrap();
+    let prepared = prepare_continuation(&fx.mac, &advert, &[]).await.unwrap();
     let manifest = &prepared.payload.manifest;
     let target = fx.target("m3");
     let path = fx.moved_path("m3");

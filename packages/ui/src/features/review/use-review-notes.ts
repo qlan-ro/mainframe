@@ -112,9 +112,10 @@ export function useReviewNotes({
     setSending(true);
     try {
       const current = await readTexts(pathsOf(sent));
-      if (!(await trySend(toReviews(sent.map((note) => locate(note, current)))))) return;
+      const outcome = await trySend(toReviews(sent.map((note) => locate(note, current))));
+      if (!outcome) return;
       useReviewNotesStore.getState().removeSent(session, sent);
-      mfToast.success('Sent to the agent');
+      if (outcome === 'sent') mfToast.success('Sent to the agent');
     } finally {
       setSending(false);
     }

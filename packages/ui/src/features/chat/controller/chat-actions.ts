@@ -16,9 +16,16 @@ import { buildPendingMessage } from '@qlan-ro/mainframe-client-core/controller/c
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
 import { keyedMessageId } from './keyed-message-id';
 import { sendIdentity, sendMetaOf } from './steer';
-import { restoreSentCapture } from '../composer/draft-content/draft-content-store';
-import { toUploadItems } from '../composer/attachment-adapter';
-import { failUnsent, getUnsent, markPrompted, markRetrying, unsentIdOf } from '../composer/unsent/unsent-store';
+import {
+  dropUnsent,
+  failUnsent,
+  getUnsent,
+  markPrompted,
+  markRetrying,
+  recordSend,
+  recordUpload,
+  unsentIdOf,
+} from '../composer/unsent/unsent-store';
 import { reportUnsent } from '../composer/unsent/report-unsent';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { inTranscript, type ShownHeld } from '../composer/queue/held-batch';
@@ -27,6 +34,7 @@ import {
   recoverStopped,
   submitSend,
   withAttachments,
+  withUploads,
   type KeyedPending,
   type SentMessage,
 } from './send-outcome';
@@ -73,9 +81,9 @@ function newPending(host: ChatActionHost, message: AppendMessage, { text, upload
   const unsentId = unsentIdOf(message);
   return {
     ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),
+    ...(unsentId ? { clientId: unsentId } : {}),
     ...sendIdentity(message),
     ...(running && !steer && host.showsQueue() ? { queueing: true } : {}),
-    ...(unsentId ? { unsentId } : {}),
   };
 }
 
@@ -87,39 +95,36 @@ function keyPending(host: ChatActionHost, { clientId, idempotencyKey, sendMeta }
   );
 }
 
+/** From here on the unsent store owns the message. `inTranscript`: this page has no message box to show a failed one. */
 export async function sendChatMessage(
   host: ChatActionHost,
   message: AppendMessage,
-  retainAttachmentsForRetry = false,
+  { inTranscript = false }: { inTranscript?: boolean } = {},
 ): Promise<void> {
-  const unsentId = unsentIdOf(message);
-  if (refuseIfDirectoryMissing(host)) {
-    failUnsent(unsentId, new Error('The working directory is missing.'));
-    return;
-  }
-
   const input = parseSendInput(message);
   if (!input) {
-    failUnsent(unsentId, new Error('There is nothing in it to send.'));
+    failUnsent(unsentIdOf(message), new Error('There is nothing in it to send.'));
     return;
   }
-  const { uploadItems } = input;
-  const sentIds = (message.attachments ?? []).map((attachment) => attachment.id);
-  const pending: KeyedPending = {
-    ...newPending(host, message, input),
-    ...(retainAttachmentsForRetry && { retainAttachmentsForRetry: true as const }),
-  };
+  const missing = refuseIfDirectoryMissing(host);
+  if (missing && inTranscript) return;
+  const pending = newPending(host, message, input);
+  recordSend(pending, { inTranscript, temporary: host.getState().chatConfig?.temporary === true });
+  if (missing) {
+    failUnsent(pending.clientId, new Error('The working directory is missing.'));
+    return;
+  }
   host.dispatch({ type: 'local.message.queued', pending });
   keyPending(host, pending);
   host.dispatch({ type: 'run.started', optimistic: true });
-  const sent: SentMessage = { pending, uploadItems, sentIds, attempt: host.beginSend() };
+  const sent: SentMessage = { pending, uploadItems: input.uploadItems, attempt: host.beginSend() };
   host.announceUserSend();
-  await deliver(host, sent, unsentId);
+  await deliver(host, sent);
 }
 
 /** Uploads and writes a new send. A Stop before the write gives it back; any other failure fails it. */
-async function deliver(host: ChatActionHost, sent: SentMessage, unsentId: string | undefined): Promise<void> {
-  const { pending, uploadItems, sentIds, attempt } = sent;
+async function deliver(host: ChatActionHost, sent: SentMessage): Promise<void> {
+  const { pending, uploadItems, attempt } = sent;
   let attachmentIds: readonly string[] | undefined;
   try {
     // The prompt needs the facade client, which needs the config seed —
@@ -128,40 +133,32 @@ async function deliver(host: ChatActionHost, sent: SentMessage, unsentId: string
     assertLive(attempt?.live);
     attachmentIds = await uploadOnce(host, pending.clientId, uploadItems);
     assertLive(attempt?.live);
-    markPrompted(unsentId);
+    markPrompted(pending.clientId);
     await submitSend(host, withUploads(sent, attachmentIds));
   } catch (error) {
     if (error instanceof StoppedBeforeWrite) return recoverStopped(host, withUploads(sent, attachmentIds), error);
     const stage = uploadItems.length > 0 && attachmentIds === undefined ? 'upload' : 'send';
     host.dispatch({ type: 'local.message.failed', clientId: pending.clientId, error, stage, pending });
-    // Preview captures go back to the draft with their notes; with nothing else attached that is all of it.
-    const restored = sentIds.filter(restoreSentCapture);
-    if (restored.length > 0 && restored.length === sentIds.length) {
-      host.dispatch({ type: 'local.message.attachments_restored', clientId: pending.clientId });
-    }
-    failUnsent(unsentId, error);
-    reportUnsent(unsentId);
+    failUnsent(pending.clientId, error);
+    reportUnsent(pending.clientId);
     throw error;
   }
 }
 
-function withUploads(sent: SentMessage, attachmentIds: readonly string[] | undefined): SentMessage {
-  return attachmentIds?.length ? { ...sent, pending: { ...sent.pending, attachmentIds } } : sent;
-}
-
 export async function retryChatMessage(host: ChatActionHost, clientId: string, remedy?: PromptRemedy): Promise<void> {
-  const pending = host.getState().pendingUserMessages[clientId];
-  if (pending?.status !== 'failed') return;
+  const entry = getUnsent(clientId);
+  if (!entry?.message || !entry.failure || entry.lostFiles) return;
   if (refuseIfDirectoryMissing(host)) return;
 
-  const { unsentId } = pending;
-  const entry = getUnsent(unsentId);
-  if (entry && !entry.failure) return;
-  const uploadItems = entry ? toUploadItems(entry.sent) : (pending.attachments ?? []);
-  markRetrying(unsentId);
-  host.dispatch({ type: 'local.message.retrying', clientId });
-  // The reducer took its failure off.
-  const retried = host.getState().pendingUserMessages[clientId] ?? pending;
+  const pending: KeyedPending = {
+    ...entry.message,
+    idempotencyKey: entry.message.idempotencyKey ?? crypto.randomUUID(),
+    ...(entry.failure.delivery === 'unknown' && { deliveryUnknown: true as const }),
+  };
+  const uploadItems = pending.attachments ?? [];
+  markRetrying(clientId);
+  // The controller that first sent it may be gone, its bubble with it.
+  host.dispatch({ type: 'local.message.queued', pending });
   host.dispatch({ type: 'run.started', optimistic: true });
   const attempt = host.beginSend();
   host.announceUserSend();
@@ -171,20 +168,13 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
     await host.load();
     assertLive(attempt.live);
     // The same key and prompt, uploads included: a daemon that has the key answers with its message.
-    const attachmentIds = retried.attachmentIds ?? (await uploadOnce(host, clientId, uploadItems));
+    const attachmentIds = pending.attachmentIds ?? (await uploadOnce(host, clientId, uploadItems));
     assertLive(attempt.live);
-    markPrompted(unsentId);
-    const idempotencyKey = pending.idempotencyKey ?? crypto.randomUUID();
-    await submitSend(host, {
-      pending: { ...retried, status: 'pending', idempotencyKey, ...(attachmentIds?.length && { attachmentIds }) },
-      uploadItems,
-      sentIds: [],
-      attempt,
-    });
+    markPrompted(clientId);
+    await submitSend(host, withUploads({ pending, uploadItems, attempt }, attachmentIds));
   } catch (error) {
-    // The failed message and its Retry come back as they were, files not uploaded yet included.
-    host.dispatch({ type: 'local.message.failed', clientId, error, stage: 'send', pending, retainAttachments: true });
-    failUnsent(unsentId, error);
+    host.dispatch({ type: 'local.message.failed', clientId, error, stage: 'send', pending });
+    failUnsent(clientId, error);
     if (!(error instanceof StoppedBeforeWrite)) throw error;
   }
 }
@@ -197,14 +187,18 @@ async function uploadOnce(
 ): Promise<readonly string[] | undefined> {
   if (uploadItems.length === 0) return undefined;
   const attachmentIds = await uploadAttachments(host.getPort(), host.getDaemonId(), [...uploadItems]);
-  if (attachmentIds.length) host.dispatch({ type: 'local.message.uploaded', clientId, attachmentIds });
+  if (attachmentIds.length) {
+    recordUpload(clientId, attachmentIds);
+    host.dispatch({ type: 'local.message.uploaded', clientId, attachmentIds });
+  }
   return attachmentIds;
 }
 
-/** The user restored or discarded a draft's first message: its failed bubble, and the Retry on it, go too. */
-export function dropFailedMessage(host: ChatActionHost, unsentId: string): void {
-  for (const { clientId, status, unsentId: id } of Object.values(host.getState().pendingUserMessages)) {
-    if (id === unsentId && status === 'failed') host.dispatch({ type: 'local.message.reconciled', clientId });
+/** The user edits or removes a message that did not go in: it is theirs again, and its bubble goes too. */
+export function dropFailedMessage(host: ChatActionHost, clientId: string): void {
+  dropUnsent(clientId);
+  if (host.getState().pendingUserMessages[clientId]?.status === 'failed') {
+    host.dispatch({ type: 'local.message.reconciled', clientId });
   }
 }
 
@@ -264,13 +258,6 @@ export async function sendHeldMessages(
   } finally {
     held.releasePress(chatId, press);
   }
-}
-
-export function markAttachmentsRestoredForFailure(host: ChatActionHost, error: unknown): void {
-  const failed = Object.values(host.getState().pendingUserMessages)
-    .filter((pending) => pending.status === 'failed' && pending.error === error)
-    .sort((a, b) => b.createdAt - a.createdAt)[0];
-  if (failed) host.dispatch({ type: 'local.message.attachments_restored', clientId: failed.clientId });
 }
 
 /**

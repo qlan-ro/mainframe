@@ -1,8 +1,9 @@
 /**
  * The ordinary transcript composer, with a note while the chat is offered to
- * someone. The note stands alone while the accepted chat is on its way. Once
- * the source worker confirms a committed move, a read-only marker takes its
- * place: it opens the continuation, or names who took the chat over.
+ * someone. The note stands alone while the accepted chat is on its way, as
+ * the line about a running move does. Once the source worker confirms a
+ * committed move, a read-only marker takes its place: it opens the
+ * continuation, or names who took the chat over.
  */
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
@@ -15,13 +16,12 @@ import { DesktopThreadComposer } from '../chat/thread/DesktopThreadComposer';
 import type { ChatThreadVariant } from '../chat/thread/TranscriptThread';
 import { isWorkspace } from '../project-workers/workspace-access';
 import { useGranted } from '../project-workers/use-workspaces';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useKnownLabel } from './worker-identity';
 import { ReviewCheckout } from './ReviewCheckout';
-import { connectDestination, linkDestination } from './destinations';
-import { recoverMove } from './move-flow';
+import { MoveFailedLine, MovingLine, problemText } from './MoveLines';
+import { isUnderWay, useMove, useWatchedChat } from './moves';
 import { openContinuation } from './open-continuation';
-import { moveRecords } from './recovery';
+import type { Problem } from './review-rules';
 import { useAcceptedOffers } from './accepted-offers';
 import { OfferBanner } from './OfferBanner';
 import { movedToMember } from './person-transfer';
@@ -29,55 +29,7 @@ import { memberName } from './offers';
 import { useMembers } from './use-members';
 import { useChatOffer } from './use-chat-offer';
 import { useOpenChat } from './use-open-chat';
-import { pendingMoves, rememberMove, sourceMoves, useMoveStatus } from './status';
-
-function useRecovery(chatId: string | undefined, localId: string | undefined) {
-  useEffect(() => {
-    if (!chatId || !localId) return;
-    const workerId = getActiveDaemon().id;
-    let stopped = false;
-    let checking = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const current = () => !stopped && getActiveDaemon().id === workerId;
-    async function check(id: string, project: string) {
-      if (!current() || checking) return;
-      clearTimeout(timer);
-      checking = true;
-      for (const record of pendingMoves(id)) {
-        if (!current()) break;
-        const destination = async () => {
-          if (!current()) throw new Error('The active worker changed.');
-          const dest = await linkDestination(record.workerId, project);
-          const client = await connectDestination(dest);
-          if (client.linkId !== record.workerId) {
-            client.close();
-            throw new Error('The destination worker changed.');
-          }
-          return {
-            discard: (...args: Parameters<typeof client.moves.discard>) =>
-              client.moves.discard(...args).finally(client.close),
-          };
-        };
-        try {
-          const link = await recoverMove(record, sourceMoves(), destination, moveRecords);
-          if (link && current()) rememberMove(id, link);
-        } catch {
-          continue;
-        }
-      }
-      checking = false;
-      if (current() && pendingMoves(id).length) timer = setTimeout(() => void check(id, project), 5000);
-    }
-    const refresh = () => void check(chatId, localId);
-    const unsubscribe = moveRecords.subscribe(refresh);
-    refresh();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      unsubscribe();
-    };
-  }, [chatId, localId]);
-}
+import { useMoveStatus } from './status';
 
 function ProjectWorkerLabel({ localId, workerId }: { localId: string; workerId: string }) {
   const granted = useGranted(localId);
@@ -96,7 +48,8 @@ function useFollow(replaced: boolean, ready: boolean, open: (quiet: boolean) => 
   }, [follows, ready]);
 }
 
-function MovedNote({ link, chat }: { link: MoveLink; chat: Chat }) {
+/** `held` keeps the chat from opening there by itself. */
+function MovedNote({ link, chat, held }: { link: MoveLink; chat: Chat; held?: Problem }) {
   const label = useKnownLabel(link.workerId);
   const { ready, busy, changed, dismiss, open, confirm } = useOpenChat<MoveLink>((moved, change, reviewed) =>
     openContinuation(moved, chat, change, reviewed),
@@ -115,7 +68,7 @@ function MovedNote({ link, chat }: { link: MoveLink; chat: Chat }) {
         ) : (
           (label ?? 'another worker')
         )}{' '}
-        · This original is read-only
+        · {held ? problemText(held) : 'This original is read-only'}
       </span>
       <Button
         size="sm"
@@ -153,13 +106,16 @@ function ReadOnly({ note }: { note: ReactNode }) {
 export function MoveAwareComposer(props: { variant: ChatThreadVariant; readOnly: boolean }) {
   const chat = useChatExtras()?.state.chatConfig;
   const chatId = props.variant === 'main' && !props.readOnly ? chat?.id : undefined;
-  useRecovery(chatId, chat?.projectId);
+  useWatchedChat(chatId);
+  const move = useMove(chatId);
   const link = useMoveStatus(chatId);
   const sent = useChatOffer(chatId, chat?.projectId);
   const accepted = useAcceptedOffers((s) => (sent ? s.byOffer[sent.offer.id]?.prepared : undefined));
   const taken = sent?.offer.status === 'completed' ? sent.offer.recipientId : link && movedToMember(link);
   if (chat && taken) return <ReadOnly note={<HandedOffNote localId={chat.projectId} member={taken} />} />;
-  if (link && chat) return <ReadOnly note={<MovedNote key={link.moveId} link={link} chat={chat} />} />;
+  if (move && isUnderWay(move)) return <ReadOnly note={<MovingLine move={move} />} />;
+  const held = move?.state.kind === 'held' ? move.state.problem : undefined;
+  if (link && chat) return <ReadOnly note={<MovedNote key={link.moveId} link={link} chat={chat} held={held} />} />;
   const offer = sent && chat && (
     <OfferBanner key={sent.offer.id} sent={sent} chatId={chat.id} localId={chat.projectId} />
   );
@@ -167,6 +123,7 @@ export function MoveAwareComposer(props: { variant: ChatThreadVariant; readOnly:
   return (
     <>
       {offer}
+      {move && chat && <MoveFailedLine move={move} chat={chat} />}
       <DesktopThreadComposer {...props} />
     </>
   );

@@ -1,5 +1,4 @@
 use std::collections::VecDeque;
-use std::rc::Rc;
 
 use mainframe_types::acp::content::ContentBlock;
 use mainframe_types::acp::extensions::{
@@ -28,8 +27,11 @@ pub struct SearchOptions<'a> {
     pub floor: Option<&'a str>,
 }
 
-/// A match, and where its words are when the connection has not loaded them.
-type Found = (HistoryMatch, Option<(Rc<str>, usize)>);
+struct Needle {
+    lower: String,
+    /// In characters, as typed.
+    length: usize,
+}
 
 /// The message a scanned item belongs to.
 struct Place<'a> {
@@ -38,20 +40,26 @@ struct Place<'a> {
     loaded: bool,
 }
 
+/// Holds no message text: only the words cut from it, so a long chat costs no
+/// more memory than a short one.
 #[derive(Default)]
 struct Matches {
     total: usize,
-    newest: VecDeque<Found>,
+    newest: VecDeque<HistoryMatch>,
 }
 
 impl Matches {
-    fn scan(&mut self, item: &EncodedItem, needle: &str, place: &Place<'_>) {
+    fn scan(&mut self, item: &EncodedItem, needle: &Needle, place: &Place<'_>) {
         let Some(text) = searchable_text(item) else {
             return;
         };
-        let text: Rc<str> = visible_message_text(&text).into();
+        let text = visible_message_text(&text);
         let mut original = snippet::Origin::new(&text);
-        for (occurrence, start) in occurrences(&text.to_lowercase(), needle).enumerate() {
+        let mut unloaded = VecDeque::new();
+        for (occurrence, start) in occurrences(&text.to_lowercase(), &needle.lower).enumerate() {
+            if !place.loaded {
+                push_newest(&mut unloaded, original.offset(start), MAX_SNIPPETS);
+            }
             let found = HistoryMatch {
                 container_id: place.container_id.to_string(),
                 item_id: item.id().to_string(),
@@ -59,33 +67,32 @@ impl Matches {
                 turn_id: place.turn_id.cloned(),
                 snippet: None,
             };
-            let words = (!place.loaded).then(|| (Rc::clone(&text), original.offset(start)));
-            self.push((found, words));
+            self.total += 1;
+            push_newest(&mut self.newest, found, MAX_MATCHES);
+        }
+        for (found, at) in self.newest.iter_mut().rev().zip(unloaded.iter().rev()) {
+            found.snippet = Some(snippet::around(&text, *at, needle.length));
         }
     }
 
-    fn push(&mut self, found: Found) {
-        self.total += 1;
-        self.newest.push_back(found);
-        if self.newest.len() > MAX_MATCHES {
-            self.newest.pop_front();
-        }
-    }
-
-    fn finish(mut self, query: &str) -> HistorySearchResult {
-        let words = |(found, at): &mut Found| {
-            let (text, start) = at.take()?;
-            found.snippet = Some(snippet::around(&text, start, query.chars().count()));
-            Some(())
-        };
-        let unloaded = self.newest.iter_mut().rev().filter_map(words);
-        unloaded.take(MAX_SNIPPETS).for_each(drop);
+    fn finish(mut self) -> HistorySearchResult {
+        let with_words = self.newest.iter_mut().rev().filter(|m| m.snippet.is_some());
+        with_words
+            .skip(MAX_SNIPPETS)
+            .for_each(|found| found.snippet = None);
         HistorySearchResult {
             total: self.total,
-            matches: self.newest.into_iter().map(|(found, _)| found).collect(),
+            matches: self.newest.into(),
             truncated: (self.total > MAX_MATCHES).then_some(true),
         }
     }
+}
+
+fn push_newest<T>(newest: &mut VecDeque<T>, value: T, limit: usize) {
+    if newest.len() == limit {
+        newest.pop_front();
+    }
+    newest.push_back(value);
 }
 
 pub fn search(messages: &[DisplayMessage], query: &str) -> HistorySearchResult {
@@ -109,7 +116,10 @@ pub fn search_with(
         .floor
         .and_then(|floor| find_item(messages, floor))
         .unwrap_or(0);
-    let needle = query.to_lowercase();
+    let needle = Needle {
+        lower: query.to_lowercase(),
+        length: query.chars().count(),
+    };
     let mut matches = Matches::default();
     for (index, message) in messages.iter().enumerate() {
         if !matches!(
@@ -127,7 +137,7 @@ pub fn search_with(
             matches.scan(&item, &needle, &place);
         }
     }
-    matches.finish(query)
+    matches.finish()
 }
 
 /// Where `needle` starts in `text`, overlaps included.

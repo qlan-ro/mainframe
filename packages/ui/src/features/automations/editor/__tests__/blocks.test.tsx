@@ -258,7 +258,7 @@ it.each<[string, AutomationStep, string, string, AutomationStep[]]>([
   await click(`automations-${bin}`);
   expect(requestConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ body, destructive: true }));
   expect(steps()).toEqual([block]);
-  expect(field(bin)).toBeInTheDocument();
+  expect(field(bin.replace('step-delete-', 'step-menu-'))).toBeInTheDocument();
 
   await click(`automations-${bin}`);
   await waitFor(() => expect(steps()).toEqual(left));

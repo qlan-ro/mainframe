@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { stamp, stamped } from '@qlan-ro/mainframe-client-core/test/turn-fixtures';
 import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { useComposerSegments } from '../../chat/composer/segments/segment-store';
+import { MAX_CHARS, readMainChat } from '../main-chat-text';
 import { prepareSideChat } from '../side-chat-context';
 import { registerSideChat } from '../side-chat-ids';
 
@@ -96,4 +97,35 @@ it('reads the messages above the loaded ones on a copy, and stops at the limit',
   expect(quote).toMatch(/^The main chat so far \(latest part\)/);
   expect(quote.length).toBeLessThan(41_000);
   expect(parent.copyHistory).toHaveBeenCalledTimes(3);
+});
+
+const read = (messages: object[]) => {
+  parent.liveHistory = { hasMore: false };
+  parent.getState.mockReturnValue({ ...createChatThreadState('p'), loadState: { type: 'ready' }, messages });
+  return readMainChat(parent as never);
+};
+const COMPACTED = { role: 'system', id: 'c', content: '', metadata: { custom: { mainframe: { isCompacted: true } } } };
+
+it.each<[string, object[], string]>([
+  ['nothing of an empty chat', [], ''],
+  ['nothing of a chat without a finished reply', [{ role: 'user', id: 'u', content: 'Hi' }], ''],
+  [
+    'both sides of a compaction, and not the compaction',
+    [...answered(1, 'Before'), COMPACTED, ...answered(2, 'After')],
+    'You: Ask 1\n\nAssistant: Before\n\nYou: Ask 2\n\nAssistant: After',
+  ],
+])('brings %s', async (_what, messages, text) => {
+  expect(await read(messages)).toMatchObject({ text, cut: false });
+});
+
+it('stays within the limit with the space between messages counted, and never cuts a character in half', async () => {
+  const short = await read(Array.from({ length: 4000 }, (_, n) => answered(n, 'ok')).flat());
+  expect(short.cut).toBe(true);
+  expect(short.text.length).toBeLessThanOrEqual(MAX_CHARS);
+  expect(short.text.endsWith('You: Ask 3999\n\nAssistant: ok')).toBe(true);
+
+  const prefix = 'Assistant: '.length;
+  const long = await read(answered(1, 'x'.repeat(MAX_CHARS - prefix - 1) + '🙂🙂'));
+  expect(long.text.length).toBe(MAX_CHARS - 1);
+  expect(long.text.endsWith('x')).toBe(true);
 });

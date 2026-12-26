@@ -191,7 +191,7 @@ async fn reconcile_pair(
 }
 
 /// Sends the plan's GitHub half, and leaves in its next baseline only the
-/// labels GitHub accepted.
+/// labels and the close reason GitHub accepted.
 async fn send_remote_writes(
     scope: &RunScope<'_>,
     pair: &store::Pair,
@@ -207,6 +207,9 @@ async fn send_remote_writes(
         .await?;
     if let Some(sent) = &plan.remote_writes.labels {
         plan.next_baseline.labels = accepted_labels(sent, &issue.labels);
+    }
+    if plan.remote_writes.state.is_some() {
+        plan.next_baseline.reason = issue.state_reason;
     }
     Ok(())
 }

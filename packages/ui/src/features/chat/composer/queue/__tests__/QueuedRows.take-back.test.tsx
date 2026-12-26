@@ -103,7 +103,6 @@ it('keeps the message queued when its files cannot be loaded', async () => {
 it.each([
   ['in neither the queue nor the conversation comes back', 'not_found', 'text m1'],
   ['already delivered does not', 'delivered', ''],
-  ['still queued stays there', 'queued', ''],
 ])('after a restart halfway, a message %s', async (_what, state, text) => {
   queuedMessageStatus.mockResolvedValue({ state });
   store().hold('chat-1', ref('m1', 1), { back: { state: 'asking' } });
@@ -111,6 +110,14 @@ it.each([
   await waitFor(() => expect(records()).toEqual(text ? [['m1', 'field']] : []));
   expect(fieldNow().text).toBe(text);
   expect(takeQueued).not.toHaveBeenCalled();
+});
+
+it('retries a pencil request that was still queued at reload', async () => {
+  queuedMessageStatus.mockResolvedValue({ state: 'queued' });
+  takeQueued.mockResolvedValueOnce(cancelled('m1'));
+  store().hold('chat-1', ref('m1', 1), { back: { state: 'asking' } });
+  renderRows();
+  await waitFor(() => expect(fieldNow().text).toBe('text m1'));
 });
 
 it('brings back after a restart what was in the field and never sent', async () => {
@@ -146,16 +153,43 @@ it('gives back the quotes of a message nobody edited', async () => {
   expect(useComposerSegments.getState().byThread['chat-1']?.committed).toEqual([quote]);
 });
 
-it('returns a stopped message after its queue removal catches up with the withdrawal', async () => {
+it('waits for the first queue removal before returning both stopped messages', async () => {
   mockChat.queued = queue(ref('m1', 1));
   store().hold('chat-1', ref('m1', 1));
+  store().hold('chat-1', ref('m2', 2));
   const { update } = renderRows();
   await act(async () => {});
   expect(fieldNow().text).toBe('');
   mockChat.queued = {};
   update();
-  await waitFor(() => expect(fieldNow().text).toBe('text m1'));
-  expect(screen.getByTestId('composer-stopped')).toHaveTextContent('Not sent');
+  await waitFor(() => expect(fieldNow().text).toBe('text m1\n\ntext m2'));
+  expect(screen.getByTestId('composer-stopped')).toHaveTextContent('2 messages not sent');
+});
+
+it('reserves an edit until its files fail, then offers the original message again', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  let reject!: (error: Error) => void;
+  getAttachment.mockReturnValueOnce(
+    new Promise((_, fail) => {
+      reject = fail;
+    }),
+  );
+  store().hold('chat-1', ref('m1', 1, { attachmentIds: ['a'] }), { refused: 'offline' });
+  renderRows();
+  fireEvent.click(screen.getByTestId('chat-queued-edit'));
+  expect(screen.queryByTestId('chat-queued-send-now')).toBeNull();
+  expect(store().claimOne('chat-1', 'm1', 'another-window')).toHaveLength(0);
+  await act(async () => reject(new Error('offline')));
+  expect(await screen.findByTestId('chat-queued-send-now')).toBeVisible();
+  expect(rows()[0]).toHaveTextContent('offline');
+  expect(fieldNow().text).toBe('');
+});
+
+it('ignores a late withdrawal when another window has the message in its field', async () => {
+  store().hold('chat-1', ref('m1', 1), { back: { state: 'field', by: 'other' } });
+  store().hold('chat-1', ref('m1', 1));
+  expect(store().takeForField('chat-1', new Set(['other']), new Set())).toHaveLength(0);
+  expect(store().takeForField('chat-1', new Set(), new Set())).toHaveLength(1);
 });
 
 it('returns what a closed window had in its field once, with its files, and leaves an open window its own', async () => {

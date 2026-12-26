@@ -12,16 +12,17 @@ use crate::todos_github::labels::accepted_labels;
 use crate::todos_github::store::{Pair, PairState};
 
 /// Two calls when closing, since `CreateIssue` has no state field: create as
-/// open, then patch to closed with the "completed" reason.
-pub(super) async fn close_as_completed(
+/// open, then patch to closed with the task's reason.
+pub(super) async fn close_with_reason(
     ctx: &PluginContext,
     repo: &RepoRef,
     credential_label: &str,
     issue_number: u64,
+    reason: StateReason,
 ) -> Result<IssueSnapshot, GitHubPortError> {
     let patch = IssuePatch {
         state: Some(IssueState::Closed),
-        state_reason: Some(StateReason::Completed),
+        state_reason: Some(reason),
         ..Default::default()
     };
     ctx.github
@@ -50,6 +51,7 @@ pub(super) fn build_published_pair(
         state_reason: None,
         base_title: todo.title,
         base_body: todo.body,
+        base_reason: issue.state_reason,
         base_state: if closing { "closed" } else { "open" }.to_string(),
         base_labels: accepted_labels(labels, &issue.labels),
         base_at: now.clone(),

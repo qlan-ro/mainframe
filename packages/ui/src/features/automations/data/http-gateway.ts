@@ -23,6 +23,7 @@ function isAutomationEvent(event: DaemonEvent): boolean {
 
 export function createHttpGateway(): AutomationsGateway {
   return {
+    previewSchedule: api.previewSchedule,
     listAutomations: api.listAutomations,
     createAutomation: api.createAutomation,
     getAutomation: api.getAutomation,

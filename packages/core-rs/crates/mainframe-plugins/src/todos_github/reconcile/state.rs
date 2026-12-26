@@ -1,14 +1,70 @@
-//! State reconciliation: the board's three-value status projects onto
-//! GitHub's open/closed before any comparison runs, and baselines only ever
-//! store that projection (spec "State").
+//! State reconciliation: the board's three-value status and its close reason
+//! project onto GitHub's open/closed and reason before any comparison runs, and
+//! baselines only ever store that projection (spec "State").
 
 use super::fields::decide_winner;
 use super::{Baseline, LocalTask, RemoteIssueView, ReportRowDraft, TouchTimes};
+use crate::github_port::StateReason;
+use crate::todos::types::TodoResolution;
+
+/// An issue as GitHub models it. `reason` is set exactly while it is closed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Projected {
+    pub state: &'static str,
+    pub reason: Option<StateReason>,
+}
+
+impl Projected {
+    fn new(state: &str, reason: Option<StateReason>) -> Self {
+        if state != "closed" {
+            return Self {
+                state: "open",
+                reason: None,
+            };
+        }
+        Self {
+            state: "closed",
+            reason: Some(reason.unwrap_or(StateReason::Completed)),
+        }
+    }
+
+    fn of_task(task: &LocalTask) -> Self {
+        Self::new(
+            project_status(&task.status),
+            Some(close_reason(task.resolution.as_ref())),
+        )
+    }
+
+    /// The board status and reason this becomes on a task that has `current`.
+    fn on_board(self, current: Option<&TodoResolution>) -> (&'static str, Option<TodoResolution>) {
+        let Some(reason) = self.reason else {
+            return ("open", None);
+        };
+        let resolution = match reason {
+            StateReason::Completed => None,
+            StateReason::Duplicate => Some(TodoResolution::Duplicate),
+            // GitHub has one word for the reasons the board tells apart.
+            StateReason::NotPlanned => current
+                .filter(|kept| close_reason(Some(kept)) == StateReason::NotPlanned)
+                .cloned()
+                .or(Some(TodoResolution::WontFix)),
+        };
+        ("done", resolution)
+    }
+
+    fn told(self) -> String {
+        match self.reason {
+            Some(StateReason::NotPlanned) => format!("{} as not planned", self.state),
+            Some(StateReason::Duplicate) => format!("{} as duplicate", self.state),
+            _ => self.state.to_owned(),
+        }
+    }
+}
 
 pub(super) struct StateOutcome {
-    pub local_status: Option<String>,
-    pub remote_state: Option<String>,
-    pub next_state: String,
+    pub local: Option<(&'static str, Option<TodoResolution>)>,
+    pub remote: Option<Projected>,
+    pub next: Projected,
     pub report_row: Option<ReportRowDraft>,
 }
 
@@ -18,106 +74,82 @@ pub(super) fn reconcile_state(
     baseline: &Baseline,
     touch: &TouchTimes,
 ) -> StateOutcome {
-    let local_projected = project_status(&local.status);
-    let local_changed = local_projected != baseline.state;
-    let remote_changed = remote.state != baseline.state;
+    let ours = Projected::of_task(local);
+    let theirs = Projected::new(&remote.state, remote.reason);
+    let base = Projected::new(&baseline.state, baseline.reason);
+    let settled = |next| StateOutcome {
+        local: None,
+        remote: None,
+        next,
+        report_row: None,
+    };
 
-    match (local_changed, remote_changed) {
-        (false, false) => StateOutcome {
-            local_status: None,
-            remote_state: None,
-            next_state: baseline.state.clone(),
-            report_row: None,
-        },
+    match (ours != base, theirs != base) {
+        (false, false) => settled(base),
         (true, false) => StateOutcome {
-            local_status: None,
-            remote_state: Some(local_projected.to_string()),
-            next_state: local_projected.to_string(),
-            report_row: None,
+            remote: Some(ours),
+            ..settled(ours)
         },
         // Only remote moved. Ordinarily that's a silent one-sided propagation
         // (AC10) — but a close landing on an `in_progress` task discards
         // information GitHub never modeled, so it's always reported even
         // though neither clock resolves it (rule `in-progress-close`).
-        (false, true) if local.status == "in_progress" && remote.state == "closed" => {
-            StateOutcome {
-                local_status: Some("done".to_string()),
-                remote_state: None,
-                next_state: remote.state.clone(),
-                report_row: Some(ReportRowDraft {
+        (false, true) => StateOutcome {
+            local: Some(theirs.on_board(local.resolution.as_ref())),
+            report_row: (local.status == "in_progress" && theirs.state == "closed").then(|| {
+                ReportRowDraft {
                     field: "state",
                     winner: "github",
                     rule: "in-progress-close",
                     local_at: None,
                     remote_at: None,
                     remote_coarse: false,
-                    winning_value: remote.state.clone(),
+                    winning_value: theirs.told(),
                     replaced_value: local.status.clone(),
-                }),
-            }
-        }
-        (false, true) => StateOutcome {
-            local_status: Some(mapped_from_remote(&remote.state).to_string()),
-            remote_state: None,
-            next_state: remote.state.clone(),
-            report_row: None,
+                }
+            }),
+            ..settled(theirs)
         },
-        // Both sides moved off the baseline, but the open/closed set has only
-        // two members: if they landed on the same value there's no dispute to
-        // resolve, and picking a "winner" would fabricate a report row and
-        // fire a redundant write at the "loser".
-        (true, true) if local_projected == remote.state => StateOutcome {
-            local_status: None,
-            remote_state: None,
-            next_state: remote.state.clone(),
-            report_row: None,
-        },
-        (true, true) => resolve_dispute(local, remote, touch),
+        // Both sides moved off the baseline and landed on the same value:
+        // there's no dispute to resolve, and picking a "winner" would fabricate
+        // a report row and fire a redundant write at the "loser".
+        (true, true) if ours == theirs => settled(theirs),
+        (true, true) => resolve_dispute(local, (ours, theirs), remote, touch),
     }
 }
 
 fn resolve_dispute(
     local: &LocalTask,
+    (ours, theirs): (Projected, Projected),
     remote: &RemoteIssueView,
     touch: &TouchTimes,
 ) -> StateOutcome {
     let local_at = touch.state_at.as_deref();
     let remote_at = remote.state_at.as_deref();
     let (local_wins, rule) = decide_winner(local_at, remote_at);
-    let local_projected = project_status(&local.status);
-
-    if local_wins {
-        StateOutcome {
-            local_status: None,
-            remote_state: Some(local_projected.to_string()),
-            next_state: local_projected.to_string(),
-            report_row: Some(ReportRowDraft {
-                field: "state",
-                winner: "local",
-                rule,
-                local_at: local_at.map(str::to_string),
-                remote_at: remote_at.map(str::to_string),
-                remote_coarse: false,
-                winning_value: local.status.clone(),
-                replaced_value: remote.state.clone(),
-            }),
-        }
+    let held = match &local.resolution {
+        Some(reason) => format!("{} ({})", local.status, reason.as_str()),
+        None => local.status.clone(),
+    };
+    let (winning_value, replaced_value) = if local_wins {
+        (held, theirs.told())
     } else {
-        StateOutcome {
-            local_status: Some(mapped_from_remote(&remote.state).to_string()),
-            remote_state: None,
-            next_state: remote.state.clone(),
-            report_row: Some(ReportRowDraft {
-                field: "state",
-                winner: "github",
-                rule,
-                local_at: local_at.map(str::to_string),
-                remote_at: remote_at.map(str::to_string),
-                remote_coarse: false,
-                winning_value: remote.state.clone(),
-                replaced_value: local.status.clone(),
-            }),
-        }
+        (theirs.told(), held)
+    };
+    StateOutcome {
+        local: (!local_wins).then(|| theirs.on_board(local.resolution.as_ref())),
+        remote: local_wins.then_some(ours),
+        next: if local_wins { ours } else { theirs },
+        report_row: Some(ReportRowDraft {
+            field: "state",
+            winner: if local_wins { "local" } else { "github" },
+            rule,
+            local_at: local_at.map(str::to_string),
+            remote_at: remote_at.map(str::to_string),
+            remote_coarse: false,
+            winning_value,
+            replaced_value,
+        }),
     }
 }
 
@@ -126,6 +158,11 @@ pub(crate) fn project_status(status: &str) -> &'static str {
     if status == "done" { "closed" } else { "open" }
 }
 
-fn mapped_from_remote(state: &str) -> &'static str {
-    if state == "closed" { "done" } else { "open" }
+/// What GitHub is told about a done task that has `resolution`.
+pub(crate) fn close_reason(resolution: Option<&TodoResolution>) -> StateReason {
+    match resolution {
+        None => StateReason::Completed,
+        Some(TodoResolution::Duplicate) => StateReason::Duplicate,
+        Some(_) => StateReason::NotPlanned,
+    }
 }

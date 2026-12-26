@@ -1,4 +1,6 @@
 /** The phone opens chat A, sends, opens B and comes back to A while the send's outcome is still on its way. */
+import { AssistantRuntimeProvider, ThreadPrimitive } from '@assistant-ui/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PROMPT_REFUSED } from '@qlan-ro/mainframe-types';
 
@@ -20,6 +22,10 @@ import { getChat } from '@/lib/api/chats';
 import { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import { keyedMessageId } from '@/features/chat/controller/keyed-message-id';
 import { projectChatThreadMessages } from '@/features/chat/controller/project-messages';
+import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
+import { UserMessage } from '@/features/chat/messages/UserMessage';
+import { useChatThreadRuntime } from '@/features/chat/runtime/use-chat-thread-runtime';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { deferred } from '@/features/chat/controller/__tests__/acp-plane-kit';
 import {
   PORT,
@@ -93,7 +99,23 @@ const failedBubble = (controller: AcpChatController) =>
     .map((message) => message.metadata?.custom?.mainframe as { error?: string } | undefined)
     .find((mainframe) => mainframe?.error !== undefined);
 
+/** The page's transcript, as far as the user's own messages go. */
+function Page({ controller }: { controller: AcpChatController }) {
+  return (
+    <AssistantRuntimeProvider runtime={useChatThreadRuntime(controller, PORT, { active: true })}>
+      <TooltipProvider>
+        <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage: () => null }} />
+      </TooltipProvider>
+    </AssistantRuntimeProvider>
+  );
+}
+const press = async (name: string) => {
+  await act(async () => fireEvent.click(screen.getByRole('button', { name })));
+  await act(flushMicrotasks);
+};
+
 beforeEach(async () => {
+  useUnsentMessages.setState({ entries: [] });
   vi.clearAllMocks();
   reported.clear();
   vi.mocked(getChat).mockImplementation(async (_port, id) => makeChat({ id }));
@@ -122,14 +144,26 @@ it.each([
   expect(shown).toBe(chatA);
   expect(created).toHaveLength(2);
   expect(failedBubble(chatA!)).toBeDefined();
-  const [failed] = Object.values(chatA!.getState().pendingUserMessages);
-  await chatA!.retryMessage(failed!.clientId);
+  render(<Page controller={chatA!} />);
+  await press('Retry');
 
   const [first, retried] = acp.promptCalls.map(({ request }) => request);
   expect(retried).toEqual(first);
   expect(first).toMatchObject({ sessionId: 'A', _meta: { '_mainframe.dev': { attachmentIds: ['att-1'] } } });
   expect(acp.promptCalls).toHaveLength(2);
   expect(uploadAttachments).toHaveBeenCalledOnce();
+});
+
+it('Remove takes a failed message off the page, and the phone’s copy goes with it', async () => {
+  await command({ type: 'send', key: 'gone', chatId: 'A', text: 'ship it' });
+  acp.promptCalls[0]!.refuse({ code: PROMPT_REFUSED, message: 'Refused' });
+  await flushMicrotasks();
+  expect(reported.get('A')).toMatchObject([{ id: 'gone' }]);
+  render(<Page controller={created[0]!} />);
+  expect(screen.getByText('ship it')).toBeVisible();
+  await press('Remove');
+  expect(screen.queryByText('ship it')).toBeNull();
+  expect(reported.get('A')).toEqual([]);
 });
 
 it('a connection lost under the send keeps A, unconfirmed, until the user reopens it', async () => {

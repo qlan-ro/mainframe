@@ -26,7 +26,6 @@ import { errorMessage } from '@/lib/error-message';
 import { ReferenceNotSent } from '../file-reference/reference-not-sent';
 
 const AUTH_SENTENCE = 'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.';
-const RESTORED_CLAUSE = 'Your attachments are back in the composer.';
 const TOO_LARGE_SENTENCE = 'The attachment is too large. The daemon accepts files up to 5MB.';
 const UNREACHABLE_SENTENCE = 'The daemon is unreachable. Check the connection, then send again.';
 const WITHDRAWN_SENTENCE = 'It was taken back before the agent got it.';
@@ -114,7 +113,7 @@ export function sendFailureReason(error: unknown): string {
   if (PROTOCOL_REFUSALS.includes((error as { code?: unknown } | null | undefined)?.code)) {
     return 'The daemon could not read the message.';
   }
-  return capitalized(error instanceof Error ? describeSendError(error, { attachmentsRestored: false }) : message);
+  return capitalized(error instanceof Error ? describeSendError(error) : message);
 }
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -124,15 +123,13 @@ export function sendRemedyOf(error: unknown): PromptRemedy | undefined {
   return promptFailureOf(error)?.remedy;
 }
 
-export function describeSendError(error: unknown, opts: { attachmentsRestored: boolean }): string {
+export function describeSendError(error: unknown): string {
   const failure = promptFailureOf(error);
   if (failure) return failure.reason;
   if (promptWithdrawal(error) !== undefined) return WITHDRAWN_SENTENCE;
   if (error instanceof PromptConnectionLost) return LOST_REPLY_SENTENCE;
   const status = statusOf(error);
-  if (status === 401 || status === 403) {
-    return opts.attachmentsRestored ? `${AUTH_SENTENCE} ${RESTORED_CLAUSE}` : AUTH_SENTENCE;
-  }
+  if (status === 401 || status === 403) return AUTH_SENTENCE;
   if (status === 413) return TOO_LARGE_SENTENCE;
   // fetch reports a network-level failure as a TypeError, never as a status.
   if (error instanceof TypeError) return UNREACHABLE_SENTENCE;

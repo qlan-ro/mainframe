@@ -144,7 +144,6 @@ it('no rose text is faded, and no tint under rose text is stronger than the one 
     // Icons (3:1) and `text-foreground`; no rose text on any of them.
     'components/ui/attachment.tsx: bg-fail/10',
     'features/automations/fields/TokenChip.tsx: bg-fail/10',
-    'features/automations/run/status-meta.ts: bg-fail/14',
     'features/chat/workflow/WorkflowRunPanelHeader.tsx: bg-fail/10',
     'features/daemon/pairing-shared.tsx: bg-fail/10',
   ]);

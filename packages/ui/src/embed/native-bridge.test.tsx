@@ -124,13 +124,13 @@ it('sends a repeated request once, with its images and steer', async () => {
         ],
         runConfig: { custom: { mainframeSteer: true, mainframeSendKey: 'k1' } },
       }),
-      true,
+      { inTranscript: true },
     ],
   ]);
   await command({ ...send, requestId: 'queue', text: 'Follow up', steer: false, images: [] });
   expect(sendMessage).toHaveBeenLastCalledWith(
     expect.objectContaining({ runConfig: { custom: { mainframeSendKey: 'k1' } } }),
-    true,
+    { inTranscript: true },
   );
 });
 

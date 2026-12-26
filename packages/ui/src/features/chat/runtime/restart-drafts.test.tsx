@@ -4,6 +4,7 @@ import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useWorkerSessions } from '@/features/sessions/runtime/worker-sessions';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { useOpenComposer } from '../composer/unsent/open-composers';
+import { WINDOW_ID } from '../composer/queue/held-row';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { parkDraft, takeStash } from './draft-stash';
 import { saveRestartDrafts } from './restart-drafts';
@@ -52,8 +53,11 @@ it('saves again after a crash, beside what the closed window left and in place o
   const queue = useHeldQueue.getState();
   const old = { messageId: 'old', timestamp: '2025-01-01', content: 'from the closed window' };
   queue.hold('same', old, { back: { state: 'field', by: 'closed', files: [] } });
-  queue.hold('same', { ...old, messageId: 'mine', content: 'before editing' }, { back: { state: 'field' } });
-  queue.takeForField('same', new Set(['closed']), new Set());
+  queue.hold(
+    'same',
+    { ...old, messageId: 'mine', content: 'before editing' },
+    { back: { state: 'field', by: WINDOW_ID } },
+  );
   open('after editing');
   const undo = await saveRestartDrafts();
   const contents = () => useHeldQueue.getState().byChat.same?.map((row) => row.content);

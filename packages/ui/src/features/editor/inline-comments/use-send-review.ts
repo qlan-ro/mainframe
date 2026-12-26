@@ -5,14 +5,15 @@ import { chatControllerRegistry } from '@/features/sessions/runtime/chat-control
 import { formatReviews, type FileReview } from '@/lib/editor/format-line-comment';
 import { useActiveDraftConfig } from '@/features/sessions/use-active-draft-config';
 import { useAui, type AppendMessage } from '@assistant-ui/react';
+import { getUnsent, unsentMetadata } from '@/features/chat/composer/unsent/unsent-store';
 
 /**
- * 'no-session' signals the caller to keep every note and draft intact — the
- * send never reached the daemon, so nothing was submitted to clear. So do
- * 'read-only' (a delegated task's chat) and 'refused': the chat's working
- * directory is missing, which the controller has already said in a toast.
+ * 'held': it did not go in, and is now an unsent message of its session, so the
+ * notes can go. 'no-session' signals the caller to keep every note and draft intact — the
+ * send never reached the daemon, so nothing was submitted to clear. So does
+ * 'read-only' (a delegated task's chat).
  */
-export type SendReviewOutcome = 'sent' | 'no-session' | 'read-only' | 'empty' | 'refused';
+export type SendReviewOutcome = 'sent' | 'held' | 'no-session' | 'read-only' | 'empty';
 
 export function useSendReview() {
   const port = useDaemonPort();
@@ -39,19 +40,25 @@ export function useSendReview() {
       const { chatConfig } = controller.getState();
       if (chatConfig?.delegation) return 'read-only';
 
+      const unsentId = crypto.randomUUID();
       const message: AppendMessage = {
         role: 'user',
         content: [{ type: 'text', text: formatReviews(reviews) }],
         attachments: [],
-        metadata: { custom: {} },
+        metadata: unsentMetadata(unsentId),
         createdAt: new Date(),
         parentId: null,
         sourceId: null,
         runConfig: undefined,
       };
 
-      await controller.sendMessage(message);
-      return chatConfig?.directoryMissing === true ? 'refused' : 'sent';
+      try {
+        await controller.sendMessage(message);
+      } catch (error) {
+        if (!getUnsent(unsentId)?.failure) throw error;
+        console.warn('[editor] review send failed', error);
+      }
+      return getUnsent(unsentId)?.failure ? 'held' : 'sent';
     },
     [chatId, draft, aui, port],
   );

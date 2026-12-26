@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::PluginError;
 use crate::context::PluginContext;
+use crate::github_port::StateReason;
 use crate::todos::types::stored_string_array;
 use crate::todos_github::reconcile::Baseline;
 
@@ -42,6 +43,7 @@ pub struct Pair {
     pub base_title: String,
     pub base_body: String,
     pub base_state: String,
+    pub base_reason: Option<StateReason>,
     pub base_labels: Vec<String>,
     pub base_at: String,
     pub created_at: String,
@@ -65,6 +67,7 @@ impl FromRow for Pair {
             base_title: row.get("base_title")?,
             base_body: row.get("base_body")?,
             base_state: row.get("base_state")?,
+            base_reason: SqlEnum::or_default(row.get("base_reason")?, None),
             base_labels: stored_string_array(&todo_id, "base_labels", row.get("base_labels")?),
             base_at: row.get("base_at")?,
             created_at: row.get("created_at")?,
@@ -79,8 +82,8 @@ pub(crate) fn insert_pair_in(db: &Connection, pair: &Pair) -> rusqlite::Result<(
     db.execute(
         "INSERT INTO github_pairs
            (todo_id, project_id, owner, repo, issue_number, issue_url, pair_state, state_reason,
-            base_title, base_body, base_state, base_labels, base_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            base_title, base_body, base_state, base_labels, base_at, created_at, base_reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             pair.todo_id,
             pair.project_id,
@@ -96,6 +99,7 @@ pub(crate) fn insert_pair_in(db: &Connection, pair: &Pair) -> rusqlite::Result<(
             JsonCol(&pair.base_labels),
             pair.base_at,
             pair.created_at,
+            pair.base_reason.map(SqlEnum),
         ],
     )?;
     Ok(())
@@ -235,7 +239,7 @@ pub(crate) fn write_baseline_in(
     at: &str,
 ) -> rusqlite::Result<()> {
     db.execute(
-        "UPDATE github_pairs SET base_title = ?, base_body = ?, base_state = ?, base_labels = ?, base_at = ?
+        "UPDATE github_pairs SET base_title = ?, base_body = ?, base_state = ?, base_labels = ?, base_at = ?, base_reason = ?
          WHERE todo_id = ?",
         params![
             baseline.title,
@@ -243,6 +247,7 @@ pub(crate) fn write_baseline_in(
             baseline.state,
             JsonCol(&baseline.labels),
             at,
+            baseline.reason.map(SqlEnum),
             todo_id,
         ],
     )?;

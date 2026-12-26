@@ -1,4 +1,6 @@
 import { VisiblePanes } from './SurfaceRail';
+import { useActiveBasesStore } from '@/store/active-bases-store';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { lazy, Suspense, memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ChatSurface } from '@/features/sessions/new-thread/ChatSurface';
 import { useLayoutStore, type SurfaceId } from '@/store/layout';
@@ -48,6 +50,16 @@ function useNarrowRow(ref: RefObject<HTMLDivElement | null>) {
 function useSurfaceIntents(select: (surface: SurfaceId) => void) {
   useEffect(() => {
     const unsubscribe = onSurfaceIntent((intent) => {
+      if (intent.type === 'open-artifact-tab') {
+        const scopeKey = useActiveBasesStore.getState().scopeKey ?? undefined;
+        const daemonId = getActiveDaemon().id;
+        const id = 'artifact-' + crypto.randomUUID();
+        useLayoutStore
+          .getState()
+          .addRunTab({ kind: 'artifact', id, scopeKey, daemonId, artifact: intent.target, title: intent.title });
+        select('workspace');
+        return;
+      }
       if (intent.type !== 'activate-surface') return;
       select(intent.surface);
       const state = useLayoutStore.getState();

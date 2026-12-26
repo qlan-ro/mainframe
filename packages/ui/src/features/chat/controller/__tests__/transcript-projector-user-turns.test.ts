@@ -99,7 +99,7 @@ it('shows the optimistic sends last, oldest first, and one that only queues once
   expect(afterFailure.map(({ id }) => id).slice(2)).toEqual(['local:plain', 'local:steer', 'local:queues']);
 });
 
-it('shows a pending send’s files from the composer’s bytes, until it fails: a retry sends the text only', () => {
+it('shows a pending send’s files from the composer’s bytes, and keeps them when it fails, for its Retry', () => {
   const pending = sending('p1', 1, { attachments: [IMAGE, FILE] });
   const [turn] = project(pending);
   expect(turn!.content).toEqual([{ type: 'text', text: 'text p1' }, IMAGE_PART]);
@@ -117,8 +117,8 @@ it('shows a pending send’s files from the composer’s bytes, until it fails: 
   });
 
   const [afterFailure] = project(pending, failed('p1', new Error('boom')));
-  expect(afterFailure!.content).toEqual([{ type: 'text', text: 'text p1' }]);
-  expect(afterFailure!.attachments).toEqual([]);
+  expect(afterFailure!.content).toEqual(turn!.content);
+  expect(afterFailure!.attachments).toEqual(turn!.attachments);
 });
 
 it.each<[string, ChatStateEvent[]]>([
@@ -165,17 +165,11 @@ const refusal = (failure: object) => ({
 const TOO_LARGE = '"shot.png" is too large. Max file size is 5MB.';
 const ARCHIVED = 'This chat’s Codex thread is archived in Codex.';
 
-it.each<[string, unknown, string, { restored?: boolean; remedy?: string }?]>([
+it.each<[string, unknown, string, { remedy?: string }?]>([
   ['a 401', httpError(401), NOT_AUTHORIZED],
   ['a 403', httpError(403), NOT_AUTHORIZED],
-  [
-    'a 401 with the files back in the composer',
-    httpError(401),
-    `${NOT_AUTHORIZED} Your attachments are back in the composer.`,
-    { restored: true },
-  ],
-  ['a 413', httpError(413), 'The attachment is too large. The daemon accepts files up to 5MB.', { restored: true }],
-  ['the composer’s own size check', new Error(TOO_LARGE), TOO_LARGE, { restored: true }],
+  ['a 413', httpError(413), 'The attachment is too large. The daemon accepts files up to 5MB.'],
+  ['the composer’s own size check', new Error(TOO_LARGE), TOO_LARGE],
   ['no network', new TypeError('Failed to fetch'), 'The daemon is unreachable. Check the connection, then send again.'],
   ['any other error', new Error('boom'), 'boom'],
   ['no error at all', undefined, 'Failed to send'],
@@ -186,20 +180,15 @@ it.each<[string, unknown, string, { restored?: boolean; remedy?: string }?]>([
     { remedy: 'unarchive_native_session' },
   ],
   ['a refusal without one', refusal({ reason: 'boom' }), 'boom'],
-])('says why a send failed: %s', (_why, error, sentence, { restored = false, remedy } = {}) => {
-  const events = [sending('p1', 1), failed('p1', error)];
-  if (restored) events.push({ type: 'local.message.attachments_restored', clientId: 'p1' });
-  const [turn] = project(...events);
-  expect(turn!.metadata.custom.mainframe).toEqual({
-    ...{ pending: true, clientId: 'p1', error: sentence },
-    ...{ remedy, attachmentsRestored: restored },
-  });
+])('says why a send failed: %s', (_why, error, sentence, { remedy } = {}) => {
+  const [turn] = project(sending('p1', 1), failed('p1', error));
+  expect(turn!.metadata.custom.mainframe).toEqual({ pending: true, clientId: 'p1', error: sentence, remedy });
 });
 
 it('drops a failed send from the transcript only once the message box says it failed', () => {
   const draft = { text: 'text p1', items: [], attachments: [], references: {} };
-  const unsentId = holdUnsent({ threadId: 'chat-1', draft, sent: [] });
-  const events = [sending('p1', 1, { unsentId }), sending('p2', 2), failed('p1', 'no'), failed('p2', 'no')];
+  const unsentId = holdUnsent({ id: 'p1', threadId: 'chat-1', draft });
+  const events = [sending('p1', 1), sending('p2', 2), failed('p1', 'no'), failed('p2', 'no')];
   expect(project(...events).map(({ id }) => id)).toEqual(['local:p1', 'local:p2']);
   failUnsent(unsentId, new Error('no'));
   expect(project(...events).map(({ id }) => id)).toEqual(['local:p2']);

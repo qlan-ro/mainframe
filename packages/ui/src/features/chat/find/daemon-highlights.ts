@@ -1,5 +1,5 @@
 import type { FindMatch } from './find-in-chat-store';
-import { rangeFromOffsets } from './search-messages';
+import { hitAcross, rangesAt, TextHits } from './text-hits';
 
 export function messageElement(chatId: string, messageId: string): HTMLElement | undefined {
   const viewport = [...document.querySelectorAll<HTMLElement>('[data-mf-chat-thread]')].find(
@@ -8,6 +8,15 @@ export function messageElement(chatId: string, messageId: string): HTMLElement |
   return [...(viewport?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [])].find(
     (el) => el.dataset.messageId === messageId,
   );
+}
+
+/** Every message the chat draws, by its id. */
+export function drawnMessages(chatId: string): Map<string | undefined, HTMLElement> {
+  const viewport = [...document.querySelectorAll<HTMLElement>('[data-mf-chat-thread]')].find(
+    (el) => el.dataset.mfChatId === chatId,
+  );
+  const drawn = [...(viewport?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [])].reverse();
+  return new Map(drawn.map((el) => [el.dataset.messageId, el]));
 }
 
 export function waitForMessage(chatId: string, messageId: string): Promise<HTMLElement | undefined> {
@@ -41,35 +50,35 @@ function drawnMessage(chatId: string, messageId: string): HTMLElement | undefine
   return own?.dataset.absorbedBy ? shownRow(own) : own;
 }
 
-function drawnRanges(message: HTMLElement, query: string, match: FindMatch): Range[] {
+const hitsOf = (part: HTMLElement, query: string) => ({ part, hits: new TextHits(part.textContent ?? '', query) });
+
+/** The matches a message draws of the match's own item. */
+function drawnHits(message: HTMLElement, query: string, match: FindMatch) {
   const all = [...message.querySelectorAll<HTMLElement>('[data-text-part]')];
   // The row that stands for a message holds that message's text alone, under the row's own item.
   const parts =
     message.dataset.testid === 'chat-user-message' || message.dataset.findRow === match.messageId
       ? all
       : all.filter((part) => part.closest<HTMLElement>('[data-search-item-id]')?.dataset.searchItemId === match.itemId);
-  const ranges: Range[] = [];
-  for (const part of parts) {
-    const text = (part.textContent ?? '').toLowerCase();
-    const needle = query.toLowerCase();
-    for (let start = text.indexOf(needle); needle && start >= 0; start = text.indexOf(needle, start + 1)) {
-      const range = rangeFromOffsets(part, start, start + needle.length);
-      if (range) ranges.push(range);
-    }
-  }
-  return ranges;
+  const texts = parts.map((part) => hitsOf(part, query));
+  const count = texts.reduce((sum, { hits }) => sum + hits.all().length, 0);
+  const range = (index: number): Range | undefined => {
+    const hit = index < 0 ? undefined : hitAcross(texts, index);
+    return hit && rangesAt(hit.part, [hit.at], query.length)[0];
+  };
+  return { count, range };
 }
 
 /** Where the match's own text is drawn; undefined when the message does not draw every match of its item. */
 function matchRange(message: HTMLElement, query: string, match: FindMatch, itemHits: number): Range | undefined {
-  const ranges = drawnRanges(message, query, match);
-  return ranges.length === itemHits ? ranges[match.occurrence ?? -1] : undefined;
+  const { count, range } = drawnHits(message, query, match);
+  return count === itemHits ? range(match.occurrence ?? -1) : undefined;
 }
 
 /** The match's text, else the drawn match nearest to it: a link's address is counted but not drawn. */
 function nearestRange(message: HTMLElement, query: string, match: FindMatch): Range | undefined {
-  const ranges = drawnRanges(message, query, match);
-  return ranges[Math.min(match.occurrence ?? 0, ranges.length - 1)];
+  const { count, range } = drawnHits(message, query, match);
+  return range(Math.min(match.occurrence ?? 0, count - 1));
 }
 
 /** The part of the transcript its footer leaves in sight. */
@@ -129,14 +138,8 @@ export function paintMatches(chatId: string, query: string) {
     (el) => el.dataset.mfChatId === chatId,
   );
   if (!root) return;
-  const needle = query.toLowerCase();
-  const ranges: Range[] = [];
-  for (const node of root.querySelectorAll<HTMLElement>('[data-text-part]')) {
-    const text = (node.textContent ?? '').toLowerCase();
-    for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + 1)) {
-      const range = rangeFromOffsets(node, i, i + needle.length);
-      if (range) ranges.push(range);
-    }
-  }
+  const ranges = [...root.querySelectorAll<HTMLElement>('[data-text-part]')].flatMap((part) =>
+    rangesAt(part, hitsOf(part, query).hits.all(), query.length),
+  );
   return paintRanges('mf-find-match', ranges);
 }

@@ -19,7 +19,7 @@ const DEFAULT_LIMIT: usize = 50;
 // window pays this cost.
 const META_BYTES: u64 = 32 * 1024;
 const PROMPT_BYTES: u64 = 192 * 1024;
-const WALK_MAX_DEPTH: usize = 4; // sessions/YYYY/MM/DD/rollout-*.jsonl
+pub(crate) const WALK_MAX_DEPTH: usize = 4; // sessions/YYYY/MM/DD/rollout-*.jsonl
 const SYNTHETIC_TITLE: &str = "(session)";
 
 /// Injectable scan deps — the sessions root the rollouts live under (for tests).
@@ -29,10 +29,10 @@ pub struct CodexScanDeps {
 }
 
 #[derive(Debug, Clone)]
-struct Candidate {
+pub(crate) struct Candidate {
     session_id: String,
     file_path: PathBuf,
-    mtime_ms: f64,
+    pub(crate) mtime_ms: f64,
     size: u64,
 }
 
@@ -122,7 +122,7 @@ fn parse_rollout_uuid(name: &str) -> Option<String> {
     Some(uuid)
 }
 
-fn walk_rollouts<'a>(
+pub(crate) fn walk_rollouts<'a>(
     dir: PathBuf,
     depth: usize,
     out: &'a mut Vec<Candidate>,
@@ -169,7 +169,7 @@ async fn read_head(file_path: &Path, bytes: u64) -> std::io::Result<String> {
     Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
-async fn load_meta(candidate: &Candidate) -> Option<RolloutMeta> {
+pub(crate) async fn load_meta(candidate: &Candidate) -> Option<RolloutMeta> {
     if let Some(hit) = {
         let cache = meta_cache().lock_recover();
         cache.get(&candidate.session_id).and_then(|c| {
@@ -264,7 +264,7 @@ async fn collect_candidates(root: &Path, exclude: &HashSet<String>) -> Vec<Candi
 }
 
 /// `new Date(mtimeMs).toISOString()` (Date truncates fractional ms toward zero).
-fn ms_to_iso(mtime_ms: f64) -> String {
+pub(crate) fn ms_to_iso(mtime_ms: f64) -> String {
     DateTime::from_timestamp_millis(mtime_ms.trunc() as i64)
         .map(mainframe_types::time::to_iso8601)
         .unwrap_or_default()

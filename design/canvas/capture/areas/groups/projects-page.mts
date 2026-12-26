@@ -66,6 +66,16 @@ export function addProjectPage(area: CaptureArea) {
         },
         wait: 800,
       },
+      {
+        id: 'folders',
+        caption: '**Add folders.** Choose the folders to link to this project.',
+        setup: async ({ page }) => {
+          await page.getByTestId('project-folder-add').click();
+          await page.getByTestId('directory-picker').waitFor();
+          await parkPointer(page);
+        },
+        wait: 800,
+      },
     ],
   });
 }

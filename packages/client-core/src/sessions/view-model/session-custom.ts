@@ -4,6 +4,7 @@ export interface SessionCustom {
   waitingReason?: Chat['waitingReason'];
   waitingText?: Chat['waitingText'];
   failedAt?: Chat['failedAt'];
+  taskKey?: Chat['taskKey'];
   projectId: string;
   adapterId: string;
   model?: string;

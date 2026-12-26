@@ -52,13 +52,9 @@ export type LocalMessageEvent =
       stage?: 'upload' | 'send';
       /** Fallback source when the pending was already removed from state (e.g. a race with a correct reconcile) — the failure indicator must still render (R3.3). */
       pending?: PendingUserMessage;
-      /** Failed after the composer moved on, so a Retry needs the attachments. */
-      retainAttachments?: boolean;
       /** The prompt was written and nothing ruled out that the agent has it. */
       deliveryUnknown?: boolean;
     }
-  | { type: 'local.message.attachments_restored'; clientId: string }
-  | { type: 'local.message.retrying'; clientId: string }
   /** A queued send's previews, keyed by daemon attachment id, for its queue ref to render. */
   | { type: 'local.attachments.queued'; previews: Record<string, LocalAttachmentPreview> };
 
@@ -101,14 +97,12 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
     case 'local.message.failed': {
       const current = state.pendingUserMessages[event.clientId] ?? event.pending;
       if (!current) return state;
-      const { attachments, ...rest } = current;
       return {
         ...state,
         pendingUserMessages: {
           ...state.pendingUserMessages,
           [event.clientId]: {
-            ...rest,
-            ...((current.retainAttachmentsForRetry || event.retainAttachments) && attachments ? { attachments } : {}),
+            ...current,
             status: 'failed',
             error: event.error,
             stage: event.stage,
@@ -121,34 +115,9 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
       };
     }
 
-    case 'local.message.attachments_restored': {
-      const current = state.pendingUserMessages[event.clientId];
-      if (!current || current.attachmentsRestored) return state;
-      return {
-        ...state,
-        pendingUserMessages: {
-          ...state.pendingUserMessages,
-          [event.clientId]: { ...current, attachmentsRestored: true },
-        },
-      };
-    }
-
     case 'local.attachments.queued':
       return Object.keys(event.previews).length === 0
         ? state
         : { ...state, queuedAttachmentPreviews: { ...state.queuedAttachmentPreviews, ...event.previews } };
-
-    case 'local.message.retrying': {
-      const current = state.pendingUserMessages[event.clientId];
-      if (!current) return state;
-      const { error: _dropped, stage: _dropped2, attachmentsRestored: _dropped3, ...rest } = current;
-      return {
-        ...state,
-        pendingUserMessages: {
-          ...state.pendingUserMessages,
-          [event.clientId]: { ...rest, status: 'pending' },
-        },
-      };
-    }
   }
 }

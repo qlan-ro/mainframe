@@ -4,13 +4,12 @@ import { useThreadMessages } from '../view-model/message-data';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useChatExtras } from '../runtime/chat-extras';
 import { indexAtPosition, type createFindStore, FindContext, type FindMatch } from './find-in-chat-store';
-import { loadedSnippet } from './match-preview';
 import { showAbsorbedMatch } from './absorbed-match';
 import {
+  drawnMessages,
   matchInSight,
   paintMatches,
   paintDaemonMatch,
-  messageElement,
   scrollToMatch,
   waitForMessage,
 } from './daemon-highlights';
@@ -60,10 +59,15 @@ function chooseMatch(matches: FindMatch[], chatId: string | undefined, previous:
     previous &&
     matches.findIndex((match) => match.itemId === previous.itemId && match.occurrence === previous.occurrence);
   if (held !== undefined && held >= 0) return held;
-  for (let i = matches.length - 1; chatId && i >= 0; i--) {
-    const element = messageElement(chatId, matches[i]!.messageId);
-    const viewport = element?.closest('[data-mf-chat-thread]');
-    if (element && viewport && element.getBoundingClientRect().top <= viewport.getBoundingClientRect().bottom) return i;
+  const drawn = drawnMessages(chatId ?? '');
+  const [first] = drawn.values();
+  const bottom = first?.closest('[data-mf-chat-thread]')?.getBoundingClientRect().bottom ?? 0;
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const { messageId } = matches[i]!;
+    const element = drawn.get(messageId);
+    if (element && element.getBoundingClientRect().top <= bottom) return i;
+    // Below the screen: so are the other matches in it.
+    drawn.delete(messageId);
   }
   return Math.max(0, matches.length - 1);
 }
@@ -192,7 +196,7 @@ function applySearchResult(
     partIndex: 0,
     charStart: -1,
     charEnd: -1,
-    snippet: match.snippet ?? loadedSnippet(messages, match.containerId, query),
+    snippet: match.snippet,
   }));
   const restore = pendingPosition !== null && matches.length > 0;
   const activeIndex = restore
@@ -203,6 +207,7 @@ function applySearchResult(
   const outOfSight = !!chatId && !!active && !matchInSight(chatId, query, active, hitsInItem(matches, active));
   useFind.setState({
     matches,
+    loaded: messages,
     activeIndex,
     unseen: !restore && (held ? unseen : outOfSight),
     // A restored match may be off screen on the restarted page, so it is stepped to like any other.

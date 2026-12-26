@@ -34,7 +34,10 @@ beforeEach(() => {
 /** Sends each text, drops the connection under all of them, and brings the session back. */
 async function afterLostReplies(...texts: string[]) {
   const rig = makeController();
-  for (const text of texts) await rig.ctrl.sendMessage(makeMsg(text, [makeCompleteAttachment('plan.png')]));
+  // As on the phone, whose page shows a lost one in the conversation.
+  for (const text of texts) {
+    await rig.ctrl.sendMessage(makeMsg(text, [makeCompleteAttachment('plan.png')]), { inTranscript: true });
+  }
   for (const call of rig.acpClient.promptCalls) call.refuse(new PromptConnectionLost());
   await flushMicrotasks();
   // Offline meanwhile, another device stopped or removed them: the daemon left their keys unused.

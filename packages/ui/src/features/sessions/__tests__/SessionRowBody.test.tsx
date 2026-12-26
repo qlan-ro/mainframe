@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 import type { SessionCustom } from '../view-model/chat-to-thread-custom';
 import { useSeenFailures, markFailuresSeen, unseenFailure } from '../seen-failures';
 import { SessionActivity } from '../SessionActivity';
+import { clearMove, showMove, type Move } from '../../session-moves/moves';
 import { RowBody } from '../SessionRowBody';
 import { rowItem } from './session-rows-fixture';
 
@@ -106,4 +107,22 @@ it('marks only the viewed failure as read, even when two workers use the same se
   expect(unseenFailure(seen(), failed, 'another-worker')).toBe(true);
   const again = rowItem('other', { displayStatus: 'idle', failedAt: '2026-12-01T10:01:00Z' });
   expect(unseenFailure(seen(), again)).toBe(true);
+});
+
+it.each<[string, Move['state'], string, string]>([
+  ['on its way', { kind: 'moving', phase: 'stage' }, 'idle', 'Moving'],
+  [
+    'whose move stopped',
+    { kind: 'failed', problem: { title: 'Offline', detail: '' }, again: { projectId: 'p9' } },
+    'needs-you',
+    'Needs you',
+  ],
+])('marks a chat %s', (_, state, status, value) => {
+  showMove({ moveId: 'm1', sourceId: 'local', chatId: 'chat-1', to: 'Studio', state });
+  const row = { title: 'Fix', unread: false, offline: false, renameSlot: null, actionsSlot: null };
+  render(<RowBody item={rowItem('chat-1', {})} {...row} />);
+  clearMove('m1');
+  const trailing = screen.getByTestId('sessions-row-status');
+  expect(trailing).toHaveAttribute('data-status', status);
+  expect(trailing).toHaveTextContent(value);
 });

@@ -29,7 +29,7 @@ import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { resetNewThreadDraft } from '../../new-thread/reset-new-thread-draft';
 import { chatControllerRegistry } from '../chat-controller-registry';
 import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
-import { getDraftConfig } from '../draft-config';
+import { getDraftConfig, patchDraftConfig } from '../draft-config';
 
 const create = vi.mocked(createAcpSession);
 const MAYBE_SENT = 'Your message may not have been sent.';
@@ -148,4 +148,24 @@ it('returns a message a Stop took back to its own session, and not to the draft 
   await waitFor(() => expect(column.getByTestId('chat-composer-input')).toHaveValue('queued'));
   await openDraft();
   expect(column.getByTestId('chat-composer-input')).toHaveValue('');
+});
+
+it('removing a failed task message leaves the next draft unrelated', async () => {
+  mount();
+  const id = await openDraft();
+  act(() =>
+    patchDraftConfig(id, {
+      taskKey: 'todo:t3',
+      task: { title: 'Clock', prompt: 'Check the clock', accepted: async () => {} },
+    }),
+  );
+  create.mockRejectedValueOnce(new Error('offline'));
+  await type('Check the time zone');
+  await send();
+  expect(getDraftConfig(id)?.taskKey).toBe('todo:t3');
+  await press('discard');
+  expect(getDraftConfig(id)?.taskKey).toBeUndefined();
+  await type('Update the changelog');
+  await send();
+  expect(notices()).toEqual([]);
 });

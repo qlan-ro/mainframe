@@ -210,7 +210,7 @@ export const groups: CaptureGroup[] = [
         caption: '**4. Taking a message back.** The pencil returns it to the field.',
         crop: around(40),
         setup: async ({ page }) => {
-          await page.getByTestId('chat-queued-edit').first().click();
+          await page.getByTestId('chat-queued-edit').last().click();
           await page.getByTestId('chat-queued-message').nth(1).waitFor({ state: 'detached' });
         },
       },

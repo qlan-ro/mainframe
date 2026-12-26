@@ -12,17 +12,38 @@ import { getDraftConfig, patchDraftConfig } from '@/features/sessions/runtime/dr
 import { writeToClipboard } from '@/lib/editor/copy-reference';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
-import { sendRemedyOf } from '../../controller/describe-send-error';
+import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
+import { loadFiles } from '../queue/take-back';
+import { draftOfSent, type LoadedFile } from '../queue/sent-text';
 import { serializeComposition } from '../segments/serialize-composition';
 import { unsentTitle } from './report-unsent';
-import { restoreDraft } from './restore-draft';
-import { dropUnsent, getUnsent, useUnsentMessages, type SubmittedDraft, type UnsentMessage } from './unsent-store';
+import { restoreDraft, type RestorableDraft } from './restore-draft';
+import { dropUnsent, getUnsent, useUnsentMessages, type UnsentMessage } from './unsent-store';
 
-function textOf({ text, composition }: SubmittedDraft): string {
+function textOf({ draft, message }: UnsentMessage): string {
+  if (!draft) return visibleMessageText(message?.text ?? '');
+  const { text, composition } = draft;
   return serializeComposition(composition?.committed ?? [], { quote: composition?.liveQuote?.text ?? null, text });
 }
+
+/** What Edit puts back when only what went out is left. */
+async function draftOfMessage({ message }: UnsentMessage, port: number | undefined): Promise<RestorableDraft> {
+  if (!message) return draftOfSent('', []);
+  const { text, chatId, attachmentIds, attachments = [] } = message;
+  if (attachments.length === 0 && attachmentIds?.length && port !== undefined) {
+    return draftOfSent(text, await loadFiles({ port, chatId }, attachmentIds));
+  }
+  const files = attachments.map(({ name, mediaType, data }): LoadedFile => {
+    const bytes = Uint8Array.from(atob(data), (byte) => byte.charCodeAt(0));
+    return { file: new File([bytes], name, { type: mediaType }), data };
+  });
+  return draftOfSent(text, files);
+}
+
+const lostNote = (names: readonly string[]) =>
+  `${names.join(', ')} ${names.length === 1 ? 'was' : 'were'} not uploaded before Mainframe closed. Edit the message to add ${names.length === 1 ? 'it' : 'them'} again.`;
 
 function Notice({
   entry,
@@ -38,7 +59,7 @@ function Notice({
   onDiscard: () => void;
 }) {
   const failure = entry.failure!;
-  const text = textOf(entry.draft);
+  const text = textOf(entry);
   const copy = async () => {
     if (await writeToClipboard(text)) mfToast.success('Copied');
     else mfToast.error('Could not copy the text');
@@ -58,7 +79,7 @@ function Notice({
         )}
         <span className="font-medium">{unsentTitle(failure)}</span>
         <span data-testid="composer-unsent-reason" className="text-xs wrap-anywhere text-muted-foreground">
-          {failure.reason}
+          {entry.lostFiles ? lostNote(entry.lostFiles) : failure.reason}
         </span>
       </span>
       <span className="ml-auto flex flex-wrap items-center gap-1">
@@ -106,8 +127,8 @@ export function UnsentNotices() {
   const settle = (entry: UnsentMessage): boolean => {
     // A press on a notice a Retry has just taken over, or another composer has settled.
     if (!getUnsent(entry.id)?.failure) return false;
-    dropUnsent(entry.id);
-    extras?.dropFailedMessage(entry.id);
+    if (extras) extras.dropFailedMessage(entry.id);
+    else dropUnsent(entry.id);
     ref.current
       ?.closest('[data-testid="chat-composer"]')
       ?.querySelector<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
@@ -115,18 +136,28 @@ export function UnsentNotices() {
     return true;
   };
 
-  const restore = (entry: UnsentMessage) => {
+  const restore = async (entry: UnsentMessage) => {
+    if (entry.draft) return putBack(entry, entry.draft);
+    try {
+      putBack(entry, await draftOfMessage(entry, extras?.port));
+    } catch (error) {
+      console.warn('[composer] could not load the files of an unsent message', error);
+      mfToast.error('Could not edit the message', { description: 'Its files could not be loaded.' });
+    }
+  };
+
+  const putBack = (entry: UnsentMessage, written: RestorableDraft) => {
     if (!settle(entry)) return;
     const here = getDraftConfig(threadId);
     const { setup } = entry;
     if (setup?.task && here && !here.task && samePlace(setup, here)) {
       patchDraftConfig(threadId, { taskKey: setup.taskKey, task: setup.task });
-      restoreDraft(threadId, aui.composer, entry.draft);
+      restoreDraft(threadId, aui.composer, written);
       return;
     }
     const draft = setup?.task
-      ? { ...entry.draft, text: [entry.draft.text, setup.task.prompt].filter(Boolean).join('\n\n') }
-      : entry.draft;
+      ? { ...written, text: [written.text, setup.task.prompt].filter(Boolean).join('\n\n') }
+      : written;
     if (!setup || !here || samePlace(setup, here)) {
       restoreDraft(threadId, aui.composer, draft);
       return;
@@ -139,17 +170,11 @@ export function UnsentNotices() {
   return (
     <div ref={ref} className="mb-2 flex flex-col gap-1.5">
       {entries.map((entry) => {
-        const failed = Object.values(extras?.state.pendingUserMessages ?? {}).find(
-          (message) => message.unsentId === entry.id && message.status === 'failed',
-        );
-        const remedy = sendRemedyOf(failed?.error);
+        const remedy = entry.failure?.remedy;
         const retry =
-          extras && failed && !failed.attachmentsRestored
+          extras && entry.message && !entry.lostFiles
             ? () => {
-                if (!getUnsent(entry.id)?.failure) return;
-                void extras
-                  .retryMessage(failed.clientId, remedy)
-                  .catch(() => mfToast.error('Could not send the message'));
+                extras.retryMessage(entry.id, remedy).catch(() => mfToast.error('Could not send the message'));
               }
             : undefined;
         return (
@@ -158,8 +183,13 @@ export function UnsentNotices() {
             onRetry={retry}
             key={entry.id}
             entry={entry}
-            onRestore={() => restore(entry)}
-            onDiscard={() => settle(entry)}
+            onRestore={() => void restore(entry)}
+            onDiscard={() => {
+              if (!settle(entry)) return;
+              const here = getDraftConfig(threadId);
+              if (entry.setup?.taskKey && here && !here.task && here.taskKey === entry.setup.taskKey)
+                patchDraftConfig(threadId, { taskKey: undefined });
+            }}
           />
         );
       })}

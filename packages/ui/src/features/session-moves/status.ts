@@ -7,7 +7,6 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { createSessionMovesApi, type MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { moveRecords } from './recovery';
 
 export const sourceMoves = () => createSessionMovesApi({ apiBase, request }, 0);
 
@@ -51,8 +50,4 @@ export function useMoveStatus(chatId: string | undefined): MoveLink | null | und
     if (chatId) void readMoveStatus(chatId).catch(() => undefined);
   }, [chatId]);
   return link;
-}
-
-export function pendingMoves(chatId: string) {
-  return moveRecords.of(getActiveDaemon().id, chatId);
 }

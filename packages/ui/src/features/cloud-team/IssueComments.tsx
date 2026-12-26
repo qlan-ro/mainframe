@@ -133,7 +133,10 @@ function CommentList({
         >
           <div className="flex items-center justify-between gap-2 text-meta text-muted-foreground">
             <span className="font-medium text-foreground">{memberNameByMembership(members, comment.authorId)}</span>
-            <span>{formatShortDate(comment.createdAt)}</span>
+            <span>
+              {formatShortDate(comment.createdAt)} ·{' '}
+              {new Date(comment.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            </span>
           </div>
           <p className="mt-1 whitespace-pre-wrap text-sm">{comment.body}</p>
         </li>

@@ -7,6 +7,7 @@ use super::branch::original;
 use super::capture::{Snapshot, commit_snapshot, snapshot};
 use super::exec::{MoveGit, is_exit_one};
 use super::guard::reject_special_entries;
+use super::left_out::{LeaveOut, LeftOut};
 use super::receive::BUNDLE_REF;
 use super::repo::{RepoLayout, Scratch, head_commit, inspect};
 use super::review::{capped, changes, commits, fingerprint, ignored};
@@ -65,11 +66,13 @@ pub(super) struct Captured {
     snapshot: Snapshot,
     base: String,
     fingerprint: String,
+    pub(super) left_out: LeftOut,
 }
 
 pub(super) async fn capture(
     source_root: &Path,
     advert: &DestinationAdvert,
+    leave_out: LeaveOut<'_>,
 ) -> ContinuationResult<Captured> {
     let scratch = Scratch::new()?;
     let git = MoveGit::new(source_root, &scratch.hooks());
@@ -78,7 +81,7 @@ pub(super) async fn capture(
         return Err(ContinuationError::ObjectFormatMismatch);
     }
     scratch.init(&layout.object_format).await?;
-    let (snapshot, staged) = snapshot(&git, &layout, &scratch).await?;
+    let (snapshot, left_out, staged) = snapshot(&git, &layout, &scratch, leave_out).await?;
     let base = common_base(&git, &snapshot.head, &advert.tips).await?;
     for tree in [
         &snapshot.head,
@@ -96,6 +99,7 @@ pub(super) async fn capture(
         snapshot,
         base,
         fingerprint,
+        left_out,
     })
 }
 
@@ -138,14 +142,37 @@ async fn common_base(git: &MoveGit, head: &str, tips: &[String]) -> Continuation
     }
 }
 
-/// Captures the source, builds the bundle and the review the member confirms.
-/// Changes nothing in the source repository.
+/// Captures the source without the files in `leave_out`, builds the bundle and
+/// the review the member confirms. Changes nothing in the source repository.
 pub async fn prepare_continuation(
     source_root: &Path,
     advert: &DestinationAdvert,
+    leave_out: &[String],
 ) -> ContinuationResult<PreparedContinuation> {
-    let captured = capture(source_root, advert).await?;
-    prepare(&captured, &advert.object_format).await
+    let captured = capture(source_root, advert, LeaveOut::Chosen(leave_out)).await?;
+    let prepared = prepare(&captured, &advert.object_format).await?;
+    let manifest = &prepared.payload.manifest;
+    captured.refuse_committed(manifest, leave_out).await?;
+    Ok(prepared)
+}
+
+impl Captured {
+    /// A file in a commit that travels goes along, whatever the working tree has.
+    pub(super) async fn refuse_committed(
+        &self,
+        manifest: &ContinuationManifest,
+        leave_out: &[String],
+    ) -> ContinuationResult<()> {
+        if leave_out.is_empty() {
+            return Ok(());
+        }
+        let (base, tip) = (&manifest.base, &manifest.worktree_commit);
+        let travels = secrets::travelling(&self.staged, base, tip).await?;
+        match leave_out.iter().find(|path| travels.contains(*path)) {
+            Some(path) => Err(ContinuationError::CannotLeaveOut(path.clone())),
+            None => Ok(()),
+        }
+    }
 }
 
 pub(super) async fn prepare(
@@ -166,7 +193,7 @@ pub async fn review_checkout(
     root: &Path,
     advert: &DestinationAdvert,
 ) -> ContinuationResult<ContinuationReview> {
-    let captured = capture(root, advert).await?;
+    let captured = capture(root, advert, LeaveOut::NOTHING).await?;
     let manifest = manifest(&captured, &advert.object_format).await?;
     review(&captured, manifest, 0).await
 }
@@ -218,19 +245,21 @@ async fn review(
         unstaged: capped(unstaged),
         secrets: capped(secrets),
         ignored: ignored(git).await?,
+        left_out: capped(captured.left_out.files.clone()),
         payload_bytes,
         manifest,
     })
 }
 
 /// Fails with [`ContinuationError::SourceChanged`] unless the source still
-/// matches `fingerprint` against the same advert.
+/// matches `fingerprint` against the same advert and without the same files.
 pub async fn recheck_source(
     source_root: &Path,
     advert: &DestinationAdvert,
+    leave_out: &[String],
     fingerprint: &str,
 ) -> ContinuationResult<()> {
-    let captured = capture(source_root, advert).await?;
+    let captured = capture(source_root, advert, LeaveOut::Chosen(leave_out)).await?;
     if captured.fingerprint != fingerprint {
         return Err(ContinuationError::SourceChanged);
     }

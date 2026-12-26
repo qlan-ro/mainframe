@@ -5,6 +5,7 @@
 import type { ReactNode } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
+import { moveMark, useMove } from '../session-moves/moves';
 import { sessionKey } from '../projects/project-tree';
 import { SessionRowTrailing } from './SessionRowStatus';
 import type { SessionCustom, SessionItem } from './view-model/chat-to-thread-custom';
@@ -33,7 +34,8 @@ interface RowBodyProps {
 
 export function RowBody({ item, title, unread, offline, failed, projectName, renameSlot, actionsSlot }: RowBodyProps) {
   const { custom } = item;
-  const status = sessionStatus(custom);
+  const move = moveMark(useMove(item.remoteId ?? item.id));
+  const status = move === 'stopped' ? 'needs-you' : sessionStatus(custom);
   const project = custom.noProject ? undefined : projectName;
   return (
     <>
@@ -60,6 +62,7 @@ export function RowBody({ item, title, unread, offline, failed, projectName, ren
         failed={failed}
         state={status === 'idle' && unread ? 'unread' : status}
         offline={offline}
+        move={move}
         updatedAt={custom.updatedAt}
         moved={custom.moved}
         projectId={custom.projectId}

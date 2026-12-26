@@ -5,22 +5,13 @@ import { TriangleAlert } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
-import type { MovePhase } from './move-flow';
 import { ProblemAlert } from './ProblemAlert';
 import { sizeProblem } from './review-rules';
+import type { Keeping } from './SecretFiles';
 import { TravelReview } from './TravelReview';
 import { Unseen } from './Unseen';
 
-const PHASE: Record<MovePhase | 'check', string> = {
-  check: 'Checking the chat…',
-  export: 'Reading the changes…',
-  stage: 'Copying to a fresh worktree…',
-  commit: 'Moving the chat over…',
-  activate: 'Opening the chat…',
-};
-
-export interface HandOffReviewProps {
-  to: { kind: 'worker' | 'member'; name: string };
+interface ReviewContentsProps {
   review: Pick<MoveReview, 'git' | 'scheduled' | 'losses'>;
   rows: PrivateForkRow[];
   /** What came up since the sender offered the chat. */
@@ -30,13 +21,9 @@ export interface HandOffReviewProps {
   /** The composer holds a message that won't go along. */
   unsent?: boolean;
   nextStep?: string;
-  phase?: MovePhase | 'check';
-  busy?: boolean;
-  /** Something else keeps the chat here, which the dialog says above. */
-  refused?: boolean;
-  confirm: () => void;
-  back?: () => void;
-  cancel: () => void;
+  /** Something was changed, and the answer for that is on its way. */
+  checking?: boolean;
+  keeping?: Keeping;
 }
 
 function UnsentMessage() {
@@ -49,57 +36,45 @@ function UnsentMessage() {
   );
 }
 
-function ReviewFooter(props: HandOffReviewProps) {
-  const { phase, busy = false } = props;
-  const locked = phase === 'commit' || phase === 'activate';
-  const tooLarge = !!sizeProblem(props.review.git);
+export function ReviewContents(props: ReviewContentsProps) {
+  const { review, rows, unseen, withdraws, unsent, nextStep, checking = false, keeping } = props;
   return (
-    <DialogFooter>
-      {phase || !props.back ? (
-        <Button variant="outline" onClick={props.cancel} disabled={locked} data-testid="hand-off-cancel">
-          Cancel
-        </Button>
-      ) : (
-        <Button variant="outline" onClick={props.back} disabled={busy} data-testid="hand-off-back">
-          Back
-        </Button>
+    <div className="flex min-w-0 flex-col gap-5" aria-busy={checking} data-testid="hand-off-contents">
+      <ProblemAlert problem={sizeProblem(review.git)} />
+      {unseen && <Unseen unseen={unseen} />}
+      {withdraws && (
+        <p className="text-sm" data-testid="hand-off-withdraws">
+          This withdraws your offer to {withdraws}.
+        </p>
       )}
-      <Button
-        disabled={!!phase || busy || props.refused || tooLarge}
-        onClick={props.confirm}
-        data-testid="hand-off-confirm"
-      >
-        Hand off to {props.to.name}
-      </Button>
-    </DialogFooter>
+      {unsent && <UnsentMessage />}
+      <TravelReview {...review} rows={rows} nextStep={nextStep} keeping={keeping} checking={checking} />
+    </div>
   );
 }
 
-export function HandOffReview(props: HandOffReviewProps) {
-  const { to, review, phase } = props;
-  const tooLarge = sizeProblem(review.git);
+interface HandOffReviewProps extends ReviewContentsProps {
+  to: string;
+  busy: boolean;
+  confirm: () => void;
+  cancel: () => void;
+}
+
+/** The accepted chat once more, before it goes to the person who has it coming. */
+export function HandOffReview({ to, busy, confirm, cancel, ...contents }: HandOffReviewProps) {
   return (
     <>
-      <div
-        className="flex min-h-0 min-w-0 flex-col gap-5 overflow-auto scroll-fade-y"
-        data-testid="hand-off-review-body"
-      >
-        <ProblemAlert problem={tooLarge} />
-        {props.unseen && <Unseen unseen={props.unseen} />}
-        {props.withdraws && (
-          <p className="text-sm" data-testid="hand-off-withdraws">
-            This withdraws your offer to {props.withdraws}.
-          </p>
-        )}
-        {props.unsent && <UnsentMessage />}
-        <TravelReview {...review} rows={props.rows} nextStep={to.kind === 'worker' ? props.nextStep : undefined} />
+      <div className="min-h-0 min-w-0 overflow-auto scroll-fade-y" data-testid="hand-off-review-body">
+        <ReviewContents {...contents} />
       </div>
-      {phase && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {PHASE[phase]}
-        </p>
-      )}
-      <ReviewFooter {...props} />
+      <DialogFooter>
+        <Button variant="outline" onClick={cancel} data-testid="hand-off-cancel">
+          Cancel
+        </Button>
+        <Button disabled={busy || !!sizeProblem(contents.review.git)} onClick={confirm} data-testid="hand-off-confirm">
+          Hand off to {to}
+        </Button>
+      </DialogFooter>
     </>
   );
 }

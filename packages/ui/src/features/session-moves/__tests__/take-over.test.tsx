@@ -178,7 +178,7 @@ it('puts the code into the project a member joined with, instead of beside it', 
   });
   await chooseThisMac();
   expect(await screen.findByText(/^North has no code on this Mac yet\./)).toBeVisible();
-  expect(screen.getByRole('combobox', { name: 'Project on this Mac' })).toHaveTextContent('North');
+  expect(screen.getByRole('combobox', { name: 'Project' })).toHaveTextContent('North');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
   press('Accept and copy');
   expect(await screen.findByTestId('take-over-review')).toBeVisible();

@@ -43,7 +43,7 @@ export function saveReturning(drafts: [string, HeldMessage][]) {
     const rows = byChat[id] ?? [];
     // Only what this window's field holds is in `row` too: another window's rows come back on their own.
     const existing = rows.filter((other) => ownedBack(other) && (other.daemon ?? 'local') === row.daemon);
-    if (existing.some((other) => other.back?.state === 'asking')) throw new Error('Already returning');
+    if (existing.some((other) => other.back?.state !== 'field')) throw new Error('Already returning');
     for (const old of existing) previous.push([id, old]);
     byChat[id] = [...rows.filter((other) => !existing.includes(other)), row];
   }

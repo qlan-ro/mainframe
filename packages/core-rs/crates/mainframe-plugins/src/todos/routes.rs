@@ -9,6 +9,8 @@ use std::sync::Arc;
 use axum::extract::{Json, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use mainframe_types::ids::is_request_id;
+use mainframe_types::task_key::todo_key;
 use mainframe_types::time::now_iso8601;
 use serde_json::{Value, json};
 
@@ -42,14 +44,17 @@ pub(crate) async fn post_todo(
     };
     let now = now_iso8601();
     let id = nanoid::nanoid!();
-    if let Err(err) = repo::insert(&ctx, &id, input, &now).await {
-        return server_error(err);
-    }
-    match repo::fetch(&ctx, &id).await {
-        Ok(Some(todo)) => json_response(StatusCode::CREATED, json!({ "todo": todo })),
-        Ok(None) => server_error(PluginError::Invariant("inserted row not found")),
+    match repo::insert(&ctx, &id, input, &now).await {
+        Ok((todo, true)) => json_response(StatusCode::CREATED, json!({ "todo": todo })),
+        Ok((todo, false)) => json_response(StatusCode::OK, json!({ "todo": todo })),
         Err(err) => server_error(err),
     }
+}
+
+const NOT_DONE: &str = "Only a done task can say why it was closed";
+
+fn may_have_reason(status: &TodoStatus, patch: &PatchTodo) -> bool {
+    *status == TodoStatus::Done || patch.resolution.iter().flatten().next().is_none()
 }
 
 pub(crate) async fn patch_todo(
@@ -65,6 +70,9 @@ pub(crate) async fn patch_todo(
     let Some(patch) = PatchTodo::parse(&body) else {
         return bad_request("Invalid input");
     };
+    if !may_have_reason(patch.status.as_ref().unwrap_or(&existing.status), &patch) {
+        return bad_request(NOT_DONE);
+    }
     let now = now_iso8601();
     if let Err(err) = repo::update(&ctx, &existing, &patch, &now).await {
         return server_error(err);
@@ -96,16 +104,24 @@ pub(crate) async fn move_todo(
     Path(id): Path<String>,
     Json(body): Json<Value>,
 ) -> Response {
-    let Some(MoveTodo { status }) = MoveTodo::parse(body) else {
+    let Some(MoveTodo { status, resolution }) = MoveTodo::parse(body) else {
         return bad_request("Invalid status");
     };
+    let patch = PatchTodo {
+        status: Some(status.clone()),
+        resolution,
+        ..Default::default()
+    };
+    if !may_have_reason(&status, &patch) {
+        return bad_request(NOT_DONE);
+    }
     let previous = match repo::fetch(&ctx, &id).await {
-        Ok(Some(todo)) => todo.status,
+        Ok(Some(todo)) => todo,
         Ok(None) => return not_found(),
         Err(err) => return server_error(err),
     };
     let now = now_iso8601();
-    if let Err(err) = repo::set_status(&ctx, &id, &previous, &status, &now).await {
+    if let Err(err) = repo::update(&ctx, &previous, &patch, &now).await {
         return server_error(err);
     }
     let todo = match repo::fetch(&ctx, &id).await {
@@ -171,6 +187,10 @@ pub(super) async fn start_session(
     let Some(project_id) = body.get("projectId").and_then(Value::as_str) else {
         return bad_request("projectId required");
     };
+    let request_id = body.get("requestId").and_then(Value::as_str);
+    if !request_id.is_none_or(is_request_id) {
+        return bad_request("requestId must have 1 to 128 characters");
+    }
     if !ctx.chats.can_create_chat() {
         return json_response(
             StatusCode::FORBIDDEN,
@@ -183,6 +203,8 @@ pub(super) async fn start_session(
     };
     let args = CreateChatArgs {
         project_id: project_id.to_string(),
+        task_key: Some(todo_key(&todo.id)),
+        request_id: request_id.map(str::to_owned),
         ..Default::default()
     };
     match ctx.chats.create_chat(args).await {

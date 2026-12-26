@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 pub const MAX_MOVE_BYTES: usize = 50 * 1024 * 1024;
 pub const MAX_MOVE_REASON_CHARS: usize = 500;
 pub const MAX_MOVE_NEXT_STEP_CHARS: usize = 2_000;
+/// The most new files one move can leave out.
+pub const MAX_MOVE_LEAVE_OUT: usize = 200;
 
 /// Where a moved chat went, on its read-only original.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +49,9 @@ pub struct MovedFrom {
     /// The branch it got here, where that isn't the name it had.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
+    /// New files that stayed behind because the owner left them out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,7 +220,8 @@ mod tests {
             json!({
                 "bytes": MAX_MOVE_BYTES,
                 "reasonChars": MAX_MOVE_REASON_CHARS,
-                "nextStepChars": MAX_MOVE_NEXT_STEP_CHARS
+                "nextStepChars": MAX_MOVE_NEXT_STEP_CHARS,
+                "leaveOut": MAX_MOVE_LEAVE_OUT
             })
         );
     }

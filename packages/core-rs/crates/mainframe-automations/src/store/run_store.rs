@@ -80,6 +80,13 @@ impl RunStore {
             .await
     }
 
+    pub(crate) async fn fired(&self, id: String, key: String) -> Result<bool, StoreError> {
+        self.db.call(move |conn| Ok(conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM automation_runs WHERE automation_id=?1 AND trigger_dedup_key=?2
+             UNION ALL SELECT 1 FROM retired_triggers WHERE automation_id=?1 AND trigger_dedup_key=?2)",
+            params![id,key], |row| row.get(0))?)).await
+    }
+
     pub async fn get_run(&self, id: &str) -> Result<Option<RunRecord>, StoreError> {
         let id = id.to_string();
         self.db.call(move |conn| get_by_id(conn, &id)).await

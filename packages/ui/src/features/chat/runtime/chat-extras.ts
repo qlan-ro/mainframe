@@ -65,7 +65,7 @@ export interface ChatRuntimeExtras {
    *  applying the failure's `remedy` (Unarchive) first when given. */
   readonly retryMessage: (clientId: string, remedy?: PromptRemedy) => Promise<void>;
   /** Take the failed bubble of a draft's first message off the transcript. */
-  readonly dropFailedMessage: (unsentId: string) => void;
+  readonly dropFailedMessage: (clientId: string) => void;
   /** Re-run the history load — used to retry after `state.loadState.type === 'error'`. */
   readonly retry: () => Promise<void>;
   readonly retrySegmentHistory: (segmentId: string) => Promise<void>;
@@ -110,7 +110,7 @@ export function buildChatExtras(
     reconcileKnown: controller.reconcileKnown,
     editQueued: (messageId, content) => controller.editQueued(messageId, content),
     retryMessage: (clientId, remedy) => controller.retryMessage(clientId, remedy),
-    dropFailedMessage: (unsentId) => controller.dropFailedMessage(unsentId),
+    dropFailedMessage: (clientId) => controller.dropFailedMessage(clientId),
     retry: () => controller.refresh(),
     retrySegmentHistory: (segmentId) => controller.retrySegmentHistory(segmentId),
   };

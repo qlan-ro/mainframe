@@ -112,7 +112,7 @@ it.each([
 
 it('a draft’s first message a Stop overtook goes back to its composer once, never sent', async () => {
   const draft = { text: 'first', items: [], attachments: [], references: {} };
-  const id = holdUnsent({ threadId: CHAT_ID, draft, sent: [] });
+  const id = holdUnsent({ threadId: CHAT_ID, draft });
   const rig = await loaded(false);
   const message = { ...makeMsg('first', [makeCompleteAttachment('a.png')]), metadata: unsentMetadata(id) };
 

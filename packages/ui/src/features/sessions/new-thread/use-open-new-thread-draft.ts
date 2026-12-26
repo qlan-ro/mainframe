@@ -40,7 +40,8 @@ export function useOpenNewThreadDraft(): (args: OpenNewThreadDraftArgs) => Promi
       // The slot can still hold what was typed in it before: a prefill goes under that.
       setText: (text) => {
         const composer = aui.threads.thread('main').composer();
-        composer.setText(joinText(readLiveComposerState(composer).text, text));
+        const typed = readLiveComposerState(composer).text;
+        if (!typed.endsWith(text)) composer.setText(joinText(typed, text));
       },
       mfToastError: (title, options) => mfToast.error(title, options),
     });

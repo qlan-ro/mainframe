@@ -1,5 +1,5 @@
 import { workerInSentence } from '@/lib/daemon/local-target';
-import { useState, type ReactNode, type Ref } from 'react';
+import { useState, type ReactNode } from 'react';
 import { TURN_CONTEXT_LIMITS, type BotDirectory, type Project, type ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
@@ -40,7 +40,6 @@ interface Props {
   reload: () => void;
   showGeneral: () => void;
   /** The first control, where the project's header leads. */
-  firstRef: Ref<HTMLButtonElement>;
 }
 type RowProps = Omit<Props, 'row' | 'menu'>;
 
@@ -48,7 +47,7 @@ const preview = (text: string, empty: string) => (
   <FadeLabel className="block">{text.trim().split('\n', 1)[0] || empty}</FadeLabel>
 );
 
-function MyInstructions({ project, directory, coordinator, reload, firstRef }: RowProps) {
+function MyInstructions({ project, directory, coordinator, reload }: RowProps) {
   const port = useDaemonPort();
   const [editing, edit] = useState(false);
   const { revision, projectInstructions, myInstructions } = directory;
@@ -62,7 +61,7 @@ function MyInstructions({ project, directory, coordinator, reload, firstRef }: R
   }
   return (
     <SettingRow label="My instructions" description={preview(myInstructions, 'None yet')}>
-      <Button ref={firstRef} variant="outline" size="xs" data-testid="my-instructions-edit" onClick={() => edit(true)}>
+      <Button variant="outline" size="xs" data-testid="my-instructions-edit" onClick={() => edit(true)}>
         Edit
       </Button>
       {editing && (
@@ -80,7 +79,7 @@ function MyInstructions({ project, directory, coordinator, reload, firstRef }: R
 }
 
 /** Its instructions and delegation live on the worker it runs on, so they can't be changed from here. */
-function KeptElsewhere({ project, coordinator, worker, firstRef }: RowProps & { worker: string }) {
+function KeptElsewhere({ project, coordinator, worker }: RowProps & { worker: string }) {
   const openBot = useOpenBot();
   return (
     <SettingRow
@@ -89,7 +88,6 @@ function KeptElsewhere({ project, coordinator, worker, firstRef }: RowProps & { 
       description={`${coordinator.name} runs on ${workerInSentence(worker)} and reads these there. Switch to ${workerInSentence(worker)} to change them.`}
     >
       <Button
-        ref={firstRef}
         variant="outline"
         size="xs"
         data-testid="coordinator-elsewhere-open"

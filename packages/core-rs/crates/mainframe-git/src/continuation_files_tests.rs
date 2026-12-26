@@ -8,7 +8,7 @@ use super::*;
 
 async fn prepare(fx: &Fixture) -> ContinuationResult<PreparedContinuation> {
     let advert = advertise_destination(&fx.server).await.unwrap();
-    prepare_continuation(&fx.mac, &advert).await
+    prepare_continuation(&fx.mac, &advert, &[]).await
 }
 
 fn refused(result: ContinuationResult<PreparedContinuation>) -> (String, UnsupportedKind) {
@@ -191,10 +191,12 @@ async fn personal_ignore_rules_at_the_destination_do_not_hide_what_arrived() {
         object_format: "sha1".into(),
         tips: vec![payload.manifest.base.clone()],
     };
-    recheck_source(&moved, &advert, &fingerprint).await.unwrap();
+    recheck_source(&moved, &advert, &[], &fingerprint)
+        .await
+        .unwrap();
 
     write(&moved, "notes/plan.md", "edited\n").await;
-    let changed = recheck_source(&moved, &advert, &fingerprint).await;
+    let changed = recheck_source(&moved, &advert, &[], &fingerprint).await;
     assert!(matches!(changed, Err(ContinuationError::SourceChanged)));
     let review = review_checkout(&moved, &advert).await.unwrap();
     assert_eq!(review.unstaged.total, 2);

@@ -28,6 +28,7 @@ import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { DaemonPortProvider } from '../features/sessions/runtime/daemon-port-context';
 import { installPresenceFollower } from '../features/daemon/follow-presence';
 import { ActiveDaemonProvider, useActiveDaemon } from '../features/daemon/active-daemon-context';
+import { MoveRunner } from '../features/session-moves/MoveRunner';
 import { AppShell } from './AppShell';
 import { reseedOnReconnect } from './reseed-on-reconnect';
 import { ConnectionStatusProvider } from './ConnectionStatusContext';
@@ -157,6 +158,7 @@ export function App() {
               loads. `ready` latches, so a later blip won't unmount the shell. */}
           {ready && port != null ? (
             <ActiveDaemonProvider>
+              <MoveRunner />
               <DaemonGatedShell fallbackPort={port} />
             </ActiveDaemonProvider>
           ) : (
