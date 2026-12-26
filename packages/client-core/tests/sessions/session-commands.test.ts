@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SessionUpdate } from '@qlan-ro/mainframe-types';
 import { newSession, resumeSession } from '../../src/acp-session-requests';
 import { SessionCommandStore, matchSlashCommand } from '../../src/sessions/session-commands';
+import { slashListFromSession } from '../../src/sessions/slash-list';
 
 function client() {
   const listeners: Array<(sessionId: string, update: SessionUpdate) => void> = [];
@@ -37,6 +38,30 @@ const skill = {
 };
 
 describe('session commands', () => {
+  it('shows the hint a command or skill declares, not the general text an input falls back to', async () => {
+    const { store, replying } = client();
+    const input = { type: 'text', hint: 'arguments (optional)' };
+    const withHint = (entry: typeof builtin | typeof skill, argumentHint: string) => ({
+      ...entry,
+      name: `${entry.name}-hinted`,
+      _meta: { '_mainframe.dev': { ...entry._meta['_mainframe.dev'], argumentHint } },
+    });
+    const availableCommands = [
+      { ...builtin, input },
+      withHint(builtin, '<file>'),
+      { ...skill, input },
+      withHint(skill, '[pr]'),
+    ];
+    await newSession(replying({ sessionId: 's1', availableCommands }), { cwd: '/garden' }, { commands: store });
+    const { commands, skills } = slashListFromSession(store.get('s1') ?? [], []);
+    expect([...commands, ...skills].map((entry) => [entry.name, entry.argumentHint])).toEqual([
+      ['launch-config', undefined],
+      ['launch-config-hinted', '<file>'],
+      ['review', undefined],
+      ['review-hinted', '[pr]'],
+    ]);
+  });
+
   it('takes each setup reply’s list, then every update replaces it in full', async () => {
     const { store, update, replying } = client();
     await newSession(

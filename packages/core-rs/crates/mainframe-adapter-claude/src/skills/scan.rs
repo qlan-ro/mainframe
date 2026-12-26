@@ -10,7 +10,7 @@ use tokio::fs;
 
 use crate::frontmatter::parse_frontmatter;
 
-use super::{ADAPTER_ID, home_dir, nonempty_attr, read_dir_names, skill_scope_str};
+use super::{ADAPTER_ID, argument_hint, home_dir, nonempty_attr, read_dir_names, skill_scope_str};
 
 /// Insertion-ordered dedupe map (`set` overwrites in place, iteration
 /// preserves first-insert order).
@@ -153,6 +153,7 @@ fn add_skill(
             name: name.clone(),
             display_name: nonempty_attr(&attributes, "name").unwrap_or(name),
             description: attributes.get("description").cloned().unwrap_or_default(),
+            argument_hint: argument_hint(&attributes),
             scope,
             plugin_name: plugin_name.map(str::to_string),
             file_path: resolved_path_str,

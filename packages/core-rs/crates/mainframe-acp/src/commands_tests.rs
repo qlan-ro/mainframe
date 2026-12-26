@@ -6,6 +6,7 @@ fn builtin(name: &str) -> CustomCommand {
         name: name.into(),
         description: format!("builtin {name}"),
         source: "mainframe".into(),
+        argument_hint: Some("additional instructions (optional)".into()),
         prompt_template: Some("template".into()),
     }
 }
@@ -30,6 +31,7 @@ fn skill(name: &str, scope: SkillScope, invocation: Option<&str>) -> Skill {
         file_path: String::new(),
         content: String::new(),
         invocation_name: invocation.map(str::to_owned),
+        argument_hint: None,
     }
 }
 
@@ -129,8 +131,19 @@ fn each_entry_says_where_it_comes_from_and_takes_text_input() {
     let listed = effective_commands(&CommandSources {
         adapter_id: "agy",
         builtins: &[builtin("launch-config")],
-        provider: Some(&[hinted, provider("plain"), provider("review")]),
-        skills: &[skill("review", SkillScope::Global, None)],
+        provider: Some(&[
+            hinted,
+            provider("plain"),
+            provider("review"),
+            provider("ship"),
+        ]),
+        skills: &[
+            skill("review", SkillScope::Global, None),
+            Skill {
+                argument_hint: Some("[branch]".into()),
+                ..skill("ship", SkillScope::Global, None)
+            },
+        ],
         structured_skills: false,
     });
     let wire = serde_json::to_value(&listed).unwrap();
@@ -139,16 +152,26 @@ fn each_entry_says_where_it_comes_from_and_takes_text_input() {
         json!([
             { "type": "command", "name": "launch-config", "description": "builtin launch-config",
               "input": { "type": "text", "hint": "additional instructions (optional)" },
-              "_meta": { "_mainframe.dev": { "source": "mainframe" } } },
+              "_meta": { "_mainframe.dev": {
+                  "source": "mainframe", "argumentHint": "additional instructions (optional)"
+              } } },
             { "type": "command", "name": "web", "description": "provider web",
               "input": { "type": "text", "hint": "query" },
-              "_meta": { "_mainframe.dev": { "source": "provider", "adapterId": "agy" } } },
+              "_meta": { "_mainframe.dev": {
+                  "source": "provider", "adapterId": "agy", "argumentHint": "query"
+              } } },
             { "type": "command", "name": "plain", "description": "provider plain",
               "_meta": { "_mainframe.dev": { "source": "provider", "adapterId": "agy" } } },
             { "type": "command", "name": "review", "description": "Global review",
               "input": { "type": "text", "hint": "arguments (optional)" },
               "_meta": { "_mainframe.dev": {
                   "source": "skill", "adapterId": "claude", "displayName": "review label", "scope": "global"
+              } } },
+            { "type": "command", "name": "ship", "description": "Global ship",
+              "input": { "type": "text", "hint": "[branch]" },
+              "_meta": { "_mainframe.dev": {
+                  "source": "skill", "adapterId": "claude", "displayName": "ship label",
+                  "argumentHint": "[branch]", "scope": "global"
               } } },
         ])
     );

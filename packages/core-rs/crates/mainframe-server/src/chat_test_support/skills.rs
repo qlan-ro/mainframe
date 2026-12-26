@@ -33,6 +33,7 @@ fn skill(name: &str) -> Skill {
         file_path: format!("/private/skills/{name}/SKILL.md"),
         content: "Private skill body".into(),
         invocation_name: Some(name.into()),
+        argument_hint: None,
     }
 }
 
