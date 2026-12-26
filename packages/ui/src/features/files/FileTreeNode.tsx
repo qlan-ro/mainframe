@@ -14,7 +14,7 @@ import type { FileTreeListings } from '@/store/files';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import type { TabMode } from '@/store/run-pane';
 import { isMacPlatform } from '@/features/shortcuts/platform';
-import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { FileTreeRowMenu } from './FileTreeRowMenu';
 import { openModeForMouseEvent } from './open-mode-from-mouse';
 import { isAncestorOf, sortEntries, toFullPath } from './file-tree-utils';
@@ -83,15 +83,14 @@ function FolderNode(props: NodeProps) {
           className={`${ROW} hover:bg-sidebar-accent`}
         >
           <Icon size={16} className="flex-shrink-0 text-muted-foreground" />
-          <TruncatedWithTooltip
-            text={name}
+          <FadeLabel
             tooltip={fullPath}
-            className="min-w-0"
+            tooltipSide="top"
             contentClassName="file-tree-path-tooltip font-mono break-all"
-            delayDuration={500}
-            skipDelayDuration={0}
             disableHoverableContent
-          />
+          >
+            {name}
+          </FadeLabel>
         </button>
       </FileTreeRowMenu>
       {open && failed && <span className="ml-4 text-xs text-muted-foreground">Couldn’t load this folder.</span>}
@@ -132,15 +131,14 @@ function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRo
           .join(' ')}
       >
         <FileStatus status={statuses?.get(entry.path)} />
-        <TruncatedWithTooltip
-          text={entry.name}
+        <FadeLabel
           tooltip={fullPath}
-          className="min-w-0"
+          tooltipSide="top"
           contentClassName="file-tree-path-tooltip font-mono break-all"
-          delayDuration={500}
-          skipDelayDuration={0}
           disableHoverableContent
-        />
+        >
+          {entry.name}
+        </FadeLabel>
       </button>
     </FileTreeRowMenu>
   );

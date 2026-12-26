@@ -6,6 +6,7 @@ import { ChatIcon, ChatsIcon } from '@/components/ui/glyphs';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { StateWord } from '@/features/shared/StateWord';
 import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
 import {
@@ -107,12 +108,11 @@ function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: Workspace
         <FadeLabel
           data-testid={`workspace-tab-title-${tab.id}`}
           className={cn(!isActive && 'flex-1', tab.mode === 'preview' && 'italic')}
-          tooltipDelay={tab.path ? undefined : 600}
         >
           {title}
         </FadeLabel>
-        {(tab.kind === 'code' || tab.kind === 'skill') && tab.path && <UnsavedDot tab={tab} path={tab.path} />}
-        {tab.config && scopeStatuses[tab.config] === 'failed' && <span className="text-xs text-fail">Failed</span>}
+        {(tab.kind === 'code' || tab.kind === 'skill') && tab.path && <UnsavedDot tab={tab} />}
+        {tab.config && scopeStatuses[tab.config] === 'failed' && <StateWord state="failed" />}
         {live && config && (
           <Hint label={`Stop ${title}`}>
             <Button

@@ -262,7 +262,8 @@ it.each([
 
 it('refuses a second abort while one is running', () => {
   render(<ConflictView conflictFiles={[]} activeOperation="merge" onAbort={vi.fn()} aborting />);
-  expect(get('conflict-abort')).toBeDisabled();
+  click('conflict-abort');
+  expect(confirm).not.toHaveBeenCalled();
   expect(get('conflict-abort')).toHaveTextContent('Aborting…');
 });
 

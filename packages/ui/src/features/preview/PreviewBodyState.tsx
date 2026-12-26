@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import { Play, Loader2 } from 'lucide-react';
 import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
+import { StateRow } from '@/features/shared/StateRow';
 
 interface PreviewBodyStateProps {
   status: LaunchProcessStatus | null;
@@ -122,17 +123,14 @@ export function PreviewBodyState({
   // status === 'failed'
   return (
     <div data-testid="preview-body-failed" className="absolute inset-0 grid place-items-center bg-card">
-      <div className="flex items-center">
-        <span className="mr-2 size-2 rounded-full bg-fail" />
-        <span className="text-sm text-fail">{configName || 'Server'} stopped with an error.</span>
-        <button
-          type="button"
-          className="ml-2 text-sm text-primary focus-visible:focus-line"
-          data-testid="preview-retry"
-          onClick={onStart}
-        >
-          Run again
-        </button>
+      <div className="w-[min(420px,90%)]">
+        <StateRow
+          state="failed"
+          message={`${configName || 'The server'} stopped with an error`}
+          reason="Its output is in the console below"
+          onRetry={onStart}
+          testId="preview-retry"
+        />
       </div>
     </div>
   );

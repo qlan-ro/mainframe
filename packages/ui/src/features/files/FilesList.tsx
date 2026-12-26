@@ -14,7 +14,14 @@ export function FileStatus({ status }: { status: WorkingChangeFile['status'] }) 
   );
 }
 
-export function ChangedFiles({ files, active }: { files: WorkingChangeFile[]; active: string | null }) {
+interface ChangedFilesProps {
+  files: WorkingChangeFile[];
+  active: string | null;
+  /** The name of the folder they are in, which heads the files at its top. */
+  rootName: string;
+}
+
+export function ChangedFiles({ files, active, rootName }: ChangedFilesProps) {
   const groups = new Map<string, WorkingChangeFile[]>();
   for (const file of files) {
     const dir = dirOf(file.path);
@@ -26,8 +33,8 @@ export function ChangedFiles({ files, active }: { files: WorkingChangeFile[]; ac
     <div data-testid="files-changes" className="min-h-0 overflow-auto px-1.5">
       {[...groups].map(([dir, entries]) => (
         <section key={dir}>
-          <FadeLabel className="block px-1.5 py-2 text-xs font-medium text-muted-foreground" title={dir}>
-            {dir}
+          <FadeLabel className="block px-1.5 py-2 text-xs font-medium text-muted-foreground">
+            {dir === '.' ? rootName : dir}
           </FadeLabel>
           {entries.map((file) => (
             <Button

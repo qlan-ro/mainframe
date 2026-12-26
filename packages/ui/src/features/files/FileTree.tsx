@@ -110,9 +110,9 @@ function FileTreeView(props: FileTreeViewProps) {
   const [query, setQuery] = useState('');
   const [choice, choose] = useState<'all' | 'changes'>();
   const reveal = onVerifiedRow ?? revealPath;
-  const [lastReveal, setLastReveal] = useState({reveal});
+  const [lastReveal, setLastReveal] = useState({ reveal });
   if (lastReveal.reveal !== reveal) {
-    setLastReveal({reveal});
+    setLastReveal({ reveal });
     if (revealPath) {
       choose('all');
       setQuery('');
@@ -152,7 +152,9 @@ function FileTreeView(props: FileTreeViewProps) {
       {query.trim() ? (
         <SearchFiles {...props} query={query.trim()} />
       ) : (
-        changed && <ChangedFiles files={changes} active={activeTabPath} />
+        changed && (
+          <ChangedFiles files={changes} active={activeTabPath} rootName={base ? lastSegment(base) : 'Project folder'} />
+        )
       )}
       <div className={showTree ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
         {!displayedRoots?.length && (

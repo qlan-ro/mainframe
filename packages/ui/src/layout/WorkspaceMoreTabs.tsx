@@ -1,6 +1,8 @@
 import { ChevronDown } from 'lucide-react';
 import { UnsavedDot } from './UnsavedDot';
 import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateWord } from '@/features/shared/StateWord';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,7 +35,7 @@ export function WorkspaceMoreTabs({
       <DropdownMenuTrigger asChild>
         <Button data-no-drag data-testid="workspace-more" variant="ghost" size="xs" className="shrink-0">
           {tabs.length} more
-          {tabs.some(failed) && <span className="text-fail">Failed</span>}
+          {tabs.some(failed) && <StateWord state="failed" />}
           <span className="hidden text-warning has-[[data-state=waiting]]:inline">
             <span hidden>
               {tabs
@@ -54,14 +56,18 @@ export function WorkspaceMoreTabs({
             data-testid={`workspace-more-${tab.id}`}
             onSelect={() => activate(paneId, tab.id)}
           >
-            <span className="min-w-0 break-words">{isConversationTab(tab) ? <ChatName tab={tab} /> : tab.title}</span>
-            {(tab.kind === 'code' || tab.kind === 'skill') && tab.path && <UnsavedDot tab={tab} path={tab.path} />}
+            <FadeLabel>{isConversationTab(tab) ? <ChatName tab={tab} /> : tab.title}</FadeLabel>
+            {(tab.kind === 'code' || tab.kind === 'skill') && tab.path && <UnsavedDot tab={tab} />}
             {tab.path?.includes('/') && (
-              <span className="ml-auto max-w-1/2 break-words text-xs font-normal text-muted-foreground">
+              <FadeLabel className="ml-auto max-w-1/2 text-xs font-normal text-muted-foreground">
                 {tab.path.slice(0, tab.path.lastIndexOf('/'))}
+              </FadeLabel>
+            )}
+            {failed(tab) && (
+              <span className="ml-auto">
+                <StateWord state="failed" />
               </span>
             )}
-            {failed(tab) && <span className="ml-auto text-fail">Failed</span>}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

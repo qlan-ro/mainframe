@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { onSurfaceIntent } from '@/store/surface-intents';
@@ -68,7 +68,7 @@ it('marks a live launch config and stops it from its own button', () => {
   project.scopeStatuses = { dev: 'failed', worker: 'running' };
   render(<WorkspaceEmptyState />, { wrapper: TooltipProvider });
   expect(row('launch-dev')).toHaveTextContent('devFailed');
-  expect(row('launch-worker')).toHaveTextContent('workerrunning');
+  expect(within(row('launch-worker')).getByLabelText('Working')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /^Stop / }));
   expect(project.handleStop).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'worker' }));
   expect(project.handleActivate).not.toHaveBeenCalled();

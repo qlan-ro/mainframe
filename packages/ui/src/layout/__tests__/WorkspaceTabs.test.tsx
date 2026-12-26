@@ -112,7 +112,9 @@ it('opens a launch config, a terminal or a blank URL tab from the +, in its own 
 
   openMenu();
   expect(screen.getByTestId('workspace-pane-launch-Web-pane-1')).toHaveTextContent('WebFailed');
-  expect(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1')).toHaveTextContent('Sleeperrunning');
+  expect(
+    within(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1')).getByLabelText('Working'),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1'));
   expect(launch.handleActivate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sleeper' }));
 

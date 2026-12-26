@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowUp, Check, Loader2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check } from 'lucide-react';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
 
 import { FadeLabel } from '@/components/ui/fade-label';
+import { StateWord } from '@/features/shared/StateWord';
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
 import { formatCompactTime } from '../sessions/compact-time';
 import { BranchSubmenu, type BranchRowActions } from './BranchSubmenu';
@@ -66,7 +67,7 @@ export function BranchRow({ branch, isCurrent, isRemote = false, now, actions }:
         {session?.custom.hasPending ? (
           <span className="text-xs text-warning">Needs you</span>
         ) : session?.custom.displayStatus === 'working' ? (
-          <Loader2 aria-label="Working" className="size-3 animate-spin text-live" />
+          <StateWord state="working" />
         ) : (
           !isRemote && <BranchDivergence {...branch} />
         )}

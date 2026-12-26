@@ -4,7 +4,6 @@
  * don't live inside Radix menus). BRANCH_NAME_RE ported verbatim from desktop.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -108,7 +107,7 @@ export function NewBranchDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="git-new-branch-dialog" className="sm:max-w-sm">
+      <DialogContent data-testid="git-new-branch-dialog" className="sm:max-w-sm" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>New branch</DialogTitle>
           <DialogDescription>{switchNote(sessionsHere)}</DialogDescription>
@@ -175,8 +174,8 @@ export function NewBranchDialog({
             >
               Cancel
             </Button>
-            <Button data-testid="git-new-branch-create" type="submit" disabled={creating || !name.trim()}>
-              {creating ? <Loader2 className="size-3 animate-spin" /> : 'Create and switch'}
+            <Button data-testid="git-new-branch-create" type="submit" busy={creating} disabled={!name.trim()}>
+              Create and switch
             </Button>
           </DialogFooter>
         </form>

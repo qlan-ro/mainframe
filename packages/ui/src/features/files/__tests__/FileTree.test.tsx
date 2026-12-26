@@ -159,6 +159,7 @@ it('opens a changed file as a diff and a search match as a file', async () => {
   );
   const change = screen.getByTestId('files-change-a.ts');
   expect(change).toHaveTextContent('+8−1');
+  expect(screen.getByTestId('files-changes')).toHaveTextContent(/^wt/);
   fireEvent.click(change);
   expect(emit).toHaveBeenLastCalledWith({ type: 'open-diff', path: 'a.ts' });
   fireEvent.click(screen.getByTestId('files-all'));

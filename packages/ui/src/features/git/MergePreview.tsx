@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import type { BranchPopoverProps } from './BranchPopover';
 
@@ -7,8 +8,8 @@ export function FileName({ path }: { path: string }) {
   const slash = path.lastIndexOf('/');
   return (
     <span className="flex min-w-0 items-center gap-2" title={path}>
-      <span className="max-w-[75%] shrink-0 truncate text-sm">{path.slice(slash + 1)}</span>
-      {slash > 0 && <span className="min-w-0 truncate text-xs text-muted-foreground">{path.slice(0, slash)}</span>}
+      <FadeLabel className="max-w-[75%] shrink-0 text-sm">{path.slice(slash + 1)}</FadeLabel>
+      {slash > 0 && <FadeLabel className="text-xs text-muted-foreground">{path.slice(0, slash)}</FadeLabel>}
     </span>
   );
 }
@@ -40,13 +41,14 @@ export function MergePreview({ branch, current, files, close, resolve, agentComp
     >
       <DialogContent
         data-testid="git-merge-preview"
+        showCloseButton={false}
         onCloseAutoFocus={(event) => {
           if (!asked.current) return;
           event.preventDefault();
           agentComposer?.focus();
         }}
       >
-        <DialogTitle className="break-all pr-6">
+        <DialogTitle className="break-words">
           Merge {branch} into {current}?
         </DialogTitle>
         <DialogDescription>

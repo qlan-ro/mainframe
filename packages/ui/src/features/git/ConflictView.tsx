@@ -3,11 +3,12 @@
  * which asks first. Shown for an active merge/rebase operation. No in-app
  * conflict editor.
  */
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import type { BranchListResult } from '@qlan-ro/mainframe-types';
 import { FileName } from './MergePreview';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { requestGitConfirm } from './git-confirm';
 
 export interface ConflictFile {
@@ -47,7 +48,7 @@ function DeletedIn({ status, branches }: { status: string; branches: ConflictVie
   const branch = { DU: branches?.into, UD: branches?.from }[status];
   if (!branch) return null;
   return (
-    <span className="ml-auto max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">deleted in {branch}</span>
+    <FadeLabel className="ml-auto max-w-[45%] shrink-0 text-xs text-muted-foreground">deleted in {branch}</FadeLabel>
   );
 }
 
@@ -137,9 +138,8 @@ export function ConflictView({
           variant="outline"
           size="sm"
           onClick={() => void confirmAbort(abortLabel, operation).then((ok) => ok && onAbort())}
-          disabled={aborting}
+          busy={aborting}
         >
-          {aborting && <Loader2 className="size-3 animate-spin" />}
           {aborting ? 'Aborting…' : abortLabel}
         </Button>
         {hasConflicts && onAskAgent && (

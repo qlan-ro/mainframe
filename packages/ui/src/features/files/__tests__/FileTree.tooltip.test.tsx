@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { emitSurfaceIntent } from '@/store/surface-intents';
@@ -34,7 +35,10 @@ beforeEach(() => {
   vi.mocked(emitSurfaceIntent).mockClear();
   const place = { port: 1, projectId: 'p', draftFolder: undefined, base: '/workspace' };
   const common = { ...place, depth: 0, revealPath: null, activeFilePath: null };
-  render(entries.map((entry) => <FileTreeNode key={entry.path} entry={entry} {...common} />));
+  render(
+    entries.map((entry) => <FileTreeNode key={entry.path} entry={entry} {...common} />),
+    { wrapper: TooltipProvider },
+  );
 });
 
 afterEach(() => {
@@ -45,32 +49,30 @@ afterEach(() => {
 it.each([
   ['src', 'index.ts'],
   ['index.ts', 'src'],
-])('shows the full path of %s after 500ms on that row alone, without catching the pointer', async (name, other) => {
-  hover(other);
-  await advance(300);
-  leave(other);
-  hover(name);
-  await advance(499);
-  expect(hint()).toBeNull();
-  await advance(1);
-  expect(hint()).toHaveTextContent(`/workspace/${name}`);
-  expect(screen.getByText(name)).toHaveAttribute('aria-describedby', hint()!.id);
-  expect(pointerEvents()).toEqual(['none', 'none']);
-  expect(hint()!.querySelector('svg')).toHaveClass('pointer-events-none');
+])(
+  'waits once for the full path of %s, then follows the pointer along the rows without catching it',
+  async (name, other) => {
+    hover(other);
+    await advance(300);
+    leave(other);
+    hover(name);
+    await advance(499);
+    expect(hint()).toBeNull();
+    await advance(1);
+    expect(hint()).toHaveTextContent(`/workspace/${name}`);
+    expect(screen.getByText(name)).toHaveAttribute('aria-describedby', hint()!.id);
+    expect(pointerEvents()).toEqual(['none', 'none']);
+    expect(hint()!.querySelector('svg')).toHaveClass('pointer-events-none');
 
-  leave(name);
-  expect(hint()).toBeNull();
-  hover(other);
-  await advance(100);
-  leave(other);
-  hover(name);
-  await advance(499);
-  expect(hint()).toBeNull();
-  await advance(1);
-  expect(hint()).toBeInTheDocument();
-  fireEvent.keyDown(document, { key: 'Escape' });
-  expect(hint()).toBeNull();
-});
+    leave(name);
+    expect(hint()).toBeNull();
+    hover(other);
+    await advance(0);
+    expect(hint()).toHaveTextContent(`/workspace/${other}`);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(hint()).toBeNull();
+  },
+);
 
 it('leaves other tooltips interactive', async () => {
   render(<TruncatedWithTooltip text="label" tooltip="More information" />);
