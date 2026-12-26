@@ -174,7 +174,7 @@ export function useCanSubmit(): boolean {
   const threadId = useActiveThreadId();
   const composition = useComposerSegments((s) => (threadId ? s.byThread[threadId] : undefined));
   const typed = useAuiState((s) => /\S/.test(s.composer?.text ?? ''));
-  const itemCount = useDraftItems(threadId).length + (useDraftConfig(threadId)?.task ? 1 : 0);
+  const itemCount = useDraftItems(threadId).length + (useDraftConfig(threadId ?? null)?.task ? 1 : 0);
   const blocked = useAuiState((s) => s.composer?.attachments?.some(isAttachmentUnready) ?? false);
   const liveAttachmentCount = useAuiState((s) => s.composer?.attachments?.length ?? 0);
   const runOnBlocked = useRunOnBlocks(threadId);
@@ -198,6 +198,6 @@ export function useHasDraft(): boolean {
   });
   const typed = useAuiState((s) => (s.composer?.text ?? '') !== '');
   const attached = useAuiState((s) => (s.composer?.attachments?.length ?? 0) > 0);
-  const itemCount = useDraftItems(threadId).length + (useDraftConfig(threadId)?.task ? 1 : 0);
+  const itemCount = useDraftItems(threadId).length + (useDraftConfig(threadId ?? null)?.task ? 1 : 0);
   return composed || typed || attached || itemCount > 0;
 }
