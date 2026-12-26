@@ -10,7 +10,7 @@
  */
 import { useCallback, useMemo } from 'react';
 import { mfToast } from '@/lib/toast';
-import type { BranchListResult } from '@qlan-ro/mainframe-types';
+import type { BranchListResult, ConflictFile } from '@qlan-ro/mainframe-types';
 import {
   getGitStatus,
   gitCheckout,
@@ -47,7 +47,7 @@ export interface BranchActions {
   handleCheckout: (branch: string) => Promise<boolean>;
   handlePull: (branch: string) => Promise<boolean>;
   handlePush: (branch: string) => Promise<boolean>;
-  handleMerge: (branch: string, preview?: (files: string[]) => void) => Promise<boolean>;
+  handleMerge: (branch: string, preview?: (files: ConflictFile[]) => void) => Promise<boolean>;
   handleRebase: (branch: string) => Promise<boolean>;
   handleRename: (oldName: string, newName: string) => Promise<boolean>;
   handleDelete: (branch: string, isRemote?: boolean) => Promise<boolean>;

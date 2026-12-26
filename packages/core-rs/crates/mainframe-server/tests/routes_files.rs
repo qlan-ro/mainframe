@@ -223,12 +223,11 @@ async fn html_reads_reject_denied_targets_and_directories() {
     }
 
     std::fs::create_dir(dir.path().join("folder.htm")).unwrap();
-    let [project, external] = file_routes(&server, &id, &dir, "folder.htm");
-    let (status, _) = get_url(&project).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, body) = get_url(&external).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["error"], "Path is not a file");
+    for route in file_routes(&server, &id, &dir, "folder.htm") {
+        let (status, body) = get_url(&route).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{route}");
+        assert_eq!(body["error"], "Path is not a file", "{route}");
+    }
 }
 
 // ── handleSearchFiles ────────────────────────────────────────────────────────

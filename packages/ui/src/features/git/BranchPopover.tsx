@@ -3,6 +3,7 @@ import { requestGitConfirm } from './git-confirm';
 import { useBranchRefresh } from './use-branch-refresh';
 import { MergePreview } from './MergePreview';
 import React, { useCallback, useEffect, useState } from 'react';
+import type { ConflictFile } from '@qlan-ro/mainframe-types';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
 import { useBranchActions } from './use-branch-actions';
@@ -78,7 +79,7 @@ function ScopedPopover({
 
   const sessions = useBranchSessions({ port, projectId, chatId, folder });
   const refresh = useBranchRefresh({ port, projectId, folder, chatId }, open, loadBranches);
-  const [trial, setTrial] = useState<{ branch: string; files: string[] } | null>(null);
+  const [trial, setTrial] = useState<{ branch: string; files: ConflictFile[] } | null>(null);
   const [started, setStarted] = useState(false);
   // One question, the caller's own when it has one. Without a question the checkout starts at once: a send waits for it.
   const maySwitch = mayCheckout ?? (sessions.working ? confirmSwitch : undefined);

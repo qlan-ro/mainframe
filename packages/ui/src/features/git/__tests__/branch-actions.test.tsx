@@ -232,19 +232,27 @@ it('turns the search into an editable name and explains the switch', async () =>
   expect(get('new-branch-dialog')).toHaveTextContent('This folder switches to it at once.');
 });
 
-it('leaves the merge to the agent when the preview finds a clash', async () => {
+it('names the clashing files and the branch that deleted one, and leaves the merge to the agent', async () => {
   const agentComposer = { put: vi.fn(), focus: vi.fn() };
-  git.gitPreviewMerge.mockResolvedValue(['.github/workflows/ci.yml']);
+  git.gitPreviewMerge.mockResolvedValue([
+    { path: '.github/workflows/ci.yml', status: 'UU' },
+    { path: 'src/quota.ts', status: 'DU' },
+    { path: 'src/usage.ts', status: 'UD' },
+  ]);
   await renderPopover({ agentComposer });
   run('merge');
-  expect(await screen.findByTestId('git-merge-preview')).toHaveTextContent('ci.yml.github/workflows');
+  expect(await screen.findByTestId('git-merge-preview')).toHaveTextContent(
+    'ci.yml.github/workflowsquota.tssrcdeleted in mainusage.tssrcdeleted in feat/login',
+  );
   click('merge-ask');
-  expect(agentComposer.put).toHaveBeenCalledWith(expect.stringContaining('Merge feat/login into main'));
+  expect(agentComposer.put).toHaveBeenCalledWith(
+    expect.stringMatching(/^Merge feat\/login into main[^]*- src\/quota.ts/),
+  );
   expect(git.gitMerge).not.toHaveBeenCalled();
 });
 
 it('shows actual conflicts after the menu has closed, only after choosing to merge', async () => {
-  git.gitPreviewMerge.mockResolvedValue(['a.ts']);
+  git.gitPreviewMerge.mockResolvedValue([{ path: 'a.ts', status: 'UU' }]);
   const view = await renderPopover();
   run('merge');
   view.rerender(popover({ open: false }));
@@ -263,7 +271,7 @@ it('checks the fetched upstream for conflicts before a divergent pull', async ()
     ...BRANCHES,
     local: [{ name: 'main', current: true, tracking: 'origin/main', behind: 2, ahead: 1 }],
   });
-  git.gitPreviewMerge.mockResolvedValue(['a.ts']);
+  git.gitPreviewMerge.mockResolvedValue([{ path: 'a.ts', status: 'UU' }]);
   await renderPopover();
   click('sync');
   expect(await screen.findByTestId('git-merge-preview')).toHaveTextContent('Merge origin/main into main?');

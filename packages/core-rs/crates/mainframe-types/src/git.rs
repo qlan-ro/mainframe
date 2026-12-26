@@ -112,6 +112,14 @@ pub struct MergeSummary {
     pub deletions: i64,
 }
 
+/// A file a trial merge would leave in conflict.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConflictFile {
+    pub path: String,
+    /// What `git status` would say: `UU`, or `DU` for one deleted on our side.
+    pub status: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status")]
 pub enum MergeResult {

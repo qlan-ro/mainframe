@@ -1,4 +1,4 @@
-import type { ConflictFile } from './ConflictView';
+import type { ConflictFile } from '@qlan-ro/mainframe-types';
 
 /** What a person is offered to send so that an agent resolves the conflicts. */
 export function conflictMessage(files: readonly ConflictFile[], operation?: 'merge' | 'rebase'): string {

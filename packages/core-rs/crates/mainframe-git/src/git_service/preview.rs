@@ -1,3 +1,5 @@
+use mainframe_types::git::ConflictFile;
+
 use super::{GitExec, GitExecError, GitService, GitServiceError, GitTimeout};
 
 fn scratch_error(_: std::io::Error) -> GitServiceError {
@@ -14,7 +16,7 @@ async fn copy_setting(from: &str, to: std::path::PathBuf) -> Result<(), GitServi
 
 impl<E: GitExec> GitService<E> {
     /// The files a merge of `branch` would leave in conflict.
-    pub async fn preview_merge(&self, branch: &str) -> Result<Vec<String>, GitServiceError> {
+    pub async fn preview_merge(&self, branch: &str) -> Result<Vec<ConflictFile>, GitServiceError> {
         let head = self.rev_parse("HEAD^{commit}").await?;
         let target = self.rev_parse(&format!("{branch}^{{commit}}")).await?;
         let scratch = self.scratch_repository(&head).await?;
@@ -88,7 +90,6 @@ impl<E: GitExec> GitService<E> {
         let mut args = argv![
             "merge-tree",
             "--write-tree",
-            "--name-only",
             "--no-messages",
             "-z",
             "--stdin"
@@ -104,17 +105,63 @@ impl<E: GitExec> GitService<E> {
     }
 }
 
-fn parse_trial(output: &str) -> Result<Vec<String>, GitServiceError> {
-    let invalid = || GitServiceError::UnexpectedOutput("Could not read the merge preview".into());
-    let mut fields = output.strip_suffix("\0\0").ok_or_else(invalid)?.split('\0');
+fn unreadable() -> GitServiceError {
+    GitServiceError::UnexpectedOutput("Could not read the merge preview".into())
+}
+
+fn parse_trial(output: &str) -> Result<Vec<ConflictFile>, GitServiceError> {
+    let mut fields = output
+        .strip_suffix("\0\0")
+        .ok_or_else(unreadable)?
+        .split('\0');
     let status = fields.next();
-    let tree = fields.next().ok_or_else(invalid)?;
+    let tree = fields.next().ok_or_else(unreadable)?;
     if !matches!(tree.len(), 40 | 64) || !tree.bytes().all(|c| c.is_ascii_hexdigit()) {
-        return Err(invalid());
+        return Err(unreadable());
     }
-    let files: Vec<_> = fields.map(str::to_string).collect();
+    let files = conflict_files(fields)?;
     match (status, files.is_empty()) {
         (Some("1"), true) | (Some("0"), false) => Ok(files),
-        _ => Err(invalid()),
+        _ => Err(unreadable()),
+    }
+}
+
+/// Git lists one `<mode> <object> <stage>\t<path>` for each side that has the file.
+fn conflict_files<'a>(
+    entries: impl Iterator<Item = &'a str>,
+) -> Result<Vec<ConflictFile>, GitServiceError> {
+    let mut files: Vec<(String, u8)> = Vec::new();
+    for entry in entries {
+        let (info, path) = entry.split_once('\t').ok_or_else(unreadable)?;
+        let side = match info.rsplit(' ').next() {
+            Some("1") => 0b001,
+            Some("2") => 0b010,
+            Some("3") => 0b100,
+            _ => return Err(unreadable()),
+        };
+        match files.last_mut().filter(|(last, _)| last == path) {
+            Some((_, sides)) => *sides |= side,
+            None => files.push((path.into(), side)),
+        }
+    }
+    Ok(files
+        .into_iter()
+        .map(|(path, sides)| ConflictFile {
+            path,
+            status: conflict_status(sides).into(),
+        })
+        .collect())
+}
+
+/// Base, ours and theirs from the lowest bit up, as `git status` names them.
+fn conflict_status(sides: u8) -> &'static str {
+    match sides {
+        0b001 => "DD",
+        0b010 => "AU",
+        0b100 => "UA",
+        0b011 => "UD",
+        0b101 => "DU",
+        0b110 => "AA",
+        _ => "UU",
     }
 }
