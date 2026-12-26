@@ -97,7 +97,7 @@ describe('inviting', () => {
   it('forgets a used link when the list refreshes', async () => {
     const { user, api, props, view } = setup();
     await user.click(await screen.findByTestId('cloud-team-invite-open'));
-    await screen.findByRole('button', { name: 'Copy link' });
+    expect(await screen.findByTestId('cloud-team-copy-inv-1')).toHaveTextContent('Link copied');
     vi.setSystemTime(new Date('2026-12-27T12:00:00Z'));
     vi.mocked(api.pending).mockResolvedValueOnce([]);
     view.rerender(<TeamSettings {...props} project={{ ...ownerProject }} />);
@@ -105,7 +105,7 @@ describe('inviting', () => {
     view.rerender(<TeamSettings {...props} project={{ ...ownerProject }} />);
     await user.click(await screen.findByTestId('cloud-team-pending-inv-1-manage'));
     expect(await screen.findByRole('menuitem', { name: 'Replace link' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
+    expect(screen.queryByTestId('cloud-team-copy-inv-1')).toBeNull();
   });
 
   it('replaces a lost link from its row, which says the last day and keeps the name', async () => {
@@ -131,7 +131,7 @@ describe('inviting', () => {
     view.unmount();
     await navigator.clipboard.writeText('');
     render(<TeamSettings {...props} />);
-    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
+    await user.click(await screen.findByTestId('cloud-team-copy-inv-1'));
     expect(await navigator.clipboard.readText()).toBe(invitationUrl);
     expect(api.invite).toHaveBeenCalledOnce();
     expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull();

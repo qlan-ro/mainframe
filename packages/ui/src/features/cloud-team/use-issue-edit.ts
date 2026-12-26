@@ -25,6 +25,7 @@ export function useIssueEdit({ api, issue, onUpdated, onChanged }: Options) {
   const [notes, setNotes] = useState<(keyof IssueFields)[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [pickError, setPickError] = useState('');
   const [conflict, setConflict] = useState<{ latest: CloudIssue; keys: (keyof IssueFields)[] } | null>(null);
   const mountedRef = useRef(true);
 
@@ -40,16 +41,25 @@ export function useIssueEdit({ api, issue, onUpdated, onChanged }: Options) {
     setFields(fieldsOf(next));
     setConflict(null);
     setError('');
+    setPickError('');
     onUpdated(next);
   }
 
-  async function save(next = fields, original = base) {
+  function pick(change: Partial<IssueFields>, name: string) {
+    void save({ ...fields, ...change }, base, () => {
+      setFields(fields);
+      setPickError(`Couldn’t set it to ${name}. Try again.`);
+    });
+  }
+
+  async function save(next = fields, original = base, onFail?: () => void): Promise<boolean> {
     const title = next.title.trim();
-    if (!title || saving) return;
+    if (!title || saving) return false;
     const draft = { ...next, title };
     setFields(draft);
     setSaving(true);
     setError('');
+    setPickError('');
     setNotes([]);
     try {
       const updated = await saveFields(api, original, draft, (latest, changes) => {
@@ -58,14 +68,18 @@ export function useIssueEdit({ api, issue, onUpdated, onChanged }: Options) {
         onUpdated(latest);
         onChanged();
       });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current) return true;
       if ('conflict' in updated) setConflict(updated.conflict);
       else {
         apply(updated);
         onChanged();
       }
+      return true;
     } catch (err) {
-      if (mountedRef.current) setError(formatCloudError(err, 'Couldn’t save changes. Try again.'));
+      if (!mountedRef.current) return false;
+      if (onFail) onFail();
+      else setError(formatCloudError(err, 'Couldn’t save changes. Try again.'));
+      return false;
     } finally {
       if (mountedRef.current) setSaving(false);
     }
@@ -103,6 +117,8 @@ export function useIssueEdit({ api, issue, onUpdated, onChanged }: Options) {
     revision: base.revision,
     saving,
     error,
+    pickError,
+    pick,
     conflict,
     apply,
     save,

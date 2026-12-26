@@ -113,6 +113,26 @@ describe('ProjectIssues', () => {
     expect(comment.mock.calls[0]?.[3]).toBe(comment.mock.calls[1]?.[3]);
   });
 
+  it('puts the old status back when a pick could not be saved', async () => {
+    const user = userEvent.setup();
+    const updateIssue = vi.fn().mockRejectedValue(new CloudError(503, 'offline', 'Offline'));
+    render(
+      <ProjectIssues
+        api={createMockCloudApi({ updateIssue })}
+        project={ownerProject}
+        issues={[sampleIssue]}
+        onChanged={vi.fn()}
+        openIssueId={sampleIssue.id}
+      />,
+    );
+    await user.click(await screen.findByTestId('cloud-issues-edit-status'));
+    await user.click(await screen.findByRole('option', { name: 'Done' }));
+    expect(await screen.findByText('Couldn’t set it to Done. Try again.')).toBeVisible();
+    expect(screen.getByTestId('cloud-issues-edit-status')).toHaveTextContent('Open');
+    expect(screen.getByTestId('cloud-issues-edit-status')).toBeEnabled();
+    expect(screen.queryByTestId('cloud-issues-edit-save')).toBeNull();
+  });
+
   it('shows revision conflict UI on 409 stale_revision and supports overwrite with latest revision', async () => {
     const user = userEvent.setup();
     const latestFromServer: CloudIssue = {

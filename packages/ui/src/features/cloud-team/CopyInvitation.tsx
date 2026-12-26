@@ -1,4 +1,5 @@
 import type { CloudApi, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { LinkIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useInvitationCopy } from './use-invitation-copy';
 
@@ -18,7 +19,8 @@ export function CopyInvitation({ api, project, created }: Props) {
       onClick={() => void create()}
       data-testid="cloud-team-invite-open"
     >
-      Create and copy link
+      <LinkIcon />
+      Create invitation link
     </Button>
   );
 }

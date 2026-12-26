@@ -12,20 +12,28 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import { useRead } from './requests';
 
 interface Props {
   id: string;
   api: CloudArtifactsApi;
+  /** The open version. Absent while the draft is open. */
   current?: number;
   members?: CloudMember[];
   updatedAt?: string;
   draft: string;
-  disabled: boolean;
+  disabled?: boolean;
   edit?: () => void;
   open: (version: number) => void;
   compare: () => void;
+}
+
+const OPEN = 'bg-sidebar-accent';
+
+function changed(time: string) {
+  return time === 'now' ? 'changed just now' : `changed ${time} ago`;
 }
 
 function Versions({ api, id, current, open, members = [] }: Props) {
@@ -47,22 +55,25 @@ function Versions({ api, id, current, open, members = [] }: Props) {
   return read.value.map(({ version, note, authorId, createdAt }) => (
     <DropdownMenuItem
       key={version}
-      disabled={current === version}
+      className={current === version ? OPEN : undefined}
       data-testid={'artifact-version-' + version}
-      onSelect={() => open(version)}
+      onSelect={() => {
+        if (current !== version) open(version);
+      }}
     >
       v{version}
       <FadeLabel className="flex-1 text-muted-foreground">
         {memberName(members, authorId)}, {formatCompactTime(Date.parse(createdAt), now)}
         {note && ' · ' + note}
       </FadeLabel>
-      {current === version && <Check aria-label="Current version" />}
+      {current === version && <Check aria-label="Open now" />}
     </DropdownMenuItem>
   ));
 }
 
 export function VersionMenu(props: Props) {
   const now = useNow();
+  const draftOpen = props.current === undefined;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -76,17 +87,21 @@ export function VersionMenu(props: Props) {
           aria-label={props.draft}
           data-testid="artifact-edit"
           disabled={props.disabled}
+          className={draftOpen ? OPEN : undefined}
           onSelect={props.edit}
         >
           <Lock aria-hidden />
           {props.draft}
           {props.updatedAt && (
-            <FadeLabel className="text-muted-foreground">
-              Only you · {formatCompactTime(Date.parse(props.updatedAt), now)}
+            <FadeLabel className="flex-1 text-muted-foreground">
+              Only you · {changed(formatCompactTime(Date.parse(props.updatedAt), now))}
             </FadeLabel>
           )}
+          {draftOpen && <Check aria-label="Open now" />}
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <Versions {...props} />
+        <DropdownMenuSeparator />
         <DropdownMenuItem data-testid="artifact-compare" onSelect={props.compare}>
           Compare versions…
         </DropdownMenuItem>
