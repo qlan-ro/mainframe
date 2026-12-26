@@ -1,4 +1,3 @@
-import { RequestPreviews } from './RequestPreviews';
 import { useState } from 'react';
 import { View, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -9,9 +8,7 @@ import { STATUS_COPY, useServerStatus } from '../daemon/status';
 import { RenameSheet } from '../daemon/RenameSheet';
 import { RepairSheet } from '../daemon/RepairSheet';
 import { confirmRemoveServer } from '../daemon/RemoveConfirm';
-import { PushGroup } from './PushGroup';
-import { ProviderCliGroup } from './ProviderCliGroup';
-import { UsageGroup } from './UsageGroup';
+import { WorkerSummary } from './WorkerSummary';
 import { useServersStore, type Server } from '../../store/servers';
 import { MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
 import { type Worker } from '../../hooks/useWorkers';
@@ -103,18 +100,18 @@ export function WorkerPage({ worker, retry }: { worker: Worker; retry: () => voi
       <ScrollView contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}>
         <Group>
           <GroupRow label="Name" value={label} chevron onPress={() => show('name')} />
-          <GroupRow label="Address" last={!enabled} mono value={host} chevron onPress={() => show('address')} />
+          <GroupRow
+            label="Address"
+            last={!enabled}
+            mono
+            value={host.replace(/^https?:\/\//, '')}
+            chevron
+            onPress={() => show('address')}
+          />
           {enabled && <GroupRow label="Disconnect" onPress={() => disconnectWorker(id)} last />}
         </Group>
         <ConnectionAction server={server} status={status} retry={active ? undefined : retry} />
-        {active && <PushGroup />}
-        {active && status === 'connected' && (
-          <>
-            <RequestPreviews key={id} />
-            <UsageGroup />
-            <ProviderCliGroup />
-          </>
-        )}
+        {active && status === 'connected' && <WorkerSummary id={id} />}
         <Group>
           <GroupRow testID="settings-disconnect-row" label={`Remove ${label}`} danger last onPress={remove} />
         </Group>

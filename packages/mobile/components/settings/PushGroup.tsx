@@ -83,7 +83,6 @@ function WorkerPushGroup({ server, status }: { server: Server; status: ConnStatu
   return (
     <Group
       testID="settings-push-group"
-      header="Push to phone"
       footer={`“An agent needs you” covers questions, plans, tool requests and calls for attention. Calls for attention also appear on the computer. These choices apply to every phone paired with ${server.label}.`}
     >
       {values
@@ -116,7 +115,7 @@ function WorkerPushGroup({ server, status }: { server: Server; status: ConnStatu
   );
 }
 
-/** Settings → Push to phone: what the active worker sends to its paired phones. */
+/** What the active worker sends to its paired phones. */
 export function PushGroup() {
   const server = useServersStore((s) => s.servers.find(({ id }) => id === s.activeId));
   const statusOf = useServerStatus();

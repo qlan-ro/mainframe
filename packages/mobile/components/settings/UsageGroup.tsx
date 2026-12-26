@@ -93,7 +93,7 @@ function ProviderSection({
 }
 
 /**
- * Settings → Usage: plan rate-limit headroom per provider, with reset countdowns. Hidden until
+ * Plan rate-limit headroom per provider, with reset countdowns. Hidden until
  * the daemon has reported quota for at least one provider, so older daemons and API-key setups
  * see nothing.
  */
@@ -127,7 +127,6 @@ export function UsageGroup() {
   return (
     <Group
       testID="settings-usage-group"
-      header="Usage"
       footer="Plan limits reported by each provider; they refresh as the agents run."
     >
       {visibleQuotaProviders(byId).map(({ id, label }, i) => (

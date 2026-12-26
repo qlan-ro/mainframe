@@ -4,6 +4,8 @@ import React from 'react';
 
 const push = vi.hoisted(() => vi.fn());
 const replace = vi.hoisted(() => vi.fn());
+const settings = vi.hoisted(() => vi.fn(() => new Promise<unknown>(() => {})));
+const route = vi.hoisted(() => ({ params: { id: 's1' } as { id: string; section?: string } }));
 
 vi.mock('expo-notifications', () => ({ getPermissionsAsync: async () => ({ status: 'denied' }) }));
 vi.mock('expo/fetch', () => ({ fetch: vi.fn() }));
@@ -28,10 +30,11 @@ vi.mock('expo-haptics', () => ({ notificationAsync: vi.fn(), NotificationFeedbac
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
 vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '2.0.0' } } }));
 vi.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({ id: 's1' }),
+  useLocalSearchParams: () => route.params,
+  Redirect: () => null,
   useIsFocused: () => false,
   router: { push },
-  useRouter: () => ({ replace }),
+  useRouter: () => ({ replace, back: vi.fn() }),
   usePathname: () => '/',
   useFocusEffect: (run: () => void) => React.useEffect(run, [run]),
 }));
@@ -72,7 +75,7 @@ vi.mock('../../../lib/daemon-client', () => ({
   daemonClient: { connected: true, onConnectionChange: () => () => {}, disconnect: vi.fn(), connectTo: vi.fn() },
 }));
 vi.mock('../../../lib/api', () => ({
-  getGeneralSettings: () => new Promise(() => {}),
+  getGeneralSettings: settings,
   updateGeneralSettings: vi.fn(),
 }));
 vi.mock('../../../lib/switch-server', () => ({
@@ -92,13 +95,16 @@ import { useSettingsStore } from '../../../store/settings';
 import { useServersStore } from '../../../store/servers';
 import { applyProviderCliStatus, resetProviderCliStatuses } from '../../../store/cli-update';
 import { applyProviderQuota, resetQuota } from '../../../store/quota';
+import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 import WorkerSettings from '../../../app/(tabs)/settings/worker/[id]';
+import WorkerSection from '../../../app/(tabs)/settings/worker/[id]/[section]';
 import { SettingsScreen } from '../SettingsScreen';
 
 describe('SettingsScreen', () => {
   beforeEach(() => {
     resetProviderCliStatuses();
     resetQuota();
+    route.params = { id: 's1' };
     useSettingsStore.setState({
       appearance: 'dark',
       showRunningSteps: false,
@@ -211,13 +217,49 @@ describe('SettingsScreen', () => {
     expect(replace).toHaveBeenCalledWith('/welcome');
   });
 
-  it('hides the provider CLI and usage groups when the daemon reports neither', () => {
-    const { queryByTestId } = render(<WorkerSettings />);
-    expect(queryByTestId('settings-provider-cli-group')).toBeNull();
-    expect(queryByTestId('settings-usage-group')).toBeNull();
+  it('sums up notifications, usage and updates on one line each, and opens the page of the one tapped', async () => {
+    const stored = structuredClone(GENERAL_DEFAULTS);
+    stored.notifications.chat.sessionError = false;
+    settings.mockResolvedValueOnce(stored);
+    const cli = { installMethod: 'npm', updateCommand: '', canUpdate: true, checkFailed: false } as const;
+    applyProviderCliStatus({ ...cli, adapterId: 'claude', installedVersion: '2.1.0', updateAvailable: false });
+    applyProviderCliStatus({
+      ...cli,
+      adapterId: 'codex',
+      installedVersion: '0.97.0',
+      latestVersion: '0.98.0',
+      updateAvailable: true,
+    });
+    const week = { kind: 'weekly', resetsAt: Date.now() + 3_600_000 } as const;
+    const quota = { status: 'ok', observedAt: Date.now(), modelWindows: [] } as const;
+    applyProviderQuota('codex', { ...quota, modelWindows: [], weekly: { ...week, usedPercent: 20 } });
+    applyProviderQuota('claude', { ...quota, modelWindows: [], weekly: { ...week, usedPercent: 61 } });
+
+    render(<WorkerSettings />);
+
+    expect(await screen.findByText('2 of 3 on')).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Usage\s*Claude 61% used$/ })).toBeVisible();
+    expect(screen.queryByRole('switch')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Updates\s*Codex 0\.98\.0 ready$/ }));
+    expect(push).toHaveBeenCalledWith({
+      pathname: '/(tabs)/settings/worker/[id]/[section]',
+      params: { id: 's1', section: 'updates' },
+    });
   });
 
-  it('shows the provider CLI and usage groups once the daemon reports them', () => {
+  it('leaves out usage and updates that the worker never reported', () => {
+    render(<WorkerSettings />);
+    expect(screen.getByText('Push to phone')).toBeVisible();
+    expect(screen.queryByText('Usage')).toBeNull();
+    expect(screen.queryByText('Updates')).toBeNull();
+  });
+
+  it.each([
+    ['push', 'settings-push-group'],
+    ['usage', 'settings-usage-group'],
+    ['updates', 'settings-provider-cli-group'],
+  ])('shows only the %s settings on their own page', (section, group) => {
+    route.params = { id: 's1', section };
     applyProviderCliStatus({
       adapterId: 'claude',
       installedVersion: '2.1.0',
@@ -227,14 +269,9 @@ describe('SettingsScreen', () => {
       canUpdate: true,
       checkFailed: false,
     });
-    applyProviderQuota('claude', {
-      status: 'ok',
-      observedAt: Date.now(),
-      modelWindows: [],
-      weekly: { kind: 'weekly', usedPercent: 20, resetsAt: Date.now() + 3_600_000 },
-    });
-    const { getByTestId } = render(<WorkerSettings />);
-    expect(getByTestId('settings-provider-cli-group')).toBeTruthy();
-    expect(getByTestId('settings-usage-group')).toBeTruthy();
+    applyProviderQuota('claude', { status: 'ok', observedAt: Date.now(), modelWindows: [] });
+    render(<WorkerSection />);
+    const groups = ['settings-push-group', 'settings-usage-group', 'settings-provider-cli-group'];
+    expect(groups.filter((id) => screen.queryByTestId(id))).toEqual([group]);
   });
 });
