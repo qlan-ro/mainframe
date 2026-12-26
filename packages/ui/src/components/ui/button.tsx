@@ -123,7 +123,7 @@ function Button(input: ButtonProps) {
   const hinted = (props as { 'data-slot'?: string })['data-slot'] === 'tooltip-trigger';
   const description = props['aria-describedby'];
   const { attach, explanation, describedBy, show } = useButtonReason({ reason, hinted, description, ref });
-  const savedNow = useSavedMoment(!!saved && !busy && !error);
+  const savedNow = useSavedMoment(!!saved && !busy && !error && !asChild);
   const look = savedNow && variant === 'default' ? 'outline' : variant;
   return (
     <>

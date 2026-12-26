@@ -13,6 +13,8 @@ const SYMBOL_KEYS: Record<string, string> = {
   Comma: ',',
   Period: '.',
   Semicolon: ';',
+  Equal: '+',
+  Minus: '−',
 };
 
 function keyLabel(code: string, isMac: boolean): string {

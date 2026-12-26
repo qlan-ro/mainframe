@@ -24,13 +24,14 @@ export function resolveChord(chord: PlatformChord, isMac: boolean): ResolvedChor
 /** Minimal shape of a keydown event: the fields matching reads, nothing more. */
 export interface MatchableKeydown {
   code: string;
+  key: string;
   metaKey: boolean;
   ctrlKey: boolean;
   altKey: boolean;
   shiftKey: boolean;
 }
 
-export function matchesChord(event: MatchableKeydown, resolved: ResolvedChord): boolean {
+export function matchesChord(event: Omit<MatchableKeydown, 'key'>, resolved: ResolvedChord): boolean {
   return (
     event.code === resolved.code &&
     event.metaKey === resolved.meta &&
@@ -38,6 +39,12 @@ export function matchesChord(event: MatchableKeydown, resolved: ResolvedChord): 
     event.altKey === resolved.alt &&
     event.shiftKey === resolved.shift
   );
+}
+
+/** ⌘ (Ctrl off macOS) with one of an entry's `keys`, wherever the layout puts it. Shift may be what types it. */
+export function matchesKeys(event: MatchableKeydown, keys: readonly string[] | undefined, isMac: boolean): boolean {
+  if (!keys?.includes(event.key) || event.altKey) return false;
+  return isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 }
 
 /** Normalizes an entry's `chord` field to an array, whatever shape it was

@@ -55,6 +55,7 @@ it('gives every General choice a line of help', () => {
 it.each([
   ['Mode', 'Light', 'Dark', () => useTheme.getState().mode, 'dark'],
   ['UI size', 'Normal', 'Large', () => useTheme.getState().uiScale, 'large'],
+  ['Chat text', 'Normal', 'Large', () => localStorage.getItem('mf-chat-text'), 'large'],
   ['Finished work', 'Fold', 'Keep open', () => useUiPrefs.getState().finishedWork, 'open'],
   ['Open links in', 'Workspace', 'Browser', () => useUiPrefs.getState().openLinksIn, 'browser'],
 ])('moves %s from %s to %s by click or keyboard, on this device only', async (name, from, to, read, saved) => {
