@@ -14,17 +14,6 @@ import {
 } from './composer-fixtures.mts';
 
 export const groups: CaptureGroup[] = [
-  {
-    board: 'Chat-Composer',
-    launch: { suppressTour: false },
-    states: [
-      {
-        id: 'first-run',
-        caption: '**First run.** Write without a repository, create a project or join one.',
-        wait: 1500,
-      },
-    ],
-  },
   // ── New session: the empty state, and the strip with the project and where it runs ──
   {
     board: 'Chat-Composer',
