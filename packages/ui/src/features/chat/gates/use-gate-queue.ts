@@ -38,6 +38,8 @@ export interface PendingGate {
   /** The asking chat's permission mode. */
   mode: ExecutionMode | undefined;
   from: GateSource | null;
+  /** A delegated task's: its chat may work in another folder than this one. */
+  elsewhere?: boolean;
 }
 
 export interface GateQueue {
@@ -79,6 +81,7 @@ function delegatedGates(
       adapterId,
       mode,
       from,
+      elsewhere: true,
     }));
   });
 }

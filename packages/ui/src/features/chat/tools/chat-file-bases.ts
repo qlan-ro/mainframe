@@ -18,6 +18,14 @@ export function useFileBases(): FileBases {
   return useContext(ChatFileBasesContext) ?? active;
 }
 
+/** The folder the chat works in; undefined when that isn't known, also beside an open session with one. */
+export function useWorkingFolder(): string | undefined {
+  const active = useActiveBasesStore((s) => s.bases);
+  const inTab = useContext(ChatFileRevealContext) !== undefined;
+  const bases = useContext(ChatFileBasesContext) ?? (inTab ? {} : active);
+  return bases.worktreePath ?? bases.projectPath;
+}
+
 /** The path to put in an intent: absolute inside a tab with bases of its own, as given otherwise. */
 export function useIntentPath(): (path: string) => string {
   const bases = useContext(ChatFileBasesContext);

@@ -123,6 +123,12 @@ export function fileOpenPaths(rawPath: string, bases: FileBases) {
   return { key: relative, absolute, path: relative };
 }
 
+/** A file under `folder` without it, and any other path whole, so two files never read alike. */
+export function pathWithin(folder: string | undefined, path: string): string {
+  const inside = folder && relativeUnder(folder, path);
+  return inside && !inside.startsWith('/') ? inside : path;
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** Replace backslashes with forward slashes (Windows paths or mixed paths). */

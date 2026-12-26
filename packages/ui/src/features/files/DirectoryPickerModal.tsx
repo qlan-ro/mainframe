@@ -32,7 +32,7 @@ function Picker({ pending }: { pending: PickRequest }) {
   const workerId = pending.workerId ?? active.id;
   const [search, setSearch] = useState('');
   const [browse, setBrowse] = useState(false);
-  const { paths, matches } = useFolderSuggestions(workerId, search, pending.mode === 'directory');
+  const { paths, matches, loading: searching } = useFolderSuggestions(workerId, search, pending.mode === 'directory');
   const addRecent = useRecentDirectories((s) => s.addRecent);
 
   const { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, retry, select } =
@@ -107,6 +107,7 @@ function Picker({ pending }: { pending: PickRequest }) {
           {showRecent && (
             <RecentDirs
               paths={matches}
+              loading={searching}
               query={search}
               filter={setSearch}
               navigate={open}

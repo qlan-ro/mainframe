@@ -2,20 +2,20 @@ import { useBranchSessions } from './use-branch-sessions';
 import { requestGitConfirm } from './git-confirm';
 import { useBranchRefresh } from './use-branch-refresh';
 import { MergePreview } from './MergePreview';
-import React, { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { ConflictFile } from '@qlan-ro/mainframe-types';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
-import { mfToast } from '@/lib/toast';
-import { useBranchActions, type PushRejection } from './use-branch-actions';
+import { useBranchActions } from './use-branch-actions';
+import { useBranchDialog } from './use-branch-dialog';
+import { useMenuView } from './use-menu-view';
+import { newBranchRefusal } from './new-branch-refusal';
 import { useNewSessionAction } from './use-new-session-action';
 import { BranchListView } from './BranchListView';
 import { ConflictDialog } from './ConflictDialog';
 import { NewBranchDialog } from './NewBranchDialog';
 import { RenameBranchDialog } from './RenameBranchDialog';
 import type { BranchRowActions } from './BranchSubmenu';
-
-type DialogState = { kind: 'new-branch'; startFrom?: string } | { kind: 'rename'; target: string } | null;
 
 export interface BranchPopoverProps {
   port: number;
@@ -60,6 +60,7 @@ function ScopedPopover({
   children,
   triggerLabel,
 }: BranchPopoverProps) {
+  const menu = useMenuView(open);
   const {
     branches,
     conflictFiles,
@@ -76,7 +77,7 @@ function ScopedPopover({
     handleDeleteWorktree,
     handleAbort,
     handleCreateBranch,
-  } = useBranchActions({ port, projectId, chatId, folder });
+  } = useBranchActions({ port, projectId, chatId, folder, menu });
 
   const sessions = useBranchSessions({ port, projectId, chatId, folder });
   const refresh = useBranchRefresh({ port, projectId, folder, chatId }, open, loadBranches);
@@ -85,7 +86,7 @@ function ScopedPopover({
   // One question, the caller's own when it has one. Without a question the checkout starts at once: a send waits for it.
   const maySwitch = mayCheckout ?? (sessions.working ? confirmSwitch : undefined);
 
-  const [dialog, setDialog] = useState<DialogState>(null);
+  const { dialog, setDialog, submit } = useBranchDialog();
   const [conflictOpen, setConflictOpen] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -103,14 +104,6 @@ function ScopedPopover({
     }
   }, [open, hasConflict, onOpenChange, started]);
 
-  // The sync row shows the reason only while the menu is open.
-  const sayPushFailed = useEffectEvent(({ branch, reason }: PushRejection) => {
-    if (!open) mfToast.error(`Couldn’t push ${branch}`, { description: reason });
-  });
-  useEffect(() => {
-    if (rejection) sayPushFailed(rejection);
-  }, [rejection]);
-
   const closeConflicts = useCallback(() => {
     setStarted(false);
     setConflictOpen(false);
@@ -122,20 +115,16 @@ function ScopedPopover({
   const handleCreate = useCallback(
     async (name: string, startPoint: string) => {
       if (maySwitch && !(await maySwitch(name))) return;
-      await handleCreateBranch(name, startPoint);
-      onBranchChanged?.();
-      setDialog(null);
+      const create = () => handleCreateBranch(name, startPoint).then(() => onBranchChanged?.());
+      await submit(`Couldn’t create ${name}`, create, (message) => newBranchRefusal(message, startPoint));
     },
-    [handleCreateBranch, onBranchChanged, maySwitch],
+    [handleCreateBranch, onBranchChanged, maySwitch, submit],
   );
 
   const handleRenameSubmit = useCallback(
-    async (target: string, next: string) => {
-      await handleRename(target, next);
-      onBranchChanged?.();
-      setDialog(null);
-    },
-    [handleRename, onBranchChanged],
+    (target: string, next: string) =>
+      submit(`Couldn’t rename ${target}`, () => handleRename(target, next).then(() => onBranchChanged?.())),
+    [handleRename, onBranchChanged, submit],
   );
 
   const currentBranch = branches?.current ?? '';
