@@ -40,11 +40,13 @@ import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { abandonCreateForLocal } from '../runtime/new-thread-coordinator';
 import { clearDraftDiscarded } from './discarded-drafts';
 import { startDraftGeneration } from './draft-generation';
+import { forgetUnplacedChoice } from './unplaced-draft';
 
 export function resetNewThreadDraft(newThreadId: string | null | undefined): void {
   if (!newThreadId) return;
   rescopeNewThreadDraft(newThreadId);
   endTemporary(newThreadId);
+  forgetUnplacedChoice(newThreadId);
   startDraftGeneration(newThreadId);
   useComposerSegments.getState().clear(newThreadId);
   takeBound(newThreadId);

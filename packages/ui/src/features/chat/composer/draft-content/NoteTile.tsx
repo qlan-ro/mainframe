@@ -27,13 +27,25 @@ interface NoteTileProps extends NoteActions {
   preview: ReactNode;
 }
 
-function NoteInput({ subject, note, setNote, close }: NoteTileProps & { close: (escape: boolean) => void }) {
+export function NoteInput({
+  subject,
+  note,
+  setNote,
+  close,
+  placeholder = 'Add a note…',
+}: {
+  subject: string;
+  note: string;
+  setNote: (value: string) => void;
+  close: (escape: boolean) => void;
+  placeholder?: string;
+}) {
   return (
     <Textarea
       autoFocus
       data-testid="composer-note-input"
       aria-label={`Note on ${subject}`}
-      placeholder="Add a note…"
+      placeholder={placeholder}
       rows={1}
       value={note}
       onChange={(event) => setNote(event.target.value)}
@@ -115,19 +127,18 @@ function SelectionRow(props: NoteTileProps) {
       {editing ? (
         <div className="space-y-1">
           {preview}
-          <NoteInput {...props} close={close} />
+          <NoteInput {...props} close={close} placeholder="Add a message…" />
         </div>
       ) : (
-        note.trim() && (
-          <button
-            type="button"
-            data-testid="composer-selection-note"
-            onClick={() => setEditing(true)}
-            className="block w-full text-left text-body whitespace-pre-wrap wrap-anywhere focus-visible:focus-line-inset"
-          >
-            {note}
-          </button>
-        )
+        <button
+          type="button"
+          data-testid="composer-selection-note"
+          onClick={() => setEditing(true)}
+          className="block w-full text-left text-body whitespace-pre-wrap wrap-anywhere focus-visible:focus-line-inset data-empty:text-muted-foreground"
+          data-empty={!note.trim() || undefined}
+        >
+          {note.trim() ? note : 'Add a message…'}
+        </button>
       )}
     </div>
   );

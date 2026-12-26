@@ -130,10 +130,23 @@ it('counts the files of a Codex edit and says what happens to each', () => {
   ]);
   expect(diffRows(1)).toEqual(['1 Added: first', '2 Added: second']);
   expect(screen.getByText('a change in no known form')).toBeVisible();
+});
 
-  click('chat-permission-details-toggle');
-
-  expect(JSON.parse(textOf('chat-permission-details-pre')!)).toEqual(input);
+const PATCH = { path: '/repo/a.ts', kind: update, diff: '@@ -1 +1 @@\n-old\n+new\n' };
+it.each<[string, string, Record<string, unknown>, boolean]>([
+  ['a command with its note', 'Bash', { command: 'ls', description: 'List the files' }, false],
+  ['a command with a limit', 'Bash', { command: 'ls', timeout: 9 }, true],
+  ['a command that runs unsandboxed', 'Bash', { command: 'ls', dangerouslyDisableSandbox: true }, true],
+  ['a command in no form it can show', 'Bash', { command: ['ls'] }, true],
+  ['a whole edit', 'Edit', { file_path: '/repo/a.ts', old_string: 'a', new_string: 'b' }, false],
+  ['an edit it can’t draw', 'Edit', { file_path: '/repo/a.ts', edits: [] }, true],
+  ['a file to read', 'Read', { file_path: '/repo/a.ts' }, false],
+  ['an address', 'WebFetch', { url: 'https://example.com' }, true],
+  ['Codex changes', 'file_change', { changes: [PATCH] }, false],
+  ['Codex changes with a field of their own', 'file_change', { changes: [{ ...PATCH, mode: '755' }] }, true],
+])('offers Details only for what the card leaves out: %s', (_case, toolName, input, offered) => {
+  show(gate(input, { toolName }));
+  expect(screen.queryAllByTestId('chat-permission-details-toggle')).toHaveLength(offered ? 1 : 0);
 });
 
 it('names no file when Codex announced none', () => {
@@ -177,7 +190,7 @@ it('hides, folds and reorders nothing in the words of a request', () => {
   const block = '\u05E4\u05E8⟨U+202E⟩\nx  y';
   show(
     gate(
-      { command: words },
+      { command: words, timeout: 9 },
       { toolName: words, suggestions: [rule(words), { type: words }], from: asker(words, words) },
     ),
     1,
@@ -187,7 +200,7 @@ it('hides, folds and reorders nothing in the words of a request', () => {
   const shown = (selector: string) => [...slot().querySelectorAll(selector)].map((element) => element.textContent);
   const wrapped = [
     block,
-    `{\n  "command": "\u05E4\u05E8⟨U+202E⟩\\nx  y"\n}`,
+    `{\n  "command": "\u05E4\u05E8⟨U+202E⟩\\nx  y",\n  "timeout": 9\n}`,
     `Bash(${line})`,
     `a kind of change this version does not know (“${line}”)`,
   ];

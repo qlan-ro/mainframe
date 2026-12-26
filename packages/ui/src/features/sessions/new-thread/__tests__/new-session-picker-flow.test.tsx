@@ -146,7 +146,7 @@ it('keeps the composer available and waits for a destination on each new draft',
 
   fireEvent.click(screen.getByTestId('global-new-session'));
   await waitFor(() => expect(screen.getByTestId('welcome-project')).toHaveTextContent('Choose a project'));
-  expect(screen.getByTestId('sessions-welcome-where')).toHaveTextContent('Choose a project to get started.');
+  expect(screen.getByTestId('sessions-welcome-where')).toHaveTextContent('Choose a project. You can write first.');
   expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   expect(screen.getByTestId('active-project')).toHaveTextContent('none');
 

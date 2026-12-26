@@ -13,6 +13,7 @@ vi.mock('@/lib/api/settings', () => ({ getProviderSettings }));
 import { getDraftConfig, setDraftConfig, useDraftConfigStore, type DraftCfg } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
 import { initializeDraft, reinitializeDraftAdapter, type DraftChoice } from '../initialize-draft';
+import { chooseUnplaced } from '../unplaced-draft';
 import { startingEffort } from '@/features/chat/composer/config-toolbar/model-picker/picker-effort';
 
 const ID = '__LOCALID_1';
@@ -77,6 +78,20 @@ describe('initializeDraft', () => {
     claude.defaultEffort = 'medium';
     expect(state()).toEqual({ status: 'ready', ready: true, draft: SNAPSHOT });
     expect(getDraftConfig(ID)).toStrictEqual(SNAPSHOT);
+  });
+
+  it('starts with what was picked before the project, once', async () => {
+    chooseUnplaced(ID, { permissionMode: 'yolo', model: 'fable' });
+    chooseUnplaced(ID, { adapterId: 'codex' });
+    await initializeDraft(args);
+    expect(getDraftConfig(ID)).toMatchObject({
+      projectId: 'p1',
+      adapterId: 'codex',
+      model: 'default',
+      permissionMode: 'yolo',
+    });
+    await initializeDraft(args);
+    expect(getDraftConfig(ID)).toMatchObject({ adapterId: 'claude', model: 'default', permissionMode: 'default' });
   });
 
   it('keeps "No project" and temporary as they were passed', async () => {

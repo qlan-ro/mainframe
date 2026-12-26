@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
 import { useProjectColors, projectMark } from '../sidebar/project-color';
-import { ChevronDown, FolderOpen } from 'lucide-react';
+import { ChevronDown, FolderOpen, Plus } from 'lucide-react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -177,6 +177,7 @@ export function WelcomeProjectPicker({
           <ProjectOptions matches={matches} projectId={projectId} onSelect={onSelect} />
           <DropdownMenuSeparator />
           <DropdownMenuItem data-testid="welcome-project-create" onSelect={() => setCreating(true)}>
+            <Plus />
             Create project…
           </DropdownMenuItem>
         </DropdownMenuContent>

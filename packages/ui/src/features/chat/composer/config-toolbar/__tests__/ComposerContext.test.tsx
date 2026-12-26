@@ -116,7 +116,7 @@ it.each<[string, Partial<Scene>, string | null]>([
   [
     'a reopened chat with saved totals',
     { saved: { lastContextTokensInput: 380_000, lastContextTotalTokens: 380_000, lastContextMaxTokens: 400_000 } },
-    'Context 95% used',
+    'Context 95% used · 380K / 400K tokens',
   ],
 ])('reads the gauge for %s', async (_case, next, name) => {
   show(next);
@@ -128,11 +128,11 @@ it.each<[string, Partial<Scene>, string | null]>([
 });
 
 it.each([
-  [79, 'Context 79% used', 'text-muted-foreground!', true],
-  [80, 'Context 80% used', 'text-warning!', true],
-  [94, 'Context 94% used', 'text-warning!', true],
-  [94.6, 'Context 95% used', 'text-warning!', true],
-  [95, 'Context 95% used', 'text-crit!', true],
+  [79, 'Context 79% used · 158K / 200K tokens', 'text-muted-foreground!', true],
+  [80, 'Context 80% used · 160K / 200K tokens', 'text-warning!', true],
+  [94, 'Context 94% used · 188K / 200K tokens', 'text-warning!', true],
+  [94.6, 'Context 95% used · 189.2K / 200K tokens', 'text-warning!', true],
+  [95, 'Context 95% used · 190K / 200K tokens', 'text-crit!', true],
 ])('at %s %% reads "%s" in %s, and offers Compact: %s', async (percent, name, ink, compact) => {
   show(at(percent));
   await open();
@@ -145,13 +145,13 @@ it.each([
 
 it('opens the labelled card on click and closes it on Escape', async () => {
   show(at(84));
-  expect(button()).toHaveAccessibleDescription('168K / 200K tokens');
+  expect(button()).toHaveAccessibleName('Context 84% used · 168K / 200K tokens');
 
   act(() => button().focus());
   expect(card()).toBeNull();
   await open();
   expect(button()).toHaveFocus();
-  expect(button()).toHaveAccessibleDescription('168K / 200K tokens');
+  expect(button()).toHaveAccessibleName('Context 84% used · 168K / 200K tokens');
   expect(header()).toBeVisible();
   expect(header()).toHaveTextContent(/^Context84%168K \/ 200K tokens$/);
   expect(used()).toBe('84');
@@ -205,18 +205,9 @@ describe('what fills the window', () => {
     expect(breakdownRows()).toContain('Skills10K1.0%');
     expect(breakdownRows()).toContain('Kept free for compacting33K3.3%');
     expect(breakdownRows()).toContain('Free922.6K92.3%');
-    // Used slices from the left, then the free track, then the buffer at the right end.
+    // The conversation, everything else as one, the free track, then the buffer at the right end.
     const slices = [...screen.getByTestId('composer-context-breakdown-bar').children] as HTMLElement[];
-    expect(slices.map((slice) => slice.style.width)).toEqual([
-      '0.2733%',
-      '1.3225%',
-      '0.3176%',
-      '0.1592%',
-      '0.9966%',
-      '1.3757%',
-      '',
-      '3.3%',
-    ]);
+    expect(slices.map((slice) => slice.style.width)).toEqual(['1.3757%', '3.0692%', '', '3.3%']);
     expect(header()).toHaveTextContent(/^Context4%44.4K \/ 1M tokens$/);
     expect(used()).toBe('4');
   });

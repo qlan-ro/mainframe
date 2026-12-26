@@ -9,6 +9,7 @@ import { getDraftConfig, setDraftConfig, type DraftCfg } from '../runtime/draft-
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { resolveDefaultAdapterId } from './default-adapter';
 import { resolveDraftDefaults } from './resolve-draft-defaults';
+import { forgetUnplacedChoice, unplacedChoice } from './unplaced-draft';
 
 export interface InitializeDraftArgs {
   current?: () => boolean;
@@ -41,15 +42,17 @@ export async function initializeDraft(args: InitializeDraftArgs): Promise<DraftC
       args.adapters.length ? args.adapters : getAdapters(args.port),
     ]);
     requireOwner(current);
-    const adapterId = args.adapterId ?? resolveDefaultAdapterId(args.defaultAdapterId, adapters);
+    const picked = args.adapterId ? undefined : unplacedChoice(args.localId);
+    const adapterId = args.adapterId ?? picked?.adapterId ?? resolveDefaultAdapterId(args.defaultAdapterId, adapters);
     const adapter = adapters.find((candidate) => candidate.id === adapterId);
     if (!adapter) throw new Error(`Cannot initialize draft: adapter ${adapterId} is unavailable`);
-    const resolved = await resolveSnapshot(args, adapter, providers[adapterId]);
+    const resolved = { ...(await resolveSnapshot(args, adapter, providers[adapterId], picked?.model)), ...picked };
     requireOwner(current);
     const snapshot: DraftCfg = args.temporary !== undefined ? { ...resolved, temporary: args.temporary } : resolved;
     const initialization = useNewThreadReady.getState().getInitialization(args.localId);
     if (initialization.attempt !== attempt) return getDraftConfig(args.localId) ?? snapshot;
     setDraftConfig(args.localId, snapshot);
+    forgetUnplacedChoice(args.localId);
     useNewThreadReady.getState().completeInitialization(args.localId, attempt);
     useNewThreadReady.getState().markReady(args.localId);
     return getDraftConfig(args.localId) ?? snapshot;

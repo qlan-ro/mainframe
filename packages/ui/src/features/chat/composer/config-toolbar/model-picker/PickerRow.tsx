@@ -22,6 +22,8 @@ export interface PickerRowProps {
   /** Its provider, where the list mixes several. */
   mark?: MarkKind;
   selected: boolean;
+  /** The model still running while a change waits for its answer. */
+  inUse: boolean;
   lit: boolean;
   /** Takes part in the tab order: the lit row, else the selected one. */
   tabbable: boolean;
@@ -70,6 +72,9 @@ export function PickerRow(props: PickerRowProps) {
       <FadeLabel tooltip={description} className="tracking-tight">
         {model.label}
       </FadeLabel>
+      {props.inUse && !lit && (
+        <span className="ml-auto shrink-0 pl-2 text-meta font-normal text-picker-sub">in use</span>
+      )}
       {lit && <Levels {...props} />}
       {lit && <FavouriteStar {...props} />}
     </div>

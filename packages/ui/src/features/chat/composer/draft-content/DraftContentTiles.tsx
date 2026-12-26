@@ -1,5 +1,7 @@
 'use client';
 
+import { useRef, useState } from 'react';
+import { XIcon } from 'lucide-react';
 import { mfToast } from '@/lib/toast';
 import { captureLabels } from '@/features/run/format-captures';
 import { watchPlace } from '@/features/sessions/new-thread/draft-place';
@@ -14,9 +16,10 @@ import {
 import { DraftTile, ExtensionLead, ThumbLead, RemoveTileButton } from './DraftTile';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Button, RowActions } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { cn } from '@/lib/utils';
 import { AttachmentTrigger } from '@/components/ui/attachment';
-import { NoteTile, type NoteActions } from './NoteTile';
+import { NoteInput, NoteTile, type NoteActions } from './NoteTile';
 
 function captureDetail(capture: DraftCapture, label: string): string {
   if (capture.selector) return `${label} · ${capture.selector}`;
@@ -94,33 +97,53 @@ function removeGroup(threadId: string, items: DraftCodeNote[], name: string) {
 }
 
 function GroupNote({ item, threadId }: { item: DraftCodeNote; threadId: string }) {
+  const [open, setOpen] = useState(false);
+  const row = useRef<HTMLButtonElement>(null);
+  const lines = item.startLine === item.endLine ? `${item.startLine}` : `${item.startLine}–${item.endLine}`;
+  const close = () => {
+    setOpen(false);
+    row.current?.focus();
+  };
   return (
-    <div className="group space-y-1">
-      <div className="flex items-center justify-between text-meta">
-        <span>{item.startLine === item.endLine ? item.startLine : `${item.startLine}–${item.endLine}`}</span>
+    <div>
+      <div className="group flex min-h-7 items-center gap-1 rounded-sm pr-0.5 hover:bg-sidebar-accent">
+        <button
+          type="button"
+          ref={row}
+          data-testid={`composer-note-${item.id}`}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex min-w-0 flex-1 items-baseline gap-3 rounded-sm px-2 py-1 text-left text-body focus-visible:focus-line-inset"
+        >
+          <span className="w-12 shrink-0 font-mono text-meta text-muted-foreground">{lines}</span>
+          <FadeLabel className={cn(!item.note.trim() && 'text-accent-ink')}>
+            {item.note.replace(/\s+/g, ' ').trim() || 'Add a note'}
+          </FadeLabel>
+        </button>
         <RowActions>
           <Button
             type="button"
-            size="xs"
+            size="icon-xs"
             variant="ghost"
             data-testid={`composer-note-remove-${item.id}`}
             aria-label={`Remove note on line ${item.startLine}`}
             onClick={() => useDraftContent.getState().remove(threadId, item.id)}
           >
-            Remove
+            <XIcon />
           </Button>
         </RowActions>
       </div>
-      <CodeLines item={item} />
-      <Textarea
-        data-testid={`composer-note-${item.id}`}
-        aria-label={`Note on line ${item.startLine}`}
-        placeholder="Add a note…"
-        rows={1}
-        className="min-h-10"
-        value={item.note}
-        onChange={(event) => useDraftContent.getState().setNote(threadId, item.id, event.target.value)}
-      />
+      {open && (
+        <div className="space-y-1 px-2 pt-1 pb-2">
+          <CodeLines item={item} />
+          <NoteInput
+            subject={`line ${lines}`}
+            note={item.note}
+            setNote={(note) => useDraftContent.getState().setNote(threadId, item.id, note)}
+            close={close}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -154,8 +177,8 @@ function FileNotes({ items, threadId }: { items: DraftCodeNote[]; threadId: stri
           />
         </PopoverTrigger>
       </DraftTile>
-      <PopoverContent side="top" className="max-h-[45vh] w-80 space-y-2 overflow-auto p-2">
-        <div className="font-mono text-meta text-muted-foreground wrap-anywhere">{path}</div>
+      <PopoverContent side="top" className="max-h-[45vh] w-80 gap-0 overflow-auto p-1.5">
+        <div className="px-2 py-1 font-mono text-meta text-muted-foreground wrap-anywhere">{path}</div>
         {items.map((item) => (
           <GroupNote key={item.id} item={item} threadId={threadId} />
         ))}

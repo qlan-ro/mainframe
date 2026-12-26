@@ -82,7 +82,7 @@ it.each<[string, () => void, string, string]>([
     'no project was chosen',
     () => useDraftConfigStore.setState({ drafts: new Map() }),
     'What’s next?',
-    'Choose a project to get started.',
+    'Choose a project. You can write first.',
   ],
   [
     'the choice was "No project"',

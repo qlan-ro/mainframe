@@ -10,6 +10,23 @@ export function alternateEnterLabel(isMac: boolean): string {
 /** The empty field's placeholder while the turn waits on an open request. */
 export const WAITING_HINT = 'Answer above · Enter sends when the agent finishes';
 
+export interface Delivery {
+  mode: EnterWhileRunning;
+  label: string;
+  keys: string;
+}
+
+/** What the arrow sends now, then what the other key does. */
+export function deliveries(enter: EnterWhileRunning, canSteer: boolean, isMac: boolean): Delivery[] {
+  const label = { queue: 'Send when the agent finishes', steer: 'Send now, without stopping it' };
+  if (!canSteer) return [{ mode: 'queue', label: label.queue, keys: '↵' }];
+  const other = otherDelivery(enter);
+  return [
+    { mode: enter, label: label[enter], keys: '↵' },
+    { mode: other, label: label[other], keys: isMac ? '⌥↵' : 'Alt+↵' },
+  ];
+}
+
 /** The empty field's placeholder while a turn runs. */
 export function runningHint(enter: EnterWhileRunning, canSteer: boolean, isMac: boolean): string {
   const words = { queue: 'sends when the agent finishes', steer: 'sends now' };

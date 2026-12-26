@@ -86,7 +86,7 @@ beforeEach(() => {
   ]);
 });
 
-it('lists branches and the project’s other worktrees, and shares the current branch it found', async () => {
+it('lists only the branches for your folder, and shares the current branch it found', async () => {
   git.getGitBranch.mockReturnValue(new Promise(() => {}));
   git.getGitBranches.mockResolvedValue(branches('feat/x', 'main', 'feat/x'));
   await openPicker();
@@ -94,9 +94,6 @@ it('lists branches and the project’s other worktrees, and shares the current b
     'Switch your folder to a local branch',
     'composer-branch-option-feat/x',
     'composer-branch-option-main',
-    'Previous worktrees',
-    'composer-branch-worktree-feat/old',
-    'composer-branch-worktree-loose (detached)',
     'composer-branch-manage',
   ]);
   expect(knownBranch()).toBe('feat/x');
@@ -111,7 +108,7 @@ it('still leaves out the project checkout if the worktree list ever includes it'
     { path: '/repo', branch: 'refs/heads/main' },
     { path: '/repo/.worktrees/old', branch: 'refs/heads/feat/old' },
   ]);
-  await openPicker();
+  await openPicker(PENDING);
   expect(rows('[data-testid^="composer-branch-worktree-"]')).toEqual(['composer-branch-worktree-feat/old']);
 });
 
@@ -129,7 +126,7 @@ it.each<[string, Partial<DraftCfg>, string[]]>([
 
 it.each<[string, Partial<DraftCfg>, Partial<DraftCfg>, number]>([
   ['branch-new-worktree', {}, { pendingWorktree: { baseBranch: 'main', branchName: 'session-1' } }, 0],
-  ['branch-worktree-feat/old', {}, ATTACHED, 0],
+  ['branch-worktree-feat/old', PENDING, ATTACHED, 0],
   ['temporary-toggle', {}, { temporary: true }, 1],
   ['temporary-toggle', PENDING, { temporary: true }, 0],
   ['branch-local', { temporary: true }, {}, 1],
@@ -156,7 +153,7 @@ it.each<[string, Partial<DraftCfg>, boolean]>([
 });
 
 it('disables detached-HEAD worktrees and says why in the row', async () => {
-  await openPicker();
+  await openPicker(PENDING);
   const detached = screen.getByTestId('composer-branch-worktree-loose (detached)');
   expect(detached).toHaveAttribute('data-disabled', 'true');
   expect(detached).toHaveAttribute('aria-disabled', 'true');
@@ -263,12 +260,13 @@ it('uses the selected linked folder for branch reads, branch actions and worktre
   await act(async () => {});
   expect(trigger()).toHaveTextContent('layout-site');
 
-  app.rerender(picker({ boundProjectPath: '/src/layout-print' }));
+  app.rerender(picker({ boundProjectPath: '/src/layout-print', ...PENDING }));
   fireEvent.click(trigger());
   expect(await screen.findByTestId('composer-branch-option-layout-print')).toBeInTheDocument();
   expect(screen.queryByTestId('composer-branch-option-layout-site')).toBeNull();
   expect(screen.getByTestId('composer-branch-worktree-wt/print')).toBeInTheDocument();
   expect(screen.queryByTestId('composer-branch-worktree-wt/site')).toBeNull();
+  app.rerender(picker({ boundProjectPath: '/src/layout-print' }));
   expect(trigger()).toHaveTextContent('layout-print');
   expect(branchActionsArgs).toHaveBeenLastCalledWith({ port: 31415, projectId: 'p1', folder: '/src/layout-print' });
   expect(popoverFolder).toHaveBeenLastCalledWith('/src/layout-print');
@@ -279,6 +277,7 @@ it('offers a checked-out branch only as a worktree unless choosing a base', asyn
   git.getGitBranches.mockResolvedValue(branches('main', 'main', 'feat/old'));
   const app = await openPicker();
   expect(screen.queryByTestId('composer-branch-option-feat/old')).toBeNull();
+  fireEvent.change(screen.getByTestId('composer-branch-search'), { target: { value: 'old' } });
   expect(screen.getByTestId('composer-branch-worktree-feat/old')).toBeVisible();
   app.rerender(picker(PENDING));
   expect(screen.getByTestId('composer-branch-option-feat/old')).toBeVisible();

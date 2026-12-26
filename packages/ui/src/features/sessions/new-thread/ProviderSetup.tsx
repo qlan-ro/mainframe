@@ -21,10 +21,16 @@ function SetupList({ onBegin }: { onBegin: () => void }) {
   if (!setup || rows.some((row) => row.account === 'signed-in') || !rows.length) return null;
   return (
     <section aria-label="Set up a provider">
-      <p className="px-2 text-body">Install Claude Code or Codex and sign in to start a session.</p>
-      {rows.map((row) => (
-        <InstallRow key={row.provider} row={row} api={setup.api} canRun={setup.canRun} update={update} />
-      ))}
+      <p className="px-2 pb-1.5 text-body text-muted-foreground">
+        {rows.some((row) => row.installed)
+          ? 'Sessions run on Claude Code or Codex, and one is enough. Sign in to start.'
+          : 'Sessions run on Claude Code or Codex. Neither is installed on this Mac yet, and one is enough.'}
+      </p>
+      <div className="mx-2 divide-y">
+        {rows.map((row) => (
+          <InstallRow key={row.provider} row={row} api={setup.api} canRun={setup.canRun} update={update} />
+        ))}
+      </div>
     </section>
   );
 }

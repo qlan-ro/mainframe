@@ -160,9 +160,9 @@ it('locks again for a longer text, and for the next request, which starts at its
 });
 
 it.each([
-  ['tool', 'a request without a command', gate({}, { toolName: 'mcp__x' }), 'Show the rest of the request'],
+  ['tool', 'a request without a command', gate({ id: 7 }, { toolName: 'mcp__x' }), 'Show the rest of the request'],
   ['details', 'Details, once open', gate({ content: 'x' }), 'Show the rest of the details'],
-  ['grants', 'what “Always allow” saves', gate({ command: 'ls' }, { suggestions: [rule('a')] }), SAVED],
+  ['grants', 'what “Always allow” saves', gate({ command: 'ls', timeout: 9 }, { suggestions: [rule('a')] }), SAVED],
 ])('the %s part counts: %s', (part, _what, front, name) => {
   layout.parts = { [part]: 800 };
   show(front);

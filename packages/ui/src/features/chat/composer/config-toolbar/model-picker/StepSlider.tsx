@@ -33,6 +33,8 @@ export interface StepSliderProps {
   /** Picking the applied stop again commits it, as it always does for an inherited one. */
   resendsSame?: boolean;
   describedBy?: string;
+  /** The stop under the pointer, whose name and icon stand out. */
+  pointed?: string | null;
   /** Arrow keys asked for a stop, or took it back. */
   onHover?: (id: string | null) => void;
   onAsk?: (id: string | null) => void;
@@ -82,6 +84,8 @@ export function StepSlider(props: StepSliderProps) {
     locked,
   );
   const tone = applied?.tone;
+  const pointed = drag == null && !disabled && !locked ? stops.findIndex((stop) => stop.id === props.pointed) : -1;
+  const outlined = askIndex >= 0 ? askIndex : pointed !== index ? pointed : -1;
   return (
     <div
       data-testid={props.testId}
@@ -120,14 +124,23 @@ export function StepSlider(props: StepSliderProps) {
           <Fill tone={tone} dragging={drag != null} />
         )}
         <StopMarks stops={stops} index={index} shown={shown} dragging={drag != null} />
-        {askIndex >= 0 && drag == null && (
-          <AskKnob testId={`${props.testId}-ask`} stop={stops[askIndex]!} place={at(askIndex, count)} />
+        {outlined >= 0 && drag == null && (
+          <AskKnob
+            testId={`${props.testId}-${askIndex >= 0 ? 'ask' : 'pointed'}`}
+            stop={stops[outlined]!}
+            place={at(outlined, count)}
+          />
         )}
         {index >= 0 && look !== 'unknown' && (
           <Thumb look={look} tone={tone} dragging={drag != null} icon={applied?.icon} />
         )}
       </div>
-      <Names {...props} count={count} shown={look === 'unknown' ? -1 : shown} tone={tone} />
+      <Names
+        {...props}
+        count={count}
+        shown={pointed >= 0 ? pointed : look === 'unknown' ? -1 : shown}
+        tone={pointed >= 0 && pointed !== index ? undefined : tone}
+      />
     </div>
   );
 }

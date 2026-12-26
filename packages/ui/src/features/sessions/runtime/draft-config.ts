@@ -17,7 +17,8 @@ import { pickedFolder, type DraftCfg as SessionDraft } from '@qlan-ro/mainframe-
 
 export type DraftCfg = SessionDraft & {
   taskKey?: `todo:${string}` | `issue:${string}:${string}` | `today:${string}`;
-  task?: { title: string; prompt: string };
+  /** `detail`: what kind of task it is, under its title in the message box. */
+  task?: { title: string; prompt: string; detail?: string };
 };
 
 /** Fixed once a session is made, so changing one asks for another session than an earlier attempt did. */
