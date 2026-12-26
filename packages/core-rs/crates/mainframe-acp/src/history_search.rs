@@ -105,3 +105,49 @@ fn searchable_text(item: &EncodedItem) -> Option<String> {
             .collect(),
     )
 }
+
+#[derive(Default)]
+pub struct ConversationIndex(Vec<(String, String)>);
+
+impl ConversationIndex {
+    pub fn build(messages: &[DisplayMessage]) -> Self {
+        Self(
+            messages
+                .iter()
+                .filter(|m| {
+                    matches!(
+                        m.r#type,
+                        DisplayMessageType::User | DisplayMessageType::Assistant
+                    )
+                })
+                .flat_map(|m| encoder::encode_container(m, None))
+                .filter_map(|item| searchable_text(&item))
+                .map(|text| visible_prose_text(&text))
+                .filter(|text| !text.is_empty())
+                .map(|text| (text.to_lowercase(), text))
+                .collect(),
+        )
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.0
+            .iter()
+            .map(|(key, text)| key.capacity() + text.capacity())
+            .sum::<usize>()
+            + self.0.capacity() * std::mem::size_of::<(String, String)>()
+    }
+
+    pub fn latest(&self, query: &str) -> Option<String> {
+        if query.is_empty() {
+            return None;
+        }
+        let needle = query.to_lowercase();
+        self.0.iter().rev().find_map(|(key, text)| {
+            let at = key.rfind(&needle)?;
+            let offset = key[..at].chars().count();
+            let start = offset.saturating_sub(48);
+            let snippet: String = text.chars().skip(start).take(152).collect();
+            Some(snippet.split_whitespace().collect::<Vec<_>>().join(" "))
+        })
+    }
+}

@@ -28,6 +28,8 @@ mod chat_history_body;
 
 #[path = "chat_list.rs"]
 mod chat_list;
+#[path = "conversation_search.rs"]
+mod conversation_search;
 pub(crate) use chat_list::{list, list_for_project};
 
 pub(crate) async fn get_one(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
@@ -273,6 +275,7 @@ async fn unarchive(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Re
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
+        .merge(conversation_search::router())
         .route("/api/chats", get(list))
         .route("/api/projects/{projectId}/chats", get(list_for_project))
         .route("/api/chats/{id}", get(get_one))

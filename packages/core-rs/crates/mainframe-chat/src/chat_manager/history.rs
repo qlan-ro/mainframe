@@ -172,6 +172,22 @@ impl ChatManager {
         }
     }
 
+    /// Search must not activate every session or restore its pending permissions.
+    pub async fn search_history_rows(
+        &self,
+        chat_id: &str,
+    ) -> Result<Vec<mainframe_types::display::DisplayMessage>, AdapterError> {
+        let raw = match self.cached_messages(chat_id) {
+            Some(messages) => messages,
+            None => self.read_history(chat_id).await?.0,
+        };
+        let categories = self.shared.deps.get_tool_categories(chat_id);
+        Ok(self
+            .shared
+            .deps
+            .prepare_messages_for_client(chat_id, &raw, categories.as_ref()))
+    }
+
     /// Display history + transcript presence in one typed result, so the REST
     /// route (and the UI) can tell an empty thread from a deleted transcript.
     /// Reconciling here persists flag flips and broadcasts `chat.updated`.

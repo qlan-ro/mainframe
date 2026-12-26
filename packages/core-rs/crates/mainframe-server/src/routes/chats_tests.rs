@@ -277,3 +277,21 @@ async fn a_pin_reaches_every_connected_device() {
         assert!(told, "pinned: {pinned}");
     }
 }
+
+#[tokio::test]
+async fn conversation_search_returns_the_last_visible_match_and_elapsed_time() {
+    let rows: Vec<ChatMessage> = serde_json::from_value(json!([
+        {"id":"a","chatId":"chat","type":"user","timestamp":"now",
+         "content":[{"type":"text","text":"first attempt"}]},
+        {"id":"b","chatId":"chat","type":"assistant","timestamp":"now",
+         "content":[{"type":"text","text":"Last Attempt"}]}
+    ]))
+    .unwrap();
+    let (client, id) = tool_client(StubAdapter::paged("claude", vec![rows])).await;
+    let route = "POST /api/chats/search/text";
+    let query = json!({"ids":[id, "missing"], "query":"ATTEMPT"});
+    let answer = client.data(route, query).await;
+    assert_eq!(answer["hits"], json!([{"id":id,"snippet":"Last Attempt"}]));
+    assert!(answer["elapsedMs"].is_u64());
+    assert_eq!(answer["skipped"], 0);
+}
