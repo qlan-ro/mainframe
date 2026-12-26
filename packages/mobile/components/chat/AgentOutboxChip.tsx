@@ -1,6 +1,7 @@
 import { useContext, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Bot, CircleAlert, X } from 'lucide-react-native';
+import { FadingName } from '../ui/fading-name';
 import { Text } from '../ui/text';
 import { ApiRequestError, cancelAgentOutboxEntry, retryAgentOutboxEntry } from '../../lib/api';
 import { showToast } from '../../store/toast';
@@ -69,6 +70,7 @@ function IconAction({
 
 function StalledRow({ chatId, entry, onHide }: { chatId: string; entry: AgentOutboxEntry; onHide: () => void }) {
   const t = useTrayTheme();
+  const combined = useContext(ActivityOpen);
   const { pending, run } = usePendingSet();
   const retry = () =>
     run(entry.entryId, () =>
@@ -83,9 +85,10 @@ function StalledRow({ chatId, entry, onHide }: { chatId: string; entry: AgentOut
     );
   return (
     <View className="flex-row items-center" style={{ minHeight: TRAY_ROW_HEIGHT, paddingLeft: 12, gap: 8 }}>
-      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.text, fontSize: 13.5 }}>
+      <FadingName fill surface="raised" style={{ color: t.text, fontSize: 14 }}>
         {entry.preview}
-      </Text>
+      </FadingName>
+      {combined && <Text style={{ color: t.amber, fontSize: 12.5, fontWeight: '600' }}>not delivered</Text>}
       <Pressable
         testID={`chat-agent-outbox-retry-${entry.entryId}`}
         accessibilityRole="button"
@@ -154,7 +157,8 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
   const t = useTrayTheme();
   const chats = useChatsStore((s) => s.chats);
   const [local, setExpanded] = useState(false);
-  const expanded = useContext(ActivityOpen) ?? local;
+  const combined = useContext(ActivityOpen);
+  const expanded = combined ?? local;
   const { pending, run } = usePendingSet();
   const titleOf = (id: string) => `"${chats.find((c) => c.id === id)?.title ?? 'another chat'}"`;
   const cancel = (entryId: string) =>
@@ -187,6 +191,7 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
                 <Text numberOfLines={2} style={{ flex: 1, color: t.text2, fontSize: 13.5 }}>
                   {entry.preview}
                 </Text>
+                {combined && <Text style={{ color: t.text3, fontSize: 12.5 }}>held</Text>}
                 <IconAction
                   testID={`chat-agent-outbox-dismiss-${entry.entryId}`}
                   label="Don't send this message"

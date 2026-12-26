@@ -1,4 +1,4 @@
-import { activate, useWorkerStatus, WorkerAction } from './WorkerPage';
+import { activate, useWorkerStatus, WorkerAction, workerFix } from './WorkerPage';
 import { PhonePermission } from './PushGroup';
 import { useState } from 'react';
 import { View, Pressable, ScrollView } from 'react-native';
@@ -67,7 +67,7 @@ function WorkerRow({ worker, onOpen, retry }: { worker: Worker; onOpen: () => vo
               </Text>
             </View>
           </View>
-          <ChevronRight size={14} color={t.text4} />
+          {!workerFix(status) && <ChevronRight size={14} color={t.text4} />}
         </Pressable>
         <WorkerAction server={server} status={status} retry={active ? undefined : retry} />
       </View>
@@ -140,14 +140,16 @@ function AppearanceGroup() {
     if (option) setAppearance(option[1]);
   };
   return (
-    <View className="p-3">
-      <Text className="mb-2 text-mv-15 text-mv-text">Appearance</Text>
-      <SegmentedControl
-        testID="settings-appearance-segmented"
-        options={APPEARANCE_OPTIONS.map(([label]) => label)}
-        value={appearanceLabel(appearance)}
-        onChange={handleAppearanceChange}
-      />
+    <View className="min-h-11 flex-row items-center justify-between gap-3 px-4 py-2">
+      <Text className="text-mv-16 text-mv-text">Appearance</Text>
+      <View className="max-w-[230px] flex-1">
+        <SegmentedControl
+          testID="settings-appearance-segmented"
+          options={APPEARANCE_OPTIONS.map(([label]) => label)}
+          value={appearanceLabel(appearance)}
+          onChange={handleAppearanceChange}
+        />
+      </View>
     </View>
   );
 }

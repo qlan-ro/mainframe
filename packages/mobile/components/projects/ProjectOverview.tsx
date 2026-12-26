@@ -1,17 +1,11 @@
 import { FadingName } from '../ui/fading-name';
 import { Children, Fragment, useEffect, useState, useCallback, type ReactNode } from 'react';
-import { Alert, Pressable } from 'react-native';
+import { Pressable } from 'react-native';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import { PERSONAL, projectWorker, type ProjectGroup, type ProjectRow } from '../../lib/project-groups';
 import { useSharedSessions } from '../../hooks/useSharedBots';
-import { openScreen } from '../../lib/open-screen';
-import { switchServer } from '../../lib/switch-server';
-import { assertWorker } from '../../lib/worker-projects';
 import type { SharedProject } from '../../lib/shared-bots/directory';
-import { projectWorker, type ProjectGroup } from '../../lib/project-groups';
-import { useServersStore } from '../../store/servers';
-import { newSessionAdapterId } from '../../store/adapters';
-import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
-import { Divider, Group, GroupRow } from '../ui/group';
+import { Divider, Group } from '../ui/group';
 import { Text } from '../ui/text';
 import { ConversationRow } from './ProjectGroupList';
 import { stateWord } from '../../lib/session-list';
@@ -19,41 +13,9 @@ import { openSharedBot } from './SharedBotRows';
 import { ListRow } from './ListRow';
 import { OfferRow } from './OfferRow';
 
-type Target = ProjectGroup['targets'][number];
-async function start({ worker, projectId }: Target) {
-  try {
-    const { server, origin } = worker;
-    assertWorker(server, origin);
-    if (useServersStore.getState().activeId !== server.id) await switchServer(server.id);
-    assertWorker(server, origin);
-    if (useServersStore.getState().activeId !== server.id) return;
-    useDraftSessionStore.getState().init(projectId, newSessionAdapterId());
-    openScreen('/chat/' + DRAFT_CHAT_ID);
-  } catch {
-    Alert.alert('Could not open this project', 'Check the worker connection and try again.');
-  }
-}
-
-export function ProjectStart({ group }: { group: ProjectGroup }) {
-  const targets = group.targets.filter((t) => t.worker.state === 'connected');
-  if (!targets.length) return null;
-  return (
-    <Group>
-      {targets.map((target, i) => (
-        <GroupRow
-          key={target.worker.server.id}
-          last={i === targets.length - 1}
-          label={targets.length === 1 ? 'New session' : 'New session on ' + target.worker.server.label}
-          onPress={() => void start(target)}
-        />
-      ))}
-    </Group>
-  );
-}
-
 type Shared = { entry: SharedProject; bot: SharedBot; worker?: string };
-type Active = Shared & { waiting: boolean; reason?: string };
-type Report = (key: string, active?: Active) => void;
+type ActiveBot = Shared & { waiting: boolean; reason?: string };
+type Report = (key: string, active?: ActiveBot) => void;
 function Follow({ entry, bot, worker, report }: Shared & { report: Report }) {
   const { sessions, offline } = useSharedSessions(entry, bot);
   const own = sessions?.find((s) => s.kind === 'direct' && s.membershipId === entry.project.membershipId);
@@ -68,7 +30,7 @@ function Follow({ entry, bot, worker, report }: Shared & { report: Report }) {
   return null;
 }
 
-function sharedRow({ entry, bot, worker, waiting, reason }: Active, summary = false) {
+function sharedRow({ entry, bot, worker, waiting, reason }: ActiveBot, summary = false) {
   return (
     <ListRow
       key={bot.id}
@@ -79,23 +41,24 @@ function sharedRow({ entry, bot, worker, waiting, reason }: Active, summary = fa
       waiting={waiting}
       warning={waiting ? (reason ?? (summary ? undefined : 'Needs you')) : undefined}
       running={!waiting}
+      level={summary ? undefined : 'under'}
       testID={'active-' + bot.id}
       onPress={() => openSharedBot(entry, bot)}
     />
   );
 }
 
-function Divided({ children }: { children: ReactNode }) {
+function Divided({ inset, children }: { inset?: number; children: ReactNode }) {
   return Children.toArray(children).map((row, index) => (
     <Fragment key={index}>
-      {index > 0 && <Divider />}
+      {index > 0 && <Divider inset={inset} />}
       {row}
     </Fragment>
   ));
 }
 
 function useActiveBots() {
-  const [active, setActive] = useState<Record<string, Active>>({});
+  const [active, setActive] = useState<Record<string, ActiveBot>>({});
   const report = useCallback<Report>(
     (key, value) =>
       setActive((previous) => {
@@ -129,32 +92,72 @@ export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; se
       <Waiting groups={groups} shared={shared} />
       {groups.map((g) => (
         <Group key={g.key} testID={'project-summary-' + g.key}>
-          <Divided>
-            <ProjectLink group={g} select={select} />
-            {g.rows
-              .filter(
-                (r) =>
-                  r.worker.state === 'connected' &&
-                  (r.conversation.status === 'needs-you' || r.conversation.status === 'running'),
-              )
-              .map((row) => (
-                <ConversationRow key={row.worker.server.id + row.conversation.chatId} row={row} group={g} />
-              ))}
-            {g.shared.flatMap((entry) =>
-              entry.offers.map((offer) => <OfferRow key={offer.id} entry={entry} offer={offer} />),
-            )}
-            {shared.filter((b) => g.shared.includes(b.entry)).map((b) => sharedRow(b))}
-          </Divided>
+          {g.key === PERSONAL ? (
+            <Divided>{conversationRows(g, g.rows, { level: 'project' })}</Divided>
+          ) : (
+            <Active group={g} shared={shared.filter((b) => g.shared.includes(b.entry))} select={select} />
+          )}
         </Group>
       ))}
     </>
   );
 }
 
+function conversationRows(
+  group: ProjectGroup,
+  rows: ProjectRow[],
+  look: { summary?: boolean; level?: 'project' | 'under' },
+) {
+  return rows.map((row) => (
+    <ConversationRow key={row.worker.server.id + row.conversation.chatId} row={row} group={group} {...look} />
+  ));
+}
+
+const isSession = ({ conversation }: ProjectRow) => conversation.kind === 'session';
+const asks = ({ worker, conversation }: ProjectRow) =>
+  worker.state === 'connected' && conversation.status === 'needs-you';
+const works = ({ worker, conversation }: ProjectRow) =>
+  worker.state === 'connected' && conversation.status === 'running';
+
+/** A project and only what waits or works in it: handoffs, bots, then sessions. */
+function Active({
+  group,
+  shared,
+  select,
+}: {
+  group: ProjectGroup;
+  shared: ActiveBot[];
+  select: (key: string) => void;
+}) {
+  const active = group.rows.filter((row) => asks(row) || works(row));
+  const rowsOf = (session: boolean) =>
+    conversationRows(
+      group,
+      active.filter((row) => isSession(row) === session),
+      { level: 'under' },
+    );
+  return (
+    <Divided inset={32}>
+      <ProjectLink group={group} select={select} />
+      {group.shared.flatMap((entry) =>
+        entry.offers.map((offer) => <OfferRow key={offer.id} entry={entry} offer={offer} level="under" />),
+      )}
+      {rowsOf(false)}
+      {shared.map((bot) => sharedRow(bot))}
+      {rowsOf(true)}
+    </Divided>
+  );
+}
+
+function offlineNote({ targets, rows }: ProjectGroup) {
+  const offline = [...targets, ...rows].filter(({ worker }) => worker.state === 'offline');
+  const names = [...new Set(offline.map(({ worker }) => worker.server.label))];
+  if (names.length > 1) return `${names.length} workers are offline`;
+  return names[0] && `${names[0]} is offline`;
+}
+
 function ProjectLink({ group, select }: { group: ProjectGroup; select: (key: string) => void }) {
-  const offline =
-    group.targets.some((t) => t.worker.state === 'offline') || group.rows.some((r) => r.worker.state === 'offline');
-  const note = [group.shared.length > 0 && 'Shared', offline && 'Offline'].filter(Boolean).join(' · ');
+  const note = [group.shared.length > 0 && 'Shared', offlineNote(group)].filter(Boolean).join(' · ');
   return (
     <Pressable
       accessibilityRole="button"
@@ -164,32 +167,39 @@ function ProjectLink({ group, select }: { group: ProjectGroup; select: (key: str
       <FadingName fill className="text-mv-16 font-semibold text-mv-text">
         {group.name}
       </FadingName>
-      {note !== '' && <Text className="text-mv-13 text-mv-text-3">{note}</Text>}
+      {note !== '' && (
+        <Text numberOfLines={1} className="max-w-[60%] text-mv-13 text-mv-text-3">
+          {note}
+        </Text>
+      )}
     </Pressable>
   );
 }
 
-function Waiting({ groups, shared }: { groups: ProjectGroup[]; shared: Active[] }) {
-  const waiting = groups.flatMap((g) =>
-    g.rows
-      .filter((r) => r.worker.state === 'connected' && r.conversation.status === 'needs-you')
-      .map((row) => (
-        <ConversationRow key={row.worker.server.id + row.conversation.chatId} row={row} group={g} summary />
-      )),
-  );
+function Waiting({ groups, shared }: { groups: ProjectGroup[]; shared: ActiveBot[] }) {
+  const rowsOf = (session: boolean) =>
+    groups.flatMap((g) =>
+      conversationRows(
+        g,
+        g.rows.filter((row) => asks(row) && isSession(row) === session),
+        { summary: true },
+      ),
+    );
+  const [ownBots, sessions] = [rowsOf(false), rowsOf(true)];
   const offers = groups.flatMap((g) =>
     g.shared.flatMap((entry) =>
       entry.offers.map((offer) => <OfferRow summary key={offer.id} entry={entry} offer={offer} />),
     ),
   );
   const bots = shared.filter((b) => b.waiting);
-  if (!waiting.length && !bots.length && !offers.length) return null;
+  if (!ownBots.length && !sessions.length && !bots.length && !offers.length) return null;
   return (
     <Group header="Needs you">
       <Divided>
-        {waiting}
         {offers}
+        {ownBots}
         {bots.map((b) => sharedRow(b, true))}
+        {sessions}
       </Divided>
     </Group>
   );

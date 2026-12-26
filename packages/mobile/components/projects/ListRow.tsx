@@ -14,9 +14,14 @@ interface ListRowProps {
   warning?: string;
   /** The project, for a screen reader that reaches the row without its header. */
   context: string;
+  /** Set where projects and their rows share a card: the project leads, its rows stand under it. */
+  level?: 'project' | 'under';
   onPress: () => void;
   testID: string;
 }
+
+const ROW = { project: 'px-4', under: 'pl-8 pr-4', flat: 'px-4' };
+const NAME = { project: 'text-mv-16 font-semibold', under: 'text-mv-15', flat: 'text-mv-15 font-medium' };
 
 export function ListRow({
   waiting,
@@ -27,6 +32,7 @@ export function ListRow({
   shortDetail,
   warning,
   context,
+  level,
   onPress,
   testID,
 }: ListRowProps) {
@@ -37,9 +43,12 @@ export function ListRow({
       accessibilityRole="button"
       accessibilityLabel={[context, title, worker, status].filter(Boolean).join(', ')}
       onPress={onPress}
-      className="min-h-11 flex-row items-center gap-3 px-4 py-3"
+      className={`min-h-11 flex-row items-center gap-3 py-3 ${ROW[level ?? 'flat']}`}
     >
-      <FadingName fill className="text-mv-15 font-medium text-mv-text">
+      <FadingName
+        fill
+        className={`${NAME[level ?? 'flat']} ${warning && !waiting ? 'text-mv-text-3' : 'text-mv-text'}`}
+      >
         {title}
       </FadingName>
       {worker && (

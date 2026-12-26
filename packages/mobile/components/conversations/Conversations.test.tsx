@@ -95,9 +95,9 @@ it('lists a healthy worker while another needs pairing', async () => {
   world.unpaired = 'south';
   const list = render(<ProjectsScreen />);
   expect(await screen.findByText('Garden north')).toBeVisible();
-  expect(await screen.findByText('south needs pairing. Pair again')).toBeVisible();
+  expect(await screen.findByText('south must be paired again')).toBeVisible();
   const push = vi.spyOn(router, 'push');
-  fireEvent.click(screen.getByText('south needs pairing. Pair again'));
+  fireEvent.click(screen.getByText('south must be paired again'));
   expect(push).toHaveBeenCalledWith({ pathname: '/(tabs)/settings/worker/[id]', params: { id: 'south' } });
   list.unmount();
   expect(useServersStore.getState().activeId).toBe('north');
@@ -209,7 +209,7 @@ it.each([
 it('offers a retry when a directory fails and restores the list on success', async () => {
   world.offline = 'north';
   const page = render(<ProjectsScreen />);
-  const retry = await screen.findByRole('button', { name: 'north is offline. Tap to retry.' });
+  const retry = await screen.findByRole('button', { name: 'north is offline. Retry' });
   expect(await screen.findByText('Garden south')).toBeVisible();
   world.offline = null;
   fireEvent.click(retry);
@@ -223,7 +223,7 @@ it('finds a worker that is back online while the list stays open', async () => {
   try {
     world.offline = 'north';
     const page = render(<ProjectsScreen />);
-    await screen.findByRole('button', { name: 'north is offline. Tap to retry.' });
+    await screen.findByRole('button', { name: 'north is offline. Retry' });
     world.offline = null;
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     fireEvent.click(await screen.findByText('Garden north'));

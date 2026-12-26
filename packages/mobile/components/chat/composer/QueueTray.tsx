@@ -137,8 +137,10 @@ function QueuedMessage(props: QueuedMessageProps) {
   const { row, index, open, onToggle, queueHead, editing } = props;
   const t = useTrayTheme();
   const failed = heldLabel(row) ?? (lostContext(row) ? 'Not sent' : null);
+  const combined = useContext(ActivityOpen);
   const paused = queueHead && 'pauseReason' in row && row.pauseReason;
-  const status = failed ?? (editing ? 'Editing' : paused ? 'Paused' : null);
+  const state = failed ?? (editing ? 'Editing' : paused ? 'Paused' : null);
+  const status = state ?? (combined ? 'queued' : null);
   const images = row.attachmentIds?.length ?? 0;
   const style = { color: t.text, fontSize: 14, lineHeight: 19 };
   const summary = row.content.trim() ? preview(row) : images > 1 ? `${images} images` : 'Image attachment';
@@ -147,14 +149,14 @@ function QueuedMessage(props: QueuedMessageProps) {
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={[`Queued message ${index + 1}`, status, open ? row.content.trim() || summary : summary]
+        accessibilityLabel={[`Queued message ${index + 1}`, state, open ? row.content.trim() || summary : summary]
           .filter(Boolean)
           .join(', ')}
         onPress={onToggle}
         className="flex-row items-start"
         style={{ minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12, paddingVertical: 12, gap: 8 }}
       >
-        <Text style={{ color: t.text3, fontSize: 13 }}>{index + 1}</Text>
+        {!combined && <Text style={{ color: t.text3, fontSize: 13 }}>{index + 1}</Text>}
         {open ? (
           <Text style={[style, { flex: 1 }]}>{row.content.trim() ? row.content : summary}</Text>
         ) : (
@@ -162,7 +164,7 @@ function QueuedMessage(props: QueuedMessageProps) {
             {summary}
           </FadingName>
         )}
-        {status && <Text style={{ color: failed ? t.red : t.text3, fontSize: 12 }}>{status}</Text>}
+        {status && <Text style={{ color: failed ? t.red : t.text3, fontSize: 12.5 }}>{status}</Text>}
       </Pressable>
       {open && <MessageDetails {...props} />}
     </>

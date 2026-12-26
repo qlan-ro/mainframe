@@ -10,7 +10,7 @@ import {
   type DelegatedTaskRow,
 } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
 import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
-import { DelegatedTasksSheet } from './DelegatedTasksSheet';
+import { AllTasks } from './AllTasks';
 
 import {
   ActivityOpen,
@@ -53,8 +53,8 @@ export function ActiveTasksStrip({ chatId }: { chatId: string }) {
   const t = useTrayTheme();
   const chats = useChatsStore((s) => s.chats);
   const [local, setExpanded] = useState(false);
-  const expanded = useContext(ActivityOpen) ?? local;
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const combined = useContext(ActivityOpen);
+  const expanded = combined ?? local;
   const rows = useMemo(() => delegatedTasksOf(chats.map(chatToSessionItem), chatId), [chats, chatId]);
   const open = activeTasks(rows);
   if (open.length === 0) return null;
@@ -81,18 +81,14 @@ export function ActiveTasksStrip({ chatId }: { chatId: string }) {
               </View>
             ))}
           </TrayList>
-          <TrayDivider />
-          <Pressable
-            testID="chat-tasks-all"
-            accessibilityRole="button"
-            onPress={() => setSheetOpen(true)}
-            style={{ minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12, justifyContent: 'center' }}
-          >
-            <Text style={{ color: t.accentInk, fontSize: 13, fontWeight: '600' }}>All tasks</Text>
-          </Pressable>
+          {!combined && (
+            <>
+              <TrayDivider />
+              <AllTasks chatId={chatId} rows={rows} />
+            </>
+          )}
         </>
       )}
-      <DelegatedTasksSheet visible={sheetOpen} onClose={() => setSheetOpen(false)} chatId={chatId} rows={rows} />
     </TrayCard>
   );
 }

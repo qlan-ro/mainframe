@@ -54,12 +54,12 @@ export function PhonePermission() {
   return (
     <>
       <View className="flex-row items-center gap-2 px-4 py-2">
-        <View className="flex-1">
-          <Text className="text-mv-15 text-mv-text">Notifications</Text>
-          <Text accessibilityRole="alert" className="text-mv-14 text-mv-text-2">
-            {failed ? 'Couldn’t open phone settings.' : 'Blocked on this phone'}
-          </Text>
-        </View>
+        <Text
+          accessibilityRole="alert"
+          className={`min-w-0 flex-1 text-mv-15 ${failed ? 'text-mv-red' : 'text-mv-amber'}`}
+        >
+          {failed ? 'Couldn’t open phone settings.' : 'Notifications blocked on this phone'}
+        </Text>
         <Btn
           small
           kind="secondary"
@@ -87,20 +87,17 @@ function WorkerPushGroup({ server, status }: { server: Server; status: ConnStatu
     >
       {values
         ? PUSH_CHOICES.map((choice, i) => (
-            <View key={choice.id}>
-              {values[choice.id] === 'mixed' ? (
-                <Text className="px-4 pt-2 text-mv-13 text-mv-text-3">Some on</Text>
-              ) : null}
-              <GroupRow
-                testID={`settings-push-${choice.id}`}
-                label={choice.label}
-                toggle
-                toggleValue={values[choice.id] === true}
-                toggleDisabled={!connected || choice.id in saving}
-                onToggleChange={(on) => void save(choice, on)}
-                last={i === PUSH_CHOICES.length - 1 && !offline && !loadFailed && !saveFailed}
-              />
-            </View>
+            <GroupRow
+              key={choice.id}
+              testID={`settings-push-${choice.id}`}
+              label={choice.label}
+              value={values[choice.id] === 'mixed' ? 'Some on' : undefined}
+              toggle
+              toggleValue={values[choice.id] === true}
+              toggleDisabled={!connected || choice.id in saving}
+              onToggleChange={(on) => void save(choice, on)}
+              last={i === PUSH_CHOICES.length - 1 && !offline && !loadFailed && !saveFailed}
+            />
           ))
         : null}
       {!values && !offline && !loadFailed ? <GroupRow testID="settings-push-loading" label="Loading…" last /> : null}

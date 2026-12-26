@@ -31,7 +31,7 @@ function ownDetail(loaded: boolean, own: BotSessionSummary | undefined, offline:
   const detail = own ? 'Shared bot · Your conversation' : 'Shared bot · Start your conversation';
   if (offline || own?.waiting) return { detail, shortDetail: '' };
   if (own?.running) return { detail, shortDetail: 'Working' };
-  return own ? { detail: detail + ' · Idle', shortDetail: 'Idle' } : { detail, shortDetail: 'Start conversation' };
+  return own ? { detail, shortDetail: 'Your conversation' } : { detail, shortDetail: 'Start conversation' };
 }
 
 function otherDetail(entry: SharedProject, session: BotSessionSummary, offline: boolean) {

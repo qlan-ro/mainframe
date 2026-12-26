@@ -5,7 +5,8 @@ import { View, Pressable, FlatList, RefreshControl } from 'react-native';
 import { Text, TextInput } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
-import { Search, Plus, PlayCircle, Archive, FileText, Pin, PinOff } from 'lucide-react-native';
+import { AddBtn } from '../ui/add-btn';
+import { Search, PlayCircle, Archive, FileText, Pin, PinOff } from 'lucide-react-native';
 import { MV_DARK, MV_LIGHT, MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
 import { NavBar } from '../ui/nav-bar';
 import { Menu } from '../ui/menu';
@@ -158,19 +159,7 @@ export function SessionsHome({
         >
           <Search size={17} color={t.text2} />
         </Pressable>
-        {canCreate ? (
-          <Pressable
-            testID={`${testID}-new-btn`}
-            accessibilityRole="button"
-            accessibilityLabel="New session"
-            onPress={onNewSession}
-            hitSlop={7}
-            style={{ width: CHROME_BTN, height: CHROME_BTN, borderRadius: CHROME_BTN / 2, backgroundColor: t.accent }}
-            className="items-center justify-center"
-          >
-            <Plus size={17} color={MV_LIGHT.onAccent} />
-          </Pressable>
-        ) : null}
+        {canCreate ? <AddBtn testID={`${testID}-new-btn`} label="New session" onPress={onNewSession} /> : null}
       </View>
 
       {onOpenDaemonSheet ? (

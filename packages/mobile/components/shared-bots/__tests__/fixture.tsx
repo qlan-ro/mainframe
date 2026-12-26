@@ -19,6 +19,7 @@ vi.mock('expo-router', async () => ({
       route.params = {};
     },
   },
+  usePathname: () => '/conversation',
   useIsFocused: () => true,
   useFocusEffect: (await import('react')).useEffect,
   useLocalSearchParams: () => route.params,

@@ -30,7 +30,7 @@ export function UrlStep(props: UrlStepProps) {
       <View className="w-full">
         <PairChoice
           onScan={(scan) => {
-            usePairLink.setState((s) => ({ scan, revision: s.revision + 1 }));
+            usePairLink.setState((s) => ({ scan, scannedHere: true, revision: s.revision + 1 }));
             router.replace('/(tabs)/settings');
           }}
         >

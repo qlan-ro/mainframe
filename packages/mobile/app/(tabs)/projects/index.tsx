@@ -11,19 +11,36 @@ import { useCloudAccount } from '../../../lib/cloud/account';
 import { refreshSharedDirectory } from '../../../lib/shared-bots/directory';
 import { MV_TAB_BAR_CLEARANCE } from '../../../theme/tokens';
 
-function RetryLine({ children, onPress, testID }: { children: string; onPress: () => void; testID: string }) {
+interface FixLineProps {
+  message: string;
+  action: string;
+  /** Nothing is broken, so no red dot: the worker is off by choice. */
+  quiet?: boolean;
+  onPress: () => void;
+  testID: string;
+}
+
+function FixLine({ message, action, quiet, onPress, testID }: FixLineProps) {
   return (
-    <Pressable testID={testID} accessibilityRole="button" onPress={onPress} className="min-h-11 px-5 pb-4">
-      <Text className="text-mv-15 text-mv-text">{children}</Text>
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={`${message}. ${action}`}
+      onPress={onPress}
+      className="mb-2 min-h-11 flex-row items-center gap-2 px-8"
+    >
+      {!quiet && <View className="size-2 rounded-full bg-mv-red" />}
+      <Text className="min-w-0 flex-1 text-mv-15 text-mv-text">{message}</Text>
+      <Text className="text-mv-15 font-semibold text-mv-accent-ink">{action}</Text>
     </Pressable>
   );
 }
 
 function retryCopy(workers: Worker[], incomplete: boolean) {
   const [offline, ...others] = workers.filter(({ state }) => state === 'offline');
-  if (offline && others.length) return `${others.length + 1} workers are offline. Tap to retry.`;
-  if (offline) return `${offline.server.label} is offline. Tap to retry.`;
-  return incomplete && 'Some conversations couldn’t load. Tap to retry.';
+  if (offline && others.length) return `${others.length + 1} workers are offline`;
+  if (offline) return `${offline.server.label} is offline`;
+  return incomplete && 'Some conversations couldn’t load';
 }
 
 function emptyCopy(workers: Worker[]) {
@@ -45,19 +62,21 @@ export default function ProjectsScreen() {
       >
         <WorkerActions workers={workers} empty={!groups.length && !loading && !retry} />
         {ended && (
-          <RetryLine testID="projects-cloud" onPress={() => openScreen('/cloud')}>
-            Signed out of Mainframe Cloud. Sign in
-          </RetryLine>
+          <FixLine
+            testID="projects-cloud"
+            message="Signed out of Mainframe Cloud"
+            action="Sign in"
+            onPress={() => openScreen('/cloud')}
+          />
         )}
-        {retry && (
-          <RetryLine testID="projects-retry" onPress={refresh}>
-            {retry}
-          </RetryLine>
-        )}
+        {retry && <FixLine testID="projects-retry" message={retry} action="Retry" onPress={refresh} />}
         {shared.account && shared.status === 'failed' && (
-          <RetryLine testID="shared-projects-retry" onPress={() => void refreshSharedDirectory()}>
-            Shared projects couldn’t load. Tap to retry.
-          </RetryLine>
+          <FixLine
+            testID="shared-projects-retry"
+            message="Shared projects couldn’t load"
+            action="Retry"
+            onPress={() => void refreshSharedDirectory()}
+          />
         )}
         <ProjectOverview groups={groups} select={select} />
       </ScrollView>
@@ -71,16 +90,24 @@ function WorkerActions({ workers, empty }: { workers: Worker[]; empty: boolean }
   const openWorker = (id: string) => openScreen({ pathname: '/(tabs)/settings/worker/[id]', params: { id } });
   if (blocked)
     return (
-      <RetryLine testID="projects-worker" onPress={() => openWorker(blocked.server.id)}>
-        {blocked.server.label + ' needs pairing. Pair again'}
-      </RetryLine>
+      <FixLine
+        testID="projects-worker"
+        message={`${blocked.server.label} must be paired again`}
+        action="Pair again"
+        onPress={() => openWorker(blocked.server.id)}
+      />
     );
   if (!empty) return null;
   if (workers.length && disconnected.length === workers.length)
     return disconnected.map(({ server }) => (
-      <RetryLine key={server.id} testID={'connect-' + server.id} onPress={() => openWorker(server.id)}>
-        {'Connect ' + server.label}
-      </RetryLine>
+      <FixLine
+        key={server.id}
+        quiet
+        testID={'connect-' + server.id}
+        message={`${server.label} is disconnected`}
+        action="Connect"
+        onPress={() => openWorker(server.id)}
+      />
     ));
   return (
     <Text testID="projects-empty" className="px-5 pb-4 text-mv-15 text-mv-text-2">

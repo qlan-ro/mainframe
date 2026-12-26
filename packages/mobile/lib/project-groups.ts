@@ -16,7 +16,7 @@ export type ProjectGroup = {
 };
 
 const NOTHING: WorkerListing = { projects: [], bots: {}, sessions: [], hasOlder: false };
-const PERSONAL = 'personal';
+export const PERSONAL = 'personal';
 const OTHER = 'other';
 const KINDS: Conversation['kind'][] = ['assistant', 'coordinator', 'bot', 'session'];
 

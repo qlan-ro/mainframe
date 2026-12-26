@@ -22,17 +22,18 @@ export function activate(id: string) {
   });
 }
 
+const FIXES: Partial<Record<ConnStatus, string>> = {
+  unreachable: 'Retry',
+  'needs-repair': 'Pair again',
+  disconnected: 'Connect',
+};
+
+export const workerFix = (status: ConnStatus) => FIXES[status];
+
 export function WorkerAction({ server, status, retry }: { server: Server; status: ConnStatus; retry?: () => void }) {
   const { id, label } = server;
   const [repair, setRepair] = useState(false);
-  const action =
-    status === 'unreachable'
-      ? 'Retry'
-      : status === 'needs-repair'
-        ? 'Pair again'
-        : status === 'disconnected'
-          ? 'Connect'
-          : null;
+  const action = workerFix(status);
   function fix() {
     if (status === 'needs-repair') setRepair(true);
     else if (status === 'unreachable' && retry) retry();

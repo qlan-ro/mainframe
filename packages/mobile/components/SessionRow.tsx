@@ -8,6 +8,7 @@ import { Archive, Pin, PinOff, Timer } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../theme/tokens';
 import { togglePin } from '../lib/archive-session';
+import { Btn } from './ui/btn';
 import { Divider } from './ui/group';
 import { Spin } from './ui/spin';
 
@@ -92,15 +93,15 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
         onPress={() => onArchive(() => swipeableRef.current?.close())}
         style={{
           width: ACTION_WIDTH,
-          backgroundColor: t.chipBg,
+          backgroundColor: t.text2,
           alignItems: 'center',
           justifyContent: 'center',
         }}
         accessibilityRole="button"
         accessibilityLabel={archiveLabel}
       >
-        <Archive color={t.text2} size={20} />
-        <Text style={{ fontSize: 12, color: t.text2 }}>{session.temporary ? 'Discard' : 'Archive'}</Text>
+        <Archive color={t.content} size={20} />
+        <Text style={{ fontSize: 12, color: t.content }}>{session.temporary ? 'Discard' : 'Archive'}</Text>
       </Pressable>
     </View>
   );
@@ -164,9 +165,9 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
           ) : null}
           <View className="flex-row items-center" style={{ gap: 6 }}>
             {session.answerable && onAnswer ? (
-              <Pressable accessibilityRole="button" className="min-h-11 justify-center px-2" onPress={onAnswer}>
-                <Text style={{ fontSize: 14, color: t.accentInk }}>Answer</Text>
-              </Pressable>
+              <Btn small kind="tinted" onPress={onAnswer}>
+                Answer
+              </Btn>
             ) : (
               <Text style={{ fontSize: 14, color: t.text3 }}>{session.time}</Text>
             )}
