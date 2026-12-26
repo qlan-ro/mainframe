@@ -33,6 +33,7 @@ impl Machine {
             .replace("HOME", self.home.to_str().unwrap());
         let temp = [self.temp.clone()];
         may_run(
+            "Bash",
             &command,
             flagged,
             &Places::new(working, Some(&self.home), &temp),
@@ -70,7 +71,7 @@ fn a_command_that_stopped_a_real_chat_runs_unless_its_delete_is_unclear() {
         ("cd TEMP/qa; rm -f probe.mjs shots/*\npython3 - <<'EOF'\nprint(1)\nEOF", false),
         ("Q=TEMP/qa\nrm -rf $Q/embed $Q/shots/* $Q/*.log\ncd APP && git status", false),
         ("cd ${$(getconf DARWIN_USER_TEMP_DIR)%/} && for x in IqeG88 fBuYx4; do rm -rf \"./mf-play-$x\"; done", false),
-        ("F=(${(f)\"$(git status --short)\"})\ngit commit -q -F - -- $F <<'E'\nDrop a mark\n\n- A diff that's gone\nE\ngit status --short; rm -rf TEMP/ui-fix1", true),
+        ("F=(${(f)\"$(git status --short)\"})\ngit commit -q -F - -- $F <<'E'\nDrop a mark\n\n- A diff that's gone\nE\ngit status --short; rm -rf TEMP/ui-fix1", false),
     ];
     Machine::new().check(&cases);
 }
@@ -82,13 +83,9 @@ fn a_delete_runs_only_when_its_text_names_every_path() {
         ("rm -rf APP/dist", true),
         ("rm APP/a.txt APP/src/b.txt TEMP/c.txt", true),
         ("rm -rf -- 'TEMP/a b' \"APP/my notes\" APP/'x'y", true),
-        ("rmdir TEMP/one && unlink APP/two; shred -u TEMP/three\nsrm TEMP/four", true),
-        ("for s in 1 2; do rm -rf APP/dist; make; done", true),
-        ("if [ -d x ]; then rm -r APP/dist; else rm -r TEMP/dist; fi", true),
-        ("(rm -rf TEMP/one) & { rm TEMP/two; }", true),
-        ("make && \\\n  rm -rf APP/dist", true),
-        ("ls # don't stop\nrm -rf APP/dist", true),
-        ("docker run --rm -it image; npm run rm-old; farm rmx", true),
+        ("rm -r --force -dv APP/dist", true),
+        ("rmdir TEMP/one && unlink APP/two; rm TEMP/three\nrm 'TEMP/a;b' ;\n", true),
+        ("rm -rf APP/rm/ln/mv", true),
         ("rm -rf ~", false),
         ("rm -rf ~/build", false),
         ("rm -rf \"$X\"/*", false),
@@ -104,31 +101,71 @@ fn a_delete_runs_only_when_its_text_names_every_path() {
         ("rm -rf APP/dist(N)", false),
         ("rm -rf 'APP/dist", false),
         ("rm -rf", false),
+        ("rm -rf --", false),
         ("rm --files=x APP/dist", false),
+        ("rm --no-preserve-root -rf APP/dist", false),
+        ("rm -rf -- APP/dist -old", false),
+        ("rm APP/dist -rf", false),
+        ("rmdir -p APP/folder", false),
+        ("rmdir -vp APP/folder", false),
+        ("rmdir --parents APP/folder", false),
+        ("shred -u APP/log", false),
+        ("srm APP/log", false),
+        ("RM -rf HOME/data", false),
+        ("Rm -rf APP/dist", false),
         ("rm -rf APP/dist > log", false),
+        ("rm -rf APP/dist 2>/dev/null", false),
         ("rm -rf APP/dist &>/dev/null", false),
         ("rm -rf APP/dist &>>log", false),
-        ("make &>/dev/null; rm -rf APP/dist & ls", true),
-        ("ln -sfn HOME/app-old APP/dist; echo ${(f)F}; rm -rf APP/dist/", false),
-        ("/bin/ln -s HOME APP/dist && rm -rf APP/dist/x", false),
-        ("ln -s HOME/app-old APP/dist; echo ${(f)F}", true),
-        ("ls ln-old; rm -rf APP/dist", true),
         ("rm -rf APP/one; rm -rf $X", false),
         ("rm -rf APP/one dist", false),
+    ];
+    Machine::new().check(&cases);
+}
+
+/// Any other command could change what the paths mean, or hold a delete of its own.
+#[test]
+fn a_delete_beside_anything_else_does_not_run() {
+    #[rustfmt::skip]
+    let cases = [
+        ("mv APP/.worktrees/a TEMP/old && rm -rf TEMP/old", false),
+        ("mv APP/cache APP/old && rm -rf APP/old/data", false),
+        ("MV APP/.worktrees/a TEMP/old && rm -rf TEMP/old", false),
+        ("git worktree move a TEMP/old; rm -rf TEMP/old", false),
+        ("git clone x TEMP/new; rm -rf TEMP/new/x", false),
+        ("mount -t nfs host:/x TEMP/mnt && rm -rf TEMP/mnt/a", false),
+        ("hdiutil attach x.dmg -mountpoint TEMP/mnt; rm -rf TEMP/mnt/a", false),
+        ("ln -sfn HOME/app-old APP/dist; echo ${(f)F}; rm -rf APP/dist/", false),
+        ("cp -RP APP/out TEMP/out; rm -rf TEMP/out/", false),
+        ("tar xf a.tar -C TEMP && rm -rf TEMP/a/", false),
+        ("python3 setup.py; rm -rf APP/dist", false),
+        ("cd HOME && rm -rf -- TEMP/artifacts -old", false),
+        ("cd APP && rm -rf APP/dist", false),
+        ("make &>/dev/null; rm -rf APP/dist & ls", false),
+        ("for s in 1 2; do rm -rf APP/dist; make; done", false),
+        ("(rm -rf TEMP/one)", false),
+        ("rm -rf APP/dist &", false),
+        ("rm -rf APP/dist | cat", false),
+        ("rm -rf APP/dist || true", false),
+        ("rm -rf APP/dist # old", false),
         ("rm(){ echo no; }; rm -rf APP/dist", false),
-        ("rm(){ rm -rf /; }", false),
         ("/bin/rm -rf APP/dist", false),
         ("\\rm -rf APP/dist", false),
         ("sudo rm -rf APP/dist", false),
+        ("PATH=x rm -rf APP/dist", false),
         ("ls | xargs rm -rf APP/dist", false),
-        ("ls | xargs \\\n rm -rf APP/dist", false),
         ("bash -c 'rm -rf APP/dist'", false),
         ("bash <<E\nrm -rf APP/dist\nE", false),
-        ("bash <<-'E'\n\trm -rf APP/dist\n\tE\nrm -rf APP/dist", false),
         ("python3 -c 'import os; os.system(\"cd x\\nrm -rf y\")'", false),
+        ("python3 -c 'import shutil; shutil.rmtree(\"x\")'", false),
+        ("node -e 'fs.rmSync(\"x\", {recursive: true})'", false),
+        ("npx rimraf APP/dist", false),
+        ("pwsh -c 'Remove-Item APP/dist'", false),
         ("find APP -name x -delete", false),
         ("echo done # then rm the rest", false),
         ("echo 'never rm'", false),
+        ("docker run --rm -it image; npm run rm-old; farm rmx", true),
+        ("ln -s HOME/app-old APP/dist; mv a b; echo ${(f)F} del", true),
     ];
     Machine::new().check(&cases);
 }

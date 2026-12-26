@@ -265,7 +265,7 @@ reason type and code, the behavior and the agent id, never the command.
 | Request | Answer |
 |---|---|
 | A tool other than `Bash`, `Monitor` or `PowerShell` | `allow` |
-| A shell command with no delete, or whose deletes are all [spelled out](#deletes-in-unattended) | `allow` |
+| A shell command with no delete, or with [nothing but plain deletes](#deletes-in-unattended) in a safe place | `allow` |
 | Any other shell command with a delete | `deny` with advice |
 | A chained command (`subcommandResults`) whose reason names a dangerous `rm` | `deny` with advice |
 | Any other `subcommandResults` | the person is asked |
@@ -282,9 +282,10 @@ The person is still asked unless all of these hold:
 - `matched_ask_rule`, `hook_asked` and `requires_user_interaction` are not set.
   A value of an unexpected type counts as set.
 - The tool isn't `AskUserQuestion` or `ExitPlanMode`.
-- The CLI is 2.1.345 or later, the oldest version checked that sends
-  `matched_ask_rule` and `hook_asked`. An older one could hide the person's own
-  rule.
+- The running CLI's `init` names version 2.1.345 or later in `claude_code_version`. That
+  is the oldest version checked that sends `matched_ask_rule` and `hook_asked`. An older
+  one could hide the person's own rule. The installed version doesn't count, because it
+  can change while Mainframe runs.
 - `bypassPermissions` is the chat's own mode, and the CLI has confirmed it.
 
 The confirmation is the `permissionMode` of an `init` or `status` event that
@@ -308,15 +309,21 @@ top of a safety check, so it answers that request.
 
 #### Deletes in Unattended
 
-A delete is one of the words `rm`, `rmdir`, `unlink`, `shred`, `srm` or `-delete`
-anywhere in the command, also in quotes, comments and heredocs. A longer word such as
-`--rm` or `--delete` doesn't count. Mainframe refuses a command that has a delete and
-also the word `ln`, because a link made first could lead the delete elsewhere. It
-allows the command when all of these hold for every delete in it:
+Mainframe looks for a delete word anywhere in the command, in any case, also in quotes,
+comments and heredocs: `rm`, `rmdir`, `unlink`, `shred`, `srm`, `-delete`,
+`Remove-Item`, `rimraf`, `rmtree`, `rmSync` or `rm_rf`. In the PowerShell tool `ri`,
+`rd`, `del` and `erase` count too. A longer word such as `--rm` or `--delete` doesn't
+count. A command with a delete word is allowed when all of these hold:
 
-- It starts a simple command, followed only by plain flags and one or more absolute,
-  literal paths. Quotes are fine. A variable, backtick, `~`, wildcard, brace,
-  backslash, `..` or redirect (also `&>`) is not.
+- It is nothing but deletes, one after another, separated by `;`, `&&` or a new line.
+  Any other command beside them, such as `mv`, `ln`, `cd`, `git worktree move`, `mount`
+  or a script, could change what a checked path means.
+- Each delete is `rm`, `rmdir` or `unlink` in lower case. `shred` is refused because it
+  overwrites what a link points to. `rm` takes only the flags `r`, `R`, `f`, `d`, `v` and
+  their long forms, before the first path. The others take none, because `rmdir -p` also
+  removes the folders above.
+- Each path is absolute and literal. Quotes are fine. A variable, backtick, `~`,
+  wildcard, brace, backslash, `..`, comment or redirect is not.
 - Each path lies inside the chat's working folder or a temp folder (`/tmp`,
   `/private/tmp`, the user's own) once symlinks are resolved. The folder itself, a
   folder that holds it, and the working folder's `.git` don't count. A working
@@ -334,11 +341,20 @@ the answer stricter. The advice asks for the delete as a separate command with f
 paths. That command raises the person's own ask rule if there is one, so refusing a
 chained command doesn't bypass a rule it hid.
 
-This guards against accidents. It is not a wall. Mainframe only sees what the CLI
-reports, and `find -delete`, `eval` and a script that deletes run without a request
-(see [Wide deletes](#wide-deletes)). A delete that uses other words isn't recognised in
-a command the CLI does report. Examples are Python's `shutil.rmtree`, `rimraf`,
-`rsync --delete`, `git clean` and PowerShell's `Remove-Item`.
+This guards against accidents. It is not a wall:
+
+- **Mainframe only sees what the CLI reports, and the CLI doesn't report an ordinary
+  delete.** On 2.1.354, `rm -rf /p/.worktrees/a`, `mv /p/.worktrees/b /p/old && rm -rf
+  /p/old`, `rm -rf /p/clone/.git` and `find -delete` all ran without a request. So did
+  `eval` and a script that deletes (see [Wide deletes](#wide-deletes)). The rules above,
+  the one for checkouts included, apply only to a command the CLI stops. A delete that
+  the agent rewrites after a refusal usually isn't checked again.
+- A delete in other words isn't recognised in a command the CLI does report. Examples
+  are `git clean`, `rsync --delete`, Go's `os.RemoveAll`, Rust's `remove_dir_all` and
+  .NET's `Directory.Delete`.
+- A checkout deeper than one folder below the target, a disk mounted inside it, and
+  other programs' files in a temp folder are not noticed.
+- Something else that runs at the same time can change a path after the check.
 
 #### Wide deletes
 

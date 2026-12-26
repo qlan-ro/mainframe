@@ -21,8 +21,6 @@ pub(crate) struct CliCapabilities {
     pub prompt_snapshot: bool,
     /// Plan mode still asks when bypass was made available at launch.
     pub plan_ignores_bypass: bool,
-    /// A safety check says when the person's own ask rule or hook matched too.
-    pub reports_user_asks: bool,
 }
 
 type CapabilityCache = Mutex<HashMap<String, Arc<OnceCell<Option<CliCapabilities>>>>>;
@@ -62,7 +60,7 @@ async fn probe_and_log(executable: &str, resolved_path: &str) -> Option<CliCapab
         None => {
             warn!(
                 reason = executable,
-                "Claude version probe failed or timed out. Disabling --include-partial-messages, --system-prompt-snapshot, live switches to Unattended and automatic answers to safety checks until it succeeds"
+                "Claude version probe failed or timed out. Disabling --include-partial-messages, --system-prompt-snapshot and live switches to Unattended until it succeeds"
             );
             None
         }
@@ -87,7 +85,6 @@ async fn probe_and_log(executable: &str, resolved_path: &str) -> Option<CliCapab
                 partial_messages: true,
                 prompt_snapshot,
                 plan_ignores_bypass: version_at_least(&version, PLAN_IGNORES_BYPASS_MIN_VERSION),
-                reports_user_asks: version_at_least(&version, REPORTS_USER_ASKS_MIN_VERSION),
             })
         }
     }
@@ -104,6 +101,11 @@ async fn probe_version(executable: &str, resolved_path: &str) -> Option<String> 
     }
     mainframe_adapter_api::version::CliVersion::parse(&String::from_utf8_lossy(&output.stdout))
         .map(|version| version.to_string())
+}
+
+/// Whether a safety check says when the person's own ask rule or hook matched too.
+pub(crate) fn reports_user_asks(version: &str) -> bool {
+    version_at_least(version, REPORTS_USER_ASKS_MIN_VERSION)
 }
 
 fn version_at_least(version: &str, min: (u64, u64, u64)) -> bool {

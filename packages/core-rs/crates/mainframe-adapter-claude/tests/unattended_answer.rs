@@ -36,7 +36,10 @@ async fn raise_safety_check(version: &str, command: &str) {
         orchestration_mcp: None,
     };
     session.spawn(options, None).await.unwrap();
-    let init = json!({"type": "system", "subtype": "init", "permissionMode": "bypassPermissions"});
+    let init = json!({
+        "type": "system", "subtype": "init", "permissionMode": "bypassPermissions",
+        "claude_code_version": version
+    });
     let request = json!({
         "type": "control_request", "request_id": "req-1",
         "request": {
@@ -67,8 +70,8 @@ async fn an_answered_safety_check_is_logged_without_the_command() {
     };
 
     let answered = "answered a safety check";
-    raise_safety_check("2.1.345 (Claude Code)", "echo hunter2; rm /tmp/mf/a").await;
-    raise_safety_check("2.1.345 (Claude Code)", "rm -rf ~/hunter2").await;
+    raise_safety_check("2.1.345", "rm /tmp/mf/hunter2").await;
+    raise_safety_check("2.1.345", "rm -rf ~/hunter2").await;
     let answers = logged(answered);
     let behaviors = answers
         .iter()
@@ -86,7 +89,7 @@ async fn an_answered_safety_check_is_logged_without_the_command() {
     assert!(log_capture::value(&answers[0], "session_id").is_some());
     assert_eq!(logged("Claude's safety checks still ask").len(), 0);
 
-    raise_safety_check("2.1.344 (Claude Code)", "echo hunter2").await;
+    raise_safety_check("2.1.344", "echo hunter2").await;
     assert_eq!(logged(answered).len(), 2);
     assert_eq!(logged("Claude's safety checks still ask").len(), 1);
 

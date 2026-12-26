@@ -6,7 +6,7 @@ const UNREADABLE: &str = "Claude Code can't be sure it read this command the way
 
 /// Without `interrupt`, so the agent goes on.
 pub(super) fn refused_with_advice() -> Value {
-    let advice = "Mainframe did not run this. It contains a delete, and Mainframe can't tell that it is safe. Nothing was changed. Write the delete again as a separate command with full, literal paths, on one line, without variables, wildcards, loops, links, comments or redirects. If the path is outside the project and temp folders, or is the project folder itself, any .git, or a git checkout or worktree, ask the person to delete it. If the command only mentions a delete, write that text with a file tool or leave it out.";
+    let advice = "Mainframe did not run this. It contains a delete, and Mainframe can't tell that it is safe. Nothing was changed. Write the delete again with plain rm, as a separate command with nothing else in it and with full, literal paths, on one line, without variables, wildcards, loops, links, comments or redirects. If the path is outside the project and temp folders, or is the project folder itself, any .git, or a git checkout or worktree, ask the person to delete it. If the command only mentions a delete, write that text with a file tool or leave it out.";
     answered(json!({"behavior": "deny", "toolUseID": "tu-1", "message": advice}))
 }
 
@@ -21,7 +21,10 @@ async fn a_shell_command_is_refused_only_when_its_delete_is_unclear() {
     let cases = [
         ("Bash", "echo ${(M)F:#x}", Some(UNREADABLE), None, Allowed),
         ("Monitor", "echo ${(M)F:#x}", Some(UNREADABLE), None, Allowed),
-        ("Bash", "echo ${(M)F:#x}; rm -rf /tmp/mf/a", Some(not_ruled_out), None, Allowed),
+        ("Bash", "rm -rf /tmp/mf/a", Some(not_ruled_out), None, Allowed),
+        ("Bash", "echo ${(M)F:#x}; rm -rf /tmp/mf/a", Some(not_ruled_out), None, Refused),
+        ("PowerShell", "gci /tmp | del", Some(UNREADABLE), None, Refused),
+        ("Bash", "echo ${(M)F:#x} del", Some(UNREADABLE), None, Allowed),
         ("Bash", "rm -rf ~", Some("Dangerous rm operation on critical path: /Users/x"), wide, Refused),
         ("Bash", "rm -rf \"$X\"/*", Some("Dangerous rm operation on possibly-empty variable path: ${…}/*"), wide, Refused),
         ("Bash", "rm -rf /tmp", Some("Dangerous rm operation on critical path: /tmp"), None, Refused),

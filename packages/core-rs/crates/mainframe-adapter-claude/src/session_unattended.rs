@@ -2,6 +2,7 @@
 
 use super::prompt::permission_line;
 use super::*;
+use crate::cli_capabilities::reports_user_asks;
 use mainframe_types::adapter::ControlRequest;
 
 #[path = "session_unattended_deletes.rs"]
@@ -9,7 +10,7 @@ mod deletes;
 
 /// The tools whose input is a shell `command`.
 const SHELL_TOOLS: [&str; 3] = ["Bash", "Monitor", "PowerShell"];
-const REFUSAL: &str = "Mainframe did not run this. It contains a delete, and Mainframe can't tell that it is safe. Nothing was changed. Write the delete again as a separate command with full, literal paths, on one line, without variables, wildcards, loops, links, comments or redirects. If the path is outside the project and temp folders, or is the project folder itself, any .git, or a git checkout or worktree, ask the person to delete it. If the command only mentions a delete, write that text with a file tool or leave it out.";
+const REFUSAL: &str = "Mainframe did not run this. It contains a delete, and Mainframe can't tell that it is safe. Nothing was changed. Write the delete again with plain rm, as a separate command with nothing else in it and with full, literal paths, on one line, without variables, wildcards, loops, links, comments or redirects. If the path is outside the project and temp folders, or is the project folder itself, any .git, or a git checkout or worktree, ask the person to delete it. If the command only mentions a delete, write that text with a file tool or leave it out.";
 
 /// How sure Mainframe is that the CLI runs in `bypassPermissions`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -41,23 +42,32 @@ impl Bypass {
 }
 
 impl ClaudeSession {
-    /// Reads the mode of an `init` or `status` event. Only a `status` may leave it out.
+    /// Reads the mode of an `init` or `status` event, and the version of an `init`. Only a
+    /// `status` may leave the mode out.
     pub(crate) fn note_reported_bypass(&self, event: &Value) {
         let mode = event.get("permissionMode");
-        if mode.is_some() || event["subtype"] == "init" {
+        let init = event["subtype"] == "init";
+        let mut report = self.permission_report.lock_recover();
+        if mode.is_some() || init {
             let bypass = mode.is_some_and(|mode| mode == "bypassPermissions");
-            self.permission_report
-                .lock_recover()
-                .bypass
-                .reported(bypass);
+            report.bypass.reported(bypass);
+        }
+        if init {
+            // The installed CLI can change under its path, so only the running one counts.
+            let version = event["claude_code_version"].as_str();
+            report.user_asks = version.is_some_and(reports_user_asks);
         }
     }
 
     /// Whether the request was answered here. When it was not, the person has to.
     pub(crate) fn answer_safety_check(&self, details: &Value, request: &ControlRequest) -> bool {
-        let Some(behavior) = self.behavior_for(details, request) else {
+        // Checked before the paths are, so a slow disk holds up no other mode.
+        if !is_answerable(details, &request.tool_name)
+            || !self.is_unattended(&self.base_permission_mode.lock_recover())
+        {
             return false;
-        };
+        }
+        let behavior = self.behavior_for(details, request);
         if !self.answer_if_unattended(behavior, request) {
             return false;
         }
@@ -73,45 +83,44 @@ impl ClaudeSession {
         true
     }
 
-    /// `None` leaves the request to the person.
-    fn behavior_for(&self, details: &Value, request: &ControlRequest) -> Option<ControlBehavior> {
-        let tool = request.tool_name.as_str();
-        if matches!(tool, "" | "AskUserQuestion" | "ExitPlanMode") || something_else_asked(details)
-        {
-            return None;
+    /// Whether the CLI runs in Unattended and says when the person's own rules asked too.
+    fn is_unattended(&self, base_mode: &str) -> bool {
+        let report = self.permission_report.lock_recover();
+        if base_mode != "bypassPermissions" || report.bypass != Bypass::Confirmed {
+            return false;
         }
-        let shell = SHELL_TOOLS.contains(&tool);
-        let flagged = flags_a_delete(details);
-        match details["decision_reason_type"].as_str()? {
-            "safetyCheck" if !shell => Some(ControlBehavior::Allow),
-            "safetyCheck" => {
-                let command = request.input.get("command").and_then(Value::as_str);
+        if !report.user_asks {
+            tracing::warn!(
+                session_id = %self.id,
+                "Claude's safety checks still ask in Unattended. Its version is unknown or older than 2.1.345"
+            );
+        }
+        report.user_asks
+    }
+
+    fn behavior_for(&self, details: &Value, request: &ControlRequest) -> ControlBehavior {
+        let tool = request.tool_name.as_str();
+        if !SHELL_TOOLS.contains(&tool) {
+            return ControlBehavior::Allow;
+        }
+        let command = request.input.get("command").and_then(Value::as_str);
+        // The other type can hide the person's ask rule, which the rewritten delete raises again.
+        let may_run = details["decision_reason_type"] == "safetyCheck"
+            && command.is_some_and(|command| {
                 let places = deletes::Places::of_chat(&self.project_path);
-                let may_run = command.is_some_and(|text| deletes::may_run(text, flagged, &places));
-                Some(if may_run {
-                    ControlBehavior::Allow
-                } else {
-                    ControlBehavior::Deny
-                })
-            }
-            // This type can hide the person's ask rule, which the rewritten delete raises again.
-            "subcommandResults" if shell && flagged => Some(ControlBehavior::Deny),
-            _ => None,
+                deletes::may_run(tool, command, flags_a_delete(details), &places)
+            });
+        if may_run {
+            ControlBehavior::Allow
+        } else {
+            ControlBehavior::Deny
         }
     }
 
     fn answer_if_unattended(&self, behavior: ControlBehavior, request: &ControlRequest) -> bool {
         // Held over the write, so the answer can't follow a switch to another mode.
         let base = self.base_permission_mode.lock_recover();
-        let bypass = self.permission_report.lock_recover().bypass;
-        if *base != "bypassPermissions" || bypass != Bypass::Confirmed {
-            return false;
-        }
-        if !self.reports_user_asks.load(Ordering::SeqCst) {
-            tracing::warn!(
-                session_id = %self.id,
-                "Claude's safety checks still ask in Unattended. Its version is unknown or older than 2.1.345"
-            );
+        if !self.is_unattended(&base) {
             return false;
         }
         let answer = if behavior == ControlBehavior::Allow {
@@ -131,6 +140,18 @@ impl ClaudeSession {
             let answer = permission_line(&request.request_id, answer);
             self.queue_stdin(&stdin, answer).is_ok()
         })
+    }
+}
+
+/// Whether Mainframe may answer such a request in Unattended.
+fn is_answerable(details: &Value, tool: &str) -> bool {
+    if matches!(tool, "" | "AskUserQuestion" | "ExitPlanMode") || something_else_asked(details) {
+        return false;
+    }
+    match details["decision_reason_type"].as_str() {
+        Some("safetyCheck") => true,
+        Some("subcommandResults") => SHELL_TOOLS.contains(&tool) && flags_a_delete(details),
+        _ => false,
     }
 }
 

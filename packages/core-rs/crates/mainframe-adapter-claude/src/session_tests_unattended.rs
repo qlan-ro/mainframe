@@ -38,13 +38,13 @@ impl Chat {
     async fn after(steps: &[Step]) -> Self {
         let session = session();
         let stdin = spawned_with_stdin(&session);
-        session.reports_user_asks.store(true, Ordering::SeqCst);
         let sink = RecordingSink::default();
         let mut chat = Self {
             session,
             stdin,
             sink,
         };
+        chat.feed(json!({"type": "system", "subtype": "init", "claude_code_version": "2.1.345"}));
         for step in steps {
             chat.take(*step).await;
         }
@@ -261,39 +261,7 @@ async fn an_answer_that_cannot_be_written_asks_the_person() {
 }
 
 #[cfg(unix)]
-#[tokio::test]
-async fn a_launched_chat_allows_a_safety_check_only_on_a_version_that_reports_the_persons_asks() {
-    const SCRIPT: &str = "[ \"$1\" = --version ] && exec cat \"$0.version\"\nexec sleep 30";
-    for (version, plan, allowed) in [
-        ("2.1.345 (Claude Code)", false, true),
-        ("2.1.345 (Claude Code)", true, false),
-        ("2.1.344 (Claude Code)", false, false),
-        ("unreadable", false, false),
-    ] {
-        let dir = tempfile::tempdir().unwrap();
-        let cli = dir.path().join("claude");
-        std::fs::write(dir.path().join("claude.version"), version).unwrap();
-        mainframe_runtime::test_support::write_shell_script(&cli, SCRIPT).unwrap();
-        let session = session_in(dir.path().to_str().unwrap());
-        let mut options = spawn_opts(Some(Yolo));
-        options.plan_mode = Some(plan);
-        options.executable_path = Some(cli.to_str().unwrap().into());
-        session.spawn(options, None).await.unwrap();
-        let (tx, stdin) = StdinTx::channel(1);
-        session.set_stdin_for_test(Some(tx));
-        let sink = RecordingSink::default();
-        let mut chat = Chat {
-            session,
-            stdin,
-            sink,
-        };
-        let mode = if plan { "plan" } else { "bypassPermissions" };
-        chat.feed(json!({"type": "system", "subtype": "init", "permissionMode": mode}));
-        let request = safety_check("Bash", json!({}));
-        assert_eq!(chat.allows(request), allowed, "{version}, plan: {plan}");
-        chat.session.kill().await.unwrap();
-    }
-}
-
+#[path = "session_tests_unattended_launch.rs"]
+mod launch;
 #[path = "session_tests_unattended_shell.rs"]
 mod shell;

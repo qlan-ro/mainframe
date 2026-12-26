@@ -1,144 +1,110 @@
-//! Whether a shell command's deletes are spelled out and stay in a safe folder. A guard
-//! against accidents, not a wall. It reads just enough shell to refuse when in doubt.
+//! Whether a shell command is only plain deletes in a safe folder. A guard against
+//! accidents, not a wall. Anything beside the deletes could change what their paths mean.
 
 use std::fs::Metadata;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-const DELETES: [&str; 5] = ["rm", "rmdir", "unlink", "shred", "srm"];
-/// Words after which a simple command starts.
-const LEADS: [&str; 9] = [
-    "do", "then", "else", "if", "elif", "while", "until", "{", "!",
+/// Matched in any case, because a Mac's disk finds `RM` too.
+const DELETES: [&str; 11] = [
+    "rm",
+    "rmdir",
+    "unlink",
+    "shred",
+    "srm",
+    "-delete",
+    "remove-item",
+    "rimraf",
+    "rmtree",
+    "rmsync",
+    "rm_rf",
 ];
+/// Too common as words to look for in other shells.
+const POWERSHELL_DELETES: [&str; 4] = ["ri", "rd", "del", "erase"];
 const BLANK: [char; 2] = [' ', '\t'];
 
 /// `flagged`: Claude Code said the command holds a dangerous delete.
-pub(super) fn may_run(command: &str, flagged: bool, places: &Places) -> bool {
-    let named = count_words(command, |word| DELETES.contains(&word) || word == "-delete");
-    if named == 0 {
+pub(super) fn may_run(tool: &str, command: &str, flagged: bool, places: &Places) -> bool {
+    if !names_a_delete(tool, command) {
         return !flagged;
     }
-    // A link made first could lead the delete elsewhere.
-    if count_words(command, |word| word == "ln") > 0 {
-        return false;
-    }
-    let spelled_out = spelled_out_deletes(command);
-    spelled_out.len() == named && spelled_out.iter().flatten().all(|path| places.hold(path))
+    only_plain_deletes(command).is_some_and(|paths| paths.iter().all(|path| places.hold(path)))
 }
 
-/// Matching words anywhere in the text, quotes and heredocs included.
-fn count_words(command: &str, matches: impl Fn(&str) -> bool) -> usize {
+/// Looks anywhere in the text, quotes and heredocs included.
+fn names_a_delete(tool: &str, command: &str) -> bool {
     let in_word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-');
     // In quoted code `\nrm` is a line break and then `rm`.
     let text = command.replace("\\n", " ").replace("\\t", " ");
-    text.split(|c| !in_word(c))
-        .filter(|word| matches(word))
-        .count()
+    text.to_ascii_lowercase()
+        .split(|c| !in_word(c))
+        .any(|word| {
+            DELETES.contains(&word) || (tool == "PowerShell" && POWERSHELL_DELETES.contains(&word))
+        })
 }
 
-/// The paths of each delete that starts a simple command and names only literal, absolute paths.
-fn spelled_out_deletes(command: &str) -> Vec<Vec<String>> {
-    let mut found = Vec::new();
-    let mut heredocs = Vec::new();
-    let mut rest = command;
-    let mut starts = true;
-    while let Some(next) = rest.chars().next() {
-        let after = &rest[next.len_utf8()..];
-        if next == '\n' {
-            rest = skip_heredocs(after, &mut heredocs);
-            starts = true;
-        } else if next.is_whitespace() {
-            rest = after;
-        } else if let Some(joined) = rest.strip_prefix("\\\n") {
-            rest = joined;
-        } else if matches!(next, ';' | '&' | '|' | '(') {
-            rest = after;
-            starts = true;
-        } else if next == '#' {
-            rest = &rest[rest.find('\n').unwrap_or(rest.len())..];
-        } else if let Some(redirect) = rest.strip_prefix("<<") {
-            rest = read_heredoc(redirect, &mut heredocs);
-        } else if matches!(next, ')' | '<' | '>') {
-            rest = after;
-            starts = false;
-        } else {
-            let (word, tail) = rest.split_at(word_length(rest));
-            rest = tail;
-            if starts && DELETES.contains(&word) {
-                found.extend(literal_paths(tail));
-            }
-            starts &= LEADS.contains(&word);
-        }
+/// Every path deleted, when the command is nothing but plain deletes one after another.
+fn only_plain_deletes(command: &str) -> Option<Vec<String>> {
+    let mut paths = Vec::new();
+    let mut rest = command.trim_ascii();
+    while !rest.is_empty() {
+        rest = plain_delete(rest, &mut paths)?.trim_ascii_start();
     }
-    found
+    Some(paths)
+}
+
+/// Reads one delete with only known flags and literal, absolute paths. Returns what follows it.
+fn plain_delete<'a>(command: &'a str, paths: &mut Vec<String>) -> Option<&'a str> {
+    let (name, mut rest) = command.split_at(word_length(command));
+    if !matches!(name, "rm" | "rmdir" | "unlink") {
+        return None;
+    }
+    let before = paths.len();
+    let mut flags_ended = false;
+    loop {
+        rest = rest.trim_start_matches(BLANK);
+        let end = ["&&", ";", "\n"]
+            .iter()
+            .find_map(|end| rest.strip_prefix(end));
+        if let Some(rest) = end.or(rest.is_empty().then_some(rest)) {
+            return (paths.len() > before).then_some(rest);
+        }
+        let (word, tail) = rest.split_at(word_length(rest));
+        rest = tail;
+        // After the first path, a Mac's `rm` takes a flag for a file too.
+        if flags_ended || !is_flag(name, word) {
+            flags_ended = true;
+            paths.push(literal_path(word)?);
+        }
+        flags_ended |= word == "--";
+    }
+}
+
+/// `rmdir -p` would also remove the folders above, so only `rm` gets flags.
+fn is_flag(name: &str, word: &str) -> bool {
+    let short = |flags: &str| !flags.is_empty() && flags.chars().all(|flag| "rRfdv".contains(flag));
+    let long = ["--recursive", "--force", "--dir", "--verbose"];
+    word == "--"
+        || (name == "rm" && (long.contains(&word) || word.strip_prefix('-').is_some_and(short)))
 }
 
 /// The bytes up to the end of a word, its quoted parts included.
 fn word_length(text: &str) -> usize {
     let mut quote = None;
-    let mut escaped = false;
-    for (at, c) in text.char_indices() {
-        match quote {
-            _ if escaped => escaped = false,
-            Some('\'') if c != '\'' => {}
-            _ if c == '\\' => escaped = true,
-            Some(open) if c == open => quote = None,
-            Some(_) => {}
-            None if matches!(c, '\'' | '"') => quote = Some(c),
-            None if c.is_whitespace() || ";&|()<>".contains(c) => return at,
-            None => {}
-        }
-    }
-    text.len()
-}
-
-/// Notes the heredoc that `<<` opened. `<<<` opens none.
-fn read_heredoc<'a>(redirect: &'a str, heredocs: &mut Vec<String>) -> &'a str {
-    if let Some(here_string) = redirect.strip_prefix('<') {
-        return here_string;
-    }
-    let redirect = redirect.strip_prefix('-').unwrap_or(redirect);
-    let redirect = redirect.trim_start_matches(BLANK);
-    let (end, rest) = redirect.split_at(word_length(redirect));
-    heredocs.push(end.replace(['\'', '"', '\\'], ""));
-    rest
-}
-
-fn skip_heredocs<'a>(mut rest: &'a str, heredocs: &mut Vec<String>) -> &'a str {
-    for end in heredocs.drain(..) {
-        loop {
-            let (line, tail) = rest.split_once('\n').unwrap_or((rest, ""));
-            rest = tail;
-            if line.trim_start_matches('\t') == end || tail.is_empty() {
-                break;
+    let ends = |c: char| match quote {
+        Some(open) => {
+            if c == open {
+                quote = None;
             }
+            false
         }
-    }
-    rest
-}
-
-/// What follows a delete word, when it is only plain flags and literal, absolute paths.
-fn literal_paths(mut arguments: &str) -> Option<Vec<String>> {
-    let mut paths = Vec::new();
-    loop {
-        let next = arguments.trim_start_matches(BLANK);
-        if next.starts_with("&>") {
-            return None;
+        None if matches!(c, '\'' | '"') => {
+            quote = Some(c);
+            false
         }
-        if next.is_empty() || next.starts_with(['\n', ';', '&', '|', ')']) {
-            return (!paths.is_empty()).then_some(paths);
-        }
-        if next.len() == arguments.len() {
-            return None;
-        }
-        let (word, tail) = next.split_at(word_length(next));
-        arguments = tail;
-        let is_flag =
-            word.starts_with('-') && word.chars().all(|c| c.is_ascii_alphabetic() || c == '-');
-        if !is_flag {
-            paths.push(literal_path(word)?);
-        }
-    }
+        None => c.is_whitespace() || ";&|()<>".contains(c),
+    };
+    text.find(ends).unwrap_or(text.len())
 }
 
 fn literal_path(word: &str) -> Option<String> {
@@ -148,7 +114,7 @@ fn literal_path(word: &str) -> Option<String> {
         match quote {
             Some(open) if c == open => quote = None,
             None if matches!(c, '\'' | '"') => quote = Some(c),
-            _ if "$`~*?[]{}\\\n".contains(c) => return None,
+            _ if c.is_control() || "$`~*?[]{}\\".contains(c) => return None,
             None if !c.is_alphanumeric() && !"/._-+=:,@%".contains(c) => return None,
             _ => path.push(c),
         }
