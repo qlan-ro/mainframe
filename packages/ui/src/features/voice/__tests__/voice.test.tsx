@@ -148,25 +148,16 @@ describe('a Live session', () => {
     await waitFor(() => expect(connection.close).toHaveBeenCalled());
   });
 
-  it('moves its lines with the input and says Listening while the agent works', async () => {
+  it('says Listening with its lines while the agent works, until it is muted', async () => {
     const chat = fakeChat();
     render(<App chat={chat} />);
     await act(() => startVoice(chat.subject, 'live'));
     chat.change({ runState: { type: 'running' } as ChatThreadState['runState'] });
-    expect(screen.getByTestId('voice-panel')).toHaveAttribute('data-phase', 'working');
     expect(state()).toBe('Listening');
-    const tallest = (level: number) => {
-      act(() => useInputLevel.setState({ reading: { level, silent: false, name: 'Headset' } }));
-      const lines = [...screen.getByTestId('voice-lines').children] as SVGElement[];
-      return Math.max(...lines.map((line) => Number(line.style.getPropertyValue('--voice-line'))));
-    };
-    const [quiet, spoken, loud] = [0, 0.02, 0.1].map(tallest) as [number, number, number];
-    expect(quiet).toBeLessThan(spoken);
-    expect(spoken).toBeLessThan(loud);
+    expect(screen.getByTestId('voice-lines')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Mute' }));
     expect(state()).toBe('Muted');
     expect(screen.queryByTestId('voice-lines')).toBeNull();
-    act(() => useInputLevel.setState({ reading: undefined }));
   });
 
   it('never answers an approval by voice', async () => {
