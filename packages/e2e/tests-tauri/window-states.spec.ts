@@ -1,5 +1,5 @@
 /**
- * §window-states — the first-run tutorial tour and the connection overlay for app-tauri browser mode.
+ * §window-states — contextual tips and reconnect notices for app-tauri browser mode.
  *
  * Spec: docs/plans/2026-07-03-tauri-e2e-test-plan.md #31 (Cluster D, P3).
  * UI-only surface — no recording needed (no agent turn is ever sent).
@@ -11,7 +11,7 @@
  *
  * Testid reference (verified against source):
  *   tour-label-card — a contextual tip
- *   connection-overlay                  — ConnectionOverlay (default testId, App.tsx local-disconnect usage)
+ *   sidebar-footer — short reconnect notice
  *
  * Not asserted (verified absent / not reachable from browser-mode e2e — see report):
  *   - ErrorState (`error-state-root` etc.) — no deliberate crash route exists to trip
@@ -44,9 +44,9 @@ test('a first project leaves the window ready to use without a tour', async () =
   }
 });
 
-// ─── §window-states Connection overlay ───────────────────────────────────────
+// ─── §window-states Connection notice ───────────────────────────────────────
 
-test.describe('§window-states Connection overlay', () => {
+test.describe('§window-states Connection notice', () => {
   let app: TauriAppFixture;
 
   test.beforeAll(async () => {
@@ -57,7 +57,7 @@ test.describe('§window-states Connection overlay', () => {
     await closeTauriApp(app);
   });
 
-  test('a local daemon health outage shows the reconnect overlay; recovery hides it', async () => {
+  test('a local outage leaves the window available while reconnecting', async () => {
     const { page } = app;
 
     await expect(page.getByTestId('connection-overlay')).toHaveCount(0);
@@ -72,12 +72,12 @@ test.describe('§window-states Connection overlay', () => {
     // leaks to any other describe (page/route scope dies with this describe's afterAll).
     await page.route('**/health', (route) => route.abort());
 
-    await expect(page.getByTestId('connection-overlay')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('connection-overlay')).toContainText('Reconnecting to daemon');
-
+    const footer = page.getByTestId('sidebar-footer');
+    await expect(footer).toContainText('Reconnecting…', { timeout: 15000 });
+    await expect(page.getByTestId('connection-overlay')).toHaveCount(0);
     await page.unroute('**/health');
-
-    await expect(page.getByTestId('connection-overlay')).toHaveCount(0, { timeout: 15_000 });
+    await expect(footer).not.toContainText('Reconnecting…', { timeout: 15000 });
+    await expect(page.getByText('This Mac is offline. Reconnecting…')).toHaveCount(0);
   });
 });
 

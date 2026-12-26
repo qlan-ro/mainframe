@@ -24,7 +24,7 @@ test.describe('§title-bar — separators stand on the column edges', () => {
 
   test('keeps view controls in the title row and takes usage away with the sidebar', async () => {
     const { page } = app;
-    await expect(page.getByTestId('title-bar').getByTestId('surface-rail-workspace')).toBeVisible();
+    await expect(page.getByTestId('surface-rail-workspace')).toBeVisible();
     await page.getByTestId('surface-rail-workspace').click();
     await expect(page.getByTestId('title-bar').getByTestId('main-toolbar-search')).toBeVisible();
     await page.keyboard.press('ControlOrMeta+B');
@@ -89,7 +89,7 @@ test.describe('§title-bar — segments at their limits', () => {
         sidebarOff: box('[data-testid="main-surface-shell"]').left - box('[data-window-sidebar]').right,
         workspaceOff: panel.left - box('[data-surface="workspace"] header').left,
         panelOverflow: panel.right - window.innerWidth,
-        togglesOverflow: box('[data-testid="surface-rail"]').right - window.innerWidth,
+        togglesOverflow: box('[data-testid="surface-rail-workspace"]').right - window.innerWidth,
       };
     });
 

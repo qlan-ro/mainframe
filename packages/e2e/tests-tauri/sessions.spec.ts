@@ -191,7 +191,7 @@ test.describe('§45 Sessions panel', () => {
     const rows = page.getByTestId('sessions-row');
     const countBefore = await rows.count();
 
-    // Hover the first row and click the archive action.
+    const archived = page.waitForResponse((response) => response.url().endsWith('/archive'));
     await rows.first().hover();
     await page
       .getByTestId('sessions-row-action-archive')
@@ -201,6 +201,7 @@ test.describe('§45 Sessions panel', () => {
     // A chat with NO worktree has nothing to decide, so it archives with no prompt.
     await expect(rows).toHaveCount(countBefore - 1, { timeout: 10_000 });
     await expect(page.getByTestId('sessions-archive-confirm-dialog')).toHaveCount(0);
+    expect((await archived).ok()).toBe(true);
   });
 
   // SP9: view and restore an archived session.
