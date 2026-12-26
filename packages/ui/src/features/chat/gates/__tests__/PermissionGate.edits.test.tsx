@@ -103,3 +103,14 @@ it('names the notebook a cell edit changes', () => {
   show(gate({ notebook_path: '/repo/quota.ipynb', new_source: '' }, { toolName: 'NotebookEdit' }));
   expect(screen.getByText('NotebookEdit: /repo/quota.ipynb')).toBeVisible();
 });
+
+it('warns of the whole folder in the reader as on the card', () => {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 0, 0));
+  const input = { ...change('/work/shared/a.ts', 'add', 'x\n'), grantRoot: '/work/shared' };
+  show(gate(input, { toolName: 'file_change' }));
+  readNext('the change');
+
+  const warning = 'Accepting may also let the agent write anywhere in /work/shared for this session.';
+  expect(screen.getByTestId('chat-permission-folder').textContent).toBe(warning);
+  expect(readNext('the folder')).toBe(warning);
+});
