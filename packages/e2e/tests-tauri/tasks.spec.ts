@@ -119,13 +119,12 @@ test.describe('§tasks', () => {
 
   // ─── Quick-create (⌘⇧T) ─────────────────────────────────────────────────
 
-  test('quick dialog creates task #1 from title + body + priority', async () => {
+  test('quick dialog creates task #1 from title and details', async () => {
     const { page } = app;
     await openQuickDialog(page);
 
     await page.getByTestId('tasks-quick-title').fill('Fix the login redirect');
     await page.getByTestId('tasks-quick-body').fill('Redirect loops back to /login after SSO callback.');
-    await page.getByTestId('tasks-quick-priority-high').click();
     await page.getByTestId('tasks-quick-create').click();
 
     await expect(page.getByTestId('tasks-quick-dialog')).toHaveCount(0, { timeout: 5_000 });
@@ -215,6 +214,7 @@ test.describe('§tasks', () => {
 
     await page.getByTestId('tasks-card-1').hover();
     await page.getByTestId('tasks-card-1').click();
+    await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Fix the login redirect');
 
     await selectOption(page, 'tasks-edit-type', 'Enhancement');
@@ -241,6 +241,7 @@ test.describe('§tasks', () => {
     // Reopen to confirm persistence.
     await page.getByTestId('tasks-card-1').hover();
     await page.getByTestId('tasks-card-1').click();
+    await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Fix the login redirect');
     await expect(page.getByTestId('tasks-edit-assignees')).toHaveValue('alice, bob');
     await expect(page.getByTestId('tasks-edit-milestone')).toHaveValue('v1.0');
@@ -262,6 +263,7 @@ test.describe('§tasks', () => {
 
     await page.getByTestId('tasks-card-1').hover();
     await page.getByTestId('tasks-card-1').click();
+    await page.getByTestId('tasks-read-edit').click();
     await page.getByTestId('tasks-dep-input').click();
     await page.getByTestId('tasks-dep-opt-2').click();
     await expect(page.getByTestId('tasks-dep-pill-2')).toBeVisible();
@@ -271,6 +273,7 @@ test.describe('§tasks', () => {
     // Reopen — dependency persisted.
     await page.getByTestId('tasks-card-1').hover();
     await page.getByTestId('tasks-card-1').click();
+    await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-dep-pill-2')).toBeVisible({ timeout: 5_000 });
     await page.getByTestId('tasks-dep-remove-2').click();
     await expect(page.getByTestId('tasks-dep-pill-2')).toHaveCount(0);
@@ -280,6 +283,7 @@ test.describe('§tasks', () => {
     // Reopen — removal persisted.
     await page.getByTestId('tasks-card-1').hover();
     await page.getByTestId('tasks-card-1').click();
+    await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-dep-pill-2')).toHaveCount(0, { timeout: 5_000 });
     await page.getByTestId('tasks-edit-cancel').click();
 
@@ -294,6 +298,7 @@ test.describe('§tasks', () => {
 
     await page.getByTestId('tasks-card-1').hover();
     await page.getByTestId('tasks-card-1').click();
+    await page.getByTestId('tasks-read-edit').click();
 
     await expect(attachmentTiles(page)).toHaveCount(0);
     const chooserPromise = page.waitForEvent('filechooser');
@@ -318,18 +323,25 @@ test.describe('§tasks', () => {
 
     await openQuickDialog(page);
     await page.getByTestId('tasks-quick-title').fill('Alpha bug report');
-    await page.getByTestId('tasks-quick-bug').click();
-    await page.getByTestId('tasks-quick-priority-high').click();
     await page.getByTestId('tasks-quick-create').click();
     await expect(page.getByTestId('tasks-quick-dialog')).toHaveCount(0, { timeout: 5_000 });
 
     await openQuickDialog(page);
     await page.getByTestId('tasks-quick-title').fill('Beta enhancement idea');
-    await page.getByTestId('tasks-quick-priority-low').click();
     await page.getByTestId('tasks-quick-create').click();
     await expect(page.getByTestId('tasks-quick-dialog')).toHaveCount(0, { timeout: 5_000 });
 
     await openBoard(page);
+    for (const [number, priority] of [
+      [3, 'High'],
+      [4, 'Low'],
+    ] as const) {
+      await page.getByTestId(`tasks-card-${number}`).click();
+      await page.getByTestId('tasks-read-edit').click();
+      if (number === 3) await selectOption(page, 'tasks-edit-type', 'Bug');
+      await selectOption(page, 'tasks-edit-priority', priority);
+      await page.getByTestId('tasks-edit-save').click();
+    }
     await page.getByTestId('tasks-sidebar-new').click();
     await page.getByTestId('tasks-edit-title').fill('Zulu security review');
     await selectOption(page, 'tasks-edit-type', 'Enhancement');
@@ -359,14 +371,14 @@ test.describe('§tasks', () => {
     // native DropdownMenu of checkbox items that `preventDefault()` on select (so
     // several filters can be ticked in one open); Escape is the deterministic close,
     // and the next click must not race the menu's exit.
-    await page.getByTestId('tasks-filter-priority').click();
+    await page.getByTestId('tasks-filter').click();
     await page.getByTestId('tasks-filter-opt-critical').click();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('tasks-filter-opt-critical')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-5')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-1')).toHaveCount(0);
     await expect(page.getByTestId('tasks-card-3')).toHaveCount(0);
-    await expect(page.getByTestId('tasks-filter-priority-count')).toHaveText('1');
+    await expect(page.getByTestId('tasks-filter-remove-priority')).toBeVisible();
 
     await page.getByTestId('tasks-filter-clear').click();
     await expect(page.getByTestId('tasks-card-1')).toBeVisible({ timeout: 5_000 });
@@ -447,8 +459,8 @@ test.describe('§tasks', () => {
     await expect(quickAdd).toHaveValue('');
     await expect(page.getByTestId('session-panel-task-row-6')).toHaveCount(0);
 
-    // Clicking a row opens the edit modal for that task.
     await page.getByTestId('session-panel-task-row-3').click();
+    await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Alpha bug report', { timeout: 5_000 });
     await page.getByTestId('tasks-edit-cancel').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
@@ -520,6 +532,7 @@ test.describe('§tasks', () => {
 
     await page.getByTestId('tasks-card-4').hover();
     await page.getByTestId('tasks-card-4').click();
+    await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Beta enhancement idea');
     await page.getByTestId('tasks-edit-delete').click();
     await page.getByTestId('tasks-delete-confirm-confirm').click();

@@ -110,31 +110,24 @@ export function TasksFilterBar(props: Props): React.ReactElement {
           )}
         </div>
 
-        {projects.length > 1 && (
-          <FilterMenu
-            label="Project"
-            options={projects}
-            selected={filters.projects}
-            onChange={(chosen) => onChange({ ...filters, projects: chosen })}
-          />
-        )}
-
-        {/* Type filter */}
-        <FilterMenu label="Type" options={typeOptions} selected={filters.types} onChange={handleTypeChange} />
-
-        {/* Priority filter */}
         <FilterMenu
-          label="Priority"
-          options={priorityOptions}
-          selected={filters.priorities}
-          onChange={handlePriorityChange}
+          groups={[
+            {
+              label: 'Project',
+              options: projects.length > 1 ? projects : [],
+              selected: filters.projects,
+              onChange: (chosen) => onChange({ ...filters, projects: chosen }),
+            },
+            { label: 'Type', options: typeOptions, selected: filters.types, onChange: handleTypeChange },
+            {
+              label: 'Priority',
+              options: priorityOptions,
+              selected: filters.priorities,
+              onChange: handlePriorityChange,
+            },
+            { label: 'Label', options: labelOptions, selected: filters.labels, onChange: handleLabelChange },
+          ]}
         />
-
-        {/* Labels filter (only when labels exist) */}
-        {labelOptions.length > 0 && (
-          <FilterMenu label="Label" options={labelOptions} selected={filters.labels} onChange={handleLabelChange} />
-        )}
-
         {/* Clear button */}
         {active && (
           <Button

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { within, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TasksFilterBar } from '../TasksFilterBar';
 import type { Todo } from '@/lib/api/todos';
@@ -57,23 +57,25 @@ function renderBar(filters: TodoFilters = EMPTY, allLabels: string[] = [], sort?
 describe('TasksFilterBar — filters', () => {
   it('names types and priorities as the rest of Tasks does', async () => {
     renderBar({ ...EMPTY, types: ['wont_fix'] });
-    await userEvent.click(screen.getByTestId('tasks-filter-type'));
-    expect(screen.getAllByRole('menuitemcheckbox').map((row) => row.textContent)).toEqual([
-      'Bug1',
-      'Feature1',
-      'Won’t fix',
-    ]);
+    await userEvent.click(screen.getByTestId('tasks-filter'));
+    expect(
+      within(screen.getByTestId('tasks-filter-type'))
+        .getAllByRole('menuitemcheckbox')
+        .map((row) => row.textContent),
+    ).toEqual(['Bug1', 'Feature1', 'Won’t fix']);
   });
 
-  it('shows no Clear, no count pill and no Label menu when nothing is filtered and no labels exist', () => {
+  it('shows no Clear, no count pill and no Label menu when nothing is filtered and no labels exist', async () => {
     renderBar();
+    await userEvent.click(screen.getByTestId('tasks-filter'));
     expect(screen.queryByTestId('tasks-filter-clear')).toBeNull();
     expect(screen.queryByTestId('tasks-filter-type-count')).toBeNull();
     expect(screen.queryByTestId('tasks-filter-label')).toBeNull();
   });
 
-  it('shows Clear for a type-only filter and the Label menu once labels exist', () => {
+  it('shows Clear for a type-only filter and the Label menu once labels exist', async () => {
     renderBar({ ...EMPTY, types: ['bug'] }, ['auth', 'ui']);
+    await userEvent.click(screen.getByTestId('tasks-filter'));
     expect(screen.getByTestId('tasks-filter-clear')).toBeTruthy();
     expect(screen.getByTestId('tasks-filter-label')).toBeTruthy();
   });
@@ -94,13 +96,14 @@ describe('TasksFilterBar — filters', () => {
 describe('TasksFilterBar — projects', () => {
   it('names projects as they are written and adds the picked one to the filter', async () => {
     const { onChange } = renderBar();
-    await userEvent.click(screen.getByTestId('tasks-filter-project'));
+    await userEvent.click(screen.getByTestId('tasks-filter'));
     await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /field_notes/ }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...EMPTY, projects: ['proj-1'] });
   });
 
-  it('offers no project filter when there is only one', () => {
+  it('offers no project filter when there is only one', async () => {
     renderBar(EMPTY, [], undefined, PROJECTS.slice(0, 1));
+    await userEvent.click(screen.getByTestId('tasks-filter'));
     expect(screen.queryByTestId('tasks-filter-project')).toBeNull();
   });
 });
