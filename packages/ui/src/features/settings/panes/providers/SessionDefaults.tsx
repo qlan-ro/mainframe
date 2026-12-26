@@ -1,10 +1,16 @@
 import { useState } from 'react';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
-import { PERMISSION_MODES } from '@/features/chat/composer/config-toolbar/permission-modes';
+import { PERMISSION_MODES, permissionLabel } from '@/features/chat/composer/config-toolbar/permission-modes';
 import { useSettingsStore } from '@/store/settings';
 import { updateProviderSettings } from '@/lib/api/settings';
 import { PickerRow } from '../shared/PickerRow';
+import { saveErrorMessage } from '../shared/SaveError';
 import { ToggleRow } from '../shared/ToggleRow';
+
+function autoDescription(fallback: string[]) {
+  if (fallback.length > 2) return 'Providers without Auto use Interactive.';
+  return fallback.map((name) => name + ' uses Interactive.').join(' ');
+}
 
 export function SessionDefaults({ adapters, port }: { adapters: AdapterInfo[]; port: number }) {
   const providers = useSettingsStore((s) => s.providers);
@@ -17,7 +23,8 @@ export function SessionDefaults({ adapters, port }: { adapters: AdapterInfo[]; p
     (a) =>
       (providers[a.id]?.defaultMode ?? 'default') !== (mode === 'auto' && !a.capabilities.autoMode ? 'default' : mode),
   );
-  const plan = adapters.filter((a) => a.capabilities.planMode);
+  const fallback = adapters.filter((a) => !a.capabilities.autoMode).map((a) => a.name);
+  const plan = adapters.filter((a) => a.capabilities.planMode).map((a) => providers[a.id]?.defaultPlanMode === 'true');
   return (
     <section>
       <h3 className="text-title font-semibold">New sessions</h3>
@@ -27,29 +34,69 @@ export function SessionDefaults({ adapters, port }: { adapters: AdapterInfo[]; p
         current={mixed ? 'mixed' : mode}
         options={[
           ...(mixed ? [{ id: 'mixed' as const, label: 'Varies by provider' }] : []),
-          ...PERMISSION_MODES.filter((m) => supported || m.id !== 'auto'),
+          ...PERMISSION_MODES.filter((m) => supported || m.id !== 'auto').map((m) =>
+            m.id === 'auto' && fallback.length
+              ? {
+                  ...m,
+                  description: m.description + '. ' + autoDescription(fallback),
+                }
+              : m,
+          ),
         ]}
         disabled={busy}
         onSelect={(defaultMode) => {
           if (defaultMode !== 'mixed') void save({ defaultMode });
         }}
       />
-      {!!plan.length && (
-        <ToggleRow
-          label="Start in Plan Mode"
-          description="Ask for a plan before work begins."
-          checked={plan.every((a) => providers[a.id]?.defaultPlanMode === 'true')}
-          disabled={busy}
-          testId="settings-plan-mode"
-          onChange={(on) => void save({ defaultPlanMode: on ? 'true' : 'false' })}
-        />
-      )}
+      {!!plan.length && <PlanDefault plan={plan} busy={busy} save={save} />}
       {error && (
         <p role="alert" className="text-meta text-fail">
           {error}
         </p>
       )}
     </section>
+  );
+}
+
+function PlanDefault({
+  plan,
+  busy,
+  save,
+}: {
+  plan: boolean[];
+  busy: boolean;
+  save: (change: ProviderConfig) => Promise<void>;
+}) {
+  const label = 'Start in Plan Mode';
+  const description = 'Ask for a plan before work begins.';
+  const change = (on: boolean) => void save({ defaultPlanMode: on ? 'true' : 'false' });
+  if (plan.some(Boolean) && !plan.every(Boolean))
+    return (
+      <PickerRow
+        label={label}
+        description={description}
+        current="mixed"
+        prefix="settings-plan-mode"
+        disabled={busy}
+        options={[
+          { id: 'mixed', label: 'Varies by provider' },
+          { id: 'on', label: 'On' },
+          { id: 'off', label: 'Off' },
+        ]}
+        onSelect={(value) => {
+          if (value !== 'mixed') change(value === 'on');
+        }}
+      />
+    );
+  return (
+    <ToggleRow
+      label={label}
+      description={description}
+      checked={plan.every(Boolean)}
+      disabled={busy}
+      testId="settings-plan-mode"
+      onChange={change}
+    />
   );
 }
 
@@ -68,12 +115,18 @@ function useDefaults(port: number, adapters: AdapterInfo[]) {
           await updateProviderSettings(port, a.id, patch);
           const store = useSettingsStore.getState();
           store.setProviderConfig(a.id, { ...store.providers[a.id], ...patch });
-        } catch {
-          failed.push(a.name);
+        } catch (reason) {
+          const saved = useSettingsStore.getState().providers[a.id];
+          const current = change.defaultMode
+            ? permissionLabel(saved?.defaultMode ?? 'default')
+            : saved?.defaultPlanMode === 'true'
+              ? 'on'
+              : 'off';
+          failed.push('Not saved for ' + a.name + '. Still ' + current + '. ' + saveErrorMessage(reason));
         }
       }),
     );
-    if (failed.length) setError('Not saved for ' + failed.join(', ') + '. Try again.');
+    if (failed.length) setError(failed.join(' '));
     setBusy(false);
   }
   return { busy, error, save };

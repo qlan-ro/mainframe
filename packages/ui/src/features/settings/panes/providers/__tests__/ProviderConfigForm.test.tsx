@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { resolveDraftDefaults } from '@/features/sessions/new-thread/resolve-draft-defaults';
 import { useSettingsStore } from '@/store/settings';
-import { ProviderConfigForm } from '../ProviderConfigForm';
+import { ProviderRow } from '../ProvidersPane';
 
 const save = vi.hoisted(() => vi.fn((): Promise<void> => Promise.resolve()));
 vi.mock('@/lib/use-cli-model', () => ({ useCliModel: () => null }));
@@ -25,12 +25,18 @@ function show({
   models = [opus, ...proxy] as object[],
   autoMode = undefined as unknown,
 }) {
-  useSettingsStore.setState({ providers: { [id]: config as ProviderConfig } });
-  const adapter = { id, capabilities: { planMode: true, autoMode }, models } as unknown as AdapterInfo;
+  useSettingsStore.setState({ selectedProvider: id, providers: { [id]: config as ProviderConfig } });
+  const adapter = {
+    id,
+    name: id,
+    installed: true,
+    capabilities: { planMode: true, autoMode },
+    models,
+  } as unknown as AdapterInfo;
   render(
     <>
       <SessionDefaults port={31415} adapters={[adapter]} />
-      <ProviderConfigForm port={31415} adapterId={id} label={id} adapter={adapter} />
+      <ProviderRow port={31415} adapter={adapter} />
     </>,
   );
   return adapter;
@@ -203,4 +209,24 @@ it.each([
   expect(!!screen.queryByRole('option', { name: 'Auto' })).toBe(autoMode === true);
   expect(offered('cliproxy-small-fast-model')).toBe(proxied.length > 0);
   expect(byId('cliproxy-status').textContent).toBe(status);
+});
+
+it('shows mixed plans, the Auto exception and the saved value after a partial failure', async () => {
+  const adapters = ['claude', 'codex'].map(
+    (id) =>
+      ({
+        id,
+        name: id === 'claude' ? 'Claude Code' : 'Codex',
+        capabilities: { planMode: true, autoMode: id === 'claude' },
+      }) as AdapterInfo,
+  );
+  useSettingsStore.setState({ providers: { claude: { defaultPlanMode: 'true', defaultMode: 'auto' } } });
+  render(<SessionDefaults port={31524} adapters={adapters} />);
+  expect(screen.getByText('Varies by provider')).toBeVisible();
+  expect(screen.getByText(/Codex uses Interactive/)).toBeVisible();
+  save.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('disk full'));
+  const on = pick('Start in Plan Mode', 'On');
+  await act(async () => fireEvent.click(on));
+  expect(screen.getByRole('alert')).toHaveTextContent(/Codex.*[Oo]ff.*disk full/);
+  expect(screen.getByText('Varies by provider')).toBeVisible();
 });

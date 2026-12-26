@@ -4,6 +4,10 @@ import { cn } from '../../../../lib/utils';
 import { useSettingsStore } from '../../../../store/settings';
 import { useAdapters } from '../../../../store/adapters';
 import { updateGeneralSettings } from '../../../../lib/api/settings';
+import { useLocalSetup } from '@/features/provider-setup/use-local-setup';
+import { ProviderCliVersion } from './ProviderCliVersion';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { SessionDefaults } from './SessionDefaults';
 import { saveErrorMessage } from '../shared/SaveError';
 import { ProviderConfigForm } from './ProviderConfigForm';
@@ -75,39 +79,64 @@ function cliStatus({ installed, executableSource }: AdapterInfo): CliStatus {
   return { text: executableSource === 'fallback' ? 'Installed' : 'Found on PATH', tone: 'ok' };
 }
 
-function ProviderRow({ adapter, port }: { adapter: AdapterInfo; port: number }) {
+type RowProps = { adapter: AdapterInfo; port: number; local?: ReturnType<typeof useLocalSetup> };
+
+export function ProviderRow({ adapter, port, local }: RowProps) {
   const { id, name } = adapter;
-  const selected = useSettingsStore((s) => s.selectedProvider);
+  const open = useSettingsStore((s) => s.selectedProvider === id);
   const select = useSettingsStore((s) => s.setSelectedProvider);
+  const [editing, setEditing] = useState(false);
   const executable = useSettingsStore((s) => s.providers[id]?.resolvedExecutable);
   const { text, tone } = cliStatus(adapter);
-  const open = selected === id;
+  const row = local?.rows.find((r) => r.provider === id);
+  const Chevron = open ? ChevronDown : ChevronRight;
+  const path = executable?.valid && adapter.installed ? executable.path : undefined;
+  const detail = path && executable?.version ? executable.version : text;
   return (
     <section className="border-t py-2">
-      <button
-        className="grid w-full gap-1 py-2 text-left focus-visible:focus-line"
-        data-testid={'settings-provider-header-' + id}
-        aria-expanded={open}
-        onClick={() => select(open ? null : id)}
-      >
-        <span className="text-title font-medium">{name}</span>
-        <span className={cn('text-meta break-all', tone === 'broken' ? 'text-fail' : 'text-muted-foreground')}>
-          {executable?.valid ? [executable.version, executable.path].filter(Boolean).join(' · ') : text}
-        </span>
-      </button>
-      {open && <ProviderConfigForm port={port} adapterId={id} label={name} adapter={adapter} />}
+      <ProviderCliVersion
+        port={port}
+        adapterId={id}
+        edit={() => {
+          select(id);
+          setEditing(true);
+        }}
+        header={(version) => (
+          <button
+            className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left focus-visible:focus-line"
+            data-testid={'settings-provider-header-' + id}
+            aria-expanded={open}
+            onClick={() => {
+              setEditing(false);
+              select(open ? null : id);
+            }}
+          >
+            <Chevron size={14} className="shrink-0 text-muted-foreground" />
+            <span className="grid min-w-0 gap-1">
+              <FadeLabel className="text-title font-medium">{name}</FadeLabel>
+              <FadeLabel className={cn('text-meta', tone === 'broken' ? 'text-fail' : 'text-muted-foreground')}>
+                {tone === 'ok' && version ? version : detail}
+                {row?.installed && row.account === 'signed-out' && tone === 'ok' && ' · Needs sign-in'}
+                {path && ' · ' + path}
+              </FadeLabel>
+            </span>
+          </button>
+        )}
+      />
+      {open && <ProviderConfigForm port={port} adapter={adapter} editing={editing} local={local} />}
     </section>
   );
 }
 
 export function ProvidersPane({ port }: ProvidersPaneProps) {
   const adapters = useAdapters();
+  const local = useLocalSetup();
   return (
     <div data-testid="settings-pane-providers" className="flex flex-col gap-3">
       <SessionDefaults adapters={adapters} port={port} />
       <DefaultProviderPicker port={port} />
       {adapters.map((adapter) => (
-        <ProviderRow key={adapter.id} adapter={adapter} port={port} />
+        <ProviderRow local={local} key={adapter.id} adapter={adapter} port={port} />
       ))}
     </div>
   );

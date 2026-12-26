@@ -1,4 +1,4 @@
-import { ProviderCliVersion } from './ProviderCliVersion';
+import type { useLocalSetup } from '@/features/provider-setup/use-local-setup';
 import { ProgramRepair } from './ProgramRepair';
 import { ProviderModel } from './ProviderModel';
 import { ToggleRow } from '../shared/ToggleRow';
@@ -15,25 +15,25 @@ import { useProviderConfig } from './use-provider-config';
 
 interface ProviderConfigFormProps {
   port: number;
-  adapterId: string;
-  label: string;
+  editing: boolean;
+  local?: ReturnType<typeof useLocalSetup>;
   adapter: AdapterInfo;
 }
 
 /** Mount it keyed by adapter: its error lines and drafts belong to one provider. */
-export function ProviderConfigForm({ port, adapterId, label, adapter: catalog }: ProviderConfigFormProps) {
+export function ProviderConfigForm({ port, adapter: catalog, editing, local }: ProviderConfigFormProps) {
+  const { id: adapterId, name: label } = catalog;
   const { config, errors, update } = useProviderConfig(port, adapterId);
   const cliModel = useCliModel(port, adapterId, undefined, undefined, undefined, config.executablePath ?? '');
   const adapter = withCliModel(catalog, cliModel);
   const conflicts = useConfigConflicts(port, adapterId);
   const defaultModel = selectedModel(adapter, config.defaultModel);
-  const [editing, setEditing] = useState(false);
+
   const field = { adapterId, config, errors, onChange: update };
 
   return (
     <div data-testid={`settings-pane-provider-${adapterId}`} className="flex flex-col gap-4">
-      <ProviderCliVersion port={port} adapterId={adapterId} edit={() => setEditing((v) => !v)} />
-      <ProgramRepair adapter={adapter} reset={() => update({ executablePath: '' })} />
+      <ProgramRepair local={local} adapter={adapter} reset={() => update({ executablePath: '' })} />
       {(editing || adapter.installed === false || errors.executablePath) && (
         <ExecutablePathField
           adapterId={adapterId}

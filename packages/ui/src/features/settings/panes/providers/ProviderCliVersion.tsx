@@ -1,6 +1,6 @@
 import { RowMenu } from '../shared/SettingRow';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { RotateCw } from 'lucide-react';
 import type { CliInstallMethod, ProviderCliStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { ProviderCliOutput } from './ProviderCliOutput';
 import { ProviderCliManualCommand } from './ProviderCliManualCommand';
 
 interface ProviderCliVersionProps {
+  header?: (version: ReactNode) => ReactNode;
   edit?: () => void;
   port: number;
   adapterId: string;
@@ -50,11 +51,15 @@ function useUpdate(port: number, adapterId: string) {
 
   return { status, checking, actionError, handleCheck, handleUpdate };
 }
-export function ProviderCliVersion({ port, adapterId, edit }: ProviderCliVersionProps) {
+export function ProviderCliVersion({ port, adapterId, edit, header }: ProviderCliVersionProps) {
   const { status, checking, actionError, handleCheck, handleUpdate } = useUpdate(port, adapterId);
   const menu = (
     <RowMenu label="Program options" testId={'settings-' + adapterId + '-program'}>
-      {edit && <DropdownMenuItem onSelect={edit}>Change program…</DropdownMenuItem>}
+      {edit && (
+        <DropdownMenuItem data-testid={'settings-' + adapterId + '-change-program'} onSelect={edit}>
+          Change program…
+        </DropdownMenuItem>
+      )}
       {status && (
         <DropdownMenuItem
           disabled={checking || status.update?.state === 'running'}
@@ -66,19 +71,24 @@ export function ProviderCliVersion({ port, adapterId, edit }: ProviderCliVersion
       )}
     </RowMenu>
   );
-  if (!status)
-    return edit ? (
-      <div className="group/row flex items-center justify-between text-meta text-muted-foreground">Program{menu}</div>
-    ) : null;
-
+  if (!status && !header) return null;
+  const version = status && <VersionDetails status={status} adapterId={adapterId} />;
   return (
-    <div data-testid={`settings-${adapterId}-cli-version`} className="group/row flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <VersionDetails status={status} adapterId={adapterId} />
+    <div data-testid={status && `settings-${adapterId}-cli-version`} className="group/row flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {header ? header(version) : version}
         {checking && <span role="status">Checking…</span>}
-        <UpdateAction adapterId={adapterId} status={status} handleUpdate={handleUpdate} />
+        {status && <UpdateAction adapterId={adapterId} status={status} handleUpdate={handleUpdate} />}
         {menu}
       </div>
+      {status && <UpdateDetails status={status} adapterId={adapterId} actionError={actionError} />}
+    </div>
+  );
+}
+
+function UpdateDetails({ status, adapterId, actionError }: VersionProps & { actionError: string | null }) {
+  return (
+    <>
       {status.updateAvailable && !status.canUpdate && (
         <ProviderCliManualCommand
           adapterId={adapterId}
@@ -90,7 +100,7 @@ export function ProviderCliVersion({ port, adapterId, edit }: ProviderCliVersion
       {actionError && <p className="text-xs text-fail">{actionError}</p>}
 
       <UpdateResult status={status} adapterId={adapterId} />
-    </div>
+    </>
   );
 }
 
@@ -112,6 +122,7 @@ function UpdateResult({ status, adapterId }: VersionProps) {
           {status.update.output && (
             <button
               type="button"
+              data-testid={'settings-' + adapterId + '-show-output'}
               onClick={() => setShowOutput((v) => !v)}
               className="self-start text-xs text-muted-foreground transition-colors hover:text-foreground"
             >
@@ -140,22 +151,21 @@ function UpdateResult({ status, adapterId }: VersionProps) {
 
 function VersionDetails({ status, adapterId }: VersionProps) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex items-center gap-2 text-sm">
-        <span data-testid={`settings-${adapterId}-cli-installed`} className="text-foreground">
-          Installed {status.installedVersion ?? '—'}
-        </span>
-        <span data-testid={`settings-${adapterId}-cli-latest`} className="text-muted-foreground">
-          {status.updateAvailable && status.latestVersion
-            ? `Latest ${status.latestVersion}`
+    <span className="text-meta text-muted-foreground">
+      <span data-testid={`settings-${adapterId}-cli-installed`}>Installed {status.installedVersion ?? '—'}</span>
+      {' · '}
+      {INSTALL_METHOD_LABEL[status.installMethod]}
+      {' · '}
+      <span data-testid={`settings-${adapterId}-cli-latest`}>
+        {status.updateAvailable && status.latestVersion
+          ? `Latest ${status.latestVersion}`
+          : status.checkFailed
+            ? 'Couldn’t check for updates'
             : status.latestVersion
               ? 'Up to date'
               : 'Latest unknown'}
-        </span>
-      </div>
-      <span className="text-xs text-muted-foreground">{INSTALL_METHOD_LABEL[status.installMethod]}</span>
-      {status.checkFailed && <span className="text-xs text-muted-foreground">Couldn&rsquo;t check for updates</span>}
-    </div>
+      </span>
+    </span>
   );
 }
 
@@ -164,13 +174,7 @@ function UpdateAction({ status, adapterId, handleUpdate }: VersionProps & { hand
   return (
     <>
       {status.updateAvailable && status.canUpdate && (
-        <Button
-          size="sm"
-          className="self-start"
-          data-testid={`settings-${adapterId}-cli-update-button`}
-          onClick={handleUpdate}
-          disabled={running}
-        >
+        <Button data-testid={`settings-${adapterId}-cli-update-button`} onClick={handleUpdate} disabled={running}>
           {running ? (
             <span className="flex items-center gap-1.5">
               <RotateCw className="animate-spin" size={14} />

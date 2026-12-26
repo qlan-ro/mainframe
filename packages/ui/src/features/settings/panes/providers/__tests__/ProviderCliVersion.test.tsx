@@ -30,9 +30,9 @@ it('appears with the daemon’s status, then checks for an update and starts it'
   expect(byId('version')).toBeNull();
   act(() => applyProviderCliStatus(status({ checkFailed: true })));
   expect(byId('installed')).toHaveTextContent('Installed 1.0.0');
-  expect(byId('latest')).toHaveTextContent('Up to date');
+  expect(byId('latest')).toHaveTextContent('Couldn’t check for updates');
   expect(byId('update-button')).toBeNull();
-  expect(screen.getByText('Couldn’t check for updates')).toHaveClass('text-muted-foreground');
+  expect(screen.queryByText('Up to date')).toBeNull();
 
   let found!: (value: ProviderCliStatus) => void;
   api.checkProviderCliUpdate.mockReturnValue(new Promise((resolve) => (found = resolve)));
