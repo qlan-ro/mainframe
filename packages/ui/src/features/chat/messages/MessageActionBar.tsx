@@ -21,14 +21,14 @@ import { AssistantForkAction } from './AssistantForkAction';
 import { TurnBookmarkButton, TurnBookmarkMenuItem, useTurnBookmarkAction } from './TurnBookmarkAction';
 
 import { NativeMessageActions } from './native-message-actions';
-import { NativeMessageActionButton } from './NativeMessageActionButton';
+import { NativeMessageActionButton, plainReply } from './NativeMessageActionButton';
 
 // ── Copy button — shows check icon while in copied state ─────────────────────
 
 const COPIED_MS = 3000;
 
 /** Copies the whole reply, which the primitive can't: it knows one message. */
-const CopyButton: FC = () => {
+const CopyButton: FC<{ plain?: boolean }> = ({ plain }) => {
   const replyText = useReplyText();
   const [status, setStatus] = useState('');
   const copied = status === 'Copied';
@@ -36,7 +36,8 @@ const CopyButton: FC = () => {
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(replyText());
+      const text = replyText();
+      await navigator.clipboard.writeText(plain ? plainReply(text) : text);
       setStatus('Copied');
     } catch {
       setStatus('Copy failed');
@@ -144,8 +145,10 @@ export const MessageActionBar: FC<{ user?: boolean }> = ({ user = false }) => {
   if (nativeActions) {
     return (
       <>
-        <NativeMessageActionButton show={nativeActions} bookmark={bookmark} />
+        {typeof navigator.clipboard?.writeText === 'function' && <CopyButton plain />}
+        {typeof speechSynthesis !== 'undefined' && <ReadAloudAction touch />}
         {!user && <AssistantForkAction />}
+        <NativeMessageActionButton show={nativeActions} bookmark={bookmark} />
       </>
     );
   }
