@@ -23,6 +23,7 @@ import { useUnreadStore } from '@/store/unread-store';
 import { SessionRowItemScope } from '@/features/sessions/SessionRowItemScope';
 import { takeTurn, useIsSelectionElsewhere } from './navigation-turn';
 import { RowHoverActions } from './SessionRowHoverActions';
+import { SessionActions } from '@/features/session-actions/SessionActions';
 import { SessionContextMenu } from './SessionContextMenu';
 import { SessionMetaCard } from './SessionMetaCard';
 import { RowBody } from './SessionRowBody';
@@ -68,7 +69,9 @@ function SessionRowInner({
   // A session showing in the workspace gets the dimmed selection tint — the
   // conversation itself keeps the native full data-active treatment.
   const inWorkspace = useMountedConversations((s) => s.viewed.has(item.id));
-  const unread = useUnreadStore((s) => isSessionUnread(item, s.unread));
+  const unread = useUnreadStore(
+    (s) => isSessionUnread(item, s.unread) || !!(custom.sideChatId && s.unread.has(custom.sideChatId)),
+  );
   const elsewhere = useIsSelectionElsewhere(item.remoteId ?? item.id);
   const [isRenaming, setIsRenaming] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -119,6 +122,7 @@ function SessionRowInner({
 
   const row = (
     <SessionContextMenu
+      extra={<SessionActions menu />}
       pinned={custom.pinned}
       temporary={custom.temporary}
       onOpenChange={meta.onMenuOpenChange}

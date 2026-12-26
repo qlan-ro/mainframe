@@ -48,13 +48,14 @@ import { TopStrip } from './strips/TopStrip';
 import { ComposerVoiceButton, ComposerVoicePanel } from '@/features/voice/ComposerVoice';
 
 /** What an empty field says (C7). Mid-run it is the only place the delivery choice shows (C9). */
-function usePlaceholder(hasLiveQuote: boolean): string {
+function usePlaceholder(hasLiveQuote: boolean, side: boolean): string {
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const started = useAuiState((s) => s.thread.messages.length > 0);
   const enter = useEnterMode();
   const canSteer = useCanSteer();
   const waiting = useWaitsOnAnswer();
   const recipient = useRecipient();
+  if (side && !waiting && !isRunning) return 'Reply in the side chat…';
   if (hasLiveQuote) return 'Add a message…';
   if (waiting) return WAITING_HINT;
   if (isRunning) return runningHint(enter, canSteer, isMacPlatform());
@@ -96,7 +97,7 @@ function ComposerCard({
   const longTextPaste = useLongTextPaste(threadId);
   const enterWhileRunning = useEnterMode();
   const canSteer = useCanSteer();
-  const placeholder = usePlaceholder(hasLiveQuote);
+  const placeholder = usePlaceholder(hasLiveQuote, variant === 'side');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const toolbarRef = useRef<ComposerToolbarHandle>(null);
   const chipField = useChipFieldBridge();

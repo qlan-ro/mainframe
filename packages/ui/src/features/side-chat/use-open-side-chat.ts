@@ -17,18 +17,19 @@ import { openLateChat } from '@/features/workspace-chat/late-chat';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useLayoutStore } from '@/store/layout';
 import { registerSideChat } from './side-chat-ids';
+import { prepareSideChat } from './side-chat-context';
 import { claimFirstOpen } from './side-chat-tab-store';
 import { openAutomaticSideChatTab, openSideChatTab } from './use-side-chat-tab';
 
 /** `activateParent` false opens it in the session on screen, whoever the parent is. */
-export type OpenSideChatFn = (parentChatId: string, activateParent?: boolean) => Promise<void>;
+export type OpenSideChatFn = (parentChatId: string, activateParent?: boolean, selection?: string) => Promise<void>;
 
 export function useOpenSideChat(): OpenSideChatFn {
   const port = useDaemonPort();
   const aui = useAui();
 
   return useCallback(
-    async (parentChatId: string, activateParent = true) => {
+    async (parentChatId: string, activateParent = true, selection?: string) => {
       const { mainThreadId } = aui.threads.getState();
       const switching = activateParent && mainThreadId !== parentChatId;
       const switched = switching ? aui.threads.switchToThread(parentChatId) : undefined;
@@ -36,7 +37,12 @@ export function useOpenSideChat(): OpenSideChatFn {
       try {
         // A failed switch shows its own error, and the side chat still opens in its parent's workspace.
         const arrived = Promise.resolve(switched).catch(() => undefined);
-        const request = openSideChat(port, parentChatId).then(async (opened) => (await arrived, opened));
+        const request = prepareSideChat(parentChatId, selection).then(async (attach) => {
+          const opened = await openSideChat(port, parentChatId);
+          attach(opened.id);
+          await arrived;
+          return opened;
+        });
         const beside = activateParent ? parentChatId : mainThreadId;
         const { chat: sideChat, takesFocus } = await openLateChat(aui.threads, beside, request);
         registerSideChat(sideChat.id, parentChatId);
