@@ -125,7 +125,7 @@ describe('SettingsScreen', () => {
   it('reports blocked notifications with no active worker', async () => {
     useServersStore.setState({ activeId: null });
     render(<SettingsScreen />);
-    expect(await screen.findByText('Notifications blocked on this phone')).toBeVisible();
+    expect(await screen.findByText('Notifications blocked')).toBeVisible();
   });
 
   it('selects the segment matching the current appearance', () => {

@@ -58,7 +58,7 @@ export function PhonePermission() {
           accessibilityRole="alert"
           className={`min-w-0 flex-1 text-mv-15 ${failed ? 'text-mv-red' : 'text-mv-amber'}`}
         >
-          {failed ? 'Couldn’t open phone settings.' : 'Notifications blocked on this phone'}
+          {failed ? 'Couldn’t open phone settings.' : 'Notifications blocked'}
         </Text>
         <Btn
           small
