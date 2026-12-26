@@ -7,8 +7,8 @@ import { useMemo, useState } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { AutomationCreateInput, AutomationSummary } from '../contract';
-import { settleSave } from '../data/settle-save';
-import { useAutomationsNav } from '../data/use-automations-nav';
+import { saveOnce, settleSave, useSaving } from '../data/settle-save';
+import { useAutomationsNav, type AutomationsEditorTarget } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
 import { builtinTokens, triggerTokens } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
@@ -104,30 +104,26 @@ function useSaveAutomation({ draft, projectId, existing, setSaveIssues }: Editor
   const catalog = useAutomationsStore((s) => s.catalog);
   const gateway = useAutomationsStore((s) => s.gateway);
   const patchDefinition = useAutomationsStore((s) => s.patchDefinition);
-  const [saving, setSaving] = useState(false);
+  const saving = useSaving(editorTarget);
 
-  async function save(): Promise<void> {
-    if (saving || !editorTarget) return;
+  async function save(target: AutomationsEditorTarget): Promise<void> {
     const workerId = getActiveDaemon().id;
-    setSaving(true);
     try {
       const input = toInput(draft, projectId, definitionToSave(draft.definition, catalog, projectId));
       const stored =
-        editorTarget.mode === 'edit'
-          ? await gateway.updateAutomation(editorTarget.automationId, input)
+        target.mode === 'edit'
+          ? await gateway.updateAutomation(target.automationId, input)
           : await gateway.createAutomation(input);
       if (workerId === getActiveDaemon().id) patchDefinition(stored);
       const webhooks = addedWebhooks(stored, existing);
-      settleSave({ workerId, target: editorTarget, saved: { draft, projectId }, stored, webhooks });
+      settleSave({ workerId, target, saved: { draft, projectId }, stored, webhooks });
     } catch (err) {
       setSaveIssues(saveIssuesFrom(err));
       mfToast.error('Couldn’t save the automation', { description: err instanceof Error ? err.message : undefined });
-    } finally {
-      setSaving(false);
     }
   }
 
-  return { save, saving };
+  return { save: () => editorTarget && saveOnce(editorTarget, () => save(editorTarget)), saving };
 }
 
 function toInput(

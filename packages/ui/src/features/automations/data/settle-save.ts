@@ -1,3 +1,4 @@
+import { create } from 'zustand';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { AutomationSummary } from '../contract';
 import {
@@ -12,6 +13,23 @@ let onScreen: ParkedEditor | null = null;
 /** The editor that is mounted, as it stands. */
 export function setEditorOnScreen(editor: ParkedEditor | null): void {
   onScreen = editor;
+}
+
+/** Editors whose save has no answer yet. Someone can leave one and come back to it meanwhile. */
+const useRunningSaves = create<{ targets: readonly AutomationsEditorTarget[] }>(() => ({ targets: [] }));
+
+export const useSaving = (target: AutomationsEditorTarget | null) =>
+  useRunningSaves((s) => target != null && s.targets.includes(target));
+
+/** Runs one save of this editor at a time. */
+export async function saveOnce(target: AutomationsEditorTarget, save: () => Promise<void>): Promise<void> {
+  if (useRunningSaves.getState().targets.includes(target)) return;
+  useRunningSaves.setState((s) => ({ targets: [...s.targets, target] }));
+  try {
+    await save();
+  } finally {
+    useRunningSaves.setState((s) => ({ targets: s.targets.filter((t) => t !== target) }));
+  }
 }
 
 export const sameEditorState = (a: EditorState, b: EditorState) => JSON.stringify(a) === JSON.stringify(b);

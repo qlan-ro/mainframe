@@ -16,6 +16,7 @@ vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
 const NOTIFY: AutomationStep = { id: 'n1', kind: 'notify', message: ['hi'] };
 const HOOK = { id: 'hook', kind: 'webhook' } as unknown as AutomationCreateInput['definition']['triggers'][number];
+const DIGEST = { name: 'Digest', scope: 'global' as const, definition: { triggers: [HOOK], steps: [NOTIFY] } };
 const nav = () => useAutomationsNav.getState();
 const field = (name: string) => screen.getByTestId(`automations-editor-${name}`);
 const saves: { id?: string; input: AutomationCreateInput; answer: () => Promise<void> }[] = [];
@@ -61,8 +62,7 @@ it('saves a new automation once: what follows changes the one that was made', as
   openSlow();
   nav().closeEditor();
   cleanup();
-  const draft = { name: 'Digest', scope: 'global' as const, definition: { triggers: [HOOK], steps: [NOTIFY] } };
-  act(() => nav().openEditor({ mode: 'new', draft }));
+  act(() => nav().openEditor({ mode: 'new', draft: DIGEST }));
   render(<AutomationEditor />);
   await click('automations-editor-save');
   await userEvent.type(field('description'), 'Weekly');
@@ -93,6 +93,25 @@ it('keeps what was typed before a visit to another view, and closes the editor t
   cleanup();
   await saves[1]!.answer();
   expect(nav().editorTarget).toBeNull();
+});
+
+it('makes a new automation once when the person leaves during the save and comes back to Create', async () => {
+  openSlow();
+  nav().closeEditor();
+  cleanup();
+  act(() => nav().openEditor({ mode: 'new', draft: DIGEST }));
+  render(<AutomationEditor />);
+  await userEvent.type(field('description'), 'Weekly');
+  await click('automations-editor-save');
+  cleanup();
+  render(<AutomationEditor />);
+  await click('automations-editor-save');
+  expect(saves).toHaveLength(1);
+  await userEvent.type(field('description'), ' news');
+  await saves[0]!.answer();
+
+  await click('automations-editor-save');
+  expect(saves.map(({ id }) => id)).toEqual([undefined, 'made']);
 });
 
 it('leaves another editor opened during the save alone', async () => {
