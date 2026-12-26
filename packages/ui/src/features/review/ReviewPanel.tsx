@@ -7,6 +7,7 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
+import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 import { ReviewFileTree } from './ReviewFileTree';
 import { ReviewDiffPane } from './ReviewDiffPane';
 import { ReviewCommitRail } from './ReviewCommitRail';
@@ -152,20 +153,26 @@ export function ReviewPanel() {
           </div>
 
           <div className="min-w-0 flex-1">
-            <ReviewDiffPane
-              port={port}
-              projectId={projectId ?? ''}
-              chatId={chatId}
-              draftFolder={draftFolder}
-              file={selectedFile}
-              source={diffSource(scope, mergeBase, selected?.oldPath)}
-              files={files}
-              additions={selected?.additions}
-              deletions={selected?.deletions}
-              viewed={selectedFile ? viewed.has(selectedFile) : false}
-              onToggleViewed={() => selected && toggleViewed(selected)}
-              onOpenInWorkspace={openInWorkspace}
-            />
+            <MfErrorBoundary
+              part={selectedFile ?? 'the changes'}
+              file
+              resetKey={JSON.stringify([notesSession, scope, selectedFile])}
+            >
+              <ReviewDiffPane
+                port={port}
+                projectId={projectId ?? ''}
+                chatId={chatId}
+                draftFolder={draftFolder}
+                file={selectedFile}
+                source={diffSource(scope, mergeBase, selected?.oldPath)}
+                files={files}
+                additions={selected?.additions}
+                deletions={selected?.deletions}
+                viewed={selectedFile ? viewed.has(selectedFile) : false}
+                onToggleViewed={() => selected && toggleViewed(selected)}
+                onOpenInWorkspace={openInWorkspace}
+              />
+            </MfErrorBoundary>
           </div>
 
           {scope === 'uncommitted' && (
