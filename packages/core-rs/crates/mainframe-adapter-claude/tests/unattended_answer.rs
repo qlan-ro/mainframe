@@ -17,7 +17,7 @@ use serde_json::json;
 const CLI: &str = "[ \"$1\" = --version ] && exec cat \"$0.version\"\nexec sleep 30";
 
 /// Launches `version` in Unattended and has it raise one safety check.
-async fn raise_safety_check(version: &str) {
+async fn raise_safety_check(version: &str, command: &str) {
     let dir = tempfile::tempdir().unwrap();
     let cli = dir.path().join("claude");
     std::fs::write(dir.path().join("claude.version"), version).unwrap();
@@ -41,7 +41,7 @@ async fn raise_safety_check(version: &str) {
         "type": "control_request", "request_id": "req-1",
         "request": {
             "subtype": "can_use_tool", "tool_name": "Bash", "tool_use_id": "tu-1",
-            "agent_id": "agent-1", "input": {"command": "TOKEN=hunter2 rm -rf ~/build"},
+            "agent_id": "agent-1", "input": {"command": command},
             "description": "Uses hunter2", "decision_reason": "hunter2 is not a path",
             "decision_reason_type": "safetyCheck", "decision_reason_code": "wide_removal"
         }
@@ -66,9 +66,15 @@ async fn an_answered_safety_check_is_logged_without_the_command() {
         found
     };
 
-    raise_safety_check("2.1.345 (Claude Code)").await;
-    let answers = logged("allowed a safety check");
-    assert_eq!(answers.len(), 1, "{answers:?}");
+    let answered = "answered a safety check";
+    raise_safety_check("2.1.345 (Claude Code)", "echo hunter2; rm /tmp/mf/a").await;
+    raise_safety_check("2.1.345 (Claude Code)", "rm -rf ~/hunter2").await;
+    let answers = logged(answered);
+    let behaviors = answers
+        .iter()
+        .map(|answer| log_capture::value(answer, "behavior"));
+    let expected = [Some("Allow"), Some("Deny")];
+    assert_eq!(behaviors.collect::<Vec<_>>(), expected);
     for (name, value) in [
         ("tool_name", "Bash"),
         ("reason_type", "\"safetyCheck\""),
@@ -80,8 +86,8 @@ async fn an_answered_safety_check_is_logged_without_the_command() {
     assert!(log_capture::value(&answers[0], "session_id").is_some());
     assert_eq!(logged("Claude's safety checks still ask").len(), 0);
 
-    raise_safety_check("2.1.344 (Claude Code)").await;
-    assert_eq!(logged("allowed a safety check").len(), 1);
+    raise_safety_check("2.1.344 (Claude Code)", "echo hunter2").await;
+    assert_eq!(logged(answered).len(), 2);
     assert_eq!(logged("Claude's safety checks still ask").len(), 1);
 
     let events = fields.lock().unwrap();

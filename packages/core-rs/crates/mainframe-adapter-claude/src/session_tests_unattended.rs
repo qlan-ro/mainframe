@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::events::tests::RecordingSink;
+use Answer::{Allowed, Asked, Refused};
 use ExecutionMode::{AcceptEdits, Auto, Default as Interactive, Yolo};
 use Step::{Grant, Omit, Plan, Report, Switch};
 
@@ -16,6 +17,13 @@ enum Step {
     Omit(&'static str),
     /// The person's answer to a prompt sets a mode.
     Grant(&'static str),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Answer {
+    Allowed,
+    Refused,
+    Asked,
 }
 
 const UNATTENDED: [Step; 2] = [Switch(Yolo), Report("bypassPermissions")];
@@ -68,39 +76,46 @@ impl Chat {
         crate::events::handle_stdout(&self.session, format!("{event}\n").as_bytes(), &self.sink);
     }
 
-    /// Whether `request` was allowed. Either it was, or the person was asked.
     fn allows(&mut self, request: Value) -> bool {
+        self.answer_to(request) == Allowed
+    }
+
+    fn answer_to(&mut self, request: Value) -> Answer {
         while self.stdin.try_recv().is_ok() {}
         self.feed(json!({"type": "control_request", "request_id": "req-1", "request": request}));
         let written = self.stdin.try_recv().ok();
         let asked = self.sink.all("on_permission").len();
         assert_eq!(asked, usize::from(written.is_none()), "{request}");
-        let Some(line) = written else { return false };
+        let Some(line) = written else { return Asked };
         let line: Value = serde_json::from_slice(&line).unwrap();
-        assert_eq!(line, allowed_once(&request["input"]));
-        true
+        if line["response"]["response"]["behavior"] == "allow" {
+            assert_eq!(line, allowed_once(&request["input"]));
+            return Allowed;
+        }
+        assert_eq!(line, shell::refused_with_advice());
+        Refused
     }
 }
 
 fn allowed_once(input: &Value) -> Value {
+    answered(json!({"behavior": "allow", "toolUseID": "tu-1", "updatedInput": input}))
+}
+
+fn answered(answer: Value) -> Value {
     json!({
         "type": "control_response",
-        "response": {
-            "subtype": "success",
-            "request_id": "req-1",
-            "response": {"behavior": "allow", "toolUseID": "tu-1", "updatedInput": input}
-        }
+        "response": {"subtype": "success", "request_id": "req-1", "response": answer}
     })
 }
 
 fn safety_check(tool: &str, fields: Value) -> Value {
     let mut request = json!({
         "subtype": "can_use_tool", "tool_name": tool, "tool_use_id": "tu-1",
-        "input": {"command": "rm -rf ~/build", "nested": {"kept": [1, null]}},
+        "input": {"command": "echo ${(M)F:#x}", "nested": {"kept": [1, null]}},
         "permission_suggestions": [
             {"type": "setMode", "mode": "acceptEdits", "destination": "session"}
         ],
-        "decision_reason": "This could remove files", "decision_reason_type": "safetyCheck"
+        "decision_reason": "This may not be what it seems", "decision_reason_type": "safetyCheck"
     });
     let fields = fields.as_object().unwrap().clone();
     request.as_object_mut().unwrap().extend(fields);
@@ -280,5 +295,5 @@ async fn a_launched_chat_allows_a_safety_check_only_on_a_version_that_reports_th
     }
 }
 
-#[path = "session_tests_unattended_wide_removal.rs"]
-mod wide_removal;
+#[path = "session_tests_unattended_shell.rs"]
+mod shell;

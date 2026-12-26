@@ -1,8 +1,15 @@
-//! Allows what only Claude Code's own safety checks stop, while a chat is in Unattended.
+//! Answers what only Claude Code's own safety checks stop, while a chat is in Unattended.
 
 use super::prompt::permission_line;
 use super::*;
 use mainframe_types::adapter::ControlRequest;
+
+#[path = "session_unattended_deletes.rs"]
+mod deletes;
+
+/// The tools whose input is a shell `command`.
+const SHELL_TOOLS: [&str; 3] = ["Bash", "Monitor", "PowerShell"];
+const REFUSAL: &str = "Mainframe did not run this. It deletes files, and Mainframe can't tell which ones before it runs. Nothing was changed. Write the delete again with full, literal paths, without variables, wildcards or loops, as a separate command. If the path is outside the project and temp folders, ask the person to delete it.";
 
 /// How sure Mainframe is that the CLI runs in `bypassPermissions`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -48,12 +55,10 @@ impl ClaudeSession {
 
     /// Whether the request was answered here. When it was not, the person has to.
     pub(crate) fn answer_safety_check(&self, details: &Value, request: &ControlRequest) -> bool {
-        if matches!(
-            request.tool_name.as_str(),
-            "" | "AskUserQuestion" | "ExitPlanMode"
-        ) || !is_only_a_safety_check(details)
-            || !self.allow_once_if_unattended(request)
-        {
+        let Some(behavior) = self.behavior_for(details, request) else {
+            return false;
+        };
+        if !self.answer_if_unattended(behavior, request) {
             return false;
         }
         tracing::info!(
@@ -62,12 +67,40 @@ impl ClaudeSession {
             reason_type = details["decision_reason_type"].as_str(),
             reason_code = details["decision_reason_code"].as_str(),
             agent_id = details["agent_id"].as_str(),
-            "allowed a safety check in Unattended"
+            ?behavior,
+            "answered a safety check in Unattended"
         );
         true
     }
 
-    fn allow_once_if_unattended(&self, request: &ControlRequest) -> bool {
+    /// `None` leaves the request to the person.
+    fn behavior_for(&self, details: &Value, request: &ControlRequest) -> Option<ControlBehavior> {
+        let tool = request.tool_name.as_str();
+        if matches!(tool, "" | "AskUserQuestion" | "ExitPlanMode") || something_else_asked(details)
+        {
+            return None;
+        }
+        let shell = SHELL_TOOLS.contains(&tool);
+        let flagged = flags_a_delete(details);
+        match details["decision_reason_type"].as_str()? {
+            "safetyCheck" if !shell => Some(ControlBehavior::Allow),
+            "safetyCheck" => {
+                let command = request.input.get("command").and_then(Value::as_str);
+                let places = deletes::Places::of_chat(&self.project_path);
+                let may_run = command.is_some_and(|text| deletes::may_run(text, flagged, &places));
+                Some(if may_run {
+                    ControlBehavior::Allow
+                } else {
+                    ControlBehavior::Deny
+                })
+            }
+            // This type can hide the person's ask rule, which the rewritten delete raises again.
+            "subcommandResults" if shell && flagged => Some(ControlBehavior::Deny),
+            _ => None,
+        }
+    }
+
+    fn answer_if_unattended(&self, behavior: ControlBehavior, request: &ControlRequest) -> bool {
         // Held over the write, so the answer can't follow a switch to another mode.
         let base = self.base_permission_mode.lock_recover();
         let bypass = self.permission_report.lock_recover().bypass;
@@ -81,25 +114,38 @@ impl ClaudeSession {
             );
             return false;
         }
-        let allow = json!({
-            "behavior": "allow",
-            "toolUseID": request.tool_use_id,
-            "updatedInput": request.input,
-        });
+        let answer = if behavior == ControlBehavior::Allow {
+            json!({
+                "behavior": "allow",
+                "toolUseID": request.tool_use_id,
+                "updatedInput": request.input,
+            })
+        } else {
+            json!({
+                "behavior": "deny",
+                "toolUseID": request.tool_use_id,
+                "message": REFUSAL,
+            })
+        };
         self.available_stdin().is_some_and(|stdin| {
-            let answer = permission_line(&request.request_id, allow);
+            let answer = permission_line(&request.request_id, answer);
             self.queue_stdin(&stdin, answer).is_ok()
         })
     }
 }
 
-/// Nothing the person or their organisation set asked too.
-fn is_only_a_safety_check(details: &Value) -> bool {
-    let unset = |field: &str| matches!(details[field], Value::Null | Value::Bool(false));
-    details["decision_reason_type"] == "safetyCheck"
-        && details["matched_ask_rule"].is_null()
-        && unset("hook_asked")
-        && unset("requires_user_interaction")
-        && (details["decision_reason_code"].is_null()
-            || details["decision_reason_code"] == "wide_removal")
+/// Something the person or their organisation set wants the person asked.
+fn something_else_asked(details: &Value) -> bool {
+    let set = |field: &str| !matches!(details[field], Value::Null | Value::Bool(false));
+    let code = &details["decision_reason_code"];
+    !details["matched_ask_rule"].is_null()
+        || set("hook_asked")
+        || set("requires_user_interaction")
+        || !(code.is_null() || code == "wide_removal")
+}
+
+fn flags_a_delete(details: &Value) -> bool {
+    let reason = details["decision_reason"].as_str();
+    details["decision_reason_code"] == "wide_removal"
+        || reason.is_some_and(|reason| reason.contains("Dangerous rm"))
 }
