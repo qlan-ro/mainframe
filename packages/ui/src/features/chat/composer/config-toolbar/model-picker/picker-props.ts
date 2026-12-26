@@ -1,6 +1,6 @@
 import type { AdapterInfo, AdapterModel, Chat, EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
 import type { TuningDefaults } from '@/lib/model-tuning';
-import type { TuningChange } from '../tuning-warning';
+import type { TuningWarningHook } from '../use-tuning-warning';
 import type { ModelPickOptions } from '../use-tuning-setters';
 import type { ProviderSwitchRequest } from '../use-provider-switch';
 
@@ -46,7 +46,8 @@ export interface ModelMenuProps {
   /** Hides the provider strip (side chats: the adapter is a copy of the parent's). */
   hideProviderSwitch?: boolean;
   /** A model, effort or option change waiting on the cache warning. */
-  tuningPending?: TuningChange | null;
+  warning?: TuningWarningHook;
+  contextTokens?: number | null;
   permissions: PermissionControl;
 }
 

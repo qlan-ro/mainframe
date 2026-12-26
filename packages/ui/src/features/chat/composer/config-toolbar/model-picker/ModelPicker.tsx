@@ -14,6 +14,7 @@ import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daem
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { MODEL_LOCKED_HINT } from '../model-report';
 import { PermissionSection } from './PermissionSection';
+import { PendingTuning, useTuningPreview } from './PendingTuning';
 import { PickerFooter } from './PickerFooter';
 import { PickerList, type PickerListProps } from './PickerList';
 import { PickerStrip } from './PickerStrip';
@@ -55,11 +56,17 @@ function useOpeningFocus(root: RefObject<HTMLElement | null>, searchField: RefOb
   }, [root, searchField]);
 }
 
-function PickerBody(props: ModelPickerProps) {
+function PickerBody(original: ModelPickerProps) {
+  const props = useTuningPreview(original);
   const root = useRef<HTMLDivElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const view = usePickerView(props);
-  const { pending, pick, busy } = usePickerPick(props, view.activeId, view.currentModelId, () => view.setBrowse(null));
+  const { pending, pick, busy } = usePickerPick(
+    original,
+    view.activeId,
+    original.model?.id ?? original.chat.model ?? '',
+    () => view.setBrowse(null),
+  );
 
   const focusSearch = () => searchField.current?.focus();
   const light = (key: string | null, focus = false) => lightStop(view, root.current, key, focus);
@@ -90,7 +97,8 @@ function PickerBody(props: ModelPickerProps) {
         toggleFavourite={toggleFavourite}
         searchField={searchField}
       />
-      <PickerBase props={props} view={view} busy={pending != null} />
+      <PickerBase props={props} view={view} busy={pending != null || Boolean(props.warning?.pending)} />
+      <PendingTuning {...props} />
       <span role="status" aria-live="polite" data-testid="composer-model-announcement" className="sr-only">
         {said}
       </span>

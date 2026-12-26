@@ -42,18 +42,20 @@ describe('once the chat has messages', () => {
     await openModelMenu();
     row.pick();
     expect(menuOpen()).toBe(true);
-    expect(dialog()).toContainElement(document.activeElement as HTMLElement);
-    expect(dialog()).toHaveTextContent(`Change ${row.noun} for this session?`);
-    expect(dialog()).toHaveTextContent(
-      `Changing model or reasoning effort will invalidate cached context, so your next message re-sends the conversation${row.size} as new input, contributing to your usage or cost.`,
-    );
+    if (row.noun === FEATURE.noun) {
+      expect(dialog()).toContainElement(document.activeElement as HTMLElement);
+      expect(dialog()).toHaveTextContent(`Change ${row.noun} for this session?`);
+      expect(dialog()).toHaveTextContent(
+        `Changing model or reasoning effort will invalidate cached context, so your next message re-sends the conversation${row.size} as new input, contributing to your usage or cost.`,
+      );
+    } else expect(dialog()).toHaveTextContent('Resending' + row.size + ' may cost more');
     click('cancel');
     expect(dialog()).toBeNull();
     expectNothingPatched();
     expect(modelTrigger()).toHaveTextContent('Sonnet 4.5');
 
     row.pick();
-    expect(screen.getByTestId('composer-tuning-warning-confirm')).toHaveTextContent(`Change ${row.noun}`);
+    expect(screen.getByTestId('composer-tuning-warning-confirm')).toHaveTextContent(`Change`);
     click('confirm');
     expect(dialog()).toBeNull();
     expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', ...row.set);
@@ -74,10 +76,10 @@ describe('once the chat has messages', () => {
     thread.messages = [{ id: 'm1' }];
     renderToolbar();
     await openModelMenu();
-    fireEvent.pointerMove(modelRow('opus'));
-    fireEvent.click(screen.getByTestId('composer-model-opus-bar-max'));
+    MODEL.pick();
+    fireEvent.click(effortStop('opus', 'max'));
 
-    expect(dialog()).toHaveTextContent('Change model and effort for this session?');
+    expect(dialog()).toHaveTextContent('may cost more');
     expectNothingPatched();
     click('confirm');
 
