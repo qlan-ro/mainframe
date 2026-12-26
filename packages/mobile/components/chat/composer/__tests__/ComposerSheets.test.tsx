@@ -12,21 +12,9 @@ vi.mock('lucide-react-native', () => {
 });
 vi.mock('react-native', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const Switch = ({
-    testID,
-    value,
-    onValueChange,
-  }: {
-    testID?: string;
-    value?: boolean;
-    onValueChange?: (next: boolean) => void;
-  }) =>
-    React.createElement('input', {
-      type: 'checkbox',
-      'data-testid': testID,
-      checked: value ?? false,
-      onChange: () => onValueChange?.(!value),
-    });
+  const Switch = ({ accessible, value }: { accessible?: boolean; value: boolean }) => (
+    <input role="switch" aria-hidden={accessible === false} type="checkbox" checked={value} readOnly />
+  );
   return { ...actual, Switch };
 });
 
@@ -72,7 +60,7 @@ const CONFIG: ComposerConfig = {
 
 describe('ComposerSheets', () => {
   it('drills model → features → back → perm, swapping header and body without remounting the modal', () => {
-    const { getByTestId, getByText, queryByText } = render(
+    const { getByTestId, getByText, queryByText, getByRole } = render(
       <ComposerSheets config={CONFIG} active="model" onClose={vi.fn()} />,
     );
     const modal = getByTestId('bottomsheet');
@@ -83,6 +71,9 @@ describe('ComposerSheets', () => {
     fireEvent.click(getByTestId('composer-sheet-model-features-row'));
     expect(getByTestId('bottomsheet')).toBe(modal);
     expect(getByText('Features')).toBeTruthy();
+    expect(getByRole('switch')).toHaveAccessibleName(/Fast mode/);
+    fireEvent.click(getByText('Skips extended reasoning'));
+    expect(CONFIG.setFeature).toHaveBeenCalledExactlyOnceWith('fast', true);
     expect(queryByText('Select model')).toBeNull();
 
     fireEvent.click(getByTestId('composer-sheet-features-back'));
