@@ -4,17 +4,15 @@ import { ProviderLogo } from '@/features/shared/ProviderLogo';
 import { cn } from '@/lib/utils';
 import {
   formatUsedPercent,
-  formatRelativeReset,
   formatResetPhrase,
-  soonestForecast,
+  usageNote,
   usagePace,
   USAGE_WARNING_PERCENT,
   type UsageWindow,
 } from './quota-format';
 
 export function CollapsedUsage({ items, now, picker }: { items: UsageWindow[]; now: number; picker: boolean }) {
-  const fullest = items.reduce((a, b) => (a.usedPercent >= b.usedPercent ? a : b));
-  const forecast = soonestForecast(items, now)?.forecast;
+  const note = usageNote(items, now);
   const label = items
     .map((item) =>
       [
@@ -31,10 +29,7 @@ export function CollapsedUsage({ items, now, picker }: { items: UsageWindow[]; n
     .join(', ');
   if (picker) return <PickerUsage items={items} label={label} />;
   return (
-    <span
-      title={label}
-      className="flex min-w-0 flex-1 items-center gap-1.5 text-xs tabular-nums @max-[10rem]/usage:gap-0.5"
-    >
+    <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs tabular-nums @max-[10rem]/usage:gap-0.5">
       <span className="sr-only">{label}</span>
       {items.map((item) => (
         <span
@@ -53,9 +48,12 @@ export function CollapsedUsage({ items, now, picker }: { items: UsageWindow[]; n
 
       <span
         aria-hidden
-        className={cn('ml-auto truncate text-muted-foreground @max-[13rem]/usage:hidden', forecast && 'text-warning')}
+        className={cn(
+          'ml-auto truncate text-muted-foreground @max-[13rem]/usage:hidden',
+          note?.warning && 'text-warning',
+        )}
       >
-        {forecast ?? formatRelativeReset(fullest.resetsAt, now)}
+        {note?.text}
       </span>
     </span>
   );
@@ -63,10 +61,7 @@ export function CollapsedUsage({ items, now, picker }: { items: UsageWindow[]; n
 
 function PickerUsage({ items, label }: { items: UsageWindow[]; label: string }) {
   return (
-    <span
-      title={label}
-      className="flex min-w-0 flex-1 items-center gap-3 text-xs @max-[17rem]/usage:gap-1 tabular-nums"
-    >
+    <span className="flex min-w-0 flex-1 items-center gap-3 text-xs @max-[17rem]/usage:gap-1 tabular-nums">
       <span className="sr-only">{label}</span>
       {items.map((item) => (
         <span key={item.key} aria-hidden className="flex min-w-0 flex-1 items-center gap-1">

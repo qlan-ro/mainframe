@@ -38,6 +38,7 @@ const open = (byId: Record<string, ProviderQuota>) => {
 };
 const details = () => within(screen.getByRole('dialog'));
 const row = (provider: string) => details().getByText(provider).closest('section')!;
+/** The group's first line names it, and the columns in the first group. */
 const limits = (provider: string) =>
   [...screen.getByRole('group', { name: `${provider} limits`, hidden: true }).children].map((item) => item.textContent);
 
@@ -52,6 +53,25 @@ it.each([
   const modelWindows = models.map((percent) => used('weekly-model', percent, 6 * DAY, 'Fable'));
   open({ claude: quota(used('session', short, 2.5 * HOUR), used('weekly', weekly, 3 * DAY), modelWindows) });
   expect(pill()).toHaveAccessibleName(`Claude ${summary}`);
+});
+
+it.each([
+  ['the reset it shows', 66, 4, 'Codex resets in 4d 1h'],
+  ['a limit about to run out', 90, 6, 'Codex full in 2h 34m'],
+])('explains %s in its tooltip', async (_, codex, days, hint) => {
+  show({
+    claude: quota(undefined, used('weekly', 22, 4 * DAY)),
+    codex: quota(undefined, used('weekly', codex, days * DAY + HOUR)),
+  });
+  expect(pill().querySelector('[title]')).toBeNull();
+  fireEvent.focus(pill());
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(hint);
+});
+
+it('opens with the focus on the panel, so no button shows its tooltip', () => {
+  open({ codex: quota(undefined, used('weekly', 17, DAY)) });
+  expect(screen.getByRole('dialog')).toHaveFocus();
+  expect(screen.queryByRole('tooltip')).toBeNull();
 });
 
 it('lists the live limits of each provider, smallest window first, rounded, and flagged once 12 minutes old', () => {
@@ -70,12 +90,13 @@ it('lists the live limits of each provider, smallest window first, rounded, and 
     'usage-provider-codex',
   ]);
   expect(limits('Claude')).toEqual([
-    '5-hour41%Resets in 2h 10m',
-    'Weekly42%Resets in 4d 0h',
-    'Weekly · Fable59%Full in 16h 41m',
-    'Weekly · model60%Full in 16h 0m',
+    'ClaudeUsedResets in',
+    '5-hour41%2h 10m',
+    'Weekly42%4d 0h',
+    'Weekly · Fable59%6d 0hFull in 16h 41m at this pace',
+    'Weekly · model60%6d 0hFull in 16h 0m at this pace',
   ]);
-  expect(limits('Codex')).toEqual(['Weekly17%Resets in 9m']);
+  expect(limits('Codex')).toEqual(['CodexStale', 'Weekly17%9m']);
 });
 
 it('opens the limits from the pill, shows every provider, and closes again', async () => {
@@ -155,11 +176,11 @@ it('shows both Google pools and highlights an urgent secondary five-hour limit',
     ]),
   });
 
-  expect(limits('Google')).toEqual([
-    '5-hour · Gemini12%Resets in 1h 0m',
-    'Weekly · Gemini8%Resets in 1d 0h',
-    '5-hour · Claude & GPT91%Full in 24m',
-    'Weekly · Claude & GPT9%Resets in 1d 0h',
+  expect(limits('Google Gemini')).toEqual(['Google · GeminiUsedResets in', '5-hour12%1h 0m', 'Weekly8%1d 0h']);
+  expect(limits('Google Claude & GPT')).toEqual([
+    'Google · Claude & GPT',
+    '5-hour91%1h 0mFull in 24m at this pace',
+    'Weekly9%1d 0h',
   ]);
   expect(pill()).toHaveAccessibleName(/Google.*91%.*5-hour.*Claude & GPT/);
 });

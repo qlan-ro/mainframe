@@ -28,6 +28,8 @@ export interface UsageWindow {
   providerLabel: string;
   kind: QuotaWindow['kind'];
   label: string;
+  /** The models a provider counts apart, each with its own 5-hour and weekly limit. */
+  pool?: string;
 
   usedPercent: number;
   resetsAt: number | null;
@@ -39,7 +41,9 @@ export function deriveUsageWindows(byId: Record<string, ProviderQuota | undefine
     const quota = byId[provider.id];
     if (!quota || deriveProviderStatus(quota, now) === 'unknown') return [];
     const stale = isProviderStale(quota, now);
-    return collectQuotaWindows(quota)
+    const all = collectQuotaWindows(quota);
+    const pools = new Set(all.flatMap((window) => (window.kind === 'session' && window.label) || []));
+    return all
       .filter((window) => isWindowTrusted(window, quota.observedAt, now))
       .map((window) => {
         const label = windowLabel(window);
@@ -49,6 +53,7 @@ export function deriveUsageWindows(byId: Record<string, ProviderQuota | undefine
           providerLabel: provider.label,
           kind: window.kind,
           label,
+          pool: window.label && pools.has(window.label) ? window.label : undefined,
           usedPercent: window.usedPercent,
           resetsAt: window.resetsAt,
           stale,
@@ -111,7 +116,7 @@ export function formatRelativeReset(resetsAt: number | null, now: number): strin
   return `${mins}m`;
 }
 
-/** Reset phrase for expanded usage rows ("Resets in 2d 8h"); null when unknown. */
+/** Reset phrase for the footer's name ("Resets in 2d 8h"); null when unknown. */
 export function formatResetPhrase(resetsAt: number | null, now: number): string | null {
   const rel = formatRelativeReset(resetsAt, now);
   if (!rel) return null;
@@ -134,4 +139,22 @@ export function usagePace(item: UsageWindow, now: number): Pace {
   if (untilFull > (short ? HOUR_MS : DAY_MS)) return { mark };
   const forecast = 'Full in ' + formatRelativeReset(now + Math.ceil(untilFull / MIN_MS) * MIN_MS, now);
   return { mark, forecast, untilFull };
+}
+
+/** The one time the footer shows: the first limit to run out, or the reset of the fullest one. */
+export function usageNote(items: readonly UsageWindow[], now: number) {
+  const soonest = soonestForecast(items, now);
+  if (soonest)
+    return {
+      text: soonest.forecast,
+      hint: `${soonest.item.providerLabel} ${soonest.forecast.toLowerCase()}`,
+      warning: true,
+    };
+  const fullest = items.reduce<UsageWindow | undefined>(
+    (a, b) => (a && a.usedPercent >= b.usedPercent ? a : b),
+    undefined,
+  );
+  const text = formatRelativeReset(fullest?.resetsAt ?? null, now);
+  if (!fullest || !text) return undefined;
+  return { text, hint: `${fullest.providerLabel} resets ${text === 'now' ? text : 'in ' + text}`, warning: false };
 }
