@@ -109,7 +109,11 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
   test('only added notes count toward the message', async () => {
     await expect(app.page.getByTestId('message-comments')).toContainText('1 comment in 1 file');
     await app.page.getByTestId('message-comments').click();
-    await app.page.locator('[data-testid^="comment-remove-"]').first().click();
+    const added = app.page.getByTestId(/^comment-jump-/);
+    await expect(added).toHaveText(/Should this handle negative numbers\?/);
+    await added.hover();
+    await app.page.getByTestId(/^comment-remove-/).click();
+    await expect(app.page.getByTestId('message-comments')).toHaveCount(0);
   });
 
   test('right-click → Copy copies the selected line text to the clipboard', async () => {
