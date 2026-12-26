@@ -25,6 +25,31 @@ const OWNER = [
   '[cmdk-item]',
 ].join();
 
+const LIST_KEYS = ['ArrowUp', 'ArrowDown', 'Home', 'End'];
+
+/** In a cmdk list the search field keeps the focus, so a row has it while the keys highlight it. The pointer highlights
+ *  too, and opens nothing. A row opens its first cut-off label only. */
+function watchHighlight(
+  row: HTMLElement,
+  list: HTMLElement,
+  label: HTMLElement,
+  setFocused: (focused: boolean) => void,
+  { signal }: AbortController,
+) {
+  let byKey = false;
+  const update = () =>
+    setFocused(byKey && row.dataset.selected === 'true' && row.querySelector('[data-truncated]') === label);
+  const onKey = (event: KeyboardEvent) => {
+    byKey = LIST_KEYS.includes(event.key) || (event.ctrlKey && 'njpk'.includes(event.key));
+    update();
+  };
+  list.addEventListener('keydown', onKey, { signal });
+  list.addEventListener('pointermove', () => (byKey = false), { signal });
+  const highlight = new MutationObserver(update);
+  highlight.observe(row, { attributeFilter: ['data-selected'] });
+  signal.addEventListener('abort', () => highlight.disconnect());
+}
+
 /** Whether the control around the label has the keyboard focus. A press focuses it too, and opens nothing. */
 function useOwnerFocus(ref: React.RefObject<HTMLSpanElement | null>, enabled: boolean) {
   const [nested, setNested] = React.useState(false);
@@ -41,6 +66,8 @@ function useOwnerFocus(ref: React.RefObject<HTMLSpanElement | null>, enabled: bo
       document.addEventListener(end, () => (pressed = false), listening);
     owner.addEventListener('focus', () => setFocused(!pressed), listening);
     owner.addEventListener('blur', () => setFocused(false), listening);
+    const list = owner.matches('[cmdk-item]') && owner.closest<HTMLElement>('[cmdk-root]');
+    if (list) watchHighlight(owner, list, ref.current!, setFocused, listening);
     return () => {
       listening.abort();
       setFocused(false);
