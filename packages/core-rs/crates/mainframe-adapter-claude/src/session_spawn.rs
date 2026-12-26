@@ -1,7 +1,7 @@
 use super::plan_guard::LaunchBypass;
 use super::*;
-use crate::cli_capabilities::{CliCapabilities, cli_capabilities};
 use crate::fork::ResumeTarget;
+use crate::partial_stream::{CliCapabilities, cli_capabilities};
 
 impl ClaudeSession {
     pub async fn spawn(
@@ -86,8 +86,6 @@ impl ClaudeSession {
 
         *self.executable.lock_recover() = executable.clone();
         let capabilities = cli_capabilities(&executable, self.resolved_path.as_str()).await;
-        self.reports_user_asks
-            .store(capabilities.reports_user_asks, Ordering::SeqCst);
         let bypass = LaunchBypass::of(options.permission_mode, capabilities);
         self.reset_plan_guard(bypass);
         let target = self.resume_target().await;

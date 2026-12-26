@@ -21,7 +21,6 @@ mod agent_description;
 pub mod artifact_client;
 mod artifact_publish;
 pub mod assistant_event;
-mod cli_capabilities;
 mod cliproxy;
 mod compaction_start;
 mod computer_results;
