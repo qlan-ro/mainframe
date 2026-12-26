@@ -1,11 +1,12 @@
-//! Running an upgrade command with its output streamed line by line.
+//! Running an upgrade or setup command with its output streamed line by line.
 
+use std::future::Future;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
 use mainframe_runtime::ResolvedPath;
-use mainframe_runtime::process::{ManagedProcess, Signal, spawn_line_pump};
+use mainframe_runtime::process::{ManagedProcess, Signal, Target, signal, spawn_line_pump};
 
 use super::install::CommandSpec;
 
@@ -20,28 +21,40 @@ pub enum RunOutcome {
     Exited(Option<i32>),
     SpawnFailed(String),
     TimedOut,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct RunLimits {
+    pub timeout: Duration,
+    /// Standard input stays open and silent, for a command that would take its
+    /// end as an answer.
+    pub hold_stdin: bool,
 }
 
 pub async fn run_update(command: CommandSpec, path: &ResolvedPath, sink: OutputSink) -> RunOutcome {
-    let mut cmd = tokio::process::Command::new(&command.program);
-    cmd.args(&command.args);
-    path.apply(&mut cmd);
-    cmd.env("NO_COLOR", "1")
-        .env("FORCE_COLOR", "0")
-        // Brew and npm stay non-interactive with stdin closed; these quiet
-        // the hints and prompts they would otherwise print.
-        .env("NONINTERACTIVE", "1")
-        .env("HOMEBREW_NO_ENV_HINTS", "1")
-        .env("npm_config_fund", "false")
-        .env("npm_config_audit", "false")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let mut child = match cmd.spawn() {
+    let limits = RunLimits {
+        timeout: UPDATE_TIMEOUT,
+        hold_stdin: false,
+    };
+    run_streamed(command, path, limits, sink, std::future::pending()).await
+}
+
+/// Runs `command` in its own process group. `cancel` and the timeout end the
+/// whole group, whatever the command started with it.
+pub async fn run_streamed(
+    command: CommandSpec,
+    path: &ResolvedPath,
+    limits: RunLimits,
+    sink: OutputSink,
+    cancel: impl Future<Output = ()> + Send,
+) -> RunOutcome {
+    let mut child = match build(&command, path, limits).spawn() {
         Ok(child) => child,
         Err(error) => return RunOutcome::SpawnFailed(error.to_string()),
     };
+    let _stdin = child.stdin.take();
+    let group = child.id();
     let mut pumps = Vec::new();
     if let Some(stdout) = child.stdout.take() {
         let sink = sink.clone();
@@ -53,14 +66,45 @@ pub async fn run_update(command: CommandSpec, path: &ResolvedPath, sink: OutputS
     }
     let process = ManagedProcess::spawn(child, pumps);
     let exit = process.exit();
-    match tokio::time::timeout(UPDATE_TIMEOUT, exit.wait()).await {
-        Ok(code) => RunOutcome::Exited(code),
-        Err(_) => {
-            process.signal(Signal::Kill);
-            exit.wait().await;
-            RunOutcome::TimedOut
-        }
+    let stopped = tokio::select! {
+        code = exit.wait() => return RunOutcome::Exited(code),
+        () = tokio::time::sleep(limits.timeout) => RunOutcome::TimedOut,
+        () = cancel => RunOutcome::Cancelled,
+    };
+    if let Some(group) = group
+        && let Err(error) = signal(Target::Group(group), Signal::Kill)
+    {
+        tracing::warn!(%error, "could not end a command's process group");
     }
+    process.signal(Signal::Kill);
+    exit.wait().await;
+    stopped
+}
+
+fn build(command: &CommandSpec, path: &ResolvedPath, limits: RunLimits) -> tokio::process::Command {
+    let mut cmd = tokio::process::Command::new(&command.program);
+    cmd.args(&command.args);
+    path.apply(&mut cmd);
+    cmd.env("NO_COLOR", "1")
+        .env("FORCE_COLOR", "0")
+        // Brew and npm stay non-interactive with stdin closed; these quiet
+        // the hints and prompts they would otherwise print.
+        .env("NONINTERACTIVE", "1")
+        .env("HOMEBREW_NO_ENV_HINTS", "1")
+        .env("npm_config_fund", "false")
+        .env("npm_config_audit", "false")
+        // Codex's installer asks nothing with this set.
+        .env("CODEX_NON_INTERACTIVE", "1")
+        .stdin(if limits.hold_stdin {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .kill_on_drop(true);
+    cmd
 }
 
 fn strip(line: &str) -> String {

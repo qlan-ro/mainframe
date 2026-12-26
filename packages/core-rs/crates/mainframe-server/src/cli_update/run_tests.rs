@@ -2,7 +2,9 @@ use super::*;
 
 use std::sync::Mutex;
 
+use mainframe_runtime::test_support::poll_until;
 use mainframe_types::sync::LockExt as _;
+use tokio::sync::Notify;
 
 fn collecting() -> (OutputSink, Arc<Mutex<Vec<String>>>) {
     let lines = Arc::new(Mutex::new(Vec::new()));
@@ -45,6 +47,62 @@ async fn a_missing_program_is_a_spawn_failure() {
     )
     .await;
     assert!(matches!(outcome, RunOutcome::SpawnFailed(_)));
+}
+
+/// A shell that waits on a child of its own, as a CLI's sign-in helper would.
+fn waiting_shell() -> CommandSpec {
+    CommandSpec {
+        program: "sh".into(),
+        args: vec!["-c".into(), "sleep 300 & echo $!; wait".into()],
+    }
+}
+
+async fn ended_with_its_child(limits: RunLimits, cancelled: bool) -> RunOutcome {
+    let (collect, lines) = collecting();
+    let started = Arc::new(Notify::new());
+    let notify = started.clone();
+    let sink: OutputSink = Arc::new(move |line| {
+        collect(line);
+        if cancelled {
+            notify.notify_one();
+        }
+    });
+    let path = ResolvedPath::from_value("/usr/bin:/bin");
+    let outcome = run_streamed(waiting_shell(), &path, limits, sink, started.notified()).await;
+    let child: u32 = lines.lock_recover()[0].parse().unwrap();
+    let gone = async || !mainframe_runtime::process::is_alive(child);
+    poll_until(Duration::from_secs(5), Duration::from_millis(10), gone)
+        .await
+        .expect("the child ends with the command");
+    outcome
+}
+
+#[tokio::test]
+async fn stopping_a_command_ends_what_it_started() {
+    let limits = |timeout| RunLimits {
+        timeout,
+        hold_stdin: false,
+    };
+    let cancelled = ended_with_its_child(limits(Duration::from_secs(60)), true).await;
+    assert_eq!(cancelled, RunOutcome::Cancelled);
+    let late = ended_with_its_child(limits(Duration::from_secs(2)), false).await;
+    assert_eq!(late, RunOutcome::TimedOut);
+}
+
+#[tokio::test]
+async fn a_held_input_never_ends() {
+    let (sink, _) = collecting();
+    let limits = RunLimits {
+        timeout: Duration::from_millis(500),
+        hold_stdin: true,
+    };
+    let command = CommandSpec {
+        program: "cat".into(),
+        args: vec![],
+    };
+    let path = ResolvedPath::from_value("/usr/bin:/bin");
+    let outcome = run_streamed(command, &path, limits, sink, std::future::pending()).await;
+    assert_eq!(outcome, RunOutcome::TimedOut);
 }
 
 #[test]

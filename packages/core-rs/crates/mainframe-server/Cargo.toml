@@ -48,7 +48,7 @@ futures-util = "0.3"
 tracing = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-rustix = { workspace = true, features = ["fs"] }
+rustix = { workspace = true, features = ["fs", "process"] }
 thiserror = { workspace = true }
 toml = { workspace = true }
 chrono = { workspace = true }
