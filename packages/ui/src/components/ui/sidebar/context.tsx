@@ -1,9 +1,10 @@
 import * as React from 'react';
-
 import { cn } from '@/lib/utils';
 
 /** `store/ui-prefs` `SIDEBAR_DEFAULT_WIDTH` mirrors it in px. */
 export const SIDEBAR_WIDTH = '316px';
+/** 320 for the content, and the panel's hairline. */
+const CONTENT_MIN_WIDTH = '321px';
 export const SIDEBAR_WIDTH_ICON = '3rem';
 
 /** Below the floor the title bar's controls run out of room beside the traffic lights; above the ceiling the panel stops being chrome. */
@@ -111,7 +112,8 @@ export function SidebarProvider({
         data-slot="sidebar-wrapper"
         style={
           {
-            '--sidebar-width': width == null ? SIDEBAR_WIDTH : `${width}px`,
+            // A narrow window takes from the panel before the content; the dragged width stays saved.
+            '--sidebar-width': `clamp(${SIDEBAR_MIN_WIDTH}px, 100vw - ${CONTENT_MIN_WIDTH}, ${width == null ? SIDEBAR_WIDTH : `${width}px`})`,
             '--sidebar-width-icon': SIDEBAR_WIDTH_ICON,
             ...style,
           } as React.CSSProperties

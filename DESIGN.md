@@ -475,7 +475,7 @@ Below page names use 12 px for details and code, 13 px for controls and rows, an
 The window is a set of fixed columns that line up from the title bar to the composer.
 
 - Each pane has a 48 px drag header. A 6% foreground hairline divides each header from its pane and separates the two panes.
-- The sidebar header reserves 80 px for native traffic lights. Keep the sidebar toggle beside them, followed by More, updates, Search and appearance. When collapsed, move those controls to the first pane. Provider usage lives at the foot of the sidebar.
+- The sidebar header reserves 80 px for native traffic lights. Keep the sidebar toggle beside them, followed by More, updates, Search and appearance. When collapsed, move those controls to the first pane. Provider usage lives at the foot of the sidebar. In a narrow window the sidebar gives up width, down to 264 px, so the area beside it keeps 320 px.
 - The session title opens its menu. Put Workspace at the right of the chat header, before Overview and Chat on Home and project pages. Once the workspace opens, put both pane toggles above it. Highlight only the panes on screen.
 - The transcript scrolls across the whole pane without a scrollbar thumb. The reading column and composer share `--mf-transcript-width` (780 px by default with 740 px for content). The composer sits 16 px above the window bottom.
 - **Session panel**: 300 px, inset 8 px from the sheet edges, as tall as its content up to the window height. It docks only when the chat column is at least 1044 px wide (720 transcript + 24 gap + 300 panel). Otherwise its toggle floats it over the chat, starting under the header and ending 8 px above the composer.
