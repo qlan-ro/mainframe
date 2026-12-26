@@ -142,3 +142,16 @@ it('shows both Google pools and highlights an urgent secondary five-hour limit',
   ]);
   expect(pill()).toHaveAccessibleName(/Google.*91%.*5-hour.*Claude & GPT/);
 });
+
+it('shows only the chosen provider in the picker and opens every limit', () => {
+  useQuotaStore.setState({
+    seeded: true,
+    byId: { claude: quota(used('session', 32, HOUR), used('weekly', 61, DAY)), codex: quota(used('session', 5, HOUR)) },
+  });
+  render(<UsagePill provider="claude" />);
+  const picker = screen.getByTestId('picker-usage');
+  expect(picker).toHaveAccessibleName(/Claude.*32%.*61%/);
+  expect(picker).not.toHaveAccessibleName(/Codex/);
+  fireEvent.click(picker);
+  expect(screen.getByRole('group', { name: 'Codex limits' })).toHaveTextContent('5%');
+});

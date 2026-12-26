@@ -126,13 +126,21 @@ function UsageDetails({ items, seeded, now }: { items: UsageWindow[]; seeded: bo
   );
 }
 
+function pickerLimits(items: UsageWindow[]) {
+  const highest = (group: UsageWindow[]) => group.sort((a, b) => b.usedPercent - a.usedPercent).slice(0, 1);
+  return [
+    ...highest(items.filter((item) => item.kind === 'session')),
+    ...highest(items.filter((item) => item.kind !== 'session')),
+  ];
+}
+
 export function UsagePill({ provider }: { provider?: string } = {}) {
   const now = useNow();
   const byId = useQuotaStore((state) => state.byId);
   const seeded = useQuotaStore((state) => state.seeded);
   const items = deriveUsageWindows(byId, now);
   const selected = selectCollapsedUsageWindows(items);
-  const summary = provider ? items.filter((item) => item.providerId === provider) : selected;
+  const summary = provider ? pickerLimits(items.filter((item) => item.providerId === provider)) : selected;
   if (provider && !summary.length) return null;
   return (
     <Popover>
