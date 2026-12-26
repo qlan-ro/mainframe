@@ -80,17 +80,19 @@ function spokenStatus({ statusWord, verb }: RowDisclosureProps): string | undefi
   return statusWord && typeof verb === 'string' && verb.startsWith(statusWord) ? '' : statusWord;
 }
 
-/** The row's words: verb, target, where and receipt. */
 function FileTarget({ path }: { path: string }) {
   const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
   return (
     <>
       <span className="sr-only">{path}</span>
-      <span aria-hidden className="mf-tr-mono text-foreground">
+      <span aria-hidden className="mf-tr-mono min-w-0 truncate text-foreground">
         {path.slice(slash + 1)}
       </span>
       {slash >= 0 && (
-        <span aria-hidden className="mf-tr-mono text-muted-foreground">
+        <span
+          aria-hidden
+          className="mf-tr-mono min-w-0 shrink-[999] overflow-hidden mask-r-from-[calc(100%-1rem)] pr-4 text-muted-foreground"
+        >
           {' '}
           {path.slice(0, slash || 1)}
         </span>
@@ -105,7 +107,7 @@ function RowLine(props: RowDisclosureProps) {
     // A live row's verb may say its status already ("Running pnpm test"): it is spoken once.
     <TraceLine status={status} statusLabel={spokenStatus(props)}>
       <TraceIcon className="empty:hidden">{props.icon}</TraceIcon>
-      <TraceTitle className={cn(props.strong && 'font-medium')}>
+      <TraceTitle className={cn(props.strong && 'font-medium', props.filePath && 'flex items-baseline gap-1')}>
         {props.verb}
         {target && (
           <>
