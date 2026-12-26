@@ -1,29 +1,10 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { browse, PROJ, folder, get, query, click, press, typePath, rows } from './picker-fixture';
+import { expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { useRecentDirectories } from '@/store/recent-directories';
 import { DirectoryPickerModal } from '../DirectoryPickerModal';
 import { useDirectoryPicker } from '../use-directory-picker';
-
-const browse = vi.hoisted(() => vi.fn());
-/** The daemon answers a typed path with the folder's real absolute one. */
-vi.mock('@/lib/api/files', () => ({
-  browseFilesystem: browse,
-  openFolder: async (port: number, path: string, opts: object) => ({
-    entries: await browse(port, path, opts),
-    path: path.replace(/^~/, '/Users/me'),
-  }),
-}));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
-
-const PROJ = '/Users/me/proj';
-const folder = (path: string) => ({ name: path.split('/').pop()!, path, type: 'directory' });
-const get = (id: string) => screen.getByTestId(`directory-picker-${id}`);
-const query = (id: string) => screen.queryByTestId(`directory-picker-${id}`);
-const click = (target: Element) => act(async () => fireEvent.click(target));
-const press = (key: string) => act(async () => fireEvent.keyDown(get('path-input'), { key }));
-const typePath = (value: string) => fireEvent.change(get('path-input'), { target: { value } });
-const rows = () => screen.queryAllByTestId(/^directory-picker-row-/).map((row) => row.textContent);
 
 function request(mode?: 'file') {
   let picked!: Promise<string | null>;
@@ -40,13 +21,6 @@ async function open(root: object[] = [folder(PROJ)], mode?: 'file') {
   await act(async () => {});
   return { picked };
 }
-
-beforeEach(() => {
-  browse.mockReset().mockResolvedValue([]);
-  useRecentDirectories.setState({ paths: [] });
-});
-
-afterEach(() => act(() => useDirectoryPicker.getState().resolve(null)));
 
 it('picks a directory listed under home once its row is selected, then closes', async () => {
   const { picked } = await open();
@@ -189,6 +163,53 @@ it('picks a recent directory in one click and moves it to the front', async () =
   expect(useRecentDirectories.getState().paths).toEqual(['/Users/me/beta', '/Users/me/alpha']);
 });
 
+it('retries an expanded folder without letting an earlier failure hide the new list', async () => {
+  await open([folder(PROJ)], 'file');
+  vi.useFakeTimers();
+  try {
+    let fail!: (error: Error) => void;
+    browse.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    await click(get(`row-${PROJ}`));
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    let finish!: (items: object[]) => void;
+    browse.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await click(screen.getByRole('button', { name: 'Retry' }));
+    expect(screen.getByText('Retrying…')).toBeVisible();
+    await act(async () => finish([folder(PROJ + '/docs')]));
+    await act(async () => fail(new Error('Offline')));
+    expect(get(`row-${PROJ}/docs`)).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('retries a slow folder and ignores its late answer', async () => {
+  vi.useFakeTimers();
+  try {
+    let finish!: (entries: object[]) => void;
+    browse.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await open();
+    await act(() => vi.advanceTimersByTimeAsync(11000));
+    await click(screen.getByRole('button', { name: 'Retry' }));
+    await act(async () => finish([folder('/late')]));
+    expect(rows()).toEqual(['proj']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('a second request resolves the first with null and ignores its late listing', async () => {
   let listFirst!: (entries: object[]) => void;
   browse.mockReturnValueOnce(new Promise((resolve) => (listFirst = resolve)));
@@ -248,48 +269,4 @@ it('keeps recent folders on the worker where they were picked', async () => {
   } finally {
     act(() => setActiveDaemon(previous));
   }
-});
-
-it('adds several folders together and excludes ones already linked', async () => {
-  const onMultiple = vi.fn();
-  browse.mockResolvedValueOnce([folder('/a'), folder('/b'), folder('/c')]);
-  render(<DirectoryPickerModal />);
-  await act(async () => {
-    void useDirectoryPicker.getState().pickDirectory({ existing: ['/a'], onMultiple });
-  });
-  expect(get('row-/a')).toHaveAttribute('aria-disabled', 'true');
-  await click(get('row-/b'));
-  await click(get('row-/c'));
-  await click(get('confirm'));
-  expect(onMultiple).toHaveBeenCalledWith(['/b', '/c']);
-});
-
-it('keeps ticks through empty folders, keyboard navigation and a restart until confirmed or cancelled', async () => {
-  browse.mockResolvedValueOnce([folder('/a'), folder('/b')]);
-  const view = render(<DirectoryPickerModal />);
-  const pick = () =>
-    act(async () => {
-      void useDirectoryPicker.getState().pickDirectory({ onMultiple: vi.fn(), scope: 'create' });
-    });
-  await pick();
-  await click(get('row-/a'));
-  typePath('/empty');
-  await press('Enter');
-  expect(get('up')).toBeVisible();
-  expect(get('filter')).toHaveFocus();
-  await act(async () => fireEvent.keyDown(get('filter'), { key: 'ArrowLeft' }));
-  expect(get('path-input')).toHaveValue('/');
-  await act(async () => fireEvent.keyDown(get('path-input'), { key: 'Escape' }));
-  view.unmount();
-  browse.mockResolvedValue([folder('/a'), folder('/b')]);
-  render(<DirectoryPickerModal />);
-  await pick();
-  expect(get('row-/a')).toHaveAttribute('aria-pressed', 'true');
-  await click(get('cancel'));
-  await pick();
-  expect(get('row-/a')).toHaveAttribute('aria-pressed', 'false');
-  await click(get('row-/a'));
-  await click(get('confirm'));
-  await pick();
-  expect(get('confirm')).toHaveAttribute('aria-disabled', 'true');
 });

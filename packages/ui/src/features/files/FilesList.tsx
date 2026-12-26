@@ -72,7 +72,7 @@ export function SearchFiles({ port, projectId, chatId, draftFolder, query }: Sea
     return (
       <div className="px-3">
         {loading ? (
-          <StateRow state="loading" message="Searching…" />
+          <StateRow state="loading" onRetry={retry} testId="files-search-retry" message="Searching…" />
         ) : failed ? (
           <StateRow
             state="failed"

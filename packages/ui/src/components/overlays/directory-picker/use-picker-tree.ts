@@ -36,6 +36,7 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
   const [rootError, setRootError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const children = useRef(new Map<string, symbol>());
   const seqRef = useRef(0);
   const treeRef = useRef(tree);
   treeRef.current = tree;
@@ -47,6 +48,7 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
     (target: string) => {
       const trimmed = target.trim();
       if (!trimmed) return;
+      children.current.clear();
       const seq = ++seqRef.current;
       setRootPath(trimmed);
       setTree(EMPTY_TREE);
@@ -108,9 +110,11 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
   const loadChildren = useCallback(
     (path: string) => {
       const seq = seqRef.current;
+      const request = Symbol();
+      children.current.set(path, request);
       browseFilesystem(port, path, { includeFiles })
         .then((entries) => {
-          if (seq !== seqRef.current) return;
+          if (seq !== seqRef.current || children.current.get(path) !== request) return;
           setTree((prev) => {
             const target = prev.nodes.get(path);
             if (!target) return prev;
@@ -130,7 +134,7 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
           });
         })
         .catch((err) => {
-          if (seq !== seqRef.current) return;
+          if (seq !== seqRef.current || children.current.get(path) !== request) return;
           console.warn('[directory-picker] child browse failed', err);
           patch(path, () => ({ childrenPaths: [], loadError: true }));
         });

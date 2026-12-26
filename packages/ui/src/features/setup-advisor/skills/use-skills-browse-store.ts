@@ -73,7 +73,7 @@ export const useSkillsBrowseStore = create<SkillsBrowseState>((set, get) => ({
   loadCatalog: async () => {
     // Loaded once per opening of the section, not once per mount of Browse:
     // switching to Installed and back unmounts this tab, and re-reading here
-    // would flash skeletons over a list the user was already looking at. A
+    // would flash a loading row over a list the user was already looking at. A
     // retry after `unavailable` is a matter of reopening the section, which
     // calls `reset` and puts the status back to idle.
     if (get().catalogStatus !== 'idle') return;

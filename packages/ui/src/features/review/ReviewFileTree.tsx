@@ -84,7 +84,8 @@ function NoFiles({
       </div>
     );
   }
-  if (loading) return <StateRow state="loading" message="Loading changes…" />;
+  if (loading)
+    return <StateRow state="loading" onRetry={onRetry} testId="review-load-retry" message="Loading changes…" />;
   return (
     <div data-testid="review-file-tree-empty" className="text-meta text-muted-foreground">
       {comparisonWaits ? (

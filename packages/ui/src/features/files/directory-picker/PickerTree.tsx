@@ -147,7 +147,12 @@ export function FlatTreeView({ tree, selectedPath, emptyLabel, onSelect, onToggl
               className="px-2.5"
               style={{ paddingLeft: `${nodeStateIndent(node.depth)}px` }}
             >
-              <StateRow state="loading" message="Loading…" />
+              <StateRow
+                state="loading"
+                onRetry={() => onRetry(node)}
+                testId={`directory-picker-retry-${node.entry.path}`}
+                message="Loading…"
+              />
             </div>
           )}
           {isEmpty && (

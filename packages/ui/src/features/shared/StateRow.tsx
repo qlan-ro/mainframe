@@ -29,17 +29,21 @@ function useLongWait(loading: boolean) {
   return seconds;
 }
 
-function RetryButton({ onRetry, testId }: Retry) {
-  const [busy, setBusy] = useState(false);
+function RetryButton({ onRetry, testId, seconds }: Retry & { seconds?: number }) {
+  const [pending, setPending] = useState(false);
+  const [restarted, setRestarted] = useState<number>();
+  const busy = pending || (seconds !== undefined && restarted !== undefined && seconds - restarted < 10);
   async function retry() {
     if (busy) return;
-    setBusy(true);
+    setPending(true);
     try {
-      await onRetry();
+      const work = onRetry();
+      if (work) await work;
+      else setRestarted(seconds);
     } catch {
       // The caller supplies the public reason, never the rejected payload.
     } finally {
-      setBusy(false);
+      setPending(false);
     }
   }
   return (
@@ -69,7 +73,7 @@ export function StateRow(props: StateRowProps) {
           {seconds} s
         </span>
       )}
-      {props.state === 'loading' && seconds > 0 && props.onRetry && <RetryButton {...props} />}
+      {props.state === 'loading' && seconds > 0 && props.onRetry && <RetryButton {...props} seconds={seconds} />}
       {failed && <RetryButton {...props} />}
     </div>
   );
