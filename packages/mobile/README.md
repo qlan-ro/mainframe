@@ -187,7 +187,7 @@ The app talks to a Mainframe daemon over two channels:
 
 ## Phone layout and worker integration
 
-Sessions puts requests and unseen failures above pinned sessions. A short request opens the shared transcript in a sheet. The sheet follows the next waiting session when the worker clears the first one. Write a message reveals the draft without answering. Tap a project for its full list or to start a new session. Open a connected worker in Settings to use it for Sessions. Its page has one line each for Push to phone, Usage and Updates, and each opens a page of its own.
+Sessions puts requests and unseen failures above pinned sessions. A short request opens the shared transcript in a sheet. The sheet follows the next waiting session when the worker clears the first one. Write a message reveals the draft without answering. Tap a project for its full list or to start a new session. Open a connected worker in Settings to use it for Sessions. Its page has a Use on this phone switch, which stops using the worker without unpairing it, and one line each for Push to phone, Usage and Updates, and each opens a page of its own.
 
 The worker can supply these optional fields on each chat snapshot. Omit a field to clear it.
 
@@ -201,11 +201,12 @@ To pair, tap Scan the code and point the camera at the QR code from the computer
 The worker uses the paired device identity from the authenticated connection. Each notice carries a fresh request ID so an answer cannot apply to a later request that reuses a provider ID.
 
 - `GET` and `PUT /api/device/request-previews` return `{ enabled: boolean }` in the usual data envelope. PUT takes the same object. Default to off. The phone shows the switch only when the worker returns a saved value.
-- The body says in plain words what the agent wants: `Wants to run: <command>`, `Wants to change <file name>`, `Asks: <question>`, `Has a plan for you to review` or `Wants to use a tool`. It never carries a folder or a tool's code name. With previews off, the body leaves out the command, file and question.
+- The body says in plain words what the agent wants: `Wants to run: <command>`, `Wants to run outside the sandbox: <command>`, `Wants to change <file name>`, `Asks: <question>`, `Has a plan for you to review` or `Wants to use a tool`. It never carries a tool's code name. An edit leaves out the folder, but commands and questions can contain full paths. With previews off, the body leaves out the command, file and question. Other notices can still name delegated sessions or quote an agent's last message.
+- Every Codex command says `outside the sandbox`, because Codex may ask to leave it without saying so. The phone allows a command only when the body is exactly one of the two `Wants to run` texts.
 - With previews on, the title is the session's name, and iOS gets buttons only when the notice shows everything the person decides on:
   - `mfCommand` (Allow once, Reject) needs the whole command in at most 80 printable ASCII characters. Send `workerId`, `chatId`, optional `taskChatId`, `requestId`, `kind: "command"` and the exact `command` in the data.
   - `mfReview` (Reject) is for a longer command and for edits.
-  - A request with any other input has no buttons. Harmless inputs are `description` and `timeout` for Claude's Bash, and for Codex's command `reason` and a `cwd` equal to the session's own folder. Running in the background, leaving the sandbox, extra permissions, network access and typing into a running command all open the session, as do questions, plans and other tools.
+  - A request with any other input has no buttons. Harmless inputs are `description` and `timeout` for Claude's Bash, and for Codex's command `reason`, a `cwd` equal to the session's own folder and the `environmentId` `local`. The Codex adapter forwards every field it doesn't know to be harmless. Running in the background, Claude leaving the sandbox, extra permissions, another computer, network access and typing into a running command all open the session, as do questions, plans and other tools.
   - For Codex, Allow once answers `accept` and Reject answers `decline`. A notice never answers for the whole session.
 - `POST /api/device/request-answer` takes `workerId`, the target `chatId`, `requestId`, `action` (`allow-once` or `reject`) and the exact `command` for approval. Verify device consent, worker identity, current request, action eligibility and command before consuming the request once. Reply with `{ success: true }` or refuse stale or mismatched answers. While one answer is on its way, a second one from any device is refused, and that device is told that its answer wasn't used. The phone opens the session on failure. Android opens the session for all decisions.
 

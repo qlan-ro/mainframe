@@ -39,7 +39,7 @@ export function RequestPreviews() {
       .finally(() => setSaving(false));
   };
   return (
-    <Group footer="Session names, commands, questions and file names pass through Expo and Apple or Google. They may appear on your lock screen.">
+    <Group footer="Session names, commands, questions and file names pass through Expo and Apple or Google. They may appear on your lock screen. With this off, notifications can still include the names of delegated sessions and an agent’s last message.">
       <GroupRow
         label="Show request details on this phone"
         toggle
