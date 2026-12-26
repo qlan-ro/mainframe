@@ -10,6 +10,7 @@ use super::router::{EventTriggerBinding, match_event_triggers};
 #[test]
 fn an_automation_never_chains_off_its_own_completion() {
     let binding = |automation_id: &str, filter: Option<&str>| EventTriggerBinding {
+        project_filter: None,
         automation_id: automation_id.to_string(),
         trigger_id: "t".to_string(),
         event: AutomationEventName::AutomationFinished,
@@ -47,6 +48,7 @@ fn an_event_trigger_offers_exactly_the_values_its_event_delivers() {
         result: "42".to_string(),
     };
     let finished = CuratedEvent::SessionFinished {
+        project_id: "p1".into(),
         chat_id: "chat".to_string(),
         reason: "completed".to_string(),
     };
@@ -64,10 +66,12 @@ fn an_event_trigger_offers_exactly_the_values_its_event_delivers() {
         let binding = EventTriggerBinding {
             automation_id: "watcher".to_string(),
             trigger_id: "t".to_string(),
+            project_filter: None,
             event: name,
             automation_filter: None,
         };
         let trigger = Trigger::Event(EventTrigger {
+            project_id: None,
             id: "t".to_string(),
             event: name,
             automation_id: None,
@@ -88,4 +92,29 @@ fn an_event_trigger_offers_exactly_the_values_its_event_delivers() {
         offered.sort();
         assert_eq!(offered, delivered, "{name:?}");
     }
+}
+
+#[test]
+fn scoped_sessions_keep_legacy_watchers_and_skip_other_projects() {
+    let binding = |project: Option<&str>| EventTriggerBinding {
+        automation_id: "a".into(),
+        trigger_id: project.unwrap_or("any").into(),
+        event: AutomationEventName::SessionFinished,
+        automation_filter: None,
+        project_filter: project.map(str::to_owned),
+    };
+    let event = CuratedEvent::SessionFinished {
+        chat_id: "session".into(),
+        project_id: "alpha".into(),
+        reason: "completed".into(),
+    };
+    let bindings = [binding(None), binding(Some("alpha")), binding(Some("beta"))];
+    let matches = match_event_triggers(&bindings, &event, &|_| false);
+    assert_eq!(
+        matches
+            .into_iter()
+            .map(|m| m.trigger_id)
+            .collect::<Vec<_>>(),
+        ["any", "alpha"]
+    );
 }

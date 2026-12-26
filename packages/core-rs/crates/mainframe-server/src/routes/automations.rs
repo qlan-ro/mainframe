@@ -247,6 +247,7 @@ fn output_preview(outputs: Option<&serde_json::Map<String, serde_json::Value>>) 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/automations", get(list).post(create))
+        .route("/api/automation-schedule/preview", post(preview))
         .route(
             "/api/automations/{id}",
             get(get_one).put(update).delete(remove),
@@ -270,3 +271,13 @@ mod registration;
 mod automations_tests;
 #[cfg(test)]
 mod webhook_tests;
+
+async fn preview(
+    State(ctx): State<Arc<AppCtx>>,
+    Json(pattern): Json<mainframe_automations::domain::SchedulePattern>,
+) -> Response {
+    let Some(engine) = engine(&ctx) else {
+        return unavailable();
+    };
+    ok(json!({"nextRunAt": engine.preview_schedule(&pattern)}))
+}

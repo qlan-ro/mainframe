@@ -65,7 +65,13 @@ it('adds a schedule, an event or a webhook, and nothing else', async () => {
   await click('when-add');
   expect(screen.getAllByRole('menuitem').map((item) => item.dataset.testid)).toEqual([
     'automations-when-add-schedule',
-    'automations-when-add-event',
+    'automations-when-add-weekdays',
+    'automations-when-add-weekly',
+    'automations-when-add-4',
+    'automations-when-add-once',
+    'automations-when-add-session.finished',
+    'automations-when-add-automation.finished',
+    'automations-when-add-automation.failed',
     'automations-when-add-webhook',
   ]);
 
@@ -93,7 +99,9 @@ it("shows each trigger's own editor, and removes only the one asked for", async 
     onMissed: 'skip',
   };
   const triggers = setup([daily, HOOK], 'auto-1');
-  expect(screen.getByTestId('automations-trigger-t1-schedule-preset')).toBeInTheDocument();
+  await click('trigger-t1-toggle');
+  await click('trigger-t2-toggle');
+  expect(screen.getByTestId('automations-trigger-t1-schedule-frequency')).toBeInTheDocument();
   // Offered only because the owning automation's id reaches the webhook card.
   expect(await screen.findByTestId('automations-trigger-t2-webhook-retry')).toBeEnabled();
 
@@ -120,8 +128,9 @@ const on = (event: Event['event'], automationId?: string): Event => ({
 
 it('offers the three curated events, and every automation as the source of an automation event', async () => {
   setup([on('automation.finished')]);
+  await click('trigger-t1-toggle');
   expect(await openOptions('trigger-t1-event-name')).toEqual([
-    'A chat session finishes',
+    'A session finishes',
     'Another automation finishes',
     'Another automation fails',
   ]);
@@ -148,11 +157,13 @@ it.each<[string, Event, string, string, Event, string | undefined]>([
     'name',
     'session-finished',
     on('session.finished'),
-    undefined,
+    'Any project',
   ],
 ])('picking %s', async (_name, from, select, option, saved, source) => {
   const triggers = setup([from]);
+  await click('trigger-t1-toggle');
   await click(`trigger-t1-event-${select}`);
+
   await click(`trigger-t1-event-${select}-option-${option}`);
   expect(triggers()).toEqual([saved]);
   expect(screen.queryByTestId('automations-trigger-t1-event-source')?.textContent).toBe(source);

@@ -130,16 +130,21 @@ impl AutomationsEngine {
         }
     }
 
-    // ── automations CRUD (routes/automations) ───────────────────────────────
-
     pub async fn list(&self) -> Result<Vec<AutomationSummary>, EngineError> {
         let records = self.automations.list().await?;
-        Ok(records.iter().map(summary::to_summary).collect())
+        let mut summaries = Vec::with_capacity(records.len());
+        for record in records {
+            summaries.push(self.summary(&record).await?);
+        }
+        Ok(summaries)
     }
 
     pub async fn get(&self, id: &str) -> Result<Option<AutomationSummary>, EngineError> {
         let record = self.automations.get(id).await?;
-        Ok(record.as_ref().map(summary::to_summary))
+        match record {
+            Some(row) => Ok(Some(self.summary(&row).await?)),
+            None => Ok(None),
+        }
     }
 
     pub async fn create(
@@ -148,8 +153,9 @@ impl AutomationsEngine {
     ) -> Result<AutomationSummary, EngineError> {
         registration::strip(&mut input.definition);
         validated(&input, None)?;
+        self.check_dates(&input.definition)?;
         let record = self.automations.create(input).await?;
-        Ok(summary::to_summary(&record))
+        self.summary(&record).await
     }
 
     pub async fn update(
@@ -164,9 +170,10 @@ impl AutomationsEngine {
             id: id.to_string(),
         })?;
         validated(&input, Some(&saved.definition))?;
+        self.check_dates(&input.definition)?;
         let record = self.automations.update(id, input).await?;
         self.forget_step_tokens(&saved.definition).await;
-        Ok(summary::to_summary(&record))
+        self.summary(&record).await
     }
 
     /// Disabling disarms triggers (derived state: the sweep/router skip
@@ -177,7 +184,7 @@ impl AutomationsEngine {
         enabled: bool,
     ) -> Result<AutomationSummary, EngineError> {
         let record = self.automations.set_enabled(id, enabled).await?;
-        Ok(summary::to_summary(&record))
+        self.summary(&record).await
     }
 
     // ── interactions / actions / credentials / webhooks ─────────────────────
@@ -261,9 +268,6 @@ fn validated(
     input: &AutomationCreateInput,
     saved: Option<&AutomationDefinition>,
 ) -> Result<(), EngineError> {
-    // A rejection carries only what blocks it. Warnings never block — the
-    // editor computes and shows its own beside a working Save button, and a
-    // client that treats every returned issue as fatal would wedge on one.
     let errors: Vec<_> = validate_save(&input.definition, saved)
         .into_iter()
         .filter(|e| e.level == ValidationLevel::Error)

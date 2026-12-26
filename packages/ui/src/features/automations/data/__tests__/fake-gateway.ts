@@ -9,6 +9,9 @@ import type { AutomationsGateway } from '../gateway';
 
 export function createFakeGateway(overrides: Partial<AutomationsGateway> = {}): AutomationsGateway {
   return {
+    previewSchedule: async (pattern) => ({
+      nextRunAt: pattern.type === 'once' && pattern.at.startsWith('2000') ? null : Date.now() + 60000,
+    }),
     listAutomations: async () => [],
     createAutomation: async () => {
       throw new Error('not implemented');

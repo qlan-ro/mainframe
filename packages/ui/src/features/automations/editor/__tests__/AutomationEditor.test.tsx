@@ -286,11 +286,13 @@ it('a one-off is ready with the date it starts with, and cannot be created with 
   await userEvent.click(screen.getByRole('button', { name: 'Notify me: Write the message to send.' }));
   await userEvent.keyboard('Ready');
   await click('automations-when-add');
-  await click('automations-when-add-schedule');
-  await userEvent.click(screen.getByRole('radio', { name: 'One-off' }));
+  await click('automations-when-add-once');
   const date = screen.getByLabelText<HTMLInputElement>('Date and time');
   const at = date.value;
-  expect(save()).toBeEnabled();
+  await waitFor(() => expect(save()).toBeEnabled());
+  fireEvent.change(date, { target: { value: '2000-01-01T09:00' } });
+  await waitFor(() => expect(issues()).toHaveTextContent('This time has passed'));
+  expect(save()).toBeDisabled();
 
   fireEvent.change(date, { target: { value: '' } });
   expect(issues()).toHaveTextContent('Pick a date and time for the one-off run.');

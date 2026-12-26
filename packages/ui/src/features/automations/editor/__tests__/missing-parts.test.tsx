@@ -96,7 +96,7 @@ it('lists every missing part of a new automation and blocks Create until all are
   expect(document.activeElement).toHaveAccessibleDescription('Pick a date and time for the one-off run.');
   fireEvent.change(document.activeElement!, { target: { value: '2027-01-01T09:00' } });
 
-  expect(screen.getByText('Looks good · ready to create')).toBeInTheDocument();
+  expect(await screen.findByText('Looks good · ready to create')).toBeInTheDocument();
   expect(save()).toBeEnabled();
 });
 

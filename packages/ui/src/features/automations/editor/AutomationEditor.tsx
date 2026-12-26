@@ -20,6 +20,7 @@ import { IssueFocusContext, type IssueFocusRequest } from './issue-focus';
 import { Recipe } from './Recipe';
 import { saveIssuesFrom } from './save-issues';
 import { useEditorDraft } from './use-editor-draft';
+import { useSchedules } from './use-schedules';
 import { WhenCard } from './WhenCard';
 
 function EditorSection({
@@ -72,7 +73,15 @@ function EditorHeading({ draft, updateDraft }: Pick<Editor, 'draft' | 'updateDra
   );
 }
 
-function EditorBody({ editor, issues }: { editor: Editor; issues: ValidationIssue[] }) {
+function EditorBody({
+  editor,
+  issues,
+  times,
+}: {
+  times: Record<string, string>;
+  editor: Editor;
+  issues: ValidationIssue[];
+}) {
   const { draft, updateDraft } = editor;
   const catalog = useAutomationsStore((s) => s.catalog);
   const { triggers } = draft.definition;
@@ -88,6 +97,9 @@ function EditorBody({ editor, issues }: { editor: Editor; issues: ValidationIssu
 
       <EditorSection index={1} label="When" hint={triggers.length === 0 ? 'What kicks it off' : undefined}>
         <WhenCard
+          times={times}
+          projects={editor.projects}
+          projectId={editor.projectId}
           triggers={triggers}
           onChange={(triggers) => updateDraft((d) => ({ ...d, definition: { ...d.definition, triggers } }))}
           automationId={editor.existing?.id}
@@ -170,9 +182,10 @@ export function AutomationEditor() {
   const { save, saving } = useSaveAutomation(editor);
   const { draft, projectId, saveIssues, existing } = editor;
   const [focus, setFocus] = useState<IssueFocusRequest | null>(null);
+  const schedules = useSchedules(draft.definition.triggers);
   const issues = useMemo(
-    () => [...draftIssues(draft, projectId, catalog, existing?.definition), ...saveIssues],
-    [draft, projectId, catalog, existing?.definition, saveIssues],
+    () => [...draftIssues(draft, projectId, catalog, existing?.definition), ...saveIssues, ...schedules.issues],
+    [draft, projectId, catalog, existing?.definition, saveIssues, schedules.issues],
   );
 
   if (!editorTarget) return null;
@@ -197,7 +210,7 @@ export function AutomationEditor() {
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <IssueFocusContext value={focus}>
-          <EditorBody editor={editor} issues={issues} />
+          <EditorBody times={schedules.times} editor={editor} issues={issues} />
         </IssueFocusContext>
       </div>
       <EditorFooter issues={issues} definition={draft.definition} isNew={isNew} onOpen={(key) => setFocus({ key })} />

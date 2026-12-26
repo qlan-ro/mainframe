@@ -37,6 +37,7 @@ pub struct EventTriggerBinding {
     pub event: AutomationEventName,
     /// For the chaining selectors: only fire when the source automation
     /// matches (unset = any).
+    pub project_filter: Option<String>,
     pub automation_filter: Option<String>,
 }
 
@@ -59,6 +60,7 @@ pub(crate) fn event_bindings(automations: &[AutomationRecord]) -> Vec<EventTrigg
                     automation_id: automation.id.clone(),
                     trigger_id: event.id.clone(),
                     event: event.event,
+                    project_filter: event.project_id.clone(),
                     automation_filter: event.automation_id.clone(),
                 });
             }
@@ -76,7 +78,9 @@ pub(crate) fn match_event_triggers(
     is_agent_owned: &dyn Fn(&str) -> bool,
 ) -> Vec<EventTriggerMatch> {
     let (wanted, tokens, dedup_source) = match event {
-        CuratedEvent::SessionFinished { chat_id, reason } => {
+        CuratedEvent::SessionFinished {
+            chat_id, reason, ..
+        } => {
             if is_agent_owned(chat_id) {
                 return Vec::new();
             }
@@ -107,6 +111,13 @@ pub(crate) fn match_event_triggers(
     bindings
         .iter()
         .filter(|binding| binding.event == wanted)
+        .filter(|binding| match event {
+            CuratedEvent::SessionFinished { project_id, .. } => binding
+                .project_filter
+                .as_ref()
+                .is_none_or(|id| id == project_id),
+            _ => true,
+        })
         // The chaining selectors read "another automation finishes/fails": an
         // automation matching its own completion would re-fire forever, each
         // run with a fresh dedup source.

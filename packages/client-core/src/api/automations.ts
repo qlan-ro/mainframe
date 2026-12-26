@@ -15,6 +15,7 @@ import type {
   AutomationRunSummary,
   AutomationSummary,
   AutomationTimelineEntry,
+  SchedulePattern,
   WebhookRegistration,
 } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
@@ -75,6 +76,8 @@ function automationSettings(http: Http, b: () => string) {
     );
 
   return {
+    previewSchedule: (pattern: SchedulePattern) =>
+      http.request<{ nextRunAt: number | null }>('POST', `${b()}/automation-schedule/preview`, pattern),
     listAutomations,
     createAutomation,
     getAutomation,
