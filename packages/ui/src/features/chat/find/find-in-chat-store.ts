@@ -121,7 +121,7 @@ export const createFindStore = () =>
         serverTotal: null,
         truncated: false,
         loading: false,
-        error: null,
+        error: get().daemon ? null : get().error,
         pendingPosition: null,
       }),
     setQuery: (query) =>

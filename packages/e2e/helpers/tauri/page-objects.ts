@@ -71,7 +71,8 @@ export async function showFilesTree(page: Page): Promise<void> {
     }
     await page.getByTestId('workspace-files-open').click();
   }
-  await page.getByTestId('file-tree').waitFor({ timeout: 10_000 });
+  await page.getByTestId('files-all').click();
+  await page.getByTestId('file-tree-root').waitFor({ timeout: 10_000 });
 }
 
 export function workspace(page: Page) {

@@ -87,10 +87,10 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(widget).toHaveCount(0);
   });
 
-  test('Escape keeps unsaved text for the next edit', async () => {
+  test('Escape keeps an unsaved note on another line for the next edit', async () => {
     const { page } = app;
     const editorCode = page.getByTestId('editor-code');
-    await editorCode.locator('.cm-comment-gutter-add').nth(1).click();
+    await editorCode.locator('.cm-comment-gutter-add').nth(4).click();
     const widget = widgetLocator(page);
     await expect(widget).toBeVisible({ timeout: 5_000 });
 
@@ -109,7 +109,11 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
   test('only added notes count toward the message', async () => {
     await expect(app.page.getByTestId('message-comments')).toContainText('1 comment in 1 file');
     await app.page.getByTestId('message-comments').click();
-    await app.page.locator('[data-testid^="comment-remove-"]').first().click();
+    const added = app.page.getByTestId(/^comment-jump-/);
+    await expect(added).toHaveText(/Should this handle negative numbers\?/);
+    await added.hover();
+    await app.page.getByTestId(/^comment-remove-/).click();
+    await expect(app.page.getByTestId('message-comments')).toHaveCount(0);
   });
 
   test('right-click → Copy copies the selected line text to the clipboard', async () => {
@@ -187,8 +191,8 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await firstLine.click({ button: 'right' });
     await expect(page.getByTestId('editor-context-menu-content')).toBeVisible({ timeout: 5_000 });
 
-    await expect(page.getByTestId('editor-context-menu-go-to-def')).toHaveAttribute('data-disabled');
-    await expect(page.getByTestId('editor-context-menu-find-refs')).toHaveAttribute('data-disabled');
+    await expect(page.getByTestId('editor-context-menu-go-to-def')).toBeDisabled();
+    await expect(page.getByTestId('editor-context-menu-find-refs')).toBeDisabled();
     await page.keyboard.press('Escape');
   });
 

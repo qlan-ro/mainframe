@@ -18,9 +18,9 @@
  *   WORKSPACE.strip              — a pane's tab-strip row (pane-id-keyed; see testids.ts)
  *   viewer-shell                 — ViewerShell root (wraps every non-code viewer)
  *   viewer-shell-status          — footer left status string
- *   viewer-shell-reveal          — header "Reveal in file tree" button
+ *   viewer-shell-reveal          — "Reveal in file tree" menu item
  *   viewer-image                 — ImageViewer root
- *   viewer-image-zoom-in / -out  — zoom buttons (disabled in Fit mode)
+ *   viewer-image-zoom-in / -out  — zoom buttons (available after image load)
  *   viewer-image-fit-toggle / viewer-image-actual-toggle — Segmented Fit/100% (aria-checked)
  *   viewer-svg                   — SvgViewer root
  *   viewer-svg-preview-toggle / viewer-svg-source-toggle — Segmented Preview/Code (aria-checked)
@@ -126,7 +126,7 @@ test.describe('§viewers', () => {
 
   // ── Image viewer ─────────────────────────────────────────────────────────
 
-  test('image opens in Fit mode by default with zoom controls disabled', async () => {
+  test('image opens in Fit mode by default with zoom controls available', async () => {
     const { page } = app;
     await showFilesTree(page);
     await page.getByTestId('file-tree-row-image.png').click();
@@ -135,8 +135,8 @@ test.describe('§viewers', () => {
 
     await expect(page.getByTestId('viewer-image-fit-toggle')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('viewer-image-actual-toggle')).toHaveAttribute('aria-checked', 'false');
-    await expect(page.getByTestId('viewer-image-zoom-in')).toBeDisabled();
-    await expect(page.getByTestId('viewer-image-zoom-out')).toBeDisabled();
+    await expect(page.getByTestId('viewer-image-zoom-in')).toBeEnabled();
+    await expect(page.getByTestId('viewer-image-zoom-out')).toBeEnabled();
 
     await expect(page.getByTestId('viewer-shell-status')).toHaveText('PNG · 1×1');
     await expect(viewerFooter(page)).toContainText('0.1 KB · fit to window');
@@ -216,6 +216,8 @@ test.describe('§viewers', () => {
     const { page } = app;
     await expect(tabByTitle(page, 'data.csv')).toHaveAttribute('aria-selected', 'true');
 
+    await page.getByTestId('viewer-menu').click();
+    await page.getByTestId('viewer-filter').click();
     const filterInput = page.getByTestId('viewer-csv-filter');
     await filterInput.fill('Bob');
 
@@ -333,9 +335,8 @@ test.describe('§viewers', () => {
     await expect(tabByTitle(page, 'image.png')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('viewer-shell')).toBeVisible({ timeout: 10_000 });
 
+    await page.getByTestId('viewer-menu').click();
     await page.getByTestId('viewer-shell-reveal').click();
-    // The Inspector is files-only since T5.3 — there is no Files/Changes tab to
-    // switch back to before observing the highlight.
     const row = page.getByTestId('file-tree-row-image.png');
     await expect(row).toHaveAttribute('data-highlighted', 'true', { timeout: 10_000 });
   });

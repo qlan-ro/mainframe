@@ -212,6 +212,9 @@ test.describe('§new-session-prefill', () => {
     const row = page.getByTestId('sessions-row').filter({ hasText: 'What is 2 + 2?' });
     await row.click();
     await expect(row).toHaveAttribute('data-active', 'true');
+    await page.getByTestId('sessions-draft-row').hover();
+    await page.getByTestId('sessions-draft-row-discard').click();
+    await expect(row).toHaveAttribute('data-active', 'true');
 
     await sessionsSidebar(page).newButton().click();
     await expect(page.getByTestId('sessions-welcome')).toBeVisible();

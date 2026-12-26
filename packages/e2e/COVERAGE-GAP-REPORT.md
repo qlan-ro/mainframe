@@ -14,8 +14,8 @@ read in both directions._
 | Metric | Count |
 |---|---|
 | Defined | 2269 |
-| Referenced | 640 |
-| Unused | 1629 |
+| Referenced | 641 |
+| Unused | 1628 |
 | Dead selectors | 22 |
 
 ## Dead selectors
@@ -47,9 +47,10 @@ read in both directions._
 
 | Spec | Live | Dead |
 |---|---|---|
+| activity.ts | 1 | 0 |
 | app-tauri.ts | 0 | 0 |
 | automations-library.spec.ts | 24 | 0 |
-| bots.spec.ts | 27 | 3 |
+| bots.spec.ts | 28 | 3 |
 | chat.spec.ts | 24 | 5 |
 | chats.ts | 0 | 0 |
 | composer-advanced.spec.ts | 75 | 0 |
@@ -58,7 +59,7 @@ read in both directions._
 | composer.spec.ts | 72 | 0 |
 | daemon.ts | 0 | 0 |
 | directory-picker.spec.ts | 57 | 0 |
-| editor-comments-review.spec.ts | 52 | 0 |
+| editor-comments-review.spec.ts | 53 | 0 |
 | editor-diff.spec.ts | 31 | 0 |
 | editor.spec.ts | 45 | 0 |
 | facade-protocol-partial.spec.ts | 0 | 0 |
@@ -68,7 +69,7 @@ read in both directions._
 | facade-queued-prompt.spec.ts | 0 | 0 |
 | facade-reconnect-mid-stream.spec.ts | 1 | 0 |
 | facade-streaming-segments.spec.ts | 0 | 0 |
-| files-tree.spec.ts | 52 | 0 |
+| files-tree.spec.ts | 53 | 0 |
 | find-in-path.spec.ts | 50 | 5 |
 | focus-line.spec.ts | 5 | 0 |
 | fork-from-message.spec.ts | 22 | 0 |
@@ -81,15 +82,15 @@ read in both directions._
 | history-performance-wire.ts | 0 | 0 |
 | history-performance.ts | 13 | 0 |
 | home.spec.ts | 10 | 3 |
-| layout.spec.ts | 37 | 0 |
+| layout.spec.ts | 38 | 0 |
 | live-adapter.spec.ts | 1 | 0 |
 | mcp-delegate.spec.ts | 24 | 0 |
 | menus.ts | 0 | 0 |
 | model-picker.ts | 2 | 0 |
 | navigation.ts | 6 | 0 |
-| new-session-prefill.spec.ts | 16 | 0 |
-| overlay-scrollbars.spec.ts | 7 | 0 |
-| page-objects.ts | 18 | 0 |
+| new-session-prefill.spec.ts | 18 | 0 |
+| overlay-scrollbars.spec.ts | 8 | 0 |
+| page-objects.ts | 19 | 0 |
 | pages.ts | 7 | 0 |
 | personal-workers.spec.ts | 30 | 0 |
 | plan-clear-context.spec.ts | 6 | 1 |
@@ -107,11 +108,11 @@ read in both directions._
 | session-panel.ts | 1 | 0 |
 | sessions-draft-empty.spec.ts | 22 | 0 |
 | sessions-draft-helpers.ts | 11 | 0 |
-| sessions-draft-navigation.spec.ts | 12 | 0 |
+| sessions-draft-navigation.spec.ts | 13 | 0 |
 | sessions-draft.spec.ts | 18 | 0 |
-| sessions-list.spec.ts | 22 | 0 |
+| sessions-list.spec.ts | 23 | 0 |
 | sessions-rows.spec.ts | 34 | 0 |
-| sessions-tags.spec.ts | 46 | 0 |
+| sessions-tags.spec.ts | 48 | 0 |
 | sessions.spec.ts | 50 | 0 |
 | settings-providers.spec.ts | 36 | 0 |
 | settings.spec.ts | 30 | 0 |
@@ -124,14 +125,14 @@ read in both directions._
 | tasks-projects.spec.ts | 19 | 1 |
 | tasks.spec.ts | 163 | 12 |
 | testids.ts | 0 | 0 |
-| title-bar.spec.ts | 14 | 0 |
+| title-bar.spec.ts | 19 | 0 |
 | todos.ts | 0 | 0 |
 | tool-cards-history.spec.ts | 12 | 2 |
-| tool-cards.spec.ts | 57 | 1 |
+| tool-cards.spec.ts | 60 | 1 |
 | transcript-work.spec.ts | 15 | 0 |
 | transcript.spec.ts | 31 | 0 |
 | transcript.ts | 0 | 0 |
-| viewers.spec.ts | 55 | 0 |
+| viewers.spec.ts | 58 | 0 |
 | wait.ts | 3 | 0 |
 | window-states.spec.ts | 6 | 0 |
 | windowed-history-lifecycle.spec.ts | 28 | 0 |
@@ -160,13 +161,13 @@ read in both directions._
 | tasks | 118 | 76 |
 | shared | 61 | 61 |
 | bot | 59 | 54 |
-| session | 93 | 46 |
 | worker | 49 | 46 |
+| session | 93 | 45 |
 | voice | 39 | 39 |
 | credentials | 33 | 33 |
 | settings | 52 | 33 |
 | run | 31 | 29 |
-| workspace | 58 | 29 |
+| workspace | 58 | 28 |
 | sessions | 83 | 26 |
 | hand | 35 | 25 |
 | skills | 24 | 24 |
@@ -181,9 +182,9 @@ read in both directions._
 | cleanup | 12 | 12 |
 | editor | 32 | 12 |
 | take | 12 | 12 |
-| viewer | 31 | 12 |
 | image | 13 | 11 |
 | placement | 11 | 11 |
+| viewer | 31 | 11 |
 | consult | 10 | 10 |
 | coordinator | 10 | 9 |
 | git | 40 | 9 |
@@ -208,6 +209,7 @@ read in both directions._
 | advisor | 5 | 4 |
 | automation | 4 | 4 |
 | error | 4 | 4 |
+| file | 16 | 4 |
 | instruction | 4 | 4 |
 | mac | 4 | 4 |
 | move | 4 | 4 |
@@ -218,7 +220,6 @@ read in both directions._
 | bots | 3 | 3 |
 | content | 3 | 3 |
 | draft | 3 | 3 |
-| file | 16 | 3 |
 | gate | 3 | 3 |
 | named | 7 | 3 |
 | pasted | 3 | 3 |
@@ -227,6 +228,7 @@ read in both directions._
 | terminal | 3 | 3 |
 | tunnel | 3 | 3 |
 | app | 2 | 2 |
+| comment | 2 | 2 |
 | dialog | 2 | 2 |
 | home | 3 | 2 |
 | idle | 2 | 2 |
@@ -245,7 +247,6 @@ read in both directions._
 | assigned | 1 | 1 |
 | away | 1 | 1 |
 | column | 1 | 1 |
-| comment | 2 | 1 |
 | confirm | 1 | 1 |
 | delete | 1 | 1 |
 | discard | 1 | 1 |

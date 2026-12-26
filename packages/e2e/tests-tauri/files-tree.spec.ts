@@ -193,13 +193,12 @@ test.describe('§files-tree — workspace Files sidebar', () => {
 
   test('the refresh button re-fetches the tree and shows a newly created file', async () => {
     const { page } = app;
-    // The docked sidebar stays open across a file open — showFilesTree is a
-    // no-op here, kept for robustness if an earlier test in the file changes.
     await showFilesTree(page);
     await expect(page.getByTestId('file-tree-row-runtime-file.txt')).toHaveCount(0);
     writeFileSync(path.join(project.projectPath, 'runtime-file.txt'), 'created after mount\n');
     await page.getByTestId('file-tree-root').click({ button: 'right' });
     await page.getByTestId('file-tree-refresh').click();
+    await showFilesTree(page);
     await expect(page.getByTestId('file-tree-row-runtime-file.txt')).toBeVisible({ timeout: 10_000 });
   });
 
@@ -238,7 +237,9 @@ test.describe('§files-tree — workspace Files sidebar', () => {
   test('the root row context menu is available from the header label', async () => {
     const { page } = app;
     const rootLabel = page.getByTestId('file-tree-root');
-    await expect(rootLabel).toHaveAttribute('title', path.basename(project.projectPath));
+    await expect(rootLabel.getByRole('radiogroup')).toHaveAccessibleName(
+      'Files of ' + path.basename(project.projectPath),
+    );
     await rootLabel.click({ button: 'right' });
     await expect(page.getByTestId('file-tree-find-in-folder')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('file-tree-reveal')).toBeVisible();
@@ -266,14 +267,14 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     await workspace(page).openFilePicker();
     const dialog = page.getByTestId('file-picker-dialog');
     await expect(dialog).toBeVisible({ timeout: 5_000 });
-    await expect(dialog.getByText('Type to search files')).toBeVisible();
+    await expect(dialog.getByTestId('file-picker-input')).toHaveAttribute('placeholder', 'Search project files…');
   });
 
   test('the file picker searches by name, supports arrow-key navigation, and opens the selected file with Enter', async () => {
     const { page } = app;
     const input = page.getByTestId('file-picker-input');
     await input.fill('CLAUDE');
-    const row = page.getByTestId('file-picker-row-CLAUDE.md');
+    const row = page.getByTestId('file-picker-dialog').getByRole('option').filter({ hasText: 'CLAUDE.md' });
     await expect(row).toBeVisible({ timeout: 5_000 });
 
     await input.press('ArrowDown');

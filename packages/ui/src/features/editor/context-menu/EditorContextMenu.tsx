@@ -94,6 +94,7 @@ function readCursorContext(view: EditorView): CursorContext {
 
 export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, children }: EditorContextMenuProps) {
   const addToDraft = useAddToDraft();
+  const addedNote = useRef(false);
   const appendQuoteSegment = useAppendQuoteSegment();
   // References panel visibility state.
   const [references, setReferences] = useState<LspLocation[] | null>(null);
@@ -104,14 +105,13 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
   const handleMenuOpen = useCallback(
     (open: boolean) => {
       if (!open) return;
+      addedNote.current = false;
       const view = viewRef.current;
       if (!view) return;
       cursorRef.current = readCursorContext(view);
     },
     [viewRef],
   );
-
-  // ── Copy (selection) ─────────────────────────────────────────────────────
 
   const handleCopy = useCallback(async () => {
     const view = viewRef.current;
@@ -123,8 +123,6 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
     }
   }, [viewRef]);
 
-  // ── Copy reference ────────────────────────────────────────────────────────
-
   const handleCopyReference = useCallback(async () => {
     const ctx = cursorRef.current;
     if (!ctx) return;
@@ -132,17 +130,13 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
     await writeToClipboard(ref);
   }, [filePath]);
 
-  // ── Add to message ─────────────────────────────────────────────────────
-
   const handleAddToMessage = useCallback(() => {
     const view = viewRef.current;
     if (!view) return;
     const { doc, selection } = view.state;
     const line = doc.lineAt(selection.main.from).number;
-    addToDraft([{ kind: 'code', filePath, ...resolveCommentRange(view.state, line), note: '' }]);
+    addedNote.current = addToDraft([{ kind: 'code', filePath, ...resolveCommentRange(view.state, line), note: '' }]);
   }, [filePath, viewRef, addToDraft]);
-
-  // ── Quote reference ───────────────────────────────────────────────────────
 
   const handleQuoteReference = useCallback(() => {
     const ctx = cursorRef.current;
@@ -150,8 +144,6 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
     // The same `path:line (word)` string the Copy reference command uses.
     appendQuoteSegment(buildReferenceForCm(filePath, ctx.line, ctx.word));
   }, [filePath, appendQuoteSegment]);
-
-  // ── Go to definition ──────────────────────────────────────────────────────
 
   const handleGoToDefinition = useCallback(async () => {
     const ctx = cursorRef.current;
@@ -185,8 +177,6 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
     emitSurfaceIntent({ type: 'open-file', path: targetPath, line: targetLine, character: targetCharacter });
   }, [filePath, providers, lspConfig]);
 
-  // ── Find all references ───────────────────────────────────────────────────
-
   const handleFindReferences = useCallback(async () => {
     const ctx = cursorRef.current;
     if (!ctx || !providers || !lspConfig?.lspReady) return;
@@ -218,7 +208,17 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
           <div className="contents">{children}</div>
         </ContextMenuTrigger>
 
-        <ContextMenuContent data-testid="editor-context-menu-content" className="w-58">
+        <ContextMenuContent
+          data-testid="editor-context-menu-content"
+          className="w-58"
+          onCloseAutoFocus={(event) => {
+            if (!addedNote.current) return;
+            const note = document.querySelector<HTMLElement>('[data-testid="composer-note-input"]');
+            if (!note) return;
+            event.preventDefault();
+            note.focus();
+          }}
+        >
           <ContextMenuGroup>
             <ContextMenuItem data-testid="editor-context-menu-copy" onSelect={() => void handleCopy()}>
               <Copy className="text-muted-foreground" />

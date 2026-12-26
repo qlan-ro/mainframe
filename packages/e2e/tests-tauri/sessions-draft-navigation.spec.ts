@@ -71,6 +71,8 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
     await expect(draftRow).toBeVisible({ timeout: 10_000 });
     await expect(headerProject).toContainText(baseName(projectA.projectPath));
 
+    await draftRow.hover();
+    await page.getByTestId('sessions-draft-row-discard').click();
     await openUnpickedDraft(page);
     await expect(draftRow).toHaveCount(0);
 

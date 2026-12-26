@@ -563,8 +563,7 @@ test.describe('§git-branch — session branch popover', () => {
       .poll(() => git(project.projectPath, ['branch', '--list']), { timeout: 10_000 })
       .not.toContain('feature/delete-me');
 
-    // Row gone from the reloaded list — the menu closed on the item select, so this
-    // has to be re-opened or it would assert against no list at all.
+    await closeBranchPopover(page);
     await openBranchPopover(page);
     await expect(page.getByTestId('git-branch-row-feature/delete-me')).toHaveCount(0);
     await expect(page.getByTestId('git-branch-row-main')).toBeVisible({ timeout: 10_000 });
@@ -669,7 +668,7 @@ test.describe('§git-branch — session branch popover', () => {
       .poll(() => git(project.projectPath, ['worktree', 'list']), { timeout: 3_000 })
       .not.toContain('wt-delete');
 
-    // Gone from the reloaded list too (menu reopened — the item select closed it).
+    await closeBranchPopover(page);
     await openBranchPopover(page);
     await expect(page.getByTestId('git-worktree-row-wt-delete')).toHaveCount(0, { timeout: 15_000 });
     await closeBranchPopover(page);
@@ -682,7 +681,7 @@ test.describe('§git-branch — session branch popover', () => {
     await openBranchPopover(page);
 
     const localHead = git(worktreePath, ['rev-parse', 'HEAD']).trim();
-    await expect(page.getByTestId('git-sync')).toContainText('Push');
+    await expect(page.getByTestId('git-sync')).toContainText('Publish e2e-workspace');
     await expect(errorToasts()).toHaveCount(0);
     await page.getByTestId('git-sync').click();
     await closeBranchPopover(page);
@@ -741,8 +740,8 @@ test.describe('§git-branch — session branch popover', () => {
     await expect(page.getByTestId('composer-branch-search')).toBeFocused();
     // The menu lists a few recent branches; the search finds any, such as the one the fixtures created above.
     await expect(page.getByTestId('composer-branch-option-main')).toBeVisible({ timeout: 10_000 });
-    await page.getByTestId('composer-branch-search').fill('e2e-created');
-    await expect(page.getByTestId('composer-branch-option-feature/e2e-created')).toBeVisible();
+    await page.getByTestId('composer-branch-search').fill('checkout-target');
+    await expect(page.getByTestId('composer-branch-option-feature/checkout-target')).toBeVisible();
     await expect(page.getByTestId('composer-branch-option-main')).toHaveCount(0);
     await page.getByTestId('composer-branch-search').fill('');
   });

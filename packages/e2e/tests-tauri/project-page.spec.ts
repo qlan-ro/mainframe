@@ -1,3 +1,4 @@
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import path from 'node:path';
 /** §project-page — a project's page: which tab it starts on, what its overview lists, and its conversation. */
 import { test, expect } from '@playwright/test';
@@ -50,6 +51,7 @@ test.describe('§project-page', () => {
     await expect(page.getByTestId('needs-you')).toContainText('Nothing needs you right now.');
     await expect(page.getByTestId('project-tasks')).toContainText('Oil the hinges');
     await expect(page.getByTestId('project-tasks-all')).toHaveText('All 1 open');
+    await unfoldProject(page, busy.projectId);
     await expect(sessionsSidebar(page).row(chatId)).toContainText('Hinge research');
   });
 

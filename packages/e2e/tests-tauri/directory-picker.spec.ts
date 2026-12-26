@@ -103,7 +103,7 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
     await page.getByTestId(`directory-picker-enter-${srcPath}`).click();
     await expect(page.getByTestId(`directory-picker-row-${libPath}`)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('directory-picker-confirm')).toBeEnabled();
-    await expect(page.getByTestId('directory-picker-selected-path')).toHaveText(path.basename(srcPath));
+    await expect(page.getByTestId('directory-picker-selected-path')).toHaveText(srcPath);
   });
 
   test('expanding the empty nested directory shows the per-node Empty state', async () => {

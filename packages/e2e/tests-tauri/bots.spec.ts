@@ -63,7 +63,7 @@ test.describe('§bots', () => {
     await expect(listed(page, 'Librarian')).toBeVisible();
   });
 
-  test('a bot answers in its own conversation, which is no session in the sidebar', async () => {
+  test('an idle bot keeps its row only while its conversation is open', async () => {
     const { page } = app;
     await listed(page, 'Librarian').click();
     await expect(page.getByRole('region', { name: 'Conversation with Librarian' })).toBeVisible();
@@ -74,6 +74,8 @@ test.describe('§bots', () => {
     await composer(page).submit('What is 2 + 2? Reply with just the number.');
     await waitForIdle(page);
     await expect(chatThread(page).assistantMessages().locator('.aui-md')).toHaveText('4');
+    await expect(page.getByTestId('sessions-row')).toContainText('Librarian');
+    await openProjectPage(page, project.projectId);
     await expect(page.getByTestId('sessions-row')).toHaveCount(0);
   });
 

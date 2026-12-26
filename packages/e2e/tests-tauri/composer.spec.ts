@@ -189,7 +189,7 @@ test.describe('§composer attachments', () => {
   let testImagePath: string;
 
   test.beforeAll(async () => {
-    app = await launchTauriApp();
+    app = await launchTauriApp({ recordingKey: 'messaging' });
     project = await createTauriProject(app.page);
     testImagePath = path.join(project.projectPath, 'test-image.png');
     writeFileSync(testImagePath, Buffer.from(TINY_PNG_BASE64, 'base64'));
