@@ -198,8 +198,36 @@ async fn put_folders(
     }
 }
 
+#[derive(Deserialize)]
+struct Rename {
+    name: String,
+}
+
+async fn rename(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>, body: Bytes) -> Response {
+    let Some(input): Option<Rename> = parse_body(&body) else {
+        return fail(StatusCode::BAD_REQUEST, "Expected a name");
+    };
+    let name = input.name.trim().to_owned();
+    if name.is_empty() || name.chars().any(char::is_control) {
+        return fail(StatusCode::BAD_REQUEST, "Enter a project name on one line");
+    }
+    if let Err(err) = ctx.require_project(&id).await {
+        return err.into_response();
+    }
+    match ctx
+        .core
+        .db
+        .call(move |db| db.projects.rename(&id, &name))
+        .await
+    {
+        Ok(()) => ok(()),
+        Err(err) => crate::async_err::internal_error("rename project", &err),
+    }
+}
+
 pub(super) fn router() -> Router<Arc<AppCtx>> {
     Router::new()
+        .route("/api/projects/{id}/name", axum::routing::put(rename))
         .route("/api/projects/named", post(create_named))
         .route(
             "/api/projects/{id}/folders",

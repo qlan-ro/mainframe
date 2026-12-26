@@ -1,3 +1,12 @@
+import { createCloudApi } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { renameProject } from '@/lib/api/projects';
+import { getFileTree } from '@/lib/api/files';
+import { emitSurfaceIntent } from '@/store/surface-intents';
+import { refreshCloud } from '../../cloud/workspace';
+import type { ProjectAccess } from '../../cloud/project-knowledge';
+import { useFollowsShared } from '../shared-copy';
+import { useProjectSettings } from '../project-settings-store';
+import { InlineEdit } from './InlineEdit';
 import { Fragment, useEffect, useState } from 'react';
 import { FolderPlusIcon, XIcon } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -150,19 +159,74 @@ function LinkedFolders({ projectId }: { projectId: string }) {
   );
 }
 
-export function ProjectFolders({ project }: { project: Project }) {
-  const linked = project.kind === 'named';
+interface Props {
+  project: Project;
+  access: ProjectAccess | null;
+  waiting: boolean;
+}
+export function ProjectFolders({ project, access, waiting }: Props) {
+  const port = useDaemonPort();
+  const follows = useFollowsShared(project.id);
+  const editable = !waiting && (access ? access.project.role === 'owner' : !follows);
+  const name = access?.project.name ?? project.name;
+  async function save(next: string) {
+    if (access) await createCloudApi(access.account.transport).renameProject(access.project.id, next);
+    await renameProject(port, project.id, next);
+    await reloadProjects(port);
+    if (access) await refreshCloud();
+  }
   return (
-    <SettingsSection
-      title="Folders"
-      testId="project-folders"
-      description={
-        linked
-          ? 'Where new sessions in this project can work. Detaching a folder leaves its files in place.'
-          : 'Sessions in this project work here. It was added from this folder, so the folder can’t change.'
-      }
-    >
-      {linked ? <LinkedFolders projectId={project.id} /> : <FolderRow path={project.path} />}
+    <SettingsSection title="Project" testId="project-folders">
+      <SettingRow label="Name" description="The folder keeps its name.">
+        {editable ? (
+          <InlineEdit key={name} value={name} label="Project name" testId="project-name" save={save} />
+        ) : (
+          <span className="wrap-anywhere">{name}</span>
+        )}
+      </SettingRow>
+      {project.kind === 'named' ? (
+        <LinkedFolders projectId={project.id} />
+      ) : (
+        <SettingRow label="Folder" description={<FolderPath path={project.path} />} />
+      )}
     </SettingsSection>
   );
+}
+
+export function RuleFiles({ project }: Pick<Props, 'project'>) {
+  const port = useDaemonPort();
+  const [files, set] = useState<string[]>([]);
+  const close = useProjectSettings((state) => state.close);
+  useEffect(() => {
+    let live = true;
+    set([]);
+    getFileTree(port, project.id)
+      .then((rows) => {
+        if (live)
+          set(
+            rows
+              .filter((row) => row.type === 'file' && ['AGENTS.md', 'CLAUDE.md'].includes(row.name))
+              .map((row) => row.name),
+          );
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [project.id, project.path, port]);
+  return files.map((name) => (
+    <SettingRow label={name} key={name} description="Instructions in the project folder.">
+      <Button
+        size="xs"
+        variant="outline"
+        data-testid={'project-rule-' + name}
+        onClick={() => {
+          close();
+          emitSurfaceIntent({ type: 'open-file', path: project.path + '/' + name, mode: 'permanent' });
+        }}
+      >
+        Open
+      </Button>
+    </SettingRow>
+  ));
 }

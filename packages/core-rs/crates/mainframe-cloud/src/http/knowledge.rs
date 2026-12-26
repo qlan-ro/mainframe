@@ -14,7 +14,7 @@ pub(super) fn routes() -> Router<CloudStore> {
         .route("/instructions", put(save))
         .route("/revisions", get(revisions))
         .route("/entries", post(add))
-        .route("/entries/{entry}", delete(remove))
+        .route("/entries/{entry}", delete(remove).put(update))
 }
 
 async fn read(
@@ -63,7 +63,19 @@ async fn remove(
     Path((id, entry)): Path<(String, String)>,
 ) -> ApiResult<Knowledge> {
     project(cloud, caller, id, move |tx, access| {
-        store::remove(tx, access, &entry)
+        store::change(tx, access, &entry, None)
+    })
+    .await
+}
+
+async fn update(
+    State(cloud): State<CloudStore>,
+    caller: Caller,
+    Path((id, entry)): Path<(String, String)>,
+    Body(edit): Body<store::EntryEdit>,
+) -> ApiResult<Knowledge> {
+    adding(cloud, caller, id, move |tx, access| {
+        store::change(tx, access, &entry, Some(edit))
     })
     .await
 }

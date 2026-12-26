@@ -63,6 +63,7 @@ it('lets only the owner edit the instructions everyone reads', async () => {
 
   await act(() => signIn('owner'));
   showSettings();
+  fireEvent.click(await screen.findByTestId('project-instructions-open'));
   expect(await screen.findByRole('textbox', { name: 'Project instructions' })).toHaveValue('Use titles.');
 });
 
@@ -71,6 +72,7 @@ it('says that a server’s matched copy follows the shared instructions, not the
   useProjectSettings.setState({ projectId: 'p', tab: 'general' });
   setActiveDaemon({ id: 'studio', kind: 'remote', label: 'Studio', baseUrl: 'https://studio.example', token: 't' });
   showSettings();
+  fireEvent.click(await screen.findByTestId('project-instructions-open'));
   expect(await screen.findByRole('textbox', { name: 'Project instructions' })).toHaveValue('Write in British English.');
 
   act(() => confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p', workerId: 'studio' }, 'p'));
@@ -79,6 +81,7 @@ it('says that a server’s matched copy follows the shared instructions, not the
   expect(screen.getByTestId('project-knowledge')).toHaveTextContent('Bots here read the shared project’s notes.');
   expect(screen.getByTestId('project-knowledge')).not.toHaveTextContent('Kept on this Mac');
   act(signOut);
+  fireEvent.click(await screen.findByTestId('project-instructions-open'));
   expect(await screen.findByRole('textbox', { name: 'Project instructions' })).toHaveValue('Write in British English.');
 });
 
@@ -255,7 +258,7 @@ it('keeps what the owner wrote before sharing in view, and shares the instructio
   expect(notes).toHaveTextContent('The launch is in March');
   expect(cloud.writes).toEqual([]);
   await userEvent.click(within(own).getByRole('button', { name: 'Share with everyone' }));
-  expect(await screen.findByDisplayValue('Write in British English.')).toBeVisible();
+  expect(await screen.findByText('Write in British English.')).toBeVisible();
   expect(cloud.writes[0]?.body).toEqual({ revision: 0, instructions: 'Write in British English.' });
   expect(screen.queryByTestId('project-instructions-own')).toBeNull();
   await userEvent.click(within(notes).getByRole('button', { name: /^Remove note/ }));

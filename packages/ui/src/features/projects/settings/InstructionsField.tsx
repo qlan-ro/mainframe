@@ -1,3 +1,7 @@
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { useDiscardGuard } from '../../shared/use-discard-guard';
+import { useState } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -38,13 +42,14 @@ function Conflict({ latest, draft }: { latest: string; draft: InstructionDraft }
 }
 
 interface ActionsProps {
+  cancel: () => void;
   draft: InstructionDraft;
   fits: boolean;
   label: string;
   testId: string;
 }
 
-function Actions({ draft, fits, label, testId }: ActionsProps) {
+function Actions({ cancel, draft, fits, label, testId }: ActionsProps) {
   return (
     <div className="ml-auto flex gap-2">
       <Button
@@ -52,7 +57,7 @@ function Actions({ draft, fits, label, testId }: ActionsProps) {
         variant="outline"
         disabled={draft.busy}
         data-testid="project-instructions-cancel"
-        onClick={draft.discard}
+        onClick={cancel}
       >
         Cancel
       </Button>
@@ -63,9 +68,44 @@ function Actions({ draft, fits, label, testId }: ActionsProps) {
   );
 }
 
-/** The one Project instructions field. Save appears with the first edit. */
 export function InstructionsField(props: InstructionsFieldProps) {
-  const { labelledBy, draft, latest, readOnly, maxBytes = Infinity, saveLabel, saveTestId, note } = props;
+  const { draft, latest, readOnly, note } = props;
+  const [open, setOpen] = useState(false);
+  const { leave } = useDiscardGuard({
+    changed: draft.dirty,
+    saving: draft.busy,
+    body: 'Your project instructions are not saved.',
+    onClose: () => {
+      draft.discard();
+      setOpen(false);
+    },
+  });
+  return (
+    <>
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <FadeLabel>{latest.trim().split('\n')[0] || 'No instructions yet.'}</FadeLabel>
+        <Button size="xs" variant="outline" data-testid="project-instructions-open" onClick={() => setOpen(true)}>
+          {readOnly ? 'Read' : 'Edit'}
+        </Button>
+      </div>
+      {readOnly && <p className="text-meta text-muted-foreground">{note}</p>}
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) leave();
+        }}
+      >
+        <DialogContent showCloseButton={!draft.busy} className="max-h-[90vh] overflow-auto">
+          <DialogTitle>Project instructions</DialogTitle>
+          <DialogDescription>{note}</DialogDescription>
+          <Editor {...props} cancel={() => leave()} />
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+function Editor({ cancel, ...props }: InstructionsFieldProps & { cancel: () => void }) {
+  const { draft, latest, readOnly, maxBytes = Infinity, saveLabel, saveTestId } = props;
   return (
     <div className="grid gap-2">
       {readOnly ? (
@@ -77,7 +117,7 @@ export function InstructionsField(props: InstructionsFieldProps) {
         </p>
       ) : (
         <Textarea
-          aria-labelledby={labelledBy}
+          aria-label="Project instructions"
           data-testid="project-instructions-input"
           className="max-h-[50vh] min-h-28"
           placeholder="Write in British English. Keep summaries under five lines."
@@ -90,9 +130,14 @@ export function InstructionsField(props: InstructionsFieldProps) {
       {draft.stale && <Conflict latest={latest} draft={draft} />}
       <Failure>{!draft.stale && draft.error}</Failure>
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">{note}</p>
         {draft.dirty && !draft.stale && (
-          <Actions draft={draft} fits={fitsBudget(draft.text, maxBytes)} label={saveLabel} testId={saveTestId} />
+          <Actions
+            cancel={cancel}
+            draft={draft}
+            fits={fitsBudget(draft.text, maxBytes)}
+            label={saveLabel}
+            testId={saveTestId}
+          />
         )}
         <span role="status" className="text-xs text-muted-foreground empty:hidden">
           {draft.saved && 'Saved'}

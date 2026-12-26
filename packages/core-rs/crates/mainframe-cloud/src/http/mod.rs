@@ -77,7 +77,9 @@ fn routes() -> Router<CloudStore> {
         )
         .route(
             "/v1/projects/{id}",
-            get(membership::get_project).delete(membership::delete_project),
+            get(membership::get_project)
+                .put(membership::rename)
+                .delete(membership::delete_project),
         )
         .route("/v1/projects/{id}/members", get(membership::members))
         .route(
