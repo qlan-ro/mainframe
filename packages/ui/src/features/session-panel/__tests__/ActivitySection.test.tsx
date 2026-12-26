@@ -97,7 +97,7 @@ describe('ActivitySection — tasks that are not known', () => {
   it('says why they could not be loaded, and loads them again', () => {
     Object.assign(state, { known: false, loadError: 'offline' });
     renderSection();
-    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load all activity: offline');
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load all activity · offline');
     expect(claims()).toBeNull();
     fireEvent.click(button('Retry'));
     expect(state.retry).toHaveBeenCalledOnce();

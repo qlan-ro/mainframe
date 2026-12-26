@@ -4,6 +4,12 @@ import { ErrorState } from './ErrorState';
 
 interface MfErrorBoundaryProps {
   children: React.ReactNode;
+  part?: string;
+  hidden?: boolean;
+  /** What the part shows, such as the session's id. A new one gets a fresh try. */
+  resetKey?: string | null;
+  /** The part shows a file that is saved on disk, so the message can say it is safe. */
+  file?: boolean;
   onReset?: () => void;
 }
 
@@ -13,15 +19,6 @@ interface MfErrorBoundaryState {
   componentStack: string | null;
 }
 
-/**
- * Application-level error boundary.
- *
- * Catches synchronous render errors and displays the ErrorState fallback panel.
- * On catch it logs the full diagnostics (error stack + component stack) durably
- * through the host so packaged builds capture crashes even when the user can't
- * open devtools. The "Try again" button calls reset() to clear the error state,
- * re-rendering children. An optional onReset callback is called on each reset.
- */
 export class MfErrorBoundary extends React.Component<MfErrorBoundaryProps, MfErrorBoundaryState> {
   state: MfErrorBoundaryState = { hasError: false, error: null, componentStack: null };
 
@@ -38,14 +35,33 @@ export class MfErrorBoundary extends React.Component<MfErrorBoundaryProps, MfErr
     });
   }
 
-  reset = (): void => {
+  // Not in getDerivedStateFromProps: it would also clear the error of the very render that failed, and loop.
+  componentDidUpdate(before: MfErrorBoundaryProps, { hasError }: MfErrorBoundaryState): void {
+    if (hasError && this.state.hasError && before.resetKey !== this.props.resetKey) this.clear();
+  }
+
+  clear(): void {
     this.setState({ hasError: false, error: null, componentStack: null });
+  }
+
+  reset = (): void => {
+    this.clear();
     this.props.onReset?.();
   };
 
   render(): React.ReactNode {
     if (this.state.hasError) {
-      return <ErrorState error={this.state.error} componentStack={this.state.componentStack} onRetry={this.reset} />;
+      if (this.props.hidden) return null;
+      return (
+        <ErrorState
+          part={this.props.part}
+          file={this.props.file}
+          embedded={!!this.props.part}
+          error={this.state.error}
+          componentStack={this.state.componentStack}
+          onRetry={this.reset}
+        />
+      );
     }
     return this.props.children;
   }

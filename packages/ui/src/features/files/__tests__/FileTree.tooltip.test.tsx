@@ -75,7 +75,7 @@ it.each([
 it('leaves other tooltips interactive', async () => {
   render(<TruncatedWithTooltip text="label" tooltip="More information" />);
   hover('label');
-  await advance(0);
+  await advance(500);
   expect(pointerEvents()).toEqual(['auto', 'auto']);
 });
 

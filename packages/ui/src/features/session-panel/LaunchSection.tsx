@@ -11,7 +11,8 @@ import {
   useSetUpLaunchConfigs,
 } from '@/features/run/use-set-up-launch-configs';
 import type { LaunchConfigsState } from '@/features/run/use-launch-configs';
-import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
+import { LoadError } from '@/features/settings/panes/shared/LoadState';
+import { StateRow } from '@/features/shared/StateRow';
 import { cn } from '@/lib/utils';
 import { deriveLaunchRows, NO_PROJECT_LAUNCH_LABEL, type LaunchRow } from './launch-view';
 import { PanelEmpty, PanelRow, PanelSection } from './PanelSection';
@@ -122,7 +123,7 @@ function NoRows({ state, onRetry }: { state: LaunchConfigsState; onRetry: () => 
   if (state === 'loading') {
     return (
       <PanelEmpty data-testid="session-panel-launch-loading">
-        <LoadingLine label="Loading launch configurations…" />
+        <StateRow state="loading" message="Loading launch configurations…" />
       </PanelEmpty>
     );
   }

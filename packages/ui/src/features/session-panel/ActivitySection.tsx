@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { useWorkflowRun } from '@/features/chat/workflow/use-workflow-run';
-import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
+import { StateRow } from '@/features/shared/StateRow';
 import { cn } from '@/lib/utils';
 import type { BackgroundTaskOutput } from '@/lib/api/background-tasks';
 import { isOngoing, type ActivityEntry } from './activity-model';
@@ -209,7 +209,7 @@ function NoneOngoing({ known }: { known: boolean }) {
   if (!known) {
     return (
       <PanelEmpty data-testid="session-panel-activity-loading">
-        <LoadingLine label="Loading activity…" />
+        <StateRow state="loading" message="Loading activity…" />
       </PanelEmpty>
     );
   }
@@ -284,8 +284,10 @@ export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
       )}
       {loadError && (
         <div className="px-4 py-1">
-          <LoadError
-            message={`Couldn’t load all activity: ${loadError}`}
+          <StateRow
+            state="failed"
+            message="Couldn’t load all activity"
+            reason={loadError}
             onRetry={retry}
             testId="session-panel-activity-retry"
           />

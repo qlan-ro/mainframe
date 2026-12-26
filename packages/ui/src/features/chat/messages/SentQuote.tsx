@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { extractText } from '../parts/extract-text';
 
 export function SentQuote({ children }: { children?: ReactNode }) {
@@ -15,9 +16,7 @@ export function SentQuote({ children }: { children?: ReactNode }) {
         onClick={() => setOpen(!open)}
       >
         <ChevronRight className={open ? 'size-3 shrink-0 rotate-90' : 'size-3 shrink-0'} />
-        <span className="min-w-0 overflow-hidden whitespace-nowrap mask-r-from-90%">
-          {open ? 'Hide quote' : summary || 'Show quote'}
-        </span>
+        <FadeLabel>{open ? 'Hide quote' : summary || 'Show quote'}</FadeLabel>
       </button>
       {open && children}
     </blockquote>

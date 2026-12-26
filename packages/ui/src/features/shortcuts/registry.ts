@@ -92,6 +92,27 @@ export const SHORTCUTS = [
     label: 'Choose the project (new session)',
     group: 'Chat',
   },
+  {
+    id: 'chat.text-larger',
+    chord: { code: 'Equal', mod: true },
+    keys: ['+', '='],
+    label: 'Larger chat text',
+    group: 'Chat',
+  },
+  {
+    id: 'chat.text-smaller',
+    chord: { code: 'Minus', mod: true },
+    keys: ['-'],
+    label: 'Smaller chat text',
+    group: 'Chat',
+  },
+  {
+    id: 'chat.text-reset',
+    chord: { code: 'Digit0', mod: true },
+    keys: ['0'],
+    label: 'Normal chat text',
+    group: 'Chat',
+  },
   // The next two act only in the composer's field, which handles the keys
   // itself; they are listed so the cheat sheet names them.
   {

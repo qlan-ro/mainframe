@@ -1,5 +1,6 @@
 import { DroppedDraft, droppedContent } from './DroppedDraft';
 import { Bot, ListChecks, TriangleAlert } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { RowDisclosure } from './turn/RowDisclosure';
 import { useChatTitle, useOpenSender } from '../orchestration/use-session-items';
 import { MarkerPill } from '../tools/markers/MarkerPill';
@@ -18,17 +19,14 @@ function ChatName({ chatId, written }: { chatId: string; written?: string }) {
   return open ? (
     <button
       type="button"
-      className="mf-link min-w-0 overflow-hidden whitespace-nowrap mask-r-from-90% rounded-sm focus-visible:focus-line-inset"
+      className="mf-link min-w-0 rounded-sm focus-visible:focus-line-inset"
       data-testid={`chat-prompt-sender-${chatId}`}
-      title={label}
       onClick={open}
     >
-      {label}
+      <FadeLabel>{label}</FadeLabel>
     </button>
   ) : (
-    <span className="min-w-0 overflow-hidden whitespace-nowrap mask-r-from-90% text-foreground" title={label}>
-      {label}
-    </span>
+    <FadeLabel className="text-foreground">{label}</FadeLabel>
   );
 }
 
