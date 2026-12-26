@@ -4,6 +4,7 @@ import { useFilesStore } from '@/store/files';
 import { useOverlaysStore } from '@/store/overlays';
 import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
 import { FindInPathModal } from '../FindInPathModal';
+import { SearchFiles } from '../FilesList';
 import { useFileSearch } from '../use-file-search';
 
 const { searchFiles, searchContent, emit, identity } = vi.hoisted(() => ({
@@ -106,6 +107,18 @@ describe('SpotlightPalette', () => {
     press('Escape');
     expect(useFilesStore.getState().pickerOpen).toBe(false);
   });
+});
+
+it('shows search progress while retrying a failed file search', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  searchFiles.mockRejectedValueOnce(new Error('offline'));
+  render(<SearchFiles port={42100} projectId="p" query="App" />);
+  await debounce();
+  const settle = hold(searchFiles);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(screen.getByText('Searching…')).toBeVisible();
+  await settle([found('App.tsx')]);
+  expect(screen.getByText('App.tsx')).toBeVisible();
 });
 
 it('useFileSearch waits for two characters by default and drops a response that lands after the query shrinks', async () => {

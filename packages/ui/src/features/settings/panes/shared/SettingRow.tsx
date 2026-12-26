@@ -47,7 +47,8 @@ function RowLabel({ label, htmlFor, testId, onOpen }: SettingRowProps) {
 function clickSwitch(event: React.MouseEvent<HTMLDivElement>) {
   const { target, currentTarget } = event;
   if (!(target instanceof Element) || !currentTarget.contains(target) || event.defaultPrevented) return;
-  if (target.closest('button,a,input,label,select,textarea,[role=button],[contenteditable],[tabindex]')) return;
+  const control = target.closest('button,a,input,label,select,textarea,[role=button],[contenteditable],[tabindex]');
+  if (control && currentTarget.contains(control)) return;
   const selection = window.getSelection();
   if (selection && !selection.isCollapsed && currentTarget.contains(selection.anchorNode)) return;
   currentTarget.querySelector<HTMLButtonElement>('button[role=switch]')?.click();

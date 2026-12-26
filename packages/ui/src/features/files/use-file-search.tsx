@@ -101,7 +101,10 @@ export function useFileSearch(
   return {
     results,
     failed,
-    retry: () => setAgain((count) => count + 1),
+    retry: () => {
+      setAnswer(NO_ANSWER);
+      setAgain((count) => count + 1);
+    },
     searched: answer.query !== null,
     loading: wanted && answer.query !== query,
   };

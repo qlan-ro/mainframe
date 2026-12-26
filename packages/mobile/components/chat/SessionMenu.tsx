@@ -13,23 +13,26 @@ import { RenameSessionSheet } from '../sessions/RenameSessionSheet';
 
 export function SessionMenu({ chat, onSearch }: { chat?: Chat; onSearch?: () => void }) {
   const [anchor, setAnchor] = useState<number>();
-  const [rename, setRename] = useState(false);
+  const [rename, setRename] = useState<Chat>();
   const t = useTrayTheme();
   const icon = { size: 18, color: t.text2 };
-  const rows = sessionRows(chat, onSearch, () => setRename(true), icon, t.red);
-  if (!rows.length) return null;
+  const rows = sessionRows(chat, onSearch, () => setRename(chat), icon, t.red);
   return (
     <>
-      <Pressable
-        accessibilityLabel="Session menu"
-        accessibilityRole="button"
-        className="h-11 w-11 items-center justify-center"
-        onPress={(e) => setAnchor(e.nativeEvent?.pageY ?? 60)}
-      >
-        <Text className="text-mv-20 text-mv-accent-ink">•••</Text>
-      </Pressable>
-      {anchor !== undefined && <Menu visible anchorPageY={anchor} rows={rows} onClose={() => setAnchor(undefined)} />}
-      {rename && chat && <RenameSessionSheet visible chat={chat} onClose={() => setRename(false)} />}
+      {rows.length > 0 && (
+        <Pressable
+          accessibilityLabel="Session menu"
+          accessibilityRole="button"
+          className="h-11 w-11 items-center justify-center"
+          onPress={(e) => setAnchor(e.nativeEvent?.pageY ?? 60)}
+        >
+          <Text className="text-mv-20 text-mv-accent-ink">•••</Text>
+        </Pressable>
+      )}
+      {rows.length > 0 && anchor !== undefined && (
+        <Menu visible anchorPageY={anchor} rows={rows} onClose={() => setAnchor(undefined)} />
+      )}
+      {rename && <RenameSessionSheet visible chat={rename} onClose={() => setRename(undefined)} />}
     </>
   );
 }
