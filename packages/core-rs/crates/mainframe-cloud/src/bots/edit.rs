@@ -24,8 +24,7 @@ pub(crate) struct Settings {
 pub(crate) struct BotEdit {
     revision: i64,
     name: String,
-    #[serde(default)]
-    purpose: String,
+    purpose: Option<String>,
     instructions: String,
     model: Option<String>,
     audience: String,
@@ -176,7 +175,7 @@ pub(crate) fn edit(
     }
     require_current(&bot, edit.revision)?;
     let name = validate_name(&edit.name)?;
-    let purpose = super::validate_purpose(&edit.purpose)?;
+    let purpose = super::validate_purpose(edit.purpose.as_deref().unwrap_or(&bot.purpose))?;
     let instructions = bounded_text("instructions", &edit.instructions, TEXT_MAX)?;
     let model = optional_model(edit.model.clone())?;
     if same_audience(&bot, &edit) {
