@@ -107,15 +107,20 @@ async function fetchRuns(
   return { runs, runsUnknown, error };
 }
 
-export const useAutomationsStore = create<AutomationsState>((set, get) => ({
-  gateway: createFixtureGateway(),
-  scopeProjectId: null,
+/** What one worker told us. */
+const EMPTY = {
   libraries: {},
   runRevisions: {},
   interactions: [],
   waitingAgents: {},
   catalog: [],
   credentials: [],
+} satisfies Partial<AutomationsState>;
+
+export const useAutomationsStore = create<AutomationsState>((set, get) => ({
+  gateway: createFixtureGateway(),
+  scopeProjectId: null,
+  ...EMPTY,
 
   setGateway: (gateway) => set({ gateway }),
   setScopeProjectId: (scopeProjectId) => set({ scopeProjectId }),
@@ -214,6 +219,13 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
 
   removeCredential: (label) => set((s) => ({ credentials: s.credentials.filter((c) => c !== label) })),
 }));
+
+/** Forgets the previous worker's automations, and what it still answers. */
+export function resetAutomationsStore(): void {
+  for (const [scope, seq] of librarySeqs) librarySeqs.set(scope, seq + 1);
+  interactionsSeq++;
+  useAutomationsStore.setState(EMPTY);
+}
 
 export const selectPendingInteractionCount = (s: AutomationsState): number => s.interactions.length;
 

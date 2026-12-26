@@ -6,7 +6,7 @@ import type { AutomationInteractionSummary, AutomationRunSummary, AutomationSumm
 import type { AutomationsGateway } from '../gateway';
 import { EMPTY_LIBRARY, type LibraryEntry } from '../library-cache';
 import { useAutomationsLibrary } from '../use-automations-library';
-import { selectLibrary, selectRunById, useAutomationsStore } from '../use-automations-store';
+import { resetAutomationsStore, selectLibrary, selectRunById, useAutomationsStore } from '../use-automations-store';
 import { createFakeGateway } from './fake-gateway';
 
 const definition = (id: string, projectId: string | null = null): AutomationSummary => ({
@@ -198,4 +198,17 @@ it('a refresh after a first load that failed reads the run histories too', async
   expect(entry('all').error).toBe('Daemon is down');
   await store().refreshDefinitions();
   expect(entry('all')).toMatchObject({ error: null, definitions: [{ id: 'a1' }], runs: [{ id: 'r1' }] });
+});
+
+it('drops what the previous worker answers after a switch', async () => {
+  const automations = slowResponse([definition('old')]);
+  const questions = slowResponse([{ id: 'old' } as AutomationInteractionSummary]);
+  serve({ listAutomations: async () => automations.response, listInteractions: async () => questions.response });
+  const loads = [store().loadLibrary(null), store().loadInteractions()];
+  resetAutomationsStore();
+  automations.land();
+  questions.land();
+  await Promise.all(loads);
+  expect(store().libraries).toEqual({});
+  expect(store().interactions).toEqual([]);
 });

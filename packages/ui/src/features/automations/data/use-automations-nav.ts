@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { requestDiscard } from '@/lib/confirm-discard';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { createShelf } from '@/lib/unsent-shelf';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AutomationCreateInput } from '../contract';
 import type { DraftState } from '../editor/draft';
@@ -18,12 +20,19 @@ export interface EditorState {
   projectId: string | null;
 }
 
-/** Unsaved changes of an editor that is off screen because another view is showing. */
+/** Unsaved changes of an editor that is off screen because another view or another worker is showing. */
 export interface ParkedEditor {
+  workerId: string;
   target: AutomationsEditorTarget;
   opened: EditorState;
   state: EditorState;
 }
+
+const EDITOR = 'automation-editor';
+const waiting = createShelf<ParkedEditor>();
+
+/** The draft that waits on this worker was saved after all. */
+export const dropWaitingEditor = (workerId: string): void => void waiting.take(workerId, EDITOR);
 
 interface AutomationsNavState {
   editorTarget: AutomationsEditorTarget | null;
@@ -35,8 +44,8 @@ interface AutomationsNavState {
   editorDirty: boolean;
   setEditorDirty: (dirty: boolean) => void;
   parkedEditor: ParkedEditor | null;
-  /** Keeps the leaving editor's changes for its return; nothing once the editor was closed or replaced. */
-  parkEditor: (editor: ParkedEditor | null) => void;
+  /** Keeps the changes of the editor that leaves `workerId` for its return; nothing once it was closed or replaced. */
+  parkEditor: (workerId: string, editor: ParkedEditor | null) => void;
   openHost: () => void;
   openEditor: (target: AutomationsEditorTarget) => void;
   /** Closes without asking: the draft was saved. */
@@ -74,7 +83,12 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
     editorDirty: false,
     setEditorDirty: (editorDirty) => set({ editorDirty }),
     parkedEditor: null,
-    parkEditor: (editor) => {
+    parkEditor: (workerId, editor) => {
+      if (workerId !== getActiveDaemon().id) {
+        if (editor) waiting.keep(workerId, EDITOR, editor);
+        else dropWaitingEditor(workerId);
+        return;
+      }
       const parkedEditor = editor && editor.target === get().editorTarget ? editor : null;
       set({ parkedEditor, editorDirty: parkedEditor != null });
     },
@@ -111,6 +125,22 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
     selectRun: (selectedRunId) => set({ selectedRunId }),
   };
 });
+
+/** Leaves the previous worker's automations and brings back the draft that waited on this one. */
+export function resetAutomationsNav(): void {
+  const { parkedEditor: left } = useAutomationsNav.getState();
+  if (left) waiting.keep(left.workerId, EDITOR, left);
+  const parkedEditor = waiting.take(getActiveDaemon().id, EDITOR) ?? null;
+  useAutomationsNav.setState({
+    editorTarget: parkedEditor?.target ?? null,
+    editorDirty: parkedEditor != null,
+    parkedEditor,
+    describeOpen: false,
+    detailsAutomationId: null,
+    selectedRunId: null,
+    webhooksToConnect: [],
+  });
+}
 
 function leave(
   state: AutomationsNavState,
