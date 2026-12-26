@@ -235,8 +235,10 @@ describe('the row above the first message', () => {
     vi.useFakeTimers();
     chat.now.loading = true;
     const { update } = show({ owned: true });
+    expect(boundary()).toHaveAttribute('aria-busy', 'true');
     act(() => void vi.advanceTimersByTime(100));
     update({ loading: false });
+    expect(boundary()).toHaveAttribute('aria-busy', 'false');
     act(() => void vi.advanceTimersByTime(LOADING_MIN_VISIBLE_MS - 101));
     expect(boundary()).toHaveAttribute('data-state', 'loading');
     act(() => void vi.advanceTimersByTime(2));

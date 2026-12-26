@@ -87,7 +87,7 @@ test.describe('windowed transcript history', () => {
     });
     wire.release();
     await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', String(windowedCount(1)));
-    await expect(page.getByTestId('chat-history-boundary')).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.getByTestId('chat-history-boundary')).toHaveAttribute('aria-busy', 'false');
     const after = await viewport
       .locator(`[data-message-id="${anchor.id}"]`)
       .evaluate((node) => node.getBoundingClientRect().top);
@@ -102,13 +102,15 @@ test.describe('windowed transcript history', () => {
     await expect(page.getByTestId('find-bar')).toContainText('1 of 1');
     expect(wire.pageRequests).toBe(0);
     await page.getByTestId('thread-find-next').click();
-    await expect(page.getByText('Needle turn 2 ancient landmark', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('chat-thread-viewport').getByText('Needle turn 2 ancient landmark', { exact: true })).toBeVisible();
     expect(wire.aroundRequests).toBe(1);
     expect(wire.pageRequests).toBe(0);
     await page.getByTestId('thread-find-input').fill('Needle turn');
     await expect(page.getByTestId('find-bar')).toContainText('of 250');
     await page.getByTestId('thread-find-input').fill('hidden-output-token');
+    await expect.poll(() => wire.searchTotals.get('hidden-output-token')).toBe(0);
     await expect(page.getByTestId('find-bar')).toContainText('No results in messages');
+    await expect(page.getByTestId('thread-find-next')).toBeDisabled();
   });
 
   test('keeps the anchor stable from the explicit page click through the loading state', async () => {
@@ -128,12 +130,13 @@ test.describe('windowed transcript history', () => {
     wire.holdPage = true;
     await earlier.click();
     await expect.poll(() => wire.pageRequests).toBe(1);
+    await expect(page.getByTestId('chat-history-boundary')).toHaveAttribute('aria-busy', 'true');
     const sameRow = page.locator(`[data-message-id="${before.id}"]`);
     const loading = await stableBox(sameRow);
     expect(Math.abs(loading.y - before.y)).toBeLessThan(2);
     wire.release();
     await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', String(windowedCount(1)));
-    await expect(page.getByTestId('chat-history-boundary')).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.getByTestId('chat-history-boundary')).toHaveAttribute('aria-busy', 'false');
     await expect
       .poll(async () => {
         const after = await sameRow.boundingBox();
@@ -157,7 +160,7 @@ test.describe('windowed transcript history', () => {
     const before = await anchor.boundingBox();
     expect(before).not.toBeNull();
     await page.mouse.wheel(0, -20);
-    await expect(page.getByTestId('chat-history-boundary')).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.getByTestId('chat-history-boundary')).toHaveAttribute('aria-busy', 'false');
     await expect.poll(async () => (await anchor.boundingBox())!.y - before!.y).toBeCloseTo(20, 0);
   });
 });
