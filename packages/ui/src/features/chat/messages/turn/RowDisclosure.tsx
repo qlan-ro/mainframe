@@ -20,6 +20,7 @@ import {
   TraceTitle,
   type TraceStatus,
 } from '@/components/ui/trace';
+import { FileTarget } from './FileTarget';
 import { useRowAnchor } from './use-row-anchor';
 import { useRowOpen } from './use-row-open';
 
@@ -45,6 +46,8 @@ export interface RowDisclosureProps {
   listed?: boolean;
   target?: string;
   mono?: boolean;
+  /** The target is a name that stands out in its row. */
+  strongTarget?: boolean;
   where?: string;
   receipt?: ReactNode;
   actions?: ReactNode;
@@ -84,34 +87,19 @@ function spokenStatus({ statusWord, verb }: RowDisclosureProps): string | undefi
   return statusWord && typeof verb === 'string' && verb.startsWith(statusWord) ? '' : statusWord;
 }
 
-function FileTarget({ path }: { path: string }) {
-  const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-  return (
-    <>
-      <span className="sr-only">{path}</span>
-      <FadeLabel aria-hidden tooltip={path} className="mf-tr-mono max-w-[calc(100%-3.5rem)] shrink-0 text-foreground">
-        {path.slice(slash + 1)}
-      </FadeLabel>
-      {slash >= 0 && (
-        <span
-          aria-hidden
-          className="mf-tr-mono min-w-0 overflow-hidden mask-r-from-[calc(100%-1rem)] pr-4 text-muted-foreground"
-        >
-          {' '}
-          {path.slice(0, slash || 1)}
-        </span>
-      )}
-    </>
-  );
-}
-
 function RowLine(props: RowDisclosureProps) {
   const { target, where, receipt, status } = props;
   return (
     // A live row's verb may say its status already ("Running pnpm test"): it is spoken once.
     <TraceLine status={status} statusLabel={spokenStatus(props)} className={cn(props.listed && 'w-full flex-1')}>
       <TraceIcon className="empty:hidden">{!props.listed && props.icon}</TraceIcon>
-      <TraceTitle className={cn(props.strong && 'font-medium', props.filePath && 'flex items-baseline gap-1')}>
+      <TraceTitle
+        className={cn(
+          props.strong && 'font-medium',
+          props.listed && status !== 'error' && 'text-foreground',
+          props.filePath && 'flex items-baseline gap-1',
+        )}
+      >
         {props.verb}
         {target && (
           <>
@@ -119,14 +107,27 @@ function RowLine(props: RowDisclosureProps) {
             {props.filePath ? (
               <FileTarget path={target} />
             ) : (
-              <span className={cn(props.mono && 'mf-tr-mono')}>{target}</span>
+              <span
+                className={cn(
+                  props.mono && 'mf-tr-mono',
+                  props.strongTarget && 'text-(--mf-tr-secondary)',
+                  props.strongTarget && !props.mono && 'font-medium',
+                )}
+              >
+                {target}
+              </span>
             )}
           </>
         )}
       </TraceTitle>
-      {where && <FadeLabel className="max-w-[40%] shrink-0">{where}</FadeLabel>}
+      {where && (
+        <FadeLabel className={cn('max-w-[40%] shrink-0', props.listed && 'text-muted-foreground')}>{where}</FadeLabel>
+      )}
       {receipt && (
-        <TraceDescription data-testid={`${props.testId}-receipt`} className={cn(props.listed && 'ml-auto')}>
+        <TraceDescription
+          data-testid={`${props.testId}-receipt`}
+          className={cn(props.listed && 'ml-auto', props.listed && status === 'error' && 'text-fail')}
+        >
           {receipt}
         </TraceDescription>
       )}
@@ -160,7 +161,11 @@ function Line({ props, trigger }: { props: RowDisclosureProps; trigger?: ReactNo
           {props.press}
         </Slot.Root>
       )}
-      {props.actions && <span className="relative -my-1 flex shrink-0 items-center">{props.actions}</span>}
+      {props.actions && (
+        <span className={cn('relative -my-1 flex shrink-0 items-center', props.listed && 'min-w-12')}>
+          {props.actions}
+        </span>
+      )}
     </div>
   );
 }
@@ -195,7 +200,8 @@ export function RowDisclosure(props: RowDisclosureProps) {
     ref: rowRef,
     'data-testid': props.testId,
     'data-tool': props.tool,
-    className: 'group/row min-w-0',
+    // Only a body without rows of its own: pointing at one of those must not show these actions.
+    className: cn('group/row min-w-0', props.output && 'group/output-row'),
     ...props.anchor,
   };
   if (!props.children)
@@ -265,7 +271,7 @@ export function RowAction({
         className={cn(
           'size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:focus-line-inset [&_svg]:size-3.5',
           hoverOnly
-            ? 'hidden group-focus-within/step-line:grid group-hover/step-line:grid [@media(hover:none)]:grid'
+            ? 'hidden group-focus-within/step-line:grid group-hover/step-line:grid group-focus-within/output-row:grid group-hover/output-row:grid [@media(hover:none)]:grid'
             : 'grid',
         )}
       >

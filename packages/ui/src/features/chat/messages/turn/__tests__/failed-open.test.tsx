@@ -141,16 +141,21 @@ it.each([
 });
 
 it.each([
-  ['a later success', [delegated('bad', 'failed'), delegated('good', 'completed')], [], ['false', 'false']],
-  ['an earlier success', [delegated('good', 'completed'), delegated('bad', 'failed')], [], ['false', 'true']],
-  ['a later cancellation', [delegated('bad', '', failed), delegated()], [delivered('cancelled')], ['true', 'false']],
-])('opens a failed delegation by what came after it: %s', (_what, steps, after, open) => {
+  ['a later success', [delegated('bad', 'failed'), delegated('good', 'completed')], []],
+  ['an earlier success', [delegated('good', 'completed'), delegated('bad', 'failed')], []],
+  ['a later cancellation', [delegated('bad', '', failed), delegated()], [delivered('cancelled')]],
+])('keeps a failed delegation closed on its line under the agents it ended with: %s', (_what, steps, after) => {
   show([user('Hi'), assistant(steps), ...after]);
   expect(header()).toHaveAccessibleName('Worked, 2 agents');
   // Only the failed one stays in sight under the agents that ended together.
-  expect(tasks()).toEqual([open[steps.findIndex((step) => step.toolCallId === 'bad')]]);
+  expect(tasks()).toEqual(['false']);
   fireEvent.click(screen.getByTestId(/^chat-agent-batch-.*-toggle$/));
-  expect(tasks()).toEqual(open);
+  expect(tasks()).toEqual(['false', 'false']);
+});
+
+it('opens a failed delegation that stands alone', () => {
+  show([user('Hi'), assistant([delegated('lone', 'failed')])]);
+  expect(tasks()).toEqual(['true']);
 });
 
 it('keeps its automatic choice when a later child failure arrives and an older page changes the turn key', async () => {

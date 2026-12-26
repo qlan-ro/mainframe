@@ -40,6 +40,8 @@ const WORDS: Partial<Record<RowStatus, string>> = {
   failed: 'failed',
 };
 
+const shortCount = (n: number) => (n < 1000 ? `${n}` : `${Math.round(n / 1000)}k`);
+
 /** Whether the agent's own transcript says anything. */
 const answered = (part: ToolPart): boolean =>
   (part.messages ?? []).some(
@@ -138,7 +140,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
   );
   const counts = receiptText(
     historical?.toolUseCount == null ? undefined : `${historical.toolUseCount} tools`,
-    historical?.tokens == null ? undefined : `${historical.tokens} tokens`,
+    historical?.tokens == null ? undefined : `${shortCount(historical.tokens)} tokens`,
   );
   const words = useBatchedWords({ verb: facts.verb, target: historical?.title || facts.target }, facts.verb);
   const preview = latestStep(part.messages ?? []);
@@ -177,7 +179,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
             </>
           )
         }
-        defaultOpen={failed}
+        defaultOpen={failed && !words.listed}
         tool={part.toolName}
         anchor={{ 'data-activity-id': part.toolCallId }}
       >
@@ -185,9 +187,8 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
           chatId={chatId ?? ''}
           messages={part.messages ?? []}
           before={
-            (model || counts || earlierButton) && (
+            (model || earlierButton) && (
               <>
-                {counts && <BodyNote>{counts}</BodyNote>}
                 {model && <AgentModel model={model} />}
                 {earlierButton}
               </>
@@ -196,6 +197,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
           messageId={unit.messageId}
           toolCallId={part.toolCallId}
           prompt={prompt}
+          counts={counts}
           {...(Steps === HistoricalAgentSteps
             ? {
                 nativeAgentId: resumed ?? historical?.nativeAgentId,
@@ -214,13 +216,14 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
           }
         />
       </RowDisclosure>
-      <AgentPreview
-        rowKey={unit.key}
-        failed={failed}
-        status={status}
-        listed={words.listed}
-        text={summary || (outcome === 'going' || launched || resumed ? preview : text || preview)}
-      />
+      {!words.listed && (
+        <AgentPreview
+          rowKey={unit.key}
+          failed={failed}
+          status={status}
+          text={summary || (outcome === 'going' || launched || resumed ? preview : text || preview)}
+        />
+      )}
     </>
   );
 }

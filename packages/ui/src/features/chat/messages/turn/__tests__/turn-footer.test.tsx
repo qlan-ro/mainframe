@@ -142,7 +142,7 @@ it('announces a clipboard failure instead of leaving a stale success', async () 
   show(ended);
   const copy = footerOf('a1').getByTestId('chat-message-copy');
   fireEvent.click(copy);
-  expect(await screen.findByText('Copied')).toHaveAttribute('role', 'status');
+  await waitFor(() => expect(footerOf('a1').getByRole('status')).toHaveTextContent('Copied'));
   fireEvent.click(copy);
-  expect(await screen.findByText('Copy failed')).toHaveAttribute('role', 'status');
+  await waitFor(() => expect(footerOf('a1').getByRole('status')).toHaveTextContent('Copy failed'));
 });

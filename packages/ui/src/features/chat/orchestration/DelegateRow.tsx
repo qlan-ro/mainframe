@@ -226,7 +226,7 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
             </>
           ) : undefined
         }
-        defaultOpen={failedOpen}
+        defaultOpen={failedOpen && !words.listed}
         tool={part.toolName}
         anchor={{ 'data-activity-id': part.toolCallId }}
       >
@@ -239,16 +239,15 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
           onOpen={openChild}
         />
       </RowDisclosure>
-      {status === 'running' && parsed && !open ? (
+      {words.listed ? null : status === 'running' && parsed && !open ? (
         <Suspense fallback={null}>
-          <RunningTaskPreview chatId={parsed.childChatId} rowKey={unit.key} failed={failedOpen} listed={words.listed} />
+          <RunningTaskPreview chatId={parsed.childChatId} rowKey={unit.key} failed={failedOpen} />
         </Suspense>
       ) : (
         <AgentPreview
           rowKey={unit.key}
           failed={failedOpen}
           status={status}
-          listed={words.listed}
           text={resultText({ part, parsed, status, messageId: unit.messageId, result }) || NOTES[status]}
         />
       )}

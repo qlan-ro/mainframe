@@ -37,7 +37,8 @@ export function MarkdownLi({ className, children, ...props }: ComponentProps<'li
     <li
       className={cn(
         'aui-md-li mt-1',
-        quotable && 'group/point relative pr-7',
+        quotable &&
+          'group/point relative isolate pr-7 before:absolute before:-inset-y-0.5 before:right-0 before:-left-5.5 before:-z-10 before:rounded-md hover:before:bg-muted',
         // A done task is struck through. The box is in the item, or in its first paragraph in a loose list.
         className?.includes('task-list-item') &&
           'aui-md-li-task has-[>[data-checked=true],>p>[data-checked=true]]:text-muted-foreground has-[>[data-checked=true],>p>[data-checked=true]]:line-through',

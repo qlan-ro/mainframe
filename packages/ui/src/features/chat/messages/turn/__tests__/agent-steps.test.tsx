@@ -52,7 +52,7 @@ describe('what its transcript holds', () => {
     show([asked, assistant([bash('b', 'git diff'), text('Looks right.')], 'a', own('work', 'answer'))], {
       prompt: PROMPT,
     });
-    expect(agent().getAllByText(PROMPT)).toHaveLength(1);
+    expect(agent().getAllByText(/Review the diff/)).toHaveLength(1);
     expect(agent().getByTestId('chat-agent-prompt')).toHaveTextContent(PROMPT);
     expect(agent().getByTestId('chat-row-b')).toBeVisible();
     expect(brought()).toBe('ResultLooks right.');
@@ -98,7 +98,7 @@ describe('what its transcript holds', () => {
   it('folds the task request without repeating the parent session', () => {
     const wrapped = `<mainframe-agent-message from="parent" kind="task">\n${PROMPT}\n</mainframe-agent-message>`;
     show([user(wrapped, 'p'), assistant([text('Ok.')], 'a')], { prompt: PROMPT });
-    expect(agent().getAllByText(PROMPT)).toHaveLength(1);
+    expect(agent().getAllByText(/Review the diff/)).toHaveLength(1);
     const taskPrompt = within(agent().getByTestId('chat-agent-prompt'));
     expect(taskPrompt.getByText('Asked: ' + PROMPT)).toBeVisible();
     expect(taskPrompt.queryByTestId('chat-agent-message-attribution')).toBeNull();
