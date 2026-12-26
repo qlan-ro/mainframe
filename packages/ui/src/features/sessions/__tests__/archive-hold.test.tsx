@@ -109,6 +109,60 @@ it.each([false, true])('keeps a side chat that was used with no word of it (remo
   expect(worker.chats[0]!.status).toBe('active');
 });
 
+function withSideChat(worker: typeof local) {
+  const parent = worker.chats[0]!;
+  parent.sideChatId = 'aside';
+  const side = chat('aside', 'Aside', parent.projectId, 40, { temporary: true, parentChatId: parent.id });
+  worker.chats.push(side);
+  return { parent, side };
+}
+
+it.each([
+  [false, '/api/chats/aside', 100],
+  [true, '/api/chats/aside', 100],
+  [false, '/api/chats/own/archive-idle', 6100],
+  [true, '/api/chats/other/archive-idle', 6100],
+])('keeps a side chat that changed before the worker was asked (remote %s, %s)', async (remote, request, wait) => {
+  const worker = remote ? den : local;
+  const { parent, side } = withSideChat(worker);
+  const release = worker.hold(request);
+  await archive(remote);
+  await pass(wait);
+  side.updatedAt = new Date().toISOString();
+  release();
+  await pass(6100);
+  expect(parent.status).toBe('active');
+});
+
+it.each([false, true])(
+  'archives nothing on a worker that does not say when the side chat changed (remote %s)',
+  async (remote) => {
+    const toast = vi.spyOn(mfToast, 'error');
+    const worker = remote ? den : local;
+    worker.old = true;
+    const { parent } = withSideChat(worker);
+    await archive(remote);
+    await pass(6100);
+    expect(parent.status).toBe('active');
+    expect(toast.mock.lastCall?.[1]?.description).toContain('Update Mainframe on it');
+  },
+);
+
+it.each([false, true])(
+  'asks first once the worker said that something started meanwhile (remote %s)',
+  async (remote) => {
+    const worker = remote ? den : local;
+    await archive(remote);
+    worker.chats[0]!.sideChatRunning = true;
+    await pass(6100);
+    expect(worker.changes).toEqual([]);
+    fireEvent.contextMenu(remote ? screen.getByTestId('worker-session-den-other') : screen.getByTestId('sessions-row'));
+    fireEvent.click(await screen.findByTestId(remote ? 'worker-session-ctx-archive' : 'sessions-ctx-archive'));
+    await pass(50);
+    expect(useArchivePrompt.getState().pending?.busy).toBe(true);
+  },
+);
+
 it('keeps the row out of the list after the archive completes', async () => {
   await archive();
   await pass(6100);

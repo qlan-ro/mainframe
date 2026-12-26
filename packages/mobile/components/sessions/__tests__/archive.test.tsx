@@ -1,6 +1,7 @@
 /** Archiving a session without a worktree. */
 import { act, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
+import type { Chat } from '@qlan-ro/mainframe-types';
 import {
   alert,
   answer,
@@ -53,23 +54,28 @@ it.each([
   ['side chat working', { sideChatId: 'aside', sideChatRunning: true }],
   ['side chat waiting', { sideChatId: 'aside', sideChatWaiting: true }],
   ['delegated agent waiting', { delegatedWaiting: true }],
-] as const)('asks first and says what stops and what is deleted: %s', async (_name, state) => {
-  await start([workerChat('Plans', state), sideChat]);
-  swipe('Plans');
-  await pass(10_000);
-  expect(archives()).toEqual([]);
-  expect(row('Plans')).toBeVisible();
-  const [title, message] = alert.mock.calls[0]!;
-  expect(title).toBe('Archive session?');
-  expect(message).toContain('Archiving stops this session');
-  expect(message?.includes('Its side chat is deleted')).toBe('sideChatId' in state);
+  ['decision waiting', { decisionWaiting: true }],
+  ['held message', { agentOutbox: [{ entryId: 'held', fromChatId: 'boss', preview: 'Done' }] }],
+] satisfies [string, Partial<Chat>][])(
+  'asks first and says what stops and what is deleted: %s',
+  async (_name, state) => {
+    await start([workerChat('Plans', state), sideChat]);
+    swipe('Plans');
+    await pass(10_000);
+    expect(archives()).toEqual([]);
+    expect(row('Plans')).toBeVisible();
+    const [title, message] = alert.mock.calls[0]!;
+    expect(title).toBe('Archive session?');
+    expect(message).toContain('Archiving stops this session');
+    expect(message?.includes('Its side chat is deleted')).toBe('sideChatId' in state);
 
-  await answer('Archive');
-  expect(archives()).toHaveLength(1);
-  expect(row('Plans')).toBeNull();
-  // What the archive stopped or deleted does not come back, so nothing offers to undo it.
-  expect(screen.queryByText('Undo')).toBeNull();
-});
+    await answer('Archive');
+    expect(archives()).toHaveLength(1);
+    expect(row('Plans')).toBeNull();
+    // What the archive stopped or deleted does not come back, so nothing offers to undo it.
+    expect(screen.queryByText('Undo')).toBeNull();
+  },
+);
 
 it.each([
   ['another turn', () => worker.update({ id: 'Plans', updatedAt: '2026-12-01T11:00:00.000Z' })],
@@ -130,6 +136,33 @@ it('keeps a side chat that was used while the connection was down', async () => 
   expect(stored('Plans')?.status).toBe('active');
   expect(stored('aside')).toBeDefined();
   expect(row('Plans')).toBeVisible();
+});
+
+it.each([
+  ['GET /api/chats/aside', 100],
+  ['GET /api/chats/Plans', 7000],
+  ['POST /api/chats/Plans/archive-idle', 7000],
+])('keeps a side chat that changed before %s arrived', async (request, wait) => {
+  await start([workerChat('Plans', { sideChatId: 'aside' }), { ...sideChat }]);
+  const release = worker.delay(request);
+  swipe('Plans');
+  await pass(wait);
+  stored('aside')!.updatedAt = '2026-12-01T11:00:00.000Z';
+  release();
+  await pass(7000);
+  expect(stored('Plans')?.status).toBe('active');
+  expect(stored('aside')).toBeDefined();
+  expect(row('Plans')).toBeVisible();
+});
+
+it('asks first once the worker said that something started meanwhile', async () => {
+  await start([workerChat('Plans', { sideChatId: 'aside' }), sideChat]);
+  swipe('Plans');
+  Object.assign(stored('Plans')!, { sideChatRunning: true });
+  await pass(7000);
+  expect(archives()).toEqual([]);
+  swipe('Plans');
+  expect(alert.mock.calls.at(-1)?.[0]).toBe('Archive session?');
 });
 
 it('gives each of several sessions its own Undo time, one after the other', async () => {

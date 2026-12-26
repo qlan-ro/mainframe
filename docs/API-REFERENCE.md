@@ -325,7 +325,10 @@ was already at the repo's 300-line file cap.
 Source: `routes/chats.rs`. Canonical types: `Chat`, `ChatMessage` in
 `packages/types/src/chat.ts`; `DisplayMessage` in `display.ts`. Reads route
 through the `ChatManager` facade (enriched with `displayStatus` /
-`isRunning` / `worktreeMissing`).
+`isRunning` / `worktreeMissing`). A chat with a side chat also carries
+`sideChatRunning` (its delegated and background work included),
+`sideChatWaiting` and `sideChatUpdatedAt`; each change of the side chat sends
+the parent's `chat.updated` too.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
@@ -333,7 +336,7 @@ through the `ChatManager` facade (enriched with `displayStatus` /
 | `GET /api/projects/{projectId}/chats` | List a project's chats | — | `Chat[]` |
 | `GET /api/chats/{id}` | Get one chat | — | `Chat` |
 | `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses or that holds unsaved work | — | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `refused`); `409` when the chat's or its side chat's session will not stop, and nothing is archived |
-| `POST /api/chats/{id}/archive-idle` | Archive a chat that is idle and still what the person saw, checked and archived in one step. The side chat is deleted, the worktree stays | `IdleArchiveRequest`: `{ expectedUpdatedAt, sideChat, keepWorktree }` | `ok_empty`; `409` when the chat, its side chat or its worktree is another one now, when either works or waits, and for an unknown chat |
+| `POST /api/chats/{id}/archive-idle` | Archive a chat that is idle and still what the person saw, checked and archived in one step. The side chat is deleted, the worktree stays | `IdleArchiveRequest`: `{ expectedUpdatedAt, sideChat, keepWorktree }`, all as the person saw them; `sideChat.updatedAt` is the chat's `sideChatUpdatedAt` | `ok_empty`; `409` with the reason, and nothing is archived, when the chat, its side chat or its worktree is no longer the one in the request; when either chat runs, waits for an answer, has delegated or background work, an undelivered result or a queued message, or its queue can't be read; and for an unknown chat |
 | `POST /api/chats/{id}/discard` | Discard a temporary chat, and its side chat first | — | `ok_empty`; `404` for an unknown chat; `409` for a chat that is not temporary, or whose session will not stop, and the chat is kept |
 | `POST /api/chats/{id}/unarchive` | Unarchive a chat | — | `ok_empty` |
 | `GET /api/chats/{id}/messages` | Full message history | — | `ChatMessage[]` |

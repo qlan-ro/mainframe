@@ -171,7 +171,10 @@ export interface Chat {
    * the parent's badge (todo #344).
    */
   sideChatWaiting?: boolean;
+  /** True while this chat's side chat, an agent it delegated to or its background work runs. */
   sideChatRunning?: boolean;
+  /** The side chat's own `updatedAt`. Absent without one, and from a daemon too old to say. */
+  sideChatUpdatedAt?: string;
   /** Where the chat went, once this original takes no more input. Absent when it didn't move. */
   moved?: MovedTo;
   /**

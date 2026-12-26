@@ -1,6 +1,23 @@
 use super::*;
-use mainframe_types::chat::{ChatStatus, DisplayStatus};
+use mainframe_types::chat::ChatStatus;
 use mainframe_types::git::{IdleArchiveRequest, SideChatSeen};
+use mainframe_types::seam_error::SeamError;
+
+/// The chat in the words of the request, or `None` when its side chat can't be read.
+fn as_seen(chat: &Chat) -> Option<IdleArchiveRequest> {
+    let side_chat = match &chat.side_chat_id {
+        Some(id) => Some(SideChatSeen {
+            id: id.clone(),
+            updated_at: chat.side_chat_updated_at.clone()?,
+        }),
+        None => None,
+    };
+    Some(IdleArchiveRequest {
+        expected_updated_at: chat.updated_at.clone(),
+        side_chat,
+        keep_worktree: chat.worktree_path.clone(),
+    })
+}
 
 impl ChatManager {
     /// Called while the archive holds both chats, so whatever this accepts is what the archive ends.
@@ -10,36 +27,40 @@ impl ChatManager {
         seen: &IdleArchiveRequest,
         side: Option<&str>,
     ) -> Result<(), ArchiveError> {
-        let in_flight = self.lifecycle.chats_in_flight();
-        let chat = self.get_chat(id).ok_or(ArchiveError::Changed)?;
-        let side_chat = side
-            .and_then(|side| self.get_chat(side))
-            .map(|side| SideChatSeen {
-                id: side.id,
-                updated_at: side.updated_at,
-            });
-        if side
-            .into_iter()
-            .chain([id])
-            .any(|id| in_flight.contains(id))
-            || side_chat != seen.side_chat
-            || chat.updated_at != seen.expected_updated_at
-            || chat.temporary
+        // Before the queues are read: a send leaves its flight only once its prompt is stored.
+        let in_flight = |id: &str| self.lifecycle.has_flight(id);
+        if in_flight(id) || side.is_some_and(in_flight) {
+            return Err(ArchiveError::Changed);
+        }
+        let read = |id: &str| self.try_get_chat(id).map_err(ArchiveError::Unchecked);
+        let chat = read(id)?.ok_or(ArchiveError::Changed)?;
+        if chat.temporary
             || chat.status == ChatStatus::Archived
-            || chat.worktree_path != seen.keep_worktree
             || chat.side_chat_id.as_deref() != side
-            || chat.is_running == Some(true)
-            || chat
-                .display_status
-                .is_some_and(|s| s != DisplayStatus::Idle)
-            || chat.side_chat_running == Some(true)
-            || chat.side_chat_waiting == Some(true)
-            || chat.computer_waiting.is_some()
-            || chat.orchestration.delegated_waiting == Some(true)
+            || as_seen(&chat).as_ref() != Some(seen)
         {
             return Err(ArchiveError::Changed);
         }
-        Ok(())
+        if let Some(work) = self.unfinished(&chat).map_err(ArchiveError::Unchecked)? {
+            return Err(ArchiveError::Busy(work));
+        }
+        let Some(side) = side else {
+            return Ok(());
+        };
+        let side = read(side)?.ok_or(ArchiveError::Changed)?;
+        match self.unfinished(&side).map_err(ArchiveError::Unchecked)? {
+            Some(work) => Err(ArchiveError::SideChatBusy(work)),
+            None => Ok(()),
+        }
+    }
+
+    /// Unlike a move, an archive also drops what the chat asks the person to decide.
+    fn unfinished(&self, chat: &Chat) -> Result<Option<&'static str>, SeamError> {
+        if let Some(work) = self.shared.open_work(chat)? {
+            return Ok(Some(work));
+        }
+        let undecided = self.shared.deps.chats_awaiting_decision()?;
+        Ok(undecided.contains(&chat.id).then_some("a decision for you"))
     }
 
     /// [`try_archive_chat`](Self::try_archive_chat) for callers with no one to
@@ -140,3 +161,7 @@ impl ChatManager {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "idle_archive_tests.rs"]
+mod tests;

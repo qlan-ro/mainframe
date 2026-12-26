@@ -17,6 +17,7 @@ import type {
 } from '@qlan-ro/mainframe-types';
 import { SwitchProviderBodySchema } from '@qlan-ro/mainframe-types';
 import type { WorktreeCheck } from '../sessions/worktree-removal';
+import { CANNOT_CHECK_IDLE } from '../sessions/view-model/archive-decision';
 import { ApiRequestError } from './http';
 import type { createHttpClient } from './http';
 
@@ -209,9 +210,7 @@ function chatArchiving(http: ChatHttp) {
       await http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/archive-idle`, seen);
     } catch (error) {
       if (!(error instanceof ApiRequestError) || error.status !== 404) throw error;
-      throw new Error(
-        'This worker can’t check that the session is still idle. Update Mainframe on it, then try again.',
-      );
+      throw new Error(CANNOT_CHECK_IDLE);
     }
   }
 

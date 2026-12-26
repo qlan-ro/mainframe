@@ -189,8 +189,13 @@ pub struct Chat {
     /// `Some`. Never a stored column.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_chat_waiting: Option<bool>,
+    /// Whether this chat's side chat works, a background task or delegated work included.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_chat_running: Option<bool>,
+    /// The side chat's own `updated_at`, for `IdleArchiveRequest::side_chat`.
+    /// Set only when `side_chat_id` is `Some`. Never a stored column.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_chat_updated_at: Option<String>,
     /// The chat carries on elsewhere and this original takes no more input.
     /// Derived on every read from the committed move, never a stored column.
     #[serde(default, skip_serializing_if = "Option::is_none")]

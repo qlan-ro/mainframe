@@ -281,6 +281,9 @@ pub struct ChatOrchestration {
     /// Direct running tasks keep the parent's sidebar status active after its turn ends.
     #[serde(skip)]
     pub has_running_delegated_task: bool,
+    /// A finished task's result is still to be put in this chat's queue. Daemon-internal.
+    #[serde(skip)]
+    pub owed_result: bool,
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@ interface Item {
     noProject?: boolean;
     sideChatId?: string;
     sideChatWaiting?: boolean;
+    sideChatUpdatedAt?: string;
   };
 }
 

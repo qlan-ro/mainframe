@@ -45,6 +45,7 @@ type Pushed = Partial<Chat> & { id: string };
 
 export class FakeWorker {
   online = true;
+  old = false;
   projects: Project[] = [];
   chats: Chat[] = [];
   bots: ProjectBot[] = [];
@@ -79,7 +80,7 @@ export class FakeWorker {
   private route(method: string, path: string, body?: string): unknown {
     if (path === '/api/projects/continuation-worker-id') return { id: this.baseUrl };
     if (path === '/api/projects') return this.projects;
-    if (path === '/api/chats') return this.chats.filter((c) => !(c.temporary && c.parentChatId));
+    if (path === '/api/chats') return this.chats.filter((c) => !(c.temporary && c.parentChatId)).map(this.shown);
     if (/\/bots$/.test(path)) return { bots: this.bots, instructions: '' };
     const talkingTo = /\/bots\/([^/]+)\/conversation$/.exec(path)?.[1];
     if (talkingTo) return this.chats.find((c) => c.id === this.bots.find((b) => b.id === talkingTo)?.chatId);
@@ -87,22 +88,24 @@ export class FakeWorker {
     const [, id, action] = /^\/api\/chats\/([^/]+)(?:\/([\w-]+))?$/.exec(path) ?? [];
     const chat = this.chats.find((c) => c.id === id);
     const seen = action === 'archive-idle' ? (JSON.parse(body!) as IdleArchiveRequest) : undefined;
-    if (
-      seen?.sideChat &&
-      !this.chats.some((c) => c.id === seen.sideChat!.id && c.updatedAt === seen.sideChat!.updatedAt)
-    )
-      return undefined;
+    const side = seen?.sideChat;
+    if (side && !this.chats.some((c) => c.id === side.id && c.updatedAt === side.updatedAt)) return undefined;
     if ((action === 'archive' || seen) && chat) {
       chat.status = 'archived';
       return {};
     }
     if (action === 'tags') return ['release'];
-    return method === 'GET' && action ? undefined : chat;
+    return method === 'GET' && action ? undefined : chat && this.shown(chat);
   }
+  private shown = (chat: Chat): Chat => {
+    const side = this.chats.find((c) => c.id === chat.sideChatId);
+    return side && !this.old ? { ...chat, sideChatUpdatedAt: side.updatedAt } : chat;
+  };
   /** The daemon's own change: it stores it and tells everyone connected. */
   update(change: Pushed): void {
     this.chats = this.chats.map((c) => (c.id === change.id ? { ...c, ...change } : c));
-    this.send({ type: 'chat.updated', chat: this.chats.find((c) => c.id === change.id)! } as DaemonEvent);
+    const chat = this.shown(this.chats.find((c) => c.id === change.id)!);
+    this.send({ type: 'chat.updated', chat } as DaemonEvent);
   }
   send(event: DaemonEvent): void {
     this.sockets.forEach((socket) => socket.onmessage?.({ data: JSON.stringify(event) }));

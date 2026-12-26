@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { Alert } from 'react-native';
-import type { Chat, IdleArchiveRequest } from '@qlan-ro/mainframe-types';
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
-import { sessionUnchanged } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
+import { sessionUnchanged, sideChatAsSeen } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
 import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { useChatsStore } from '../store/chats';
 import { useServersStore, type Server } from '../store/servers';
@@ -29,12 +29,6 @@ async function chatsOn(server: Server) {
   );
 }
 
-/** When the side chat was last used. The parent does not change with it, and an archive deletes it for good. */
-async function sideChatStamp(server: Server, { sideChatId: id }: Chat): Promise<IdleArchiveRequest['sideChat']> {
-  if (!id) return null;
-  return { id, updatedAt: (await (await chatsOn(server)).getChat(0, id)).updatedAt };
-}
-
 /** Archives `chat` once its Undo time has passed, unless it changed meanwhile or the worker can't confirm it didn't. */
 export function archiveIdle(server: Server, chat: Chat, undone?: () => void): void {
   const key = keyOf(server.id, chat.id);
@@ -47,20 +41,20 @@ export function archiveIdle(server: Server, chat: Chat, undone?: () => void): vo
     const current = isActive() && chats.find(({ id }) => id === chat.id);
     if (current && !sessionUnchanged(original, chatToSessionItem(current))) changed = true;
   });
-  const sideBefore = sideChatStamp(server, chat).catch(() => undefined);
 
   const settle = () => {
     unsubscribe();
     useArchiving.setState((current) => new Set([...current].filter((item) => item !== key)), true);
   };
   const archive = async () => {
+    const sideChat = sideChatAsSeen(original);
     const api = await chatsOn(server);
     const now = await api.getChat(0, chat.id);
-    const sideChat = await sideBefore;
-    if (sideChat === undefined) throw new Error('Check the worker connection and try again.');
-    // Nothing may be awaited after this. The worker checks what happens from here on.
-    if (changed || !sessionUnchanged(original, chatToSessionItem(now)))
+    // Nothing may be awaited before the request. The worker checks what happens from here on.
+    if (changed || !sessionUnchanged(original, chatToSessionItem(now))) {
+      if (isActive()) useChatsStore.getState().applyChatSnapshot(now);
       return showToast('The session changed. It wasn’t archived.');
+    }
     await api.archiveIdleChat(0, chat.id, {
       expectedUpdatedAt: now.updatedAt,
       sideChat,
