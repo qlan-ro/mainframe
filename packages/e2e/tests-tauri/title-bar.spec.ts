@@ -144,7 +144,8 @@ test.describe('§title-bar — segments at their limits', () => {
 
   test('a mouse click leaves the tabs out of reach of Delete and Backspace', async () => {
     const { page } = app;
-    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.setViewportSize({ width: 1800, height: 800 });
+    await dragDivider(page, 850);
     const tabs = workspace(page).tabs();
     await expect(tabs).toHaveCount(3);
     for (const key of ['Backspace', 'Delete']) {
@@ -188,10 +189,10 @@ test.describe('§title-bar — segments at their limits', () => {
     expect(grabs).toEqual([true, true, true, false, false]);
   });
 
-  test('shrinks the other tabs to 60px and never truncates the selected one', async () => {
+  test('the selected name fits and the other tabs move into the overflow menu', async () => {
     const { page } = app;
-    await page.setViewportSize({ width: 1200, height: 800 });
-    await dragDivider(page, 760);
+    await page.setViewportSize({ width: 1800, height: 800 });
+    await dragDivider(page, 850);
     await workspace(page).tab('SidebarUsage.tsx').click();
     const title = workspace(page)
       .tab('SidebarUsage.tsx')
@@ -201,17 +202,26 @@ test.describe('§title-bar — segments at their limits', () => {
       expect((await workspace(page).tab(file).boundingBox())!.width).toBeGreaterThanOrEqual(60);
     }
 
-    await dragDivider(page, 900);
-    const widths = await Promise.all(
-      ['quota.rs', 'use-quota.ts'].map(async (file) => (await workspace(page).tab(file).boundingBox())!.width),
-    );
-    expect(Math.min(...widths)).toBe(60);
+    await dragDivider(page, 1790);
+    await expect(workspace(page).tabs()).toHaveCount(1);
+    await expect(workspace(page).activeTab()).toContainText('SidebarUsage.tsx');
+    await expect(page.getByTestId('workspace-more')).toHaveAccessibleName('2 more');
+    await page.getByTestId('workspace-more').click();
+    for (const file of ['quota.rs', 'use-quota.ts']) {
+      await expect(page.getByRole('menuitem').filter({ hasText: file })).toBeVisible();
+    }
+    await page.keyboard.press('Escape');
   });
 
   test('keeps the selected tab and its close button inside the row at the 320px panel', async () => {
     const { page } = app;
     await page.setViewportSize({ width: 1200, height: 800 });
     await dragDivider(page, 1190);
+    const selectHidden = async (file: string) => {
+      await page.getByTestId('workspace-more').click();
+      await page.getByRole('menuitem').filter({ hasText: file }).click();
+      await expect(workspace(page).activeTab()).toContainText(file);
+    };
     const overhang = (file: string) =>
       page.evaluate((name) => {
         const tab = [...document.querySelectorAll<HTMLElement>('[data-testid^="workspace-tab-"][role="tab"]')].find(
@@ -222,14 +232,14 @@ test.describe('§title-bar — segments at their limits', () => {
         return { close: close.right - row.right, start: row.left - tab.getBoundingClientRect().left };
       }, file);
     for (const file of ['use-quota.ts', 'SidebarUsage.tsx']) {
-      await workspace(page).tab(file).click();
+      await selectHidden(file);
       await expect.poll(async () => Math.max(...Object.values(await overhang(file)))).toBeLessThan(0.5);
     }
     // A short name fits whole even here; a longer one fades rather than losing its close button.
     const title = workspace(page)
       .tab('quota.rs')
       .getByTestId(/^workspace-tab-title-/);
-    await workspace(page).tab('quota.rs').click();
+    await selectHidden('quota.rs');
     await expect.poll(() => title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   });
 });
