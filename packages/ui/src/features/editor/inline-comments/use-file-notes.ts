@@ -1,122 +1,167 @@
-import { createContext, createElement, useCallback, useState, type ReactNode } from 'react';
-import { useInlineComments, type CommentEntry, type AddCommentParams } from './use-inline-comments';
-import { MessageNotesBar, useMessageNotes } from './message-notes';
-export type FileNote = CommentEntry;
-export type AddNoteParams = AddCommentParams;
+import { createElement, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useAddToDraft } from '@/features/chat/composer/draft-content/use-add-to-draft';
+import { useDraftContent, type DraftCodeNote } from '@/features/chat/composer/draft-content/draft-content-store';
+import { locateNote } from '@/features/review/locate-note';
+import { useActiveBasesStore } from '@/store/active-bases-store';
+import { MessageNotesBar, useMessageComments } from './message-notes';
+import { noteSessionKey, usePendingNotes, usePendingNotesStore, type PendingNote } from './pending-notes-store';
+
+export interface FileNote {
+  id: string;
+  startLine: number;
+  endLine: number;
+  lineContent: string;
+  text: string;
+  /** Shown on the note's card, such as that its line has changed. */
+  notice?: string;
+  /** What the message does not have: the whole comment, or the last edit to it. */
+  unsent?: 'comment' | 'edit';
+}
+
+export interface AddNoteParams {
+  startLine: number;
+  endLine: number;
+  lineContent: string;
+  /** The text the lines are counted in, when it is newer than the one on screen. */
+  source?: string;
+}
 
 export interface UseFileNotesResult {
-  notes: FileNote[];
-  drafts: Record<string, string>;
+  notes: readonly FileNote[];
   addNote: (params: AddNoteParams) => string;
-  editNote: (id: string, text: string) => void | boolean;
+  setText: (id: string, text: string) => void;
+  /** False when there is no message to add to, or nothing to add. */
+  addToMessage: (id: string) => boolean;
+  /** A blank note goes when its card closes, and a blank edit leaves the comment as it was. */
+  closeNote: (id: string) => void;
   deleteNote: (id: string) => void;
-  setDraft: (id: string, text: string) => void;
-  setNoteRange: (id: string, startLine: number, endLine: number) => void;
-  clearAll: () => void;
+  /** Takes away what was opened and never written; stable for one file and session. */
+  dropBlank: () => void;
   getNotesForLine: (line: number) => FileNote[];
-  hasNoteOnLine: (line: number) => boolean;
 }
 
-export const SourceTabNotes = createContext<UseFileNotesResult | undefined>(undefined);
-
-export function useFileNotes(): UseFileNotesResult {
-  const {
-    comments: notes,
-    addComment: addNote,
-    editComment: editNote,
-    deleteComment,
-    hasCommentOnLine: hasNoteOnLine,
-    getCommentsForLine: getNotesForLine,
-    setCommentRange: setNoteRange,
-  } = useInlineComments();
-
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-
-  const clearDraft = useCallback((id: string) => {
-    setDrafts((prev) => {
-      if (!(id in prev)) return prev;
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
-  }, []);
-
-  const deleteNote = useCallback(
-    (id: string) => {
-      deleteComment(id);
-      clearDraft(id);
-    },
-    [deleteComment, clearDraft],
-  );
-
-  const setDraft = useCallback((id: string, text: string) => {
-    setDrafts((prev) => ({ ...prev, [id]: text }));
-  }, []);
-
-  const clearAll = useCallback(() => {
-    for (const note of notes) deleteComment(note.id);
-    setDrafts({});
-  }, [notes, deleteComment]);
-
-  return {
-    notes,
-    drafts,
-    addNote,
-    editNote,
-    deleteNote,
-    setDraft,
-    setNoteRange,
-    clearAll,
-    getNotesForLine,
-    hasNoteOnLine,
-  };
-}
-
-// ── useFileTabNotes ──────────────────────────────────────────────────────────
-
-export interface UseFileTabNotesOptions {
-  source?: string;
-
+interface UseFileNotesOptions {
   filePath: string | undefined;
+  /** The text on screen, with edits that are not saved. */
+  source: string | undefined;
+  /** False where that text is not the working tree, so a difference says nothing about the file. */
+  sayChanged?: boolean;
+}
+
+const CHANGED_NOTICE = 'This code has changed since you wrote the comment.';
+const GONE_NOTICE = 'This code is no longer in the file.';
+
+function placed(note: FileNote, anchor: DraftCodeNote['anchor'], source: string | undefined, sayChanged: boolean) {
+  if (!anchor || source === undefined) return [note];
+  const { state, startLine, endLine } = locateNote(anchor, source);
+  if (state !== 'gone')
+    return [{ ...note, startLine, endLine, notice: state === 'changed' && sayChanged ? CHANGED_NOTICE : undefined }];
+  if (!note.unsent || !sayChanged) return [];
+  // The bar lists only comments in the message, so this one would be out of sight.
+  const line = Math.min(startLine, source.split('\n').length);
+  return [{ ...note, startLine: line, endLine: line, notice: GONE_NOTICE }];
+}
+
+function fileNotes(
+  { filePath, source, sayChanged = true }: UseFileNotesOptions,
+  pending: readonly PendingNote[],
+  comments: readonly DraftCodeNote[],
+): FileNote[] {
+  const typed = pending.filter((note) => note.filePath === filePath);
+  const inMessage = new Set(comments.map(({ id }) => id));
+  return [
+    ...typed.flatMap(({ source: from, ...note }) => {
+      const anchor = from === undefined ? undefined : { ...note, source: from };
+      return placed({ ...note, unsent: inMessage.has(note.id) ? 'edit' : 'comment' }, anchor, source, sayChanged);
+    }),
+    ...comments
+      .filter((note) => note.filePath === filePath && !typed.some(({ id }) => id === note.id))
+      .flatMap((note) => placed({ ...note, text: note.note }, note.anchor, source, sayChanged)),
+  ];
+}
+
+export function useNoteSession(): string {
+  const { thread } = useMessageComments();
+  const projectId = useActiveBasesStore((s) => s.tree?.projectId);
+  return noteSessionKey(thread, projectId);
+}
+
+/** The comments on one file: those in the message, and what was typed and is not. */
+export function useFileNotes(options: UseFileNotesOptions): UseFileNotesResult {
+  const { filePath, source, sayChanged } = options;
+  const { comments, thread } = useMessageComments();
+  const session = useNoteSession();
+  const pending = usePendingNotes(session);
+  const add = useAddToDraft();
+  const dropBlank = useCallback(() => {
+    if (filePath) usePendingNotesStore.getState().removeBlank(session, filePath);
+  }, [filePath, session]);
+  return useMemo<UseFileNotesResult>(() => {
+    const store = usePendingNotesStore.getState();
+    const draft = useDraftContent.getState();
+    const notes = fileNotes({ filePath, source, sayChanged }, pending, comments);
+    const inMessage = (id: string) => comments.find((note) => note.id === id);
+    const typed = (id: string) => pending.find((note) => note.id === id);
+    const putBack = (id: string) => store.remove(session, id);
+    return {
+      notes,
+      addNote: (params) => {
+        const id = `comment-${crypto.randomUUID()}`;
+        store.put(session, { source, ...params, id, filePath: filePath ?? '', text: '' });
+        return id;
+      },
+      setText: (id, text) => {
+        const saved = inMessage(id);
+        if (saved?.note === text) return putBack(id);
+        const own = usePendingNotesStore.getState().bySession[session]?.find((note) => note.id === id);
+        if (own) return store.put(session, { ...own, text });
+        if (!saved) return;
+        const { startLine, endLine, lineContent, anchor } = saved;
+        store.put(session, { id, filePath: saved.filePath, startLine, endLine, lineContent, ...anchor, text });
+      },
+      addToMessage: (id) => {
+        const note = typed(id);
+        if (!note) return true;
+        if (!filePath || !note.text.trim()) return false;
+        if (thread && inMessage(id)) draft.setNote(thread, id, note.text);
+        else {
+          const { startLine, endLine } = notes.find((n) => n.id === id) ?? note;
+          const anchor =
+            note.source === undefined
+              ? undefined
+              : { source: note.source, startLine: note.startLine, endLine: note.endLine };
+          const { lineContent, text } = note;
+          if (!add([{ kind: 'code', filePath, startLine, endLine, lineContent, note: text, anchor }])) return false;
+        }
+        putBack(id);
+        return true;
+      },
+      closeNote: (id) => {
+        if (typed(id) && !typed(id)!.text.trim()) putBack(id);
+      },
+      deleteNote: (id) => {
+        putBack(id);
+        if (thread) draft.remove(thread, id);
+      },
+      dropBlank,
+      getNotesForLine: (line) => notes.filter((note) => line >= note.startLine && line <= note.endLine),
+    };
+  }, [filePath, source, sayChanged, pending, comments, session, thread, add, dropBlank]);
 }
 
 export interface UseFileTabNotesResult {
   /** The owned note set; pass to CmEditorWithComments' `model` prop for a Source mode. */
   model: UseFileNotesResult;
-  /** Convenience bundle of the two props every Source host needs. */
-  gutterProps: { model: UseFileNotesResult; filePath: string | undefined };
-
   commentsBar: ReactNode;
-  /** Count of notes overlapping a source line range (for a block/row's marker). */
-  noteCountForLines: (startLine: number, endLine: number) => number;
   /** Marks a note as the one whose widget should be visible on a non-CM surface. */
   openNote: (id: string) => void;
   /** The note id a non-CM surface should currently render its widget for, if any. */
   openNoteId: string | null;
-  /** Deletes a note without sending it. */
-  removeComment: (noteId: string) => void;
 }
 
-export function useFileTabNotes({ filePath, source }: UseFileTabNotesOptions): UseFileTabNotesResult {
-  const model = useMessageNotes(useFileNotes(), filePath, source);
+export function useFileTabNotes(options: UseFileNotesOptions): UseFileTabNotesResult {
+  const model = useFileNotes(options);
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
-
-  const commentsBar = createElement(MessageNotesBar);
-  const noteCountForLines = useCallback(
-    (startLine: number, endLine: number) =>
-      model.notes.filter((note) => note.startLine <= endLine && note.endLine >= startLine).length,
-    [model.notes],
-  );
-
   const openNote = useCallback((id: string) => setOpenNoteId(id), []);
-
-  return {
-    model,
-    gutterProps: { model, filePath },
-    commentsBar,
-    noteCountForLines,
-    openNote,
-    openNoteId,
-    removeComment: model.deleteNote,
-  };
+  return { model, commentsBar: createElement(MessageNotesBar), openNote, openNoteId };
 }

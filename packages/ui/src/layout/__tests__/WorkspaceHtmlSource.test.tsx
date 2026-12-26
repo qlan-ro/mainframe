@@ -21,7 +21,7 @@ const alias = 'docs/../' + file;
 const absolute = '/repo/wt/' + file;
 const jump = (path: string) => act(() => emitSurfaceIntent({ type: 'open-file', path, line: 3, character: 2 }));
 
-it('keeps an unfinished source review across preview and discards it on source close', async () => {
+it('keeps an unfinished comment across preview and after its source tab closes', async () => {
   open();
   render(show());
   await loaded(markup);
@@ -33,14 +33,14 @@ it('keeps an unfinished source review across preview and discards it on source c
   expect(screen.queryByTestId('editor-code')).toBeNull();
   source();
   await editor();
-  expect(screen.getByText('Check heading')).toBeEnabled();
-  fireEvent.click(document.querySelector('.cm-comment-gutter-marker')!);
+  expect(await screen.findByText('Check heading')).toBeEnabled();
+  fireEvent.click(screen.getByText('Check heading'));
   expect(screen.getByTestId('editor-comment-widget-input')).toHaveValue('Check heading');
   act(() => useLayoutStore.getState().closeRunTab(pane().id, pane().active!));
   source();
   await editor();
-  expect(screen.queryByText('Check heading')).toBeNull();
-  expect(document.querySelector('.cm-comment-gutter-marker')).toBeNull();
+  expect(await screen.findByText('Check heading')).toBeEnabled();
+  expect(screen.getByText('Not in your message')).toBeInTheDocument();
 });
 
 it.each([

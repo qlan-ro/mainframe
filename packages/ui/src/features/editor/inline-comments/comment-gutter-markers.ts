@@ -20,49 +20,18 @@ const hoveredLineField = StateField.define<number | null>({
   },
 });
 
-// ── GutterMarker for lines WITH a comment (●) ───────────────────────────────
-
-export class CommentGutterMarker extends GutterMarker {
-  private readonly commentId: string;
-  private readonly onOpen: (id: string) => void;
-
-  constructor(commentId: string, onOpen: (id: string) => void) {
-    super();
-    this.commentId = commentId;
-    this.onOpen = onOpen;
-  }
-
-  toDOM(): Text | Element {
-    const el = document.createElement('span');
-    el.className = 'cm-comment-gutter-marker';
-    el.setAttribute('aria-label', 'View comment');
-    el.style.cursor = 'pointer';
-    el.style.fontSize = '12px';
-    el.style.lineHeight = '1';
-    el.style.color = 'var(--primary)';
-    el.style.userSelect = 'none';
-    el.textContent = '●';
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.onOpen(this.commentId);
-    });
-    return el;
-  }
-
-  eq(other: GutterMarker): boolean {
-    return other instanceof CommentGutterMarker && other.commentId === this.commentId;
-  }
-}
-
-// ── GutterMarker for hovered empty lines (add button) ────────────────────────
+// ── GutterMarker for the hovered line (comment button) ────────────────────────
 
 export class AddCommentMarker extends GutterMarker {
   private readonly line: number;
   private readonly onAdd: (line: number, end?: number) => void;
   private readonly visible: boolean;
+  /** The comment that is already on the line. */
+  private readonly commentId?: string;
 
-  constructor(line: number, onAdd: (line: number, end?: number) => void, visible: boolean) {
+  constructor(line: number, onAdd: (line: number, end?: number) => void, visible: boolean, commentId?: string) {
     super();
+    this.commentId = commentId;
     this.line = line;
     this.onAdd = onAdd;
     this.visible = visible;
@@ -73,7 +42,7 @@ export class AddCommentMarker extends GutterMarker {
     // Enter stands in for it there, and a tab stop per line would keep Tab from the text.
     btn.tabIndex = -1;
     btn.className = 'cm-comment-gutter-add';
-    btn.setAttribute('aria-label', 'Add comment');
+    btn.setAttribute('aria-label', this.commentId ? 'Edit comment' : 'Add comment');
     btn.setAttribute('type', 'button');
     btn.style.cssText = [
       'width:15px',
@@ -128,7 +97,12 @@ export class AddCommentMarker extends GutterMarker {
   }
 
   eq(other: GutterMarker): boolean {
-    return other instanceof AddCommentMarker && other.line === this.line && other.visible === this.visible;
+    return (
+      other instanceof AddCommentMarker &&
+      other.line === this.line &&
+      other.visible === this.visible &&
+      other.commentId === this.commentId
+    );
   }
 }
 
@@ -195,9 +169,7 @@ export interface CommentGutterCallbacks {
    * addComment and dispatch an addCommentEffect with the returned id.
    */
   onAddComment: (line: number, end?: number) => void;
-  /**
-   * Called when the user clicks a marker on a line that already has a comment.
-   */
+  /** Called for a line that already has a comment. */
   onOpenComment: (id: string) => void;
 }
 
@@ -248,14 +220,10 @@ export function buildCommentGutter(callbacks: CommentGutterCallbacks): Extension
       lineMarker(view, line) {
         const lineInfo = view.state.doc.lineAt(line.from);
         const hit = commentOnLine(view.state, lineInfo.number);
-        if (hit) {
-          // Line has a comment — show the ● open-marker.
-          return new CommentGutterMarker(hit.id, onOpenComment);
-        }
-        // Line has no comment — show the add-marker (visible only when hovered).
         const hoveredLine = view.state.field(hoveredLineField);
         const visible = hoveredLine === lineInfo.number;
-        return new AddCommentMarker(lineInfo.number, onAddComment, visible);
+        const onPress = hit ? () => onOpenComment(hit.id) : onAddComment;
+        return new AddCommentMarker(lineInfo.number, onPress, visible, hit?.id);
       },
     }),
     EditorView.theme({

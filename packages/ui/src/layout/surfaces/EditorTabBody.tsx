@@ -33,13 +33,7 @@ export function EditorTabBody({ tab, active }: { tab: RunTab; active?: boolean }
       ) : (
         // code / skill — a skill file is a markdown file at a different path, so
         // it opens through the normal editor (no dedicated skill tab).
-        <EditorTab
-          active={active}
-          htmlIdentity={tab.htmlIdentity}
-          tabId={tab.id}
-          path={tab.path}
-          openRequest={tab.openRequest}
-        />
+        <EditorTab active={active} tabId={tab.id} path={tab.path} openRequest={tab.openRequest} />
       )}
     </Suspense>
   );

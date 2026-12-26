@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MarkdownEditorTab } from '../MarkdownEditorTab';
+import { usePendingNotesStore } from '../inline-comments/pending-notes-store';
 
 // ViewerShell's Reveal in Finder button reads the active daemon.
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
@@ -46,7 +47,7 @@ function toPreview() {
 
 /** Clicks the CM6 gutter's add-button for a 1-based document line (real gutter, jsdom-clickable regardless of hover-only visual opacity). */
 function addNoteInSource(line: number) {
-  const buttons = document.querySelectorAll('.cm-comment-gutter-add, .cm-comment-gutter-marker');
+  const buttons = document.querySelectorAll('.cm-comment-gutter-add');
   const target = buttons[line - 1];
   if (!target) throw new Error(`no gutter row for line ${line}`);
   fireEvent.click(target);
@@ -58,6 +59,7 @@ function typeDraft(text: string) {
 
 beforeEach(() => {
   useDraftContent.setState({ byThread: {} });
+  usePendingNotesStore.setState({ bySession: {} });
 });
 describe('MarkdownEditorTab — modes', () => {
   it.each([
@@ -85,7 +87,7 @@ describe('MarkdownEditorTab — cross-surface notes', () => {
     typeDraft('preview note');
 
     toSource();
-    expect(document.querySelectorAll('.cm-comment-gutter-marker')).toHaveLength(1);
+    expect(screen.getAllByText('Not in your message')).toHaveLength(1);
     addNoteInSource(1);
     typeDraft('source note');
 

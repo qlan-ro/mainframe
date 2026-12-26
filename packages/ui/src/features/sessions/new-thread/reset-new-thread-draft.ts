@@ -32,6 +32,7 @@
  * slot must never carry a previous, abandoned draft's Workspace arrangement
  * forward into the next New.
  */
+import { usePendingNotesStore } from '@/features/editor/inline-comments/pending-notes-store';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
@@ -48,6 +49,7 @@ export function resetNewThreadDraft(newThreadId: string | null | undefined): voi
   startDraftGeneration(newThreadId);
   useComposerSegments.getState().clear(newThreadId);
   useDraftContent.getState().clear(newThreadId);
+  usePendingNotesStore.getState().clearThread(newThreadId);
   useSessionReferences.getState().clear(newThreadId);
 }
 

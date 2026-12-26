@@ -64,20 +64,20 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(page.getByTestId('editor-comment-widget-input')).toHaveValue('');
   });
 
-  test('typing text and clicking "Add to message" saves the comment and closes the widget, leaving the ● marker', async () => {
+  test('typing text and clicking "Add to message" saves the comment and closes the widget, leaving its row', async () => {
     const { page } = app;
     await page.getByTestId('editor-comment-widget-input').fill('Should this handle negative numbers?');
     await page.getByTestId('editor-comment-widget-save').click();
 
     await expect(widgetLocator(page)).toHaveCount(0);
     const editorCode = page.getByTestId('editor-code');
-    await expect(editorCode.locator('.cm-comment-gutter-marker')).toHaveCount(1);
+    await expect(editorCode.locator('[data-testid^="editor-note-row-"]')).toHaveCount(1);
   });
 
-  test('clicking the ● marker reopens the widget pre-filled with the saved text', async () => {
+  test('clicking the row reopens the widget pre-filled with the saved text', async () => {
     const { page } = app;
     const editorCode = page.getByTestId('editor-code');
-    await editorCode.locator('.cm-comment-gutter-marker').nth(0).click();
+    await editorCode.getByRole('button', { name: 'Should this handle negative numbers?' }).click();
 
     const widget = widgetLocator(page);
     await expect(widget).toBeVisible({ timeout: 5_000 });
@@ -98,8 +98,8 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await page.getByTestId('editor-comment-widget-input').press('Escape');
     await expect(widget).toHaveCount(0);
 
-    await expect(editorCode.locator('.cm-comment-gutter-marker')).toHaveCount(2);
-    await editorCode.locator('.cm-comment-gutter-marker').nth(1).click();
+    await expect(editorCode.locator('[data-testid^="editor-note-row-"]')).toHaveCount(2);
+    await editorCode.getByRole('button', { name: 'temp draft — should not be saved' }).click();
     await expect(widget).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('editor-comment-widget-input')).toHaveValue('temp draft — should not be saved');
     await page.getByTestId('editor-comment-widget-input').press('Escape');
@@ -244,7 +244,7 @@ test.describe('§editor-comments-review — submit review to chat', () => {
     await expect(page.getByTestId('message-comments')).toContainText('1 comment');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByTestId('message-comments')).toHaveCount(0);
-    await expect(editorCode.locator('.cm-comment-gutter-marker')).toHaveCount(0);
+    await expect(editorCode.locator('[data-testid^="editor-note-row-"]')).toHaveCount(0);
 
     const card = page.getByTestId('chat-user-review-comment');
     await expect(card).toBeVisible({ timeout: 15_000 });

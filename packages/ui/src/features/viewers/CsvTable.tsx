@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { ChevronsUpDown, MessageSquare, MessageSquarePlus } from 'lucide-react';
 import { InlineCommentWidget } from '@/features/editor/inline-comments/InlineCommentWidget';
+import { NoteRow } from '@/features/editor/inline-comments/NoteRow';
 import type { UseFileNotesResult } from '@/features/editor/inline-comments/use-file-notes';
 import { sliceCsvRowSource, type CsvRow } from './csv-parser';
 
@@ -20,8 +21,6 @@ interface CsvTableProps {
   filter: string;
   rawText: string;
   model: UseFileNotesResult;
-
-  onDeleteNote: (id: string) => void;
 }
 
 /** The trailing action cell: hover add-control, or a persistent marker when the row already has a note. */
@@ -82,18 +81,7 @@ function RowNoteAction({
   );
 }
 
-export function CsvTable({
-  headers,
-  rows,
-  numericCols,
-  sort,
-  onHeaderClick,
-  filter,
-  rawText,
-  model,
-
-  onDeleteNote,
-}: CsvTableProps) {
+export function CsvTable({ headers, rows, numericCols, sort, onHeaderClick, filter, rawText, model }: CsvTableProps) {
   const [expanded, setExpanded] = useState<number>();
   const [openId, setOpenId] = useState<string | null>(null);
   const openNote = openId ? model.notes.find((n) => n.id === openId) : undefined;
@@ -186,22 +174,37 @@ export function CsvTable({
                   </td>
                 </tr>
               )}
+              {model.notes
+                .filter((note) => note.unsent && note.startLine === row.startLine && note.id !== openId)
+                .map((note) => (
+                  <tr key={note.id}>
+                    <td colSpan={colCount} className="border-b border-border p-0">
+                      <NoteRow
+                        note={note}
+                        onOpen={() => setOpenId(note.id)}
+                        onAdd={() => void model.addToMessage(note.id)}
+                        onRemove={() => model.deleteNote(note.id)}
+                      />
+                    </td>
+                  </tr>
+                ))}
               {openNote && openNote.startLine === row.startLine && (
                 <tr>
                   <td colSpan={colCount} className="border-b border-border bg-card p-0">
                     <InlineCommentWidget
-                      text={model.drafts[openNote.id] ?? openNote.text}
+                      text={openNote.text}
                       lineNumber={openNote.startLine}
                       endLine={openNote.endLine}
                       lineContent={openNote.lineContent}
-                      onTextChange={(t) => model.setDraft(openNote.id, t)}
-                      onSave={() => {
-                        if (model.editNote(openNote.id, model.drafts[openNote.id] ?? openNote.text) === false) return;
+                      onTextChange={(t) => model.setText(openNote.id, t)}
+                      notice={openNote.notice}
+                      onSave={() => void (model.addToMessage(openNote.id) && setOpenId(null))}
+                      onClose={() => {
+                        model.closeNote(openNote.id);
                         setOpenId(null);
                       }}
-                      onClose={() => setOpenId(null)}
                       onDelete={() => {
-                        onDeleteNote(openNote.id);
+                        model.deleteNote(openNote.id);
                         setOpenId(null);
                       }}
                     />

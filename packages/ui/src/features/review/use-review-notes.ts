@@ -3,8 +3,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { useMessageComments } from '../editor/inline-comments/message-notes';
 import { getWorkingDiff } from '@/lib/api/git';
 import { locateNote, type NoteLocation } from './locate-note';
-import { type ReviewNote } from './review-notes-store';
 import type { WorkingChangeFile } from './use-working-changes';
+
+interface ReviewNote {
+  id: string;
+  filePath: string;
+  startLine: number;
+  endLine: number;
+  lineContent: string;
+  text: string;
+  source: string;
+}
 
 type Texts = ReadonlyMap<string, string>;
 

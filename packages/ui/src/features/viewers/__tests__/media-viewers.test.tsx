@@ -105,7 +105,7 @@ it('an SVG previews as an image, opens its source read-only, and keeps its notes
   expect(editor).toMatchObject({ value: svg, language: 'html', readOnly: true, path, filePath: path });
   act(() => void editor.model!.addNote({ startLine: 1, endLine: 1, lineContent: svg }));
   const { id } = editor.model!.notes[0]!;
-  act(() => editor.model!.setDraft(id, 'looks fine'));
+  act(() => editor.model!.setText(id, 'looks fine'));
   expect(screen.queryByTestId('message-comments')).toBeNull();
 
   choose('viewer-svg-preview-toggle');
@@ -114,8 +114,7 @@ it('an SVG previews as an image, opens its source read-only, and keeps its notes
   expect(screen.queryByTestId('message-comments')).toBeNull();
 
   choose('viewer-svg-source-toggle');
-  expect(editor.model!.notes.map((note) => note.id)).toEqual([id]);
-  expect(editor.model!.drafts[id]).toBe('looks fine');
+  expect(editor.model!.notes).toMatchObject([{ id, text: 'looks fine' }]);
 });
 
 it.each([

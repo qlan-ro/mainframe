@@ -17,6 +17,8 @@ type CmEditorWithCommentsProps = Omit<CmEditorProps, 'extraExtensions' | 'onView
   onViewReady?: (view: EditorView) => void;
 
   filePath?: string;
+  /** What the editor holds now, when `value` is only the text it was opened with. */
+  liveText?: string;
   /** A note set owned above this editor (markdown/CSV/SVG Source mode); see useCommentGutter. */
   model?: UseFileNotesResult;
 };
@@ -27,10 +29,11 @@ export function CmEditorWithComments({
   onViewReady,
   filePath,
   model,
+  liveText,
   ...editorProps
 }: CmEditorWithCommentsProps) {
   const thread = useActiveThreadId();
-  const source = editorProps.value;
+  const source = liveText ?? editorProps.value;
   useEffect(() => {
     if (!enableComments || !thread || !filePath) return;
     for (const item of draftItemsOf(thread)) {
@@ -39,7 +42,7 @@ export function CmEditorWithComments({
     }
   }, [thread, filePath, source, enableComments]);
   const { commentExtensions, handleViewReady, commentsBar, portals } = useCommentGutter({
-    source: editorProps.value,
+    source,
     enableComments,
     extraExtensions,
     onViewReady,

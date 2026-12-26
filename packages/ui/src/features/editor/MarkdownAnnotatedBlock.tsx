@@ -20,6 +20,7 @@ import { MessageSquare, MessageSquarePlus } from 'lucide-react';
 import { getBlockRange, hasAnnotatedDescendantWithSameRange } from './markdown-block-range';
 import { useMarkdownNotesContext } from './markdown-notes-context';
 import { InlineCommentWidget } from './inline-comments/InlineCommentWidget';
+import { NoteRow } from './inline-comments/NoteRow';
 
 type HastElement = NonNullable<ExtraProps['node']>;
 
@@ -42,6 +43,7 @@ export function MarkdownAnnotatedBlock({ node, children }: MarkdownAnnotatedBloc
     .filter((note) => note.startLine <= endLine && note.endLine >= startLine)
     .sort((a, b) => a.startLine - b.startLine);
   const hasNote = overlapping.length > 0;
+  const open = overlapping.some((note) => note.id === ctx.openNoteId);
   const rangeKey = `${startLine}-${endLine}`;
 
   function handleAdd() {
@@ -79,20 +81,33 @@ export function MarkdownAnnotatedBlock({ node, children }: MarkdownAnnotatedBloc
         </button>
       )}
       {children}
-      {overlapping.some((note) => note.id === ctx.openNoteId) &&
+      {!open &&
+        overlapping
+          .filter((note) => note.unsent)
+          .map((note) => (
+            <NoteRow
+              key={note.id}
+              note={note}
+              onOpen={() => ctx.openNote(note.id)}
+              onAdd={() => void ctx.model.addToMessage(note.id)}
+              onRemove={() => ctx.model.deleteNote(note.id)}
+            />
+          ))}
+      {open &&
         overlapping.map((note) => (
           <div key={note.id} className="my-2">
             <InlineCommentWidget
-              text={ctx.model.drafts[note.id] ?? note.text}
+              text={note.text}
               lineNumber={note.startLine}
               endLine={note.endLine}
               lineContent={note.lineContent}
-              onTextChange={(text) => ctx.model.setDraft(note.id, text)}
-              onSave={() => {
-                if (ctx.model.editNote(note.id, ctx.model.drafts[note.id] ?? note.text) === false) return;
+              onTextChange={(text) => ctx.model.setText(note.id, text)}
+              notice={note.notice}
+              onSave={() => void (ctx.model.addToMessage(note.id) && ctx.openNote(NO_OPEN_NOTE))}
+              onClose={() => {
+                ctx.model.closeNote(note.id);
                 ctx.openNote(NO_OPEN_NOTE);
               }}
-              onClose={() => ctx.openNote(NO_OPEN_NOTE)}
               onDelete={() => ctx.model.deleteNote(note.id)}
             />
           </div>

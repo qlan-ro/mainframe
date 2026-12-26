@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { EditorView } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
 import { addCommentEffect, buildCommentGutter, commentField } from './comment-gutter';
-import { SourceTabNotes, useFileNotes, type UseFileNotesResult } from './use-file-notes';
+import { useFileNotes, type UseFileNotesResult } from './use-file-notes';
 import { InlineCommentWidget } from './InlineCommentWidget';
 import { resolveCommentRange } from './resolve-comment-range';
-import { useMessageNotes, MessageNotesBar } from './message-notes';
-import { Button } from '@/components/ui/button';
+import { MessageNotesBar } from './message-notes';
+import { NoteRow } from './NoteRow';
 import { useCommentPortals } from './use-comment-portals';
 import { useCommentViewSync } from './use-comment-view-sync';
 export interface UseCommentGutterOptions {
@@ -20,6 +20,7 @@ export interface UseCommentGutterOptions {
   filePath?: string;
 
   model?: UseFileNotesResult;
+  /** The text on screen, with edits that are not saved. */
   source?: string;
 }
 
@@ -45,25 +46,21 @@ export function useCommentGutter({
   source,
 }: UseCommentGutterOptions): UseCommentGutterResult {
   const { viewRef, view, handleViewReady } = useGutterView(onViewReady);
-  const tabModel = useContext(SourceTabNotes);
-  const ownModel = useFileNotes();
-  const local = useMessageNotes(tabModel ?? ownModel, filePath, source);
-  const model = injectedModel ?? local;
-  const addRef = useRef(model.addNote);
-  useLayoutEffect(() => {
-    addRef.current = model.addNote;
-  }, [model.addNote]);
-  const addComment = useCallback<UseFileNotesResult['addNote']>((params) => addRef.current(params), []);
+  const ownModel = useFileNotes({ filePath, source });
+  const model = injectedModel ?? ownModel;
   const { portalEntries, openPortalForWidget, closePortal } = useCommentPortals();
-  const { writeBackExtension } = useCommentViewSync({ view, model: enableComments ? model : undefined });
-  const { onAddComment, onOpenComment } = useGutterActions(viewRef, addComment, openPortalForWidget);
+  const widgets = useCommentViewSync({ view, model: enableComments ? model : undefined, source });
+  const { onAddComment, onOpenComment } = useGutterActions(viewRef, model, openPortalForWidget);
   const commentExtensions = useMemo<Extension[]>(() => {
     const gutter = enableComments ? [buildCommentGutter({ onAddComment, onOpenComment })] : [];
-    return [...(extraExtensions ?? []), ...gutter, writeBackExtension];
-  }, [enableComments, extraExtensions, onAddComment, onOpenComment, writeBackExtension]);
+    return [...(extraExtensions ?? []), ...gutter];
+  }, [enableComments, extraExtensions, onAddComment, onOpenComment]);
+
+  const { dropBlank } = model;
+  useEffect(() => dropBlank, [dropBlank]);
 
   const commentsBar = !injectedModel && enableComments ? <MessageNotesBar /> : null;
-  const portals = useNoteRows(view, model, portalEntries, closePortal, onOpenComment);
+  const portals = useNoteRows(view, widgets, model, portalEntries, closePortal, onOpenComment);
   return { commentExtensions, handleViewReady, commentsBar, portals };
 }
 
@@ -85,76 +82,56 @@ function useGutterView(onViewReady: UseCommentGutterOptions['onViewReady']) {
 
 function useNoteRows(
   view: EditorView | null,
+  widgets: ReturnType<typeof useCommentViewSync>,
   model: UseFileNotesResult,
   entries: ReturnType<typeof useCommentPortals>['portalEntries'],
   close: (id: string) => void,
   open: (id: string) => void,
 ) {
-  const [, refresh] = useState(0);
-  const ids = JSON.stringify(model.notes.map((n) => n.id));
-  useEffect(() => {
-    if (view) refresh((n) => n + 1);
-  }, [view, ids]);
-  return model.notes.map((comment) => {
-    const { id } = comment;
-    const hostElement = view?.state.field(commentField, false)?.widgets.get(id)?.hostElement;
+  return model.notes.map((note) => {
+    const { id } = note;
+    const hostElement = widgets.get(id)?.hostElement;
     if (!hostElement) return null;
-    const text = model.drafts[id] ?? comment.text;
+    // The pressed control goes away, and the keyboard would end up outside the editor.
+    const done = () => {
+      close(id);
+      view?.focus();
+    };
+    const add = () => void (model.addToMessage(id) && done());
     const remove = () => {
       model.deleteNote(id);
-      close(id);
+      done();
     };
-    if (!entries.some((p) => p.commentId === id))
-      return createPortal(
-        <div className="group flex items-center bg-muted px-2 font-sans">
-          <Button
-            variant="ghost"
-            size="xs"
-            data-testid={'editor-note-' + id}
-            className="min-w-0 flex-1 justify-start"
-            onClick={() => open(id)}
-          >
-            <span className="truncate">{text || 'Continue comment'}</span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            data-testid={'editor-note-remove-' + id}
-            aria-label="Remove comment"
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-            onClick={remove}
-          >
-            ×
-          </Button>
-        </div>,
-        hostElement,
-        id,
-      );
-    return createPortal(
+    const row = <NoteRow note={note} onOpen={() => open(id)} onAdd={add} onRemove={remove} />;
+    const card = (
       <InlineCommentWidget
-        text={text}
-        lineNumber={comment?.startLine}
-        endLine={comment?.endLine}
-        lineContent={comment?.lineContent}
-        notice={comment?.notice}
-        onTextChange={(t) => model.setDraft(id, t)}
-        onSave={() => {
-          if (model.editNote(id, text) !== false) close(id);
+        text={note.text}
+        lineNumber={note.startLine}
+        endLine={note.endLine}
+        lineContent={note.lineContent}
+        notice={note.notice}
+        onTextChange={(text) => model.setText(id, text)}
+        onSave={add}
+        onClose={() => {
+          model.closeNote(id);
+          done();
         }}
-        onClose={() => (text.trim() || comment.text.trim() ? close(id) : remove())}
         onDelete={remove}
-      />,
-      hostElement,
-      id,
+      />
     );
+    return createPortal(entries.some((p) => p.commentId === id) ? card : row, hostElement, id);
   });
 }
 
 function useGutterActions(
   viewRef: React.RefObject<EditorView | null>,
-  addComment: UseFileNotesResult['addNote'],
+  { addNote }: UseFileNotesResult,
   openPortalForWidget: ReturnType<typeof useCommentPortals>['openPortalForWidget'],
 ) {
+  const addRef = useRef(addNote);
+  useLayoutEffect(() => {
+    addRef.current = addNote;
+  }, [addNote]);
   const onOpenComment = useCallback(
     (id: string) => {
       const widget = viewRef.current?.state.field(commentField).widgets.get(id);
@@ -179,11 +156,11 @@ function useGutterActions(
               lineContent:
                 last - start >= 50 ? '' : state.sliceDoc(state.doc.line(start).from, state.doc.line(last).to),
             };
-      const id = addComment({ startLine, endLine, lineContent });
+      const id = addRef.current({ startLine, endLine, lineContent, source: state.doc.toString() });
       view.dispatch({ effects: [addCommentEffect.of({ id, line: endLine, startLine, text: '' })] });
       onOpenComment(id);
     },
-    [addComment, onOpenComment, viewRef],
+    [onOpenComment, viewRef],
   );
 
   return { onAddComment, onOpenComment };

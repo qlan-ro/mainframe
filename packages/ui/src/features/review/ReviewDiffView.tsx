@@ -3,7 +3,7 @@ import { CmDiffEditorWithComments } from '@/features/editor/inline-comments/CmDi
 import { getWorkingDiff } from '@/lib/api/git';
 import { getSessionDiff } from '@/lib/api/files';
 import { inferLanguage } from '@/lib/editor/file-types';
-import { useReviewFileNotes } from './use-review-file-notes';
+import { useFileNotes } from '@/features/editor/inline-comments/use-file-notes';
 import type { WorkingChangeFile } from './use-working-changes';
 
 /**
@@ -29,19 +29,16 @@ interface ReviewDiffViewProps {
   source: DiffSource;
   /** The changed files, a new list on every reload: the diff is read again then. */
   files: readonly WorkingChangeFile[];
-  /** Whose notes show on the lines; see review-notes-store. */
-  notesSession: string;
 }
 
 interface NotedDiffProps {
-  session: string;
   file: string;
   diff: LoadedDiff;
   fromGit: boolean;
 }
 
-function NotedDiff({ session, file, diff, fromGit }: NotedDiffProps) {
-  const model = useReviewFileNotes({ session, file, text: diff.modified, sayChanged: fromGit });
+function NotedDiff({ file, diff, fromGit }: NotedDiffProps) {
+  const model = useFileNotes({ filePath: file, source: diff.modified, sayChanged: fromGit });
   return (
     <CmDiffEditorWithComments
       original={diff.original}
@@ -56,16 +53,7 @@ function NotedDiff({ session, file, diff, fromGit }: NotedDiffProps) {
   );
 }
 
-export function ReviewDiffView({
-  port,
-  projectId,
-  chatId,
-  draftFolder,
-  file,
-  source,
-  files,
-  notesSession,
-}: ReviewDiffViewProps) {
+export function ReviewDiffView({ port, projectId, chatId, draftFolder, file, source, files }: ReviewDiffViewProps) {
   const [diff, setDiff] = useState<LoadedDiff | null>(null);
   // Primitive effect deps: a fresh `source` object each render must not refetch.
   const sourceKind = source.kind;
@@ -113,12 +101,7 @@ export function ReviewDiffView({
 
       {diff && (
         <div className="min-h-0 flex-1 @max-[1000px]/review:[&_.cm-mergeViewEditors:has([data-note-editor])>.cm-mergeViewEditor:first-child]:flex-[0_0_0px]!">
-          <NotedDiff
-            session={notesSession}
-            file={file}
-            diff={diff}
-            fromGit={sourceKind === 'git' || diff.fellBackToGit}
-          />
+          <NotedDiff file={file} diff={diff} fromGit={sourceKind === 'git' || diff.fellBackToGit} />
         </div>
       )}
 

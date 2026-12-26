@@ -7,7 +7,7 @@ import { EditorView } from '@codemirror/view';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useOverlaysStore } from '@/store/overlays';
 import { ReviewPanel } from '../ReviewPanel';
-import { useReviewNotesStore } from '../review-notes-store';
+import { usePendingNotesStore } from '@/features/editor/inline-comments/pending-notes-store';
 
 const git = vi.hoisted(() => ({
   getGitWorkingTree: vi.fn(),
@@ -42,12 +42,12 @@ const setOpen = (open: boolean) => act(async () => useOverlaysStore.getState().s
 const byId = (id: string) => screen.getByTestId(id);
 const click = (id: string) => act(async () => void fireEvent.click(byId(id)));
 const typeInNote = (text: string) => fireEvent.change(byId('editor-comment-widget-input'), { target: { value: text } });
-const dots = () => document.querySelectorAll('.cm-comment-gutter-marker');
+const noteRows = () => document.querySelectorAll('[data-testid^="editor-note-row-"]');
 /** Selects a file and opens (or adds) the note on a 1-based line of its new side. */
 async function openLine(file: string, line: number) {
   await click(`review-file-row-${file}`);
   await waitFor(() => expect(byId('editor-diff')).toHaveTextContent(disk[file]!.split('\n')[0]!));
-  fireEvent.click(document.querySelectorAll('.cm-comment-gutter-add, .cm-comment-gutter-marker')[line - 1]!);
+  fireEvent.click(document.querySelectorAll('.cm-comment-gutter-add')[line - 1]!);
 }
 async function addNote(file: string, line: number, text: string) {
   await openLine(file, line);
@@ -65,7 +65,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   useDraftContent.setState({ byThread: {} });
   act(() => useOverlaysStore.getState().setReviewOpen(false));
-  useReviewNotesStore.setState({ bySession: {} });
+  usePendingNotesStore.setState({ bySession: {} });
   active.thread = 'chat-1';
   Object.assign(disk, { 'a.ts': 'a one\na two\na three', 'b.ts': 'b one\nb two' });
   git.getGitWorkingTree.mockImplementation(async () => ({
@@ -132,7 +132,7 @@ it('removes a note from its card', async () => {
   await addNote('a.ts', 2, 'never mind');
   await openLine('a.ts', 2);
   await click('editor-comment-widget-remove');
-  expect(dots()).toHaveLength(0);
+  expect(noteRows()).toHaveLength(0);
   expect(screen.queryByTestId('message-comments')).toBeNull();
 });
 
@@ -141,7 +141,7 @@ it('keeps notes, a half-written one too, while Review is closed, and only in the
   await openLine('a.ts', 3);
   typeInNote('half-writ');
   await reopen();
-  expect(dots()).toHaveLength(2);
+  expect(noteRows()).toHaveLength(2);
   await openLine('a.ts', 3);
   expect(byId('editor-comment-widget-input')).toHaveValue('half-writ');
 
@@ -149,7 +149,7 @@ it('keeps notes, a half-written one too, while Review is closed, and only in the
   active.thread = 'chat-2';
   await setOpen(true);
   await screen.findByTestId('editor-diff');
-  expect(dots()).toHaveLength(0);
+  expect(noteRows()).toHaveLength(0);
 });
 
 it('lists all files and removes a note from the message', async () => {

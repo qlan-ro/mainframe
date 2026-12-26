@@ -12,7 +12,7 @@ import { ReviewDiffPane } from './ReviewDiffPane';
 import { ReviewCommitRail } from './ReviewCommitRail';
 import { ReviewNotesBar } from './ReviewNotesBar';
 import { ReviewPanelHeader } from './ReviewPanelHeader';
-import { reviewSessionKey } from './review-notes-store';
+import { noteSessionKey } from '@/features/editor/inline-comments/pending-notes-store';
 import { DEFAULT_SCOPE } from './review-scope-view';
 import { useReviewCommit } from './use-review-commit';
 import { useReviewNotes } from './use-review-notes';
@@ -35,7 +35,7 @@ export function ReviewPanel() {
 
   const port = useDaemonPort();
   const { projectId, chatId, draftFolder, noProject } = useActiveIdentity();
-  const notesSession = reviewSessionKey(useActiveThreadId(), projectId);
+  const notesSession = noteSessionKey(useActiveThreadId(), projectId);
 
   const [scope, setScope] = useState<ChangeScope>(DEFAULT_SCOPE);
   const {
@@ -172,7 +172,6 @@ export function ReviewPanel() {
               viewed={selectedFile ? viewed.has(selectedFile) : false}
               onToggleViewed={() => selected && toggleViewed(selected)}
               onOpenInWorkspace={openInWorkspace}
-              notesSession={notesSession}
             />
           </div>
 

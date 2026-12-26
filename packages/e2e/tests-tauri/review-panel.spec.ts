@@ -244,7 +244,7 @@ test.describe('§review-panel — comment to chat', () => {
   test('notes stay on their lines across a close, then go to the chat in one ReviewCommentCard', async () => {
     const { page } = app;
     const modal = page.getByTestId('review-modal');
-    const markers = modal.locator('.cm-comment-gutter-marker');
+    const rows = modal.locator('[data-testid^="editor-note-row-"]');
     const input = modal.getByTestId('editor-comment-widget-input');
     await openReview(page);
 
@@ -259,7 +259,7 @@ test.describe('§review-panel — comment to chat', () => {
     await modal.locator('.cm-comment-gutter-add').nth(0).click();
     await input.fill('Keep this one as it is.');
     await modal.getByTestId('editor-comment-widget-save').click();
-    await expect(markers).toHaveCount(2);
+    await expect(rows).toHaveCount(2);
 
     await page.getByTestId('review-close').click();
     await expect(modal).toHaveCount(0);
@@ -267,7 +267,7 @@ test.describe('§review-panel — comment to chat', () => {
 
     await openReview(page);
     await modal.getByTestId('review-file-row-index.ts').click();
-    await expect(markers).toHaveCount(2, { timeout: 10_000 });
+    await expect(rows).toHaveCount(2, { timeout: 10_000 });
     await expect(modal.getByTestId('message-comments')).toContainText('2 comments');
     await page.getByTestId('review-close').click();
     await expect(modal).toHaveCount(0);
