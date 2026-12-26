@@ -149,8 +149,8 @@ test.describe('§tasks', () => {
 
     await title.fill('Second task');
     await selectOption(page, 'tasks-edit-type', 'Bug');
-    await selectOption(page, 'tasks-edit-priority', 'High');
-    await selectOption(page, 'tasks-edit-status', 'In progress');
+    await page.getByTestId('tasks-edit-priority-high').click();
+    await page.getByTestId('tasks-edit-status-in_progress').click();
     await page.getByTestId('tasks-edit-save').click();
 
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
@@ -216,7 +216,7 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Fix the login redirect');
 
     await selectOption(page, 'tasks-edit-type', 'Enhancement');
-    await selectOption(page, 'tasks-edit-priority', 'Low');
+    await page.getByTestId('tasks-edit-priority-low').click();
     await selectOption(page, 'tasks-edit-status', 'In progress');
 
     await page.getByTestId('tasks-label-input').fill('urgent');
@@ -337,13 +337,13 @@ test.describe('§tasks', () => {
       await page.getByTestId(`tasks-card-${number}`).click();
       await page.getByTestId('tasks-read-edit').click();
       if (number === 3) await selectOption(page, 'tasks-edit-type', 'Bug');
-      await selectOption(page, 'tasks-edit-priority', priority);
+      await page.getByTestId(`tasks-edit-priority-${priority.toLowerCase()}`).click();
       await page.getByTestId('tasks-edit-save').click();
     }
     await page.getByTestId('tasks-sidebar-new').click();
     await page.getByTestId('tasks-edit-title').fill('Zulu security review');
     await selectOption(page, 'tasks-edit-type', 'Enhancement');
-    await selectOption(page, 'tasks-edit-priority', 'Critical');
+    await page.getByTestId('tasks-edit-priority-critical').click();
     await page.getByTestId('tasks-edit-save').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
 

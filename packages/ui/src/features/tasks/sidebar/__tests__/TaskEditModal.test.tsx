@@ -77,7 +77,7 @@ describe('TaskEditModal — project field', () => {
     expect(screen.queryByTestId('tasks-edit-project')).toBeNull();
   });
 
-  it('defaults to the projectId prop and writes the create to a retargeted project', async () => {
+  it('creates a task in a retargeted project with the status and priority picked side by side', async () => {
     renderModal({ projects: PROJECTS });
     expect(screen.getByTestId('tasks-edit-project-proj-1')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('tasks-edit-project-proj-2')).toHaveAttribute('aria-checked', 'false');
@@ -87,13 +87,13 @@ describe('TaskEditModal — project field', () => {
     expect(screen.getByTestId('tasks-edit-project-proj-2')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('tasks-edit-project-proj-1')).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText('Sidecar')).toBeInTheDocument();
-
-    await userEvent.type(screen.getByTestId('tasks-edit-title'), 'Cross-project task');
+    for (const name of ['In progress', 'High']) await userEvent.click(screen.getByRole('radio', { name }));
+    await userEvent.type(screen.getByTestId('tasks-edit-title'), 'Task');
     await userEvent.click(screen.getByTestId('tasks-edit-save'));
     await waitFor(() =>
       expect(todosApi.createTodo).toHaveBeenCalledWith(
         31415,
-        expect.objectContaining({ title: 'Cross-project task', projectId: 'proj-2' }),
+        expect.objectContaining({ title: 'Task', projectId: 'proj-2', status: 'in_progress', priority: 'high' }),
       ),
     );
   });
