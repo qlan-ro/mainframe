@@ -818,7 +818,7 @@ test.describe('§git-branch — session branch popover', () => {
     await page.getByTestId('composer-temporary-toggle').click();
     await expect(picker).toHaveAttribute('data-env', 'temporary');
     await picker.click();
-    await page.getByTestId('composer-temporary-toggle').click();
+    await page.getByTestId('composer-branch-local').click();
     await expect(picker).toHaveAttribute('data-env', 'local');
   });
 });
