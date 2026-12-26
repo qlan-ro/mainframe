@@ -110,7 +110,7 @@ describe('the slider', () => {
 
   it.each([
     ['claude', 'Edits and some safe commands run without asking.'],
-    ['codex', 'Edits and commands in the project folder run without asking, others ask first.'],
+    ['codex', 'Runs commands in the project folder, else asks.'],
   ])('says what Auto-Edits does for %s before it is chosen', async (adapterId, line) => {
     seedCatalog({ ...CLAUDE, id: adapterId });
     renderToolbar({ adapterId });
