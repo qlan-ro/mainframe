@@ -28,6 +28,7 @@ export interface AppInfo {
   version: string;
   author: string;
   homedir: string;
+  computerName?: string;
 }
 
 export async function getAppInfo(): Promise<AppInfo> {
