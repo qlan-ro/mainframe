@@ -22,10 +22,10 @@ export type IssueFields = ReturnType<typeof fieldsOf>;
 export function useIssueEdit({ api, issue, onUpdated, onChanged }: Options) {
   const [base, setBase] = useState(issue);
   const [fields, setFields] = useState(() => fieldsOf(issue));
-  const [note, setNote] = useState('');
+  const [notes, setNotes] = useState<(keyof IssueFields)[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [conflict, setConflict] = useState<CloudIssue | null>(null);
+  const [conflict, setConflict] = useState<{ latest: CloudIssue; keys: (keyof IssueFields)[] } | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -43,18 +43,18 @@ export function useIssueEdit({ api, issue, onUpdated, onChanged }: Options) {
     onUpdated(next);
   }
 
-  async function save(revision = base.revision, next = fields) {
+  async function save(next = fields, original = base) {
     const title = next.title.trim();
     if (!title || saving) return;
     const draft = { ...next, title };
     setFields(draft);
     setSaving(true);
     setError('');
-    setNote('');
+    setNotes([]);
     try {
-      const updated = await saveFields(api, base, draft, revision, (latest, changes) => {
+      const updated = await saveFields(api, original, draft, (latest, changes) => {
         if (!mountedRef.current) return;
-        setNote('A teammate changed ' + changes.join(', ') + '.');
+        setNotes(changes);
         onUpdated(latest);
         onChanged();
       });
@@ -71,10 +71,33 @@ export function useIssueEdit({ api, issue, onUpdated, onChanged }: Options) {
     }
   }
 
+  function resolve(mine: boolean) {
+    if (!conflict || saving) return;
+    const {
+      latest,
+      keys: [key, ...rest],
+    } = conflict;
+    if (!key) return;
+    const theirs = fieldsOf(latest);
+    const draft = mine ? fields : { ...fields, [key]: theirs[key] };
+    if (rest.length) {
+      setFields(draft);
+      setConflict({ latest, keys: rest });
+      return;
+    }
+    const before = fieldsOf(base);
+    const patch = Object.entries(draft).filter(([field, value]) => before[field as keyof IssueFields] !== value);
+    const merged = { ...theirs, ...Object.fromEntries(patch) };
+    apply(latest);
+    if (JSON.stringify(merged) !== JSON.stringify(theirs)) void save(merged, latest);
+    else onChanged();
+  }
+
   return {
     fields,
     base,
-    note,
+    notes,
+    resolve,
     change: (part: Partial<IssueFields>) => setFields((now) => ({ ...now, ...part })),
     changed: JSON.stringify(fields) !== JSON.stringify(fieldsOf(base)),
     revision: base.revision,
@@ -90,8 +113,7 @@ async function saveFields(
   api: CloudApi,
   base: CloudIssue,
   draft: IssueFields,
-  revision: number,
-  notify: (latest: CloudIssue, changes: string[]) => void,
+  notify: (latest: CloudIssue, changes: (keyof IssueFields)[]) => void,
 ) {
   const before = fieldsOf(base);
   const keys = Object.keys(before) as (keyof IssueFields)[];
@@ -101,17 +123,18 @@ async function saveFields(
   );
   const send = (version: number) => api.updateIssue(base.projectId, base.id, { ...patch, revision: version });
   try {
-    return await send(revision);
+    return await send(base.revision);
   } catch (error) {
     if (!isRevisionConflict(error)) throw error;
     const latest = await api.issue(base.projectId, base.id);
     const theirs = fieldsOf(latest);
     const changed = keys.filter((k) => theirs[k] !== before[k]);
-    if (changed.some((k) => edited.includes(k) && draft[k] !== theirs[k])) return { conflict: latest };
+    const overlap = changed.filter((k) => edited.includes(k) && draft[k] !== theirs[k]);
+    if (overlap.length) return { conflict: { latest, keys: overlap } };
     if (changed.length)
       notify(
         latest,
-        changed.map((k) => (k === 'assigneeId' ? 'assignee' : k)),
+        changed.filter((k) => !edited.includes(k)),
       );
     return edited.every((k) => draft[k] === theirs[k]) ? latest : send(latest.revision);
   }

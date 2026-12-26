@@ -1,3 +1,4 @@
+import type { IssueFields } from './use-issue-edit';
 import { useState } from 'react';
 import { DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { AlertTriangleIcon, Pencil } from 'lucide-react';
@@ -12,6 +13,7 @@ import { ISSUE_STATUS_LABELS, memberNameByMembership, UNASSIGNED, type IssueStat
 
 export function IssueFieldsForm({
   byline,
+  notes,
   title,
   description,
   status,
@@ -28,6 +30,7 @@ export function IssueFieldsForm({
   onSave,
 }: {
   byline: string;
+  notes: (keyof IssueFields)[];
   title: string;
   description: string;
   status: IssueStatus;
@@ -43,6 +46,12 @@ export function IssueFieldsForm({
   onCancel: () => void;
   onSave: () => void;
 }) {
+  const note = (field: keyof IssueFields) =>
+    notes.includes(field) && (
+      <p role="status" className="text-xs text-muted-foreground">
+        A teammate changed this.
+      </p>
+    );
   const [editing, setEditing] = useState<'title' | 'description'>();
   const hasCurrentAssignee = assigneeId === UNASSIGNED || members.some((m) => m.membershipId === assigneeId);
   return (
@@ -81,10 +90,12 @@ export function IssueFieldsForm({
           <DialogHeader className="pr-8" key={key}>
             <DialogTitle>{field}</DialogTitle>
             <DialogDescription className="wrap-anywhere">{byline}</DialogDescription>
+            {note(key)}
           </DialogHeader>
         ) : (
           <div key={key} className="text-sm">
             {field}
+            {note(key)}
           </div>
         );
       })}
@@ -108,6 +119,7 @@ export function IssueFieldsForm({
               ))}
             </SelectContent>
           </Select>
+          {note('status')}
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="cloud-issues-edit-assignee">Assignee</Label>
@@ -130,6 +142,7 @@ export function IssueFieldsForm({
               ))}
             </SelectContent>
           </Select>
+          {note('assigneeId')}
         </div>
       </div>
       {saveError && (
@@ -170,26 +183,34 @@ export function IssueFieldsForm({
 
 export function ConflictBanner({
   latest,
+  field,
   members,
   busy,
   onReload,
   onOverwrite,
 }: {
   latest: CloudIssue;
+  field: keyof IssueFields;
   members: readonly CloudMember[];
   busy: boolean;
   onReload: () => void;
   onOverwrite: () => void;
 }) {
+  const value =
+    field === 'assigneeId'
+      ? memberNameByMembership(members, latest.assigneeId)
+      : field === 'status'
+        ? ISSUE_STATUS_LABELS[latest.status]
+        : latest[field] || 'No description';
   return (
-    <Alert variant="fail" data-testid="cloud-issues-conflict">
+    <Alert data-testid="cloud-issues-conflict">
       <AlertTriangleIcon />
-      <AlertTitle>This task changed while you were editing</AlertTitle>
+      <AlertTitle className="line-clamp-none">
+        A teammate changed the {field === 'assigneeId' ? 'assignee' : field} too
+      </AlertTitle>
       <AlertDescription className="grid gap-2">
-        <p className="whitespace-pre-wrap wrap-anywhere">{latest.description}</p>
-        <p>
-          Latest revision ({latest.revision}): “{latest.title}” · {ISSUE_STATUS_LABELS[latest.status]} ·{' '}
-          {memberNameByMembership(members, latest.assigneeId)}
+        <p className="whitespace-pre-wrap wrap-anywhere">
+          <strong>Theirs</strong> {value}
         </p>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -197,10 +218,11 @@ export function ConflictBanner({
             size="xs"
             variant="outline"
             disabled={busy}
+            autoFocus
             onClick={onReload}
             data-testid="cloud-issues-conflict-reload"
           >
-            Reload latest
+            Use theirs
           </Button>
           <Button
             type="button"
@@ -209,7 +231,7 @@ export function ConflictBanner({
             onClick={onOverwrite}
             data-testid="cloud-issues-conflict-overwrite"
           >
-            Overwrite with my changes
+            Keep mine
           </Button>
         </div>
       </AlertDescription>

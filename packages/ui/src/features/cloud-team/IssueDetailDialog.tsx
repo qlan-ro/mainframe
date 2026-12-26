@@ -113,33 +113,31 @@ function IssueDetailBody({
   useReportUnsent(edit, reportFields);
   return (
     <div className="grid gap-4">
-      {conflict && (
-        <ConflictBanner
-          latest={conflict}
-          members={members}
-          busy={saving}
-          onReload={() => edit.apply(conflict)}
-          onOverwrite={() => void edit.save(conflict.revision)}
-        />
-      )}
       <IssueFieldsForm
         {...fields}
         byline={`${project.name} · ${formatShortDate(issue.createdAt)} · ${issue.authorId === project.membershipId ? 'You' : memberNameByMembership(members, issue.authorId)}`}
-        changed={edit.changed}
+        changed={edit.changed && !conflict}
         onCancel={() => edit.apply(edit.base)}
         members={members}
-        saving={saving}
+        saving={saving || !!conflict}
+        notes={edit.notes}
         saveError={edit.error}
         onTitleChange={(title) => change({ title })}
         onDescriptionChange={(description) => change({ description })}
-        onStatusChange={(status) => void edit.save(undefined, { ...fields, status })}
-        onAssigneeChange={(assigneeId) => void edit.save(undefined, { ...fields, assigneeId })}
+        onStatusChange={(status) => void edit.save({ ...fields, status })}
+        onAssigneeChange={(assigneeId) => void edit.save({ ...fields, assigneeId })}
         onSave={() => void edit.save()}
       />
-      {edit.note && (
-        <p role="status" className="text-xs text-muted-foreground">
-          {edit.note}
-        </p>
+      {conflict && (
+        <ConflictBanner
+          key={conflict.keys[0]}
+          latest={conflict.latest}
+          field={conflict.keys[0]!}
+          members={members}
+          busy={saving}
+          onReload={() => edit.resolve(false)}
+          onOverwrite={() => edit.resolve(true)}
+        />
       )}
       {!commentPending && !edit.changed && !saving && (
         <div className="flex flex-wrap justify-end gap-2">

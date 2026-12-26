@@ -144,13 +144,49 @@ describe('ProjectIssues', () => {
 
     const banner = await screen.findByTestId('cloud-issues-conflict');
     expect(banner).toHaveTextContent('Server updated title');
-    expect(banner).toHaveTextContent('Revision (5)'.replace('Revision ', '').trim());
+    expect(banner).toHaveTextContent('A teammate changed the title too');
+    expect(banner).toHaveTextContent('Theirs');
+    expect(screen.getByRole('button', { name: 'Use theirs' })).toBeVisible();
 
-    await user.click(screen.getByTestId('cloud-issues-conflict-overwrite'));
+    await user.click(screen.getByRole('button', { name: 'Keep mine' }));
     await waitFor(() => expect(screen.queryByTestId('cloud-issues-conflict')).toBeNull());
     expect(updateIssue).toHaveBeenLastCalledWith(ownerProject.id, sampleIssue.id, {
       title: 'My edited title',
       revision: 5,
+    });
+  });
+
+  it('uses their title while keeping my description and their new status', async () => {
+    const user = userEvent.setup();
+    const latest = { ...sampleIssue, title: 'Revised launch', status: 'done', revision: 4 };
+    const updateIssue = vi
+      .fn()
+      .mockRejectedValueOnce(new CloudError(409, 'stale_revision', 'Changed'))
+      .mockResolvedValueOnce({ ...latest, description: 'Verify dates', revision: 5 });
+    const api = createMockCloudApi({ updateIssue, issue: vi.fn().mockResolvedValue(latest) });
+    render(
+      <ProjectIssues
+        api={api}
+        project={ownerProject}
+        issues={[sampleIssue]}
+        onChanged={vi.fn()}
+        openIssueId={sampleIssue.id}
+      />,
+    );
+    await user.click(await screen.findByTestId('cloud-issues-read-title'));
+    await user.type(await screen.findByTestId('cloud-issues-edit-title'), ' today');
+    await user.click(screen.getByTestId('cloud-issues-read-description'));
+    const input = await screen.findByTestId('cloud-issues-edit-description');
+    await user.clear(input);
+    await user.type(input, 'Verify dates');
+    await user.click(screen.getByTestId('cloud-issues-edit-save'));
+    await user.click(await screen.findByRole('button', { name: 'Use theirs' }));
+    expect(await screen.findByTestId('cloud-issues-read-title')).toHaveTextContent('Revised launch');
+    expect(screen.getByTestId('cloud-issues-read-description')).toHaveTextContent('Verify dates');
+    expect(screen.getByTestId('cloud-issues-edit-status')).toHaveTextContent('Done');
+    expect(updateIssue).toHaveBeenLastCalledWith(ownerProject.id, sampleIssue.id, {
+      description: 'Verify dates',
+      revision: 4,
     });
   });
 
