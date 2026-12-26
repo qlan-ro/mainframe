@@ -35,3 +35,11 @@ it.each([
   expect(said.hit).toBe('needle');
   expect(said.code).toBe(code);
 });
+
+it('quotes one line of code from a reply that is not drawn', () => {
+  const content = [{ type: 'text', text: 'As here:\n\n```ts\nconst a = 1;\nconst needle = 2;\n```\n' }];
+  const match = { messageId: 'm', partIndex: 0, charStart: 0, charEnd: 0, occurrence: 0 };
+  const said = matchPreviews('needle', null, [{ id: 'm', role: 'assistant', content } as never])(match);
+  expect(said.before + said.hit + said.after).toBe('const needle = 2;');
+  expect(said.code).toBe(true);
+});

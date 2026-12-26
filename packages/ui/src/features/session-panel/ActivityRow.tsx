@@ -15,7 +15,7 @@ import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
 import { BotFilled } from '@/lib/icons/bot-filled';
 import type { ActivityEntry, ActivityKind } from './activity-model';
-import { ACTIVITY_KIND_LABEL, activityStatus, type ActivityStatus } from './activity-status';
+import { ACTIVITY_KIND_LABEL, activityStatus, batchedStatus, type ActivityStatus } from './activity-status';
 import { StatusValue } from './StatusValue';
 import { InBatch } from './ActivityGroups';
 import { PanelRow } from './PanelSection';
@@ -225,7 +225,8 @@ export function ActivityRow({
   const Icon = ACTIVITY_ICON[row.kind];
   const batched = useContext(InBatch);
   const kind = ACTIVITY_KIND_LABEL[row.kind];
-  const status = stopping ? STOPPING : loading ? LOADING : activityStatus(row, now, run);
+  const settled = batched ? batchedStatus(row, now) : activityStatus(row, now, run);
+  const status = stopping ? STOPPING : loading ? LOADING : settled;
   const unfolds = row.kind === 'workflow' && run !== undefined;
   const actions = [onOutput, onStop].filter(Boolean).length;
   const onControlLost = useFocusReturn(rowRef);

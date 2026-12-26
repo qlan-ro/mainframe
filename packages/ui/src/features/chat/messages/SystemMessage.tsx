@@ -63,7 +63,7 @@ function SkillMarker({ skill, messageId }: { skill: LoadedSkill; messageId: stri
 function shortReason(text: string): string | undefined {
   if (/timed? ?out/i.test(text)) return 'The request timed out.';
   const line = text.trim().replace(/\.$/, '');
-  return line.length <= 80 && !/[\n{}<>/\\]|::/.test(line)
+  return line && line.length <= 80 && !/[\n{}<>/\\]|::/.test(line)
     ? `${line.charAt(0).toUpperCase()}${line.slice(1)}.`
     : undefined;
 }

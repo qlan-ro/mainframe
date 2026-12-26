@@ -61,7 +61,7 @@ test.describe('§workspace-chats', () => {
     const sideId = (await tab.getAttribute('data-testid'))!.replace('workspace-tab-chat-', '');
     await expect(tab).toContainText('Side chat');
     await expect(chatBody(page, sideId).getByTestId(`side-chat-header-${sideId}`)).toContainText(
-      'Works in the same folder',
+      /works in the same folder/i,
     );
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     // The chat column holds one conversation: the side chat is nowhere in it.

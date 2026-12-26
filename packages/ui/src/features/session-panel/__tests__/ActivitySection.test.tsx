@@ -246,13 +246,13 @@ describe('ActivitySection — a jump that waits for history', () => {
 it('keeps finished siblings with the running agent when activity is collapsed', () => {
   renderSection(
     row('active', { source }),
-    row('done', { state: 'completed', source: { ...source, toolCallId: 'two' } }),
+    row('done', { state: 'completed', startedAt: 0, endedAt: 300_000, source: { ...source, toolCallId: 'two' } }),
     row('older', { startedAt: 1 }),
   );
   fireEvent.click(screen.getByTestId('session-panel-activity-toggle'));
   expect(screen.queryByTestId('session-panel-activity-older')).toBeNull();
   fireEvent.click(screen.getByText('2 agents'));
-  expect(rowOf('done')).toBeVisible();
+  expect(rowOf('done')).toHaveTextContent(/5m$/);
   expect(rowOf('active')).toBeVisible();
 });
 
@@ -265,10 +265,13 @@ it.each([
     '1 running · 2 waiting',
     ' · 1 failed',
   ],
-] as const)('counts %s in the header, where Earlier says what failed until the section is folded', (_what, states, counts, failed) => {
-  renderSection(...states.map((state, index) => row(`${state}-${index}`, { state })));
-  const header = screen.getByTestId('session-panel-activity-toggle');
-  expect(header.textContent).toBe(`Activity${counts}`);
-  fireEvent.click(header);
-  expect(header.textContent).toBe(`Activity${counts}${failed}`);
-});
+] as const)(
+  'counts %s in the header, where Earlier says what failed until the section is folded',
+  (_what, states, counts, failed) => {
+    renderSection(...states.map((state, index) => row(`${state}-${index}`, { state })));
+    const header = screen.getByTestId('session-panel-activity-toggle');
+    expect(header.textContent).toBe(`Activity${counts}`);
+    fireEvent.click(header);
+    expect(header.textContent).toBe(`Activity${counts}${failed}`);
+  },
+);

@@ -71,7 +71,10 @@ function sentenceStart(text: string, line: number, at: number): number {
 /** Where a paragraph, list item, heading or table row starts; any other line break in prose only wraps it. */
 const NEW_LINE = /\n(?=\s*(?:\n|[-*+#>|]\s?|\d+[.)]\s))|\n\s*\n/g;
 
-function cut(text: string, { start: at, end }: Span, code = false) {
+/** Written text, not drawn: an opening fence before it has no closing one yet. */
+const inFence = (text: string, at: number) => (text.slice(0, at).match(/^```/gm)?.length ?? 0) % 2 === 1;
+
+function cut(text: string, { start: at, end }: Span, code = inFence(text, at)) {
   const breaks = [...text.matchAll(code ? /\n/g : NEW_LINE)];
   const before = breaks.filter((found) => found.index + found[0].length <= at).pop();
   const line = before ? before.index + before[0].length : 0;
@@ -83,6 +86,7 @@ function cut(text: string, { start: at, end }: Span, code = false) {
       (start > line && !/[.!?]\s*$/.test(text.slice(line, start)) ? '…' : '') + flat(text.slice(start, at)).trimStart(),
     hit: flat(text.slice(at, end)),
     after: flat(text.slice(end, Math.min(next, Math.max(end, start + LENGTH)))),
+    code,
   };
 }
 
@@ -153,7 +157,7 @@ function cutSpaced({ text, place, blocks }: ReturnType<typeof spacedText>, { sta
   const index = blocks.filter((block) => block.at <= at).length - 1;
   const { at: from, code } = blocks[index] ?? { at: 0, code: false };
   const block = text.slice(from, blocks[index + 1]?.at);
-  return { ...cut(block, { start: at - from, end: at - from + end - start }, code), code };
+  return cut(block, { start: at - from, end: at - from + end - start }, code);
 }
 
 /** `at`: where the row's own match starts, when the words hold several and the daemon says which. */

@@ -39,6 +39,12 @@ function runningText(row: ActivityEntry, now: number, run: ClaudeWorkflowRun | u
   return formatRunDuration(now - row.startedAt);
 }
 
+/** Under a batch's name a finished agent stands among those that still run, so it says how long it took as they do. */
+export function batchedStatus(row: ActivityEntry, now: number): ActivityStatus {
+  if (row.state !== 'completed' || row.endedAt === undefined) return activityStatus(row, now);
+  return plain(formatRunDuration(row.endedAt - row.startedAt));
+}
+
 export function activityStatus(row: ActivityEntry, now: number, run?: ClaudeWorkflowRun): ActivityStatus {
   switch (row.state) {
     case 'running':
