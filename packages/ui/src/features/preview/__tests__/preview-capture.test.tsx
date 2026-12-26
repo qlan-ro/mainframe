@@ -1,7 +1,10 @@
 import { act, fireEvent, screen } from '@testing-library/react';
-import { beforeEach, expect, it } from 'vitest';
-import { get, mocks, native, renderPreview, setStatus } from './preview-fixture';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { get, mocks, native, renderPreview, setStatus, SCOPE } from './preview-fixture';
 
+import { PreviewInstance } from '../PreviewInstance';
+
+let view: ReturnType<typeof renderPreview>;
 const PNG = 'data:image/png;base64,iVBORw==';
 const picker = () => get('toolbar-inspect');
 const element = () =>
@@ -14,7 +17,7 @@ const element = () =>
 
 beforeEach(async () => {
   await setStatus('running');
-  renderPreview();
+  view = renderPreview();
 });
 it('adds successive picks directly to the draft until Escape', async () => {
   fireEvent.click(picker());
@@ -36,7 +39,7 @@ it('adds successive picks directly to the draft until Escape', async () => {
   await act(async () => element());
   expect(mocks.addToDraft).toHaveBeenCalledTimes(3);
 });
-it('drops late captures after a crash', async () => {
+it.each(['a crash', 'closing the tab', 'switching sessions'])('drops late captures after %s', async (action) => {
   let resolve!: (data: Uint8Array<ArrayBuffer>) => void;
   native.handle.capture.mockReturnValueOnce(
     new Promise((done) => {
@@ -45,9 +48,19 @@ it('drops late captures after a crash', async () => {
   );
   fireEvent.click(picker());
   element();
-  await setStatus('failed');
+  const previous = mocks.addToDraft;
+  if (action === 'a crash') await setStatus('failed');
+  else if (action === 'closing the tab') view.unmount();
+  else {
+    mocks.place = { chatId: 'chat-2' };
+    mocks.addToDraft = vi.fn().mockReturnValue(true);
+    view.rerender(<PreviewInstance tabId="t1" config="web" visible scopeKey={SCOPE} port={3000} projectId="proj" />);
+    expect(picker()).toHaveAttribute('aria-pressed', 'false');
+  }
   await act(async () => resolve(new Uint8Array()));
   expect(mocks.addToDraft).not.toHaveBeenCalled();
+  expect(previous).not.toHaveBeenCalled();
+  if (action !== 'a crash') return;
   expect(get('body-failed')).toHaveTextContent('web stopped with an error');
   expect(screen.getByTestId('run-console-drawer-toggle')).toHaveAttribute('aria-expanded', 'true');
 });
