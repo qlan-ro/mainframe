@@ -5,8 +5,9 @@
  * output can't be parsed — a manual skill-name field. The degraded path never
  * prints a command for the user to run by hand; the CLI still does the work.
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { Check, Loader2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { SkillsCliProbe } from '@qlan-ro/mainframe-types';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -34,12 +35,8 @@ export function SkillPicker({
 }: SkillPickerProps) {
   if (probing) {
     return (
-      <div
-        data-testid="skills-section-skill-picker-spinner"
-        className="flex items-center gap-1.5 px-2 py-1.5 text-xs text-muted-foreground"
-      >
-        <Loader2 className="size-3.5 animate-spin" aria-hidden />
-        Reading the source
+      <div data-testid="skills-section-skill-picker-spinner" className="px-2">
+        <StateRow state="loading" message="Loading the source…" />
       </div>
     );
   }

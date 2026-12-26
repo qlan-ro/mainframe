@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import {
@@ -14,7 +15,8 @@ type Props = ProjectAccess & { value: CloudKnowledge };
 
 function Revisions({ account, project, value }: Props) {
   const [rows, setRows] = useState<CloudInstructionRevision[]>();
-  const [failed, fail] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     void createCloudKnowledgeApi(account.transport, project.id)
@@ -23,14 +25,26 @@ function Revisions({ account, project, value }: Props) {
         if (live) setRows(data.filter((row) => row.revision <= value.revision).slice(0, 2));
       })
       .catch(() => {
-        if (live) fail(true);
+        if (live) setFailed(true);
       });
     return () => {
       live = false;
     };
-  }, [project.id, account, value.revision]);
-  if (failed) return <p role="alert">Couldn’t load the revisions. Reopen to retry.</p>;
-  if (!rows) return <span role="status">Loading changes…</span>;
+  }, [project.id, account, value.revision, attempt]);
+  if (failed)
+    return (
+      <StateRow
+        state="failed"
+        message="Couldn’t load the changes"
+        reason="Mainframe Cloud didn’t answer"
+        onRetry={() => {
+          setFailed(false);
+          setAttempt((n) => n + 1);
+        }}
+        testId="instruction-changes-retry"
+      />
+    );
+  if (!rows) return <StateRow state="loading" message="Loading changes…" />;
   return (
     <div className="max-h-[55vh] space-y-4 overflow-auto">
       {rows.map((row, i) => (
@@ -109,24 +123,19 @@ export function InstructionNotice({ access }: { access: Props }) {
     setOpen(next);
   }
   return (
-    <div className="flex items-start gap-2 py-4 text-body text-muted-foreground" data-testid="instruction-notice">
+    <div className="flex items-center gap-2 py-4 text-body text-muted-foreground" data-testid="instruction-notice">
       <p className="min-w-0 flex-1">
         {first
           ? 'This project has instructions for its bots.'
-          : `${name || 'The owner'} updated the project instructions.`}{' '}
-        <Button
-          variant="link"
-          className="h-auto p-0 text-body"
-          data-testid="instruction-changes"
-          onClick={() => show(true)}
-        >
-          {first ? 'Read them' : 'View changes'}
-        </Button>
+          : `${name || 'The owner'} updated the project instructions.`}
       </p>
+      <Button variant="outline" size="xs" data-testid="instruction-changes" onClick={() => show(true)}>
+        {first ? 'Read them' : 'View changes'}
+      </Button>
       <Button
         variant="ghost"
         size="icon-xs"
-        className="-mt-0.5 -mr-2"
+        className="-mr-2"
         aria-label="Dismiss"
         data-testid="instruction-dismiss"
         onClick={markRead}

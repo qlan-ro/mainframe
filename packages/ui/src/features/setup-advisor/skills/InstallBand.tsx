@@ -10,6 +10,7 @@
  * Scope is asked on the Install button, the same way a list row asks it, so
  * there is one place to learn the question rather than two.
  */
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useState } from 'react';
 import type { SkillsCliScope } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -47,6 +48,9 @@ export function InstallBand({ projectId, adapterId }: InstallBandProps) {
 
   const names = probe?.status === 'unparseable' ? [manualName.trim()].filter(Boolean) : selected;
   const canInstall = !installing && !probing && sourceError === null && source.trim().length > 0 && names.length > 0;
+
+  const needed = source.trim() ? 'Choose a skill first' : 'Enter a source first';
+  const missing = canInstall || probing || sourceError ? undefined : needed;
 
   function editSource(value: string) {
     setSource(value);
@@ -102,7 +106,14 @@ export function InstallBand({ projectId, adapterId }: InstallBandProps) {
             DropdownMenu — a floating list of actions is never a Popover. */}
         <DropdownMenu open={scopeOpen} onOpenChange={setScopeOpen}>
           <DropdownMenuTrigger asChild disabled={!canInstall}>
-            <Button type="button" size="sm" data-testid="skills-section-install" disabled={!canInstall}>
+            <Button
+              type="button"
+              size="sm"
+              data-testid="skills-section-install"
+              busy={installing}
+              disabled={!canInstall}
+              disabledReason={missing}
+            >
               Install
             </Button>
           </DropdownMenuTrigger>
@@ -123,10 +134,12 @@ export function InstallBand({ projectId, adapterId }: InstallBandProps) {
       </div>
 
       {sourceError ? (
-        <p data-testid="skills-section-source-error" className="text-xs text-fail">
-          {sourceError}
-        </p>
-      ) : null}
+        <div data-testid="skills-section-source-error">
+          <FieldMessage error={sourceError} />
+        </div>
+      ) : (
+        <FieldMessage help="owner/repo, or a GitHub or GitLab address." />
+      )}
 
       <SkillPicker
         probing={probing}

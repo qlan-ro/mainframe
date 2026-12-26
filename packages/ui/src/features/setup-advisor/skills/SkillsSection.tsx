@@ -1,5 +1,5 @@
+import { Spinner } from '@/components/ui/spinner';
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import type { AutomationRecommendation, SkillsCliScope } from '@qlan-ro/mainframe-types';
 import { Input } from '@/components/ui/input';
 import { SectionHeader } from '@/components/ui/section-header';
@@ -43,7 +43,7 @@ function SkillSearch({ adapterId, fetching, failed }: { adapterId?: string; fetc
             aria-label="Loading skills"
             className="absolute right-3 top-1/2 -translate-y-1/2"
           >
-            <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+            <Spinner aria-hidden className="size-3.5 text-muted-foreground" />
           </span>
         ) : null}
       </div>

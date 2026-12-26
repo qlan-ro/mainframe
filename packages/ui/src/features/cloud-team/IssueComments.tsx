@@ -32,6 +32,7 @@ export function IssueComments({
   const [comments, setComments] = useState<CloudComment[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [draft, setDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -50,7 +51,7 @@ export function IssueComments({
       },
       (err) => {
         if (!active) return;
-        setLoadError(formatCloudError(err, 'Couldn’t load comments.'));
+        setLoadError(formatCloudError(err, 'Mainframe Cloud didn’t answer.'));
         setStatus((now) => (now === 'ready' && transientCloudFailure(err) ? now : 'error'));
       },
     );
@@ -58,7 +59,7 @@ export function IssueComments({
       active = false;
       mountedRef.current = false;
     };
-  }, [api, projectId, issueId, revision]);
+  }, [api, projectId, issueId, revision, attempt]);
 
   async function addComment() {
     const trimmed = draft.trim();
@@ -83,7 +84,16 @@ export function IssueComments({
   return (
     <div className="grid gap-3" data-testid="cloud-issues-comments">
       <SectionHeader className="p-0">Comments</SectionHeader>
-      <CommentList status={status} loadError={loadError} comments={comments} members={members} />
+      <CommentList
+        status={status}
+        loadError={loadError}
+        comments={comments}
+        members={members}
+        retry={() => {
+          setStatus('loading');
+          setAttempt((n) => n + 1);
+        }}
+      />
       <CommentForm
         draft={draft}
         submitting={submitting}
@@ -103,9 +113,11 @@ function CommentList({
   loadError,
   comments,
   members,
+  retry,
 }: {
   status: 'loading' | 'ready' | 'error';
   loadError: string;
+  retry: () => void;
   comments: readonly CloudComment[];
   members: readonly CloudMember[];
 }) {
@@ -113,7 +125,15 @@ function CommentList({
     return <StateRow state="loading" message="Loading comments…" />;
   }
   if (status === 'error') {
-    return <FieldMessage error={loadError} />;
+    return (
+      <StateRow
+        state="failed"
+        message="Couldn’t load comments"
+        reason={loadError}
+        onRetry={retry}
+        testId="cloud-issues-comments-retry"
+      />
+    );
   }
   if (comments.length === 0) return null;
   return (

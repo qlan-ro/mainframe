@@ -107,7 +107,7 @@ function Dependencies({ todo }: { todo: Todo }) {
   if (!todo.dependencies.length) return null;
   return (
     <section className="space-y-1">
-      <h3 className="font-medium">Depends on</h3>
+      <h3 className="text-label font-medium text-muted-foreground">Depends on</h3>
       {todo.dependencies.map((number) => {
         const task = todos.find((t) => t.number === number);
         if (!task)

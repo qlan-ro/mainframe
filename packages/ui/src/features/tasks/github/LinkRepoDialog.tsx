@@ -127,7 +127,7 @@ export function LinkRepoDialog(): React.ReactElement {
         if (live) setRemotes(found);
       })
       .catch((err: unknown) => {
-        if (live) setLoadError(err instanceof Error ? err.message : 'Could not read the project’s git remotes');
+        if (live) setLoadError(err instanceof Error ? err.message : 'Couldn’t read the project’s git remotes');
       });
     return () => {
       live = false;
@@ -152,7 +152,7 @@ export function LinkRepoDialog(): React.ReactElement {
   };
 
   const confirm = (): Promise<void> =>
-    runOrToast('Could not link the repository', async () => {
+    runOrToast('Couldn’t link the repository', async () => {
       if (remote === undefined || !connected || projectId === null) return;
       await linkRepo({
         projectId,

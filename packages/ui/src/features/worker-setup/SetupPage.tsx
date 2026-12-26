@@ -75,8 +75,8 @@ function Failure({ setup, run, close, edit }: Props & { run: Extract<SetupRun, {
         {without && (
           <Button
             type="button"
-            variant="link"
-            className="px-0 sm:mr-auto"
+            variant="outline"
+            className="sm:mr-auto"
             onClick={() => continueWithout(setup.id, without)}
             data-testid="worker-setup-without"
           >

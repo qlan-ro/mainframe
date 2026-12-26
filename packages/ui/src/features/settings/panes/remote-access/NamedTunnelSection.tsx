@@ -185,7 +185,7 @@ function NamedTunnelConfigured({
         <TunnelStatusRow state={tunnel.state} url={tunnel.url ?? savedUrl} onRetryVerify={tunnel.retryVerify} />
       )}
       {tunnel.state === 'error' && tunnel.errorMsg && <p className="mt-2 text-xs text-fail">{tunnel.errorMsg}</p>}
-      {saveError && <p className="mt-2 text-xs text-fail">{saveError}</p>}
+      <FieldMessage error={saveError ?? undefined} />
     </>
   );
 }
@@ -233,9 +233,10 @@ function NamedTunnelSetup({
             value={url}
             onChange={(e) => onUrlChange(e.target.value)}
             placeholder="https://mainframe.example.com"
+            help="The https:// address you gave this tunnel at Cloudflare."
           />
         </div>
-        {saveError && <p className="text-xs text-fail">{saveError}</p>}
+        <FieldMessage error={saveError ?? undefined} />
         <Button
           size="sm"
           className="self-start"

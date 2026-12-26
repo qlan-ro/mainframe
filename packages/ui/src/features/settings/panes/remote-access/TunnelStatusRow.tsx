@@ -63,11 +63,11 @@ export function TunnelStatusRow({ state, url, onRetryVerify }: TunnelStatusRowPr
             DNS not yet propagated — tunnel may not be reachable. Pairing disabled.
           </p>
           <Button
-            variant="link"
-            size="sm"
+            variant="outline"
+            size="xs"
             data-testid="tunnel-recheck-verify"
             onClick={onRetryVerify}
-            className="ml-2 h-auto shrink-0 p-0 text-xs"
+            className="ml-2 shrink-0"
           >
             Re-check
           </Button>

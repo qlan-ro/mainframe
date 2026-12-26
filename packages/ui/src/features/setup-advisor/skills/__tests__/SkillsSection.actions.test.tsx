@@ -148,8 +148,8 @@ describe('SkillsSection — uninstall', () => {
 
 describe('SkillsSection — CLI failure', () => {
   it.each([
-    ['Install failed', api.installSkills, () => pickScope(PDF_KEY, 'project')],
-    ['Uninstall failed', api.uninstallSkills, () => press(`skills-row-action-${SHADCN_KEY}`)],
+    ['Couldn’t install the skill', api.installSkills, () => pickScope(PDF_KEY, 'project')],
+    ['Couldn’t remove the skill', api.uninstallSkills, () => press(`skills-row-action-${SHADCN_KEY}`)],
   ])('%s: toasts, keeps the CLI output on screen and the rows as re-read', async (title, cli, attempt) => {
     const tail = '\u001B[31mnpm ERR! code E404\u001B[0m\nnpm ERR! 404 Not Found';
     cli.mockRejectedValue(new SkillsCliError('npx exited with status 1', tail, 1));

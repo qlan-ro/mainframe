@@ -1,3 +1,4 @@
+import { Hint } from '@/components/ui/hint';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useInputLevel } from './platform/input-level';
 import { useEffect, useRef, useState, type RefObject } from 'react';
@@ -67,9 +68,11 @@ function VoiceUsage() {
 
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   return (
-    <span data-testid="voice-usage" title="Voice time and its estimated cost" className="shrink-0 tabular-nums">
-      {time} · about ${usage.estimatedCostUsd.toFixed(2)}
-    </span>
+    <Hint label="Voice time and its estimated cost">
+      <span data-testid="voice-usage" className="shrink-0 tabular-nums">
+        {time} · about ${usage.estimatedCostUsd.toFixed(2)}
+      </span>
+    </Hint>
   );
 }
 

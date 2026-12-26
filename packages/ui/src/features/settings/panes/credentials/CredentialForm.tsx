@@ -1,6 +1,6 @@
 import { Segmented } from '@/components/ui/segmented';
 import { FieldMessage } from '@/components/ui/field-feedback';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import type { Credential, CredentialAccess, CredentialChange } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -131,20 +131,6 @@ interface FieldProps<T> {
   problem?: string;
 }
 
-function Hint({ id, problem, children }: { id: string; problem?: string; children?: ReactNode }) {
-  if (problem)
-    return (
-      <p id={id} role="alert" className="text-xs text-fail">
-        {problem}
-      </p>
-    );
-  return (
-    <p id={id} className="text-xs text-muted-foreground">
-      {children}
-    </p>
-  );
-}
-
 function NameField({ value, onChange, problem }: FieldProps<string>) {
   const id = useId();
   return (
@@ -160,9 +146,7 @@ function NameField({ value, onChange, problem }: FieldProps<string>) {
         data-testid="credentials-name"
         onChange={(event) => onChange(event.target.value)}
       />
-      <Hint id={`${id}-hint`} problem={problem}>
-        Agents see this name.
-      </Hint>
+      <FieldMessage id={`${id}-hint`} error={problem} help="Agents see this name." />
     </div>
   );
 }
@@ -184,9 +168,11 @@ function HostsField({ value, onChange, problem }: FieldProps<string>) {
         data-testid="credentials-hosts"
         onChange={(event) => onChange(event.target.value)}
       />
-      <Hint id={`${id}-hint`} problem={problem}>
-        One exact name per line. Add the port if it isn’t 443, as in api.example.com:8443.
-      </Hint>
+      <FieldMessage
+        id={`${id}-hint`}
+        error={problem}
+        help="One exact name per line. Add the port if it isn’t 443, as in api.example.com:8443."
+      />
     </div>
   );
 }
@@ -210,11 +196,14 @@ function AccessField({ value, onChange }: FieldProps<CredentialAccess>) {
         className="justify-self-start"
         testId="credentials-access"
       />
-      <Hint id={`${id}-hint`}>
-        {value === 'read'
-          ? 'GET and HEAD requests. Some services change things on GET too.'
-          : 'Every request, also ones that change or delete.'}
-      </Hint>
+      <FieldMessage
+        id={`${id}-hint`}
+        help={
+          value === 'read'
+            ? 'GET and HEAD requests. Some services change things on GET too.'
+            : 'Every request, also ones that change or delete.'
+        }
+      />
     </div>
   );
 }

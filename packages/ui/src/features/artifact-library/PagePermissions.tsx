@@ -40,7 +40,7 @@ export function PagePermissions({ allowed, scope, disabled, problem, onAllow }: 
       className="max-h-2/5 shrink-0 space-y-2 overflow-auto border-t border-border px-4 py-3 text-sm"
     >
       <div>
-        <h3 className="font-medium">What this page may do</h3>
+        <h3 className="text-label font-medium text-muted-foreground">What this page may do</h3>
         <p className="text-meta text-muted-foreground">
           Only for you, only for {scope}. Changing one restarts the page.
         </p>

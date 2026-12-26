@@ -46,7 +46,7 @@ export async function readShelf(source: DraftSource, activeId: string, projectId
       return { source, drafts: [] };
     }
     if (isUnreachable(e)) return { source, drafts: knownDrafts(activeId, projectId, source.workerId), offline: true };
-    return { source, drafts: [], error: errorMessage(e, 'Could not load private drafts.') };
+    return { source, drafts: [], error: errorMessage(e, 'Couldn’t load private drafts.') };
   }
 }
 

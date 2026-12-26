@@ -45,10 +45,11 @@ export function CloneProject({ done, cancel, initialName, workerId, busy, setBus
           autoComplete="off"
           disabled={busy}
           aria-label="Repository address"
-          placeholder="Repository address"
+          placeholder="https://github.com/acme/shop"
+          help="An HTTPS or Git SSH address, without a password in it."
           value={address}
           onChange={(e) => setAddress(e.target.value)}
-          error={address && !url ? 'Use an HTTPS or Git SSH address without credentials.' : undefined}
+          error={address && !url ? 'Use an HTTPS or Git SSH address, without a password in it.' : undefined}
         />
       </Label>
       <Label className="grid gap-1">
@@ -83,7 +84,13 @@ export function CloneProject({ done, cancel, initialName, workerId, busy, setBus
                   : ''}
             </p>
             {path && !busy && destination === undefined && (
-              <Button data-testid="project-clone-change" type="button" variant="link" onClick={() => change(path)}>
+              <Button
+                data-testid="project-clone-change"
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => change(path)}
+              >
                 Change…
               </Button>
             )}

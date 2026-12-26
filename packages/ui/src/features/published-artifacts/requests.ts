@@ -35,7 +35,7 @@ export function useRead<T>(load: () => Promise<T>, live = false) {
           },
           (error: unknown) => {
             if (!current) return;
-            const message = errorMessage(error, 'Could not load from Cloud.');
+            const message = errorMessage(error, 'Couldn’t load from Cloud.');
             const keep = transientCloudFailure(error);
             setResult((last) => ({
               load,
@@ -70,7 +70,7 @@ export function useAction() {
     try {
       await action();
     } catch (error) {
-      setError(errorMessage(error, 'Could not complete the action.'));
+      setError(errorMessage(error, 'Couldn’t complete the action.'));
     } finally {
       lock.current = false;
       setBusy(false);

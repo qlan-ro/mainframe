@@ -71,7 +71,7 @@ function usePublisher({ access, source, draft, onUpdate, onPublished }: Props) {
     try {
       await link(receipt);
     } catch (error) {
-      mfToast.error('Could not link the published version', { description: errorMessage(error, 'Try again.') });
+      mfToast.error('Couldn’t link the published version', { description: errorMessage(error, 'Try again.') });
     } finally {
       setLinking(false);
     }

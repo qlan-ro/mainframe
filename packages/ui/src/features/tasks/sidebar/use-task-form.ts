@@ -130,7 +130,7 @@ export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Optio
       onClose();
     } catch (err) {
       console.warn('[tasks] save task failed', err);
-      mfToast.error('Failed to save task');
+      mfToast.error('Couldn’t save the task. Try again.');
       setSaving(false);
     }
   }

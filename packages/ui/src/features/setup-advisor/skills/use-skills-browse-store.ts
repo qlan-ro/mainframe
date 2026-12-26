@@ -139,7 +139,7 @@ async function runSearch(query: string, set: SetState): Promise<void> {
     set({
       results: [],
       searchStatus: 'error',
-      searchError: err instanceof Error ? err.message : 'Could not search the skills registry',
+      searchError: err instanceof Error ? err.message : 'Couldn’t search the skills registry',
     });
   }
 }

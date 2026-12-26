@@ -34,7 +34,7 @@ export function useSaveGitHubToken(): {
       addCredential(GITHUB_CREDENTIAL_LABEL);
       return true;
     } catch (err) {
-      mfToast.error('Could not save the GitHub token', {
+      mfToast.error('Couldn’t save the GitHub token', {
         description: explain(err),
       });
       return false;

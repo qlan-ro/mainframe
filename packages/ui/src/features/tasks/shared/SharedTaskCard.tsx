@@ -57,14 +57,14 @@ export function SharedTaskCard({ task, multi, onOpen, onMove }: Props) {
             <TaskProjectBadge project={{ id: projectId, name: project.name }} testId={`${testId}-project`} />
           </span>
         )}
-        <span
+        <FadeLabel
           className={cn(
-            'truncate min-w-0 flex-1 text-sm leading-snug font-semibold',
+            'flex-1 text-sm leading-snug font-semibold',
             issue.status === 'done' ? 'text-muted-foreground line-through' : 'text-foreground',
           )}
         >
           {issue.title}
-        </span>
+        </FadeLabel>
       </span>
       <span className="flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <FadeLabel className="flex-1">{assignee}</FadeLabel>

@@ -1,3 +1,4 @@
+import { Hint } from '@/components/ui/hint';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';
 import { MuteButton } from './VoiceControls';
@@ -28,19 +29,20 @@ export function VoiceBar() {
       <div className="flex max-w-full min-w-0 items-center gap-1.5 rounded-full bg-card py-1 pr-1.5 pl-3 shadow-card">
         {on ? (
           <>
-            <button
-              type="button"
-              data-testid="voice-bar-open"
-              title={view.detail ?? undefined}
-              onClick={open}
-              className="flex min-w-0 items-center gap-2 rounded-full pr-1.5 text-sm hover:text-foreground focus-visible:focus-line"
-            >
-              <VoiceStateIcon phase={snapshot.phase} tone={view.tone} />
-              <FadeLabel className="font-medium">{subject.name}</FadeLabel>
-              <span role="status" className="shrink-0 text-muted-foreground">
-                {view.label}
-              </span>
-            </button>
+            <Hint label={view.detail}>
+              <button
+                type="button"
+                data-testid="voice-bar-open"
+                onClick={open}
+                className="flex min-w-0 items-center gap-2 rounded-full pr-1.5 text-sm hover:text-foreground focus-visible:focus-line"
+              >
+                <VoiceStateIcon phase={snapshot.phase} tone={view.tone} />
+                <FadeLabel className="font-medium">{subject.name}</FadeLabel>
+                <span role="status" className="shrink-0 text-muted-foreground">
+                  {view.label}
+                </span>
+              </button>
+            </Hint>
             <MuteButton snapshot={snapshot} testId="voice-bar-mute" />
             <Button
               size="xs"

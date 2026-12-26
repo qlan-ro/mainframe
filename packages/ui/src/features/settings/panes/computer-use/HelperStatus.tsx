@@ -71,9 +71,9 @@ function MissingPermissions({ missing, onOpen }: MissingProps) {
           {PERMISSIONS[permission] ?? PERMISSIONS.unknown}{' '}
           {onOpen && hasPage(permission) && (
             <Button
-              variant="link"
+              variant="outline"
               size="xs"
-              className="-my-1 px-0"
+              className="ml-1"
               aria-label={`Open System Settings for ${PAGES[permission]}`}
               data-testid={`computer-use-open-${permission}`}
               onClick={() => onOpen(permission)}

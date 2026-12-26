@@ -97,7 +97,7 @@ describe('UpdateTokenDialog', () => {
     await userEvent.type(input(), 'ghp_live_abc');
     await userEvent.click(saveButton());
 
-    expect(toastError).toHaveBeenCalledWith('Could not save the GitHub token', { description: 'keyring locked' });
+    expect(toastError).toHaveBeenCalledWith('Couldn’t save the GitHub token', { description: 'keyring locked' });
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(credentials()).toEqual([]);
     expect(openDialog).not.toHaveBeenCalled();

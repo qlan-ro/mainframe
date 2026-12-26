@@ -75,12 +75,12 @@ it('lists a device once for somebody who joined twice, and removes all its trust
 });
 
 it('keeps the device and says why when it couldn’t be removed', async () => {
-  local.distrust.mockRejectedValue(new Error('Could not connect to the local worker.'));
+  local.distrust.mockRejectedValue(new Error('Couldn’t connect to the local worker.'));
   render(app());
   await openMenu('trusted-device-local-key-laptop');
   await click('trusted-device-local-key-laptop-remove');
   await click('trusted-device-remove-confirm');
-  expect(screen.getByTestId('trusted-device-remove')).toHaveTextContent('Could not connect to the local worker.');
+  expect(screen.getByTestId('trusted-device-remove')).toHaveTextContent('Couldn’t connect to the local worker.');
 });
 
 it('lists the devices another worker trusts, which can only be removed there', async () => {

@@ -47,9 +47,9 @@ export function LibraryRow({ icon: Icon, iconLabel, title, meta, muted, testId, 
 export function LibrarySection({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-1">
-      <h3 className="flex items-baseline gap-2 px-2 text-sm font-semibold">
+      <h3 className="flex items-baseline gap-2 px-2 text-label font-medium text-muted-foreground">
         {title}
-        {note && <span className="text-meta font-normal text-muted-foreground">{note}</span>}
+        {note && <span className="font-normal">{note}</span>}
       </h3>
       {children}
     </section>

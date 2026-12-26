@@ -39,7 +39,7 @@ function useUpdate(port: number, adapterId: string) {
     setActionError(null);
     checkProviderCliUpdate(adapterId, port)
       .then(applyProviderCliStatus)
-      .catch(() => setActionError('Could not check for updates. Try again.'))
+      .catch(() => setActionError('Couldn’t check for updates. Try again.'))
       .finally(() => setChecking(false));
   }, [adapterId, port]);
 
@@ -49,7 +49,7 @@ function useUpdate(port: number, adapterId: string) {
       .then(applyProviderCliUpdateStarted)
       .catch((err: unknown) => {
         console.warn('[settings/ProviderCliVersion] update failed to start', err);
-        setActionError(err instanceof Error ? err.message : 'Could not start the update');
+        setActionError(err instanceof Error ? err.message : 'Couldn’t start the update');
       });
   }, [adapterId, port]);
 

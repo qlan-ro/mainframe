@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -100,13 +101,15 @@ export function QuickTaskForm({ draft: d }: { draft: Draft }) {
         {d.matches.map((task, i) => (
           <button
             type="button"
-            className="truncate text-left text-sm hover:bg-muted aria-current:bg-muted"
+            className="flex min-w-0 text-left text-sm hover:bg-muted aria-current:bg-muted"
             aria-current={index === i}
             data-testid={'tasks-quick-match-' + task.id}
             key={task.id}
             onClick={() => d.show(task.id)}
           >
-            {task.title} · {STATUS_NAMES[task.status]}
+            <FadeLabel>
+              {task.title} · {STATUS_NAMES[task.status]}
+            </FadeLabel>
           </button>
         ))}
         {d.batch ? (

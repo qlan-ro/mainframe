@@ -16,10 +16,6 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { Todo } from '@/lib/api/todos';
 
-function truncate(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text;
-}
-
 interface DependencyPickerProps {
   currentNumber?: number;
   allTodos: Todo[];
@@ -44,7 +40,9 @@ export function DependencyPicker({ currentNumber, allTodos, value, onChange }: D
         <div className="flex flex-wrap gap-1">
           {selected.map((todo) => (
             <Badge key={todo.number} data-testid={`tasks-dep-pill-${todo.number}`} variant="secondary" className="pr-1">
-              #{todo.number} {truncate(todo.title, 24)}
+              <FadeLabel className="max-w-48">
+                #{todo.number} {todo.title}
+              </FadeLabel>
               <button
                 type="button"
                 data-testid={`tasks-dep-remove-${todo.number}`}

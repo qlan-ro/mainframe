@@ -45,7 +45,7 @@ const PROBLEMS: Record<NonNullable<VoiceSnapshot['notice']>, Problem> = {
   'microphone-failed': { text: 'The microphone stopped. Nothing was sent.' },
   'voice-error': { text: 'OpenAI reported a problem. If the voice went quiet, end it and start again.' },
   'content-blocked': { text: 'OpenAI’s safety filter ended the voice session. The agent keeps working.' },
-  'speech-failed': { text: 'This computer could not read the reply aloud. It is in the chat.' },
+  'speech-failed': { text: 'This computer couldn’t read the reply aloud. It is in the chat.' },
 };
 
 type Look = Pick<VoiceView, 'label' | 'tone'> & { readonly detail?: string };
