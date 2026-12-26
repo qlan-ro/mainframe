@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReactNode } from 'react';
 import { Ellipsis } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -64,13 +65,13 @@ export function ViewerShell({ path, status, statusRight, actions, children, onFi
   return (
     <div data-testid="viewer-shell" className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex min-h-8 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-3 text-xs">
-        <span title={path} className="max-w-[45%] truncate font-medium">
+        <FadeLabel tooltip={path} className="max-w-[45%] font-medium">
           {path.split('/').pop()}
-        </span>
-        <div className="min-w-0 flex-1 truncate text-muted-foreground">
+        </FadeLabel>
+        <FadeLabel className="flex-1 text-muted-foreground">
           <span data-testid="viewer-shell-status">{status}</span>
           {statusRight && <span className="ml-2">{statusRight}</span>}
-        </div>
+        </FadeLabel>
         {actions}
         <FileMenu path={path} onFilter={onFilter} />
       </div>

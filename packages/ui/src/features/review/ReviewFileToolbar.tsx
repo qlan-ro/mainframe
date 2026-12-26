@@ -44,7 +44,6 @@ export function ReviewFileToolbar({
 
       <Button
         variant="outline"
-        size="sm"
         aria-label="Open in workspace"
         data-testid="review-open-in-workspace"
         onClick={onOpenInWorkspace}

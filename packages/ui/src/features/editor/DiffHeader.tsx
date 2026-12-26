@@ -36,7 +36,7 @@ interface DiffHeaderProps {
 }
 
 export function DiffHeader({ fileName, changeCount, additions, deletions, filePath, onPrev, onNext }: DiffHeaderProps) {
-  const disabled = changeCount === 0;
+  const none = changeCount === 0 ? 'No changes in this file' : undefined;
   const directory = filePath?.slice(0, Math.max(0, filePath.lastIndexOf('/')));
 
   function handleReveal() {
@@ -69,7 +69,7 @@ export function DiffHeader({ fileName, changeCount, additions, deletions, filePa
         data-testid="diff-prev-change"
         variant="ghost"
         size="icon-xs"
-        disabled={disabled}
+        disabledReason={none}
         onClick={onPrev}
         aria-label="Previous change"
       >
@@ -79,7 +79,7 @@ export function DiffHeader({ fileName, changeCount, additions, deletions, filePa
         data-testid="diff-next-change"
         variant="ghost"
         size="icon-xs"
-        disabled={disabled}
+        disabledReason={none}
         onClick={onNext}
         aria-label="Next change"
       >

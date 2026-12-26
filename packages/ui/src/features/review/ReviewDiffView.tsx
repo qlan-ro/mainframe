@@ -1,3 +1,5 @@
+import { CenteredState } from '@/features/shared/CenteredState';
+import { errorMessage } from '@/lib/error-message';
 import { useEffect, useState } from 'react';
 import { CmDiffEditorWithComments } from '@/features/editor/inline-comments/CmDiffEditorWithComments';
 import { getWorkingDiff } from '@/lib/api/git';
@@ -60,6 +62,7 @@ export function ReviewDiffView({ port, projectId, chatId, draftFolder, file, sou
   const base = source.kind === 'git' ? source.base : undefined;
   const oldPath = source.kind === 'git' ? source.oldPath : undefined;
   const [error, setError] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,17 +83,25 @@ export function ReviewDiffView({ port, projectId, chatId, draftFolder, file, sou
         if (!cancelled) {
           console.warn('[ReviewDiffView] Failed to load diff', file, err);
           setDiff(null);
-          setError('Failed to load diff. Please try again.');
+          setError(errorMessage(err));
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [port, projectId, file, chatId, draftFolder, sourceKind, base, oldPath, files]);
+  }, [port, projectId, file, chatId, draftFolder, sourceKind, base, oldPath, files, again]);
 
   return (
     <div className="flex flex-col h-full">
-      {error && <div className="px-4 py-3 text-xs text-fail">{error}</div>}
+      {error && (
+        <CenteredState
+          state="failed"
+          message="Couldn’t load the changes"
+          reason={error}
+          onRetry={() => setAgain((count) => count + 1)}
+          testId="review-diff-retry"
+        />
+      )}
 
       {diff?.fellBackToGit && (
         <div data-testid="review-session-diff-fallback" className="px-4 py-2 text-xs text-muted-foreground">
@@ -105,7 +116,7 @@ export function ReviewDiffView({ port, projectId, chatId, draftFolder, file, sou
         </div>
       )}
 
-      {!error && !diff && <div className="px-4 py-4 text-xs text-muted-foreground">Loading diff…</div>}
+      {!error && !diff && <CenteredState state="loading" message="Loading the changes…" />}
     </div>
   );
 }

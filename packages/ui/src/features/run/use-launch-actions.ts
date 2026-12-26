@@ -10,6 +10,7 @@
  * rail's quick action targets whatever you last ran.
  */
 import { useCallback } from 'react';
+import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
@@ -111,7 +112,7 @@ export function useLaunchActions(
       try {
         await stopLaunchConfig(port, projectId, config.name, folderScope(chatId, draftFolder));
       } catch (err) {
-        mfToast.error(`Failed to stop "${config.name}"`);
+        mfToast.error(`Couldn’t stop ${config.name}`, { description: errorMessage(err) });
         console.warn('[launch] stop failed', err);
       } finally {
         // The daemon's stop route fully awaits the process's actual exit (or

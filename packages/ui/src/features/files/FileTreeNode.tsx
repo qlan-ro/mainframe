@@ -4,11 +4,13 @@
  * Split out of `FileTree.tsx` to keep that file under the repo's line limit;
  * behavior (lazy expand, reveal auto-expand/scroll/highlight) is unchanged.
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkingChangeFile } from '@/features/review/use-working-changes';
 import { FileStatus } from './FilesList';
 import { ChevronRight, ChevronDown } from 'lucide-react';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
+import { errorMessage } from '@/lib/error-message';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import type { FileTreeListings } from '@/store/files';
 import { emitSurfaceIntent } from '@/store/surface-intents';
@@ -55,7 +57,7 @@ function FolderNode(props: NodeProps) {
   const { entry, depth, base, revealPath, onVerifiedRow } = props;
   const [expanded, setOpen] = useFolderExpansion(entry.path);
   const open = !!props.joined || expanded;
-  const { children, failed } = useFolderChildren(props, open);
+  const { children, failed, retry } = useFolderChildren(props, open);
   const rowRef = useRevealRow(entry.path === revealPath, onVerifiedRow);
   useRevealFolder(entry.path, revealPath, onVerifiedRow, open, setOpen);
   const indent = 6 + depth * 14;
@@ -93,7 +95,17 @@ function FolderNode(props: NodeProps) {
           </FadeLabel>
         </button>
       </FileTreeRowMenu>
-      {open && failed && <span className="ml-4 text-xs text-muted-foreground">Couldn’t load this folder.</span>}
+      {open && failed && children === null && (
+        <div style={{ paddingLeft: indent }}>
+          <StateRow
+            state="failed"
+            message="Couldn’t load this folder"
+            reason={failed}
+            onRetry={retry}
+            testId={`file-tree-retry-${entry.path}`}
+          />
+        </div>
+      )}
       {open &&
         (children ?? []).length > 0 &&
         sortEntries(children!).map((child) => (
@@ -160,15 +172,15 @@ function useFolderChildren({ entry, port, projectId, chatId, draftFolder, listin
   const children = listings?.get(entry.path) ?? cachedChildren;
   usePruneFileTreeListing(entry.path, children);
   const loading = useRef(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string>();
   const fetchChildren = useCallback(async () => {
     if (children !== null || loading.current) return;
     loading.current = true;
     try {
       setChildren(await getFileTree(port, projectId, entry.path, folderScope(chatId, draftFolder)));
-      setFailed(false);
+      setFailed(undefined);
     } catch (err) {
-      setFailed(true);
+      setFailed(errorMessage(err));
       console.warn('[FileTree] failed to load', entry.path, err);
     } finally {
       loading.current = false;
@@ -179,7 +191,7 @@ function useFolderChildren({ entry, port, projectId, chatId, draftFolder, listin
     if (open) void fetchChildren();
   }, [open, fetchChildren]);
 
-  return { children, failed };
+  return { children, failed, retry: fetchChildren };
 }
 
 function useRevealFolder(

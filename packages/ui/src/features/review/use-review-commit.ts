@@ -92,7 +92,7 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
     void attempt(async () => {
       await gitCommit(port, projectId, message, treeState, checkout);
       return { state: { finished }, toast: () => mfToast.success(`Committed “${subject}”`) };
-    }, `Could not commit “${subject}”`);
+    }, `Couldn’t commit “${subject}”`);
   }
 
   function continueRebase(treeState: string) {
@@ -108,7 +108,7 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
         state: { conflicts },
         toast: () => mfToast.info('The rebase stopped at another conflict', { description }),
       };
-    }, 'Could not continue the rebase');
+    }, 'Couldn’t continue the rebase');
   }
 
   return { ...state, commit, continueRebase };

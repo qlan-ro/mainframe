@@ -1,5 +1,4 @@
-import { Loader2 } from 'lucide-react';
-
+import { Spinner } from '@/components/ui/spinner';
 export function PreviewLoading() {
   return (
     <div
@@ -7,7 +6,7 @@ export function PreviewLoading() {
       aria-label="Loading document"
       className="absolute inset-0 grid place-items-center bg-background text-muted-foreground"
     >
-      <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden />
+      <Spinner aria-hidden />
     </div>
   );
 }

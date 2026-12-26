@@ -32,7 +32,7 @@ it.each(['ready', 'failed'])('waits for the interactive report host to signal %s
   port.close();
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   if (result === 'ready') expect(native()).not.toHaveAttribute('aria-disabled');
-  else expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the interactive report');
+  else expect(await screen.findByRole('alert')).toHaveTextContent('The interactive report didn’t start');
 });
 
 it('replaces the sandbox when a verified development tunnel opens or closes', async () => {

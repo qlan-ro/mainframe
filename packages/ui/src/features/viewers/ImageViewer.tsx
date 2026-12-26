@@ -88,6 +88,7 @@ export function ImageViewer({ src, alt = '', path, extra, status, children }: Im
     if (mode === 'actual') setZoom(1);
   }
 
+  const off = failed ? 'This picture can’t be shown' : meta ? undefined : 'The picture is still loading';
   // Header controls: zoom out, zoom in, Fit/100% segmented toggle.
   const actions = (
     <div className="flex items-center gap-1">
@@ -96,7 +97,7 @@ export function ImageViewer({ src, alt = '', path, extra, status, children }: Im
           data-testid="viewer-image-zoom-out"
           variant="ghost"
           size="icon-xs"
-          disabled={!meta || failed}
+          disabledReason={off}
           onClick={() => zoomBy(-ZOOM_STEP)}
         >
           <ZoomOut aria-hidden />
@@ -107,7 +108,7 @@ export function ImageViewer({ src, alt = '', path, extra, status, children }: Im
           data-testid="viewer-image-zoom-in"
           variant="ghost"
           size="icon-xs"
-          disabled={!meta || failed}
+          disabledReason={off}
           onClick={() => zoomBy(ZOOM_STEP)}
         >
           <ZoomIn aria-hidden />
@@ -117,7 +118,7 @@ export function ImageViewer({ src, alt = '', path, extra, status, children }: Im
         size="xs"
         variant="ghost"
         data-testid="image-region"
-        disabled={!meta || failed}
+        disabledReason={off}
         aria-pressed={select}
         onClick={() => setSelect(!select)}
       >

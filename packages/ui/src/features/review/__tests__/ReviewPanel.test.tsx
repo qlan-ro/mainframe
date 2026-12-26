@@ -267,11 +267,11 @@ it('says when a diff could not be loaded again, instead of showing the old one, 
   await openReview();
   git.getWorkingDiff.mockRejectedValueOnce(new Error('network error'));
   await refocus();
-  expect(screen.getByText(/failed to load diff/i)).toBeInTheDocument();
+  expect(screen.getByText('· network error')).toBeVisible();
   missing('diff');
-  await refocus();
+  await click('diff-retry');
   expect(screen.getByTestId('diff')).toHaveTextContent('old → new');
-  expect(screen.queryByText(/failed to load diff/i)).toBeNull();
+  missing('diff-retry');
 });
 
 it('asks git for nothing in a chat without a project (#346)', async () => {

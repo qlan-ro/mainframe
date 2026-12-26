@@ -84,8 +84,8 @@ it('shows a new seed, and keeps the last one when its seed goes away', () => {
 it('accepts typing without a webview to act on, unless it is disabled', () => {
   const { rerender } = renderBar({});
   expect(get('input')).toBeEnabled();
-  for (const action of ['back', 'forward']) expect(get(action)).toBeDisabled();
-  for (const action of ['reload', 'open-browser']) expect(get(action)).toHaveAttribute('aria-disabled', 'true');
+  for (const action of ['back', 'forward', 'reload', 'open-browser'])
+    expect(get(action)).toHaveAttribute('aria-disabled', 'true');
   rerender(bar({ enabled: false }));
   expect(get('input')).toBeDisabled();
 });

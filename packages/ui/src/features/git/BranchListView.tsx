@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Plus } from 'lucide-react';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
@@ -45,7 +46,7 @@ export function BranchListView({ onSearch, onNewBranch, checking, failed, retry,
       </MenuSearchField>
       <DropdownMenuItem data-create-branch data-testid="git-new-branch" onSelect={onNewBranch}>
         <Plus className="size-3.5 text-primary" />
-        <span className="min-w-0 flex-1 truncate">{search ? `Create branch “${search}”` : 'New branch…'}</span>
+        <FadeLabel className="flex-1">{search ? `Create branch “${search}”` : 'New branch…'}</FadeLabel>
       </DropdownMenuItem>
       <SyncRow
         branch={local.find((b) => b.name === currentBranch)}

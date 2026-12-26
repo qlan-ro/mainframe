@@ -11,8 +11,8 @@
  * badge on a file nobody classified, or a flat meter on a file nobody counted,
  * both state something the payload never said.
  */
+import { SectionHeader } from '@/components/ui/section-header';
 import { StateRow } from '@/features/shared/StateRow';
-import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
 import { KIND_LABEL } from '@/lib/git-status-kind';
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReviewFile } from './git-status-to-files';
@@ -86,10 +86,12 @@ function NoFiles({
   }
   if (loading) return <StateRow state="loading" message="Loading changes…" />;
   return (
-    <div data-testid="review-file-tree-empty" className="text-xs text-muted-foreground">
-      {comparisonWaits
-        ? 'A rebase is in progress. The branch’s changes show here once it is finished.'
-        : 'No changes to review'}
+    <div data-testid="review-file-tree-empty" className="text-meta text-muted-foreground">
+      {comparisonWaits ? (
+        'A rebase is in progress. The branch’s changes show here once it is finished.'
+      ) : (
+        <StateRow state="empty" message="No changes to review" />
+      )}
     </div>
   );
 }
@@ -106,9 +108,9 @@ export function ReviewFileTree({
 }: ReviewFileTreeProps) {
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 px-3.5 pb-1.5 pt-3 text-xs font-medium text-muted-foreground">Changed files</div>
+      <SectionHeader className="shrink-0 px-3.5 pt-3">Changed files</SectionHeader>
       {files.length === 0 ? (
-        <div className="px-3.5 py-4">
+        <div className="px-3.5 py-1">
           <NoFiles loading={loading} failure={failure} comparisonWaits={comparisonWaits} onRetry={onRetry} />
         </div>
       ) : (
@@ -138,11 +140,12 @@ export function ReviewFileTree({
                   </span>
                 )}
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <TruncatedWithTooltip
-                    text={fileName}
+                  <FadeLabel
                     tooltip={f.path}
                     className={`font-mono text-xs text-foreground ${isSelected ? 'font-semibold' : 'font-medium'} ${isViewed ? 'line-through' : ''}`}
-                  />
+                  >
+                    {fileName}
+                  </FadeLabel>
                   {dirPath && <FadeLabel className="text-xs text-muted-foreground">{dirPath}</FadeLabel>}
                 </span>
                 {f.additions !== undefined && f.deletions !== undefined && (
