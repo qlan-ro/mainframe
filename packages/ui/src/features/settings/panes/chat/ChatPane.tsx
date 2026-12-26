@@ -33,6 +33,9 @@ function Previews() {
   return (
     <section className="mt-4 border-t pt-4 [&:not(:has(button))]:hidden">
       <h3 className="text-title font-semibold">Previews</h3>
+      <p className="mt-0.5 text-meta text-muted-foreground">
+        Still being tried out. Each one is off until you turn it on.
+      </p>
       <ToggleRow
         label="Mentions and commands as chips"
         description="Backspace removes a whole mention or command."
@@ -49,7 +52,7 @@ function Previews() {
       />
       <ToggleRow
         label="New chat scrolling"
-        description="Try the new scroller in this session."
+        description="Try it if the chat jumps while you read."
         checked={scroll === 'shadcn'}
         onChange={(on) => prefs.setTranscriptScroller(on ? 'shadcn' : 'plain')}
         testId="settings-chat-scroller"

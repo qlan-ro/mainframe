@@ -7,6 +7,11 @@ const listeners = new Set<(t: DaemonTarget) => void>();
 export function getActiveDaemon(): DaemonTarget {
   return active;
 }
+/** Call it before a request. The answer says whether that worker is still the active one. */
+export function sameWorkerCheck(): () => boolean {
+  const { id } = active;
+  return () => active.id === id;
+}
 export function setActiveDaemon(t: DaemonTarget): void {
   active = t;
   for (const cb of listeners) cb(t);
