@@ -1,4 +1,3 @@
-/** A project's bots, shown in place of the projects while one of them is being picked. */
 import { useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { Bot, Plus } from 'lucide-react';
@@ -7,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
-import { BackRow } from '@/layout/BackRow';
 import { useProjectsStore } from '@/store/projects';
 import { ProjectAvatar } from '../sessions/ProjectAvatar';
 import { projectColor } from '../sessions/sidebar/project-color';
@@ -75,8 +73,7 @@ export function BotList({ id, close }: { id: string; close: () => void }) {
   const [creating, setCreating] = useState(false);
   if (name == null) return null;
   return (
-    <SidebarContent data-testid="project-bots" className="gap-0">
-      <BackRow autoFocus onClick={close} />
+    <SidebarContent data-testid="project-bots" className="max-h-80 gap-0">
       {creating && <NewBotDialog id={id} close={() => setCreating(false)} />}
       <SidebarMenu className="gap-0 px-2">
         <SidebarMenuItem>

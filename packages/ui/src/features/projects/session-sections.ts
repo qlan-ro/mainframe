@@ -28,7 +28,7 @@ function dayLabels(today: number) {
 export function sessionSections(tree: ProjectGroup[], mode: GroupBy, today: number): Section[] {
   if (mode === 'project') {
     const sections = tree.map(projectSection);
-    const last = sections.at(-1);
+    const last = sections[sections.length - 1];
     // Virtuoso needs one line to keep focus stable when all the projects are folded.
     if (last?.project && sections.every((s) => !s.lines.length))
       last.lines.push({ group: last.project, key: 'blank', blank: true });

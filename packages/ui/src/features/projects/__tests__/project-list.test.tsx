@@ -103,7 +103,7 @@ it('offers bots, a new session and pinning on a folded project as on an open one
     for (const tool of ['bots', 'session', 'more'])
       expect(screen.getByTestId(`project-${tool}-${id}`)).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('project-bots-web'));
-  expect(showBots).toHaveBeenCalledExactlyOnceWith('web');
+  expect(showBots).toHaveBeenCalledExactlyOnceWith('web', screen.getByTestId('project-bots-web'));
 
   fireEvent.click(screen.getByTestId('project-more-api'));
   fireEvent.click(await screen.findByTestId('project-pin-api'));

@@ -242,8 +242,6 @@ interface SessionMetaCardProps {
   forkCount?: number;
 }
 
-/**
- */
 export function SessionMetaCard({
   title,
   activity,

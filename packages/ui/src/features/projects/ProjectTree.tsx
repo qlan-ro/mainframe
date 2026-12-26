@@ -36,7 +36,7 @@ interface Props {
   /** A session filter is on: every match shows, whatever is folded. */
   filtered: boolean;
   colorOf: (name: string) => TagColor;
-  showBots: (projectId: string) => void;
+  showBots: (projectId: string, anchor: HTMLButtonElement) => void;
 }
 
 function ParkedHead({ style, children }: TopItemListProps) {
@@ -139,7 +139,7 @@ function EmptyProject({ group, showBots }: { group: ProjectGroup; showBots: Prop
       size="xs"
       className="ml-6.5 gap-0.5 font-normal text-muted-foreground"
       data-testid={`project-view-bots-${id}`}
-      onClick={() => showBots(id)}
+      onClick={(e) => showBots(id, e.currentTarget)}
     >
       View bots
       <ChevronRight />

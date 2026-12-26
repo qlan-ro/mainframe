@@ -1,0 +1,95 @@
+import type { ReactNode } from 'react';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { getHost } from '@/lib/host';
+import { mfToast } from '@/lib/toast';
+import { useProjectSettings } from './project-settings-store';
+import { EyeOff, FolderOpen, Settings, Trash2, Pin } from 'lucide-react';
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
+import { isHere } from '../sessions/sidebar/sidebar-projects';
+import type { ProjectGroup } from './project-tree';
+import type { ProjectHeaderActions } from './ProjectHeader';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
+export function ProjectMenu({
+  group,
+  remove,
+  children,
+}: Pick<ProjectHeaderActions, 'remove'> & { group: ProjectGroup; children: ReactNode }) {
+  const { project } = group;
+  const local = getActiveDaemon().kind === 'local';
+
+  const { setProjectPinned, setProjectsHidden } = useSidebarPrefs.getState();
+  return (
+    <ContextMenu>
+      {/* The scroll fade finds parked names by the label's own data-slot, which the trigger would replace. */}
+      <ContextMenuTrigger asChild>
+        <div data-project-trigger className="group/trigger">
+          {children}
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-56" data-testid={`project-menu-${group.id}`}>
+        {project && isHere(project) && (
+          <>
+            <ContextMenuItem
+              data-testid={`project-settings-${group.id}`}
+              onSelect={() => useProjectSettings.getState().open(project.id)}
+            >
+              <Settings />
+              Project settings
+            </ContextMenuItem>
+            {local && (
+              <ContextMenuItem
+                data-testid={`project-reveal-${group.id}`}
+                onSelect={() =>
+                  void getHost()
+                    .fs.showItemInFolder(project.path)
+                    .catch(() => mfToast.error('Couldn’t reveal the project folder'))
+                }
+              >
+                <FolderOpen />
+                Reveal in Finder
+              </ContextMenuItem>
+            )}
+            <ContextMenuSeparator />
+          </>
+        )}
+        <ContextMenuItem
+          data-testid={`project-pin-${group.id}`}
+          onSelect={() => setProjectPinned(group.id, !group.pinned)}
+        >
+          <Pin />
+          {group.pinned ? 'Unpin' : 'Pin'}
+        </ContextMenuItem>
+        {project && (
+          <>
+            <ContextMenuItem
+              data-testid={`project-hide-${group.id}`}
+              onSelect={() => setProjectsHidden([group.id], true)}
+            >
+              <EyeOff />
+              Hide from sidebar
+            </ContextMenuItem>
+            {isHere(project) && (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  variant="destructive"
+                  data-testid={`project-remove-${group.id}`}
+                  onSelect={() => remove(project)}
+                >
+                  <Trash2 />
+                  Remove project…
+                </ContextMenuItem>
+              </>
+            )}
+          </>
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}

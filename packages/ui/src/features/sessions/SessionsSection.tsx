@@ -1,3 +1,4 @@
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 /** The sidebar's projects under their own title line, or one project's bots in their place. */
 import { filterNames } from './filter/sidebar-filters';
 import { useState } from 'react';
@@ -83,14 +84,34 @@ export function SessionsSection({
   const listed = useProjectsStore((s) => s.listed);
   const filtered = useSessionsFiltered();
   const [creating, setCreating] = useState(false);
-  const [bots, setBots] = useState<string>();
+  const [bots, setBots] = useState<{ id: string; anchor: HTMLButtonElement }>();
   const create = () => setCreating(true);
   const failedProjects = useProjectsStore((s) => !s.listed && !s.loading);
   const failedSessions = useSessionListLoadState((s) => s.failed && !s.loaded);
-  if (bots && projects.some((p) => p.id === bots && isHere(p)))
-    return <BotList id={bots} close={() => setBots(undefined)} />;
   return (
     <>
+      {bots && projects.some((p) => p.id === bots.id && isHere(p)) && (
+        <Popover
+          open
+          onOpenChange={(open) => {
+            if (!open) setBots(undefined);
+          }}
+        >
+          <PopoverAnchor virtualRef={{ current: bots.anchor }} />
+          <PopoverContent
+            side="right"
+            align="start"
+            aria-label="Project bots"
+            className="p-1"
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              bots.anchor.focus();
+            }}
+          >
+            <BotList id={bots.id} close={() => setBots(undefined)} />
+          </PopoverContent>
+        </Popover>
+      )}
       <ProjectsLine projects={projects} tags={tags} create={create} hasSessions={hasSessions} />
       {creating && <CreateProjectDialog close={() => setCreating(false)} />}
       <SidebarScrollRegion className="@container/tree" tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEAD}>
@@ -102,7 +123,7 @@ export function SessionsSection({
             groups={groups}
             filtered={filtered}
             colorOf={tags.registry.colorOf}
-            showBots={setBots}
+            showBots={(id, anchor) => setBots({ id, anchor })}
           />
         )}
         {listed && !filtered && <SharedProjectRows projects={projects} />}
