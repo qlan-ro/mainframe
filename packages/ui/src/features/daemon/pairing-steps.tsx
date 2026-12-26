@@ -54,7 +54,7 @@ export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0B
       </div>
 
       {phase === 'reachable' && (
-        <NoticeCard kind="success" testId="daemon-add-reachable">
+        <NoticeCard testId="daemon-add-reachable">
           The server answered{version != null && `. It runs Mainframe ${version}`}.
         </NoticeCard>
       )}
@@ -144,7 +144,7 @@ export function Step1Body({
         )}
       </div>
 
-      {isDone && pairedLabel != null && <NoticeCard kind="success">Paired with {pairedLabel}</NoticeCard>}
+      {isDone && pairedLabel != null && <NoticeCard>Paired with {pairedLabel}</NoticeCard>}
 
       {name !== undefined && (
         <div className="flex flex-col gap-1.5">

@@ -6,7 +6,7 @@
  * `--success`, resting ink is `muted-foreground`, fills are `muted`.
  */
 import { FadeLabel } from '@/components/ui/fade-label';
-import { AlertTriangleIcon, CheckIcon, GlobeIcon, LockIcon } from 'lucide-react';
+import { CheckIcon, LockIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /** Lives here, not in AddRemoteDialog, so apply-pairing can read it without a cycle. */
@@ -45,36 +45,19 @@ export function StepRail({ current }: { current: 0 | 1 }) {
   );
 }
 
-export type NoticeKind = 'success' | 'error' | 'info';
-
-const NOTICE_STYLES: Record<NoticeKind, string> = {
-  success: 'bg-success/10 border-success/30 text-foreground',
-  error: 'bg-fail/10 border-fail/30 text-foreground',
-  info: 'bg-muted border-border text-muted-foreground',
-};
-
-const NOTICE_ICON: Record<NoticeKind, React.ReactNode> = {
-  success: <CheckIcon className="size-3.5 shrink-0 text-success" />,
-  error: <AlertTriangleIcon className="size-3.5 shrink-0 text-fail" />,
-  info: <GlobeIcon className="size-3.5 shrink-0 text-muted-foreground" />,
-};
-
 export interface NoticeCardProps {
-  kind: NoticeKind;
   children: React.ReactNode;
-  action?: React.ReactNode;
   testId?: string;
 }
 
-export function NoticeCard({ kind, children, action, testId }: NoticeCardProps) {
+export function NoticeCard({ children, testId }: NoticeCardProps) {
   return (
     <div
       data-testid={testId}
-      className={cn('flex items-start gap-2 rounded-md border px-2.5 py-2', NOTICE_STYLES[kind])}
+      className="flex items-start gap-2 rounded-md border border-success/30 bg-success/10 px-2.5 py-2 text-foreground"
     >
-      {NOTICE_ICON[kind]}
+      <CheckIcon className="size-3.5 shrink-0 text-success" />
       <span className="min-w-0 flex-1 text-xs">{children}</span>
-      {action != null && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
