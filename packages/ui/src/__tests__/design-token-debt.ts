@@ -54,7 +54,7 @@ export const DEBT: Record<string, Record<string, number>> = {
     'embed/touch-gates.css: line-height: 1.4': 1,
     'embed/touch-rows.css: font-size: 0.9375rem': 2,
     'embed/touch-rows.css: line-height: 1.4': 1,
-    'features/chat/transcript.css: font-size: 0.92em': 2,
+    'features/chat/transcript.css: font-size: max(12px, 0.92em)': 2,
     'features/chat/transcript.css: font-size: 12.5px': 1,
     'features/chat/transcript.css: font-size: 12px': 6,
     'features/chat/transcript.css: font-size: 13.5px': 1,
