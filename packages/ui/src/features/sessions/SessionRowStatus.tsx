@@ -40,22 +40,33 @@ interface ValueProps {
 
 interface SessionRowTrailingProps extends ValueProps {
   rowKey: string;
-
-  yieldsToActions?: boolean;
+  /** What the pointed-at row can do, or null while nobody points at it. Absent for a row without actions. */
+  actions?: ReactNode;
 }
 
-export function SessionRowTrailing({ rowKey, yieldsToActions = false, ...given }: SessionRowTrailingProps) {
+/** The actions take the time's place. Beside anything else they have their own, so pointing at a row never shortens its name. */
+export function SessionRowTrailing({ actions, ...props }: SessionRowTrailingProps) {
+  const { offline, state, move, moved, person } = props;
+  const time = !offline && state === 'idle' && !move && !moved && !person;
+  if (time) return actions ?? <Trailing {...props} />;
+  return (
+    <>
+      {actions === null ? <span aria-hidden className="size-6 shrink-0" /> : actions}
+      <Trailing {...props} />
+    </>
+  );
+}
+
+function Trailing({ rowKey, ...given }: Omit<SessionRowTrailingProps, 'actions'>) {
   const value: ValueProps = given.move === 'stopped' ? { ...given, state: 'needs-you' } : given;
   const hint = useRowHint(rowKey);
   if (hint != null) return <ShortcutIndexBadge index={hint} data-testid="sessions-row-hint" />;
-  if (yieldsToActions && !value.offline && value.state === 'idle' && !value.move && !value.moved && !value.person)
-    return null;
   return (
     <span
       data-testid="sessions-row-status"
       data-status={value.offline ? 'offline' : value.state}
       className={cn(
-        'flex h-4 max-w-[40%] min-w-4 shrink-0 items-center justify-end text-meta/[1.45] text-muted-foreground',
+        'flex h-4 max-w-[40%] min-w-6 shrink-0 items-center justify-end text-meta/[1.45] text-muted-foreground',
         'group-data-active/menu-item:text-sidebar-foreground/80',
         'group-data-in-workspace/menu-button:text-sidebar-foreground/80',
       )}

@@ -185,17 +185,18 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
                 </FadeLabel>
               )}
               <span className="sr-only">{`, ${where},`}</span>
-              {(hovered || focused) && !row.offline && !renaming && (
-                <RowHoverActions
-                  pinned={item.custom.pinned}
-                  temporary={item.custom.temporary}
-                  onPin={() => actions.pin(true)}
-                  onUnpin={() => actions.pin(false)}
-
-                  onArchive={actions.archive}
-                />
-              )}
               <SessionRowTrailing
+                actions={
+                  row.offline ? undefined : (hovered || focused) && !renaming ? (
+                    <RowHoverActions
+                      pinned={item.custom.pinned}
+                      temporary={item.custom.temporary}
+                      onPin={() => actions.pin(true)}
+                      onUnpin={() => actions.pin(false)}
+                      onArchive={actions.archive}
+                    />
+                  ) : null
+                }
                 rowKey={row.key}
                 failed={failed}
                 waitingReason={item.custom.waitingReason}
@@ -205,7 +206,6 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
                 updatedAt={row.updatedAt}
                 moved={item.custom.moved}
                 projectId={item.custom.projectId}
-                yieldsToActions={(hovered || focused) && !row.offline}
               />
             </SidebarMenuButton>
           </HoverCardTrigger>

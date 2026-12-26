@@ -2,15 +2,13 @@ import { AlertTriangle } from 'lucide-react';
 import type { ChatDelegation, DetectedPr, TagColor } from '@qlan-ro/mainframe-types';
 import { Badge } from '@/components/ui/badge';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { NoProjectLabel } from '@/features/sessions/NoProjectLabel';
-import { projectColor } from '@/features/sessions/sidebar/project-color';
+
 import { TAG_CHIP_STYLE } from '@/features/sessions/tags/tag-colors';
 import { cn } from '@/lib/utils';
 import { worktreeBasename } from '@/features/sessions/sidebar/worktree-basename';
 import { ProviderLogo } from '@/features/shared/ProviderLogo';
 import { parentLineageValue, type ParentLineageState } from './view-model/fork-lineage';
 import { delegatedByValue } from './view-model/agent-provenance';
-import { ProjectAvatar } from './ProjectAvatar';
 
 function FieldLabel({ children }: { children: string }) {
   return (
@@ -31,27 +29,12 @@ function parentName(state: ParentLineageState) {
 const CARD_LINK =
   '-my-1 inline-flex h-6 items-center rounded-sm text-popover-foreground underline decoration-muted-foreground underline-offset-2 outline-hidden hover:decoration-current focus-visible:focus-line-inset';
 
-function ProjectRow({
-  projectId,
-  projectName,
-  noProject,
-}: {
-  projectId?: string;
-  projectName?: string;
-  noProject: boolean;
-}) {
-  if (!noProject && (projectName == null || projectId == null)) return null;
+function ProjectRow({ projectName, noProject }: { projectName?: string; noProject: boolean }) {
+  if (!noProject && projectName == null) return null;
   return (
     <div data-testid="sessions-meta-card-project" className="flex items-center gap-1.5 text-xs">
       <FieldLabel>Project</FieldLabel>
-      {noProject ? (
-        <NoProjectLabel data-testid="sessions-meta-card-no-project" size={14} />
-      ) : (
-        <>
-          <ProjectAvatar name={projectName!} color={projectColor(projectId!)} size={14} />
-          <FadeLabel>{projectName}</FadeLabel>
-        </>
-      )}
+      <FadeLabel>{noProject ? 'No project' : projectName}</FadeLabel>
     </div>
   );
 }
@@ -214,7 +197,6 @@ function PrRow({ detectedPrs }: { detectedPrs: DetectedPr[] }) {
 interface SessionMetaCardProps {
   title: string;
   activity?: React.ReactNode;
-  projectId?: string;
   projectName?: string;
   noProject?: boolean;
   adapterId?: string;
@@ -241,7 +223,6 @@ interface SessionMetaCardProps {
 export function SessionMetaCard({
   title,
   activity,
-  projectId,
   projectName,
   noProject = false,
   adapterId,
@@ -278,7 +259,7 @@ export function SessionMetaCard({
         </span>
       </span>
       {activity}
-      <ProjectRow projectId={projectId} projectName={projectName} noProject={noProject} />
+      <ProjectRow projectName={projectName} noProject={noProject} />
       {temporary && <TemporaryRow />}
       <LineageRows
         parentState={parentState}
