@@ -6,13 +6,23 @@ interface ExecutablePathFieldProps {
   ref?: Ref<HTMLInputElement>;
   adapterId: string;
   label: string;
+  /** Nothing was found on PATH. */
+  absent?: boolean;
   saved: string;
   error: string | undefined;
   /** Called on blur, not per keystroke; `''` clears the path. */
   onCommit: (path: string) => void;
 }
 
-export function ExecutablePathField({ ref, adapterId, label, saved, error, onCommit }: ExecutablePathFieldProps) {
+export function ExecutablePathField({
+  ref,
+  adapterId,
+  label,
+  absent,
+  saved,
+  error,
+  onCommit,
+}: ExecutablePathFieldProps) {
   const id = useId();
   const [draft, setDraft] = useState(saved);
   const lastSaved = useRef(saved);
@@ -33,7 +43,7 @@ export function ExecutablePathField({ ref, adapterId, label, saved, error, onCom
     <SettingRow
       label="Program path"
       htmlFor={id}
-      description="Leave it empty to use the one on PATH."
+      description={absent ? 'Only if it is installed somewhere unusual.' : 'Leave it empty to use the one on PATH.'}
       descriptionId={id + '-help'}
       error={error}
     >

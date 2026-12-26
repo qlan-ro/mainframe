@@ -98,7 +98,7 @@ it.each<[string, string, object, string, object, object?]>([
 it('saves the executable path once, on blur, keeps it through a later change, and clears it with ""', () => {
   show({});
   fireEvent.keyDown(byId('program'), { key: 'Enter' });
-  fireEvent.click(screen.getByText('Change program…'));
+  fireEvent.click(screen.getByText('Use another program…'));
   const input = byId('executable-path-input');
   fireEvent.change(input, { target: { value: '/bin/claude' } });
   expect(save).not.toHaveBeenCalled();
@@ -144,11 +144,11 @@ it.each([
   expect(screen.getByRole('alert')).toHaveTextContent('Not saved');
 });
 
-it('puts the cursor in the program’s path after Change program…', async () => {
+it('puts the cursor in the program’s path after Use another program…', async () => {
   const user = userEvent.setup();
   show({});
   await user.click(byId('program'));
-  await user.click(screen.getByRole('menuitem', { name: 'Change program…' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Use another program…' }));
   expect(screen.getByLabelText('Program path')).toHaveFocus();
 });
 
@@ -174,7 +174,7 @@ it('puts a refused executable path back in its field, and clears the error on th
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   show({ config: { executablePath: '/bin/claude' } });
   fireEvent.keyDown(byId('program'), { key: 'Enter' });
-  fireEvent.click(screen.getByText('Change program…'));
+  fireEvent.click(screen.getByText('Use another program…'));
   const input = byId('executable-path-input');
   const type = (value: string) => {
     fireEvent.change(input, { target: { value } });

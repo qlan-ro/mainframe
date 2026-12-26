@@ -29,7 +29,7 @@ beforeEach(() => {
 it('appears with the daemon’s status, then checks for an update and starts it', async () => {
   expect(byId('version')).toBeNull();
   act(() => applyProviderCliStatus(status({ checkFailed: true })));
-  expect(byId('installed')).toHaveTextContent('Installed 1.0.0');
+  expect(byId('installed')).toHaveTextContent('1.0.0');
   expect(byId('latest')).toHaveTextContent('Couldn’t check for updates');
   expect(byId('update-button')).toBeNull();
   expect(screen.queryByText('Up to date')).toBeNull();
@@ -41,7 +41,7 @@ it('appears with the daemon’s status, then checks for an update and starts it'
   expect(api.checkProviderCliUpdate).toHaveBeenCalledWith('claude', 31415);
   expect(screen.getByRole('status')).toHaveTextContent('Checking…');
   await act(async () => found(status(available)));
-  expect(byId('latest')).toHaveTextContent('Latest 2.0.0');
+  expect(byId('latest')).toBeNull();
   expect(byId('update-button')).toHaveTextContent('Update to 2.0.0');
 
   api.updateProviderCli.mockResolvedValue(status(available));

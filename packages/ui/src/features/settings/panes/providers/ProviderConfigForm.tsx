@@ -17,13 +17,16 @@ import { useProviderConfig } from './use-provider-config';
 interface ProviderConfigFormProps {
   port: number;
   editing: boolean;
+  /** Opens the path field with the cursor in it. */
+  choosePath: () => void;
   pathField?: Ref<HTMLInputElement>;
   local?: ReturnType<typeof useLocalSetup>;
   adapter: AdapterInfo;
 }
 
 /** Mount it keyed by adapter: its error lines and drafts belong to one provider. */
-export function ProviderConfigForm({ port, adapter: catalog, editing, pathField, local }: ProviderConfigFormProps) {
+export function ProviderConfigForm(props: ProviderConfigFormProps) {
+  const { port, adapter: catalog, editing, choosePath, pathField, local } = props;
   const { id: adapterId, name: label } = catalog;
   const { config, errors, update } = useProviderConfig(port, adapterId);
   const cliModel = useCliModel(port, adapterId, undefined, undefined, undefined, config.executablePath ?? '');
@@ -31,16 +34,27 @@ export function ProviderConfigForm({ port, adapter: catalog, editing, pathField,
   const program = useRowMatch('Program', 'install sign in update path version');
   const defaultModel = selectedModel(adapter, config.defaultModel);
 
+  const absent = adapter.installed === false && adapter.executableSource !== 'config';
+
   const field = { adapterId, config, errors, onChange: update };
 
   return (
     <div data-testid={`settings-pane-provider-${adapterId}`} className="flex flex-col">
-      {program && <ProgramRepair local={local} adapter={adapter} reset={() => update({ executablePath: '' })} />}
-      {(editing || adapter.installed === false || errors.executablePath) && (
+      {program && (
+        <ProgramRepair
+          local={local}
+          adapter={adapter}
+          path={config.executablePath}
+          reset={() => update({ executablePath: '' })}
+          choose={choosePath}
+        />
+      )}
+      {(editing || absent || errors.executablePath) && (
         <ExecutablePathField
           ref={pathField}
           adapterId={adapterId}
           label={label}
+          absent={absent}
           saved={config.executablePath ?? ''}
           error={errors.executablePath}
           onCommit={(executablePath) => update({ executablePath })}
@@ -52,7 +66,7 @@ export function ProviderConfigForm({ port, adapter: catalog, editing, pathField,
           {adapterId === 'claude' && (
             <ToggleRow
               label="Ask with choices"
-              description="Let Claude offer options when it asks a question."
+              description="The agent asks with answers you can click, not in plain text."
               checked={config.systemPrompt === 'enabled'}
               testId="settings-claude-system-prompt-toggle"
               error={errors.systemPrompt}

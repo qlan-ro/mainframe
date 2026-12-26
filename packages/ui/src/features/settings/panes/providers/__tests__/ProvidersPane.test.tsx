@@ -58,22 +58,22 @@ it('heads the pane with what the last check of the CLI found', async () => {
 it('keeps showing a saved default provider whose CLI is missing', async () => {
   useSettingsStore.getState().patchGeneral({ defaultAdapterId: 'gemini' });
   await act(async () => render(<ProvidersPane port={31415} />));
-  expect(group('Default provider')).toHaveTextContent('Gemini');
+  expect(group('Provider')).toHaveTextContent('Gemini');
 });
 
 it('picks the default provider among the installed ones, or clears it with Auto', async () => {
   await act(async () => render(<ProvidersPane port={31415} />));
   const choose = async (name: string) => {
-    const option = pick('Default provider', name);
+    const option = pick('Provider', name);
     await act(async () => fireEvent.click(option));
   };
-  expect(group('Default provider')).toHaveTextContent('Auto (first installed)');
-  expect(options('Default provider').map((item) => item.textContent)).toEqual(['Auto (first installed)', 'Claude']);
+  expect(group('Provider')).toHaveTextContent('Auto (first installed)');
+  expect(options('Provider').map((item) => item.textContent)).toEqual(['Auto (first installed)', 'Claude']);
   fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
   await choose('Claude');
   expect(updateGeneralSettings).toHaveBeenLastCalledWith(31415, { defaultAdapterId: 'claude' });
   expect(useSettingsStore.getState().general.defaultAdapterId).toBe('claude');
-  expect(group('Default provider')).toHaveTextContent('Claude');
+  expect(group('Provider')).toHaveTextContent('Claude');
 
   await choose('Auto (first installed)');
   expect(updateGeneralSettings).toHaveBeenLastCalledWith(31415, { defaultAdapterId: null });
@@ -84,10 +84,10 @@ it('keeps the old default provider and says which one still applies when saving 
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   updateGeneralSettings.mockRejectedValueOnce(new Error('disk full'));
   await act(async () => render(<ProvidersPane port={31415} />));
-  const option = pick('Default provider', 'Claude');
+  const option = pick('Provider', 'Claude');
   await act(async () => fireEvent.click(option));
-  expect(group('Default provider')).toHaveTextContent('Auto (first installed)');
-  expect(screen.getByText('Not saved. Still Auto (first installed). disk full')).toHaveAttribute('role', 'alert');
+  expect(group('Provider')).toHaveTextContent('Auto (first installed)');
+  expect(screen.getByText('Not saved, still “Auto (first installed)”. disk full')).toHaveAttribute('role', 'alert');
 });
 
 it('leaves the next worker’s default provider alone when the last one answers late', async () => {
@@ -95,7 +95,7 @@ it('leaves the next worker’s default provider alone when the last one answers 
   let answer!: () => void;
   updateGeneralSettings.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
   await act(async () => render(<ProvidersPane port={31415} />));
-  fireEvent.click(pick('Default provider', 'Claude'));
+  fireEvent.click(pick('Provider', 'Claude'));
   try {
     act(() => setActiveDaemon({ ...local, id: 'next' }));
     await act(async () => answer());
@@ -114,8 +114,8 @@ it('says when the sign-in could not be checked, instead of only offering to sign
     }),
   );
   render(<ProvidersPane port={31524} />);
-  expect(await screen.findByText('Couldn’t check the sign-in.')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(await screen.findByText('Couldn’t check whether Claude Code is signed in.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Sign in…' })).toBeVisible();
 });
 
 it('copies the path of the program that runs', async () => {
@@ -169,9 +169,9 @@ it('can install, sign in and cancel even with a second provider signed in', asyn
     return Response.json({ success: true, data });
   });
   render(<ProvidersPane port={31524} />);
-  for (const name of ['Install', 'Sign in', 'Cancel sign-in'])
+  for (const name of ['Install', 'Sign in…', 'Cancel sign-in'])
     fireEvent.click(await screen.findByRole('button', { name }));
-  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Sign in…' })).toBeVisible();
   expect(screen.getByText('Ask with choices')).toBeVisible();
 });
 

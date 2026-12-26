@@ -19,6 +19,7 @@ const aliases: Record<string, string> = {
   'Chat text': 'appearance font',
   'Sidebar material': 'appearance',
   'Tool request': 'permission',
+  Provider: 'default new sessions',
   Permissions: 'new sessions',
   'Start in Plan Mode': 'new sessions',
 };

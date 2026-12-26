@@ -69,7 +69,8 @@ function Request({ port, item }: { port: number; item: (typeof REQUESTS)[number]
       label={gateKinds[kind]}
       description={description}
       keywords="In Mainframe In the session only Also as a toast Push to phone"
-      error={error && 'Push to phone is still ' + (control.checked ? 'on' : 'off') + '. ' + error}
+      error={error}
+      kept={'push to phone is still ' + (control.checked ? 'on' : 'off')}
     >
       <div role="group" aria-label={gateKinds[kind]} className="flex flex-wrap gap-4">
         <InMainframe kind={kind} />

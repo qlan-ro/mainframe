@@ -34,10 +34,12 @@ interface Props {
   /** Offers "Default · …" when the setting can follow the default worker. */
   defaultWorker?: string;
   disabled?: boolean;
+  /** Without a field's border, for the end of a heading. */
+  plain?: boolean;
   onChange: (workerId: string | undefined) => void;
 }
 
-export function WorkerPicker({ label, testId, choices, value, defaultWorker, disabled, onChange }: Props) {
+export function WorkerPicker({ label, testId, choices, value, defaultWorker, disabled, plain, onChange }: Props) {
   const options = [...choices];
   if (value && !choices.some((c) => c.id === value)) options.push({ id: value, label: 'Unpaired worker' });
   return (
@@ -46,10 +48,18 @@ export function WorkerPicker({ label, testId, choices, value, defaultWorker, dis
       disabled={disabled}
       onValueChange={(next) => onChange(next === FOLLOW ? undefined : next)}
     >
-      <SelectTrigger aria-label={label} data-testid={testId} className="w-56 shrink-0">
+      <SelectTrigger
+        aria-label={label}
+        data-testid={testId}
+        className={
+          plain
+            ? 'h-7 min-w-0 border-transparent px-1.5 text-foreground shadow-none hover:bg-sidebar-accent dark:bg-transparent'
+            : 'w-56 shrink-0'
+        }
+      >
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent align={plain ? 'end' : 'start'} className={plain ? 'w-auto min-w-44' : undefined}>
         {defaultWorker != null && (
           <SelectItem value={FOLLOW} data-testid={`${testId}-default`}>
             Default · {choiceLabel(choices, defaultWorker)}

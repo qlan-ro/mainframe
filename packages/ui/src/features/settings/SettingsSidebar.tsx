@@ -1,4 +1,5 @@
-import { Input } from '@/components/ui/input';
+import { Search } from 'lucide-react';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { SidebarHeader } from '@/components/ui/sidebar';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
 import { useSettingsStore } from '@/store/settings';
@@ -39,17 +40,22 @@ export function SettingsSidebar() {
     <>
       <SidebarHeader>
         <span className="px-1 text-base font-semibold">Settings</span>
-        <Input
-          type="search"
-          aria-label="Find a setting"
-          placeholder="Find a setting"
-          data-testid="settings-search"
-          value={search}
-          onChange={(e) => useSettingsStore.setState({ search: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') useSettingsStore.setState({ search: '' });
-          }}
-        />
+        <InputGroup className="h-8">
+          <InputGroupAddon>
+            <Search aria-hidden className="size-3.5" />
+          </InputGroupAddon>
+          <InputGroupInput
+            type="search"
+            aria-label="Find a setting"
+            placeholder="Find a setting"
+            data-testid="settings-search"
+            value={search}
+            onChange={(e) => useSettingsStore.setState({ search: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') useSettingsStore.setState({ search: '' });
+            }}
+          />
+        </InputGroup>
       </SidebarHeader>
       <SidebarScrollRegion>
         <nav aria-label="Settings" className="flex flex-col gap-0.5 px-2">

@@ -21,7 +21,8 @@ export function ToggleRow({ label, description, checked, onChange, testId, disab
       htmlFor={id}
       description={description}
       descriptionId={descriptionId}
-      error={error ? 'Still ' + (checked ? 'on' : 'off') + '. ' + error : null}
+      error={error}
+      kept={checked ? 'still on' : 'still off'}
     >
       <Switch
         id={id}
