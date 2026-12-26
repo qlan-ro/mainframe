@@ -7,6 +7,7 @@ import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 import {
   noteSessionKey,
   pendingGroups,
+  removePending,
   usePendingNotesStore,
   type PendingGroup,
 } from '@/features/editor/inline-comments/pending-notes-store';
@@ -30,7 +31,7 @@ export const boundOf = (threadId: string, from?: DraftCfg): BoundContent => ({
 export function takeBound(threadId: string, from?: DraftCfg): BoundContent {
   const bound = boundOf(threadId, from);
   useDraftContent.getState().clear(threadId);
-  usePendingNotesStore.getState().clearThread(threadId);
+  removePending(threadId, bound.pending ?? []);
   useSessionReferences.getState().clear(threadId);
   return bound;
 }

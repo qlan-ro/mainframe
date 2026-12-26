@@ -68,7 +68,7 @@ export function change(
   const current = getRecord(id);
   if (!current || current.token !== token || !states.includes(current.state)) return;
   const updated = { ...current, ...edit(current), by: current.by, id: current.id, token: keep ? token : undefined };
-  const removed = current.temporary !== false || updated.temporary === false || erase(current.id);
+  const removed = updated.temporary !== true || current.temporary === true || erase(current.id);
   const next = removed ? write(updated) : { ...updated, unsaved: true as const };
   if (durable && next.unsaved) return;
   if (!next.unsaved && current.unsaved) forgetLegacy(current.id);
@@ -106,7 +106,7 @@ export function onLeft(watcher: Left) {
   return () => void watchers.delete(watcher);
 }
 function leave(record: OutboxRecord, accepted = false) {
-  if (canWrite() && record.temporary === false && (!forgetLegacy(record.id) || !erase(record.id))) return false;
+  if (canWrite() && record.temporary !== true && (!forgetLegacy(record.id) || !erase(record.id))) return false;
   useOutbox.setState({ records: all().filter((r) => r.id !== record.id) });
   for (const watcher of watchers) watcher(record, accepted);
   return true;

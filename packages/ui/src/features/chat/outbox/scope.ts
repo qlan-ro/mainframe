@@ -14,7 +14,10 @@ export function scope(chat: string, port = 0, worker = getActiveDaemon().id, clo
 }
 export type Scope = ReturnType<typeof scope>;
 
-export function belongs(record: Pick<OutboxRecord, 'worker' | 'account' | 'database'>, place: Scope) {
+export function belongs(
+  record: Pick<OutboxRecord, 'worker' | 'account' | 'database'>,
+  place: Pick<Scope, 'worker' | 'account' | 'database'>,
+) {
   return (
     record.worker === place.worker &&
     record.account === place.account &&
@@ -29,7 +32,7 @@ export function isHere(record: OutboxRecord, chat?: string): boolean {
 export function watchOwner() {
   const place = scope('');
   const generation = draftGeneration('');
-  return () => generation === draftGeneration('') && place.cloud === cloudId() && belongs(place, scope(''));
+  return () => generation === draftGeneration('') && belongs(place, scope(''));
 }
 
 export function requireOwner(current: () => boolean) {

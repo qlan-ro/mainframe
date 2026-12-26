@@ -1,3 +1,4 @@
+import { movePendingNotes } from '@/features/editor/inline-comments/pending-notes-store';
 import { chosenFileFor, useFileReferences, type ChosenFile } from '@/features/chat/file-reference/file-reference-store';
 import {
   boundSummary,
@@ -24,7 +25,12 @@ export function moveDraft(
   to: DraftPlace | undefined,
   apply: () => void,
 ): void {
-  if (!from || (to && samePlace(from, to))) return apply();
+  if (!from) return apply();
+  if (to && samePlace(from, to)) {
+    apply();
+    movePendingNotes(threadId, from, getDraftConfig(threadId));
+    return;
+  }
   const bound = takeBound(threadId, from);
   const file = chosenFileFor(threadId);
   useFileReferences.getState().clear(threadId);

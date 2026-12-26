@@ -1,6 +1,6 @@
 /** Where a draft would run, as far as its captures and annotations care. */
 import { useProjectsStore } from '@/store/projects';
-import { scope } from '@/features/chat/outbox/scope';
+import { belongs, scope } from '@/features/chat/outbox/scope';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 import { draftGeneration } from './draft-generation';
 import { getDraftConfig, type DraftCfg } from '../runtime/draft-config';
@@ -30,14 +30,13 @@ export function placeName(setup: DraftCfg): string | undefined {
 }
 
 export function draftPlace(thread: string, knownSession?: string) {
-  const { account, worker, cloud, database } = scope(thread);
+  const { account, worker, database } = scope(thread);
   const controller = chatControllerRegistry.get(thread);
   const chat = controller?.getState?.().chatConfig;
   const setup = getDraftConfig(thread);
   return {
     account,
     worker,
-    cloud,
     database,
     thread,
     generation: draftGeneration(thread),
@@ -57,8 +56,10 @@ export function watchPlace(thread: string, knownSession?: string) {
   return () => {
     const after = draftPlace(thread, knownSession);
     // An offloaded session can finish loading its fixed checkout while Edit reads its files.
+    if (!belongs(before, after)) return false;
     return fields.every(
       (key) =>
+        key === 'database' ||
         (knownSession &&
           before[key] === undefined &&
           before.project === undefined &&

@@ -1,14 +1,16 @@
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
-import { getDraftConfig } from '../runtime/draft-config';
+import { isDraftOpening } from './draft-opening';
+import { getDraftConfig, wasTemporary } from '../runtime/draft-config';
 import { useWorkerSessions } from '../runtime/worker-sessions';
 
 export function temporaryAt(chat: string, worker = getActiveDaemon().id): boolean | undefined {
   const active = worker === getActiveDaemon().id;
   if (isDraftSessionId(chat)) {
     const setup = active && getDraftConfig(chat);
-    return setup ? setup.temporary === true : undefined;
+    if (setup) return setup.temporary === true;
+    return active && !isDraftOpening(chat) ? wasTemporary(chat) : undefined;
   }
   const open = active && chatControllerRegistry.get(chat)?.getState().chatConfig;
   if (open) return open.temporary === true;

@@ -1,0 +1,100 @@
+import {
+  client,
+  flush,
+  switchTo,
+  LOCAL,
+  main,
+  openDraft,
+  openSession,
+  REMOTE,
+  visit,
+  mount,
+  toasts,
+} from './draft-switch-fixture';
+import { waitingDrafts } from '../draft-carry';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { useAuiState } from '@assistant-ui/react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { useCloudAccount } from '@/features/cloud/account';
+import { getProviderSettings } from '@/lib/api/settings';
+import { saveRestartDrafts } from '@/features/chat/runtime/restart-drafts';
+import { readAll } from '@/features/chat/outbox/disk';
+import { patchDraftConfig, getDraftConfig } from '../../runtime/draft-config';
+import { useOpenNewThreadDraft } from '../use-open-new-thread-draft';
+import { DraftTask } from '../DraftTask';
+
+vi.mock('@/lib/api/adapters', () => ({
+  getEffectiveModel: async () => null,
+  getAdapters: async () => [
+    { id: 'claude', installed: true, capabilities: {}, models: [{ id: 'opus', label: 'Opus', isDefault: true }] },
+  ],
+}));
+vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn(async () => ({})) }));
+
+function New() {
+  const open = useOpenNewThreadDraft();
+  const id = useAuiState((s) => s.threads.mainThreadId);
+  return (
+    <TooltipProvider>
+      <button onClick={() => void open({ projectId: 'p1' })}>New in P1</button>
+      <DraftTask threadId={id} />
+    </TooltipProvider>
+  );
+}
+afterEach(() => useCloudAccount.setState({ account: null }));
+
+async function begin() {
+  fireEvent.click(screen.getByText('New in P1'));
+  await flush();
+  await waitFor(() =>
+    expect(
+      getDraftConfig(main())?.projectId,
+      toasts.error.mock.calls
+        .flat()
+        .map((a) => a.description ?? a)
+        .join(),
+    ).toBe('p1'),
+  );
+}
+
+it('opens a local draft when the account arrives with the project settings', async () => {
+  mount(<New />);
+  await flush();
+  vi.mocked(getProviderSettings).mockImplementationOnce(async () => {
+    useCloudAccount.setState({ account: { profile: { id: 'me' } } as never });
+    return {} as never;
+  });
+  await begin();
+  expect(toasts.error).not.toHaveBeenCalled();
+});
+
+it('keeps the task tile after visiting another worker then choosing New in the same project', async () => {
+  const id = await openDraft(<New />);
+  act(() => patchDraftConfig(id, { taskKey: 'todo:1', task: { title: 'Water plants', prompt: 'Water the ferns' } }));
+  expect(screen.getByText('Water plants')).toBeVisible();
+  await openSession();
+  await visit(REMOTE);
+  await act(async () => void (await client.threads.switchToNewThread()));
+  await act(async () => switchTo(LOCAL, { carry: 'always' }));
+  await flush();
+  await openSession();
+  expect(waitingDrafts()).toHaveLength(1);
+  await act(async () => {
+    fireEvent.click(screen.getByText('New in P1'));
+    await new Promise((r) => setTimeout(r, 40));
+  });
+  await flush();
+  expect(getDraftConfig(main())?.projectId).toBe('p1');
+  expect(screen.getByText('Water plants')).toBeVisible();
+});
+
+it('saves text written before picking a project', async () => {
+  mount();
+  await flush();
+  await act(async () => void (await client.threads.switchToNewThread()));
+  await flush();
+  await act(async () => client.composer.setText('choose later'));
+  act(() => void saveRestartDrafts());
+  expect(readAll()).toMatchObject([{ draft: { text: 'choose later' } }]);
+});

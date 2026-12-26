@@ -1,0 +1,75 @@
+import { act, fireEvent, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { useFileNotes } from '@/features/editor/inline-comments/use-file-notes';
+import { InlineCommentWidget } from '@/features/editor/inline-comments/InlineCommentWidget';
+import { usePreviewCapture } from '@/features/preview/use-preview-capture';
+import { PreviewCaptureCluster } from '@/features/preview/PreviewCaptureCluster';
+import { fakePreviewHandle } from '@/features/preview/__tests__/fake-preview-handle';
+import { useActiveBasesStore } from '@/store/active-bases-store';
+import { usePlaceDraftNotes } from '@/features/review/use-place-draft-notes';
+import { SendControls } from '@/features/chat/composer/send/SendControls';
+import { useSubmitComposition } from '@/features/chat/composer/segments/use-submit-composition';
+import { ComposerPrimitive } from '@assistant-ui/react';
+
+export const preview = fakePreviewHandle();
+export function Preview() {
+  const capture = usePreviewCapture(preview.handle, true);
+  return <PreviewCaptureCluster isRunning {...capture} />;
+}
+
+export async function capture() {
+  const inspect = screen.getByTestId('preview-toolbar-inspect');
+  fireEvent.click(inspect);
+  await act(async () => void fireEvent.keyDown(inspect, { key: 'Enter' }));
+}
+
+export function project(projectId = 'p1') {
+  act(() => useActiveBasesStore.setState({ tree: { projectId, daemonId: 'local', port: 1, draftFolder: undefined } }));
+}
+
+export function FileEditor() {
+  const model = useFileNotes({ filePath: 'a.ts', source: 'hello' });
+  const [note] = model.notes;
+  return note ? (
+    <InlineCommentWidget
+      text={note.text}
+      onTextChange={(text) => model.setText(note.id, text)}
+      onSave={() => model.addToMessage(note.id)}
+      onClose={() => model.closeNote(note.id)}
+      onDelete={() => model.deleteNote(note.id)}
+    />
+  ) : (
+    <button onClick={() => model.addNote({ startLine: 1, endLine: 1, lineContent: 'hello' })}>Comment</button>
+  );
+}
+
+export function Editor() {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button onClick={() => setOpen(!open)}>Toggle file</button>
+      {open && <FileEditor />}
+    </>
+  );
+}
+
+export function comment(text = 'unfinished') {
+  fireEvent.click(screen.getByText('Comment'));
+  fireEvent.change(screen.getByTestId('editor-comment-widget-input'), { target: { value: text } });
+}
+
+export function Controls() {
+  usePlaceDraftNotes(true);
+  const submit = useSubmitComposition();
+  return (
+    <ComposerPrimitive.Root
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <ComposerPrimitive.Input data-testid="field" />
+      <SendControls submit={submit} />
+    </ComposerPrimitive.Root>
+  );
+}
