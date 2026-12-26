@@ -10,7 +10,7 @@ related_targets: ["src/layout/AppSidebar.tsx"]
 Keep the virtualised list scannable by project and status.
 
 - Start with 100 recent sessions plus pins, restored tabs, active tasks and their parents. Load older sessions extends the list by 100. Search and Archived sessions look beyond the loaded rows.
-- Keep each session on one line. Show Pin and Archive on hover or focus. Keep activity visible and show Failed until read. Start the hover card with the latest known result.
+- Keep each session on one line. Show Pin and Archive on hover or focus. Keep activity visible and show Failed until read. Lead the card with the request or the last answer, including for sessions on other workers.
 - Nest a fork under its parent as soon as it appears, even when both chats are new. If a filter or pin separates them, keep the parent link in the fork's hover card.
 - Keep branch, PR, tags, provider, lineage and missing-checkout warnings in the hover card.
 - Keep permission and activity changes that arrive while the first page loads. Refresh after a disconnect to catch missed events.
@@ -20,8 +20,8 @@ Keep the virtualised list scannable by project and status.
 - Selecting the same daemon keeps a refresh in flight. Discard old results after a daemon switch.
 - Rename shows the title the daemon stored, trimmed and with whitespace collapsed, not the typed text.
 - A chat archived, deleted or discarded from any window, phone or ACP client leaves every window's list at once, whether that window has it open or not, and its held messages and unsent drafts go with it.
-- An idle session without a worktree leaves the list immediately. Undo cancels the archive before the worker discards anything. Ask before stopping work or archiving a session with a worktree. Leave deletion unchecked and enable it only after the worker confirms it is safe.
-- Open archived sessions from Search to read them. Offer Restore where the composer normally sits and keep any retry there.
+- An idle session without a worktree leaves the list and the open view immediately. Undo reopens it. After six seconds, archive it on the original worker only if it stayed unchanged. A running side chat counts as work. Ask before stopping work or archiving a session with a worktree. Leave deletion unchecked and enable it only after the worker confirms it is safe.
+- Name the speaker beside each conversation match. Show up to 100 archived matches and invite a narrower search. Open archived sessions from Search to read them. Offer Restore where the composer normally sits and keep any retry there.
 - Remove project says what is deleted for good and what comes back. When the row stands for copies on several computers, it names the one whose copy goes.
 - Find (⌘F) belongs to the active chat. From workspace-only mode, reveal chat first and preserve the selected workspace tab.
 
