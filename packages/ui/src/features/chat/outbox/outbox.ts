@@ -11,6 +11,7 @@ import { isWorkspace } from '@/lib/daemon/workspace';
 import { onWorkersForgotten } from '@/lib/unsent-shelf';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { useCloudAccount } from '@/features/cloud/account';
+import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 import { erase, PREFIX, read, readAll, write } from './disk';
 import { importHeldQueue } from './import-held-queue';
 import { orphaned, parsed, type OutboxRecord, type OutboxState } from './record';
@@ -167,6 +168,12 @@ export const clearPlaced = (chat: string): void =>
     recordsOf(chat).filter(({ state, by }) => state === 'placed' && by === thisWindow()),
     false,
   );
+
+/** What a message back in the box was the start of. The one sent from there carries it on; its words have the prompt. */
+export function setupInBox(chat: string): DraftCfg | undefined {
+  const placed = recordsOf(chat).find(({ state, by, setup }) => state === 'placed' && by === thisWindow() && setup);
+  return placed?.setup && { ...placed.setup, task: undefined };
+}
 
 // ── Drafts ───────────────────────────────────────────────────────────────────
 

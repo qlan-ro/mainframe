@@ -43,11 +43,10 @@ async function startCloudTask({ id, setup }: OutboxRecord): Promise<void> {
     if ((error as { status?: number }).status === 404) return undefined;
     throw error;
   });
-  if (found?.status === 'open') {
-    await account.api.updateIssue(project, issue, { revision: found.revision, status: 'in_progress' });
-    await refreshCloud();
-  }
+  const open = found?.status === 'open';
+  if (open) await account.api.updateIssue(project, issue, { revision: found.revision, status: 'in_progress' });
   drop(id);
+  if (open) await refreshCloud();
 }
 
 const waits = ({ state }: OutboxRecord) => state === 'uncertain' || state === 'accepted';

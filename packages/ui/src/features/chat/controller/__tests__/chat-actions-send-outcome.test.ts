@@ -10,12 +10,14 @@ import type { PromptOutcome } from '@qlan-ro/mainframe-client-core/controller/ac
 
 vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
+vi.mock('@/lib/api/chats', async (original) => ({ ...(await original()), cancelQueuedMessage: vi.fn() }));
 
 import { uploadAttachments } from '../../../../lib/api/attachments';
+import { cancelQueuedMessage } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
 import { retryChatMessage, sendChatMessage } from '../chat-actions';
 import { keyedMessageId } from '../keyed-message-id';
-import { holdParked } from '../remove-queued';
+import { holdParked, removeQueuedMessage } from '../remove-queued';
 import { CHAT, makeHost, ref } from './chat-action-kit';
 import { makeCompleteAttachment, makeMsg } from './acp-test-kit';
 
@@ -189,4 +191,16 @@ it('keeps the last edit and files when Stop still lists a message it already ret
 
   expect(held()).toMatchObject([{ content: 'after', attachmentIds: ['att-1', 'att-2'] }]);
   expect(recordsOf(CHAT)).toHaveLength(1);
+});
+
+it('does not take the removal of a queued message, after a lost reply, for its acceptance', async () => {
+  const rig = makeHost({ running: true });
+  const setup = { projectId: 'p1', adapterId: 'claude', taskKey: 'issue:p1:i1' } as const;
+  const id = add({ chat: CHAT, setup });
+  await sendChatMessage(rig.host, { ...makeMsg('task'), metadata: outboxMetadata(id) } as unknown as AppendMessage);
+  await rig.settle(0, { kind: 'uncertain', error: new Error('connection closed') });
+  vi.mocked(cancelQueuedMessage).mockResolvedValue('cancelled');
+  expect(await removeQueuedMessage(rig.host, await keyedMessageId(CHAT, rig.keys()[0]!))).toBe(true);
+  // An accepted one would stay until Cloud has moved its task.
+  expect(recordsOf(CHAT)).toEqual([]);
 });

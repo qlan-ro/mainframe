@@ -57,7 +57,7 @@ import { draftItemsOf, useDraftContent, useDraftItems } from '../draft-content/d
 import { prependSessionReferences } from '../../session-references/reference-line';
 import { expandSessionMentions } from '../../session-references/session-mention';
 import { sessionReferencesFor, useSessionReferences } from '../sessions/session-reference-store';
-import { add, clearPlaced, getRecord, outboxMetadata } from '../../outbox/outbox';
+import { add, clearPlaced, getRecord, outboxMetadata, setupInBox } from '../../outbox/outbox';
 import { useComposerSegments } from './segment-store';
 import { chosenFileFor, useFileReferences, withFileReference } from '../../file-reference/file-reference-store';
 import { refuseReference } from '../../file-reference/submit-guard';
@@ -105,7 +105,7 @@ function keepUnsent(threadId: string, composer: Composer, text: string) {
       attachments: [...readLiveComposerState(composer).attachments],
       references: Object.fromEntries(sessionReferencesFor(threadId)),
     },
-    setup: getDraftConfig(threadId),
+    setup: getDraftConfig(threadId) ?? setupInBox(chat),
   });
 }
 

@@ -66,7 +66,7 @@ export async function deliver(host: ChatActionHost, first: OutboxRecord, how: De
     await uploadOnce(host, id);
     assertLive(attempt.live);
     if (!isHere(first)) throw new Error('Another computer was opened before it was sent.');
-    const record = change(id, ['sending'], () => ({ written: true }));
+    const record = change(id, ['sending'], () => ({ written: true, messageId: undefined }));
     // Removed, or found in the conversation, while it waited.
     if (!record) return host.dispatch({ type: 'local.message.reconciled', clientId: id });
     await write(host, record, attempt, how.queueing);

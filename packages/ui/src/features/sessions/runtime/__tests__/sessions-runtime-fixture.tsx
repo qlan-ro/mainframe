@@ -22,32 +22,39 @@ const toast = vi.hoisted(() => ({
   dismissIfActive: vi.fn(),
 }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
+const connection = vi.hoisted(() => new Set<() => void>());
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {
     connected: true,
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
     onEvent: () => () => {},
-    subscribeConnection: () => () => {},
+    subscribeConnection: (listener: () => void) => {
+      connection.add(listener);
+      return () => connection.delete(listener);
+    },
   },
 }));
 const prompt = vi.hoisted(() => vi.fn());
+/** A fuller daemon than the one below, for a suite that drives its queue and its turns. */
+const facade = vi.hoisted(() => ({ current: undefined as object | undefined }));
 vi.mock('@/lib/daemon/acp-clients', () => ({
-  getAcpFacadeClient: () => ({
-    ensureConnected: async () => undefined,
-    onSessionUpdate: () => () => {},
-    onPermissionRequest: () => () => {},
-    onElicitationRequest: () => () => {},
-    onRequestCancelled: () => () => {},
-    onGap: () => () => {},
-    prompts: {
-      extensions: { delivery: ['hold', 'steer', 'steer_only'], attachmentIds: true },
-      start: prompt,
+  getAcpFacadeClient: () =>
+    facade.current ?? {
+      ensureConnected: async () => undefined,
+      onSessionUpdate: () => () => {},
+      onPermissionRequest: () => () => {},
+      onElicitationRequest: () => () => {},
+      onRequestCancelled: () => () => {},
+      onGap: () => () => {},
+      prompts: {
+        extensions: { delivery: ['hold', 'steer', 'steer_only'], attachmentIds: true },
+        start: prompt,
+      },
+      cancel: vi.fn(),
+      resume: async () => ({}),
+      respondPermission: vi.fn(),
     },
-    cancel: vi.fn(),
-    resume: async () => ({}),
-    respondPermission: vi.fn(),
-  }),
   resetAcpFacadeClients: vi.fn(),
 }));
 vi.mock('@/lib/daemon/acp-sessions', () => ({
@@ -80,7 +87,12 @@ import { DaemonPortProvider } from '../daemon-port-context';
 import { setDraftConfig, type DraftCfg } from '../draft-config';
 import { useSessionsThreadList } from '../use-sessions-thread-list';
 
-export { prompt, toast };
+export { facade, prompt, toast };
+/** The daemon is back: everything that waits for its connection asks again. */
+export const reconnect = async () => {
+  await act(async () => connection.forEach((listener) => listener()));
+  await flush();
+};
 export const PORT = 1;
 export const LOCAL = getActiveDaemon();
 export const SETUP: DraftCfg = {
@@ -170,8 +182,8 @@ export const draftRow = () => live.current.row;
 export const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
 export const text = () => aui().composer.getState().text;
 export const type = (value: string) => act(async () => aui().composer.setText(value));
-export const send = async () => {
-  await act(async () => live.current.submit());
+export const send = async (mode?: Parameters<SubmitComposition>[0]) => {
+  await act(async () => live.current.submit(mode));
   await flush();
 };
 export const region = (name: string) => within(screen.getByRole('region', { name }));
@@ -246,6 +258,7 @@ let created = 0;
 let inserted = 0;
 beforeEach(() => {
   vi.clearAllMocks();
+  facade.current = undefined;
   setActiveDaemon(LOCAL);
   resetOutbox();
   useDraftContent.setState({ byThread: {} });

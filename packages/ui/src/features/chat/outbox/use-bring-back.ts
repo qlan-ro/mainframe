@@ -4,11 +4,13 @@ import { useAui } from '@assistant-ui/react';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import { useChatExtras } from '../runtime/chat-extras';
+import { hasStash } from '../runtime/draft-stash';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { focusVisibleComposer } from '../composer/focus-composer';
 import { useHasDraft } from '../composer/segments/use-submit-composition';
 import { collect, editRecord, takeBack, type BoxHost } from './bring-back';
 import { inOrder } from './collection';
+import { writtenNow } from './open-composers';
 import { clearPlaced, useRecordsOf } from './outbox';
 import type { OutboxRecord } from './record';
 import { thisWindow } from './windows';
@@ -39,14 +41,20 @@ function useBox(): () => BoxHost | undefined {
   };
 }
 
+/** Its text went to another message box of the same chat, or is on its way there. */
+const movedOn = (threadId: string) =>
+  hasStash(threadId) ||
+  writtenNow().some((box) => box.threadId === threadId && (box.text !== '' || box.attachments.length > 0));
+
 /** Sent or cleared: from here on the message is wherever its text went. */
 function useBoxEmptied(chat: string): void {
+  const threadId = useActiveThreadId() ?? '';
   const hasDraft = useHasDraft();
   const before = useRef({ chat, hasDraft });
   useEffect(() => {
-    if (before.current.chat === chat && before.current.hasDraft && !hasDraft) clearPlaced(chat);
+    if (before.current.chat === chat && before.current.hasDraft && !hasDraft && !movedOn(threadId)) clearPlaced(chat);
     before.current = { chat, hasDraft };
-  }, [hasDraft, chat]);
+  }, [hasDraft, chat, threadId]);
 }
 
 export function useBringBack() {

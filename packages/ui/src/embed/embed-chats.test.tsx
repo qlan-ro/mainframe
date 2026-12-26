@@ -275,3 +275,21 @@ it('settles an unconfirmed message once the user removes it from the queue', asy
   expect(await command({ type: 'remove-queued', chatId: 'A', messageId })).toMatchObject({ ok: true });
   expect(reported.get('A')).toEqual([]);
 });
+
+it('takes the Retry off an unconfirmed message once the conversation shows it', async () => {
+  await command({ type: 'send', key: 'lost', chatId: 'A', text: 'ship it' });
+  acp.promptCalls[0]!.refuse({ message: 'socket closed' });
+  await flushMicrotasks();
+  render(<Page controller={created[0]!} />);
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+
+  const containerId = await keyedMessageId('A', 'lost');
+  const _meta = { '_mainframe.dev': { containerId } };
+  await act(async () => {
+    acp.emitUpdate('A', { ...userMessageUpdate(`message:0:top:${containerId}`, 'ship it'), _meta } as never);
+    await flushMicrotasks();
+  });
+  await vi.waitFor(() => expect(screen.getAllByText('ship it')).toHaveLength(1));
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(reported.get('A')).toEqual([]);
+});
