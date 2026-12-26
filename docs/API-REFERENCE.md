@@ -333,6 +333,7 @@ through the `ChatManager` facade (enriched with `displayStatus` /
 | `GET /api/projects/{projectId}/chats` | List a project's chats | — | `Chat[]` |
 | `GET /api/chats/{id}` | Get one chat | — | `Chat` |
 | `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses or that holds unsaved work | — | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `refused`); `409` when the chat's or its side chat's session will not stop, and nothing is archived |
+| `POST /api/chats/{id}/archive-idle` | Archive a chat that is idle and still what the person saw, checked and archived in one step. The side chat is deleted, the worktree stays | `IdleArchiveRequest`: `{ expectedUpdatedAt, sideChat, keepWorktree }` | `ok_empty`; `409` when the chat, its side chat or its worktree is another one now, when either works or waits, and for an unknown chat |
 | `POST /api/chats/{id}/discard` | Discard a temporary chat, and its side chat first | — | `ok_empty`; `404` for an unknown chat; `409` for a chat that is not temporary, or whose session will not stop, and the chat is kept |
 | `POST /api/chats/{id}/unarchive` | Unarchive a chat | — | `ok_empty` |
 | `GET /api/chats/{id}/messages` | Full message history | — | `ChatMessage[]` |

@@ -30,7 +30,7 @@ it('takes an idle session off the list at once, and archives it when the Undo ti
   expect(screen.getByTestId('toast')).toHaveTextContent('Session archived');
   expect(archives()).toEqual([]);
   await pass(2000);
-  expect(archives()).toEqual(['POST /api/chats/Plans/archive']);
+  expect(archives()).toEqual(['POST /api/chats/Plans/archive-idle']);
   expect(row('Plans')).toBeNull();
   expect(row('Notes')).toBeVisible();
 });
@@ -126,7 +126,7 @@ it('keeps a side chat that was used while the connection was down', async () => 
     chat.id === 'aside' ? { ...chat, updatedAt: '2026-12-01T11:00:00.000Z' } : chat,
   );
   await pass(6000);
-  expect(archives()).toEqual([]);
+  expect(stored('Plans')?.status).toBe('active');
   expect(stored('aside')).toBeDefined();
   expect(row('Plans')).toBeVisible();
 });
@@ -138,7 +138,7 @@ it('gives each of several sessions its own Undo time, one after the other', asyn
   await pass(5000);
   expect([row('Plans'), row('Notes')]).toEqual([null, null]);
   await pass(2000);
-  expect(archives()).toEqual(['POST /api/chats/Plans/archive']);
+  expect(archives()).toEqual(['POST /api/chats/Plans/archive-idle']);
   await press('Undo');
   await pass(20_000);
   expect(archives()).toHaveLength(1);
@@ -151,7 +151,7 @@ it('archives on the worker the session is on after switching to another', async 
   await pass(1000);
   await act(async () => void switchServer('den'));
   await pass(8000);
-  expect(archives()).toEqual(['POST /api/chats/Plans/archive']);
+  expect(archives()).toEqual(['POST /api/chats/Plans/archive-idle']);
   expect(other.changes).toEqual([]);
 });
 

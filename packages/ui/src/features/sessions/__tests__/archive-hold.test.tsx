@@ -10,6 +10,11 @@ import { chat, installWorkers, project, show, workers } from './workers-fixture'
 const { local, den } = workers;
 const current = () => screen.getByTestId('on-screen').textContent;
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const ARCHIVED = `POST /api/chats/own/archive-idle ${JSON.stringify({
+  expectedUpdatedAt: chat('own', 'Plans', 'p', 20).updatedAt,
+  sideChat: null,
+  keepWorktree: null,
+})}`;
 
 beforeEach(async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -63,7 +68,7 @@ it('archives on the original worker after switching away', async () => {
   await waitFor(() => expect(current()).toBe('den/other'));
   expect(local.changes).toEqual([]);
   await pass(6100);
-  expect(local.changes).toEqual(['POST /api/chats/own/archive']);
+  expect(local.changes).toEqual([ARCHIVED]);
   expect(den.changes).toEqual([]);
 });
 
@@ -91,9 +96,22 @@ it('keeps the session if its side chat ran and finished during Undo', async () =
   expect(screen.getByTestId('worker-session-den-other')).toBeInTheDocument();
 });
 
+it.each([false, true])('keeps a side chat that was used with no word of it (remote %s)', async (remote) => {
+  const worker = remote ? den : local;
+  worker.chats[0]!.sideChatId = 'aside';
+  worker.chats.push(
+    chat('aside', 'Aside', worker.projects[0]!.id, 40, { temporary: true, parentChatId: worker.chats[0]!.id }),
+  );
+  await archive(remote);
+  await pass(1000);
+  worker.chats[1]!.updatedAt = new Date().toISOString();
+  await pass(6100);
+  expect(worker.chats[0]!.status).toBe('active');
+});
+
 it('keeps the row out of the list after the archive completes', async () => {
   await archive();
   await pass(6100);
-  expect(local.changes).toEqual(['POST /api/chats/own/archive']);
+  expect(local.changes).toEqual([ARCHIVED]);
   expect(screen.queryByTestId('sessions-row')).toBeNull();
 });

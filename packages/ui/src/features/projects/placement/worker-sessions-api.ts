@@ -3,7 +3,7 @@ import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
 import { createTagsApi, type TagPatch } from '@qlan-ro/mainframe-client-core/api/tags';
 import type { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { acpSocketUrl } from '@qlan-ro/mainframe-client-core';
-import type { TagColor } from '@qlan-ro/mainframe-types';
+import type { IdleArchiveRequest, TagColor } from '@qlan-ro/mainframe-types';
 import { browserQuery } from '@/lib/api/browser-query';
 import { AcpFacadeClient } from '@/lib/daemon/acp-client';
 
@@ -42,8 +42,8 @@ export function workerSessionsApi(
       ),
     rename: (chatId: string, adapterId: string, title: string) => setTitle(endpoint, adapterId, chatId, title),
     pin: (chatId: string, pinned: boolean) => call(chats.pinChat(0, chatId, pinned)),
-    archive: (chatId: string, deleteWorktree: boolean, expectedUpdatedAt?: string) =>
-      call(chats.archiveChat(0, chatId, deleteWorktree, expectedUpdatedAt)),
+    archive: (chatId: string, deleteWorktree: boolean) => call(chats.archiveChat(0, chatId, deleteWorktree)),
+    archiveIdle: (chatId: string, seen: IdleArchiveRequest) => call(chats.archiveIdleChat(0, chatId, seen)),
     discard: (chatId: string) => call(chats.discardChat(0, chatId)),
     setTags: (chatId: string, names: string[]) => call(tags.setChatTags(0, chatId, names)),
     tags: {

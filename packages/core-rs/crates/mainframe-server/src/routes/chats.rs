@@ -42,7 +42,7 @@ pub(crate) async fn get_one(State(ctx): State<Arc<AppCtx>>, Path(id): Path<Strin
 
 #[path = "archive_chat.rs"]
 mod archive_chat;
-use archive_chat::archive;
+use archive_chat::{archive, archive_idle};
 
 async fn messages(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
     let cm = &ctx.chat.chat_manager;
@@ -262,6 +262,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/projects/{projectId}/chats", get(list_for_project))
         .route("/api/chats/{id}", get(get_one))
         .route("/api/chats/{id}/archive", post(archive))
+        .route("/api/chats/{id}/archive-idle", post(archive_idle))
         .route("/api/chats/{id}/messages", get(messages))
         .route("/api/chats/{id}/workflow-runs", get(workflow_runs))
         .route(
