@@ -1,4 +1,3 @@
-/** Find through the daemon's history search, which also knows the messages that are not loaded. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { HistorySearchResult } from '@qlan-ro/mainframe-types';
@@ -34,7 +33,6 @@ const ui = (
   </>
 );
 
-/** Puts a message in the chat column, as if its window had loaded. */
 function mountMessage(id: string, itemId = id) {
   const column = document.createElement('div');
   column.dataset.chatColumn = '';
@@ -58,7 +56,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// The virtualized list is asked again once the row has mounted; the rows of the plain list are all real.
 it.each([
   ['virtualized', 2],
   ['plain', 1],
@@ -130,6 +127,9 @@ it('says that search needs a newer daemon on the plain list, which has no in-pag
   useUiPrefs.setState({ transcriptScroller: 'plain' });
   f.canSearch = false;
   render(ui);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Search needs a newer daemon');
+  act(() => find().close());
+  act(() => find().open());
   expect(await screen.findByRole('alert')).toHaveTextContent('Search needs a newer daemon');
   expect(f.search).not.toHaveBeenCalled();
 });
