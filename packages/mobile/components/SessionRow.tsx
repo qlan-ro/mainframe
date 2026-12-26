@@ -1,3 +1,4 @@
+import { FadingName } from './ui/fading-name';
 import { sessionsBenchEnabled, sessionsProbe } from '../gallery/sessions-probe';
 import { View, TouchableOpacity, Pressable, type AccessibilityActionEvent } from 'react-native';
 import { Text } from './ui/text';
@@ -126,13 +127,12 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
           activeOpacity={0.7}
         >
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text
-              numberOfLines={1}
+            <FadingName
               className="font-semibold text-mv-text"
               style={{ fontSize: 16, lineHeight: 21, letterSpacing: -0.2 }}
             >
               {session.title}
-            </Text>
+            </FadingName>
             <View className="flex-row items-center" style={{ gap: 6, marginTop: 3 }}>
               {session.attention ? (
                 <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.amber }} />

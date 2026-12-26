@@ -14,14 +14,8 @@ import { listedThreadItemsToSessionItems } from '@qlan-ro/mainframe-client-core/
 import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import type { SessionRowVM } from '../components/SessionRow';
 
-export type PhoneChat = Chat & {
-  waitingReason?: 'permission' | 'question' | 'plan';
-  requiresFullReview?: boolean;
-  failedAt?: string;
-};
-
 export function listedMobileSessions(
-  chats: PhoneChat[],
+  chats: Chat[],
   listedAutomationIds: ReadonlySet<string> = new Set(),
   seen: ReadonlyMap<string, string> = new Map(),
 ) {
