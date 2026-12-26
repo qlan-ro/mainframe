@@ -67,7 +67,7 @@ test.describe('windowed history lifecycle', () => {
     await page.getByTestId('thread-find-input').fill('Needle turn 234');
     await expect(page.getByTestId('find-bar')).toContainText('1 of 1');
     await page.getByTestId('thread-find-next').click();
-    await expect(page.getByText('Needle turn 234', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('chat-thread-viewport').getByText('Needle turn 234', { exact: true })).toBeVisible();
     expect(wire.pageRequests).toBe(pages);
   });
 
@@ -97,7 +97,7 @@ test.describe('windowed history lifecycle', () => {
     await page.getByTestId('thread-find-input').fill('Tool summary 2/0');
     await expect(page.getByTestId('find-bar')).toContainText('1 of 1');
     await page.getByTestId('thread-find-next').click();
-    await expect(page.getByText('Tool summary 2/0', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('chat-thread-viewport').getByText('Tool summary 2/0', { exact: true })).toBeVisible();
     await expect(page.getByTestId(testId!)).not.toBeInViewport();
     const pages = wire.pageRequests;
     await page.getByTestId('thread-find-input').fill('Tool summary 249/0');

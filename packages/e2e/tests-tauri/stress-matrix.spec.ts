@@ -170,6 +170,7 @@ test.describe('§ADR stress matrix — combined run', () => {
     ws.release();
     await waitForFacadeReconnect(page, ws, preRelease);
     await unsent.getByTestId('composer-unsent-retry').click();
+    await expect(unsent).toHaveCount(0);
     await expect(page.getByText('DEDUP-ACK', { exact: false })).toBeVisible({ timeout: 30_000 });
     await waitForIdle(page);
     await expect(probe).toHaveCount(1);
@@ -184,7 +185,7 @@ test.describe('§ADR stress matrix — combined run', () => {
       await page.getByTestId('thread-find-input').fill(text);
       await expect(page.getByTestId('find-bar')).toContainText('1 of 1');
       await page.getByTestId('thread-find-next').click();
-      await expect(page.getByText(text, { exact: false })).toHaveCount(1);
+      await expect(viewport.getByText(text, { exact: false })).toHaveCount(1);
     }
     // The four legacy re-seed paths collapsed into resume replay: history never rides
     // GET /api/chats/:id/messages on the facade path, drops or not.

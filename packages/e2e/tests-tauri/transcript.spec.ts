@@ -224,18 +224,21 @@ test.describe('§transcript — thread turn', () => {
     await expect(input).toBeFocused();
 
     await input.fill('deliberately');
-    await expect(findBar).toContainText('12/12', { timeout: 3_000 });
+    await expect(findBar).toContainText('12 of 12', { timeout: 3_000 });
 
+    const results = page.getByTestId('chat-find-results');
+    await expect(results.locator('button[aria-current=true]')).toContainText('deliberately');
     await input.press('Enter');
+    await expect(results).toBeHidden();
     await expect.poll(() => page.getByTestId('chat-thread-viewport').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-    await expect(findBar).toContainText('12/12');
+    await expect(findBar).toContainText('12 of 12');
 
     await input.press('Enter');
-    // Exact, since "11/12" contains "1/12".
-    await expect(findBar.getByText('1/12', { exact: true })).toBeVisible();
+    // Exact, since "11 of 12" contains "1 of 12".
+    await expect(findBar.getByText('1 of 12', { exact: true })).toBeVisible();
 
     await input.press('Shift+Enter');
-    await expect(findBar).toContainText('12/12');
+    await expect(findBar).toContainText('12 of 12');
 
     await input.press('Escape');
     await expect(findBar).toBeHidden();
