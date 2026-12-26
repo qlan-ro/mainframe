@@ -104,7 +104,7 @@ function SelectionHeader({
 }
 
 function SelectionRow(props: NoteTileProps) {
-  const { testId, subject, preview, note, editing, setEditing, remove } = props;
+  const { testId, subject, excerpt, preview, note, editing, setEditing, remove } = props;
   const control = useRef<HTMLButtonElement>(null);
   const close = (escape: boolean) => {
     setEditing(false);
@@ -126,7 +126,7 @@ function SelectionRow(props: NoteTileProps) {
       />
       {editing ? (
         <div className="space-y-1">
-          {preview}
+          {(!excerpt || excerpt.includes('\n')) && preview}
           <NoteInput {...props} close={close} placeholder="Add a message…" />
         </div>
       ) : (

@@ -153,7 +153,7 @@ it('opens new selections inline and returns to the message without grouping the 
   const input = screen.getByTestId('composer-note-input');
   expect(input).toHaveFocus();
   expect(screen.getAllByTestId('composer-code-tile')[1]).toContainElement(input);
-  expect(screen.getByLabelText('Selected lines')).toHaveTextContent('32let reset = true;');
+  expect(screen.getAllByText('let reset = true;')).toHaveLength(1);
   fireEvent.change(input, { target: { value: 'Separate' } });
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(screen.getByTestId('chat-composer-input')).toHaveFocus();

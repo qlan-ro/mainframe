@@ -79,9 +79,8 @@ function ControlsPanel({
   autoAllowed?: boolean;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 border-t px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 border-t px-4 py-3">
       <PlanExecModeControl value={execMode} onChange={setExecMode} autoAllowed={autoAllowed} />
-      <div className="flex-1" />
       <PlanClearContextCheck checked={clearContext} onChange={setClearContext} />
     </div>
   );
