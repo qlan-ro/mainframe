@@ -25,8 +25,8 @@ function PathLinks({ title, parent, project }: PathProps) {
     <div className="flex min-w-0 shrink items-center text-muted-foreground empty:hidden @max-[26rem]/trailing:hidden">
       {title.projectName && (
         <>
-          <Button variant="ghost" size="sm" className="max-w-[18cqi] min-w-0 px-1" onClick={project}>
-            <FadeLabel>{title.projectName}</FadeLabel>
+          <Button variant="ghost" size="sm" className="max-w-[18cqi] min-w-0 shrink px-1 font-normal" onClick={project}>
+            <FadeLabel tooltipDelay={600}>{title.projectName}</FadeLabel>
           </Button>
           /
         </>
@@ -36,13 +36,13 @@ function PathLinks({ title, parent, project }: PathProps) {
           <Button
             variant="ghost"
             size="sm"
-            className="max-w-[18cqi] min-w-0 px-1"
+            className="max-w-[18cqi] min-w-0 shrink px-1 font-normal"
             data-testid="session-action-parent"
             disabled={!parent.onActivate}
             aria-label={'Open parent session. ' + parent.text}
             onClick={parent.onActivate}
           >
-            <FadeLabel>{parent.name ?? parent.text}</FadeLabel>
+            <FadeLabel tooltipDelay={600}>{parent.name ?? parent.text}</FadeLabel>
           </Button>
           /
         </>
@@ -143,7 +143,7 @@ function NamedSession({ title, item }: { title: ConversationTitle; item: Session
         }}
         extra={<MoreActions {...path} narrow={narrow} />}
       >
-        <div className="flex min-w-0 items-center">
+        <div className="flex min-w-0 items-center rounded-md data-[state=open]:bg-sidebar-accent">
           <TitleButtons anchor={anchor} more={more} title={title} />
         </div>
       </SessionContextMenu>
@@ -168,9 +168,9 @@ function TitleButtons({
         size="sm"
         aria-haspopup="menu"
         onClick={showMenu}
-        className="min-w-0 gap-1 px-2 text-body"
+        className="min-w-0 shrink gap-1 px-2 text-body"
       >
-        <FadeLabel>{title.name}</FadeLabel>
+        <FadeLabel tooltipDelay={600}>{title.name}</FadeLabel>
         <ChevronDown className="@max-[26rem]/trailing:hidden" />
       </Button>
       <TitleBarButton

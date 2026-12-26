@@ -67,14 +67,14 @@ function SessionHeader() {
   return (
     <>
       <div className="flex min-w-0 flex-1">
-        {(title.kind === 'session' || title.kind === 'bot') && title.chatId ? (
+        {title.kind === 'session' && title.chatId ? (
           <SessionTitle key={title.chatId} title={title} />
         ) : (
           <ConversationTitleButton title={title} />
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1 empty:hidden">
-        <SessionActions collapse={title.kind === 'session' || title.kind === 'bot'} />
+        <SessionActions collapse={title.kind === 'session'} />
       </div>
       {title.kind === 'project' && title.projectId && (
         <ProjectTools projectId={title.projectId} chatId={title.chatId} />

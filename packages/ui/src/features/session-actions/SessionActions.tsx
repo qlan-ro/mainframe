@@ -6,7 +6,7 @@ import { useShareAction } from '../branch-view/use-share-action';
 import { ActionIcon } from './ActionIcon';
 import { useHandOffAction, useOpenChatId } from './use-hand-off-action';
 
-function Share({ chatId, menu }: { chatId: string; menu: boolean }) {
+function Share({ chatId, menu, specialist }: { chatId: string; menu: boolean; specialist: boolean }) {
   const { label, state, run, hasReaders } = useShareAction(chatId);
   const shared = state.kind === 'shared' || (state.kind === 'unavailable' && state.shared);
   const reason = state.kind === 'unavailable' ? state.reason : undefined;
@@ -22,18 +22,18 @@ function Share({ chatId, menu }: { chatId: string; menu: boolean }) {
       </ContextMenuItem>
     );
   }
-  if (!shared) return null;
+  if (!shared && !(specialist && hasReaders)) return null;
   return (
     <ActionIcon
       label={label}
       reason={reason}
       hint={state.kind === 'shared' ? state.note : undefined}
-      lit
+      lit={!!shared}
       testId="session-action-share"
       onClick={run}
     >
       <UsersRound className="@max-[26rem]/trailing:fill-current" />
-      <span className="max-w-[22cqi] truncate @max-[26rem]/trailing:hidden">{label}</span>
+      {shared && <span className="max-w-[22cqi] truncate @max-[26rem]/trailing:hidden">{label}</span>}
     </ActionIcon>
   );
 }
@@ -59,11 +59,12 @@ export function SessionActions({
   collapse?: boolean;
 }) {
   const chatId = useOpenChatId();
-  const own = !!useDirectBot(chatId)?.coordinator;
+  const bot = useDirectBot(chatId);
+  const own = !!bot?.coordinator;
   return (
     <>
       {menu && chatId && !own && <HandOff chatId={chatId} />}
-      {chatId && !own && <Share chatId={chatId} menu={menu} />}
+      {chatId && !own && <Share chatId={chatId} menu={menu} specialist={!!bot} />}
       {(!menu || narrow) && <SideChatToggle menu={menu} collapse={collapse} />}
     </>
   );
