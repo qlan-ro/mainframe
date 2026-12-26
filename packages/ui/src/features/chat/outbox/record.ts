@@ -59,6 +59,8 @@ export interface OutboxRecord {
   readonly maybe?: true;
   readonly reason?: string;
   readonly remedy?: PromptRemedy;
+  /** Not a message that was sent, but what stood in the message box when its chat went on the move. */
+  readonly box?: true;
   /** Names of what a restart lost: files not uploaded, and a referenced file. */
   readonly lost?: readonly string[];
   /** The storage refused it: it lives as long as this window. */
@@ -97,13 +99,13 @@ function lostNames({ message, draft, lost = [] }: OutboxRecord): string[] {
 export function stored(record: OutboxRecord, room: number): string | undefined {
   if (record.temporary !== false) return undefined;
   const { id, account, worker, chat, key, state, at, rev, by, projectId, messageId, message, draft } = record;
-  const { first, queued, stopped, bubble, written, maybe, reason, remedy, setup } = record;
+  const { first, queued, stopped, bubble, box, written, maybe, reason, remedy, setup } = record;
   const lost = lostNames(record);
   const delivery = message?.sendMeta?.delivery;
   const { items, sources } = packSources((draft?.items ?? []).map(storedItem), room);
   return JSON.stringify({
     ...{ id, account, worker, chat, key, state, at, rev, by, projectId, messageId, temporary: false },
-    ...{ first, queued, stopped, bubble, written, maybe, reason, remedy, setup: storedSetup(setup) },
+    ...{ first, queued, stopped, bubble, box, written, maybe, reason, remedy, setup: storedSetup(setup) },
     ...(lost.length > 0 && { lost }),
     ...(sources.length > 0 && { sources }),
     ...(message && {

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { UnseenContent } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
@@ -5,6 +6,7 @@ import { TriangleAlert } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
+import type { LeftBehind } from '../sessions/new-thread/unsent-in-chat';
 import { ProblemAlert } from './ProblemAlert';
 import { sizeProblem } from './review-rules';
 import type { Keeping } from './SecretFiles';
@@ -20,26 +22,43 @@ interface ReviewContentsProps {
   withdraws?: string;
   /** The composer holds a message that won't go along. */
   unsent?: boolean;
-  /** Of the message that goes along, what points into the files here and stays: “2 captures and 1 code note”. */
-  stays?: string;
+  /** What a message that goes along to another worker leaves here, or may lose on the way. */
+  left?: LeftBehind;
   nextStep?: string;
   /** Something was changed, and the answer for that is on its way. */
   checking?: boolean;
   keeping?: Keeping;
 }
 
-function StaysHere({ title, advice, testId }: { title: string; advice: string; testId: string }) {
+function StaysHere({ title, testId, children }: { title: string; testId: string; children: ReactNode }) {
   return (
     <Alert className="border-warning-border bg-warning-surface" data-testid={testId}>
       <TriangleAlert className="text-warning" />
       <AlertTitle className="line-clamp-none">{title}</AlertTitle>
-      <AlertDescription className="text-foreground">{advice}</AlertDescription>
+      <AlertDescription className="text-foreground">{children}</AlertDescription>
     </Alert>
   );
 }
 
+/** One note, whether the message leaves something here, may lose its files on the way, or both. */
+function LeftHere({ stays, filesAtRisk }: LeftBehind) {
+  const risk = filesAtRisk && (
+    <p className="text-sm" data-testid="hand-off-unsent-files">
+      If you quit Mainframe before the chat arrives, your unsent message loses{' '}
+      {filesAtRisk === 'all' ? 'its attachments' : 'some of its attachments'}.
+    </p>
+  );
+  if (!stays) return risk;
+  return (
+    <StaysHere title={`Not going along with your message: ${stays}`} testId="hand-off-stays">
+      <p>They belong to the files here. Send the message first if the agent needs them.</p>
+      {risk}
+    </StaysHere>
+  );
+}
+
 export function ReviewContents(props: ReviewContentsProps) {
-  const { review, rows, unseen, withdraws, unsent, stays, nextStep, checking = false, keeping } = props;
+  const { review, rows, unseen, withdraws, unsent, left, nextStep, checking = false, keeping } = props;
   return (
     <div className="flex min-w-0 flex-col gap-5" aria-busy={checking} data-testid="hand-off-contents">
       <ProblemAlert problem={sizeProblem(review.git)} />
@@ -50,19 +69,11 @@ export function ReviewContents(props: ReviewContentsProps) {
         </p>
       )}
       {unsent && (
-        <StaysHere
-          title="Your unsent message doesn’t go along"
-          advice="Send or copy it first if you still need it."
-          testId="hand-off-unsent"
-        />
+        <StaysHere title="Your unsent message doesn’t go along" testId="hand-off-unsent">
+          Send or copy it first if you still need it.
+        </StaysHere>
       )}
-      {stays && (
-        <StaysHere
-          title={`Not going along with your message: ${stays}`}
-          advice="They belong to the files here. Send the message first if the agent needs them."
-          testId="hand-off-stays"
-        />
-      )}
+      {left && <LeftHere {...left} />}
       <TravelReview {...review} rows={rows} nextStep={nextStep} keeping={keeping} checking={checking} />
     </div>
   );

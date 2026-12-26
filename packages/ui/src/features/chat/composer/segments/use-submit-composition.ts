@@ -52,10 +52,8 @@ import { endRunOn, runOnBlocks, useRunOnBlocks } from '@/features/sessions/run-o
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { readLiveComposerState } from '../read-live-composer-state';
 import { isAttachmentUnready, toCompleteAttachment } from '../attachment-adapter';
-import { composeMessage } from '../draft-content/compose-message';
+import { composeDraft } from '../draft-content/compose-message';
 import { draftItemsOf, useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
-import { prependSessionReferences } from '../../session-references/reference-line';
-import { expandSessionMentions } from '../../session-references/session-mention';
 import { sessionReferencesFor, useSessionReferences } from '../sessions/session-reference-store';
 import { add, clearPlaced, getRecord, outboxMetadata, setupInBox } from '../../outbox/outbox';
 import { useComposerSegments } from './segment-store';
@@ -135,13 +133,7 @@ export function useSubmitComposition(): SubmitComposition {
     }
     const chosen = chosenFileFor(threadId);
     if (refuseReference(threadId, chosen)) return;
-    const wireText = expandSessionMentions(text, [...references.keys()]);
-    // Captures and code annotations go in last: their block must open the
-    // message, and a label inside quoted code is not a session mention.
-    const content = composeMessage(
-      [prependSessionReferences(wireText, references), task?.prompt].filter(Boolean).join('\n\n'),
-      items,
-    );
+    const content = composeDraft(text, references, items, task?.prompt);
     const attachments = [...content.attachments, ...state.attachments.map(toCompleteAttachment)];
     const asked = mode === 'steer' ? withSteer(state.runConfig) : state.runConfig;
     const runConfig = chosen ? withFileReference(asked, chosen.reference) : asked;

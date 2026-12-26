@@ -2,13 +2,35 @@
 import type { LoadedAttachment } from '@/lib/api/attachments';
 import { boundSummary } from '../composer/draft-content/bound-content';
 import type { ParkedAt } from '../runtime/draft-stash';
-import { rehome, useOutbox } from './outbox';
+import { messageOf } from './keep-box';
+import { change, drop, rehome, useOutbox } from './outbox';
 import type { OutboxRecord, OutboxState } from './record';
 
 /** What is on its way, or in the daemon's queue, is settled where it was sent. */
 const GOES: readonly OutboxState[] = ['failed', 'uncertain', 'returned', 'placed'];
 
 type LoadFile = (chatId: string, id: string) => Promise<LoadedAttachment>;
+
+/** What stood in the message box goes as the box itself does: without what belongs to the files it left. */
+function unbound({ draft, message, lost, by }: OutboxRecord): Partial<OutboxRecord> {
+  if (!draft) return {};
+  const pictures = messageOf(draft).attachments.map(({ name }) => name);
+  const prose = { ...draft, items: [], references: {} };
+  const { attachments, attachmentIds } = message ?? {};
+  const ofFiles = <T>(all?: readonly T[]) =>
+    all && all.length > pictures.length ? all.slice(pictures.length) : undefined;
+  return {
+    by,
+    draft: prose,
+    message: { text: messageOf(prose).body, attachments: ofFiles(attachments), attachmentIds: ofFiles(attachmentIds) },
+    lost: attachmentIds?.length ? lost : lost?.slice(pictures.length),
+  };
+}
+
+function leaveBoundBehind({ id }: OutboxRecord): void {
+  const left = change(id, GOES, unbound);
+  if (left && !left.message?.text && !left.message?.attachmentIds && !left.lost?.length) drop(id);
+}
 
 /** Its uploads stay with the old worker, so the files go as they were, and Send now uploads them there. */
 function moved({ draft, message, state }: OutboxRecord, files?: readonly LoadedAttachment[]): Partial<OutboxRecord> {
@@ -29,11 +51,14 @@ function moved({ draft, message, state }: OutboxRecord, files?: readonly LoadedA
 }
 
 export async function moveOutboxRecords(from: ParkedAt, to: ParkedAt, load: LoadFile): Promise<void> {
-  const records = useOutbox
-    .getState()
-    .records.filter(
-      ({ worker, chat, state }) => worker === from.workerId && chat === from.chatId && GOES.includes(state),
-    );
+  const going = () =>
+    useOutbox
+      .getState()
+      .records.filter(
+        ({ worker, chat, state }) => worker === from.workerId && chat === from.chatId && GOES.includes(state),
+      );
+  for (const record of going()) if (record.box) leaveBoundBehind(record);
+  const records = going();
   const needsFiles = ({ message }: OutboxRecord) => !message?.attachments?.length && !!message?.attachmentIds?.length;
   for (const record of records) if (!needsFiles(record)) rehome(record.id, GOES, to, moved);
   for (const { id, message } of records.filter(needsFiles)) {

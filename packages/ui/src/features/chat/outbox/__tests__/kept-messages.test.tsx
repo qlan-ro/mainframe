@@ -25,6 +25,7 @@ import { draftItemsOf } from '@/features/chat/composer/draft-content/draft-conte
 import { chosenFileFor, useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { useCloudAccount } from '@/features/cloud/account';
 import { setDraftConfig } from '@/features/sessions/runtime/draft-config';
+import { leftBehind } from '@/features/sessions/new-thread/unsent-in-chat';
 import { getAttachment, uploadAttachments } from '@/lib/api/attachments';
 import { getChat, listChats } from '@/lib/api/chats';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
@@ -146,6 +147,20 @@ it('keeps the row of a message whose session could not be created when the next 
   // The task went with the message that was about it.
   await reconnect();
   expect(updateIssue).not.toHaveBeenCalled();
+});
+
+it('knows that the worker has the file of an edited message after a restart, and not one added since', async () => {
+  const { chat } = await WAYS['the first message']!();
+  await refuse();
+  await forgetMemory();
+  const plan = { name: 'plan.txt', data: 'YQ==', mediaType: 'text/plain' };
+  vi.mocked(getAttachment).mockResolvedValue(plan as never);
+  await press('restore');
+  await flush();
+  expect(aui().composer.getState().attachments).toHaveLength(1);
+  expect(leftBehind(chat).filesAtRisk).toBeUndefined();
+  await act(() => aui().composer.addAttachment(new File(['b'], 'new.txt', { type: 'text/plain' })));
+  expect(leftBehind(chat).filesAtRisk).toBe('some');
 });
 
 it('keeps what was written about a picture that a restart lost', async () => {

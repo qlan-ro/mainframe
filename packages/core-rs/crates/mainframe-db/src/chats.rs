@@ -143,15 +143,7 @@ impl ChatsRepository {
         let id = nanoid::nanoid!();
         let now = now_iso8601();
         // `model || null` / `permissionMode || null` — empty string binds NULL.
-        let model_bind = new_chat.model.as_deref().filter(|s| !s.is_empty());
-        let permission_bind = new_chat
-            .permission_mode
-            .as_deref()
-            .filter(|s| !s.is_empty());
-        let automation_run_id_bind = new_chat
-            .automation_run_id
-            .as_deref()
-            .filter(|s| !s.is_empty());
+        let filled = |text: &Option<String>| text.clone().filter(|s| !s.is_empty());
         let scratch_path = if new_chat.project_id == NO_PROJECT_ID {
             let root = new_chat.scratch_root.as_deref();
             let own = root.map(|root| format!("{root}/{id}"));
@@ -161,17 +153,17 @@ impl ChatsRepository {
         };
         let (bound_project_path, input_folders) = crate::project_folders::bound_folders(new_chat)?;
         tx.execute(
-            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, bound_project_path, input_folders, vendor_store, task_key, request_id) \
-             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, bound_project_path, input_folders, vendor_store, task_key, request_id, worktree_path, branch_name) \
+             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             rusqlite::params![
                 id,
                 new_chat.adapter_id,
                 new_chat.project_id,
-                model_bind,
-                permission_bind,
+                filled(&new_chat.model),
+                filled(&new_chat.permission_mode),
                 now,
                 now,
-                automation_run_id_bind,
+                filled(&new_chat.automation_run_id),
                 i64::from(new_chat.temporary),
                 scratch_path,
                 bound_project_path,
@@ -179,6 +171,8 @@ impl ChatsRepository {
                 store.as_str(),
                 new_chat.task_key,
                 new_chat.request_id,
+                new_chat.worktree_path,
+                new_chat.branch_name,
             ],
         )?;
         if store == VendorStore::Owner {

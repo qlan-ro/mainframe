@@ -12,6 +12,7 @@ use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
+use mainframe_adapter_api::MAX_RECENT_FOLDERS;
 use mainframe_types::recent_folder::RecentFolder;
 use serde_json::json;
 
@@ -20,8 +21,6 @@ use crate::net::is_loopback_request;
 use crate::respond::{ApiError, ok};
 
 const MAX_FOLDERS: usize = 30;
-/// Folders of one source that are gone make room for older ones up to here.
-const MAX_FROM_CHATS: usize = 100;
 
 async fn recent_folders(
     State(ctx): State<Arc<AppCtx>>,
@@ -32,7 +31,7 @@ async fn recent_folders(
         let text = "Recent folders are only shown on the computer they are on.";
         return Err(ApiError::new(StatusCode::FORBIDDEN, text));
     }
-    let chats = |db: &mainframe_db::DatabaseManager| db.chats.recent_folders(MAX_FROM_CHATS);
+    let chats = |db: &mainframe_db::DatabaseManager| db.chats.recent_folders(MAX_RECENT_FOLDERS);
     let mut found = ctx.core.db.call(chats).await?;
     for adapter in ctx.core.adapter_registry.get_all() {
         if let Some(sessions) = adapter.external_sessions() {
@@ -64,10 +63,15 @@ fn existing(mut found: Vec<RecentFolder>, own: &Path) -> Vec<RecentFolder> {
 }
 
 /// The repository a linked worktree belongs to: `.git` there is a file that
-/// names `<repository>/.git/worktrees/<name>`.
+/// names `<repository>/.git/worktrees/<name>`, from the worktree when relative.
 fn main_checkout(folder: &Path) -> Option<PathBuf> {
     let link = std::fs::read_to_string(folder.join(".git")).ok()?;
-    let admin = Path::new(link.strip_prefix("gitdir:")?.trim());
+    let link = Path::new(link.strip_prefix("gitdir:")?.trim());
+    let admin = if link.is_relative() {
+        folder.join(link).canonicalize().ok()?
+    } else {
+        link.to_owned()
+    };
     let worktrees = admin
         .parent()
         .filter(|dir| dir.ends_with(".git/worktrees"))?;

@@ -2,12 +2,11 @@
  * Carries moves out while the app is open, whatever is on screen and whichever worker is active. A record is
  * saved before the first byte leaves, so a restart settles what was cut short. It never goes on after quitting.
  */
-import { parkText } from '../chat/runtime/draft-stash';
 import type { projectAccess } from '../cloud/workspace';
 import { reloadRemoteDaemons } from '../daemon/use-daemon-registry';
 import { isWorkspace } from '../project-workers/workspace-access';
 import { workerLabel } from '../projects/placement/worker-client';
-import { unsentText } from '../sessions/new-thread/unsent-in-chat';
+import { keepUnsent } from '../sessions/new-thread/unsent-in-chat';
 import type { MoveDestination } from './destinations';
 import { fixedWorker } from './fixed-worker';
 import type { Suggestion } from './hand-off-request';
@@ -16,7 +15,7 @@ import { runMove, type MoveOutcome, type MovePlan } from './move-flow';
 import { clearMove, isUnderWay, moveOf, showMove, updateMove, type MoveState } from './moves';
 import { moveRecords, type MoveRecord } from './recovery';
 import { describeProblem, type Problem } from './review-rules';
-import { explainStop, failMove, originalWorker, settleMove } from './settle-move';
+import { choiceOf, explainStop, failMove, originalWorker, settleMove } from './settle-move';
 import { knownLabel } from './worker-identity';
 
 export interface MoveJob {
@@ -78,7 +77,9 @@ const recordOf = ({ plan, to, localId, shared, suggestion }: MoveJob): MoveRecor
   deviceId: to.id,
   cloudProjectId: to.grant?.worker.projectId ?? shared?.project.id,
   requestId: suggestion?.requestId,
-  unsent: unsentText(plan.chatId) || undefined,
+  adapterId: plan.adapterId,
+  leftOut: plan.leftOut?.length ? plan.leftOut : undefined,
+  typedId: keepUnsent(plan.chatId),
 });
 
 /** Without access to the shared project the worker refuses to move a chat it still offers. */
@@ -116,16 +117,11 @@ async function transfer(job: MoveJob, record: MoveRecord, stop: AbortController)
 }
 
 /** What the person sees at once. The record says what is left to do. */
-function show({ plan, suggestion }: MoveJob, record: MoveRecord, outcome: MoveOutcome) {
+function show({ suggestion }: MoveJob, record: MoveRecord, outcome: MoveOutcome) {
   if (outcome.kind === 'committed') return moveRecords.save({ ...record, phase: 'committed' });
   if (outcome.kind === 'unknown') return updateMove(record, { kind: 'checking' });
-  moveRecords.save({ ...record, unsent: undefined, told: true });
-  if (outcome.error !== undefined)
-    failMove(record, describeProblem(outcome.error), {
-      adapterId: plan.adapterId,
-      leftOut: plan.leftOut,
-      suggestion,
-    });
+  moveRecords.save({ ...record, told: true });
+  if (outcome.error !== undefined) failMove(record, describeProblem(outcome.error), suggestion);
 }
 
 const destinationLabel = ({ workerId }: MoveRecord) =>
@@ -134,13 +130,12 @@ const destinationLabel = ({ workerId }: MoveRecord) =>
 const CLOSED: Problem = { title: 'Mainframe closed before the chat moved.', detail: '' };
 
 function showSaved(record: MoveRecord) {
-  const { moveId, sourceId, chatId, phase, projectId, deviceId, told } = record;
+  const { moveId, sourceId, chatId, phase, told } = record;
   if (phase === 'cancelled' || told) return;
   const to = destinationLabel(record);
-  const again = { workerId: deviceId, projectId };
   const state: MoveState =
     phase === 'staging'
-      ? { kind: 'failed', problem: CLOSED, again }
+      ? { kind: 'failed', problem: CLOSED, again: choiceOf(record) }
       : phase === 'committing'
         ? { kind: 'checking' }
         : { kind: 'arriving', waiting: false };
@@ -150,10 +145,7 @@ function showSaved(record: MoveRecord) {
 /** At the start of the app, before any message box is up: every move that quitting cut short. */
 export async function settleSavedMoves(): Promise<void> {
   const saved = waiting();
-  for (const record of saved) {
-    if (record.unsent) parkText({ workerId: record.sourceId, chatId: record.chatId }, record.unsent);
-    showSaved(record);
-  }
+  saved.forEach(showSaved);
   if (!saved.length) return;
   await reloadRemoteDaemons();
   await settleWaiting();

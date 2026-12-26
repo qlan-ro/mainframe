@@ -119,11 +119,6 @@ export interface ParkedAt {
   chatId: string;
 }
 
-/** For a chat no composer holds yet. */
-export function parkText({ workerId, chatId }: ParkedAt, text: string): void {
-  park(workerId, chatId, { text, attachments: [] });
-}
-
 /** Gives the chat that stands for another one now what waits for it. What was bound to the old checkout is dropped. */
 export function moveParkedDraft(from: ParkedAt, to: ParkedAt): void {
   const parked = stash.take(from.workerId, from.chatId);

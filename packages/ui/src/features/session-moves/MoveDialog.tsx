@@ -12,7 +12,6 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Spinner } from '@/components/ui/spinner';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { boundToCheckout } from '../sessions/new-thread/unsent-in-chat';
 import { ReviewContents } from './HandOffReview';
 import type { HandOffRequest } from './hand-off-request';
 import { acceptedProblem } from './make-way';
@@ -53,7 +52,7 @@ function Checking() {
 }
 
 /** What goes along with the choice above. */
-function Contents({ chatId, handOff, withdraws }: { chatId: string; handOff: HandOff; withdraws?: string }) {
+function Contents({ handOff, withdraws }: { handOff: HandOff; withdraws?: string }) {
   const { plan, leftOut, keepHere, letGo } = handOff;
   const { shown, checking } = plan;
   const keeping = { files: leftOut, where: getActiveDaemon().label, keepHere, letGo };
@@ -67,7 +66,7 @@ function Contents({ chatId, handOff, withdraws }: { chatId: string; handOff: Han
           rows={shown.plan.rows}
           nextStep={shown.kind === 'worker' ? shown.plan.nextStep : undefined}
           unsent={shown.kind === 'member' && shown.plan.unsent}
-          stays={shown.kind === 'worker' ? boundToCheckout(chatId) : undefined}
+          left={shown.kind === 'worker' ? shown.left : undefined}
           withdraws={withdraws}
           checking={checking}
           keeping={keeping}
@@ -137,7 +136,7 @@ export function HandOffDialog({ request, close }: { request: HandOffRequest; clo
             disabled={there.cloning || sending}
             reconnect={handOff.reconnect}
           />
-          <Contents chatId={request.chatId} handOff={handOff} withdraws={earlier.open?.to} />
+          <Contents handOff={handOff} withdraws={earlier.open?.to} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={close} data-testid="hand-off-cancel">

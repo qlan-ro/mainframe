@@ -55,7 +55,11 @@ async fn start_session_creates_the_chat_and_returns_its_first_message() {
     let todo = json!({ "title": "Main", "milestone": "v2", "dependencies": [1, 99] });
     let message = "**#2 Main**\nType: Feature | Priority: Medium | Labels: none\nMilestone: v2\nDependencies: #1 Ship it (open)";
     let runs_on = json!(["codex", "gpt-5", "yolo", true]);
-    assert_eq!(start(todo).await, (json!(message), runs_on));
+    assert_eq!(start(todo).await, (json!(message), runs_on.clone()));
+
+    let cleared = json!({ "title": "Plain", "milestone": "" });
+    let message = "**#3 Plain**\nType: Feature | Priority: Medium | Labels: none";
+    assert_eq!(start(cleared).await, (json!(message), runs_on));
 }
 
 /// A JSON upload must not be mistaken for a metadata record, and its name is

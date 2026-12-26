@@ -3,6 +3,7 @@ import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import { useDraftContent } from '../../chat/composer/draft-content/draft-content-store';
+import { useFileReferences } from '../../chat/file-reference/file-reference-store';
 import { resetOutbox } from '../../chat/outbox/__tests__/outbox-kit';
 import { useOpenComposer } from '../../chat/outbox/open-composers';
 import { add } from '../../chat/outbox/outbox';
@@ -33,6 +34,7 @@ afterEach(() => {
   vi.clearAllMocks();
   resetOutbox();
   useDraftContent.setState({ byThread: {} });
+  useFileReferences.setState({ byThread: {} });
   usePendingNotesStore.setState({ bySession: {} });
 });
 
@@ -196,8 +198,57 @@ it.each([
   expect(screen.queryByTestId('hand-off-unsent')).toBeNull();
 });
 
+it('names a referenced file, which only the worker it was chosen for can read', async () => {
+  const reference = { name: 'plan.md' } as never;
+  useFileReferences.getState().choose('c1', { reference, workerId: 'local' });
+  await review('worker', 'Studio server');
+  expect(screen.getByTestId('hand-off-stays')).toHaveTextContent(
+    'Not going along with your message: 1 referenced file',
+  );
+});
+
 it('says nothing about a message that goes along to another worker', async () => {
   add({ chat: 'c1', state: 'failed', message: { text: 'one more thing' } });
   await review('worker', 'Studio server');
   expect(screen.queryByTestId('hand-off-stays')).toBeNull();
+});
+
+const PLAN = { name: 'plan.txt', file: new File(['a'], 'plan.txt') };
+const attach = (...files: object[]) =>
+  renderHook(() => useOpenComposer('c1', () => ({ text: 'see this', attachments: files as never }), vi.fn()));
+
+it.each([
+  ['worker', 'Studio server', [PLAN], 1],
+  ['worker', 'Studio server', [], 0],
+  ['member', 'Noah', [PLAN], 0],
+] as const)(
+  'says before a move to a %s (%s) that quitting loses attachments (%j)',
+  async (kind, name, files, notes) => {
+    attach(...files);
+    await review(kind, name);
+    expect(screen.queryAllByText(/^If you quit Mainframe before the chat arrives/)).toHaveLength(notes);
+  },
+);
+
+const row = (message: object) => add({ chat: 'c1', state: 'failed', message: { text: 'see this', ...message } });
+it.each([
+  ['nothing about files that the worker has', { attachmentIds: ['up-1'] }, null],
+  ['that a message that failed loses the files that were not uploaded', { attachments: [PLAN] }, 'its attachments'],
+])('says %s', async (_what, message, lost) => {
+  row(message);
+  await review('worker', 'Studio server');
+  const note = screen.queryByTestId('hand-off-unsent-files');
+  if (lost === null) expect(note).toBeNull();
+  else expect(note).toHaveTextContent(`your unsent message loses ${lost}.`);
+});
+
+it('says in one note what stays and what quitting loses', async () => {
+  comment();
+  row({ attachmentIds: ['up-1'] });
+  attach(PLAN);
+  await review('worker', 'Studio server');
+  const [note, ...others] = screen.getAllByRole('alert');
+  expect(others).toEqual([]);
+  expect(note).toHaveTextContent('Not going along with your message: 1 code note');
+  expect(note).toHaveTextContent('your unsent message loses some of its attachments.');
 });

@@ -20,7 +20,7 @@ const answer = (data: unknown) => Response.json({ success: true, data });
 const stepOf = (path: string) => path.split('/').pop()!;
 
 export function twoWorkers() {
-  const mac = { updatedAt: 't1', link: null as Link | null, ruledOut: new Set<string>(), listed: 'c1' };
+  const mac = { updatedAt: 't1', link: null as Link | null, ruledOut: new Set<string>(), listed: 'c1', deleted: false };
   const studio = { copies: new Map<string, 'files' | 'staged'>(), chats: new Map<string, string>() };
   const down = new Set<string>();
   const faults = new Map<string, Fault[]>();
@@ -31,6 +31,7 @@ export function twoWorkers() {
   const refuse = (error: string) => new Refusal(409, error);
 
   function onMac(step: string, body: Record<string, unknown>): unknown {
+    if (mac.deleted) return new Refusal(404, 'Chat not found');
     switch (step) {
       case 'move':
         return mac.link;
@@ -80,7 +81,7 @@ export function twoWorkers() {
       case 'review':
         return { git: reviewOf({ manifest: { fingerprint: 'edited' } as never }).git, path: '~/north' };
       case 'discard':
-        if (!mac.ruledOut.has(moveId)) throw new Error('Removed a copy the chat may still move to');
+        if (!mac.deleted && !mac.ruledOut.has(moveId)) throw new Error('Removed a copy the chat may still move to');
         return studio.copies.delete(moveId);
     }
     throw new Error(`Unexpected request to Studio: ${step}`);

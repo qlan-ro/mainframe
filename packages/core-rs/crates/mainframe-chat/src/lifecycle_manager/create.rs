@@ -10,26 +10,16 @@ impl ChatLifecycleManager {
         worktree_path: Option<&str>,
         branch_name: Option<&str>,
     ) -> Result<Chat, LifecycleError> {
-        let project_id = new_chat.project_id.clone();
-        let adapter_id = new_chat.adapter_id.clone();
-        let mut chat = self.shared.deps.chats_create(&new_chat)?;
-        if let Some(wt) = worktree_path {
-            let branch = branch_name.map(str::to_string);
-            self.shared.deps.chats_update(
-                &chat.id,
-                &ChatPatch {
-                    worktree_path: Some(Some(wt.to_string())),
-                    branch_name: Some(branch.clone()),
-                    ..Default::default()
-                },
-            )?;
-            chat.worktree_path = Some(wt.to_string());
-            chat.branch_name = branch;
-        }
+        let new_chat = NewChat {
+            worktree_path: worktree_path.map(str::to_string),
+            branch_name: worktree_path.and(branch_name).map(str::to_string),
+            ..new_chat
+        };
+        let chat = self.shared.deps.chats_create(&new_chat)?;
         info!(
             chat_id = chat.id,
-            project_id = project_id.as_str(),
-            adapter_id = adapter_id.as_str(),
+            project_id = new_chat.project_id.as_str(),
+            adapter_id = new_chat.adapter_id.as_str(),
             worktree_path,
             "chat created"
         );

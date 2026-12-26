@@ -1,4 +1,4 @@
-/** The app with a chat on this Mac and another worker, for a move that quitting may cut short. Only `fetch` is fake. */
+/** The app with a chat on this Mac and another worker. `start` runs it again as after a restart. Only `fetch` is fake. */
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import { afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { LINK_ID, MAC, STUDIO, twoWorkers, type TwoWorkers } from './two-workers';
@@ -36,6 +36,10 @@ export async function start() {
     ...(await import('../last-worker')),
     ...(await import('../../chat/runtime/draft-stash')),
     ...(await import('../../chat/outbox/open-composers')),
+    ...(await import('../../chat/composer/segments/segment-store')),
+    ...(await import('../../chat/composer/draft-content/draft-content-store')),
+    ...(await import('../../editor/inline-comments/pending-notes-store')),
+    ...(await import('../../sessions/new-thread/unsent-in-chat')),
     outbox: await import('../../chat/outbox/outbox'),
     ...(await import('../../chat/outbox/reconcile')),
     ...(await import('../fixed-worker')),
@@ -45,19 +49,24 @@ export async function start() {
   const shown = () => app.moveOf('local', 'c1')?.state;
   return { ...app, last, shown };
 }
-type App = Awaited<ReturnType<typeof start>>;
+export type App = Awaited<ReturnType<typeof start>>;
 
 /** Presses Hand off in the dialog, whose plan was just read. */
-export async function handOff(app: App) {
+export async function handOff(app: App, leftOut?: string[]) {
   const here = app.fixedWorker({ id: 'local', label: 'This Mac' });
   const there = app.fixedWorker({ id: 'studio', label: 'Studio' });
   const to = { sourceId: 'local', chatId: 'c1', workerId: LINK_ID, projectId: 'p9', adapterId: 'claude' };
   const plan = await app.planMove(to, here.moves, there.moves);
-  app.startMove({ plan, to: { id: 'studio', label: 'Studio' }, localId: 'p1' });
+  app.startMove({ plan: { ...plan, leftOut }, to: { id: 'studio', label: 'Studio' }, localId: 'p1' });
   return app.moveOf('local', 'c1')!.moveId;
 }
 
-export async function quit() {
+export const MOVED = { active: ['studio'], spare: 0 };
+export const STAYED = { active: ['mac'], spare: 0 };
+/** The steps before the commit. */
+export const BEFORE = ['export-stream', 'bundle', 'stage'];
+
+export function quit() {
   workers.quit();
   vi.clearAllTimers();
 }

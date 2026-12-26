@@ -53,13 +53,13 @@ async function filesOf({ message, chat }: OutboxRecord, port: number, loaded?: L
 const isCapture = (item: DraftItem): item is DraftCapture => item.kind === 'capture';
 
 /** What the message was written as; else what went out, with its files. */
-async function draftOf(record: OutboxRecord, port: number, loaded?: LoadedFiles): Promise<RestorableDraft> {
+async function draftOf(record: OutboxRecord, filesOf: () => Promise<LoadedFile[]>): Promise<RestorableDraft> {
   const { draft, message, lost } = record;
   const captures = draft?.items.filter(isCapture) ?? [];
   const sent = message?.attachmentIds?.length || message?.attachments?.length || 0;
   const here = captures.filter(({ imageDataUrl }) => imageDataUrl !== '').length;
   if (draft && here === captures.length && here + draft.attachments.length >= sent) return draft;
-  const files = await filesOf(record, port, loaded);
+  const files = await filesOf();
   if (!draft) return draftOfSent(message?.text ?? '', files);
   if (files.length >= captures.length) {
     const pictures = new Map(captures.map(({ id }, index) => [id, imageOf(files[index]!)]));
@@ -97,12 +97,19 @@ async function place(
   const { threadId, composer, port } = host;
   // Removed meanwhile, it must not turn up in the box.
   const current = () => host.current() && getRecord(record.id)?.state === record.state;
-  const { draft, then } = fitted(threadId, record, await draftOf(record, port, loaded));
+  let files: LoadedFile[] | undefined;
+  const load = async () => (files = await filesOf(record, port, loaded));
+  const { draft, then } = fitted(threadId, record, await draftOf(record, load));
   if (!current() || !(await restoreWhole(threadId, composer, draft, { place: at, current }))) return false;
   then?.();
   const reference = record.message?.sendMeta?.turnContext?.fileReference;
   if (reference) useFileReferences.getState().choose(threadId, { reference, workerId: getActiveDaemon().id });
-  change(record.id, [record.state], () => ({ state: 'placed' }));
+  // With their bytes, by which a move later knows the files the daemon has.
+  const attachments = files?.map(({ file: { name, type }, data }) => ({ name, mediaType: type, data }));
+  change(record.id, [record.state], ({ message }) => ({
+    state: 'placed',
+    message: message && attachments ? { ...message, attachments } : message,
+  }));
   return true;
 }
 

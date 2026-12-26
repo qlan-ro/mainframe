@@ -98,9 +98,18 @@ async fn a_tool_that_writes_only_the_old_columns_keeps_the_reason_right() {
         ("status = 'open'", json!(["open", null, "feature"])),
         ("type = 'duplicate'", json!(["open", null, "duplicate"])),
         ("status = 'done'", json!(["done", "duplicate", "feature"])),
+        ("type = 'invalid'", json!(["done", "invalid", "feature"])),
         (
             "status = 'in_progress'",
             json!(["in_progress", null, "feature"]),
+        ),
+        (
+            "type = 'duplicate'",
+            json!(["in_progress", null, "duplicate"]),
+        ),
+        (
+            "status = 'done', resolution = 'wont_fix'",
+            json!(["done", "wont_fix", "feature"]),
         ),
     ];
     for (write, expected) in writes {

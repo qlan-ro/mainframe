@@ -1,6 +1,6 @@
 /**
- * What settles a move that a restart or a lost connection cut short: ids, and the text the person had
- * typed and not sent. Never the conversation, the files or a token.
+ * What settles a move that a restart or a lost connection cut short, or starts it again: ids, the names of
+ * files that stay, and which unsent comments the outbox keeps. Never the conversation, a message or a token.
  */
 import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { guardedLocalStorage } from '@/lib/guarded-storage';
@@ -23,8 +23,12 @@ export interface MoveRecord extends MoveLink {
   cloudProjectId?: string;
   /** The agent's suggestion this move carries out. */
   requestId?: string;
-  /** What stood in the message box. */
-  unsent?: string;
+  /** The provider the person chose. */
+  adapterId?: string;
+  /** New files that stay out of it. */
+  leftOut?: string[];
+  /** The outbox record of the comments that were typed and not added to the message. */
+  typedId?: string;
   /** The person knows that the chat stayed: they cancelled, or read why. */
   told?: boolean;
 }
@@ -32,7 +36,7 @@ export interface MoveRecord extends MoveLink {
 const KEY = 'mf:session-moves';
 const ID = /^[\w:.+/=-]{1,200}$/;
 const IDS = ['moveId', 'workerId', 'projectId', 'fingerprint', 'sourceId', 'chatId'];
-const OPTIONAL_IDS = ['localId', 'deviceId', 'cloudProjectId', 'requestId'];
+const OPTIONAL_IDS = ['localId', 'deviceId', 'cloudProjectId', 'requestId', 'adapterId', 'typedId'];
 
 function valid(value: unknown): value is MoveRecord {
   if (!value || typeof value !== 'object') return false;
@@ -41,7 +45,7 @@ function valid(value: unknown): value is MoveRecord {
   return (
     IDS.every(isId) &&
     OPTIONAL_IDS.every((key) => r[key] === undefined || isId(key)) &&
-    (r.unsent === undefined || typeof r.unsent === 'string') &&
+    (r.leftOut === undefined || (Array.isArray(r.leftOut) && r.leftOut.every((file) => typeof file === 'string'))) &&
     (r.told === undefined || typeof r.told === 'boolean') &&
     PHASES.some((phase) => phase === r.phase)
   );

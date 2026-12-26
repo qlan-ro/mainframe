@@ -39,11 +39,16 @@ async fn only_the_same_computer_sees_the_folders_its_chats_ran_in() {
 fn folders_come_newest_first_once_each_and_a_worktree_as_its_repository() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
-    let [shop, tree, own, docs] = ["shop", "trees/fix", "app-data/scratch", "docs"].map(|name| {
+    let folder = |name: &str| {
         let path = root.join(name);
         std::fs::create_dir_all(&path).unwrap();
         path
-    });
+    };
+    let [shop, tree, own, docs] = ["shop", "trees/fix", "app-data/scratch", "docs"].map(folder);
+    let [cart, near] = ["cart", "cart-trees/tax"].map(folder);
+    folder("cart/.git/worktrees/tax");
+    let link = "gitdir: ../../cart/.git/worktrees/tax\n";
+    std::fs::write(near.join(".git"), link).unwrap();
     let link = format!("gitdir: {}/.git/worktrees/fix\n", shop.display());
     std::fs::write(tree.join(".git"), link).unwrap();
     std::fs::write(root.join("file"), "").unwrap();
@@ -56,9 +61,10 @@ fn folders_come_newest_first_once_each_and_a_worktree_as_its_repository() {
         used(&root.join("gone"), 7),
         used(Path::new("."), 8),
         used(&docs, 3),
+        used(&near, 9),
     ];
 
     let offered = existing(found, &root.join("app-data"));
 
-    assert_eq!(offered, [used(&shop, 4), used(&docs, 3)]);
+    assert_eq!(offered, [used(&cart, 9), used(&shop, 4), used(&docs, 3)]);
 }

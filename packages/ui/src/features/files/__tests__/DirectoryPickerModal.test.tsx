@@ -267,7 +267,7 @@ it('adds several folders together and excludes ones already linked', async () =>
   expect(onMultiple).toHaveBeenCalledWith(['/b', '/c']);
 });
 
-it('keeps ticks through empty folders, keyboard navigation and a restart until confirmed', async () => {
+it('keeps ticks through empty folders, keyboard navigation and a restart until confirmed or cancelled', async () => {
   browse.mockResolvedValueOnce([folder('/a'), folder('/b')]);
   const view = render(<DirectoryPickerModal />);
   const pick = () =>
@@ -282,12 +282,16 @@ it('keeps ticks through empty folders, keyboard navigation and a restart until c
   expect(get('filter')).toHaveFocus();
   await act(async () => fireEvent.keyDown(get('filter'), { key: 'ArrowLeft' }));
   expect(get('path-input')).toHaveValue('/');
-  await click(get('cancel'));
+  await act(async () => fireEvent.keyDown(get('path-input'), { key: 'Escape' }));
   view.unmount();
-  browse.mockResolvedValueOnce([folder('/a'), folder('/b')]);
+  browse.mockResolvedValue([folder('/a'), folder('/b')]);
   render(<DirectoryPickerModal />);
   await pick();
   expect(get('row-/a')).toHaveAttribute('aria-pressed', 'true');
+  await click(get('cancel'));
+  await pick();
+  expect(get('row-/a')).toHaveAttribute('aria-pressed', 'false');
+  await click(get('row-/a'));
   await click(get('confirm'));
   await pick();
   expect(get('confirm')).toBeDisabled();

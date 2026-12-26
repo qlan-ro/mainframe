@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /** What was never sent to a chat goes on with it: from its message box, its rows and the outbox, once each. */
-import { handOff, quit, start as launch, TARGETS, wait, workers } from './move-app';
-import { renderHook } from '@testing-library/react';
+import { handOff, start as launch, TARGETS, wait, workers } from './move-app';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Refusal } from './hand-off-fixtures';
 
@@ -19,14 +18,6 @@ const draftOf = (text: string, items: object[] = []) => ({ text, items, attachme
 const hold = (app: App, state: 'failed' | 'uncertain' | 'returned' | 'placed' | 'sending', text: string, over = {}) =>
   app.outbox.add({ chat: 'c1', state, temporary: false, draft: draftOf(text), message: { text }, ...over });
 const records = (app: App) => app.outbox.useOutbox.getState().records;
-const typeIn = (app: App, text: string) =>
-  renderHook(() =>
-    app.useOpenComposer(
-      'c1',
-      () => ({ text, attachments: [] }),
-      () => {},
-    ),
-  );
 
 beforeEach(() => void vi.spyOn(console, 'warn').mockImplementation(() => {}));
 
@@ -90,28 +81,6 @@ it('says so in the row when those files cannot be had, and the chat still opens'
   expect(records(app)).toMatchObject([
     { ...TO, state: 'failed', reason: 'Its files could not be taken along from the other worker.' },
   ]);
-});
-
-it.each([
-  ['stage', 'local', 'c1'],
-  ['activate', 'studio', 'dest-chat'],
-])('brings words back once when the app quits at %s with a message put back in the box', async (step, worker, chat) => {
-  const app = await start();
-  hold(app, 'placed', 'water the ferns');
-  const composer = typeIn(app, 'water the ferns\n\nand the moss');
-  const held = workers.hold(step);
-  await handOff(app);
-  await held.reached;
-  quit();
-  composer.unmount();
-
-  const next = await launch();
-  void next.settleSavedMoves();
-  void next.outboxOpened();
-  await wait();
-  expect(records(next)).toMatchObject([{ worker, chat, state: 'returned', draft: { text: 'water the ferns' } }]);
-  next.setActiveDaemon(TARGETS.find(({ id }) => id === worker)!);
-  expect(next.takeStash(chat)?.text).toBe('and the moss');
 });
 
 it('takes along a send that failed only after the chat had moved', async () => {

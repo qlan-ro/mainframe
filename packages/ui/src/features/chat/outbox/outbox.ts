@@ -129,10 +129,11 @@ function leave(records: readonly OutboxRecord[], accepted: boolean): void {
   for (const record of records) for (const watcher of [...watchers]) watcher(record, accepted);
 }
 
-/** The person removed it. Not when it has left `states` meanwhile, in any window. */
-export function drop(id: string | undefined, states?: readonly OutboxState[]): void {
+/** The person removed it. Not when it has left `states`, or the window `by`, meanwhile. */
+export function drop(id: string | undefined, states?: readonly OutboxState[], by?: string): void {
   const record = id === undefined ? undefined : fresh(id);
-  if (record && (states?.includes(record.state) ?? true)) leave([record], false);
+  if (!record || (by !== undefined && record.by !== by)) return;
+  if (states?.includes(record.state) ?? true) leave([record], false);
 }
 /** What a row's Remove may take away: not a message on its way. */
 export const REMOVABLE: readonly OutboxState[] = ['failed', 'uncertain', 'returned', 'asking'];

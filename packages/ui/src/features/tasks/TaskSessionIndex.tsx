@@ -6,18 +6,27 @@ import { useThreadItems } from '../sessions/runtime/use-thread-items';
 import { threadItemsToSessionItems } from '../sessions/view-model/chat-to-thread-custom';
 import { TaskSessions } from './task-sessions';
 import { importTaskSessions } from './import-task-sessions';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
+
+const told = new Set<string>();
+function sayImportFailed(worker: string) {
+  if (told.has(worker)) return;
+  told.add(worker);
+  mfToast.error('Couldn’t import task sessions. Mainframe will try again next time.');
+}
 
 export function TaskSessionIndex({ port, children }: { port: number; children: ReactNode }) {
   const threads = useThreadItems();
   const aui = useAui();
   const projects = useSharedWork()?.snapshot?.projects;
   useEffect(() => {
+    const worker = getActiveDaemon().id;
     void importTaskSessions(port, projects)
       .then(async (changed) => {
         if (changed) await aui.threads.reload();
       })
-      .catch(() => mfToast.error('Couldn’t import task sessions. Mainframe will try again next time.'));
+      .catch(() => sayImportFailed(worker));
   }, [aui, port, projects]);
   const index = useMemo(() => {
     const map = new Map<TaskKey, string[]>();

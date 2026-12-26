@@ -19,6 +19,11 @@ export type DraftCfg = SessionDraft & {
   task?: { title: string; prompt: string };
 };
 
+/** Fixed once a session is made, so changing one asks for another session than an earlier attempt did. */
+const FIXED = ['worktreePath', 'boundProjectPath', 'inputFolders', 'temporary'] as const;
+const makesAnother = (before: DraftCfg, after: DraftCfg) =>
+  FIXED.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+
 interface DraftConfigState {
   readonly drafts: ReadonlyMap<string, DraftCfg>;
   setDraft: (localId: string, cfg: DraftCfg) => void;
@@ -41,6 +46,8 @@ export const useDraftConfigStore = create<DraftConfigState>((set) => ({
       const patched = { ...existing, ...partial };
       // The CLI's model was read in the folder the draft leaves.
       if (pickedFolder(patched) !== pickedFolder(existing)) delete patched.cliModel;
+      if (existing.requestId && existing.requestId === patched.requestId && makesAnother(existing, patched))
+        patched.requestId = crypto.randomUUID();
       const next = new Map(s.drafts);
       next.set(localId, patched);
       return { drafts: next };

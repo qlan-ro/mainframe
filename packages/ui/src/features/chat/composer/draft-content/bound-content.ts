@@ -13,11 +13,13 @@ export interface BoundContent {
 
 export const NOTHING_BOUND: BoundContent = { items: [], references: {} };
 
+export const boundOf = (threadId: string): BoundContent => ({
+  items: draftItemsOf(threadId),
+  references: useSessionReferences.getState().byThread[threadId] ?? {},
+});
+
 export function takeBound(threadId: string): BoundContent {
-  const bound = {
-    items: draftItemsOf(threadId),
-    references: useSessionReferences.getState().byThread[threadId] ?? {},
-  };
+  const bound = boundOf(threadId);
   useDraftContent.getState().clear(threadId);
   useSessionReferences.getState().clear(threadId);
   return bound;
@@ -32,12 +34,13 @@ export function putBound(threadId: string, { items, references }: BoundContent):
 
 const count = (n: number, what: string) => (n === 0 ? [] : [`${n} ${what}${n === 1 ? '' : 's'}`]);
 
-/** "2 captures and 1 code note"; empty when there is nothing. */
-export function boundSummary({ items, references }: BoundContent): string {
+/** "2 captures and 1 code note"; empty when there is nothing. `files`: referenced ones. */
+export function boundSummary({ items, references }: BoundContent, files = 0): string {
   const parts = [
     ...count(items.filter(({ kind }) => kind === 'capture').length, 'capture'),
     ...count(items.filter(({ kind }) => kind === 'code').length, 'code note'),
     ...count(Object.keys(references).length, 'session mention'),
+    ...count(files, 'referenced file'),
   ];
   return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
