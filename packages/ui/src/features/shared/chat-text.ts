@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import { useShortcutAction } from '@/features/shortcuts/action-store';
+import { chordHint } from '@/features/shortcuts/chord-hint';
+import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 
 const storageKey = 'mf-chat-text';
 const sizes = { normal: '0.875rem', large: '1rem', larger: '1.125rem' };
@@ -31,16 +34,21 @@ function select(size: Size) {
   }
 }
 
-function handleKey(event: KeyboardEvent) {
-  if (!event.metaKey || event.altKey || event.ctrlKey || event.isComposing || event.defaultPrevented) return;
-  const plus = event.key === '+' || event.key === '=';
-  if (!plus && event.key !== '-' && event.key !== '0') return;
-  event.preventDefault();
-  event.stopPropagation();
-  const index = options.findIndex((item) => item.id === useSize.getState().size);
-  const next = event.key === '0' ? 0 : index + (plus ? 1 : -1);
-  const option = options[next];
-  if (option) select(option.id);
+function step(by: 1 | -1) {
+  const next = options[options.findIndex((item) => item.id === useSize.getState().size) + by];
+  if (next) select(next.id);
+}
+
+/** Names the keys as they are bound now. */
+function describeKeys() {
+  const [larger, smaller, reset] = [
+    chordHint('chat.text-larger'),
+    chordHint('chat.text-smaller'),
+    chordHint('chat.text-reset'),
+  ];
+  const change = [larger, smaller].filter(Boolean).join(' and ');
+  const uses = [change && `${change} to change it`, reset && `${reset} to reset`].filter(Boolean).join(' or ');
+  return 'Only the conversation and message box.' + (uses && ` Use ${uses}.`);
 }
 
 export function useChatTextEffect() {
@@ -52,17 +60,17 @@ export function useChatTextEffect() {
       style.removeProperty('--chat-text');
     };
   }, [size]);
-  useEffect(() => {
-    window.addEventListener('keydown', handleKey, true);
-    return () => window.removeEventListener('keydown', handleKey, true);
-  }, []);
+  useShortcutAction('chat.text-larger', () => step(1));
+  useShortcutAction('chat.text-smaller', () => step(-1));
+  useShortcutAction('chat.text-reset', () => select('normal'));
 }
 
 export function useChatTextSetting() {
   const current = useSize((s) => s.size);
+  const description = useKeybindingsStore(describeKeys);
   return {
     label: 'Chat text',
-    description: 'Only the conversation and message box. Use ⌘+ and ⌘− to change it or ⌘0 to reset.',
+    description,
     options,
     current,
     prefix: 'settings-chat-text',
