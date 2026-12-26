@@ -1,5 +1,5 @@
 /** Where a fork opens, and what its failure says. */
-import { act, renderHook } from '@testing-library/react';
+import { act, fireEvent, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -84,6 +84,23 @@ it.each([
   expect(aui.switchToThread).not.toHaveBeenCalled();
   useLayoutStore.getState().setActiveSession(askedIn);
   expect(tabs().map((tab) => tab.chatId)).toEqual(opened);
+  expect(tabs().every((tab) => tab.suppressComposerAutofocus)).toBe(true);
+});
+
+it('leaves the keyboard to someone who types on in the parent while it forks', async () => {
+  const box = document.body.appendChild(document.createElement('textarea'));
+  box.focus();
+  let answer!: (fork: { id: string }) => void;
+  forkChat.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  const { result } = renderHook(() => useForkChat());
+  const forking = result.current('chat-parent');
+  fireEvent.keyDown(box, { key: 'a' });
+  await act(async () => {
+    answer({ id: 'chat-fork' });
+    await forking;
+  });
+  box.remove();
+  expect(tabs()).toEqual([expect.objectContaining({ chatId: 'chat-fork', suppressComposerAutofocus: true })]);
 });
 
 it('opens through native navigation, without a tab', async () => {

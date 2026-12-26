@@ -17,7 +17,7 @@ import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useSharedWork } from '../cloud/workspace';
 import { ProjectAvatar } from '../sessions/ProjectAvatar';
 import { projectColor } from '../sessions/sidebar/project-color';
-import { isHere } from '../sessions/sidebar/sidebar-projects';
+import { isHere, type SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import type { ChatRow, ProjectGroup, ProjectSummary } from './project-tree';
 
 export interface ProjectHeaderActions {
@@ -25,7 +25,7 @@ export interface ProjectHeaderActions {
   showBots: (id: string) => void;
   startSession: (group: ProjectGroup) => void;
   openChat: (row: ChatRow) => void;
-  remove: (id: string) => void;
+  remove: (project: SidebarProject) => void;
 }
 
 type Props = { group: ProjectGroup; foldable: boolean } & ProjectHeaderActions;
@@ -166,6 +166,7 @@ function HeadMenu({
   remove,
   children,
 }: Pick<Props, 'group' | 'remove'> & { name: string; children: ReactNode }) {
+  const { project } = group;
   const { setProjectPinned, setProjectsHidden } = useSidebarPrefs.getState();
   return (
     <ContextMenu>
@@ -177,7 +178,7 @@ function HeadMenu({
         <ContextMenuItem onSelect={() => setProjectPinned(group.id, !group.pinned)}>
           {group.pinned ? 'Unpin' : 'Pin'} {name}
         </ContextMenuItem>
-        {group.project && (
+        {project && (
           <>
             <ContextMenuItem
               data-testid={`project-hide-${group.id}`}
@@ -185,13 +186,13 @@ function HeadMenu({
             >
               Hide from sidebar
             </ContextMenuItem>
-            {isHere(group.project) && (
+            {isHere(project) && (
               <>
                 <ContextMenuSeparator />
                 <ContextMenuItem
                   variant="destructive"
                   data-testid={`project-remove-${group.id}`}
-                  onSelect={() => remove(group.id)}
+                  onSelect={() => remove(project)}
                 >
                   Remove project…
                 </ContextMenuItem>

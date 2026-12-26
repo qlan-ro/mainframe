@@ -35,7 +35,7 @@ interface ReviewCommitOptions {
   projectId: string | undefined;
   chatId: string | undefined;
   /** Where an unsent session will run. */
-  draftFolder?: string;
+  draftFolder: string | undefined;
 }
 
 export interface ReviewCommit extends CommitState {

@@ -5,10 +5,10 @@ use mainframe_types::BoxFuture;
 pub struct ProjectRootError(pub String);
 
 pub trait ProjectRegistry: Send + Sync {
-    /// Resolve an explicit project or the initial project for an unscoped run.
+    /// The project's folder. An unknown project is an error, never another project's folder.
     fn resolve_project_root<'a>(
         &'a self,
-        project_id: Option<&'a str>,
+        project_id: &'a str,
     ) -> BoxFuture<'a, Result<String, ProjectRootError>>;
 
     /// The worktree `chat_id` works in; `None` when it works in the project itself.

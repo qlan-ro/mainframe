@@ -9,7 +9,8 @@ vi.mock('@/lib/api/git', () => ({ gitCommit, gitContinueRebase }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 
 type Panel = Parameters<typeof useReviewCommit>[0];
-const chat1: Panel = { session: 'one', open: true, port: 31415, projectId: 'proj-1', chatId: 'chat-1' };
+const place = { port: 31415, projectId: 'proj-1', chatId: 'chat-1', draftFolder: undefined };
+const chat1: Panel = { ...place, session: 'one', open: true };
 const chat2: Panel = { ...chat1, session: 'two', chatId: 'chat-2' };
 const closed: Panel = { ...chat1, open: false };
 

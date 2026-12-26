@@ -12,6 +12,7 @@ import type {
   MoveLink,
   MoveReview,
   MoveTransferApi,
+  MovedState,
   SessionMovesApi,
 } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { duringMove, type MoveRecord } from './recovery';
@@ -40,6 +41,8 @@ export interface MoveTarget {
 export interface MovePlan extends MoveTarget {
   title: string;
   rows: PrivateForkRow[];
+  /** Missing when the source is too old to say. The destination then asks before every action. */
+  state?: MovedState;
   review: MoveReview;
   check: MoveCheck;
 }
@@ -99,7 +102,7 @@ export async function planMove(
     () => source.review(target.chatId, advert),
   );
   const check = { advert, fingerprint: review.git.manifest.fingerprint, updatedAt: review.updatedAt };
-  return { ...target, title: chat.title, rows: chat.rows, review, check };
+  return { ...target, title: chat.title, rows: chat.rows, state: chat.state, review, check };
 }
 
 function recordOf(plan: MovePlan, link: MoveLink, phase: MoveRecord['phase']): MoveRecord {
@@ -129,6 +132,7 @@ async function prepare({ plan, destination, transfer, onPhase }: RunMove, link: 
     branch: plan.review.git.branch ?? undefined,
     nextStep: plan.nextStep,
     source: plan.source,
+    state: plan.state,
   });
   if (receipt.moveId !== link.moveId || receipt.fingerprint !== link.fingerprint)
     throw new MoveRefused('The destination answered for a different move. Nothing moved.');
@@ -181,7 +185,7 @@ async function transfer(run: RunMove, link: MoveLink): Promise<MoveOutcome> {
   let reply: MoveLink | undefined;
   let failure: unknown;
   try {
-    reply = await run.source.commit(plan.chatId, link, plan.check);
+    reply = await run.source.commit(plan.chatId, link, plan.check, plan.state?.settings);
   } catch (error) {
     failure = error;
   }

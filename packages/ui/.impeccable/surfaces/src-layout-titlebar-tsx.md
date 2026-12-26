@@ -7,11 +7,12 @@ related_targets: ["src/app/AppShell.tsx","src/layout/UpdateButton.tsx","src/feat
 
 # Shell & title bar
 
-Reserve 80 px for native traffic lights in the sidebar header. Chat and Workspace toggle independently. Keep the last visible pane open. The sidebar's title row holds both, More, Search and the theme. The chat header names the project and the chat, and holds Hand off, Share, side chats and Info.
+Reserve 80 px for native traffic lights in the sidebar header. Chat and Workspace toggle independently. Keep the last visible pane open. Both panes work in the same folder, also before the first message. The sidebar's title row holds both, More, Search and the theme. The chat header names the project and the chat, and holds Hand off, Share, side chats and Info.
 
 - Keep usage at the bottom of the open sidebar with an inline refresh icon in its header. Each provider row shows its monochrome icon, name, inline progress bar and percentage over a muted subtitle row with the window label (`5-hour` or `Weekly`, plus `· Stale` when stale) on the left and `Resets in …` right-aligned. Google appears once Antigravity reports usage. Keep Gemini and Claude & GPT limits separate. Show each provider's fullest five-hour window until weekly usage reaches 75%. When both reach 75%, show the higher value. Selecting a provider reveals all its windows. Collapse Usage to cycle through each provider's main limit every five seconds (five-hour, falling back to the fullest weekly window). When any limit reaches 75%, focus the rotation on those near-exhaustion limits only, highest usage first. Hover to pause.
 - Keep request toasts clear of the title bar. Answer simple questions inline using the question ID, falling back to text only when the ID is absent.
 - Muting Worktree offers removes only the offers from request groups. Keep restart progress, confirmation and errors visible. Show unresolved offers again when the user turns them back on.
+- Move to worktree in an offer asks first when files in the session’s folder have unsaved edits.
 
 ## Boot and theme
 

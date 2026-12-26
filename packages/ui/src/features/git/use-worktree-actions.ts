@@ -9,6 +9,9 @@ import type { DeleteWorktreeResult } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import { deleteWorktree, type GitScope } from '@/lib/api/git';
 import { ApiRequestError } from '@/lib/api/http';
+import { unsavedLostWith } from '@/features/shared/confirm-unsaved-files';
+import { sessionRows } from '@/features/sessions/runtime/session-rows';
+import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { requestGitConfirm } from './git-confirm';
 import type { BranchBusy } from './use-branch-busy';
 
@@ -27,6 +30,22 @@ export interface WorktreeActions {
     worktreePath: string | undefined,
     branchName: string | undefined,
   ) => Promise<boolean>;
+}
+
+const folderName = (path: string) => path.split('/').pop();
+
+/**
+ * The paths its sessions, and so their files, know the worktree by. Git names the real path, which
+ * differs when the project was opened through a symlink. A branch is checked out in one worktree only.
+ */
+function sessionPathsOf(projectId: string, path: string, branchName: string | undefined): string[] {
+  if (!branchName) return [];
+  return [...sessionRows.all().values()].flatMap(({ custom }) => {
+    const session = custom as Partial<SessionCustom> | undefined;
+    const known = session?.worktreePath;
+    const same = session?.projectId === projectId && session.branchName === branchName;
+    return known && same && folderName(known) === folderName(path) ? [known] : [];
+  });
 }
 
 interface DeleteTarget {
@@ -78,9 +97,10 @@ export function useWorktreeActions({
         mfToast.error(`Could not resolve path for worktree '${worktreeDirName}'`);
         return false;
       }
+      const unsaved = unsavedLostWith(worktreePath, undefined, sessionPathsOf(projectId, worktreePath, branchName));
       const confirmed = await requestGitConfirm({
         title: `Delete ${label}?`,
-        body: `Removes ${worktreePath}. This cannot be undone.`,
+        body: [`Removes ${worktreePath}. This cannot be undone.`, unsaved].filter(Boolean).join(' '),
         confirmLabel: 'Delete',
         destructive: true,
       });

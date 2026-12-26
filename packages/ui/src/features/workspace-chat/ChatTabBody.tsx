@@ -10,7 +10,7 @@ import { ConversationExportButton } from './ConversationExportButton';
  * the user, and one that became the conversation itself steps aside: the chat
  * column owns its composer now.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isTerminalTaskStatus } from '@qlan-ro/mainframe-types';
 import { AuiProvider, useAui, useAuiState } from '@assistant-ui/react';
 import { ArrowLeftToLine, Bot, MessageSquare, Split } from 'lucide-react';
@@ -37,6 +37,7 @@ import { ConversationHeader, StopButton } from './ConversationHeader';
 import { ChatHeaderParentLink } from '@/features/chat/thread/ChatHeaderParentLink';
 import { DraftKeeper } from './DraftKeeper';
 import { useDeclareConversation } from './mounted-conversations';
+import { useCaretToColumn } from './tab-focus';
 import { listedTaskStatus, TaskStatusLabel, useUnlistedTaskStatus } from './task-tab';
 import { useConversationThread } from './use-conversation-thread';
 import { OwnFiles } from './OwnFiles';
@@ -194,13 +195,15 @@ function Conversation({ tab, chatId, itemId, active }: ChatTabBodyProps & { item
   const controller = useChatController(itemId, useDaemonPort());
   const config = useConversationThread(controller, itemId);
   useDeclareConversation(itemId, chatId, active);
+  const threadRef = useRef<HTMLDivElement>(null);
+  useCaretToColumn(threadRef, aui.threads, itemId);
   return (
     <AuiProvider extends={aui} config={config}>
       <DraftKeeper chatId={itemId} />
       <SideChatFollower chatId={chatId} />
       <ThreadHeader controller={controller} tab={tab} chatId={chatId} itemId={itemId} />
       <OwnFiles chatId={chatId}>
-        <div className="min-h-0 flex-1">
+        <div ref={threadRef} className="min-h-0 flex-1">
           <ConsultScope conversation={chatId}>
             <ChatThread />
           </ConsultScope>

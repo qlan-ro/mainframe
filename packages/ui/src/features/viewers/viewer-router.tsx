@@ -16,6 +16,7 @@
  * viewer works unchanged against a remote daemon.
  */
 import { type ReactNode, useEffect, useState } from 'react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { getFileForView } from '@/lib/api/files';
 import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
 import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
@@ -67,7 +68,7 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
   const retry = useFileLoadRetry(openRequest, state.status === 'error');
   const port = useDaemonPort();
   const identity = useActiveIdentity();
-  const { projectId, chatId } = identity;
+  const { projectId, chatId, draftFolder } = identity;
   const fileKey = editorBufferKey(path, identity);
 
   useEffect(() => {
@@ -100,7 +101,8 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
         // viewers are inherently read-only, so nothing else changes.
         const isBinary = kind === 'image' || kind === 'pdf';
 
-        const { content: raw } = await getFileForView(port, projectId, path, chatId, { base64: isBinary });
+        const place = folderScope(chatId, draftFolder);
+        const { content: raw } = await getFileForView(port, projectId, path, place, { base64: isBinary });
 
         if (cancelled) return;
 
@@ -131,7 +133,7 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
     return () => {
       cancelled = true;
     };
-  }, [fileKey, path, port, projectId, chatId, retry]);
+  }, [fileKey, path, port, projectId, chatId, draftFolder, retry]);
 
   if (state.status === 'idle' || state.status === 'loading') {
     return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading…</div>;

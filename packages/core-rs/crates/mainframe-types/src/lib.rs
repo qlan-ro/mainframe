@@ -46,6 +46,7 @@ pub mod launch;
 pub mod lsp;
 pub mod message_markers;
 pub mod model_choice;
+pub mod moved_state;
 pub mod orchestration;
 pub mod paths;
 pub mod plugin;

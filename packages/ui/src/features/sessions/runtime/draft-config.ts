@@ -12,7 +12,7 @@
  * non-React coordinator relies on; `useDraftConfig` is the reactive read.
  */
 import { create } from 'zustand';
-import type { DraftCfg } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
+import { pickedFolder, type DraftCfg } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
 
 export type { DraftCfg } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
 
@@ -35,8 +35,11 @@ export const useDraftConfigStore = create<DraftConfigState>((set) => ({
     set((s) => {
       const existing = s.drafts.get(localId);
       if (!existing) return s; // only patch a draft that already exists
+      const patched = { ...existing, ...partial };
+      // The CLI's model was read in the folder the draft leaves.
+      if (pickedFolder(patched) !== pickedFolder(existing)) delete patched.cliModel;
       const next = new Map(s.drafts);
-      next.set(localId, { ...existing, ...partial });
+      next.set(localId, patched);
       return { drafts: next };
     }),
   clearDraft: (localId) =>

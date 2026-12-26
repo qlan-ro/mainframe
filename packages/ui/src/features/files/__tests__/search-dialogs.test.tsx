@@ -6,7 +6,8 @@ import { FilePickerDialog } from '../FilePickerDialog';
 import { FindInPathModal } from '../FindInPathModal';
 import { useFileSearch } from '../use-file-search';
 
-const { searchFiles, searchContent, emit } = vi.hoisted(() => ({
+const { searchFiles, searchContent, emit, identity } = vi.hoisted(() => ({
+  identity: { current: {} as { projectId: string; chatId?: string; draftFolder?: string } },
   searchFiles: vi.fn(),
   searchContent: vi.fn(),
   emit: vi.fn(),
@@ -15,7 +16,7 @@ vi.mock('@/lib/api/files', () => ({ searchFiles, searchContent }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: emit, onSurfaceIntent: () => () => {} }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectId: 'proj-1', chatId: 'chat-1' }),
+  useActiveIdentity: () => identity.current,
 }));
 
 const found = (path: string) => ({ name: path.split('/').pop()!, path, type: 'file', exact: false });
@@ -37,6 +38,7 @@ beforeEach(() => {
   searchFiles.mockReset();
   searchContent.mockReset();
   emit.mockReset();
+  identity.current = { projectId: 'proj-1', chatId: 'chat-1' };
   useFilesStore.setState({ pickerOpen: false });
   useOverlaysStore.setState({ findInPath: null });
 });
@@ -106,7 +108,7 @@ describe('FilePickerDialog', () => {
 });
 
 it('useFileSearch waits for two characters by default and drops a response that lands after the query shrinks', async () => {
-  const { result, rerender } = renderHook(({ q }) => useFileSearch(31415, 'proj-1', undefined, q), {
+  const { result, rerender } = renderHook(({ q }) => useFileSearch(31415, 'proj-1', undefined, undefined, q), {
     initialProps: { q: 'a' },
   });
   await debounce();
@@ -128,9 +130,10 @@ describe('FindInPathModal', () => {
   const row = () => screen.queryByTestId('find-in-path-result-src/a.ts:10:4');
 
   function open(scopePath: string, scopeType: 'file' | 'directory') {
-    render(<FindInPathModal />);
+    const { rerender } = render(<FindInPathModal />);
     expect(screen.queryByTestId('find-in-path-input')).toBeNull();
     act(() => useOverlaysStore.getState().setFindInPath({ scopePath, scopeType }));
+    return rerender;
   }
 
   it('searches a directory, says when that fails, and opens the clicked hit at its 0-based position', async () => {
@@ -151,6 +154,18 @@ describe('FindInPathModal', () => {
       character: 3,
     });
     expect(useOverlaysStore.getState().findInPath).toBeNull();
+  });
+
+  it('hides the hits of the folder picked before as soon as another is picked', async () => {
+    identity.current = { projectId: 'proj-1', draftFolder: '/src/web' };
+    const rerender = open('src', 'directory');
+    searchContent.mockResolvedValueOnce([hit]).mockReturnValue(new Promise(() => {}));
+    await type('foo');
+    expect(row()).toBeInTheDocument();
+    identity.current = { projectId: 'proj-1', draftFolder: '/src/api' };
+    rerender(<FindInPathModal />);
+    expect(row()).toBeNull();
+    expect(screen.getByText('Searching…')).toBeInTheDocument();
   });
 
   it('says it is searching until the answer for what is typed arrives, then that nothing matches', async () => {

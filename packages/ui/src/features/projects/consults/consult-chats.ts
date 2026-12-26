@@ -6,6 +6,7 @@
  */
 import { useCallback, useMemo } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { guardedStorage } from '@/lib/guarded-storage';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { useShallow } from 'zustand/react/shallow';
@@ -25,7 +26,7 @@ const KEPT = 500;
 type Asking = Readonly<Record<string, HomeRef>>;
 
 export const useConsultChats = create<{ asking: Asking }>()(
-  persist(() => ({ asking: {} }), { name: 'mf-consult-chats' }),
+  persist(() => ({ asking: {} }), { name: 'mf-consult-chats', storage: guardedStorage() }),
 );
 
 const keyOf = (workerId: string, chatId: string) => JSON.stringify([workerId, chatId]);

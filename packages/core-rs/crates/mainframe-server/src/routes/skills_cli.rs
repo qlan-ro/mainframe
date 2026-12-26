@@ -18,7 +18,7 @@ use serde_json::json;
 use crate::ctx::AppCtx;
 use crate::respond::{fail, ok, ok_empty};
 use crate::routes::body::parse_body;
-use crate::routes::files::resolve_base;
+use crate::routes::git_scope::resolve_work_scope;
 use crate::skills_cli::{
     self, ManifestOutcome, ProbeOutcome, ProcessRunner, Scope, SkillsCliError,
 };
@@ -124,8 +124,8 @@ fn probe_json(outcome: ProbeOutcome) -> serde_json::Value {
 // installed skill regardless of which adapter is asking — axum ignores
 // unrecognized query params, so there's nothing to parse here.
 async fn manifest(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
-    let base = match resolve_base(&ctx, &id, None).await {
-        Ok(b) => b,
+    let base = match resolve_work_scope(&ctx, &id, None, None).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
     let runner = ProcessRunner::new(ctx.core.resolved_path.clone());
@@ -141,8 +141,8 @@ struct ProbeBody {
 }
 
 async fn probe(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>, body: Bytes) -> Response {
-    let base = match resolve_base(&ctx, &id, None).await {
-        Ok(b) => b,
+    let base = match resolve_work_scope(&ctx, &id, None, None).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
     let Some(parsed) = parse_body::<ProbeBody>(&body) else {
@@ -168,8 +168,8 @@ struct InstallBody {
 }
 
 async fn install(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>, body: Bytes) -> Response {
-    let base = match resolve_base(&ctx, &id, None).await {
-        Ok(b) => b,
+    let base = match resolve_work_scope(&ctx, &id, None, None).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
     let Some(parsed) = parse_body::<InstallBody>(&body) else {
@@ -218,8 +218,8 @@ async fn uninstall(
     Path(id): Path<String>,
     body: Bytes,
 ) -> Response {
-    let base = match resolve_base(&ctx, &id, None).await {
-        Ok(b) => b,
+    let base = match resolve_work_scope(&ctx, &id, None, None).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
     let Some(parsed) = parse_body::<UninstallBody>(&body) else {

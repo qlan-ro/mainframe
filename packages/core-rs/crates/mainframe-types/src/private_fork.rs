@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat::{Chat, ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 use crate::content::LeafContent;
+use crate::moved_state::MovedState;
 use crate::session_move::MovedFrom;
 use crate::time::to_iso8601;
 
@@ -65,6 +66,8 @@ pub struct MovedCheckout {
     pub worktree_path: String,
     pub branch: Option<String>,
     pub from: MovedFrom,
+    /// `None` for a chat of another person, which starts under the defaults here.
+    pub state: Option<MovedState>,
 }
 
 /// What the store needs to create the fork; `rows` are already completed turns.
@@ -115,6 +118,11 @@ fn known_time(text: &str) -> Option<String> {
     Some(to_iso8601(time.to_utc()))
 }
 
+/// The id of the message made from row `index`.
+pub fn imported_message_id(import_id: &str, index: usize) -> String {
+    format!("{import_id}-{index}")
+}
+
 /// The imported history as messages. A tool row becomes an [`IMPORTED_STEP_TOOL`]
 /// step with its output as text; the request that moved the chat is left out. The
 /// transcript joins one turn's texts as they are, so each ends its own paragraph.
@@ -127,7 +135,7 @@ pub fn imported_messages(
     rows.iter()
         .enumerate()
         .map(|(index, row)| {
-            let id = format!("{import_id}-{index}");
+            let id = imported_message_id(import_id, index);
             ChatMessage {
                 chat_id: chat_id.to_string(),
                 r#type: match row.role {

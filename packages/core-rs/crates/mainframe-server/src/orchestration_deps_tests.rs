@@ -151,22 +151,27 @@ async fn a_launched_chat_keeps_its_provenance_and_holds_a_credential_only_while_
 async fn invalid_workspaces_are_refused_before_anything_is_created() {
     let (_ctx, port, project_id, caller) = setup().await;
     let before = port.list_chats(&project_id, true).await.unwrap().len();
-    let branch = |name: &str| LaunchWorkspace::NewWorktree {
-        base_branch: "main".into(),
+    let branch = |base: &str, name: &str| LaunchWorkspace::NewWorktree {
+        base_branch: base.into(),
         branch_name: name.into(),
+        folders: None,
     };
     let foreign = LaunchWorkspace::ExistingWorktree {
         worktree_path: std::env::temp_dir().to_string_lossy().into_owned(),
+        folders: None,
     };
     let invalid = Some(ErrorCode::WorkspaceInvalid);
     // The project is not a repository, so a valid name fails later, inside git.
     for (project, workspace, expected) in [
-        (project_id.as_str(), branch("-oops"), invalid),
-        (&project_id, branch("a..b"), invalid),
-        (&project_id, branch("a b"), invalid),
-        (&project_id, branch("feat/mcp-server"), None),
+        (project_id.as_str(), branch("main", "-oops"), invalid),
+        (&project_id, branch("main", "a..b"), invalid),
+        (&project_id, branch("main", "a b"), invalid),
+        (&project_id, branch("main", "fix/#123"), invalid),
+        (&project_id, branch("-oops", "x"), invalid),
+        (&project_id, branch("", "x"), invalid),
+        (&project_id, branch("main", "feat/mcp-server"), None),
         (&project_id, foreign, None),
-        (NO_PROJECT_ID, branch("x"), invalid),
+        (NO_PROJECT_ID, branch("main", "x"), invalid),
     ] {
         let case = format!("{workspace:?} in {project}");
         let launch = port.launch_chat(request(project, &caller, workspace));

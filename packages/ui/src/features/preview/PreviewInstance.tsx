@@ -12,6 +12,7 @@ import { ConsolePane } from '@/features/run/ConsolePane';
 import { CaptureAnnotationPopover } from './CaptureAnnotationPopover';
 import { mfToast } from '@/lib/toast';
 import { useSandboxStore } from '@/store/sandbox';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { startLaunchConfig, stopLaunchConfig } from '@/lib/api/launch';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -32,12 +33,13 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
   const containerRef = useRef<HTMLDivElement>(null);
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   // Launch calls must target the RESOLVED daemon port (not a hardcoded default)
-  // and carry the active chatId — the daemon resolves the worktree path from the
-  // chat, and the worktree's launch.json is where preview configs live. Omitting
-  // chatId resolves to the project root, which 404s ("config not found").
+  // and carry the active chat, or the folder picked before there is one: that
+  // folder's launch.json is where preview configs live. Without either the daemon
+  // takes the project root, which 404s ("config not found").
   const daemonPort = useDaemonPort();
   const identity = useActiveIdentity();
-  const chatId = identity.chatId;
+  const { chatId, draftFolder } = identity;
+  const scope = folderScope(chatId, draftFolder);
   // projectId arrives as a prop (WorkspaceSurface), but fall back to the live active
   // identity so a launch never silently no-ops on an undefined prop.
   const effectiveProjectId = projectId ?? identity.projectId;
@@ -98,7 +100,7 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
       mfToast.error('Cannot start: no active project context');
       return;
     }
-    startLaunchConfig(daemonPort, effectiveProjectId, config, chatId).catch((e) => {
+    startLaunchConfig(daemonPort, effectiveProjectId, config, scope).catch((e) => {
       mfToast.error(`Failed to start "${config}": ${e instanceof Error ? e.message : String(e)}`);
       console.warn('[preview] start failed', e);
     });
@@ -106,7 +108,7 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
 
   function handleStop() {
     if (!config || !effectiveProjectId) return;
-    stopLaunchConfig(daemonPort, effectiveProjectId, config, chatId).catch((e) => {
+    stopLaunchConfig(daemonPort, effectiveProjectId, config, scope).catch((e) => {
       mfToast.error(`Failed to stop "${config}"`);
       console.warn('[preview] stop', e);
     });
@@ -115,8 +117,8 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
   async function handleRestart() {
     if (!config || !effectiveProjectId) return;
     try {
-      await stopLaunchConfig(daemonPort, effectiveProjectId, config, chatId);
-      await startLaunchConfig(daemonPort, effectiveProjectId, config, chatId);
+      await stopLaunchConfig(daemonPort, effectiveProjectId, config, scope);
+      await startLaunchConfig(daemonPort, effectiveProjectId, config, scope);
     } catch (e) {
       mfToast.error(`Failed to restart "${config}": ${e instanceof Error ? e.message : String(e)}`);
       console.warn('[preview] restart', e);

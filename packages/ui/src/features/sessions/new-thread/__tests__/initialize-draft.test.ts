@@ -154,7 +154,7 @@ describe('initializeDraft', () => {
     getEffectiveModel.mockResolvedValue(cliModel);
     const { model, cliModel: inherited } = await initializeDraft({ ...args, defaultAdapterId: adapterId });
     expect({ model, cliModel: inherited }).toEqual(expected);
-    expect(getEffectiveModel.mock.calls).toEqual(defaultModel ? [] : [[31415, adapterId, 'p1']]);
+    expect(getEffectiveModel.mock.calls).toEqual(defaultModel ? [] : [[31415, adapterId, 'p1', undefined]]);
   });
 
   it('keeps the prior snapshot on an error, and can be retried', async () => {
@@ -235,6 +235,8 @@ describe('reinitializeDraftAdapter', () => {
     open({ ...SNAPSHOT, ...chosen });
     getProviderSettings.mockResolvedValue({ codex: { defaultMode: 'yolo', defaultEffort: 'high' } });
     await reinitializeDraftAdapter({ ...args, adapterId: 'codex' });
+    const place = { folder: chosen.worktreePath };
+    expect(getEffectiveModel).toHaveBeenCalledExactlyOnceWith(31415, 'codex', 'p1', place);
     expect(state()).toEqual({
       status: 'ready',
       ready: true,

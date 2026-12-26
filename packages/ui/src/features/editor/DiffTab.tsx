@@ -33,7 +33,7 @@ type FetchState =
 
 export function DiffTab({ path, original: origProp, modified: modProp }: DiffTabProps) {
   const port = useDaemonPort();
-  const { projectId, chatId } = useActiveIdentity();
+  const { projectId, chatId, draftFolder } = useActiveIdentity();
   const [changeCount, setChangeCount] = useState(0);
 
   // When both sides are pre-resolved, skip the fetch entirely.
@@ -63,7 +63,7 @@ export function DiffTab({ path, original: origProp, modified: modProp }: DiffTab
     let cancelled = false;
     setFetchState({ status: 'loading' });
 
-    getWorkingDiff(port, projectId, path, { chatId })
+    getWorkingDiff(port, projectId, path, { chatId, folder: draftFolder })
       .then((result) => {
         if (cancelled) return;
         if (!result.original && !result.modified) {
@@ -81,7 +81,7 @@ export function DiffTab({ path, original: origProp, modified: modProp }: DiffTab
     return () => {
       cancelled = true;
     };
-  }, [hasPreResolved, port, projectId, path, chatId]);
+  }, [hasPreResolved, port, projectId, path, chatId, draftFolder]);
 
   // CmDiffEditor reports the chunk count synchronously after its MergeView
   // mounts so the header stays correct without polling a global singleton.

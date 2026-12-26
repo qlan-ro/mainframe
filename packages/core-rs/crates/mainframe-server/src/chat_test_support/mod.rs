@@ -18,7 +18,7 @@ use mainframe_types::adapter::{
 };
 use mainframe_types::chat::{ChatMessage, ResolvedTuning};
 use mainframe_types::context::SkillFileEntry;
-use mainframe_types::settings::ExecutionMode;
+use mainframe_types::settings::{ExecutionMode, PermissionMode};
 use mainframe_types::transcript::TranscriptLocation;
 
 mod adapter;
@@ -126,18 +126,30 @@ impl AdapterSession for StubSession {
     fn project_path(&self) -> &str {
         &self.project_path
     }
+    fn effective_permission_mode(&self) -> Option<PermissionMode> {
+        *self.live.as_ref()?.effective.lock().unwrap()
+    }
+    fn auto_turned_down(&self) -> bool {
+        let live = self.live.as_ref();
+        live.is_some_and(|live| live.auto_turned_down.load(Ordering::SeqCst))
+    }
     fn is_spawned(&self) -> bool {
         self.spawned.load(Ordering::SeqCst)
     }
     fn spawn(
         &self,
-        _options: Option<SessionSpawnOptions>,
+        options: Option<SessionSpawnOptions>,
         sink: Option<Arc<dyn mainframe_adapter_api::SessionSink>>,
     ) -> BoxFuture<'_, Result<AdapterProcess, AdapterError>> {
         Box::pin(async move {
             if let Some(sink) = sink {
                 sink.on_init(&self.id);
                 if let Some(live) = &self.live {
+                    let mode = options.and_then(|options| options.permission_mode);
+                    live.modes
+                        .lock()
+                        .unwrap()
+                        .push((self.chat_id.clone(), mode));
                     live.sinks
                         .lock()
                         .unwrap()

@@ -80,6 +80,7 @@ vi.mock('../../features/daemon/WorkerHost', () => ({ WorkerHost: counted('Worker
 vi.mock('../../layout/AppSidebar', () => ({ AppSidebar: counted('AppSidebar') }));
 vi.mock('../../layout/ContentCard', () => ({ ContentCard: counted('ContentCard') }));
 vi.mock('@/features/recent-chats/use-recent-chats', () => ({ useRecentChatNavigation: () => {} }));
+vi.mock('@/features/terminal/use-waiting-terminals', () => ({ useWaitingTerminals: () => {} }));
 vi.mock('../../layout/SurfaceHost', () => ({ SurfaceHost: counted('SurfaceHost') }));
 vi.mock('@/features/files/DirectoryPickerModal', () => ({ DirectoryPickerModal: counted('DirectoryPickerModal') }));
 vi.mock('@/features/files/FindInPathModal', () => ({ FindInPathModal: counted('FindInPathModal') }));

@@ -21,6 +21,7 @@
  */
 
 import { useEffect, useMemo, type ReactNode, type RefObject } from 'react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { ComposerPrimitive, INTERNAL, useAui, useAuiState } from '@assistant-ui/react';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
@@ -59,10 +60,10 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
   const activeChatId = extras?.state.chatId ?? null;
   const chatConfig = extras?.state.chatConfig ?? null;
   // Draft-aware: before the first send a __LOCALID_* thread has no daemon chat, so
-  // fall back to the draft's project (fileChatId stays null — a draft has no
-  // worktree) so `@` file search works on a fresh thread. See resolveDraftChatContext.
+  // fall back to the draft's project and folder so `@` file search works on a
+  // fresh thread. See resolveDraftChatContext.
   const draft = useDraftConfig(activeChatId != null && chatConfig == null ? activeChatId : null);
-  const { projectId, fileChatId: chatId } = resolveDraftChatContext(activeChatId, chatConfig, draft);
+  const { projectId, folder, fileChatId: chatId } = resolveDraftChatContext(activeChatId, chatConfig, draft);
 
   const { slash } = useChatSkills();
   const agents = useChatAgents();
@@ -73,16 +74,16 @@ function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
       createMentionCache({
         searchFiles: (q) =>
           port != null && projectId != null
-            ? searchFiles(port, projectId, q, chatId ?? undefined)
+            ? searchFiles(port, projectId, q, folderScope(chatId, folder))
             : Promise.resolve([]),
         getFileTree: (dir) =>
           port != null && projectId != null
-            ? getFileTree(port, projectId, dir, chatId ?? undefined)
+            ? getFileTree(port, projectId, dir, folderScope(chatId, folder))
             : Promise.resolve([]),
         browseFilesystem: (dir) =>
           port != null ? browseFilesystem(port, dir, { includeFiles: true, includeHidden: true }) : Promise.resolve([]),
       }),
-    [port, projectId, chatId],
+    [port, projectId, chatId, folder],
   );
 
   const sessions = useSessionMentionSource({ port, projectId, activeChatId });

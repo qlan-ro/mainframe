@@ -28,6 +28,7 @@ With an active project, offer "Open file…" in the + menu and empty Workspace. 
 
 When the user clicks a transcript file link or chooses "Open file", focus the existing tab or open the file in the first visible Workspace pane, even in a split chat. Leave the Files panel as it is.
 
+- Before the first message, files, search, changes and launches use the folder or worktree picked in the composer, the one the tree names. Hide results of the previous folder at once when it changes.
 - Keep separate editor buffers for the same relative path in different worktrees. Reopening a file preserves unsaved edits.
 - Keep absolute paths outside the active worktree intact. Use the daemon's resolved path to decide whether a file is external. Open allowed external files read-only, including symlinks inside the project unless the HTML rules below apply.
 - If the file fails to load, show a toast with the path and the reason. Opening the link again retries in the same tab.

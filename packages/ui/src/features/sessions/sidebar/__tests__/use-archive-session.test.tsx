@@ -12,10 +12,12 @@ import {
   useArchivePrompt,
   type ArchiveChoice,
 } from '../../runtime/archive-confirm-bridge';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
+import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { clearDiscardStarted, useArchiveSession } from '../use-archive-session';
 
-function row(hasWorktree: boolean, temporary: boolean) {
-  const { result } = renderHook(() => useArchiveSession('chat-1', hasWorktree, temporary));
+function row(worktreePath: string | undefined, temporary: boolean) {
+  const { result } = renderHook(() => useArchiveSession('chat-1', worktreePath, temporary));
   return { click: () => act(async () => result.current()) };
 }
 const asked = () => useArchivePrompt.getState().pending;
@@ -27,7 +29,7 @@ beforeEach(() => {
 
 it('archives a chat without a worktree at once', async () => {
   archive.mockImplementation(() => takeArchiveChoice('chat-1'));
-  await row(false, false).click();
+  await row(undefined, false).click();
   expect(asked()).toBeNull();
   expect(archive.mock.results.map(({ value }) => value as unknown)).toEqual([{ deleteWorktree: false }]);
 });
@@ -38,13 +40,35 @@ it.each<[name: string, answer: ArchiveChoice, archives: unknown[]]>([
   ['cancel', 'cancel', []],
 ])('asks about the worktree first, then follows the answer: %s', async (_name, answer, archives) => {
   archive.mockImplementation(() => takeArchiveChoice('chat-1'));
-  await row(true, false).click();
+  await row('/wt/c1', false).click();
   expect(asked()).toEqual({ remoteId: 'chat-1' });
   expect(archive).not.toHaveBeenCalled();
 
   await act(async () => useArchivePrompt.getState().resolve(answer));
   expect(archive.mock.results.map(({ value }) => value as unknown)).toEqual(archives);
   expect(takeArchiveChoice('chat-1')).toBeUndefined();
+});
+
+it.each<[string, deleteWorktree: boolean, goOn: boolean | null, archives: unknown[]]>([
+  ['deleting the worktree after a yes', true, true, [{ deleteWorktree: true }]],
+  ['nothing after a no', true, false, []],
+  ['at once when the worktree stays', false, null, [{ deleteWorktree: false }]],
+])('names unsaved edits the delete would lose, and archives %s', async (_name, deleteWorktree, goOn, archives) => {
+  useEditorStore.getState().setBuffer(editorBufferKey('docs/plan.md', { worktreePath: '/wt/c1' }), 'typed', true);
+  onTestFinished(() => useEditorStore.setState({ buffers: new Map() }));
+  archive.mockImplementation(() => takeArchiveChoice('chat-1'));
+  await row('/wt/c1', false).click();
+  await act(async () => useArchivePrompt.getState().resolve({ deleteWorktree }));
+
+  const question = useConfirmBridge.getState().pending;
+  expect(question?.body ?? null).toBe(
+    goOn === null ? null : 'You have unsaved edits in docs/plan.md. They can’t be saved once the worktree is deleted.',
+  );
+  if (goOn !== null) {
+    expect(archive).not.toHaveBeenCalled();
+    await act(async () => useConfirmBridge.getState().resolve(goOn));
+  }
+  expect(archive.mock.results.map(({ value }) => value as unknown)).toEqual(archives);
 });
 
 it('discards a temporary chat without asking, once for a double click', async () => {
@@ -54,7 +78,7 @@ it('discards a temporary chat without asking, once for a double click', async ()
     const discard = takeDiscard('chat-1');
     return new Promise((resolve) => (done = () => resolve(discard)));
   });
-  const { click } = row(true, true);
+  const { click } = row('/wt/c1', true);
   await click();
   await click();
   await act(async () => done());
@@ -69,7 +93,7 @@ it('says a discard failed and lets the user try again, leaving no discard staged
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   onTestFinished(() => warn.mockRestore());
   remove.mockRejectedValueOnce(new Error('thread not found while deleting it'));
-  const { click } = row(true, true);
+  const { click } = row('/wt/c1', true);
   await click();
   expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not discard the chat', {
     description: 'thread not found while deleting it',
@@ -87,7 +111,7 @@ it('says why an archive was refused and leaves no choice staged', async () => {
   onTestFinished(() => warn.mockRestore());
   const refusal = 'The session of chat chat-1 did not stop, so nothing was archived. Try again.';
   archive.mockRejectedValueOnce(new Error(refusal));
-  await row(false, false).click();
+  await row(undefined, false).click();
   expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not archive the chat', { description: refusal });
   expect(takeArchiveChoice('chat-1')).toBeUndefined();
 });

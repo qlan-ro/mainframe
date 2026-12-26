@@ -1,10 +1,14 @@
 import type {
   Chat,
+  DetectedPr,
+  EffortLevel,
+  ExecutionMode,
   MoveFetch,
   MoveRequest,
   NextStepOutcome,
   PrivateForkRow,
   ProjectClone,
+  TagColor,
 } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
@@ -53,6 +57,26 @@ export interface MoveReview {
   };
 }
 export type MoveCheck = { advert: DestinationAdvert; fingerprint: string; updatedAt: string };
+/** How the chat runs. The model and the tuning belong to `adapterId`; another provider takes its own defaults. */
+export type MovedSettings = {
+  adapterId: string;
+  permissionMode: ExecutionMode;
+  planMode: boolean;
+  model?: string;
+  effort?: EffortLevel;
+  fast?: boolean;
+  ultracode?: boolean;
+  adaptiveThinking?: boolean;
+};
+/** What the chat keeps on another of the owner's own workers. The source writes it and the destination checks it. */
+export type MovedState = {
+  settings: MovedSettings;
+  pinned: boolean;
+  tags: { name: string; color: TagColor }[];
+  pullRequests: DetectedPr[];
+  /** `row` counts the conversation's rows from 0. */
+  bookmarks: { row: number; excerpt: string; turnTime: number }[];
+};
 type Stage = {
   manifest: Manifest;
   /** Leave out after `uploadBundle`. Inline base64 is limited to 16 MB. */
@@ -66,10 +90,19 @@ type Stage = {
   nextStep?: string;
   /** The link of the worker the chat leaves, for the note that opens it. Only for the owner's own workers. */
   source?: string;
+  /** Without it the chat asks before every action, whatever the destination's defaults are. */
+  state?: MovedState;
 };
 export type CheckoutReview = { git: MoveReview['git']; path: string };
 /** The whole conversation, read on the source. `updatedAt` must match the review's. */
-export type MoveConversation = { title: string; adapterId: string; updatedAt: string; rows: PrivateForkRow[] };
+export type MoveConversation = {
+  title: string;
+  adapterId: string;
+  updatedAt: string;
+  rows: PrivateForkRow[];
+  /** Missing from an older worker. Never sent to another person. */
+  state?: MovedState;
+};
 /** `remote.url` has no credentials. `reason` says why there is nothing to clone from. */
 export type MoveRemote = { remote: { name: string; url: string } | null; reason: string | null };
 export type UploadedBundle = { moveId: string; fingerprint: string; bytes: number };
@@ -147,8 +180,9 @@ export function createSessionMovesApi(
     cancelClone: (cloneId: string) =>
       http.request<ProjectClone>('POST', `${clones}/${encodeURIComponent(cloneId)}/cancel`),
     stage: (projectId: string, body: Stage) => http.request<Receipt>('POST', target(projectId) + '/stage', body),
-    commit: (chatId: string, link: MoveLink, check: MoveCheck) =>
-      http.request<MoveLink>('POST', origin(chatId) + '/commit', { link, check }),
+    /** `settings`: the ones staged on the destination. The source refuses once the chat has others. */
+    commit: (chatId: string, link: MoveLink, check: MoveCheck, settings?: MovedSettings) =>
+      http.request<MoveLink>('POST', origin(chatId) + '/commit', { link, check, settings }),
     reviewCheckout: (projectId: string, receipt: Receipt) =>
       http.request<CheckoutReview>('POST', target(projectId) + '/review', receipt),
     /** `person`: who handed the chat over. */

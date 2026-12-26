@@ -16,14 +16,14 @@
  * name, validation), and forms never live inside a Radix menu.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { FolderOpen, Loader2 } from 'lucide-react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
 import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
-import { enableWorktree, attachWorktree, getGitBranches, getProjectWorktrees } from '@/lib/api/git';
+import { getGitBranches, getProjectWorktrees } from '@/lib/api/git';
 import type { WorktreeEntry } from '@/lib/api/git';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useHost } from '@/lib/host';
@@ -31,6 +31,7 @@ import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { mfToast } from '@/lib/toast';
 import { WorktreeNotice } from './WorktreeNotice';
 import { WorktreeNewForm } from './WorktreeNewForm';
+import { useWorktreeMove } from './use-worktree-move';
 import { suggestBranchName } from '../strips/draft-environment';
 import { WorktreeTabBar, WorktreeExistingTab, WorktreeSectionLabel } from './WorktreeExistingTab';
 import type { WorktreeTab } from './WorktreeExistingTab';
@@ -145,7 +146,6 @@ export function WorktreePopover({
   const [worktrees, setWorktrees] = useState<WorktreeEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<WorktreeTab>('new');
-  const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
   // Fetch on popover open (not mount). An isolated chat only lists worktrees to
@@ -182,39 +182,15 @@ export function WorktreePopover({
     };
   }, [open, chat.worktreePath, chat.projectId, chat.id, port]);
 
-  const handleEnable = useCallback(
-    async (baseBranch: string, branchName: string) => {
-      setSubmitting(true);
-      setApiError(null);
-      try {
-        await enableWorktree(port, chat.id, baseBranch, branchName);
-        setOpen(false);
-      } catch (err: unknown) {
-        setApiError(err instanceof Error ? err.message : 'Failed to enable worktree');
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [port, chat.id, setOpen],
-  );
-
-  const handleAttach = useCallback(
-    async (wt: WorktreeEntry) => {
-      if (!wt.branch) return;
-      const branch = wt.branch.replace('refs/heads/', '');
-      setSubmitting(true);
-      setApiError(null);
-      try {
-        await attachWorktree(port, chat.id, wt.path, branch);
-        setOpen(false);
-      } catch (err: unknown) {
-        setApiError(err instanceof Error ? err.message : 'Failed to attach worktree');
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [port, chat.id, setOpen],
-  );
+  const { submitting, asking, enable, attach } = useWorktreeMove({
+    chat,
+    setError: setApiError,
+    onMoved: () => setOpen(false),
+  });
+  // The question takes the focus, which would close the form under it and drop what was typed.
+  const changeOpen = (next: boolean) => {
+    if (!asking.current) setOpen(next);
+  };
 
   const isIsolated = Boolean(chat.worktreePath);
   // The chat's own worktree is already the destination — never offer it as one.
@@ -224,7 +200,7 @@ export function WorktreePopover({
   );
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
 
       <PopoverContent
@@ -248,7 +224,7 @@ export function WorktreePopover({
                 <WorktreeExistingTab
                   worktrees={otherWorktrees}
                   disabled={submitting || busy}
-                  onAttach={handleAttach}
+                  onAttach={attach}
                   error={apiError}
                 />
               )}
@@ -280,14 +256,14 @@ export function WorktreePopover({
                 submitting={submitting}
                 disabled={busy}
                 apiError={apiError}
-                onEnable={handleEnable}
+                onEnable={enable}
                 onCancel={() => setOpen(false)}
               />
             ) : (
               <WorktreeExistingTab
                 worktrees={worktrees}
                 disabled={submitting || busy}
-                onAttach={handleAttach}
+                onAttach={attach}
                 error={apiError}
               />
             )}

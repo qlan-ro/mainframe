@@ -174,6 +174,43 @@ async fn check_out(record: &Staging) -> Result<Option<String>, ApiError> {
     Ok(Some(got.map_err(git_error)?))
 }
 
+/// The chat to make from `record`. Its settings are in place before anything is sent.
+async fn planned(
+    ctx: &AppCtx,
+    record: &Staging,
+    contents: &Contents,
+    (worktree_path, from): (String, MovedFrom),
+) -> Result<(NewChat, NewPrivateFork), ApiError> {
+    let branch = check_out(record).await?;
+    let state = state::kept(ctx, record, contents).await;
+    let settings = state.as_ref().map(|state| &state.settings);
+    let new_chat = NewChat {
+        project_id: record.project_id.clone(),
+        adapter_id: contents.adapter_id.clone(),
+        bound_project_path: Some(record.root.clone()),
+        model: settings.and_then(|set| set.model.clone()),
+        permission_mode: settings.map(|set| set.permission_mode.as_str().to_owned()),
+        ..NewChat::default()
+    };
+    let fork = NewPrivateFork {
+        request_id: format!("move:{}", record.move_id),
+        title: contents.title.clone(),
+        rows: contents.rows.clone(),
+        continuation: Some(MovedCheckout {
+            move_id: record.move_id.clone(),
+            worktree_path,
+            from: MovedFrom {
+                worker: contents.source.clone(),
+                branch: branch.clone().filter(|_| branch != record.branch),
+                ..from
+            },
+            branch,
+            state,
+        }),
+    };
+    Ok((new_chat, fork))
+}
+
 /// The chat of this move, created on the first call and returned on every other.
 async fn open(
     ctx: &AppCtx,
@@ -187,8 +224,8 @@ async fn open(
     let record = read(ctx, project, receipt)
         .await?
         .ok_or_else(|| conflict("This move was not prepared."))?;
-    if let Some(id) = record.chat_id {
-        return manager.get_chat(&id).ok_or_else(ApiError::chat_not_found);
+    if let Some(id) = &record.chat_id {
+        return manager.get_chat(id).ok_or_else(ApiError::chat_not_found);
     }
     let data = record
         .contents
@@ -198,30 +235,9 @@ async fn open(
     let checkout = imported(&record).await?;
     remember_completed(ctx, project, &receipt.move_id).await?;
     let accepted = reviewed.unwrap_or(&record.fingerprint);
-    let (worktree_path, brought) = ready(checkout, data, accepted).await?;
-    let branch = check_out(&record).await?;
-    let new_chat = NewChat {
-        project_id: project.to_owned(),
-        adapter_id: data.adapter_id.clone(),
-        bound_project_path: Some(record.root),
-        ..NewChat::default()
-    };
-    let fork = NewPrivateFork {
-        request_id: format!("move:{}", receipt.move_id),
-        title: data.title.clone(),
-        rows: data.rows.clone(),
-        continuation: Some(MovedCheckout {
-            move_id: receipt.move_id.clone(),
-            worktree_path,
-            from: MovedFrom {
-                worker: data.source.clone(),
-                person,
-                branch: branch.clone().filter(|_| branch != record.branch),
-                ..brought
-            },
-            branch,
-        }),
-    };
+    let (path, brought) = ready(checkout, data, accepted).await?;
+    let from = MovedFrom { person, ..brought };
+    let (new_chat, fork) = planned(ctx, &record, data, (path, from)).await?;
     let outcome = manager
         .create_private_fork(new_chat, &fork)
         .await

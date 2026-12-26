@@ -11,6 +11,7 @@
  * AskMe/Notify ones.
  */
 import { useState } from 'react';
+import { useAdapters } from '@/store/adapters';
 import type { AskAgentStep } from '../contract';
 import { textToChipText } from '../domain/chip-text-convert';
 import type { TokenDescriptor } from '../domain/tokens';
@@ -20,6 +21,8 @@ import { singlePart } from './action-fields';
 import { AdvancedSection, AdvancedToggle } from './agent/AdvancedSection';
 import { ModelMenu } from './agent/ModelMenu';
 import { PermissionMenu } from './agent/PermissionMenu';
+import { resolveStepAdapter } from './agent/resolve-step-adapter';
+import { useSavedProvider } from './agent/use-saved-provider';
 import { WorktreeMenu } from './agent/WorktreeMenu';
 
 export interface AgentConfigProps {
@@ -31,6 +34,7 @@ export interface AgentConfigProps {
 
 export function AgentConfig({ step, onChange, tokens, testId }: AgentConfigProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const { saved, reload } = useSavedProvider(resolveStepAdapter(useAdapters(), step.adapterId)?.id);
   const patch = (next: Partial<AskAgentStep>) => onChange({ ...step, ...next });
 
   return (
@@ -55,8 +59,23 @@ export function AgentConfig({ step, onChange, tokens, testId }: AgentConfigProps
         className="flex items-center justify-between gap-2 px-2.5 pt-[4px] pb-[6px]"
       >
         <div className="flex min-w-0 items-center gap-1">
-          <ModelMenu adapterId={step.adapterId} model={step.model} onChange={patch} testId={testId} />
-          <PermissionMenu adapterId={step.adapterId} value={step.permissionMode} onChange={patch} testId={testId} />
+          <ModelMenu
+            adapterId={step.adapterId}
+            model={step.model}
+            permissionMode={step.permissionMode}
+            saved={saved}
+            onOpen={reload}
+            onChange={patch}
+            testId={testId}
+          />
+          <PermissionMenu
+            adapterId={step.adapterId}
+            value={step.permissionMode}
+            saved={saved}
+            onOpen={reload}
+            onChange={patch}
+            testId={testId}
+          />
           <WorktreeMenu worktree={step.worktree} onChange={patch} tokens={tokens} testId={testId} />
         </div>
         <AdvancedToggle

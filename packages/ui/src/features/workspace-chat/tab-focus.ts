@@ -1,5 +1,7 @@
 import { useLayoutEffect, type RefObject } from 'react';
+import type { AssistantClient } from '@assistant-ui/react';
 import { create } from 'zustand';
+import { focusComposerOf } from '@/features/chat/composer/focus-composer';
 import { useLayoutStore } from '@/store/layout';
 
 interface FocusRequest {
@@ -50,6 +52,26 @@ export function useTabBodyFocus(ref: RefObject<HTMLElement | null>, tabId: strin
     if (body.contains(document.activeElement)) return;
     (body.querySelector<HTMLElement>(SCROLLER) ?? body).focus({ preventScroll: true });
   }, [ref, request, active]);
+}
+
+/** When the chat moves to the main column, a caret in this tab's message box moves with it. */
+export function useCaretToColumn(
+  ref: RefObject<HTMLElement | null>,
+  threads: AssistantClient['threads'],
+  itemId: string,
+): void {
+  useLayoutEffect(() => {
+    const chat = ref.current;
+    return () => {
+      const focused = document.activeElement;
+      if (!focused?.matches('[data-mf-composer-input]') || !chat?.contains(focused)) return;
+      if (threads.getState().mainThreadId !== itemId) return;
+      // The session's own layout is on screen only after this commit.
+      setTimeout(() => {
+        if (document.activeElement == null || document.activeElement === document.body) focusComposerOf(undefined);
+      });
+    };
+  }, [ref, threads, itemId]);
 }
 
 /** Marks a workspace tab's pill, so its body can tell when the pill holds the focus. */

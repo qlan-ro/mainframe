@@ -31,7 +31,7 @@ import { FileTree } from './FileTree';
 
 export function WorkspaceFilesPanel() {
   const port = useDaemonPort();
-  const { projectId, chatId } = useActiveIdentity();
+  const { projectId, chatId, draftFolder } = useActiveIdentity();
   const scopeKey = useActiveBasesStore((s) => s.scopeKey);
   const open = useWorkspaceFilesPanel((s) => isWorkspaceFilesPanelOpen(s.openByScope, scopeKey));
   const setOpen = useWorkspaceFilesPanel((s) => s.setOpen);
@@ -46,7 +46,13 @@ export function WorkspaceFilesPanel() {
         {!projectId ? (
           <div className="px-3 py-4 text-meta/[1.45] text-muted-foreground">Open a session to browse its files.</div>
         ) : (
-          <FileTree port={port} projectId={projectId} chatId={chatId} onCollapse={() => setOpen(false)} />
+          <FileTree
+            port={port}
+            projectId={projectId}
+            chatId={chatId}
+            draftFolder={draftFolder}
+            onCollapse={() => setOpen(false)}
+          />
         )}
       </div>
     </Sidebar>

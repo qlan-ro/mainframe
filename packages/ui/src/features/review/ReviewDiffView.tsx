@@ -32,7 +32,7 @@ interface ReviewDiffViewProps {
   port: number;
   projectId: string;
   chatId?: string;
-  draftFolder?: string;
+  draftFolder: string | undefined;
   file: string;
   source: DiffSource;
   /** The changed files, a new list on every reload: the diff is read again then. */

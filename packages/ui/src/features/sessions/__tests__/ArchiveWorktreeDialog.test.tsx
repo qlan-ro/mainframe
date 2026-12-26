@@ -17,7 +17,7 @@ it.each([
 
   let choice!: ReturnType<typeof requestWorktreeArchiveChoice>;
   act(() => {
-    choice = requestWorktreeArchiveChoice('chat-1');
+    choice = requestWorktreeArchiveChoice('chat-1', '/wt/c1');
   });
   expect(screen.getByTestId('sessions-archive-confirm-dialog')).toHaveAccessibleName('Archive this session?');
   expect(screen.getAllByRole('button').map((action) => action.textContent)).toEqual([

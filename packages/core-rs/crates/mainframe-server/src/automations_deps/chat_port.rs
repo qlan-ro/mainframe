@@ -8,6 +8,7 @@ use mainframe_acp::prompt::SlashInvocation;
 use mainframe_adapter_api::AdapterRegistry;
 use mainframe_chat::chat_manager::{ChatManager, SendError};
 use mainframe_chat::config_manager::ConfigError;
+use mainframe_chat::lifecycle_manager::LifecycleError;
 use mainframe_orchestration::last_assistant_text;
 use mainframe_types::BoxFuture;
 use mainframe_types::chat::NewChat;
@@ -26,7 +27,7 @@ pub trait AgentChatPort: Send + Sync {
         permission_mode: Option<&'a str>,
         branch_name: Option<&'a str>,
         automation_run_id: &'a str,
-    ) -> BoxFuture<'a, Result<String, mainframe_chat::lifecycle_manager::LifecycleError>>;
+    ) -> BoxFuture<'a, Result<String, LifecycleError>>;
     /// Put the chat in a worktree on `branch_name`, reusing the branch (and the
     /// worktree that has it checked out) when an earlier run created it.
     fn enable_or_reuse_worktree<'a>(
@@ -97,9 +98,9 @@ impl AgentChatPort for ChatManagerPort {
         permission_mode: Option<&'a str>,
         branch_name: Option<&'a str>,
         automation_run_id: &'a str,
-    ) -> BoxFuture<'a, Result<String, mainframe_chat::lifecycle_manager::LifecycleError>> {
+    ) -> BoxFuture<'a, Result<String, LifecycleError>> {
         Box::pin(async move {
-            Ok(self
+            let chat = self
                 .chats
                 .create_chat_with_defaults(
                     NewChat {
@@ -120,8 +121,8 @@ impl AgentChatPort for ChatManagerPort {
                     None,
                     branch_name,
                 )
-                .await?
-                .id)
+                .await?;
+            Ok(chat.id)
         })
     }
 

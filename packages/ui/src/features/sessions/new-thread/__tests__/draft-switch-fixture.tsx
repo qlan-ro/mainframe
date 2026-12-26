@@ -33,6 +33,7 @@ vi.mock('../../../../lib/daemon/acp-clients', () => ({
 const network = vi.hoisted(() => vi.fn(() => Promise.reject(new TypeError('no network in this test'))));
 vi.stubGlobal('fetch', network);
 vi.stubGlobal('WebSocket', network);
+vi.mock('@/lib/api/worker-id', () => ({ readWorkerId: () => new Promise(() => {}) }));
 vi.mock('@/lib/lsp', () => ({ rebindLspToActiveDaemon: vi.fn(async () => undefined) }));
 vi.mock('@/lib/daemon/dispose-daemon-session', () => ({ disposeDaemonSession: vi.fn() }));
 vi.mock('../../../../lib/daemon/ws-client', () => {

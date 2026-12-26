@@ -245,6 +245,12 @@ impl AdapterPort for DaemonChatDeps {
                 .await
         })
     }
+    fn adapter_capabilities(&self, id: &str) -> mainframe_types::adapter::AdapterCapabilities {
+        let adapter = self.adapters.get(id);
+        adapter
+            .map(|adapter| adapter.capabilities())
+            .unwrap_or_default()
+    }
     fn adapter_info(&self, adapter_id: &str) -> Option<mainframe_types::adapter::AdapterInfo> {
         self.adapters
             .get_snapshots()

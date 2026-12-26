@@ -275,6 +275,8 @@ mod computer;
 mod recovery;
 #[path = "source_tests.rs"]
 mod source;
+#[path = "state_tests.rs"]
+mod state;
 #[path = "transfer_tests.rs"]
 mod transfer;
 

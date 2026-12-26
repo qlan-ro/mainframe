@@ -24,6 +24,7 @@ use crate::input_error::InputError;
 use crate::path_utils::{missing_project_file, resolve_readable_path, resolve_writable_path};
 use crate::respond::{fail, ok};
 use crate::ripgrep::{ListFilesOptions, list_files_with_ripgrep};
+use crate::routes::git_scope::{resolve_body_scope, resolve_query_scope};
 use mainframe_runtime::fs::{resolve_and_validate_path, save_file};
 
 /// A tree / browse directory entry (`{ name, type, path }`).
@@ -33,17 +34,6 @@ struct FsEntry {
     #[serde(rename = "type")]
     entry_type: &'static str,
     path: String,
-}
-
-pub(crate) async fn resolve_base(
-    ctx: &AppCtx,
-    project_id: &str,
-    chat_id: Option<&str>,
-) -> Result<String, crate::respond::ApiError> {
-    ctx.resolve_scope(project_id, chat_id)
-        .await
-        .map(|scope| scope.path)
-        .map_err(Into::into)
 }
 
 fn qget<'a>(q: &'a HashMap<String, String>, key: &str) -> Option<&'a str> {
@@ -77,8 +67,8 @@ async fn search_files(
     AxPath(id): AxPath<String>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Response {
-    let base = match resolve_base(&ctx, &id, qget(&q, "chatId")).await {
-        Ok(b) => b,
+    let base = match resolve_query_scope(&ctx, &id, &q).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
     let query = qget(&q, "q").unwrap_or("").to_lowercase();
@@ -121,8 +111,8 @@ async fn files_list(
     AxPath(id): AxPath<String>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Response {
-    let base = match resolve_base(&ctx, &id, qget(&q, "chatId")).await {
-        Ok(b) => b,
+    let base = match resolve_query_scope(&ctx, &id, &q).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
     let limit = parse_limit(qget(&q, "limit"), 5000, 5000);
@@ -178,8 +168,8 @@ async fn file_content(
     AxPath(id): AxPath<String>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Response {
-    let base = match resolve_base(&ctx, &id, qget(&q, "chatId")).await {
-        Ok(b) => b,
+    let base = match resolve_query_scope(&ctx, &id, &q).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
     let Some(file_path) = qget(&q, "path").filter(|p| !p.is_empty()) else {
@@ -210,7 +200,6 @@ async fn write_file(
 ) -> Response {
     let parsed: serde_json::Value =
         serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null);
-    let chat_id = parsed.get("chatId").and_then(|v| v.as_str());
     let file_path = match require_nonempty_string(&parsed, "path") {
         Ok(p) => p,
         Err(err) => return crate::respond::fail_with(&err),
@@ -228,8 +217,8 @@ async fn write_file(
         Some(other) => return fail(StatusCode::BAD_REQUEST, zod_type_mismatch(other)),
     };
 
-    let base = match resolve_base(&ctx, &id, chat_id).await {
-        Ok(b) => b,
+    let base = match resolve_body_scope(&ctx, &id, &parsed).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
     let Some(full) = resolve_writable_path(&base, file_path).await else {
@@ -270,14 +259,12 @@ async fn resolve_path(
             );
         }
     };
-    let chat_id = qget(&q, "chatId").map(str::to_string);
-
-    let scope = match ctx.resolve_scope(&id, chat_id.as_deref()).await {
+    let scope = match resolve_query_scope(&ctx, &id, &q).await {
         Ok(scope) => scope,
-        Err(error) => return crate::respond::ApiError::from(error).into_response(),
+        Err(error) => return error.into_response(),
     };
     let base = scope.path;
-    let base_kind = if base != scope.project_path {
+    let base_kind = if base != scope.root {
         "worktree"
     } else {
         "project"

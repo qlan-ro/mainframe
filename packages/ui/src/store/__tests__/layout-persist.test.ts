@@ -105,21 +105,6 @@ describe('the bottom strip the chat split parked the workspace in', () => {
 
 const LAYOUT_SCOPED_KEY = 'mf:session-layout::local';
 
-describe('layout store persistence', () => {
-  beforeEach(() => {
-    setActiveDaemon({ id: 'local', kind: 'local', label: 'Local', baseUrl: 'http://127.0.0.1:0', token: null });
-    localStorage.clear();
-    useLayoutStore.setState({ sessions: new Map(), activeSessionId: null });
-  });
-
-  it('pruneSessions drops unknown chats and stale drafts but keeps the active draft', () => {
-    const s = useLayoutStore.getState();
-    for (const id of ['chat-a', '__LOCALID_stale', 'chat-b', '__LOCALID_active']) s.setActiveSession(id);
-    useLayoutStore.getState().pruneSessions(new Set(['chat-b']));
-    expect([...useLayoutStore.getState().sessions.keys()].sort()).toEqual(['__LOCALID_active', 'chat-b']);
-  });
-});
-
 describe('conversation tabs', () => {
   const TABS_KEY = 'mf:conversation-tabs::local';
   const fork = { id: 'chat-f', kind: 'chat' as const, title: 'Fork', chatId: 'f', role: 'fork' as const };

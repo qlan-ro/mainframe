@@ -15,7 +15,7 @@ export function setActiveDaemon(t: DaemonTarget): void {
  * Swap the bearer token of the active target in place after a re-pair.
  *
  * Deliberately not `setActiveDaemon` through `switchTo`: that disposes the WS,
- * the controllers and the PTYs and remounts the daemon-scoped subtree, which
+ * the controllers and remounts the daemon-scoped subtree, which
  * would end the session the user is repairing.
  */
 export function updateActiveDaemonToken(id: string, token: string): void {

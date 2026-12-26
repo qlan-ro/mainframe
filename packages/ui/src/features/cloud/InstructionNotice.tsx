@@ -7,6 +7,7 @@ import {
 } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { guardedLocalStorage } from '@/lib/guarded-storage';
 import type { ProjectAccess } from './project-knowledge';
 
 type Props = ProjectAccess & { value: CloudKnowledge };
@@ -65,9 +66,9 @@ function useAuthor({ account, project, value }: Props, read: number) {
 /** The last revision this person has read or written, kept on this device. */
 function useRead({ project, value }: Props) {
   const key = 'mf:instructions-read:' + JSON.stringify([project.id, project.membershipId]);
-  const [read, setRead] = useState(() => Number(localStorage.getItem(key)));
+  const [read, setRead] = useState(() => Number(guardedLocalStorage.getItem(key)));
   if (value.authorId === project.membershipId && read < value.revision) setRead(value.revision);
-  useEffect(() => localStorage.setItem(key, String(read)), [key, read]);
+  useEffect(() => guardedLocalStorage.setItem(key, String(read)), [key, read]);
   return { read, markRead: () => setRead(value.revision) };
 }
 
