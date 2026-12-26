@@ -11,7 +11,6 @@ import { parentLineageValue, type ParentLineageState } from './view-model/fork-l
 import { delegatedByValue } from './view-model/agent-provenance';
 import { ProjectAvatar } from './ProjectAvatar';
 
-/** Fixed-width caption naming the row's value, so the card never leans on icon semantics alone. */
 function FieldLabel({ children }: { children: string }) {
   return (
     <span
@@ -23,14 +22,14 @@ function FieldLabel({ children }: { children: string }) {
   );
 }
 
-/**
- * The card's links: body ink, because the accent is under 4.5:1 at this size, and
- * an underline to say they open something. 24px tall in a 16px line.
- */
+function parentName(state: ParentLineageState) {
+  if (state.kind === 'deleted') return parentLineageValue(state);
+  return state.kind === 'archived' ? state.title + ' (archived)' : state.title;
+}
+
 const CARD_LINK =
   '-my-1 inline-flex h-6 items-center rounded-sm text-popover-foreground underline decoration-muted-foreground underline-offset-2 outline-hidden hover:decoration-current focus-visible:focus-line-inset';
 
-/** Never both — a chat with no real project never has a projectName to show. */
 function ProjectRow({
   projectId,
   projectName,
@@ -98,7 +97,6 @@ function TagsRow({ tags, colorOf }: { tags: string[]; colorOf?: (name: string) =
   );
 }
 
-/** The parent's name; a link when it can be opened, plain text when it is archived or deleted. */
 function ParentValue({ onOpen, children }: { onOpen?: () => void; children: string }) {
   if (onOpen == null) return <span className="truncate">{children}</span>;
   return (
@@ -120,7 +118,7 @@ function ForkedFromRow({ parentState, onOpenParent }: { parentState: ParentLinea
   return (
     <div data-testid="sessions-meta-card-forked-from" className="flex items-center gap-1.5 text-xs">
       <FieldLabel>Forked from</FieldLabel>
-      <ParentValue onOpen={onOpenParent}>{parentLineageValue(parentState)}</ParentValue>
+      <ParentValue onOpen={onOpenParent}>{parentName(parentState)}</ParentValue>
     </div>
   );
 }
@@ -137,7 +135,7 @@ function DelegatedByRow({
   return (
     <div data-testid="sessions-meta-card-delegated-by" className="flex items-center gap-1.5 text-xs">
       <FieldLabel>Delegated by</FieldLabel>
-      <ParentValue onOpen={onOpenParent}>{delegatedByValue(parentLineageValue(parentState), delegation)}</ParentValue>
+      <ParentValue onOpen={onOpenParent}>{delegatedByValue(parentName(parentState), delegation)}</ParentValue>
     </div>
   );
 }
@@ -155,12 +153,11 @@ function StartedByRow({ startedBy }: { startedBy: string }) {
   return (
     <div data-testid="sessions-meta-card-started-by" className="flex items-center gap-1.5 text-xs">
       <FieldLabel>Started by</FieldLabel>
-      <span className="truncate">{startedBy}</span>
+      <span className="truncate">{startedBy.replace(/^"(.*)"$/, '$1')}</span>
     </div>
   );
 }
 
-/** A delegated child names its parent as the delegator; any other child as the chat it forked from. */
 function LineageRows({
   parentState,
   delegation,
@@ -218,10 +215,8 @@ interface SessionMetaCardProps {
   activity?: React.ReactNode;
   projectId?: string;
   projectName?: string;
-  /** True for a chat with no real project — renders NoProjectLabel instead of the project name (todo #346). */
   noProject?: boolean;
   adapterId?: string;
-  /** Deleted rather than archived when closed (todo #346). */
   temporary?: boolean;
   worktreePath?: string;
   branchName?: string;
