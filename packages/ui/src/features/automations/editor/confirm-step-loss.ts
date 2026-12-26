@@ -1,7 +1,7 @@
 import { requestConfirm } from '@/lib/confirm-bridge';
 import type { AutomationStep } from '../contract';
 
-function innerSteps(step: AutomationStep): AutomationStep[] {
+export function innerSteps(step: AutomationStep): AutomationStep[] {
   switch (step.kind) {
     case 'if':
       return [...step.then, ...step.otherwise];

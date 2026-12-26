@@ -73,51 +73,74 @@ function EventTriggerFields({
 
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-      <Select value={trigger.event} onValueChange={(next) => handleEvent(next as AutomationEventName)}>
-        <SelectTrigger size="sm" data-testid={`${testId}-event-name`} className="data-[size=sm]:h-7 w-[240px]">
+      <EventName event={trigger.event} onChange={handleEvent} testId={testId} />
+      <Source {...{ session, sourceId, handleSource, sources, testId }} />
+    </div>
+  );
+}
+function EventName({
+  event,
+  onChange,
+  testId,
+}: {
+  event: AutomationEventName;
+  onChange: (name: AutomationEventName) => void;
+  testId: string;
+}) {
+  return (
+    <Select value={event} onValueChange={(next) => onChange(next as AutomationEventName)}>
+      <SelectTrigger size="sm" data-testid={`${testId}-event-name`} className="data-[size=sm]:h-7 w-[240px]">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {EVENTS.map((event) => (
+          <SelectItem
+            key={event.value}
+            value={event.value}
+            data-testid={`${testId}-event-name-option-${event.value.replace('.', '-')}`}
+          >
+            {event.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+function Source({
+  session,
+  sourceId,
+  handleSource,
+  sources,
+  testId,
+}: {
+  session: boolean;
+  sourceId?: string;
+  handleSource: (id: string) => void;
+  sources: { id: string; label: string }[];
+  testId: string;
+}) {
+  return (
+    <>
+      <span className="text-xs text-muted-foreground">{session ? 'in' : 'from'}</span>
+      <Select value={sourceId ?? ANY_SOURCE} onValueChange={handleSource}>
+        <SelectTrigger size="sm" data-testid={`${testId}-event-source`} className="data-[size=sm]:h-7 w-[190px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {EVENTS.map((event) => (
-            <SelectItem
-              key={event.value}
-              value={event.value}
-              data-testid={`${testId}-event-name-option-${event.value.replace('.', '-')}`}
-            >
-              {event.label}
+          <SelectItem value={ANY_SOURCE} data-testid={`${testId}-event-source-option-any`}>
+            {session ? 'Any project' : 'Any automation'}
+          </SelectItem>
+          {sources.map((source) => (
+            <SelectItem key={source.id} value={source.id} data-testid={`${testId}-event-source-option-${source.id}`}>
+              {source.label}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      {
-        <>
-          <span className="text-xs text-muted-foreground">{session ? 'in' : 'from'}</span>
-          <Select value={sourceId ?? ANY_SOURCE} onValueChange={handleSource}>
-            <SelectTrigger size="sm" data-testid={`${testId}-event-source`} className="data-[size=sm]:h-7 w-[190px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ANY_SOURCE} data-testid={`${testId}-event-source-option-any`}>
-                {session ? 'Any project' : 'Any automation'}
-              </SelectItem>
-              {sources.map((source) => (
-                <SelectItem
-                  key={source.id}
-                  value={source.id}
-                  data-testid={`${testId}-event-source-option-${source.id}`}
-                >
-                  {source.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {session && <span className="text-meta text-muted-foreground">Once per session</span>}
-        </>
-      }
-    </div>
+      {session && <span className="text-meta text-muted-foreground">Once per session</span>}
+    </>
   );
 }
-
 export interface TriggerRowProps {
   projects: Projects;
   projectId?: string | null;

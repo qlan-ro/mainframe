@@ -76,19 +76,7 @@ export function SchedulePicker({ trigger, onChange, errorId, testId }: ScheduleP
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Select value={value} onValueChange={choose}>
-          <SelectTrigger aria-label="Frequency" data-testid={`${testId}-frequency`}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {!frequencies.some(([id]) => id === value) && <SelectItem value={value}>Every {value} hours</SelectItem>}
-            {frequencies.map(([id, label]) => (
-              <SelectItem key={id} value={id} data-testid={`${testId}-frequency-option-${id}`}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <Frequency value={value} choose={choose} testId={testId} />{' '}
         {'at' in pattern && (
           <>
             at
@@ -118,5 +106,23 @@ export function SchedulePicker({ trigger, onChange, errorId, testId }: ScheduleP
         <span className="text-xs text-muted-foreground">If my Mac was off, run when it starts</span>
       </label>
     </div>
+  );
+}
+
+function Frequency({ value, choose, testId }: { value: string; choose: (id: string) => void; testId: string }) {
+  return (
+    <Select value={value} onValueChange={choose}>
+      <SelectTrigger aria-label="Frequency" data-testid={`${testId}-frequency`}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {!frequencies.some(([id]) => id === value) && <SelectItem value={value}>Every {value} hours</SelectItem>}
+        {frequencies.map(([id, label]) => (
+          <SelectItem key={id} value={id} data-testid={`${testId}-frequency-option-${id}`}>
+            {label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

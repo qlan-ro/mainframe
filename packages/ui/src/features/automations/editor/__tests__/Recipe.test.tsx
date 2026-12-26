@@ -114,18 +114,19 @@ it('pins each issue to its own step, as a warning until one of them blocks savin
   expect(step('if1')).not.toHaveTextContent('a2.');
 });
 
-it('"Set up" opens the form of the step kind, whose edits land in the step, and "Done" closes it', async () => {
+it('clicking a row opens the step for edits and clicking again closes it', async () => {
   const form: AutomationStep = { id: 'q1', kind: 'ask_me', title: 'Daily check-in', fields: [] };
   const steps = renderRecipe(
     [form, { id: 'r1', kind: 'run_action', actionId: '', params: {} }, { id: 'n1', kind: 'notify', message: [] }],
     { catalog: CATALOG },
   );
   // Only a form has a title of its own; every other kind shows its verb.
-  expect(screen.getAllByRole('textbox')).toEqual([screen.getByTestId('automations-step-title-q1')]);
+  expect(screen.queryByRole('textbox')).toBeNull();
+  await click('automations-step-setup-q1');
   expect(step('n1')).toHaveTextContent('Notify me');
   await userEvent.type(screen.getByTestId('automations-step-title-q1'), '!');
 
-  for (const id of ['q1', 'r1', 'n1']) await click(`automations-step-setup-${id}`);
+  for (const id of ['r1', 'n1']) await click(`automations-step-setup-${id}`);
   expect(screen.getByTestId('automations-step-config-q1-add')).toBeInTheDocument();
   expect(screen.getByTestId('automations-step-config-r1-catalog')).toBeInTheDocument();
   await userEvent.type(screen.getByTestId('automations-step-config-n1-message'), 'Ready');
@@ -134,4 +135,15 @@ it('"Set up" opens the form of the step kind, whose edits land in the step, and 
 
   await click('automations-step-setup-n1');
   expect(screen.queryByTestId('automations-step-config-n1')).not.toBeInTheDocument();
+});
+
+it('moves a step and inserts a message above it with focus in the new field', async () => {
+  const steps = renderRecipe([agent('a1'), agent('a2')]);
+  await click('automations-step-menu-a2');
+  await click('automations-step-up-a2');
+  await click('automations-step-menu-a1');
+  await click('automations-step-above-a1');
+  await click('root-above-a1-verb-notify');
+  await userEvent.keyboard('Ready');
+  expect(steps()).toMatchObject([{ id: 'a2' }, { kind: 'notify', message: ['Ready'] }, { id: 'a1' }]);
 });

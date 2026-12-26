@@ -10,7 +10,7 @@ export const frequencies = [
 ] as const;
 
 export function patternFor(id: string, previous?: SchedulePattern): SchedulePattern {
-  const at = previous && 'at' in previous ? previous.at.split('T').at(-1) || '09:00' : '09:00';
+  const at = previous && 'at' in previous ? previous.at.split('T').pop() || '09:00' : '09:00';
   if (id === 'once') return { type: id, at: nextFullHour() };
   if (id === 'daily' || id === 'weekdays') return { type: id, at };
   if (id === 'weekly') return { type: id, at, days: [1] };

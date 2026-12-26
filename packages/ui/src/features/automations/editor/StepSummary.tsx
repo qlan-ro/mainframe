@@ -6,7 +6,7 @@
  * `fields/`, which is a frozen Phase 2 deliverable) since this is the only
  * caller today.
  */
-import { TriangleAlert } from 'lucide-react';
+
 import type {
   ActionCatalogEntry,
   AskAgentStep,
@@ -32,6 +32,7 @@ interface StepSummaryProps {
   step: LeafStep;
   tokens: TokenDescriptor[];
   catalog: ActionCatalogEntry[];
+  hideEmpty?: boolean;
 }
 
 function resolve(tokens: TokenDescriptor[], ref: TokenRef): TokenDescriptor | null {
@@ -77,12 +78,12 @@ export function ConditionSummary({ conditions, match, tokens, lead, tail }: Cond
 function ChipTextPreview({ value, tokens, empty }: { value: ChipText; tokens: TokenDescriptor[]; empty: string }) {
   if (value.length === 0) return <span className="text-xs text-muted-foreground">{empty}</span>;
   return (
-    <span className="inline-flex max-w-full flex-wrap items-center gap-1 leading-6">
+    <span className="inline-flex max-w-full items-center gap-1 align-middle">
       {value.map((part, i) =>
         isTokenPart(part) ? (
           <TokenRefChip key={i} tokens={tokens} tokenRef={part.token} />
         ) : (
-          <span key={i} className="whitespace-pre-wrap text-xs text-foreground">
+          <span key={i} className="truncate text-meta text-muted-foreground">
             {part}
           </span>
         ),
@@ -109,26 +110,26 @@ function AskMeSummary({ step }: { step: AskMeStep }) {
 function RunActionSummary({ step, catalog }: { step: RunActionStep; catalog: ActionCatalogEntry[] }) {
   const action = catalog.find((a) => a.id === step.actionId);
   if (action) return <span className="text-xs text-muted-foreground">{action.title}</span>;
-  return (
-    <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground">
-      <TriangleAlert size={11} className="text-warning" aria-hidden />
-      Pick an action
-    </span>
-  );
+  return null;
 }
 
-export function StepSummary({ step, tokens, catalog }: StepSummaryProps) {
+export function StepSummary({ step, tokens, catalog, hideEmpty }: StepSummaryProps) {
   switch (step.kind) {
     case 'ask_agent':
-      return <ChipTextPreview value={step.prompt} tokens={tokens} empty="No prompt yet" />;
+      return <ChipTextPreview value={step.prompt} tokens={tokens} empty={hideEmpty ? '' : 'No prompt yet'} />;
     case 'notify':
-      return <ChipTextPreview value={step.message} tokens={tokens} empty="No message yet" />;
+      return <ChipTextPreview value={step.message} tokens={tokens} empty={hideEmpty ? '' : 'No message yet'} />;
     case 'ask_me':
       return <AskMeSummary step={step} />;
     case 'run_action':
+      if (!step.actionId) return hideEmpty ? null : 'Pick an action';
       return <RunActionSummary step={step} catalog={catalog} />;
     case 'set_variable':
-      return <span className="text-xs text-muted-foreground">{step.name ? `Set $${step.name}` : 'Unnamed value'}</span>;
+      return (
+        <span className="text-xs text-muted-foreground">
+          {step.name ? `Set $${step.name}` : hideEmpty ? '' : 'Unnamed value'}
+        </span>
+      );
     case 'wait':
       return <span className="text-xs text-muted-foreground">{formatDuration(step.seconds)}</span>;
     case 'break':

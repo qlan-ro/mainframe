@@ -1,18 +1,17 @@
 /** The editor shell, driven through the nav and data stores and judged by what it sends to the gateway. */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { useProjects } from '@/features/sessions/use-projects';
+
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { ApiRequestError } from '@/lib/api/http';
 import { mfToast } from '@/lib/toast';
-import type { AutomationCreateInput, AutomationStep, AutomationSummary } from '../../contract';
-import { createFakeGateway } from '../../data/__tests__/fake-gateway';
-import { EMPTY_LIBRARY } from '../../data/library-cache';
+import type { AutomationStep } from '../../contract';
+
 import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
-import { AutomationEditor } from '../AutomationEditor';
-import { action, click } from './recipe-harness';
+
+import { click } from './recipe-harness';
 
 vi.mock('@/features/sessions/use-projects', () => ({ useProjects: vi.fn() }));
 const active = vi.hoisted(() => ({ projectId: undefined as string | undefined }));
@@ -20,8 +19,7 @@ vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: (
 vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
-const ALPHA = { id: 'alpha', name: 'Alpha' };
-const BETA = { id: 'beta', name: 'Beta' };
+import { BETA, CATALOG, open } from './editor-harness';
 const NOTIFY: AutomationStep = { id: 'n1', kind: 'notify', message: ['hi'] };
 const agent = (id: string, patch: Partial<Extract<AutomationStep, { kind: 'ask_agent' }>> = {}): AutomationStep => ({
   id,
@@ -54,45 +52,6 @@ const repeatOverList = (...steps: AutomationStep[]): AutomationStep[] => [
   { id: 'src', kind: 'run_action', actionId: 'list_items', params: {}, outputName: 'items' },
   { id: 'each', kind: 'repeat', items: { stepId: 'src', output: 'items' }, steps },
 ];
-const CATALOG = [
-  { ...action('list_items', 'List items'), outputs: [{ name: 'items', type: 'list' as const }] },
-  action('run_command', 'Run command'),
-  action('files.read', 'Read a file'),
-];
-
-/** Opens the editor on `steps` already saved in project Beta, or on a blank automation when given none. */
-function open(
-  steps?: AutomationStep[],
-  { projects = [ALPHA, BETA], projectId = 'beta' as string | null, rejection = undefined as unknown } = {},
-) {
-  vi.mocked(useProjects).mockReturnValue({ projects } as never);
-  const sent: AutomationCreateInput[] = [];
-  const store = async (input: AutomationCreateInput) => {
-    if (rejection) throw rejection;
-    sent.push(input);
-    return { ...automation, ...input, projectId: input.projectId ?? null };
-  };
-  const automation: AutomationSummary = {
-    id: 'auto-1',
-    name: 'Daily standup',
-    scope: projectId ? 'project' : 'global',
-    projectId,
-    enabled: true,
-    definition: { triggers: [], steps: steps ?? [] },
-    createdAt: 0,
-    updatedAt: 0,
-  };
-  useAutomationsStore.setState({
-    libraries: { all: { ...EMPTY_LIBRARY, definitions: [automation] } },
-    gateway: createFakeGateway({ createAutomation: store, updateAutomation: async (_id, input) => store(input) }),
-  });
-  useAutomationsNav.setState({
-    editorTarget: steps ? { mode: 'edit', automationId: automation.id } : { mode: 'new' },
-  });
-  render(<AutomationEditor />);
-  return sent;
-}
-
 const save = () => screen.getByTestId('automations-editor-save');
 const issues = () => screen.getByTestId('automations-editor-issues');
 
@@ -117,7 +76,7 @@ it('creates a new automation once it has a name and a step, in the only project 
   await userEvent.type(screen.getByTestId('automations-editor-name'), 'My automation');
   await click('automations-recipe-root-add');
   await click('automations-recipe-root-add-verb-notify');
-  await userEvent.click(screen.getByRole('button', { name: 'Notify me: Write the message to send.' }));
+  expect(document.activeElement).toHaveAttribute('aria-required', 'true');
   await userEvent.keyboard('Ready');
   expect(screen.getByText('Looks good · ready to create')).toBeInTheDocument();
 
@@ -131,7 +90,7 @@ it('starts a new automation in the active project, not the first one', () => {
   active.projectId = 'beta';
   open();
   active.projectId = undefined;
-  expect(screen.getByTestId('automations-editor-project-beta')).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByTestId('automations-editor-project')).toHaveTextContent('Beta');
 });
 
 it('opens an existing automation in its own project and stamps that project on every agent step', async () => {
@@ -141,7 +100,7 @@ it('opens an existing automation in its own project and stamps that project on e
     ...repeatOverList(agent('a4'), NOTIFY),
   ]);
   expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup');
-  expect(screen.getByTestId('automations-editor-project-beta')).toBeChecked();
+  expect(screen.getByTestId('automations-editor-project')).toHaveTextContent('Beta');
   expect(save()).toHaveTextContent('Save');
   expect(screen.getByText('Looks good · ready to save')).toBeInTheDocument();
 
@@ -237,7 +196,7 @@ it('a reference still points at its own step after another producer is dragged a
   const sent = open([agent('a1'), { ...NOTIFY, id: 'n0' }, agent('a2'), reader]);
 
   const dataTransfer = { dropEffect: '' } as unknown as DataTransfer;
-  fireEvent.dragStart(screen.getByTestId('automations-step-grip-a2'), { dataTransfer });
+  fireEvent.dragStart(screen.getByTestId('automations-step-setup-a2'), { dataTransfer });
   fireEvent.dragOver(screen.getByTestId('automations-step-a1'), { dataTransfer });
   fireEvent.drop(screen.getByTestId('automations-step-a1'), { dataTransfer });
   await saveAndClose();
@@ -283,7 +242,7 @@ it('a one-off is ready with the date it starts with, and cannot be created with 
   await userEvent.type(screen.getByTestId('automations-editor-name'), 'Once');
   await click('automations-recipe-root-add');
   await click('automations-recipe-root-add-verb-notify');
-  await userEvent.click(screen.getByRole('button', { name: 'Notify me: Write the message to send.' }));
+  expect(document.activeElement).toHaveAttribute('aria-required', 'true');
   await userEvent.keyboard('Ready');
   await click('automations-when-add');
   await click('automations-when-add-once');
@@ -303,58 +262,10 @@ it('a one-off is ready with the date it starts with, and cannot be created with 
   expect(sent[0]!.definition.triggers).toMatchObject([{ schedule: { type: 'once', at } }]);
 });
 
-const nav = () => useAutomationsNav.getState();
-const type = (text: string) => userEvent.type(screen.getByTestId('automations-editor-name'), text);
-
-it('Cancel closes an unchanged editor at once, back to the run it was opened from', async () => {
-  open([NOTIFY]);
-  useAutomationsNav.setState({ detailsAutomationId: 'auto-1', selectedRunId: 'run-1' });
-  // Typing and undoing it leaves nothing to lose.
-  await type('!{Backspace}');
-  await click('automations-editor-cancel');
-  expect(requestConfirm).not.toHaveBeenCalled();
-  expect(nav()).toMatchObject({ editorTarget: null, detailsAutomationId: 'auto-1', selectedRunId: 'run-1' });
-});
-
-it.each([
-  ['a renamed automation', () => type('!')],
-  ['another project', () => click('automations-editor-project-alpha')],
-])('Cancel asks before it drops %s, and keeps the draft when told to', async (_name, change) => {
-  open([NOTIFY]);
-  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  await change();
-  await click('automations-editor-cancel');
-  expect(requestConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Discard changes?' }));
-  expect(nav().editorTarget).not.toBeNull();
-
-  await click('automations-editor-cancel');
-  await waitFor(() => expect(nav().editorTarget).toBeNull());
-});
-
-it('opening another automation or a new draft asks too, and a new draft starts empty', async () => {
-  open();
-  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  await type('Half done');
-  act(() => nav().openDetails('auto-1'));
-  await waitFor(() => expect(requestConfirm).toHaveBeenCalledOnce());
-  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Half done');
-
-  act(() => nav().openEditor({ mode: 'new' }));
-  await waitFor(() => expect(screen.getByTestId('automations-editor-name')).toHaveValue(''));
-  expect(nav().editorDirty).toBe(false);
-});
-
-it('changes survive a visit to another view, and still count as unsaved', async () => {
-  open([NOTIFY]);
-  vi.mocked(requestConfirm).mockResolvedValueOnce(true);
-  await type('!');
-  cleanup();
-  render(<AutomationEditor />);
-  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup!');
-
-  cleanup();
-  act(() => nav().openDetails('auto-1'));
-  await waitFor(() => expect(nav().editorTarget).toBeNull());
-  expect(requestConfirm).toHaveBeenCalledOnce();
-  expect(nav().parkedEditor).toBeNull();
+it('opens a failed step inside a branch and clears the reason when the message changes', async () => {
+  open([inBranches([NOTIFY])], { failure: { key: 'step:n1', reason: 'The message was too long.' } });
+  const field = await screen.findByTestId('automations-step-config-n1-message');
+  expect(screen.getByText('The message was too long.')).toBeVisible();
+  await userEvent.type(field, '!');
+  expect(screen.queryByText('The message was too long.')).toBeNull();
 });

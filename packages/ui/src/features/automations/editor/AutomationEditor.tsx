@@ -3,7 +3,7 @@
  * Self-sufficient: reads the nav and data stores; `AutomationsView` only
  * decides whether to mount it.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { mfToast } from '@/lib/toast';
 import type { AutomationCreateInput, AutomationSummary } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
@@ -22,31 +22,6 @@ import { saveIssuesFrom } from './save-issues';
 import { useEditorDraft } from './use-editor-draft';
 import { useSchedules } from './use-schedules';
 import { WhenCard } from './WhenCard';
-
-function EditorSection({
-  index,
-  label,
-  hint,
-  children,
-}: {
-  index: number;
-  label: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="mb-[22px]">
-      <div className="mb-2.5 flex items-baseline gap-2.5">
-        <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-foreground text-xs font-bold text-background">
-          {index}
-        </span>
-        <span className="text-base font-semibold tracking-tight text-foreground">{label}</span>
-        {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-      </div>
-      <div className="pl-[32px]">{children}</div>
-    </div>
-  );
-}
 
 type Editor = ReturnType<typeof useEditorDraft>;
 
@@ -91,32 +66,27 @@ function EditorBody({
     <div className="mx-auto max-w-[620px] px-[24px] pt-[22px] pb-[32px]">
       <EditorHeading draft={draft} updateDraft={updateDraft} />
 
-      <div className="mb-[24px]">
-        <AutomationProjectPicker projects={editor.projects} value={editor.projectId} onChange={editor.setProjectId} />
-      </div>
-
-      <EditorSection index={1} label="When" hint={triggers.length === 0 ? 'What kicks it off' : undefined}>
-        <WhenCard
-          times={times}
-          projects={editor.projects}
-          projectId={editor.projectId}
-          triggers={triggers}
-          onChange={(triggers) => updateDraft((d) => ({ ...d, definition: { ...d.definition, triggers } }))}
-          automationId={editor.existing?.id}
-          issues={issues}
-        />
-      </EditorSection>
-
-      <EditorSection index={2} label="Do" hint="Step by step, top to bottom">
-        <Recipe
-          steps={draft.definition.steps}
-          onChange={(steps) => updateDraft((d) => ({ ...d, definition: applyStepsEdit(d.definition, steps, catalog) }))}
-          tokens={scopeTokens}
-          catalog={catalog}
-          issues={issues}
-          testId="automations-recipe-root"
-        />
-      </EditorSection>
+      <WhenCard
+        picker={
+          <AutomationProjectPicker projects={editor.projects} value={editor.projectId} onChange={editor.setProjectId} />
+        }
+        times={times}
+        projects={editor.projects}
+        projectId={editor.projectId}
+        triggers={triggers}
+        onChange={(triggers) => updateDraft((d) => ({ ...d, definition: { ...d.definition, triggers } }))}
+        automationId={editor.existing?.id}
+        issues={issues}
+      />
+      <h3 className="mb-2 text-title font-semibold">Steps</h3>
+      <Recipe
+        steps={draft.definition.steps}
+        onChange={(steps) => updateDraft((d) => ({ ...d, definition: applyStepsEdit(d.definition, steps, catalog) }))}
+        tokens={scopeTokens}
+        catalog={catalog}
+        issues={issues}
+        testId="automations-recipe-root"
+      />
     </div>
   );
 }
@@ -181,7 +151,9 @@ export function AutomationEditor() {
   const editor = useEditorDraft();
   const { save, saving } = useSaveAutomation(editor);
   const { draft, projectId, saveIssues, existing } = editor;
-  const [focus, setFocus] = useState<IssueFocusRequest | null>(null);
+  const [focus, setFocus] = useState<IssueFocusRequest | null>(
+    editorTarget?.mode === 'edit' ? (editorTarget.failure ?? null) : null,
+  );
   const schedules = useSchedules(draft.definition.triggers);
   const issues = useMemo(
     () => [...draftIssues(draft, projectId, catalog, existing?.definition), ...saveIssues, ...schedules.issues],

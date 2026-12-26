@@ -11,25 +11,19 @@ const PROJECTS = [
   { id: 'p2', name: 'Beta' },
 ] as Project[];
 
-it('arrow keys move and select the neighbouring chip, wrapping at the ends', async () => {
+it('chooses a project by name from the keyboard', async () => {
   function Host() {
     const [value, setValue] = useState<string | null>('p1');
     return <AutomationProjectPicker projects={PROJECTS} value={value} onChange={setValue} />;
   }
   render(<Host />, { wrapper: TooltipProvider });
-  const selected = () => ({
-    checked: screen.getAllByRole('radio', { checked: true }).map((chip) => chip.dataset.testid),
-    name: screen.getByTestId('automations-editor-project-name').textContent,
-  });
-  expect(selected()).toEqual({ checked: ['automations-editor-project-p1'], name: 'Alpha' });
-
-  screen.getByTestId('automations-editor-project-p1').focus();
-  await userEvent.keyboard('{ArrowRight}');
-  expect(selected()).toEqual({ checked: ['automations-editor-project-p2'], name: 'Beta' });
-  await userEvent.keyboard('{ArrowRight}');
-  expect(selected()).toEqual({ checked: ['automations-editor-project-all'], name: 'All projects' });
-  await userEvent.keyboard('{ArrowLeft}');
-  expect(selected()).toEqual({ checked: ['automations-editor-project-p2'], name: 'Beta' });
+  const picker = screen.getByRole('combobox', { name: 'Project' });
+  expect(picker).toHaveTextContent('Alpha');
+  picker.focus();
+  await userEvent.keyboard('{Enter}{End}{Enter}');
+  expect(picker).toHaveTextContent('Beta');
+  await userEvent.keyboard('{Enter}{Home}{Enter}');
+  expect(picker).toHaveTextContent('All projects');
 });
 
 it.each([

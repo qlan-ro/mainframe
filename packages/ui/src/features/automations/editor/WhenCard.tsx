@@ -63,7 +63,7 @@ export function WhenCard({
     <div className="mb-5 flex flex-col gap-1 text-body">
       <div className="flex flex-wrap items-start gap-2">
         <span className="mt-1.5">Runs</span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_15rem]">
           {triggers.length === 0 && <span className="block pt-1.5 text-muted-foreground">when you run it by hand</span>}
           {triggers.map((trigger, i) => (
             <Fragment key={trigger.id}>
@@ -84,20 +84,26 @@ export function WhenCard({
         </div>
         {picker}
       </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="xs" className="self-start" data-testid="automations-when-add">
-            + Add trigger
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" data-testid="automations-when-add-menu">
-          {options.map(([id, label]) => (
-            <DropdownMenuItem key={id} data-testid={'automations-when-add-' + id} onSelect={() => add(id)}>
-              {label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <AddTrigger add={add} />
     </div>
+  );
+}
+
+function AddTrigger({ add }: { add: (choice: Choice) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="xs" className="self-start border-dashed" data-testid="automations-when-add">
+          + Add trigger
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" data-testid="automations-when-add-menu">
+        {options.map(([id, label]) => (
+          <DropdownMenuItem key={id} data-testid={'automations-when-add-' + id} onSelect={() => add(id)}>
+            {label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
