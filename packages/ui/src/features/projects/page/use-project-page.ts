@@ -90,6 +90,6 @@ export function useProjectPage(projectId: string, work: Work, directory: BotDire
     },
   });
   const sharing = useProjectShares(shareScope(projectId, work));
-  const activity = projectActivity({ sessions, project, issues, comments, library, sharing });
-  return { needs, news, todos: withShared(todos), issues, artifacts: withShared(artifacts), activity };
+  const activity = projectActivity({ project, issues, comments, library, sharing });
+  return { sessions, needs, news, todos: withShared(todos), issues, artifacts: withShared(artifacts), activity };
 }
