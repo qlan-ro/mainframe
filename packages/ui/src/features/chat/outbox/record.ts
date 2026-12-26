@@ -36,6 +36,8 @@ export interface OutboxRecord {
   readonly cloud?: string;
   readonly resuming?: true;
   readonly token?: symbol;
+  readonly pending?: symbol;
+  readonly answer?: 'sent' | 'removed' | 'back' | 'refused' | 'uncertain';
   readonly inQueue?: true;
   readonly changed?: true;
   readonly original?: OutgoingMessage;
@@ -113,7 +115,7 @@ export function stored(record: OutboxRecord, room: number): string | undefined {
   const { items, sources } = packSources((draft?.items ?? []).map(storedItem), room);
   return JSON.stringify({
     ...{ id, account, worker, chat, key, state, at, by, database, cloud, temporary: false },
-    ...{ inQueue, changed, typed, fileNames, projectId, messageId },
+    ...{ inQueue, changed, typed, fileNames, projectId, messageId, answer: record.answer },
     ...{ first, queued, stopped, bubble, box, written, maybe, reason, remedy, setup: storedSetup(setup) },
     ...(lost.length > 0 && { lost }),
     ...(sources.length > 0 && { sources }),

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 /** What becomes of a written send once its prompt has an outcome other than insertion. */
-import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { useCloudAccount } from '@/features/cloud/account';
+import { withSendKey } from '../steer';
+import { add, restartOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { getRecord, outboxMetadata, recordsOf } from '@/features/chat/outbox/outbox';
 import { heldRows, onDisk, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { saw } from '@/features/chat/outbox/reconcile';
@@ -219,4 +221,38 @@ it('a late Stop keeps every parked row on the original worker', async () => {
     setActiveDaemon(original);
   }
   expect(recordsOf(CHAT)).toHaveLength(2);
+});
+
+it('retries a phone photo with the same key and bytes after a restart during upload', async () => {
+  const first = makeHost({ chat: { temporary: false } });
+  const photo = { ...makeMsg('look', [makeCompleteAttachment('a.png')]), runConfig: withSendKey(undefined, 'phone') };
+  vi.mocked(uploadAttachments).mockImplementationOnce(() => new Promise(() => {}));
+  void sendChatMessage(first.host, photo, { inTranscript: true });
+  await vi.waitFor(() => expect(uploadAttachments).toHaveBeenCalled());
+  await restartOutbox();
+  const next = makeHost({ chat: { temporary: false } });
+  const again = (name: string) =>
+    sendChatMessage(next.host, { ...photo, attachments: [makeCompleteAttachment(name)] }, { inTranscript: true });
+  await expect(again('different.png')).rejects.toThrow();
+  await again('a.png');
+  expect(next.keys()).toEqual(['phone']);
+  expect(next.prompts()).toEqual([['look', { attachmentIds: ['att-1'] }]]);
+  await next.settle(0, { kind: 'inserted', messageId: 'photo' });
+  expect(recordsOf(CHAT)).toEqual([]);
+});
+
+it('does not start a reopened Cloud issue when history arrives during load', async () => {
+  const rig = makeHost({ chat: { temporary: false, taskKey: 'issue:p1:i1', adapterId: 'claude' } });
+  useCloudAccount.setState({ account: { profile: { id: 'a' } } as never });
+  rig.host.load = async () => {
+    const history = rig.host.getState();
+    rig.host.getState = () => ({ ...history, messages: [{ id: 'earlier', role: 'user', content: [] } as never] });
+  };
+  try {
+    await sendChatMessage(rig.host, makeMsg('continue'));
+    await rig.settle(0, { kind: 'inserted', messageId: 'next' });
+    expect(recordsOf(CHAT)).toEqual([]);
+  } finally {
+    useCloudAccount.setState({ account: null });
+  }
 });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** What was never sent to a chat goes on with it: from its message box, its rows and the outbox, once each. */
-import { handOff, start as launch, TARGETS, wait, workers } from './move-app';
+import { requestMove, handOff, start as launch, TARGETS, wait, workers } from './move-app';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Refusal } from './hand-off-fixtures';
 
@@ -116,4 +116,15 @@ it('blocks retry after a private file reference or unavailable upload was left b
   expect(app.outbox.getRecord(id)).toMatchObject({ lost: ['notes.md'] });
   expect(JSON.stringify(records(app))).not.toContain('private words');
   expect(app.outbox.getRecord(other)?.lost?.length).toBe(1);
+});
+
+it('asks the person to wait when a message is coming back during a move', async () => {
+  const app = await start();
+  const { toast } = await import('sonner');
+  app.outbox.add(app.outbox.scope('c1'), { state: 'asking', temporary: false, message: { text: 'wait' } });
+  await requestMove(app);
+  expect(app.shown()).toBeUndefined();
+  expect(toast.getToasts()).toContainEqual(
+    expect.objectContaining({ title: 'Wait for the message to come back before moving this chat.' }),
+  );
 });

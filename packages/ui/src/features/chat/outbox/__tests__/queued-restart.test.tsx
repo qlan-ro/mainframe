@@ -9,10 +9,12 @@ import {
   text,
   type,
 } from '@/features/sessions/runtime/__tests__/sessions-runtime-fixture';
+import { deferred } from '../../controller/__tests__/acp-plane-kit';
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { draftItemsOf } from '@/features/chat/composer/draft-content/draft-content-store';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
+import { getAttachment } from '@/lib/api/attachments';
 import { queuedMessageStatus, takeBackQueuedMessage } from '@/lib/api/chats';
 import { useOutbox } from '../outbox';
 import {
@@ -42,6 +44,57 @@ const takeBack = async () => {
   await act(async () => fireEvent.click(region('main').getByTestId('chat-queued-edit')));
   await flush();
 };
+
+it('keeps the queued message and comments when Stop answers during Edit', async () => {
+  const chat = await openChat(true);
+  await comment();
+  await type('ship it');
+  await send();
+  const call = acp.promptCalls[1]!;
+  const row = await queue(call);
+  await act(async () => acp.emitQueueState(chat, [row]));
+  const reply = deferred<{ outcome: 'not_found' }>();
+  vi.mocked(takeBackQueuedMessage).mockReturnValueOnce(reply.promise);
+  vi.mocked(queuedMessageStatus).mockResolvedValue({ state: 'not_found' });
+  await takeBack();
+  await waitFor(() => expect(takeBackQueuedMessage).toHaveBeenCalled());
+  await act(async () => {
+    call.refuse({ code: -32800, data: { '_mainframe.dev': { withdrawn: 'session_cancel', draft: row } } });
+    acp.emitQueueState(chat, []);
+    reply.resolve({ outcome: 'not_found' });
+  });
+  await waitFor(() => expect(text()).toBe('ship it'));
+  expect(draftItemsOf(aui().threads.getState().mainThreadId)).toMatchObject([COMMENT]);
+  expect(onDisk()).toContain('ship it');
+});
+
+it('restores a photo when Stop answers while the pencil is loading the file', async () => {
+  const chat = await openChat(true);
+  await type('ship it');
+  await send();
+  const call = acp.promptCalls[1]!;
+  const row = { ...(await queue(call)), attachmentIds: ['photo'] };
+  await act(async () => acp.emitQueueState(chat, [row]));
+  const file = deferred<Awaited<ReturnType<typeof getAttachment>>>();
+  vi.mocked(getAttachment).mockReturnValueOnce(file.promise);
+  vi.mocked(takeBackQueuedMessage).mockResolvedValueOnce({ outcome: 'not_found' });
+  vi.mocked(queuedMessageStatus).mockResolvedValue({ state: 'not_found' });
+  await takeBack();
+  await waitFor(() => expect(getAttachment).toHaveBeenCalled());
+  await act(async () => {
+    call.refuse({ code: -32800, data: { '_mainframe.dev': { withdrawn: 'session_cancel', draft: row } } });
+    acp.emitQueueState(chat, []);
+  });
+  await act(async () =>
+    file.resolve({ name: 'one.png', mediaType: 'image/png', data: 'YQ==', kind: 'image', sizeBytes: 1 }),
+  );
+  await waitFor(() => expect(text()).toBe('ship it'));
+  expect(
+    aui()
+      .composer.getState()
+      .attachments.map((f) => f.name),
+  ).toEqual(['one.png']);
+});
 
 it('gives a queued message back with its comments on their lines after a restart', async () => {
   const chat = await openChat(true);
@@ -115,4 +168,24 @@ it('keeps structured comments when a take-back still finds the message queued', 
   await takeBack();
   expect(useOutbox.getState().records).toMatchObject([{ draft: { items: [COMMENT] } }]);
   expect(text()).toBe('');
+});
+
+it.each([false, true])('handles the original prompt arriving after Edit (changed %s)', async (changed) => {
+  const chat = await openChat(true);
+  await type('ship it');
+  await send();
+  const call = acp.promptCalls[1]!;
+  const row = await queue(call);
+  await act(async () => acp.emitQueueState(chat, [row]));
+  vi.mocked(takeBackQueuedMessage).mockResolvedValueOnce({ outcome: 'unknown' });
+  vi.mocked(queuedMessageStatus).mockResolvedValue({ state: 'unknown' });
+  await takeBack();
+  await act(async () => acp.emitQueueState(chat, []));
+  await waitFor(() => expect(useOutbox.getState().records[0]?.state).toBe('uncertain'));
+  await takeBack();
+  await waitFor(() => expect(text()).toBe('ship it'));
+  if (changed) await type('try later');
+  await act(async () => call.insert(row.messageId));
+  await waitFor(() => expect(text()).toBe(changed ? 'try later' : ''));
+  expect(useOutbox.getState().records).toHaveLength(Number(changed));
 });

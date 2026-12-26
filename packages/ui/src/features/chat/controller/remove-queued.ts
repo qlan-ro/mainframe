@@ -9,7 +9,7 @@ import {
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import { belongs, type Scope } from '../outbox/scope';
-import { add, change, drop, getRecord, scope, useOutbox } from '../outbox/outbox';
+import { add, change, drop, getRecord, OutboxSaveError, scope, useOutbox } from '../outbox/outbox';
 import { isLeftInQueue, type OutboxRecord } from '../outbox/record';
 import type { ChatActionHost } from './chat-actions';
 import { keyedMessageId } from './keyed-message-id';
@@ -44,6 +44,18 @@ export async function removeQueuedMessage(host: ChatActionHost, messageId: strin
   }
 }
 
+// A stale queue row may still be clicked after the prompt and its record are gone.
+const removed = new WeakMap<ChatActionHost, Promise<Set<string>>>();
+
+export function rememberRemoval(host: ChatActionHost, record: OutboxRecord) {
+  const ids = removed.get(host) ?? new Set<string>();
+  const messageId = record.messageId ?? keyedMessageId(record.chat, record.key);
+  removed.set(
+    host,
+    Promise.all([ids, messageId]).then(([known, id]) => known.add(id)),
+  );
+}
+
 /** The record of a message in the daemon's queue: this window's send, or one already on its way back. */
 async function recordOf(place: Scope, messageId: string) {
   const matches = (r: OutboxRecord) => belongs(r, place) && r.chat === place.chat;
@@ -64,6 +76,7 @@ export async function askBack(
   const { messageId, content: text, attachmentIds } = ref;
   const config = host.getState().chatConfig;
   const found = await recordOf(place, messageId);
+  const gone = !found && (await removed.get(host))?.has(messageId);
   const own =
     found ??
     useOutbox.getState().records.find((r) => belongs(r, place) && r.chat === place.chat && r.messageId === messageId);
@@ -71,9 +84,10 @@ export async function askBack(
   if (own) {
     if (own.token || own.state === 'asking' || (stopped && !isLeftInQueue(own))) return '';
     const asking = change(own.id, ['sending', 'uncertain'], () => fields, undefined, true);
-    if (!asking && getRecord(own.id)?.state === 'sending') throw new Error('Could not save your message.');
+    if (!asking && ['sending', 'uncertain'].includes(own.state)) throw new OutboxSaveError();
     return asking?.id ?? '';
   }
+  if (gone) return '';
   return add(
     place,
     {

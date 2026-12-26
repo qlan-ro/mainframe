@@ -103,6 +103,18 @@ function connectWorker(port: number) {
   });
 }
 
+function reconcileWhileShown(port: number) {
+  const stop = startReconciling(port);
+  window.addEventListener(
+    'pagehide',
+    () => {
+      stop();
+      window.addEventListener('pageshow', () => reconcileWhileShown(port), { once: true });
+    },
+    { once: true },
+  );
+}
+
 function boot() {
   installTouchTranscript();
   setRulesSource(askHostForRules);
@@ -139,8 +151,7 @@ function boot() {
         baseUrl: url.origin,
         token: config.token,
       });
-      const stop = startReconciling(port);
-      window.addEventListener('pagehide', stop, { once: true });
+      reconcileWhileShown(port);
       connectWorker(port);
       return chats.open(config.chatId);
     },

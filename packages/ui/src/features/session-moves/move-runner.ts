@@ -3,7 +3,7 @@
  * saved before the first byte leaves, so a restart settles what was cut short. It never goes on after quitting.
  */
 import { forgetTyped } from '../chat/outbox/keep-box';
-import { holdMove, releaseMove } from '../chat/outbox/move-records';
+import { holdMove, MessageBusy, releaseMove } from '../chat/outbox/move-records';
 import { cloudId } from '../chat/outbox/scope';
 import { mfToast } from '@/lib/toast';
 import type { projectAccess } from '../cloud/workspace';
@@ -166,12 +166,16 @@ export function startMove(job: MoveJob): void {
     record = recordOf(job);
     holdMove(record.moveId, { workerId: sourceId, chatId }, record.owner);
     moveRecords.begin(record);
-  } catch {
+  } catch (error) {
     if (record) {
       releaseMove(record.moveId);
       forgetTyped(record.typedId);
     }
-    mfToast.error('Could not save your message.');
+    mfToast.error(
+      error instanceof MessageBusy
+        ? 'Wait for the message to come back before moving this chat.'
+        : 'Could not save your message.',
+    );
     return;
   }
   const { moveId } = record;

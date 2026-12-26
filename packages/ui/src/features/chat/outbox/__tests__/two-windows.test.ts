@@ -261,3 +261,22 @@ it('cannot write before the lifetime lock is granted', async () => {
   await app.openOutbox();
   expect(localStorage.getItem('mf:outbox:' + id)).toContain('still visible');
 });
+
+it('saves and adopts messages when the browser denies access to Web Locks', async () => {
+  vi.stubGlobal('navigator', {
+    userAgent: navigator.userAgent,
+    platform: navigator.platform,
+    locks: {
+      request: async () => {
+        throw Error('denied');
+      },
+    },
+  });
+  const first = await openWindow();
+  await first.send();
+  await first.rig.settle(0, REFUSED);
+  expect(first.record()?.unsaved).toBeUndefined();
+  first.die();
+  const next = await openWindow();
+  expect(next.record()?.message?.text).toBe('ship it');
+});

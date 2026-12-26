@@ -11,7 +11,7 @@ import { useHasDraft } from '../composer/segments/use-submit-composition';
 import { collect, editRecord, takeBack, type BoxHost } from './bring-back';
 import { inOrder } from './collection';
 import { writtenNow } from './open-composers';
-import { clearPlaced, useRecordsOf } from './outbox';
+import { clearPlaced, OutboxSaveError, useRecordsOf } from './outbox';
 import type { OutboxRecord } from './record';
 import { flushBox } from '@/features/sessions/new-thread/unsent-in-chat';
 import { useDraftContent } from '../composer/draft-content/draft-content-store';
@@ -77,6 +77,13 @@ function useBoxEmptied(chat: string): void {
 }
 
 function useBoxWriter(chat: string, active: boolean) {
+  useLayoutEffect(() => {
+    if (!active) return;
+    const worker = getActiveDaemon().id;
+    return () => {
+      if (worker === getActiveDaemon().id) flushBox(chat);
+    };
+  }, [active, chat]);
   const text = useAuiState((s) => (active ? s.composer?.text : null));
   const files = useAuiState((s) => (active ? s.composer?.attachments : null));
   useEffect(() => {
@@ -143,6 +150,7 @@ export function useBringBack() {
       })
       .catch((error: unknown) => {
         console.warn('[outbox] could not bring a message back', error);
+        if (error instanceof OutboxSaveError) return mfToast.error(error.message);
         mfToast.error('Could not edit the message', { description: 'Its files could not be loaded.' });
       })
       .finally(() => setLoading((ids) => ids.filter((other) => other !== id)));

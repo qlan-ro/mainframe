@@ -14,7 +14,7 @@ vi.mock('@/lib/daemon/ws-client', () => ({
     unsubscribe: vi.fn(),
   },
 }));
-it('settles an unseen message after the phone selects its worker', { timeout: 30000 }, async () => {
+it('settles an unseen message after the phone selects its worker', { timeout: 60000 }, async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
   vi.stubGlobal('WebSocket', class {});
   const before = getActiveDaemon();
@@ -35,6 +35,16 @@ it('settles an unseen message after the phone selects its worker', { timeout: 30
   try {
     await import('./main');
     await vi.waitFor(() => expect(getRecord(id)).toBeUndefined());
+    window.dispatchEvent(new Event('pagehide'));
+    const later = add({
+      chat: 'unseen',
+      messageId: 'later',
+      state: 'uncertain',
+      temporary: false,
+      message: { text: 'after' },
+    });
+    window.dispatchEvent(new Event('pageshow'));
+    await vi.waitFor(() => expect(getRecord(later)).toBeUndefined());
   } finally {
     window.dispatchEvent(new Event('pagehide'));
     setActiveDaemon(before);

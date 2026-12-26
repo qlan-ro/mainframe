@@ -63,7 +63,16 @@ export async function sendChatMessage(
   const own = sendKeyOf(message);
   const existing = own && recordsOf(host.getDaemonId()).find((r) => r.key === own);
   if (existing) {
-    if (existing.lost?.length || existing.message?.text !== input.text) throw new Error('Could not send this message.');
+    const { message } = existing;
+    if (message?.text !== input.text) throw new Error('Could not send this message.');
+    if (existing.lost?.length) {
+      const names = new Set(input.uploadItems.map((file) => file.name));
+      if (existing.lost.some((name) => !names.has(name))) throw new Error('Could not send this message.');
+      change(existing.id, RESENDABLE, () => ({
+        message: { ...message, attachments: input.uploadItems, attachmentIds: undefined },
+        lost: undefined,
+      }));
+    }
     await retryChatMessage(host, existing.id);
     return;
   }
@@ -85,11 +94,6 @@ function outgoing(host: ChatActionHost, message: AppendMessage, { text, uploadIt
   const sendMeta = sendMetaOf(message, running && !matchCommandInvocation(text));
   const chat = host.getState().chatConfig;
   const place = scope(host.getDaemonId(), host.getPort());
-  const taskKey = chat?.taskKey;
-  const linked =
-    chat && !chat.taskStartedAt && !host.getState().messages.length && taskKey?.startsWith('issue:')
-      ? { setup: { taskKey, adapterId: chat.adapterId, projectId: chat.projectId ?? undefined }, cloud: place.cloud }
-      : {};
   const fields = {
     chat: host.getDaemonId(),
     message: { text, ...(uploadItems.length > 0 && { attachments: uploadItems }), sendMeta },
@@ -100,8 +104,8 @@ function outgoing(host: ChatActionHost, message: AppendMessage, { text, uploadIt
   const own = sendKeyOf(message);
   const record =
     known === undefined
-      ? getRecord(add(place, { ...linked, ...fields, ...(own && { id: own, key: own }) }))
-      : change(known, ['sending'], (r) => ({ ...(!r.setup?.taskKey && linked), ...fields }));
+      ? getRecord(add(place, { cloud: place.cloud, ...fields, ...(own && { id: own, key: own }) }))
+      : change(known, ['sending'], (r) => ({ ...(!r.setup?.taskKey && { cloud: place.cloud }), ...fields }));
   return { record, queueing: running && sendMeta.delivery !== 'steer' && host.showsQueue() };
 }
 

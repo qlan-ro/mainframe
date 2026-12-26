@@ -270,8 +270,7 @@ it('settles an unconfirmed message once the user removes it from the queue', asy
   acp.emitQueueState('A', [
     { chatId: 'A', messageId, uuid: 'u1', content: 'ship it', timestamp: '2026-01-01T00:00:00.000Z' },
   ]);
-  await flushMicrotasks();
-  expect(reported.get('A')).toMatchObject([{ id: 'lost', state: 'queued' }]);
+  await vi.waitFor(() => expect(reported.get('A')).toMatchObject([{ id: 'lost', state: 'queued' }]));
   expect(await command({ type: 'remove-queued', chatId: 'A', messageId })).toMatchObject({ ok: true });
   expect(reported.get('A')).toEqual([]);
 });

@@ -21,7 +21,7 @@ import {
 import {
   carryDraft,
   closeDrafts,
-  isHere,
+  isClosedDraft,
   NO_DRAFT,
   recordsHere,
   recordsOf,
@@ -221,7 +221,7 @@ export function useDraftCarry(): void {
   }, [aui, mainThreadId]);
 
   // They may arrive after the new session is on screen.
-  const closed = useOutbox((s) => s.records.some((record) => isHere(record, NO_DRAFT)));
+  const closed = useOutbox((s) => s.records.some(isClosedDraft));
   useEffect(() => {
     if (closed && isUnsentDraft(mainThreadId)) reopenClosed(mainThreadId);
   }, [mainThreadId, closed]);
