@@ -117,6 +117,8 @@ impl AgentChatPort for ChatManagerPort {
                         scratch_path: None,
                         bound_project_path: None,
                         input_folders: Vec::new(),
+                        worktree_path: None,
+                        branch_name: None,
                         task_key: None,
                         request_id: None,
                     },
