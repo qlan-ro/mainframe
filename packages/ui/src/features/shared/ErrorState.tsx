@@ -6,6 +6,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 
 interface ErrorStateProps {
   part?: string;
+  file?: boolean;
   error: Error | null | undefined;
   onRetry?: () => void;
   embedded?: boolean;
@@ -40,7 +41,7 @@ function CopyDetails({ details }: { details: string }) {
   );
 }
 
-export function ErrorState({ error, part, onRetry, embedded = false, componentStack }: ErrorStateProps) {
+export function ErrorState({ error, part, file, onRetry, embedded = false, componentStack }: ErrorStateProps) {
   const fallback = 'An unexpected error occurred while rendering this view.';
   const details = buildDetails(error, error?.message ?? fallback, componentStack);
   return (
@@ -58,6 +59,11 @@ export function ErrorState({ error, part, onRetry, embedded = false, componentSt
         <FadeLabel className="max-w-full text-title font-semibold">
           {part ? 'Couldn’t show ' + part : 'Something went wrong'}
         </FadeLabel>
+        {part && (
+          <p className="text-meta text-muted-foreground">
+            {file ? 'The file is safe and everything else keeps working.' : 'Everything else keeps working.'}
+          </p>
+        )}
         {!error && <p className="text-meta text-muted-foreground">{fallback}</p>}
         <div className="flex flex-wrap justify-center gap-2">
           <CopyDetails details={details} />
