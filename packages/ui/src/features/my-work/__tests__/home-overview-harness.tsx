@@ -25,11 +25,17 @@ vi.mock('@/features/cloud/account', async (original) => ({
 
 const fake = vi.hoisted(() => ({
   drafts: vi.fn(),
+  todos: [] as { id: string; project_id: string; status: string; title: string }[],
   threads: [] as unknown[],
   projects: [] as unknown[],
   openPage: vi.fn(),
 }));
-vi.mock('@/lib/api/todos', () => ({ listTodos: async () => [] }));
+vi.mock('@/lib/api/todos', () => ({
+  listTodos: async () => [...fake.todos],
+  moveTodo: async (_port: number, id: string, status: string) => {
+    fake.todos = fake.todos.map((t) => (t.id === id ? { ...t, status } : t));
+  },
+}));
 vi.mock('@/lib/api/artifacts', () => ({ listArtifactDrafts: fake.drafts }));
 vi.mock('@/lib/api/projects', () => ({
   createNamedProject: async (_: number, name: string) => {
@@ -116,6 +122,7 @@ function renderHome() {
 beforeEach(() => {
   shares.splice(0, shares.length, { id: 'share-1', title: 'Pricing copy' });
   fake.drafts.mockResolvedValue([]);
+  fake.todos = [];
   fake.threads = [];
   fake.projects = [{ id: 'desk', name: 'Fieldnotes' }];
   useProjectsStore.setState({ projects: [...fake.projects] as never });

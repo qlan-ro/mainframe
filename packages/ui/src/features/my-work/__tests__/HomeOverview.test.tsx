@@ -202,3 +202,18 @@ it('keeps a team task open on failure and retries the change with its revision',
   });
   expect(today().queryByRole('button', { name: /Retry/ })).toBeNull();
 });
+
+it('finishes and reopens the original private task when its Today checkbox changes', async () => {
+  const user = userEvent.setup();
+  fake.todos = [{ id: 'release', project_id: 'desk', title: 'Release notes', status: 'open' }];
+  renderHome();
+  await user.type(screen.getByRole('textbox', { name: 'New item for today' }), 'Release');
+  await user.click(await screen.findByTestId('my-work-match-release'));
+  const check = () => today().getByRole('checkbox', { name: 'Complete Release notes' });
+  await user.click(check());
+  await waitFor(() => expect(fake.todos[0]?.status).toBe('done'));
+  await waitFor(() => expect(check()).toBeChecked());
+  await user.click(check());
+  await waitFor(() => expect(fake.todos[0]?.status).toBe('open'));
+  await waitFor(() => expect(check()).not.toBeChecked());
+});

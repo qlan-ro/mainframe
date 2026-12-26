@@ -1,3 +1,5 @@
+import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
+import { mfToast } from '@/lib/toast';
 import { PersonalSession } from '../tasks/PersonalSession';
 import { selectProjectTodos, useTodosStore } from '../tasks/use-todos-store';
 import { useTasksModal } from '../tasks/use-tasks-modal';
@@ -55,6 +57,21 @@ function textOf({ item, projects, task, missingTask }: Pick<Props, 'item' | 'pro
 export function TodayRow({ item, projects, task, missingTask, openTask, update, remove }: Props) {
   const own = useTodosStore(selectProjectTodos(item.kind === 'personal' ? item.projectId : null));
   const todo = item.kind === 'personal' && item.todoId ? own.todos.find((t) => t.id === item.todoId) : undefined;
+  const linked = item.kind === 'personal' && !!item.todoId;
+  const port = useKnownDaemonPort();
+  const [busy, setBusy] = useState(false);
+  async function complete(done: boolean) {
+    if (!linked) return update({ ...item, done });
+    if (port === null || !todo || busy) return;
+    setBusy(true);
+    try {
+      await useTodosStore.getState().move(port, todo.id, done ? 'done' : 'open', todo.project_id);
+    } catch {
+      mfToast.error('Couldn’t update the task. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
   const checkbox = useId();
   const [editing, setEditing] = useState(false);
   const [edited, setEdited] = useState(false);
@@ -86,14 +103,14 @@ export function TodayRow({ item, projects, task, missingTask, openTask, update, 
           <TeamCheck key={task.issue.revision} task={task} testId={testId} />
         ) : (
           <Checkbox
-            disabled={item.kind === 'assignment'}
+            disabled={item.kind === 'assignment' || busy || (linked && (!todo || port === null))}
             id={checkbox}
             autoFocus={edited}
             checked={item.done}
             aria-label={`Complete ${title}`}
             data-testid={`${testId}-complete`}
             className="relative z-2"
-            onCheckedChange={(done) => update({ ...item, done: done === true })}
+            onCheckedChange={(done) => void complete(done === true)}
           />
         )
       }
@@ -111,7 +128,7 @@ export function TodayRow({ item, projects, task, missingTask, openTask, update, 
           ? () => useTasksModal.getState().openEdit({ projectId: todo.project_id, todoId: todo.id })
           : task
             ? () => openTask(task)
-            : item.kind === 'personal'
+            : item.kind === 'personal' && !linked
               ? () => setEditing(true)
               : undefined
       }
@@ -122,6 +139,7 @@ export function TodayRow({ item, projects, task, missingTask, openTask, update, 
             <PersonalSession todo={todo} />
           ) : (
             item.kind === 'personal' &&
+            !linked &&
             item.projectId &&
             project && <TaskSession id={'today:' + item.id} projectId={item.projectId} text={title} />
           )}
