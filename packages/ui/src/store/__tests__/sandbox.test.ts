@@ -5,7 +5,6 @@ const sandbox = () => useSandboxStore.getState();
 
 beforeEach(() => {
   useSandboxStore.setState({
-    captures: [],
     processStatuses: {},
     logsOutput: [],
     selectedConfigByScope: {},
@@ -13,16 +12,6 @@ beforeEach(() => {
     tunnelUrls: {},
     tunnelErrors: {},
   });
-});
-
-it('keeps the newest 500 captures and removes one by id', () => {
-  for (let i = 0; i < 510; i++) sandbox().addCapture({ type: 'screenshot', imageDataUrl: `d${i}` });
-  expect(sandbox().captures).toHaveLength(500);
-  expect(sandbox().captures[0]!.imageDataUrl).toBe('d10');
-  expect(sandbox().captures[499]!.imageDataUrl).toBe('d509');
-  sandbox().removeCapture(sandbox().captures[0]!.id);
-  expect(sandbox().captures).toHaveLength(499);
-  expect(sandbox().captures[0]!.imageDataUrl).toBe('d11');
 });
 
 it('keeps the newest 500 log lines and clears only one process’s lines in one scope', () => {

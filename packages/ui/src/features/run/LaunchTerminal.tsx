@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { Terminal } from '@xterm/xterm';
+import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { TerminalInstance } from '@/features/terminal/TerminalInstance';
-import { disposeCachedTerminal, getCachedTerminal } from '@/features/terminal/terminal-cache-lifecycle';
+import { PROCESS_EXITED, disposeCachedTerminal, getCachedTerminal } from '@/features/terminal/terminal-cache-lifecycle';
 import { launchTerminal } from '@/lib/api/launch';
 import { useSandboxStore, type LogEntry } from '@/store/sandbox';
 import { isLaunchStatusLive } from './derive-launch-control';
@@ -14,7 +15,15 @@ interface Props {
   entries: LogEntry[];
 }
 
-function connect(term: Terminal, api: ReturnType<typeof launchTerminal>, setFailed: (value: boolean) => void) {
+const textOf = (entries: LogEntry[]) => entries.map((entry) => entry.data).join('');
+
+/** `replays` counts old output still being drawn: xterm answers its queries, and the program must not get those. */
+function connect(
+  term: Terminal,
+  api: ReturnType<typeof launchTerminal>,
+  replays: RefObject<number>,
+  setFailed: (value: boolean) => void,
+) {
   let closed = false;
   let pending = '';
   let size: [number, number] | undefined = [term.cols, term.rows];
@@ -49,7 +58,7 @@ function connect(term: Terminal, api: ReturnType<typeof launchTerminal>, setFail
     },
   );
   const input = term.onData((data) => {
-    if (closed) return;
+    if (closed || replays.current) return;
     pending += data;
     void flush();
   });
@@ -64,10 +73,8 @@ function connect(term: Terminal, api: ReturnType<typeof launchTerminal>, setFail
   };
 }
 
-function useInput(id: string, scope: string, name: string) {
+function useInput(id: string, scope: string, name: string, live: boolean, replays: RefObject<number>) {
   const port = useKnownDaemonPort();
-  const status = useSandboxStore((s) => s.processStatuses[scope]?.[name]);
-  const live = isLaunchStatusLive(status);
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
@@ -75,8 +82,8 @@ function useInput(id: string, scope: string, name: string) {
     if (!term) return;
     term.options.disableStdin = !live;
     if (port == null || !live) return;
-    return connect(term, launchTerminal(port, scope, name), setFailed);
-  }, [id, scope, name, port, live, attempt]);
+    return connect(term, launchTerminal(port, scope, name), replays, setFailed);
+  }, [id, scope, name, port, live, replays, attempt]);
   return failed && live ? (
     <Button
       data-testid="launch-retry"
@@ -90,16 +97,16 @@ function useInput(id: string, scope: string, name: string) {
   ) : null;
 }
 
-export default function LaunchTerminal({ scopeKey, processName, entries }: Props) {
-  const id = useId();
-  const cursor = useRef(0);
-  const error = useInput(id, scopeKey, processName);
+/** Draws the output that is new since the last render, and counts the old output that is still being drawn. */
+function useOutput(id: string, entries: LogEntry[], replays: RefObject<number>) {
+  const cursor = useRef<number | null>(null);
   useEffect(
     () => () => {
       disposeCachedTerminal(id);
-      cursor.current = 0;
+      cursor.current = null;
+      replays.current = 0;
     },
-    [id],
+    [id, replays],
   );
   useEffect(() => {
     const term = getCachedTerminal(id)?.term;
@@ -108,16 +115,45 @@ export default function LaunchTerminal({ scopeKey, processName, entries }: Props
       term.write('\x1bc');
       cursor.current = 0;
     }
-    const newest = entries[entries.length - 1]?.seq ?? 0;
-    if (newest <= cursor.current) return;
-    term.write(
-      entries
-        .filter((entry) => entry.seq > cursor.current)
-        .map((entry) => entry.data)
-        .join(''),
-    );
-    cursor.current = newest;
-  }, [id, entries]);
+    const opened = cursor.current === null;
+    const fresh = entries.filter((entry) => entry.seq > (cursor.current ?? 0));
+    const old = fresh.filter((entry) => opened || entry.replayed);
+    if (old.length) {
+      replays.current += 1;
+      term.write(textOf(old), () => {
+        replays.current -= 1;
+      });
+    }
+    if (old.length < fresh.length) term.write(textOf(fresh.filter((entry) => !old.includes(entry))));
+    cursor.current = entries[entries.length - 1]?.seq ?? cursor.current ?? 0;
+  }, [id, entries, replays]);
+}
+
+/** Ends the output with a line that says the program is gone. */
+function useExitLine(id: string, status: LaunchProcessStatus | undefined, hasOutput: boolean) {
+  const shown = useRef(false);
+  const ran = useRef(false);
+  const over = status === 'stopped' || status === 'failed';
+  const live = isLaunchStatusLive(status);
+  useEffect(() => {
+    if (live) {
+      ran.current = true;
+      shown.current = false;
+      return;
+    }
+    if (!over || shown.current || !(ran.current || hasOutput)) return;
+    getCachedTerminal(id)?.term.write(PROCESS_EXITED);
+    shown.current = true;
+  }, [id, live, over, hasOutput]);
+}
+
+export default function LaunchTerminal({ scopeKey, processName, entries }: Props) {
+  const id = useId();
+  const replays = useRef(0);
+  const status = useSandboxStore((s) => s.processStatuses[scopeKey]?.[processName]);
+  const error = useInput(id, scopeKey, processName, isLaunchStatusLive(status), replays);
+  useOutput(id, entries, replays);
+  useExitLine(id, status, entries.length > 0);
   return (
     <div data-testid="run-console-log-lines" className="relative min-h-0 flex-1">
       <TerminalInstance terminalId={id} source={processName} visible />

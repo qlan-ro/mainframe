@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useSandboxStore } from '@/store/sandbox';
 import { resetConsoleDrawers } from '../console-drawer';
 import { ConsolePane } from '../ConsolePane';
@@ -103,4 +103,41 @@ it('detaches launch input on a scope switch and releases the display on close', 
   expect([...cache.values()].map(({ term }) => term)).not.toContain(term);
   unmount();
   expect(cache.size).toBe(0);
+});
+
+it('answers a cursor query of the running program, but not one in old output', async () => {
+  const write = vi.fn().mockResolvedValue(undefined);
+  const api = await import('@/lib/api/launch');
+  vi.spyOn(api, 'launchTerminal').mockReturnValue({ attach: async () => 'first', write });
+  const { appendLog, setProcessStatus } = useSandboxStore.getState();
+  setProcessStatus(SCOPE, 'dev', 'running');
+  appendLog(SCOPE, 'dev', 'old\x1b[6n', 'stdout');
+  render(
+    <DaemonPortProvider port={3001}>
+      <ConsolePane scopeKey={SCOPE} processName="dev" />
+    </DaemonPortProvider>,
+  );
+  await waitFor(() => expect(lines()[1]).toContain('old'));
+  appendLog(SCOPE, 'dev', 'kept\x1b[6n', 'stdout', true);
+  await waitFor(() => expect(lines()[1]).toContain('kept'));
+  const sent = () => write.mock.calls.map(([input]) => input.data as string).join('');
+  await waitFor(() => expect(write).toHaveBeenCalled());
+  expect(sent()).toBe('');
+  appendLog(SCOPE, 'dev', '\x1b[6n', 'stdout');
+  await waitFor(() => expect(sent()).toMatch(/^\x1b\[\d+;\d+R$/));
+});
+
+it('ends the output with a line that says the program is gone, once per run', async () => {
+  const { appendLog, setProcessStatus } = useSandboxStore.getState();
+  const lastShown = () => lines().slice(-1)[0];
+  const gone = () => lines().filter((line) => line === '[process exited]').length;
+  act(() => setProcessStatus(SCOPE, 'dev', 'failed'));
+  render(<ConsolePane scopeKey={SCOPE} processName="dev" />);
+  await waitFor(() => expect(lastShown()).toBe('[process exited]'));
+  act(() => setProcessStatus(SCOPE, 'dev', 'running'));
+  act(() => appendLog(SCOPE, 'dev', 'again', 'stdout'));
+  await waitFor(() => expect(lastShown()).toBe('again'));
+  act(() => setProcessStatus(SCOPE, 'dev', 'stopped'));
+  await waitFor(() => expect(lastShown()).toBe('[process exited]'));
+  expect(gone()).toBe(2);
 });

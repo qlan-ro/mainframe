@@ -110,7 +110,7 @@ export function UnsentNotices() {
     }
     // The draft runs elsewhere now: what belongs to the old place stays there, as when it moved.
     restoreDraft(threadId, aui.composer, { ...draft, items: [], references: {} });
-    sayRemoved(threadId, { items: draft.items, references: draft.references, waiting: [] }, setup);
+    sayRemoved(threadId, { items: draft.items, references: draft.references }, setup);
   };
 
   return (

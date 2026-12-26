@@ -78,7 +78,7 @@ function seedOutputBuffer(scope: string, name: string, entries: LaunchOutputEntr
   const hasLiveEntries = sandbox.logsOutput.some((l) => l.scopeKey === scope && l.name === name);
   if (hasLiveEntries) return;
   for (const entry of entries) {
-    sandbox.appendLog(scope, name, entry.data, entry.stream);
+    sandbox.appendLog(scope, name, entry.data, entry.stream, true);
   }
 }
 
