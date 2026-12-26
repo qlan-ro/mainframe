@@ -13,7 +13,7 @@ export function scope(chat: string, port = 0, worker = getActiveDaemon().id, clo
 }
 export type Scope = ReturnType<typeof scope>;
 
-export function belongs(record: OutboxRecord, place: Scope) {
+export function belongs(record: Pick<OutboxRecord, 'worker' | 'account' | 'database'>, place: Scope) {
   return (
     record.worker === place.worker &&
     record.account === place.account &&

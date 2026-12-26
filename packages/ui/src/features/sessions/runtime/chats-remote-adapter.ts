@@ -42,7 +42,8 @@ import { sessionRows } from './session-rows';
 import { sessionListEpoch, useSessionListLoadState } from './list-load-state';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { renameAcpSession } from '@/lib/daemon/acp-sessions';
-import { purgeChat, scope } from '@/features/chat/outbox/outbox';
+import { purgeChat } from '@/features/chat/outbox/outbox';
+import { belongs, scope, type Scope } from '@/features/chat/outbox/scope';
 import { createForLocal } from './new-thread-coordinator';
 import { chatControllerRegistry } from './chat-controller-registry';
 
@@ -83,26 +84,17 @@ function makeToMetadata(): {
   };
 }
 
-async function archiveWithStagedChoice(port: number, remoteId: string): Promise<void> {
-  // The ghost-chat prune (todo #346): the daemon copy is already
-  // gone (discarded outside any row/aui interaction), so this delete is
-  // local-state-only — never call the daemon again.
-  const place = scope(remoteId, port);
-  if (takeLocalOnlyRemoval(remoteId)) {
-    purgeChat(remoteId, place);
-    return;
-  }
-  // A temporary chat 409s on archive (todo #346) — the row stages a discard
-  // instead of a worktree choice, and this is where that routes.
+async function archiveWithStagedChoice(place: Scope, remove = false) {
+  const { chat: remoteId, port } = place;
+  if (takeLocalOnlyRemoval(remoteId)) return purgeChat(remoteId, place);
   if (takeDiscard(remoteId)) {
     await discardChat(port, remoteId);
-    purgeChat(remoteId, place);
-    return;
+    return purgeChat(remoteId, place);
   }
-  // Absent for an archive raised outside the sidebar row (which never has a
-  // worktree question to stage): keep the worktree, the safe default.
+  // Delete and Archive share the daemon route. Only Delete gives up the local draft.
   const choice = takeArchiveChoice(remoteId);
   const { worktree } = await archiveChat(port, remoteId, choice?.deleteWorktree ?? false);
+  if (remove) purgeChat(remoteId, place);
   const notice = worktreeRemovalNotice(worktree);
   if (notice) mfToast.warning(notice.title, { description: notice.body });
 }
@@ -142,13 +134,14 @@ function sessionChanges(port: number, adapterOf: Map<string, string>) {
       sessionRows.patch(remoteId, { title: newTitle });
     },
     async archive(remoteId: string): Promise<void> {
-      await archiveWithStagedChoice(port, remoteId);
-      sessionRows.patch(remoteId, { status: 'archived' });
+      const place = scope(remoteId, port);
+      await archiveWithStagedChoice(place);
+      if (belongs(place, scope(remoteId, port))) sessionRows.patch(remoteId, { status: 'archived' });
     },
     async delete(remoteId: string): Promise<void> {
       const place = scope(remoteId, port);
-      await archiveWithStagedChoice(port, remoteId);
-      if (getActiveDaemon().id === place.worker) sessionRows.drop([remoteId]);
+      await archiveWithStagedChoice(place, true);
+      if (belongs(place, scope(remoteId, port))) sessionRows.drop([remoteId]);
     },
     async unarchive(remoteId: string): Promise<void> {
       await unarchiveChat(port, remoteId);

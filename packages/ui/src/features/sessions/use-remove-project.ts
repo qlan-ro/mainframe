@@ -62,6 +62,7 @@ export function useRemoveProject(
   return useCallback(
     async (project: SidebarProject) => {
       const place = scope('', port);
+      const current = () => belongs(place, scope('', port));
       const computer = copyOn(project);
       const confirmed = await requestConfirm({
         ...question(project, computer),
@@ -69,7 +70,7 @@ export function useRemoveProject(
         destructive: true,
         testid: 'sessions-remove-project-dialog',
       });
-      if (!confirmed || getActiveDaemon().id !== place.worker) return;
+      if (!confirmed || !current()) return;
 
       // Before the list reloads without them.
       const chatIds = chatIdsOf(project.id);
@@ -83,7 +84,7 @@ export function useRemoveProject(
               record.projectId === project.id ||
               chatIds.includes(record.chat)),
         );
-        if (getActiveDaemon().id !== place.worker) return;
+        if (!current()) return;
         removeProjectFromList(project.id);
         useSidebarPrefs.getState().forgetProject(project.id);
         mfToast.success(computer ? `Project removed from ${computer}` : 'Project removed', {

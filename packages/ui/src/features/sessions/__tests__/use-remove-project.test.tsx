@@ -130,3 +130,25 @@ it.each([
     confirmed ? [['Failed to remove project', { description: 'database is locked' }]] : [],
   );
 });
+
+it('cancels deletion if the project worker changed accounts during confirmation', async () => {
+  const { useCloudAccount } = await import('@/features/cloud/account');
+  const original = useCloudAccount.getState().account;
+  const before = getActiveDaemon();
+  const signIn = (id: string) => useCloudAccount.setState({ account: { profile: { id } } as never });
+  try {
+    signIn('a');
+    setActiveDaemon({ ...before, id: 'workspace:shared' });
+    requestConfirm.mockImplementationOnce(async () => {
+      signIn('b');
+      return true;
+    });
+    const waiting = kept();
+    await remove();
+    expect(removeProject).not.toHaveBeenCalled();
+    expect(kept()).toEqual(waiting);
+  } finally {
+    useCloudAccount.setState({ account: original });
+    setActiveDaemon(before);
+  }
+});
