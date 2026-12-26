@@ -14,109 +14,66 @@ import {
   deriveUsageWindows,
   formatResetPhrase,
   formatUsedPercent,
-  selectUsageWindow,
+  usagePace,
+  USAGE_WARNING_PERCENT,
   selectCollapsedUsageWindows,
   type UsageWindow,
 } from './quota-format';
 
-function LimitMetaRow({
-  windowText,
-  resetsAt,
-  stale,
-  now,
-}: {
-  windowText: string;
-  resetsAt: number | null;
-  stale: boolean;
-  now: number;
-}) {
-  const reset = formatResetPhrase(resetsAt, now);
+function Limit({ item, now }: { item: UsageWindow; now: number }) {
+  const { mark, forecast } = usagePace(item, now);
+  const close = item.usedPercent >= USAGE_WARNING_PERCENT;
   return (
-    <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-      <span className="min-w-0 truncate">{stale ? `${windowText} · Stale` : windowText}</span>
-      {reset && <span className="shrink-0">{reset}</span>}
-    </span>
-  );
-}
-
-function SubLimit({ item, label, now }: { item: UsageWindow; label: string; now: number }) {
-  const windowText = item.pool ? (item.kind === 'session' ? '5-hour' : 'Weekly') : item.label;
-  return (
-    <div className="grid gap-1 text-xs tabular-nums">
-      <div className="flex items-center gap-2">
-        <span className="shrink-0 text-foreground">{label}</span>
+    <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(2rem,1fr)_2.5rem_7rem] items-center gap-2 text-xs tabular-nums">
+      <span className="truncate" title={item.label}>
+        {item.label}
+      </span>
+      <span className="relative">
         <Progress
-          aria-label={`${label} ${windowText} usage`}
+          aria-label={item.providerLabel + ' ' + item.label + ' usage'}
           value={item.usedPercent}
-          className="h-1 flex-1 bg-foreground/15 *:data-[slot=progress-indicator]:bg-muted-foreground"
+          className={cn(
+            'h-1 bg-foreground/15',
+            close ? '*:data-[slot=progress-indicator]:bg-warning' : '*:data-[slot=progress-indicator]:bg-foreground',
+          )}
         />
-        <span className="shrink-0 text-right font-medium text-foreground">{formatUsedPercent(item.usedPercent)}%</span>
-      </div>
-      <LimitMetaRow windowText={windowText} resetsAt={item.resetsAt} stale={item.stale} now={now} />
+        {mark != null && (
+          <span
+            title="Time elapsed"
+            className="absolute -top-0.5 h-2 w-0.5 bg-foreground ring-1 ring-background"
+            style={{ left: mark + '%' }}
+          />
+        )}
+      </span>
+      <span className={cn('text-right', close && 'font-semibold text-warning')}>
+        {formatUsedPercent(item.usedPercent)}%
+      </span>
+      <span
+        title={formatResetPhrase(item.resetsAt, now) ?? undefined}
+        className={cn('text-right text-muted-foreground', forecast && 'text-warning')}
+      >
+        {forecast ?? formatResetPhrase(item.resetsAt, now)}
+      </span>
     </div>
   );
 }
 
-function ProviderSummaryRow({ id, label, item, now }: { id: string; label: string; item: UsageWindow; now: number }) {
-  const windowText = !item.pool && item.kind === 'weekly-model' ? 'Weekly' : item.label;
-  return (
-    <span className="grid grid-cols-[auto_1fr] items-start gap-x-2.5 text-sm tabular-nums">
-      <ProviderLogo
-        adapterId={id}
-        muted
-        testId={`usage-logo-${id}`}
-        className="mt-0.5 size-5 shrink-0 text-foreground"
-      />
-      <span className="grid min-w-0 gap-0.5">
-        <span className="grid grid-cols-[3.25rem_1fr_2.5rem] items-center gap-2">
-          <span className="truncate font-medium text-foreground">{label}</span>
-          <Progress
-            aria-label={`${label} ${windowText} usage`}
-            value={item.usedPercent}
-            className="h-1 min-w-6 bg-foreground/15 *:data-[slot=progress-indicator]:bg-foreground"
-          />
-          <span className="text-right font-medium text-foreground">{formatUsedPercent(item.usedPercent)}%</span>
-        </span>
-        <LimitMetaRow windowText={windowText} resetsAt={item.resetsAt} stale={item.stale} now={now} />
-      </span>
-    </span>
-  );
-}
-
 function ProviderUsage({ id, label, items, now }: { id: string; label: string; items: UsageWindow[]; now: number }) {
-  const selected = selectUsageWindow(items);
-  if (!selected) {
-    return (
-      <p className="grid grid-cols-[auto_1fr] items-center gap-x-2.5 px-2 py-1.5 text-sm">
-        <ProviderLogo
-          adapterId={id}
-          muted
-          testId={`usage-logo-${id}`}
-          className="size-5 shrink-0 text-muted-foreground"
-        />
-        <span className="flex min-w-0 items-center justify-between gap-2">
-          <span className="font-medium text-foreground">{label}</span>
-          <span className="text-xs text-muted-foreground">Quota unknown</span>
-        </span>
-      </p>
-    );
-  }
   return (
-    <details data-testid={`usage-provider-${selected.providerId}`}>
-      <summary className="cursor-pointer list-none rounded-md px-2 py-1.5 hover:bg-accent focus-visible:focus-line-inset [&::-webkit-details-marker]:hidden">
-        <ProviderSummaryRow id={id} label={label} item={selected} now={now} />
-      </summary>
-      <div aria-label={`${label} limits`} role="group" className="mb-1 grid gap-2 py-1 pr-2 pl-9.5">
+    <section className="grid gap-1.5 px-2 py-1.5" data-testid={'usage-provider-' + id}>
+      <div className="flex items-center gap-2 text-sm">
+        <ProviderLogo adapterId={id} muted testId={'usage-logo-' + id} className="size-4" />
+        <strong className="font-medium">{label}</strong>
+        <span className="text-xs text-muted-foreground">
+          {!items.length ? 'Quota unknown' : items[0]?.stale ? 'Stale' : null}
+        </span>
+      </div>
+      <div role="group" aria-label={label + ' limits'} className="grid gap-1.5">
         {items.map((item) => (
-          <SubLimit
-            key={item.key}
-            item={item}
-            label={item.pool ?? (item.kind === 'session' ? 'Short' : item.kind === 'weekly' ? 'Weekly total' : 'Model')}
-            now={now}
-          />
+          <Limit key={item.key} item={item} now={now} />
         ))}
       </div>
-    </details>
+    </section>
   );
 }
 
@@ -169,24 +126,25 @@ function UsageDetails({ items, seeded, now }: { items: UsageWindow[]; seeded: bo
   );
 }
 
-/** One rolling line in the sidebar's footer; every provider's limits open above it. */
-export function UsagePill() {
+export function UsagePill({ provider }: { provider?: string } = {}) {
   const now = useNow();
   const byId = useQuotaStore((state) => state.byId);
   const seeded = useQuotaStore((state) => state.seeded);
   const items = deriveUsageWindows(byId, now);
-  const rolling = selectCollapsedUsageWindows(items);
+  const selected = selectCollapsedUsageWindows(items);
+  const summary = provider ? items.filter((item) => item.providerId === provider) : selected;
+  if (provider && !summary.length) return null;
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
           size="sm"
-          data-testid="sidebar-usage"
+          data-testid={provider ? 'picker-usage' : 'sidebar-usage'}
           className="@container/usage w-full justify-start px-1.5 font-normal"
         >
-          {rolling.length > 0 ? (
-            <CollapsedUsage items={rolling} now={now} />
+          {summary.length > 0 ? (
+            <CollapsedUsage items={summary} picker={!!provider} now={now} />
           ) : (
             <span className="truncate text-meta text-muted-foreground">
               {seeded ? 'Usage unknown' : 'Loading usage'}
@@ -199,7 +157,7 @@ export function UsagePill() {
         align="start"
         aria-label="Usage"
         data-testid="sidebar-usage-details"
-        className="max-h-(--radix-popover-content-available-height) w-75 gap-1 overflow-auto p-1.5"
+        className="max-h-(--radix-popover-content-available-height) w-96 max-w-[95vw] gap-1 overflow-auto p-1.5"
       >
         <div className="flex h-8 shrink-0 items-center gap-1 pl-2">
           <PopoverTitle className="flex-1">Usage</PopoverTitle>
@@ -210,6 +168,9 @@ export function UsagePill() {
             </Button>
           </PopoverClose>
         </div>
+        <p className="px-2 text-xs text-muted-foreground">
+          The mark shows time elapsed. Estimates use your average pace.
+        </p>
         <UsageDetails items={items} seeded={seeded} now={now} />
       </PopoverContent>
     </Popover>
