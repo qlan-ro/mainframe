@@ -37,7 +37,9 @@ export interface OutboxRecord {
   readonly resuming?: true;
   readonly token?: symbol;
   readonly pending?: symbol;
-  readonly answer?: 'sent' | 'removed' | 'back' | 'refused' | 'uncertain';
+  // A late removal of this prompt may be our own unanswered take-back.
+  readonly returnOnRemoval?: symbol;
+  readonly answer?: 'sent' | 'removed' | 'taken' | 'back' | 'refused' | 'uncertain';
   readonly inQueue?: true;
   readonly changed?: true;
   readonly original?: OutgoingMessage;
@@ -172,7 +174,16 @@ export const isLeftInQueue = ({ inQueue }: OutboxRecord): boolean => !!inQueue;
 export function orphaned(record: OutboxRecord): OutboxRecord {
   const { state, written, maybe } = record;
   if (state === 'asking') return { ...record, resuming: true };
-  if (state === 'placed') return { ...record, state: 'returned', typed: undefined };
+  if (state === 'placed') {
+    const { answer, changed } = record;
+    return {
+      ...record,
+      state: 'returned',
+      typed: undefined,
+      answer: answer === 'sent' && !changed ? answer : undefined,
+      maybe: answer ? (answer === 'uncertain' ? true : undefined) : maybe,
+    };
+  }
   if (state !== 'sending' || record.inQueue) return record;
   return {
     ...record,

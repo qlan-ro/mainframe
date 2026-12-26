@@ -271,17 +271,13 @@ it('cancels the retry when the first prompt is inserted during session catch-up'
   expect(app.record()).toBeUndefined();
 });
 
-it('keeps the daemon’s last edit through a quit after Stop but before the pencil reply', async () => {
+it.each(['session_cancel', 'removed'])('recovers %s on quit before the pencil reply', async (reason) => {
   const app = await openWindow();
   const row = await sentRow(app);
   const taken = deferred<void>();
   app.takeQueued.mockImplementationOnce(async () => {
-    await app.rig.settle(0, {
-      kind: 'withdrawn',
-      reason: 'session_cancel',
-      error,
-      draft: { ...row, content: 'latest' },
-    });
+    const draft = reason === 'session_cancel' ? { ...row, content: 'latest' } : undefined;
+    await app.rig.settle(0, { kind: 'withdrawn', reason, error, draft });
     taken.resolve();
     return new Promise<never>(() => {});
   });
@@ -292,5 +288,6 @@ it('keeps the daemon’s last edit through a quit after Stop but before the penc
   next.takeQueued.mockResolvedValue({ outcome: 'not_found' });
   daemon.status.mockResolvedValue({ state: 'not_found' });
   await next.collect();
-  expect(next.box().text).toBe('latest');
+  expect(next.box().text).toBe(reason === 'removed' ? words : 'latest');
+  expect(next.record()?.state).toBe('placed');
 });

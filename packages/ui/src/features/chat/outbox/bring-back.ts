@@ -162,7 +162,8 @@ export async function collect(host: BoxHost, records: readonly OutboxRecord[]): 
 
 type Verdict =
   | { kind: 'back'; message?: Pick<QueuedMessageRef, 'content' | 'attachmentIds'> }
-  | { kind: 'sent' | 'queued' | 'unsure' | 'missing' };
+  | { kind: 'sent' }
+  | { kind: 'queued' | 'unsure' | 'missing'; answered: boolean };
 
 function waitForPrompt(id: string) {
   if (!getRecord(id)?.pending) return;
@@ -181,28 +182,46 @@ function waitForPrompt(id: string) {
 
 async function verdictOn(host: BoxHost, record: OutboxRecord): Promise<Verdict> {
   const { chat, messageId = '' } = record;
+  let answered = false;
   try {
     const reply = await host.takeQueued(messageId);
     if (reply.outcome === 'cancelled') return { kind: 'back', message: reply.message };
     if (reply.outcome === 'sent') return { kind: 'sent' };
+    answered = !record.resuming;
   } catch (error) {
     console.warn('[outbox] taking a message back failed', { chat, messageId, error });
   }
   try {
-    if (!isHere(record)) return { kind: 'unsure' };
+    if (!isHere(record)) return { kind: 'unsure', answered };
     const { state } = await queuedMessageStatus(host.port, chat, messageId);
     if (state === 'not_found') {
       await waitForPrompt(record.id);
-      return { kind: 'missing' };
+      return { kind: 'missing', answered };
     }
-    return { kind: state === 'delivered' ? 'sent' : state === 'queued' ? 'queued' : 'unsure' };
+    if (state === 'delivered') return { kind: 'sent' };
+    return { kind: state === 'queued' ? 'queued' : 'unsure', answered };
   } catch (error) {
     console.warn('[outbox] could not ask where a message stands', { chat, messageId, error });
-    return { kind: 'unsure' };
+    return { kind: 'unsure', answered };
   }
 }
 
-/** The daemon settles the race with delivery: only what it took out of its queue comes back. */
+function returnedFields(now: OutboxRecord, verdict: Verdict) {
+  const message = verdict.kind === 'back' && verdict.message;
+  const pending = verdict.kind === 'missing' ? now.pending : undefined;
+  return {
+    state: 'returned',
+    key: pending ? now.key : crypto.randomUUID(),
+    written: undefined,
+    maybe: undefined,
+    pending,
+    returnOnRemoval: verdict.kind === 'missing' && !verdict.answered ? pending : undefined,
+    answer: undefined,
+    stopped: now.answer === 'back' ? true : now.stopped,
+    ...(message && givenBack(now, message)),
+  } as const;
+}
+
 async function asked(
   host: BoxHost,
   record: OutboxRecord,
@@ -217,22 +236,16 @@ async function asked(
     if (verdict.kind === 'sent' || now.answer === 'sent') {
       accept(id, act.token);
       mfToast.info('This message was already sent', { description: 'It is part of the conversation now.' });
-    } else if (verdict.kind !== 'back' && now.answer === 'removed') {
-      // A successful pencil request also withdraws its own prompt as removed.
+    } else if (verdict.kind !== 'back' && verdict.answered && now.answer === 'removed') {
       consumeAnswer(id, act.token);
-    } else if (verdict.kind === 'back' || now.answer === 'back' || verdict.kind === 'missing') {
-      const message = verdict.kind === 'back' && verdict.message;
-      const pending = verdict.kind === 'missing' ? now.pending : undefined;
-      return act.finish({
-        state: 'returned',
-        key: pending ? now.key : crypto.randomUUID(),
-        written: undefined,
-        maybe: undefined,
-        pending,
-        answer: undefined,
-        stopped: now.answer === 'back' ? true : now.stopped,
-        ...(message && givenBack(now, message)),
-      });
+    } else if (
+      verdict.kind === 'back' ||
+      now.answer === 'back' ||
+      now.answer === 'taken' ||
+      now.answer === 'removed' ||
+      verdict.kind === 'missing'
+    ) {
+      return act.finish(returnedFields(now, verdict));
     } else if (verdict.kind === 'queued') {
       act.finish({
         state: 'sending',
@@ -241,9 +254,13 @@ async function asked(
         queued: undefined,
         stopped: undefined,
         answer: undefined,
+        returnOnRemoval: undefined,
+        resuming: undefined,
       });
       mfToast.error('Could not take the message back', { description: 'It is still queued.' });
-    } else if (!consumeAnswer(id, act.token)) act.finish({ state: 'uncertain', maybe: true });
+    } else if (!consumeAnswer(id, act.token)) {
+      act.finish({ state: 'uncertain', maybe: true, returnOnRemoval: verdict.answered ? undefined : now.pending });
+    }
   } finally {
     act.release();
   }

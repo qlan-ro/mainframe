@@ -1,7 +1,3 @@
-/**
- * One delivery of an outbox record, whatever started it: the composer, a review, Send now, a queue row or the phone.
- * The record is moved on before each step, so an app that ends in between knows how far it got.
- */
 import type { PromptRemedy, PromptSendMeta } from '@qlan-ro/mainframe-types';
 import { wireDelivery } from '@qlan-ro/mainframe-client-core';
 import type { PromptOutcome } from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
@@ -180,7 +176,10 @@ async function write(host: ChatActionHost, record: OutboxRecord, attempt: SendAt
 function recordAnswer(now: OutboxRecord, outcome: PromptOutcome, refused: boolean) {
   if (outcome.kind === 'inserted') return { answer: 'sent' } as const;
   if (outcome.kind === 'withdrawn') {
-    if (INTENDED.has(outcome.reason)) return { answer: 'removed' } as const;
+    if (INTENDED.has(outcome.reason)) {
+      if (now.pending && now.pending === now.returnOnRemoval) return { answer: 'taken' } as const;
+      return { answer: 'removed' } as const;
+    }
     return { answer: 'back', ...(outcome.draft && givenBack(now, outcome.draft)) } as const;
   }
   return {
@@ -202,9 +201,14 @@ function settle(host: ChatActionHost, sent: OutboxRecord, outcome: PromptOutcome
   if (now.token || now.state !== 'sending') {
     const fields = recordAnswer(now, outcome, refused);
     if (outcome.kind !== 'inserted') host.dispatch({ type: 'local.message.reconciled', clientId: id });
-    if (now.state === 'placed' && !now.token) return settleBox(now, fields.answer);
-    change(id, [now.state], () => ({ ...fields, pending: undefined }), now.token, false, true);
-    if (!now.token && now.state !== 'asking') consumeAnswer(id);
+    if (now.state === 'placed' && !now.token && isHere(now)) return settleBox(now, fields.answer);
+    if (now.state === 'returned' && fields.answer === 'taken') {
+      change(id, ['returned'], () => ({ pending: undefined }), now.token, false, true);
+      return;
+    }
+    const saved = now.state === 'placed' ? { answer: fields.answer } : fields;
+    change(id, [now.state], () => ({ ...saved, pending: undefined }), now.token, false, true);
+    if (!now.token && now.state !== 'asking' && now.state !== 'placed') consumeAnswer(id);
     return;
   }
   if (outcome.kind === 'inserted') return void accept(id);
@@ -230,6 +234,7 @@ function fail(
       reason: (queued ? sendRefusal(error) : undefined) ?? sendFailureReason(error),
       remedy: sendRemedyOf(error),
       written: undefined,
+      inQueue: undefined,
       pending: undefined,
       ...(unanswered && { maybe: true }),
     }),
@@ -253,7 +258,6 @@ function withdraw(host: ChatActionHost, id: string, outcome: Extract<PromptOutco
   const record = getRecord(id);
   const edited = record && draft && givenBack(record, draft);
   if (INTENDED.has(reason)) {
-    // The pencil's own withdrawal: the record is on its way to a message box.
     drop(id, ['sending']);
   } else if (record?.first && !edited) {
     const failed = fail(host, id, error, false);
@@ -262,7 +266,7 @@ function withdraw(host: ChatActionHost, id: string, outcome: Extract<PromptOutco
   } else {
     change(id, ['sending'], ({ queued }) => ({
       ...{ state: 'returned', queued: true, stopped: true, bubble: undefined },
-      ...{ pending: undefined, written: undefined, maybe: undefined },
+      ...{ pending: undefined, written: undefined, maybe: undefined, inQueue: undefined },
       ...(draft && { key: crypto.randomUUID(), messageId: draft.messageId }),
       // One sent again from a queue row goes back to where that row stood.
       ...(draft && !queued && { at: Date.parse(draft.timestamp) }),

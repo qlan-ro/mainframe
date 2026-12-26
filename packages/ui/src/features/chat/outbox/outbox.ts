@@ -141,8 +141,10 @@ export function accept(id: string, token?: symbol) {
   for (const watcher of watchers) watcher(r, true);
 }
 
-export function answerFields({ answer }: OutboxRecord) {
+export function answerFields({ answer, state }: OutboxRecord) {
   const common = { answer: undefined, written: undefined, inQueue: undefined };
+  if (state === 'placed' && answer) return { ...common, maybe: answer === 'uncertain' ? true : undefined } as const;
+  if (answer === 'taken') return { ...common, state: 'returned', maybe: undefined, key: crypto.randomUUID() } as const;
   if (answer === 'back')
     return { ...common, state: 'returned', stopped: true, maybe: undefined, key: crypto.randomUUID() } as const;
   if (answer === 'refused') return { ...common, state: 'failed', maybe: undefined } as const;

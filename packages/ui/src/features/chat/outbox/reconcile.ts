@@ -32,17 +32,20 @@ export function settleBox(r: OutboxRecord, answer: NonNullable<OutboxRecord['ans
   if (!isHere(r)) return;
   flushBox(r.chat);
   const latest = getRecord(r.id);
-  if (!latest || latest.token) return;
+  if (latest?.state !== 'placed' || latest.token) return;
   const sent = answer === 'sent';
-  if (latest.changed || (!sent && answer !== 'queued' && answer !== 'removed')) {
-    change(r.id, ['placed'], () => ({ maybe: answer === 'uncertain' ? true : undefined, pending: undefined }));
+  if (latest.changed || (!sent && answer !== 'queued')) {
+    change(r.id, ['placed'], () => ({
+      maybe: answer === 'uncertain' ? true : undefined,
+      pending: undefined,
+      answer: undefined,
+    }));
     if (sent) mfToast.info('The earlier version was already sent.');
     return;
   }
   emptyBox(r.chat);
   if (sent) mfToast.info('This message was already sent', { description: 'It is part of the conversation now.' });
-  if (answer === 'removed') drop(r.id);
-  else if (answer === 'queued') foundInQueue(r);
+  if (answer === 'queued') foundInQueue(r);
   else accept(r.id);
 }
 
@@ -55,7 +58,12 @@ function delivered(r: OutboxRecord, queued = false) {
 /** A send without an answer arrived: it is in the daemon's queue. */
 function foundInQueue({ id }: OutboxRecord): void {
   const left = { state: 'sending', written: true, inQueue: true, queued: undefined, stopped: undefined } as const;
-  change(id, ['uncertain', 'placed'], () => ({ ...left, reason: undefined, remedy: undefined }));
+  change(id, ['uncertain', 'placed'], () => ({
+    ...left,
+    returnOnRemoval: undefined,
+    reason: undefined,
+    remedy: undefined,
+  }));
 }
 
 /**
@@ -78,14 +86,21 @@ export async function saw(chat: string, ids: ReadonlySet<string>, where: 'transc
 }
 
 async function ask(port: number, record: OutboxRecord): Promise<void> {
+  if (record.state === 'placed' && record.answer) return settleBox(record, record.answer);
   const id = await idOf(record);
   if (!isHere(record) || getRecord(record.id) !== record) return;
   const { state } = await queuedMessageStatus(port, record.chat, id);
   const now = getRecord(record.id);
   if (now !== record || now.token) return;
   if (state === 'delivered' || state === 'queued') delivered(now, state === 'queued');
-  // It was in the queue, so it is not on its way: another device removed it.
-  else if (state === 'not_found' && isLeftInQueue(now) && !now.pending) drop(now.id);
+  else if (state === 'not_found' && isLeftInQueue(now)) {
+    change(now.id, ['sending', 'uncertain'], () => ({
+      state: 'uncertain',
+      maybe: true,
+      inQueue: undefined,
+      written: undefined,
+    }));
+  }
 }
 
 /** The daemon cannot reach Cloud, so the task of an accepted message is moved from here until Cloud has said it is. */
@@ -106,8 +121,8 @@ async function startCloudTask(record: OutboxRecord): Promise<void> {
   if (open) await refreshCloud();
 }
 
-const waits = ({ state, inQueue, maybe, token }: OutboxRecord) =>
-  !token && (inQueue || state === 'uncertain' || state === 'accepted' || (state === 'placed' && maybe));
+const waits = ({ state, inQueue, maybe, token, answer }: OutboxRecord) =>
+  !token && (inQueue || state === 'uncertain' || state === 'accepted' || (state === 'placed' && (maybe || answer)));
 
 /** The daemon moved the task of an accepted message; the list on screen is read again. */
 function refreshTasks(port: number, { setup }: OutboxRecord): void {

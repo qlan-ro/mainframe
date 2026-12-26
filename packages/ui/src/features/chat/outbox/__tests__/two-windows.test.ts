@@ -148,14 +148,8 @@ it('a message in the box of a window that closed comes back in the other one', a
 it('asks the daemon again for a message whose window closed before the answer', async () => {
   const first = await openWindow();
   const message = { text: 'ship it' };
-  first.outbox.add(first.outbox.scope(CHAT), {
-    id: 'q1',
-    messageId: 'q1',
-    state: 'asking',
-    queued: true,
-    temporary: false,
-    message,
-  });
+  const fields = { id: 'q1', messageId: 'q1', state: 'asking', queued: true, temporary: false, message } as const;
+  first.outbox.add(first.outbox.scope(CHAT), fields);
   const second = await openWindow();
   await second.collect();
   expect(second.takeQueued).not.toHaveBeenCalled();
@@ -279,4 +273,24 @@ it('saves and adopts messages when the browser denies access to Web Locks', asyn
   first.die();
   const next = await openWindow();
   expect(next.record()?.message?.text).toBe('ship it');
+});
+
+it('honors removal on a new answered pencil after recovering an interrupted one', async () => {
+  const first = await openWindow();
+  const message = { text: 'again' };
+  first.outbox.add(first.outbox.scope(CHAT), { message, state: 'asking', messageId: 'old', temporary: false });
+  first.die();
+  const app = await openWindow();
+  await app.collect();
+  const id = app.submitBox(CHAT, { message })!;
+  await app.send({ ...makeMsg(message.text), metadata: app.outbox.outboxMetadata(id) } as ReturnType<typeof makeMsg>);
+  app.clear();
+  app.takeQueued.mockImplementationOnce(async () => {
+    await app.rig.settle(0, { kind: 'withdrawn', reason: 'removed', error: Error('removed') });
+    return { outcome: 'not_found' };
+  });
+  api.status.mockResolvedValue({ state: 'not_found' });
+  await app.pencil(app.ref(await app.keyedMessageId(CHAT, app.rig.keys()[0]!), 1, { content: message.text }));
+  expect(app.box()).toEqual(EMPTY);
+  expect(app.record()).toBeUndefined();
 });
