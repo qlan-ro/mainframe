@@ -234,7 +234,6 @@ _Generated 2026-12-14. Settings, workers and shared bot selectors updated 2026-1
 - `automations-section-details`
 - `automations-section-editor`
 - `automations-sidebar`
-- `automations-sidebar-empty`
 - `automations-sidebar-row-project-${…}`
 - `automations-sidebar-row-status`
 - `automations-skill-item${…}`

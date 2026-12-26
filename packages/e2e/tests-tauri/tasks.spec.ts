@@ -99,7 +99,7 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-board')).toHaveCount(0, { timeout: 5_000 });
   }
 
-  test('board and the Tasks card show empty state before any tasks exist', async () => {
+  test('the board says there are no tasks yet, and the Tasks card offers New task', async () => {
     const { page } = app;
 
     await openBoard(page);
@@ -111,9 +111,7 @@ test.describe('§tasks', () => {
     // The Tasks card replaced the left-sidebar section; a project is active, so
     // it scopes to that project rather than showing the no-project note.
     await openTasksCard(page);
-    const cardEmpty = page.getByTestId('session-panel-tasks-empty');
-    await expect(cardEmpty).toBeVisible({ timeout: 10_000 });
-    await expect(cardEmpty).toHaveText('No open project tasks');
+    await expect(page.getByTestId('session-panel-tasks-new')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('session-panel-tasks-no-project')).toHaveCount(0);
   });
 
@@ -448,7 +446,6 @@ test.describe('§tasks', () => {
     for (const n of [1, 2, 3, 4, 5]) {
       await expect(page.getByTestId(`session-panel-task-row-${n}`)).toBeVisible({ timeout: 10_000 });
     }
-    await expect(page.getByTestId('session-panel-tasks-empty')).toHaveCount(0);
 
     // The first row IS the create input (Reminders-style) — there is no create
     // modal on this card any more. Escape abandons the draft title without

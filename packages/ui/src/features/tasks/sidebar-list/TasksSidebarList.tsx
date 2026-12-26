@@ -18,7 +18,7 @@ import { useNewTask } from '../use-new-task';
 import { useTasksModal } from '../use-tasks-modal';
 import { usePageTasks } from '../use-page-tasks';
 import { useTodosStore } from '../use-todos-store';
-import { newestFirst, type TodoFilters } from '../todos-filters';
+import { newestFirst } from '../todos-filters';
 import { useTasksProjects } from '../use-tasks-projects';
 import { STATUS_NAMES } from '../task-names';
 import { SidebarRow, nextTodoStatus } from './SidebarRow';
@@ -33,15 +33,12 @@ const GROUPS: { status: Todo['status']; collapsedByDefault: boolean }[] = [
 /** The "New task" row under the header — ONE CLICK, always; mirrors Chats'
  *  "New session" row (SessionSidebar.tsx) exactly. Opens the shared create
  *  form of the project the page shows. */
-function NewTaskRow({ projectIds, filters }: { projectIds: string[]; filters: TodoFilters }) {
-  const newTask = useNewTask(projectIds, filters);
-  if (!newTask) return null;
-
+function NewTaskRow({ onClick }: { onClick: () => void }) {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         {/* `pl-1`: lines up with "Tasks", same as Chats' "New session" row. */}
-        <SidebarMenuButton className="pl-1" data-testid="tasks-sidebar-new" onClick={newTask}>
+        <SidebarMenuButton className="pl-1" data-testid="tasks-sidebar-new" onClick={onClick}>
           <ListPlus />
           <span className="min-w-0 flex-1 truncate">New task</span>
           <Plus aria-hidden className="shrink-0 text-muted-foreground" />
@@ -92,6 +89,14 @@ function Note({ testId, children }: { testId: string; children: string }) {
   );
 }
 
+interface TaskListProps {
+  port: number;
+  tasks: PageTasks;
+  /** Whether New task stands above the list, which then needs no words for having no tasks. */
+  canAdd: boolean;
+  onReload: () => void;
+}
+
 function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; status: Todo['status'] }) {
   const { projects, multi, shared, sharedShown, ownShown } = tasks;
   const move = useTodosStore((s) => s.move);
@@ -133,7 +138,7 @@ function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; st
   );
 }
 
-function TaskList({ port, tasks, onReload }: { port: number; tasks: PageTasks; onReload: () => void }) {
+function TaskList({ port, tasks, canAdd, onReload }: TaskListProps) {
   const { own, shared, ownShown, sharedShown } = tasks;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(GROUPS.map((g) => [g.status, g.collapsedByDefault])),
@@ -163,7 +168,7 @@ function TaskList({ port, tasks, onReload }: { port: number; tasks: PageTasks; o
       </div>
     );
   }
-  if (none) return <Note testId="tasks-sidebar-empty">No tasks yet.</Note>;
+  if (none) return canAdd ? null : <Note testId="tasks-sidebar-empty">No tasks yet.</Note>;
   if (statuses.length === 0) return <Note testId="tasks-sidebar-no-match">No tasks match.</Note>;
   return (
     <div className="flex flex-col gap-1">
@@ -190,6 +195,7 @@ export function TasksSidebarList() {
   const port = useDaemonPort();
   const projectIds = useTasksProjects();
   const tasks = usePageTasks(projectIds);
+  const newTask = useNewTask(projectIds, tasks.filters);
   const load = useTodosStore((s) => s.load);
 
   const reload = useCallback(() => {
@@ -203,11 +209,11 @@ export function TasksSidebarList() {
         <div className="flex h-9 items-center pl-1">
           <span className="text-base font-semibold">Tasks</span>
         </div>
-        <NewTaskRow projectIds={projectIds} filters={tasks.filters} />
+        {newTask && <NewTaskRow onClick={newTask} />}
       </SidebarHeader>
       <SidebarScrollRegion>
         <div className="px-2">
-          <TaskList port={port} tasks={tasks} onReload={reload} />
+          <TaskList port={port} tasks={tasks} canAdd={newTask !== null} onReload={reload} />
         </div>
       </SidebarScrollRegion>
     </>

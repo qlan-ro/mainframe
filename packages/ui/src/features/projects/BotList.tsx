@@ -50,26 +50,25 @@ function YourBots({ id, remote, close }: { id: string; remote: number; close: ()
           Loading bots…
         </p>
       )}
-      {data && own.length + remote === 0 && (
-        <p className="px-4 py-1 text-meta text-muted-foreground">No other bots yet.</p>
+      {own.length + remote > 0 && (
+        <SidebarMenu aria-label="Your bots" className="gap-0 px-2">
+          {own.map((bot) => (
+            <SidebarMenuItem key={bot.id}>
+              <SidebarMenuButton
+                size="sm"
+                className={row}
+                isActive={!!active && bot.chatId === active}
+                data-testid={`project-bot-${id}-${bot.id}`}
+                onClick={() => pick(bot)}
+              >
+                <FadeLabel className="flex-1">{bot.name}</FadeLabel>
+                {bot.personal && <span className="shrink-0 text-meta text-muted-foreground">In all projects</span>}
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+          <RemoteBotRows projectId={id} open={pick} />
+        </SidebarMenu>
       )}
-      <SidebarMenu className="gap-0 px-2">
-        {own.map((bot) => (
-          <SidebarMenuItem key={bot.id}>
-            <SidebarMenuButton
-              size="sm"
-              className={row}
-              isActive={!!active && bot.chatId === active}
-              data-testid={`project-bot-${id}-${bot.id}`}
-              onClick={() => pick(bot)}
-            >
-              <FadeLabel className="flex-1">{bot.name}</FadeLabel>
-              {bot.personal && <span className="shrink-0 text-meta text-muted-foreground">In all projects</span>}
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        ))}
-        <RemoteBotRows projectId={id} open={pick} />
-      </SidebarMenu>
     </>
   );
 }

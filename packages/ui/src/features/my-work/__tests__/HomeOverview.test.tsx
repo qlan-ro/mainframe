@@ -17,7 +17,7 @@ const writeItem = async (user: ReturnType<typeof userEvent.setup>, title: string
 it('keeps personal items through edits, completion and the first sign-in, and puts them away on sign-out', async () => {
   const user = userEvent.setup();
   renderHome();
-  expect(screen.getByText('Nothing planned for today.')).toBeVisible();
+  expect(screen.getByPlaceholderText('Plan something for today')).toBeVisible();
   expect(screen.getByTestId('home-sign-in')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
 
@@ -35,11 +35,11 @@ it('keeps personal items through edits, completion and the first sign-in, and pu
   await share({});
   expect(await screen.findByRole('checkbox', { name: 'Complete Send the plan' })).toBeChecked();
   await share();
-  expect(await screen.findByText('Nothing planned for today.')).toBeVisible();
+  expect(await screen.findByPlaceholderText('Plan something for today')).toBeVisible();
   await share({});
   await user.click(screen.getByRole('button', { name: 'Remove Send the plan from Today' }));
   expect(screen.getByRole('textbox', { name: 'New item for today' })).toHaveFocus();
-  expect(screen.getByText('Nothing planned for today.')).toBeVisible();
+  expect(screen.getByPlaceholderText('Plan something for today')).toBeVisible();
 });
 
 it('lists an assigned task in every place it belongs, and only a live reference to it on Today', async () => {

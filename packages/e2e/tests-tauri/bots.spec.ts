@@ -51,7 +51,7 @@ test.describe('§bots', () => {
   test('a new bot needs a name, and then joins the project’s list', async () => {
     const { page } = app;
     await openBotList(page);
-    await expect(page.getByTestId('project-bots')).toContainText('No other bots yet.');
+    await expect(page.getByRole('list', { name: 'Your bots' })).toHaveCount(0);
     await page.getByTestId(`project-new-bot-${project.projectId}`).click();
     await expect(page.getByTestId('bot-create')).toBeDisabled();
     await page.getByTestId('bot-name').fill('Librarian');

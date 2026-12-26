@@ -92,7 +92,7 @@ function NoteRow(props: RowProps) {
 
 export function NoteList({ label, notes, edit, ask }: Props) {
   const focus = useReturnFocus();
-  if (!notes.length) return <p className="text-sm text-muted-foreground">No notes yet.</p>;
+  if (!notes.length) return null;
   return (
     <ul aria-label={label} className="divide-y divide-border">
       {notes.map((note, index) => (

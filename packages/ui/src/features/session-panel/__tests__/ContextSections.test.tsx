@@ -70,10 +70,10 @@ beforeEach(() => {
 });
 
 describe('context sections', () => {
-  it('hides what is empty, but keeps Skills, the only way to the skills the project has', () => {
+  it('hides what is empty, but keeps the name and Manage of Skills, the only way to the skills the project has', () => {
     renderSections({});
     expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['Skills']);
-    expect(screen.getByTestId('session-panel-skills-empty')).toHaveTextContent('No skills used');
+    expect(screen.getByRole('region', { name: 'Skills' })).toHaveTextContent(/^SkillsManage$/);
     fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
     expect(state.openSheet).toHaveBeenCalledWith('skills');
   });
@@ -81,11 +81,9 @@ describe('context sections', () => {
   it('says the skills are loading or could not be loaded, not that there are none', () => {
     const show = renderSections(null);
     expect(screen.getByRole('status')).toHaveTextContent('Loading skills…');
-    expect(screen.queryByTestId('session-panel-skills-empty')).toBeNull();
     state.failed = true;
     show(null);
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load skills.');
-    expect(screen.queryByTestId('session-panel-skills-empty')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(state.retry).toHaveBeenCalledOnce();
   });
