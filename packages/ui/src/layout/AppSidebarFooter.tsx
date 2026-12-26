@@ -35,6 +35,7 @@ export function AppSidebarFooter() {
         testId="sidebar-settings"
         label="Settings"
         shortcut="app.settings"
+        side="top"
         on={inSettings && !onAccount}
         onClick={() => openSettings(onAccount ? 'general' : undefined)}
       >

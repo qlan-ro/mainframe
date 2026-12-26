@@ -17,6 +17,8 @@ interface TitleBarButtonProps extends Omit<ComponentProps<typeof Button>, 'varia
   hint?: string;
   /** Its key shows in the tooltip, and on the button while ⌘ is held. */
   shortcut?: ShortcutId;
+  /** 'top' at the window's lower edge, where the key would be cut off. */
+  side?: ComponentProps<typeof Hint>['side'];
   /** Pressed state; leave out for a button that is not a toggle. */
   on?: boolean;
 }
@@ -26,13 +28,14 @@ export function TitleBarButton({
   label,
   hint,
   shortcut,
+  side,
   on,
   size = 'icon',
   className,
   ...props
 }: TitleBarButtonProps) {
   return (
-    <Hint label={hint ?? label} shortcut={shortcut}>
+    <Hint label={hint ?? label} shortcut={shortcut} side={side}>
       <Button
         data-testid={testId}
         aria-label={label}
