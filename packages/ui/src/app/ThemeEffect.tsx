@@ -1,3 +1,4 @@
+import { useChatTextEffect } from '@/features/shared/chat-text';
 import { useEffect } from 'react';
 import { useTheme, UI_SCALE_FACTORS } from '@/store/theme';
 import { getHost } from '@/lib/host';
@@ -9,6 +10,7 @@ import { getHost } from '@/lib/host';
  * nothing.
  */
 export function ThemeEffect() {
+  useChatTextEffect();
   const mode = useTheme((s) => s.mode);
   const resolvedMode = useTheme((s) => s.resolvedMode);
   useEffect(() => {

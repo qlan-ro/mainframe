@@ -6,14 +6,19 @@
  *
  * `requestConfirm(opts)` returns a Promise<boolean> that resolves when the user
  * accepts or cancels the ConfirmDialog `ConfirmDialogHost` mounts at the app
- * root. A second call while one is pending displaces the first (resolves it
- * false) so only one dialog is ever visible at a time.
+ * root. Only one dialog is ever visible. A second call displaces a question
+ * nobody has answered (resolves it false), and waits for one whose action has
+ * started, so its result or its reason for failing is still seen.
  */
 import { create } from 'zustand';
 
 export interface ConfirmRequest {
   title: string;
+  name?: string;
   body?: string;
+  anchor?: HTMLElement | null;
+  pendingLabel?: string;
+  action?: () => Promise<unknown>;
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
@@ -24,28 +29,51 @@ export interface ConfirmRequest {
 interface ConfirmBridgeState {
   pending: ConfirmRequest | null;
   request: (opts: ConfirmRequest) => Promise<boolean>;
+  /** The pending question's action has started: later questions wait until it is answered. */
+  start: () => void;
   resolve: (ok: boolean) => void;
 }
 
-let resolver: ((ok: boolean) => void) | null = null;
+interface Asked {
+  request: ConfirmRequest;
+  answer: (ok: boolean) => void;
+  started?: boolean;
+}
 
-export const useConfirmBridge = create<ConfirmBridgeState>((set, get) => ({
-  pending: null,
-  request: (opts) =>
-    new Promise<boolean>((res) => {
-      const displaced = resolver;
-      resolver = res;
-      set({ pending: opts });
-      displaced?.(false);
-    }),
-  resolve: (ok) => {
-    const r = resolver;
-    if (!get().pending || !r) return;
-    resolver = null;
-    set({ pending: null });
-    r(ok);
-  },
-}));
+let current: Asked | null = null;
+let waiting: Asked[] = [];
+
+export const useConfirmBridge = create<ConfirmBridgeState>((set, get) => {
+  function show(next: Asked | null) {
+    current = next;
+    set({ pending: next?.request ?? null });
+  }
+  return {
+    pending: null,
+    request: (opts) =>
+      new Promise<boolean>((answer) => {
+        const asked = { request: { ...opts }, answer };
+        if (get().pending && current?.started) {
+          waiting = [...waiting, asked];
+          return;
+        }
+        const displaced = current;
+        show(asked);
+        displaced?.answer(false);
+      }),
+    start: () => {
+      if (current) current.started = true;
+    },
+    resolve: (ok) => {
+      const answered = current;
+      if (!get().pending || !answered) return;
+      const [next = null, ...rest] = waiting;
+      waiting = rest;
+      show(next);
+      answered.answer(ok);
+    },
+  };
+});
 
 /** Thin wrapper action hooks call. Resolves with the user's boolean choice. */
 export const requestConfirm = (opts: ConfirmRequest): Promise<boolean> => useConfirmBridge.getState().request(opts);
