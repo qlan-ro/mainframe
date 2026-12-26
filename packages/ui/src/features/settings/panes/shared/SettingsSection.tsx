@@ -7,10 +7,12 @@ interface SettingsSectionProps {
   titleId?: string;
   description?: ReactNode;
   testId?: string;
+  /** At the end of the heading's line. */
+  action?: ReactNode;
   children: ReactNode;
 }
 
-export function SettingsSection({ title, titleId, description, testId, children }: SettingsSectionProps) {
+export function SettingsSection({ title, titleId, description, testId, action, children }: SettingsSectionProps) {
   const search = useContext(SearchRows);
   return (
     <SearchRows.Provider value={search && { ...search, group: title }}>
@@ -23,7 +25,7 @@ export function SettingsSection({ title, titleId, description, testId, children 
         data-testid={testId}
       >
         <div>
-          <SectionHeader className="p-0">
+          <SectionHeader className="p-0" trailing={action}>
             <span id={titleId}>{title}</span>
           </SectionHeader>
           {description && <p className="mt-1 max-w-xl text-xs text-muted-foreground">{description}</p>}

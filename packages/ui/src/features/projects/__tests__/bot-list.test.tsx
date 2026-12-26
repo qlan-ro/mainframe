@@ -20,7 +20,12 @@ afterEach(() => {
 });
 
 it('sets shared bots apart and says what they are for on focus', async () => {
-  list.mockResolvedValue({ bots: [{ id: 'notes', name: 'Release notes', personal: true }] });
+  list.mockResolvedValue({
+    bots: [
+      { id: 'home', name: 'Atlas', coordinator: true },
+      { id: 'notes', name: 'Release notes', personal: true },
+    ],
+  });
   useProjectsStore.setState({ projects: [{ id: 'p', name: 'atlas-web' }] as never });
   render(
     <DaemonPortProvider port={42231}>
@@ -33,7 +38,7 @@ it('sets shared bots apart and says what they are for on focus', async () => {
   );
   expect(await screen.findByTestId('project-bot-p-notes')).toHaveTextContent('Release notesIn all projects');
   expect(screen.getByTestId('project-bots')).toHaveTextContent(
-    /Your bots.*Release notes.*Shared bots.*Support triage.*Bot settings/,
+    /^Your bots.*Atlas.*Release notes.*Shared bots.*Support triage.*New bot….*Bot settings$/,
   );
 
   fireEvent.focus(screen.getByTestId('shared-bot-open-triage'));

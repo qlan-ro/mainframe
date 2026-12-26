@@ -9,6 +9,7 @@ import { KNOWLEDGE_LIMIT } from '../knowledge-command';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { CloudState } from './CloudState';
+import { fullText } from './InlineEdit';
 import { LostNote, NoteList } from './NoteList';
 import { useNoteEdit, type NoteEdit } from './use-note-edit';
 import { useNotes, type Note, type NotesProps } from './use-notes';
@@ -68,7 +69,7 @@ function AddNote({ projectId, add }: { projectId: string; add: (text: string) =>
           Add note
         </Button>
       </div>
-      <FieldMessage help={`Use up to ${KNOWLEDGE_LIMIT} characters.`} error={error} />
+      <FieldMessage help={text.length >= KNOWLEDGE_LIMIT ? fullText(KNOWLEDGE_LIMIT) : undefined} error={error} />
     </form>
   );
 }
@@ -120,7 +121,7 @@ export function ProjectKnowledge(props: NotesProps) {
       description={
         access || follows
           ? 'Everyone in the project can read these. Bots and sessions use them.'
-          : 'Bots and your own sessions read these notes on this Mac.'
+          : 'Short facts that bots and your own sessions know. Kept on this Mac.'
       }
     >
       {elsewhere ? (
@@ -134,7 +135,7 @@ export function ProjectKnowledge(props: NotesProps) {
           <NoteList label="Project knowledge" notes={notes} ask={ask} edit={edit} />
           <LostNote notes={[...notes, ...own]} edit={edit} add={restore} />
           <AddNote projectId={props.projectId} add={add} />
-          <p className="text-meta text-muted-foreground">Or start a message with “Save to project knowledge:”.</p>
+          <p className="text-meta text-muted-foreground">Or start a chat message with “Save to project knowledge:”.</p>
           <OwnNotes notes={own} ask={ask} edit={edit} />
         </>
       ) : (

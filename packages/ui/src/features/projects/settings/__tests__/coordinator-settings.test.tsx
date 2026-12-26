@@ -1,5 +1,5 @@
 /** The coordinator's part of the Bots tab: what it reads, where it runs and who replaces it. */
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -32,7 +32,6 @@ const STUDIO = {
   baseUrl: 'https://studio.example',
   token: 't',
 } as const;
-const row = (id: string) => screen.findByTestId(`bot-row-${id}`);
 
 beforeEach(resetNet);
 afterEach(() => vi.unstubAllGlobals());
@@ -67,8 +66,9 @@ it('lets the person place a coordinator with no conversation, and locks it once 
   setDefaultWorker('studio');
   const view = showSettings();
   fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
-  expect(await screen.findByRole('combobox', { name: 'Runs on' })).toBeEnabled();
-  expect(await row('atlas')).toHaveTextContent('Studio');
+  const picker = await screen.findByRole('combobox', { name: 'Runs on' });
+  expect(picker).toBeEnabled();
+  expect(picker).toHaveTextContent('Studio');
   view.unmount();
 
   net.started = true;
@@ -132,7 +132,7 @@ it('replaces the coordinator and opens a new conversation with it', async () => 
   };
   showSettings();
   fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
-  await userEvent.click(within(await row('atlas')).getByTestId('bot-menu-atlas'));
+  await userEvent.click(await screen.findByTestId('bot-menu-atlas'));
   await userEvent.click(screen.getByTestId('coordinator-replace-open'));
   fireEvent.change(await screen.findByLabelText('Name'), { target: { value: ' Ada ' } });
   fireEvent.click(screen.getByTestId('coordinator-replace-confirm'));

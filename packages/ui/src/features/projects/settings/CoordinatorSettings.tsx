@@ -1,12 +1,11 @@
 import { PickerRow } from '@/features/settings/panes/shared/PickerRow';
 import { workerInSentence } from '@/lib/daemon/local-target';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { TURN_CONTEXT_LIMITS, type BotDirectory, type Project, type ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
-import { SettingGroup } from '../../settings/panes/shared/SettingGroup';
 import { SettingRow } from '../../settings/panes/shared/SettingRow';
 import { refreshBots, saveInstructions, useOpenBot } from '../bot-directory';
 import {
@@ -22,32 +21,25 @@ import { useStartedLock } from '../placement/use-started-lock';
 import { choiceLabel, useWorkerChoices, WorkerPicker } from '../placement/WorkerSelect';
 import { workerApi, workerLabel } from '../placement/worker-client';
 import { readMemory, writeMemory } from '../PrivateMemory';
-import type { BotRow } from './bot-rows';
-import { BotPlace } from './OtherBots';
 import { TextDialog } from './TextDialog';
 
 interface Props {
   project: Project;
   directory: BotDirectory;
-  row: BotRow;
   coordinator: ProjectBot;
   origin: Origin;
   /** The project has private bots it can suggest work for. */
   handsOut: boolean;
-  menu: ReactNode;
   /** Where this person's memory for the project is kept. */
   memoryKey: string;
   reload: () => void;
-  showGeneral: () => void;
-  /** The first control, where the project's header leads. */
 }
-type RowProps = Omit<Props, 'row' | 'menu'>;
 
 const preview = (text: string, empty: string) => (
   <FadeLabel className="block">{text.trim().split('\n', 1)[0] || empty}</FadeLabel>
 );
 
-function MyInstructions({ project, directory, coordinator, reload }: RowProps) {
+function MyInstructions({ project, directory, coordinator, reload }: Props) {
   const port = useDaemonPort();
   const [editing, edit] = useState(false);
   const { revision, projectInstructions, myInstructions } = directory;
@@ -79,7 +71,7 @@ function MyInstructions({ project, directory, coordinator, reload }: RowProps) {
 }
 
 /** Its instructions and delegation live on the worker it runs on, so they can't be changed from here. */
-function KeptElsewhere({ project, coordinator, worker }: RowProps & { worker: string }) {
+function KeptElsewhere({ project, coordinator, worker }: Props & { worker: string }) {
   const openBot = useOpenBot();
   return (
     <SettingRow
@@ -99,14 +91,14 @@ function KeptElsewhere({ project, coordinator, worker }: RowProps & { worker: st
   );
 }
 
-function memoryUse({ coordinator, origin }: RowProps, elsewhere?: string) {
+function memoryUse({ coordinator, origin }: Props, elsewhere?: string) {
   const kept = 'It’s kept on this Mac and read only in your private chats.';
   if (!elsewhere) return `What ${coordinator.name} keeps in mind about you in this project. ${kept}`;
   const here = workerLabel(origin.workerId);
   return `What bots keep in mind about you in this project’s chats on ${workerInSentence(here)}. ${coordinator.name} runs on ${workerInSentence(elsewhere)} and doesn’t read it. ${kept}`;
 }
 
-function Memory(props: RowProps & { elsewhere?: string }) {
+function Memory(props: Props & { elsewhere?: string }) {
   const { memoryKey, origin, elsewhere } = props;
   const [editing, edit] = useState(false);
   const [memory, setMemory] = useState(() => readMemory(memoryKey));
@@ -135,7 +127,7 @@ function Memory(props: RowProps & { elsewhere?: string }) {
   );
 }
 
-function RunsOn({ origin, coordinator }: RowProps) {
+function RunsOn({ origin, coordinator }: Props) {
   const choices = useWorkerChoices();
   const chosen = usePlacement((p) => p.coordinators[originKey(origin)]);
   const fallback = usePlacement(defaultWorkerOf);
@@ -170,7 +162,7 @@ function RunsOn({ origin, coordinator }: RowProps) {
 
 type Delegation = ProjectBot['delegation'];
 
-function useDelegation({ origin, coordinator: { delegation } }: RowProps) {
+function useDelegation({ origin, coordinator: { delegation } }: Props) {
   const port = useDaemonPort();
   const [saving, setSaving] = useState<Delegation>();
   const [error, setError] = useState('');
@@ -189,7 +181,7 @@ function useDelegation({ origin, coordinator: { delegation } }: RowProps) {
   return { mode: saving ?? delegation, saving: !!saving, error, choose };
 }
 
-function HandingWork(props: RowProps) {
+function HandingWork(props: Props) {
   const { name } = props.coordinator;
   const { mode, saving, error, choose } = useDelegation(props);
   return (
@@ -219,39 +211,17 @@ function HandingWork(props: RowProps) {
 }
 
 /** The coordinator, and what only it has: your instructions, its memory, its worker and how it hands out work. */
-export function CoordinatorSettings({ row, menu, ...props }: Props) {
-  const { origin, handsOut, showGeneral } = props;
+export function CoordinatorSettings(props: Props) {
+  const { origin, handsOut } = props;
   const choices = useWorkerChoices();
   const runsOn = usePlacement((p) => coordinatorWorker(p, origin));
   const elsewhere = runsOn === origin.workerId ? undefined : choiceLabel(choices, runsOn);
   return (
-    <div data-testid="coordinator-settings">
-      <SettingGroup title="Coordinator">
-        <SettingRow
-          label={row.name}
-          testId={`bot-row-${row.id}`}
-          description={
-            <>
-              Follows the{' '}
-              <Button
-                variant="link"
-                className="h-auto p-0 text-xs"
-                data-testid="show-instructions"
-                onClick={showGeneral}
-              >
-                project instructions
-              </Button>
-            </>
-          }
-        >
-          <BotPlace row={row} />
-          {menu}
-        </SettingRow>
-        {elsewhere ? <KeptElsewhere {...props} worker={elsewhere} /> : <MyInstructions {...props} />}
-        <Memory key={props.memoryKey} {...props} elsewhere={elsewhere} />
-        <RunsOn {...props} />
-        {!elsewhere && handsOut && <HandingWork {...props} />}
-      </SettingGroup>
+    <div data-testid="coordinator-settings" className="divide-y divide-border">
+      {elsewhere ? <KeptElsewhere {...props} worker={elsewhere} /> : <MyInstructions {...props} />}
+      <Memory key={props.memoryKey} {...props} elsewhere={elsewhere} />
+      <RunsOn {...props} />
+      {!elsewhere && handsOut && <HandingWork {...props} />}
     </div>
   );
 }

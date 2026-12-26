@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { KNOWLEDGE_LIMIT } from '../knowledge-command';
 import { InlineEdit } from './InlineEdit';
 import type { NoteEdit } from './use-note-edit';
@@ -70,7 +71,7 @@ function NoteRow(props: RowProps) {
     <>
       <button
         ref={focus.button(index)}
-        className="min-w-0 flex-1 rounded-md py-1 text-left text-body wrap-anywhere hover:bg-sidebar-accent focus-visible:focus-line-inset"
+        className="min-w-0 flex-1 text-left text-body wrap-anywhere outline-none after:absolute after:-inset-x-2 after:inset-y-0 after:rounded-md focus-visible:after:focus-line-inset"
         data-testid={'project-note-edit-' + note.id}
         onClick={() => void edit.open(note)}
       >
@@ -81,7 +82,7 @@ function NoteRow(props: RowProps) {
         size="icon-xs"
         aria-label={`Remove note: ${note.text}`}
         data-testid={`project-knowledge-remove-${note.id}`}
-        className="text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
+        className="relative z-1 -my-0.5 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
         onClick={(event) => ask(note, event.currentTarget)}
       >
         <XIcon />
@@ -90,13 +91,22 @@ function NoteRow(props: RowProps) {
   );
 }
 
+const ROW_HOVER =
+  'relative isolate before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-md hover:before:bg-sidebar-accent';
+
 export function NoteList({ label, notes, edit, ask }: Props) {
   const focus = useReturnFocus();
   if (!notes.length) return null;
   return (
     <ul aria-label={label} className="divide-y divide-border">
       {notes.map((note, index) => (
-        <li key={note.id} className="group/row flex items-start justify-between gap-4 py-2">
+        <li
+          key={note.id}
+          className={cn(
+            'group/row flex items-start justify-between gap-4 py-2',
+            note.mine && edit.draft?.noteId !== note.id && ROW_HOVER,
+          )}
+        >
           <NoteRow note={note} index={index} edit={edit} focus={focus} ask={ask} />
         </li>
       ))}
