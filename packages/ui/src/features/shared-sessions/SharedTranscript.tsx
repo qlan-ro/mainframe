@@ -1,13 +1,16 @@
 import { memo } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
+  TraceDescription,
   TraceIcon,
   TraceLine,
   TraceTitle,
 } from '@/components/ui/trace';
+import { RowGlyph } from '../chat/messages/turn/RowGlyph';
+import { KIND_ICONS } from '../chat/messages/turn/tool-icons';
 import { UserBubble } from '../chat/messages/UserBubble';
 import { SharedMarkdown } from './SharedMarkdown';
 import type { SharedRow } from './types';
@@ -41,15 +44,14 @@ function summary(rows: SharedRow[]) {
 }
 function Steps({ rows }: { rows: SharedRow[] }) {
   const first = rows[0]!;
-  const label = first.failed ? name(first) + ' failed' : first.complete ? summary(rows) : name(first);
+  const label = first.failed || first.complete ? summary(rows) : name(first);
   const line = (
     <TraceLine status={first.failed ? 'error' : undefined}>
-      {first.failed && (
-        <TraceIcon>
-          <AlertTriangle />
-        </TraceIcon>
-      )}
+      <TraceIcon>
+        <RowGlyph icon={KIND_ICONS[toolKind(name(first))]} status={first.failed ? 'failed' : 'success'} />
+      </TraceIcon>
       <TraceTitle>{label}</TraceTitle>
+      {first.failed && <TraceDescription>failed</TraceDescription>}
     </TraceLine>
   );
   if (rows.length === 1 && !first.text.includes('\n')) return line;

@@ -257,17 +257,18 @@ it('keeps finished siblings with the running agent when activity is collapsed', 
 });
 
 it.each([
-  ['what is scheduled', ['scheduled'], '1 scheduled'],
-  ['what is queued', ['queued', 'queued'], '2 queued'],
+  ['what is scheduled', ['scheduled'], '1 scheduled', ''],
+  ['what is queued', ['queued', 'queued'], '2 queued', ''],
   [
     'both together, beside what runs and failed',
     ['running', 'queued', 'scheduled', 'failed'],
-    '1 running · 2 waiting · 1 failed',
+    '1 running · 2 waiting',
+    ' · 1 failed',
   ],
-] as const)('counts %s in the header, also while the section is folded', (_what, states, counts) => {
+] as const)('counts %s in the header, where Earlier says what failed until the section is folded', (_what, states, counts, failed) => {
   renderSection(...states.map((state, index) => row(`${state}-${index}`, { state })));
   const header = screen.getByTestId('session-panel-activity-toggle');
-  expect(header).toHaveTextContent(`Activity${counts}`);
+  expect(header.textContent).toBe(`Activity${counts}`);
   fireEvent.click(header);
-  expect(header).toHaveTextContent(counts);
+  expect(header.textContent).toBe(`Activity${counts}${failed}`);
 });

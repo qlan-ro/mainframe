@@ -94,7 +94,10 @@ function LaunchRowView({ row, disabled, onActivate, onStop, onRestart }: LaunchR
             aria-label={'Restart ' + row.name}
             onClick={onRestart}
           >
-            <PlayIcon className="size-3" fill="currentColor" />
+            <PlayIcon
+              className="size-3 text-muted-foreground group-hover/launch:text-accent-ink group-has-focus-visible/launch:text-accent-ink"
+              fill="currentColor"
+            />
           </button>
         </Hint>
       )}
