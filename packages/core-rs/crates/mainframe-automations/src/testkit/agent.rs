@@ -8,7 +8,9 @@ use mainframe_types::BoxFuture;
 use mainframe_types::sync::LockExt as _;
 use tokio::sync::mpsc;
 
-use crate::ports::{AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest};
+use crate::ports::{
+    AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest, AgentStartError,
+};
 
 type OutcomeResult = Result<AgentOutcome, AgentPortError>;
 
@@ -30,6 +32,7 @@ pub struct FakeAgentPort {
     pub cancels: Mutex<Vec<String>>,
     /// When set, `start` fails with this message (after recording the request).
     pub start_error: Mutex<Option<String>>,
+    hold_first_start: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     chat_seq: AtomicUsize,
     auto: Mutex<Option<OutcomeResult>>,
     chats: Mutex<HashMap<String, Arc<Chan>>>,
@@ -56,6 +59,11 @@ impl FakeAgentPort {
         let port = Self::default();
         *port.start_error.lock_recover() = Some(message.to_string());
         port
+    }
+
+    /// The next `start` runs `hold` and is refused, as when a restart begins while a session opens.
+    pub fn hold_first_start(&self, hold: impl FnOnce() + Send + 'static) {
+        *self.hold_first_start.lock_recover() = Some(Box::new(hold));
     }
 
     /// Delivers the next watch/retry outcome for a chat.
@@ -143,10 +151,14 @@ impl FakeAgentPort {
 }
 
 impl AgentPort for FakeAgentPort {
-    fn start(&self, request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentPortError>> {
+    fn start(&self, request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentStartError>> {
         self.started.lock_recover().push(request);
+        if let Some(hold) = self.hold_first_start.lock_recover().take() {
+            hold();
+            return Box::pin(async { Err(AgentStartError::Held) });
+        }
         if let Some(message) = self.start_error.lock_recover().clone() {
-            return Box::pin(async move { Err(AgentPortError(message)) });
+            return Box::pin(async move { Err(AgentPortError(message).into()) });
         }
         let n = self.chat_seq.fetch_add(1, Ordering::SeqCst) + 1;
         Box::pin(async move {

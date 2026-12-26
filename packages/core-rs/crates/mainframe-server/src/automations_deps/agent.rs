@@ -6,8 +6,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 
 use mainframe_automations::ports::{
-    AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest,
+    AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest, AgentStartError,
 };
+use mainframe_chat::chat_manager::SendError;
 use mainframe_types::BoxFuture;
 use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
 use tokio::sync::broadcast;
@@ -152,7 +153,7 @@ fn terminal_reason(event: &DaemonEvent, chat_id: &str) -> Option<ChatUpdatedReas
 }
 
 impl AgentPort for DaemonAgentPort {
-    fn start(&self, request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentPortError>> {
+    fn start(&self, request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentStartError>> {
         Box::pin(async move {
             let project_id = self
                 .resolve_project_id(request.project_id.as_deref())
@@ -202,7 +203,10 @@ impl AgentPort for DaemonAgentPort {
 
             if let Err(err) = self.chats.send_message(&chat_id, &request.prompt).await {
                 self.pending.lock_recover().remove(&chat_id);
-                return Err(step_error(err));
+                return Err(match err {
+                    SendError::Restarting => AgentStartError::Held,
+                    err => step_error(err).into(),
+                });
             }
             Ok(AgentHandle { chat_id })
         })

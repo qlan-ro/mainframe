@@ -135,6 +135,7 @@ impl Interpreter {
                 ports: self.deps.ports.as_ref(),
                 clock: self.deps.clock.clone(),
                 events: self.deps.events.as_ref(),
+                hold: &self.locks.hold,
             };
             let walk = walk_steps(
                 &run.checkpoint.definition.steps,

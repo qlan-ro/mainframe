@@ -38,9 +38,17 @@ pub(crate) use mainframe_types::BoxFuture;
 /// One verb execution's result.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StepOutcome {
-    Completed { outputs: Map<String, Value> },
-    Wait { wake_at: Option<i64> },
-    Failed { error: String },
+    Completed {
+        outputs: Map<String, Value>,
+    },
+    Wait {
+        wake_at: Option<i64>,
+    },
+    Failed {
+        error: String,
+    },
+    /// A restart got in the way and the verb did nothing: the step runs again afterwards.
+    Held,
 }
 
 /// Result of walking one step sequence to the end, a park point, or a hard
