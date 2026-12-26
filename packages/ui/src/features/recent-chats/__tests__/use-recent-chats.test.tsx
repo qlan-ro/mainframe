@@ -28,6 +28,7 @@ const app = await vi.hoisted(async () => {
     use: <T,>(select: (s: { threads: typeof state }) => T) =>
       useSyncExternalStore(subscribe, () => select({ threads: state })),
     closeMenu: undefined as (() => void) | undefined,
+    tabMenu: undefined as ((to: 'previous' | 'next') => void) | undefined,
     inFront: false,
   };
 });
@@ -38,6 +39,10 @@ vi.mock('@/lib/tauri/bridge', async (original) => ({
   onCloseTabMenu: async (handler: () => void) => {
     app.closeMenu = handler;
     return () => (app.closeMenu = undefined);
+  },
+  onWorkspaceTabMenu: async (handler: (to: 'previous' | 'next') => void) => {
+    app.tabMenu = handler;
+    return () => (app.tabMenu = undefined);
   },
   isAppWindowFocused: async () => app.inFront,
 }));
@@ -257,4 +262,24 @@ it('⌘W closes a web page that has the keyboard, and goes back a chat once the 
   fireEvent.focus(window);
   closeKey();
   expect(onScreen()).toBe('a');
+});
+
+it('⇧⌘] and ⇧⌘[ step through the tabs from the native menu, the only place they arrive while a web page has the keyboard', async () => {
+  openTabs('url');
+  app.inFront = true;
+  render(
+    <>
+      <App />
+      <Pane body={null} />
+    </>,
+  );
+  const active = () => useLayoutStore.getState().run!.panes[0]!.active;
+  act(() => app.tabMenu!('next'));
+  expect(active()).toBe('one');
+  vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+  await act(async () => void fireEvent.blur(window));
+  act(() => app.tabMenu!('next'));
+  expect(active()).toBe('two');
+  act(() => app.tabMenu!('previous'));
+  expect(active()).toBe('one');
 });

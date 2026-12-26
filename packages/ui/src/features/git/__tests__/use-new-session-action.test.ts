@@ -17,12 +17,8 @@ vi.mock('@assistant-ui/react', () => ({
     select({ threadListItem: threadItems[0], threads: { threadItems } }),
 }));
 const createSession = vi.fn(async (..._args: unknown[]) => ({ id: 'new-session' }));
-const worktrees = vi.fn(async (..._args: unknown[]) => [{ path: '/second/wt-dir', branch: 'feat/x' }]);
 vi.mock('@/lib/daemon/acp-sessions', () => ({
   createAcpSession: (...args: unknown[]) => createSession(...args),
-}));
-vi.mock('@/lib/api/git', () => ({
-  getProjectWorktrees: (...args: unknown[]) => worktrees(...args),
 }));
 
 import { useNewSessionAction } from '../use-new-session-action';
@@ -51,12 +47,10 @@ it.each<[source: string, items: FakeItem[], draft: string | undefined, adapter: 
   threadItems = items;
   if (draft) setDraftConfig(LOCAL, { projectId: 'proj-a', adapterId: draft });
   const onDone = vi.fn();
-  const scope = draft ? { folder: '/second' } : undefined;
-  const { result } = renderHook(() => useNewSessionAction(31415, 'proj-a', onDone, scope));
-  result.current('wt-dir', 'feat/x');
+  const { result } = renderHook(() => useNewSessionAction(31415, 'proj-a', onDone));
+  result.current('/second/wt-dir', 'feat/x');
   expect(onDone).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(threads.switchToThread).toHaveBeenCalledWith('new-session'));
-  expect(worktrees).toHaveBeenCalledWith(31415, 'proj-a', ...(scope ? [scope] : []));
   expect(createSession).toHaveBeenCalledWith(31415, adapter, {
     projectId: 'proj-a',
     worktree: { path: '/second/wt-dir', branchName: 'feat/x' },

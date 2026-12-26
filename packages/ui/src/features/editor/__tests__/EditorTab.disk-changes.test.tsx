@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -52,6 +52,7 @@ vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {
     subscribeFile: () => undefined,
     unsubscribeFile: () => undefined,
+    onEvent: () => () => undefined,
     onFileChange: (_path: string, listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -60,6 +61,7 @@ vi.mock('@/lib/daemon/ws-client', () => ({
 }));
 
 import { getProjectFile } from '@/lib/api/files';
+import { useTreeSignals } from '@/features/review/use-tree-signals';
 import { useEditorStore } from '@/store/editor';
 import { EditorTab } from '../EditorTab';
 
@@ -112,6 +114,17 @@ describe('while the file is open', () => {
     type('mine, more');
     await agentWrites('mine');
     expect(conflict()).toBeNull();
+  });
+
+  it('has the comments and the list of changes read again after a save', async () => {
+    const seen: string[] = [];
+    const refetch = () => void seen.push(disk.content);
+    renderHook(() => useTreeSignals({ active: true, reading: false, chatId: 'chat-1', refetch }));
+    await open();
+    type('mine');
+    expect(seen).toEqual([]);
+    await save('mine');
+    expect(seen).toEqual(['mine']);
   });
 
   it('says the file was deleted, keeps the unsaved edit, and a save creates it again', async () => {

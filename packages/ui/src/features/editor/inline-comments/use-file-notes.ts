@@ -80,6 +80,7 @@ function fileNotes(
   ];
 }
 
+/** The key of everything typed about files in the open session. */
 export function useNoteSession(): string {
   const { thread } = useMessageComments();
   const projectId = useActiveBasesStore((s) => s.tree?.projectId);

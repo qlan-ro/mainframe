@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 
-interface LogEntry {
+export const MAX_LOG_CHUNKS = 501;
+
+export interface LogEntry {
   timestamp: number;
   level: 'info' | 'warn' | 'error';
   text: string;
@@ -59,7 +61,7 @@ export const useSandboxStore = create<SandboxState>((set) => ({
       const k = key(scope, name);
       const logs = new Map(s.logs);
       const current = logs.get(k) ?? [];
-      logs.set(k, [...current.slice(-500), entry]);
+      logs.set(k, [...current.slice(1 - MAX_LOG_CHUNKS), entry]);
       return { logs };
     }),
 

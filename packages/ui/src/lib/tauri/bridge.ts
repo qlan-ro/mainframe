@@ -115,6 +115,13 @@ export function onCloseTabMenu(callback: () => void): Promise<UnlistenFn> {
   return listen('menu:close-tab', callback, { target: getCurrentWebview().label });
 }
 
+export function onWorkspaceTabMenu(callback: (to: 'previous' | 'next') => void): Promise<UnlistenFn> {
+  if (!IS_TAURI) return Promise.resolve(() => {});
+  return listen<'previous' | 'next'>('menu:workspace-tab', ({ payload }) => callback(payload), {
+    target: getCurrentWebview().label,
+  });
+}
+
 /** True while the app is in front, also when a web page inside it has the keyboard. */
 export async function isAppWindowFocused(): Promise<boolean> {
   return IS_TAURI && getCurrentWindow().isFocused();

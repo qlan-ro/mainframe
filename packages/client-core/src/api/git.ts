@@ -11,6 +11,7 @@ import type {
   FetchResult,
   PullResult,
   PushResult,
+  ConflictFile,
   MergeResult,
   RebaseResult,
   DeleteBranchResult,
@@ -128,7 +129,7 @@ function branchChanges(http: Http, projGit: (port: number, projectId: string) =>
     projectId: string,
     branch: string,
     scope?: string | GitScope,
-  ): Promise<string[]> =>
+  ): Promise<ConflictFile[]> =>
     http.request('POST', `${projGit(port, projectId)}/preview-merge`, { branch, ...gitScopeBody(scope) });
 
   const gitMerge = (port: number, projectId: string, branch: string, scope?: string | GitScope): Promise<MergeResult> =>

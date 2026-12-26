@@ -22,7 +22,7 @@ import {
 } from '@/features/run/use-set-up-launch-configs';
 import { NO_PROJECT_LAUNCH_LABEL } from '@/features/session-panel/launch-view';
 import { useFocusReturn } from '@/features/session-panel/use-row-focus';
-import { LoadError } from '@/features/settings/panes/shared/LoadState';
+import { StateRow } from '@/features/shared/StateRow';
 import { workspaceFileActions } from '@/features/files/workspace-file-actions';
 import { useRecentFiles } from '@/features/files/use-recent-files';
 import { cn } from '@/lib/utils';
@@ -142,37 +142,39 @@ const NOTICE = 'px-2 py-2 text-xs text-muted-foreground';
 
 function LaunchRows() {
   const { projectId, chatId, draftFolder } = useActiveIdentity();
-  const { configs, configsState, scopeStatuses, handleActivate, handleStop, refetch } = useLaunchActions(
-    useDaemonPort(),
-    projectId,
-    chatId,
-    draftFolder,
-  );
+  const { configs, configsState, configsFailure, scopeStatuses, handleActivate, handleStop, refetch } =
+    useLaunchActions(useDaemonPort(), projectId, chatId, draftFolder);
   const setUp = useSetUpLaunchConfigs();
   if (projectId == null) return <div className={NOTICE}>{NO_PROJECT_LAUNCH_LABEL}</div>;
-  if (configs.length > 0) {
-    return configs.map((config) => (
-      <LaunchConfigRow
-        key={config.name}
-        config={config}
-        status={scopeStatuses[config.name]}
-        onActivate={() => handleActivate(config)}
-        onStop={() => handleStop(config)}
+  const failure = configsFailure !== undefined && (
+    <div className="px-2 py-1">
+      <StateRow
+        state="failed"
+        message="Couldn’t load"
+        reason={configsFailure}
+        onRetry={refetch}
+        testId="workspace-picker-launch-retry"
       />
-    ));
-  }
-  if (configsState === 'loading') return <div className={NOTICE}>Loading launch configurations…</div>;
-  if (configsState === 'failed') {
+    </div>
+  );
+  if (configs.length > 0) {
     return (
-      <div className="px-2 py-1">
-        <LoadError
-          message="Couldn’t load launch configurations."
-          onRetry={refetch}
-          testId="workspace-picker-launch-retry"
-        />
-      </div>
+      <>
+        {configs.map((config) => (
+          <LaunchConfigRow
+            key={config.name}
+            config={config}
+            status={scopeStatuses[config.name]}
+            onActivate={() => handleActivate(config)}
+            onStop={() => handleStop(config)}
+          />
+        ))}
+        {failure}
+      </>
     );
   }
+  if (configsState === 'loading') return <div className={NOTICE}>Loading launch configurations…</div>;
+  if (failure) return failure;
   return (
     <PickerRow
       testid="workspace-picker-set-up-launch"

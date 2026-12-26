@@ -1,5 +1,6 @@
 /** useMergeAction — tries a merge out first when a preview is wanted, then merges. */
 import { useCallback } from 'react';
+import type { ConflictFile } from '@qlan-ro/mainframe-types';
 import { getGitStatus, gitMerge, gitPreviewMerge } from '@/lib/api/git';
 import type { GitScope } from '@/lib/api/git';
 import { mfToast } from '@/lib/toast';
@@ -34,8 +35,8 @@ function confirmDirty(branch: string, current: string | undefined, count: number
 export function useMergeAction({ port, projectId, scope, current, loadBranches, withBusy }: MergeActionProps) {
   /** True when the merge may start now. */
   const tryOut = useCallback(
-    async (branch: string, preview: (files: string[]) => void): Promise<boolean> => {
-      let files: string[];
+    async (branch: string, preview: (files: ConflictFile[]) => void): Promise<boolean> => {
+      let files: ConflictFile[];
       try {
         files = await gitPreviewMerge(port, projectId, branch, scope);
       } catch (error) {
@@ -53,7 +54,7 @@ export function useMergeAction({ port, projectId, scope, current, loadBranches, 
   );
 
   return useCallback(
-    async (branch: string, preview?: (files: string[]) => void) =>
+    async (branch: string, preview?: (files: ConflictFile[]) => void) =>
       withBusy(async () => {
         if (preview && !(await tryOut(branch, preview))) return;
         const result = await gitMerge(port, projectId, branch, scope);

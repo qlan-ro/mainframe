@@ -4,6 +4,7 @@ import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-co
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
+import { ApiRequestError } from '@/lib/api/http';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useOverlaysStore } from '@/store/overlays';
 import { ReviewPanel } from '../ReviewPanel';
@@ -22,6 +23,13 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.
 const active = vi.hoisted(() => ({ thread: 'chat-1' }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('@/lib/api/git', () => git);
+vi.mock('@/lib/api/files', () => ({
+  getFileForView: async (_port: number, _project: string, file: string) => {
+    const content = disk[file] ?? committed[file];
+    if (content === undefined) throw new ApiRequestError('File not found', [], 404);
+    return { content, external: false };
+  },
+}));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
   useDaemonPort: () => 31415,
   useKnownDaemonPort: () => 31415,
@@ -41,6 +49,7 @@ vi.mock('@assistant-ui/react', async (orig) => ({
 }));
 
 const disk: Record<string, string> = {};
+const committed: Record<string, string> = {};
 const setOpen = (open: boolean) => act(async () => useOverlaysStore.getState().setReviewOpen(open));
 const byId = (id: string) => screen.getByTestId(id);
 const click = (id: string) => act(async () => void fireEvent.click(byId(id)));
@@ -201,12 +210,8 @@ it('lets a note be edited or removed when its line, or its file, is gone', async
   await addNote('a.ts', 3, 'on three');
   await addNote('b.ts', 2, 'on b');
   disk['a.ts'] = 'a one\na two';
-  const kept = disk['b.ts']!;
+  committed['b.ts'] = disk['b.ts']!;
   delete disk['b.ts'];
-  git.getWorkingDiff.mockImplementation(async (_port: number, _project: string, file: string) => ({
-    original: 'old',
-    modified: disk[file] ?? kept,
-  }));
   await reopen();
   const apart = await screen.findByTestId('review-notes-apart');
   await waitFor(() => expect(apart).toHaveTextContent('Line 3 is gone.'));

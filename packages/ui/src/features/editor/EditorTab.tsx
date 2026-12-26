@@ -3,6 +3,7 @@ import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { saveProjectFile } from '@/lib/api/files';
+import { announceTreeChange } from '@/features/review/use-tree-signals';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { isHtmlFile } from '@/lib/files/file-ref';
@@ -77,6 +78,7 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
       try {
         await saveProjectFile(port, projectId, path, value, folderScope(chatId, draftFolder));
         onSaved();
+        announceTreeChange();
         if (!saving || store.getBuffer(bufferKey) !== saving) {
           store.rebaseBuffer(bufferKey, value);
           return;

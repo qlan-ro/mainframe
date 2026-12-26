@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from 'react';
+import { useCallback, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { Ellipsis } from 'lucide-react';
@@ -22,25 +22,37 @@ export function ConversationMenuSlot({ tabId }: { tabId: string }) {
   return <div data-no-drag ref={ref} className="shrink-0 empty:hidden" />;
 }
 
-export function ConversationMenu({ tabId, children }: { tabId: string; children: ReactNode }) {
+/** Puts a tab's menu in the title bar, beside the tabs, while the tab is in front. */
+export function InMenuSlot({ tabId, children }: { tabId: string; children: ReactNode }) {
   const slot = useSlots((s) => s[tabId]);
-  if (!slot) return null;
-  return createPortal(
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          data-testid={`workspace-actions-${tabId}`}
-          aria-label="Conversation actions"
-        >
-          <Ellipsis />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto min-w-48">
-        {children}
-      </DropdownMenuContent>
-    </DropdownMenu>,
-    slot,
+  return slot ? createPortal(children, slot) : null;
+}
+
+export function ConversationMenuButton({ tabId, ...props }: { tabId: string } & ComponentProps<typeof Button>) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      data-testid={`workspace-actions-${tabId}`}
+      aria-label="Conversation actions"
+      {...props}
+    >
+      <Ellipsis />
+    </Button>
+  );
+}
+
+export function ConversationMenu({ tabId, children }: { tabId: string; children: ReactNode }) {
+  return (
+    <InMenuSlot tabId={tabId}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <ConversationMenuButton tabId={tabId} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto min-w-48">
+          {children}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </InMenuSlot>
   );
 }

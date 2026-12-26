@@ -1,23 +1,14 @@
 import { useRef } from 'react';
+import type { ConflictFile } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import { FadeLabel } from '@/components/ui/fade-label';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { ConflictFileName } from './ConflictFileName';
 import type { BranchPopoverProps } from './BranchPopover';
-
-export function FileName({ path }: { path: string }) {
-  const slash = path.lastIndexOf('/');
-  return (
-    <span className="flex min-w-0 flex-1 items-center gap-2" title={path}>
-      <FadeLabel className="max-w-[75%] shrink-0 text-sm">{path.slice(slash + 1)}</FadeLabel>
-      {slash > 0 && <FadeLabel className="text-xs text-muted-foreground">{path.slice(0, slash)}</FadeLabel>}
-    </span>
-  );
-}
 
 interface Props {
   branch: string;
   current: string;
-  files: string[];
+  files: ConflictFile[];
   close: () => void;
   resolve: () => void;
   agentComposer: BranchPopoverProps['agentComposer'];
@@ -27,7 +18,7 @@ export function MergePreview({ branch, current, files, close, resolve, agentComp
   const asked = useRef(false);
   function ask() {
     agentComposer?.put(
-      `Merge ${branch} into ${current}. Resolve the expected conflicts in these files and preserve my uncommitted work:\n\n${files.map((f) => '- ' + f).join('\n')}`,
+      `Merge ${branch} into ${current}. Resolve the expected conflicts in these files and preserve my uncommitted work:\n\n${files.map((f) => '- ' + f.path).join('\n')}`,
     );
     asked.current = true;
     close();
@@ -55,8 +46,10 @@ export function MergePreview({ branch, current, files, close, resolve, agentComp
           Git can’t merge {files.length} {files.length === 1 ? 'file' : 'files'} by itself. Nothing has changed yet.
         </DialogDescription>
         <div className="max-h-48 space-y-1 overflow-y-auto">
-          {files.map((path) => (
-            <FileName key={path} path={path} />
+          {files.map((file) => (
+            <div key={file.path} className="flex items-center gap-2">
+              <ConflictFileName file={file} branches={{ from: branch, into: current }} />
+            </div>
           ))}
         </div>
         <DialogFooter>

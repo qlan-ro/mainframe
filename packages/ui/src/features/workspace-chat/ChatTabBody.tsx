@@ -7,10 +7,12 @@ import { AuiProvider, useAui, useAuiState } from '@assistant-ui/react';
 import { ArrowLeftToLine } from 'lucide-react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { Button } from '@/components/ui/button';
+import { ContextMenuItem } from '@/components/ui/context-menu';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { ConversationMenu } from './ConversationMenu';
+import { SessionTabMenu } from './SessionTabMenu';
 import { agentOutcome } from '@/features/chat/messages/turn/agent-outcome';
-import { findByChatId } from '@/features/chat/orchestration/use-session-items';
+import { findByChatId, findSession, useSessionItems } from '@/features/chat/orchestration/use-session-items';
 import { TaskChatSteps } from '@/features/chat/orchestration/TaskChatSteps';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { ConsultScope } from '@/features/projects/consults/ConsultScope';
@@ -19,7 +21,6 @@ import { useChatController } from '@/features/sessions/runtime/use-chat-controll
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { delegatedStopKey, useStop } from '@/features/session-panel/use-stop';
-import { SideChatToggle } from '@/features/side-chat/SideChatToggle';
 import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
 import { cancelDelegatedTask } from '@/lib/api/background-tasks';
 import { useAdaptersStore } from '@/store/adapters';
@@ -109,45 +110,65 @@ function TaskControls({ chatId, title, custom }: { chatId: string; title: string
   );
 }
 
-function PromoteChat({ chatId, itemId }: { chatId: string; itemId: string }) {
+type MenuItemKind = typeof ContextMenuItem | typeof DropdownMenuItem;
+
+function PromoteChat({
+  chatId,
+  itemId,
+  menuItem: MenuItem,
+}: {
+  chatId: string;
+  itemId: string;
+  menuItem: MenuItemKind;
+}) {
   const aui = useAui();
   return (
-    <DropdownMenuItem
-      data-testid={`workspace-chat-promote-${chatId}`}
-      onSelect={() => aui.threads.switchToThread(itemId)}
-    >
+    <MenuItem data-testid={`workspace-chat-promote-${chatId}`} onSelect={() => aui.threads.switchToThread(itemId)}>
       <ArrowLeftToLine />
       Open in the chat column
-    </DropdownMenuItem>
+    </MenuItem>
   );
 }
 
-function ThreadActions({
-  tab,
-  chatId,
-  itemId,
-  controller,
-}: {
+interface ThreadActionsProps {
   tab: RunTab;
   chatId: string;
   itemId: string;
   controller: ReturnType<typeof useChatController>;
-}) {
+}
+
+/** A session has the chat column's menu. One that was archived only opens and exports. */
+function ThreadMenu({ tab, chatId, itemId, controller }: ThreadActionsProps) {
+  const item = findSession(useSessionItems(), chatId);
+  const session = item?.status === 'regular' ? item : undefined;
+  const menuItem = session ? ContextMenuItem : DropdownMenuItem;
+  const promote = <PromoteChat chatId={chatId} itemId={itemId} menuItem={menuItem} />;
+  const save = (
+    <ConversationExportButton
+      menuItem={menuItem}
+      label="Export chat as Markdown"
+      testId="workspace-chat-export"
+      load={() => exportConversation(controller)}
+      name="chat"
+    />
+  );
+  if (session) return <SessionTabMenu tabId={tab.id} item={session} first={promote} last={save} />;
+  return (
+    <ConversationMenu tabId={tab.id}>
+      {promote}
+      {save}
+    </ConversationMenu>
+  );
+}
+
+function ThreadActions(props: ThreadActionsProps) {
+  const { tab, chatId } = props;
   const title = useAuiState((s) => s.threadListItem?.title) || tab.title;
   const custom = useAuiState((s) => s.threadListItem?.custom as SessionCustom | undefined);
   const provider = useAdaptersStore((s) => (custom ? s.byId[custom.adapterId]?.name : undefined));
   return (
     <>
-      <ConversationMenu tabId={tab.id}>
-        {custom?.delegation == null && <SideChatToggle menuItem={DropdownMenuItem} />}
-        <ConversationExportButton
-          label="Export chat as Markdown"
-          testId="workspace-chat-export"
-          load={() => exportConversation(controller)}
-          name="chat"
-        />
-        <PromoteChat chatId={chatId} itemId={itemId} />
-      </ConversationMenu>
+      <ThreadMenu {...props} />
       {custom?.delegation && (
         <ConversationFooter
           testId={`workspace-chat-footer-${chatId}`}
@@ -211,7 +232,7 @@ function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
       <ConversationFooter testId={`workspace-chat-footer-${chatId}`} title={tab.title} kind="Delegated task">
         {status !== 'unknown' && <TaskStatusLabel chatId={chatId} status={status} />}
         <ConversationMenu tabId={tab.id}>
-          <PromoteChat chatId={chatId} itemId={chatId} />
+          <PromoteChat chatId={chatId} itemId={chatId} menuItem={DropdownMenuItem} />
         </ConversationMenu>
       </ConversationFooter>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">

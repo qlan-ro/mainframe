@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use mainframe_types::git::{ActiveOperation, MergeResult, RebaseResult};
+use mainframe_types::git::{ActiveOperation, ConflictFile, MergeResult, RebaseResult};
 
 use crate::git_exec::GitTimeout;
 use crate::git_service::AbortResult;
@@ -122,6 +122,51 @@ async fn abort_reports_why_git_refused_and_leaves_the_merge_active() {
     );
 }
 
+fn conflicts(files: &[(&str, &str)]) -> Vec<ConflictFile> {
+    files
+        .iter()
+        .map(|(path, status)| ConflictFile {
+            path: (*path).into(),
+            status: (*status).into(),
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn preview_says_on_which_side_a_file_was_deleted_as_the_real_merge_does() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    diverged_repo(dir).await;
+    let write = async |name: &str, text: &str| {
+        tokio::fs::write(dir.join(name), text).await.unwrap();
+    };
+    git(dir, &["checkout", "-b", "ours"]).await;
+    write("deleted here.txt", "base\n").await;
+    write("deleted there.txt", "base\n").await;
+    git(dir, &["add", "."]).await;
+    git(dir, &["commit", "-m", "two files"]).await;
+    git(dir, &["checkout", "-b", "theirs"]).await;
+    git(dir, &["rm", "deleted there.txt"]).await;
+    write("deleted here.txt", "changed\n").await;
+    git(dir, &["commit", "-am", "theirs"]).await;
+    git(dir, &["checkout", "ours"]).await;
+    git(dir, &["rm", "deleted here.txt"]).await;
+    write("deleted there.txt", "changed\n").await;
+    git(dir, &["commit", "-am", "ours"]).await;
+
+    let svc = real_service(dir);
+    assert_eq!(
+        svc.preview_merge("theirs").await.unwrap(),
+        conflicts(&[("deleted here.txt", "DU"), ("deleted there.txt", "UD")])
+    );
+    svc.merge("theirs").await.unwrap();
+    let status = git(dir, &["status", "--porcelain"]).await;
+    assert_eq!(
+        status.lines().collect::<Vec<_>>(),
+        ["DU \"deleted here.txt\"", "UD \"deleted there.txt\""]
+    );
+}
+
 #[tokio::test]
 async fn preview_preserves_dirty_files_index_and_stash_on_conflict_and_failure() {
     let tmp = tempfile::tempdir().unwrap();
@@ -141,13 +186,10 @@ async fn preview_preserves_dirty_files_index_and_stash_on_conflict_and_failure()
         .unwrap();
     let index = tokio::fs::read(dir.join(".git/index")).await.unwrap();
     let refs = git(dir, &["show-ref"]).await;
-    assert_eq!(
-        svc.preview_merge("main").await.unwrap(),
-        Vec::<String>::new()
-    );
+    assert_eq!(svc.preview_merge("main").await.unwrap(), conflicts(&[]));
     assert_eq!(
         svc.preview_merge("feature").await.unwrap(),
-        vec!["README.md"]
+        conflicts(&[("README.md", "UU")])
     );
     let unrelated = git(dir, &["commit-tree", "HEAD^{tree}", "-m", "unrelated"]).await;
     assert!(svc.preview_merge(unrelated.trim()).await.is_err());
@@ -174,7 +216,7 @@ async fn preview_agrees_with_the_real_merge_on_attributes_and_in_a_shallow_clone
     let svc = real_service(&dir);
     assert_eq!(
         svc.preview_merge("feature").await.unwrap(),
-        vec!["README.md"]
+        conflicts(&[("README.md", "UU")])
     );
 
     let clone = tmp.path().join("shallow");
@@ -187,7 +229,7 @@ async fn preview_agrees_with_the_real_merge_on_attributes_and_in_a_shallow_clone
             .preview_merge("origin/feature")
             .await
             .unwrap(),
-        vec!["README.md"]
+        conflicts(&[("README.md", "UU")])
     );
 
     tokio::fs::write(dir.join(".gitattributes"), "README.md merge=union\n")
@@ -195,10 +237,7 @@ async fn preview_agrees_with_the_real_merge_on_attributes_and_in_a_shallow_clone
         .unwrap();
     git(&dir, &["add", ".gitattributes"]).await;
     git(&dir, &["commit", "-m", "keep both sides"]).await;
-    assert_eq!(
-        svc.preview_merge("feature").await.unwrap(),
-        Vec::<String>::new()
-    );
+    assert_eq!(svc.preview_merge("feature").await.unwrap(), conflicts(&[]));
     assert!(matches!(
         svc.merge("feature").await.unwrap(),
         MergeResult::Success { .. }

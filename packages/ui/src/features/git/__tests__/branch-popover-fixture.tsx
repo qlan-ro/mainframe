@@ -1,9 +1,10 @@
 /** The real branch menu over a faked git API: `renderPopover()` opens it, `raised` holds its toasts. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, vi } from 'vitest';
-import type { BranchListResult } from '@qlan-ro/mainframe-types';
+import type { BranchListResult, Chat } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import * as api from '@/lib/api/git';
+import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { BranchPopover, type BranchPopoverProps } from '../BranchPopover';
 import { requestGitConfirm } from '../git-confirm';
 
@@ -17,15 +18,17 @@ vi.mock('@/lib/toast', () => {
 });
 vi.mock('@/lib/api/git');
 vi.mock('../git-confirm');
-const { threads } = vi.hoisted(() => ({ threads: { threadItems: [] as unknown[], switchToThread: vi.fn() } }));
+const { threads } = vi.hoisted(() => ({
+  threads: { threadItems: [] as unknown[], switchToThread: vi.fn(), reload: vi.fn() },
+}));
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ threads }),
-  useAuiState: (select: (s: { threads: typeof threads }) => unknown) => select({ threads }),
+  useAuiState: (select: (s: object) => unknown) => select({ threads, threadListItem: undefined }),
 }));
-const { newSession } = vi.hoisted(() => ({ newSession: vi.fn() }));
-vi.mock('../use-new-session-action', () => ({ useNewSessionAction: () => newSession }));
+vi.mock('@/lib/daemon/acp-sessions');
 
-export { newSession, threads };
+export { threads };
+export const newSession = vi.mocked(createAcpSession);
 export const git = vi.mocked(api);
 export const confirm = vi.mocked(requestGitConfirm);
 
@@ -43,6 +46,7 @@ export const BRANCHES: BranchListResult = {
 beforeEach(() => {
   vi.resetAllMocks();
   threads.threadItems = [];
+  newSession.mockResolvedValue({ id: 'new' } as Chat);
   raised.length = 0;
   git.getGitBranches.mockResolvedValue(BRANCHES);
   git.getGitStatus.mockResolvedValue([]);

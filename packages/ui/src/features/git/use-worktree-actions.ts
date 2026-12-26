@@ -14,7 +14,7 @@ import { sessionRows } from '@/features/sessions/runtime/session-rows';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { requestGitConfirm } from './git-confirm';
 import type { BranchBusy } from './use-branch-busy';
-import { isSameWorktree } from './worktree-resolve';
+import { isSameWorktree } from './same-worktree';
 
 export interface WorktreeActionsProps {
   port: number;

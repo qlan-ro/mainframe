@@ -1,5 +1,5 @@
 import { act, fireEvent, screen } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { get, mocks, native, renderPreview, setStatus, SCOPE } from './preview-fixture';
 
 import { PreviewInstance } from '../PreviewInstance';
@@ -7,6 +7,8 @@ import { PreviewInstance } from '../PreviewInstance';
 let view: ReturnType<typeof renderPreview>;
 const PNG = 'data:image/png;base64,iVBORw==';
 const picker = () => get('toolbar-inspect');
+const pointAtPage = () => vi.setSystemTime(Date.now() + 1000);
+/** What the page reports, whether a person picked it or a script made it up. */
 const element = () =>
   native.page.inspected({
     tabId: 't1',
@@ -18,16 +20,35 @@ const element = () =>
 beforeEach(async () => {
   await setStatus('running');
   view = renderPreview();
+  vi.useFakeTimers({ toFake: ['Date'] });
+});
+afterEach(() => void vi.useRealTimers());
+
+it('takes one pick each time picking is armed, however many the page reports', async () => {
+  fireEvent.click(picker());
+  const flood = async () => {
+    for (let i = 0; i < 20; i++) await act(async () => element());
+  };
+  await flood();
+  expect(mocks.addToDraft).not.toHaveBeenCalled();
+  fireEvent.click(picker());
+  fireEvent.click(picker());
+  pointAtPage();
+  await flood();
+  expect(mocks.addToDraft).toHaveBeenCalledTimes(1);
+  expect(picker()).toHaveAttribute('aria-pressed', 'true');
 });
 it('adds successive picks directly to the draft until Escape', async () => {
   fireEvent.click(picker());
   // The native page view covers the body, so a hint in there is never seen.
   expect(get('body-running')).not.toContainElement(get('inspect-active-indicator'));
+  pointAtPage();
   await act(async () => element());
   expect(native.handle.capture).toHaveBeenCalledWith({ x: 0, y: 0, w: 800, h: 600 });
   expect(mocks.addToDraft).toHaveBeenCalledWith([
     { kind: 'capture', type: 'element', selector: '.btn', imageDataUrl: PNG, note: '' },
   ]);
+  pointAtPage();
   await act(async () => native.page.regionPicked({ tabId: 't1', region: { x: 1, y: 2, w: 30, h: 40 } }));
   expect(mocks.addToDraft).toHaveBeenCalledWith([
     { kind: 'capture', type: 'screenshot', region: { w: 30, h: 40 }, imageDataUrl: PNG, note: '' },
@@ -38,6 +59,7 @@ it('adds successive picks directly to the draft until Escape', async () => {
   expect(mocks.addToDraft).toHaveBeenCalledTimes(3);
   fireEvent.keyDown(picker(), { key: 'Escape' });
   expect(picker()).toHaveAttribute('aria-pressed', 'false');
+  pointAtPage();
   await act(async () => element());
   expect(mocks.addToDraft).toHaveBeenCalledTimes(3);
 });
@@ -49,6 +71,7 @@ it.each(['a crash', 'closing the tab', 'switching sessions'])('drops late captur
     }),
   );
   fireEvent.click(picker());
+  pointAtPage();
   element();
   const previous = mocks.addToDraft;
   if (action === 'a crash') await setStatus('failed');

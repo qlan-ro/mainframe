@@ -240,7 +240,7 @@ it('says it is loading, then that it failed, without counts, and loads again on 
   expect(screen.getByRole('status')).toHaveTextContent('Loading changes…');
   unknown();
   await act(async () => fail(new Error('offline')));
-  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the changes.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the changes · offline');
   unknown();
   await click('load-retry');
   await waitFor(() => expect(rows()).toHaveLength(2));

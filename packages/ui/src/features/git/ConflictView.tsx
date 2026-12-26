@@ -4,17 +4,11 @@
  * conflict editor.
  */
 import { AlertTriangle } from 'lucide-react';
-import type { BranchListResult } from '@qlan-ro/mainframe-types';
-import { FileName } from './MergePreview';
+import type { BranchListResult, ConflictFile } from '@qlan-ro/mainframe-types';
+import { ConflictFileName } from './ConflictFileName';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { Button } from '@/components/ui/button';
-import { FadeLabel } from '@/components/ui/fade-label';
 import { requestGitConfirm } from './git-confirm';
-
-export interface ConflictFile {
-  status: string;
-  path: string;
-}
 
 export interface ConflictViewProps {
   conflictFiles: ConflictFile[];
@@ -41,15 +35,6 @@ async function confirmAbort(label: string, operation: string): Promise<boolean> 
     cancelLabel: 'Keep going',
     destructive: true,
   });
-}
-
-/** During a rebase git calls the branch you land on "ours", so the letters read the same in both. */
-function DeletedIn({ status, branches }: { status: string; branches: ConflictViewProps['branches'] }) {
-  const branch = { DU: branches?.into, UD: branches?.from }[status];
-  if (!branch) return null;
-  return (
-    <FadeLabel className="ml-auto max-w-[45%] shrink-0 text-xs text-muted-foreground">deleted in {branch}</FadeLabel>
-  );
 }
 
 export function ConflictView({
@@ -109,8 +94,7 @@ export function ConflictView({
                   emitSurfaceIntent({ type: 'open-file', path: f.path });
                 }}
               >
-                <FileName path={f.path} />
-                <DeletedIn status={f.status} branches={branches} />
+                <ConflictFileName file={f} branches={branches} />
               </Button>
             ))}
           </div>
