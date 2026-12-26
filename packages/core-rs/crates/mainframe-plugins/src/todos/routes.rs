@@ -236,7 +236,7 @@ fn build_initial_message(todo: &Todo, dependencies: &[Todo]) -> String {
             labels
         ),
     ];
-    if let Some(milestone) = &todo.milestone {
+    if let Some(milestone) = todo.milestone.as_deref().filter(|name| !name.is_empty()) {
         lines.push(format!("Milestone: {milestone}"));
     }
     if !dependencies.is_empty() {
