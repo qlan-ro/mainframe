@@ -55,10 +55,25 @@ describe('once the chat has messages', () => {
     expect(modelTrigger()).toHaveTextContent('Sonnet 4.5');
 
     row.pick();
-    expect(screen.getByTestId('composer-tuning-warning-confirm')).toHaveTextContent(`Change`);
+    expect(screen.getByTestId('composer-tuning-warning-confirm')).toHaveTextContent(
+      row.noun === FEATURE.noun ? 'Change Ultracode' : 'Change',
+    );
     click('confirm');
     expect(dialog()).toBeNull();
     expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', ...row.set);
+  });
+
+  it('discards a staged model when the menu closes', async () => {
+    thread.messages = [{ id: 'm1' }];
+    renderToolbar();
+    await openModelMenu();
+    MODEL.pick();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(menuOpen()).toBe(false);
+    await openModelMenu();
+    expect(dialog()).toBeNull();
+    expect(modelTrigger()).toHaveTextContent('Sonnet 4.5');
+    expectNothingPatched();
   });
 
   it('a re-pick of the effort in effect asks nothing and sends nothing', async () => {
@@ -72,25 +87,33 @@ describe('once the chat has messages', () => {
     expectNothingPatched();
   });
 
-  it('asks once for a model at another level, then sends the model and only then its effort', async () => {
-    thread.messages = [{ id: 'm1' }];
-    renderToolbar();
-    await openModelMenu();
-    MODEL.pick();
-    fireEvent.click(effortStop('opus', 'max'));
+  it.each(['slider', 'row'])(
+    'asks once for the model and effort selected with the %s, then saves them in order',
+    async (choice) => {
+      thread.messages = [{ id: 'm1' }];
+      renderToolbar();
+      await openModelMenu();
+      if (choice === 'slider') {
+        MODEL.pick();
+        fireEvent.click(effortStop('opus', 'max'));
+      } else {
+        fireEvent.pointerMove(modelRow('opus'));
+        fireEvent.click(screen.getByTestId('composer-model-opus-bar-max'));
+      }
 
-    expect(dialog()).toHaveTextContent('may cost more');
-    expectNothingPatched();
-    click('confirm');
+      expect(dialog()).toHaveTextContent('may cost more');
+      expectNothingPatched();
+      click('confirm');
 
-    expect(dialog()).toBeNull();
-    await vi.waitFor(() => expect(api.setOption).toHaveBeenCalledTimes(2));
-    expect(api.setOption.mock.calls).toEqual([
-      ['claude', 'chat-a', 'model', 'opus'],
-      ['claude', 'chat-a', 'effort', 'max'],
-    ]);
-    expect(screen.queryByTestId('composer-tuning-warning')).toBeNull();
-  });
+      expect(dialog()).toBeNull();
+      await vi.waitFor(() => expect(api.setOption).toHaveBeenCalledTimes(2));
+      expect(api.setOption.mock.calls).toEqual([
+        ['claude', 'chat-a', 'model', 'opus'],
+        ['claude', 'chat-a', 'effort', 'max'],
+      ]);
+      expect(screen.queryByTestId('composer-tuning-warning')).toBeNull();
+    },
+  );
 
   it('"Don\'t warn again" is kept only with a confirmation, and then nothing asks', async () => {
     thread.messages = [{ id: 'm1' }];

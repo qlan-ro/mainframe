@@ -174,3 +174,31 @@ it('marks what a Stop left parked for the field, but not a send of this window t
 
   expect(held()).toMatchObject([{ messageId: 'phone', back: { state: 'asking', stopped: true } }]);
 });
+
+it.each(['inserted', 'withdrawn'] as const)(
+  'starts the attached task only when the first prompt is accepted (%s)',
+  async (kind) => {
+    const rig = makeHost({ running: false });
+    let status = 'open';
+    const task = {
+      title: 'Clock',
+      prompt: 'Check the clock',
+      accepted: async () => {
+        status = 'in_progress';
+      },
+    };
+    const draft = { text: '', items: [], attachments: [], references: {} };
+    const id = holdUnsent({
+      threadId: CHAT,
+      draft,
+      setup: { projectId: 'project', adapterId: 'claude', taskKey: 'todo:t3', task },
+      sent: [],
+      existingSession: false,
+    });
+    const message = { ...makeMsg(task.prompt), metadata: unsentMetadata(id) };
+    await sendChatMessage(rig.host, message as unknown as AppendMessage);
+    expect(status).toBe('open');
+    await rig.settle(0, kind === 'inserted' ? { kind, messageId: 'm1' } : withdrawn('session_cancel'));
+    expect(status).toBe(kind === 'inserted' ? 'in_progress' : 'open');
+  },
+);
