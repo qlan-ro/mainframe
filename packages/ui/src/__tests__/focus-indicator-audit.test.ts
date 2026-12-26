@@ -125,6 +125,10 @@ const EXEMPT: Record<string, Exemption> = {
     count: 1,
     shownBy: 'the field’s line, or the Agent card’s when `bare`',
   },
+  'features/automations/sidebar-list/AutomationSidebarRow.tsx': {
+    count: 1,
+    shownBy: 'the ring its `after` draws around the whole row',
+  },
   'features/automations/steps/ActionCatalog.tsx': { count: 1, shownBy: 'the search field’s line' },
   'features/files/directory-picker/PathCrumbInput.tsx': { count: 1, shownBy: 'the path bar’s line' },
   'features/my-work/PersonalItemEdit.tsx': { count: 1, shownBy: 'the row’s line while its field is focused' },

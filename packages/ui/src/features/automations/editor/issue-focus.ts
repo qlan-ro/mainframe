@@ -5,10 +5,15 @@
 import { createContext, useContext, useEffect, useRef, type RefObject } from 'react';
 import type { ValidationIssue } from '../domain/validate';
 
+export interface StepFailure {
+  reason: string;
+  at: number;
+}
+
 /** A new object per click, so the same link works twice. */
 export interface IssueFocusRequest {
   key: string;
-  reason?: string;
+  failure?: StepFailure;
 }
 
 export const IssueFocusContext = createContext<IssueFocusRequest | null>(null);

@@ -8,6 +8,8 @@ import type { StepNode } from './run-timeline';
 const CUT = /^\[truncated — (\d+) bytes\]$/;
 
 export interface StepResult {
+  /** The name of a list. */
+  title?: string;
   lines: string[];
   /** The output as recorded, only when the lines leave something out. */
   raw?: string;
@@ -71,13 +73,17 @@ const nameOf = (key: string) =>
   key
     .replace(/[_-]+/g, ' ')
     .replace(/([a-z])([A-Z])/g, (_, a: string, b: string) => `${a} ${b.toLowerCase()}`)
-    .replace(/^./, (c) => c.toUpperCase());
+    .replace(/^./, (c) => c.toUpperCase())
+    .replace(/\b(pr|id|url)(s?)\b/gi, (_, word: string, s: string) => word.toUpperCase() + s);
+
+/** The outputs that need no name. */
+const MAIN = new Set(['output', 'result']);
 
 /** The text or list a step is for stands on its own; anything beside it gets its name. */
 function outputLines(entries: [string, unknown][]): string[] {
   return entries.flatMap(([key, value]) => {
     if (key === 'exitCode') return [`Exit code ${inWords(value)}`];
-    const main = entries.length === 1 || key === 'output' || key === 'result';
+    const main = entries.length === 1 || MAIN.has(key);
     if (main && Array.isArray(value)) return listLines(value);
     if (main) return value === '' ? [] : [inWords(value)];
     return [`${nameOf(key)}: ${inWords(value)}`];
@@ -97,5 +103,7 @@ export function readResult({ entry, step }: StepNode): StepResult {
     const label = (key: string) => step.fields.find((f) => f.key === key)?.label || key;
     return { lines: entries.map(([key, answer]) => `${label(key)}: ${inWords(answer)}`) };
   }
-  return { lines: outputLines(entries), raw: entries.every(([, v]) => isScalar(v)) ? undefined : raw };
+  const [only, ...rest] = entries;
+  const title = only && !rest.length && Array.isArray(only[1]) && !MAIN.has(only[0]) ? nameOf(only[0]) : undefined;
+  return { title, lines: outputLines(entries), raw: entries.every(([, v]) => isScalar(v)) ? undefined : raw };
 }

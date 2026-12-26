@@ -1,7 +1,14 @@
 import { useState, useRef } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { Button, RowActions } from '@/components/ui/button';
-import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from '@/components/ui/context-menu';
+import { Button } from '@/components/ui/button';
+import { CircleOff, Pencil, Play, Power, Square, Trash2 } from 'lucide-react';
+import {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from '@/components/ui/context-menu';
 import { StateIcon } from '@/features/shared/StateWord';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { mfToast } from '@/lib/toast';
@@ -10,8 +17,20 @@ import { cn } from '@/lib/utils';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
 import type { AutomationRowVm } from './automation-row-view';
-import { formatNextRun } from '../domain/moments';
+import type { AutomationEventName, AutomationTrigger } from '../contract';
+import { CLOCK, formatNextRun } from '../domain/moments';
+import { summarizeTrigger } from '../domain/trigger-summary';
 import { AskState } from '../parts/AskState';
+
+const EVENTS: Record<AutomationEventName, string> = {
+  'session.finished': 'After a session',
+  'automation.finished': 'After another',
+  'automation.failed': 'When another fails',
+};
+
+/** What starts an automation that has no next run, in the few words a row has room for. */
+const startsBy = (trigger: AutomationTrigger) =>
+  trigger.kind === 'event' ? EVENTS[trigger.event] : summarizeTrigger(trigger, CLOCK).replace(' at ', ' ');
 
 function Status({ row }: { row: AutomationRowVm }) {
   const now = useNow(row.status === 'scheduled');
@@ -23,9 +42,8 @@ function Status({ row }: { row: AutomationRowVm }) {
     case 'failed':
       return <StateIcon state="failed" />;
     case 'disabled':
-      return 'Off';
     case 'idle':
-      return null;
+      return row.trigger && startsBy(row.trigger);
     case 'scheduled':
       return formatNextRun(row.nextRunAt!, now);
   }
@@ -88,22 +106,27 @@ function RowMenu({ row, actions, rowRef }: RowMenuProps) {
   return (
     <ContextMenuContent>
       <ContextMenuItem disabled={actions.busy} data-testid={id + '-run'} onSelect={() => void actions.run()}>
+        {row.active ? <Square /> : <Play />}
         {row.active ? 'Stop' : 'Run now'}
       </ContextMenuItem>
       <ContextMenuItem
         data-testid={id + '-edit'}
         onSelect={() => useAutomationsNav.getState().openEditor({ mode: 'edit', automationId: row.id })}
       >
+        <Pencil />
         Edit
       </ContextMenuItem>
       <ContextMenuItem data-testid={id + '-toggle'} onSelect={() => void actions.toggle()}>
+        {actions.enabled ? <CircleOff /> : <Power />}
         {actions.enabled ? 'Turn off' : 'Turn on'}
       </ContextMenuItem>
+      <ContextMenuSeparator />
       <ContextMenuItem
         data-testid={id + '-delete'}
         variant="destructive"
         onSelect={() => void actions.remove(rowRef.current)}
       >
+        <Trash2 />
         Delete
       </ContextMenuItem>
     </ContextMenuContent>
@@ -119,72 +142,73 @@ function openMenu(e: React.KeyboardEvent<HTMLButtonElement>) {
     );
   }
 }
-function RowLabel({ row, project }: { row: AutomationRowVm; project?: string }) {
-  return (
-    <>
-      <FadeLabel className="flex-1">
-        {row.name}
-        {project && (
-          <span
-            className="ml-1 text-meta text-muted-foreground"
-            data-testid={'automations-sidebar-row-project-' + row.id}
-          >
-            {project}
-          </span>
-        )}
-      </FadeLabel>
-      <span
-        data-testid="automations-sidebar-row-status"
-        data-status={row.status}
-        className="shrink-0 text-meta text-muted-foreground tabular-nums group-hover:hidden group-focus-within:hidden"
-      >
-        <Status row={row} />
-      </span>
-    </>
-  );
-}
 interface RowProps {
   row: AutomationRowVm;
   project?: string;
   selected: boolean;
+  /** Its runs stand below it, and the picked one is highlighted in its place. */
+  showsRuns?: boolean;
   onOpen: () => void;
 }
-export function AutomationSidebarRow({ row, project, selected, onOpen }: RowProps) {
+
+export function AutomationSidebarRow({ row, project, selected, showsRuns, onOpen }: RowProps) {
   const actions = useActions(row);
   const rowRef = useRef<HTMLDivElement>(null);
   return (
     <ContextMenu>
-      <div ref={rowRef} className="group relative flex items-center">
-        <ContextMenuTrigger asChild>
+      <ContextMenuTrigger asChild>
+        <div
+          ref={rowRef}
+          className={cn(
+            'group relative flex h-7 items-center gap-2 rounded-md px-2',
+            selected && !showsRuns ? 'bg-chrome-selected' : 'hover:bg-sidebar-accent',
+            row.status === 'disabled' && 'text-muted-foreground',
+          )}
+        >
           <button
             type="button"
             aria-pressed={selected}
+            aria-describedby={'automation-status-' + row.id}
             onClick={onOpen}
             data-testid={'automations-sidebar-row-' + row.id}
             onKeyDown={openMenu}
-            className={cn(
-              'flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-body focus-visible:focus-line-inset group-hover:pr-20 group-focus-within:pr-20',
-              selected ? 'bg-chrome-selected' : 'hover:bg-sidebar-accent',
-              row.status === 'disabled' && 'text-muted-foreground',
-            )}
+            className="flex min-w-0 flex-1 text-left text-body outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:focus-line-inset"
           >
-            <RowLabel row={row} project={project} />
+            <FadeLabel className="flex-1">
+              {row.name}
+              {project && (
+                <span
+                  className="ml-1 text-meta text-muted-foreground"
+                  data-testid={'automations-sidebar-row-project-' + row.id}
+                >
+                  {project}
+                </span>
+              )}
+            </FadeLabel>
           </button>
-        </ContextMenuTrigger>
-        <RowActions className="absolute right-1">
           <Button
-            size="xs"
+            size="icon-xs"
             variant="ghost"
+            className="relative z-10 hidden shrink-0 text-muted-foreground group-focus-within:inline-flex group-hover:inline-flex aria-busy:inline-flex [@media(hover:none)]:inline-flex"
             busy={actions.busy}
+            aria-label={row.active ? 'Stop' : 'Run now'}
             data-testid={'automations-quick-' + row.id}
             onClick={(e) => {
               if (e.detail < 2) void actions.run();
             }}
           >
-            {row.active ? 'Stop' : 'Run now'}
+            {row.active ? <Square /> : <Play />}
           </Button>
-        </RowActions>
-      </div>
+          <span
+            id={'automation-status-' + row.id}
+            data-testid="automations-sidebar-row-status"
+            data-status={row.status}
+            className="max-w-1/2 shrink-0 truncate text-meta text-muted-foreground tabular-nums"
+          >
+            <Status row={row} />
+          </span>
+        </div>
+      </ContextMenuTrigger>
       <RowMenu row={row} actions={actions} rowRef={rowRef} />
     </ContextMenu>
   );

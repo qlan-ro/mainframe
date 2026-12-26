@@ -15,7 +15,14 @@ interface Props {
 function Summary({ planned: { step }, context: { catalog, definition } }: Props) {
   if (!definition) return null;
   const tokens = scopeAt(definition, catalog, step.id);
-  if (isBlock(step)) return <BlockSummary step={step} tokens={tokens} catalog={catalog} oneLine />;
+  const first = step.kind === 'if' ? step.then[0] : undefined;
+  if (isBlock(step))
+    return (
+      <span className="inline-flex items-center gap-1 text-xs">
+        <BlockSummary step={step} tokens={tokens} catalog={catalog} oneLine />
+        {first && <span>· {stepLabel(first, catalog)}</span>}
+      </span>
+    );
   // An action and a question already say what they are in their name.
   if (step.kind === 'run_action' || step.kind === 'ask_me') return null;
   return <StepSummary step={step} tokens={tokens} catalog={catalog} hideEmpty />;

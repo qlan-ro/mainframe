@@ -1,3 +1,4 @@
+import type { StepFailure } from '../editor/issue-focus';
 import { create } from 'zustand';
 import { requestDiscard } from '@/lib/confirm-discard';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -13,7 +14,7 @@ import type { DraftState } from '../editor/draft';
  */
 export type AutomationsEditorTarget =
   | { mode: 'new'; draft?: AutomationCreateInput }
-  | { mode: 'edit'; automationId: string; failure?: { key: string; reason: string } };
+  | { mode: 'edit'; automationId: string; failure?: { key: string; failure: StepFailure } };
 
 export interface EditorState {
   draft: DraftState;

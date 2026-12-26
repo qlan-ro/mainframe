@@ -1,10 +1,17 @@
-import type { AutomationInteractionSummary, AutomationRunSummary, AutomationSummary } from '../contract';
+import type {
+  AutomationInteractionSummary,
+  AutomationRunSummary,
+  AutomationSummary,
+  AutomationTrigger,
+} from '../contract';
 
 export interface AutomationRowVm {
   id: string;
   name: string;
   projectId: string | null;
   nextRunAt?: number;
+  /** What starts it. The first one, when there are several. */
+  trigger?: AutomationTrigger;
   status: 'needs-you' | 'failed' | 'running' | 'scheduled' | 'idle' | 'disabled';
   active?: AutomationRunSummary;
   agentId?: string;
@@ -47,7 +54,16 @@ function derive(definition: AutomationSummary, runs: AutomationRunSummary[], wai
           : nextRunAt != null
             ? 'scheduled'
             : 'idle';
-  return { id, name, projectId, nextRunAt, status, active: asking ?? live[0], agentId };
+  return {
+    id,
+    name,
+    projectId,
+    nextRunAt,
+    trigger: definition.definition.triggers[0],
+    status,
+    active: asking ?? live[0],
+    agentId,
+  };
 }
 const rank = { 'needs-you': 0, failed: 1, running: 2, scheduled: 3, idle: 4, disabled: 5 };
 export function deriveAutomationRows(

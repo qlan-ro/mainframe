@@ -93,6 +93,11 @@ it('previews the first line of the agent answer', () => {
   expect(screen.queryByText(/All checks/)).not.toBeInTheDocument();
 });
 
+it('previews every answer of a closed question', () => {
+  renderRow({ kind: 'ask_me', outputPreview: JSON.stringify({ action: 'link existing', item: 4821 }) });
+  expect(screen.getByText('Action: link existing · Item: 4821')).toBeInTheDocument();
+});
+
 it('keeps the session link visible when a pending request needs an answer', () => {
   const entry: AutomationTimelineEntry = {
     stepRef: 'review',

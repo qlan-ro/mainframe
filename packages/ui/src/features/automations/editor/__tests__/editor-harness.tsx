@@ -24,7 +24,7 @@ export function open(
     projects = [ALPHA, BETA],
     projectId = 'beta' as string | null,
     triggers = [] as AutomationTrigger[],
-    failure = undefined as { key: string; reason: string } | undefined,
+    failure = undefined as { key: string; failure: { reason: string; at: number } } | undefined,
     rejection = undefined as unknown,
   } = {},
 ) {

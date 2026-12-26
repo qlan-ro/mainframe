@@ -11,7 +11,7 @@ import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationEvents } from '../../data/use-automation-events';
 import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
-import type { AutomationSummary } from '../../contract';
+import type { AutomationSummary, AutomationTrigger } from '../../contract';
 import type { AutomationsGateway } from '../../data/gateway';
 import { AutomationsSidebarList } from '../AutomationsSidebarList';
 
@@ -252,6 +252,27 @@ it('gives the date of a run that is more than a week away', async () => {
   await renderList();
   const date = new Date(nextRunAt).toLocaleDateString([], { month: 'short', day: 'numeric' });
   expect(screen.getByTestId('automations-sidebar-row-status')).toHaveTextContent(date);
+});
+
+it('says what starts an automation that has no next run, also when it is off', async () => {
+  const schedule = { type: 'weekdays', at: '06:00' } as const;
+  const weekdays = { id: 't', kind: 'schedule', schedule, onMissed: 'skip' } as AutomationTrigger;
+  const started = (id: string, trigger: AutomationTrigger, enabled = true) => ({
+    ...automation(id, id),
+    enabled,
+    definition: { triggers: [trigger], steps: [] },
+  });
+  useAutomationsStore.setState({
+    gateway: createFakeGateway({
+      listAutomations: async () => [
+        started('a1', { id: 't', kind: 'webhook' } as AutomationTrigger),
+        started('a2', weekdays, false),
+      ],
+    }),
+  });
+  await renderList();
+  const says = screen.getAllByTestId('automations-sidebar-row-status').map((status) => status.textContent);
+  expect(says).toEqual(['Webhook', expect.stringMatching(/^Weekdays .*6:00/)]);
 });
 
 it('reads only the automations again as time passes, not every run history', async () => {
