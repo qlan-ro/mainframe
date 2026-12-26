@@ -44,11 +44,17 @@ export function removalWarning(data: Credentials, label: string) {
   return `This deletes the saved key. Reconnect it to keep these running. ${names}`;
 }
 
-export function AutomationCredentials({ data, onRemove }: { data: Credentials; onRemove: (key: Credential) => void }) {
+export function AutomationCredentials({
+  data,
+  onRemove,
+}: {
+  data: Credentials;
+  onRemove: (key: Credential, event: Event) => void;
+}) {
   if (!data.keys.length) return null;
   return (
     <section className="grid gap-1">
-      <h2 className="text-body font-semibold">For automations</h2>
+      <h2 className="text-label font-medium text-muted-foreground">For automations</h2>
       <ul className="divide-y divide-border">
         {data.keys.map((key) => {
           const name = providerDisplayName(key.name);
@@ -67,7 +73,7 @@ export function AutomationCredentials({ data, onRemove }: { data: Credentials; o
                 <DropdownMenuItem
                   variant="destructive"
                   data-testid={'automation-key-' + key.id + '-remove'}
-                  onSelect={() => onRemove(key)}
+                  onSelect={(event) => onRemove(key, event)}
                 >
                   Remove…
                 </DropdownMenuItem>

@@ -1,3 +1,5 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import type { BotEdit } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -13,7 +15,6 @@ import type { Origin } from '../placement/placement-store';
 import { useWorkerChoices, WorkerSelect } from '../placement/WorkerSelect';
 import type { BotRow } from './bot-rows';
 import { useBotEdit } from './use-bot-edit';
-import { Failure } from './Failure';
 
 interface Props {
   row: BotRow;
@@ -164,11 +165,14 @@ export function PrivateBotPage({ row, origin, projectName, close, saved }: Props
       </p>
       {draft && <Fields row={row} edit={edit} draft={draft} />}
       {!draft && !error && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading {row.name}…
-        </p>
+        <StateRow
+          state="loading"
+          message={`Loading ${row.name}…`}
+          onRetry={edit.reload}
+          testId="bot-edit-loading-retry"
+        />
       )}
-      <Failure>{error}</Failure>
+      <FieldMessage error={error} />
       <div className="sticky bottom-0 flex justify-end gap-2 bg-background py-3">
         {error && (
           <Button
@@ -183,8 +187,13 @@ export function PrivateBotPage({ row, origin, projectName, close, saved }: Props
         <Button variant="outline" disabled={busy} data-testid="bot-edit-cancel" onClick={() => leave()}>
           Cancel
         </Button>
-        <Button disabled={!edit.ready || busy} data-testid="bot-edit-save" onClick={() => void edit.save()}>
-          {busy ? 'Saving…' : 'Save'}
+        <Button
+          busy={busy}
+          disabledReason={edit.ready ? undefined : (edit.missing ?? 'Nothing changed')}
+          data-testid="bot-edit-save"
+          onClick={() => void edit.save()}
+        >
+          {error && draft ? 'Try again' : 'Save'}
         </Button>
       </div>
     </div>

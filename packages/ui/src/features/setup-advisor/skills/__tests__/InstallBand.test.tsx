@@ -37,7 +37,7 @@ describe('InstallBand — probe', () => {
     const pending = deferred<SkillsCliProbe>();
     api.probeSkillsSource.mockReturnValueOnce(pending.promise).mockResolvedValue({ status: 'probed', skills: [] });
     await renderSkills();
-    expect(installButton()).toBeDisabled();
+    expect(installButton()).toHaveAccessibleDescription('Enter a source first');
 
     typeSource('owner/repo');
     expect(api.probeSkillsSource).not.toHaveBeenCalled();
@@ -66,7 +66,7 @@ describe('InstallBand — probe', () => {
 
     const answers = screen.queryAllByTestId(/^skills-section-skill-/).map((el) => el.dataset.testid);
     expect(answers).toEqual(shown);
-    expect(installButton()).toBeDisabled();
+    expect(installButton()).toHaveAttribute('aria-disabled', 'true');
     expect(container.textContent).not.toMatch(/npx/);
   });
 
@@ -99,7 +99,7 @@ describe('InstallBand — install', () => {
     api.installSkills.mockReturnValue(pending.promise);
     await renderSkills();
     await probe('shadcn/ui');
-    expect(installButton()).toBeDisabled();
+    expect(installButton()).toHaveAttribute('aria-disabled', 'true');
 
     await press('skills-section-skill-option-shadcn');
     expect(installButton()).toBeEnabled();
@@ -109,7 +109,7 @@ describe('InstallBand — install', () => {
     await press('skills-section-install-scope-global');
     expect(api.installSkills).toHaveBeenCalledExactlyOnceWith('proj-a', 'shadcn/ui', ['shadcn'], 'global', undefined);
     expect(sourceField()).toBeDisabled();
-    expect(installButton()).toBeDisabled();
+    expect(installButton()).toHaveAttribute('aria-disabled', 'true');
 
     mockManifest([SHADCN]);
     api.getSkillsCliManifest.mockClear();

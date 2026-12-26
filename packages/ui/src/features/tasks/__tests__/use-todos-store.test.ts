@@ -93,7 +93,7 @@ describe('useTodosStore.load', () => {
 
   it.each([
     ['an Error', new Error('db unavailable'), 'db unavailable'],
-    ['a non-Error value', 'string error', 'Failed to load tasks'],
+    ['a non-Error value', 'string error', 'Couldn’t load tasks'],
   ])('records %s as the failed project error only', async (_name, thrown, message) => {
     vi.mocked(todosApi.listTodos).mockResolvedValueOnce([TODO_B]).mockRejectedValueOnce(thrown);
     await store().load(PORT, B);

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { askBeside } from '@/features/settings/panes/shared/ask-beside';
+import { requestConfirm } from '@/lib/confirm-bridge';
 import { MoreHorizontal, Trash2 } from 'lucide-react';
 import type { ArtifactDraftSummary } from '@/lib/api/artifacts';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { errorMessage } from './draft-files';
 import type { DraftSource } from './draft-source';
 
@@ -21,19 +21,31 @@ interface Props {
   className?: string;
 }
 
-async function discard({ source, draft, onDiscarded }: Props) {
-  try {
-    await source.remove(draft.id);
-    mfToast.success(draft.base ? 'Draft discarded. The published version is unchanged.' : 'Draft discarded');
-    onDiscarded();
-  } catch (error) {
-    mfToast.error('Couldn’t discard the draft', { description: errorMessage(error, 'Try again.') });
-  }
+async function askDiscard({ source, draft, onDiscarded }: Props, anchor: HTMLElement) {
+  const discarded = await requestConfirm({
+    anchor,
+    title: 'Discard draft?',
+    name: draft.title,
+    body: draft.base
+      ? 'Your private draft is deleted. The published version stays as it is.'
+      : 'This deletes the draft for good. It was never published, so there is no other copy in Mainframe.',
+    action: () =>
+      source.remove(draft.id).catch((error: unknown) => {
+        throw new Error(errorMessage(error, 'The draft wasn’t discarded. Try again.'));
+      }),
+    confirmLabel: 'Discard draft',
+    pendingLabel: 'Discarding…',
+    destructive: true,
+    testid: `artifact-draft-menu-${draft.id}-confirm`,
+  });
+  if (!discarded) return;
+  mfToast.success(draft.base ? 'Draft discarded. The published version is unchanged.' : 'Draft discarded');
+  onDiscarded();
 }
 
 export function DraftMenu(props: Props) {
   const { draft, className } = props;
-  const [asking, setAsking] = useState(false);
+
   const id = `artifact-draft-menu-${draft.id}`;
   return (
     <>
@@ -50,29 +62,16 @@ export function DraftMenu(props: Props) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem variant="destructive" data-testid={`${id}-discard`} onSelect={() => setAsking(true)}>
+          <DropdownMenuItem
+            variant="destructive"
+            data-testid={`${id}-discard`}
+            onSelect={(event) => void askDiscard(props, askBeside(event))}
+          >
             <Trash2 />
             Discard draft…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ConfirmDialog
-        open={asking}
-        testid={`${id}-confirm`}
-        title={`Discard “${draft.title}”?`}
-        body={
-          draft.base
-            ? 'Your private draft is deleted. The published version stays as it is.'
-            : 'This deletes the draft for good. It was never published, so there is no other copy in Mainframe.'
-        }
-        confirmLabel="Discard draft"
-        destructive
-        onCancel={() => setAsking(false)}
-        onConfirm={() => {
-          setAsking(false);
-          void discard(props);
-        }}
-      />
     </>
   );
 }

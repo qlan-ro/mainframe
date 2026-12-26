@@ -1,3 +1,5 @@
+import { refreshCloud } from '@/features/cloud/workspace';
+import { StateRow } from '@/features/shared/StateRow';
 import { lazy, Suspense, useState, type ComponentProps } from 'react';
 import { navigate } from './use-bot-navigation';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -18,7 +20,6 @@ import { BotDialogs, type Asked } from './BotDialogs';
 import { BotMenu, CoordinatorMenu } from './BotMenu';
 import type { BotRow } from './bot-rows';
 import { CoordinatorSettings } from './CoordinatorSettings';
-import { Failure } from './Failure';
 import { OtherBots } from './OtherBots';
 import { SharedBotVoiceSetting } from './SharedBotVoiceSetting';
 import { TabAction } from './tab-action';
@@ -43,9 +44,12 @@ const loadingShared = (waiting?: Waiting, list?: BotList) =>
 function SharedStatus({ waiting, list }: { waiting?: Waiting; list?: BotList }) {
   if (loadingShared(waiting, list))
     return (
-      <p role="status" className="py-3 text-sm text-muted-foreground">
-        Loading shared bots…
-      </p>
+      <StateRow
+        state="loading"
+        message="Loading shared bots…"
+        onRetry={refreshCloud}
+        testId="shared-bots-loading-retry"
+      />
     );
   if (waiting)
     return (
@@ -55,9 +59,13 @@ function SharedStatus({ waiting, list }: { waiting?: Waiting; list?: BotList }) 
     );
   if (list?.status !== 'failed') return null;
   return (
-    <div className="py-3">
-      <Failure>Couldn’t load shared bots. They’ll appear when the project reconnects.</Failure>
-    </div>
+    <StateRow
+      state="failed"
+      message="Couldn’t load shared bots"
+      reason="Mainframe Cloud didn’t answer"
+      onRetry={refreshCloud}
+      testId="shared-bots-retry"
+    />
   );
 }
 
@@ -160,7 +168,7 @@ function BotHeading({
         <Button
           variant="outline"
           data-testid="bot-open-chat"
-          disabled={!!row.blocked || row.state === 'missing'}
+          disabledReason={row.blocked ?? (row.state === 'missing' ? 'This bot no longer exists' : undefined)}
           onClick={() => navigate(open)}
         >
           Open chat

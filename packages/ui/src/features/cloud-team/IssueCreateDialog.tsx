@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useEffect, useRef, useState } from 'react';
 import type { CloudApi, CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
@@ -85,7 +86,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : leave())}>
-      <DialogContent data-testid="cloud-issues-create-dialog" onInteractOutside={keepOpen}>
+      <DialogContent showCloseButton={false} data-testid="cloud-issues-create-dialog" onInteractOutside={keepOpen}>
         <DialogHeader>
           <DialogTitle>New task</DialogTitle>
           <DialogDescription>Shared with all members of {project.name}.</DialogDescription>
@@ -153,9 +154,9 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
             </Select>
           </div>
           {error && (
-            <p role="alert" className="text-sm text-fail" data-testid="cloud-issues-create-error">
-              {error}
-            </p>
+            <div data-testid="cloud-issues-create-error">
+              <FieldMessage error={error} />
+            </div>
           )}
           <DialogFooter>
             <Button
@@ -167,8 +168,13 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={!title.trim() || busy} data-testid="cloud-issues-create-submit">
-              {busy ? 'Creating…' : 'Create task'}
+            <Button
+              type="submit"
+              busy={busy}
+              disabledReason={title.trim() ? undefined : 'Give the task a title first'}
+              data-testid="cloud-issues-create-submit"
+            >
+              {error ? 'Try again' : 'Create task'}
             </Button>
           </DialogFooter>
         </form>

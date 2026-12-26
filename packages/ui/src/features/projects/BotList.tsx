@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useState, type ReactNode } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { Plus } from 'lucide-react';
@@ -41,14 +42,20 @@ function YourBots({ id, remote, close }: { id: string; remote: number; close: ()
   return (
     <>
       {error && (
-        <Button variant="link" size="xs" className="mx-2 self-start" data-testid={`bots-retry-${id}`} onClick={reload}>
-          Couldn’t load bots. Retry
-        </Button>
+        <div className="px-4">
+          <StateRow
+            state="failed"
+            message="Couldn’t load bots"
+            reason="no answer"
+            onRetry={reload}
+            testId={`bots-retry-${id}`}
+          />
+        </div>
       )}
       {!data && !error && (
-        <p role="status" className="px-4 py-1 text-meta text-muted-foreground">
-          Loading bots…
-        </p>
+        <div className="px-4">
+          <StateRow state="loading" message="Loading bots…" onRetry={reload} testId={`bots-loading-retry-${id}`} />
+        </div>
       )}
       {own.length + remote > 0 && (
         <SidebarMenu aria-label="Your bots" className="gap-0 px-2">

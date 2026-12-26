@@ -5,9 +5,11 @@ import type { CredentialGrant, CredentialStatus } from '@qlan-ro/mainframe-types
 import { requestEnded, syncRequests } from '@/features/credentials/requests';
 import { agentRequest, connect, credential, FakeWorker } from '@/features/credentials/__tests__/fake-worker';
 import { resetHostForTesting } from '@/lib/host';
-import { mfToast } from '@/lib/toast';
 import { parseHosts } from '../CredentialForm';
 import { CredentialsPane } from '../CredentialsPane';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+
+beforeEach(() => void render(<ConfirmDialogHost />));
 
 const grant: CredentialGrant = {
   id: 'grant-1',
@@ -195,15 +197,14 @@ describe('changes', () => {
   it('says that a keychain it could not reach may still hold the value', async () => {
     connect(worker);
     worker.refuse['DELETE /api/credentials/cred-1'] = 'keychain_unavailable';
-    const said = vi.spyOn(mfToast, 'error');
     show();
     await choose('remove');
     fireEvent.click(await screen.findByTestId('credentials-remove-confirm'));
-    await waitFor(() => expect(said).toHaveBeenCalled());
-    expect(said.mock.calls[0]![1]).toEqual({
-      description:
-        'The keychain on this Mac can’t be used. It may still hold a value, so remove this again once it works.',
-    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The keychain on this Mac can’t be used. It may still hold a value, so remove this again once it works.',
+    );
+    expect(screen.getByTestId('credentials-remove-confirm')).toHaveTextContent('Try again');
+    fireEvent.click(screen.getByTestId('credentials-remove-cancel'));
   });
 });
 

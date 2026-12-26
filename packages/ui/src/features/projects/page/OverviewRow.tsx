@@ -31,11 +31,7 @@ const STRETCHED = "after:absolute after:inset-0 after:rounded-[7px] after:conten
 const NARROW_WRAP = '@max-[34rem]/overview:whitespace-normal @max-[34rem]/overview:wrap-anywhere';
 
 function RowTitle({ testId, title, titleClassName, onOpen, labelFor }: OverviewRowProps) {
-  const text = (
-    <FadeLabel tooltipDelay={600} className={cn('relative z-1 block', NARROW_WRAP, titleClassName)}>
-      {title}
-    </FadeLabel>
-  );
+  const text = <FadeLabel className={cn('relative z-1 block', NARROW_WRAP, titleClassName)}>{title}</FadeLabel>;
   if (onOpen)
     return (
       <button
@@ -76,7 +72,6 @@ function Lanes({
       {lanes.map(({ id, text, className: width }) => (
         <FadeLabel
           key={id}
-          tooltipDelay={600}
           onClick={onOpen}
           className={cn(
             "relative z-1 text-right @max-[34rem]/overview:inline @max-[34rem]/overview:not-first:not-empty:before:mx-1 @max-[34rem]/overview:not-first:not-empty:before:content-['·']",

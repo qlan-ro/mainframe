@@ -10,15 +10,17 @@ import { SignOutEverywhere } from '@/features/cloud/SignOutEverywhere';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { hasTerminalsOf } from '@/store/worker-terminals';
+import { askBeside } from '../shared/ask-beside';
 import { AccountRow, RowMenu } from './AccountRow';
 
 const WHY = 'Sign in to share projects and use project workers. Your own workers don’t need an account.';
 const ENDED = 'Your sign-in ended. Sign in again to see the latest shared work.';
 
-async function signOut() {
+async function signOut(anchor: HTMLElement) {
   const agreed =
     !hasTerminalsOf(isWorkspace) ||
     (await requestConfirm({
+      anchor,
       title: 'Sign out?',
       body: 'Terminals open in sessions on project workers are closed, and what runs in them stops.',
       confirmLabel: 'Sign out',
@@ -35,7 +37,7 @@ export function CloudAccount() {
   const saved = useKnownCloud((s) => s.known?.profile);
   const profile = account?.profile ?? saved;
   const ended = !!saved && !account && !restoring;
-  const [open, setOpen] = useState<'sign-in' | 'everywhere'>();
+  const [open, setOpen] = useState<'sign-in' | HTMLElement>();
   const close = useCallback(() => setOpen(undefined), []);
   const configured = cloudConfigured();
   if (!configured && !profile) return null;
@@ -52,18 +54,18 @@ export function CloudAccount() {
           </Badge>
         )}
         {configured && !account && !restoring && (
-          <Button size="sm" data-testid="cloud-sign-in" onClick={() => setOpen('sign-in')}>
+          <Button data-testid="cloud-sign-in" onClick={() => setOpen('sign-in')}>
             {saved ? 'Sign in again…' : 'Sign in…'}
           </Button>
         )}
         {profile && !restoring && (
-          <Button variant="outline" size="sm" data-testid="cloud-sign-out" onClick={() => void signOut()}>
+          <Button variant="outline" data-testid="cloud-sign-out" onClick={(event) => void signOut(event.currentTarget)}>
             Sign out
           </Button>
         )}
         {account && (
           <RowMenu testId="cloud-menu" about="Mainframe Cloud">
-            <DropdownMenuItem data-testid="cloud-sign-out-everywhere" onSelect={() => setOpen('everywhere')}>
+            <DropdownMenuItem data-testid="cloud-sign-out-everywhere" onSelect={(event) => setOpen(askBeside(event))}>
               <MonitorX />
               Sign out everywhere…
             </DropdownMenuItem>
@@ -71,7 +73,7 @@ export function CloudAccount() {
         )}
       </AccountRow>
       {open === 'sign-in' && <CloudSignIn close={close} />}
-      {open === 'everywhere' && <SignOutEverywhere close={close} />}
+      {open && open !== 'sign-in' && <SignOutEverywhere anchor={open} close={close} />}
     </section>
   );
 }

@@ -1,9 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { useDelayedVisible } from '@/lib/use-delayed-visible';
 import { FadeLabel } from '@/components/ui/fade-label';
 
 export const FIRST_ROWS = 5;
@@ -37,7 +35,7 @@ export function OverviewSection({ title, testId, detail, action, children }: Sec
   return (
     <section aria-labelledby={id} data-testid={testId} className="py-4">
       <header className="mb-1 flex min-h-7 items-center gap-2">
-        <h2 id={id} className="flex min-w-0 text-title font-semibold">
+        <h2 id={id} className="flex min-w-0 text-label font-medium text-muted-foreground">
           <FadeLabel>{title}</FadeLabel>
         </h2>
         {detail != null && <span className="shrink-0 text-meta text-muted-foreground tabular-nums">{detail}</span>}
@@ -50,18 +48,18 @@ export function OverviewSection({ title, testId, detail, action, children }: Sec
 
 interface SectionLinkProps {
   testId: string;
-  disabled?: boolean;
+  disabledReason?: string;
   onClick: () => void;
   children: ReactNode;
 }
 
 /** A link in a section's heading, to the full view of what it lists or to what adds to it. */
-export function SectionLink({ testId, disabled, onClick, children }: SectionLinkProps) {
+export function SectionLink({ testId, disabledReason, onClick, children }: SectionLinkProps) {
   return (
     <Button
       variant="ghost"
       size="xs"
-      disabled={disabled}
+      disabledReason={disabledReason}
       data-testid={testId}
       className="border-0 text-meta text-ink-secondary"
       onClick={onClick}
@@ -112,34 +110,4 @@ export function OverviewList<T>({ label, testId, items, unfoldOn, plain, childre
 
 export function OverviewNote({ children }: { children: ReactNode }) {
   return <p className="flex min-h-7.5 items-center text-body text-muted-foreground">{children}</p>;
-}
-
-export function OverviewError({ testId, retry, children }: { testId: string; retry: () => void; children: ReactNode }) {
-  return (
-    <div className="flex min-h-7.5 flex-wrap items-center gap-x-2">
-      <p role="alert" className="text-body text-fail">
-        {children}
-      </p>
-      <Button variant="link" size="xs" className="px-0" data-testid={testId} onClick={retry}>
-        Retry
-      </Button>
-    </div>
-  );
-}
-
-const WIDTHS = ['w-3/5', 'w-2/5', 'w-1/2'];
-
-/** Stands in for the first rows, once a load takes long enough to notice. */
-export function OverviewLoading({ label }: { label: string }) {
-  const visible = useDelayedVisible(true);
-  return (
-    <div role="status" aria-label={label}>
-      {WIDTHS.map((width) => (
-        <div key={width} className="flex h-7.5 items-center gap-2.5">
-          {visible && <Skeleton className="size-4 rounded-sm" />}
-          {visible && <Skeleton className={`h-3 ${width}`} />}
-        </div>
-      ))}
-    </div>
-  );
 }

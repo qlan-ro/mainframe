@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useState } from 'react';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { PERMISSION_MODES, permissionLabel } from '@/features/chat/composer/config-toolbar/permission-modes';
@@ -28,7 +29,7 @@ export function SessionDefaults({ adapters, port }: { adapters: AdapterInfo[]; p
   const plan = adapters.filter((a) => a.capabilities.planMode).map((a) => providers[a.id]?.defaultPlanMode === 'true');
   return (
     <section>
-      <h3 className="text-title font-semibold">New sessions</h3>
+      <h3 className="text-label font-medium text-muted-foreground">New sessions</h3>
       <PickerRow
         label="Permissions"
         prefix="settings-permissions"
@@ -50,11 +51,7 @@ export function SessionDefaults({ adapters, port }: { adapters: AdapterInfo[]; p
         }}
       />
       {!!plan.length && <PlanDefault plan={plan} busy={busy} save={save} />}
-      {error && (
-        <p role="alert" className="text-meta text-fail">
-          {error}
-        </p>
-      )}
+      <FieldMessage error={error} />
     </section>
   );
 }

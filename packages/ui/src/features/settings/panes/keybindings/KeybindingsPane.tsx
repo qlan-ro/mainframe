@@ -10,6 +10,7 @@
  *   settings-keybindings-group-<group>
  *   settings-keybindings-reset-all
  */
+import { SectionHeader } from '@/components/ui/section-header';
 import { useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { SHORTCUTS, visibleShortcuts } from '@/features/shortcuts/registry';
@@ -63,9 +64,8 @@ export function KeybindingsPane() {
         <Button
           data-testid="settings-keybindings-reset-all"
           variant="ghost"
-          size="sm"
-          className="shrink-0 text-xs"
-          disabled={!anyOverridden}
+          size="xs"
+          disabledReason={anyOverridden ? undefined : 'All shortcuts are the defaults'}
           onClick={resetAll}
         >
           Restore defaults
@@ -74,7 +74,7 @@ export function KeybindingsPane() {
 
       {sections.map(({ group, rows }) => (
         <section key={group} className="-mx-2 pt-3" data-testid={`settings-keybindings-group-${group.toLowerCase()}`}>
-          <h2 className="px-2 pb-1 text-sm font-semibold text-foreground">{group}</h2>
+          <SectionHeader className="pt-0">{group}</SectionHeader>
           {rows.map((binding) => (
             <KeybindingRow
               key={binding.entry.id}

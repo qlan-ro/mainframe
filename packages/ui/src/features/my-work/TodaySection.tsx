@@ -1,6 +1,7 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { projectTodosKey, useTodosStore } from '../tasks/use-todos-store';
 import { useRef, useState } from 'react';
-import { OverviewError, OverviewList, OverviewSection } from '../projects/page/OverviewSection';
+import { OverviewList, OverviewSection } from '../projects/page/OverviewSection';
 import { useProjects } from '../sessions/use-projects';
 import type { Assignment } from './assignments';
 import type { TodayItem } from './my-work-storage';
@@ -35,9 +36,13 @@ export function TodaySection({ today, taskOf, missingTask, openTask }: Props) {
   return (
     <OverviewSection title="Today" testId="today" detail={open.length > 0 ? `${open.length} open` : undefined}>
       {failed && (
-        <OverviewError testId="my-work-retry" retry={() => save(items)}>
-          Couldn’t save Today to this device.
-        </OverviewError>
+        <StateRow
+          state="failed"
+          message="Couldn’t save Today"
+          reason="this device has no room left or blocks it"
+          onRetry={() => save(items)}
+          testId="my-work-retry"
+        />
       )}
       <OverviewList
         label="Today"

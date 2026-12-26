@@ -31,7 +31,7 @@ export function PersonalWorkers() {
     <section aria-labelledby="personal-workers" className="flex flex-col gap-1 border-t border-border py-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 id="personal-workers" className="text-sm font-semibold text-foreground">
+          <h3 id="personal-workers" className="text-label font-medium text-muted-foreground">
             Personal workers
           </h3>
           <p className="mt-0.5 text-meta text-muted-foreground">

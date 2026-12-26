@@ -51,7 +51,7 @@ function WorkerValues({ status, retry }: { status: 'loading' | 'failed'; retry: 
   return (
     <StateRow
       state="failed"
-      message="Could not load the worker’s settings."
+      message="Couldn’t load the worker’s settings."
       reason="Check the connection to it."
       {...retryProps}
     />

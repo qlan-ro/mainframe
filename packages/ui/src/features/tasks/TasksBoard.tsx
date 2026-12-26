@@ -14,8 +14,8 @@
  *
  * data-testid="tasks-board".
  */
+import { StateRow } from '@/features/shared/StateRow';
 import React from 'react';
-import { LoadError } from '@/features/settings/panes/shared/LoadState';
 import { usePageTasks } from './use-page-tasks';
 import { useTodosStore } from './use-todos-store';
 import { extractAllLabels, hasActiveFilters, inProjects, NO_FILTERS, sortTodos } from './todos-filters';
@@ -89,7 +89,7 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
 
   async function handleDelete(id: string) {
     const todo = todos.find((t) => t.id === id);
-    if (todo && (await confirmDeleteTask(todo))) void remove(port, id, todo.project_id);
+    if (todo) await confirmDeleteTask(todo, () => remove(port, id, todo.project_id));
   }
 
   function handleMove(port: number, id: string, status: Todo['status'], moveProjectId: string) {
@@ -134,7 +134,13 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
         </div>
       ) : nothingLoaded ? (
         <div className="flex flex-1 items-center justify-center">
-          <LoadError message="Couldn’t load tasks." onRetry={retryAll} testId="tasks-board-retry" />
+          <StateRow
+            state="failed"
+            message="Couldn’t load tasks"
+            reason="the worker didn’t answer"
+            onRetry={retryAll}
+            testId="tasks-board-retry"
+          />
         </div>
       ) : nothingShown && error === null && !shared.failed ? (
         <TasksEmpty

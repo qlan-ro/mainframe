@@ -131,9 +131,10 @@ export function ConsultReceipt(props: ReceiptProps) {
     <section aria-label={`Reply from ${creditOf(consult)}`} className="min-w-0 border-b border-border px-4 py-2">
       <div className="flex items-center justify-between gap-2">
         <Button
-          variant="link"
+          variant="ghost"
+          size="xs"
           data-testid="project-consult"
-          className="h-auto min-w-0 shrink justify-start p-0 text-body"
+          className="-ml-2 min-w-0 shrink justify-start text-body"
           onClick={() => open(consult)}
         >
           <MessageCircle />

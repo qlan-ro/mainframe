@@ -80,7 +80,7 @@ it('keeps the old default provider and says which one still applies when saving 
   const option = pick('Default provider', 'Claude');
   await act(async () => fireEvent.click(option));
   expect(group('Default provider')).toHaveTextContent('Auto (first installed)');
-  expect(screen.getByRole('alert')).toHaveTextContent('Still Auto (first installed). disk full');
+  expect(screen.getByText('Not saved. Still Auto (first installed). disk full')).toHaveAttribute('role', 'alert');
 });
 
 it('leaves the next worker’s default provider alone when the last one answers late', async () => {

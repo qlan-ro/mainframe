@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { InstallRow } from '@/features/provider-setup/InstallRow';
 import type { useLocalSetup } from '@/features/provider-setup/use-local-setup';
@@ -16,29 +17,17 @@ function LocalRepair({ adapter, local }: { adapter: AdapterInfo; local: Setup })
   const { setup, rows, failed, reload, update } = local;
   const row = rows.find((item) => item.provider === adapter.id);
   if (!failed && row?.installed && row.account === 'signed-in' && row.run?.state !== 'running') return null;
-  if (!failed && !setup)
-    return (
-      <p role="status" className="text-meta text-muted-foreground">
-        Checking {adapter.name}…
-      </p>
-    );
+  if (!failed && !setup) return <StateRow state="loading" message={`Loading ${adapter.name}…`} />;
   return (
     <div className="flex flex-col gap-2">
       {failed || !row || !setup ? (
-        <>
-          <p role="status" className="text-meta text-fail">
-            Couldn’t check {adapter.name}.
-          </p>
-          <Button
-            data-testid={'settings-' + adapter.id + '-check-setup'}
-            className="self-start"
-            size="xs"
-            variant="ghost"
-            onClick={reload}
-          >
-            Check again
-          </Button>
-        </>
+        <StateRow
+          state="failed"
+          message={`Couldn’t check ${adapter.name}`}
+          reason="Mainframe didn’t answer"
+          onRetry={reload}
+          testId={'settings-' + adapter.id + '-check-setup'}
+        />
       ) : (
         <>
           <InstallRow checkAgain={reload} row={row} api={setup.api} canRun={setup.canRun} update={update} />

@@ -51,10 +51,10 @@ describe('UpdateTokenDialog', () => {
     const putCredential = withPut(vi.fn(async () => {}));
     render(<UpdateTokenDialog />);
     expect(input().getAttribute('type')).toBe('password');
-    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
     await userEvent.type(input(), '{Enter}');
     await userEvent.type(input(), '   ');
-    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription('Paste a token first');
     expect(putCredential).not.toHaveBeenCalled();
 
     await userEvent.type(input(), 'ghp_live_abc  ');
@@ -83,7 +83,7 @@ describe('UpdateTokenDialog', () => {
     await userEvent.type(input(), 'ghp_live_abc');
     await userEvent.click(saveButton());
 
-    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAttribute('aria-busy', 'true');
     await userEvent.type(input(), '{Enter}');
     expect(putCredential).toHaveBeenCalledOnce();
   });
@@ -97,7 +97,7 @@ describe('UpdateTokenDialog', () => {
     await userEvent.type(input(), 'ghp_live_abc');
     await userEvent.click(saveButton());
 
-    expect(toastError).toHaveBeenCalledWith('Could not save the GitHub token', { description: 'keyring locked' });
+    expect(toastError).toHaveBeenCalledWith('Couldn’t save the GitHub token', { description: 'keyring locked' });
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(credentials()).toEqual([]);
     expect(openDialog).not.toHaveBeenCalled();

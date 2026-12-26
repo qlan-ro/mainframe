@@ -1,16 +1,14 @@
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, RowActions } from '@/components/ui/button';
 import { LOCAL_WORKER } from '@/features/projects/placement/placement-store';
 import type { WorkerChoice } from '@/features/projects/placement/WorkerSelect';
-import { ConfirmDialog } from '@/features/projects/settings/ConfirmDialog';
+import { requestConfirm } from '@/lib/confirm-bridge';
 import { removeVoiceKey } from '@/features/voice/voice-client';
 import { voiceEngine } from '@/features/voice/voice-session';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { SettingRow } from '../shared/SettingRow';
 import { KeyDialog } from './KeyDialog';
 import { useVoiceKeys, workerFailure, type KeyState, type VoiceKeyRow } from './use-voice-keys';
-
-type Opened = { readonly kind: 'key' | 'remove'; readonly worker: WorkerChoice };
 
 const TEXT: Record<Exclude<KeyState['kind'], 'failed' | 'refused'>, string> = {
   checking: 'Checking…',
@@ -30,12 +28,28 @@ async function remove(worker: WorkerChoice): Promise<void> {
   }
 }
 
+const askRemove = (worker: WorkerChoice, anchor: HTMLElement) =>
+  requestConfirm({
+    anchor,
+    title: 'Remove voice key?',
+    name: worker.label,
+    body:
+      worker.id === LOCAL_WORKER
+        ? 'Voice conversations on this Mac need a key again. A running one ends. Reading aloud keeps working. A phone that used this key then uses the key of another paired worker, if there is one.'
+        : `A phone connected to ${workerInSentence(worker.label)} then uses the key of another paired worker, if there is one.`,
+    action: () => remove(worker),
+    confirmLabel: 'Remove key',
+    pendingLabel: 'Removing…',
+    destructive: true,
+    testid: 'voice-key-remove-dialog',
+  });
+
 interface RowProps extends VoiceKeyRow {
   check: () => void;
-  open: (kind: Opened['kind']) => void;
+  enter: () => void;
 }
 
-function KeyRow({ worker, state, check, open }: RowProps) {
+function KeyRow({ worker, state, check, enter }: RowProps) {
   const id = `voice-key-${worker.id}`;
   const { kind } = state;
   return (
@@ -50,22 +64,27 @@ function KeyRow({ worker, state, check, open }: RowProps) {
     >
       <span className="flex shrink-0 items-center gap-1.5">
         {kind === 'none' && (
-          <Button size="sm" variant="outline" data-testid={`${id}-add`} onClick={() => open('key')}>
+          <Button variant="outline" data-testid={`${id}-add`} onClick={enter}>
             Add key…
           </Button>
         )}
         {kind === 'set' && (
-          <>
-            <Button size="sm" variant="outline" data-testid={`${id}-replace`} onClick={() => open('key')}>
+          <RowActions>
+            <Button size="xs" variant="ghost" data-testid={`${id}-replace`} onClick={enter}>
               Replace…
             </Button>
-            <Button size="sm" variant="outline" data-testid={`${id}-remove`} onClick={() => open('remove')}>
+            <Button
+              size="xs"
+              variant="ghost"
+              data-testid={`${id}-remove`}
+              onClick={(event) => void askRemove(worker, event.currentTarget).then((removed) => removed && check())}
+            >
               Remove…
             </Button>
-          </>
+          </RowActions>
         )}
         {(kind === 'failed' || kind === 'unasked') && (
-          <Button size="sm" variant="outline" data-testid={`${id}-check`} onClick={check}>
+          <Button variant="outline" data-testid={`${id}-check`} onClick={check}>
             {kind === 'failed' ? 'Try again' : 'Check key'}
           </Button>
         )}
@@ -76,8 +95,7 @@ function KeyRow({ worker, state, check, open }: RowProps) {
 
 export function VoiceKeys() {
   const { rows, check } = useVoiceKeys();
-  const [opened, setOpened] = useState<Opened | null>(null);
-  const close = () => setOpened(null);
+  const [entering, setEntering] = useState<WorkerChoice | null>(null);
   return (
     <div className="divide-y divide-border">
       {rows.map((row) => (
@@ -85,28 +103,10 @@ export function VoiceKeys() {
           key={row.worker.id}
           {...row}
           check={() => void check(row.worker)}
-          open={(kind) => setOpened({ kind, worker: row.worker })}
+          enter={() => setEntering(row.worker)}
         />
       ))}
-      {opened?.kind === 'key' && (
-        <KeyDialog worker={opened.worker} saved={() => void check(opened.worker)} close={close} />
-      )}
-      {opened?.kind === 'remove' && (
-        <ConfirmDialog
-          title={`Remove the voice key from ${workerInSentence(opened.worker.label)}?`}
-          action="Remove key"
-          testId="voice-key-remove-dialog"
-          confirm={async () => {
-            await remove(opened.worker);
-            void check(opened.worker);
-          }}
-          close={close}
-        >
-          {opened.worker.id === LOCAL_WORKER
-            ? 'Voice conversations on this Mac need a key again. A running one ends. Reading aloud keeps working. A phone that used this key then uses the key of another paired worker, if there is one.'
-            : `A phone connected to ${workerInSentence(opened.worker.label)} then uses the key of another paired worker, if there is one.`}
-        </ConfirmDialog>
-      )}
+      {entering && <KeyDialog worker={entering} saved={() => void check(entering)} close={() => setEntering(null)} />}
     </div>
   );
 }

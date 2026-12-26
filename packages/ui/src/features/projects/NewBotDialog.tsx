@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import type { CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,7 +20,6 @@ import { BotAudience } from './BotAudience';
 import { BotScope } from './BotScope';
 import { choiceLabel, WorkerSelect } from './placement/WorkerSelect';
 import { useProjectSettings } from './project-settings-store';
-import { Failure } from './settings/Failure';
 import { useNewBot, type NewBot } from './use-new-bot';
 
 function ProviderField({ bot }: { bot: NewBot }) {
@@ -136,7 +136,7 @@ export function NewBotDialog({ id, template, close }: Props) {
   return (
     <Dialog open onOpenChange={(open) => !open && leave()}>
       <DialogContent
-        showCloseButton={!busy}
+        showCloseButton={false}
         className="max-h-[90vh] overflow-y-auto"
         onInteractOutside={keepOpen}
         {...(audience && { 'aria-describedby': undefined })}
@@ -155,13 +155,18 @@ export function NewBotDialog({ id, template, close }: Props) {
         >
           <Fields bot={bot} openWorkers={openWorkers} />
           {!bot.provider.adapters.length && <p role="status">Install a provider to create a bot.</p>}
-          <Failure>{bot.error}</Failure>
+          <FieldMessage error={bot.error} />
           <DialogFooter>
             <Button data-testid="bot-cancel" type="button" variant="outline" onClick={() => leave()} disabled={busy}>
               Cancel
             </Button>
-            <Button data-testid="bot-create" type="submit" disabled={!bot.ready || busy}>
-              {busy ? 'Creating…' : 'Create'}
+            <Button
+              data-testid="bot-create"
+              type="submit"
+              busy={busy}
+              disabledReason={bot.ready ? undefined : 'Fill in the name and provider first'}
+            >
+              {bot.error ? 'Try again' : 'Create'}
             </Button>
           </DialogFooter>
         </form>

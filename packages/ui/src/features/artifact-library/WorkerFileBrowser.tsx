@@ -1,10 +1,10 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useState } from 'react';
 import { ArrowLeftIcon, FileIcon, FolderIcon, SearchIcon } from 'lucide-react';
 import { type FileTreeEntry, getFileTree, searchFiles } from '@/lib/api/files';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
-import { Spinner } from '@/components/ui/spinner';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { errorMessage } from './draft-files';
 
@@ -65,6 +65,7 @@ function useFiles(projectId: string, chatId: string | undefined, dir: string, qu
   const [entries, setEntries] = useState<FileTreeEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -82,20 +83,20 @@ function useFiles(projectId: string, chatId: string | undefined, dir: string, qu
     };
     request.then(
       (items) => settle(items, null),
-      (err: unknown) => settle([], errorMessage(err, 'Couldn’t list the files.')),
+      (err: unknown) => settle([], errorMessage(err, 'The worker didn’t answer.')),
     );
     return () => {
       cancelled = true;
     };
-  }, [projectId, chatId, dir, query]);
-  return { entries, loading, error };
+  }, [projectId, chatId, dir, query, attempt]);
+  return { entries, loading, error, retry: () => setAttempt((n) => n + 1) };
 }
 
 export function WorkerFileBrowser({ projectId, chatId, chosen, onToggle }: WorkerFileBrowserProps) {
   const [dir, setDir] = useState('.');
   const [search, setSearch] = useState('');
   const query = search.trim();
-  const { entries, loading, error } = useFiles(projectId, chatId, dir, query);
+  const { entries, loading, error, retry } = useFiles(projectId, chatId, dir, query);
   return (
     <div className="flex min-h-48 flex-1 flex-col gap-2">
       <InputGroup className="h-8 shrink-0">
@@ -127,20 +128,23 @@ export function WorkerFileBrowser({ projectId, chatId, chosen, onToggle }: Worke
           <FadeLabel>{dir}</FadeLabel>
         </div>
       )}
-      <div className="-mx-2 min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto">
         {loading ? (
-          <p className="flex items-center gap-2 px-2 py-1 text-sm text-muted-foreground">
-            <Spinner className="size-3.5" />
-            Loading files…
-          </p>
+          <StateRow state="loading" message="Loading files…" />
         ) : error ? (
-          <p role="alert" data-testid="artifact-library-capture-files-error" className="px-2 py-1 text-sm text-fail">
-            {error}
-          </p>
+          <StateRow
+            state="failed"
+            message="Couldn’t load the files"
+            reason={error}
+            onRetry={retry}
+            testId="artifact-library-capture-files-retry"
+          />
         ) : entries.length === 0 ? (
-          <p className="px-2 py-1 text-sm text-muted-foreground">No files found.</p>
+          <StateRow state="empty" message={query ? 'No files match' : 'This folder is empty'} />
         ) : (
-          <Entries entries={entries} searching={!!query} chosen={chosen} onOpenDir={setDir} onToggle={onToggle} />
+          <div className="-mx-2">
+            <Entries entries={entries} searching={!!query} chosen={chosen} onOpenDir={setDir} onToggle={onToggle} />
+          </div>
         )}
       </div>
     </div>

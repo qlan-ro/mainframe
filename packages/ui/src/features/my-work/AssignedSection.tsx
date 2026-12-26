@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { relativeTime } from '../tasks/relative-time';
 import { IssueSession } from '../tasks/shared/IssueSession';
 import { useCallback, useState } from 'react';
@@ -7,13 +8,7 @@ import { Hint } from '@/components/ui/hint';
 import { cloudConfigured } from '../cloud/account';
 import { CloudSignIn } from '../cloud/CloudAccess';
 import { refreshCloud } from '../cloud/workspace';
-import {
-  OverviewError,
-  OverviewList,
-  OverviewLoading,
-  OverviewNote,
-  OverviewSection,
-} from '../projects/page/OverviewSection';
+import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
 import { OverviewRow, projectLane } from '../projects/page/OverviewRow';
 import { TaskStatusIcon } from '../projects/page/TaskStatusIcon';
 import type { Assignment } from './assignments';
@@ -57,11 +52,22 @@ export function AssignedSection({ signIn, assignments, failed, onToday, open, ad
     <OverviewSection title="Assigned to me" testId="assigned">
       {signIn && <SignedOut again={signIn === 'again'} />}
       {failed && (
-        <OverviewError testId="retry-cloud-sync" retry={() => void refreshCloud()}>
-          Couldn’t load shared work.
-        </OverviewError>
+        <StateRow
+          state="failed"
+          message="Couldn’t load shared work"
+          reason="Mainframe Cloud didn’t answer"
+          onRetry={refreshCloud}
+          testId="retry-cloud-sync"
+        />
       )}
-      {!signIn && !assignments && !failed && <OverviewLoading label="Loading shared work" />}
+      {!signIn && !assignments && !failed && (
+        <StateRow
+          state="loading"
+          message="Loading shared work…"
+          onRetry={refreshCloud}
+          testId="cloud-sync-loading-retry"
+        />
+      )}
       {assignments?.length === 0 && <OverviewNote>Nothing assigned to you in your projects.</OverviewNote>}
       <OverviewList
         label="Assigned to me"

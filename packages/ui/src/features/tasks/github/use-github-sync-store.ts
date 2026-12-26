@@ -134,7 +134,7 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
         });
       } catch (err) {
         if (seq !== _loadSeq) return;
-        set({ loading: false, error: messageOf(err, 'Failed to load the GitHub sync state') });
+        set({ loading: false, error: messageOf(err, 'Couldn’t load the GitHub sync state') });
       }
     },
 
@@ -180,7 +180,7 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
         set({
           error: auth
             ? 'GitHub rejected the stored credential — the token is missing, expired, or revoked.'
-            : messageOf(err, 'Failed to load the repository issues'),
+            : messageOf(err, 'Couldn’t load the repository issues'),
           errorAuth: auth,
         });
       }
@@ -241,7 +241,7 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
       try {
         set({ report: await getReport(port, projectId, runId) });
       } catch (err) {
-        set({ error: messageOf(err, 'Failed to load the sync report') });
+        set({ error: messageOf(err, 'Couldn’t load the sync report') });
       }
     },
 

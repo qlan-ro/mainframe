@@ -111,7 +111,7 @@ it('says so when the computer has no voice', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const toast = vi.spyOn(mfToast, 'error');
   await act(() => readAloud(reply, 'One.'));
-  expect(toast).toHaveBeenCalledWith('This computer could not read the reply aloud.');
+  expect(toast).toHaveBeenCalledWith('This computer couldn’t read the reply aloud.');
   expect(isReading()).toBe(false);
 });
 

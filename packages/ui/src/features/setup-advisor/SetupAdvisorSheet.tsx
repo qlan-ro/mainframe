@@ -110,7 +110,11 @@ function Suggestions({ rows, onSetup, onCopy, copiedIds }: SetupAdvisorSheetProp
         <span className="text-meta text-muted-foreground">
           {selected.length} selected. Review the draft before sending.
         </span>
-        <Button data-testid="advisor-setup" disabled={!selected.length} onClick={() => onSetup(setupMessage(selected))}>
+        <Button
+          data-testid="advisor-setup"
+          disabledReason={selected.length ? undefined : 'Choose a suggestion first'}
+          onClick={() => onSetup(setupMessage(selected))}
+        >
           Set up in a new session
         </Button>
       </div>

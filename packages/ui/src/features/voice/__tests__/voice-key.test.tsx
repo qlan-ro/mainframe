@@ -61,14 +61,14 @@ it('asks for the key in the approval window and can start once it is approved', 
   const { id } = worker.waiting[0]!;
   expect(app.open).toHaveBeenCalledExactlyOnceWith('local', id);
   expect(document.querySelector('input[type="password"]')).toBeNull();
-  expect(start()).toBeDisabled();
+  expect(start()).toHaveAttribute('aria-disabled', 'true');
 
   const end = (outcome: CredentialRequestEnded['outcome']) =>
     act(() => app.ended({ workerId: 'local', requestId: id, outcome }));
   end('closed');
   await userEvent.click(screen.getByTestId('voice-key-show-window'));
   expect(app.open).toHaveBeenCalledTimes(2);
-  expect(start()).toBeDisabled();
+  expect(start()).toHaveAttribute('aria-disabled', 'true');
   end('approved');
   expect(start()).toBeEnabled();
 });
@@ -97,7 +97,7 @@ it.each<[CredentialRequestEnded['outcome'], RegExp]>([
   await screen.findByTestId('voice-key-show-window');
   act(() => app.ended({ workerId: 'local', requestId: worker.waiting[0]!.id, outcome }));
   expect(screen.getByRole('status')).toHaveTextContent(text);
-  expect(start()).toBeDisabled();
+  expect(start()).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByTestId('voice-key-enter')).toHaveTextContent('Try again');
 });
 
@@ -114,7 +114,7 @@ it.each([
   await act(() => vi.advanceTimersByTimeAsync(3100));
   vi.useRealTimers();
   expect(await screen.findByTestId('voice-key-enter')).toHaveTextContent('Try again');
-  expect(start()).toBeDisabled();
+  expect(start()).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('asks for nothing while another key controls this computer', async () => {
@@ -136,7 +136,7 @@ it.each<[string, (app: ReturnType<typeof open>) => void, boolean]>([
     if (approval) await askForKey();
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('only be added in Mainframe on a Mac'));
     expect(screen.queryByTestId('voice-key-enter')).toBeNull();
-    expect(start()).toBeDisabled();
+    expect(start()).toHaveAttribute('aria-disabled', 'true');
     expect(asked()).toEqual([]);
   },
 );

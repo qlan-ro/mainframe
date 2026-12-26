@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useWorkerProviders } from '../daemon/use-worker-providers';
@@ -32,11 +33,7 @@ function SigningIn({ setup, run, close }: Omit<Props, 'edit'>) {
         ))}
       </div>
       <WorkerSignInPanel state={state} label={setupName(setup)} />
-      {state.error && (
-        <p role="alert" className="text-sm text-fail">
-          {state.error}
-        </p>
-      )}
+      <FieldMessage error={state.error} />
     </div>
   );
   return (
@@ -48,7 +45,8 @@ function SigningIn({ setup, run, close }: Omit<Props, 'edit'>) {
         </Button>
         <Button
           type="button"
-          disabled={!ready.length || state.checking || state.installing !== null || !!state.signIn}
+          disabled={state.checking || state.installing !== null || !!state.signIn}
+          disabledReason={ready.length ? undefined : 'Sign in to a provider first'}
           onClick={() => acceptSignIn(setup.id, ready)}
           data-testid="worker-setup-signed-in"
         >
@@ -77,8 +75,8 @@ function Failure({ setup, run, close, edit }: Props & { run: Extract<SetupRun, {
         {without && (
           <Button
             type="button"
-            variant="link"
-            className="px-0 sm:mr-auto"
+            variant="outline"
+            className="sm:mr-auto"
             onClick={() => continueWithout(setup.id, without)}
             data-testid="worker-setup-without"
           >

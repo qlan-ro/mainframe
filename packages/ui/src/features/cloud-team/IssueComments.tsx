@@ -1,3 +1,6 @@
+import { SectionHeader } from '@/components/ui/section-header';
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef, useState } from 'react';
 import type { CloudApi, CloudComment, CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
@@ -29,6 +32,7 @@ export function IssueComments({
   const [comments, setComments] = useState<CloudComment[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [draft, setDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -47,7 +51,7 @@ export function IssueComments({
       },
       (err) => {
         if (!active) return;
-        setLoadError(formatCloudError(err, 'Couldn’t load comments.'));
+        setLoadError(formatCloudError(err, 'Mainframe Cloud didn’t answer.'));
         setStatus((now) => (now === 'ready' && transientCloudFailure(err) ? now : 'error'));
       },
     );
@@ -55,7 +59,7 @@ export function IssueComments({
       active = false;
       mountedRef.current = false;
     };
-  }, [api, projectId, issueId, revision]);
+  }, [api, projectId, issueId, revision, attempt]);
 
   async function addComment() {
     const trimmed = draft.trim();
@@ -79,8 +83,17 @@ export function IssueComments({
 
   return (
     <div className="grid gap-3" data-testid="cloud-issues-comments">
-      <h3 className="text-sm font-medium">Comments</h3>
-      <CommentList status={status} loadError={loadError} comments={comments} members={members} />
+      <SectionHeader className="p-0">Comments</SectionHeader>
+      <CommentList
+        status={status}
+        loadError={loadError}
+        comments={comments}
+        members={members}
+        retry={() => {
+          setStatus('loading');
+          setAttempt((n) => n + 1);
+        }}
+      />
       <CommentForm
         draft={draft}
         submitting={submitting}
@@ -100,24 +113,26 @@ function CommentList({
   loadError,
   comments,
   members,
+  retry,
 }: {
   status: 'loading' | 'ready' | 'error';
   loadError: string;
+  retry: () => void;
   comments: readonly CloudComment[];
   members: readonly CloudMember[];
 }) {
   if (status === 'loading') {
-    return (
-      <p role="status" className="text-meta text-muted-foreground">
-        Loading comments…
-      </p>
-    );
+    return <StateRow state="loading" message="Loading comments…" />;
   }
   if (status === 'error') {
     return (
-      <p role="alert" className="text-sm text-fail">
-        {loadError}
-      </p>
+      <StateRow
+        state="failed"
+        message="Couldn’t load comments"
+        reason={loadError}
+        onRetry={retry}
+        testId="cloud-issues-comments-retry"
+      />
     );
   }
   if (comments.length === 0) return null;
@@ -180,19 +195,20 @@ function CommentForm({
         onChange={(event) => onDraftChange(event.target.value)}
       />
       {submitError && (
-        <p role="alert" className="text-sm text-fail" data-testid="cloud-issues-comment-error">
-          {submitError}
-        </p>
+        <div data-testid="cloud-issues-comment-error">
+          <FieldMessage error={submitError} />
+        </div>
       )}
       <div className="flex justify-end">
         <Button
           type="submit"
           size="sm"
           variant="outline"
-          disabled={!draft.trim() || submitting}
+          busy={submitting}
+          disabledReason={draft.trim() ? undefined : 'Write a comment first'}
           data-testid="cloud-issues-comment-submit"
         >
-          {submitting ? 'Posting…' : 'Comment'}
+          {submitError ? 'Try again' : 'Comment'}
         </Button>
       </div>
     </form>

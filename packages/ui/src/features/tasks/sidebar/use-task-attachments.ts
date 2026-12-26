@@ -43,7 +43,7 @@ export function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve((reader.result as string).split(',')[1] ?? '');
-    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.onerror = () => reject(new Error('Couldn’t read the file'));
     reader.readAsDataURL(file);
   });
 }
@@ -112,7 +112,7 @@ export function useTaskAttachments({ port, todoId, pending, onPendingChange, onR
         await loadSaved();
       } catch (err) {
         console.warn('[tasks] upload attachment failed', err);
-        mfToast.error('Upload failed');
+        mfToast.error('Couldn’t attach the file. Try again.');
       } finally {
         setUploading(false);
       }
@@ -131,7 +131,7 @@ export function useTaskAttachments({ port, todoId, pending, onPendingChange, onR
         .then(() => setSaved((prev) => prev.filter((a) => a.id !== item.id)))
         .catch((err: unknown) => {
           console.warn('[tasks] delete attachment failed', err);
-          mfToast.error('Failed to delete attachment');
+          mfToast.error('Couldn’t delete the attachment. Try again.');
         });
     },
     [port, todoId, pending, onPendingChange],

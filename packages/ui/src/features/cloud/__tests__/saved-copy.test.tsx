@@ -81,8 +81,8 @@ it('keeps members readable through an outage, changes nothing, and recovers', as
   expect(screen.getByTestId('cloud-saved-notice')).toHaveTextContent('Offline');
   expect(screen.getByTestId('cloud-team-member-mem-olivia')).toBeVisible();
   expect(screen.queryByTestId('cloud-team-manage-mem-olivia')).toBeNull();
-  expect(screen.getByTestId('cloud-team-invite-open')).toBeDisabled();
-  expect(screen.getByTestId('cloud-team-delete-project')).toBeDisabled();
+  expect(screen.getByTestId('cloud-team-invite-open')).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByTestId('cloud-team-delete-project')).toHaveAttribute('aria-disabled', 'true');
   expect(projectAccess(local.id)).toBeUndefined();
   await act(refreshCloud);
   expect(screen.queryByTestId('cloud-saved-notice')).toBeNull();
@@ -96,7 +96,7 @@ it('starts offline with the last known members, without giving access', async ()
   render(<People local={local} />);
   expect(screen.getByTestId('cloud-saved-notice')).toHaveTextContent('Offline');
   expect(screen.getByTestId('cloud-team-member-mem-olivia')).toHaveTextContent('OliviaMember');
-  expect(screen.getByTestId('cloud-team-invite-open')).toBeDisabled();
+  expect(screen.getByTestId('cloud-team-invite-open')).toHaveAttribute('aria-disabled', 'true');
   expect(projectAccess(local.id)).toBeNull();
 });
 

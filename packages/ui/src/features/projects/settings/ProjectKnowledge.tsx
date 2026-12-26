@@ -6,8 +6,9 @@ import { Input } from '@/components/ui/input';
 import { SettingsSection } from '../../settings/panes/shared/SettingsSection';
 import { useFollowsShared } from '../shared-copy';
 import { KNOWLEDGE_LIMIT } from '../knowledge-command';
-import { ConfirmDialog } from './ConfirmDialog';
-import { Failure } from './Failure';
+import { requestConfirm } from '@/lib/confirm-bridge';
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { CloudState } from './CloudState';
 import { LostNote, NoteList } from './NoteList';
 import { useNoteEdit, type NoteEdit } from './use-note-edit';
 import { useNotes, type Note, type NotesProps } from './use-notes';
@@ -56,20 +57,28 @@ function AddNote({ projectId, add }: { projectId: string; add: (text: string) =>
         />
         <Button
           type="submit"
-          size="sm"
           variant="outline"
-          disabled={busy || !text.trim()}
+          busy={busy}
+          disabledReason={text.trim() ? undefined : 'Write a note first'}
           data-testid="project-knowledge-add"
         >
           Add note
         </Button>
       </div>
-      <Failure>{error}</Failure>
+      <FieldMessage error={error} />
     </form>
   );
 }
 
-function OwnNotes({ notes, edit, ask }: { notes: Note[]; edit: NoteEdit; ask: (note: Note) => void }) {
+function OwnNotes({
+  notes,
+  edit,
+  ask,
+}: {
+  notes: Note[];
+  edit: NoteEdit;
+  ask: (note: Note, anchor: HTMLElement) => void;
+}) {
   if (!notes.length) return null;
   return (
     <div className="mt-3 grid gap-1" data-testid="project-knowledge-own">
@@ -86,7 +95,18 @@ export function ProjectKnowledge(props: NotesProps) {
   const { access } = props;
   const { notes, own, add, update, remove, restore } = useNotes(props);
   const edit = useNoteEdit(props.projectId, update);
-  const [removing, ask] = useState<Note>();
+  const ask = (note: Note, anchor: HTMLElement) =>
+    void requestConfirm({
+      anchor,
+      title: 'Remove note?',
+      name: note.text,
+      body: 'Bots stop using it from their next turn.',
+      action: () => remove(note),
+      confirmLabel: 'Remove note',
+      pendingLabel: 'Removing…',
+      destructive: true,
+      testid: 'project-knowledge-confirm',
+    });
   const follows = useFollowsShared(props.projectId);
   const elsewhere = !access && getActiveDaemon().kind !== 'local';
   return (
@@ -114,20 +134,7 @@ export function ProjectKnowledge(props: NotesProps) {
           <OwnNotes notes={own} ask={ask} edit={edit} />
         </>
       ) : (
-        <p role="status" className="text-sm text-muted-foreground">
-          {access?.failed ? 'Couldn’t load the notes. They’ll appear when the project reconnects.' : 'Loading notes…'}
-        </p>
-      )}
-      {removing && (
-        <ConfirmDialog
-          title="Remove this note?"
-          action="Remove"
-          testId="project-knowledge-confirm"
-          confirm={() => remove(removing)}
-          close={() => ask(undefined)}
-        >
-          “{removing.text}” Bots stop using it from their next turn.
-        </ConfirmDialog>
+        <CloudState failed={access?.failed} what="the notes" testId="project-knowledge-load-retry" />
       )}
     </SettingsSection>
   );

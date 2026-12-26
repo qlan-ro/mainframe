@@ -44,7 +44,8 @@ export function LinkedIssues({ snapshot, api, issues, onChanged }: VersionProps)
             size="sm"
             variant="outline"
             data-testid="published-link-issue"
-            disabled={action.busy || !issueId}
+            busy={action.busy}
+            disabledReason={issueId ? undefined : 'Choose a task first'}
             onClick={link}
           >
             Link task

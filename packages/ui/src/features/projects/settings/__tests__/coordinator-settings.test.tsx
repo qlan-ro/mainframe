@@ -37,20 +37,28 @@ const row = (id: string) => screen.findByTestId(`bot-row-${id}`);
 beforeEach(resetNet);
 afterEach(() => vi.unstubAllGlobals());
 
+async function pickManual() {
+  const menu = await screen.findByRole('combobox', { name: 'Handing work to other bots' });
+  fireEvent.keyDown(menu, { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('option', { name: /^Manual/ }));
+}
+
 it('changes how the coordinator hands out work, and goes back when the worker refuses', async () => {
   net.answer = ({ path }) => (path.endsWith('/delegation') ? refuse(404) : undefined);
   showSettings();
   fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
-  fireEvent.click(await screen.findByRole('radio', { name: 'Manual' }));
-  expect(await screen.findByText('Update Mainframe on this Mac to make this change.')).toBeVisible();
-  expect(screen.getByRole('radio', { name: 'Ask first' })).toBeChecked();
+  await pickManual();
+  expect(await screen.findByText(/Update Mainframe on this Mac to make this change/)).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'Handing work to other bots' })).toHaveTextContent('Ask first');
 
   net.answer = ({ path }) => {
     if (path.endsWith('/delegation')) net.bots.local = listing({ ...atlas, delegation: 'manual' }, iris);
     return undefined;
   };
-  fireEvent.click(screen.getByRole('radio', { name: 'Manual' }));
-  await waitFor(() => expect(screen.getByRole('radio', { name: 'Manual' })).toBeChecked());
+  await pickManual();
+  await waitFor(() =>
+    expect(screen.getByRole('combobox', { name: 'Handing work to other bots' })).toHaveTextContent('Manual'),
+  );
   expect(screen.getByTestId('delegation')).toHaveTextContent('Atlas never suggests work');
   expect(writes().slice(-1)[0]?.body).toEqual({ previous: 'ask', next: 'manual' });
 });
@@ -102,7 +110,7 @@ it('takes the settings of a coordinator that a project elsewhere placed on this 
   showSettings();
   fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
   expect(await screen.findByTestId('my-instructions-edit')).toBeVisible();
-  fireEvent.click(screen.getByRole('radio', { name: 'Manual' }));
+  await pickManual();
   await waitFor(() => expect(writes()).toMatchObject([{ worker: 'studio', path: '/api/projects/p/bots/delegation' }]));
 });
 

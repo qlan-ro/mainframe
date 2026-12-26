@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useId, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -45,7 +46,7 @@ function Group({ title, items, ...row }: Omit<Props, 'workerId'> & { title: stri
   if (!items.length) return null;
   return (
     <section className="grid gap-1" aria-labelledby={id}>
-      <h2 id={id} className="text-sm font-semibold">
+      <h2 id={id} className="text-label font-medium text-muted-foreground">
         {title}
       </h2>
       <ul className="divide-y divide-border">
@@ -87,11 +88,7 @@ function RequestRow({ item, worker, canApprove }: { item: TrackedRequest; worker
         <p className="mt-0.5 text-xs text-muted-foreground">
           {ended ? ended.text : <RequestOrigin request={request} />}
         </p>
-        {!ended && problem && (
-          <p role="alert" className="mt-0.5 text-xs text-fail">
-            {problem}
-          </p>
-        )}
+        {!ended && problem && <FieldMessage error={problem} />}
       </div>
       {ended ? (
         <Badge variant="secondary" className={cn(ended.className)}>

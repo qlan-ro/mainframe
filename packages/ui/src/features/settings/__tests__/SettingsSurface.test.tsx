@@ -15,7 +15,7 @@ it('says when the saved settings could not be loaded, until a retry loads them',
 
   getGeneralSettings.mockRejectedValueOnce(new Error('offline'));
   await act(async () => render(<SettingsSurface port={31415} />));
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not load the worker’s settings.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the worker’s settings.');
 
   expect(screen.queryByTestId('settings-worktree-dir-input')).toBeNull();
   getGeneralSettings.mockResolvedValueOnce({ ...GENERAL_DEFAULTS, worktreeDir: 'saved-dir' });
@@ -76,6 +76,6 @@ it('keeps this app’s settings and its search working while the worker is offli
 
   act(() => useSettingsStore.setState({ search: 'size' }));
   expect(screen.getByRole('combobox', { name: 'UI size' })).toBeEnabled();
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not load the worker’s settings.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the worker’s settings.');
   expect(screen.getByTestId('settings-load-retry')).toBeVisible();
 });

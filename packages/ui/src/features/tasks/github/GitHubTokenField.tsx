@@ -34,7 +34,7 @@ export function useSaveGitHubToken(): {
       addCredential(GITHUB_CREDENTIAL_LABEL);
       return true;
     } catch (err) {
-      mfToast.error('Could not save the GitHub token', {
+      mfToast.error('Couldn’t save the GitHub token', {
         description: explain(err),
       });
       return false;
@@ -78,7 +78,13 @@ export function GitHubTokenField({ busy, onSave, testId }: GitHubTokenFieldProps
         autoComplete="off"
         className="h-8 flex-1 font-mono text-xs"
       />
-      <Button data-testid={`${testId}-save`} size="sm" disabled={!canSave} onClick={submit}>
+      <Button
+        data-testid={`${testId}-save`}
+        size="sm"
+        busy={busy}
+        disabledReason={trimmed ? undefined : 'Paste a token first'}
+        onClick={submit}
+      >
         Save
       </Button>
     </div>

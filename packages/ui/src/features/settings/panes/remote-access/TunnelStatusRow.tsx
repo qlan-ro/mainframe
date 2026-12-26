@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from './CopyButton';
@@ -43,7 +44,7 @@ export function TunnelStatusRow({ state, url, onRetryVerify }: TunnelStatusRowPr
     return (
       <div className="flex items-center gap-2 p-2.5 bg-card border border-border rounded-md">
         <span className="size-2 rounded-full bg-success shrink-0" />
-        <code className="text-xs text-foreground truncate flex-1">{url}</code>
+        <FadeLabel className="font-mono text-xs text-foreground flex-1">{url}</FadeLabel>
         <CopyButton text={url} testId="tunnel-url-copy-ready" />
       </div>
     );
@@ -54,7 +55,7 @@ export function TunnelStatusRow({ state, url, onRetryVerify }: TunnelStatusRowPr
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2 p-2.5 bg-card border border-border rounded-md">
           <span className="size-2 rounded-full bg-warning-dot shrink-0" />
-          <code className="text-xs text-muted-foreground truncate flex-1">{url}</code>
+          <FadeLabel className="font-mono text-xs text-muted-foreground flex-1">{url}</FadeLabel>
           <CopyButton text={url} testId="tunnel-url-copy-unreachable" />
         </div>
         <div className="flex items-center justify-between">
@@ -62,11 +63,11 @@ export function TunnelStatusRow({ state, url, onRetryVerify }: TunnelStatusRowPr
             DNS not yet propagated — tunnel may not be reachable. Pairing disabled.
           </p>
           <Button
-            variant="link"
-            size="sm"
+            variant="outline"
+            size="xs"
             data-testid="tunnel-recheck-verify"
             onClick={onRetryVerify}
-            className="ml-2 h-auto shrink-0 p-0 text-xs"
+            className="ml-2 shrink-0"
           >
             Re-check
           </Button>

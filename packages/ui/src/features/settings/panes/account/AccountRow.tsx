@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ComponentProps, ReactNode } from 'react';
 import { EllipsisIcon } from 'lucide-react';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
@@ -18,7 +19,7 @@ export function AccountRow({ icon, title, description, children, className, ...p
       <ItemMedia variant="icon">{icon}</ItemMedia>
       <ItemContent className="min-w-0 gap-0">
         <ItemTitle className="w-full">
-          <span className="truncate">{title}</span>
+          <FadeLabel>{title}</FadeLabel>
         </ItemTitle>
         {description != null && <ItemDescription className="line-clamp-none text-meta">{description}</ItemDescription>}
       </ItemContent>

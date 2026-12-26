@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import { PlusIcon, XIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -141,12 +142,13 @@ function SkillsStatus(props: Pick<BotSkillsFieldProps, 'selected' | 'available' 
   const { selected, missing, available, note } = props;
   if (available.error)
     return (
-      <p role="alert" className="flex items-center gap-2 text-sm text-fail">
-        {available.error}
-        <Button type="button" variant="link" size="sm" data-testid="bot-skills-retry" onClick={available.reload}>
-          Retry
-        </Button>
-      </p>
+      <StateRow
+        state="failed"
+        message="Couldn’t load skills"
+        reason={available.error}
+        onRetry={available.reload}
+        testId="bot-skills-retry"
+      />
     );
   if (missing.length)
     return (
@@ -156,9 +158,12 @@ function SkillsStatus(props: Pick<BotSkillsFieldProps, 'selected' | 'available' 
     );
   if (available.loading && selected.length)
     return (
-      <p role="status" className="text-meta text-muted-foreground">
-        Checking skills…
-      </p>
+      <StateRow
+        state="loading"
+        message="Loading skills…"
+        onRetry={available.reload}
+        testId="bot-skills-loading-retry"
+      />
     );
   return (
     <p className="text-meta text-muted-foreground">

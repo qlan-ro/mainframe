@@ -1,7 +1,7 @@
+import { StateRow } from '@/features/shared/StateRow';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { useCallback, useEffect } from 'react';
 import type { ArtifactDraftSummary } from '@/lib/api/artifacts';
-import { Spinner } from '@/components/ui/spinner';
 import { workerLabel } from '@/features/projects/placement/worker-client';
 import { ArtifactBar } from './ArtifactBar';
 import type { DraftVisibility } from './availability';
@@ -93,9 +93,8 @@ export function DraftPage({ source, draftId, initialView = 'preview', access, vi
           Project access is required to open this draft.
         </p>
       ) : (
-        <div role="status" className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
-          <Spinner />
-          Loading draft…
+        <div className="p-4">
+          <StateRow state="loading" message="Loading draft…" onRetry={reload} testId="artifact-draft-loading-retry" />
         </div>
       )}
     </>

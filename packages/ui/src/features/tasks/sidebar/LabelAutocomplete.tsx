@@ -4,6 +4,7 @@
  * the field keeps its text. A comma-separated text creates several at once, and
  * Backspace in an empty field removes the last label.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useRef, useState, type RefObject } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
 import { PlusIcon, XIcon } from 'lucide-react';
@@ -61,13 +62,13 @@ function LabelRows({
           value={`label:${label}`}
           onSelect={() => onPick([label])}
         >
-          <span className="truncate">{label}</span>
+          <FadeLabel>{label}</FadeLabel>
         </CommandItem>
       ))}
       {created.length > 0 && (
         <CommandItem data-testid="tasks-label-create" value="create" onSelect={() => onPick(created)}>
           <PlusIcon />
-          <span className="truncate">Create {created.map((name) => `'${name}'`).join(', ')}</span>
+          <FadeLabel>Create {created.map((name) => `'${name}'`).join(', ')}</FadeLabel>
         </CommandItem>
       )}
     </CommandList>

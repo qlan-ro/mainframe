@@ -1,5 +1,5 @@
 /** Project settings of a shared project: what the owner, a member and someone Cloud can't answer may do. */
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { render, act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCloudAccount } from '../../../cloud/account';
@@ -10,6 +10,9 @@ import { confirmWorkerBinding } from '../../../sessions/run-on/worker-bindings';
 import { useProjectSettings } from '../../project-settings-store';
 import { cloud, signIn, signOut } from './cloud-net';
 import { net, refuse, resetNet, showSettings, writes } from './worker-net';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+
+beforeEach(() => void render(<ConfirmDialogHost />));
 
 vi.mock('@/features/cloud/account', async (original) => ({
   ...(await original<typeof import('@/features/cloud/account')>()),
@@ -47,10 +50,9 @@ it('gives a member the details of a shared bot, and no way to edit it or replace
   fireEvent.click(screen.getByTestId('bots-back'));
 
   await openMenu('atlas');
-  expect(screen.getByRole('menuitem', { name: /Replace.*Only the project owner/ })).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  );
+  const replace = screen.getByRole('menuitem', { name: 'Replace…' });
+  expect(replace).toHaveAttribute('aria-disabled', 'true');
+  expect(replace).toHaveAccessibleDescription(/Only the project owner/);
 });
 
 it('lets only the owner edit the instructions everyone reads', async () => {
@@ -263,7 +265,7 @@ it('keeps what the owner wrote before sharing in view, and shares the instructio
   expect(cloud.writes[0]?.body).toEqual({ revision: 0, instructions: 'Write in British English.' });
   expect(screen.queryByTestId('project-instructions-own')).toBeNull();
   await userEvent.click(within(notes).getByRole('button', { name: /^Remove note/ }));
-  await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove note' }));
   await waitFor(() => expect(screen.queryByTestId('project-knowledge-own')).toBeNull());
   expect(cloud.writes).toHaveLength(1);
 });

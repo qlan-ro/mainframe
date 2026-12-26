@@ -1,7 +1,5 @@
-/**
- * The type / priority / status trio. Split out so the modal stays readable,
- * not because the three fields differ from one another.
- */
+/** Status, type and priority. A few choices stand side by side; more, or grouped ones, open as a list. */
+import { Segmented } from '@/components/ui/segmented';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -56,6 +54,21 @@ function EnumField<T extends string>({ label, testId, options, names, value, onC
   );
 }
 
+function ChoiceField<T extends string>({ label, testId, options, names, value, onChange }: EnumFieldProps<T>) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label>{label}</Label>
+      <Segmented
+        label={label}
+        testId={testId}
+        options={options.map((id) => ({ id, label: names[id], testId: testId + '-' + id }))}
+        value={value}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
+
 interface TaskSelectFieldsProps {
   type: TodoType;
   onTypeChange: (value: TodoType) => void;
@@ -75,30 +88,31 @@ export function TaskSelectFields({
   status,
   onStatusChange,
 }: TaskSelectFieldsProps) {
+  const state = {
+    label: 'Status',
+    testId: 'tasks-edit-status',
+    options: STATUSES,
+    names: STATE_NAMES,
+    value: status,
+    onChange: onStatusChange,
+  };
   return (
     <div className="flex flex-wrap gap-3">
-      <EnumField
-        label="Status"
-        testId="tasks-edit-status"
-        options={STATUSES}
-        names={STATE_NAMES}
-        value={status}
-        onChange={onStatusChange}
-      >
-        {canResolve && (
-          <>
-            <SelectSeparator />
-            <SelectGroup>
-              <SelectLabel>Close as</SelectLabel>
-              {Object.entries(RESOLUTION_NAMES).map(([key, name]) => (
-                <SelectItem data-testid={'tasks-edit-status-' + key} key={key} value={key}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </>
-        )}
-      </EnumField>
+      {canResolve ? (
+        <EnumField {...state}>
+          <SelectSeparator />
+          <SelectGroup>
+            <SelectLabel>Close as</SelectLabel>
+            {Object.entries(RESOLUTION_NAMES).map(([key, name]) => (
+              <SelectItem data-testid={'tasks-edit-status-' + key} key={key} value={key}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </EnumField>
+      ) : (
+        <ChoiceField {...state} />
+      )}
       <EnumField
         label="Type"
         testId="tasks-edit-type"
@@ -107,7 +121,7 @@ export function TaskSelectFields({
         value={type}
         onChange={onTypeChange}
       />
-      <EnumField
+      <ChoiceField
         label="Priority"
         testId="tasks-edit-priority"
         options={PRIORITIES}

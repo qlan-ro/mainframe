@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
 import {
   TUNABLE_FEATURES,
@@ -58,9 +59,9 @@ export function ProviderModel({ adapter, config, errors, onChange }: Props) {
             className="max-w-full"
             data-testid={'settings-' + adapter.id + '-model-dropdown-trigger'}
           >
-            <span className="truncate">
+            <FadeLabel>
               {model?.label ?? 'Use CLI setting'} {config.defaultEffort && EFFORT_META[config.defaultEffort].label}
-            </span>
+            </FadeLabel>
           </Button>
         </PopoverTrigger>
         <PickerPopover align="end" aria-label="Model and effort" onOpenAutoFocus={(event) => event.preventDefault()}>

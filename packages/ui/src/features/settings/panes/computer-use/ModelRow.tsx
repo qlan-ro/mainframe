@@ -1,4 +1,5 @@
 /** Which model uses the apps: each chat's own, or one for all chats, picked as in the composer. */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useId, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import type { ComputerModel, EffortLevel } from '@qlan-ro/mainframe-types';
@@ -124,10 +125,10 @@ export function ModelRow({ port }: { port: number }) {
             data-testid="computer-use-model-trigger"
             className="max-w-full min-w-0 shrink"
           >
-            <span className="min-w-0 truncate">
+            <FadeLabel>
               {chosen ? modelLabel : SAME}
               {chosen && effortLabel && <span className="ml-1 text-muted-foreground">{effortLabel}</span>}
-            </span>
+            </FadeLabel>
             <ChevronDown aria-hidden className="text-muted-foreground" />
           </Button>
         </PopoverTrigger>

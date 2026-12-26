@@ -16,7 +16,7 @@ export function ChosenFiles({ paths, first, onFirst, onRemove }: Props) {
   if (paths.length === 0) return null;
   return (
     <section aria-label="Chosen files" className="flex shrink-0 flex-col gap-1">
-      <h3 className="text-sm font-medium">
+      <h3 className="text-label font-medium text-muted-foreground">
         {paths.length} {paths.length === 1 ? 'file' : 'files'} chosen
       </h3>
       <ul className="-mx-2 max-h-32 overflow-auto" data-testid="artifact-library-capture-selected">

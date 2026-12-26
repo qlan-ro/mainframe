@@ -10,9 +10,10 @@ export async function confirmUninstall({ key, name, source, scopes }: SkillRow, 
   const other = scopes.find((s) => s !== scope);
   const stays = other ? ` The copy ${COPY[other]} stays.` : '';
   return requestConfirm({
-    title: `Uninstall "${name}" ${COPY[scope]}?`,
-    body: `Its files are deleted for good. It has no source, so it can't be installed again.${stays}`,
-    confirmLabel: 'Uninstall',
+    title: `Uninstall skill ${COPY[scope]}?`,
+    name,
+    body: `Its files are deleted for good. It has no source, so it can’t be installed again.${stays}`,
+    confirmLabel: 'Uninstall skill',
     destructive: true,
     testid: `skills-uninstall-confirm-${key}`,
   });

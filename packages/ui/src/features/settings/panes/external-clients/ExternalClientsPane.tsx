@@ -1,5 +1,5 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { SettingsSection } from '../shared/SettingsSection';
-import { Button } from '@/components/ui/button';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { ClientForm } from './ClientForm';
 import { ClientKey } from './ClientKey';
@@ -29,24 +29,28 @@ function LocalClients({ port }: { port: number }) {
         </p>
       </header>
       {state.error && (
-        <div role="alert" className="grid gap-2 text-sm text-fail">
-          <p>{state.error}</p>
-          <Button variant="outline" className="justify-self-start" onClick={state.retry} disabled={state.busy}>
-            Retry
-          </Button>
-        </div>
+        <StateRow
+          state="failed"
+          message="Couldn’t load the clients"
+          reason={state.error}
+          onRetry={state.retry}
+          testId="external-clients-retry"
+        />
       )}
       {!state.data && !state.error && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading clients…
-        </p>
+        <StateRow
+          state="loading"
+          message="Loading clients…"
+          onRetry={state.retry}
+          testId="external-clients-loading-retry"
+        />
       )}
       {state.data && (
         <>
           {state.created ? (
             <ClientKey created={state.created} endpoint={state.data.endpoint} onDone={state.dismissKey} />
           ) : (
-            <ClientForm projects={state.projects} busy={state.busy} onCreate={state.create} />
+            <ClientForm projects={state.projects} busy={state.busy} error={state.addError} onCreate={state.create} />
           )}
           <ClientList
             clients={state.data.clients}

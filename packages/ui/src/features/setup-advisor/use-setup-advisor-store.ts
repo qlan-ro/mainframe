@@ -31,7 +31,7 @@ export const useSetupAdvisorStore = create<SetupAdvisorState>((set) => ({
       set({ report, reportProjectId: projectId, loading: false, error: null });
     } catch (err) {
       if (seq !== _loadSeq) return;
-      set({ loading: false, error: err instanceof Error ? err.message : 'Could not analyze this project' });
+      set({ loading: false, error: err instanceof Error ? err.message : 'Couldn’t analyze this project' });
     }
   },
 

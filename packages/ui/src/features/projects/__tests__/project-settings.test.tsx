@@ -5,6 +5,9 @@ import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { useProjectSettings } from '../project-settings-store';
 import { app, directory, fake } from './home-harness';
 import { ProjectSettingsPage } from '../settings/WithProjectSettings';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+
+beforeEach(() => void render(<ConfirmDialogHost />));
 
 beforeAll(async () => void (await ProjectSettingsPage.load()));
 

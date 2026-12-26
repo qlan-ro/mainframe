@@ -15,7 +15,7 @@ interface RemoteAccessPaneProps {
  *  working tunnel. */
 function pairingOffReason({ loading, loadFailed, state }: UseTunnelStatusResult): string | null {
   if (loading) return 'Checking the tunnel…';
-  if (loadFailed) return 'Pairing is off because the tunnel could not be loaded.';
+  if (loadFailed) return 'Pairing is off because the tunnel couldn’t be loaded.';
   switch (state) {
     case 'ready':
       return null;

@@ -37,7 +37,7 @@ export function PrivateBots() {
     return null;
   return (
     <section aria-labelledby="private-bots" className="border-t border-border pt-5">
-      <h3 id="private-bots" className="mb-1 text-sm font-semibold text-foreground">
+      <h3 id="private-bots" className="mb-1 text-label font-medium text-muted-foreground">
         Private bots
       </h3>
       <div className="divide-y divide-border *:py-3">
