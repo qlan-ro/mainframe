@@ -16,78 +16,101 @@ function padded(rect: Region, w: number, h: number) {
   return { x, y, w: Math.min(w, rect.x + rect.w + 20) - x, h: Math.min(h, rect.y + rect.h + 20) - y };
 }
 
+/** Nobody points at a page this soon after picking starts, but its scripts can answer at once. */
+const SOONEST_PICK_MS = 400;
+
+/** Lets one result through each time picking is armed. The page itself reports the picks, so it could send any number. */
+function createPickGate(install: () => void) {
+  let armedAt: number | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function arm() {
+    armedAt = Date.now();
+    install();
+  }
+  function admits(): boolean {
+    if (armedAt === null) return false;
+    const soon = Date.now() - armedAt < SOONEST_PICK_MS;
+    armedAt = null;
+    if (soon) timer = setTimeout(arm, SOONEST_PICK_MS);
+    return !soon;
+  }
+  function close() {
+    armedAt = null;
+    clearTimeout(timer);
+  }
+  return { arm, admits, close };
+}
+
+async function captureItem(handle: PreviewHandle, region?: Region, selector?: string) {
+  const imageDataUrl = bytesToDataUrl(await handle.capture(region));
+  const item = selector
+    ? { type: 'element' as const, selector }
+    : { type: 'screenshot' as const, region: region && { w: region.w, h: region.h } };
+  return { kind: 'capture' as const, note: '', imageDataUrl, ...item };
+}
+
+const isOnPickButton = ({ target }: KeyboardEvent) =>
+  target instanceof HTMLElement && target.closest('[data-testid="preview-toolbar-inspect"]') !== null;
+
+function startPicking(handle: PreviewHandle, add: ReturnType<typeof useAddToDraft>, stop: () => void): () => void {
+  let alive = true;
+  let busy = false;
+  function fail() {
+    if (!alive) return;
+    stop();
+    mfToast.error('Could not capture the page. Try again.');
+  }
+  const gate = createPickGate(() => void handle.startInspect().catch(fail));
+  async function take(region?: Region, selector?: string) {
+    if (busy) return;
+    busy = true;
+    gate.close();
+    try {
+      const item = await captureItem(handle, region, selector);
+      if (!alive) return;
+      if (!add([item])) return stop();
+      emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' });
+      gate.arm();
+    } catch {
+      fail();
+    } finally {
+      busy = false;
+    }
+  }
+  const inspect = handle.onInspect(({ selector, rect, viewport }) => {
+    if (!selector || !rect || !viewport) stop();
+    else if (gate.admits()) void take(padded(rect, viewport.w, viewport.h), selector);
+  });
+  const region = handle.onRegionSelect(({ region }) => {
+    if (!region) stop();
+    else if (gate.admits()) void take(region);
+  });
+  function key(event: KeyboardEvent) {
+    if (event.key === 'Escape') stop();
+    if (event.key !== 'Enter' || !isOnPickButton(event)) return;
+    event.preventDefault();
+    void take();
+  }
+  window.addEventListener('keydown', key);
+  gate.arm();
+  return () => {
+    alive = false;
+    gate.close();
+    inspect();
+    region();
+    window.removeEventListener('keydown', key);
+    void handle.cancelInspect?.().catch(() => undefined);
+  };
+}
+
 export function usePreviewCapture(handle: PreviewHandle | null, visible: boolean) {
   const add = useAddToDraft();
   const [owner, setOwner] = useState<typeof add | null>(null);
   const active = owner === add;
   const setActive = (value: boolean) => setOwner(value ? () => add : null);
   useEffect(() => {
-    if (!handle || !visible || !active) {
-      setOwner(null);
-      return;
-    }
-
-    let alive = true;
-    let busy = false;
-    function fail() {
-      if (alive) {
-        setOwner(null);
-        mfToast.error('Could not capture the page. Try again.');
-      }
-    }
-    function arm() {
-      if (alive) void handle?.startInspect().catch(fail);
-    }
-    async function take(region?: Region, selector?: string) {
-      if (!alive || busy || !handle) return;
-      busy = true;
-      try {
-        const bytes = await handle.capture(region);
-        if (!alive) return;
-        const imageDataUrl = bytesToDataUrl(bytes);
-        const item = selector
-          ? { type: 'element' as const, selector }
-          : { type: 'screenshot' as const, region: region && { w: region.w, h: region.h } };
-        if (!add([{ kind: 'capture', note: '', imageDataUrl, ...item }])) {
-          setOwner(null);
-          return;
-        }
-        emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' });
-        arm();
-      } catch {
-        fail();
-      } finally {
-        busy = false;
-      }
-    }
-    const inspect = handle.onInspect(({ selector, rect, viewport }) => {
-      if (!selector || !rect || !viewport) {
-        setOwner(null);
-        return;
-      }
-      void take(padded(rect, viewport.w, viewport.h), selector);
-    });
-    const region = handle.onRegionSelect(({ region }) => (region ? void take(region) : setOwner(null)));
-    function key(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOwner(null);
-      if (
-        event.key === 'Enter' &&
-        event.target instanceof HTMLElement &&
-        event.target.closest('[data-testid="preview-toolbar-inspect"]')
-      ) {
-        event.preventDefault();
-        void take();
-      }
-    }
-    window.addEventListener('keydown', key);
-    arm();
-    return () => {
-      alive = false;
-      inspect();
-      region();
-      window.removeEventListener('keydown', key);
-      void handle.cancelInspect?.().catch(() => undefined);
-    };
+    if (handle && visible && active) return startPicking(handle, add, () => setOwner(null));
+    setOwner(null);
   }, [handle, visible, active, add]);
   return { inspectActive: active, onInspectClick: () => setActive(!active) };
 }
