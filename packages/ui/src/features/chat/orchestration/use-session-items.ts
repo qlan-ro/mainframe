@@ -6,7 +6,7 @@
  */
 import { threadIndex } from '@qlan-ro/mainframe-client-core/sessions/view-model/thread-index';
 import { useMemo } from 'react';
-import { useAuiState } from '@assistant-ui/react';
+import { useAui, useAuiState } from '@assistant-ui/react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { threadItemsToSessionItems, type SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 
@@ -38,4 +38,13 @@ export function useChatTitle(chatId: string): string | undefined {
     const title = findByChatId(s.threads.threadItems, chatId)?.title?.trim();
     return title || undefined;
   });
+}
+
+export function useOpenSender(chatId: string) {
+  const aui = useAui();
+  const id = useAuiState((s) => {
+    const item = findByChatId(s.threads.threadItems, chatId);
+    return item?.status === 'regular' ? item.id : undefined;
+  });
+  return id ? () => void aui.threads.switchToThread(id) : undefined;
 }
