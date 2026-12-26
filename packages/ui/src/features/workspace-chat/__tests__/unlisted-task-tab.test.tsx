@@ -75,6 +75,6 @@ it.each([
   );
   messages.held = [user('Look for races', 'u1'), assistant(content, 'a1', { stamps })];
   show('completed');
-  expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent('Delegated taskcompleted');
+  expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent('Delegated task · read-onlycompleted');
   expect(screen.getByText('No races found.')).toBeVisible();
 });

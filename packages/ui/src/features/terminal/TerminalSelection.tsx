@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { MessageSquarePlus, Quote } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAppendQuoteSegment } from '@/features/chat/composer/segments/use-append-quote-segment';
@@ -11,14 +12,16 @@ interface Props {
   source: string;
 }
 
-export default function Selection({ terminalId, source, text }: Props & { text: string }) {
+export default function Selection({ terminalId, source, text, style }: Props & { text: string; style: CSSProperties }) {
   const append = useAppendQuoteSegment();
   const open = useOpenNewThreadDraft();
   const { projectId } = useActiveIdentity();
   const clear = () => getCachedTerminal(terminalId)?.term.clearSelection();
   return (
     <div
-      className="absolute left-1/2 top-2 z-10 flex -translate-x-1/2 rounded-md border bg-popover p-1 shadow-md"
+      data-testid="terminal-selection"
+      style={style}
+      className="absolute z-10 flex -translate-x-1/2 rounded-md border bg-popover p-1 shadow-md"
       onMouseDown={(event) => event.preventDefault()}
     >
       <Button

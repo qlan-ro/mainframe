@@ -185,7 +185,7 @@ export function WorkspaceAddMenu({ paneId: pane, projectId, ...launch }: Workspa
           }}
         >
           <Globe />
-          URL…
+          Open URL…
           {urlChord != null && <DropdownMenuShortcut>{urlChord}</DropdownMenuShortcut>}
         </DropdownMenuItem>
         <DropdownMenuSeparator />

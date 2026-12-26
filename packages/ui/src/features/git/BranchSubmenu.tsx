@@ -6,7 +6,7 @@
  */
 import type { useBranchSessions } from './use-branch-sessions';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { ArrowDown, ArrowUp, Check, GitBranch, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, GitBranch, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react';
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSubContent } from '@/components/ui/dropdown-menu';
 
 /** Branch-level actions drilled from BranchPopover down to every row's flyout. */
@@ -64,7 +64,15 @@ function truncateLabel(s: string, max: number): string {
   return s.length > max ? s.slice(0, max) + '...' : s;
 }
 
-function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actions }: BranchSubmenuProps): MenuEntry[] {
+function buildItems({
+  branch,
+  isCurrent,
+  isRemote,
+  worktree,
+  worktreePath,
+  openSession,
+  actions,
+}: BranchSubmenuProps): MenuEntry[] {
   const { onCheckout, onPull, onPush, onMerge, onRebase, onRename, onDelete, onNewBranchFrom, busy } = actions;
   const label = truncateLabel(branch, 20);
   const isWorktree = worktree != null;
@@ -120,7 +128,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       testid: 'git-submenu-new-branch-from',
       action: () => onNewBranchFrom(branch),
     },
-    { separator: true },
+    ...(isWorktree ? [] : [{ separator: true } as const]),
     {
       label: 'Checkout',
       icon: <Check />,
@@ -185,6 +193,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
   ];
 
   if (isWorktree) {
+    if (openSession || (actions.onNewSession && worktreePath)) items.unshift({ separator: true });
     if (actions.onNewSession && worktreePath) {
       items.unshift({
         label: 'New session in this worktree',
@@ -193,6 +202,13 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
         action: () => actions.onNewSession!(worktreePath, branch),
       });
     }
+    if (openSession)
+      items.unshift({
+        label: 'Open session',
+        icon: <MessageSquare />,
+        testid: 'git-submenu-open-session',
+        action: openSession,
+      });
     if (actions.onDeleteWorktree) {
       items.push({
         label: 'Delete worktree',
@@ -209,13 +225,6 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
 
 export function BranchSubmenu(props: BranchSubmenuProps) {
   const items = buildItems(props).filter((item) => !props.worktree || 'separator' in item || !item.localOnly);
-  if (props.openSession)
-    items.unshift({
-      label: 'Open session',
-      icon: <Check />,
-      testid: 'git-submenu-open-session',
-      action: props.openSession,
-    });
 
   return (
     <DropdownMenuSubContent data-testid="git-submenu" className="min-w-[220px]">

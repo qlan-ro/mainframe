@@ -1,19 +1,11 @@
+import { ChangeBadge } from '@/features/shared/ChangeBadge';
 import { StateRow } from '@/features/shared/StateRow';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { WorkingChangeFile } from '@/features/review/use-working-changes';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { lastSegment } from './file-tree-utils';
-import { dirOf, useFileSearch } from './use-file-search';
-
-export function FileStatus({ status }: { status: WorkingChangeFile['status'] }) {
-  if (!status) return null;
-  return (
-    <span aria-label={status} className="shrink-0 rounded-sm bg-muted px-1 font-mono text-xs font-medium">
-      {status[0]!.toUpperCase()}
-    </span>
-  );
-}
+import { dirOf, useFileSearch, useListNavigation } from './use-file-search';
 
 interface ChangedFilesProps {
   files: WorkingChangeFile[];
@@ -46,7 +38,7 @@ export function ChangedFiles({ files, active, rootName }: ChangedFilesProps) {
               aria-current={file.path === active}
               onClick={() => emitSurfaceIntent({ type: 'open-diff', path: file.path })}
             >
-              <FileStatus status={file.status} />
+              {file.status && <ChangeBadge status={file.status} aria-label={file.status} />}
               <FadeLabel className="flex-1 text-left">{lastSegment(file.path)}</FadeLabel>
               {!!file.additions && <span className="font-mono text-xs text-success">+{file.additions}</span>}
               {!!file.deletions && <span className="font-mono text-xs text-red">−{file.deletions}</span>}
@@ -66,8 +58,18 @@ interface SearchProps {
   query: string;
 }
 
-export function SearchFiles({ port, projectId, chatId, draftFolder, query }: SearchProps) {
-  const { loading, failed, results, retry } = useFileSearch(port, projectId, chatId, draftFolder, query, 1);
+const openMatch = (path: string) => emitSurfaceIntent({ type: 'open-file', path, resolved: true });
+
+/** The files with the query in their name, and which one Enter in the field opens. */
+export function useFindFile({ port, projectId, chatId, draftFolder, query }: SearchProps) {
+  const search = useFileSearch(port, projectId, chatId, draftFolder, query, 1);
+  const results = search.loading ? [] : search.results;
+  const navigation = useListNavigation(results.length, (index) => openMatch(results[index]!.path), query);
+  return { ...search, ...navigation };
+}
+
+export function SearchFiles({ find }: { find: ReturnType<typeof useFindFile> }) {
+  const { loading, failed, results, retry, activeIndex, rowRefs } = find;
   if (loading || !results.length)
     return (
       <div className="px-3">
@@ -88,13 +90,17 @@ export function SearchFiles({ port, projectId, chatId, draftFolder, query }: Sea
     );
   return (
     <div className="min-h-0 overflow-auto px-1.5">
-      {results.map(({ path, name }) => (
+      {results.map(({ path, name }, index) => (
         <Button
           key={path}
+          ref={(row) => {
+            rowRefs.current[index] = row;
+          }}
+          data-active={index === activeIndex}
           variant="ghost"
           data-testid={`files-match-${path}`}
-          className="h-7 w-full justify-start gap-1.5 px-1.5 text-small font-normal"
-          onClick={() => emitSurfaceIntent({ type: 'open-file', path, resolved: true })}
+          className="h-7 w-full justify-start gap-1.5 px-1.5 text-small font-normal data-[active=true]:bg-chrome-selected"
+          onClick={() => openMatch(path)}
         >
           <FadeLabel>{name}</FadeLabel>
           <FadeLabel className="max-w-1/2 text-xs text-muted-foreground">{dirOf(path)}</FadeLabel>

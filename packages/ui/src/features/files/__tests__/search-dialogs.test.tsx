@@ -4,7 +4,7 @@ import { useFilesStore } from '@/store/files';
 import { useOverlaysStore } from '@/store/overlays';
 import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
 import { FindInPathModal } from '../FindInPathModal';
-import { SearchFiles } from '../FilesList';
+import { SearchFiles, useFindFile } from '../FilesList';
 import { useFileSearch } from '../use-file-search';
 
 const { searchFiles, searchContent, emit, identity } = vi.hoisted(() => ({
@@ -112,7 +112,8 @@ describe('SpotlightPalette', () => {
 it('shows search progress while retrying a failed file search', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   searchFiles.mockRejectedValueOnce(new Error('offline'));
-  render(<SearchFiles port={42100} projectId="p" query="App" />);
+  const Search = () => <SearchFiles find={useFindFile({ port: 42100, projectId: 'p', query: 'App' })} />;
+  render(<Search />);
   await debounce();
   const settle = hold(searchFiles);
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

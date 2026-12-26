@@ -29,8 +29,13 @@ export function GateDock({
           <Pressable accessibilityRole="button" className="min-h-11 justify-center" onPress={() => setWriting(true)}>
             <Text className="text-mv-14 text-mv-accent-ink">Write a message</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" className="min-h-11 justify-center" onPress={stop}>
+          <Pressable
+            accessibilityRole="button"
+            className="min-h-11 flex-row items-center justify-center gap-2"
+            onPress={stop}
+          >
             <Text className="text-mv-14 text-mv-red">Stop</Text>
+            <View className="size-3 rounded-[2px] bg-mv-red" />
           </Pressable>
         </View>
       )}

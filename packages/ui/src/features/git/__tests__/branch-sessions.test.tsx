@@ -38,7 +38,12 @@ it('leaves the branch alone if a switch under a working agent is declined', asyn
   await renderPopover();
   click('branch-row-feat/login');
   await waitFor(() =>
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Switch to feat/login?' })),
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Switch to feat/login?',
+        body: '“chat” is working in this folder. Its files will change while it works.',
+      }),
+    ),
   );
   expect(git.gitCheckout).not.toHaveBeenCalled();
 });

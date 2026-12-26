@@ -21,6 +21,7 @@ const { request, adapter, run, voice } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock('../AllTasks', () => ({ AllTasks: () => null }));
 vi.mock('../../../lib/shared-bots/directory', () => ({ useSharedDirectory: () => undefined }));
 vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => voice }));
 vi.mock('../../../store/adapters', () => ({

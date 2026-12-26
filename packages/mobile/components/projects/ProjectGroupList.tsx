@@ -35,7 +35,21 @@ function detailOf({ worker, conversation }: ProjectRow, now: number) {
   return working || (warningOf({ worker, conversation }) ? '' : formatRelativeTime(conversation.updatedAt, now));
 }
 
-export function ConversationRow({ row, group, summary }: { summary?: boolean; row: ProjectRow; group: ProjectGroup }) {
+interface ConversationRowProps {
+  row: ProjectRow;
+  group: ProjectGroup;
+  /** Among what waits for the person in every project, so it names its own. */
+  summary?: boolean;
+  level?: 'project' | 'under';
+}
+
+function rowDetail(row: ProjectRow, { group, summary, level }: Omit<ConversationRowProps, 'row'>, now: number) {
+  if (summary) return group.name;
+  const detail = detailOf(row, now);
+  return level === 'project' && detail === 'Idle' ? '' : detail;
+}
+
+export function ConversationRow({ row, group, summary, level }: ConversationRowProps) {
   const now = useNow(MINUTE);
   const { worker, conversation } = row;
   const { chatId, title } = conversation;
@@ -48,7 +62,8 @@ export function ConversationRow({ row, group, summary }: { summary?: boolean; ro
       waiting={worker.state === 'connected' && conversation.status === 'needs-you'}
       running={worker.state === 'connected' && conversation.status === 'running'}
       context={group.name}
-      detail={summary ? group.name : detailOf(row, now)}
+      level={level}
+      detail={rowDetail(row, { group, summary, level }, now)}
       warning={summary ? stateWord(conversation.waitingReason) : warningOf(row)}
       onPress={() => openScreen({ pathname: '/conversation', params })}
     />
@@ -92,7 +107,7 @@ export function ProjectGroupList({ group }: { group: ProjectGroup }) {
   const hidden = sessions.length - visible.length;
   const items = groupItems(group, [...bots, ...visible]);
   return (
-    <Group header={shared.length ? 'Shared' : undefined} testID={`project-group-${key}`}>
+    <Group testID={`project-group-${key}`}>
       {items.length === 0 && <Text className="min-h-11 px-4 py-3 text-mv-15 text-mv-text-2">{emptyText(group)}</Text>}
       {items.map(({ id, node }, index) => (
         <Fragment key={id}>

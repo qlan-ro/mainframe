@@ -8,6 +8,7 @@ import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainfram
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { DropdownMenuShortcut } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -56,11 +57,7 @@ function PickerRow({ testid, icon, label, hint, shortcut, path, children, onClic
           {hint}
         </FadeLabel>
       )}
-      {shortcut && (
-        <kbd aria-hidden className="font-mono text-xs text-muted-foreground">
-          {shortcut}
-        </kbd>
-      )}
+      {shortcut && <DropdownMenuShortcut aria-hidden>{shortcut}</DropdownMenuShortcut>}
       {children}
     </Button>
   );
@@ -215,10 +212,11 @@ function RunRows() {
       <PickerRow
         testid="workspace-picker-open-url"
         icon={<Globe className="text-muted-foreground" />}
-        label="URL…"
+        label="Open URL…"
         shortcut={chordHint('workspace.new-url-tab')}
         onClick={() => emitSurfaceIntent({ type: 'open-url-tab' })}
       />
+      <Separator className="my-1" />
       <SectionHeader>Launch configurations</SectionHeader>
       <LaunchRows />
     </>

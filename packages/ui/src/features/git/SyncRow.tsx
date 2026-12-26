@@ -3,11 +3,13 @@ import { ArrowDown, ArrowUp, Check, CircleAlert, X, type LucideIcon } from 'luci
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { cn } from '@/lib/utils';
 import type { PushRejection } from './use-branch-actions';
 
 interface SyncRowProps {
   rejection?: PushRejection;
   branch: BranchInfo | undefined;
+  remotes: string[];
   busy: boolean;
   checking: boolean;
   failed: boolean;
@@ -25,7 +27,9 @@ interface SyncStep {
 
 const commits = (count: number) => `${count} commit${count === 1 ? '' : 's'}`;
 
-function nextStep({ rejection, branch, checking, failed, retry, onPull, onPush }: SyncRowProps): SyncStep {
+const remoteOf = (name: string | undefined) => name?.slice(0, name.indexOf('/'));
+
+function nextStep({ rejection, branch, remotes, checking, failed, retry, onPull, onPush }: SyncRowProps): SyncStep {
   if (rejection)
     return {
       Icon: CircleAlert,
@@ -34,24 +38,31 @@ function nextStep({ rejection, branch, checking, failed, retry, onPull, onPush }
       run: () => onPush(rejection.branch),
     };
   const name = branch?.name ?? '';
-  if (checking) return { Icon: Check, label: 'Checking for changes…', detail: name };
+  const remote = remoteOf(branch?.tracking ?? remotes[0]);
+  const checked = `${name}, checked just now`;
+  if (checking) return { Icon: Check, label: `Checking ${remote ?? 'for changes'}…`, detail: name };
   if (failed)
     return {
       Icon: CircleAlert,
-      label: 'Couldn’t check for changes',
-      detail: 'Nothing was updated. Retry',
+      label: `Couldn’t reach ${remote ?? 'the remote'}`,
+      detail: 'Nothing was updated. Try again',
       run: retry,
     };
   if (branch && !branch.tracking)
-    return { Icon: ArrowUp, label: `Publish ${name}`, detail: 'Not pushed yet', run: () => onPush(name) };
+    return {
+      Icon: ArrowUp,
+      label: `Publish ${name}`,
+      detail: remote ? `Not on ${remote} yet` : 'Not pushed yet',
+      run: () => onPush(name),
+    };
   if (branch?.behind) {
-    const detail = branch.ahead ? `Merges them with your ${branch.ahead} on ${name}` : name;
+    const detail = branch.ahead ? `Merges them with your ${branch.ahead} on ${name}` : checked;
     return { Icon: ArrowDown, label: `Pull ${commits(branch.behind)}`, detail, run: () => onPull(name) };
   }
   if (branch?.ahead)
-    return { Icon: ArrowUp, label: `Push ${commits(branch.ahead)}`, detail: name, run: () => onPush(name) };
+    return { Icon: ArrowUp, label: `Push ${commits(branch.ahead)}`, detail: checked, run: () => onPush(name) };
   return branch
-    ? { Icon: Check, label: 'Up to date', detail: name, run: retry }
+    ? { Icon: Check, label: 'Up to date', detail: checked, run: retry }
     : { Icon: Check, label: 'Sync', detail: '' };
 }
 
@@ -79,7 +90,7 @@ export function SyncRow(props: SyncRowProps) {
         {props.checking && !props.rejection ? (
           <Spinner aria-hidden className="size-3.5" />
         ) : (
-          <Icon className="size-3.5" />
+          <Icon className={cn('size-3.5', failed && 'text-fail!')} />
         )}
         <span className="flex min-w-0 flex-1 flex-col">
           <FadeLabel>{label}</FadeLabel>

@@ -1,5 +1,5 @@
 import { PairChoice } from './PairChoice';
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
 import { ChevronLeft, Server } from 'lucide-react-native';
@@ -25,6 +25,8 @@ interface AddServerSheetProps {
   visible: boolean;
   onClose: () => void;
   scan?: { address: string; code: string } | null;
+  /** The scan came from this app's own camera, so it pairs at once. */
+  scannedHere?: boolean;
   testID?: string;
 }
 
@@ -47,12 +49,6 @@ function usePairForm({ scan, onClose, testID = 'add-server-sheet' }: AddServerSh
     onClose();
   };
 
-  function scanCode({ address, code }: NonNullable<AddServerSheetProps['scan']>) {
-    setUrl(address);
-    setCode(code);
-    setError('');
-    setStep('scanned');
-  }
   return {
     testID,
     step,
@@ -67,7 +63,6 @@ function usePairForm({ scan, onClose, testID = 'add-server-sheet' }: AddServerSh
     setLoading,
     backToUrl,
     handleClose,
-    scanCode,
   };
 }
 
@@ -157,9 +152,9 @@ async function registerWorker(url: string, code: string) {
   await switchServer(id);
 }
 
-function usePairWorker({ url, setUrl, code, setError, setLoading, handleClose }: Form) {
+function usePairWorker({ setUrl, setError, setLoading, handleClose }: Form) {
   const submittingRef = useRef(false);
-  return async () => {
+  return async (url: string, code: string) => {
     if (submittingRef.current) return;
     const trimmedCode = code.trim().toUpperCase();
     if (trimmedCode.length !== 6) {
@@ -183,16 +178,18 @@ function usePairWorker({ url, setUrl, code, setError, setLoading, handleClose }:
   };
 }
 
-function ConfirmCode({ form }: { form: Form }) {
+function ConfirmCode({ form, pair }: { form: Form; pair: ReturnType<typeof usePairWorker> }) {
   const { testID, step, url, code, setCode, error, loading } = form;
   const scanned = step === 'scanned';
-  const handlePair = usePairWorker(form);
+  const handlePair = () => void pair(url, code);
   return (
     <View className="flex-1 items-center px-7">
       <Text className="mb-4 max-w-[260px] text-center text-[15px] leading-[21px] text-mv-text-2">
-        {scanned
-          ? 'Check this address against the one on your computer before pairing.'
-          : 'Enter the pairing code shown on the worker'}
+        {scanned && loading
+          ? 'Pairing with this worker…'
+          : scanned
+            ? 'Check this address against the one on your computer before pairing.'
+            : 'Enter the pairing code shown on the worker'}
       </Text>
       {scanned && <Text className="mb-3 text-mv-14 text-mv-text">{url}</Text>}
       <PairCodeInput
@@ -213,7 +210,18 @@ function ConfirmCode({ form }: { form: Form }) {
 
 export function AddServerSheet(props: AddServerSheetProps) {
   const form = usePairForm(props);
-  const { visible, scan } = props;
+  const pair = usePairWorker(form);
+  const { visible, scan, scannedHere } = props;
+  function pairScanned({ address, code }: NonNullable<AddServerSheetProps['scan']>) {
+    form.setUrl(address);
+    form.setCode(code);
+    form.setStep('scanned');
+    void pair(address, code);
+  }
+  const pairOnOpen = useEffectEvent(() => {
+    if (scan && scannedHere) pairScanned(scan);
+  });
+  useEffect(() => pairOnOpen(), []);
   const { testID, step, handleClose, backToUrl } = form;
   const t = useUniwind().theme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
@@ -242,13 +250,13 @@ export function AddServerSheet(props: AddServerSheetProps) {
             </Text>
           )}
           {visible && (
-            <PairChoice onScan={form.scanCode}>
+            <PairChoice onScan={pairScanned}>
               <AddressForm form={form} />
             </PairChoice>
           )}
         </View>
       ) : (
-        <ConfirmCode form={form} />
+        <ConfirmCode form={form} pair={pair} />
       )}
     </Sheet>
   );

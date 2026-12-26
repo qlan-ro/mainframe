@@ -25,7 +25,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
-import { newBranchRefusal } from './new-branch-refusal';
+import { useFieldFeedback } from '@/components/ui/field-feedback';
+import { isAboutName, newBranchRefusal } from './new-branch-refusal';
 import type { FolderSessions } from './use-branch-sessions';
 
 const BRANCH_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9/_.-]*$/;
@@ -73,15 +74,20 @@ export function NewBranchDialog({
   const [startPoint, setStartPoint] = useState(startFrom ?? currentBranch);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string>();
+  const [dashed, setDashed] = useState(false);
+  const start = useFieldFeedback({ error: refusal });
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Fresh form every open — the dialog stays mounted across uses.
   useEffect(() => {
     if (!open) return;
     setName(initialName.trim().replace(/\s+/g, '-'));
+    setDashed(/\s/.test(initialName.trim()));
     setStartPoint(startFrom ?? currentBranch);
     setCreating(false);
     setError(null);
+    setRefusal(undefined);
   }, [open, startFrom, currentBranch, initialName]);
 
   useEffect(() => {
@@ -97,10 +103,12 @@ export function NewBranchDialog({
     }
     setCreating(true);
     setError(null);
+    setRefusal(undefined);
     try {
       await onCreate(name.trim(), startPoint);
     } catch (err) {
-      setError(newBranchRefusal(err instanceof Error ? err.message : String(err), startPoint));
+      const message = err instanceof Error ? err.message : String(err);
+      (isAboutName(message) ? setError : setRefusal)(newBranchRefusal(message, startPoint));
     } finally {
       setCreating(false);
     }
@@ -123,19 +131,27 @@ export function NewBranchDialog({
               value={name}
               onChange={(e) => {
                 setName(e.target.value.replace(/\s+/g, '-'));
+                setDashed(!!e.target.value && (dashed || /\s/.test(e.target.value)));
                 setError(null);
               }}
               placeholder="feature/my-branch"
               disabled={creating}
-              help="Letters, numbers and - _ . / but no spaces."
+              help={dashed ? 'Spaces became dashes.' : undefined}
               error={error ?? undefined}
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
             <Label>Start from</Label>
-            <Select value={startPoint} onValueChange={setStartPoint} disabled={creating}>
-              <SelectTrigger data-testid="git-new-branch-start" className="w-full">
+            <Select
+              value={startPoint}
+              onValueChange={(next) => {
+                setStartPoint(next);
+                setRefusal(undefined);
+              }}
+              disabled={creating}
+            >
+              <SelectTrigger data-testid="git-new-branch-start" className="w-full" {...start.attributes}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper">
@@ -159,6 +175,7 @@ export function NewBranchDialog({
                 )}
               </SelectContent>
             </Select>
+            {start.feedback}
           </div>
 
           <DialogFooter>

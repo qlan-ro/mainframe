@@ -218,12 +218,13 @@ export function Sheet({
 
 interface SheetTitleProps {
   title: string;
+  oneLine?: boolean;
   action?: ReactNode;
   onClose?: () => void;
   testID?: string;
 }
 
-export function SheetTitle({ title, action, onClose, testID = 'sheet-title' }: SheetTitleProps) {
+export function SheetTitle({ title, oneLine, action, onClose, testID = 'sheet-title' }: SheetTitleProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
@@ -231,6 +232,7 @@ export function SheetTitle({ title, action, onClose, testID = 'sheet-title' }: S
     <View className="flex-row items-center justify-between px-5 pb-2.5 pt-0.5">
       <Text
         accessibilityRole="header"
+        numberOfLines={oneLine ? 1 : undefined}
         className="min-w-0 shrink text-mv-20 font-semibold text-mv-text"
         style={{ letterSpacing: -0.3 }}
       >

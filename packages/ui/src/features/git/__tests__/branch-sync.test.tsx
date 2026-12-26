@@ -37,7 +37,7 @@ it('checks again from the row that says all is up to date', async () => {
   const local = [{ name: 'main', current: true, tracking: 'origin/main' }];
   git.getGitBranches.mockResolvedValue({ ...BRANCHES, local });
   await renderPopover();
-  await waitFor(() => expect(get('sync').textContent).toBe('Up to datemain'));
+  await waitFor(() => expect(get('sync').textContent).toBe('Up to datemain, checked just now'));
   const before = git.getGitBranches.mock.calls.length;
   click('sync');
   await waitFor(() => expect(git.getGitBranches.mock.calls.length).toBeGreaterThan(before));

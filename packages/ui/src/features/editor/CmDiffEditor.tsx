@@ -8,6 +8,7 @@ import type { LangPackId } from '@/lib/editor/file-types';
 import { useTheme } from '@/store/theme';
 import { buildBaseExtensions, createEditorCompartments, makeWarmTheme, resolveLanguage } from './cm-setup';
 import { setActiveMergeView, clearActiveMergeView } from './diff-nav';
+import { diffTheme } from './diff-theme';
 
 /** Line selection payload reported by onLineSelect. */
 export interface LineSelection {
@@ -16,35 +17,6 @@ export interface LineSelection {
   /** The full text of that line (without the trailing newline). */
   text: string;
 }
-
-// ── Warm-chrome diff theme overlay ──────────────────────────────────────────
-//
-// @codemirror/merge decorates changed/inserted/deleted lines with specific CSS
-// classes. We override their backgrounds + borders to match the warm-chrome
-// palette from --mf-diff-* tokens (defined in styles/domain-tokens.css).
-
-const diffTheme = EditorView.theme({
-  '.cm-insertedLine': {
-    backgroundColor: 'color-mix(in srgb, var(--success) 15%, transparent)',
-  },
-  '.cm-deletedLine': {
-    backgroundColor: 'color-mix(in srgb, var(--red) 15%, transparent)',
-  },
-  // The merge extension's own rules name the side, so these do too.
-  '&.cm-merge-b .cm-changedLine': {
-    backgroundColor: 'color-mix(in srgb, var(--success) 15%, transparent)',
-  },
-  '&.cm-merge-a .cm-changedLine': {
-    backgroundColor: 'color-mix(in srgb, var(--red) 15%, transparent)',
-  },
-  '.cm-changedText': {
-    backgroundColor: 'color-mix(in srgb, var(--mf-diff-add-bg) 60%, transparent)',
-  },
-  '.cm-mergeGap': {
-    borderLeft: '1px solid var(--mf-diff-add-border)',
-    borderRight: '1px solid var(--mf-diff-del-border)',
-  },
-});
 
 // ── Component ────────────────────────────────────────────────────────────────
 

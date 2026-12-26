@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ViewerShell } from './ViewerShell';
 import { Segmented } from '@/components/ui/segmented';
 import { ImageViewer } from './ImageViewer';
-import { splitSvgStatus } from './viewer-status';
+import { pictureStatus } from './viewer-status';
 import { CmEditorWithComments } from '@/features/editor/inline-comments/CmEditorWithComments';
 import { useFileTabNotes } from '@/features/editor/inline-comments/use-file-notes';
 import { inferLanguage } from '@/lib/editor/file-types';
@@ -15,24 +15,22 @@ interface SvgViewerProps {
 
 type SvgMode = 'preview' | 'source';
 
-interface SvgMeta {
-  viewBox?: string;
+interface SvgSize {
   w?: number;
   h?: number;
 }
 
 /** The size an SVG gives itself; a relative one ("100%") is no size. */
-function parseSvgMeta(svg: string): SvgMeta {
+function parseSvgSize(svg: string): SvgSize {
   const tag = /<svg\b[^>]*>/i.exec(svg)?.[0] ?? '';
   const attribute = (name: string) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`).exec(tag)?.[1]?.trim();
-  const viewBox = attribute('viewBox') || undefined;
-  const box = viewBox?.split(/[\s,]+/) ?? [];
+  const box = attribute('viewBox')?.split(/[\s,]+/) ?? [];
   const size = (name: string, fallback?: string) => {
     const own = attribute(name);
     const value = parseInt(own && !own.endsWith('%') ? own : (fallback ?? ''), 10);
     return Number.isNaN(value) ? undefined : value;
   };
-  return { viewBox, w: size('width', box[2]), h: size('height', box[3]) };
+  return { w: size('width', box[2]), h: size('height', box[3]) };
 }
 
 export function SvgViewer({ content, path }: SvgViewerProps) {
@@ -56,10 +54,7 @@ export function SvgViewer({ content, path }: SvgViewerProps) {
     };
   }, [content]);
 
-  const { left: statusLeft, right: statusRight } =
-    content === null
-      ? { left: 'SVG · Loading…', right: '' }
-      : splitSvgStatus({ ...parseSvgMeta(content), bytes: new TextEncoder().encode(content).length });
+  const facts = content === null ? null : { ...parseSvgSize(content), bytes: new TextEncoder().encode(content).length };
 
   // Preview/Source segmented toggle — lives in the ViewerShell breadcrumb header.
   const seg = (
@@ -74,22 +69,16 @@ export function SvgViewer({ content, path }: SvgViewerProps) {
     />
   );
 
-  if (mode === 'preview' && content !== null)
+  if (mode === 'preview' && facts)
     return (
-      <div data-testid="viewer-svg" className="flex min-h-0 flex-1">
-        <ImageViewer
-          src={objectUrl}
-          path={path}
-          alt="SVG preview"
-          extra={seg}
-          status={{ left: statusLeft, right: statusRight }}
-        >
+      <div data-testid="viewer-svg" className="flex min-h-0 min-w-0 flex-1">
+        <ImageViewer src={objectUrl} path={path} alt="SVG preview" extra={seg} facts={facts}>
           {commentsBar}
         </ImageViewer>
       </div>
     );
   return (
-    <ViewerShell path={path} status={statusLeft} statusRight={statusRight || undefined} actions={seg}>
+    <ViewerShell path={path} status={facts ? pictureStatus(facts) : 'Loading…'} actions={seg}>
       <div data-testid="viewer-svg" className="flex h-full flex-col">
         {commentsBar}
         {content === null ? (

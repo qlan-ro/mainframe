@@ -176,7 +176,7 @@ it.each([
     const delegation = { taskId: 'task-1', role: 'review', status } as SessionCustom['delegation'];
     list({ parentChatId: 'main', delegation, ...over });
     render(body({ role: 'task' }));
-    expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent('Delegated task · codex');
+    expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent('Delegated task · read-only');
     expect(screen.getByTestId('workspace-chat-status-kid').dataset.status).toBe(shown);
     openMenu();
     expect(screen.queryByTestId('side-toggle')).toBeNull();

@@ -14,7 +14,7 @@ import { MarkdownPreview } from './MarkdownPreview';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import { Segmented } from '@/components/ui/segmented';
 import { SaveStatusChip } from './SaveStatusChip';
-import { splitMarkdownStatus } from '@/features/viewers/viewer-status';
+import { textStatus } from '@/features/viewers/viewer-status';
 
 type Mode = 'edit' | 'preview';
 
@@ -69,13 +69,10 @@ export function MarkdownEditorTab({
   const [mode, setMode] = useState<Mode>('preview');
   const { model, commentsBar, openNote, openNoteId } = useFileTabNotes({ filePath: path, source: value });
 
-  const { left: status, right: statusRight } = splitMarkdownStatus(countWords(value), countLines(value));
-
   return (
     <ViewerShell
       path={path}
-      status={status}
-      statusRight={statusRight}
+      status={textStatus(countWords(value), countLines(value))}
       actions={<HeaderActions mode={mode} onMode={setMode} dirty={dirty} />}
     >
       <div className="flex min-h-0 flex-1 flex-col">

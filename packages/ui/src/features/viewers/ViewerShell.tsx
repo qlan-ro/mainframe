@@ -1,28 +1,29 @@
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReactNode } from 'react';
-import { Ellipsis } from 'lucide-react';
+import { ChevronRight, Ellipsis, Folder } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
+import { writeToClipboard } from '@/lib/editor/copy-reference';
 import { emitSurfaceIntent } from '@/store/surface-intents';
-import { useNativeFileAction } from './viewer-file-path';
+import { useNativeFileAction, useViewerAbsolutePath } from './viewer-file-path';
 
 interface ViewerShellProps {
   path: string;
   status: string;
-  statusRight?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
-  onFilter?: () => void;
 }
 
-function FileMenu({ path, onFilter }: Pick<ViewerShellProps, 'path' | 'onFilter'>) {
+function FileMenu({ path }: Pick<ViewerShellProps, 'path'>) {
   const reveal = useNativeFileAction(path, 'reveal');
   const open = useNativeFileAction(path, 'open');
+  const absolute = useViewerAbsolutePath(path);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -30,17 +31,13 @@ function FileMenu({ path, onFilter }: Pick<ViewerShellProps, 'path' | 'onFilter'
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {onFilter && (
-          <DropdownMenuItem data-testid="viewer-filter" onSelect={onFilter}>
-            Filter rows…
-          </DropdownMenuItem>
-        )}
+      <DropdownMenuContent align="end" className="min-w-44">
         <DropdownMenuItem
-          data-testid="viewer-shell-reveal"
-          onSelect={() => emitSurfaceIntent({ type: 'reveal-file', resolved: true, path })}
+          data-testid="viewer-shell-open"
+          disabledReason={open.disabledReason ?? undefined}
+          onSelect={() => void open.run()}
         >
-          Reveal in Files
+          Open externally
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="viewer-shell-reveal-finder"
@@ -50,30 +47,57 @@ function FileMenu({ path, onFilter }: Pick<ViewerShellProps, 'path' | 'onFilter'
           Reveal in Finder
         </DropdownMenuItem>
         <DropdownMenuItem
-          data-testid="viewer-shell-open"
-          disabledReason={open.disabledReason ?? undefined}
-          onSelect={() => void open.run()}
+          data-testid="viewer-shell-reveal"
+          onSelect={() => emitSurfaceIntent({ type: 'reveal-file', resolved: true, path })}
         >
-          Open externally
+          Reveal in file tree
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem data-testid="viewer-shell-copy-path" onSelect={() => void writeToClipboard(absolute ?? path)}>
+          Copy path
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-export function ViewerShell({ path, status, statusRight, actions, children, onFilter }: ViewerShellProps) {
+/** The last two folders, which say the most, then the name. */
+function FilePlace({ path }: Pick<ViewerShellProps, 'path'>) {
+  const parts = path.split('/').filter(Boolean);
+  const name = parts.pop() ?? path;
   return (
-    <div data-testid="viewer-shell" className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+    <span className="flex max-w-[60%] min-w-0 items-center gap-1">
+      {parts.length > 0 && (
+        <span
+          data-testid="viewer-shell-folder"
+          className="flex min-w-0 shrink-[4] items-center gap-1 text-muted-foreground"
+        >
+          <Folder className="size-3.5 shrink-0" aria-hidden />
+          {parts.slice(-2).map((folder, index) => (
+            <span key={index} className="flex min-w-0 items-center gap-1">
+              <FadeLabel>{folder}</FadeLabel>
+              <ChevronRight className="size-3 shrink-0" aria-hidden />
+            </span>
+          ))}
+        </span>
+      )}
+      <FadeLabel tooltip={path} className="font-medium">
+        {name}
+      </FadeLabel>
+    </span>
+  );
+}
+
+export function ViewerShell({ path, status, actions, children }: ViewerShellProps) {
+  return (
+    <div data-testid="viewer-shell" className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div className="flex min-h-8 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-3 text-xs">
-        <FadeLabel tooltip={path} className="max-w-[45%] font-medium">
-          {path.split('/').pop()}
-        </FadeLabel>
+        <FilePlace path={path} />
         <FadeLabel className="flex-1 text-muted-foreground">
           <span data-testid="viewer-shell-status">{status}</span>
-          {statusRight && <span className="ml-2">{statusRight}</span>}
         </FadeLabel>
         {actions}
-        <FileMenu path={path} onFilter={onFilter} />
+        <FileMenu path={path} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
     </div>

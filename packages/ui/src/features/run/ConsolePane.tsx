@@ -1,11 +1,12 @@
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Suspense, lazy, useCallback, useRef, useState } from 'react';
-import { ChevronDown, RotateCw } from 'lucide-react';
+import { ChevronDown, RefreshCw, Trash2, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useSandboxStore } from '@/store/sandbox';
 import { setConsoleDrawerOpen, useConsoleDrawerOpen } from './console-drawer';
 import { lastLine, selectLogs } from './select-logs';
 import { Button } from '@/components/ui/button';
+import { Hint } from '@/components/ui/hint';
 const LaunchTerminal = lazy(() => import('./LaunchTerminal'));
 
 const DRAWER_DEFAULT_H = 150;
@@ -100,6 +101,7 @@ export function ConsolePane({ scopeKey, processName, variant = 'full', onRestart
           expanded={expanded}
           tail={lastLine(entries)}
           onRestart={onRestart}
+          onClear={() => clear(scopeKey, processName)}
           toggle={() => setConsoleDrawerOpen(scopeKey, processName, !expanded)}
         />
       )}
@@ -117,18 +119,47 @@ export function ConsolePane({ scopeKey, processName, variant = 'full', onRestart
               entries={entries}
             />
           </Suspense>
-          <Button
-            data-testid="run-console-clear"
-            size="xs"
-            variant="outline"
-            className="absolute top-1 right-2 opacity-0 group-hover/console:opacity-100 focus-visible:opacity-100"
-            onClick={() => clear(scopeKey, processName)}
-          >
-            Clear
-          </Button>
+          {!drawer && (
+            <Button
+              data-testid="run-console-clear"
+              size="xs"
+              variant="outline"
+              className="absolute top-1 right-2 opacity-0 group-hover/console:opacity-100 focus-visible:opacity-100"
+              onClick={() => clear(scopeKey, processName)}
+            >
+              Clear
+            </Button>
+          )}
         </div>
       )}
     </div>
+  );
+}
+
+function DrawerAction({
+  id,
+  label,
+  Icon,
+  onClick,
+}: {
+  id: string;
+  label: string;
+  Icon: LucideIcon;
+  onClick: () => void;
+}) {
+  return (
+    <Hint label={label}>
+      <Button
+        data-testid={`run-console-${id}`}
+        aria-label={label}
+        variant="ghost"
+        size="icon-xs"
+        className="opacity-0 group-hover/console:opacity-100 focus-visible:opacity-100"
+        onClick={onClick}
+      >
+        <Icon />
+      </Button>
+    </Hint>
   );
 }
 
@@ -136,11 +167,13 @@ function DrawerHeader({
   expanded,
   tail,
   onRestart,
+  onClear,
   toggle,
 }: {
   expanded: boolean;
   tail?: string;
   onRestart?: () => void;
+  onClear: () => void;
   toggle: () => void;
 }) {
   return (
@@ -159,18 +192,8 @@ function DrawerHeader({
           <FadeLabel className="font-mono text-xs text-muted-foreground">{tail ?? 'No output yet'}</FadeLabel>
         )}
       </Button>
-      {onRestart && (
-        <Button
-          data-testid="run-console-restart"
-          aria-label="Restart"
-          variant="ghost"
-          size="icon-xs"
-          className="opacity-0 group-hover/console:opacity-100 focus-visible:opacity-100"
-          onClick={onRestart}
-        >
-          <RotateCw />
-        </Button>
-      )}
+      {onRestart && <DrawerAction id="restart" label="Restart server" Icon={RefreshCw} onClick={onRestart} />}
+      <DrawerAction id="clear" label="Clear" Icon={Trash2} onClick={onClear} />
     </div>
   );
 }

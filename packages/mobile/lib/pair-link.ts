@@ -23,9 +23,14 @@ export function parsePairLink(path: string) {
   }
 }
 
-export const usePairLink = create<{ scan?: ReturnType<typeof parsePairLink>; revision: number }>(() => ({
-  revision: 0,
-}));
+interface PairLink {
+  scan?: ReturnType<typeof parsePairLink>;
+  /** Scanned with this app's camera. A link opened from outside is checked by the person before it pairs. */
+  scannedHere?: boolean;
+  revision: number;
+}
+
+export const usePairLink = create<PairLink>(() => ({ revision: 0 }));
 export function receivePairLink(path: string) {
-  usePairLink.setState((s) => ({ scan: parsePairLink(path), revision: s.revision + 1 }));
+  usePairLink.setState((s) => ({ scan: parsePairLink(path), scannedHere: false, revision: s.revision + 1 }));
 }

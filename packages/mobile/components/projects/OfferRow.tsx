@@ -33,8 +33,10 @@ export function OfferRow({
   entry,
   offer,
   summary,
+  level,
 }: {
   summary?: boolean;
+  level?: 'under';
   entry: SharedProject;
   offer: CloudHandoffOffer;
 }) {
@@ -46,9 +48,10 @@ export function OfferRow({
   return (
     <ListRow
       waiting
+      level={level}
       testID={`${summary ? 'waiting-' : ''}offer-${offer.id}`}
       title={offer.title}
-      warning={summary ? undefined : `From ${from}`}
+      warning={`From ${from}`}
       detail={summary ? entry.project.name : ''}
       context={entry.project.name}
       onPress={() => decide(offer, ask)}

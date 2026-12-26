@@ -23,8 +23,8 @@ function LoadedBody({ device, anchorRef }: Pick<UrlTabBodyStateProps, 'device' |
           <div ref={anchorRef} className="absolute inset-0" />
         </div>
       ) : (
-        <div className="flex h-full items-center justify-center">
-          <div className="relative h-full w-full max-w-[390px] overflow-hidden">
+        <div className="flex h-full items-center justify-center bg-muted">
+          <div className="relative h-full w-full max-w-[392px] overflow-hidden border-x border-border bg-background">
             <div ref={anchorRef} className="size-full" />
           </div>
         </div>

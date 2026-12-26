@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import { SnippetLines, rangeLabel } from '@/features/chat/messages/code-snippet';
 import { CodeBlock } from '@/components/ui/code-block';
 import { Button } from '@/components/ui/button';
+import { X } from 'lucide-react';
+import { isMacPlatform } from '@/features/shortcuts/platform';
 
 import { Textarea } from '@/components/ui/textarea';
 
@@ -15,6 +17,8 @@ export interface InlineCommentWidgetProps {
   onSave: () => void;
   onClose: () => void;
   onDelete?: () => void;
+  /** Names the lines on top, with ways out, where the code around does not show what the box is for. */
+  titled?: boolean;
 }
 
 export function InlineCommentWidget({
@@ -27,6 +31,7 @@ export function InlineCommentWidget({
   onSave,
   onClose,
   onDelete,
+  titled = false,
 }: InlineCommentWidgetProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -55,6 +60,8 @@ export function InlineCommentWidget({
   };
 
   const lineLabel = lineNumber !== undefined ? rangeLabel({ start: lineNumber, end: endLine }) : null;
+  const addHint = `${isMacPlatform() ? '⌘↩' : 'Ctrl+↩'} to add`;
+  const footerLabel = lineLabel && !titled ? `${lineLabel} · ${addHint}` : addHint;
 
   return (
     <div
@@ -63,6 +70,22 @@ export function InlineCommentWidget({
       className="flex whitespace-normal py-[5px] pl-[14px] pr-[14px] font-sans"
     >
       <div className="flex-1 overflow-hidden rounded-md border border-border bg-card shadow-md focus-within:focus-line-inset">
+        {titled && (
+          <div className="flex items-center gap-2 border-b border-border py-1 pr-1.5 pl-2.5 text-xs text-muted-foreground">
+            <span className="font-medium">Comment</span>
+            <span className="mr-auto font-mono">{lineLabel}</span>
+            <Button
+              data-testid="editor-comment-widget-close"
+              aria-label="Close comment"
+              variant="ghost"
+              size="icon-xs"
+              onClick={onClose}
+            >
+              <X />
+            </Button>
+          </div>
+        )}
+
         {notice && lineContent && (
           <div data-testid="editor-comment-widget-snippet" className="border-b border-border p-2">
             <CodeBlock size="sm">
@@ -97,10 +120,15 @@ export function InlineCommentWidget({
 
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border px-2.5 py-1.5">
-          <span className="mr-auto font-mono text-xs text-muted-foreground">{lineLabel}</span>
+          <span className="mr-auto font-mono text-xs text-muted-foreground">{footerLabel}</span>
           {onDelete !== undefined && (
             <Button data-testid="editor-comment-widget-remove" variant="ghost" size="xs" onClick={onDelete}>
               Remove
+            </Button>
+          )}
+          {titled && (
+            <Button data-testid="editor-comment-widget-cancel" variant="outline" size="xs" onClick={onClose}>
+              Cancel
             </Button>
           )}
           <Button

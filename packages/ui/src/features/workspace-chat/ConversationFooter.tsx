@@ -26,7 +26,11 @@ interface AgentStatusLabelProps {
 export function AgentStatusLabel({ status, label, testId }: AgentStatusLabelProps) {
   const { label: word, className } = STATUS[status];
   return (
-    <span data-testid={testId} data-status={status} className={`shrink-0 text-meta/[1.45] ${className}`}>
+    <span
+      data-testid={testId}
+      data-status={status}
+      className={`shrink-0 text-meta/[1.45] in-[[role=group]]:before:mr-1.5 in-[[role=group]]:before:font-normal in-[[role=group]]:before:text-muted-foreground in-[[role=group]]:before:content-['·'] ${className}`}
+    >
       {status === 'running' && <Spinner aria-hidden role="presentation" className="mr-1 inline size-3" />}
       {label ?? word}
     </span>
@@ -70,9 +74,9 @@ export function ConversationFooter({ testId, title, kind, children }: Conversati
       role="group"
       aria-label={title}
       data-testid={testId}
-      className="order-last flex shrink-0 items-center gap-2 border-t border-border px-3 py-1.5 text-xs text-muted-foreground"
+      className="order-last flex shrink-0 items-center justify-center gap-1.5 px-3 py-1.5 text-xs text-muted-foreground"
     >
-      <FadeLabel className="flex-1">{kind}</FadeLabel>
+      <FadeLabel>{kind}</FadeLabel>
       {children}
     </div>
   );

@@ -12,6 +12,7 @@ vi.mock('expo-camera', () => ({
   ),
 }));
 
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
   const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
@@ -77,13 +78,22 @@ describe('AddServerSheet', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
 
-  it('shows the scanned address and waits for confirmation before contacting it', async () => {
+  const paired = { ok: true, json: async () => ({ success: true, data: { token: 'paired' } }) };
+
+  it('pairs as soon as its own camera reads a code', async () => {
+    fetchMock.mockResolvedValueOnce(paired);
     const view = render(<AddServerSheet visible onClose={vi.fn()} />);
     fireEvent.click(view.getByText('Scan the code'));
     fireEvent.click(await view.findByText('Read QR'));
+    await waitFor(() => expect(useServersStore.getState().servers[0]?.host).toBe('https://studio.example'));
+  });
+
+  it('shows the address of a link from outside and waits for confirmation before contacting it', async () => {
+    const scan = { address: 'https://studio.example', code: 'ABC123' };
+    const view = render(<AddServerSheet visible scan={scan} onClose={vi.fn()} />);
     expect(view.getByText('https://studio.example')).toBeVisible();
     expect(fetchMock).not.toHaveBeenCalled();
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, data: { token: 'paired' } }) });
+    fetchMock.mockResolvedValueOnce(paired);
     fireEvent.click(view.getByTestId('add-server-sheet-pair'));
     await waitFor(() => expect(useServersStore.getState().servers[0]?.host).toBe('https://studio.example'));
   });

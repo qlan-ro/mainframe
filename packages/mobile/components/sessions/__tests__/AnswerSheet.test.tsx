@@ -6,6 +6,8 @@ import { AnswerSheet } from '../AnswerSheet';
 const host = { activate: vi.fn() };
 let focused = true;
 vi.mock('expo-router', () => ({ useIsFocused: () => focused }));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 vi.mock('react-native-teleport', () => ({ PortalHost: () => null }));
 vi.mock('../../chat/embed/TranscriptHost', () => ({ useTranscriptHost: () => host }));
 
@@ -20,7 +22,6 @@ it('advances through short requests and closes when only a plan remains', () => 
   expect(screen.getByText('1 of 2 waiting')).toBeVisible();
   view.rerender(<Inbox waiting={['Plan', 'B']} />);
   expect(screen.getByText('B')).toBeVisible();
-  expect(screen.getByText('1 of 1 waiting')).toBeVisible();
   view.rerender(<Inbox waiting={['Plan']} />);
   expect(screen.queryByText('Open session')).toBeNull();
 });

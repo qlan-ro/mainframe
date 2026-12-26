@@ -20,12 +20,12 @@ it('joins one project across workers: coordinator, bots, then sessions by recenc
   world.sessions = [session('scratch', 'Loose idea', 0, { projectId: 'mainframe-no-project', noProject: true })];
   const view = render(<ProjectsScreen />);
   const push = vi.spyOn(router, 'push');
-  fireEvent.click(await screen.findByText('Personal'));
-  view.rerender(<ProjectScreen />);
-  expect(push).toHaveBeenCalledWith({ pathname: '/(tabs)/projects/[project]', params: { project: 'personal' } });
-  expect(rowsIn('project-group-personal')).toHaveLength(2);
-  fireEvent.click(screen.getByTestId('nav-bar-back'));
-  view.rerender(<ProjectsScreen />);
+  fireEvent.click(await screen.findByTestId('conversation-south-aide'));
+  expect(push).toHaveBeenCalledWith({
+    pathname: '/conversation',
+    params: expect.objectContaining({ workerId: 'south', chatId: 'aide' }),
+  });
+  expect(rowsIn('project-summary-personal')).toHaveLength(2);
   fireEvent.click(await screen.findByText('Other sessions'));
   view.rerender(<ProjectScreen />);
   expect(rowsIn('project-group-other')[0]).toMatch(/^Other sessions, Loose idea/);
@@ -161,7 +161,7 @@ it('offers a way back to a worker when all are disconnected and no projects are 
   useServersStore.setState({ disconnected: ['north', 'south'] });
   const push = vi.spyOn(router, 'push');
   render(<ProjectsScreen />);
-  fireEvent.click(await screen.findByText('Connect north'));
+  fireEvent.click(await screen.findByRole('button', { name: 'north is disconnected. Connect' }));
   expect(push).toHaveBeenCalledWith({ pathname: '/(tabs)/settings/worker/[id]', params: { id: 'north' } });
 });
 
@@ -185,9 +185,5 @@ it('names waiting requests in both lists and gives an unlisted bot an idle state
   fireEvent.click(screen.getByText('Garden north'));
   view.rerender(<ProjectScreen />);
   expect(screen.getByTestId('conversation-north-ideas')).toHaveTextContent('Permission');
-  fireEvent.click(screen.getByTestId('nav-bar-back'));
-  view.rerender(<ProjectsScreen />);
-  fireEvent.click(screen.getByText('Personal'));
-  view.rerender(<ProjectScreen />);
-  expect(screen.getByTestId('conversation-north-aide')).toHaveTextContent('Idle');
+  expect(screen.getByTestId('conversation-north-home')).toHaveTextContent('Idle');
 });

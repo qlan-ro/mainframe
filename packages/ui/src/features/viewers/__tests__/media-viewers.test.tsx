@@ -40,14 +40,9 @@ beforeEach(() => {
 });
 
 it.each([
-  ['image', <ImageViewer src={null} path="/a/photo.png" />, 'Loading the picture…', 'PNG · Loading…'],
-  ['svg', <SvgViewer content={null} path="/a/icon.svg" />, 'Loading the picture…', 'SVG · Loading…'],
-  [
-    'pdf',
-    <PdfViewer base64={null} mimeType="application/pdf" path="/a/spec.pdf" />,
-    'Loading the PDF…',
-    'PDF · Loading…',
-  ],
+  ['image', <ImageViewer src={null} path="/a/photo.png" />, 'Loading the picture…', 'Loading…'],
+  ['svg', <SvgViewer content={null} path="/a/icon.svg" />, 'Loading the picture…', 'Loading…'],
+  ['pdf', <PdfViewer base64={null} mimeType="application/pdf" path="/a/spec.pdf" />, 'Loading the PDF…', 'Loading…'],
 ])('the %s viewer says it is loading until its file arrives', (kind, viewer, placeholder, status) => {
   render(viewer);
   const root = screen.getByTestId(`viewer-${kind}`);
@@ -62,10 +57,14 @@ it('an image reports its size once loaded, and can zoom from Fit', () => {
   render(<ImageViewer src={PNG} path="/a/photo.png" />);
   const image = screen.getByTestId('viewer-image').querySelector('img')!;
   expect(image).toHaveAttribute('src', PNG);
-  expect(footer()).toHaveTextContent('PNG · Loading…');
+  expect(footer()).toHaveTextContent('Loading…');
+  Object.defineProperties(screen.getByTestId('viewer-image'), {
+    clientWidth: { value: 432 },
+    clientHeight: { value: 1000 },
+  });
   Object.defineProperties(image, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } });
   fireEvent.load(image);
-  expect(footer()).toHaveTextContent('PNG · 800×6006 KB · fit to window');
+  expect(footer()).toHaveTextContent('800×600, 6 KB, 50%');
 
   const [zoomIn, zoomOut] = ['viewer-image-zoom-in', 'viewer-image-zoom-out'].map((id) => screen.getByTestId(id));
   expect(zoomIn).toBeEnabled();
@@ -100,7 +99,7 @@ it('an SVG previews as an image, opens its source read-only, and keeps its notes
   expect(selected()).toEqual(['true', 'false']);
   expect(image()).toHaveAttribute('src', 'blob:file');
   expect(screen.queryByTestId('editor')).toBeNull();
-  expect(footer()).toHaveTextContent('SVG · viewBox 0 0 10 1010×10 · 0.1 KB');
+  expect(footer()).toHaveTextContent('10×10, 0.1 KB');
 
   choose('viewer-svg-source-toggle');
   expect(selected()).toEqual(['false', 'true']);
@@ -123,9 +122,9 @@ it('an SVG previews as an image, opens its source read-only, and keeps its notes
 });
 
 it.each([
-  ['no size', '<svg xmlns="http://www.w3.org/2000/svg"><path stroke-width="2"/></svg>', 'SVG0.1 KB'],
-  ['a width and height only', "<svg width='24' height='12'></svg>", 'SVG24×12 · 0 KB'],
-  ['a relative width', '<svg width="100%" viewBox="0,0,96,48"></svg>', 'SVG · viewBox 0,0,96,4896×48 · 0 KB'],
+  ['no size', '<svg xmlns="http://www.w3.org/2000/svg"><path stroke-width="2"/></svg>', '0.1 KB'],
+  ['a width and height only', "<svg width='24' height='12'></svg>", '24×12, 0 KB'],
+  ['a relative width', '<svg width="100%" viewBox="0,0,96,48"></svg>', '96×48, 0 KB'],
 ])('an SVG with %s is not "loading"', (_, svg, text) => {
   render(<SvgViewer content={svg} path="/a/icon.svg" />);
   expect(footer()).toHaveTextContent(text);
@@ -136,7 +135,7 @@ it('a PDF embeds inline and opens in its default app', () => {
   const openPath = vi.spyOn(getHost().fs, 'openPath').mockResolvedValue(undefined);
   render(<PdfViewer base64={btoa('%PDF-1.4'.repeat(256))} mimeType="application/pdf" path="/a/spec.pdf" />);
   expect(screen.getByLabelText('PDF viewer')).toHaveAttribute('src', 'blob:file');
-  expect(footer()).toHaveTextContent('PDF · 2 KB');
+  expect(footer()).toHaveTextContent('2 KB');
   fireEvent.click(screen.getByTestId('viewer-pdf-fallback'));
   expect(openPath).toHaveBeenCalledWith('/a/spec.pdf');
 });

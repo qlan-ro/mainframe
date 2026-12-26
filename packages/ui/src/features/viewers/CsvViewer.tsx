@@ -6,7 +6,9 @@ import { CsvTable, type SortState } from './CsvTable';
 import { CsvSource } from './CsvSource';
 import { ViewerShell } from './ViewerShell';
 import { Segmented } from '@/components/ui/segmented';
-import { splitCsvStatus } from './viewer-status';
+import { Button } from '@/components/ui/button';
+import { Hint } from '@/components/ui/hint';
+import { tableStatus } from './viewer-status';
 import { useFileTabNotes } from '@/features/editor/inline-comments/use-file-notes';
 
 interface CsvViewerProps {
@@ -72,16 +74,19 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
   const totalRows = parsed?.rows.length ?? 0;
   const cols = parsed?.headers.length ?? 0;
 
-  const { left: statusLeft, right: statusRight } = splitCsvStatus({
-    rows: totalRows,
-    cols,
-    filtered: filter.trim() ? displayRows.length : undefined,
-    total: filter.trim() ? totalRows : undefined,
-  });
-
-  // Filter chip — lives in the ViewerShell header actions slot, hidden in
-  // Source where there is nothing to filter.
-  const filterChip = mode === 'preview' && filtering && (
+  const filterControl = !filtering ? (
+    <Hint label="Filter rows">
+      <Button
+        data-testid="viewer-filter"
+        aria-label="Filter rows"
+        variant="ghost"
+        size="icon-xs"
+        onClick={() => setFiltering(true)}
+      >
+        <Search />
+      </Button>
+    </Hint>
+  ) : (
     <div className="inline-flex h-5 items-center gap-1 rounded-sm bg-muted px-2 has-[input:focus-visible]:focus-line-inset">
       <Search className="size-2.5 shrink-0 text-muted-foreground" aria-hidden />
       <input
@@ -117,12 +122,10 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
   return (
     <ViewerShell
       path={path}
-      onFilter={mode === 'preview' ? () => setFiltering(true) : undefined}
-      status={statusLeft}
-      statusRight={statusRight}
+      status={parsed ? tableStatus({ rows: totalRows, cols, shown: displayRows.length }) : 'Loading…'}
       actions={
         <>
-          {filterChip}
+          {mode === 'preview' && filterControl}
           {toggle}
         </>
       }

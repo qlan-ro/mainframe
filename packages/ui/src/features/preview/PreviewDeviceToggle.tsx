@@ -20,6 +20,7 @@ export function PreviewDeviceToggle({ device, onChange }: { device: Device; onCh
       ref={ref}
       size="xs"
       variant="ghost"
+      className={phone ? 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary' : undefined}
       data-testid="preview-device-mobile"
       aria-label="Phone view"
       aria-pressed={phone}

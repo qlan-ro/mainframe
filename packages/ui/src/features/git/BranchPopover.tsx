@@ -35,12 +35,16 @@ export interface BranchPopoverProps {
   triggerLabel?: string;
 }
 
-const confirmSwitch = (branch: string) =>
-  requestGitConfirm({
+function confirmSwitch(branch: string, [first, ...rest]: string[]) {
+  const [who, whose, they] = rest.length
+    ? [`“${first}” and ${rest.length} more are`, 'Their', 'they work']
+    : [`“${first}” is`, 'Its', 'it works'];
+  return requestGitConfirm({
     title: `Switch to ${branch}?`,
-    body: 'An agent is working in this folder. Switching changes the files it is using.',
-    confirmLabel: 'Switch branch',
+    body: `${who} working in this folder. ${whose} files will change while ${they}.`,
+    confirmLabel: 'Switch',
   });
+}
 
 export function BranchPopover(props: BranchPopoverProps) {
   const { port, projectId, chatId, folder } = props;
@@ -83,8 +87,9 @@ function ScopedPopover({
   const refresh = useBranchRefresh({ port, projectId, folder, chatId }, open, loadBranches);
   const [trial, setTrial] = useState<{ branch: string; files: ConflictFile[] } | null>(null);
   const [started, setStarted] = useState(false);
+  const { working } = sessions;
   // One question, the caller's own when it has one. Without a question the checkout starts at once: a send waits for it.
-  const maySwitch = mayCheckout ?? (sessions.working ? confirmSwitch : undefined);
+  const maySwitch = mayCheckout ?? (working.length ? (branch: string) => confirmSwitch(branch, working) : undefined);
 
   const { dialog, setDialog, submit } = useBranchDialog();
   const [conflictOpen, setConflictOpen] = useState(false);

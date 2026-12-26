@@ -186,11 +186,11 @@ it('opens phone settings when blocked and checks again on return', async () => {
   permission.mockResolvedValueOnce({ status: 'denied' });
   const open = vi.spyOn(Linking, 'openSettings');
   render(<PhonePermission />);
-  expect(await screen.findByText('Blocked on this phone')).toBeVisible();
+  expect(await screen.findByText('Notifications blocked')).toBeVisible();
   fireEvent.click(screen.getByText('Open Settings'));
   expect(open).toHaveBeenCalled();
   await act(async () => {
     (AppState as unknown as { emit: (s: string) => void }).emit('active');
   });
-  expect(screen.queryByText('Blocked on this phone')).toBeNull();
+  expect(screen.queryByText('Notifications blocked')).toBeNull();
 });

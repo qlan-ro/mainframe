@@ -3,6 +3,7 @@ import { useEffect, useId } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { PortalHost } from 'react-native-teleport';
 import type { SessionRowVM } from '../SessionRow';
+import { SheetTitle } from '../ui/sheet';
 import { Text } from '../ui/text';
 import { useTranscriptHost } from '../chat/embed/TranscriptHost';
 import { TranscriptFailure } from '../chat/embed/TranscriptFailure';
@@ -32,18 +33,13 @@ export function AnswerSheet({ id, rows, select, open }: Props) {
       <View className="flex-1 justify-end bg-mv-scrim">
         <Pressable accessible={false} className="flex-1" onPress={() => select(null)} />
         <View className="overflow-hidden rounded-t-r13 bg-mv-content" style={{ height: '72%' }}>
-          <View className="flex-row items-center gap-2 px-4">
-            <View className="flex-1 py-3">
-              <Text className="text-mv-13 text-mv-text-2">
+          <View className="pt-3">
+            <SheetTitle title={row.title} oneLine onClose={() => select(null)} testID="answer-sheet-title" />
+            {waiting.length > 1 && (
+              <Text className="px-5 pb-2 text-right text-mv-13 text-mv-text-3">
                 {waiting.indexOf(row) + 1} of {waiting.length} waiting
               </Text>
-              <Text className="text-mv-16 font-semibold text-mv-text" numberOfLines={1}>
-                {row.title}
-              </Text>
-            </View>
-            <Pressable accessibilityRole="button" className="min-h-11 justify-center" onPress={() => select(null)}>
-              <Text className="text-mv-accent">Close</Text>
-            </Pressable>
+            )}
           </View>
           <View className="flex-1">
             <PortalHost name={name} style={{ flex: 1 }} />

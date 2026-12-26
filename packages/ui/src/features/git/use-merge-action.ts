@@ -34,11 +34,12 @@ function confirmUnchecked(
   });
 }
 
+/** Git merges around uncommitted files, or refuses before it touches anything. */
 function confirmDirty(branch: string, current: string | undefined, count: number): Promise<boolean> {
   return requestGitConfirm({
     title: `Merge this branch into ${current}?`,
     name: branch,
-    body: `The branches have no conflicts. You have ${count} uncommitted file${count === 1 ? '' : 's'}. Git may stop if the merge would overwrite your work.`,
+    body: `No conflicts. ${count === 1 ? '1 uncommitted file stays as it is' : `${count} uncommitted files stay as they are`}.`,
     confirmLabel: 'Merge',
   });
 }
