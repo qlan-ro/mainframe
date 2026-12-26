@@ -4,6 +4,8 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { shortcutAction } from '@/features/shortcuts/action-store';
 import { useIndexHintsStore } from '@/features/shortcuts/index-hints';
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { buildLocalTarget } from '@/lib/daemon/local-target';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUnreadStore } from '@/store/unread-store';
 
@@ -22,6 +24,7 @@ const LOOSE: Partial<SessionCustom> = { projectId: 'scratch', noProject: true };
 const open = { web: false, api: false };
 
 afterEach(() => {
+  setActiveDaemon(buildLocalTarget(0));
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -120,7 +123,14 @@ it('says what waits in a folded project that lists nothing, and opens it', async
   await waitFor(() => expect(list.mainId).toBe('alpha'));
 });
 
+it('keeps waiting visible on this Mac while it reconnects', async () => {
+  useSidebarPrefs.setState({ folded: open });
+  await show({ offline: true, chats: { alpha: { ...WEB, hasPending: true } } });
+  expect(within(row('alpha')!).getByTestId('sessions-row-status')).toHaveAttribute('data-status', 'needs-you');
+});
+
 it('shows an unreachable worker’s chats as offline, without counting them as waiting', async () => {
+  setActiveDaemon({ id: 'remote', kind: 'remote', label: 'Worker', baseUrl: 'https://worker.invalid', token: null });
   useSidebarPrefs.setState({ folded: { web: false }, activityInFolded: false });
   await show({ offline: true, chats: { alpha: { ...WEB, hasPending: true }, beta: { ...API, hasPending: true } } });
   expect(within(row('alpha')!).getByTestId('sessions-row-status')).toHaveAttribute('data-status', 'offline');
