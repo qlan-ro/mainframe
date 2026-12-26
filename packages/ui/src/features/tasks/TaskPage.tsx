@@ -37,7 +37,7 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
         if (!open) close();
       }}
     >
-      <DialogContent data-testid="tasks-read" className="flex flex-col max-h-[85vh]">
+      <DialogContent data-testid="tasks-read" className="flex max-h-[85vh] flex-col sm:max-w-lg">
         <div className="pr-6 min-w-0">
           <DialogTitle fade>{todo.title}</DialogTitle>
           <DialogDescription className="wrap-anywhere max-h-14 overflow-auto">

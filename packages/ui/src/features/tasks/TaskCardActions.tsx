@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 import type { Todo, TodoStatus } from '@/lib/api/todos';
 import { useGitHubSyncStore } from './github/use-github-sync-store';
 import { runOrToast } from './github/run-or-toast';
@@ -34,13 +35,21 @@ export function TaskCardActions({ todo, menu, onMenu, onMove, onDelete, onStartS
       {session ? (
         <SessionLink id={session} timed />
       ) : (
-        <span className="group-hover:hidden group-focus-within:hidden">{relativeTime(todo.updated_at)}</span>
+        <span className={cn('group-hover:hidden group-focus-within:hidden', menu && 'hidden')}>
+          {relativeTime(todo.updated_at)}
+        </span>
       )}
-      <div className="flex items-center max-w-0 overflow-hidden group-hover:max-w-none group-focus-within:max-w-none">
+      <div
+        className={cn(
+          'flex max-w-0 items-center overflow-hidden group-focus-within:max-w-none group-hover:max-w-none',
+          menu && 'max-w-none',
+        )}
+      >
         {!session && todo.status !== 'done' && (
           <Button
             size="xs"
             variant="ghost"
+            className="focus-visible:focus-line-inset"
             busy={busy}
             aria-label="Start session"
             data-testid={prefix + 'start-' + todo.number}
@@ -55,6 +64,7 @@ export function TaskCardActions({ todo, menu, onMenu, onMove, onDelete, onStartS
             <Button
               size="icon-xs"
               variant="ghost"
+              className="focus-visible:focus-line-inset"
               aria-label="Task actions"
               data-testid={prefix + 'menu-' + todo.number}
             >

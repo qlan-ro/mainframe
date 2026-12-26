@@ -59,7 +59,7 @@ export function SessionLink({ id, timed = false }: { id: string; timed?: boolean
     <Button
       variant="ghost"
       size="xs"
-      className="group/session"
+      className={cn('group/session gap-1.5', timed && '-mr-2 group-focus-within:mr-0 group-hover:mr-0')}
       data-session-link=""
       data-testid={`task-open-session-${id}`}
       onClick={(event) => {
@@ -69,14 +69,12 @@ export function SessionLink({ id, timed = false }: { id: string; timed?: boolean
     >
       {state ? <StateWord state={state} /> : unread ? <NewReply /> : 'Open session'}
       {timed && time && (
-        <span className="grid justify-items-end font-normal text-muted-foreground tabular-nums *:col-start-1 *:row-start-1">
-          <span className={cn(told && 'group-hover/session:invisible group-focus-visible/session:invisible')}>
-            {time}
-          </span>
+        <span className="font-normal text-muted-foreground tabular-nums">
+          <span className={cn(told && 'group-hover/session:hidden group-focus-visible/session:hidden')}>{time}</span>
           {told && (
             <span
               aria-hidden
-              className="invisible font-medium text-accent-ink group-hover/session:visible group-focus-visible/session:visible"
+              className="hidden font-medium text-accent-ink group-hover/session:inline group-focus-visible/session:inline"
             >
               Open
             </span>
