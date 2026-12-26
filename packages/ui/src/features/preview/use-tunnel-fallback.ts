@@ -52,7 +52,7 @@ export function useTunnelFallback({
     }
     if (tunnelFailed && !toastedRef.current) {
       toastedRef.current = true;
-      mfToast.error(`Preview tunnel unavailable — ${tunnelError ?? 'timed out'}`);
+      mfToast.error('Couldn’t open the tunnel to this page', { description: tunnelError ?? 'It took too long.' });
     }
   }, [tunnelFailed, tunnelError, status]);
 

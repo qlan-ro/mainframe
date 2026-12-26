@@ -44,7 +44,7 @@ describe('InlineCommentWidget', () => {
   ])('Add to message works only with text (text=$text)', async ({ text, enabled }) => {
     const onSave = vi.fn();
     render(<InlineCommentWidget {...defaultProps} text={text} onSave={onSave} />);
-    expect((screen.getByTestId('editor-comment-widget-save') as HTMLButtonElement).disabled).toBe(!enabled);
+    expect(screen.getByTestId('editor-comment-widget-save').hasAttribute('aria-disabled')).toBe(!enabled);
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Add to message' }));
     expect(onSave).toHaveBeenCalledTimes(enabled ? 1 : 0);

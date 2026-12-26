@@ -241,7 +241,7 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
             <ContextMenuItem
               data-testid="editor-context-menu-go-to-def"
               onSelect={() => void handleGoToDefinition()}
-              disabled={!lspAvailable}
+              disabledReason={lspAvailable ? undefined : 'Mainframe can’t follow code in this file yet'}
             >
               <Code2 className="text-muted-foreground" />
               Go to definition
@@ -251,7 +251,7 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
             <ContextMenuItem
               data-testid="editor-context-menu-find-refs"
               onSelect={() => void handleFindReferences()}
-              disabled={!lspAvailable}
+              disabledReason={lspAvailable ? undefined : 'Mainframe can’t follow code in this file yet'}
             >
               <Search className="text-muted-foreground" />
               Find all references

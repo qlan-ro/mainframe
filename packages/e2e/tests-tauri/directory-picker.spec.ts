@@ -21,7 +21,6 @@
  *   directory-picker[-*]                 — DirectoryPickerModal, PickerTree and RecentDirs;
  *                                          `-row-<path>`, `-recent-<path>` and
  *                                          `-node-empty-<path>` carry the absolute path
- *   dialog-close                         — the stock close button every dialog shares;
  *                                          scope it to the picker root
  *
  * THE DYING DIALOG SCRIM — hence `openCreateProjectDialog` waits for scrims first. A
@@ -258,7 +257,7 @@ test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
 
   test('the built-in Close button dismisses the picker without listing a folder', async () => {
     const { page } = app;
-    await page.getByTestId('directory-picker').getByTestId('dialog-close').click();
+    await page.getByTestId('directory-picker-cancel').click();
 
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('project-folder-remove-0')).toHaveCount(0);

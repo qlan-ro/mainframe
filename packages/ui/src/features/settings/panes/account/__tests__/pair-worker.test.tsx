@@ -168,7 +168,7 @@ describe('re-pairing the active daemon', () => {
   const lostToken = () => vi.spyOn(host.daemons, 'getToken').mockResolvedValue(null);
   it.each([
     ['the code is rejected', STUDIO, rejected, 'This code didn’t work. Check it, or generate a new one.', OLD_TOKEN],
-    ['the network fails', STUDIO, offline, 'Re-pair', OLD_TOKEN],
+    ['the network fails', STUDIO, offline, 'Couldn’t reach the worker. Check that it is on.', OLD_TOKEN],
     ['the host is refused', LAN, () => {}, /^Plain http works only on this machine/, OLD_TOKEN],
     ['the keyring returns no token', STUDIO, lostToken, 'Paired with Studio Mac', null],
   ])('keeps the live token and the marker when %s', async (_when, daemon, arrange, shows, stored) => {

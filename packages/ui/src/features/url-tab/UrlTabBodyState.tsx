@@ -4,7 +4,6 @@
  * Mirrors `PreviewBodyState`'s frames so the two tab kinds read as one surface.
  */
 import type { ReactNode, RefObject } from 'react';
-import { Loader2 } from 'lucide-react';
 import { StateRow } from '@/features/shared/StateRow';
 import type { UrlTabTarget } from './resolve-url-target';
 
@@ -78,10 +77,7 @@ export function UrlTabBodyState({ target, device, anchorRef, onRetry, suggestion
   if (target.kind === 'pending') {
     return (
       <MessageBody testId="url-tab-body-pending">
-        <div className="flex items-center gap-2">
-          <Loader2 className="size-3 animate-spin text-muted-foreground" />
-          <span className="text-xs text-muted-foreground">Starting a tunnel for port {target.port}…</span>
-        </div>
+        <StateRow state="loading" message={`Starting a tunnel for port ${target.port}…`} />
       </MessageBody>
     );
   }

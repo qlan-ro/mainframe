@@ -11,6 +11,7 @@
  *
  * data-testid: "diff-tab" on root.
  */
+import { CenteredState } from '@/features/shared/CenteredState';
 import { useCallback, useEffect, useState } from 'react';
 import { inferLanguage } from '@/lib/editor/file-types';
 import { getWorkingDiff } from '@/lib/api/git';
@@ -91,16 +92,16 @@ export function DiffTab({ path, original: origProp, modified: modProp }: DiffTab
 
   if (fetchState.status === 'unavailable') {
     return (
-      <div data-testid="diff-tab" className="flex h-full items-center justify-center text-sm text-muted-foreground">
-        No diff available — this file has no uncommitted changes.
+      <div data-testid="diff-tab" className="h-full">
+        <CenteredState state="empty" message="This file has no uncommitted changes." />
       </div>
     );
   }
 
   if (fetchState.status === 'loading') {
     return (
-      <div data-testid="diff-tab" className="flex h-full items-center justify-center text-sm text-muted-foreground">
-        Loading diff…
+      <div data-testid="diff-tab" className="h-full">
+        <CenteredState state="loading" message="Loading the changes…" />
       </div>
     );
   }

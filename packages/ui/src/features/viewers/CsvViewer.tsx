@@ -1,3 +1,4 @@
+import { CenteredState } from '@/features/shared/CenteredState';
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { parseCsv, isNumericColumn, type CsvRow } from './csv-parser';
@@ -128,11 +129,11 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
     >
       <div data-testid="viewer-csv" className="flex h-full flex-col">
         {content === null ? (
-          <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading…</div>
+          <CenteredState state="loading" message="Loading the table…" />
         ) : mode === 'source' ? (
           <CsvSource content={content} path={path} model={model} />
         ) : !parsed || parsed.headers.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">No data</div>
+          <CenteredState state="empty" message="This table is empty." />
         ) : (
           <CsvTable
             headers={parsed.headers}

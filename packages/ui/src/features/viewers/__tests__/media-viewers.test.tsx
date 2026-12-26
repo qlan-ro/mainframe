@@ -40,9 +40,14 @@ beforeEach(() => {
 });
 
 it.each([
-  ['image', <ImageViewer src={null} path="/a/photo.png" />, 'Loading image…', 'PNG · Loading…'],
-  ['svg', <SvgViewer content={null} path="/a/icon.svg" />, 'Loading…', 'SVG · Loading…'],
-  ['pdf', <PdfViewer base64={null} mimeType="application/pdf" path="/a/spec.pdf" />, 'Loading…', 'PDF · Loading…'],
+  ['image', <ImageViewer src={null} path="/a/photo.png" />, 'Loading the picture…', 'PNG · Loading…'],
+  ['svg', <SvgViewer content={null} path="/a/icon.svg" />, 'Loading the picture…', 'SVG · Loading…'],
+  [
+    'pdf',
+    <PdfViewer base64={null} mimeType="application/pdf" path="/a/spec.pdf" />,
+    'Loading the PDF…',
+    'PDF · Loading…',
+  ],
 ])('the %s viewer says it is loading until its file arrives', (kind, viewer, placeholder, status) => {
   render(viewer);
   const root = screen.getByTestId(`viewer-${kind}`);

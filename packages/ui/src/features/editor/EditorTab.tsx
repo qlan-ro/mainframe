@@ -1,3 +1,4 @@
+import { CenteredState } from '@/features/shared/CenteredState';
 import { useCallback, useRef, useState, type RefObject } from 'react';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
@@ -99,7 +100,7 @@ function useFileEditor(props: EditorFileProps) {
   const { projectId, chatId, draftFolder, projectPath } = identity;
   const port = useDaemonPort();
   const base = identity.worktreePath ?? projectPath;
-  const { state, reload, bufferKey, writePath } = useEditorSource(
+  const { state, reload, retryLoad, bufferKey, writePath } = useEditorSource(
     { path, projectId, chatId, draftFolder, port, tabId, base },
     props.bufferKey,
     openRequest,
@@ -136,18 +137,27 @@ function useFileEditor(props: EditorFileProps) {
   );
   const documentKey = isHtmlFile(path) ? bufferKey : undefined;
   const historyRef = edits.readOnly ? undefined : props.historyRef;
-  return { state, buffer, historyRef, documentKey, viewRef, watch, lspConfig, lsp, edits, saveError };
+  return { state, retryLoad, buffer, historyRef, documentKey, viewRef, watch, lspConfig, lsp, edits, saveError };
 }
 
 function EditorFile(props: EditorFileProps) {
   const { path } = props;
   const editor = useFileEditor(props);
-  const { state, watch, saveError } = editor;
+  const { state, watch, saveError, retryLoad } = editor;
   if (state.status !== 'ready') {
-    const ink = state.status === 'error' ? 'text-fail' : 'text-muted-foreground';
     return (
-      <div data-testid="editor-tab" className={`flex h-full items-center justify-center text-sm ${ink}`}>
-        {state.status === 'error' ? state.message : 'Loading…'}
+      <div data-testid="editor-tab" className="h-full">
+        {state.status === 'error' ? (
+          <CenteredState
+            state="failed"
+            message="Couldn’t open this file"
+            reason={state.message}
+            onRetry={retryLoad}
+            testId="editor-retry"
+          />
+        ) : (
+          <CenteredState state="loading" message="Loading the file…" onRetry={retryLoad} testId="editor-retry" />
+        )}
       </div>
     );
   }

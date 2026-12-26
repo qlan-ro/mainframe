@@ -103,7 +103,12 @@ export function InlineCommentWidget({
               Remove
             </Button>
           )}
-          <Button data-testid="editor-comment-widget-save" size="xs" onClick={handleSave} disabled={!text.trim()}>
+          <Button
+            data-testid="editor-comment-widget-save"
+            size="xs"
+            onClick={handleSave}
+            disabledReason={text.trim() ? undefined : 'Write a comment first'}
+          >
             Add to message
           </Button>
         </div>

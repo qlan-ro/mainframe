@@ -15,11 +15,11 @@ export function PreviewCaptureCluster({
     <Hint label="Click an element, drag a region or press Enter for the page. Escape to finish.">
       <Button
         size="xs"
-        variant={inspectActive ? 'secondary' : 'outline'}
+        variant="outline"
         className={inspectActive ? 'text-primary' : undefined}
         data-testid="preview-toolbar-inspect"
         aria-pressed={inspectActive}
-        disabled={!isRunning}
+        disabledReason={isRunning ? undefined : 'Start the server first'}
         onClick={onInspectClick}
       >
         <Crosshair />

@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
 import { ChevronRight, ArrowUp, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -55,7 +56,7 @@ export function FolderList({ root, loading, paths, picked, existing, choose, nav
             variant="ghost"
             className="flex-1 min-w-0 justify-start"
             data-testid={'directory-picker-row-' + path}
-            disabled={existing?.includes(path)}
+            disabledReason={existing?.includes(path) ? 'It is already in this project' : undefined}
             aria-pressed={picked.includes(path)}
             onClick={() => choose(path)}
             onKeyDown={(e) => {
@@ -63,8 +64,7 @@ export function FolderList({ root, loading, paths, picked, existing, choose, nav
             }}
           >
             {picked.includes(path) && <Check />}
-            <span className="truncate">{folderName(path)}</span>
-            {existing?.includes(path) && 'In this project'}
+            <FadeLabel>{folderName(path)}</FadeLabel>
           </Button>
           <Button
             variant="ghost"
@@ -79,7 +79,7 @@ export function FolderList({ root, loading, paths, picked, existing, choose, nav
       ))}
       {!loading && !matches.length && (
         <p data-testid="directory-picker-empty" className="py-4 text-center text-sm text-muted-foreground">
-          {query ? 'No matching folders.' : 'No folders here.'}
+          {query ? 'No folder has this in its name.' : 'No folders here.'}
         </p>
       )}
     </div>

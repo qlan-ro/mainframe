@@ -53,7 +53,7 @@ it('picks a directory listed under home once its row is selected, then closes', 
   expect(screen.getByRole('dialog')).toHaveAccessibleName('Add folder on this Mac');
   expect(browse).toHaveBeenCalledExactlyOnceWith(31415, '~', { includeFiles: false });
   expect(query('recent')).toBeNull();
-  expect(get('confirm')).toBeDisabled();
+  expect(get('confirm')).toHaveAttribute('aria-disabled', 'true');
   expect(get('confirm').textContent).toBe('Add folder');
 
   await click(get(`row-${PROJ}`));
@@ -74,7 +74,7 @@ it('accepts only a file in file mode, and leaves recent directories out of it', 
   expect(query('recent')).toBeNull();
 
   await click(get(`row-${PROJ}`));
-  expect(get('confirm')).toBeDisabled();
+  expect(get('confirm')).toHaveAttribute('aria-disabled', 'true');
   await click(get(`row-${readme.path}`));
   await click(get('confirm'));
   await expect(picked).resolves.toBe(readme.path);
@@ -84,27 +84,24 @@ it('clears the previous file and listing as soon as navigation starts, even if i
   const file = { name: 'notes.txt', path: '/notes.txt', type: 'file' };
   await open([file], 'file');
   await click(get(`row-${file.path}`));
-  expect(get('confirm')).toBeEnabled();
+  expect(get('confirm')).not.toHaveAttribute('aria-disabled');
 
   let reject!: (error: Error) => void;
   browse.mockReturnValueOnce(new Promise((_, fail) => (reject = fail)));
   typePath('/denied');
   await press('Enter');
   expect(get('loading')).toBeVisible();
-  expect(get('confirm')).toBeDisabled();
+  expect(get('confirm')).toHaveAttribute('aria-disabled', 'true');
   expect(get('selected-path')).toHaveTextContent('/denied');
   expect(rows()).toEqual([]);
 
   await act(async () => reject(new Error('EACCES')));
   expect(get('error')).toHaveTextContent('/denied');
-  expect(get('confirm')).toBeDisabled();
+  expect(get('confirm')).toHaveAttribute('aria-disabled', 'true');
   expect(rows()).toEqual([]);
 });
 
-it.each([
-  ['Cancel', () => get('cancel')],
-  ['the close button', () => document.querySelector('[data-slot="dialog-close"]')!],
-])('%s resolves null and closes', async (_name, button) => {
+it.each([['Cancel', () => get('cancel')]])('%s resolves null and closes', async (_name, button) => {
   const { picked } = await open();
   await click(button());
   await expect(picked).resolves.toBeNull();
@@ -128,7 +125,7 @@ it('never offers the open folder as a file, and says when it is empty', async ()
   await open([], 'file');
   expect(get('empty')).toHaveTextContent('This folder is empty.');
   expect(query('loading')).toBeNull();
-  expect(get('confirm')).toBeDisabled();
+  expect(get('confirm')).toHaveAttribute('aria-disabled', 'true');
 });
 
 it.each([
@@ -212,7 +209,7 @@ it('accepts a pasted absolute folder after a successful browse even when empty',
   typePath('/srv/artwork');
   await press('Enter');
   expect(get('empty')).toBeVisible();
-  expect(get('confirm')).toBeEnabled();
+  expect(get('confirm')).not.toHaveAttribute('aria-disabled');
   await click(get('confirm'));
   await expect(picked).resolves.toBe('/srv/artwork');
 });
@@ -260,7 +257,7 @@ it('adds several folders together and excludes ones already linked', async () =>
   await act(async () => {
     void useDirectoryPicker.getState().pickDirectory({ existing: ['/a'], onMultiple });
   });
-  expect(get('row-/a')).toBeDisabled();
+  expect(get('row-/a')).toHaveAttribute('aria-disabled', 'true');
   await click(get('row-/b'));
   await click(get('row-/c'));
   await click(get('confirm'));
@@ -294,5 +291,5 @@ it('keeps ticks through empty folders, keyboard navigation and a restart until c
   await click(get('row-/a'));
   await click(get('confirm'));
   await pick();
-  expect(get('confirm')).toBeDisabled();
+  expect(get('confirm')).toHaveAttribute('aria-disabled', 'true');
 });

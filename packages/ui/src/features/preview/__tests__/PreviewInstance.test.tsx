@@ -80,7 +80,7 @@ it('waits for the tunnel of a remote daemon, mounts it, and follows it to a new 
   await setStatus('running');
   renderPreview();
   expect(get('tunnel-pending')).toBeInTheDocument();
-  expect(get('url-open-browser')).toBeDisabled();
+  expect(get('url-open-browser')).toHaveAttribute('aria-disabled', 'true');
   expect(mount).not.toHaveBeenCalled();
 
   await act(async () => sandbox().setTunnelUrl(SCOPE, 'web', TUNNEL));
@@ -100,7 +100,7 @@ it('waits for the tunnel of a remote daemon, mounts it, and follows it to a new 
 
 it.each([
   ['cloudflared missing', 'cloudflared missing', 0],
-  ['timed out', null, 20_000],
+  ['It took too long.', null, 20_000],
 ])('shows a tunnel that failed (%s) over a console drawer, and toasts once', async (reason, error, after) => {
   vi.useFakeTimers();
   mocks.isLocal = false;
@@ -109,13 +109,13 @@ it.each([
   renderPreview();
   await act(() => vi.advanceTimersByTimeAsync(after));
   expect(get('body-tunnel-failed').textContent).toBe(
-    `Preview tunnel unavailable${error ?? ''}Process logs are in the console below`,
+    `Couldn’t open the tunnel to this page.${error ? ` ${error}` : ''}Process logs are in the console below`,
   );
   expect(query('body-running')).not.toBeInTheDocument();
   expect(mount).not.toHaveBeenCalled();
   expect(screen.getByTestId('run-console-drawer')).toBeInTheDocument();
   expect(screen.queryByTestId('run-console-pane')).not.toBeInTheDocument();
-  expect(mocks.toastError.mock.calls).toEqual([[`Preview tunnel unavailable — ${reason}`]]);
+  expect(mocks.toastError.mock.calls).toEqual([['Couldn’t open the tunnel to this page', { description: reason }]]);
 });
 
 it('refits the webview when the window resizes, until it unmounts', async () => {

@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Check, ChevronRight } from 'lucide-react';
@@ -37,7 +38,7 @@ export function RecentDirs({ query, filter, navigate, paths, picked, existing, o
         </Button>
       </div>
       <p className="px-3.5 py-1 text-xs font-medium text-muted-foreground">
-        {query ? (paths.length ? 'Matching folders' : 'No matching folders.') : 'Recent folders and projects'}
+        {query ? (paths.length ? 'Matching folders' : 'No folder has this in its name') : 'Recent folders and projects'}
       </p>
       {paths.map((path) => {
         const { name, parent } = splitPath(path);
@@ -56,10 +57,10 @@ export function RecentDirs({ query, filter, navigate, paths, picked, existing, o
             >
               {picked?.includes(path) && <Check />}
               {existing?.includes(path) && 'In this project'}
-              <span className="max-w-64 truncate font-medium text-muted-foreground group-hover:text-accent-foreground">
+              <FadeLabel className="max-w-64 shrink-0 font-medium text-muted-foreground group-hover:text-accent-foreground">
                 {name}
-              </span>
-              <span className="truncate font-mono text-xs text-muted-foreground/70">{parent}</span>
+              </FadeLabel>
+              <FadeLabel className="font-mono text-xs text-muted-foreground">{parent}</FadeLabel>
             </button>
             <Button
               size="icon"
