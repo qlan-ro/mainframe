@@ -77,9 +77,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   request.mockResolvedValue({ hits: [], skipped: 0, elapsedMs: 1 });
   workIn({ chatId: 'c1' });
-  listChats.mockResolvedValue(
-    threadItems.map(({ id, title }) => ({ id, title, projectId: 'p', adapterId: 'claude', status: 'active' })),
-  );
+  const chat = { projectId: 'p', adapterId: 'claude', status: 'active' };
+  listChats.mockResolvedValue(threadItems.map(({ id, title }) => ({ id, title, ...chat })));
   getGitStatus.mockResolvedValue([
     { path: 'src/a.ts', status: 'M' },
     { path: 'docs/b.md', status: '??' },

@@ -23,7 +23,7 @@ export function DraftSessionRow({ projectName = 'No project', selected, onSelect
         data-testid="sessions-draft-row"
         isActive={selected}
         onClick={onSelect}
-        className="gap-2.5 pr-2 text-body data-active:bg-chrome-selected data-active:font-normal data-active:hover:bg-chrome-selected"
+        className="gap-2.5 pr-2 group-has-data-[sidebar=menu-action]/menu-item:pr-2 text-body data-active:bg-chrome-selected data-active:font-normal data-active:hover:bg-chrome-selected"
       >
         <SquarePen className="text-ink-secondary" />
         <span data-testid="sessions-draft-row-title" className="shrink-0">
