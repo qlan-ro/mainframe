@@ -22,9 +22,14 @@ let items: Item[] = [];
 let mainThreadId = 'main';
 const switchToThread = vi.fn();
 const reload = vi.fn();
+const rename = vi.fn();
+const archive = vi.fn(async () => undefined);
 vi.mock('@assistant-ui/react', () => ({
   AuiProvider: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-  useAui: () => ({ threads: { switchToThread, reload, getState: () => ({ mainThreadId }) } }),
+  useAui: () => ({
+    threads: { switchToThread, reload, getState: () => ({ mainThreadId }) },
+    threadListItem: { rename, archive },
+  }),
   useAuiState: (select: (s: unknown) => unknown) =>
     select({ threads: { threadItems: items, mainThreadId }, threadListItem: items[0] }),
 }));
@@ -100,6 +105,8 @@ const body = ({
 );
 const listLoad = (state: { loaded?: boolean; failed?: boolean }) => act(() => useSessionListLoadState.setState(state));
 const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const openMenu = () => fireEvent.click(screen.getByTestId('workspace-actions-chat-kid'));
+const rows = () => String(screen.getAllByRole('menuitem').map((row) => row.textContent));
 const says = (text: string) => expect(screen.getByRole('status')).toHaveTextContent(text);
 
 beforeEach(() => {
@@ -124,11 +131,11 @@ it('is the whole chat of a fork: its actions, its own draft and files, and a way
   fireEvent.click(screen.getByTestId('thread'));
   stop();
   expect(paths).toEqual(['/wt/kid/src/a.ts']);
-  fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-kid'), { key: 'Enter' });
+  openMenu();
   expect(screen.getByTestId('side-toggle')).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('workspace-chat-promote-kid'));
   expect(switchToThread).toHaveBeenCalledWith('__LOCALID_1');
-  fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-kid'), { key: 'Enter' });
+  openMenu();
   await act(async () => fireEvent.click(screen.getByTestId('workspace-chat-export')));
   expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not export the transcript', { description: 'gone' });
   expect(screen.getByTestId('workspace-chat-export')).toBeEnabled();
@@ -144,6 +151,33 @@ it('is the whole chat of a fork: its actions, its own draft and files, and a way
   expect(declared()).toEqual([both, both, []]);
   view.unmount();
   expect(declared()).toEqual([[], [], []]);
+});
+
+it('has the menu the chat has in the main column, and acts on its own chat', async () => {
+  list({ parentChatId: 'main', projectId: 'p1', tags: [] });
+  render(body());
+  openMenu();
+  expect(rows()).toMatch(/^Pin,Rename,Tags,Fork.*,Open in the chat column,Search,Export chat as Markdown,Archive$/);
+  await act(async () => fireEvent.click(screen.getByText('Archive')));
+  expect(archive).toHaveBeenCalledOnce();
+
+  openMenu();
+  fireEvent.click(screen.getByText('Rename'));
+  pass(200);
+  const field = screen.getByTestId('sessions-rename-input');
+  expect(field).toHaveFocus();
+  fireEvent.change(field, { target: { value: 'Lock the queue' } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  expect(rename).toHaveBeenCalledExactlyOnceWith('Lock the queue');
+  expect(screen.getByTestId('workspace-actions-chat-kid')).toBeInTheDocument();
+});
+
+it('offers an archived chat only what still works for it', () => {
+  list();
+  items[0]!.status = 'archived';
+  render(body());
+  fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-kid'), { key: 'Enter' });
+  expect(rows()).toBe('Open in the chat column,Export chat as Markdown');
 });
 
 it.each([
@@ -168,7 +202,7 @@ it.each([
     render(body({ role: 'task' }));
     expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent('Delegated task · codex');
     expect(screen.getByTestId('workspace-chat-status-kid').dataset.status).toBe(shown);
-    fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-kid'), { key: 'Enter' });
+    openMenu();
     expect(screen.queryByTestId('side-toggle')).toBeNull();
     const stop = screen.queryByTestId('workspace-chat-stop-kid');
     if (stop) fireEvent.click(stop);
