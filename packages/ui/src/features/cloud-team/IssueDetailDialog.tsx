@@ -7,7 +7,7 @@ import { Separator } from '@/components/ui/separator';
 import { CloudAway } from '../cloud/CloudAway';
 import { useDiscardGuard } from '../shared/use-discard-guard';
 import { IssueSession } from '../tasks/shared/IssueSession';
-import { formatShortDate, memberNameByMembership } from './cloud-errors';
+import { formatShortDate, nameOrYou } from './cloud-errors';
 import { IssueComments } from './IssueComments';
 import { ConflictBanner, IssueFieldsForm } from './IssueFieldsForm';
 import { NOTHING_UNSENT, useReportUnsent, type Unsent } from './unsent';
@@ -117,10 +117,11 @@ function IssueDetailBody({
     <div className="grid gap-4">
       <IssueFieldsForm
         {...fields}
-        byline={`${project.name} · ${formatShortDate(issue.createdAt)} · ${issue.authorId === project.membershipId ? 'You' : memberNameByMembership(members, issue.authorId)}`}
+        byline={`${project.name} · ${formatShortDate(issue.createdAt)} · ${nameOrYou(members, issue.authorId, project.membershipId)}`}
         changed={edit.changed && !conflict}
         onCancel={() => edit.apply(edit.base)}
         members={members}
+        self={project.membershipId}
         saving={saving || !!conflict}
         notes={edit.notes}
         saveError={edit.error}
@@ -136,6 +137,7 @@ function IssueDetailBody({
           latest={conflict.latest}
           field={conflict.keys[0]!}
           members={members}
+          self={project.membershipId}
           busy={saving}
           onReload={() => edit.resolve(false)}
           onOverwrite={() => edit.resolve(true)}
@@ -153,6 +155,7 @@ function IssueDetailBody({
         issueId={issue.id}
         revision={revision}
         members={members}
+        self={project.membershipId}
         onChanged={onChanged}
         reportUnsent={reportComment}
       />

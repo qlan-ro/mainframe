@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { ISSUE_STATUS_LABELS, memberNameByMembership, UNASSIGNED, type IssueStatus } from './cloud-errors';
+import { ISSUE_STATUS_LABELS, memberLabel, nameOrYou, UNASSIGNED, type IssueStatus } from './cloud-errors';
 
 export function IssueFieldsForm({
   byline,
@@ -20,6 +20,7 @@ export function IssueFieldsForm({
   status,
   assigneeId,
   members,
+  self,
   saving,
   saveError,
   onTitleChange,
@@ -37,6 +38,8 @@ export function IssueFieldsForm({
   status: IssueStatus;
   assigneeId: string;
   members: readonly CloudMember[];
+  /** The reader's own membership. */
+  self: string;
   saving: boolean;
   saveError: string;
   onTitleChange: (value: string) => void;
@@ -138,7 +141,7 @@ export function IssueFieldsForm({
               {!hasCurrentAssignee && <SelectItem value={assigneeId}>Former member</SelectItem>}
               {members.map((member) => (
                 <SelectItem key={member.membershipId} value={member.membershipId}>
-                  {member.name}
+                  {memberLabel(member, self)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -187,6 +190,7 @@ export function ConflictBanner({
   latest,
   field,
   members,
+  self,
   busy,
   onReload,
   onOverwrite,
@@ -194,13 +198,14 @@ export function ConflictBanner({
   latest: CloudIssue;
   field: keyof IssueFields;
   members: readonly CloudMember[];
+  self: string;
   busy: boolean;
   onReload: () => void;
   onOverwrite: () => void;
 }) {
   const value =
     field === 'assigneeId'
-      ? memberNameByMembership(members, latest.assigneeId)
+      ? nameOrYou(members, latest.assigneeId, self)
       : field === 'status'
         ? ISSUE_STATUS_LABELS[latest.status]
         : latest[field] || 'No description';
