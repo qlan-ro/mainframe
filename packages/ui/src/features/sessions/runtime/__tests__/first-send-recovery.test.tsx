@@ -19,7 +19,7 @@ import {
   type,
   unsent,
 } from './sessions-runtime-fixture';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';

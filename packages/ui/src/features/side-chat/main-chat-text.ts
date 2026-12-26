@@ -1,5 +1,4 @@
 /** The main chat's words for a new side chat: its latest finished replies and what they answer, within a limit. */
-import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
 import { messageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
@@ -23,41 +22,56 @@ export interface MainChatText {
   until?: Date;
 }
 
+const BETWEEN = '\n\n';
+
 interface Finished {
+  /** Newest first, and only as many as the limit can take, plus one. */
   lines: string[];
   size: number;
   until?: Date;
 }
 
-function finished(messages: readonly TranscriptMessageLike[], state: ChatThreadState, rows: TurnRows): Finished {
-  const normal = messages.map(normalizeMessage);
+type Normal = ReturnType<typeof normalizeMessage>;
+
+/** Reads back from the newest message and stops once the limit is passed. */
+function finished(normal: readonly Normal[], state: ChatThreadState, rows: TurnRows): Finished {
   const { slices, turns } = buildTurns(normal, chatTurnScope({ ...state, turnRows: rows }));
-  const lines: string[] = [];
-  let end = 0;
-  let until: Date | undefined;
-  for (const message of normal) {
+  const read: Finished = { lines: [], size: 0 };
+  const add = (line: string) => {
+    read.size += line.length + (read.lines.length > 0 ? BETWEEN.length : 0);
+    read.lines.push(line);
+  };
+  for (let at = normal.length - 1; at >= 0 && read.size <= MAX_CHARS; at--) {
+    const message = normal[at]!;
     const meta = messageMeta(message);
-    if (message.role === 'user' && !meta?.hiddenPromptEvent && !meta?.pending && !meta?.queued) {
-      const text = meta?.cleanText ?? message.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
-      if (text) lines.push(`You: ${text}`);
-    }
     const slice = slices.get(message.id);
-    if (!slice || turns.get(slice.turnKey)?.running || meta?.errorText) continue;
-    const reply = slice.answer.flatMap(({ part }) => (part.type === 'text' ? [part.text] : [])).join('\n');
-    if (!reply) continue;
-    end = lines.push(`Assistant: ${reply}`);
-    until = message.createdAt;
+    if (slice && !turns.get(slice.turnKey)?.running && !meta?.errorText) {
+      const reply = slice.answer.flatMap(({ part }) => (part.type === 'text' ? [part.text] : [])).join('\n');
+      if (reply) {
+        add(`Assistant: ${reply}`);
+        read.until ??= message.createdAt;
+      }
+    }
+    // What nothing has answered yet is not part of a finished turn.
+    const asked = message.role === 'user' && !meta?.hiddenPromptEvent && !meta?.pending && !meta?.queued;
+    if (!asked || read.lines.length === 0) continue;
+    const text = meta?.cleanText ?? message.content.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+    if (text) add(`You: ${text}`);
   }
-  const kept = lines.slice(0, end);
-  return { lines: kept, size: kept.reduce((sum, line) => sum + line.length, 0), until };
+  return read;
 }
 
-function newest({ lines, until }: Finished, more: boolean): MainChatText {
-  let left = MAX_CHARS;
-  let from = lines.length;
-  while (from > 0 && lines[from - 1]!.length <= left) left -= lines[--from]!.length;
-  const kept = from === lines.length ? lines.slice(-1).map((line) => line.slice(0, MAX_CHARS)) : lines.slice(from);
-  return { text: kept.join('\n\n'), cut: more || from > 0, until };
+/** At most `length` characters, never half of a pair. */
+function cutTo(line: string, length: number): string {
+  const last = line.charCodeAt(length - 1);
+  return line.slice(0, line.length > length && last >= 0xd800 && last <= 0xdbff ? length - 1 : length);
+}
+
+function newest({ lines, size, until }: Finished, more: boolean): MainChatText {
+  if (size <= MAX_CHARS) return { text: [...lines].reverse().join(BETWEEN), cut: more, until };
+  // The last line read is the one that passed the limit.
+  const kept = lines.length > 1 ? lines.slice(0, -1) : [cutTo(lines[0]!, MAX_CHARS)];
+  return { text: kept.reverse().join(BETWEEN), cut: true, until };
 }
 
 /** Reads above the loaded messages on a copy, so the main chat's own window and scroll position stay as they are. */
@@ -69,15 +83,16 @@ export async function readMainChat(controller: AcpChatController): Promise<MainC
   const older = new AcpItemAccumulator();
   const rows = new TurnRowBook();
   const converter = new TranscriptConverter();
-  let read = finished(state.messages, state, state.turnRows);
+  const loaded = state.messages.map(normalizeMessage);
+  let read = finished(loaded, state, state.turnRows);
   let { hasMore, floorItemId } = controller.liveHistory;
-  for (let page = 0; page < MAX_PAGES && hasMore && floorItemId && read.size < MAX_CHARS; page++) {
+  for (let page = 0; page < MAX_PAGES && hasMore && floorItemId && read.size <= MAX_CHARS; page++) {
     const copy = await controller.copyHistory(floorItemId, PAGE_ITEMS);
     if (!copy?.firstItemId || copy.stale || copy.firstItemId === floorItemId) break;
     older.prepend(copy.updates ?? []);
     rows.addHistory(copy.turnRows ?? [], 'above');
     const above = converter.convert(older.itemsInOrder, () => new Date(0)).filter(({ id }) => !shown.has(id));
-    read = finished([...above, ...state.messages], state, new Map([...rows.current, ...state.turnRows]));
+    read = finished([...above.map(normalizeMessage), ...loaded], state, new Map([...rows.current, ...state.turnRows]));
     ({ hasBefore: hasMore, firstItemId: floorItemId } = copy);
   }
   return newest(read, hasMore);

@@ -5,6 +5,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import type { Attachment } from '@assistant-ui/react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { takeStashedText } from '../../runtime/draft-stash';
 
 export interface Written {
   text: string;
@@ -39,11 +40,13 @@ export function writtenNow(): (Written & { threadId: string })[] {
     .map(({ threadId, read }) => ({ threadId, ...(read() ?? { text: '', attachments: [] }) }));
 }
 
-/** Empties the field of a chat's composer and gives its text, for a quote added from another chat to stand under it. */
+/**
+ * Takes the text a chat's composer holds, on screen or closed, for a quote added from another chat to stand under it.
+ */
 export function takeText(threadId: string): string {
   const workerId = getActiveDaemon().id;
   const written = [...open].filter((composer) => composer.workerId === workerId && composer.threadId === threadId);
   const texts = written.map(({ read }) => read()?.text ?? '');
   for (const composer of written) composer.clearText();
-  return texts.filter(Boolean).join('\n\n');
+  return [takeStashedText(threadId), ...texts].filter(Boolean).join('\n\n');
 }
