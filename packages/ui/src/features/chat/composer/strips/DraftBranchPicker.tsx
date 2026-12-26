@@ -10,6 +10,7 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import { ChevronDown, FolderGit2, FolderPlus, Timer } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { BranchIcon } from '@/components/ui/glyphs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
@@ -49,7 +50,8 @@ export function DraftBranchPicker({
   const busy = active(actualFolder);
   const [open, setOpen] = useState(false);
   const [managing, setManaging] = useState(false);
-  const data = useBranchData(port, projectId, selectedFolder, actualFolder, open);
+  const offer = busy.length > 0 && draftEnvironment(draft).kind === 'local';
+  const data = useBranchData(port, projectId, selectedFolder, actualFolder, open || offer);
   const { branch: current, reload } = useProjectBranch(port, projectId, actualFolder, selectedFolder);
   const { handleCheckout } = useBranchActions({ port, projectId, folder: selectedFolder });
   const anchor = useRef<HTMLButtonElement>(null);
@@ -178,6 +180,17 @@ export function DraftBranchPicker({
           />
         </PopoverContent>
       </Popover>
+      {offer && current && canUseGit && (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          data-testid="composer-busy-worktree"
+          onClick={toggleNewWorktree}
+        >
+          Use a new worktree
+        </Button>
+      )}
     </>
   );
 }

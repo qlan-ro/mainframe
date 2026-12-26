@@ -198,7 +198,7 @@ function ProjectState({ projectId, draft }: { projectId: string; draft: DraftCfg
       </Head>
       {busy.length > 0 && (
         <p role="status" className="text-sm text-muted-foreground wrap-anywhere">
-          Also working in this folder — {busy.map((item) => item.title || 'Untitled session').join(', ')}
+          {busy.length} {busy.length === 1 ? 'session is' : 'sessions are'} working in this folder
         </p>
       )}
       {!inProjectWorkspace() && <StartFromTask projectId={projectId} />}
