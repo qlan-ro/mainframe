@@ -11,6 +11,8 @@ import { claimsFor, heldConversation } from '@/lib/conversation-focus';
 export function ConfirmDialogHost() {
   const pending = useConfirmBridge((s) => s.pending);
   const resolve = useConfirmBridge((s) => s.resolve);
+  const start = useConfirmBridge((s) => s.start);
+  const action = pending?.action;
   // Who asked, read before the dialog takes the focus: it counts as that conversation.
   const asker = useMemo(() => (pending ? heldConversation() : null), [pending]);
   return (
@@ -18,11 +20,18 @@ export function ConfirmDialogHost() {
       <ConfirmDialog
         open={pending != null}
         title={pending?.title ?? ''}
-        body={pending?.body}
-        confirmLabel={pending?.confirmLabel}
-        cancelLabel={pending?.cancelLabel}
-        destructive={pending?.destructive}
-        onConfirm={() => resolve(true)}
+        {...pending}
+        request={pending}
+        action={
+          action &&
+          (() => {
+            start();
+            return action();
+          })
+        }
+        onConfirm={() => {
+          if (pending === useConfirmBridge.getState().pending) resolve(true);
+        }}
         onCancel={() => resolve(false)}
         testid={pending?.testid ?? 'confirm-dialog'}
       />

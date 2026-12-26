@@ -44,7 +44,6 @@ function SelectionToolbarAction({
   return (
     <Button
       variant="ghost"
-      size="sm"
       data-slot="selection-toolbar-action"
       onMouseDown={(e) => e.preventDefault()}
       className={className}

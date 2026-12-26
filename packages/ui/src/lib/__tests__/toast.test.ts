@@ -80,3 +80,22 @@ it.each([
     parked ? { title: 'Agent Error', description: 'long text', details: parked } : null,
   );
 });
+
+it.each([
+  [
+    'Push rejected: ! [rejected] main -> main (non-fast-forward)\nerror: failed to push',
+    'Couldn’t push main',
+    'The remote has newer commits.',
+  ],
+  ['Command failed: git pull\nfatal: Authentication failed', 'Couldn’t pull', 'Git couldn’t sign in to the remote.'],
+  ['Failed to start "dev": spawn pnpm ENOENT', 'Couldn’t start dev', 'The command pnpm wasn’t found.'],
+  ['Failed to start "dev": Port 5357 is already in use.', 'Couldn’t start dev', 'Port 5357 is already in use.'],
+  ['Failed to start "api": Unknown failure\ntrace', 'Couldn’t start api', 'Unknown failure'],
+])('keeps the output behind Details for %s', (raw, title, reason) => {
+  mfToast.error(raw);
+  const notice = raised('error')[0]!;
+  expect(notice.title).toBe(title);
+  expect(render(notice.description).container.textContent).toBe(reason);
+  notice.cancel.onClick();
+  expect(useToastDetails.getState().payload?.details).toContain(raw.split(': ').slice(1).join(': '));
+});

@@ -1,49 +1,102 @@
 import * as React from 'react';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipTrigger, TooltipContent } from './tooltip';
 import { useIsTruncated } from '@/lib/ui/use-is-truncated';
 import { cn } from '@/lib/utils';
 
-interface FadeLabelProps extends React.ComponentProps<'span'> {
-  /**
-   * Opt in to a full-text tooltip after this many ms of hover — only while the
-   * label is actually clipped, so a label that fits never repeats itself.
-   */
+interface FadeLabelProps extends React.ComponentPropsWithoutRef<'span'> {
   tooltipDelay?: number;
   tooltipSide?: React.ComponentProps<typeof TooltipContent>['side'];
+  tooltip?: React.ReactNode;
+  contentClassName?: string;
+  skipDelayDuration?: number;
+  disableHoverableContent?: boolean;
 }
 
-/**
- * A single-line label that fades out at the right edge ONLY when it overflows.
- *
- * `truncate-fade` unconditionally masks the last 20px, which on a label that
- * fits lands the ramp on real glyphs. The hook measures the clip, so a label
- * that fits renders at full ink and one that does not gets the fade.
- * `min-w-0` is on by default: inside a flex row the label must be allowed to
- * shrink or it never overflows and never fades.
- */
-export function FadeLabel({ className, children, tooltipDelay, tooltipSide = 'bottom', ...props }: FadeLabelProps) {
+/** What a label belongs to: a control or a focusable row. A page, dialog or menu around it can take the focus too, but
+ *  is no reason to open every label inside. */
+const OWNER = [
+  'button',
+  'a[href]',
+  '[role=button]',
+  ...['link', 'option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'treeitem', 'row', 'listitem'].map(
+    (role) => `[role=${role}][tabindex]`,
+  ),
+  'li[tabindex]',
+  'tr[tabindex]',
+].join();
+
+/** Whether the control around the label has the keyboard focus. A press focuses it too, and opens nothing. */
+function useOwnerFocus(ref: React.RefObject<HTMLSpanElement | null>, enabled: boolean) {
+  const [nested, setNested] = React.useState(false);
+  const [focused, setFocused] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const owner = ref.current?.parentElement?.closest<HTMLElement>(OWNER);
+    setNested(!!owner);
+    if (!enabled || !owner) return;
+    const listening = new AbortController();
+    let pressed = false;
+    owner.addEventListener('pointerdown', () => (pressed = true), listening);
+    document.addEventListener('pointerup', () => (pressed = false), listening);
+    owner.addEventListener('focus', () => setFocused(!pressed), listening);
+    owner.addEventListener('blur', () => setFocused(false), listening);
+    return () => {
+      listening.abort();
+      setFocused(false);
+    };
+  }, [enabled, ref]);
+  return { nested, focused, setFocused };
+}
+
+export function FadeLabel({
+  className,
+  children,
+  tooltipDelay,
+  tooltipSide = 'bottom',
+  tooltip,
+  contentClassName,
+  skipDelayDuration,
+  disableHoverableContent,
+  ...props
+}: FadeLabelProps) {
   const ref = React.useRef<HTMLSpanElement>(null);
-  const truncated = useIsTruncated(ref, children);
+  const clipped = useIsTruncated(ref, children);
+  const enabled = clipped || (tooltip != null && tooltip !== children);
   const [hovered, setHovered] = React.useState(false);
-  const label = (
-    <span
-      ref={ref}
-      data-slot="fade-label"
-      data-truncated={truncated || undefined}
-      className={cn('min-w-0 overflow-hidden whitespace-nowrap', truncated && 'truncate-fade', className)}
-      {...props}
-    >
-      {children}
-    </span>
-  );
-  if (tooltipDelay == null) return label;
+  if (hovered && !enabled) setHovered(false);
+  const { nested, focused, setFocused } = useOwnerFocus(ref, enabled);
   return (
-    // Controlled so a label that fits never opens; the delay is explicit because
-    // the app-root provider runs at zero.
-    <Tooltip open={hovered && truncated} onOpenChange={setHovered} delayDuration={tooltipDelay}>
-      <TooltipTrigger asChild>{label}</TooltipTrigger>
-      <TooltipContent side={tooltipSide} className="max-w-[min(60ch,80vw)] break-words">
-        {children}
+    <Tooltip
+      open={enabled && (hovered || focused)}
+      onOpenChange={(next) => {
+        // Radix reports no close for a label that never opened, so a rest on one that fits is not remembered.
+        setHovered(next && enabled);
+        if (!next) setFocused(false);
+      }}
+      delayDuration={tooltipDelay}
+      skipDelayDuration={skipDelayDuration}
+      disableHoverableContent={disableHoverableContent}
+    >
+      <TooltipTrigger asChild>
+        <span
+          ref={ref}
+          data-slot="fade-label"
+          data-truncated={clipped || undefined}
+          tabIndex={enabled && !nested ? 0 : undefined}
+          className={cn(
+            'block min-w-0 overflow-hidden whitespace-nowrap focus-visible:focus-line-inset',
+            clipped && 'truncate-fade',
+            className,
+          )}
+          {...props}
+        >
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent
+        side={tooltipSide}
+        className={cn('max-w-[min(60ch,80vw)] [overflow-wrap:anywhere]', contentClassName)}
+      >
+        {tooltip ?? children}
       </TooltipContent>
     </Tooltip>
   );
