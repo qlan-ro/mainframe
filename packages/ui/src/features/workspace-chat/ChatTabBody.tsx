@@ -23,7 +23,6 @@ import type { SessionCustom } from '@/features/sessions/view-model/chat-to-threa
 import { delegatedStopKey, useStop } from '@/features/session-panel/use-stop';
 import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
 import { cancelDelegatedTask } from '@/lib/api/background-tasks';
-import { useAdaptersStore } from '@/store/adapters';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
 import { ConversationFooter, StopButton } from './ConversationFooter';
@@ -38,6 +37,7 @@ import { takeTurn } from '@/features/sessions/navigation-turn';
 
 /** How long a chat may take to reach a loaded session list (a new fork's reload) before its tab calls it gone. */
 const LISTING_GRACE_MS = 5_000;
+const DELEGATED_KIND = 'Delegated task · read-only';
 
 export interface ChatTabBodyProps {
   tab: RunTab;
@@ -172,16 +172,11 @@ function ThreadActions(props: ThreadActionsProps) {
   const { tab, chatId } = props;
   const title = useAuiState((s) => s.threadListItem?.title) || tab.title;
   const custom = useAuiState((s) => s.threadListItem?.custom as SessionCustom | undefined);
-  const provider = useAdaptersStore((s) => (custom ? s.byId[custom.adapterId]?.name : undefined));
   return (
     <>
       <ThreadMenu {...props} />
       {custom?.delegation && (
-        <ConversationFooter
-          testId={`workspace-chat-footer-${chatId}`}
-          title={title}
-          kind={['Delegated task', provider ?? custom.adapterId].filter(Boolean).join(' · ')}
-        >
+        <ConversationFooter testId={`workspace-chat-footer-${chatId}`} title={title} kind={DELEGATED_KIND}>
           <TaskControls chatId={chatId} title={title} custom={custom} />
         </ConversationFooter>
       )}
@@ -236,7 +231,7 @@ function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
   if (!useIsConnected()) return <Notice chatId={chatId} text="Waiting for the connection…" />;
   return (
     <>
-      <ConversationFooter testId={`workspace-chat-footer-${chatId}`} title={tab.title} kind="Delegated task">
+      <ConversationFooter testId={`workspace-chat-footer-${chatId}`} title={tab.title} kind={DELEGATED_KIND}>
         {status !== 'unknown' && <TaskStatusLabel chatId={chatId} status={status} />}
         <ConversationMenu tabId={tab.id}>
           <PromoteChat chatId={chatId} itemId={chatId} menuItem={DropdownMenuItem} />

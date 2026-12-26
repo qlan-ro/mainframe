@@ -64,7 +64,6 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
         ))}
       </div>
       <WorkspaceMoreTabs tabs={hidden} paneId={pane.id} statuses={scopeStatuses} />
-      {pane.active && <ConversationMenuSlot tabId={pane.active} />}
       <WorkspaceAddMenu
         projectId={projectId}
         paneId={pane?.id}
@@ -75,6 +74,8 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
         scopeStatuses={scopeStatuses}
         onLaunch={handleActivate}
       />
+      <span className="min-w-0 flex-1" />
+      {pane.active && <ConversationMenuSlot tabId={pane.active} />}
     </div>
   );
 }
