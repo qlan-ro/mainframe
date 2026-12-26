@@ -6,6 +6,10 @@ interface MfErrorBoundaryProps {
   children: React.ReactNode;
   part?: string;
   hidden?: boolean;
+  /** What the part shows, such as the session's id. A new one gets a fresh try. */
+  resetKey?: string | null;
+  /** The part shows a file that is saved on disk, so the message can say it is safe. */
+  file?: boolean;
   onReset?: () => void;
 }
 
@@ -31,8 +35,17 @@ export class MfErrorBoundary extends React.Component<MfErrorBoundaryProps, MfErr
     });
   }
 
-  reset = (): void => {
+  // Not in getDerivedStateFromProps: it would also clear the error of the very render that failed, and loop.
+  componentDidUpdate(before: MfErrorBoundaryProps, { hasError }: MfErrorBoundaryState): void {
+    if (hasError && this.state.hasError && before.resetKey !== this.props.resetKey) this.clear();
+  }
+
+  clear(): void {
     this.setState({ hasError: false, error: null, componentStack: null });
+  }
+
+  reset = (): void => {
+    this.clear();
     this.props.onReset?.();
   };
 
@@ -42,6 +55,7 @@ export class MfErrorBoundary extends React.Component<MfErrorBoundaryProps, MfErr
       return (
         <ErrorState
           part={this.props.part}
+          file={this.props.file}
           embedded={!!this.props.part}
           error={this.state.error}
           componentStack={this.state.componentStack}

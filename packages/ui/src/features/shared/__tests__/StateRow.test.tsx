@@ -20,7 +20,8 @@ it('offers a retry after ten seconds and keeps one retry in flight', async () =>
   act(() => vi.advanceTimersByTime(9999));
   expect(screen.queryByRole('button')).toBeNull();
   act(() => vi.advanceTimersByTime(1));
-  expect(screen.getByText(/10s/)).toBeVisible();
+  expect(screen.getByText('Still loading tasks…')).toBeVisible();
+  expect(screen.getByText('10 s')).toBeVisible();
   fireEvent.click(screen.getByText('Retry'));
   fireEvent.click(screen.getByText('Retrying…'));
   expect(retry).toHaveBeenCalledTimes(1);
