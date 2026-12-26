@@ -121,9 +121,8 @@ async fn a_send_the_adapter_refuses_restores_idle_and_drops_the_message() {
         .expect("the rollback persists a process state");
     assert_eq!(last_patch, Some(ProcessState::Idle));
     assert_eq!(chat.failed_at, failed_at);
-    let stored = deps.store.updates.lock().unwrap();
-    assert_eq!(stored.last().unwrap().1.failed_at, Some(failed_at));
-    drop(stored);
+    let stored = deps.store.updates.lock().unwrap().last().unwrap().1.clone();
+    assert_eq!(stored.failed_at, Some(failed_at));
     assert!(
         mgr.get_messages("c1").await.is_empty(),
         "a refused send must not leave the undelivered message in the transcript"
