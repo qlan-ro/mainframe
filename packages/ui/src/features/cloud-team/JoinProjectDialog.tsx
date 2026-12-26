@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { CloudApi, CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
@@ -109,7 +110,12 @@ function JoinActions({ url, preview, busy, decline, close }: ReturnType<typeof u
       <Button type="button" variant="outline" disabled={busy} onClick={close} data-testid="cloud-team-join-cancel">
         {preview ? 'Not now' : 'Cancel'}
       </Button>
-      <Button type="submit" disabled={busy || !url.trim()} data-testid="cloud-team-join-submit">
+      <Button
+        type="submit"
+        busy={busy}
+        disabledReason={url.trim() ? undefined : 'Paste the invitation link first'}
+        data-testid="cloud-team-join-submit"
+      >
         {action}
       </Button>
     </DialogFooter>
@@ -123,9 +129,10 @@ export function JoinProjectDialog(props: JoinProjectDialogProps) {
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && props.close()}>
       <DialogContent
+        showCloseButton={false}
         data-testid="cloud-team-join-dialog"
         onOpenAutoFocus={(event) => {
-          // The field is busy while an opened link is checked, which would leave focus on Close.
+          // The field is busy while an opened link is checked, which would leave focus on Cancel.
           if (!props.link) return;
           event.preventDefault();
           (event.currentTarget as HTMLElement).focus();
@@ -155,9 +162,9 @@ export function JoinProjectDialog(props: JoinProjectDialogProps) {
             <LinkField {...joining} />
           )}
           {error && (
-            <p role="alert" className="text-sm text-fail" data-testid="cloud-team-join-error">
-              {error}
-            </p>
+            <div data-testid="cloud-team-join-error">
+              <FieldMessage error={error} />
+            </div>
           )}
           <JoinActions {...joining} close={props.close} />
         </form>

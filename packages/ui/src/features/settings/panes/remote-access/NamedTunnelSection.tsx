@@ -1,6 +1,8 @@
+import { SearchItem } from '../shared/SearchItem';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Dialog, DialogContent, DialogTrigger, DialogTitle } from '@/components/ui/dialog';
 import { useState, useEffect, useCallback } from 'react';
-import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -24,14 +26,7 @@ interface NamedTunnelSectionProps {
   onConfigReload: () => Promise<void>;
 }
 
-export function NamedTunnelSection({
-  tunnel,
-  hasConfig,
-  savedUrl,
-  onConfigSaved,
-  onConfigCleared,
-  onConfigReload,
-}: NamedTunnelSectionProps): React.ReactElement {
+function useNamedTunnelForm({ tunnel, savedUrl, onConfigSaved }: NamedTunnelSectionProps) {
   const [token, setToken] = useState('');
   const [url, setUrl] = useState(savedUrl ?? '');
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -58,33 +53,47 @@ export function NamedTunnelSection({
     setToken('');
   }, [token, url, tunnel, onConfigSaved]);
 
-  const handleClear = useCallback(async () => {
-    const confirmed = await requestConfirm({
-      title: savedUrl ? `Clear the configuration for ${savedUrl}?` : 'Clear the tunnel configuration?',
-      body: 'The tunnel stops and its saved token is deleted. To use it again you need the token from Cloudflare.',
-      confirmLabel: 'Clear configuration',
-      destructive: true,
-      testid: 'named-tunnel-clear-confirm',
-    });
-    if (!confirmed) return;
-    setSaveError(null);
-    const result = await tunnel.stop({ clearConfig: true });
-    // Only a clear the daemon saved removes the configuration. After any
-    // other outcome, show what the daemon actually kept, read back from it.
-    if (!result.ok || !result.saved) {
-      setSaveError(
-        result.ok
-          ? notSavedMessage('The tunnel stopped, but its configuration wasn’t cleared', result.saveError)
-          : result.error,
-      );
-      await onConfigReload();
-      return;
-    }
-    onConfigCleared();
-    setUrl('');
-  }, [tunnel, savedUrl, onConfigCleared, onConfigReload]);
+  return { token, url, saveError, setSaveError, setUrl, setToken, handleSaveAndStart };
+}
 
-  const handleStartStop = useCallback(async () => {
+function useClear(
+  { tunnel, savedUrl, onConfigCleared, onConfigReload }: NamedTunnelSectionProps,
+  { setSaveError, setUrl }: ReturnType<typeof useNamedTunnelForm>,
+) {
+  return useCallback(
+    async (anchor: HTMLElement) => {
+      const confirmed = await requestConfirm({
+        anchor,
+        title: 'Clear the tunnel configuration?',
+        name: savedUrl ?? undefined,
+        body: 'The tunnel stops and its saved token is deleted. To use it again you need the token from Cloudflare.',
+        confirmLabel: 'Clear configuration',
+        destructive: true,
+        testid: 'named-tunnel-clear-confirm',
+      });
+      if (!confirmed) return;
+      setSaveError(null);
+      const result = await tunnel.stop({ clearConfig: true });
+      // Only a clear the daemon saved removes the configuration. After any
+      // other outcome, show what the daemon actually kept, read back from it.
+      if (!result.ok || !result.saved) {
+        setSaveError(
+          result.ok
+            ? notSavedMessage('The tunnel stopped, but its configuration wasn’t cleared', result.saveError)
+            : result.error,
+        );
+        await onConfigReload();
+        return;
+      }
+      onConfigCleared();
+      setUrl('');
+    },
+    [tunnel, savedUrl, onConfigCleared, onConfigReload, setSaveError, setUrl],
+  );
+}
+
+function useStartStop({ tunnel, savedUrl }: NamedTunnelSectionProps, setSaveError: (error: string | null) => void) {
+  return useCallback(async () => {
     setSaveError(null);
     if (tunnel.running) {
       const result = await tunnel.stop();
@@ -97,8 +106,15 @@ export function NamedTunnelSection({
         setSaveError(notSavedMessage('Started, but it won’t start again when the daemon restarts', result.saveError));
       }
     }
-  }, [tunnel, savedUrl]);
+  }, [tunnel, savedUrl, setSaveError]);
+}
 
+export function NamedTunnelSection(props: NamedTunnelSectionProps) {
+  const { tunnel, hasConfig, savedUrl } = props;
+  const form = useNamedTunnelForm(props);
+  const { token, url, saveError, setToken, setUrl, handleSaveAndStart } = form;
+  const handleClear = useClear(props, form);
+  const handleStartStop = useStartStop(props, form.setSaveError);
   return (
     <div data-testid="settings-remote-access-named-tunnel-section">
       {hasConfig && savedUrl ? (
@@ -111,30 +127,28 @@ export function NamedTunnelSection({
         />
       ) : (
         <>
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button variant="outline" data-testid="named-tunnel-open">
-                Use your own address…
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogTitle>Use your own address</DialogTitle>
-              <NamedTunnelSetup
-                token={token}
-                url={url}
-                saveError={saveError}
-                togglingStart={tunnel.togglingAction === 'start'}
-                onTokenChange={setToken}
-                onUrlChange={setUrl}
-                onSave={handleSaveAndStart}
-              />
-            </DialogContent>
-          </Dialog>
-          {saveError && !token && (
-            <p role="alert" className="text-meta text-fail">
-              {saveError}
-            </p>
-          )}
+          <SearchItem words="Use your own address connector token Cloudflare">
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="outline" data-testid="named-tunnel-open">
+                  Use your own address…
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogTitle>Use your own address</DialogTitle>
+                <NamedTunnelSetup
+                  token={token}
+                  url={url}
+                  saveError={saveError}
+                  togglingStart={tunnel.togglingAction === 'start'}
+                  onTokenChange={setToken}
+                  onUrlChange={setUrl}
+                  onSave={handleSaveAndStart}
+                />
+              </DialogContent>
+            </Dialog>
+          </SearchItem>
+          {saveError && !token && <FieldMessage error={saveError} />}
         </>
       )}
     </div>
@@ -152,51 +166,45 @@ function NamedTunnelConfigured({
   savedUrl: string;
   saveError: string | null;
   onStartStop: () => void;
-  onClear: () => void;
+  onClear: (anchor: HTMLElement) => void;
 }): React.ReactElement {
   return (
     <>
       <TunnelToggle tunnel={tunnel} testId="named-tunnel-toggle" onClick={onStartStop} />
-      <SettingRow label="Address" description="Keeps its address each time it starts.">
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            data-testid="named-tunnel-clear-config"
-            onClick={onClear}
-            disabled={tunnel.togglingAction === 'stop'}
-            className="text-muted-foreground"
-          >
-            Use a temporary address…
-          </Button>
-        </div>
-      </SettingRow>
-      {tunnel.state === 'idle' || tunnel.state === 'error' ? (
-        <div className="flex items-center gap-2 p-2.5 bg-card border border-border rounded-md">
-          <span className="size-2 rounded-full bg-muted-foreground shrink-0" />
-          <code className="text-xs text-muted-foreground truncate flex-1">{savedUrl}</code>
-          <span className="text-xs text-muted-foreground shrink-0">
-            {tunnel.state === 'error' ? 'Stopped (error)' : 'Stopped'}
-          </span>
-        </div>
-      ) : (
-        <TunnelStatusRow state={tunnel.state} url={tunnel.url ?? savedUrl} onRetryVerify={tunnel.retryVerify} />
-      )}
-      {tunnel.state === 'error' && tunnel.errorMsg && <p className="mt-2 text-xs text-fail">{tunnel.errorMsg}</p>}
-      {saveError && <p className="mt-2 text-xs text-fail">{saveError}</p>}
+      <SearchItem words="Address use a temporary address">
+        <SettingRow label="Address" description="Keeps its address each time it starts.">
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              data-testid="named-tunnel-clear-config"
+              onClick={(event) => onClear(event.currentTarget)}
+              busy={tunnel.togglingAction === 'stop'}
+              className="text-muted-foreground"
+            >
+              Use a temporary address…
+            </Button>
+          </div>
+        </SettingRow>
+        {tunnel.state === 'idle' || tunnel.state === 'error' ? (
+          <div className="flex items-center gap-2 p-2.5 bg-card border border-border rounded-md">
+            <span className="size-2 rounded-full bg-muted-foreground shrink-0" />
+            <FadeLabel className="font-mono text-xs text-muted-foreground flex-1">{savedUrl}</FadeLabel>
+            <span className="text-xs text-muted-foreground shrink-0">
+              {tunnel.state === 'error' ? 'Stopped (error)' : 'Stopped'}
+            </span>
+          </div>
+        ) : (
+          <TunnelStatusRow state={tunnel.state} url={tunnel.url ?? savedUrl} onRetryVerify={tunnel.retryVerify} />
+        )}
+        {tunnel.state === 'error' && tunnel.errorMsg && <p className="mt-2 text-xs text-fail">{tunnel.errorMsg}</p>}
+      </SearchItem>
+      <FieldMessage error={saveError ?? undefined} />
     </>
   );
 }
 
-function NamedTunnelSetup({
-  token,
-  url,
-  saveError,
-  togglingStart,
-  onTokenChange,
-  onUrlChange,
-  onSave,
-}: {
+interface TunnelSetupProps {
   token: string;
   url: string;
   saveError: string | null;
@@ -204,7 +212,10 @@ function NamedTunnelSetup({
   onTokenChange: (v: string) => void;
   onUrlChange: (v: string) => void;
   onSave: () => void;
-}): React.ReactElement {
+}
+
+function NamedTunnelSetup(props: TunnelSetupProps) {
+  const { token, url, saveError, togglingStart, onTokenChange, onUrlChange, onSave } = props;
   return (
     <>
       <SettingRow
@@ -231,18 +242,19 @@ function NamedTunnelSetup({
             value={url}
             onChange={(e) => onUrlChange(e.target.value)}
             placeholder="https://mainframe.example.com"
+            help="The https:// address you gave this tunnel at Cloudflare."
           />
         </div>
-        {saveError && <p className="text-xs text-fail">{saveError}</p>}
+        <FieldMessage error={saveError ?? undefined} />
         <Button
           size="sm"
           className="self-start"
           data-testid="named-tunnel-save"
           onClick={onSave}
-          disabled={togglingStart || !token.trim() || !url.trim()}
+          busy={togglingStart}
+          disabledReason={!url.trim() ? 'Enter the address first' : !token.trim() ? 'Paste the token first' : undefined}
         >
-          {togglingStart && <RotateCw className="animate-spin" />}
-          {togglingStart ? 'Saving…' : 'Save and start'}
+          Save and start
         </Button>
       </div>
     </>

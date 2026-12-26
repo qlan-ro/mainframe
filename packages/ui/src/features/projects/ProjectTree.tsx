@@ -1,3 +1,4 @@
+import { Hint } from '@/components/ui/hint';
 import { SidebarEmpty } from '../sessions/filter/SidebarEmpty';
 import { useToday } from '@/lib/use-today';
 import { useSessionFilters } from '@/store/session-filters';
@@ -173,9 +174,11 @@ function TreeLine({
       {row ? (
         <div className={cn('relative', mark && project && isPinned(row) && 'pl-5')}>
           {mark && project && (
-            <span role="img" aria-label={project.name} title={project.name} className="absolute left-1 top-1.5">
-              <ProjectAvatar size={16} name={project.name} color={projectColor(group.id)} />
-            </span>
+            <Hint label={project.name}>
+              <span role="img" aria-label={project.name} className="absolute left-1 top-1.5">
+                <ProjectAvatar size={16} name={project.name} color={projectColor(group.id)} />
+              </span>
+            </Hint>
           )}
           <ChatTreeRow row={row} projectName={project?.name} colorOf={colorOf} />
         </div>

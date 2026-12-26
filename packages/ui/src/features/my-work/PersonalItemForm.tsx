@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useTodayMatches } from './use-today-matches';
 import { useState, type Ref } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -80,7 +81,12 @@ export function PersonalItemForm({ item, items = [], pick, projects, save, cance
         <span className="flex min-w-0 items-center gap-2">
           <ProjectSelect projects={projects} projectId={projectId} changeProject={setProjectId} testId={testId} />
           {!item && (
-            <Button type="submit" variant="outline" disabled={!title.trim()} data-testid={testId}>
+            <Button
+              type="submit"
+              variant="outline"
+              disabledReason={title.trim() ? undefined : 'Write something first'}
+              data-testid={testId}
+            >
               Add
             </Button>
           )}
@@ -93,10 +99,10 @@ export function PersonalItemForm({ item, items = [], pick, projects, save, cance
           data-testid={'my-work-match-' + entry.id}
           variant="ghost"
           aria-current={index === i}
-          className="w-full justify-start truncate aria-current:bg-muted"
+          className="w-full justify-start aria-current:bg-muted"
           onClick={() => choose(entry)}
         >
-          {name}
+          <FadeLabel>{name}</FadeLabel>
         </Button>
       ))}
     </form>

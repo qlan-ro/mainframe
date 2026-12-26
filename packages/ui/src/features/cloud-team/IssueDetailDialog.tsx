@@ -1,3 +1,5 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import type { CloudApi, CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -64,14 +66,14 @@ export function IssueDetailDialog({
         )}
         <CloudAway />
         {loadingIssue && (
-          <p role="status" className="text-sm text-muted-foreground" data-testid="cloud-issues-detail-loading">
-            Loading task…
-          </p>
+          <div data-testid="cloud-issues-detail-loading">
+            <StateRow state="loading" message="Loading task…" />
+          </div>
         )}
         {loadError && (
-          <p role="alert" className="text-sm text-fail" data-testid="cloud-issues-detail-error">
-            {loadError}
-          </p>
+          <div data-testid="cloud-issues-detail-error">
+            <FieldMessage error={loadError} />
+          </div>
         )}
         {issue && (
           <IssueDetailBody

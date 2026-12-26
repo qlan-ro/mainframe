@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -37,7 +38,8 @@ function QuickTaskFooter({ draft: d }: { draft: Draft }) {
       <Button
         variant="ghost"
         data-testid="tasks-quick-clear"
-        disabled={!d.changed || d.saving || !!d.reading}
+        disabled={d.saving || !!d.reading}
+        disabledReason={d.changed ? undefined : 'There is nothing to clear'}
         onClick={d.clear}
       >
         Clear
@@ -45,7 +47,10 @@ function QuickTaskFooter({ draft: d }: { draft: Draft }) {
       <Button
         busy={d.saving}
         data-testid="tasks-quick-create"
-        disabled={!d.titles.length || d.blocked || !!d.reading}
+        disabled={d.blocked}
+        disabledReason={
+          !d.titles.length ? 'Give the task a title first' : d.reading ? 'Wait until the image is read' : undefined
+        }
         onClick={() => void d.submit()}
       >
         {d.created ? 'Retry' : d.batch ? `Create ${d.titles.length} tasks ⌘↵` : 'Create'}
@@ -96,13 +101,15 @@ export function QuickTaskForm({ draft: d }: { draft: Draft }) {
         {d.matches.map((task, i) => (
           <button
             type="button"
-            className="truncate text-left text-sm hover:bg-muted aria-current:bg-muted"
+            className="flex min-w-0 text-left text-sm hover:bg-muted aria-current:bg-muted"
             aria-current={index === i}
             data-testid={'tasks-quick-match-' + task.id}
             key={task.id}
             onClick={() => d.show(task.id)}
           >
-            {task.title} · {STATUS_NAMES[task.status]}
+            <FadeLabel>
+              {task.title} · {STATUS_NAMES[task.status]}
+            </FadeLabel>
           </button>
         ))}
         {d.batch ? (

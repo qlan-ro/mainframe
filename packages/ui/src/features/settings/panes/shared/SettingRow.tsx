@@ -54,9 +54,12 @@ export function SettingRow(props: SettingRowProps) {
   if (!useRowMatch(props.label, description, props.keywords)) return null;
   return (
     <div
-      data-setting-row=""
+      data-setting-row={props.label}
       data-testid={testId}
-      className={cn('group/row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3', onOpen && OPENS)}
+      className={cn(
+        'group group/row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3',
+        onOpen && OPENS,
+      )}
     >
       <div className="min-w-0 flex-1 basis-40">
         <RowLabel {...props} />

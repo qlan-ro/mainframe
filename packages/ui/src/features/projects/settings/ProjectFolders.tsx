@@ -1,3 +1,5 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
 import { createCloudApi } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { renameProject } from '@/lib/api/projects';
 import { getFileTree } from '@/lib/api/files';
@@ -133,21 +135,19 @@ function LinkedFolders({ projectId }: { projectId: string }) {
   return (
     <>
       {!paths && !error && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading folders…
-        </p>
+        <StateRow state="loading" message="Loading folders…" onRetry={retry} testId="project-folders-loading-retry" />
       )}
       {paths && <FolderList paths={paths} busy={busy} change={change} />}
-      {error && (
-        <p role="alert" className="flex items-center gap-2 text-sm text-fail">
-          {error}
-          {!paths && (
-            <Button variant="outline" size="xs" data-testid="project-folders-retry" onClick={retry}>
-              Retry
-            </Button>
-          )}
-        </p>
+      {error && !paths && (
+        <StateRow
+          state="failed"
+          message="Couldn’t load the folders"
+          reason={error}
+          onRetry={retry}
+          testId="project-folders-retry"
+        />
       )}
+      {paths && <FieldMessage error={error} />}
       {paths && (
         <Button
           size="sm"

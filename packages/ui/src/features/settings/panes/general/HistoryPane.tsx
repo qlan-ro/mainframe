@@ -7,7 +7,7 @@ export function HistoryPane({ port }: { port: number }) {
     <div data-testid="settings-pane-history">
       <WorktreeDirectorySettings port={port} />
       <section className="flex flex-col gap-1 border-t border-border py-5">
-        <h3 className="text-sm font-semibold text-foreground">Chats</h3>
+        <h3 className="text-label font-medium text-muted-foreground">Chats</h3>
         <IdleCompactionSettings port={port} />
         <HistoryReleaseSettings port={port} />
       </section>

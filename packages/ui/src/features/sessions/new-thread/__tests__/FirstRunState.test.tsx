@@ -59,7 +59,7 @@ it('opens the project coordinator after creating a project by name alone', async
   list.mockResolvedValue({ bots: [{ id: 'home', coordinator: true, adapterId: 'codex' }] });
   open.mockResolvedValue({ id: 'atlas-home' });
   fireEvent.click(screen.getByRole('button', { name: 'Create project…' }));
-  expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Create' })).toHaveAttribute('aria-disabled', 'true');
   fireEvent.change(screen.getByLabelText('Project name'), { target: { value: ' atlas ' } });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create' })));
   expect(api.createNamedProject).toHaveBeenCalledExactlyOnceWith(31415, 'atlas', []);

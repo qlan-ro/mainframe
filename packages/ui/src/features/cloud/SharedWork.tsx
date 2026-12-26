@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Cloud } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -9,7 +10,7 @@ import { useWaitingDevices } from '../device-trust';
 import { keepOwnNotes, ownNotes } from '../projects/knowledge-command';
 import { keepOwnMemory } from '../projects/PrivateMemory';
 import { OverviewRow } from '../projects/page/OverviewRow';
-import { OverviewError, OverviewList, OverviewSection, SectionLink } from '../projects/page/OverviewSection';
+import { OverviewList, OverviewSection, SectionLink } from '../projects/page/OverviewSection';
 import { TabAction } from '../projects/settings/tab-action';
 import { knownAs, useCopies } from '../projects/shared-copy';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
@@ -33,13 +34,15 @@ import { CloudSignIn } from './CloudAccess';
 
 function SyncStatus({ failed }: { failed: boolean }) {
   return failed ? (
-    <Button data-testid="retry-cloud-sync" size="sm" variant="link" onClick={() => void refreshCloud()}>
-      Couldn’t load shared work. Retry
-    </Button>
+    <StateRow
+      state="failed"
+      message="Couldn’t load shared work"
+      reason="Mainframe Cloud didn’t answer"
+      onRetry={refreshCloud}
+      testId="retry-cloud-sync"
+    />
   ) : (
-    <p role="status" className="text-sm text-muted-foreground">
-      Loading shared work…
-    </p>
+    <StateRow state="loading" message="Loading shared work…" onRetry={refreshCloud} testId="cloud-sync-loading-retry" />
   );
 }
 
@@ -197,7 +200,7 @@ export function SharedProjects() {
           action={
             cloudConfigured() && (
               <SectionLink
-                disabled={view.state === 'saved' && view.reason === 'offline'}
+                disabledReason={view.state === 'saved' && view.reason === 'offline' ? 'You are offline' : undefined}
                 testId="cloud-join-open"
                 onClick={() => setJoining(true)}
               >
@@ -207,9 +210,13 @@ export function SharedProjects() {
           }
         >
           {failed && (
-            <OverviewError testId="shared-projects-retry" retry={() => void refreshCloud()}>
-              Couldn’t load your shared projects.
-            </OverviewError>
+            <StateRow
+              state="failed"
+              message="Couldn’t load your shared projects"
+              reason="Mainframe Cloud didn’t answer"
+              onRetry={refreshCloud}
+              testId="shared-projects-retry"
+            />
           )}
           <OverviewList label="Shared projects" testId="shared-projects" items={unopened}>
             {(project) => (

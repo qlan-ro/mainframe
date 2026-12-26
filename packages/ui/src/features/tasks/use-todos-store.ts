@@ -146,7 +146,7 @@ export const useTodosStore = create<TodosState>((set, get) => ({
       patch({
         ...current(),
         loading: false,
-        error: err instanceof Error ? err.message : 'Failed to load tasks',
+        error: err instanceof Error ? err.message : 'Couldn’t load tasks',
       });
     }
   },

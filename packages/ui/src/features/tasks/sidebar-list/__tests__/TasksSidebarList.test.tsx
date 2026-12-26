@@ -147,7 +147,7 @@ describe('TasksSidebarList — a sole project', () => {
       .mockResolvedValue([makeTodo({ id: 't-1', number: 1 })]);
     render_();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load tasks.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load tasks');
     fireEvent.click(screen.getByTestId('tasks-sidebar-retry'));
     expect(await screen.findByTestId('tasks-sidebar-row-1')).toBeInTheDocument();
   });

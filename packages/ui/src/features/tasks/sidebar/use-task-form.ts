@@ -130,15 +130,13 @@ export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Optio
       onClose();
     } catch (err) {
       console.warn('[tasks] save task failed', err);
-      mfToast.error('Failed to save task');
+      mfToast.error('Couldn’t save the task. Try again.');
       setSaving(false);
     }
   }
 
   async function destroy() {
-    if (!todo || !(await confirmDeleteTask(todo))) return;
-    await remove(port, todo.id, projectId);
-    onClose();
+    if (todo && (await confirmDeleteTask(todo, () => remove(port, todo.id, projectId)))) onClose();
   }
 
   const changed = pending.length > 0 || JSON.stringify(fields) !== JSON.stringify(initial);

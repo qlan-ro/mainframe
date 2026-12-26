@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useRef, useState } from 'react';
 import { CheckIcon, CopyIcon } from 'lucide-react';
 import type { CloudApi, CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -113,8 +114,14 @@ function InviteActions({ made, copied, busy, ready, action, create, close }: Inv
           >
             Cancel
           </Button>
-          <Button type="button" disabled={busy || !ready} onClick={create} data-testid="cloud-team-invite-create">
-            {busy ? 'Creating…' : action}
+          <Button
+            type="button"
+            busy={busy}
+            disabledReason={ready ? undefined : 'Reconnect to Mainframe Cloud first'}
+            onClick={create}
+            data-testid="cloud-team-invite-create"
+          >
+            {action}
           </Button>
         </>
       )}
@@ -138,6 +145,7 @@ export function InviteDialog(props: InviteDialogProps) {
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogContent
+        showCloseButton={false}
         className="sm:max-w-lg"
         data-testid="cloud-team-invite-dialog"
         onInteractOutside={(event) => link && !copied && event.preventDefault()}
@@ -154,9 +162,9 @@ export function InviteDialog(props: InviteDialogProps) {
           </InviteAccess>
         )}
         {error && (
-          <p role="alert" className="text-sm text-fail" data-testid="cloud-team-invite-error">
-            {error}
-          </p>
+          <div data-testid="cloud-team-invite-error">
+            <FieldMessage error={error} />
+          </div>
         )}
         <InviteActions
           made={!!link}

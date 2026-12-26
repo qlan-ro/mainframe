@@ -66,7 +66,7 @@ it('picks real provider skills, marks one the provider dropped, and retries with
   const dropped = await screen.findByTestId('bot-skill-a11y-check');
   await waitFor(() => expect(dropped).toHaveAttribute('data-missing', 'true'));
   expect(screen.getByTestId('bot-skill-design-review')).not.toHaveAttribute('data-missing');
-  expect(screen.getByTestId('bot-create')).toBeDisabled();
+  expect(screen.getByTestId('bot-create')).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByTestId('bot-name')).toHaveValue('Finch');
   expect(screen.getByTestId('bot-instructions')).toHaveValue('Review designs.');
 

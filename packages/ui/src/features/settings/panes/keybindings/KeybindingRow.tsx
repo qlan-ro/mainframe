@@ -8,6 +8,7 @@
  *   settings-keybinding-reset-<id>    — back to the registry default, on a changed shortcut only
  *   settings-keybinding-conflict-<id> — the holder warning + steal
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -58,7 +59,7 @@ export function KeybindingRow({ binding, isMac, onBind, onReset }: KeybindingRow
       data-testid={`settings-keybinding-row-${entry.id}`}
       className="flex items-center justify-between gap-3 rounded-md px-2 py-1 hover:bg-muted"
     >
-      <span className="min-w-0 flex-1 truncate text-sm">{entry.label}</span>
+      <FadeLabel className="flex-1 text-sm">{entry.label}</FadeLabel>
 
       {conflict && (
         <span
@@ -105,7 +106,7 @@ export function KeybindingRow({ binding, isMac, onBind, onReset }: KeybindingRow
         data-testid={`settings-keybinding-record-${entry.id}`}
         variant="ghost"
         size="sm"
-        disabled={!rebindable}
+        disabledReason={rebindable ? undefined : 'This shortcut can’t be changed'}
         onClick={() => {
           setConflict(null);
           setRecording(true);
@@ -113,7 +114,6 @@ export function KeybindingRow({ binding, isMac, onBind, onReset }: KeybindingRow
         className={cn(
           'shrink-0 rounded border bg-muted px-1 py-0.5 font-mono text-xs',
           recording ? 'text-accent-ink' : 'text-muted-foreground',
-          !rebindable && 'opacity-60',
         )}
       >
         {recording ? 'Press a chord…' : label}

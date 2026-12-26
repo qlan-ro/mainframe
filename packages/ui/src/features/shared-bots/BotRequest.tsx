@@ -1,7 +1,7 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useState } from 'react';
 import type { PermissionOption } from '@qlan-ro/mainframe-types';
 import type { BotDecision, BotPermission, ToolInput } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
-import { Button } from '@/components/ui/button';
 import { GateSlot, useReplyOnce } from '../chat/gates/GateSlot';
 import { PermissionGate } from '../chat/gates/PermissionGate';
 
@@ -39,21 +39,25 @@ export function BotRequest({ ask, review, decide }: Props) {
   const reply = useReplyOnce(({ behavior }) => decide(ask.id, behavior === 'allow' ? 'allow' : 'deny'));
   if (input === undefined)
     return (
-      <p role="status" className="mb-2 text-meta text-muted-foreground" data-testid="shared-bot-request-loading">
-        Loading the request…
-      </p>
+      <div data-testid="shared-bot-request-loading">
+        <StateRow
+          state="loading"
+          message="Loading the request…"
+          onRetry={retry}
+          testId="shared-bot-request-loading-retry"
+        />
+      </div>
     );
   if (input === null)
     return (
-      <div
-        role="alert"
-        className="mb-2 flex items-center gap-2 text-meta text-fail"
-        data-testid="shared-bot-request-failed"
-      >
-        Couldn’t load the bot’s request.
-        <Button variant="outline" size="xs" data-testid="shared-bot-request-retry" onClick={retry}>
-          Retry
-        </Button>
+      <div data-testid="shared-bot-request-failed">
+        <StateRow
+          state="failed"
+          message="Couldn’t load the bot’s request"
+          reason="the worker didn’t answer"
+          onRetry={retry}
+          testId="shared-bot-request-retry"
+        />
       </div>
     );
   const request = { requestId: ask.id, toolUseId: ask.id, toolName: ask.toolName, input, suggestions: [] };

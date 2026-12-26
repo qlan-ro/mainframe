@@ -49,7 +49,11 @@ export function PublishTaskDialog(): React.ReactElement | null {
         if (!open) closeDialog();
       }}
     >
-      <DialogContent data-testid="tasks-github-publish-dialog" className="flex max-h-[85vh] flex-col">
+      <DialogContent
+        showCloseButton={false}
+        data-testid="tasks-github-publish-dialog"
+        className="flex max-h-[85vh] flex-col"
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle>
             Publish task #{todo.number} to {link.owner}/{link.repo}?

@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useDiscardGuard } from '../../shared/use-discard-guard';
 import { useState } from 'react';
@@ -6,7 +7,6 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { InstructionDraft } from './use-instruction-draft';
-import { Failure } from './Failure';
 import { fitsBudget, TextBudget } from './TextBudget';
 
 interface InstructionsFieldProps {
@@ -61,7 +61,7 @@ function Actions({ cancel, draft, fits, label, testId }: ActionsProps) {
       >
         Cancel
       </Button>
-      <Button size="sm" disabled={draft.busy || !fits} data-testid={testId} onClick={() => void draft.save()}>
+      <Button size="sm" busy={draft.busy} disabled={!fits} data-testid={testId} onClick={() => void draft.save()}>
         {label}
       </Button>
     </div>
@@ -95,7 +95,7 @@ export function InstructionsField(props: InstructionsFieldProps) {
           if (!next) leave();
         }}
       >
-        <DialogContent showCloseButton={!draft.busy} className="max-h-[90vh] overflow-auto">
+        <DialogContent showCloseButton={readOnly || !draft.dirty} className="max-h-[90vh] overflow-auto">
           <DialogTitle>Project instructions</DialogTitle>
           <DialogDescription>{note}</DialogDescription>
           <Editor {...props} cancel={() => leave()} />
@@ -128,7 +128,7 @@ function Editor({ cancel, ...props }: InstructionsFieldProps & { cancel: () => v
       )}
       {!readOnly && <TextBudget text={draft.text} limit={maxBytes} testId="project-instructions-budget" />}
       {draft.stale && <Conflict latest={latest} draft={draft} />}
-      <Failure>{!draft.stale && draft.error}</Failure>
+      <FieldMessage error={draft.stale ? undefined : draft.error} />
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
         {draft.dirty && !draft.stale && (
           <Actions

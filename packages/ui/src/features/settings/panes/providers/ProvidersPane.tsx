@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react';
+import { SettingsSection } from '../shared/SettingsSection';
+import { SearchRows, matches, topics } from '../../settings-search';
+import { useContext, useRef, useState } from 'react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { cn } from '../../../../lib/utils';
@@ -77,66 +79,99 @@ type RowProps = { adapter: AdapterInfo; port: number; local?: ReturnType<typeof 
 
 export function ProviderRow({ adapter, port, local }: RowProps) {
   const { id, name } = adapter;
-  const open = useSettingsStore((s) => s.selectedProvider === id);
+  const search = useContext(SearchRows);
+  const selected = useSettingsStore((s) => s.selectedProvider === id);
+  const open = search !== null || selected;
   const select = useSettingsStore((s) => s.setSelectedProvider);
   const [editing, setEditing] = useState(false);
   const pathField = useRef<HTMLInputElement>(null);
-  const executable = useSettingsStore((s) => s.providers[id]?.resolvedExecutable);
-  const { text, tone } = cliStatus(adapter);
-  const row = local?.rows.find((r) => r.provider === id);
-  const Chevron = open ? ChevronDown : ChevronRight;
-  const path = executable?.valid && adapter.installed ? executable.path : undefined;
-  const detail = path && executable?.version ? executable.version : text;
+  const form = (
+    <ProviderConfigForm
+      port={port}
+      adapter={adapter}
+      editing={editing || !!search}
+      pathField={pathField}
+      local={local}
+    />
+  );
+  if (search && !matches(search.query, search.page, name, 'program update version install sign in path'))
+    return <SettingsSection title={name}>{form}</SettingsSection>;
   return (
-    <section className="border-t py-2">
-      <ProviderCliVersion
+    <section data-setting-row="" className="border-t py-2">
+      <ProgramHeader
+        adapter={adapter}
         port={port}
-        adapterId={id}
+        local={local}
+        open={open}
         edit={() => {
           select(id);
           setEditing(true);
         }}
         focusEdited={() => pathField.current?.focus()}
-        path={path}
-        header={(version) => (
-          <button
-            className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left focus-visible:focus-line"
-            data-testid={'settings-provider-header-' + id}
-            aria-expanded={open}
-            onClick={() => {
-              setEditing(false);
-              select(open ? null : id);
-            }}
-          >
-            <Chevron size={14} className="shrink-0 text-muted-foreground" />
-            <span className="grid min-w-0 gap-1">
-              <FadeLabel className="text-title font-medium">{name}</FadeLabel>
-              <FadeLabel className={cn('text-meta', tone === 'broken' ? 'text-fail' : 'text-muted-foreground')}>
-                {tone === 'ok' && version ? version : detail}
-                {row?.installed && row.account === 'signed-out' && tone === 'ok' && ' · Needs sign-in'}
-                {path && ' · ' + path}
-              </FadeLabel>
-            </span>
-          </button>
-        )}
+        toggle={() => {
+          setEditing(false);
+          select(open && !search ? null : id);
+          if (search) useSettingsStore.getState().setActiveTab('providers');
+        }}
       />
-      {open && (
-        <ProviderConfigForm port={port} adapter={adapter} editing={editing} pathField={pathField} local={local} />
-      )}
+      {open && (search ? <SearchRows.Provider value={{ ...search, group: name }}>{form}</SearchRows.Provider> : form)}
     </section>
   );
 }
 
 export function ProvidersPane({ port }: ProvidersPaneProps) {
   const adapters = useAdapters();
-  const local = useLocalSetup();
+  const search = useContext(SearchRows);
+  const filtered = adapters.filter((a) => !search || matches(search.query, search.page, a.name, topics.providers));
   return (
     <div data-testid="settings-pane-providers" className="flex flex-col gap-3">
       <SessionDefaults adapters={adapters} port={port} />
       <DefaultProviderPicker port={port} />
-      {adapters.map((adapter) => (
-        <ProviderRow local={local} key={adapter.id} adapter={adapter} port={port} />
-      ))}
+      {filtered.length > 0 && <ProviderList adapters={filtered} port={port} />}
     </div>
+  );
+}
+
+function ProviderList({ adapters, port }: ProvidersPaneProps & { adapters: AdapterInfo[] }) {
+  const local = useLocalSetup();
+  return adapters.map((adapter) => <ProviderRow local={local} key={adapter.id} adapter={adapter} port={port} />);
+}
+
+type HeaderProps = RowProps & { open: boolean; toggle: () => void; edit: () => void; focusEdited: () => void };
+function ProgramHeader({ adapter, port, local, open, toggle, edit, focusEdited }: HeaderProps) {
+  const { id, name } = adapter;
+  const executable = useSettingsStore((s) => s.providers[id]?.resolvedExecutable);
+  const { text, tone } = cliStatus(adapter);
+  const row = local?.rows.find((r) => r.provider === id);
+  const Chevron = open ? ChevronDown : ChevronRight;
+  const path = executable?.valid && adapter.installed ? executable.path : undefined;
+  const detail = path && executable?.version ? executable.version : text;
+
+  return (
+    <ProviderCliVersion
+      port={port}
+      adapterId={id}
+      edit={edit}
+      focusEdited={focusEdited}
+      path={path}
+      header={(version) => (
+        <button
+          className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left focus-visible:focus-line"
+          data-testid={'settings-provider-header-' + id}
+          aria-expanded={open}
+          onClick={toggle}
+        >
+          <Chevron size={14} className="shrink-0 text-muted-foreground" />
+          <span className="grid min-w-0 gap-1">
+            <FadeLabel className="text-title font-medium">{name}</FadeLabel>
+            <FadeLabel className={cn('text-meta', tone === 'broken' ? 'text-fail' : 'text-muted-foreground')}>
+              {tone === 'ok' && version ? version : detail}
+              {row?.installed && row.account === 'signed-out' && tone === 'ok' && ' · Needs sign-in'}
+              {path && ' · ' + path}
+            </FadeLabel>
+          </span>
+        </button>
+      )}
+    />
   );
 }

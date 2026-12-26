@@ -1,15 +1,17 @@
+import { SearchItem } from '../shared/SearchItem';
 import { useState } from 'react';
 import type { Credential } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { removalText } from '@/features/credentials/problems';
 import { isPersonalSsh } from '@/features/daemon/personal-worker';
-import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { requestConfirm } from '@/lib/confirm-bridge';
+import { SectionHeader } from '@/components/ui/section-header';
+import { askBeside } from '../shared/ask-beside';
 import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { providerDisplayName } from '@/features/automations/steps/provider-copy';
 import { deleteAutomationCredential } from '@/lib/api/automations';
 import { AutomationCredentials, removalWarning } from './AutomationCredentials';
 import { credentialsApi } from '@/lib/api/credentials';
-import { mfToast } from '@/lib/toast';
 import { CredentialForm } from './CredentialForm';
 import { CredentialList, type RowAction } from './CredentialList';
 import { GrantsDialog } from './GrantsDialog';
@@ -17,6 +19,7 @@ import { RequestList } from './RequestList';
 import { CannotApprove } from './SignerNotice';
 import { StorageNotice } from './StorageNotice';
 import { useAsk } from './use-ask';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import type { Credentials } from './use-credentials';
 
 interface Props {
@@ -26,7 +29,7 @@ interface Props {
   onChanged: () => void;
 }
 
-type Open = { action: Exclude<RowAction, 'value'> | 'create'; credential: Credential | null } | null;
+type Open = { action: Exclude<RowAction, 'value' | 'remove'> | 'create'; credential: Credential | null } | null;
 
 export function CredentialManager({ data, workerId, worker, onChanged }: Props) {
   const [open, setOpen] = useState<Open>(null);
@@ -34,8 +37,10 @@ export function CredentialManager({ data, workerId, worker, onChanged }: Props) 
   const canApprove = data.blocked === null;
   const canStore = data.status.storage === 'keychain' || data.status.storage === 'plaintext';
 
-  function act(action: RowAction, credential: Credential) {
-    if (action === 'value') void ask({ action: 'replace_value', credentialId: credential.id });
+  function act(action: RowAction, credential: Credential, event: Event) {
+    if (action === 'remove')
+      void askRemove(data, credential, worker, askBeside(event)).then((removed) => removed && onChanged());
+    else if (action === 'value') void ask({ action: 'replace_value', credentialId: credential.id });
     else setOpen({ action, credential });
   }
 
@@ -45,30 +50,31 @@ export function CredentialManager({ data, workerId, worker, onChanged }: Props) 
         <CannotApprove problem={data.blocked} status={data.status} worker={worker} onRetry={onChanged} />
       )}
       <StorageNotice status={data.status} worker={worker} overSsh={isPersonalSsh(workerId)} onChanged={onChanged} />
-      <RequestList workerId={workerId} worker={worker} canApprove={canApprove} />
-      <section className="grid gap-1">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-sm font-semibold">Saved credentials</h2>
-          {canApprove && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!canStore}
-              data-testid="credentials-add"
-              onClick={() => setOpen({ action: 'create', credential: null })}
-            >
-              Add…
-            </Button>
-          )}
-        </div>
-        {problem && (
-          <p role="alert" className="text-sm text-fail">
-            {problem.text}
-          </p>
-        )}
-        <CredentialList data={data} canApprove={canApprove && !busy} canStore={canStore} onAction={act} />
-      </section>
-      <AutomationCredentials data={data} onRemove={(key) => act('remove', key)} />
+      <SearchItem words="Requests">
+        <RequestList workerId={workerId} worker={worker} canApprove={canApprove} />
+      </SearchItem>
+      <SearchItem words="Saved credentials add passwords tokens keys sites access grants">
+        <section className="grid gap-1">
+          <div className="flex items-center justify-between gap-4">
+            <SectionHeader className="p-0">Saved credentials</SectionHeader>
+            {canApprove && (
+              <Button
+                variant="outline"
+                disabledReason={canStore ? undefined : 'Mainframe can’t save values on this worker yet'}
+                data-testid="credentials-add"
+                onClick={() => setOpen({ action: 'create', credential: null })}
+              >
+                Add…
+              </Button>
+            )}
+          </div>
+          <FieldMessage error={problem?.text} />
+          <CredentialList data={data} canApprove={canApprove && !busy} canStore={canStore} onAction={act} />
+        </section>
+      </SearchItem>
+      <SearchItem words="For automations keys">
+        <AutomationCredentials data={data} onRemove={(key, event) => act('remove', key, event)} />
+      </SearchItem>
       <OpenDialog open={open} data={data} worker={worker} onChanged={onChanged} onClose={() => setOpen(null)} />
     </>
   );
@@ -101,52 +107,34 @@ function OpenDialog({ open, data, worker, onChanged, onClose }: DialogProps) {
           onClose={onClose}
         />
       );
-    case 'remove':
-      return (
-        <RemoveDialog data={data} credential={credential} worker={worker} onRemoved={onChanged} onClose={onClose} />
-      );
   }
 }
 
-interface RemoveProps {
-  data: Credentials;
-  credential: Credential;
-  worker: string;
-  onRemoved: () => void;
-  onClose: () => void;
-}
-
-function RemoveDialog({ data, credential, worker, onRemoved, onClose }: RemoveProps) {
+function askRemove(data: Credentials, credential: Credential, worker: string, anchor: HTMLElement) {
   const automation = credential.purpose === 'automation';
-  const name = automation ? providerDisplayName(credential.name) : credential.name;
   async function remove() {
-    onClose();
     try {
       if (automation) {
         await deleteAutomationCredential(credential.name);
         useAutomationsStore.getState().removeCredential(credential.name);
       } else await credentialsApi.remove(credential.id);
     } catch (error) {
-      mfToast.error('The credential wasn’t removed', { description: removalText(error, worker) });
+      throw new Error(removalText(error, worker));
     }
-    onRemoved();
   }
-  return (
-    <ConfirmDialog
-      open
-      destructive
-      testid="credentials-remove"
-      title={`Remove “${name}”?`}
-      body={
-        automation
-          ? removalWarning(data, credential.name)
-          : credential.purpose === 'voice'
-            ? 'Its value is deleted, and a running voice conversation ends.'
-            : 'Its value is deleted, and everyone who can use it loses access.'
-      }
-      confirmLabel="Remove"
-      onConfirm={() => void remove()}
-      onCancel={onClose}
-    />
-  );
+  return requestConfirm({
+    anchor,
+    title: 'Remove credential?',
+    name: automation ? providerDisplayName(credential.name) : credential.name,
+    body: automation
+      ? removalWarning(data, credential.name)
+      : credential.purpose === 'voice'
+        ? 'Its value is deleted, and a running voice conversation ends.'
+        : 'Its value is deleted, and everyone who can use it loses access.',
+    action: remove,
+    confirmLabel: 'Remove credential',
+    pendingLabel: 'Removing…',
+    destructive: true,
+    testid: 'credentials-remove',
+  });
 }

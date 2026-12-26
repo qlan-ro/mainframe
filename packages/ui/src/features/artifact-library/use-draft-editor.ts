@@ -60,7 +60,7 @@ export function useDraftEditor({ source, draft, initialEdits, onEditsChange, onS
   async function loadLatest(baseRevision: number) {
     const [latestDraft, reloadError] = await source.get(draft.id).then(
       (latest) => [latest, null] as const,
-      (e: unknown) => [null, errorMessage(e, 'Could not load the latest revision.')] as const,
+      (e: unknown) => [null, errorMessage(e, 'Couldn’t load the latest revision.')] as const,
     );
     setConflict({ baseRevision, latestDraft, reloadError });
   }
@@ -79,7 +79,7 @@ export function useDraftEditor({ source, draft, initialEdits, onEditsChange, onS
     } catch (e) {
       record({ ...latest.current, files: changedFrom(latest.current.files, savedTexts(draft)) });
       if (isStaleRevisionError(e)) await loadLatest(expectedRevision);
-      else setSaveError(errorMessage(e, 'Could not save draft edits.'));
+      else setSaveError(errorMessage(e, 'Couldn’t save draft edits.'));
     } finally {
       setSaving(false);
     }

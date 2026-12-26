@@ -54,7 +54,13 @@ export function useInlinePairing(address: string, name: string) {
     }
   }
   const label = verified ? 'Pair worker' : error ? 'Retry' : 'Check address';
-  const next = { label, busy, disabled: busy || (verified && code.length !== 6), run: verified ? pair : check };
+  const next = {
+    label,
+    busy,
+    disabled: busy || (verified && code.length !== 6),
+    reason: 'Enter the six-digit code first',
+    run: verified ? pair : check,
+  };
   function editCode(value: string) {
     setCode(value.toUpperCase());
     setError('');

@@ -14,7 +14,7 @@ interface Props {
   data: Credentials;
   canApprove: boolean;
   canStore: boolean;
-  onAction: (action: RowAction, credential: Credential) => void;
+  onAction: (action: RowAction, credential: Credential, event: Event) => void;
 }
 
 export function CredentialList({ data, canApprove, canStore, onAction }: Props) {
@@ -115,7 +115,7 @@ function Menu({ credential, canApprove, canStore, onAction }: Omit<RowProps, 'gr
   const agent = credential.purpose === 'agent';
   const item = (action: RowAction) => ({
     'data-testid': `${id}-${action}`,
-    onSelect: () => onAction(action, credential),
+    onSelect: (event: Event) => onAction(action, credential, event),
   });
   return (
     <RowMenu label={`More for ${credential.name}`} testId={`${id}-menu`}>

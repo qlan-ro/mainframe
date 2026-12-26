@@ -1,14 +1,15 @@
 import { workerInSentence } from '@/lib/daemon/local-target';
-import { useState } from 'react';
 import { MonitorSmartphoneIcon, Trash2Icon } from 'lucide-react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import type { TrustedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
-import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { useCloudAccount } from '@/features/cloud/account';
 import { relayDevice } from '@/features/cloud/relay-device';
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
-import { ConfirmDialog } from '@/features/projects/settings/ConfirmDialog';
+import { StateRow } from '@/features/shared/StateRow';
+import { requestConfirm } from '@/lib/confirm-bridge';
+import { askBeside } from '../shared/ask-beside';
+import { SectionHeader } from '@/components/ui/section-header';
 import { AccountRow, RowMenu } from './AccountRow';
 import { deviceOwner, useKnownMembers, useTrustedDevices, type DeviceOwner } from './use-trusted-devices';
 
@@ -36,7 +37,7 @@ function devicesOn(worker: DaemonMeta, trusted: readonly TrustedPeer[]) {
 const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const titleOf = ({ name }: DeviceOwner) => (name ? `${name}’s device` : 'Unknown person’s device');
 
-function DeviceRow({ device, remove }: { device: Device; remove: () => void }) {
+function DeviceRow({ device, removed }: { device: Device; removed: () => void }) {
   const { worker, peers, owner } = device;
   const peer = peers[0]!;
   const id = `trusted-device-${worker.id}-${peer.publicKey}`;
@@ -54,16 +55,18 @@ function DeviceRow({ device, remove }: { device: Device; remove: () => void }) {
     >
       <RowMenu testId={`${id}-menu`} about={titleOf(owner)}>
         {worker.kind === 'local' ? (
-          <DropdownMenuItem variant="destructive" data-testid={`${id}-remove`} onSelect={remove}>
+          <DropdownMenuItem
+            variant="destructive"
+            data-testid={`${id}-remove`}
+            onSelect={(event) => void askRemove(device, askBeside(event)).then((gone) => gone && removed())}
+          >
             <Trash2Icon />
             Remove…
           </DropdownMenuItem>
         ) : (
-          <DropdownMenuItem disabled className="flex-col items-start gap-0.5 data-disabled:opacity-100">
-            <span className="opacity-50">Remove…</span>
-            <span className="text-xs text-muted-foreground">
-              Only possible in Mainframe on {workerInSentence(worker.label)}.
-            </span>
+          <DropdownMenuItem disabledReason={`Only possible in Mainframe on ${workerInSentence(worker.label)}.`}>
+            <Trash2Icon />
+            Remove…
           </DropdownMenuItem>
         )}
       </RowMenu>
@@ -71,42 +74,38 @@ function DeviceRow({ device, remove }: { device: Device; remove: () => void }) {
   );
 }
 
-function RemoveDevice({ device, removed, close }: { device: Device; removed: () => void; close: () => void }) {
-  const { peers, owner, worker } = device;
+function askRemove({ peers, owner, worker }: Device, anchor: HTMLElement) {
   const name = owner.name ?? 'this person';
-  return (
-    <ConfirmDialog
-      title={`Remove ${titleOf(owner)}?`}
-      action="Remove"
-      testId="trusted-device-remove"
-      confirm={async () => {
-        await Promise.all(peers.map((peer) => relayDevice.distrust(peer)));
-        removed();
-      }}
-      close={close}
-    >
-      Everything it has open from {workerInSentence(worker.label)} closes at once. To open something again, {name} has
-      to compare codes with you again. Their other devices stay trusted.
-    </ConfirmDialog>
-  );
+  return requestConfirm({
+    anchor,
+    title: 'Remove trusted device?',
+    name: titleOf(owner),
+    body: `Everything it has open from ${workerInSentence(worker.label)} closes at once. To open something again, ${name} has to compare codes with you again. Their other devices stay trusted.`,
+    action: () => Promise.all(peers.map((peer) => relayDevice.distrust(peer))),
+    confirmLabel: 'Remove device',
+    pendingLabel: 'Removing…',
+    destructive: true,
+    testid: 'trusted-device-remove',
+  });
 }
 
 function Status({ loading, failed, retry }: { loading: boolean; failed: readonly DaemonMeta[]; retry: () => void }) {
   if (loading)
     return (
-      <p role="status" className="py-2 text-meta text-muted-foreground">
-        Loading devices…
-      </p>
+      <StateRow state="loading" message="Loading devices…" onRetry={retry} testId="trusted-devices-loading-retry" />
     );
   if (!failed.length) return null;
   const names = failed.map(({ label }) => workerInSentence(label)).join(', ');
   return (
-    <p role="status" className="py-2 text-meta text-muted-foreground" data-testid="trusted-devices-failed">
-      Couldn’t read the devices on {names}.{' '}
-      <Button variant="link" size="xs" className="px-0" data-testid="trusted-devices-retry" onClick={retry}>
-        Try again
-      </Button>
-    </p>
+    <div data-testid="trusted-devices-failed">
+      <StateRow
+        state="failed"
+        message={`Couldn’t read the devices on ${names}`}
+        reason="no answer"
+        onRetry={retry}
+        testId="trusted-devices-retry"
+      />
+    </div>
   );
 }
 
@@ -117,7 +116,7 @@ export function TrustedDevices() {
   const { lists, reload } = useTrustedDevices(daemons);
   const found = lists.flatMap(({ worker, peers = [] }) => devicesOn(worker, peers));
   const known = useKnownMembers(found.length > 0);
-  const [removing, setRemoving] = useState<Device>();
+
   const failed = lists.filter((l) => l.failed).map(({ worker }) => worker);
   if (!found.length && !(signedIn && failed.length)) return null;
   const loading = lists.some((l) => !l.peers && !l.failed);
@@ -125,18 +124,17 @@ export function TrustedDevices() {
   return (
     <section aria-labelledby="trusted-devices" className="flex flex-col gap-1 border-t border-border py-5">
       <div>
-        <h3 id="trusted-devices" className="text-sm font-semibold text-foreground">
-          Trusted devices
-        </h3>
+        <SectionHeader className="p-0">
+          <span id="trusted-devices">Trusted devices</span>
+        </SectionHeader>
         <p className="mt-0.5 text-meta text-muted-foreground">Other people’s devices that can open what you share.</p>
       </div>
       <div>
         {devices.map((device) => (
-          <DeviceRow key={device.key} device={device} remove={() => setRemoving(device)} />
+          <DeviceRow key={device.key} device={device} removed={reload} />
         ))}
         <Status loading={loading} failed={failed} retry={reload} />
       </div>
-      {removing && <RemoveDevice device={removing} removed={reload} close={() => setRemoving(undefined)} />}
     </section>
   );
 }

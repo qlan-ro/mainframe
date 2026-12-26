@@ -137,6 +137,10 @@ it.each([
   expect(screen.queryByRole('alert')).toBeNull();
   await fail('disk full');
   expect(stored(id)).toEqual(config);
+  if (control === 'plan-mode-toggle' || control === 'mode-option-yolo') {
+    const field = control === 'plan-mode-toggle' ? 'settings-plan-mode' : 'settings-permissions-group';
+    expect(screen.getByTestId(field)).toHaveAccessibleDescription(/Not saved.*disk full/);
+  }
   expect(screen.getByRole('alert')).toHaveTextContent('Not saved');
 });
 
@@ -261,4 +265,17 @@ it('shows mixed plans, the Auto exception and the saved value after a partial fa
   await act(async () => fireEvent.click(on));
   expect(screen.getByRole('alert')).toHaveTextContent(/Codex.*[Oo]ff.*disk full/);
   expect(screen.getByText('Varies by provider')).toBeVisible();
+});
+
+it('explains Codex options before selection and keeps the selected explanation', async () => {
+  show({ id: 'codex', config: { defaultModel: 'opus' }, models: [{ ...opus, supportsPersonality: true }] });
+  for (const [label, choice, copy] of [
+    ['Personality', 'Friendly', 'Warm and helpful. Newer Codex versions use the model’s own tone instead.'],
+    ['Reasoning summary', 'Auto', 'Ask for the most detailed summary the model supports.'],
+  ] as const) {
+    const option = pick(label, choice);
+    expect(option).toHaveTextContent(copy);
+    await act(async () => fireEvent.click(option));
+    expect(screen.getByRole('combobox', { name: label })).toHaveAccessibleDescription(copy);
+  }
 });

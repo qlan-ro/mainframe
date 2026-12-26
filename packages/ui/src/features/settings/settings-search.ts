@@ -9,6 +9,10 @@ const aliases: Record<string, string> = {
   'Mentions and commands as chips': 'previews',
   'Show files in the chat': 'previews',
   'New chat scrolling': 'previews',
+  'Ask with choices': 'system prompt',
+  'Pair a device': 'phone QR code generate pairing code',
+  'Keep this Mac awake': 'sleep',
+  'Model and effort': 'fast adaptive thinking ultracode',
   Mode: 'appearance theme',
   Channel: 'updates version prerelease',
   'UI size': 'appearance',
@@ -19,15 +23,17 @@ const aliases: Record<string, string> = {
   'Start in Plan Mode': 'new sessions',
 };
 
-const lists: Partial<Record<SettingsTab, string>> = {
-  account: 'cloud sign in sign out workers server private bots assistant SSH',
+export const topics = {
+  account:
+    'Mainframe Cloud sign in sign out everywhere personal workers server add worker SSH private bots default worker personal assistant trusted devices',
   providers:
-    'claude codex antigravity model effort path program update install sign in ask with choices system prompt default provider',
-  credentials: 'keys sites access grants automation',
-  'remote-access': 'remote access devices phone pair tunnel address external clients keep awake QR code',
-  'computer-use': 'allowed apps screenshots control helper',
-  keybindings: 'keyboard shortcuts reset',
-};
+    'program path version update install sign in ask with choices system prompt model and effort fast adaptive thinking ultracode more models from CLIProxyAPI background model personality friendly pragmatic reasoning summary auto concise detailed none use CLI setting',
+  credentials:
+    'saved credentials add passwords tokens keys sites access grants requests storage keychain for automations',
+  'remote-access':
+    'remote access devices phone pair a device generate pairing code paired tunnel use your own temporary address connector token Cloudflare keep this Mac awake sleep QR code active port tunnels',
+  'computer-use': 'let agents use apps on this Mac that Mac always allowed apps screenshots control helper model',
+} satisfies Partial<Record<SettingsTab, string>>;
 
 const normalize = (text: string) => text.toLowerCase().replace(/['’]/g, '');
 
@@ -36,10 +42,6 @@ export function matches(query: string, ...words: (string | undefined)[]) {
   return normalize(query)
     .split(/\s+/)
     .every((term) => value.includes(term));
-}
-
-export function matchesList(id: SettingsTab, title: string, query: string) {
-  return !!lists[id] && matches(query, title, lists[id]);
 }
 
 export function useRowMatch(label: string, description: unknown, keywords?: string) {

@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,7 +12,6 @@ import {
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useDiscardGuard } from '../../shared/use-discard-guard';
-import { Failure } from './Failure';
 import { fitsBudget, TextBudget } from './TextBudget';
 
 interface TextDialogProps {
@@ -58,7 +58,7 @@ export function TextDialog(props: TextDialogProps) {
   });
   return (
     <Dialog open onOpenChange={(open) => !open && leave()}>
-      <DialogContent className="sm:max-w-lg" showCloseButton={!busy} onInteractOutside={keepOpen}>
+      <DialogContent className="sm:max-w-lg" showCloseButton={false} onInteractOutside={keepOpen}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -76,17 +76,19 @@ export function TextDialog(props: TextDialogProps) {
           />
         </div>
         <TextBudget text={text} limit={maxBytes} testId={`${testId}-budget`} />
-        <Failure>{error}</Failure>
+        <FieldMessage error={error} />
         <DialogFooter>
           <Button variant="outline" disabled={busy} data-testid={`${testId}-cancel`} onClick={() => leave()}>
             Cancel
           </Button>
           <Button
-            disabled={busy || text === value || !fitsBudget(text, maxBytes)}
+            busy={busy}
+            disabled={!fitsBudget(text, maxBytes)}
+            disabledReason={text === value ? 'Nothing changed' : undefined}
             data-testid={`${testId}-save`}
             onClick={() => void submit(text)}
           >
-            Save
+            {error ? 'Try again' : 'Save'}
           </Button>
         </DialogFooter>
       </DialogContent>

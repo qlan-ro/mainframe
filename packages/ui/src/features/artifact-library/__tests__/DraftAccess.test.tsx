@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 async function publishHint(text: string) {
-  await userEvent.hover(screen.getByTestId('draft-publish').parentElement!);
+  await userEvent.hover(screen.getByTestId('draft-publish'));
   expect(await screen.findByRole('tooltip')).toHaveTextContent(text);
 }
 
@@ -76,7 +76,7 @@ it.each([
   vi.mocked(getArtifactDraft).mockResolvedValue(mine);
   vi.mocked(listArtifactDrafts).mockResolvedValue([mine]);
   render(<ArtifactLibrary projectId="local" initialDraftId="copy" onClose={vi.fn()} onChanged={vi.fn()} />);
-  expect(await screen.findByTestId('draft-publish')).toBeDisabled();
+  expect(await screen.findByTestId('draft-publish')).toHaveAttribute('aria-disabled', 'true');
   await publishHint(hint);
 });
 
@@ -88,13 +88,13 @@ it('keeps unsaved local edits through a temporary Cloud outage, with Publish gre
   fireEvent.change(editor(), { target: { value: 'Not saved yet' } });
   workspace.mockRejectedValueOnce(new TypeError('offline'));
   await act(refreshCloud);
-  expect(screen.getByTestId('draft-publish')).toBeDisabled();
+  expect(screen.getByTestId('draft-publish')).toHaveAttribute('aria-disabled', 'true');
   expect(editor()).toHaveValue('Not saved yet');
   await publishHint('This shared project isn’t available right now');
   fireEvent.change(editor(), { target: { value: 'Edited offline' } });
   await act(refreshCloud);
   expect(editor()).toHaveValue('Edited offline');
-  expect(screen.getByTestId('draft-publish')).toBeDisabled();
+  expect(screen.getByTestId('draft-publish')).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('quarantines imported work on removal and keeps the local original only for the same account', async () => {

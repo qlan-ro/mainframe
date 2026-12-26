@@ -74,7 +74,7 @@ function Offer({ status, where, worker, overSsh, onChanged }: Props & { where: s
 
 function Act({ testId, label, busy, onClick }: { testId: string; label: string; busy?: boolean; onClick: () => void }) {
   return (
-    <Button variant="outline" size="sm" className="mt-2" data-testid={testId} disabled={busy} onClick={onClick}>
+    <Button variant="outline" size="sm" className="mt-2" data-testid={testId} busy={busy} onClick={onClick}>
       {label}
     </Button>
   );

@@ -155,6 +155,6 @@ describe('task images', () => {
     await result.current('todo-1', 'proj-1');
 
     expect(setText).toHaveBeenCalledWith('Implement the thing');
-    expect(mfToast.error).toHaveBeenCalledWith('Could not attach the images of this task');
+    expect(mfToast.error).toHaveBeenCalledWith('Couldn’t attach the images of this task');
   });
 });

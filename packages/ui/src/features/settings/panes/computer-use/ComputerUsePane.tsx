@@ -1,3 +1,5 @@
+import { SearchItem } from '../shared/SearchItem';
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef, useState } from 'react';
 import type { ComputerState } from '@qlan-ro/mainframe-types';
 import { useComputerHost } from '@/features/computer-use/use-computer';
@@ -8,7 +10,6 @@ import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { errorMessage } from '@/lib/error-message';
 import { useAdapters } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
-import { LoadError, LoadingLine } from '../shared/LoadState';
 import { saveErrorMessage } from '../shared/SaveError';
 import { ToggleRow } from '../shared/ToggleRow';
 import { AlwaysAllowedApps } from './AlwaysAllowedApps';
@@ -43,13 +44,18 @@ export function ComputerUsePane({ port }: { port: number }) {
   const { host, error, refresh } = useComputerHost();
   if (error)
     return (
-      <LoadError
-        message={`Could not load Computer Use. ${errorMessage(error)}`}
-        onRetry={() => void refresh()}
+      <StateRow
+        state="failed"
+        message="Couldn’t load Computer Use"
+        reason={errorMessage(error)}
+        onRetry={refresh}
         testId="computer-use-retry"
       />
     );
-  if (!host) return <LoadingLine label="Loading Computer Use…" />;
+  if (!host)
+    return (
+      <StateRow state="loading" message="Loading Computer Use…" onRetry={refresh} testId="computer-use-loading-retry" />
+    );
   if (!host.supported)
     return (
       <p className="text-sm text-muted-foreground" data-testid="computer-use-unsupported">
@@ -80,20 +86,27 @@ function SupportedPane({ port, state }: { port: number; state: ComputerState }) 
   return (
     <div data-testid="settings-pane-computer-use" className="flex flex-col">
       <section className="flex flex-col gap-1 pb-5">
-        <ComputerSwitch port={port} mac={mac} enabled={enabled} onSwitched={setStarting} />
+        <SearchItem words="Let agents use apps on this Mac that Mac control screenshots">
+          <ComputerSwitch port={port} mac={mac} enabled={enabled} onSwitched={setStarting} />
+
+          <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted-foreground">
+            {[
+              pictures(standing?.missing ? undefined : standing?.receiver),
+              ...(enabled ? MODEL_FACTS : []),
+              ...FACTS,
+            ].map((fact) => (
+              <li key={fact}>{fact}</li>
+            ))}
+          </ul>
+        </SearchItem>
         {enabled && <ModelRow port={port} />}
-        <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted-foreground">
-          {[
-            pictures(standing?.missing ? undefined : standing?.receiver),
-            ...(enabled ? MODEL_FACTS : []),
-            ...FACTS,
-          ].map((fact) => (
-            <li key={fact}>{fact}</li>
-          ))}
-        </ul>
         {enabled && <HelperStatus state={state} app={app} starting={starting} mac={mac} />}
       </section>
-      {enabled && !AWAY.includes(state.state) && <AlwaysAllowedApps />}
+      {enabled && !AWAY.includes(state.state) && (
+        <SearchItem words="Always allowed apps">
+          <AlwaysAllowedApps />
+        </SearchItem>
+      )}
     </div>
   );
 }

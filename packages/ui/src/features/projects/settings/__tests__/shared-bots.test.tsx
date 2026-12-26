@@ -33,7 +33,7 @@ const save = () => userEvent.click(screen.getByTestId('shared-bot-edit-save'));
 it('changes a shared bot, and keeps everything the owner didn’t touch', async () => {
   const instructions = await openEdit({ model: 'opus' });
   expect(instructions).toHaveValue('Follow the brand guide.');
-  expect(screen.getByTestId('shared-bot-edit-save')).toBeDisabled();
+  expect(screen.getByTestId('shared-bot-edit-save')).toHaveAttribute('aria-disabled', 'true');
   await userEvent.type(instructions, ' Use sentence case.');
   expect(readers()).toBeNull();
   await userEvent.type(screen.getByLabelText('What it is for'), 'Review designs');
@@ -87,7 +87,7 @@ it('takes over the saved version when the owner drops their own', async () => {
   await save();
   await userEvent.click(await screen.findByRole('button', { name: 'Discard mine' }));
   expect(instructions).toHaveValue('Theirs.');
-  expect(screen.getByTestId('shared-bot-edit-save')).toBeDisabled();
+  expect(screen.getByTestId('shared-bot-edit-save')).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('removes a shared bot once the owner has seen its latest state', async () => {

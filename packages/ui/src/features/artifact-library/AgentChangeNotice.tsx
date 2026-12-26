@@ -1,4 +1,5 @@
 /** Says that an agent changed the open draft, until the person undoes the change or keeps it. */
+import { requestConfirm } from '@/lib/confirm-bridge';
 import { useEffect, useState } from 'react';
 import { Bot } from 'lucide-react';
 import type { ArtifactDraftAgentChange } from '@qlan-ro/mainframe-types';
@@ -8,7 +9,6 @@ import { useNow } from '@/lib/use-now';
 import { ActionError } from '../published-artifacts/Fields';
 import { useAction } from '../published-artifacts/requests';
 import { formatCompactTime } from '../sessions/compact-time';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { ArtifactBanner } from './ArtifactBanner';
 import { isStaleRevisionError } from './draft-files';
 import type { DraftSource } from './draft-source';
@@ -55,22 +55,32 @@ function useWho(source: DraftSource, { chatId, changedAt }: ArtifactDraftAgentCh
 
 function useDecision({ source, draft, onDecided, onStale }: Props) {
   const action = useAction();
-  const decide = (how: 'undo' | 'keep') =>
-    void action.run(async () => {
-      try {
-        onDecided(await source[how](draft.id, { expectedRevision: draft.revision }));
-      } catch (e) {
-        if (!isStaleRevisionError(e)) throw e;
-        onStale();
-        throw new Error('This draft changed again. Check it before you decide.');
-      }
+  const attempt = async (how: 'undo' | 'keep') => {
+    try {
+      onDecided(await source[how](draft.id, { expectedRevision: draft.revision }));
+    } catch (e) {
+      if (!isStaleRevisionError(e)) throw e;
+      onStale();
+      throw new Error('This draft changed again. Check it before you decide.');
+    }
+  };
+  const decide = (how: 'undo' | 'keep') => void action.run(() => attempt(how));
+  const askBoth = (anchor: HTMLElement) =>
+    void requestConfirm({
+      anchor,
+      title: 'Undo the agent’s change and your edit?',
+      body: 'The draft goes back to how it was before the agent changed it. The edit you saved after that is lost too.',
+      action: () => attempt('undo'),
+      confirmLabel: 'Undo both',
+      pendingLabel: 'Undoing…',
+      destructive: true,
+      testid: 'artifact-agent-undo-both',
     });
-  return { decide, busy: action.busy, error: action.error };
+  return { decide, askBoth, busy: action.busy, error: action.error };
 }
 
 function Decisions({ change, ...props }: Props & { change: ArtifactDraftAgentChange }) {
-  const { decide, busy, error } = useDecision(props);
-  const [asking, setAsking] = useState(false);
+  const { decide, askBoth, busy, error } = useDecision(props);
   const { editedSince } = change;
   return (
     <>
@@ -79,7 +89,7 @@ function Decisions({ change, ...props }: Props & { change: ArtifactDraftAgentCha
         size="xs"
         variant="ghost"
         data-testid="artifact-agent-compare"
-        disabled={props.comparing}
+        disabledReason={props.comparing ? 'You are comparing already' : undefined}
         onClick={props.onCompare}
       >
         Compare
@@ -88,8 +98,9 @@ function Decisions({ change, ...props }: Props & { change: ArtifactDraftAgentCha
         size="xs"
         variant="ghost"
         data-testid="artifact-agent-undo"
-        disabled={busy || props.dirty}
-        onClick={() => (editedSince ? setAsking(true) : decide('undo'))}
+        disabled={busy}
+        disabledReason={props.dirty ? 'Save or discard your edits first' : undefined}
+        onClick={(event) => (editedSince ? askBoth(event.currentTarget) : decide('undo'))}
       >
         {editedSince ? 'Undo both…' : 'Undo'}
       </Button>
@@ -102,19 +113,6 @@ function Decisions({ change, ...props }: Props & { change: ArtifactDraftAgentCha
       >
         Keep
       </Button>
-      <ConfirmDialog
-        open={asking}
-        testid="artifact-agent-undo-both"
-        title="Undo the agent’s change and your edit?"
-        body="The draft goes back to how it was before the agent changed it. The edit you saved after that is lost too."
-        confirmLabel="Undo both"
-        destructive
-        onCancel={() => setAsking(false)}
-        onConfirm={() => {
-          setAsking(false);
-          decide('undo');
-        }}
-      />
     </>
   );
 }

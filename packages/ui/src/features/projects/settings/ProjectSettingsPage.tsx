@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowLeftIcon } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -45,7 +46,7 @@ function useTabs(projectId: string, asked: SettingsTab) {
 function TabLine({ tabs, slot }: TabLineProps) {
   return (
     <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-      <TabsList>
+      <TabsList variant="line">
         {tabs.map(([tab, label]) => (
           <TabsTrigger key={tab} value={tab} className="flex-none px-3" data-testid={`project-settings-${tab}`}>
             {label}
@@ -59,12 +60,15 @@ function TabLine({ tabs, slot }: TabLineProps) {
 
 function RefreshError({ retry }: { retry: () => void }) {
   return (
-    <p role="alert" className="mb-4 flex items-center gap-2 text-sm text-fail">
-      Couldn’t refresh this project’s bots.
-      <Button size="xs" variant="outline" data-testid="project-settings-retry" onClick={retry}>
-        Retry
-      </Button>
-    </p>
+    <div className="mb-4">
+      <StateRow
+        state="failed"
+        message="Couldn’t refresh this project’s bots"
+        reason="Mainframe didn’t answer"
+        onRetry={retry}
+        testId="project-settings-retry"
+      />
+    </div>
   );
 }
 
@@ -93,13 +97,7 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
       </TabsContent>
       {sharedAs && (
         <TabsContent key={`${scope}workers`} value="workers">
-          <Suspense
-            fallback={
-              <p role="status" className="text-sm text-muted-foreground">
-                Loading workers…
-              </p>
-            }
-          >
+          <Suspense fallback={<StateRow state="loading" message="Loading workers…" />}>
             <Workers project={sharedAs.project} transport={sharedAs.account.transport} />
           </Suspense>
         </TabsContent>

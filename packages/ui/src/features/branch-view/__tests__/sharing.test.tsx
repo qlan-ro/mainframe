@@ -79,9 +79,9 @@ it('shares with chosen people, shows it on the icon, and never tells Cloud which
   const user = open(cloud);
   await user.click(screen.getByTestId('icon'));
   expect(await screen.findByTestId('share-access')).toHaveTextContent('Only you can see this session.');
-  expect(screen.getByTestId('share-submit')).toBeDisabled();
+  expect(screen.getByTestId('share-submit')).toHaveAttribute('aria-disabled', 'true');
   await user.click(screen.getByTestId('share-audience-selected'));
-  expect(screen.getByTestId('share-submit')).toBeDisabled();
+  expect(screen.getByTestId('share-submit')).toHaveAttribute('aria-disabled', 'true');
   expect(screen.queryByTestId(`share-member-${JAMES.membershipId}`)).toBeNull();
   await user.click(screen.getByTestId(`share-member-${OLIVIA.membershipId}`));
   await user.click(screen.getByTestId('share-submit'));
@@ -133,7 +133,7 @@ it('shows who has access, changes it and stops sharing from the same dialog', as
 
   await user.click(screen.getByTestId('icon'));
   expect(await screen.findByTestId('share-access')).toHaveTextContent('Olivia can read this session.');
-  expect(screen.getByTestId('share-submit')).toBeDisabled();
+  expect(screen.getByTestId('share-submit')).toHaveAttribute('aria-disabled', 'true');
   await user.click(screen.getByTestId(`share-member-${SAM.membershipId}`));
   await user.click(screen.getByTestId('share-submit'));
   await closed();

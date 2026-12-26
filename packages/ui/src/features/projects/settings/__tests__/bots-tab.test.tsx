@@ -76,19 +76,19 @@ it('says why a bot on an offline worker can’t be changed, and keeps it in the 
   showSettings();
   await waitFor(async () => expect(await row('finch')).toHaveTextContent('Studio · Offline'));
   await openMenu('finch');
-  expect(screen.getByRole('menuitem', { name: /Remove….*Studio is offline/ })).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByRole('menuitem', { name: 'Remove…' })).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('saves an edit on the bot’s own worker over the values it read', async () => {
   const input = await editFinch();
   expect(input).toHaveValue('Review designs.');
-  expect(screen.getByTestId('bot-edit-save')).toBeDisabled();
+  expect(screen.getByTestId('bot-edit-save')).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByTestId('bot-edit-worker')).toHaveTextContent('Runs onStudio');
   expect(screen.getByTestId('bot-edit-provider')).toHaveTextContent('ProviderClaude');
   fireEvent.change(input, { target: { value: 'Review copy.' } });
   const name = screen.getByLabelText('Name');
   fireEvent.change(name, { target: { value: ' ' } });
-  expect(screen.getByTestId('bot-edit-save')).toBeDisabled();
+  expect(screen.getByTestId('bot-edit-save')).toHaveAccessibleDescription('The bot needs a name');
   fireEvent.change(name, { target: { value: 'Wren ' } });
   fireEvent.click(screen.getByTestId('bot-edit-save'));
   await waitFor(() => expect(screen.queryByTestId('bot-edit-save')).toBeNull());
@@ -195,6 +195,7 @@ it('gives the focus back to the control that opened a dialog, or to the tab once
   await openMenu('iris');
   await userEvent.click(screen.getByTestId('bot-remove-iris'));
   fireEvent.click(await screen.findByTestId('bot-remove-cancel'));
+  await userEvent.keyboard('{Escape}');
   await waitFor(() => expect(screen.getByTestId('bot-menu-iris')).toHaveFocus());
 
   net.answer = ({ method }) => {

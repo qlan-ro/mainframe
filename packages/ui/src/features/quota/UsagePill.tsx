@@ -1,3 +1,5 @@
+import { Hint } from '@/components/ui/hint';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { QUOTA_PROVIDERS, visibleQuotaProviders } from '@qlan-ro/mainframe-client-core/side-band/quota';
 import { useState } from 'react';
 import { RotateCw, X } from 'lucide-react';
@@ -25,9 +27,7 @@ function Limit({ item, now }: { item: UsageWindow; now: number }) {
   const close = item.usedPercent >= USAGE_WARNING_PERCENT;
   return (
     <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(2rem,1fr)_2.5rem_7rem] items-center gap-2 text-xs tabular-nums">
-      <span className="truncate" title={item.label}>
-        {item.label}
-      </span>
+      <FadeLabel>{item.label}</FadeLabel>
       <span className="relative">
         <Progress
           aria-label={item.providerLabel + ' ' + item.label + ' usage'}
@@ -38,22 +38,22 @@ function Limit({ item, now }: { item: UsageWindow; now: number }) {
           )}
         />
         {mark != null && (
-          <span
-            title="Time elapsed"
-            className="absolute -top-0.5 h-2 w-0.5 bg-foreground ring-1 ring-background"
-            style={{ left: mark + '%' }}
-          />
+          <Hint label="Time elapsed">
+            <span
+              className="absolute -top-0.5 h-2 w-0.5 bg-foreground ring-1 ring-background"
+              style={{ left: mark + '%' }}
+            />
+          </Hint>
         )}
       </span>
       <span className={cn('text-right', close && 'font-semibold text-warning')}>
         {formatUsedPercent(item.usedPercent)}%
       </span>
-      <span
-        title={formatResetPhrase(item.resetsAt, now) ?? undefined}
-        className={cn('text-right text-muted-foreground', forecast && 'text-warning')}
-      >
-        {forecast ?? formatResetPhrase(item.resetsAt, now)}
-      </span>
+      <Hint label={forecast && formatResetPhrase(item.resetsAt, now)}>
+        <span className={cn('text-right text-muted-foreground', forecast && 'text-warning')}>
+          {forecast ?? formatResetPhrase(item.resetsAt, now)}
+        </span>
+      </Hint>
     </div>
   );
 }
@@ -92,19 +92,20 @@ function RefreshUsageButton() {
   }
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      data-testid="sidebar-usage-refresh"
-      aria-label="Refresh usage"
-      title="Refresh usage"
-      className="text-muted-foreground"
-      disabled={pending}
-      onClick={refresh}
-    >
-      <RotateCw aria-hidden className={cn('size-3.5', pending && 'motion-safe:animate-spin')} />
-    </Button>
+    <Hint label="Refresh usage">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        data-testid="sidebar-usage-refresh"
+        aria-label="Refresh usage"
+        className="text-muted-foreground"
+        disabled={pending}
+        onClick={refresh}
+      >
+        <RotateCw aria-hidden className={cn('size-3.5', pending && 'motion-safe:animate-spin')} />
+      </Button>
+    </Hint>
   );
 }
 
@@ -154,9 +155,9 @@ export function UsagePill({ provider }: { provider?: string } = {}) {
           {summary.length > 0 ? (
             <CollapsedUsage items={summary} picker={!!provider} now={now} />
           ) : (
-            <span className="truncate text-meta text-muted-foreground">
+            <FadeLabel className="text-meta text-muted-foreground">
               {seeded ? 'Usage unknown' : 'Loading usage'}
-            </span>
+            </FadeLabel>
           )}
         </Button>
       </PopoverTrigger>

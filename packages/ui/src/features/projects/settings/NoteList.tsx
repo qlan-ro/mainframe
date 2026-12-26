@@ -10,7 +10,7 @@ interface Props {
   label: string;
   notes: Note[];
   edit: NoteEdit;
-  ask: (note: Note) => void;
+  ask: (note: Note, anchor: HTMLElement) => void;
 }
 
 /** Puts the focus back on a note when its field closes, unless the person moved on. */
@@ -82,7 +82,7 @@ function NoteRow(props: RowProps) {
         aria-label={`Remove note: ${note.text}`}
         data-testid={`project-knowledge-remove-${note.id}`}
         className="text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
-        onClick={() => ask(note)}
+        onClick={(event) => ask(note, event.currentTarget)}
       >
         <XIcon />
       </Button>

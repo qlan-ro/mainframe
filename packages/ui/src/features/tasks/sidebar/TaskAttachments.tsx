@@ -93,12 +93,12 @@ export function TaskAttachments({ port, todoId, pending, onPendingChange, onReje
         data-testid="tasks-attach-add"
         variant="ghost"
         size="sm"
-        disabled={uploading}
+        busy={uploading}
         onClick={() => inputRef.current?.click()}
         className="w-fit font-normal text-muted-foreground"
       >
-        <UploadIcon />
-        {uploading ? 'Uploading…' : 'Add image'}
+        {!uploading && <UploadIcon />}
+        Add image
       </Button>
     </AttachmentGrid>
   );

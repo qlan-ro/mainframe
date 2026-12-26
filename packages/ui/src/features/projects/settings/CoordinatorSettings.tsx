@@ -1,8 +1,8 @@
+import { PickerRow } from '@/features/settings/panes/shared/PickerRow';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useState, type ReactNode } from 'react';
 import { TURN_CONTEXT_LIMITS, type BotDirectory, type Project, type ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import { Segmented } from '@/components/ui/segmented';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
@@ -169,10 +169,6 @@ function RunsOn({ origin, coordinator }: RowProps) {
 }
 
 type Delegation = ProjectBot['delegation'];
-const MODES: [Delegation, string][] = [
-  ['ask', 'Ask first'],
-  ['manual', 'Manual'],
-];
 
 function useDelegation({ origin, coordinator: { delegation } }: RowProps) {
   const port = useDaemonPort();
@@ -197,30 +193,28 @@ function HandingWork(props: RowProps) {
   const { name } = props.coordinator;
   const { mode, saving, error, choose } = useDelegation(props);
   return (
-    <SettingRow
-      label="Handing work to other bots"
-      testId="delegation"
-      description={
-        <>
-          {mode === 'ask'
-            ? `${name} suggests work for your other bots. Nothing starts until you approve it.`
-            : `${name} never suggests work for your other bots. You can still @mention them.`}
-          {error && (
-            <span role="alert" className="mt-1 block text-fail">
-              {error}
-            </span>
-          )}
-        </>
-      }
-    >
-      <Segmented
+    <div data-testid="delegation">
+      <PickerRow
         label="Handing work to other bots"
-        options={MODES.map(([id, label]) => ({ id, label, testId: `delegation-${id}` }))}
-        value={mode}
+        options={[
+          {
+            id: 'ask',
+            label: 'Ask first',
+            description: `${name} suggests work for your other bots. Nothing starts until you approve it.`,
+          },
+          {
+            id: 'manual',
+            label: 'Manual',
+            description: `${name} never suggests work for your other bots. You can still @mention them.`,
+          },
+        ]}
+        current={mode}
+        prefix="delegation"
         disabled={saving}
-        onChange={(next) => void choose(next)}
+        error={error}
+        onSelect={(next) => void choose(next)}
       />
-    </SettingRow>
+    </div>
   );
 }
 

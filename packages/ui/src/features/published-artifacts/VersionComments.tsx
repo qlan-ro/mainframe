@@ -106,7 +106,13 @@ function Comments({ snapshot, api, members, onChanged, comment: draft }: Props) 
       />
       <div className="mt-2 flex items-center justify-end gap-3">
         <ActionError error={action.error} />
-        <Button size="sm" data-testid="published-add-comment" disabled={action.busy || !body.trim()} onClick={submit}>
+        <Button
+          size="sm"
+          data-testid="published-add-comment"
+          busy={action.busy}
+          disabledReason={body.trim() ? undefined : 'Write a comment first'}
+          onClick={submit}
+        >
           Comment
         </Button>
       </div>

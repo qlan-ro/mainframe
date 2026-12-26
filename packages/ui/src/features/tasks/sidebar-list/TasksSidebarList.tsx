@@ -4,13 +4,14 @@
  * As on the board, shared tasks come first. A row opens its task, and Start
  * opens a session in the row's own project.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateRow } from '@/features/shared/StateRow';
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronRight, ListPlus, Plus, Users } from 'lucide-react';
 import { SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import type { Todo } from '@/lib/api/todos';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
-import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
 import { refreshCloud } from '../../cloud/workspace';
 import { useStartTodoSession } from '../use-start-todo-session';
@@ -40,7 +41,7 @@ function NewTaskRow({ onClick }: { onClick: () => void }) {
         {/* `pl-1`: lines up with "Tasks", same as Chats' "New session" row. */}
         <SidebarMenuButton className="pl-1" data-testid="tasks-sidebar-new" onClick={onClick}>
           <ListPlus />
-          <span className="min-w-0 flex-1 truncate">New task</span>
+          <FadeLabel className="flex-1">New task</FadeLabel>
           <Plus aria-hidden className="shrink-0 text-muted-foreground" />
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -71,7 +72,7 @@ function TaskGroup({
         className="flex h-7 w-full items-center gap-1 px-2 text-xs font-semibold text-muted-foreground"
       >
         <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+        <FadeLabel className="flex-1 text-left">{label}</FadeLabel>
         <span className="tabular-nums">{count}</span>
       </button>
       {open && <div className="flex flex-col gap-0.5">{children}</div>}
@@ -149,7 +150,7 @@ function TaskList({ port, tasks, canAdd, onReload }: TaskListProps) {
   if (none && own.loading) {
     return (
       <div data-testid="tasks-sidebar-loading" className="px-2 py-3">
-        <LoadingLine label="Loading tasks…" />
+        <StateRow state="loading" message="Loading tasks…" onRetry={onReload} testId="tasks-sidebar-loading-retry" />
       </div>
     );
   }
@@ -160,8 +161,10 @@ function TaskList({ port, tasks, canAdd, onReload }: TaskListProps) {
     };
     return (
       <div className="px-2 py-3">
-        <LoadError
-          message={none ? 'Couldn’t load tasks.' : 'Couldn’t load every task.'}
+        <StateRow
+          state="failed"
+          message={none ? 'Couldn’t load tasks' : 'Couldn’t load every task'}
+          reason={own.error !== null ? 'the worker didn’t answer' : 'Mainframe Cloud didn’t answer'}
           onRetry={retry}
           testId="tasks-sidebar-retry"
         />

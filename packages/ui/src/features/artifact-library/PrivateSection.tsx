@@ -1,8 +1,6 @@
-import { AlertCircleIcon, Lock, RefreshCwIcon, ServerOff } from 'lucide-react';
+import { StateRow } from '@/features/shared/StateRow';
+import { Lock, ServerOff } from 'lucide-react';
 import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
 import { workerLabel } from '@/features/projects/placement/worker-client';
 import { formatCompactTime } from '../sessions/compact-time';
 import { DraftMenu } from './DraftMenu';
@@ -35,23 +33,25 @@ export function PrivateSection({ drafts, othersAbove, published, query, now, onO
   return (
     <LibrarySection title="Private" note="Only you">
       {drafts.error && (
-        <Alert variant="fail" data-testid="artifact-library-list-error">
-          <AlertCircleIcon />
-          <AlertTitle>Couldn’t load private drafts</AlertTitle>
-          <AlertDescription>
-            <p>{drafts.error}</p>
-            <Button size="xs" variant="outline" data-testid="artifact-library-list-retry" onClick={drafts.reload}>
-              <RefreshCwIcon />
-              Retry
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <div className="px-2" data-testid="artifact-library-list-error">
+          <StateRow
+            state="failed"
+            message="Couldn’t load private drafts"
+            reason={drafts.error}
+            onRetry={drafts.reload}
+            testId="artifact-library-list-retry"
+          />
+        </div>
       )}
       {drafts.loading && !rows.length ? (
-        <p role="status" className="flex items-center gap-2 px-2 text-sm text-muted-foreground">
-          <Spinner className="size-3.5" />
-          Loading drafts…
-        </p>
+        <div className="px-2">
+          <StateRow
+            state="loading"
+            message="Loading drafts…"
+            onRetry={drafts.reload}
+            testId="artifact-library-loading-retry"
+          />
+        </div>
       ) : (
         !rows.length && !drafts.error && <p className="px-2 text-sm text-muted-foreground">No private drafts.</p>
       )}

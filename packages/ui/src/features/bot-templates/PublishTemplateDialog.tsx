@@ -97,7 +97,7 @@ function PublishTemplateForm({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent showCloseButton={!busy} data-testid="bot-template-publish-dialog">
+      <DialogContent showCloseButton={false} data-testid="bot-template-publish-dialog">
         <DialogHeader>
           <DialogTitle>{isReplace ? `Replace ${targetTemplate.name} template` : 'Share bot template'}</DialogTitle>
           <DialogDescription>
@@ -140,11 +140,12 @@ function PublishTemplateForm({
           {bots.length > 0 && (
             <Button
               type="button"
-              disabled={!canSubmit}
+              busy={busy}
+              disabledReason={canSubmit || busy ? undefined : 'Choose a bot and a destination first'}
               onClick={() => void submit()}
               data-testid="bot-template-publish-confirm"
             >
-              {busy ? 'Sharing…' : isReplace ? 'Replace template' : 'Share template'}
+              {error ? 'Try again' : isReplace ? 'Replace template' : 'Share template'}
             </Button>
           )}
         </DialogFooter>

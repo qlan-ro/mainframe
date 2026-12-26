@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { hasProvider, isAddress, serverReady, type EditDraft, type SetupDraft } from './draft';
@@ -48,11 +49,9 @@ function Server({ draft, edit, ssh, pairing }: Pick<Props, 'draft' | 'edit' | 's
           edit({ target: event.target.value });
         }}
         placeholder={ssh ? 'alex@studio' : 'https://worker.example'}
-        aria-describedby="worker-setup-target-hint"
+        help={serverHint({ draft, ssh, verified: pairing.verified })}
+        error={pairing.verified ? undefined : pairing.error}
       />
-      <p id="worker-setup-target-hint" className="text-meta text-muted-foreground">
-        {serverHint({ draft, ssh, verified: pairing.verified })}
-      </p>
     </div>
   );
 }
@@ -78,11 +77,6 @@ function Name({ draft, edit, disabled }: Pick<Props, 'draft' | 'edit'> & { disab
 function ByAddress({ draft, edit, pairing }: Pick<Props, 'draft' | 'edit'> & { pairing: Pairing }) {
   return (
     <>
-      {pairing.error && (
-        <p role="alert" className="text-meta text-fail">
-          {pairing.error}
-        </p>
-      )}
       {pairing.verified && (
         <div className="grid gap-2">
           <div className="flex flex-wrap items-start gap-4">
@@ -91,9 +85,10 @@ function ByAddress({ draft, edit, pairing }: Pick<Props, 'draft' | 'edit'> & { p
               <Name draft={draft} edit={edit} disabled={pairing.busy} />
             </div>
           </div>
-          <p className="text-meta text-muted-foreground">
-            On the server, open Connections → Generate pairing code. It’s valid for 5 minutes.
-          </p>
+          <FieldMessage
+            help="On the server, open Connections → Generate pairing code. It’s valid for 5 minutes."
+            error={pairing.error}
+          />
         </div>
       )}
     </>
@@ -109,11 +104,7 @@ function ToSetUp({ draft, edit, owned, ssh, lost }: Omit<Props, 'next'>) {
         <Name draft={draft} edit={edit} />
         {asks && <WhoCanUse draft={draft} edit={edit} owned={owned} />}
       </div>
-      {lost && (
-        <p role="alert" className="text-sm text-fail">
-          Your access to that project changed or couldn’t be confirmed. Choose again.
-        </p>
-      )}
+      {lost && <FieldMessage error="Your access to that project changed or couldn’t be confirmed. Choose again." />}
       {project && ssh && <ServerKind draft={draft} edit={edit} />}
       {project && draft.via === 'prepared' ? (
         <MemberAccess draft={draft} edit={edit} />

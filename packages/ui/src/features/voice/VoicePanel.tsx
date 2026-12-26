@@ -1,3 +1,5 @@
+import { Hint } from '@/components/ui/hint';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useInputLevel } from './platform/input-level';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
@@ -66,9 +68,11 @@ function VoiceUsage() {
 
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   return (
-    <span data-testid="voice-usage" title="Voice time and its estimated cost" className="shrink-0 tabular-nums">
-      {time} · about ${usage.estimatedCostUsd.toFixed(2)}
-    </span>
+    <Hint label="Voice time and its estimated cost">
+      <span data-testid="voice-usage" className="shrink-0 tabular-nums">
+        {time} · about ${usage.estimatedCostUsd.toFixed(2)}
+      </span>
+    </Hint>
   );
 }
 
@@ -127,9 +131,9 @@ export function VoicePanel({ name, inline = false }: { name: string; inline?: bo
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <VoiceStateIcon phase={snapshot.phase} tone={view.tone} />
-        <span role="status" data-testid="voice-state" className="min-w-0 flex-1 truncate text-sm text-foreground">
+        <FadeLabel role="status" data-testid="voice-state" className="flex-1 text-sm text-foreground">
           {view.label}
-        </span>
+        </FadeLabel>
         <div className="flex shrink-0 items-center gap-1 @max-[400px]/composer:ml-auto">
           <VoiceControls snapshot={snapshot} />
         </div>

@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useState } from 'react';
 import { CircleCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -44,17 +45,13 @@ export function ReadyPage({ setup, close }: { setup: WorkerSetup; close: () => v
             ` ${providerNames(setup.providers)} ${setup.providers.length > 1 ? 'are' : 'is'} ready to use.`}
         </DialogDescription>
       </DialogHeader>
-      {error && (
-        <p role="alert" className="text-sm text-fail">
-          {error}
-        </p>
-      )}
+      <FieldMessage error={error} />
       <DialogFooter>
         <Button type="button" variant="outline" disabled={opening} onClick={close} data-testid="worker-setup-done">
           Done
         </Button>
-        <Button type="button" autoFocus disabled={opening} onClick={() => void tryIt()} data-testid="worker-setup-try">
-          {opening ? 'Opening…' : 'Try it'}
+        <Button type="button" autoFocus busy={opening} onClick={() => void tryIt()} data-testid="worker-setup-try">
+          {error ? 'Try again' : 'Try it'}
         </Button>
       </DialogFooter>
     </>

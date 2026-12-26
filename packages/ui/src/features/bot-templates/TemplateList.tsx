@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { ReplaceIcon } from 'lucide-react';
 import type { CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { Button } from '@/components/ui/button';
@@ -23,16 +24,15 @@ export function TemplateList({ status, templates, error, isOwner, onRetry, onCop
   return (
     <SettingGroup title="Templates">
       {status === 'error' && (
-        <p
-          className="flex flex-wrap items-center gap-2 py-3 text-sm text-fail"
-          role="alert"
-          data-testid="bot-templates-error"
-        >
-          {error}
-          <Button size="xs" variant="outline" onClick={onRetry} data-testid="bot-templates-retry">
-            Retry
-          </Button>
-        </p>
+        <div data-testid="bot-templates-error">
+          <StateRow
+            state="failed"
+            message="Couldn’t load the templates"
+            reason={error}
+            onRetry={onRetry}
+            testId="bot-templates-retry"
+          />
+        </div>
       )}
       {templates.map((template) => (
         <TemplateRow key={template.id} template={template} isOwner={isOwner} onCopy={onCopy} onReplace={onReplace} />

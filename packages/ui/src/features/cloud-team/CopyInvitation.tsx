@@ -49,7 +49,7 @@ export function CopyInvitation({ api, project, created, replace, link }: Props) 
   return (
     <Button
       type="button"
-      disabled={!api}
+      disabledReason={api ? undefined : 'Reconnect to Mainframe Cloud first'}
       busy={busy}
       onClick={() => void copy()}
       size={replace ? 'xs' : 'default'}

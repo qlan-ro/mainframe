@@ -1,7 +1,8 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import { AlertTriangleIcon } from 'lucide-react';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -86,17 +87,25 @@ function ShareActions({ form, busy, onClose }: ShareActionsProps) {
           variant="destructive"
           className="sm:mr-auto"
           data-testid="share-stop"
+          busy={busy === 'stop'}
           disabled={busy !== null}
           onClick={form.stop}
         >
-          {busy === 'stop' ? 'Stopping…' : 'Stop sharing'}
+          Stop sharing
         </Button>
       )}
       <Button size="sm" variant="outline" data-testid="share-cancel" disabled={busy !== null} onClick={onClose}>
         Cancel
       </Button>
-      <Button size="sm" data-testid="share-submit" disabled={!form.canSave} onClick={form.save}>
-        {current ? (busy === 'save' ? 'Saving…' : 'Save') : busy === 'save' ? 'Sharing…' : 'Share'}
+      <Button
+        size="sm"
+        data-testid="share-submit"
+        busy={busy === 'save'}
+        disabled={busy !== null}
+        disabledReason={form.canSave || busy ? undefined : current ? 'Nothing changed' : 'Choose who can open it first'}
+        onClick={form.save}
+      >
+        {form.error ? 'Try again' : current ? 'Save' : 'Share'}
       </Button>
     </DialogFooter>
   );
@@ -126,9 +135,9 @@ function ShareForm({ busy, setBusy, ...props }: FormProps) {
         />
         <TitleNote listed={props.listed} />
         {form.error && (
-          <Alert variant="fail" data-testid="share-error">
-            <AlertDescription>{form.error}</AlertDescription>
-          </Alert>
+          <div data-testid="share-error">
+            <FieldMessage error={form.error} />
+          </div>
         )}
       </div>
       <ShareActions form={form} busy={busy} onClose={props.onClose} />
@@ -139,19 +148,22 @@ function ShareForm({ busy, setBusy, ...props }: FormProps) {
 function Waiting({ status, loadError, onRetry }: ShareDialogProps) {
   if (status === 'loading')
     return (
-      <DialogDescription role="status" data-testid="share-loading">
-        Checking who has access…
+      <DialogDescription asChild>
+        <div data-testid="share-loading">
+          <StateRow state="loading" message="Loading who has access…" onRetry={onRetry} testId="share-loading-retry" />
+        </div>
       </DialogDescription>
     );
   return (
-    <Alert variant="fail" data-testid="share-load-error">
-      <AlertDescription className="gap-2">
-        <p>{loadError || 'Couldn’t check who has access.'}</p>
-        <Button size="xs" variant="outline" data-testid="share-load-retry" onClick={onRetry}>
-          Try again
-        </Button>
-      </AlertDescription>
-    </Alert>
+    <div data-testid="share-load-error">
+      <StateRow
+        state="failed"
+        message="Couldn’t load who has access"
+        reason={loadError || 'Mainframe Cloud didn’t answer'}
+        onRetry={onRetry}
+        testId="share-load-retry"
+      />
+    </div>
   );
 }
 
@@ -161,6 +173,7 @@ export function ShareDialog(props: ShareDialogProps) {
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && props.onClose()}>
       <DialogContent
+        showCloseButton={!ready}
         className={cn('max-h-[90vh] gap-4 sm:max-w-lg', ready && 'grid-rows-[auto_minmax(0,1fr)_auto]')}
         data-testid="share-dialog"
         {...(props.status === 'failed' && { 'aria-describedby': undefined })}

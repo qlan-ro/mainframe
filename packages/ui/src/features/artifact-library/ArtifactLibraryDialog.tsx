@@ -1,7 +1,7 @@
 /** One project's artifacts in a dialog, optionally opened on one of them. */
+import { StateRow } from '@/features/shared/StateRow';
 import { lazy, Suspense, useRef } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Spinner } from '@/components/ui/spinner';
 import { LibraryHeader, useLibraryTitle } from './LibraryHeader';
 
 const Library = lazy(async () => ({ default: (await import('./ArtifactLibrary')).ArtifactLibrary }));
@@ -45,10 +45,9 @@ export function ArtifactLibraryDialog({
           fallback={
             <>
               <LibraryHeader projectId={projectId} onClose={close} />
-              <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
-                <Spinner className="size-3.5" />
-                Loading artifacts…
-              </p>
+              <div className="p-4">
+                <StateRow state="loading" message="Loading artifacts…" />
+              </div>
             </>
           }
         >

@@ -201,7 +201,7 @@ describe('BotTemplates', () => {
     const confirm = within(dialog).getByTestId('bot-create');
     await waitFor(() => expect(within(dialog).getByTestId('bot-skill-accessibility')).toHaveAttribute('data-missing'));
     expect(projectBots.skills).toHaveBeenCalledWith(43000, 'local-olivia-northwind', 'claude');
-    expect(confirm).toBeDisabled();
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
     await user.click(within(dialog).getByTestId('bot-skill-remove-accessibility'));
     await user.click(confirm);
 

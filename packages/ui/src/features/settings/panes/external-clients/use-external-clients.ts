@@ -13,6 +13,7 @@ interface State {
   projects: Project[];
   created: CreatedExternalMcpClient | null;
   error: string | null;
+  addError?: string;
   busy: boolean;
 }
 
@@ -33,7 +34,7 @@ export function useExternalClients(port: number) {
         if (active) setState((s) => ({ ...s, data, projects, error: null, busy: false }));
       })
       .catch(() => {
-        if (active) setState((s) => ({ ...s, error: 'Could not load clients. Try again.', busy: false }));
+        if (active) setState((s) => ({ ...s, error: 'Mainframe didn’t answer', busy: false }));
       });
     return () => {
       active = false;
@@ -52,18 +53,9 @@ export function useExternalClients(port: number) {
 }
 
 function useClientActions(port: number, setState: Dispatch<SetStateAction<State>>, alive: RefObject<boolean>) {
-  async function run(action: () => Promise<void>, error: string) {
-    setState((s) => ({ ...s, busy: true, error: null }));
+  async function create(input: CreateExternalMcpClient) {
+    setState((s) => ({ ...s, busy: true, addError: undefined }));
     try {
-      await action();
-    } catch {
-      if (alive.current) setState((s) => ({ ...s, error }));
-    } finally {
-      if (alive.current) setState((s) => ({ ...s, busy: false }));
-    }
-  }
-  const create = (input: CreateExternalMcpClient) =>
-    run(async () => {
       const created = await createExternalMcpClient(port, input);
       if (alive.current)
         setState((s) => ({
@@ -71,16 +63,23 @@ function useClientActions(port: number, setState: Dispatch<SetStateAction<State>
           created,
           data: s.data && { ...s.data, clients: [created.client, ...s.data.clients] },
         }));
-    }, 'Could not add the client. Check the client list before retrying.');
-  const revoke = (id: string) =>
-    run(async () => {
-      await revokeExternalMcpClient(port, id);
+    } catch {
       if (alive.current)
-        setState((s) => ({
-          ...s,
-          created: s.created?.client.id === id ? null : s.created,
-          data: s.data && { ...s.data, clients: s.data.clients.filter((c) => c.id !== id) },
-        }));
-    }, 'Could not revoke access. Try again.');
+        setState((s) => ({ ...s, addError: 'Couldn’t add the client. Check the list before you try again.' }));
+    } finally {
+      if (alive.current) setState((s) => ({ ...s, busy: false }));
+    }
+  }
+  async function revoke(id: string) {
+    await revokeExternalMcpClient(port, id).catch(() => {
+      throw new Error('Mainframe didn’t answer, so it may still have access. Try again.');
+    });
+    if (alive.current)
+      setState((s) => ({
+        ...s,
+        created: s.created?.client.id === id ? null : s.created,
+        data: s.data && { ...s.data, clients: s.data.clients.filter((c) => c.id !== id) },
+      }));
+  }
   return { create, revoke };
 }

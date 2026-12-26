@@ -17,7 +17,7 @@ async function loadImages(port: number, todoId: string): Promise<File[]> {
     );
   } catch (err) {
     console.warn('[tasks] load images for a session failed', err);
-    mfToast.error('Could not attach the images of this task');
+    mfToast.error('Couldn’t attach the images of this task');
     return [];
   }
 }

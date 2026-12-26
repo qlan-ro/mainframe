@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { CloneProject } from './CloneProject';
 import { useState, type FormEvent } from 'react';
 import { FolderPlus, X } from 'lucide-react';
@@ -12,7 +13,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Failure } from './settings/Failure';
 import { cloudConfigured } from '@/features/cloud/account';
 import { JoinProject } from '@/features/cloud/JoinProject';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
@@ -97,8 +97,8 @@ function FormActions({ ready, busy, close, join }: ActionsProps) {
       {cloudConfigured() && (
         <Button
           type="button"
-          variant="link"
-          className="px-0 sm:mr-auto"
+          variant="outline"
+          className="sm:mr-auto"
           data-testid="project-join-link"
           disabled={busy}
           onClick={join}
@@ -109,8 +109,13 @@ function FormActions({ ready, busy, close, join }: ActionsProps) {
       <Button type="button" data-testid="project-cancel" variant="outline" disabled={busy} onClick={close}>
         Cancel
       </Button>
-      <Button data-testid="project-create" type="submit" disabled={!ready || busy}>
-        {busy ? 'Creating…' : 'Create'}
+      <Button
+        data-testid="project-create"
+        type="submit"
+        busy={busy}
+        disabledReason={ready ? undefined : 'Give the project a name first'}
+      >
+        Create
       </Button>
     </DialogFooter>
   );
@@ -218,7 +223,7 @@ function ProjectForm({ create, busy, error, close, join, done, workerId, chooseW
           ? 'Sessions start in ' + folderName(folders[0]) + '.'
           : 'Sessions start in a new folder in ~/Mainframe/Projects.'}
       </div>
-      <Failure>{error}</Failure>
+      <FieldMessage error={error} />
       <FormActions ready={!!name.trim()} busy={busy} close={close} join={join} />
     </form>
   );
@@ -232,7 +237,7 @@ export function CreateProjectDialog({ close }: { close: () => void }) {
     <Dialog open onOpenChange={(open) => !open && !project.busy && close()}>
       <DialogContent
         className="sm:max-w-md overflow-y-auto max-h-[85vh]"
-        showCloseButton={!project.busy}
+        showCloseButton={false}
         onEscapeKeyDown={(event) => {
           // The folder picker opening on top takes a moment to claim the key.
           if (useDirectoryPicker.getState().pending) event.preventDefault();

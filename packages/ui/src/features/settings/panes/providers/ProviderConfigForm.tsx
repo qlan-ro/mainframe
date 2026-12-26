@@ -1,3 +1,4 @@
+import { useRowMatch } from '../../settings-search';
 import type { useLocalSetup } from '@/features/provider-setup/use-local-setup';
 import { ProgramRepair } from './ProgramRepair';
 import { ProviderModel } from './ProviderModel';
@@ -27,14 +28,14 @@ export function ProviderConfigForm({ port, adapter: catalog, editing, pathField,
   const { config, errors, update } = useProviderConfig(port, adapterId);
   const cliModel = useCliModel(port, adapterId, undefined, undefined, undefined, config.executablePath ?? '');
   const adapter = withCliModel(catalog, cliModel);
-  const conflicts = useConfigConflicts(port, adapterId);
+  const program = useRowMatch('Program', 'install sign in update path version');
   const defaultModel = selectedModel(adapter, config.defaultModel);
 
   const field = { adapterId, config, errors, onChange: update };
 
   return (
     <div data-testid={`settings-pane-provider-${adapterId}`} className="flex flex-col">
-      <ProgramRepair local={local} adapter={adapter} reset={() => update({ executablePath: '' })} />
+      {program && <ProgramRepair local={local} adapter={adapter} reset={() => update({ executablePath: '' })} />}
       {(editing || adapter.installed === false || errors.executablePath) && (
         <ExecutablePathField
           ref={pathField}
@@ -45,7 +46,7 @@ export function ProviderConfigForm({ port, adapter: catalog, editing, pathField,
           onCommit={(executablePath) => update({ executablePath })}
         />
       )}
-      <ConfigConflictsWarning conflicts={conflicts} />
+      {program && <Conflicts port={port} adapterId={adapterId} />}
       {adapter.installed !== false && (
         <>
           {adapterId === 'claude' && (
@@ -67,12 +68,12 @@ export function ProviderConfigForm({ port, adapter: catalog, editing, pathField,
   );
 }
 
-function useConfigConflicts(port: number, adapterId: string): string[] {
+function Conflicts({ port, adapterId }: { port: number; adapterId: string }) {
   const [conflicts, setConflicts] = useState<string[]>([]);
   useEffect(() => {
     getConfigConflicts(port, adapterId)
       .then(setConflicts)
       .catch((err: unknown) => console.warn('[settings/ProviderConfigForm] conflicts fetch failed', err));
   }, [port, adapterId]);
-  return conflicts;
+  return <ConfigConflictsWarning conflicts={conflicts} />;
 }

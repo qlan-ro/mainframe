@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Failure } from './Failure';
 
 interface Props {
   label: string;
@@ -71,7 +70,9 @@ export function InlineEdit(props: Props) {
             </Button>
             <Button
               data-testid={testId + '-save'}
-              disabled={busy || !dirty || !text.trim()}
+              busy={busy}
+              error={error}
+              disabledReason={!text.trim() ? 'Write something first' : dirty ? undefined : 'Nothing changed'}
               onClick={() => void submit()}
             >
               Save
@@ -79,7 +80,6 @@ export function InlineEdit(props: Props) {
           </>
         )}
       </div>
-      <Failure>{error}</Failure>
     </div>
   );
 }
