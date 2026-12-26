@@ -1,5 +1,6 @@
 import type { FindMatch } from './find-in-chat-store';
-import { hitAcross, rangesAt, TextHits } from './text-hits';
+import { hitFinder } from './hits-in-sight';
+import { hitAcross, rangeAt, TextHits } from './text-hits';
 
 export function messageElement(chatId: string, messageId: string): HTMLElement | undefined {
   const viewport = [...document.querySelectorAll<HTMLElement>('[data-mf-chat-thread]')].find(
@@ -61,10 +62,10 @@ function drawnHits(message: HTMLElement, query: string, match: FindMatch) {
       ? all
       : all.filter((part) => part.closest<HTMLElement>('[data-search-item-id]')?.dataset.searchItemId === match.itemId);
   const texts = parts.map((part) => hitsOf(part, query));
-  const count = texts.reduce((sum, { hits }) => sum + hits.all().length, 0);
+  const count = texts.reduce((sum, { hits }) => sum + hits.count(), 0);
   const range = (index: number): Range | undefined => {
     const hit = index < 0 ? undefined : hitAcross(texts, index);
-    return hit && rangesAt(hit.part, [hit.at], query.length)[0];
+    return hit && rangeAt(hit.part, hit.at);
   };
   return { count, range };
 }
@@ -132,14 +133,40 @@ function paintRanges(name: string, ranges: Range[]) {
   };
 }
 
+/** Paints the matches on screen and half a screen around it, again as the text or the screen moves. */
 export function paintMatches(chatId: string, query: string) {
   if (!query || typeof CSS === 'undefined' || !('highlights' in CSS)) return;
   const root = [...document.querySelectorAll<HTMLElement>('[data-mf-chat-thread]')].find(
     (el) => el.dataset.mfChatId === chatId,
   );
   if (!root) return;
-  const ranges = [...root.querySelectorAll<HTMLElement>('[data-text-part]')].flatMap((part) =>
-    rangesAt(part, hitsOf(part, query).hits.all(), query.length),
-  );
-  return paintRanges('mf-find-match', ranges);
+  const find = hitFinder(query);
+  let clear: (() => void) | undefined;
+  let paintedAt = 0;
+  let frame = 0;
+  const paint = () => {
+    frame = 0;
+    const { top, bottom } = visibleArea(root);
+    const around = (bottom - top) / 2;
+    const ranges = find(root.querySelectorAll('[data-text-part]'), { top: top - around, bottom: bottom + around });
+    clear?.();
+    clear = paintRanges('mf-find-match', ranges);
+    paintedAt = root.scrollTop;
+  };
+  const again = () => {
+    frame ||= requestAnimationFrame(paint);
+  };
+  const onScroll = ({ target }: Event) => {
+    if (target !== root || Math.abs(root.scrollTop - paintedAt) > root.clientHeight / 4) again();
+  };
+  paint();
+  root.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  const resized = new ResizeObserver(again);
+  for (const element of [root, ...root.children]) resized.observe(element);
+  return () => {
+    root.removeEventListener('scroll', onScroll, { capture: true });
+    resized.disconnect();
+    cancelAnimationFrame(frame);
+    clear?.();
+  };
 }

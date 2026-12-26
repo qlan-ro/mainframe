@@ -2,7 +2,7 @@
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { searchItemId } from '@qlan-ro/mainframe-client-core/transcript/find/search-item';
 import type { FindMatch } from './find-in-chat-store';
-import { hitAcross, TextHits } from './text-hits';
+import { hitAcross, type Span, TextHits } from './text-hits';
 
 const BEFORE = 40;
 const LENGTH = 160;
@@ -44,14 +44,14 @@ function spacedText(root: Element) {
   return { text: pieces.join(''), place };
 }
 
-function cut(text: string, at: number, length: number) {
+function cut(text: string, { start: at, end }: Span) {
   const from = at > BEFORE ? text.indexOf(' ', at - BEFORE) + 1 : 0;
   const start = from > 0 && from <= at ? from : Math.max(0, at - BEFORE);
   const flat = (part: string) => part.replace(/\s+/g, ' ');
   return {
     before: (start > 0 ? '…' : '') + flat(text.slice(start, at)).trimStart(),
-    hit: flat(text.slice(at, at + length)),
-    after: flat(text.slice(at + length, start + LENGTH)),
+    hit: flat(text.slice(at, end)),
+    after: flat(text.slice(end, start + LENGTH)),
   };
 }
 
@@ -91,11 +91,11 @@ export function matchPreviews(query: string, root: Element | null, loaded: Loade
   const around = (match: FindMatch) => {
     const index = match.occurrence ?? 0;
     const shown = hitAcross(drawn(match), index);
-    if (shown && !match.itemId) return cutSpaced(shown.spaced(), match.charStart, query);
-    if (shown) return cutSpaced(shown.spaced(), shown.at, query);
-    if (match.snippet !== undefined) return snippetParts(match.snippet, query);
+    if (shown && !match.itemId) return cutSpaced(shown.spaced(), { start: match.charStart, end: match.charEnd });
+    if (shown) return cutSpaced(shown.spaced(), shown.at);
+    if (match.snippet !== undefined) return snippetParts(match.snippet, query, match.snippetAt);
     const folded = hitAcross(written(match), index);
-    return folded ? cut(folded.hits.text, folded.at, query.length) : snippetParts(query, query);
+    return folded ? cut(folded.hits.text, folded.at) : snippetParts(query, query);
   };
   return (match: FindMatch): MatchPreview => {
     const message = messageIn(root, match);
@@ -107,13 +107,19 @@ export function matchPreviews(query: string, root: Element | null, loaded: Loade
 const messageIn = (root: Element | null, { messageId }: FindMatch) =>
   root?.querySelector<HTMLElement>('[data-message-id="' + CSS.escape(messageId) + '"]');
 
-const cutSpaced = ({ text, place }: ReturnType<typeof spacedText>, at: number, query: string) =>
-  cut(text, place(at), query.length);
+function cutSpaced({ text, place }: ReturnType<typeof spacedText>, { start, end }: Span) {
+  const at = place(start);
+  return cut(text, { start: at, end: at + end - start });
+}
 
-function snippetParts(text: string, query: string) {
-  const at = text.toLowerCase().indexOf(query.toLowerCase());
-  if (at < 0) return { before: text, hit: '', after: '' };
-  return { before: text.slice(0, at), hit: text.slice(at, at + query.length), after: text.slice(at + query.length) };
+/** `at`: where the row's own match starts, when the words hold several and the daemon says which. */
+function snippetParts(text: string, query: string, at = 0) {
+  const hits = new TextHits(text, query);
+  let index = 0;
+  while ((hits.at(index)?.start ?? at) < at) index++;
+  const hit = hits.at(index) ?? hits.at(0);
+  if (!hit) return { before: text, hit: '', after: '' };
+  return { before: text.slice(0, hit.start), hit: text.slice(hit.start, hit.end), after: text.slice(hit.end) };
 }
 
 function once<T>(make: () => T): () => T {
