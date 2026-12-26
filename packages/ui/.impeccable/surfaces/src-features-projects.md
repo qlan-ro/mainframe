@@ -14,15 +14,15 @@ Home and every project's page are built alike: Overview and Chat in the header, 
 - Overview starts with Needs you, which is left out while nothing waits. Then come News, Today, Assigned to me and the latest artifacts of every project. The sidebar counts what Needs you lists.
 - A row under Needs you says why it waits and which project it belongs to, and opens the question itself.
 - News holds what teammates did that asks nothing: a session shared, an artifact published, access that ended. Each row stays until it is opened or dismissed, and none of them count. It is left out while empty.
-- Today is a private list. A checked item stays, struck through, under the open ones.
+- Today keeps personal items on this device. Checking a team task marks it done for everyone. Checked items stay below the open ones. Click a personal title to edit it.
 - Chat is the personal assistant. It never shows as a session.
 
 ## A project's page
 
 - A project with nothing in it starts on Chat, one with content on Overview.
-- Overview lists what needs you, news, open tasks, artifacts, shared sessions once the project is shared, and activity. All open leads to Tasks, narrowed to the project.
+- Overview lists Needs you, Working now, New for you, Up next and artifacts. Activity folds below them and leaves out your own sessions. Shared sessions stay in the sidebar. All open leads to Tasks, narrowed to the project.
 - Chat is the person's own conversation with the coordinator. The line under the message box says it is private and where it runs.
-- Creating a project takes a name, or a folder that gives it one. Join with a link sits in the same dialog.
+- Creating a project takes a name, or a folder that gives it one. Join with a link sits in the same dialog. Pick several folders, or paste a path. The initial home folder starts unselected.
 - Settings open over the page as General, Members and Bots, with Workers once the project is shared. What each tab holds is in the Settings brief.
 
 ## Bots
@@ -45,8 +45,8 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 ## A shared project
 
 - Signing in shows a short code to enter in the browser. Local projects and personal workers need no account.
-- A cloud marks the shared project in the sidebar. The owner invites with a link. An owner makes someone else the owner before leaving.
-- Team tasks stand on the Tasks board beside personal ones, marked with the people icon and their assignee. Their dialog has title, description, status, assignee and comments. When someone else saved first, offer to load their version or overwrite it.
+- A cloud marks the shared project in the sidebar. The owner reviews the first invitation. Later invitations copy a single-use link directly. A recipient name stays on this device. An owner makes someone else the owner before leaving.
+- Team tasks show their assignee. Read before editing. Status and assignee save immediately. Ask about conflicting edits to the same field and keep changes to other fields.
 - Losing access removes the shared work from the app and says so once. Own sessions, forks and files stay.
 
 ## Hand off
@@ -57,3 +57,9 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 - A reason it can't go stands above the choices, with what to do about it.
 - After a move to another worker only the new chat is listed. Its transcript says where it came from. A chat given to a person stays in the sender's list, marked with their name.
 - An offer to a person stands above the message box until it is accepted, declined or taken back.
+
+## Tasks
+
+- A card shows the title first. Its second line omits Feature and Medium. A linked session opens from the card. Otherwise Start appears on hover or focus.
+- Open a task to read it. Edit opens the full form. Start session leaves the message unsent. This device remembers the session by worker and task.
+- Quick task keeps the draft, images and project when closed. Enter in a single title creates it. Paste a list and press ⌘↵ to create the tasks together. A failed save keeps the unfinished work.
