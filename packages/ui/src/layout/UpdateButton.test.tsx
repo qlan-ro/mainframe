@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getHost } from '@/lib/host';
@@ -50,15 +50,41 @@ it('keeps waiting through a new turn and offers cancellation before restarting',
   expect(install).toHaveBeenCalledExactlyOnceWith(0);
 });
 
-it('replaces stalled progress with retry after a failed automatic download', async () => {
-  vi.spyOn(getHost().updates, 'download').mockRejectedValue(new Error('offline'));
+it.each([
+  ['error sending request for url (https://github.com/latest.json)', 'no connection'],
+  ['update check timed out', 'no connection'],
+  ['the update download stopped making progress', 'the download stopped'],
+  ['error decoding response body', 'the connection was lost'],
+  ['No space left on device (os error 28)', 'the disk is full'],
+  ['Permission denied (os error 13)', 'needs an administrator'],
+  ['The signature verification failed', 'the download is damaged'],
+  ['`Download request failed with status: 503 Service Unavailable`', 'the update server has a problem'],
+  ['invalid updater binary format', 'something went wrong'],
+])('a download that fails with "%s" says: %s', async (error, reason) => {
+  const logged = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(getHost().updates, 'download').mockRejectedValue(error);
   useAppUpdate.setState({ status: { state: 'available', version: '2.0' } });
   render(<UpdateButton />, { wrapper: TooltipProvider });
   await screen.findByRole('button', { name: 'Update failed' });
   menu();
-  expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent(
-    'Download failed. Check Settings, General, Updates.Try again',
-  );
+  expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent(`MainframeFailed: ${reason}Try again`);
+  expect(logged).toHaveBeenCalledWith(expect.any(String), error);
+});
+
+it('downloads again on Try again, and still says why when there is no connection yet', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const { updates } = getHost();
+  const check = vi.spyOn(updates, 'check');
+  const download = vi.spyOn(updates, 'download').mockRejectedValue('error sending request for url (x)');
+  useAppUpdate.setState({ status: { state: 'available', version: '2.0' } });
+  render(<UpdateButton />, { wrapper: TooltipProvider });
+  await screen.findByRole('button', { name: 'Update failed' });
+  menu();
+  fireEvent.click(screen.getByTestId('title-bar-update-app'));
+  expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent('Downloading… 0%');
+  await waitFor(() => expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent('Failed: no connection'));
+  expect(download).toHaveBeenCalledTimes(2);
+  expect(check).not.toHaveBeenCalled();
 });
 
 it('says how to finish the update when the daemon cannot report work', async () => {

@@ -16,6 +16,7 @@ import { openSettings } from '@/features/settings/open-settings';
 import { updateProviderCli } from '@/lib/api/cli-update';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { TitleBarButton } from './TitleBarButton';
+import { updateFailure } from './update-failure';
 
 interface Props {
   app: UpdateStatus;
@@ -93,12 +94,7 @@ function appLabels(app: UpdateStatus, busy: boolean) {
     case 'downloaded':
       return { action: busy ? 'Restart now' : 'Restart', detail: 'Version ' + app.version };
     case 'error':
-      return {
-        action: 'Try again',
-        detail:
-          (app.message === 'Download failed' ? app.message : 'Couldn’t check for updates') +
-          '. Check Settings, General, Updates.',
-      };
+      return { action: 'Try again', detail: updateFailure(app.message) };
     case 'downloading':
       return { action: '', detail: 'Downloading… ' + Math.round(app.percent) + '%' };
     default:
@@ -174,11 +170,11 @@ function CliRow({ cli, name, error, report }: CliRowProps) {
   const action = running ? 'Updating…' : settings ? 'See why' : error ? 'Try again' : 'Update';
   let detail = (cli.installedVersion ?? '?') + ' → ' + (cli.latestVersion ?? '?');
   if (!cli.canUpdate) detail += ' · update manually';
-  if (error) detail = 'Couldn’t start the update';
+  if (error) detail = 'Failed: the update didn’t start';
   if (failed)
     detail = cli.update?.permissionDenied
-      ? 'Update failed · Permission denied'
-      : 'Update failed · Check the installer output';
+      ? 'Failed: needs an administrator'
+      : 'Failed: the installer reported an error';
   function select(event: Event) {
     if (settings) return providerSettings(cli.adapterId);
     event.preventDefault();

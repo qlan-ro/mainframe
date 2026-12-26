@@ -108,7 +108,7 @@ it('lists the app and every CLI update, and runs either from its row', async () 
 
 it.each<[string, Partial<ProviderCliStatus>, string]>([
   ['a manual-only install', { canUpdate: false, installMethod: 'unknown' }, 'update manually'],
-  ['a failed run', { update: { state: 'failed', finishedAt: 2, ...run } }, 'Update failed'],
+  ['a failed run', { update: { state: 'failed', finishedAt: 2, ...run } }, 'Failed: needs an administrator'],
 ])('%s opens Settings → Providers instead of running anything', (_name, status, detail) => {
   applyProviderCliStatus(cli('claude', status));
   renderBar();
