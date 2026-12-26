@@ -20,6 +20,7 @@ export function ActionIcon({ label, reason, hint, lit = false, testId, onClick, 
   const full = more ? `${label.replace(/…$/, '')}. ${more}` : label;
   return (
     <TitleBarButton
+      size={lit ? 'sm' : 'icon-sm'}
       testId={testId}
       label={full}
       hint={lit ? full : (more ?? label)}
