@@ -25,11 +25,9 @@ impl ChatManager {
                 let rows = deps.prepare_messages_for_client(&id, &raw, categories.as_ref());
                 let index = build(&rows);
                 if cache && let Some(validation) = validation {
-                    let entry = Entry {
-                        validation,
-                        index: &index,
-                    };
-                    if let Err(error) = shared.search_files.write(&id, entry) {
+                    let known = |id: &str| !matches!(deps.chats_get(id), Ok(None));
+                    let entry = Entry::new(validation, &index);
+                    if let Err(error) = shared.search_files.write(&id, entry, known) {
                         tracing::warn!(chat_id=id,%error,"could not save search index");
                     }
                     if !matches!(deps.chats_get(&id), Ok(Some(_))) {

@@ -15,10 +15,25 @@ const ENTRY_LIMIT: u64 = 32 * 1024 * 1024;
 const TOTAL_LIMIT: u64 = 512 * 1024 * 1024;
 const COUNT_LIMIT: usize = 32768;
 
+/// Raise it when what an entry keeps changes. An app update alone keeps the entries.
+const FORMAT: u32 = 1;
+
 #[derive(Serialize, Deserialize)]
 pub(super) struct Entry<T> {
+    #[serde(default)]
+    format: u32,
     pub(super) validation: HistoryValidation,
     pub(super) index: T,
+}
+
+impl<T> Entry<T> {
+    pub(super) fn new(validation: HistoryValidation, index: T) -> Self {
+        Self {
+            format: FORMAT,
+            validation,
+            index,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -28,7 +43,8 @@ struct Budget {
 }
 
 impl Budget {
-    fn scan(dir: &Path) -> io::Result<Self> {
+    /// Entries of a session that is gone are removed.
+    fn scan(dir: &Path, known: impl Fn(&str) -> bool) -> io::Result<Self> {
         let mut files = Vec::new();
         for entry in fs::read_dir(dir)? {
             let entry = entry?;
@@ -37,6 +53,11 @@ impl Budget {
             }
             let path = entry.path();
             if path.extension().is_some_and(|ext| ext == "idx") {
+                let id = path.file_stem().and_then(|stem| stem.to_str());
+                if !id.is_some_and(&known) {
+                    remove(&path)?;
+                    continue;
+                }
                 let stat = entry.metadata()?;
                 files.push((stat.modified()?, path, stat.len()));
             }
@@ -118,7 +139,9 @@ impl SearchFiles {
             .take(ENTRY_LIMIT + 1)
             .read_to_end(&mut bytes)
             .ok()?;
-        serde_json::from_slice(&bytes).ok()
+        let mut entry: Entry<T> = serde_json::from_slice(&bytes).ok()?;
+        entry.validation.fingerprint.ignore_app_version();
+        (entry.format == FORMAT).then_some(entry)
     }
 
     pub(super) fn delete(&self, id: &str) {
@@ -134,7 +157,12 @@ impl SearchFiles {
         }
     }
 
-    pub(super) fn write<T: Serialize>(&self, id: &str, entry: Entry<T>) -> io::Result<()> {
+    pub(super) fn write<T: Serialize>(
+        &self,
+        id: &str,
+        entry: Entry<T>,
+        known: impl Fn(&str) -> bool,
+    ) -> io::Result<()> {
         let Some(path) = self.path(id) else {
             return Ok(());
         };
@@ -146,7 +174,7 @@ impl SearchFiles {
         let mut guard = self.budget.lock_recover();
         if guard.is_none() {
             private_dir(&self.dir)?;
-            *guard = Some(Budget::scan(&self.dir)?);
+            *guard = Some(Budget::scan(&self.dir, known)?);
         }
         let Some(budget) = guard.as_mut() else {
             return Ok(());
