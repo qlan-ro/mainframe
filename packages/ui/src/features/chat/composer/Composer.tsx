@@ -23,6 +23,7 @@ import { ComposerContext } from './config-toolbar/ComposerContext';
 import { ComposerCardProvider } from './composer-card-context';
 import { ComposerAddMenu } from './attachments/ComposerAddMenu';
 import { useLongTextPaste } from './attachments/use-long-text-paste';
+import { DraftTask } from '@/features/sessions/new-thread/DraftTask';
 import { ComposerAttachments } from './attachments/ComposerAttachmentStrip';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { KnowledgeAudience } from '@/features/projects/KnowledgeAudience';
@@ -173,6 +174,7 @@ function ComposerCard({
               <QueuedRows />
               <UnsentNotices />
               <KnowledgeAudience />
+              {threadId && <DraftTask threadId={threadId} />}
               <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
               {threadId && <ComposerSegments threadId={threadId} />}
             </InputGroupAddon>

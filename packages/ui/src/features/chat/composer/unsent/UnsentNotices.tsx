@@ -118,7 +118,10 @@ export function UnsentNotices() {
   const restore = (entry: UnsentMessage) => {
     if (!settle(entry)) return;
     const here = getDraftConfig(threadId);
-    const { draft, setup } = entry;
+    const { setup } = entry;
+    const draft = setup?.task
+      ? { ...entry.draft, text: [entry.draft.text, setup.task.prompt].filter(Boolean).join('\n\n') }
+      : entry.draft;
     if (!setup || !here || samePlace(setup, here)) {
       restoreDraft(threadId, aui.composer, draft);
       return;

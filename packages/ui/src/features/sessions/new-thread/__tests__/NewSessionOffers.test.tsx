@@ -13,13 +13,13 @@ import {
   resetNewSession,
 } from './new-session-harness';
 import { beforeEach, expect, it } from 'vitest';
-import { act } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import type { Todo } from '@/lib/api/todos';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 
 beforeEach(resetNewSession);
 
-it('offers the five newest open tasks, and puts one in the composer once, under what was typed', async () => {
+it('offers the five newest open tasks, and selects one task without changing the draft', async () => {
   const closed = [todo(25, { status: 'in_progress' }), todo(26, { status: 'done' })];
   api.listTodos.mockResolvedValue([todo(18), todo(19), todo(20), todo(21), todo(22), ...closed, todo(24)]);
   draft();
@@ -28,14 +28,17 @@ it('offers the five newest open tasks, and puts one in the composer once, under 
   expect(api.listTodos).toHaveBeenCalledWith(1, 'p1');
 
   click('task-24');
-  expect(aui.text).toBe('Work on task #24: Task 24');
+  expect(screen.getByTestId('sessions-welcome-task-24')).toHaveAttribute('aria-pressed', 'true');
+  expect(aui.text).toBe('');
   expect(focus).toHaveBeenCalledOnce();
 
   aui.text = 'Careful with the cache\n';
   click('task-24');
   click('task-24');
   click('task-22');
-  expect(aui.text).toBe('Careful with the cache\n\nWork on task #24: Task 24\n\nWork on task #22: Task 22');
+  expect(aui.text).toBe('Careful with the cache\n');
+  expect(screen.getByTestId('sessions-welcome-task-22')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByTestId('sessions-welcome-task-24')).toHaveAttribute('aria-pressed', 'false');
 });
 
 it('ignores a visible task from the previous daemon', async () => {

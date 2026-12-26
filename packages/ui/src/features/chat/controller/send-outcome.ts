@@ -11,6 +11,7 @@ import { wireDelivery } from '@qlan-ro/mainframe-client-core';
 import type { PromptOutcome, PromptSubmission } from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
 import type { PendingUserMessage } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { previewsById, type LocalAttachmentPreview } from '@qlan-ro/mainframe-client-core/controller/local-attachments';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { forgetSentCaptures } from '../composer/draft-content/draft-content-store';
 import { useHeldQueue, type HeldMessage } from '../composer/queue/held-queue-store';
@@ -61,7 +62,13 @@ function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome,
   if (outcome.kind === 'inserted') {
     host.dispatch({ type: 'local.message.inserted', clientId: pending.clientId });
     host.sendInserted(outcome.messageId, pending.clientId, pending.sendMeta?.delivery === 'steer');
+    const entry = getUnsent(pending.unsentId);
     dropUnsent(pending.unsentId);
+    if (entry?.setup?.task && entry.daemonId === getActiveDaemon().id) {
+      void entry.setup.task
+        .accepted(host.getPort())
+        .catch(() => mfToast.error('Message sent. Couldn’t update the task.'));
+    }
   } else if (outcome.kind === 'withdrawn') {
     withdraw(host, sent, outcome);
   } else {

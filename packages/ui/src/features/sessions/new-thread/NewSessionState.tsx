@@ -3,16 +3,16 @@ import type { ReactNode } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { CornerDownLeft, Loader2 } from 'lucide-react';
 import { ChecklistIcon } from '@/components/ui/glyphs';
-import { useAui } from '@assistant-ui/react';
-import type { Todo } from '@/lib/api/todos';
+import { Check } from 'lucide-react';
+import { moveTodo, type Todo } from '@/lib/api/todos';
 import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
-import { readLiveComposerState } from '@/features/chat/composer/read-live-composer-state';
+import { useTodosStore } from '@/features/tasks/use-todos-store';
 import { draftEnvironment } from '@/features/chat/composer/strips/draft-environment';
 import { useFolderSessions } from '@/features/chat/composer/strips/use-folder-sessions';
 import { useProjectBranch } from '@/features/chat/composer/strips/project-branches';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useDaemonPort } from '../runtime/daemon-port-context';
-import { useDraftConfig, type DraftCfg } from '../runtime/draft-config';
+import { patchDraftConfig, useDraftConfig, type DraftCfg } from '../runtime/draft-config';
 import { useShownProjects } from '../sidebar/use-shown-projects';
 import { useProjects } from '../use-projects';
 import { RunOnPanel } from '../run-on/RunOnPanel';
@@ -135,25 +135,24 @@ function ListNote({
   );
 }
 
-/** What was typed stays; the task goes under it, once. */
-export function withTask(text: string, todo: Pick<Todo, 'number' | 'title' | 'body'>): string {
-  const line = `Work on task #${todo.number}: ${todo.title}`;
-  const prompt = [line, todo.body?.trim()].filter(Boolean).join('\n');
-  if (text.split('\n').includes(line)) return text;
-  return text.trim() === '' ? prompt : `${text.trimEnd()}\n\n${prompt}`;
-}
-
 function StartFromTask({ projectId }: { projectId: string }) {
-  const aui = useAui();
+  const threadId = useSideAwareThreadId();
+  const selected = useDraftConfig(threadId)?.taskKey;
   const { tasks, state, reload } = useProjectTasks(useDaemonPort(), projectId);
   if (tasks.length === 0 && state === 'ready') return null;
-
   const daemonId = getActiveDaemon().id;
   const start = (todo: Todo) => {
-    if (getActiveDaemon().id !== daemonId) return;
-    const text = readLiveComposerState(aui.composer).text;
-    const next = withTask(text, todo);
-    if (next !== text) aui.composer.setText(next);
+    if (!threadId || getActiveDaemon().id !== daemonId) return;
+    const taskKey = `todo:${todo.id}` as const;
+    const task = {
+      title: todo.title,
+      prompt: [`Work on task #${todo.number}: ${todo.title}`, todo.body?.trim()].filter(Boolean).join('\n'),
+      async accepted(port: number) {
+        await moveTodo(port, todo.id, 'in_progress');
+        if (getActiveDaemon().id === daemonId) await useTodosStore.getState().load(port, projectId);
+      },
+    };
+    patchDraftConfig(threadId, selected === taskKey ? { task: undefined, taskKey: undefined } : { taskKey, task });
     focusVisibleComposer();
   };
   return (
@@ -167,9 +166,14 @@ function StartFromTask({ projectId }: { projectId: string }) {
           type="button"
           data-testid={`sessions-welcome-task-${todo.number}`}
           className={ROW}
+          aria-pressed={selected === `todo:${todo.id}`}
           onClick={() => start(todo)}
         >
-          <ChecklistIcon aria-hidden className={ROW_ICON} />
+          {selected === `todo:${todo.id}` ? (
+            <Check aria-hidden className={ROW_ICON} />
+          ) : (
+            <ChecklistIcon aria-hidden className={ROW_ICON} />
+          )}
           <span className="min-w-0 flex-1 truncate">{todo.title}</span>
           <span className="shrink-0 text-meta/[1.45] text-muted-foreground tabular-nums">#{todo.number}</span>
           <CornerDownLeft
