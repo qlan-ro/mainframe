@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Brain, FolderPlus, X } from 'lucide-react';
+import { FolderPlus, X } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -20,6 +20,8 @@ import { createNamedProject } from '@/lib/api/projects';
 import { useCreationWorker } from './use-creation-worker';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
+import { useRecentDirectories } from '@/store/recent-directories';
+import { useProjectsStore } from '@/store/projects';
 import { reloadProjects } from '@/store/projects';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useOpenBot } from './bot-directory';
@@ -36,7 +38,11 @@ interface FoldersProps {
 function FolderLinks({ folders, change, disabled }: FoldersProps) {
   const pick = useDirectoryPicker((s) => s.pickDirectory);
   async function add() {
-    const path = await pick({ mode: 'directory' });
+    const path = await pick({
+      mode: 'directory',
+      existing: folders,
+      onMultiple: (added) => void change([...(folders ?? []), ...added]),
+    });
     if (path && !folders.includes(path)) change([...folders, path]);
   }
   return (
@@ -55,7 +61,8 @@ function FolderLinks({ folders, change, disabled }: FoldersProps) {
         </Button>
       </div>
       {folders.map((path, index) => (
-        <div className="flex items-center gap-2" key={path}>
+        <div className="group flex items-center gap-2" key={path}>
+          <FadeLabel className="max-w-40 text-sm">{folderName(path)}</FadeLabel>
           <FadeLabel className="flex-1 text-sm text-muted-foreground" title={path}>
             {path}
           </FadeLabel>
@@ -64,6 +71,7 @@ function FolderLinks({ folders, change, disabled }: FoldersProps) {
             variant="ghost"
             size="icon-xs"
             data-testid={`project-folder-remove-${index}`}
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
             aria-label={`Detach ${path}`}
             disabled={disabled}
             onClick={() => change(folders.filter((f) => f !== path))}
@@ -141,6 +149,21 @@ function FormActions({ ready, busy, close, join }: ActionsProps) {
 function ProjectForm({ create, busy, error, close, join }: FormProps) {
   const [name, setName] = useState('');
   const [folders, setFolders] = useState<string[]>([]);
+  const worker = getActiveDaemon();
+  const recent = useRecentDirectories((s) => (worker.kind === 'local' ? s.paths : s.workers[worker.id]));
+  const projects = useProjectsStore((s) => s.projects);
+  const [index, highlight] = useState(-1);
+  const matches =
+    name.trim() && !folders.length
+      ? [...new Set([...(recent ?? []), ...projects.map((p) => p.path)])]
+          .filter((path) => path && folderName(path).toLowerCase().includes(name.trim().toLowerCase()))
+          .slice(0, 5)
+      : [];
+  function choose(path: string) {
+    setName(folderName(path));
+    setFolders([path]);
+    highlight(-1);
+  }
   function link(paths: string[]) {
     const added = paths.find((path) => !folders.includes(path));
     if (added) setName((typed) => (typed.trim() ? typed : folderName(added)));
@@ -158,14 +181,47 @@ function ProjectForm({ create, busy, error, close, join }: FormProps) {
           autoFocus
           data-testid="project-name"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            highlight(-1);
+          }}
+          onKeyDown={(e) => {
+            if (!matches.length || e.nativeEvent.isComposing) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              highlight(Math.max(-1, Math.min(matches.length - 1, index + (e.key === 'ArrowDown' ? 1 : -1))));
+            }
+            if (e.key === 'Enter' && matches[index]) {
+              e.preventDefault();
+              choose(matches[index]);
+            }
+          }}
           disabled={busy}
         />
       </Label>
+      {matches.map((path, i) => {
+        const used = projects.find((p) => p.path === path);
+        return (
+          <Button
+            key={path}
+            variant="ghost"
+            type="button"
+            disabled={busy}
+            data-testid={'project-match-' + i}
+            aria-current={index === i}
+            className="min-w-0 justify-start aria-current:bg-muted"
+            onClick={() => choose(path)}
+          >
+            <FadeLabel>{folderName(path)}</FadeLabel>
+            <FadeLabel className="text-muted-foreground">{used ? 'In ' + used.name : path}</FadeLabel>
+          </Button>
+        );
+      })}
       <FolderLinks folders={folders} change={link} disabled={busy} />
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Brain className="size-4" />
-        Atlas will coordinate this project.
+        {folders[0]
+          ? 'Sessions start in ' + folderName(folders[0]) + '.'
+          : 'Sessions start in a new folder in ~/Mainframe/Projects.'}
       </div>
       <Failure>{error}</Failure>
       <FormActions ready={!!name.trim()} busy={busy} close={close} join={join} />
