@@ -74,7 +74,6 @@ describe('Personal workers', () => {
       'Remove…',
     ]);
   });
-
   it('says which workers answer, and offers a new pairing where the token was refused', async () => {
     network.mockImplementation(async (url) => {
       if (url.includes('31500')) throw new TypeError('offline');
@@ -109,17 +108,18 @@ describe('Personal workers', () => {
     await waitFor(() => expect(providers).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByTestId('worker-row-ssh:w')).toHaveTextContent(word));
   });
-
   it('checks a disconnected SSH worker only on request', async () => {
     const providers = await setupSsh([cli('codex', 'signed-out')]);
-    render(app());
+    const view = render(app());
     const row = await screen.findByTestId('worker-row-ssh:w');
     expect(row).toHaveTextContent('Not checked');
     expect(providers).not.toHaveBeenCalled();
     fireEvent.click(within(row).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(row).toHaveTextContent('Needs sign-in · Codex'));
+    view.unmount();
+    render(app());
+    expect(await screen.findByTestId('worker-row-ssh:w')).toHaveTextContent('Last answered');
   });
-
   it('says that a paired worker has no AI provider', async () => {
     network.mockImplementation(async (url) =>
       Response.json({ success: true, data: url.endsWith('/api/adapters') ? [{ id: 'codex', installed: false }] : [] }),

@@ -17,8 +17,8 @@ import { obtain, release, workspaceOrigin } from '../project-workers/workspace-a
 import { providerNames, SetupError } from './step-text';
 import { setupName, type SetupProject, type SetupStep, type WorkerSetup } from './setups';
 
-/** What a finished step adds to the setup, or `wait` when it's the person's turn. */
-export type StepResult = Partial<WorkerSetup> | 'wait';
+/** What a finished step adds to the setup, or the providers that still need sign-in. */
+export type StepResult = Partial<WorkerSetup> | { waitingFor: WorkerProvider[] };
 type Run = (setup: WorkerSetup) => Promise<StepResult>;
 
 function workerId({ workerId }: WorkerSetup) {
@@ -100,7 +100,8 @@ const providers: Run = async (setup) => {
 const signin: Run = async (setup) => {
   const found = await workerProviders(workerRef(setup));
   const ready = (p: WorkerProvider) => found.some((s) => s.provider === p && s.account === 'signed-in');
-  return setup.providers.every(ready) ? {} : 'wait';
+  const waitingFor = setup.providers.filter((p) => !ready(p));
+  return waitingFor.length ? { waitingFor } : {};
 };
 
 function requireChosen(installed: { id?: string }[], chosen: WorkerProvider[]) {

@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { TerminalHandlers } from '@qlan-ro/mainframe-types';
 import { resetHostForTesting } from '@/lib/host';
@@ -13,6 +13,7 @@ import {
   stepState,
   type User,
 } from './fixture';
+import { UnfinishedSetups } from '../UnfinishedSetups';
 import { openWorkerSetup } from '../view';
 import { SetupWizard } from '../WorkerSetupHost';
 
@@ -178,4 +179,39 @@ it('refuses a login that is already paired', async () => {
   await start(renderWizard());
   expect(await screen.findByRole('alert')).toHaveTextContent('already paired');
   expect(workers.checkServer).not.toHaveBeenCalled();
+});
+
+it('keeps failure, retry and sign-in in the list until the person opens the steps', async () => {
+  const { workers, accounts } = fakeServer();
+  accounts.codex = { ...accounts.codex, account: 'signed-out' };
+  workers.install.mockRejectedValueOnce(nativeError);
+  const user = renderWizard({ background: true });
+  render(<UnfinishedSetups />);
+  await start(user);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(await screen.findByRole('alert')).toHaveTextContent(nativeError.message);
+  await press(user, 'Retry');
+  expect(await screen.findByText(/Sign in to Codex · Step 5 of 6/)).toBeVisible();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await press(user, /Sign in/);
+  expect(stepState('signin')).toBe('waiting');
+});
+
+it('pairs inside the server form and forgets the code when the address changes', async () => {
+  document.elementFromPoint ??= () => null;
+  const { host } = fakeServer();
+  const user = renderWizard();
+  const login = screen.getByLabelText(/SSH login/);
+  await user.type(login, 'https://studio.example');
+  await press(user, 'Check address');
+  await user.type(await screen.findByLabelText('Pairing code'), 'abc123');
+  await user.clear(login);
+  await user.type(login, 'https://box.example');
+  expect(screen.queryByLabelText('Pairing code')).toBeNull();
+  await press(user, 'Check address');
+  expect(await screen.findByLabelText('Pairing code')).toHaveValue('');
+  await user.type(screen.getByLabelText('Pairing code'), 'def456');
+  await press(user, 'Pair worker');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(await host.daemons.list()).toMatchObject([{ host: 'box.example' }]);
 });

@@ -7,12 +7,12 @@ import { RadioGroup } from '@/components/ui/radio-group';
 import { useOpenExternal } from '../chat/links/use-open-link';
 import { serverReady, type EditDraft, type SetupDraft } from './draft';
 import { RadioOption } from './RadioOption';
-import { showPairByUrl } from './view';
+import { PairingCode, useInlinePairing } from './InlinePairing';
 import { WizardPage } from './WizardPage';
 
 type Fields = { draft: SetupDraft; edit: EditDraft };
 
-function Login({ draft, edit }: Fields) {
+function Login({ draft, edit, pairing }: Fields & { pairing: ReturnType<typeof useInlinePairing> }) {
   const project = draft.access === 'project';
   return (
     <div className="grid gap-2">
@@ -23,25 +23,34 @@ function Login({ draft, edit }: Fields) {
         autoComplete="off"
         spellCheck={false}
         value={draft.target}
-        onChange={(event) => edit({ target: event.target.value })}
+        data-testid="worker-setup-target"
+        disabled={pairing.busy}
+        onChange={(event) => {
+          pairing.reset();
+          edit({ target: event.target.value });
+        }}
         placeholder={project ? 'alex@studio or an SSH alias' : 'alex@studio or https://worker.example'}
         aria-describedby="worker-setup-target-hint"
       />
       <p id="worker-setup-target-hint" className="text-meta text-muted-foreground">
         {project
           ? 'A Linux server only you sign in to. Anyone else with a login there could reach this worker.'
-          : 'Use an SSH key to install, or a pairing code to connect by address.'}
+          : pairing.verified
+            ? 'The server answered. Mainframe is already installed.'
+            : 'Use an SSH key to install, or a pairing code to connect by address.'}
       </p>
     </div>
   );
 }
 
-function Name({ draft, edit }: Fields) {
+function Name({ draft, edit, disabled }: Fields & { disabled?: boolean }) {
   return (
     <div className="grid gap-2">
       <Label htmlFor="worker-setup-name">{draft.access === 'project' ? 'Worker name' : 'Worker name (optional)'}</Label>
       <Input
         id="worker-setup-name"
+        data-testid="worker-setup-name"
+        disabled={disabled}
         value={draft.name}
         maxLength={64}
         onChange={(event) => edit({ name: event.target.value })}
@@ -139,9 +148,26 @@ interface Props extends Fields {
   next: () => void;
 }
 
+function VerifiedAddress({ draft, edit, pairing }: Fields & { pairing: ReturnType<typeof useInlinePairing> }) {
+  return (
+    <div className="grid gap-2">
+      <div className="flex flex-wrap items-start gap-4">
+        <PairingCode {...pairing} />
+        <div className="min-w-36 flex-1">
+          <Name draft={draft} edit={edit} disabled={pairing.busy} />
+        </div>
+      </div>
+      <p className="text-meta text-muted-foreground">
+        On the server, open Remote access → Generate pairing code. Only pair with a server you trust.
+      </p>
+    </div>
+  );
+}
+
 export function ServerPage({ draft, edit, projectName, ssh, back, next }: Props) {
   const project = draft.access === 'project';
-  const url = !project && /^https:\/\//i.test(draft.target.trim());
+  const pairing = useInlinePairing(draft.target.trim(), draft.name);
+  const url = !project && /^https?:\/\//i.test(draft.target.trim());
   const install = !project && !url;
   const prepared = project && draft.via === 'prepared';
   return (
@@ -150,19 +176,29 @@ export function ServerPage({ draft, edit, projectName, ssh, back, next }: Props)
       description={
         project ? 'Choose the server this project’s work runs on.' : 'Connect this Mac to a server only you use.'
       }
-      back={back}
-      next={{
-        label: prepared ? 'Add worker' : install ? 'Set up worker' : 'Continue',
-        disabled: !serverReady(draft) || (install && !Object.values(draft.providers).some(Boolean)),
-        run: url ? () => showPairByUrl(draft.target.trim()) : next,
-      }}
+      back={pairing.busy ? undefined : back}
+      next={
+        url
+          ? pairing.next
+          : {
+              label: prepared ? 'Add worker' : install ? 'Set up worker' : 'Continue',
+              disabled: !serverReady(draft) || (install && !Object.values(draft.providers).some(Boolean)),
+              run: next,
+            }
+      }
     >
       {project && ssh && <ServerKind draft={draft} edit={edit} />}
       {prepared ? (
         <PreparedServer draft={draft} edit={edit} />
       ) : (
         <>
-          <Login draft={draft} edit={edit} />
+          <Login draft={draft} edit={edit} pairing={pairing} />
+          {pairing.error && (
+            <p role="alert" className="text-meta text-fail">
+              {pairing.error}
+            </p>
+          )}
+          {pairing.verified && <VerifiedAddress draft={draft} edit={edit} pairing={pairing} />}
           {!url && <Name draft={draft} edit={edit} />}
           {install && (
             <>

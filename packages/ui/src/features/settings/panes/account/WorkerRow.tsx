@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { guardedLocalStorage } from '@/lib/guarded-storage';
 import { CpuIcon, LockIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { Hint } from '@/components/ui/hint';
@@ -52,6 +54,20 @@ function WorkerMenu({ d, onRename, onRepair, onRemove, onProviders }: Omit<Worke
   );
 }
 
+function WorkerStatus({ d, state, providers }: Pick<WorkerRowProps, 'd' | 'state' | 'providers'>) {
+  const key = 'mf:worker-answer:' + d.id;
+  useEffect(() => {
+    if (state === 'connected' && d.kind === 'remote') guardedLocalStorage.setItem(key, String(Date.now()));
+  }, [key, state, d.kind]);
+  if (state === 'connected' && providers) return providers.fix ? providers.names : 'Connected · ' + providers.names;
+  if (state !== 'unknown' && state !== 'unreachable') return DAEMON_STATUS[state].word;
+  const last = Number(guardedLocalStorage.getItem(key));
+  const status = state === 'unknown' ? 'Not checked' : 'Offline';
+  if (!last || !Number.isFinite(last)) return status;
+  const date = new Date(last).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return status + ' · Last answered ' + date;
+}
+
 export function WorkerRow({ state, providers, ...row }: WorkerRowProps) {
   const { d, onRepair } = row;
   return (
@@ -62,19 +78,13 @@ export function WorkerRow({ state, providers, ...row }: WorkerRowProps) {
       description={
         <Hint label={d.host}>
           <span>
-            {state === 'unknown'
-              ? 'Not checked'
-              : state === 'connected' && providers
-                ? providers.fix
-                  ? providers.names
-                  : 'Connected · ' + providers.names
-                : DAEMON_STATUS[state].word}
+            <WorkerStatus d={d} state={state} providers={providers} />
           </span>
         </Hint>
       }
     >
       {row.onCheck && (state === 'unknown' || state === 'unreachable') && (
-        <Button variant="outline" size="xs" onClick={row.onCheck}>
+        <Button variant="outline" size="xs" data-testid={`worker-row-${d.id}-check`} onClick={row.onCheck}>
           Check again
         </Button>
       )}

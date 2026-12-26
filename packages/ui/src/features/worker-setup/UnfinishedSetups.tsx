@@ -1,65 +1,85 @@
-import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
-import { FadeLabel } from '@/components/ui/fade-label';
-import { resumeSetup, useSetupRun } from './run-setup';
-import { discardSetup, nextStep, setupName, useUnfinishedSetups, type WorkerSetup } from './setups';
-import { stepLabel } from './step-text';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { Spinner } from '@/components/ui/spinner';
+import { DaemonGlyph } from '../daemon/daemon-status';
+import { AccountRow, RowMenu } from '../settings/panes/account/AccountRow';
+import { runSetup, useSetupRun, type SetupRun } from './run-setup';
+import { discardSetup, nextStep, setupName, setupSteps, useUnfinishedSetups, type WorkerSetup } from './setups';
+import { stepLabel, providerNames } from './step-text';
+import { showSetup } from './view';
 
-function Row({ setup }: { setup: WorkerSetup }) {
-  const running = useSetupRun(setup.id)?.state === 'running';
+function Progress({ setup, run }: { setup: WorkerSetup; run?: SetupRun }) {
   const step = nextStep(setup);
-  const name = setupName(setup);
-  return (
-    <li className="flex min-w-0 items-center gap-2 py-2" data-testid={`worker-setup-unfinished-${setup.id}`}>
-      <span className="grid min-w-0 flex-1 gap-0.5">
-        <FadeLabel className="font-medium">{name}</FadeLabel>
-        {step && (
-          <FadeLabel className="text-meta text-muted-foreground">
-            {running ? 'Working on: ' : 'Next: '}
-            {stepLabel(step, setup)}
-          </FadeLabel>
-        )}
+  if (!step) return null;
+  const steps = setupSteps(setup);
+  const running = run?.state === 'running';
+  const waiting = run?.state === 'waiting';
+  const label = waiting ? 'Sign in to ' + providerNames(run.waitingFor) : stepLabel(step, setup);
+  if (run?.state === 'failed')
+    return (
+      <span role="alert" className="wrap-anywhere">
+        <span className="text-fail">Setup stopped</span> · {run.message}
       </span>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        aria-label={(running ? 'View setup of ' : 'Resume setup of ') + name}
-        onClick={() => resumeSetup(setup.id)}
-        data-testid={`worker-setup-resume-${setup.id}`}
-      >
-        {running ? 'View' : 'Resume'}
-      </Button>
-      <Hint label="Discard setup">
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          disabled={running}
-          aria-label={`Discard setup of ${name}`}
-          onClick={() => discardSetup(setup)}
-          data-testid={`worker-setup-discard-${setup.id}`}
-        >
-          <X />
-        </Button>
-      </Hint>
-    </li>
+    );
+  return (
+    <span role="status" className="wrap-anywhere">
+      {running && <Spinner aria-hidden className="mr-1 inline size-3" />}
+      {waiting && <span className="text-warning">Your turn · </span>}
+      {!running && !waiting && 'Next · '}
+      {running && step === 'install' ? 'Installing Mainframe on the server' : label} · Step {steps.indexOf(step) + 1} of{' '}
+      {steps.length}
+    </span>
   );
 }
 
-/** Every setup closed before it finished. A project's own also show on its Workers tab. */
+function Row({ setup }: { setup: WorkerSetup }) {
+  const { id } = setup;
+  const run = useSetupRun(id);
+  const running = run?.state === 'running';
+  const waiting = run?.state === 'waiting';
+  const failed = run?.state === 'failed';
+  const name = setupName(setup);
+  const view = () => showSetup(id);
+  return (
+    <AccountRow
+      data-testid={`worker-setup-unfinished-${id}`}
+      title={name}
+      icon={<DaemonGlyph kind="remote" />}
+      description={<Progress setup={setup} run={run} />}
+    >
+      {failed && (
+        <Button variant="outline" size="xs" data-testid={`worker-setup-why-${id}`} onClick={view}>
+          See why…
+        </Button>
+      )}
+      {!running && (
+        <Button
+          variant="outline"
+          size="xs"
+          data-testid={`worker-setup-resume-${id}`}
+          onClick={waiting ? view : () => void runSetup(id)}
+        >
+          {failed ? 'Retry' : waiting ? 'Sign in…' : 'Resume'}
+        </Button>
+      )}
+      <RowMenu testId={`worker-setup-menu-${id}`} about={name}>
+        <DropdownMenuItem data-testid={`worker-setup-view-${id}`} onSelect={view}>
+          Show all steps…
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          variant="destructive"
+          disabledReason={running ? 'Wait for the current step to finish.' : undefined}
+          onSelect={() => discardSetup(setup)}
+          data-testid={`worker-setup-discard-${id}`}
+        >
+          Discard setup
+        </DropdownMenuItem>
+      </RowMenu>
+    </AccountRow>
+  );
+}
+
 export function UnfinishedSetups() {
   const setups = useUnfinishedSetups();
-  if (!setups.length) return null;
-  return (
-    <section aria-label="Unfinished setups" className="grid min-w-0 gap-1">
-      <h3 className="text-meta font-medium text-muted-foreground">Not finished</h3>
-      <ul className="divide-y divide-border border-y border-border">
-        {setups.map((setup) => (
-          <Row key={setup.id} setup={setup} />
-        ))}
-      </ul>
-    </section>
-  );
+  return setups.map((setup) => <Row key={setup.id} setup={setup} />);
 }

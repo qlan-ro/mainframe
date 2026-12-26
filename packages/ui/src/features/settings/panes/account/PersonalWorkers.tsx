@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { UnfinishedSetups } from '@/features/worker-setup/UnfinishedSetups';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { isPersonalSsh } from '@/features/daemon/personal-worker';
+import { useUnfinishedSetups } from '@/features/worker-setup/setups';
+import { isPersonalSsh, personalId } from '@/features/daemon/personal-worker';
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
 import { openWorkerSetup } from '@/features/worker-setup/view';
 import { useHost } from '@/lib/host';
@@ -14,7 +15,11 @@ import { WorkerRow } from './WorkerRow';
 export function PersonalWorkers() {
   const overSsh = !!useHost().personalWorkers;
   const registry = useDaemonRegistry();
-  const { daemons, activeId } = registry;
+  const { activeId } = registry;
+  const pending = useUnfinishedSetups();
+  const daemons = registry.daemons.filter(
+    (d) => !pending.some((s) => !s.project && s.workerId && personalId(s.workerId) === d.id),
+  );
   const { stateOf, check } = useWorkerStates(daemons, activeId);
   const [dialog, setDialog] = useState<WorkerDialog | null>(null);
   const providers = useProviderStates(
@@ -43,7 +48,6 @@ export function PersonalWorkers() {
           Add worker…
         </Button>
       </div>
-      <UnfinishedSetups />
       <div>
         {daemons.map((d) => (
           <WorkerRow
@@ -58,6 +62,7 @@ export function PersonalWorkers() {
             onProviders={overSsh && isPersonalSsh(d.id) ? () => setDialog({ kind: 'providers', id: d.id }) : undefined}
           />
         ))}
+        <UnfinishedSetups />
       </div>
       <WorkerDialogs registry={registry} dialog={dialog} show={setDialog} />
     </section>
