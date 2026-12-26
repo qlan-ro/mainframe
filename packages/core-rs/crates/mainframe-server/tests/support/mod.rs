@@ -138,7 +138,7 @@ impl TestServer {
             .db
             .call(move |db| {
                 db.devices.add(&did, "Test Device")?;
-                db.devices.increment_auth_epoch(&did)
+                db.devices.renew_auth_epoch(&did)
             })
             .await
             .unwrap();

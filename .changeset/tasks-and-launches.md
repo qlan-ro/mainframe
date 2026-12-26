@@ -92,7 +92,7 @@ If the network is not ready when Mainframe starts, remote access now keeps tryin
 
 Removing a credential now also ends the requests that were waiting for it.
 
-Removing a paired device now also closes the connections it has open.
+Removing a paired device now also closes the connections it has open. Its old access stays ended when you pair it again.
 
 A session that starts with only an image or file can now be shared, and one sent after a stopped reply no longer keeps the session from being moved.
 
