@@ -39,9 +39,16 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
 }));
 vi.mock('@/features/chat/runtime/use-active-thread-id', () => ({ useActiveThreadId: () => active.thread }));
 vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftConfig: () => undefined }));
-vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
-  chatControllerRegistry: { getOrCreate: () => ({ sendMessage, getState: () => ({}) }) },
-}));
+vi.mock('@/features/sessions/runtime/chat-controller-registry', async (original) => {
+  const { chatControllerRegistry } =
+    await original<typeof import('@/features/sessions/runtime/chat-controller-registry')>();
+  return {
+    chatControllerRegistry: {
+      get: chatControllerRegistry.get.bind(chatControllerRegistry),
+      getOrCreate: () => ({ sendMessage, getState: () => ({}) }),
+    },
+  };
+});
 vi.mock('@assistant-ui/react', async (orig) => ({
   ...(await orig<object>()),
   useAui: () => ({}),

@@ -1,3 +1,4 @@
+import { watchOwner } from '../outbox/scope';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
@@ -34,9 +35,10 @@ export function DroppedDraft({ chatId, text }: { chatId: string; text: string })
   });
   async function prepare() {
     if (!id) return;
+    const owner = watchOwner();
     try {
       await aui.threads.switchToThread(id);
-      if (aui.threads.getState().mainThreadId !== id) return;
+      if (!owner() || aui.threads.getState().mainThreadId !== id) return;
       const composer = aui.threads.thread('main').composer();
       composer.setText([readLiveComposerState(composer).text, text].filter(Boolean).join('\n\n'));
     } catch {

@@ -75,16 +75,23 @@ async function draftOf(record: OutboxRecord, filesOf: () => Promise<LoadedFile[]
 }
 
 /** The draft may run elsewhere now: what belongs to the old place stays there, as when it moved. */
-function fitted(threadId: string, { setup }: OutboxRecord, draft: RestorableDraft) {
+function fitted(threadId: string, { setup, message, worker }: OutboxRecord, draft: RestorableDraft) {
   const here = getDraftConfig(threadId);
-  if (setup?.task && here && !here.task && samePlace(setup, here)) {
+  if ((setup?.task || setup?.taskKey) && here && !here.task && !here.taskKey && samePlace(setup, here)) {
     const task = { taskKey: setup.taskKey, task: setup.task };
     return { draft, then: () => patchDraftConfig(threadId, task) };
   }
   const text = [draft.text, setup?.task?.prompt].filter(Boolean).join('\n\n');
   if (!setup || !here || samePlace(setup, here)) return { draft: { ...draft, text } };
   const { items, references } = draft;
-  const then = () => sayRemoved(threadId, { items: [...items], references: { ...references } }, setup);
+  const reference = message?.sendMeta?.turnContext?.fileReference;
+  const then = () =>
+    sayRemoved(
+      threadId,
+      { items: [...items], references: { ...references } },
+      setup,
+      reference && { reference, workerId: worker },
+    );
   return { draft: { ...draft, text, items: [], references: {} }, then };
 }
 
@@ -101,7 +108,7 @@ async function place(
   loaded?: LoadedFiles,
 ): Promise<boolean> {
   const { threadId, composer, port } = host;
-  const stillHere = watchPlace(threadId);
+  const stillHere = watchPlace(threadId, record.chat);
   const act = reserveEdit(record);
   if (!act) return false;
   try {
@@ -124,6 +131,7 @@ async function place(
     const { message } = record;
     act.finish({
       state: 'placed',
+      ...(getDraftConfig(threadId)?.temporary && { temporary: true }),
       message: message && attachments ? { ...message, attachments } : message,
     });
     return true;

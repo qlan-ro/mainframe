@@ -61,10 +61,6 @@ vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
     state: { chatId: 'chat-1', chatConfig: { projectId: 'proj-1', adapterId: 'claude' }, runState: { type: 'idle' } },
   }),
 }));
-vi.mock('@/features/sessions/runtime/draft-config', () => ({
-  useDraftConfig: () => undefined,
-  getDraftConfig: () => undefined,
-}));
 vi.mock('@/features/skills/use-chat-skills', () => ({
   useChatSkills: () => {
     const commands = [

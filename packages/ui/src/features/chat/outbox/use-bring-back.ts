@@ -4,17 +4,16 @@ import { useAui, useAuiState } from '@assistant-ui/react';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import { useChatExtras } from '../runtime/chat-extras';
-import { hasStash } from '../runtime/draft-stash';
+import { isEmptyDraft } from '../runtime/draft-stash';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { focusVisibleComposer } from '../composer/focus-composer';
 import { useHasDraft } from '../composer/segments/use-submit-composition';
 import { collect, editRecord, takeBack, type BoxHost } from './bring-back';
 import { inOrder } from './collection';
-import { writtenNow } from './open-composers';
 import { clearPlaced, OutboxSaveError, useRecordsOf } from './outbox';
 import type { OutboxRecord } from './record';
 import { flushBox } from '@/features/sessions/new-thread/unsent-in-chat';
-import { subscribeDrafts } from '../runtime/take-drafts';
+import { readDraft, subscribeDrafts } from '../runtime/take-drafts';
 import { useIsDraftOpening } from '@/features/sessions/new-thread/draft-opening';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isDraftSessionId } from '@/store/layout-persist';
@@ -57,9 +56,7 @@ function useBox(): () => BoxHost | undefined {
 }
 
 /** Its text went to another message box of the same chat, or is on its way there. */
-const movedOn = (threadId: string) =>
-  hasStash(threadId) ||
-  writtenNow().some((box) => box.threadId === threadId && (box.text !== '' || box.attachments.length > 0));
+const movedOn = (threadId: string) => !isEmptyDraft(readDraft(threadId));
 
 /** Sent or cleared: from here on the message is wherever its text went. */
 function useBoxEmptied(chat: string): void {
@@ -101,6 +98,12 @@ function useBoxWriter(chat: string, active: boolean) {
   }, [active, chat, text, files]);
 }
 
+function reportEditFailure(error: unknown) {
+  console.warn('[outbox] could not bring a message back', error);
+  if (error instanceof OutboxSaveError) return mfToast.error(error.message);
+  mfToast.error('Could not edit the message', { description: 'Its files could not be loaded.' });
+}
+
 export function useBringBack() {
   const extras = useChatExtras();
   const chat = extras?.state.chatId ?? '';
@@ -138,11 +141,7 @@ export function useBringBack() {
       .then(() => {
         if (here.current()) focusVisibleComposer();
       })
-      .catch((error: unknown) => {
-        console.warn('[outbox] could not bring a message back', error);
-        if (error instanceof OutboxSaveError) return mfToast.error(error.message);
-        mfToast.error('Could not edit the message', { description: 'Its files could not be loaded.' });
-      })
+      .catch(reportEditFailure)
       .finally(() => setLoading((ids) => ids.filter((other) => other !== id)));
   };
   return {

@@ -3,6 +3,7 @@
  * code annotations, and session mentions, whose text stays as text. The prose,
  * the quotes and the files attached from disk belong to the message.
  */
+import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 import {
   noteSessionKey,
   pendingGroups,
@@ -20,14 +21,14 @@ export interface BoundContent {
 
 export const NOTHING_BOUND: BoundContent = { items: [], references: {} };
 
-export const boundOf = (threadId: string): BoundContent => ({
+export const boundOf = (threadId: string, from?: DraftCfg): BoundContent => ({
   items: draftItemsOf(threadId),
-  pending: pendingGroups(threadId),
+  pending: pendingGroups(threadId, from),
   references: useSessionReferences.getState().byThread[threadId] ?? {},
 });
 
-export function takeBound(threadId: string): BoundContent {
-  const bound = boundOf(threadId);
+export function takeBound(threadId: string, from?: DraftCfg): BoundContent {
+  const bound = boundOf(threadId, from);
   useDraftContent.getState().clear(threadId);
   usePendingNotesStore.getState().clearThread(threadId);
   useSessionReferences.getState().clear(threadId);

@@ -53,19 +53,21 @@ import { useAui, useAuiState } from '@assistant-ui/react';
 import { isDraftSessionId } from '@/store/layout-persist';
 import type { EnterWhileRunning } from '@/store/ui-prefs';
 import { withSteer } from '../../controller/steer';
-import { getDraftConfig, patchDraftConfig, useDraftConfig } from '@/features/sessions/runtime/draft-config';
+import { patchDraftConfig, useDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { endRunOn, runOnBlocks, useRunOnBlocks } from '@/features/sessions/run-on/run-on-handoff';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { readLiveComposerState } from '../read-live-composer-state';
 import { isAttachmentUnready, toCompleteAttachment, toUploadItems } from '../attachment-adapter';
+import { NOTHING_BOUND } from '../draft-content/bound-content';
+import type { DraftStash } from '../../runtime/draft-stash';
 import { composeDraft } from '../draft-content/compose-message';
-import { draftItemsOf, useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
-import { sessionReferencesFor, useSessionReferences } from '../sessions/session-reference-store';
+import { useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
+import { useSessionReferences } from '../sessions/session-reference-store';
 import { submitBox } from '../../outbox/keep-box';
 import { clearPlaced, getRecord, outboxMetadata, setupInBox } from '../../outbox/outbox';
 import { useComposerSegments } from './segment-store';
-import { chosenFileFor, useFileReferences, withFileReference } from '../../file-reference/file-reference-store';
+import { useFileReferences, withFileReference } from '../../file-reference/file-reference-store';
 import { refuseReference } from '../../file-reference/submit-guard';
 import { serializeComposition } from './serialize-composition';
 
@@ -88,11 +90,18 @@ function submitKnowledge(threadId: string, composer: Composer, text: string) {
   });
 }
 
-function keepUnsent(threadId: string, composer: Composer, body: string, files: Parameters<typeof toUploadItems>[0]) {
+function keepUnsent(
+  threadId: string,
+  composer: Composer,
+  draft: DraftStash,
+  body: string,
+  files: Parameters<typeof toUploadItems>[0],
+) {
   const controller = chatControllerRegistry.get(threadId);
   const chat = !isDraftSessionId(threadId) || controller?.hasRemoteId() ? (controller?.getDaemonId() ?? threadId) : '';
   const config = controller?.getState().chatConfig;
-  const fileReference = chosenFileFor(threadId)?.reference;
+  const fileReference = draft.rest?.file?.reference;
+  const { items, references } = draft.rest?.bound ?? NOTHING_BOUND;
   const { text, attachments } = readLiveComposerState(composer);
   const uploads = toUploadItems(files);
   if (uploads.length !== (files?.length ?? 0)) return;
@@ -106,12 +115,12 @@ function keepUnsent(threadId: string, composer: Composer, body: string, files: P
     ...(config && { temporary: config.temporary === true, projectId: config.projectId ?? undefined }),
     draft: {
       text,
-      composition: useComposerSegments.getState().byThread[threadId],
-      items: [...draftItemsOf(threadId)],
+      composition: draft.rest?.composition,
+      items,
       attachments: [...attachments],
-      references: Object.fromEntries(sessionReferencesFor(threadId)),
+      references,
     },
-    setup: getDraftConfig(threadId) ?? setupInBox(chat || threadId),
+    setup: draft.setup ?? setupInBox(chat || threadId),
   });
 }
 
@@ -121,8 +130,7 @@ function contentAt(threadId: string, composer: Composer) {
   // The check itself may relocate anchored lines. The anchor stays the same.
   return JSON.stringify([draft, text, attachments], (_, value) => {
     if (value?.kind !== 'code' || !value.anchor) return value;
-    const { startLine, endLine, locationState, ...original } = value;
-    return original;
+    return { ...value, startLine: undefined, endLine: undefined, locationState: undefined };
   });
 }
 
@@ -164,28 +172,28 @@ export function useSubmitComposition(): SubmitComposition {
     const composer = aui.composer;
     const state = readLiveComposerState(composer);
     if (state.attachments.some(isAttachmentUnready)) return;
-    const composition = useComposerSegments.getState().byThread[threadId];
+    const draft = readDraft(threadId, []);
+    const composition = draft.rest?.composition;
 
     const text = serializeComposition(composition?.committed ?? [], {
       quote: composition?.liveQuote?.text ?? null,
       text: state.text,
     });
-    const task = getDraftConfig(threadId)?.task;
-    const items = draftItemsOf(threadId);
+    const task = draft.setup?.task;
+    const { items, references } = draft.rest?.bound ?? NOTHING_BOUND;
     if (!task && text === '' && state.attachments.length === 0 && items.length === 0) return;
 
-    const references = sessionReferencesFor(threadId);
     if (isKnowledgeCommand(state.text)) {
       submitKnowledge(threadId, composer, state.text);
       return;
     }
-    const chosen = chosenFileFor(threadId);
+    const chosen = draft.rest?.file;
     if (refuseReference(threadId, chosen)) return;
-    const content = composeDraft(text, references, items, task?.prompt);
+    const content = composeDraft(text, new Map(Object.entries(references)), items, task?.prompt);
     const attachments = [...content.attachments, ...state.attachments.map(toCompleteAttachment)];
     const asked = mode === 'steer' ? withSteer(state.runConfig) : state.runConfig;
     const runConfig = chosen ? withFileReference(asked, chosen.reference) : asked;
-    const unsentId = keepUnsent(threadId, composer, content.body, attachments);
+    const unsentId = keepUnsent(threadId, composer, draft, content.body, attachments);
     if (!unsentId) return;
     aui.thread.append({
       role: 'user',

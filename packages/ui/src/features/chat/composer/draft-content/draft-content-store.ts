@@ -57,62 +57,60 @@ const NO_ITEMS: readonly DraftItem[] = [];
 /** How often a thread's items were taken, also when it had none. */
 const clears = new Map<string, number>();
 
-export const useDraftContent = create<DraftContentState>((set) => {
-  const update = (threadId: string, change: (items: readonly DraftItem[]) => readonly DraftItem[]) =>
-    set((s) => {
-      const current = s.byThread[threadId] ?? NO_ITEMS;
-      const next = change(current);
-      return next === current ? s : { byThread: { ...s.byThread, [threadId]: next } };
-    });
-
-  return {
-    byThread: {},
-    add: (threadId, items) =>
-      update(threadId, (current) => [
-        ...current,
-        ...items.map((item) => ({ ...item, selection: !item.note.trim(), id: crypto.randomUUID() })),
-      ]),
-    restore: (threadId, items) =>
-      update(threadId, (current) => [
-        ...items.filter((item) => !current.some((kept) => kept.id === item.id)),
-        ...current,
-      ]),
-    locate: (threadId, id, { state, startLine, endLine }) =>
+function update(threadId: string, change: (items: readonly DraftItem[]) => readonly DraftItem[]) {
+  useDraftContent.setState((s) => {
+    const current = s.byThread[threadId] ?? NO_ITEMS;
+    const next = change(current);
+    return next === current ? s : { byThread: { ...s.byThread, [threadId]: next } };
+  });
+}
+export const useDraftContent = create<DraftContentState>(() => ({
+  byThread: {},
+  add: (threadId, items) =>
+    update(threadId, (current) => [
+      ...current,
+      ...items.map((item) => ({ ...item, selection: !item.note.trim(), id: crypto.randomUUID() })),
+    ]),
+  restore: (threadId, items) =>
+    update(threadId, (current) => [
+      ...items.filter((item) => !current.some((kept) => kept.id === item.id)),
+      ...current,
+    ]),
+  locate: (threadId, id, { state, startLine, endLine }) =>
+    update(threadId, (current) => {
+      const item = current.find((item) => item.id === id);
+      if (
+        !item ||
+        item.kind !== 'code' ||
+        ((item.locationState ?? 'here') === state && item.startLine === startLine && item.endLine === endLine)
+      )
+        return current;
+      return current.map((row) => (row === item ? { ...item, startLine, endLine, locationState: state } : row));
+    }),
+  setNote: (threadId, itemId, note) =>
+    update(threadId, (current) => current.map((item) => (item.id === itemId ? { ...item, note } : item))),
+  remove: (threadId, itemId) => update(threadId, (current) => current.filter((item) => item.id !== itemId)),
+  removeGroup: (threadId, ids) => {
+    const before = draftItemsOf(threadId);
+    const order = before.map((item) => item.id);
+    const removed = before.filter((item) => ids.includes(item.id));
+    const message = clears.get(threadId);
+    update(threadId, (current) => current.filter((item) => !ids.includes(item.id)));
+    return () => {
+      if (clears.get(threadId) !== message) return false;
       update(threadId, (current) => {
-        const item = current.find((item) => item.id === id);
-        if (
-          !item ||
-          item.kind !== 'code' ||
-          ((item.locationState ?? 'here') === state && item.startLine === startLine && item.endLine === endLine)
-        )
-          return current;
-        return current.map((row) => (row === item ? { ...item, startLine, endLine, locationState: state } : row));
-      }),
-    setNote: (threadId, itemId, note) =>
-      update(threadId, (current) => current.map((item) => (item.id === itemId ? { ...item, note } : item))),
-    remove: (threadId, itemId) => update(threadId, (current) => current.filter((item) => item.id !== itemId)),
-    removeGroup: (threadId, ids) => {
-      const before = draftItemsOf(threadId);
-      const order = before.map((item) => item.id);
-      const removed = before.filter((item) => ids.includes(item.id));
-      const message = clears.get(threadId);
-      update(threadId, (current) => current.filter((item) => !ids.includes(item.id)));
-      return () => {
-        if (clears.get(threadId) !== message) return false;
-        update(threadId, (current) => {
-          const kept = new Map(current.map((item) => [item.id, item]));
-          for (const item of removed) if (!kept.has(item.id)) kept.set(item.id, item);
-          return [...order.flatMap((id) => kept.get(id) ?? []), ...current.filter((item) => !order.includes(item.id))];
-        });
-        return true;
-      };
-    },
-    clear: (threadId) => {
-      clears.set(threadId, (clears.get(threadId) ?? 0) + 1);
-      update(threadId, (current) => (current.length === 0 ? current : NO_ITEMS));
-    },
-  };
-});
+        const kept = new Map(current.map((item) => [item.id, item]));
+        for (const item of removed) if (!kept.has(item.id)) kept.set(item.id, item);
+        return [...order.flatMap((id) => kept.get(id) ?? []), ...current.filter((item) => !order.includes(item.id))];
+      });
+      return true;
+    };
+  },
+  clear: (threadId) => {
+    clears.set(threadId, (clears.get(threadId) ?? 0) + 1);
+    update(threadId, (current) => (current.length === 0 ? current : NO_ITEMS));
+  },
+}));
 
 export function draftItemsOf(threadId: string): readonly DraftItem[] {
   return useDraftContent.getState().byThread[threadId] ?? NO_ITEMS;

@@ -1,6 +1,7 @@
 /** Where a draft would run, as far as its captures and annotations care. */
 import { useProjectsStore } from '@/store/projects';
 import { scope } from '@/features/chat/outbox/scope';
+import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 import { draftGeneration } from './draft-generation';
 import { getDraftConfig, type DraftCfg } from '../runtime/draft-config';
 
@@ -28,8 +29,10 @@ export function placeName(setup: DraftCfg): string | undefined {
   return useProjectsStore.getState().projects.find(({ id }) => id === setup.projectId)?.name;
 }
 
-export function draftPlace(thread: string) {
+export function draftPlace(thread: string, knownSession?: string) {
   const { account, worker, cloud, database } = scope(thread);
+  const controller = chatControllerRegistry.get(thread);
+  const chat = controller?.getState?.().chatConfig;
   const setup = getDraftConfig(thread);
   return {
     account,
@@ -38,16 +41,30 @@ export function draftPlace(thread: string) {
     database,
     thread,
     generation: draftGeneration(thread),
-    project: setup?.projectId,
-    folder: setup && folderOf(setup),
-    worktree: setup?.worktreePath,
+    session: controller?.hasRemoteId?.() ? controller.getDaemonId?.() : knownSession,
+    project: setup?.projectId ?? chat?.projectId,
+    folder: setup ? folderOf(setup) : chat?.boundProjectPath,
+    worktree: setup?.worktreePath ?? chat?.worktreePath,
     pending: setup?.pendingWorktree,
     inputs: setup?.inputFolders,
-    temporary: setup && !!setup.temporary,
+    temporary: setup ? !!setup.temporary : chat?.temporary,
   };
 }
 
-export function watchPlace(thread: string) {
-  const before = JSON.stringify(draftPlace(thread));
-  return () => JSON.stringify(draftPlace(thread)) === before;
+export function watchPlace(thread: string, knownSession?: string) {
+  const before = draftPlace(thread, knownSession);
+  const fields = Object.keys(before) as (keyof typeof before)[];
+  return () => {
+    const after = draftPlace(thread, knownSession);
+    // An offloaded session can finish loading its fixed checkout while Edit reads its files.
+    return fields.every(
+      (key) =>
+        (knownSession &&
+          before[key] === undefined &&
+          before.project === undefined &&
+          !getDraftConfig(thread) &&
+          ['project', 'folder', 'worktree', 'temporary'].includes(key)) ||
+        JSON.stringify(before[key]) === JSON.stringify(after[key]),
+    );
+  };
 }

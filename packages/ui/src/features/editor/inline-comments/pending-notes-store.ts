@@ -1,4 +1,5 @@
-import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
+import { scope } from '@/features/chat/outbox/scope';
+import { getDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
 import { folderOf } from '@/features/sessions/new-thread/draft-place';
 import { onWorkersForgotten } from '@/lib/unsent-shelf';
 import { create } from 'zustand';
@@ -26,13 +27,17 @@ interface PendingNotesState {
 
 const NO_NOTES: readonly PendingNote[] = [];
 
-function folder(thread?: string) {
-  const cfg = thread && getDraftConfig(thread);
+function folder(thread?: string, config?: DraftCfg) {
+  const cfg = config ?? (thread && getDraftConfig(thread));
   return cfg ? [folderOf(cfg), cfg.worktreePath, !!cfg.pendingWorktree] : [];
 }
 
-export const noteSessionKey = (threadId: string | undefined, projectId: string | undefined): string =>
-  JSON.stringify([getActiveDaemon().id, threadId, projectId, ...folder(threadId)]);
+export const noteSessionKey = (
+  threadId: string | undefined,
+  projectId: string | undefined,
+  config?: DraftCfg,
+): string =>
+  JSON.stringify([getActiveDaemon().id, threadId, projectId, scope('').account, ...folder(threadId, config)]);
 
 const parts = (key: string) => JSON.parse(key) as [string, string | null, string | null];
 const isOf = (session: string, threadId: string): boolean => {
@@ -67,13 +72,25 @@ export interface PendingGroup {
   notes: readonly PendingNote[];
 }
 
-export function pendingGroups(threadId: string): PendingGroup[] {
+export function hasUnplacedNotes() {
+  return Object.entries(usePendingNotesStore.getState().bySession).some(([key, notes]) => {
+    const [worker, thread, project] = parts(key);
+    if (!notes.some((note) => note.text.trim())) return false;
+    const cfg = thread && getDraftConfig(thread);
+    return (
+      !thread ||
+      worker !== getActiveDaemon().id ||
+      (!!cfg && (cfg.projectId !== project || key !== noteSessionKey(thread, project ?? undefined)))
+    );
+  });
+}
+
+export function pendingGroups(threadId: string, cfg = getDraftConfig(threadId)): PendingGroup[] {
   const groups: PendingGroup[] = [];
   for (const [key, values] of Object.entries(usePendingNotesStore.getState().bySession)) {
     if (!isOf(key, threadId)) continue;
-    const cfg = getDraftConfig(threadId);
     const project = parts(key)[2] ?? undefined;
-    if (cfg && (project !== (cfg.projectId ?? undefined) || key !== noteSessionKey(threadId, project))) continue;
+    if (cfg && (project !== (cfg.projectId ?? undefined) || key !== noteSessionKey(threadId, project, cfg))) continue;
     const notes = values.filter(({ text }) => text.trim());
     if (notes.length) groups.push({ project, notes });
   }

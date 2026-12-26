@@ -10,22 +10,19 @@ import { emitUserSent } from '../controller/user-sent';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { forgetBot, recallBot } from './bot-mention-memory';
 import { ConsultRefused, useBotMentions } from './bot-mentions';
-import { draftItemsOf } from './draft-content/draft-content-store';
+import { watchPlace } from '@/features/sessions/new-thread/draft-place';
+import { readDraft } from '../runtime/take-drafts';
+import { isEmptyDraft } from '../runtime/draft-stash';
 import type { BotMentionDraft } from './lexical/bot-mention-draft';
 import type { LexicalComposerBridge } from './lexical/lexical-bridge';
 import { readLiveComposerState } from './read-live-composer-state';
-import { useComposerSegments } from './segments/segment-store';
 import { chosenFileFor, useFileReferences } from '../file-reference/file-reference-store';
 import { referenceRefusal } from '../file-reference/submit-guard';
 import type { SubmitComposition } from './segments/use-submit-composition';
 
 function hasExtraContent(threadId: string) {
-  const segments = useComposerSegments.getState().byThread[threadId];
-  return (
-    draftItemsOf(threadId).length > 0 ||
-    !!segments?.liveQuote ||
-    !!segments?.committed.some(({ quote, text }) => quote || text.trim())
-  );
+  const draft = readDraft(threadId, []);
+  return !isEmptyDraft({ ...draft, rest: draft.rest && { ...draft.rest, file: undefined } });
 }
 
 function hasReferences(draft: BotMentionDraft) {
@@ -62,79 +59,106 @@ async function sendQuestion(
   if (choice) mentions.select();
 }
 
-export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: SubmitComposition) {
-  const mentions = useBotMentions();
-  const aui = useAui();
-  const threadId = useActiveThreadId();
+type Mentions = NonNullable<ReturnType<typeof useBotMentions>>;
+function useConsult(bridge: LexicalComposerBridge | null) {
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
-  const selected = mentions?.selection;
-  const text = useAuiState((s) => s.composer.text);
-
-  const submit: SubmitComposition = (mode) => {
-    if (pendingRef.current) return;
-    const composer = aui.composer.__internal_getRuntime?.() ?? aui.composer;
-    const draft = bridge?.getBotDraft() ?? null;
-    const reject = (message: string) => setFailure({ draft, choice: selected?.choice, message, text });
-    if (!draft) {
-      const unconfirmed = threadId && recallBot(threadId, readLiveComposerState(composer).text);
-      if (unconfirmed)
-        return reject(`Choose ${unconfirmed.label} again, or delete it to send this as an ordinary message.`);
-      if (threadId) forgetBot(threadId);
-      return send(mode);
-    }
-    const target = draft.targets[0];
-    const bot = target && mentions?.bots.find(({ id }) => id === target.id);
-    if (!mentions || !bot || bot.shared !== target?.shared || draft.targets.length !== 1) {
-      return reject('Remove the bot mention and choose an available bot again.');
-    }
-
-    const state = readLiveComposerState(composer);
-    if (state.text !== draft.text) return;
-    if (!threadId || state.attachments.length || hasExtraContent(threadId) || hasReferences(draft)) {
-      return reject('Remove attachments, quotes and references before you ask a bot.');
-    }
-    if (!draft.question) return reject('Add a question for the bot.');
-
-    const sharedSend = bot.shared ? mentions.onSharedConsult : undefined;
-    if (bot.shared && !sharedSend) return reject('Choose one of your own bots to ask here.');
-    const choice = selected?.key === target.key ? selected.choice : undefined;
-    if (bot.shared && choice) return reject('Remove private drafts before asking a shared bot.');
-    if (choice?.cloud) return reject('Cloud drafts cannot be sent to a private bot.');
-    const chosen = chosenFileFor(threadId);
-    if (chosen && (bot.shared || !mentions.fileReferences))
-      return reject('Remove the file reference: it goes only to a private bot.');
-    const refusal = chosen && referenceRefusal(threadId, chosen);
-    if (refusal) return reject(refusal);
+  function run(
+    mentions: Mentions,
+    draft: BotMentionDraft,
+    send: () => Promise<void>,
+    reject: (message: string) => void,
+  ) {
     pendingRef.current = true;
     setPending(true);
-    setFailure(null);
     const unsubscribe =
       mentions.cancelReview &&
       bridge?.subscribe(() => {
         if (bridge.getBotDraft() !== draft) mentions.cancelReview?.();
       });
-    void (async () => {
-      try {
-        if (sharedSend) await sharedSend(bot.id, draft.question);
-        else await sendQuestion(mentions, bot.id, draft.question, choice, chosen?.reference);
-        emitUserSent([threadId]);
-        if (chosen) useFileReferences.getState().clear(threadId, chosen);
-        if (bridge?.getBotDraft() === draft && readLiveComposerState(composer).text === state.text) {
-          forgetBot(threadId);
-          composer.setText('');
-        }
-      } catch (error) {
-        reject(failureMessage(error));
-      } finally {
+
+    void send()
+      .catch((error) => reject(failureMessage(error)))
+      .finally(() => {
         unsubscribe?.();
         pendingRef.current = false;
         setPending(false);
-      }
-    })();
-  };
+      });
+  }
+  return { pending, busy: () => pendingRef.current, run };
+}
 
+function consultTarget(mentions: Mentions, draft: BotMentionDraft, threadId: string, attachments: number) {
+  const target = draft.targets[0];
+  const bot = target && mentions.bots.find(({ id }) => id === target.id);
+  if (!bot || bot.shared !== target?.shared || draft.targets.length !== 1)
+    return 'Remove the bot mention and choose an available bot again.';
+  if (attachments || hasExtraContent(threadId) || hasReferences(draft))
+    return 'Remove attachments, quotes and references before you ask a bot.';
+  if (!draft.question) return 'Add a question for the bot.';
+  const selected = mentions.selection;
+  const sharedSend = bot.shared ? mentions.onSharedConsult : undefined;
+  if (bot.shared && !sharedSend) return 'Choose one of your own bots to ask here.';
+  const choice = selected?.key === target.key ? selected.choice : undefined;
+  if (bot.shared && choice) return 'Remove private drafts before asking a shared bot.';
+  if (choice?.cloud) return 'Cloud drafts cannot be sent to a private bot.';
+  const chosen = chosenFileFor(threadId);
+  if (chosen && (bot.shared || !mentions.fileReferences))
+    return 'Remove the file reference: it goes only to a private bot.';
+  const refusal = chosen && referenceRefusal(threadId, chosen);
+  if (refusal) return refusal;
+
+  return { bot, sharedSend, chosen, choice };
+}
+
+function confirmOrdinary(threadId: string | undefined, text: string) {
+  if (!threadId) return;
+  const unconfirmed = recallBot(threadId, text);
+  if (unconfirmed) return `Choose ${unconfirmed.label} again, or delete it to send this as an ordinary message.`;
+  forgetBot(threadId);
+}
+
+export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: SubmitComposition) {
+  const mentions = useBotMentions();
+  const aui = useAui();
+  const threadId = useActiveThreadId();
+  const { pending, busy, run } = useConsult(bridge);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const selected = mentions?.selection;
+  const text = useAuiState((s) => s.composer.text);
+
+  const submit: SubmitComposition = (mode) => {
+    if (busy()) return;
+    const composer = aui.composer.__internal_getRuntime?.() ?? aui.composer;
+    const draft = bridge?.getBotDraft() ?? null;
+    const reject = (message: string) => setFailure({ draft, choice: selected?.choice, message, text });
+    if (!draft) {
+      const warning = confirmOrdinary(threadId, readLiveComposerState(composer).text);
+      return warning ? reject(warning) : send(mode);
+    }
+    if (!mentions) return reject('Remove the bot mention and choose an available bot again.');
+    const state = readLiveComposerState(composer);
+    if (state.text !== draft.text) return;
+    if (!threadId) return reject('Remove attachments, quotes and references before you ask a bot.');
+    const target = consultTarget(mentions, draft, threadId, state.attachments.length);
+    if (typeof target === 'string') return reject(target);
+    const { bot, sharedSend, choice, chosen } = target;
+
+    const here = watchPlace(threadId);
+    setFailure(null);
+    const consult = async () => {
+      if (sharedSend) await sharedSend(bot.id, draft.question);
+      else await sendQuestion(mentions, bot.id, draft.question, choice, chosen?.reference);
+      if (!here()) return;
+      emitUserSent([threadId]);
+      if (chosen) useFileReferences.getState().clear(threadId, chosen);
+      if (bridge?.getBotDraft() === draft && readLiveComposerState(composer).text === state.text) {
+        forgetBot(threadId);
+        composer.setText('');
+      }
+    };
+    run(mentions, draft, consult, reject);
+  };
   const current = failure && failure.choice === selected?.choice && (failure.draft || failure.text === text);
   return { submit, pending, failure: current ? failure : null };
 }

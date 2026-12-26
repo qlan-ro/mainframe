@@ -5,6 +5,7 @@ import {
   takeBound,
   type BoundContent,
 } from '@/features/chat/composer/draft-content/bound-content';
+import { watchOwner } from '@/features/chat/outbox/scope';
 import { mfToast } from '@/lib/toast';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 import { getDraftConfig, patchDraftConfig, setDraftConfig, type DraftCfg } from '../runtime/draft-config';
@@ -19,7 +20,7 @@ const UNDO_MS = 12_000;
 
 export function moveDraft(threadId: string, from: DraftCfg | undefined, to: DraftPlace, apply: () => void): void {
   if (!from || samePlace(from, to)) return apply();
-  const bound = takeBound(threadId);
+  const bound = takeBound(threadId, from);
   const file = chosenFileFor(threadId);
   useFileReferences.getState().clear(threadId);
   startDraftGeneration(threadId);
@@ -29,6 +30,7 @@ export function moveDraft(threadId: string, from: DraftCfg | undefined, to: Draf
 
 /** Says what stayed behind in `from`, and offers to go back there with it. */
 export function sayRemoved(threadId: string, bound: BoundContent, from: DraftCfg, file?: ChosenFile): void {
+  const owner = watchOwner();
   const generation = draftGeneration(threadId);
   const here = getDraftConfig(threadId);
   const currentPlace = watchPlace(threadId);
@@ -36,7 +38,7 @@ export function sayRemoved(threadId: string, bound: BoundContent, from: DraftCfg
     bound,
     placeName(from),
     () => {
-      const gone = draftGeneration(threadId) !== generation || (here && !currentPlace());
+      const gone = !owner() || draftGeneration(threadId) !== generation || (here && !currentPlace());
       if (gone || isCreatePending(threadId) || chatControllerRegistry.get(threadId)?.hasRemoteId()) {
         mfToast.info('Nothing to undo', { description: 'That draft was sent or closed.' });
         return;

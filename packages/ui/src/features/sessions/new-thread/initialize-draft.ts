@@ -52,7 +52,7 @@ export async function initializeDraft(args: InitializeDraftArgs): Promise<DraftC
     setDraftConfig(args.localId, snapshot);
     useNewThreadReady.getState().completeInitialization(args.localId, attempt);
     useNewThreadReady.getState().markReady(args.localId);
-    return snapshot;
+    return getDraftConfig(args.localId) ?? snapshot;
   } catch (error) {
     useNewThreadReady.getState().failInitialization(args.localId, attempt, error);
     throw error;
@@ -69,16 +69,19 @@ export async function reinitializeDraftAdapter(
   if (!existing || !useNewThreadReady.getState().isReady(args.localId)) {
     throw new Error(`Cannot reinitialize draft: ${args.localId} has no ready snapshot`);
   }
+  const owner = watchOwner();
   const attempt = useNewThreadReady.getState().beginReadyReplacement(args.localId);
   const folder = pickedFolder(existing);
 
   try {
     const providers = await getProviderSettings(args.port);
+    requireOwner(owner);
     const adapter = args.adapters.find((candidate) => candidate.id === args.adapterId);
     if (!adapter) throw new Error(`Cannot initialize draft: adapter ${args.adapterId} is unavailable`);
     const provider = providers[args.adapterId];
     const resolved = await resolveSnapshot(args, adapter, provider, args.choice?.model, folder);
     const initialization = useNewThreadReady.getState().getInitialization(args.localId);
+    requireOwner(owner);
     const current = getDraftConfig(args.localId);
     if (initialization.attempt !== attempt || !current) return current ?? resolved;
     const snapshot: DraftCfg = {

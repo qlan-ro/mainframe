@@ -6,7 +6,7 @@
  * exact registered folder on the active daemon. Additional folders stay
  * unselected until picked (J40).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Folder } from 'lucide-react';
 import {
   DropdownMenu,
@@ -150,6 +150,51 @@ function FolderMenu({
   );
 }
 
+function useFolderFallback(localId: string, draft: DraftCfg, folders: readonly string[] | null, path?: string) {
+  const prior = useRef({ localId, project: draft.projectId, path });
+  useEffect(() => {
+    const previous = prior.current;
+    prior.current = { localId, project: draft.projectId, path };
+    const implicit =
+      !draft.boundProjectPath &&
+      path &&
+      previous.path &&
+      previous.path !== path &&
+      previous.localId === localId &&
+      previous.project === draft.projectId;
+    if (implicit || (folders && draft.boundProjectPath !== undefined && !folders.includes(draft.boundProjectPath))) {
+      const fallback = {
+        boundProjectPath: undefined,
+        inputFolders: undefined,
+        worktreePath: undefined,
+        branchName: undefined,
+        pendingWorktree: undefined,
+      };
+      const from = implicit ? { ...draft, boundProjectPath: previous.path } : draft;
+      const to = { ...draft, ...fallback, boundProjectPath: implicit ? path : (folders?.[0] ?? '') };
+      moveDraft(localId, from, to, () => changeFolder(localId, fallback));
+    } else if (folders && draft.inputFolders?.some((folder) => !folders.includes(folder))) {
+      changeFolder(localId, { inputFolders: listOrNone(draft.inputFolders.filter((f) => folders.includes(f))) });
+    }
+  }, [folders, draft, localId, path]);
+}
+
+function folderActions(localId: string, draft: DraftCfg, active: string) {
+  const inputs = draft.inputFolders ?? [];
+  const apply = (patch: Partial<DraftCfg>) =>
+    moveDraft(localId, draft, { ...draft, ...patch }, () => changeFolder(localId, patch));
+  const local = { worktreePath: undefined, branchName: undefined, pendingWorktree: undefined };
+  const choose = (folder: string) => {
+    if (folder === active && draft.worktreePath == null && draft.pendingWorktree == null) return;
+    apply({ ...local, boundProjectPath: folder, inputFolders: listOrNone(inputs.filter((f) => f !== folder)) });
+  };
+  const toggleInput = (folder: string) => {
+    const next = inputs.includes(folder) ? inputs.filter((f) => f !== folder) : [...inputs, folder];
+    apply({ ...local, boundProjectPath: active, inputFolders: listOrNone(next) });
+  };
+  return { choose, toggleInput };
+}
+
 export function DraftFolderPicker({
   localId,
   projectId,
@@ -167,23 +212,9 @@ export function DraftFolderPicker({
   const refreshKey = `${project?.path ?? ''}:${open ? 'open' : 'closed'}`;
   const { folders } = useNamedProjectFolders(port, projectId, isNamed, refreshKey);
 
-  useEffect(() => {
-    if (folders != null && draft.boundProjectPath !== undefined && !folders.includes(draft.boundProjectPath)) {
-      const fallback = {
-        boundProjectPath: undefined,
-        inputFolders: undefined,
-        worktreePath: undefined,
-        branchName: undefined,
-        pendingWorktree: undefined,
-      };
-      moveDraft(localId, draft, { ...draft, ...fallback }, () => changeFolder(localId, fallback));
-    } else if (folders != null && draft.inputFolders?.some((folder) => !folders.includes(folder))) {
-      changeFolder(localId, { inputFolders: listOrNone(draft.inputFolders.filter((f) => folders.includes(f))) });
-    }
-  }, [folders, draft, localId]);
+  useFolderFallback(localId, draft, folders, project?.path);
 
   if (!isNamed || folders == null || folders.length <= 1) return null;
-
   const active =
     draft.boundProjectPath !== undefined && folders.includes(draft.boundProjectPath)
       ? draft.boundProjectPath
@@ -193,18 +224,7 @@ export function DraftFolderPicker({
   const extra =
     inputs.length === 1 ? ', 1 additional folder' : inputs.length ? `, ${inputs.length} additional folders` : '';
 
-  const apply = (patch: Partial<DraftCfg>) =>
-    moveDraft(localId, draft, { ...draft, ...patch }, () => changeFolder(localId, patch));
-  const local = { worktreePath: undefined, branchName: undefined, pendingWorktree: undefined };
-  const choose = (folder: string) => {
-    if (folder === active && draft.worktreePath == null && draft.pendingWorktree == null) return;
-    apply({ ...local, boundProjectPath: folder, inputFolders: listOrNone(inputs.filter((f) => f !== folder)) });
-  };
-  const toggleInput = (folder: string) => {
-    const next = inputs.includes(folder) ? inputs.filter((f) => f !== folder) : [...inputs, folder];
-    apply({ ...local, boundProjectPath: active, inputFolders: listOrNone(next) });
-  };
-
+  const { choose, toggleInput } = folderActions(localId, draft, active);
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>

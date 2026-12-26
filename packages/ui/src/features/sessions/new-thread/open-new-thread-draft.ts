@@ -10,6 +10,8 @@
  * (todo #375) — so `useSessionListRouter`'s automatic selections yield to
  * this switch instead of racing it and cancelling it out from under us.
  */
+import { watchOwner } from '@/features/chat/outbox/scope';
+import { draftGeneration } from './draft-generation';
 import { isCreatePending } from '../runtime/new-thread-coordinator';
 import { markDraftDiscarded } from './discarded-drafts';
 import { beginNewThreadSwitch, isNewThreadSwitchPending, UNPICKED_PROJECT } from './new-thread-switch-pending';
@@ -90,7 +92,9 @@ export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: Ope
   if (projectId != null) showProject(projectId);
 
   prepareDraftSwitch(deps);
-  const { isCurrent, release } = beginNewThreadSwitch(projectId === undefined ? UNPICKED_PROJECT : projectId);
+  const owner = watchOwner();
+  const { isCurrent: latest, release } = beginNewThreadSwitch(projectId === undefined ? UNPICKED_PROJECT : projectId);
+  const isCurrent = () => owner() && latest();
   let newThreadId: string | null;
   try {
     await runtimeThreads.switchToNewThread();
@@ -112,6 +116,7 @@ export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: Ope
     return;
   }
 
+  const generation = draftGeneration(newThreadId);
   try {
     await initializeDraft({ localId: newThreadId, projectId, adapterId });
   } catch (error) {
@@ -123,12 +128,6 @@ export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: Ope
   }
 
   const active = runtimeThreads.getState();
-  if (
-    prefill !== undefined &&
-    isCurrent() &&
-    active.mainThreadId === newThreadId &&
-    active.newThreadId === newThreadId
-  ) {
-    setText(prefill);
-  }
+  const sameSlot = active.mainThreadId === newThreadId && active.newThreadId === newThreadId;
+  if (prefill !== undefined && sameSlot && isCurrent() && generation === draftGeneration(newThreadId)) setText(prefill);
 }
