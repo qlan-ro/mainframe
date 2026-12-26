@@ -1,3 +1,4 @@
+import { ArrowUpDown } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select';
 
 interface Order<Key extends string> {
@@ -23,7 +24,13 @@ export function SortMenu<Key extends string>({ sort, options, testId, onChange }
   }
   return (
     <Select value={orderId(sort)} onValueChange={choose}>
-      <SelectTrigger data-testid={testId} size="sm" className="w-48 max-w-full" aria-label="Sort order">
+      <SelectTrigger
+        data-testid={testId}
+        size="sm"
+        className="w-48 max-w-full [&>:last-child]:ml-auto"
+        aria-label="Sort order"
+      >
+        <ArrowUpDown aria-hidden />
         <SelectValue placeholder="Sort by…" />
       </SelectTrigger>
       <SelectContent>

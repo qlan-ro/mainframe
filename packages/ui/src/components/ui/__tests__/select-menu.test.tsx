@@ -5,15 +5,18 @@ import userEvent from '@testing-library/user-event';
 import { Select, SelectValue, SelectContent, SelectItem, SelectTrigger } from '../select';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '../dropdown-menu';
 
-it('opens long lists ready to search and accepts the first matching name with Enter', async () => {
-  const names = ['main', 'fix/login', 'docs/login', ...Array.from({ length: 7 }, (_, i) => 'topic/' + i)];
+const BRANCHES = ['main', 'fix/login', 'docs/login', ...Array.from({ length: 7 }, (_, i) => 'topic/' + i)];
+
+/** Opens a list of ten branches, with the cursor in its search field. */
+async function openBranches(current?: string) {
+  const change = vi.fn();
   render(
-    <Select defaultValue="main">
+    <Select defaultValue={current} onValueChange={change}>
       <SelectTrigger>
-        <SelectValue />
+        <SelectValue placeholder="Choose a branch" />
       </SelectTrigger>
       <SelectContent>
-        {names.map((name) => (
+        {BRANCHES.map((name) => (
           <SelectItem key={name} value={name}>
             {name}
           </SelectItem>
@@ -24,6 +27,11 @@ it('opens long lists ready to search and accepts the first matching name with En
   await userEvent.click(screen.getByRole('combobox'));
   const search = await screen.findByRole('searchbox');
   await waitFor(() => expect(search).toHaveFocus());
+  return { search, change };
+}
+
+it('opens long lists ready to search and accepts the first matching name with Enter', async () => {
+  const { search } = await openBranches('main');
   await userEvent.keyboard('LOGIN');
   expect(screen.getAllByRole('option')).toHaveLength(2);
   await userEvent.keyboard('{ArrowDown}');
@@ -32,6 +40,37 @@ it('opens long lists ready to search and accepts the first matching name with En
   expect(search).toHaveFocus();
   await userEvent.keyboard('{Enter}');
   expect(screen.getByRole('combobox')).toHaveTextContent('fix/login');
+});
+
+it('keeps the current choice when Enter is pressed before anything is typed', async () => {
+  const { change } = await openBranches('topic/3');
+  await userEvent.keyboard('{Enter}');
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(screen.getByRole('combobox')).toHaveTextContent('topic/3');
+  expect(change).not.toHaveBeenCalled();
+});
+
+it('picks nothing for Enter in an untouched list without a choice', async () => {
+  const { change } = await openBranches();
+  await userEvent.keyboard('{Enter}');
+  expect(change).not.toHaveBeenCalled();
+  expect(screen.getByRole('listbox')).toBeVisible();
+});
+
+it('keeps typing in the search field when the pointer crosses the rows', async () => {
+  const user = userEvent.setup();
+  const { search, change } = await openBranches('main');
+  await user.keyboard('fix');
+  await user.hover(screen.getByRole('option', { name: 'fix/login' }));
+  await user.keyboard('{Backspace}{Backspace}{Backspace}docs l');
+  expect(search).toHaveValue('docs l');
+  expect(search).toHaveFocus();
+  await user.keyboard('{Backspace}{Backspace}');
+  await user.hover(screen.getByRole('option', { name: 'docs/login' }));
+  await user.hover(search);
+  expect(search).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(change).toHaveBeenCalledExactlyOnceWith('docs/login');
 });
 
 it('lets arrow keys reach a disabled action and read why without activating it', async () => {

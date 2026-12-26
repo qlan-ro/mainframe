@@ -12,10 +12,24 @@ function searchKeys(event: React.KeyboardEvent<HTMLInputElement>, viewport: HTML
   if (event.nativeEvent.isComposing || !['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key)) return;
   event.preventDefault();
   const items = matches(viewport);
-  const target = event.key === 'ArrowUp' ? items[items.length - 1] : items[0];
-  target?.focus();
-  // Radix ignores clicks after mouse movement, so use its keyboard selection path.
-  if (event.key === 'Enter') target?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  if (event.key === 'Enter') {
+    const typed = event.currentTarget.value.trim();
+    choose(typed ? items[0] : items.find((item) => item.dataset.state === 'checked'));
+  } else items[event.key === 'ArrowUp' ? items.length - 1 : 0]?.focus();
+}
+
+/** Radix ignores clicks after mouse movement, so this takes its keyboard path. */
+function choose(item: HTMLElement | undefined) {
+  item?.focus();
+  item?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+}
+
+/** The query after a key typed on a row, which the pointer focuses in passing. Undefined when the key is not text. */
+function typedOnRow(event: React.KeyboardEvent, query: string) {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return;
+  if (event.key === 'Backspace') return query.slice(0, -1);
+  // Space picks a row until a name is being typed.
+  if (event.key.length === 1 && (event.key !== ' ' || query)) return query + event.key;
 }
 
 function returnToSearch(event: React.KeyboardEvent<HTMLDivElement>, search: HTMLInputElement | null) {
@@ -38,6 +52,25 @@ function filterOptions(viewport: HTMLElement, query: string) {
   return { searchable, empty: !viewport.querySelector('[role=option]:not([hidden])') };
 }
 
+function useSearchFocus(
+  viewport: React.RefObject<HTMLElement | null>,
+  search: React.RefObject<HTMLInputElement | null>,
+  searchable: boolean,
+) {
+  React.useEffect(() => {
+    if (!searchable) return;
+    const focusSearch = () => search.current?.focus();
+    const frame = requestAnimationFrame(focusSearch);
+    // Radix focuses the list itself when the pointer leaves a row.
+    const list = viewport.current?.closest('[role=listbox]');
+    list?.addEventListener('focus', focusSearch);
+    return () => {
+      cancelAnimationFrame(frame);
+      list?.removeEventListener('focus', focusSearch);
+    };
+  }, [viewport, search, searchable]);
+}
+
 export function SelectOptions({ children }: { children: React.ReactNode }) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [query, setQuery] = React.useState('');
@@ -50,11 +83,15 @@ export function SelectOptions({ children }: { children: React.ReactNode }) {
     setSearchable(result.searchable);
     setEmpty(result.empty);
   }, [children, query]);
-  React.useEffect(() => {
-    if (!searchable) return;
-    const frame = requestAnimationFrame(() => search.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [searchable]);
+  useSearchFocus(ref, search, searchable);
+  function typeInSearch(event: React.KeyboardEvent) {
+    const next = searchable ? typedOnRow(event, query) : undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    search.current?.focus();
+    setQuery(next);
+  }
   return (
     <>
       {searchable && (
@@ -76,6 +113,7 @@ export function SelectOptions({ children }: { children: React.ReactNode }) {
         </span>
       )}
       <SelectPrimitive.Viewport
+        onKeyDownCapture={typeInSearch}
         onKeyDown={(event) => returnToSearch(event, search.current)}
         ref={ref}
         className="min-h-0 w-full not-focus-within:[&_[data-first-match]]:bg-sidebar-accent"
