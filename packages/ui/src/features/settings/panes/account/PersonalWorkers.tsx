@@ -22,6 +22,12 @@ export function PersonalWorkers() {
   );
   const { stateOf, check } = useWorkerStates(daemons, activeId);
   const [dialog, setDialog] = useState<WorkerDialog | null>(null);
+  // A worker out of use keeps what it said last, so a sign-in there has to be asked about again.
+  const show = (next: WorkerDialog | null) => {
+    const changed = dialog?.kind === 'providers' && !next ? daemons.find((d) => d.id === dialog.id) : undefined;
+    setDialog(next);
+    if (changed && changed.id !== activeId) void check(changed);
+  };
   const providers = useProviderStates(
     daemons.filter((d) => stateOf(d) === 'connected'),
     dialog !== null,
@@ -64,7 +70,7 @@ export function PersonalWorkers() {
         ))}
         <UnfinishedSetups />
       </div>
-      <WorkerDialogs registry={registry} dialog={dialog} show={setDialog} />
+      <WorkerDialogs registry={registry} dialog={dialog} show={show} />
     </section>
   );
 }

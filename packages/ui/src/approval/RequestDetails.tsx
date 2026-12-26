@@ -26,7 +26,7 @@ export function RequestDetails({ view, children }: { view: ApprovalView; childre
               tabIndex={0}
               data-testid="approval-address"
             >
-              {view.request.grant.send}
+              <Address send={view.request.grant.send} />
             </code>
             {view.request.grant.send.length > FITS && (
               <p className="text-meta text-ink-secondary">Long address. Scroll to read all of it.</p>
@@ -40,6 +40,17 @@ export function RequestDetails({ view, children }: { view: ApprovalView; childre
       {children}
       <RequestIds view={view} />
     </div>
+  );
+}
+
+/** The method and the address, exactly as signed. */
+function Address({ send }: { send: string }) {
+  const end = Math.max(send.indexOf(' '), 0);
+  return (
+    <>
+      <strong>{send.slice(0, end)}</strong>
+      {send.slice(end)}
+    </>
   );
 }
 
@@ -71,7 +82,7 @@ function Title({ view }: { view: ApprovalView }) {
 }
 
 function Consequence({ view }: { view: ApprovalView }) {
-  const { action, credential } = view.request;
+  const { action, credential, grant } = view.request;
   switch (action) {
     case 'create':
       return credential?.purpose === 'voice'
@@ -84,7 +95,9 @@ function Consequence({ view }: { view: ApprovalView }) {
     case 'change_rules':
       return 'Changing sites or access removes existing permissions. Agents will have to ask again.';
     case 'grant':
-      return 'It can send requests with it. Mainframe adds the value itself.';
+      return grant?.send
+        ? 'It asked so it can send this. Mainframe adds the value itself.'
+        : 'It can send requests with it. Mainframe adds the value itself.';
     case 'replace_key':
       return 'This Mac will no longer be able to approve anything on this worker. The other key will.';
   }

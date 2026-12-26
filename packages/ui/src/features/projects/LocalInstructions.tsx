@@ -8,12 +8,12 @@ import { useInstructionDraft } from './settings/use-instruction-draft';
 interface Props {
   projectId: string;
   directory: BotDirectory;
-  labelledBy: string;
+  editSlot: HTMLElement | null;
   reload: () => void;
 }
 
 /** Project instructions kept on this worker, for a project nobody else shares. */
-export function LocalInstructions({ projectId, directory, labelledBy, reload }: Props) {
+export function LocalInstructions({ projectId, directory, editSlot, reload }: Props) {
   const port = useDaemonPort();
   const { revision, projectInstructions, myInstructions } = directory;
   const key = JSON.stringify(['local', getActiveDaemon().id, projectId]);
@@ -27,7 +27,7 @@ export function LocalInstructions({ projectId, directory, labelledBy, reload }: 
   });
   return (
     <InstructionsField
-      labelledBy={labelledBy}
+      editSlot={editSlot}
       draft={draft}
       latest={projectInstructions}
       saveLabel="Save instructions"

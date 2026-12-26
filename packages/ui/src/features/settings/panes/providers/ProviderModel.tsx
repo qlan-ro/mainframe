@@ -1,5 +1,6 @@
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import {
   TUNABLE_FEATURES,
   type AdapterInfo,
@@ -56,12 +57,16 @@ export function ProviderModel({ adapter, config, errors, onChange }: Props) {
         <PopoverTrigger asChild>
           <Button
             variant="outline"
-            className="max-w-full"
+            className="max-w-full min-w-48 justify-between font-normal"
             data-testid={'settings-' + adapter.id + '-model-dropdown-trigger'}
           >
             <FadeLabel>
-              {model?.label ?? 'Use CLI setting'} {config.defaultEffort && EFFORT_META[config.defaultEffort].label}
+              {model?.label ?? 'Use CLI setting'}{' '}
+              {config.defaultEffort && (
+                <span className="text-muted-foreground">{EFFORT_META[config.defaultEffort].label}</span>
+              )}
             </FadeLabel>
+            <ChevronDown aria-hidden className="text-muted-foreground" />
           </Button>
         </PopoverTrigger>
         <PickerPopover align="end" aria-label="Model and effort" onOpenAutoFocus={(event) => event.preventDefault()}>

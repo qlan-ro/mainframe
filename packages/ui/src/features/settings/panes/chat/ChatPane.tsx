@@ -88,7 +88,7 @@ export function ChatPane() {
         description="How much history to load when you open a session."
         options={[...new Set([2, 5, 10, 20, 30, 50, turns])]
           .sort((a, b) => a - b)
-          .map((n) => ({ id: String(n), label: String(n) }))}
+          .map((n) => ({ id: String(n), label: `${n} turns` }))}
         onSelect={(v) => useUiPrefs.getState().setHistoryTurns(Number(v))}
       />
       <Steps />

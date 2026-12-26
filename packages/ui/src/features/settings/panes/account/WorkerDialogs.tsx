@@ -4,6 +4,7 @@ import { AddRemoteDialog } from '@/features/daemon/AddRemoteDialog';
 import { DaemonSmallDialog } from '@/features/daemon/DaemonSmallDialog';
 import { nativeMessage } from '@/features/daemon/personal-worker';
 import { PersonalWorkerDialog } from '@/features/daemon/PersonalWorkerDialog';
+import { endTrial } from '@/features/worker-setup/ready';
 import type { UseDaemonRegistryResult } from '@/features/daemon/use-daemon-registry';
 import { WorkerProvidersDialog } from '@/features/daemon/WorkerProvidersDialog';
 import { mfToast } from '@/lib/toast';
@@ -51,6 +52,7 @@ export function WorkerDialogs({ registry, dialog, show }: WorkerDialogsProps) {
               registry
                 .remove(target.id)
                 .then(() => {
+                  endTrial(target.id);
                   if (label) replaceWorkerDefaults(target.id, label);
                 })
                 .catch(failed);

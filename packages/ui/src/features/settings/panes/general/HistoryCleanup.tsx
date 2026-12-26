@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -6,10 +7,9 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } f
 import { Segmented } from '@/components/ui/segmented';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { workerInSentence } from '@/lib/daemon/local-target';
-import { requestConfirm } from '@/lib/confirm-bridge';
 import { describe, groups, previewGroup, removeRows, total, type Group } from './history-limits';
 import { scopes } from './history-cleanup';
-
+import { SettingRow } from '../shared/SettingRow';
 import { Age, Daily, notes, type Context } from './HistoryLimits';
 type Rows = Awaited<ReturnType<typeof previewGroup>>;
 function usePreview(port: number, days: number) {
@@ -41,50 +41,32 @@ function usePreview(port: number, days: number) {
   };
 }
 
-type ManualProps = Context & { done: (message: string) => void; close: () => void };
-function useManual({ port, id, done }: ManualProps) {
+type ManualProps = Context & { done: (message: string) => void; close: () => void; lock: (busy: boolean) => void };
+function useManual({ port, id, done, lock }: ManualProps) {
   const [days, setDays] = useState(90);
   const [selected, setSelected] = useState<Group[]>([]);
   const [busy, setBusy] = useState(false);
-
+  const [failed, setFailed] = useState(false);
   const { data, error, refresh } = usePreview(port, days);
   const rows = groups.flatMap((g, i) => (selected.includes(g) ? (data?.[i] ?? []) : []));
   const n = total(rows);
-  async function submit(anchor: HTMLElement) {
+  async function submit() {
     setBusy(true);
-
+    setFailed(false);
+    lock(true);
     try {
-      const title = 'Delete ' + describe(rows) + '?';
-      const remove = () =>
-        removeRows(port, id, days, rows).catch(() => {
-          refresh();
-          throw new Error('The cleanup stopped. Some of this may be gone already.');
-        });
-      if (
-        !(await requestConfirm({
-          anchor,
-          worker: id,
-          title,
-          body:
-            'Across all projects on ' +
-            workerInSentence(getActiveDaemon().label) +
-            ', older than ' +
-            days +
-            ' days. You cannot undo this.',
-          action: remove,
-          pendingLabel: 'Deleting…',
-          confirmLabel: 'Delete history',
-          destructive: true,
-          testid: 'cleanup-confirm',
-        }))
-      )
-        return;
+      await removeRows(port, id, days, rows);
       done('Deleted ' + describe(rows) + '.');
+    } catch {
+      setFailed(true);
+      setSelected([]);
+      refresh();
     } finally {
       setBusy(false);
+      lock(false);
     }
   }
-  return { days, setDays, selected, setSelected, busy, data, error, refresh, rows, n, submit };
+  return { days, setDays, selected, setSelected, busy, failed, data, error, refresh, rows, n, submit };
 }
 function Counts({ state }: { state: ReturnType<typeof useManual> }) {
   const { error, data, refresh, selected, setSelected, busy } = state;
@@ -118,7 +100,7 @@ function Counts({ state }: { state: ReturnType<typeof useManual> }) {
                   {scopes[g]}
                   <small className="block text-meta text-muted-foreground">{notes[g]}</small>
                 </span>
-                {count}
+                <span className="text-muted-foreground">{count}</span>
               </label>
             );
           })}
@@ -130,7 +112,7 @@ function Counts({ state }: { state: ReturnType<typeof useManual> }) {
 function Manual(props: ManualProps) {
   const state = useManual(props);
   const { close } = props;
-  const { days, setDays, setSelected, busy, refresh, rows, n, submit } = state;
+  const { days, setDays, setSelected, busy, failed, refresh, rows, n, submit } = state;
   return (
     <>
       <div className="flex items-center justify-between">
@@ -149,7 +131,7 @@ function Manual(props: ManualProps) {
       </div>
       <Counts state={state} />
       {n > 0 && <p>This deletes {describe(rows)}. You can’t undo it.</p>}
-
+      <FieldMessage error={failed ? 'The cleanup stopped. Some of this may be gone already.' : undefined} />
       <DialogFooter className="flex-row justify-end">
         <Button variant="outline" data-testid="cleanup-cancel" disabled={busy} onClick={close}>
           Cancel
@@ -159,9 +141,9 @@ function Manual(props: ManualProps) {
           data-testid="cleanup-delete"
           disabledReason={n ? undefined : 'Choose what to delete first'}
           busy={busy}
-          onClick={(event) => void submit(event.currentTarget)}
+          onClick={() => void submit()}
         >
-          Delete {n} {n === 1 ? 'item' : 'items'}…
+          Delete {n} {n === 1 ? 'item' : 'items'}
         </Button>
       </DialogFooter>
     </>
@@ -172,19 +154,22 @@ const scheduleOptions = [
   { id: 'now', label: 'Delete now', testId: 'cleanup-now' },
   { id: 'daily', label: 'Keep history', testId: 'cleanup-daily' },
 ] as const;
+
+const HELP = 'Delete old sessions, automation runs and completed tasks.';
+const KEYWORDS = 'cleanup archived retention daily forever older than keep schedule ' + HELP;
+
 export function HistoryCleanup({ port }: { port: number }) {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
+  const [locked, lock] = useState(false);
   const [mode, setMode] = useState<'now' | 'daily'>('now');
   const { id, label } = getActiveDaemon();
   return (
-    <div className="flex items-center justify-between gap-3 py-3 text-body">
-      <div>
-        Clean up history
-        <p className="text-meta text-muted-foreground" role={message ? 'status' : undefined}>
-          {message || 'Delete old sessions, automation runs and completed tasks.'}
-        </p>
-      </div>
+    <SettingRow
+      label="Clean up history"
+      description={message ? <span role="status">{message}</span> : HELP}
+      keywords={KEYWORDS}
+    >
       <Button
         variant="outline"
         data-testid="cleanup-preview"
@@ -195,7 +180,7 @@ export function HistoryCleanup({ port }: { port: number }) {
       >
         Clean up…
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next) => !locked && setOpen(next)}>
         <DialogContent
           showCloseButton={mode === 'daily'}
           className="max-h-[90vh] gap-4 overflow-auto text-body sm:max-w-md"
@@ -210,6 +195,7 @@ export function HistoryCleanup({ port }: { port: number }) {
             <Manual
               port={port}
               id={id}
+              lock={lock}
               close={() => setOpen(false)}
               done={(m) => {
                 setMessage(m);
@@ -221,6 +207,6 @@ export function HistoryCleanup({ port }: { port: number }) {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </SettingRow>
   );
 }

@@ -45,8 +45,8 @@ it('notices a request from an agent, opens it in the approval window and stops a
   expect(titles()).toEqual([]);
   worker.waiting = [agentRequest()];
   await wait(5100);
-  expect(titles()).toEqual(['“Fix login” wants to use “Staging API” · Read only']);
-  expect(document.querySelector('[data-sonner-toast]')).toHaveTextContent('In the project Website.');
+  expect(titles()).toEqual(['“Fix login” wants to use “Staging API”']);
+  expect(document.querySelector('[data-sonner-toast]')).toHaveTextContent('Read only. In Website.');
 
   const navigate = vi.fn();
   setSessionNavigator(navigate);

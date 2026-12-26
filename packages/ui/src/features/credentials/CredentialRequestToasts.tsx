@@ -51,10 +51,17 @@ function ToastBody({ request, onReview, onLater }: BodyProps) {
         {request ? <RequestOrigin request={request} /> : 'They need your approval before anything changes.'}
       </p>
       <div data-request-actions="" className="flex flex-wrap justify-end gap-1.5">
+        <button type="button" data-button="" data-testid="credential-toast-review" onClick={onReview}>
+          Review
+        </button>
+        <button type="button" data-button="" data-cancel="" data-testid="credential-toast-later" onClick={onLater}>
+          Later
+        </button>
         {request?.grant?.chatId && (
           <button
             type="button"
             data-button=""
+            data-cancel=""
             data-testid="credential-toast-open"
             onClick={() => {
               if (request.grant?.chatId) openSessionById(request.grant.chatId);
@@ -63,12 +70,6 @@ function ToastBody({ request, onReview, onLater }: BodyProps) {
             Open session
           </button>
         )}
-        <button type="button" data-button="" data-testid="credential-toast-review" onClick={onReview}>
-          Review
-        </button>
-        <button type="button" data-button="" data-cancel="" data-testid="credential-toast-later" onClick={onLater}>
-          Later
-        </button>
       </div>
     </div>
   );

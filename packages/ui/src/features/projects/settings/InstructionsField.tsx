@@ -2,6 +2,7 @@ import { FieldMessage } from '@/components/ui/field-feedback';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useDiscardGuard } from '../../shared/use-discard-guard';
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReactNode } from 'react';
 import { Button, useSavedMoment } from '@/components/ui/button';
@@ -10,7 +11,8 @@ import type { InstructionDraft } from './use-instruction-draft';
 import { fitsBudget, TextBudget } from './TextBudget';
 
 interface InstructionsFieldProps {
-  labelledBy: string;
+  /** The end of the heading's line, once it is on the page. */
+  editSlot: HTMLElement | null;
   draft: InstructionDraft;
   /** The saved text, shown when it changed during an edit. */
   latest: string;
@@ -77,7 +79,7 @@ function Actions({ cancel, draft, fits, label, testId }: ActionsProps) {
 }
 
 export function InstructionsField(props: InstructionsFieldProps) {
-  const { draft, latest, readOnly, note } = props;
+  const { draft, latest, readOnly, note, editSlot } = props;
   const [open, setOpen] = useState(false);
   const { leave } = useDiscardGuard({
     changed: draft.dirty,
@@ -90,12 +92,20 @@ export function InstructionsField(props: InstructionsFieldProps) {
   });
   return (
     <>
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <FadeLabel>{latest.trim().split('\n')[0] || 'No instructions yet.'}</FadeLabel>
-        <Button size="xs" variant="outline" data-testid="project-instructions-open" onClick={() => setOpen(true)}>
-          {readOnly ? 'Read' : 'Edit'}
-        </Button>
-      </div>
+      {editSlot &&
+        createPortal(
+          <Button
+            size="xs"
+            variant="outline"
+            className="text-foreground"
+            data-testid="project-instructions-open"
+            onClick={() => setOpen(true)}
+          >
+            {readOnly ? 'Read' : 'Edit'}
+          </Button>,
+          editSlot,
+        )}
+      <FadeLabel>{latest.trim().split('\n')[0] || 'No instructions yet.'}</FadeLabel>
       {readOnly && <p className="text-meta text-muted-foreground">{note}</p>}
       <Dialog
         open={open}

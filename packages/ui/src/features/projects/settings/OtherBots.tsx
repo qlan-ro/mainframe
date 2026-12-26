@@ -17,36 +17,38 @@ export function BotPlace({ row }: { row: BotRow }) {
   const audience = row.shared ? row.audience : row.everywhere ? 'In all projects' : undefined;
   const worker = row.worker === 'This Mac' && !row.shared ? undefined : row.worker;
   if (!audience && !worker && !STATE[row.state]) return null;
+  const place = !audience && worker && worker !== 'This Mac' ? 'On ' + worker : worker;
   return (
     <FadeLabel className="max-w-full text-xs text-muted-foreground">
-      {[audience, worker, STATE[row.state]].filter(Boolean).join(' · ')}
+      {[audience, place, STATE[row.state]].filter(Boolean).join(' · ')}
     </FadeLabel>
   );
 }
 
 interface OtherBotsProps {
+  projectName: string;
   rows: BotRow[];
   /** The project's shared bots aren't read yet, so an empty list may not be the whole one. */
   incomplete: boolean;
   open: (row: BotRow) => void;
   children: ReactNode;
 }
-function Group({ rows, open, shared }: { rows: BotRow[]; open: (row: BotRow) => void; shared: boolean }) {
+type GroupProps = Pick<OtherBotsProps, 'rows' | 'open' | 'projectName'> & { shared: boolean };
+
+function Group({ rows, open, shared, projectName }: GroupProps) {
   if (!rows.length) return null;
   return (
-    <SettingGroup title={shared ? 'Shared bots' : 'Your bots'}>
-      {shared && (
-        <p className="text-meta text-muted-foreground">
-          Everyone who can use a shared bot can read all its conversations.
-        </p>
-      )}
+    <SettingGroup
+      title={shared ? 'Shared bots' : 'Your bots'}
+      note={shared ? 'Everyone who can use one can read every conversation with it.' : undefined}
+    >
       {rows.map((row) => (
         <SettingRow
           key={row.key}
           label={row.name}
           description={
             row.kind === 'coordinator'
-              ? 'Coordinator'
+              ? 'Coordinates ' + projectName
               : aboutText(row) && <FadeLabel className="block">{aboutText(row)}</FadeLabel>
           }
           testId={'bot-row-' + row.id}
@@ -58,11 +60,11 @@ function Group({ rows, open, shared }: { rows: BotRow[]; open: (row: BotRow) => 
     </SettingGroup>
   );
 }
-export function OtherBots({ rows, incomplete, open, children }: OtherBotsProps) {
+export function OtherBots({ rows, incomplete, open, projectName, children }: OtherBotsProps) {
   return (
     <>
-      <Group rows={rows.filter((row) => !row.shared)} open={open} shared={false} />
-      <Group rows={rows.filter((row) => row.shared)} open={open} shared />
+      <Group rows={rows.filter((row) => !row.shared)} open={open} projectName={projectName} shared={false} />
+      <Group rows={rows.filter((row) => row.shared)} open={open} projectName={projectName} shared />
       {!rows.some((row) => row.kind !== 'coordinator') && !incomplete && (
         <p className="text-body text-muted-foreground" data-testid="project-bots-empty">
           No other bots yet. Each bot keeps its own instructions, memory and conversations.

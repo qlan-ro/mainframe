@@ -1,9 +1,9 @@
 import { useUiPrefs, type LinkTarget } from '@/store/ui-prefs';
 import { PickerRow } from '../shared/PickerRow';
 
-const TARGETS: { id: LinkTarget; label: string }[] = [
-  { id: 'workspace', label: 'Workspace' },
-  { id: 'browser', label: 'Browser' },
+const TARGETS: { id: LinkTarget; label: string; description: string }[] = [
+  { id: 'workspace', label: 'Workspace', description: 'Web links in a reply open beside the chat.' },
+  { id: 'browser', label: 'Browser', description: 'Web links in a reply open in your own browser.' },
 ];
 
 /** Where a URL in a reply opens (T1d). */

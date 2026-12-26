@@ -28,15 +28,7 @@ function HistoryResults({ query, port }: SearchProps) {
       )}
       <IdleCompactionSettings port={port} />
       <HistoryReleaseSettings port={port} />
-      {matches(
-        query,
-        page,
-        'cleanup clean up delete archived sessions retention daily forever older than keep history automation runs completed tasks schedule',
-      ) && (
-        <div data-setting-row="">
-          <HistoryCleanup port={port} />
-        </div>
-      )}
+      <HistoryCleanup port={port} />
     </>
   );
 }
@@ -113,7 +105,10 @@ export function SettingsResults({ waiting, ...props }: SearchProps & { waiting: 
         const content = controls(id, label, props);
         if (!content) return null;
         return (
-          <section key={id} className="mb-6 [&:not(:has([data-setting-row]))]:hidden">
+          <section
+            key={id}
+            className="mb-6 [&:not(:has([data-setting-row]))]:hidden [section:has([data-setting-row])~&]:border-t [section:has([data-setting-row])~&]:border-border [section:has([data-setting-row])~&]:pt-6"
+          >
             <h3 className="mb-2">
               <button
                 type="button"

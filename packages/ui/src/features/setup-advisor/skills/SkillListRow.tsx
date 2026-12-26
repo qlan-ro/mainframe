@@ -20,6 +20,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
 import { BadgeCheck } from 'lucide-react';
 import type { SkillsCliScope } from '@qlan-ro/mainframe-types';
+import { ThirdPartyBadge } from '../ThirdPartyBadge';
 import { SkillAction } from './SkillAction';
 import type { SkillRow } from './skill-rows';
 
@@ -54,21 +55,23 @@ export function SkillListRow({ row, running, disabled, onInstall, onUninstall }:
       onFocus={() => setFocusWithin(true)}
       onBlur={() => setFocusWithin(false)}
     >
-      <span className="min-w-0 flex-1 text-body font-medium text-foreground break-words">
-        {row.name}
-        {row.thirdParty && <span className="block text-meta text-warning">Third-party</span>}
-        {row.reason && (
-          <span className="block text-meta font-normal whitespace-normal text-muted-foreground">{row.reason}</span>
-        )}
-      </span>
-      {row.isOfficial ? <BadgeCheck className="size-3.5 shrink-0 text-accent-ink" aria-label="Official" /> : null}
-      {row.source ? (
-        <FadeLabel className="max-w-[28%] font-mono text-meta text-muted-foreground">{row.source}</FadeLabel>
-      ) : null}
-      {/* Fixed width so the counts right-align into a column instead of raggedly trailing each source. */}
-      <span className="w-[44px] shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-        {row.installs === undefined ? '' : formatInstalls(row.installs)}
-      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span className="min-w-0 flex-1 text-body font-medium break-words text-foreground">
+            {row.name}
+            {row.thirdParty && <ThirdPartyBadge />}
+          </span>
+          {row.isOfficial ? <BadgeCheck className="size-3.5 shrink-0 text-accent-ink" aria-label="Official" /> : null}
+          {row.source ? (
+            <FadeLabel className="max-w-[45%] font-mono text-meta text-muted-foreground">{row.source}</FadeLabel>
+          ) : null}
+          {/* Fixed width so the counts right-align into a column instead of raggedly trailing each source. */}
+          <span className="w-[44px] shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+            {row.installs === undefined ? '' : formatInstalls(row.installs)}
+          </span>
+        </div>
+        {row.reason && <p className="text-meta text-muted-foreground">{row.reason}</p>}
+      </div>
       <div className="flex w-[88px] shrink-0 justify-end">
         <SkillAction
           row={row}

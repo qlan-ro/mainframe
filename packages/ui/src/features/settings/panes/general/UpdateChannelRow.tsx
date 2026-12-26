@@ -8,9 +8,13 @@ import { saveErrorMessage } from '../shared/SaveError';
 import { SettingRow } from '../shared/SettingRow';
 
 const HELP = 'Pre-release gets new versions earlier, before they are fully tested.';
-const CHANNELS: { id: UpdateChannel; label: string }[] = [
-  { id: 'stable', label: 'Stable' },
-  { id: 'prerelease', label: 'Pre-release (RC)' },
+const CHANNELS: { id: UpdateChannel; label: string; description: string }[] = [
+  { id: 'stable', label: 'Stable', description: 'Gets new versions once they are fully tested.' },
+  {
+    id: 'prerelease',
+    label: 'Pre-release (RC)',
+    description: 'Gets new versions earlier, before they are fully tested.',
+  },
 ];
 
 function useUpdateChannel() {

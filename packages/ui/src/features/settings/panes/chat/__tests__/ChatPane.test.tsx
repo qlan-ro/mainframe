@@ -31,8 +31,8 @@ it('changes running and finished steps together', () => {
 it('keeps a custom history size until a preset is selected', () => {
   useUiPrefs.setState({ historyTurns: 17 });
   render(<ChatPane />);
-  expect(group('Turns to load at a time')).toHaveTextContent('17');
-  fireEvent.click(pick('Turns to load at a time', '20'));
+  expect(group('Turns to load at a time')).toHaveTextContent('17 turns');
+  fireEvent.click(pick('Turns to load at a time', '20 turns'));
   expect(useUiPrefs.getState().historyTurns).toBe(20);
 });
 it.each([

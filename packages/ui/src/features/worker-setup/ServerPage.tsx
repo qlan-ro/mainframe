@@ -1,7 +1,8 @@
-import { FieldMessage } from '@/components/ui/field-feedback';
+import { Check } from 'lucide-react';
+import { FieldMessage, useFieldFeedback } from '@/components/ui/field-feedback';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { hasProvider, isAddress, serverReady, type EditDraft, type SetupDraft } from './draft';
+import { defaultName, hasProvider, isAddress, serverReady, type EditDraft, type SetupDraft } from './draft';
 import { PairingCode, useInlinePairing } from './InlinePairing';
 import type { Owned } from './owned-projects';
 import { MemberAccess, PublicId, ServerKind } from './PreparedServer';
@@ -32,34 +33,44 @@ function serverHint({ draft, ssh, verified }: { draft: SetupDraft; ssh: boolean;
     : 'The https:// address of a computer that already runs Mainframe.';
 }
 
+const VERIFIED = 'pointer-events-none absolute right-2.5 bottom-2 size-4 text-success';
+
 function Server({ draft, edit, ssh, pairing }: Pick<Props, 'draft' | 'edit' | 'ssh'> & { pairing: Pairing }) {
+  const { attributes, feedback } = useFieldFeedback({
+    help: serverHint({ draft, ssh, verified: pairing.verified }),
+    error: (!pairing.verified && pairing.error) || undefined,
+  });
   return (
     <div className="grid gap-2">
       <Label htmlFor="worker-setup-target">Server</Label>
-      <Input
-        id="worker-setup-target"
-        autoFocus
-        autoComplete="off"
-        spellCheck={false}
-        value={draft.target}
-        data-testid="worker-setup-target"
-        disabled={pairing.busy}
-        onChange={(event) => {
-          pairing.reset();
-          edit({ target: event.target.value });
-        }}
-        placeholder={ssh ? 'alex@studio' : 'https://worker.example'}
-        help={serverHint({ draft, ssh, verified: pairing.verified })}
-        error={pairing.verified ? undefined : pairing.error}
-      />
+      <div className="relative">
+        <Input
+          id="worker-setup-target"
+          autoFocus
+          autoComplete="off"
+          spellCheck={false}
+          value={draft.target}
+          data-testid="worker-setup-target"
+          disabled={pairing.busy}
+          onChange={(event) => {
+            pairing.reset();
+            edit({ target: event.target.value });
+          }}
+          placeholder={ssh ? 'alex@studio' : 'https://worker.example'}
+          {...attributes}
+        />
+        {pairing.verified && <Check aria-hidden className={VERIFIED} />}
+      </div>
+      {feedback}
     </div>
   );
 }
 
 function Name({ draft, edit, disabled }: Pick<Props, 'draft' | 'edit'> & { disabled?: boolean }) {
+  const project = draft.access === 'project';
   return (
     <div className="grid min-w-0 gap-2">
-      <Label htmlFor="worker-setup-name">{draft.access === 'project' ? 'Name' : 'Name (optional)'}</Label>
+      <Label htmlFor="worker-setup-name">{project ? 'Name' : 'Name (optional)'}</Label>
       <Input
         id="worker-setup-name"
         data-testid="worker-setup-name"
@@ -67,7 +78,7 @@ function Name({ draft, edit, disabled }: Pick<Props, 'draft' | 'edit'> & { disab
         value={draft.name}
         maxLength={64}
         onChange={(event) => edit({ name: event.target.value })}
-        placeholder="Studio"
+        placeholder={(!project && defaultName(draft)) || 'Studio'}
       />
     </div>
   );
@@ -85,10 +96,15 @@ function ByAddress({ draft, edit, pairing }: Pick<Props, 'draft' | 'edit'> & { p
               <Name draft={draft} edit={edit} disabled={pairing.busy} />
             </div>
           </div>
-          <FieldMessage
-            help="On the server, open Connections → Generate pairing code. It’s valid for 5 minutes."
-            error={pairing.error}
-          />
+          {pairing.error ? (
+            <FieldMessage error={pairing.error} />
+          ) : (
+            <p className="text-meta text-muted-foreground">
+              On the server:{' '}
+              <strong className="font-semibold text-foreground">Connections → Generate pairing code</strong>. Valid for
+              5 minutes.
+            </p>
+          )}
         </div>
       )}
     </>

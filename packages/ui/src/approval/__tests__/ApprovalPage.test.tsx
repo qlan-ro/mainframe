@@ -75,7 +75,7 @@ describe('approval page', () => {
     await open(
       view({ action: 'grant', grant: { ...grant, duration: 'once', send: 'DELETE https://api.example.com/items/1' } }),
     );
-    expect(screen.getByText('DELETE https://api.example.com/items/1')).toBeTruthy();
+    expect(screen.getByTestId('approval-address')).toHaveTextContent(/^DELETE https:\/\/api\.example\.com\/items\/1$/);
     expect(screen.getByText(/Query values, headers and the request body/)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Open session' }));
     expect(calls('open_session')).toHaveLength(1);

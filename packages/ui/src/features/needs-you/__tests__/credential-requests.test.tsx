@@ -59,7 +59,7 @@ afterEach(() => {
 
 it('lists a credential request until it is decided, and opens it in the approval window', async () => {
   const app = await show([agentRequest()]);
-  expect(rows()).toEqual(['“Fix login” wants to use “Staging API” · Read onlyWaiting for your approvalWebsite']);
+  expect(rows()).toEqual(['“Fix login” wants to use “Staging API”Waiting for your approvalWebsite']);
   expect(screen.getByRole('status')).toHaveTextContent('1');
 
   fireEvent.click(screen.getByTestId('needs-you-credential-req-agent-open'));

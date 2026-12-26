@@ -10,8 +10,8 @@ export function HistoryPane({ port }: { port: number }) {
         <h3 className="text-label font-medium text-muted-foreground">Chats</h3>
         <IdleCompactionSettings port={port} />
         <HistoryReleaseSettings port={port} />
+        <HistoryCleanup port={port} />
       </section>
-      <HistoryCleanup port={port} />
     </div>
   );
 }

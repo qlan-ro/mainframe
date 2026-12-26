@@ -1,3 +1,5 @@
+import { Trash2Icon } from 'lucide-react';
+import { listNames } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
 import type { AutomationStep, Credential } from '@qlan-ro/mainframe-types';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { providerDisplayName } from '@/features/automations/steps/provider-copy';
@@ -26,22 +28,26 @@ function uses(steps: AutomationStep[], label: string): boolean {
 }
 
 function consumers(data: Credentials, label: string) {
-  const names = data.automations?.filter((a) => uses(a.definition.steps, label)).map((a) => `“${a.name}”`);
-  if (label === 'github') names?.push('GitHub task sync');
-  return names?.join(', ');
+  return data.automations?.filter((a) => uses(a.definition.steps, label)).map((a) => `“${a.name}”`);
 }
 
 function usage(data: Credentials, label: string) {
   const names = consumers(data, label);
   if (names === undefined) return 'Couldn’t check which automations use it';
-  return names ? 'Used by ' + names : 'No automation uses it';
+  if (label === 'github') names.push('your linked GitHub issues');
+  return names.length ? 'Used by ' + listNames(names) : 'No automation uses it';
 }
 
 export function removalWarning(data: Credentials, label: string) {
   const names = consumers(data, label);
-  if (names === undefined) return 'This deletes the saved key. We couldn’t check which automations will stop.';
-  if (!names) return 'This deletes the saved key. No automation uses it.';
-  return `This deletes the saved key. Reconnect it to keep these running. ${names}`;
+  if (names === undefined) return 'Its value is deleted. We couldn’t check which automations will stop.';
+  const provider = providerDisplayName(label);
+  const stops = names.length
+    ? [`${listNames(names)} ${names.length === 1 ? 'fails at its' : 'fail at their'} ${provider} step`]
+    : [];
+  if (label === 'github') stops.push(`${names.length ? 'your' : 'Your'} linked issues stop syncing`);
+  if (!stops.length) return 'Its value is deleted. No automation uses it.';
+  return `Its value is deleted. ${stops.join(' and ')} until you connect ${provider} again.`;
 }
 
 export function AutomationCredentials({
@@ -55,6 +61,7 @@ export function AutomationCredentials({
   return (
     <section className="grid gap-1">
       <h2 className="text-label font-medium text-muted-foreground">For automations</h2>
+      <p className="text-meta text-muted-foreground">You connect these in an automation’s steps.</p>
       <ul className="divide-y divide-border">
         {data.keys.map((key) => {
           const name = providerDisplayName(key.name);
@@ -75,6 +82,7 @@ export function AutomationCredentials({
                   data-testid={'automation-key-' + key.id + '-remove'}
                   onSelect={(event) => onRemove(key, event)}
                 >
+                  <Trash2Icon />
                   Remove…
                 </DropdownMenuItem>
               </RowMenu>

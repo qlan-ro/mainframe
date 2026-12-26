@@ -1,4 +1,4 @@
-import { WorkerSessionsWarning } from './WorkerSessionsWarning';
+import { useAffectedSessions, WorkerSessionsWarning } from './WorkerSessionsWarning';
 import { useState } from 'react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -32,6 +32,7 @@ function message(error: unknown) {
 /** Pairs a personal SSH worker again. New ones are added by the wizard in `worker-setup/`. */
 export function PersonalWorkerDialog({ registry, repair, close }: Props) {
   const [label, setLabel] = useState(repair.label);
+  const { affected } = useAffectedSessions(repair.id, true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function pairAgain() {
@@ -54,11 +55,10 @@ export function PersonalWorkerDialog({ registry, repair, close }: Props) {
         <DialogHeader>
           <DialogTitle>Pair again</DialogTitle>
           <DialogDescription>
-            Connects to {repair.host} and pairs it with this Mac. If Mainframe was updated since the last setup, the
-            worker restarts and its running work stops.
+            Connects to {repair.host} and pairs it with this Mac.
+            {!affected.length && ` If ${repair.label} has to restart for an update, work running there stops.`}
           </DialogDescription>
         </DialogHeader>
-        <WorkerSessionsWarning id={repair.id} repair />
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -77,6 +77,7 @@ export function PersonalWorkerDialog({ registry, repair, close }: Props) {
               onChange={(event) => setLabel(event.target.value)}
             />
           </div>
+          <WorkerSessionsWarning id={repair.id} label={repair.label} repair />
           <FieldMessage error={error} />
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={close}>

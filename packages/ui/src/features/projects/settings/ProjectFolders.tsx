@@ -19,7 +19,6 @@ import { getProjectFolders, setProjectFolders } from '@/lib/api/projects';
 import { reloadProjects } from '@/store/projects';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { SettingRow } from '../../settings/panes/shared/SettingRow';
-import { SettingsSection } from '../../settings/panes/shared/SettingsSection';
 import { folderName } from '../folder-name';
 
 function useFolders(projectId: string) {
@@ -199,8 +198,8 @@ export function ProjectFolders({ project, access, waiting }: Props) {
     if (access) await refreshCloud();
   }
   return (
-    <SettingsSection title="Project" testId="project-folders">
-      <SettingRow label="Name" description="The folder keeps its name.">
+    <section aria-label="Name and folder" data-testid="project-folders" className="divide-y divide-border pb-2">
+      <SettingRow label="Name" description="Shown in Mainframe. The folder keeps its name.">
         {editable ? (
           <ProjectName projectId={project.id} name={name} save={save} />
         ) : (
@@ -208,11 +207,13 @@ export function ProjectFolders({ project, access, waiting }: Props) {
         )}
       </SettingRow>
       {project.kind === 'named' ? (
-        <LinkedFolders projectId={project.id} />
+        <div className="grid grid-cols-1 gap-3 pb-3">
+          <LinkedFolders projectId={project.id} />
+        </div>
       ) : (
         <SettingRow label="Folder" description={<FolderPath path={project.path} />} />
       )}
-    </SettingsSection>
+    </section>
   );
 }
 
@@ -237,19 +238,28 @@ export function RuleFiles({ project }: Pick<Props, 'project'>) {
       live = false;
     };
   }, [project.id, project.path, port]);
-  return files.map((name) => (
-    <SettingRow label={name} key={name} description="A file in the folder. Bots and your own sessions follow it too.">
-      <Button
-        size="xs"
-        variant="outline"
-        data-testid={'project-rule-' + name}
-        onClick={() => {
-          close();
-          emitSurfaceIntent({ type: 'open-file', path: project.path + '/' + name, mode: 'permanent' });
-        }}
-      >
-        Open
-      </Button>
-    </SettingRow>
-  ));
+  if (!files.length) return null;
+  return (
+    <div className="divide-y divide-border border-t">
+      {files.map((name) => (
+        <SettingRow
+          label={name}
+          key={name}
+          description="A file in the folder. Bots and your own sessions follow it too."
+        >
+          <Button
+            size="xs"
+            variant="outline"
+            data-testid={'project-rule-' + name}
+            onClick={() => {
+              close();
+              emitSurfaceIntent({ type: 'open-file', path: project.path + '/' + name, mode: 'permanent' });
+            }}
+          >
+            Open
+          </Button>
+        </SettingRow>
+      ))}
+    </div>
+  );
 }

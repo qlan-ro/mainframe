@@ -34,8 +34,8 @@ export const SETTINGS_TABS: SettingsTabInfo[] = [
   { id: 'providers', label: 'Providers', icon: Cpu, perWorker: true },
   { id: 'keybindings', label: 'Keybindings', icon: Keyboard },
   { id: 'notifications', label: 'Notifications', icon: Bell, perWorker: true },
-  { id: 'remote-access', label: 'Connections', icon: Globe, perWorker: true },
   { id: 'history', label: 'Worktrees and history', icon: Archive, perWorker: true },
+  { id: 'remote-access', label: 'Connections', icon: Globe, perWorker: true },
   { id: 'computer-use', label: 'Computer Use', icon: MousePointerClick, perWorker: true },
   { id: 'credentials', label: 'Credentials', icon: KeyRound, perWorker: true },
 ];

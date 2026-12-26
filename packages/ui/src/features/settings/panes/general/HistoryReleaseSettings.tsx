@@ -17,13 +17,16 @@ function optionId(idleMinutes: number | null): string {
 }
 
 /** The offered idle times, plus a stored value the daemon accepts but the UI does not offer. */
-function options(current: number | null): { id: string; label: string }[] {
+function options(current: number | null): { id: string; label: string; description?: string }[] {
   const minutes: number[] = [...HISTORY_RELEASE_MINUTE_OPTIONS];
   if (current !== null && !minutes.includes(current)) {
     minutes.push(current);
     minutes.sort((a, b) => a - b);
   }
-  return [...minutes.map((m) => ({ id: String(m), label: minutesLabel(m) })), { id: NEVER, label: 'Never' }];
+  return [
+    ...minutes.map((m) => ({ id: String(m), label: `After ${minutesLabel(m)}` })),
+    { id: NEVER, label: 'Never', description: 'Chats you have opened stay in memory.' },
+  ];
 }
 
 /** How long a chat nobody has open or uses keeps its history in the daemon's memory. */
@@ -54,7 +57,7 @@ export function HistoryReleaseSettings({ port }: { port: number }) {
   return (
     <PickerRow
       label="Free memory of idle chats"
-      description="After this long unopened and unused, a chat's display data leaves memory. It is rebuilt when you return."
+      description="After this long unused. Reloads when you return."
       options={options(idleMinutes)}
       current={optionId(shown)}
       prefix="history-release"

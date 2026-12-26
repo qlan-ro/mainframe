@@ -42,7 +42,7 @@ test.describe('§bots', () => {
     const bots = page.getByTestId('project-bots');
     await bots
       .getByTestId(/^bot-row-/)
-      .filter({ has: page.getByText('Coordinator', { exact: true }) })
+      .filter({ has: page.getByText(/^Coordinates /) })
       .getByRole('button')
       .click();
     await expect(page.getByTestId('coordinator-settings')).toBeInViewport();

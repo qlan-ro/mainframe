@@ -46,25 +46,23 @@ async function openCleanup() {
   return { user, calls };
 }
 
-it('counts all kinds and rechecks open sessions and drafts after confirmation', async () => {
+it('deletes nothing until a kind is ticked, then leaves out sessions opened since the count', async () => {
   const { user, calls } = await openCleanup();
+  const deletes = () => calls.filter((c) => c.path.endsWith('/delete'));
   expect(screen.queryByText('Ended sessions')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Delete 0 items' }));
+  expect(deletes()).toHaveLength(0);
   await user.click(screen.getByRole('checkbox', { name: 'Archived sessions' }));
-  await user.click(screen.getByRole('button', { name: 'Delete 2 items…' }));
-  const confirm = await screen.findByRole('alertdialog');
-  expect(confirm.textContent).toContain('Delete 2 archived sessions?');
-  await user.click(within(confirm).getByRole('button', { name: 'Cancel' }));
-  expect(calls.filter((c) => c.path.endsWith('/delete'))).toHaveLength(0);
   await user.click(screen.getByRole('checkbox', { name: 'Completed tasks' }));
-  await user.click(screen.getByRole('button', { name: 'Delete 5 items…' }));
+  expect(screen.getByText('This deletes 2 archived sessions and 3 completed tasks. You can’t undo it.')).toBeVisible();
   useRecentChats.setState({ chats: [{ workerId: 'local', id: 'just-opened' }] });
   handoffDraft('offloaded', { text: 'unfinished', attachments: [] });
   useDraftContent.setState({
     byThread: { draft: [{ kind: 'capture', id: '1', note: 'keep', type: 'screenshot', imageDataUrl: '' }] },
   });
-  await user.click(await screen.findByRole('button', { name: 'Delete history' }));
+  await user.click(screen.getByRole('button', { name: 'Delete 5 items' }));
   expect(await screen.findByText(/Deleted 2 archived sessions and 3 completed tasks/)).toBeTruthy();
-  expect(calls.filter((c) => c.path.endsWith('/delete')).map((c) => c.body)).toEqual(
+  expect(deletes().map((c) => c.body)).toEqual(
     ['archived', 'todos'].map((scope) => ({
       scope,
       days: 90,
@@ -73,6 +71,17 @@ it('counts all kinds and rechecks open sessions and drafts after confirmation', 
       protectedIds: ['just-opened', 'offloaded', 'draft'],
     })),
   );
+});
+
+it('says when a cleanup stopped halfway, and counts again with nothing ticked', async () => {
+  const { user, calls } = await openCleanup();
+  await user.click(screen.getByRole('checkbox', { name: 'Archived sessions' }));
+  vi.mocked(fetch).mockRejectedValueOnce(new Error('gone'));
+  const counted = calls.length;
+  await user.click(screen.getByRole('button', { name: 'Delete 2 items' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The cleanup stopped.');
+  expect(await screen.findByRole('checkbox', { name: 'Archived sessions' })).not.toBeChecked();
+  expect(calls.length).toBeGreaterThan(counted);
 });
 
 it('requires consent before a daily limit takes effect and skips the next run when switched to Forever', async () => {

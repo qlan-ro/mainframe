@@ -1,15 +1,10 @@
 import { StateRow } from '@/features/shared/StateRow';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
-import { Plus } from 'lucide-react';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { Hint } from '@/components/ui/hint';
 import { SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { useProjectsStore } from '@/store/projects';
-import { ProjectAvatar } from '../sessions/ProjectAvatar';
-import { projectColor } from '../sessions/sidebar/project-color';
 import { SharedBotRows, useSharedBots } from '../shared-bots';
 import { useBotDirectory, useOpenBot } from './bot-directory';
 import { NewBotDialog } from './NewBotDialog';
@@ -21,11 +16,10 @@ import { useOpenSettingsHere } from './open-settings-here';
 
 const row = 'text-body data-active:bg-chrome-selected data-active:font-normal';
 
-function Heading({ children, action }: { children: string; action?: ReactNode }) {
+function Heading({ children }: { children: string }) {
   return (
     <div className="mt-2 flex h-8 shrink-0 items-center pr-2 pl-4 text-meta font-medium text-muted-foreground">
       <h3 className="flex-1">{children}</h3>
-      {action}
     </div>
   );
 }
@@ -80,32 +74,38 @@ function YourBots({ id, remote, close }: { id: string; remote: number; close: ()
   );
 }
 
-function CoordinatorRow({ id, name, close }: { id: string; name: string; close: () => void }) {
+function CoordinatorRow({ id, close }: { id: string; close: () => void }) {
   const openHome = useOpenBot();
+  const coordinator = useBotDirectory(id).data?.bots.find((bot) => bot.coordinator);
+  if (!coordinator) return null;
   return (
     <SidebarMenu className="gap-0 px-2">
       <SidebarMenuItem>
         <SidebarMenuButton
           size="sm"
-          className="my-0.5 h-7.5 text-body font-medium"
+          className="text-body"
           data-testid={`project-bots-home-${id}`}
           onClick={() => {
             void openHome(id);
             close();
           }}
         >
-          <ProjectAvatar name={name} color={projectColor(id)} />
-          <FadeLabel className="flex-1">{name}</FadeLabel>
+          <FadeLabel className="flex-1">{coordinator.name}</FadeLabel>
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
   );
 }
 
-function SettingsRow({ id, close }: { id: string; close: () => void }) {
+function ActionRows({ id, create, close }: { id: string; create: () => void; close: () => void }) {
   const open = useOpenSettingsHere();
   return (
-    <SidebarMenu className="mt-1 border-t px-2 pt-1">
+    <SidebarMenu className="mt-1 gap-0 border-t px-2 pt-1">
+      <SidebarMenuItem>
+        <SidebarMenuButton size="sm" className="text-body" data-testid={`project-new-bot-${id}`} onClick={create}>
+          New bot…
+        </SidebarMenuButton>
+      </SidebarMenuItem>
       <SidebarMenuItem>
         <SidebarMenuButton
           size="sm"
@@ -124,29 +124,16 @@ function SettingsRow({ id, close }: { id: string; close: () => void }) {
 }
 
 export function BotList({ id, close }: { id: string; close: () => void }) {
-  const name = useProjectsStore((s) => s.projects.find((p) => p.id === id)?.name);
+  const known = useProjectsStore((s) => s.projects.some((p) => p.id === id));
   const remote = useRemoteBots({ workerId: useActiveWorkerId(), projectId: id }).length;
   const shared = useSharedBots(id).length;
   const [creating, setCreating] = useState(false);
-  if (name == null) return null;
-  const add = (
-    <Hint label={`New bot in ${name}`}>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`New bot in ${name}`}
-        data-testid={`project-new-bot-${id}`}
-        onClick={() => setCreating(true)}
-      >
-        <Plus />
-      </Button>
-    </Hint>
-  );
+  if (!known) return null;
   return (
     <SidebarContent data-testid="project-bots" className="max-h-80 gap-0">
       {creating && <NewBotDialog id={id} close={() => setCreating(false)} />}
-      <CoordinatorRow id={id} name={name} close={close} />
-      <Heading action={add}>Your bots</Heading>
+      <Heading>Your bots</Heading>
+      <CoordinatorRow id={id} close={close} />
       <YourBots id={id} remote={remote} close={close} />
       {shared > 0 && (
         <>
@@ -156,7 +143,7 @@ export function BotList({ id, close }: { id: string; close: () => void }) {
           </SidebarMenu>
         </>
       )}
-      <SettingsRow id={id} close={close} />
+      <ActionRows id={id} create={() => setCreating(true)} close={close} />
     </SidebarContent>
   );
 }

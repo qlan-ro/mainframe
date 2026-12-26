@@ -17,6 +17,8 @@ interface SettingRowProps {
   /** Give it to the control's `aria-describedby`. */
   descriptionId?: string;
   error?: string | null;
+  /** What stayed as it was, such as "still on". */
+  kept?: string;
   testId?: string;
   /** Makes the whole row open something. Its controls keep their own clicks. */
   onOpen?: () => void;
@@ -37,7 +39,7 @@ function RowLabel({ label, htmlFor, testId, onOpen }: SettingRowProps) {
     );
   if (htmlFor)
     return (
-      <Label htmlFor={htmlFor} className="text-sm text-foreground">
+      <Label htmlFor={htmlFor} className="text-sm leading-(--text-sm--line-height) text-foreground">
         {label}
       </Label>
     );
@@ -61,7 +63,7 @@ const SWITCHES = 'hover:has-[button[role=switch]:enabled]:before:bg-sidebar-acce
 /** One setting: its name and a line of help on the left, its control on the right. A wide
  *  control moves below the text when they no longer fit side by side. */
 export function SettingRow(props: SettingRowProps) {
-  const { description, descriptionId, error, testId, onOpen, children } = props;
+  const { description, descriptionId, error, kept, testId, onOpen, children } = props;
   if (!useRowMatch(props.label, description, props.keywords)) return null;
   return (
     <div
@@ -81,7 +83,7 @@ export function SettingRow(props: SettingRowProps) {
             {description}
           </div>
         )}
-        <SaveError id={descriptionId} message={error} />
+        <SaveError id={descriptionId} message={error} kept={kept} />
       </div>
       {children}
     </div>

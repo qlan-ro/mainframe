@@ -49,10 +49,10 @@ it('waits for the local check, then offers sign-in after the requested install',
   const buttons = await screen.findAllByRole('button', { name: 'Install' });
   expect(buttons).toHaveLength(2);
   fireEvent.click(buttons[0]!);
-  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Sign in…' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Install' })).toBeVisible();
   expect(screen.getByText('Needs sign-in')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in…' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Open sign-in page' }));
   expect(openExternal).toHaveBeenCalledWith(signInUrl);
   expect(screen.getByRole('button', { name: 'Cancel sign-in' })).toBeVisible();

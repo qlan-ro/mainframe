@@ -57,7 +57,7 @@ it('groups private bots and opens a chat from the settings page', async () => {
   listFinch();
   showSettings();
   expect(await row('iris')).toHaveTextContent('IrisCheck the palette.');
-  await waitFor(async () => expect(await row('finch')).toHaveTextContent('FinchReview designs.Studio'));
+  await waitFor(async () => expect(await row('finch')).toHaveTextContent('FinchReview designs.On Studio'));
 
   expect(screen.getByText('Your bots')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Iris' }));

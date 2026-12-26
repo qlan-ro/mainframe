@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { PERMISSION_MODES, permissionLabel } from '@/features/chat/composer/config-toolbar/permission-modes';
 import { useSettingsStore } from '@/store/settings';
@@ -13,7 +13,21 @@ function autoDescription(fallback: string[]) {
   return fallback.map((name) => name + ' uses Interactive.').join(' ');
 }
 
-export function SessionDefaults({ adapters, port }: { adapters: AdapterInfo[]; port: number }) {
+type DefaultsProps = { adapters: AdapterInfo[]; port: number };
+
+/** What every new session starts with. `children` are the rows above permissions. */
+export function SessionDefaults({ children, ...props }: DefaultsProps & { children?: ReactNode }) {
+  return (
+    <section className="[&:not(:has([data-setting-row]))]:hidden">
+      <h3 className="text-label font-medium text-muted-foreground">New sessions</h3>
+      <p className="mt-0.5 text-meta text-muted-foreground">The same for every provider.</p>
+      {children}
+      <Defaults {...props} />
+    </section>
+  );
+}
+
+function Defaults({ adapters, port }: DefaultsProps) {
   const providers = useSettingsStore((s) => s.providers);
   const { busy, errors, save } = useDefaults(port, adapters);
   const supported = adapters.some((a) => a.capabilities.autoMode);
@@ -27,8 +41,7 @@ export function SessionDefaults({ adapters, port }: { adapters: AdapterInfo[]; p
   const fallback = adapters.filter((a) => !a.capabilities.autoMode).map((a) => a.name);
   const plan = adapters.filter((a) => a.capabilities.planMode).map((a) => providers[a.id]?.defaultPlanMode === 'true');
   return (
-    <section className="[&:not(:has([data-setting-row]))]:hidden">
-      <h3 className="text-label font-medium text-muted-foreground">New sessions</h3>
+    <>
       <PickerRow
         label="Permissions"
         error={errors.permissions}
@@ -51,7 +64,7 @@ export function SessionDefaults({ adapters, port }: { adapters: AdapterInfo[]; p
         }}
       />
       {!!plan.length && <PlanDefault error={errors.plan} plan={plan} busy={busy} save={save} />}
-    </section>
+    </>
   );
 }
 
@@ -67,7 +80,7 @@ function PlanDefault({
   save: (change: ProviderConfig) => Promise<void>;
 }) {
   const label = 'Start in Plan Mode';
-  const description = 'Ask for a plan before work begins.';
+  const description = 'The agent plans first. You can turn it off mid-session.';
   const change = (on: boolean) => void save({ defaultPlanMode: on ? 'true' : 'false' });
   if (plan.some(Boolean) && !plan.every(Boolean))
     return (

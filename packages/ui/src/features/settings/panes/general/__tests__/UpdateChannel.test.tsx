@@ -91,5 +91,5 @@ it('keeps the old update channel and says why when saving a new one fails', asyn
   refuse.PUT = true;
   await choose('Pre-release (RC)');
   expect(channel()).toBe('Stable');
-  expect(screen.getByRole('alert')).toHaveTextContent('Still Stable. Save unavailable');
+  expect(screen.getByRole('alert')).toHaveTextContent('Not saved, still “Stable”. Save unavailable');
 });

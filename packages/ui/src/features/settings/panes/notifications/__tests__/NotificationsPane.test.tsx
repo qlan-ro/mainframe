@@ -118,7 +118,7 @@ it('restores a rejected phone choice without undoing a different save', async ()
   const toggle = screen.getByRole('switch', { name: 'Task complete' });
   fireEvent.click(toggle);
   fireEvent.click(screen.getByRole('switch', { name: 'Session error' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. Still on. Offline');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Not saved, still on. Offline');
   expect(toggle).toBeChecked();
   expect(screen.getByRole('switch', { name: 'Session error' })).not.toBeChecked();
 });

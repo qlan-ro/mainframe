@@ -1,7 +1,7 @@
 import { CloudState } from '@/features/projects/settings/CloudState';
 import { StateRow } from '@/features/shared/StateRow';
 import { DeleteSharedProject } from '../../cloud-team/DeleteSharedProject';
-import { useId } from 'react';
+import { useState } from 'react';
 import type { BotDirectory, Project } from '@qlan-ro/mainframe-types';
 import { TeamInstructions } from '../../cloud/TeamInstructions';
 import type { useProjectKnowledge } from '../../cloud/project-knowledge';
@@ -24,17 +24,17 @@ interface Props {
 }
 
 function Instructions({ project, directory, access, reload }: Props) {
-  const titleId = useId();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const follows = useFollowsShared(project.id);
   return (
     <SettingsSection
       title="Project instructions"
-      titleId={titleId}
+      action={<span ref={setSlot} />}
       testId="project-instructions"
       description={
         access || follows
           ? 'Bots and sessions in this project follow these instructions.'
-          : 'Only bots follow these instructions, including the coordinator.'
+          : 'Bots here follow these from their next turn, the coordinator included. Your own sessions don’t.'
       }
     >
       {!access && follows ? (
@@ -42,10 +42,10 @@ function Instructions({ project, directory, access, reload }: Props) {
           Bots here follow the shared project’s instructions.
         </p>
       ) : !access ? (
-        <LocalInstructions projectId={project.id} directory={directory} labelledBy={titleId} reload={reload} />
+        <LocalInstructions projectId={project.id} directory={directory} editSlot={slot} reload={reload} />
       ) : access.value ? (
         <>
-          <TeamInstructions access={{ ...access, value: access.value }} labelledBy={titleId} />
+          <TeamInstructions access={{ ...access, value: access.value }} editSlot={slot} />
           {access.value.revision === 0 && directory.projectInstructions.trim() && (
             <OwnInstructions access={access} text={directory.projectInstructions.trim()} />
           )}

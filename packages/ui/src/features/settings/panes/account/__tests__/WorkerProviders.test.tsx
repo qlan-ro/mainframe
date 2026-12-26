@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { LOCAL, host, app } from './account-harness';
+import { offerTrial } from '@/features/worker-setup/ready';
+import { LOCAL, host, app, pick } from './account-harness';
 const cli = (provider: string, account: string) => ({ provider, installed: account !== 'missing', account });
 async function setupSsh(found: ReturnType<typeof cli>[]) {
   const target = 'sam@studio';
@@ -27,16 +28,30 @@ it('checks a disconnected SSH worker only on request', async () => {
   const providers = await setupSsh([cli('codex', 'signed-out')]);
   const view = render(app());
   const row = await screen.findByTestId('worker-row-ssh:w');
-  expect(row).toHaveTextContent('Not checked');
+  expect(row).toHaveTextContent('Connects when used');
   expect(providers).not.toHaveBeenCalled();
   fireEvent.click(within(row).getByRole('button', { name: 'Check again' }));
   await waitFor(() => expect(row).toHaveTextContent('Codex needs sign-in'));
   view.unmount();
   render(app());
-  const offline = await screen.findByTestId('worker-row-ssh:w');
-  expect(offline).toHaveTextContent(/Last answered.*Last known providers · Codex/);
+  const later = await screen.findByTestId('worker-row-ssh:w');
+  expect(later).toHaveTextContent('Codex needs sign-in · Connects when used');
+  expect(within(later).getByRole('button', { name: 'Sign in…' })).toBeVisible();
+  expect(providers).toHaveBeenCalledTimes(2);
   providers.mockRejectedValueOnce(new Error('offline'));
-  fireEvent.click(within(offline).getByRole('button', { name: 'Check again' }));
-  await waitFor(() => expect(offline).toHaveTextContent(/Offline.*Last known providers · Codex/));
-  expect(offline).not.toHaveTextContent('needs sign-in');
+  await pick('ssh:w', 'check');
+  await waitFor(() => expect(later).toHaveTextContent(/Offline · Last answered today at/));
+  expect(later).not.toHaveTextContent('needs sign-in');
+});
+it('keeps “Try it” on a worker whose setup just finished until it is put away', async () => {
+  await setupSsh([cli('codex', 'signed-in')]);
+  const setup = { id: 's', requestId: 'r', name: 'Shed', target: 'sam@studio', projectWide: false, workerId: 'w' };
+  act(() => offerTrial({ ...setup, providers: ['codex'], done: [] }));
+  render(app());
+  const row = await screen.findByTestId('worker-row-ssh:w');
+  expect(row).toHaveTextContent('Ready · Codex');
+  expect(within(row).getByRole('button', { name: 'Try it' })).toBeVisible();
+  await pick('ssh:w', 'end-trial');
+  expect(within(row).queryByRole('button', { name: 'Try it' })).toBeNull();
+  expect(row).not.toHaveTextContent('Ready');
 });

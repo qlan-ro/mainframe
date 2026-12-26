@@ -1,9 +1,7 @@
 import { refreshCloud } from '@/features/cloud/workspace';
 import { StateRow } from '@/features/shared/StateRow';
 import { lazy, Suspense, useState, type ComponentProps } from 'react';
-import { navigate } from './use-bot-navigation';
-import { FadeLabel } from '@/components/ui/fade-label';
-import { PlusIcon, ArrowLeftIcon } from 'lucide-react';
+import { PlusIcon } from 'lucide-react';
 import type { BotDirectory, Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import type { useProjectKnowledge } from '../../cloud/project-knowledge';
@@ -17,6 +15,7 @@ import { useProjectSettings } from '../project-settings-store';
 import { NewBotDialog } from '../NewBotDialog';
 import { MacBotsLink } from '../placement/MacBotsLink';
 import { BotDialogs, type Asked } from './BotDialogs';
+import { BotHeading } from './BotHeading';
 import { BotMenu, CoordinatorMenu } from './BotMenu';
 import type { BotRow } from './bot-rows';
 import { CoordinatorSettings } from './CoordinatorSettings';
@@ -137,48 +136,6 @@ function useSelection(rows: BotRow[]) {
   return { current, select: set, back };
 }
 
-function BotHeading({
-  row,
-  back,
-  open,
-  children,
-}: {
-  row: BotRow;
-  back: () => void;
-  open: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="group/row grid gap-2">
-      <Button
-        size="xs"
-        variant="ghost"
-        className="justify-self-start"
-        data-testid="bots-back"
-        onClick={() => navigate(back)}
-      >
-        <ArrowLeftIcon />
-        Bots
-      </Button>
-      <div className="flex items-center gap-2">
-        <h2 className="min-w-0 flex-1 text-lg font-semibold">
-          <FadeLabel>{row.name}</FadeLabel>
-        </h2>
-        {children}
-        <Button
-          variant="outline"
-          data-testid="bot-open-chat"
-          disabledReason={row.blocked ?? (row.state === 'missing' ? 'This bot no longer exists' : undefined)}
-          onClick={() => navigate(open)}
-        >
-          Open chat
-        </Button>
-      </div>
-      {row.blocked && <p className="text-meta text-muted-foreground">{row.blocked}</p>}
-    </div>
-  );
-}
-
 function useBotPage(props: BotProps) {
   const { project, directory, audience, waiting, access } = props;
   const { rows, origin, reload } = useBotRows(project.id, directory, audience);
@@ -200,21 +157,20 @@ function Detail({ page, props, row }: { page: Page; props: BotProps; row: BotRow
       <BotHeading
         row={row}
         back={back}
+        showGeneral={coordinator ? props.showGeneral : undefined}
         open={() => {
           useProjectSettings.getState().close();
           open(row);
         }}
       >
-        {!coordinator && <BotMenu {...menu} row={row} share={share} />}
+        {coordinator ? <CoordinatorMenu {...menu} row={row} /> : <BotMenu {...menu} row={row} share={share} />}
       </BotHeading>
       {coordinator && row.bot ? (
         <CoordinatorSettings
           {...props}
-          row={row}
           coordinator={row.bot}
           origin={origin}
           handsOut={rows.some((r) => r.kind === 'private')}
-          menu={<CoordinatorMenu {...menu} row={row} />}
         />
       ) : (
         !row.blocked &&
@@ -245,7 +201,12 @@ function Bots(props: BotProps) {
       ) : (
         <>
           <AddBot projectId={project.id} />
-          <OtherBots rows={rows} incomplete={isShared && loadingShared(waiting, list)} open={select}>
+          <OtherBots
+            projectName={project.name}
+            rows={rows}
+            incomplete={isShared && loadingShared(waiting, list)}
+            open={select}
+          >
             <MacBotsLink origin={origin} projectName={project.name} />
             {isShared && <SharedStatus waiting={waiting} list={list} />}
           </OtherBots>

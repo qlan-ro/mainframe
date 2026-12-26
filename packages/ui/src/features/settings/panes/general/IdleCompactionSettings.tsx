@@ -31,7 +31,7 @@ export function IdleCompactionSettings({ port }: { port: number }) {
   return (
     <ToggleRow
       label="Compact idle chats"
-      description="Summarize long idle chats before the provider's prompt cache expires, so returning is cheaper."
+      description="Summarizes a long chat before its cache expires, so returning costs less."
       checked={pending ?? enabled}
       disabled={pending !== null}
       error={saveError}

@@ -19,6 +19,9 @@ interface Props {
   save: (text: string) => Promise<void>;
 }
 
+/** A paste is cut at the limit, so this says why the text stops. */
+export const fullText = (limit: number) => `A note holds up to ${limit} characters.`;
+
 export function InlineEdit(props: Props) {
   const { label, value, text, testId, limit, opened, autoFocus, change, cancel, save } = props;
   const [busy, wait] = useState(false);
@@ -84,7 +87,7 @@ export function InlineEdit(props: Props) {
           </>
         )}
       </div>
-      {limit && !error && <FieldMessage help={`Use up to ${limit} characters.`} />}
+      {limit && !error && text.length >= limit && <FieldMessage help={fullText(limit)} />}
     </div>
   );
 }

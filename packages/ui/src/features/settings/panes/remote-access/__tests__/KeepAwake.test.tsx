@@ -21,7 +21,7 @@ it('keeps the previous choice on failure and restores the saved choice after reo
   expect(toggle).not.toBeChecked();
   preference.mockRejectedValueOnce(new Error('unavailable'));
   fireEvent.click(toggle);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Still off');
+  expect(await screen.findByRole('alert')).toHaveTextContent('still off');
   expect(toggle).not.toBeChecked();
   await act(async () => fireEvent.click(toggle));
   expect(screen.queryByRole('alert')).toBeNull();

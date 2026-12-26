@@ -63,8 +63,12 @@ export async function renderSkills(adapterId?: string) {
 }
 
 /** One element's cells as "a | b | c"; an icon reads as its label. */
-export const cells = (el: Element) =>
-  Array.from(el.children, (cell) => cell.getAttribute('aria-label') ?? cell.textContent).join(' | ');
+export const cells = (el: Element) => {
+  // A skill row holds its facts in a line of their own, then the action.
+  const line = el.matches('[data-testid^=skills-row-]') && el.firstElementChild!.firstElementChild!;
+  const all = line ? [...line.children, el.lastElementChild!] : Array.from(el.children);
+  return all.map((cell) => cell.getAttribute('aria-label') ?? cell.textContent).join(' | ');
+};
 
 const rows = () => screen.queryAllByTestId(/^skills-row-(?!action-|scope-)/);
 export const rowTexts = () => rows().map(cells);

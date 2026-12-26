@@ -76,7 +76,7 @@ it('turns idle compaction on once the daemon accepts it, rolling back a failure 
   const toggle = screen.getByRole('switch', { name: 'Compact idle chats' });
   expect(toggle).not.toBeChecked();
   expect(toggle).toHaveAccessibleDescription(
-    "Summarize long idle chats before the provider's prompt cache expires, so returning is cheaper.",
+    'Summarizes a long chat before its cache expires, so returning costs less.',
   );
 
   const refused = holdSave();
@@ -109,7 +109,7 @@ it('turns idle compaction on once the daemon accepts it, rolling back a failure 
 const RELEASE = 'Free memory of idle chats';
 
 it.each([
-  ['30 min', 30],
+  ['After 30 min', 30],
   ['Never', null],
 ])('frees idle chats after %s once the daemon accepts it', async (option, idleMinutes) => {
   const save = holdSave();
@@ -125,19 +125,23 @@ it.each([
 });
 
 it('offers the idle times, adds a stored one it does not offer, and returns to it when a save fails', async () => {
-  expect(group(RELEASE)).toHaveAccessibleDescription(
-    "After this long unopened and unused, a chat's display data leaves memory. It is rebuilt when you return.",
-  );
-  expect(options(RELEASE).map((item) => item.textContent)).toEqual(['5 min', '10 min', '30 min', '1 hour', 'Never']);
+  expect(group(RELEASE)).toHaveAccessibleDescription('After this long unused. Reloads when you return.');
+  expect(options(RELEASE).map((item) => item.textContent)).toEqual([
+    'After 5 min',
+    'After 10 min',
+    'After 30 min',
+    'After 1 hour',
+    'NeverChats you have opened stay in memory.',
+  ]);
   fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
-  expect(checked(RELEASE)).toEqual(['10 min']);
+  expect(checked(RELEASE)).toEqual(['After 10 min']);
 
   act(() => useSettingsStore.getState().patchGeneral({ historyRelease: { idleMinutes: 15 } }));
-  expect(checked(RELEASE)).toEqual(['15 min']);
+  expect(checked(RELEASE)).toEqual(['After 15 min']);
   const save = holdSave();
-  fireEvent.click(pick(RELEASE, '1 hour'));
+  fireEvent.click(pick(RELEASE, 'After 1 hour'));
   await save.fail('Save unavailable');
-  expect(checked(RELEASE)).toEqual(['15 min']);
+  expect(checked(RELEASE)).toEqual(['After 15 min']);
   expect(screen.getByRole('alert')).toHaveTextContent('Save unavailable');
 });
 

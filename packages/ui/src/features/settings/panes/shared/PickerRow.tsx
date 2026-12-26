@@ -23,7 +23,8 @@ export function PickerRow<T extends string>(props: PickerRowProps<T>) {
       description={selected?.description ?? description}
       descriptionId={id}
       keywords={[description, ...options.flatMap((item) => [item.label, item.description])].join(' ')}
-      error={error && 'Still ' + (selected?.label ?? current) + '. ' + error}
+      error={error}
+      kept={`still “${selected?.label ?? current}”`}
     >
       <Select
         value={current}
@@ -38,7 +39,7 @@ export function PickerRow<T extends string>(props: PickerRowProps<T>) {
           aria-label={label}
           aria-describedby={id}
           data-testid={prefix + '-group'}
-          className="max-w-full"
+          className="max-w-full min-w-48"
         >
           <SelectValue />
         </SelectTrigger>
