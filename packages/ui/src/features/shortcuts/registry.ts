@@ -27,35 +27,35 @@ export const SHORTCUTS = [
   {
     id: 'sessions.tab-by-index',
     chord: TAB_BY_INDEX_CHORDS,
-    label: 'Open session N in the sidebar',
+    label: 'Open session 1 to 9 in the sidebar',
     group: 'Sessions',
     modalYielding: true,
   },
   {
     id: 'sessions.tab-next',
     chord: { code: 'Tab', ctrl: true },
-    label: 'Back',
+    label: 'Back to the previous chat',
     group: 'Sessions',
     modalYielding: true,
   },
   {
     id: 'sessions.tab-prev',
     chord: { code: 'Tab', ctrl: true, shift: true },
-    label: 'Forward',
+    label: 'Forward to the next chat',
     group: 'Sessions',
     modalYielding: true,
   },
   {
     id: 'sessions.open-beside',
     chord: { code: 'Backslash', mod: true, shift: true },
-    label: 'Open the last chat in the workspace',
+    label: 'Open the previous chat beside this one',
     group: 'Sessions',
     editorYielding: true,
   },
   {
     id: 'sessions.close-beside',
     chord: { code: 'Backslash', mod: true },
-    label: 'Close the chat in the workspace',
+    label: 'Close the chat beside this one',
     group: 'Sessions',
   },
   {
@@ -67,11 +67,17 @@ export const SHORTCUTS = [
   {
     id: 'chat.session-details',
     chord: { code: 'KeyI', mod: true },
-    label: 'Toggle session details',
+    label: 'Show or hide session details',
     group: 'Chat',
     editorYielding: true,
   },
-  { id: 'chat.find', chord: { code: 'KeyF', mod: true }, label: 'Find in chat', group: 'Chat', editorYielding: true },
+  {
+    id: 'chat.find',
+    chord: { code: 'KeyF', mod: true },
+    label: 'Find in this chat',
+    group: 'Chat',
+    editorYielding: true,
+  },
   {
     id: 'chat.focus-composer',
     chord: { code: 'KeyL', mod: true },
@@ -82,14 +88,14 @@ export const SHORTCUTS = [
   {
     id: 'chat.stop',
     chord: { code: 'Period', mod: true },
-    label: 'Stop the turn and all sub-agents',
+    label: 'Stop the agent and its sub-agents',
     group: 'Chat',
     ignoreRepeat: true,
   },
   {
     id: 'chat.project-picker',
     chord: { code: 'Semicolon', mod: true },
-    label: 'Choose the project (new session)',
+    label: 'Choose the project of a new session',
     group: 'Chat',
   },
   {
@@ -118,21 +124,21 @@ export const SHORTCUTS = [
   {
     id: 'composer.send-other-way',
     chord: { code: 'Enter', alt: true },
-    label: 'Steer instead of queue, or the reverse',
+    label: 'Queue or steer, whichever Enter doesn’t do',
     group: 'Chat',
     fixed: true,
   },
   {
     id: 'composer.cycle-permission',
     chord: { code: 'Tab', shift: true },
-    label: 'Switch Interactive / Auto-Edits (in the composer)',
+    label: 'Interactive or Auto-Edits, from the message box',
     group: 'Chat',
     fixed: true,
   },
   {
     id: 'workspace.toggle-chat',
     chord: { code: 'KeyC', mod: true, shift: true },
-    label: 'Show or hide chat',
+    label: 'Show or hide the chat',
     group: 'Workspace',
   },
   {
@@ -160,7 +166,7 @@ export const SHORTCUTS = [
   {
     id: 'workspace.new-url-tab',
     // ⌘T is the platform's "new tab" and this opens a browser tab, so it takes
-    // the chord even though ⌘⇧T is Quick add task rather than its sibling.
+    // the chord even though ⌘⇧T is New task rather than its sibling.
     chord: { code: 'KeyT', mod: true },
     label: 'New browser tab',
     group: 'Workspace',
@@ -180,25 +186,25 @@ export const SHORTCUTS = [
     // CodeMirror binds Shift-Mod-k (delete line) but not Mod-k, so the editor
     // is safe; ⌘⇧K is the one to leave alone.
     chord: { code: 'KeyK', mod: true },
-    label: 'Search',
+    label: 'Search and commands',
     group: 'App',
   },
   { id: 'app.home', chord: { code: 'KeyH', mod: true, shift: true }, label: 'Home', group: 'App', modalYielding: true },
   { id: 'app.tasks', chord: { code: 'KeyT', mod: true, alt: true }, label: 'Tasks', group: 'App', modalYielding: true },
-  { id: 'app.review', chord: { code: 'KeyR', mod: true, shift: true }, label: 'Open review', group: 'App' },
-  { id: 'app.settings', chord: { code: 'Comma', mod: true }, label: 'Open settings', group: 'App' },
-  { id: 'app.quick-task', chord: { code: 'KeyT', mod: true, shift: true }, label: 'Quick add task', group: 'App' },
+  { id: 'app.review', chord: { code: 'KeyR', mod: true, shift: true }, label: 'Review changes', group: 'App' },
+  { id: 'app.settings', chord: { code: 'Comma', mod: true }, label: 'Settings', group: 'App' },
+  { id: 'app.quick-task', chord: { code: 'KeyT', mod: true, shift: true }, label: 'New task', group: 'App' },
   {
     id: 'app.cheat-sheet',
     chord: { code: 'Slash', mod: true },
-    label: 'Show keyboard shortcuts',
+    label: 'Keyboard shortcuts',
     group: 'App',
     editorYielding: true,
   },
   {
     id: 'app.automations',
     chord: { code: 'KeyA', mod: true, shift: true },
-    label: 'Open automations',
+    label: 'Automations',
     group: 'App',
     dev: true,
   },

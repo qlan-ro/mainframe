@@ -9,9 +9,9 @@ export interface ParsedQuery {
   placeholder: string;
 }
 
-const FILE_PLACEHOLDER = 'Search sessions, projects, bots, files…';
+const FILE_PLACEHOLDER = 'Search sessions, projects, bots, files, commands…';
 
-export function parseQuery(raw: string): ParsedQuery {
+export function parseQuery(raw: string, project?: string): ParsedQuery {
   if (raw.startsWith('>')) {
     return { mode: 'cmd', term: raw.slice(1).trim(), chip: 'Commands', placeholder: 'Run a command…' };
   }
@@ -19,7 +19,8 @@ export function parseQuery(raw: string): ParsedQuery {
     return { mode: 'sym', term: raw.slice(1).trim(), chip: 'Symbols', placeholder: 'Go to symbol…' };
   }
   if (raw.startsWith('#')) {
-    return { mode: 'chg', term: raw.slice(1).trim(), chip: 'Files', placeholder: 'Search project files…' };
+    const placeholder = project ? `Search files in ${project}…` : 'Search project files…';
+    return { mode: 'chg', term: raw.slice(1).trim(), chip: 'Files', placeholder };
   }
   return { mode: 'file', term: raw.trim(), chip: null, placeholder: FILE_PLACEHOLDER };
 }

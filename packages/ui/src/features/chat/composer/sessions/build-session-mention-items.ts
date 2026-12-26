@@ -12,6 +12,10 @@ import type { TriggerItem } from '@/components/trigger-engine/types';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { disambiguateLabels, sanitizeReferenceLabel } from '@/features/chat/session-references/reference-label';
 
+const AGENT_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
+
+export const agentName = (adapterId: string) => AGENT_NAMES[adapterId] ?? adapterId;
+
 export interface SessionMentionCandidate {
   chatId: string;
   title?: string;
@@ -63,13 +67,11 @@ export function buildSessionMentionItems(args: {
     const projectName = s.custom.noProject
       ? 'No project'
       : (projectNames.get(s.custom.projectId) ?? s.custom.projectId);
-    const provider =
-      s.custom.adapterId === 'claude' ? 'Claude' : s.custom.adapterId === 'codex' ? 'Codex' : s.custom.adapterId;
     return {
       id: s.remoteId!,
       type: 'session',
       label: labels.get(s.remoteId!)!,
-      description: `${projectName} · ${provider}`,
+      description: `${projectName} · ${agentName(s.custom.adapterId)}`,
     };
   });
 

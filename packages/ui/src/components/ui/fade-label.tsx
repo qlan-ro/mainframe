@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 
 interface FadeLabelProps extends React.ComponentPropsWithoutRef<'span'> {
   tooltipSide?: React.ComponentProps<typeof TooltipContent>['side'];
+  /** `null` opens no label: the full name shows in a card that the row opens itself. */
   tooltip?: React.ReactNode;
   contentClassName?: string;
   disableHoverableContent?: boolean;
@@ -89,7 +90,7 @@ export function FadeLabel({
 }: FadeLabelProps) {
   const ref = React.useRef<HTMLSpanElement>(null);
   const clipped = useIsTruncated(ref, children);
-  const enabled = clipped || (tooltip != null && tooltip !== children);
+  const enabled = tooltip !== null && (clipped || (tooltip !== undefined && tooltip !== children));
   const [hovered, setHovered] = React.useState(false);
   if (hovered && !enabled) setHovered(false);
   const { nested, focused, setFocused } = useOwnerFocus(ref, enabled);

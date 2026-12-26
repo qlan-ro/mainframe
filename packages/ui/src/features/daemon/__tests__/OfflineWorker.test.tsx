@@ -57,9 +57,11 @@ it.each([LOCAL, STUDIO])('warns only after ten seconds offline on $label', async
     act(() => vi.advanceTimersByTime(9999));
     expect(screen.queryByRole('status')).toBeNull();
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.getByRole('status')).toHaveTextContent(target.label);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      target.kind === 'local' ? 'Reconnecting…' : 'Studio is offline. Sending is off.',
+    );
     rerender(view('disconnected', true));
-    expect(screen.getByRole('status')).toHaveTextContent(target.kind === 'local' ? /send when/i : /won’t send/i);
+    expect(screen.getByRole('status')).toHaveTextContent(target.kind === 'local' ? /send when/i : /sending is off/i);
     if (target.kind === 'remote') {
       vi.useRealTimers();
       fireEvent.click(screen.getByTestId('daemon-unreachable-switchlocal'));

@@ -4,7 +4,7 @@ import { useDiscardGuard } from '../../shared/use-discard-guard';
 import { useState } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, useSavedMoment } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { InstructionDraft } from './use-instruction-draft';
 import { fitsBudget, TextBudget } from './TextBudget';
@@ -50,6 +50,7 @@ interface ActionsProps {
 }
 
 function Actions({ cancel, draft, fits, label, testId }: ActionsProps) {
+  const savedNow = useSavedMoment(draft.saved);
   return (
     <div className="ml-auto flex gap-2">
       <Button
@@ -61,7 +62,14 @@ function Actions({ cancel, draft, fits, label, testId }: ActionsProps) {
       >
         Cancel
       </Button>
-      <Button size="sm" busy={draft.busy} disabled={!fits} data-testid={testId} onClick={() => void draft.save()}>
+      <Button
+        size="sm"
+        busy={draft.busy}
+        saved={draft.saved}
+        disabled={!fits || (!draft.dirty && !savedNow)}
+        data-testid={testId}
+        onClick={() => void draft.save()}
+      >
         {label}
       </Button>
     </div>
@@ -95,7 +103,7 @@ export function InstructionsField(props: InstructionsFieldProps) {
           if (!next) leave();
         }}
       >
-        <DialogContent showCloseButton={readOnly || !draft.dirty} className="max-h-[90vh] overflow-auto">
+        <DialogContent showCloseButton={readOnly} className="max-h-[90vh] overflow-auto">
           <DialogTitle>Project instructions</DialogTitle>
           <DialogDescription>{note}</DialogDescription>
           <Editor {...props} cancel={() => leave()} />
@@ -132,7 +140,7 @@ function Editor({ cancel, ...props }: InstructionsFieldProps & { cancel: () => v
       {draft.stale && <Conflict latest={latest} draft={draft} />}
       <FieldMessage error={draft.stale ? undefined : draft.error} />
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-        {draft.dirty && !draft.stale && (
+        {!readOnly && !draft.stale && (
           <Actions
             cancel={cancel}
             draft={draft}
@@ -141,9 +149,6 @@ function Editor({ cancel, ...props }: InstructionsFieldProps & { cancel: () => v
             testId={saveTestId}
           />
         )}
-        <span role="status" className="text-xs text-muted-foreground empty:hidden">
-          {draft.saved && 'Saved'}
-        </span>
       </div>
     </div>
   );

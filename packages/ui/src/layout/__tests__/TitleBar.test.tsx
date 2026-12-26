@@ -7,7 +7,7 @@ vi.mock('../UpdateButton', () => ({ UpdateButton: () => null }));
 
 import { SidebarToggle, TitleBar } from '../TitleBar';
 
-it('keeps the sidebar switch before the menu, search and theme in both layouts', () => {
+it('keeps the sidebar switch before the menu, search and theme, and alone while the sidebar is hidden', () => {
   const receive = vi.fn();
   const unsubscribe = onSurfaceIntent(receive);
   const change = vi.fn();
@@ -40,12 +40,7 @@ it('keeps the sidebar switch before the menu, search and theme in both layouts',
 
   rerender(bar(false));
   expect(within(screen.getByTestId('title-bar')).queryByRole('button')).toBeNull();
-  expect(labels(screen.getByRole('main'))).toEqual([
-    'Show sidebar',
-    'Automations, Setup Advisor and keyboard shortcuts',
-    'Search',
-    'Switch to dark',
-  ]);
+  expect(labels(screen.getByRole('main'))).toEqual(['Show sidebar']);
   const show = screen.getByRole('button', { name: 'Show sidebar' });
   expect(show.parentElement).toHaveStyle({ paddingLeft: '80px' });
   fireEvent.click(show);

@@ -24,6 +24,24 @@ const WEEK = 7 * DAY;
 const MONTH = 30 * DAY;
 const YEAR = 365 * DAY;
 
+const UNITS: [ms: number, name: string][] = [
+  [YEAR, 'year'],
+  [MONTH, 'month'],
+  [WEEK, 'week'],
+  [DAY, 'day'],
+  [HOUR, 'hour'],
+];
+
+/** The same unit written out, for a card with room for it: `12 min`, `3 hours`. Null within the first minute. */
+export function formatElapsed(since: number, now: number): string | null {
+  const elapsed = Math.max(0, now - since);
+  if (elapsed < MINUTE) return null;
+  const unit = UNITS.find(([ms]) => elapsed >= ms);
+  if (!unit) return `${Math.floor(elapsed / MINUTE)} min`;
+  const count = Math.floor(elapsed / unit[0]);
+  return `${count} ${unit[1]}${count === 1 ? '' : 's'}`;
+}
+
 export function formatCompactTime(updatedAt: number, now: number): string {
   const elapsed = Math.max(0, now - updatedAt);
 

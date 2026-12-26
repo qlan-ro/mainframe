@@ -74,7 +74,7 @@ function useJoin({ api, link: opened = '', close, onJoined }: JoinProjectDialogP
   return { url, edit, preview, busy, error, check, join, decline };
 }
 
-function LinkField({ url, busy, edit }: Pick<ReturnType<typeof useJoin>, 'url' | 'busy' | 'edit'>) {
+function LinkField({ url, busy, error, edit }: ReturnType<typeof useJoin>) {
   return (
     <Label className="grid gap-2">
       Invitation link
@@ -84,6 +84,8 @@ function LinkField({ url, busy, edit }: Pick<ReturnType<typeof useJoin>, 'url' |
         value={url}
         disabled={busy}
         className="font-mono"
+        help="It starts with mainframe://invite"
+        error={error || undefined}
         onChange={(event) => edit(event.target.value)}
         data-testid="cloud-team-join-link"
       />
@@ -92,7 +94,7 @@ function LinkField({ url, busy, edit }: Pick<ReturnType<typeof useJoin>, 'url' |
 }
 
 function JoinActions({ url, preview, busy, decline, close }: ReturnType<typeof useJoin> & { close: () => void }) {
-  const action = preview ? 'Join project' : busy ? 'Checking…' : 'Continue';
+  const action = preview ? 'Join project' : 'Continue';
   return (
     <DialogFooter>
       {preview && (
@@ -161,7 +163,7 @@ export function JoinProjectDialog(props: JoinProjectDialogProps) {
           ) : (
             <LinkField {...joining} />
           )}
-          {error && (
+          {preview && error && (
             <div data-testid="cloud-team-join-error">
               <FieldMessage error={error} />
             </div>

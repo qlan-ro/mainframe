@@ -1,8 +1,6 @@
 import type { MouseEvent } from 'react';
 import { SquarePen, XIcon } from 'lucide-react';
-import { Hint } from '@/components/ui/hint';
 import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
-import { cn } from '@/lib/utils';
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { DraftRowState } from './sidebar/use-draft-row';
 
@@ -21,23 +19,20 @@ export function DraftSessionRow({ projectName = 'No project', selected, onSelect
 
   return (
     <SidebarMenuItem>
-      <Hint label="Return to draft">
-        <SidebarMenuButton
-          data-testid="sessions-draft-row"
-
-          isActive={selected}
-          onClick={onSelect}
-          className="py-0 pr-2! pl-2 font-normal! hover:bg-sidebar-accent data-active:bg-chrome-selected data-active:hover:bg-chrome-selected"
-        >
-          <SquarePen />{' '}
-          <FadeLabel
-            data-testid="sessions-draft-row-title"
-            className={cn('flex-1 text-body', selected ? 'text-sidebar-foreground' : 'text-ink-secondary')}
-          >
-            {selected ? 'New session' : 'Draft'} · {projectName}
-          </FadeLabel>
-        </SidebarMenuButton>
-      </Hint>
+      <SidebarMenuButton
+        data-testid="sessions-draft-row"
+        isActive={selected}
+        onClick={onSelect}
+        className="gap-2.5 pr-2 group-has-data-[sidebar=menu-action]/menu-item:pr-2 text-body data-active:bg-chrome-selected data-active:font-normal data-active:hover:bg-chrome-selected"
+      >
+        <SquarePen className="text-ink-secondary" />
+        <span data-testid="sessions-draft-row-title" className="shrink-0">
+          New session
+        </span>{' '}
+        <FadeLabel className="ml-auto text-meta text-muted-foreground group-focus-within/menu-item:pr-5 group-hover/menu-item:pr-5">
+          {selected ? projectName : 'Draft'}
+        </FadeLabel>
+      </SidebarMenuButton>
       <SidebarMenuAction
         showOnHover
         data-testid="sessions-draft-row-discard"

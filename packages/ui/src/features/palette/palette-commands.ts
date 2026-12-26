@@ -54,6 +54,12 @@ export function getPaletteCommands(projectId?: string, vendorSessionId?: string)
       hint: chordHint('workspace.new-terminal') ?? undefined,
       run: () => emitSurfaceIntent({ type: 'new-terminal' }),
     },
+    {
+      id: 'new-browser-tab',
+      label: 'New browser tab',
+      hint: chordHint('workspace.new-url-tab') ?? undefined,
+      run: () => emitSurfaceIntent({ type: 'open-url-tab' }),
+    },
     { id: 'home', label: 'Home', hint: chordHint('app.home') ?? undefined, run: () => shortcutAction('app.home')?.(0) },
     {
       id: 'tasks',
@@ -78,15 +84,15 @@ export function getPaletteCommands(projectId?: string, vendorSessionId?: string)
     },
     {
       id: 'sidebar',
-      label: 'Toggle sidebar',
+      label: 'Show or hide the sidebar',
       hint: chordHint('sessions.toggle-sidebar') ?? undefined,
       run: () => emitSurfaceIntent({ type: 'toggle-sidebar' }),
     },
     ...(projectId ? [openFile] : []),
-    { id: 'files', label: 'Toggle files', run: () => emitSurfaceIntent({ type: 'toggle-workspace-files' }) },
+    { id: 'files', label: 'Show or hide files', run: () => emitSurfaceIntent({ type: 'toggle-workspace-files' }) },
     {
       id: 'workspace',
-      label: 'Reveal Workspace surface',
+      label: 'Show workspace',
       run: () => emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' }),
     },
     {

@@ -44,6 +44,7 @@ it('filters labels case-blind, and lists a diagnostic only for a search that nam
   expect(ids('')).toEqual([
     'new-session',
     'new-terminal',
+    'new-browser-tab',
     'home',
     'tasks',
     'review',

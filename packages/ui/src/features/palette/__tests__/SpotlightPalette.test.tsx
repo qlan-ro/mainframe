@@ -77,7 +77,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   request.mockResolvedValue({ hits: [], skipped: 0, elapsedMs: 1 });
   workIn({ chatId: 'c1' });
-  listChats.mockResolvedValue(threadItems.map(({ id, title }) => ({ id, title, projectId: 'p', status: 'active' })));
+  const chat = { projectId: 'p', adapterId: 'claude', status: 'active' };
+  listChats.mockResolvedValue(threadItems.map(({ id, title }) => ({ id, title, ...chat })));
   getGitStatus.mockResolvedValue([
     { path: 'src/a.ts', status: 'M' },
     { path: 'docs/b.md', status: '??' },
@@ -93,7 +94,7 @@ beforeEach(() => {
 });
 
 it('opens on the sessions with the open one last, then the projects, and closes on Escape or on switching to one', () => {
-  expect(get('input')).toHaveAttribute('placeholder', 'Search sessions, projects, bots, files…');
+  expect(get('input')).toHaveAttribute('placeholder', 'Search sessions, projects, bots, files, commands…');
   expect(rows()).toEqual(['Fix the editor', 'Build a scratch chatNo project', 'Build paletteAlpha', 'Alpha', 'Beta']);
   fireEvent.keyDown(get('input'), { key: 'Escape' });
   expect(useOverlaysStore.getState().paletteOpen).toBe(false);
@@ -245,7 +246,7 @@ it('opens Find at the last match when a conversation snippet is chosen', async (
   });
   type('timeout');
   const row = await screen.findByTestId(/^search-palette-conversation-row-/);
-  expect(row).toHaveTextContent('Agent · Retry after a timeout');
+  expect(row).toHaveTextContent('Claude: Retry after a timeout');
   fireEvent.click(row);
   expect(useFindInChatStore.getState()).toMatchObject({
     query: 'timeout',

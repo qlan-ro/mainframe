@@ -7,7 +7,7 @@ related_targets: ["src/app/AppShell.tsx","src/layout/UpdateButton.tsx","src/feat
 
 # Shell & title bar
 
-Reserve 80 px for native traffic lights and keep the sidebar switch beside them. Keep More, Search and the theme in the title bar. Workspace sits at the right of the line, before Overview and Chat where present. Toggle Chat from the workspace. Highlight visible panes and keep the last visible pane open.
+Reserve 80 px for native traffic lights and keep the sidebar switch beside them. Keep More, Search and the theme in the title bar. While the sidebar is hidden, show only the update button beside the switch. Workspace sits at the right of the line, before Overview and Chat where present. Toggle Chat from the workspace. Highlight visible panes and keep the last visible pane open.
 
 - Show all providers together at the bottom of the sidebar. Keep percentages still when collapsed. Expand to see limits, reset times and estimated pace. Show usage in the model picker too.
 - Offer one pending request at a time, away from the title bar. Skip requests already visible in a session. Later leaves the request unanswered. Answer simple questions inline using the question ID, falling back to text only when the ID is absent.
@@ -30,11 +30,11 @@ Match the native window's initial colour to the light `--sidebar` value. Keep bo
 
 ## Account and workers
 
-Keep the avatar last in the footer. Describe account problems above it. Open a short menu to switch or pair workers and reach Settings. During a disconnect, disable Send and show Reconnecting… in place of usage. After ten seconds put the warning above the composer. Leave the conversation visible.
+Keep the avatar last in the footer. Describe account problems above it. Open a short menu to switch or pair workers and reach Settings. During a disconnect, disable Send and show Reconnecting… with a spinner in place of usage. After ten seconds put one line above the composer. Leave the conversation visible.
 
 ## Updates
 
-Mainframe downloads updates automatically. Show progress and offer retry on failure. Allow restart now or after local sessions finish. CLI updates always need a click and do not make the button urgent.
+Mainframe downloads updates automatically. Show progress and offer retry on failure. Allow restart now or after local sessions finish, each as its own row that says what it costs. CLI updates always need a click and do not make the button urgent.
 
 A restart goes ahead only if the sessions it would stop are still the ones it named, and nothing new starts between that check and the restart. A message sent then is refused with the reason, and stays where it was written. When running sessions can't be checked, say that quitting and reopening Mainframe finishes the update. A failed update points to Settings, General, Updates.
 

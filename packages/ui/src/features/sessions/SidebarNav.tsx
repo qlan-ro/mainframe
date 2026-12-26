@@ -6,6 +6,7 @@ import { DraftSessionRow } from './DraftSessionRow';
 import type { DraftRowState } from './sidebar/use-draft-row';
 import { CircleAlert, House, Plus, ListChecks, SquarePen, type LucideIcon } from 'lucide-react';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { Hint } from '@/components/ui/hint';
 import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 import { chordHint } from '@/features/shortcuts/chord-hint';
@@ -101,19 +102,27 @@ export function SidebarNav({ draft, projectName }: { draft?: DraftRowState; proj
         onClick={openTasks}
         trailing={<NavKeys id="app.tasks" />}
         action={
-          <SidebarMenuAction
-            aria-label="Quick task"
-            data-testid="sidebar-quick-task"
-            showOnHover
-            onClick={() => shortcutAction('app.quick-task')?.(0)}
-          >
-            <Plus />
-          </SidebarMenuAction>
+          <Hint label={<QuickTaskLabel />}>
+            <SidebarMenuAction
+              aria-label="Quick task"
+              data-testid="sidebar-quick-task"
+              showOnHover
+              onClick={() => shortcutAction('app.quick-task')?.(0)}
+            >
+              <Plus />
+            </SidebarMenuAction>
+          </Hint>
         }
       />
       {draft?.model ? <DraftSessionRow {...draft} projectName={projectName} /> : <NewSessionRow />}
     </SidebarMenu>
   );
+}
+
+/** Its key stays in the label: over the small plus it would cover the row while ⌘ is held. */
+function QuickTaskLabel() {
+  const chord = useKeybindingsStore(() => chordHint('app.quick-task'));
+  return <>Quick task {chord && <kbd>{chord}</kbd>}</>;
 }
 
 function NavKeys({ id }: { id: 'sessions.new' | 'app.tasks' }) {

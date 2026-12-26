@@ -45,8 +45,8 @@ function useTabs(projectId: string, asked: SettingsTab) {
 
 function TabLine({ tabs, slot }: TabLineProps) {
   return (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-      <TabsList variant="line">
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b">
+      <TabsList variant="line" className="group-data-horizontal/tabs:border-b-0">
         {tabs.map(([tab, label]) => (
           <TabsTrigger key={tab} value={tab} className="flex-none px-3" data-testid={`project-settings-${tab}`}>
             {label}

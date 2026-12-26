@@ -1,5 +1,6 @@
 [data-testid='sidebar-footer']:has(> [data-testid='account-attention']) {
   flex-wrap: wrap;
   height: auto;
+  border-top: 1px solid var(--border);
   padding-block: 0.375rem;
 }

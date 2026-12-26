@@ -186,6 +186,16 @@ function sizeLabels() {
     });
 }
 
+it('opens nothing for a cut-off name whose row shows it in a card', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(200);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100);
+  render(<FadeLabel tooltip={null}>a session with a long name</FadeLabel>);
+  fireEvent.pointerMove(screen.getByText('a session with a long name'), { pointerType: 'mouse' });
+  await act(() => vi.advanceTimersByTimeAsync(600));
+  expect(tooltip()).toBeNull();
+});
+
 it('opens nothing for names the pointer rested on before they were cut off', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });

@@ -13,7 +13,7 @@ import { useUiPrefs } from '@/store/ui-prefs';
 
 const { host, updateProviderCli } = vi.hoisted(() => {
   const updates = { download: vi.fn(), install: vi.fn() };
-  return { host: { updates }, updateProviderCli: vi.fn() };
+  return { host: { updates, app: { getInfo: async () => ({ version: '1.0.0' }) } }, updateProviderCli: vi.fn() };
 });
 vi.mock('@/lib/host', () => ({ useHost: () => host, getHost: () => host }));
 vi.mock('@/lib/api/cli-update', () => ({ updateProviderCli }));

@@ -163,7 +163,7 @@ function Question({ question }: { question: Pending }) {
   const label = workerLabel(question.workerId);
   return (
     <Dialog open onOpenChange={(open) => !open && !otherwise.busy && answerWorkerProject(undefined)}>
-      <DialogContent data-testid="placement-project-dialog" showCloseButton={!otherwise.busy}>
+      <DialogContent data-testid="placement-project-dialog" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>
             Which project on {workerInSentence(label)} is {question.originName}?

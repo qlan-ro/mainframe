@@ -16,14 +16,14 @@ const ICONS = {
   'needs-you': CircleAlert,
 };
 
-/** The state in the narrow rows of the sidebar, where a word would shorten the name. */
-export function StateIcon({ state }: { state: ShownState }) {
+/** The state in the narrow rows of the sidebar, where a word would shorten the name. `silent` where the word stands beside it. */
+export function StateIcon({ state, silent }: { state: ShownState; silent?: boolean }) {
   if (state === 'working') return <StateWord state="working" />;
   const Icon = ICONS[state];
   return (
     <>
       <Icon aria-hidden className={cn('size-3.5 shrink-0', state === 'failed' ? 'text-fail' : 'text-warning')} />
-      <span className="sr-only">{wordOf(state)}</span>
+      {!silent && <span className="sr-only">{wordOf(state)}</span>}
     </>
   );
 }

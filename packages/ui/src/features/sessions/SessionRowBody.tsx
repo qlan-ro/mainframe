@@ -42,6 +42,7 @@ export function RowBody({ item, title, unread, offline, failed, projectName, ren
       {renameSlot ?? (
         // No tooltip on the title: the hover card already carries it in full.
         <FadeLabel
+          tooltip={null}
           data-testid="sessions-row-title"
           data-unread={unread || undefined}
           className={cn(

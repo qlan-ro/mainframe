@@ -178,6 +178,7 @@ function WorkerTitle({
     />
   ) : (
     <FadeLabel
+      tooltip={null}
       className={cn(
         'flex-1 text-body',
         row.offline && 'text-muted-foreground',

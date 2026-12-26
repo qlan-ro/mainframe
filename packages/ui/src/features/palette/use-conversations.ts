@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { agentName } from '@/features/chat/composer/sessions/build-session-mention-items';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { request, apiBase } from '@/lib/api/http';
 import { workerApi, workerLabel } from '../projects/placement/worker-client';
@@ -121,10 +122,14 @@ export function useConversations(term: string, sessions: SessionItem[] | undefin
   };
 }
 
+interface Names {
+  term: string;
+  projects: ReadonlyMap<string, string>;
+}
+
 export function conversationRows(
   matches: Match[],
-  term: string,
-  projects: Map<string, string>,
+  { term, projects }: Names,
   open: (worker: string, id: string, term: string) => void,
 ): SpotlightRow[] {
   return matches.map(({ session, workerId, snippet, role }) => {
@@ -134,7 +139,11 @@ export function conversationRows(
       id: `conversation:${workerId}:${id}`,
       testid: `search-palette-conversation-row-${workerId}-${id}`,
       title: session.title ?? 'Untitled',
-      preview: { term, text: snippet, speaker: role === 'user' ? 'You' : 'Agent' },
+      preview: {
+        term,
+        text: snippet,
+        speaker: role === 'user' ? 'You' : agentName(session.custom.adapterId),
+      },
       custom: session.custom,
       sessionRef: { workerId, id },
       sub: workerId === getActiveDaemon().id ? projects.get(session.custom.projectId) : workerLabel(workerId),

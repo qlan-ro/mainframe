@@ -5,6 +5,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { BoltIcon } from '@/components/ui/glyphs';
@@ -30,7 +31,7 @@ export function TitleBarMore() {
         <DropdownMenuItem data-testid="title-bar-more-automations" onSelect={() => setView('automations')}>
           <BoltIcon />
           <span>
-            Automations<span className="block text-meta text-muted-foreground">Run work on a schedule or event</span>
+            Automations<span className="block text-meta text-muted-foreground">Agent runs that start on their own</span>
           </span>
           {waiting > 0 && <span className="ml-auto text-xs text-warning tabular-nums">{waiting} waiting</span>}
         </DropdownMenuItem>
@@ -38,7 +39,7 @@ export function TitleBarMore() {
           <ScanSearch />
           <span>
             Setup Advisor
-            <span className="block text-meta text-muted-foreground">Check your tools and configuration</span>
+            <span className="block text-meta text-muted-foreground">Suggests skills and plugins for a project</span>
           </span>
         </DropdownMenuItem>
         <DropdownMenuItem data-testid="title-bar-more-shortcuts" onSelect={toggleCheatSheet}>
@@ -47,7 +48,7 @@ export function TitleBarMore() {
             Keyboard shortcuts
             <span className="block text-meta text-muted-foreground">See the keys for each action</span>
           </span>
-          <span className="ml-auto">{chordHint('app.cheat-sheet')}</span>
+          <DropdownMenuShortcut className="bg-transparent">{chordHint('app.cheat-sheet')}</DropdownMenuShortcut>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
