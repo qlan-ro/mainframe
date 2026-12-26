@@ -7,3 +7,5 @@
 Find waiting sessions first, answer requests from the list and undo an archive. Open a project to start a session, manage workers in Settings and review queued messages one at a time. Pair by scanning a code from Remote access or `mainframe pair`, and choose whether request details appear in notifications. A short command can then be allowed or rejected from the lock screen.
 
 When two devices answer the same request, the one whose answer wasn't used now says so. A session that failed keeps saying so when the agent refuses the next message.
+
+A session archived on the phone leaves the list at once, and its worker archives it only when the time for Undo has passed. The phone asks first when archiving would stop work, and says when a side chat is deleted with the session.

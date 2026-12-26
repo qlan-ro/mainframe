@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useWorktreeArchive } from '../../lib/archive-session';
+import { archiveWarning, useWorktreeArchive } from '../../lib/archive-session';
+import { useChatsStore } from '../../store/chats';
 import { Btn } from '../ui/btn';
 import { Sheet, SheetTitle } from '../ui/sheet';
 import { Text } from '../ui/text';
@@ -10,14 +11,16 @@ export function ArchiveWorktreeSheet() {
   return request && <ArchiveChoice {...request} />;
 }
 
-function ArchiveChoice({ path, stopping, archive }: NonNullable<ReturnType<typeof useWorktreeArchive.getState>>) {
+function ArchiveChoice({ chat, path, archive }: NonNullable<ReturnType<typeof useWorktreeArchive.getState>>) {
   const [remove, setRemove] = useState(false);
+  // It can start or finish working while the sheet is open.
+  const warning = useChatsStore((s) => archiveWarning(s.chats.find(({ id }) => id === chat.id) ?? chat));
   const close = () => useWorktreeArchive.setState(null, true);
   return (
     <Sheet scroll visible onClose={close}>
       <SheetTitle title="Archive session?" onClose={close} />
       <View className="gap-3 px-5">
-        {stopping && <Text className="text-mv-14 text-mv-text">This stops the agent.</Text>}
+        {warning !== '' && <Text className="text-mv-14 text-mv-text">{warning}</Text>}
         <Text className="text-mv-14 text-mv-text">{path}</Text>
         <Pressable
           accessibilityRole="checkbox"

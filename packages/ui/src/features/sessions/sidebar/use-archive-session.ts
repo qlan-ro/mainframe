@@ -1,4 +1,5 @@
-import { archiveIdle, archiveStopsWork } from './idle-archive';
+import { archiveStopsWork } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
+import { archiveIdle } from './idle-archive';
 import { useOpenWorkerSession } from './use-open-worker-session';
 import { sessionRef } from '../runtime/worker-sessions';
 import { listedThreadItemsToSessionItems } from '../view-model/task-chats';

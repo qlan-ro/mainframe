@@ -1,4 +1,5 @@
-import { archiveIdle, archiveStopsWork } from './idle-archive';
+import { archiveStopsWork } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
+import { archiveIdle } from './idle-archive';
 /** What a sidebar row changes about a session on another worker. Each goes to that worker, and the row follows its answer. */
 import { worktreeRemovalNotice } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 import { mfToast } from '@/lib/toast';
