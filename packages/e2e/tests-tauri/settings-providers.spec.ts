@@ -3,7 +3,7 @@ import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { closeMenus } from '../helpers/tauri/menus.js';
 import { openModelPicker, pickModel } from '../helpers/tauri/model-picker.js';
-import { daemonFetch } from '../fixtures/daemon.js';
+import { daemonFetch, fetchRoute } from '../fixtures/daemon.js';
 import { closeSettings, openTab } from '../helpers/tauri/settings.js';
 async function providerSetting(adapterId: string, key: string): Promise<unknown> {
   const response = await daemonFetch('/api/settings/providers');
@@ -21,7 +21,17 @@ test.describe('§settings providers', () => {
   let app: TauriAppFixture;
 
   test.beforeAll(async () => {
-    app = await launchTauriApp();
+    app = await launchTauriApp({
+      beforeNavigate: async (page) => {
+        await page.route('**/api/adapters', async (route) => {
+          const response = await fetchRoute(route);
+          const json = await response.json();
+          const claude = json.data.find((adapter: { id: string }) => adapter.id === 'claude');
+          claude.installed = true;
+          await route.fulfill({ response, json });
+        });
+      },
+    });
   });
 
   test.afterAll(async () => {
