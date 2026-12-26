@@ -84,13 +84,18 @@ mod tests {
         session("-work-shop", 2, &line("/work/shop"), 3);
         session("-work-broken", 3, "not json\n", 4);
         std::fs::write(root.path().join("-work-shop/notes.jsonl"), line("/no")).unwrap();
+        for tree in 0..60 {
+            let cwd = format!("/work/trees/{tree}");
+            session(&cwd.replace('/', "-"), 4, &line(&cwd), 5);
+        }
 
         let found = recent_folders(root.path()).await;
         let shop = RecentFolder {
             path: "/work/shop".into(),
             last_used_at: "1970-01-01T00:03:00.000Z".into(),
         };
-        assert_eq!(found, [shop]);
+        assert_eq!(found.len(), 61);
+        assert_eq!(found.last(), Some(&shop), "behind its many worktrees");
         assert!(recent_folders(&root.path().join("none")).await.is_empty());
     }
 }
