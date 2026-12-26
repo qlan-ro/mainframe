@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 
 function useLatestReply(user: boolean) {
   const id = useMessageId();
-  const last = useThreadMessagesSelector((messages) => messages.at(-1)?.id);
+  const last = useThreadMessagesSelector((messages) => messages[messages.length - 1]?.id);
   return useTurnSelector(({ model }) => {
     if (user || !last) return false;
     const turn = model.slices.get(id)?.turnKey;
