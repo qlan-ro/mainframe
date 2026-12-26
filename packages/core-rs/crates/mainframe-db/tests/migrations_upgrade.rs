@@ -69,13 +69,23 @@ fn a_released_database_keeps_every_row_and_a_second_start_changes_nothing() {
         }
         (queries, rows)
     };
+    // An older app must not find these approvals, so they changed tables.
+    let moved: Vec<_> = queries
+        .iter()
+        .map(|sql| {
+            sql.replace(
+                "FROM \"credential_grants\"",
+                "FROM \"credential_approvals\"",
+            )
+        })
+        .collect();
     let start = || {
         let db = mainframe_db::DatabaseManager::open(&path).unwrap();
         let conn = db.connection();
         assert_eq!(user_version(conn), LATEST_VERSION);
         assert!(strings(conn, "SELECT \"table\" FROM pragma_foreign_key_check").is_empty());
         let now = read(conn, &every_row(conn));
-        (read(conn, &queries), now, schema_sql(conn))
+        (read(conn, &moved), now, schema_sql(conn))
     };
 
     let (kept, now, schema) = start();
