@@ -1,9 +1,8 @@
 import { Hint } from '@/components/ui/hint';
 import { Switch } from '@/components/ui/switch';
-import { TUNABLE_FEATURES, type AdapterModel, type FeatureKey } from '@qlan-ro/mainframe-types';
+import { TUNABLE_FEATURES, type AdapterModel } from '@qlan-ro/mainframe-types';
 import { effectiveFeature, FEATURE_LABELS } from '@/lib/model-tuning';
 import type { ModelPickerProps } from './picker-props';
-const SHORT: Record<FeatureKey, string> = { fast: 'Fast', ultracode: 'Ultracode', adaptiveThinking: 'Adaptive' };
 
 interface PickerFooterProps {
   props: ModelPickerProps;
@@ -27,7 +26,7 @@ export function PickerFooter({ props, model, catalog, busy }: PickerFooterProps)
         return (
           <Hint key={f.key} label={able ? desc : `${model.label} has no ${label}`} side="top">
             <label className="flex items-center gap-1.5 text-xs text-picker-ink">
-              {SHORT[f.key]}
+              {label}
               <Switch
                 disabled={!able || busy}
                 checked={on}
