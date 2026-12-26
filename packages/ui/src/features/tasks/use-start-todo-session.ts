@@ -25,9 +25,9 @@ export function useStartTodoSession(port: number) {
   return (todoId: string, projectId: string, currentStatus?: TodoStatus) =>
     start(
       `todo:${todoId}`,
-      async () => {
+      async (requestId) => {
         const [session, images] = await Promise.all([
-          startTodoSession(port, todoId, projectId),
+          startTodoSession(port, todoId, projectId, requestId),
           loadImages(port, todoId),
         ]);
         return { ...session, images };

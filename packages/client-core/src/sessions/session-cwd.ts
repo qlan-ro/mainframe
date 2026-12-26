@@ -22,6 +22,8 @@ export function sessionCwd(chat: ChatHome, projectPath: string | undefined): str
 /** A chat to create: in `projectId` (its root, a linked folder, or `worktree`), or with no project when `projectId` is absent. */
 export interface SessionDraft {
   taskKey?: Chat['taskKey'];
+  /** Repeating a creation with the same id returns the chat it already made. */
+  requestId?: string;
   projectId?: string;
   boundProjectPath?: string;
   /** Further linked folders beside `boundProjectPath`; refused with a worktree. */
@@ -59,6 +61,7 @@ export function newSessionRequest(draft: SessionDraft, roots: SessionRoots): New
   }
   if (draft.projectId !== undefined && draft.inputFolders?.length) meta.inputFolders = draft.inputFolders;
   if (draft.taskKey) meta.taskKey = draft.taskKey;
+  if (draft.requestId) meta.requestId = draft.requestId;
   if (draft.model !== undefined) meta.model = draft.model;
   if (draft.permissionMode !== undefined) meta.permissionMode = draft.permissionMode;
   if (draft.temporary === true) meta.temporary = true;

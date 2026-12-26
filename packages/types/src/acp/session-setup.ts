@@ -34,6 +34,8 @@ export const NewSessionMetaSchema = z
     inputFolders: z.array(z.string()).optional(),
     /** The task the session is for, as a `TaskKey`. The chat keeps it. */
     taskKey: z.string().optional(),
+    /** Names the request (1 to 128 characters): sending it again returns the session it made, unless that one was archived. */
+    requestId: z.string().optional(),
   })
   .loose();
 export type NewSessionMeta = z.infer<typeof NewSessionMetaSchema>;

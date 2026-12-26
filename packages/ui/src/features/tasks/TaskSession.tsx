@@ -1,6 +1,7 @@
 import { useSessionRequest } from '../needs-you/use-session-request';
 import { useStartingTask, useTaskStart } from './use-task-start';
 import { patchDraftConfig } from '../sessions/runtime/draft-config';
+import { draftOfRequest } from '../sessions/runtime/new-thread-coordinator';
 import type { TaskKey } from '@qlan-ro/mainframe-types';
 import { useAui } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
@@ -83,19 +84,16 @@ function StartDraft({ id, projectId, text, started, detail, port }: Props & { po
   const start = () =>
     run(
       id,
-      async () => {
-        let localId: string | undefined;
-        await open({
-          projectId,
-          prefill: text,
-          onPrefill: (thread) => {
-            localId = thread;
-          },
-        });
+      async (requestId) => {
+        let localId = draftOfRequest(requestId);
+        const onPrefill = (draft: string) => {
+          localId = draft;
+          patchDraftConfig(draft, { taskKey: id, requestId });
+        };
+        if (!localId) await open({ projectId, prefill: text, onPrefill });
         if (!localId) return;
-        patchDraftConfig(localId, { taskKey: id });
         const { remoteId } = await aui.threads.item({ id: localId }).initialize();
-        return { chatId: remoteId };
+        return { chatId: remoteId, initialMessage: text };
       },
       started,
     );

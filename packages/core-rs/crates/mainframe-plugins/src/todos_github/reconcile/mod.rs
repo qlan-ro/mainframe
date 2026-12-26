@@ -128,15 +128,7 @@ pub fn reconcile(
         &mut report_rows,
     );
 
-    let body = fields::reconcile_scalar(fields::ScalarInput {
-        field: "body",
-        local_value: &local.body,
-        remote_value: &remote.body,
-        baseline_value: &baseline.body,
-        local_at: touch.body_at.as_deref(),
-        remote_at: Some(&remote.updated_at),
-        remote_coarse: true,
-    });
+    let body = reconcile_body(local, remote, baseline, touch);
     fields::apply(
         body.clone(),
         &mut local_writes.body,
@@ -173,6 +165,23 @@ pub fn reconcile(
             labels: label_outcome.next_labels,
         },
     }
+}
+
+fn reconcile_body(
+    local: &LocalTask,
+    remote: &RemoteIssueView,
+    baseline: &Baseline,
+    touch: &TouchTimes,
+) -> fields::ScalarOutcome {
+    fields::reconcile_scalar(fields::ScalarInput {
+        field: "body",
+        local_value: &local.body,
+        remote_value: &remote.body,
+        baseline_value: &baseline.body,
+        local_at: touch.body_at.as_deref(),
+        remote_at: Some(&remote.updated_at),
+        remote_coarse: true,
+    })
 }
 
 fn reconcile_title(

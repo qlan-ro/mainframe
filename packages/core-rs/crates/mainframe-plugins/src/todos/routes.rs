@@ -9,6 +9,7 @@ use std::sync::Arc;
 use axum::extract::{Json, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use mainframe_types::ids::is_request_id;
 use mainframe_types::task_key::todo_key;
 use mainframe_types::time::now_iso8601;
 use serde_json::{Value, json};
@@ -186,6 +187,10 @@ pub(super) async fn start_session(
     let Some(project_id) = body.get("projectId").and_then(Value::as_str) else {
         return bad_request("projectId required");
     };
+    let request_id = body.get("requestId").and_then(Value::as_str);
+    if !request_id.is_none_or(is_request_id) {
+        return bad_request("requestId must have 1 to 128 characters");
+    }
     if !ctx.chats.can_create_chat() {
         return json_response(
             StatusCode::FORBIDDEN,
@@ -199,6 +204,7 @@ pub(super) async fn start_session(
     let args = CreateChatArgs {
         project_id: project_id.to_string(),
         task_key: Some(todo_key(&todo.id)),
+        request_id: request_id.map(str::to_owned),
         ..Default::default()
     };
     match ctx.chats.create_chat(args).await {

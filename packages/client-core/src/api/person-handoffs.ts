@@ -61,6 +61,8 @@ export type HandoffArrival =
       adapterId: string;
       branch: string | null;
       remote: MoveRemote['remote'];
+      /** New files its owner kept back. */
+      leftOut: string[];
       fingerprint: string;
     };
 export type TakeOverReceipt = Pick<MoveLink, 'projectId' | 'moveId' | 'fingerprint'>;

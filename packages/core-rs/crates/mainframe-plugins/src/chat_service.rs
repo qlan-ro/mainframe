@@ -21,6 +21,8 @@ pub struct CreateChatArgs {
     pub permission_mode: Option<String>,
     /// The task the chat is for.
     pub task_key: Option<String>,
+    /// Names the request, so its repeat returns the chat it made.
+    pub request_id: Option<String>,
 }
 
 pub struct ChatService {
@@ -68,14 +70,17 @@ impl ChatService {
             model,
             permission_mode,
             task_key: args.task_key,
+            request_id: args.request_id,
             ..Default::default()
         };
-        let chat = self
+        let (chat, created) = self
             .host_db
             .create_chat(new_chat, plan_mode.as_deref() == Some("true"))
             .await?;
         let chat_id = chat.id.clone();
-        (self.emit)(DaemonEvent::ChatCreated { chat, source: None });
+        if created {
+            (self.emit)(DaemonEvent::ChatCreated { chat, source: None });
+        }
         Ok(chat_id)
     }
 

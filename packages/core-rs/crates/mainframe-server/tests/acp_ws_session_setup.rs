@@ -131,13 +131,14 @@ async fn session_new_refuses_a_setup_it_cannot_honour() {
 }
 
 #[tokio::test]
-async fn a_session_started_for_a_task_says_so_on_its_chat() {
+async fn a_session_started_for_a_task_says_so_on_its_chat_and_a_repeat_returns_it() {
     let facade = mock_server().await;
     let (mut ws, _) = connect(&facade, json!({})).await;
-    let meta =
-        json!({ "_mainframe.dev": { "projectId": facade.project_id, "taskKey": "todo:t1" } });
-    let params = json!({ "cwd": facade.cwd(), "_meta": meta });
-    let reply = request(&mut ws, 1, "session/new", params).await;
+    let meta = json!({ "projectId": facade.project_id, "taskKey": "todo:t1", "requestId": "r1" });
+    let params = json!({ "cwd": facade.cwd(), "_meta": { "_mainframe.dev": meta } });
+    let reply = request(&mut ws, 1, "session/new", params.clone()).await;
+    let repeated = request(&mut ws, 2, "session/new", params).await;
+    assert_eq!(repeated["result"], reply["result"]);
     let session = reply["result"]["sessionId"].as_str().unwrap().to_owned();
     let chats = &facade.server.ctx.core.db;
     let chat = chats.call(move |db| db.chats.get(&session)).await.unwrap();

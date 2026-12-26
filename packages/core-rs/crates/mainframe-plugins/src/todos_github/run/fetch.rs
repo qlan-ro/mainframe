@@ -65,13 +65,7 @@ pub(super) async fn plan_pair(
         Err(err) => return handle_port_error(ctx, pair, err).await.map(|_| None),
     };
 
-    let baseline = Baseline {
-        title: pair.base_title.clone(),
-        body: pair.base_body.clone(),
-        state: pair.base_state.clone(),
-        reason: pair.base_reason,
-        labels: pair.base_labels.clone(),
-    };
+    let baseline = baseline_of(pair);
 
     let field_times = if needs_field_times(&local, &baseline, &issue) {
         match ctx
@@ -106,6 +100,16 @@ pub(super) async fn plan_pair(
     );
 
     Ok(Some((local, plan)))
+}
+
+fn baseline_of(pair: &store::Pair) -> Baseline {
+    Baseline {
+        title: pair.base_title.clone(),
+        body: pair.base_body.clone(),
+        state: pair.base_state.clone(),
+        reason: pair.base_reason,
+        labels: pair.base_labels.clone(),
+    }
 }
 
 fn remote_view(issue: IssueSnapshot, field_times: IssueFieldTimes) -> reconcile::RemoteIssueView {

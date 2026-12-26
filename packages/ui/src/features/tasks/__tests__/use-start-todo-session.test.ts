@@ -7,13 +7,17 @@ const reload = vi.fn<() => Promise<void>>();
 const switchToThread = vi.fn<(id: string) => Promise<void>>();
 const setText = vi.fn<(text: string) => void>();
 const addAttachment = vi.fn<(file: File) => Promise<void>>();
+let composerText = '';
 
 vi.mock('@assistant-ui/react', () => ({
-  useAui: () => ({ threads: { reload, switchToThread }, composer: { setText, addAttachment } }),
+  useAui: () => ({
+    threads: { reload, switchToThread },
+    composer: { setText, addAttachment, getState: () => ({ text: composerText }) },
+  }),
 }));
 
-const listChats = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/api/chats', () => ({ listChats }));
+const getChat = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/chats', () => ({ getChat }));
 
 vi.mock('@/lib/api/todos', () => ({
   startTodoSession: vi.fn(),
@@ -33,9 +37,12 @@ import { getAttachment, listAttachments, moveTodo, startTodoSession } from '@/li
 import { mfToast } from '@/lib/toast';
 
 const PORT = 31415;
+const requestIds = () => vi.mocked(startTodoSession).mock.calls.map(([, , , requestId]) => requestId);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  composerText = '';
+  getChat.mockResolvedValue({ id: 'chat-9' });
   reload.mockResolvedValue(undefined);
   switchToThread.mockResolvedValue(undefined);
   addAttachment.mockResolvedValue(undefined);
@@ -49,7 +56,7 @@ describe('useStartTodoSession', () => {
     await result.current('todo-1', 'proj-1', 'open');
 
     expect(moveTodo).toHaveBeenCalledWith(PORT, 'todo-1', 'in_progress');
-    expect(startTodoSession).toHaveBeenCalledWith(PORT, 'todo-1', 'proj-1');
+    expect(startTodoSession).toHaveBeenCalledWith(PORT, 'todo-1', 'proj-1', expect.any(String));
     expect(reload).toHaveBeenCalledTimes(1);
     expect(switchToThread).toHaveBeenCalledWith('chat-9');
     expect(setText).toHaveBeenCalledWith('Implement the thing');
@@ -63,10 +70,38 @@ describe('useStartTodoSession', () => {
     expect(moveTodo).not.toHaveBeenCalled();
     expect(startTodoSession).toHaveBeenCalledOnce();
     expect(mfToast.error).toHaveBeenCalled();
-    listChats.mockResolvedValueOnce([{ id: 'recovered', taskKey: 'todo:todo-2' }]);
+  });
+
+  it('repeats a start whose reply was lost under the same request id, and a later start under a new one', async () => {
+    vi.mocked(startTodoSession).mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useStartTodoSession(PORT));
+    const start = () => result.current('todo-3', 'proj-1');
     await start();
-    expect(switchToThread).toHaveBeenCalledWith('recovered');
-    expect(startTodoSession).toHaveBeenCalledOnce();
+    await start();
+    expect(setText).toHaveBeenCalledExactlyOnceWith('Implement the thing');
+    await start();
+    const [lost, retry, later] = requestIds();
+    expect(retry).toBe(lost);
+    expect(later).not.toBe(lost);
+  });
+
+  it('starts another session when the one of a lost reply is already in use', async () => {
+    vi.mocked(startTodoSession)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ chatId: 'used', initialMessage: 'Implement the thing' });
+    getChat.mockResolvedValue({ id: 'used', claudeSessionId: 'session-1' });
+    const { result } = renderHook(() => useStartTodoSession(PORT));
+    await result.current('todo-4', 'proj-1');
+    await result.current('todo-4', 'proj-1');
+    expect(switchToThread).toHaveBeenCalledExactlyOnceWith('chat-9');
+    expect(new Set(requestIds()).size).toBe(2);
+  });
+
+  it('keeps what was typed in the session above its first message', async () => {
+    composerText = 'Use the new API';
+    const { result } = renderHook(() => useStartTodoSession(PORT));
+    await result.current('todo-1', 'proj-1');
+    expect(setText).toHaveBeenCalledWith('Use the new API\n\nImplement the thing');
   });
 
   it('prefills the composer only AFTER the thread switch resolves (no race)', async () => {

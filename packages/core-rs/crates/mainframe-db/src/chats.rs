@@ -9,6 +9,7 @@ pub(crate) use private_fork::moved_from;
 mod query;
 mod recent;
 mod release_forks;
+mod requests;
 mod result;
 pub(crate) mod row;
 mod task_links;
@@ -160,8 +161,8 @@ impl ChatsRepository {
         };
         let (bound_project_path, input_folders) = crate::project_folders::bound_folders(new_chat)?;
         tx.execute(
-            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, bound_project_path, input_folders, vendor_store, task_key) \
-             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, bound_project_path, input_folders, vendor_store, task_key, request_id) \
+             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             rusqlite::params![
                 id,
                 new_chat.adapter_id,
@@ -177,6 +178,7 @@ impl ChatsRepository {
                 input_folders,
                 store.as_str(),
                 new_chat.task_key,
+                new_chat.request_id,
             ],
         )?;
         if store == VendorStore::Owner {

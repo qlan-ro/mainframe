@@ -2,12 +2,11 @@
 //! "absent" everywhere and a non-string `body`/`milestone` as absent; serde
 //! reproduces that so the 400 contract is unchanged.
 
+use mainframe_types::ids::is_request_id;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use super::types::{KnownValue, TodoPriority, TodoResolution, TodoStatus, TodoType};
-
-const MAX_REQUEST_ID_CHARS: usize = 128;
 
 fn null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
@@ -63,9 +62,7 @@ impl CreateTodo {
             && input.status.is_known()
             && input.type_field.is_known()
             && input.priority.is_known()
-            && input.request_id.as_ref().is_none_or(|id| {
-                !id.trim().is_empty() && id.chars().count() <= MAX_REQUEST_ID_CHARS
-            });
+            && input.request_id.as_deref().is_none_or(is_request_id);
         valid.then_some(input)
     }
 }

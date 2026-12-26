@@ -1,13 +1,13 @@
-import { useContext } from 'react';
-import { TaskSessions } from './task-sessions';
-import { listChats } from '@/lib/api/chats';
 import { guardedLocalStorage as storage } from '@/lib/guarded-storage';
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { create } from 'zustand';
 import type { TaskKey } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { getChat } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
+import { joinText } from '../chat/composer/draft-content/draft-rest';
+import { readLiveComposerState } from '../chat/composer/read-live-composer-state';
 
 const busy = create<Record<string, boolean>>(() => ({}));
 const scope = (key: TaskKey) => JSON.stringify([getActiveDaemon().id, key]);
@@ -22,36 +22,40 @@ interface Started {
   images?: File[];
 }
 
-async function resumeStart(port: number, key: TaskKey, name: string): Promise<Started | undefined> {
-  const raw = storage.getItem(name);
-  if (!raw) return;
-  const previous: string[] = JSON.parse(raw);
-  const sessions = await listChats(port);
-  const match = sessions.find((chat) => chat.taskKey === key && !previous.includes(chat.id));
-  if (match) return { chatId: match.id };
+type Create = (requestId: string) => Promise<Started | undefined>;
+
+/** A start that never finished keeps its id, so trying again finds the session it may have made. */
+async function createOnce(port: number, name: string, create: Create): Promise<Started | undefined> {
+  const kept = storage.getItem(name);
+  const requestId = kept ?? crypto.randomUUID();
+  storage.setItem(name, requestId);
+  const made = await create(requestId);
+  if (!kept || !made) return made;
+  const inUse = (await getChat(port, made.chatId)).claudeSessionId !== undefined;
+  if (!inUse) return made;
+  storage.removeItem(name);
+  return createOnce(port, name, create);
 }
 
 export function useTaskStart(port: number) {
-  const known = useContext(TaskSessions);
   const aui = useAui();
   return useCallback(
-    async (key: TaskKey, createSession: () => Promise<Started | undefined>, update?: () => Promise<void>) => {
+    async (key: TaskKey, createSession: Create, update?: () => Promise<void>) => {
       const id = scope(key);
       if (busy.getState()[id]) return;
       busy.setState({ [id]: true });
       let created = false;
       try {
         const name = 'mf-start-task:' + id;
-        const recovered = await resumeStart(port, key, name);
-        if (id !== scope(key)) return;
-        if (!recovered) storage.setItem(name, JSON.stringify(known.get(key) ?? []));
-        const result = recovered ?? (await createSession());
+        const result = await createOnce(port, name, createSession);
         if (!result || id !== scope(key)) return;
         created = true;
         const { chatId, initialMessage, images } = result;
         await aui.threads.reload();
         await aui.threads.switchToThread(chatId);
-        if (initialMessage !== undefined) aui.composer.setText(initialMessage);
+        const typed = readLiveComposerState(aui.composer).text;
+        if (initialMessage !== undefined && !typed.endsWith(initialMessage))
+          aui.composer.setText(joinText(typed, initialMessage));
         for (const image of images ?? [])
           await aui.composer.addAttachment(image).catch(() => mfToast.error('Couldn’t attach an image'));
         storage.removeItem(name);
@@ -62,6 +66,6 @@ export function useTaskStart(port: number) {
         busy.setState({ [id]: false });
       }
     },
-    [aui, known, port],
+    [aui, port],
   );
 }

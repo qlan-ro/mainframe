@@ -24,6 +24,7 @@ export const arrivedChat: HandoffArrival = {
   adapterId: 'claude',
   branch: 'fix/checkout-total',
   remote: { name: 'origin', url: 'https://example.com/north.git' },
+  leftOut: [],
   fingerprint: FINGERPRINT,
 };
 export const heldChat = (over: Partial<IncomingHandoff> = {}): IncomingHandoff => ({

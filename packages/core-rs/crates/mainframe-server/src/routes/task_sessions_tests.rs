@@ -3,7 +3,9 @@
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
-use crate::routes::route_test_support::{RouteClient, create_chat, new_chat};
+use crate::chat_test_support::StubAdapter;
+use crate::ctx::AppCtx;
+use crate::routes::route_test_support::{RouteClient, create_chat, create_project, new_chat};
 
 const IMPORT: &str = "POST /api/task-sessions/import";
 
@@ -66,4 +68,44 @@ async fn an_imported_list_links_only_chats_that_exist_and_have_no_task() {
 
     let bad = json!({ "links": [{ "taskKey": "t1", "chatId": open.id }] });
     assert_eq!(client.send(IMPORT, bad).await.0, StatusCode::BAD_REQUEST);
+}
+
+/// A daemon on the store at `dir`, as after a restart.
+async fn daemon_at(dir: &std::path::Path) -> RouteClient {
+    let file = dir.join("mainframe.db");
+    let store = crate::Db::spawn(move || mainframe_db::DatabaseManager::open(&file)).unwrap();
+    let ctx = AppCtx::test_builder(store, dir.join("data"))
+        .build()
+        .unwrap();
+    ctx.core
+        .adapter_registry
+        .register(StubAdapter::new("claude", false));
+    RouteClient::start(std::sync::Arc::new(ctx)).await
+}
+
+#[tokio::test]
+async fn a_repeated_request_for_a_session_finds_the_one_it_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = daemon_at(dir.path()).await;
+    let project = create_project(&client.ctx, "default").await;
+    let body = json!({
+        "projectId": project.id, "adapterId": "claude", "taskKey": "todo:t1", "requestId": "start-1",
+    });
+    let create = async |client: &RouteClient| {
+        let chat = client.data("POST /api/chats", &body).await;
+        assert_eq!(chat["taskKey"], "todo:t1");
+        chat["id"].as_str().unwrap().to_owned()
+    };
+    let (first, second) = tokio::join!(create(&client), create(&client));
+    assert_eq!(first, second, "two requests at once");
+    drop(client);
+
+    let client = daemon_at(dir.path()).await;
+    assert_eq!(create(&client).await, first, "after a restart");
+    let listed = client.data("GET /api/chats", "").await;
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+
+    let archive = format!("POST /api/chats/{first}/archive");
+    assert!(client.send(&archive, "{}").await.0.is_success());
+    assert_ne!(create(&client).await, first, "an archived session is over");
 }

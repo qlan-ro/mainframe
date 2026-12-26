@@ -10,6 +10,7 @@ import type {
   PrivateForkRow,
   ProjectClone,
   TagColor,
+  TaskKey,
 } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
@@ -81,6 +82,8 @@ export type MovedState = {
   pullRequests: DetectedPr[];
   /** `row` counts the conversation's rows from 0. */
   bookmarks: { row: number; excerpt: string; turnTime: number }[];
+  /** The task the chat was started for. */
+  taskKey?: TaskKey;
 };
 type Stage = {
   manifest: Manifest;

@@ -51,6 +51,9 @@ pub struct NewSessionMeta {
     /// The task the session is for (`crate::task_key`). The chat keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_key: Option<String>,
+    /// Names the request, so sending it again returns the session it made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
 }
 
 /// `_meta["_mainframe.dev"]` on a `session/new` response and on each

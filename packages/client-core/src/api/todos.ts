@@ -93,11 +93,12 @@ function todoRequests(http: Http, base: (port: number) => string) {
     port: number,
     id: string,
     projectId: string,
+    requestId?: string,
   ): Promise<{ chatId: string; initialMessage: string }> =>
     http.requestPlugin<{ chatId: string; initialMessage: string }>(
       'POST',
       `${base(port)}/${encodeURIComponent(id)}/start-session`,
-      { projectId },
+      { projectId, requestId },
     );
 
   return { listTodos, createTodo, updateTodo, moveTodo, deleteTodo, startTodoSession };

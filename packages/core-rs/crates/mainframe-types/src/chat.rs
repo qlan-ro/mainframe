@@ -66,6 +66,8 @@ pub struct NewChat {
     pub input_folders: Vec<String>,
     /// See `Chat::task_key`.
     pub task_key: Option<String>,
+    /// Names the request, so its repeat finds the chat it made.
+    pub request_id: Option<String>,
 }
 
 /// Per-chat / per-session tuning override. Tri-state per field:
