@@ -7,12 +7,15 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Hint } from '../hint';
+import { FadeLabel } from '../fade-label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../tabs';
 import { TruncatedWithTooltip } from '../truncated-with-tooltip';
 
 const tooltip = () => screen.queryByRole('tooltip');
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -169,4 +172,114 @@ it('does not repeat a visible button label', () => {
   );
   fireEvent.focus(screen.getByRole('button'));
   expect(tooltip()).toBeNull();
+});
+
+/** Gives every label one width, as a sidebar the person drags does. */
+function sizeLabels() {
+  let width = 300;
+  const measured: ((entries: []) => void)[] = [];
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private measure: (entries: []) => void) {}
+      observe(element: HTMLElement) {
+        if (element.dataset.slot === 'fade-label') measured.push(this.measure);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(200);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+  return (next: number) =>
+    act(() => {
+      width = next;
+      for (const measure of measured) measure([]);
+    });
+}
+
+it('opens nothing for names the pointer rested on before they were cut off', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const resize = sizeLabels();
+  render(['ledger', 'atlas'].map((name) => <FadeLabel key={name}>{name}</FadeLabel>));
+  for (const name of ['ledger', 'atlas']) {
+    await user.hover(screen.getByText(name));
+    await act(() => vi.advanceTimersByTimeAsync(600));
+  }
+  await user.unhover(screen.getByText('atlas'));
+  resize(100);
+  expect(tooltip()).toBeNull();
+  await user.hover(screen.getByText('ledger'));
+  await act(() => vi.advanceTimersByTimeAsync(600));
+  expect(tooltip()).toHaveTextContent('ledger');
+  resize(300);
+  expect(tooltip()).toBeNull();
+  resize(100);
+  expect(tooltip()).toBeNull();
+});
+
+it('opens a cut-off name with its own control, one at a time, and not with the page around it', async () => {
+  const user = userEvent.setup();
+  sizeLabels()(100);
+  render(
+    <Tabs defaultValue="members">
+      <TabsList>
+        <TabsTrigger value="members">Members</TabsTrigger>
+      </TabsList>
+      <TabsContent value="members">
+        <FadeLabel>librarian@example.test</FadeLabel>
+        <button>
+          <FadeLabel>reviewer@example.test</FadeLabel>
+        </button>
+        <div role="listitem" tabIndex={0}>
+          <FadeLabel>editor@example.test</FadeLabel>
+        </div>
+      </TabsContent>
+    </Tabs>,
+  );
+  await user.tab();
+  await user.tab();
+  expect(screen.getByRole('tabpanel')).toHaveFocus();
+  expect(tooltip()).toBeNull();
+  for (const name of ['librarian', 'reviewer', 'editor']) {
+    await user.tab();
+    expect(tooltip()).toHaveTextContent(name);
+  }
+});
+
+it('opens no label for a row that takes the focus from a press', async () => {
+  const user = userEvent.setup();
+  sizeLabels()(100);
+  render(
+    <button>
+      <FadeLabel>Reconcile the November export</FadeLabel>
+    </button>,
+  );
+  await user.click(screen.getByRole('button'));
+  expect(screen.getByRole('button')).toHaveFocus();
+  expect(tooltip()).toBeNull();
+});
+
+it('shows one card at a time while the pointer goes down a list', async () => {
+  vi.useFakeTimers();
+  render(
+    <TooltipProvider>
+      {['First', 'Second'].map((name) => (
+        <HoverCard key={name}>
+          <HoverCardTrigger>{name}</HoverCardTrigger>
+          <HoverCardContent>{name} details</HoverCardContent>
+        </HoverCard>
+      ))}
+    </TooltipProvider>,
+  );
+  const [first, second] = [screen.getByText('First'), screen.getByText('Second')];
+  fireEvent.pointerOver(first, { pointerType: 'mouse' });
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(screen.getByText('First details')).toBeInTheDocument();
+  fireEvent.pointerOut(first, { pointerType: 'mouse' });
+  fireEvent.pointerOver(second, { pointerType: 'mouse' });
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(screen.getByText('Second details')).toBeInTheDocument();
+  expect(screen.queryByText('First details')).toBeNull();
 });
