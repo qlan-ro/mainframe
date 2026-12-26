@@ -258,7 +258,7 @@ it('folds distant unchanged lines and opens them with Enter', async () => {
   disk['b.ts'] = unchanged + '\nnew';
   git.getWorkingDiff.mockResolvedValue({ original: unchanged + '\nold', modified: disk['b.ts'] });
   await click('review-file-row-b.ts');
-  const buttons = await screen.findAllByRole('button', { name: /unchanged lines/ });
+  const buttons = await screen.findAllByRole('button', { name: /lines not changed/ });
   const firstLine = () =>
     Array.from(document.querySelectorAll('.cm-line')).filter((line) => line.textContent === 'context 1');
   expect(firstLine()).toHaveLength(0);
@@ -271,7 +271,7 @@ it('keeps the middle of a comment visible between two changed lines', async () =
   disk['b.ts'] = 'start\n' + middle + '\nend';
   git.getWorkingDiff.mockResolvedValue({ original: 'before\n' + middle + '\nafter', modified: disk['b.ts'] });
   await click('review-file-row-b.ts');
-  fireEvent.keyDown((await screen.findAllByRole('button', { name: /unchanged lines/ }))[0]!, { key: 'Enter' });
+  fireEvent.keyDown((await screen.findAllByRole('button', { name: /lines not changed/ }))[0]!, { key: 'Enter' });
   const view = EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-merge-b')!)!;
   act(() => view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } }));
   fireEvent.keyDown(view.contentDOM, { key: 'Enter', keyCode: 13 });

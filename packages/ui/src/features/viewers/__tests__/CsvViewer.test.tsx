@@ -126,5 +126,5 @@ it('opens a row with Enter and offers a comment on its original lines', () => {
   fireEvent.keyDown(screen.getByTestId('csv-row-2'), { key: 'Enter' });
   expect(screen.getAllByRole('definition')[1]).toHaveTextContent('one two');
   fireEvent.click(screen.getByTestId('csv-add-comment'));
-  expect(screen.getByText('L2–3')).toBeInTheDocument();
+  expect(screen.getByText(/^L2–3 /)).toBeInTheDocument();
 });

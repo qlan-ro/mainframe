@@ -3,6 +3,7 @@ import { StateField, StateEffect } from '@codemirror/state';
 import type { EditorState, Extension } from '@codemirror/state';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { commentField } from './comment-gutter-state';
+import { commentRange, draggedLinesField, dragLines } from './comment-range';
 import { resolveCommentRange } from './resolve-comment-range';
 
 // ── Hovered-line StateField ──────────────────────────────────────────────────
@@ -20,6 +21,9 @@ const hoveredLineField = StateField.define<number | null>({
     return value;
   },
 });
+
+/** The line that shows the button. */
+const shownLine = (state: EditorState) => state.field(draggedLinesField)?.end ?? state.field(hoveredLineField);
 
 // ── GutterMarker for the hovered line (comment button) ────────────────────────
 
@@ -81,15 +85,8 @@ export class AddCommentMarker extends GutterMarker {
       if (event.button !== 0) return;
       event.preventDefault();
       event.stopPropagation();
-      window.addEventListener(
-        'mouseup',
-        (up) => {
-          if (!view.dom.isConnected) return;
-          const pos = view.posAtCoords({ x: view.contentDOM.getBoundingClientRect().left + 1, y: up.clientY });
-          this.onAdd(this.line, pos == null ? this.line : view.state.doc.lineAt(pos).number);
-        },
-        { once: true },
-      );
+      if (this.commentId) this.onAdd(this.line);
+      else dragLines(view, this.line, (end) => this.onAdd(this.line, end));
     });
     btn.addEventListener('click', (e) => {
       if (e.detail !== 0) return;
@@ -189,6 +186,7 @@ export function buildCommentGutter(callbacks: CommentGutterCallbacks): Extension
     hoveredLineField,
     commentField,
     visibleWidth,
+    commentRange,
     commentOnEnter(callbacks),
     // Track hovered line number via domEventHandlers on the scroller.
     EditorView.domEventHandlers({
@@ -223,11 +221,11 @@ export function buildCommentGutter(callbacks: CommentGutterCallbacks): Extension
       lineMarker(view, line) {
         const lineInfo = view.state.doc.lineAt(line.from);
         const hit = commentOnLine(view.state, lineInfo.number);
-        const hoveredLine = view.state.field(hoveredLineField);
-        const visible = hoveredLine === lineInfo.number;
+        const visible = shownLine(view.state) === lineInfo.number;
         const onPress = hit ? () => onOpenComment(hit.id) : onAddComment;
         return new AddCommentMarker(lineInfo.number, onPress, visible, hit?.id);
       },
+      lineMarkerChange: ({ startState, state }) => shownLine(startState) !== shownLine(state),
     }),
     EditorView.theme({
       '.cm-comment-widget-host': {

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { EditorView } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
 import { addCommentEffect, buildCommentGutter, commentField } from './comment-gutter';
+import { setOpenComments } from './comment-range';
 import { useFileNotes, type UseFileNotesResult } from './use-file-notes';
 import { InlineCommentWidget } from './InlineCommentWidget';
 import { resolveCommentRange } from './resolve-comment-range';
@@ -58,6 +59,10 @@ export function useCommentGutter({
 
   const { dropBlank } = model;
   useEffect(() => dropBlank, [dropBlank]);
+
+  useEffect(() => {
+    view?.dispatch({ effects: setOpenComments.of(portalEntries.map(({ commentId }) => commentId)) });
+  }, [view, portalEntries]);
 
   const commentsBar = !injectedModel && enableComments ? <MessageNotesBar /> : null;
   const portals = useNoteRows(view, widgets, model, portalEntries, closePortal, onOpenComment);
