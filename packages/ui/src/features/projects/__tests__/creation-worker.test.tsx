@@ -30,6 +30,7 @@ it('browses and retries a clone on the chosen worker without switching early or 
   let fail!: () => void;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const { hostname, pathname } = new URL(url);
+    if (pathname.endsWith('/recent-folders')) return result({ folders: [] });
     if (hostname !== 'studio.example') return result([]);
     if (pathname.endsWith('/browse'))
       return result({ path: '/home', entries: [{ name: 'repo', path: '/home/repo', type: 'directory' }] });
@@ -56,7 +57,7 @@ it('browses and retries a clone on the chosen worker without switching early or 
   await user.click(get('directory-picker-cancel'));
   await user.click(get('project-clone'));
   fireEvent.change(get('project-clone-url'), { target: { value: 'dev@example.org:repo' } });
-  await user.click(get('project-clone-start'));
+  await user.click(get('project-create'));
   await waitFor(() => expect(fail).toBeDefined());
   await user.keyboard('{Escape}');
   expect(close).not.toHaveBeenCalled();
@@ -66,7 +67,7 @@ it('browses and retries a clone on the chosen worker without switching early or 
   fireEvent.change(get('project-clone-folder'), { target: { value: '~/other' } });
   expect(get('project-clone-url')).toHaveValue('dev@example.org:repo');
   const first = fail;
-  await user.click(get('project-clone-start'));
+  await user.click(get('project-create'));
   await waitFor(() => expect(fail).not.toBe(first));
   await act(async () => fail());
   expect(await screen.findByRole('alert')).toHaveTextContent('~/other already exists.');

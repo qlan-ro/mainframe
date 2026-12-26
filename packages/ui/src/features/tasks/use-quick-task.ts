@@ -2,8 +2,9 @@ import { useEffect, type ClipboardEvent } from 'react';
 import { mfToast } from '@/lib/toast';
 import { uploadAttachment, type Todo } from '@/lib/api/todos';
 import { readBase64 } from './sidebar/use-task-attachments';
-import { selectProjectTodos, useTodosStore } from './use-todos-store';
+import { projectTodosKey, selectProjectTodos, useTodosStore } from './use-todos-store';
 import { useTasksModal } from './use-tasks-modal';
+import { plainLines } from './quick-lines';
 import { emptyDraft, type useQuickDraft } from './quick-draft';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 const EMPTY = { title: '', body: '' };
@@ -19,11 +20,8 @@ interface Options {
 }
 
 function suggestions(fields: typeof EMPTY, todos: readonly Todo[]) {
-  const titles = fields.title
-    .split(/\r?\n/)
-    .map((line) => line.trim().replace(/^(?:[-*+•]|\d+[.)])\s+/, ''))
-    .filter(Boolean);
-  const batch = titles.length > 1;
+  const titles = plainLines(fields.title);
+  const batch = fields.title.includes('\n');
   const terms = fields.title
     .toLowerCase()
     .split(/\s+/)
@@ -74,7 +72,7 @@ async function createLine(port: number, projectId: string, title: string, body: 
       { projectId, title, requestId, body: body.trim() || undefined, type: 'feature', priority: 'medium' },
       projectId,
     );
-  return task.id;
+  return task;
 }
 
 function saveTask({ storage, port, projectId, projectName, onClose }: Options, titles: string[], blocked: boolean) {
@@ -89,12 +87,15 @@ function saveTask({ storage, port, projectId, projectName, onClose }: Options, t
   return async function submit() {
     if (!titles.length || store.getState().saving || store.getState().reading || blocked || !projectId) return;
     store.setState({ saving: true });
-    let id = created;
+    const known = useTodosStore.getState().entries[projectTodosKey(projectId)]?.todos;
+    const kept = created ? { id: created, number: known?.find((t) => t.id === created)?.number } : undefined;
+    let task: { id: string; number?: number } | undefined = kept;
     try {
       for (const [index, title] of titles.entries()) {
         await change({ project: projectId });
         if (!active()) return;
-        id = created ?? (await createLine(port, projectId, title, fields.body, current().requestId));
+        task = kept ?? (await createLine(port, projectId, title, fields.body, current().requestId));
+        const { id } = task;
         if (batch)
           await change({
             ...emptyDraft(),
@@ -108,11 +109,12 @@ function saveTask({ storage, port, projectId, projectName, onClose }: Options, t
           await change({ pending: current().pending.filter((f) => f.id !== fileId) });
         }
       }
-      const last = id;
+      const last = task?.id;
       await change(emptyDraft());
       if (!active()) return;
       onClose();
-      mfToast.success(`Added ${titles.length === 1 ? 'a task' : titles.length + ' tasks'} to ${projectName}`, {
+      const what = batch ? `${titles.length} tasks` : task?.number ? `Task #${task.number}` : 'Task';
+      mfToast.success(`${what} added to ${projectName}`, {
         action:
           last && !batch
             ? { label: 'Open', onClick: () => useTasksModal.getState().openEdit({ projectId, todoId: last }) }
@@ -120,7 +122,7 @@ function saveTask({ storage, port, projectId, projectName, onClose }: Options, t
       });
     } catch {
       mfToast.error(
-        pending.length && id
+        pending.length && task
           ? 'Task saved. Retry to attach the remaining images.'
           : 'Couldn’t create the task. Try again.',
       );

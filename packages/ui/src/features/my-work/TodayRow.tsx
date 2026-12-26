@@ -4,7 +4,6 @@ import { PersonalSession } from '../tasks/PersonalSession';
 import { selectProjectTodos, useTodosStore } from '../tasks/use-todos-store';
 import { useTasksModal } from '../tasks/use-tasks-modal';
 import { useId, useState } from 'react';
-import { TeamCheck } from './TeamCheck';
 import { TaskSession } from '../tasks/TaskSession';
 import { IssueSession } from '../tasks/shared/IssueSession';
 import { XIcon } from 'lucide-react';
@@ -16,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { OverviewRow, projectLane } from '../projects/page/OverviewRow';
 import type { Assignment } from './assignments';
 import type { TodayItem } from './my-work-storage';
-import { PersonalItemForm } from './PersonalItemForm';
+import { PersonalItemEdit } from './PersonalItemEdit';
 
 interface RowActionProps {
   hint: string;
@@ -49,6 +48,8 @@ interface Props {
   projects: Project[];
   /** The shared task an item stands for. */
   task?: Assignment;
+  /** Marks the shared task done or open for everyone. Absent while that can't be sent. */
+  tick?: (done: boolean) => void;
   /** Stands in for the title of a shared task this person can't see now. */
   missingTask: string;
   openTask: (task: Assignment) => void;
@@ -61,13 +62,14 @@ function textOf({ item, projects, task, missingTask }: Pick<Props, 'item' | 'pro
   return { title: item.title, project: projects.find((p) => p.id === item.projectId)?.name };
 }
 
-export function TodayRow({ item, projects, task, missingTask, openTask, update, remove }: Props) {
+export function TodayRow({ item, projects, task, tick, missingTask, openTask, update, remove }: Props) {
   const own = useTodosStore(selectProjectTodos(item.kind === 'personal' ? item.projectId : null));
   const todo = item.kind === 'personal' && item.todoId ? own.todos.find((t) => t.id === item.todoId) : undefined;
   const linked = item.kind === 'personal' && !!item.todoId;
   const port = useKnownDaemonPort();
   const [busy, setBusy] = useState(false);
   async function complete(done: boolean) {
+    if (task) return tick?.(done);
     if (!linked) return update({ ...item, done });
     if (port === null || !todo || busy) return;
     setBusy(true);
@@ -88,11 +90,25 @@ export function TodayRow({ item, projects, task, missingTask, openTask, update, 
     setEditing(false);
     setEdited(true);
   }
+  const locked = task ? !tick : item.kind === 'assignment' || busy || (linked && (!todo || port === null));
+  const box = (
+    <Checkbox
+      disabled={locked}
+      id={checkbox}
+      autoFocus={edited}
+      checked={item.done}
+      aria-label={`Complete ${title}`}
+      data-testid={`${testId}-complete`}
+      className="relative z-2"
+      onCheckedChange={(done) => void complete(done === true)}
+    />
+  );
   if (editing && item.kind === 'personal')
     return (
       <li data-testid={testId}>
-        <PersonalItemForm
+        <PersonalItemEdit
           item={item}
+          checkbox={box}
           projects={projects}
           cancel={closeForm}
           save={(next) => {
@@ -105,22 +121,7 @@ export function TodayRow({ item, projects, task, missingTask, openTask, update, 
   return (
     <OverviewRow
       testId={testId}
-      icon={
-        task ? (
-          <TeamCheck key={task.issue.id} task={task} testId={testId} />
-        ) : (
-          <Checkbox
-            disabled={item.kind === 'assignment' || busy || (linked && (!todo || port === null))}
-            id={checkbox}
-            autoFocus={edited}
-            checked={item.done}
-            aria-label={`Complete ${title}`}
-            data-testid={`${testId}-complete`}
-            className="relative z-2"
-            onCheckedChange={(done) => void complete(done === true)}
-          />
-        )
-      }
+      icon={box}
       title={todo?.title ?? title}
       titleClassName={cn(
         (item.done || (item.kind === 'assignment' && !task)) && 'text-muted-foreground',

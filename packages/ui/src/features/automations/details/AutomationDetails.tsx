@@ -128,7 +128,14 @@ export function AutomationDetails() {
             runId={selectedRun.id}
             onProgress={setProgress}
             onEditStep={(id, reason) =>
-              openEditor({ mode: 'edit', automationId, failure: { key: 'step:' + id, reason } })
+              openEditor({
+                mode: 'edit',
+                automationId,
+                failure: {
+                  key: 'step:' + id,
+                  failure: { reason, at: selectedRun.finishedAt ?? selectedRun.startedAt },
+                },
+              })
             }
           />
         ) : (

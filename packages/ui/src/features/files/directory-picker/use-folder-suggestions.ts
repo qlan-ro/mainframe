@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { Project } from '@qlan-ro/mainframe-types';
+import type { Project, RecentFolder } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useProjectsStore } from '@/store/projects';
 import { useRecentDirectories } from '@/store/recent-directories';
 import { workerApi, type WorkerApi } from '../../projects/placement/worker-client';
 import { folderName } from '../../projects/folder-name';
+import type { FolderGroup } from './FolderRows';
 import { useWorkerAnswers } from './use-worker-answers';
 
 const linkedFolders = (api: WorkerApi, projectId: string) => api.projectFolders(projectId);
@@ -19,14 +20,14 @@ const parentsOf = (paths: string[]) => [
 export function useFolderSuggestions(workerId: string, query: string, enabled = true) {
   const localProjects = useProjectsStore((s) => s.projects);
   const recent = useRecentDirectories((s) => (workerId === 'local' ? s.paths : s.workers[workerId]));
-  const [history, setHistory] = useState<string[]>([]);
+  const [history, setHistory] = useState<RecentFolder[]>([]);
   useEffect(() => {
     if (!enabled || workerId !== 'local') return;
     let live = true;
     void workerApi(workerId)
       .then((api) => api.recentFolders())
       .then(({ folders }) => {
-        if (live) setHistory(folders.map((f) => f.path));
+        if (live) setHistory(folders);
       })
       .catch(() => undefined);
     return () => {
@@ -49,13 +50,9 @@ export function useFolderSuggestions(workerId: string, query: string, enabled = 
     };
   }, [enabled, here, workerId]);
   const projects = here ? localProjects : remote?.id === workerId ? remote.projects : [];
-  const paths = [
-    ...new Set([
-      ...(workerId === 'local' ? history : []),
-      ...(recent ?? []),
-      ...projects.map((p) => p.path).filter(Boolean),
-    ]),
-  ];
+  const used = workerId === 'local' ? history : [];
+  const projectPaths = [...new Set(projects.map((p) => p.path).filter(Boolean))];
+  const paths = [...new Set([...used.map((f) => f.path), ...(recent ?? []), ...projectPaths])];
   const searching = enabled && !!query.trim();
   const linked = useWorkerAnswers(
     workerId,
@@ -68,5 +65,14 @@ export function useFolderSuggestions(workerId: string, query: string, enabled = 
     (path) => folderName(path).toLowerCase().includes(query.trim().toLowerCase()),
   );
   const projectOf = (path: string) => projects.find((p) => p.path === path || linked.answers.get(p.id)?.includes(path));
-  return { projects, paths, matches, projectOf, loading: linked.loading || siblings.loading };
+  const usedAt = new Map(used.map((f) => [f.path, f.lastUsedAt]));
+  const items = (list: string[]) => list.map((path) => ({ path, usedAt: usedAt.get(path) }));
+  const others = paths.filter((path) => !projectPaths.includes(path));
+  const start = [
+    { title: 'Used with Claude Code or Codex', items: items(others.filter((path) => usedAt.has(path))) },
+    { title: 'Picked before', items: items(others.filter((path) => !usedAt.has(path))) },
+    { title: 'Already a project', items: items(projectPaths) },
+  ];
+  const groups: FolderGroup[] = query.trim() ? [{ items: items(matches) }] : start.filter((g) => g.items.length);
+  return { projects, paths, groups, matches, projectOf, loading: linked.loading || siblings.loading };
 }

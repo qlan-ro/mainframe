@@ -1,8 +1,8 @@
 import { useEffect, useState, useMemo, Fragment } from 'react';
-import { Plus, Zap } from 'lucide-react';
+import { ChevronRight, Plus, Zap } from 'lucide-react';
 import { SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
-import { SectionHeader } from '@/components/ui/section-header';
+import { cn } from '@/lib/utils';
 import { RunHistory } from '../details/RunHistory';
 import { runsForAutomation } from '../data/library-cache';
 import type { AutomationRowVm } from './automation-row-view';
@@ -120,8 +120,6 @@ function Recent({ id }: { id: string }) {
   const library = libraries.all;
   const selected = useAutomationsNav((s) => s.selectedRunId);
   const select = useAutomationsNav((s) => s.selectRun);
-  const editing = useAutomationsNav((s) => s.editorTarget != null);
-  if (editing) return null;
   return (
     <RunHistory
       runs={runsForAutomation(libraries, id)}
@@ -146,6 +144,7 @@ export function Timetable({
   projects: { id: string; name: string }[];
   open: (row: AutomationRowVm) => void;
 }) {
+  const editing = useAutomationsNav((s) => s.editorTarget != null);
   const [folded, setFolded] = useState<string[]>([]);
   return groups.map((group, index) => {
     const items = rows.filter(
@@ -156,17 +155,17 @@ export function Timetable({
     return (
       <Fragment key={group}>
         {group && (
-          <SectionHeader trailing={items.length}>
-            <button
-              type="button"
-              className="focus-visible:focus-line"
-              data-testid={'automations-group-' + index}
-              aria-expanded={!closed}
-              onClick={() => setFolded(closed ? folded.filter((g) => g !== group) : [...folded, group])}
-            >
-              {group}
-            </button>
-          </SectionHeader>
+          <button
+            type="button"
+            className="mt-2 flex h-7 w-full items-center gap-1 rounded-md px-2 text-xs font-semibold text-muted-foreground focus-visible:focus-line-inset"
+            data-testid={'automations-group-' + index}
+            aria-expanded={!closed}
+            onClick={() => setFolded(closed ? folded.filter((g) => g !== group) : [...folded, group])}
+          >
+            <ChevronRight aria-hidden className={cn('size-3 transition-transform', !closed && 'rotate-90')} />
+            <span className="flex-1 text-left">{group}</span>
+            <span className="tabular-nums">{items.length}</span>
+          </button>
         )}
         {!closed &&
           items.map((row) => (
@@ -175,9 +174,10 @@ export function Timetable({
                 row={row}
                 project={projects.length > 1 ? projects.find((p) => p.id === row.projectId)?.name : undefined}
                 selected={selected === row.id}
+                showsRuns={selected === row.id && !editing}
                 onOpen={() => open(row)}
               />
-              {selected === row.id && <Recent id={row.id} />}
+              {selected === row.id && !editing && <Recent id={row.id} />}
             </Fragment>
           ))}
       </Fragment>

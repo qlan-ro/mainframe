@@ -263,9 +263,11 @@ it('a one-off is ready with the date it starts with, and cannot be created with 
 });
 
 it('opens a failed step inside a branch and clears the reason when the message changes', async () => {
-  open([inBranches([NOTIFY])], { failure: { key: 'step:n1', reason: 'The message was too long.' } });
+  open([inBranches([NOTIFY])], {
+    failure: { key: 'step:n1', failure: { reason: 'The message was too long.', at: Date.now() } },
+  });
   const field = await screen.findByTestId('automations-step-config-n1-message');
-  expect(screen.getByText('The message was too long.')).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent(/^Failed today at .+\. The message was too long\.$/);
   await userEvent.type(field, '!');
-  expect(screen.queryByText('The message was too long.')).toBeNull();
+  expect(screen.queryByText(/The message was too long/)).toBeNull();
 });

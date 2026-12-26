@@ -21,7 +21,6 @@ import { useTodosStore } from './use-todos-store';
 import { extractAllLabels, hasActiveFilters, inProjects, NO_FILTERS, sortTodos } from './todos-filters';
 import { refreshCloud } from '../cloud/workspace';
 import { confirmDeleteTask } from './confirm-delete-task';
-import { TasksEmpty } from './TasksEmpty';
 import { TasksLoadError } from './TasksLoadError';
 import { TasksFilterBar } from './TasksFilterBar';
 import { BoardEntry } from './BoardEntry';
@@ -49,6 +48,7 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
   const { load, sort, move, remove, setFilters, setSort } = useTodosStore();
   const todos = all.filter((t) => inProjects(t.project_id, filters));
   const shown = projectIds.filter((id) => inProjects(id, filters));
+  const targets = options.filter((p) => shown.includes(p.value));
   const singleProjectId = shown.length === 1 ? (shown[0] ?? null) : null;
   const { init: initSync, load: loadSync } = useGitHubSyncStore();
   const openEdit = useTasksModal((s) => s.openEdit);
@@ -77,8 +77,7 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
   // `ownShown` is already in project-list order, so the stable sort below keeps
   // that as the tie-break for equal sort keys.
   const filtered = sortTodos(ownShown, sort);
-  const nothingShown = filtered.length + sharedShown.length === 0;
-  const hidden = all.length + shared.tasks.length > 0;
+  const allHidden = filtered.length + sharedShown.length === 0 && all.length + shared.tasks.length > 0;
   const empty = todos.length === 0 && !shared.tasks.some((t) => inProjects(t.projectId, filters));
 
   const nothingLoaded = error !== null && empty;
@@ -142,20 +141,14 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
             testId="tasks-board-retry"
           />
         </div>
-      ) : nothingShown && error === null && !shared.failed ? (
-        <TasksEmpty
-          projectIds={projectIds}
-          filters={filters}
-          filtered={hidden}
-          onClearFilters={() => setFilters(NO_FILTERS)}
-        />
       ) : (
         <TaskBoardView
           port={port}
-          entry={<BoardEntry port={port} projects={options.filter((p) => shown.includes(p.value))} />}
+          entry={targets.length > 0 && <BoardEntry port={port} projects={targets} />}
           todos={filtered}
           shared={sharedShown}
           filtersActive={hasActiveFilters(filters)}
+          onClearFilters={allHidden ? () => setFilters(NO_FILTERS) : undefined}
           incomplete={error !== null || shared.failed}
           projects={projects}
           multi={multi}

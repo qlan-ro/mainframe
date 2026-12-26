@@ -4,6 +4,9 @@ import { cn } from '@/lib/utils';
 
 export const STATE_WORDS = { permission: 'Permission', question: 'Question', plan: 'Plan', failed: 'Failed' };
 export type WorkState = keyof typeof STATE_WORDS | 'working';
+type ShownState = WorkState | 'needs-you';
+
+const wordOf = (state: Exclude<ShownState, 'working'>) => (state === 'needs-you' ? 'Needs you' : STATE_WORDS[state]);
 
 const ICONS = {
   permission: Shield,
@@ -14,22 +17,18 @@ const ICONS = {
 };
 
 /** The state in the narrow rows of the sidebar, where a word would shorten the name. */
-export function StateIcon({ state }: { state: WorkState | 'needs-you' }) {
+export function StateIcon({ state }: { state: ShownState }) {
   if (state === 'working') return <StateWord state="working" />;
   const Icon = ICONS[state];
   return (
     <>
       <Icon aria-hidden className={cn('size-3.5 shrink-0', state === 'failed' ? 'text-fail' : 'text-warning')} />
-      <span className="sr-only">{state === 'needs-you' ? 'Needs you' : STATE_WORDS[state]}</span>
+      <span className="sr-only">{wordOf(state)}</span>
     </>
   );
 }
 
-export function StateWord({ state }: { state: WorkState | 'needs-you' }) {
+export function StateWord({ state }: { state: ShownState }) {
   if (state === 'working') return <Spinner aria-label="Working" className="size-3.5 shrink-0 text-live" />;
-  return (
-    <span className={state === 'failed' ? 'text-meta text-fail' : 'text-meta text-warning'}>
-      {state === 'needs-you' ? 'Needs you' : STATE_WORDS[state]}
-    </span>
-  );
+  return <span className={cn('text-meta', state === 'failed' ? 'text-fail' : 'text-warning')}>{wordOf(state)}</span>;
 }

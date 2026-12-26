@@ -1,4 +1,6 @@
 import { Button } from '@/components/ui/button';
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { invitationName } from './invitation-names';
 import type { CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -61,27 +63,33 @@ export function TeamActionDialog({
           <AlertDialogDescription>{copy?.description}</AlertDialogDescription>
         </AlertDialogHeader>
         {chooseOwner && (
-          <Select
-            value={leave.successor?.membershipId ?? ''}
-            disabled={busy}
-            onValueChange={(id) => {
-              const owner = members.find((m) => m.membershipId === id);
-              if (owner) onSelectOwner(owner);
-            }}
-          >
-            <SelectTrigger aria-label="New owner" className="w-full" data-testid="cloud-team-successor">
-              <SelectValue placeholder="New owner" />
-            </SelectTrigger>
-            <SelectContent>
-              {members
-                .filter((m) => m.membershipId !== project.membershipId)
-                .map((m) => (
-                  <SelectItem key={m.membershipId} value={m.membershipId}>
-                    {m.name}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
+          <div className="grid gap-1.5">
+            <Label htmlFor="cloud-team-successor">New owner</Label>
+            <Select
+              value={leave.successor?.membershipId ?? ''}
+              disabled={busy}
+              onValueChange={(id) => {
+                const owner = members.find((m) => m.membershipId === id);
+                if (owner) onSelectOwner(owner);
+              }}
+            >
+              <SelectTrigger id="cloud-team-successor" className="w-full" data-testid="cloud-team-successor">
+                <SelectValue placeholder="Choose a member" />
+              </SelectTrigger>
+              <SelectContent>
+                {members
+                  .filter((m) => m.membershipId !== project.membershipId)
+                  .map((m) => (
+                    <SelectItem key={m.membershipId} value={m.membershipId}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+            {leave.successor && (
+              <FieldMessage help={`${leave.successor.name} will manage members, invitations and deletion.`} />
+            )}
+          </div>
         )}
         {error && (
           <p role="alert" className="text-sm text-fail" data-testid="cloud-team-action-error">

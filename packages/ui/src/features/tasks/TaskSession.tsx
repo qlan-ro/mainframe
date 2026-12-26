@@ -1,61 +1,21 @@
-import { useSessionRequest } from './use-session-request';
+import { Play } from 'lucide-react';
 import { useStartingTask, useTaskStart } from './use-task-start';
 import { useCreateTaskSession } from './use-create-task-session';
 import type { TaskKey } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import { openSessionById } from '@/lib/session-nav';
-import { mfToast } from '@/lib/toast';
-import { useUnreadStore } from '@/store/unread-store';
-import { useThreadItems } from '../sessions/runtime/use-thread-items';
-import { threadItemsToSessionItems } from '../sessions/view-model/chat-to-thread-custom';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
-import { sessionStatus } from '../sessions/view-model/session-status';
-import { StateWord } from '../shared/StateWord';
+import { SessionLink, TaskSessionList } from './SessionLink';
 import { useTaskSessions } from './task-sessions';
-
-export function SessionLink({ id, close }: { id: string; close?: () => void }) {
-  const entry = useThreadItems().find((item) => item.remoteId === id);
-  const item = entry && threadItemsToSessionItems([entry])[0];
-  const request = useSessionRequest(id, item?.custom);
-  const unread = useUnreadStore((s) => s.unread.has(id));
-  const status = item?.custom && sessionStatus(item.custom);
-  return (
-    <Button
-      variant="ghost"
-      size="xs"
-      data-session-link=""
-      data-testid={`task-open-session-${id}`}
-      onClick={(event) => {
-        event.stopPropagation();
-        if (openSessionById(id)) close?.();
-        else mfToast.error('Couldn’t open this session');
-      }}
-    >
-      {status === 'running' ? (
-        <StateWord state="working" />
-      ) : status === 'needs-you' ? (
-        request.state ? (
-          <StateWord state={request.state} />
-        ) : (
-          'Needs you'
-        )
-      ) : request.failed ? (
-        <StateWord state="failed" />
-      ) : unread ? (
-        'New reply'
-      ) : (
-        'Open session'
-      )}
-    </Button>
-  );
-}
 
 interface Props {
   id: TaskKey;
   projectId: string;
   text: string;
+  /** On the task's own page: a full button, and below it every session of the task. */
   detail?: boolean;
   allowStart?: boolean;
+  /** On the board: says since when the session is as it is. */
+  timed?: boolean;
   close?: () => void;
 }
 
@@ -63,11 +23,12 @@ export function TaskSession(props: Props) {
   const ids = useTaskSessions(props.id);
   const port = useKnownDaemonPort();
   if (port === null) return null;
-  if (!props.detail && ids?.[0]) return <SessionLink id={ids[0]} />;
+  const start = props.allowStart !== false && <StartDraft {...props} port={port} />;
+  if (!props.detail) return ids?.[0] ? <SessionLink id={ids[0]} timed={props.timed} /> : start;
   return (
     <>
-      {props.detail && ids?.map((id) => <SessionLink key={id} id={id} close={props.close} />)}
-      {props.allowStart !== false && <StartDraft {...props} port={port} />}
+      {start && <div className="flex justify-end">{start}</div>}
+      <TaskSessionList ids={ids} shared close={props.close} />
     </>
   );
 }
@@ -92,13 +53,15 @@ function StartDraft({ id, projectId, text, close, detail, port }: Props & { port
       }
       busy={busy}
       size={detail ? 'default' : 'xs'}
-      variant={detail ? 'default' : 'ghost'}
+      variant={detail ? 'secondary' : 'ghost'}
+      aria-label={detail ? undefined : 'Start session'}
       data-testid={`task-start-${id}`}
       onClick={(e) => {
         e.stopPropagation();
         void start();
       }}
     >
+      <Play />
       {detail ? 'Start session' : 'Start'}
     </Button>
   );

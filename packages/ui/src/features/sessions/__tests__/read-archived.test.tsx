@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
-import { SessionLink } from '@/features/tasks/TaskSession';
+import { SessionLink } from '@/features/tasks/SessionLink';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { resetHostForTesting } from '@/lib/host';
 import { useOverlaysStore } from '@/store/overlays';

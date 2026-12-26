@@ -193,16 +193,16 @@ it('keeps a team task open on failure and retries the change with its revision',
   const api = useCloudAccount.getState().account!.api;
   vi.mocked(api.updateIssue).mockRejectedValueOnce(new Error('offline'));
   await user.click(today().getByRole('checkbox'));
-  await today().findByRole('button', { name: /Retry/ });
+  expect(await screen.findByText('Couldn’t mark “Finalize launch brief” done')).toBeVisible();
   await update({ issues: [mine({ revision: 8 })] });
-  const retry = await today().findByRole('button', { name: /Retry/ });
+  const retry = await screen.findByRole('button', { name: 'Retry' });
   expect(today().getByRole('checkbox')).not.toBeChecked();
   await user.click(retry);
   expect(api.updateIssue).toHaveBeenLastCalledWith(ownerProject.id, mine().id, {
     status: 'done',
     revision: 8,
   });
-  expect(today().queryByRole('button', { name: /Retry/ })).toBeNull();
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
 });
 
 it('finishes and reopens the original private task when its Today checkbox changes', async () => {

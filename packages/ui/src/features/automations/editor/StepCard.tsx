@@ -2,7 +2,7 @@ import { StepHeading, type Controls } from './StepHeading';
 import { useContext } from 'react';
 import { IssueFocusContext } from './issue-focus';
 import { createElement, useState, type FC } from 'react';
-import { FieldMessage } from '@/components/ui/field-feedback';
+import { FailureNote } from './FailureNote';
 import { cn } from '@/lib/utils';
 import type { ActionCatalogEntry, AutomationStep } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
@@ -14,7 +14,7 @@ import { NotifyConfig } from '../steps/NotifyConfig';
 import { SetValueConfig } from '../steps/SetValueConfig';
 import { BreakConfig } from '../steps/BreakConfig';
 import { WaitConfig } from '../steps/WaitConfig';
-import { ISSUE_CARD, stepKey, useIssueFocus } from './issue-focus';
+import { ISSUE_CARD, stepKey, useIssueFocus, type StepFailure } from './issue-focus';
 import { hasError, IssueStrip } from './IssueStrip';
 import { StepSummary, type LeafStep } from './StepSummary';
 import { VERB_META } from './verb-meta';
@@ -60,7 +60,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, ...controls 
   const meta = VERB_META[step.kind];
   const request = useContext(IssueFocusContext);
   const [original] = useState(() => JSON.stringify(step));
-  const failure = request?.key === stepKey(step.id) && original === JSON.stringify(step) ? request.reason : null;
+  const failure = request?.key === stepKey(step.id) && original === JSON.stringify(step) ? request.failure : undefined;
 
   const myIssues = issues.filter((i) => i.stepId === step.id);
   // Only an error keeps the user from saving, so only an error gets the
@@ -75,12 +75,14 @@ export function StepCard({ step, onChange, tokens, catalog, issues, ...controls 
       data-testid={`automations-step-${step.id}`}
       className={cn(
         'overflow-hidden rounded-md border-[0.5px] bg-card focus-visible:focus-line-inset',
+        !open && 'hover:bg-accent',
         bad ? 'border-fail/55' : 'border-border',
       )}
     >
       <StepHeading
         {...controls}
         id={step.id}
+        kind={step.kind}
         open={open}
         label={step.kind === 'ask_me' ? step.title || meta.label : meta.label}
         toggle={() => setOpen(!open)}
@@ -88,7 +90,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, ...controls 
       >
         <StepSummary hideEmpty={myIssues.length > 0} step={step} tokens={tokens} catalog={catalog} />
       </StepHeading>
-      <IssueStrip issues={myIssues} className="px-2 pb-2" testId={`automations-step-issues-${step.id}`} />
+      <IssueStrip issues={myIssues} className="pr-2 pb-2 pl-10" testId={`automations-step-issues-${step.id}`} />
       {open && (
         <StepFields
           {...controls}
@@ -104,7 +106,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, ...controls 
   );
 }
 
-function StepFields({ step, onChange, tokens, catalog, failure }: StepCardProps & { failure?: string | null }) {
+function StepFields({ step, onChange, tokens, catalog, failure }: StepCardProps & { failure?: StepFailure }) {
   return (
     <div
       data-testid={`automations-step-config-${step.id}`}
@@ -112,7 +114,7 @@ function StepFields({ step, onChange, tokens, catalog, failure }: StepCardProps 
     >
       {failure && (
         <div className="mb-2">
-          <FieldMessage error={failure} />
+          <FailureNote failure={failure} />
         </div>
       )}
       <StepConfig

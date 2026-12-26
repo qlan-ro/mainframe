@@ -177,20 +177,17 @@ describe('TasksBoard — project scope', () => {
 });
 
 describe('TasksBoard — nothing to show', () => {
-  it('says once that there are no tasks, and starts one', async () => {
-    useTasksModal.getState().closeEdit();
+  it('keeps the row for a new task on an empty board', async () => {
     renderBoard(['proj-1']);
-    expect(screen.getByTestId('tasks-board')).toHaveTextContent(/No tasks yet/);
-    expect(screen.queryByText('Nothing here')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'New task' }));
-    expect(useTasksModal.getState().edit).toEqual({ projectId: 'proj-1', todoId: null });
+    expect(screen.getByRole('textbox', { name: 'New task' })).toHaveFocus();
   });
 
   it('says that no task matches when the filters hide them all, and clears the filters', async () => {
     mockTodos = [TODO_A];
     mockFilters = { ...NO_FILTERS, search: 'nowhere' };
     renderBoard(['proj-1']);
-    expect(screen.getByText('No tasks match')).toBeVisible();
+    expect(screen.getAllByText('No matches')).toHaveLength(3);
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(mockSetFilters).toHaveBeenCalledExactlyOnceWith(NO_FILTERS);
   });

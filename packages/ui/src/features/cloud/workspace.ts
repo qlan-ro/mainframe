@@ -201,6 +201,12 @@ export function projectAccess(localId: string, workerId?: string) {
   return project ? { account, project } : null;
 }
 
+/** This person's seat in a shared project, as Cloud last said. */
+export function seatIn(account: Account, projectId: string) {
+  const { account: current, draftMemberships } = useShared.getState();
+  return current === account ? draftMemberships?.find((p) => p.id === projectId)?.membershipId : undefined;
+}
+
 /** Cloud last said that this person still has this seat in a shared project. */
 export function holdsSeat(account: Account, membershipId: string) {
   const { account: current, snapshot } = useShared.getState();

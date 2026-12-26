@@ -24,6 +24,7 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import { draftItemsOf } from '@/features/chat/composer/draft-content/draft-content-store';
 import { chosenFileFor, useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { useCloudAccount } from '@/features/cloud/account';
+import * as workspace from '@/features/cloud/workspace';
 import { setDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { leftBehind } from '@/features/sessions/new-thread/unsent-in-chat';
 import { getAttachment, uploadAttachments } from '@/lib/api/attachments';
@@ -196,6 +197,23 @@ it('moves the task of a message that was edited before it went in', async () => 
   await send();
   await accept();
   await vi.waitFor(() => expect(updateIssue).toHaveBeenCalledOnce());
+});
+
+it.each([
+  [null, { assigneeId: 'my-seat' }],
+  ['olivia', {}],
+])('gives a started task to the person only when nobody has it: %s', async (assigneeId, assigned) => {
+  vi.spyOn(workspace, 'seatIn').mockReturnValue('my-seat');
+  useCloudAccount.setState({
+    account: {
+      profile: { id: 'me' },
+      api: { issue: async () => ({ status: 'open', revision: 4, assigneeId }), updateIssue },
+    } as never,
+  });
+  await WAYS['a task']!();
+  await accept();
+  await vi.waitFor(() => expect(updateIssue).toHaveBeenCalledOnce());
+  expect(updateIssue.mock.lastCall![2]).toEqual({ revision: 4, status: 'in_progress', ...assigned });
 });
 
 it('never says that a message of comments was sent when it was refused', async () => {

@@ -9,7 +9,8 @@ import { useDiscardGuard } from '../shared/use-discard-guard';
 import { IssueSession } from '../tasks/shared/IssueSession';
 import { formatShortDate, nameOrYou } from './cloud-errors';
 import { IssueComments } from './IssueComments';
-import { ConflictBanner, IssueFieldsForm } from './IssueFieldsForm';
+import { ConflictBanner } from './ConflictBanner';
+import { IssueFieldsForm } from './IssueFieldsForm';
 import { NOTHING_UNSENT, useReportUnsent, type Unsent } from './unsent';
 import { useIssueEdit } from './use-issue-edit';
 
@@ -85,7 +86,6 @@ export function IssueDetailDialog({
             onUpdated={onUpdated}
             onChanged={onChanged}
             close={leave}
-            commentPending={comment.changed || comment.saving}
             reportFields={reportFields}
             reportComment={reportComment}
           />
@@ -98,26 +98,25 @@ export function IssueDetailDialog({
 function IssueDetailBody({
   members,
   close,
-  commentPending,
   reportFields,
   reportComment,
   ...props
 }: Pick<IssueDetailDialogProps, 'api' | 'project' | 'members' | 'onUpdated' | 'onChanged'> & {
   issue: CloudIssue;
   close: () => void;
-  commentPending: boolean;
   reportFields: (unsent: Unsent) => void;
   reportComment: (unsent: Unsent) => void;
 }) {
   const { api, project, issue, onChanged } = props;
   const edit = useIssueEdit(props);
   const { fields, change, conflict, saving, revision } = edit;
+  const author = nameOrYou(members, issue.authorId, project.membershipId);
   useReportUnsent(edit, reportFields);
   return (
     <div className="grid gap-4">
       <IssueFieldsForm
         {...fields}
-        byline={`${project.name} · ${formatShortDate(issue.createdAt)} · ${nameOrYou(members, issue.authorId, project.membershipId)}`}
+        byline={`Shared task in ${project.name} · Created by ${author === 'You' ? 'you' : author}, ${formatShortDate(issue.createdAt)}`}
         changed={edit.changed && !conflict}
         onCancel={() => edit.apply(edit.base)}
         members={members}
@@ -125,11 +124,10 @@ function IssueDetailBody({
         saving={saving || !!conflict}
         notes={edit.notes}
         saveError={edit.error}
-        onTitleChange={(title) => change({ title })}
-        onDescriptionChange={(description) => change({ description })}
-        onStatusChange={(status) => void edit.save({ ...fields, status })}
-        onAssigneeChange={(assigneeId) => void edit.save({ ...fields, assigneeId })}
-        onSave={() => void edit.save()}
+        pickError={edit.pickError}
+        onTextChange={(field, value) => change({ [field]: value })}
+        onPick={edit.pick}
+        onSave={() => edit.save()}
       />
       {conflict && (
         <ConflictBanner
@@ -143,11 +141,7 @@ function IssueDetailBody({
           onOverwrite={() => edit.resolve(true)}
         />
       )}
-      {!commentPending && !edit.changed && !saving && (
-        <div className="flex flex-wrap justify-end gap-2">
-          <IssueSession project={project} issue={edit.base} close={close} />
-        </div>
-      )}
+      {(!edit.changed || saving) && <IssueSession project={project} issue={edit.base} close={close} />}
       <Separator />
       <IssueComments
         api={api}

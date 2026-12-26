@@ -6,8 +6,12 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { cn } from '@/lib/utils';
+import type { AutomationStep } from '../contract';
+import { VERB_META } from './verb-meta';
 import { AddStepMenu, type AddStepMenuProps } from './AddStepMenu';
 
 export interface Controls {
@@ -22,6 +26,7 @@ export interface Controls {
 
 interface Props extends Controls {
   id: string;
+  kind: AutomationStep['kind'];
   label: string;
   open: boolean;
   toggle: () => void;
@@ -65,7 +70,7 @@ function Actions({ id, index, count, move, insert, remove }: Props) {
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="w-44">
           <DropdownMenuItem
             data-testid={'automations-step-up-' + id}
             disabled={index === 0}
@@ -83,6 +88,7 @@ function Actions({ id, index, count, move, insert, remove }: Props) {
           <DropdownMenuItem data-testid={'automations-step-above-' + id} onSelect={start}>
             Add step above…
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem data-testid={'automations-step-delete-' + id} variant="destructive" onSelect={remove}>
             Remove step
           </DropdownMenuItem>
@@ -93,12 +99,13 @@ function Actions({ id, index, count, move, insert, remove }: Props) {
 }
 
 export function StepHeading(props: Props) {
-  const { id, label, open, toggle, onDragStart, onDragEnd, children } = props;
+  const { id, kind, label, open, toggle, onDragStart, onDragEnd, children } = props;
+  const { icon: Icon, iconClass, tintClass } = VERB_META[kind];
   return (
-    <div className="group flex items-center gap-1 px-2">
+    <div className="group flex items-center gap-1 px-2 hover:bg-accent">
       <button
         type="button"
-        className="flex min-w-0 flex-1 cursor-grab items-center gap-2 py-2 text-left text-body focus-visible:focus-line-inset"
+        className="flex min-w-0 flex-1 cursor-grab items-center gap-2 py-1.5 text-left text-body focus-visible:focus-line-inset"
         draggable
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
@@ -106,6 +113,9 @@ export function StepHeading(props: Props) {
         data-testid={'automations-step-setup-' + id}
         onClick={toggle}
       >
+        <span aria-hidden className={cn('grid size-6 shrink-0 place-items-center rounded-md', tintClass)}>
+          <Icon className={cn('size-3.5', iconClass)} />
+        </span>
         <FadeLabel className="max-w-[65%] shrink-0 font-medium">{label}</FadeLabel>
         {!open && (
           <span className="min-w-0 overflow-hidden text-meta whitespace-nowrap text-muted-foreground">{children}</span>

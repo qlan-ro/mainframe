@@ -79,7 +79,7 @@ it('clones a missing project beside the others, into the folder the person chose
   expect(folder).toHaveValue('/srv/code/north');
   fireEvent.change(folder, { target: { value: '/srv/work/north' } });
   press('Clone');
-  expect(await screen.findByText('Downloading the repository… 40%')).toBeVisible();
+  expect(await screen.findByText('Receiving files… 40%')).toBeVisible();
   expect(worker.calls.some((call) => call.key.endsWith('/move/review'))).toBe(false);
   expect(await screen.findByTestId('hand-off-contents', {}, { timeout: 4000 })).toBeVisible();
   await ready('Studio server');
@@ -114,7 +114,7 @@ it('stops a clone when the dialog closes', async () => {
     'POST /api/projects/clones/*/cancel': cloneOf({ status: 'cancelled' }),
   });
   press('Clone');
-  await screen.findByText('Downloading the repository…');
+  await screen.findByText('Receiving files…');
   view.unmount();
   const { cloneId } = worker.calls.find((call) => call.key === 'POST /api/projects/clones')!.body as {
     cloneId: string;

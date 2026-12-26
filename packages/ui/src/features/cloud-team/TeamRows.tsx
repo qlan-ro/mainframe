@@ -50,7 +50,7 @@ export function MemberRows({ members, project, act, devices }: MemberRowsProps) 
 function LeaveProject({ act }: { act: NonNullable<Act> }) {
   return (
     <RowMenu label="Manage your membership" testId="cloud-team-self">
-      <DropdownMenuItem variant="destructive" data-testid="cloud-team-leave" onSelect={() => act({ kind: 'leave' })}>
+      <DropdownMenuItem data-testid="cloud-team-leave" onSelect={() => act({ kind: 'leave' })}>
         <LogOutIcon />
         Leave project…
       </DropdownMenuItem>

@@ -50,6 +50,6 @@ it('shows why a task closed instead of its priority and keeps its type', () => {
       <TaskCard todo={closed} onEdit={vi.fn()} onDelete={vi.fn()} onStartSession={vi.fn()} />
     </TooltipProvider>,
   );
-  expect(screen.getByText(/Bug.*Won’t fix/)).toBeVisible();
+  expect(screen.getByText(/Won’t fix.*Bug/)).toBeVisible();
   expect(screen.queryByText(/High/)).toBeNull();
 });

@@ -43,7 +43,7 @@ export function TasksSection({
     <>
       {tasks.length > 0 && (
         <SectionLink testId="project-tasks-all" onClick={openAll}>
-          All {tasks.length} open
+          All tasks
         </SectionLink>
       )}
       <Hint label="New task">

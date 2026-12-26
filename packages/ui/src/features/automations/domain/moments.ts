@@ -25,6 +25,12 @@ export function formatRunMoment(at: number, now: number): string {
 
 export const formatNextRun = (at: number, now: number) => `${formatDay(at, now)} ${formatClock(at)}`;
 
+/** "today at 9:00", "yesterday at 9:00", "Mon at 9:00". */
+export function formatPastMoment(at: number, now: number): string {
+  const days = daysUntil(at, now);
+  return `${days === 0 ? 'today' : days === -1 ? 'yesterday' : formatDay(at, now)} at ${formatClock(at)}`;
+}
+
 /** "Next run tomorrow at 9:00", and for a run every few hours the one after it. */
 export function describeNextRuns([first, second]: number[], now: number): string {
   if (first === undefined) return '';
@@ -46,3 +52,5 @@ export function formatDate(day: string): string {
   if (Number.isNaN(date.getTime())) return day;
   return date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 }
+
+export const CLOCK = { time: formatTimeOfDay, date: formatDate };

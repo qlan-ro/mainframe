@@ -53,7 +53,7 @@ export function EventTriggerFields({ projects, projectId, trigger, onChange, tes
         <span className="text-control text-muted-foreground">{session ? 'in' : 'from'}</span>
         <Source {...{ session, sourceId, sources }} onChange={handleSource} testId={`${testId}-event-source`} />
       </div>
-      {session && <p className="text-meta text-muted-foreground">Once per session</p>}
+      {session && <p className="text-meta text-muted-foreground">Once per session, after the agent’s reply</p>}
     </>
   );
 }

@@ -1,10 +1,11 @@
 /** An open private draft: its actions bar over the page or its text. */
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { AlertCircleIcon, Eye, FileDiff, Pencil, MessageSquare } from 'lucide-react';
 import type { ArtifactDraft, ArtifactDraftSummary } from '@/lib/api/artifacts';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import type { DraftVersions } from './DraftPage';
+import { useRead } from '../published-artifacts/requests';
 import { VersionMenu } from '../published-artifacts/VersionMenu';
 import { AgentChangeNotice } from './AgentChangeNotice';
 import { ArtifactBar } from './ArtifactBar';
@@ -139,28 +140,46 @@ function useDraftRun({ source, draft }: Props, editor: DraftEditor) {
   return { ...running, run: running.interactive ? run : undefined };
 }
 
+/** The draft's published version, while its team's page can be opened from here. */
+function sharedBase({ draft, access, onVersion }: Props) {
+  const { base } = draft;
+  return base && access && available(draft, access) && onVersion ? { base, access, onVersion } : null;
+}
+
+function useOpenComments(props: Props) {
+  const shared = sharedBase(props);
+  const api = shared?.access.api;
+  const { artifactId, version } = shared?.base ?? {};
+  const load = useCallback(
+    async () => (api && artifactId && version ? (await api.version({ artifactId, version })).comments : []),
+    [api, artifactId, version],
+  );
+  return useRead(load).value?.filter((comment) => !comment.resolvedAt).length;
+}
+
 function draftNavigation(
-  { draft, access, onVersion, members }: Props,
+  props: Props,
+  comments: number | undefined,
   comparable: boolean,
   setView: (view: DraftViewName) => void,
 ) {
   const views = comparable ? [...VIEWS, CHANGES] : [...VIEWS];
-  const base = draft.base;
-  const shared = base && access && available(draft, access) && onVersion ? { base, access, onVersion } : null;
+  const shared = sharedBase(props);
   const go = (view: 'comments' | 'history') => {
     if (shared) shared.onVersion(shared.base.artifactId, shared.base.version, view);
   };
   return {
-    views: shared ? [...views, { value: 'comments' as const, label: 'Comments', icon: MessageSquare }] : views,
+    views: shared
+      ? [...views, { value: 'comments' as const, label: 'Comments', icon: MessageSquare, count: comments }]
+      : views,
     onView: (next: DraftViewName | 'comments') => (next === 'comments' ? go('comments') : setView(next)),
     versionMenu: shared && (
       <VersionMenu
         api={shared.access.api}
         id={shared.base.artifactId}
-        members={members}
+        members={props.members}
         draft="Your draft"
-        disabled
-        updatedAt={draft.updatedAt}
+        updatedAt={props.draft.updatedAt}
         open={(version) => shared.onVersion(shared.base.artifactId, version)}
         compare={() => go('history')}
       />
@@ -181,6 +200,7 @@ export function DraftEditorView(props: Props) {
     onSaved: props.onUpdated,
   });
   const running = useDraftRun(props, editor);
+  const comments = useOpenComments(props);
   return (
     <>
       <ArtifactBar
@@ -190,7 +210,7 @@ export function DraftEditorView(props: Props) {
         path={view === 'changes' ? undefined : editor.file?.path}
         changed={Object.keys(editor.edits)}
         onPath={editor.setPath}
-        {...draftNavigation(props, comparable, setView)}
+        {...draftNavigation(props, comments, comparable, setView)}
         view={view}
         onReload={editor.dirty ? undefined : onReload}
         onBack={onBack}

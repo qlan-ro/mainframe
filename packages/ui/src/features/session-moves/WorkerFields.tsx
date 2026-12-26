@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { FadeLabel } from '@/components/ui/fade-label';
 import { StateRow } from '@/features/shared/StateRow';
 import { pathEnd } from '../sessions/run-on/panel-parts';
-import { defaultCloneFolder } from './clone-project';
+import { cloneStep, defaultCloneFolder } from './clone-project';
 import type { DestinationOptions } from './use-destinations';
 import { lacksCode, type Landing, type MoveChoice } from './landing';
 
@@ -87,13 +87,6 @@ function Picker(props: {
 
 const connecting = (worker: string) => `Connecting to ${workerInSentence(worker)}…`;
 
-const CLONING: Record<CloneProgress['phase'], string> = {
-  connecting: 'Connecting to the repository…',
-  receiving: 'Downloading the repository…',
-  resolving: 'Unpacking the repository…',
-  checkingOut: 'Writing the files…',
-};
-
 /** Where the clone goes, then how far it is. */
 function CloneFolder(props: WorkerFieldsProps & { folder: string }) {
   const { worker, folder, empty, disabled, onPick, cloning } = props;
@@ -112,7 +105,7 @@ function CloneFolder(props: WorkerFieldsProps & { folder: string }) {
       />
       <p id="hand-off-folder-note" role="status" className="text-xs text-muted-foreground tabular-nums">
         {cloning
-          ? `${CLONING[cloning.phase]}${cloning.percent === null ? '' : ` ${Math.round(cloning.percent)}%`}`
+          ? cloneStep(cloning)
           : `${empty ? `${empty} has no code on ${workerInSentence(worker)} yet. ` : ''}Mainframe clones the repository there first, with the Git sign-in on ${workerInSentence(worker)}.`}
       </p>
     </Field>

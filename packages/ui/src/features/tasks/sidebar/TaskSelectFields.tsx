@@ -23,6 +23,23 @@ import {
   TYPE_NAMES,
 } from '../task-names';
 
+/** The ways to close a task without doing it, below the three states. */
+export function CloseAsOptions() {
+  return (
+    <>
+      <SelectSeparator />
+      <SelectGroup>
+        <SelectLabel>Close as</SelectLabel>
+        {Object.entries(RESOLUTION_NAMES).map(([key, name]) => (
+          <SelectItem data-testid={'tasks-edit-status-' + key} key={key} value={key}>
+            {name}
+          </SelectItem>
+        ))}
+      </SelectGroup>
+    </>
+  );
+}
+
 interface EnumFieldProps<T extends string> {
   children?: React.ReactNode;
   label: string;
@@ -100,15 +117,7 @@ export function TaskSelectFields({
     <div className="flex flex-wrap gap-3">
       {canResolve ? (
         <EnumField {...state}>
-          <SelectSeparator />
-          <SelectGroup>
-            <SelectLabel>Close as</SelectLabel>
-            {Object.entries(RESOLUTION_NAMES).map(([key, name]) => (
-              <SelectItem data-testid={'tasks-edit-status-' + key} key={key} value={key}>
-                {name}
-              </SelectItem>
-            ))}
-          </SelectGroup>
+          <CloseAsOptions />
         </EnumField>
       ) : (
         <ChoiceField {...state} />

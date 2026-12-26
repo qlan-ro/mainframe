@@ -18,9 +18,8 @@
  *   project-folder-add                   — the dialog's "Add folder" (opens the picker)
  *   project-folder-remove-<index>        — one listed folder's detach button
  *   project-home-<projectId>             — the created project's sidebar header
- *   directory-picker[-*]                 — DirectoryPickerModal, PickerTree and RecentDirs;
- *                                          `-row-<path>`, `-recent-<path>` and
- *                                          `-node-empty-<path>` carry the absolute path
+ *   directory-picker[-*]                 — DirectoryPickerModal, FolderPicker and FolderRows;
+ *                                          `-row-<path>` and `-enter-<path>` carry the absolute path
  *                                          scope it to the picker root
  *
  * THE DYING DIALOG SCRIM — hence `openCreateProjectDialog` waits for scrims first. A
@@ -48,10 +47,11 @@ async function openPicker(page: Page): Promise<void> {
 }
 
 async function goTo(page: Page, dir: string): Promise<void> {
-  const input = page.getByTestId('directory-picker-path-input');
+  const input = page.getByTestId('directory-picker-search');
   await input.fill(dir);
   await input.press('Enter');
-  await expect(input).toHaveValue(dir);
+  await expect(input).toHaveValue('');
+  await expect(page.getByTestId('directory-picker-crumbs')).toContainText(path.basename(dir));
 }
 
 // ─── §directory-picker Open, browse, select, confirm ─────────────────────────
@@ -86,8 +86,8 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
     await openCreateProjectDialog(page);
     await openPicker(page);
 
-    await expect(page.getByText('Add folder on this Mac')).toBeVisible();
-    await expect(page.getByTestId('directory-picker-path-input')).toHaveValue('~');
+    await expect(page.getByText('Add a folder from this Mac')).toBeVisible();
+    await expect(page.getByTestId('directory-picker-search')).toBeFocused();
   });
 
   test("pasting the temp project's absolute path re-seeds the tree there", async () => {
@@ -103,7 +103,7 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
     await page.getByTestId(`directory-picker-enter-${srcPath}`).click();
     await expect(page.getByTestId(`directory-picker-row-${libPath}`)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('directory-picker-confirm')).toBeEnabled();
-    await expect(page.getByTestId('directory-picker-selected-path')).toHaveText(srcPath);
+    await expect(page.getByTestId('directory-picker-crumbs')).toContainText('src');
   });
 
   test('expanding the empty nested directory shows the per-node Empty state', async () => {
@@ -164,16 +164,16 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
     const before = await listTauriProjects();
     await openCreateProjectDialog(page);
     await openPicker(page);
-    await expect(page.getByTestId('directory-picker-recent')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('directory-picker-start')).toBeVisible({ timeout: 10_000 });
 
-    await page.getByTestId(`directory-picker-recent-${srcPath}`).click();
+    await page.getByTestId(`directory-picker-row-${srcPath}`).click();
     await page.getByTestId('directory-picker-confirm').click();
 
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('project-folder-remove-0')).toHaveAttribute('aria-label', `Detach ${srcPath}`);
 
     await openPicker(page);
-    await expect(page.getByTestId(`directory-picker-recent-${srcPath}`)).toBeDisabled();
+    await expect(page.getByTestId(`directory-picker-row-${srcPath}`)).toHaveAttribute('aria-disabled', 'true');
     await page.getByTestId('directory-picker-cancel').click();
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('project-folder-remove-0')).toBeVisible();
@@ -184,9 +184,9 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
   });
 });
 
-// ─── §directory-picker Path-crumb edge cases + dismiss ────────────────────────
+// ─── §directory-picker Typed path edge cases + dismiss ────────────────────────
 
-test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
+test.describe('§directory-picker Typed path edge cases + dismiss', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
 
@@ -212,7 +212,7 @@ test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
 
   test('an unreachable path shows an inline load error, not stale rows', async () => {
     const { page } = app;
-    const input = page.getByTestId('directory-picker-path-input');
+    const input = page.getByTestId('directory-picker-search');
     await input.fill('/definitely/not/a/real/path/xyz-e2e');
     await input.press('Enter');
 
@@ -226,28 +226,26 @@ test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
   });
 
-  // Radix's capture-phase Escape once closed the dialog before PathCrumbInput could
-  // revert its draft; Escape must revert in place and leave the picker open.
-  test('Escape reverts an edited crumb draft without closing the picker', async () => {
+  // Radix's capture-phase Escape once closed the dialog before the field could
+  // clear; Escape must clear in place and leave the picker open.
+  test('Escape clears what was typed without closing the picker', async () => {
     const { page } = app;
-    const input = page.getByTestId('directory-picker-path-input');
-    await expect(input).toHaveValue('~', { timeout: 10_000 });
-
+    const input = page.getByTestId('directory-picker-search');
     await input.fill('/some/edited/draft');
     await expect(input).toHaveValue('/some/edited/draft');
 
     await page.keyboard.press('Escape');
 
-    await expect(input).toHaveValue('~');
+    await expect(input).toHaveValue('');
     await expect(page.getByTestId('directory-picker')).toBeVisible();
 
     await page.getByTestId('directory-picker-cancel').click();
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
   });
 
-  test('Escape with an unedited crumb closes only the picker, not the create dialog', async () => {
+  test('Escape with an empty field closes only the picker, not the create dialog', async () => {
     const { page } = app;
-    await expect(page.getByTestId('directory-picker-path-input')).toHaveValue('~', { timeout: 10_000 });
+    await expect(page.getByTestId('directory-picker-search')).toHaveValue('', { timeout: 10_000 });
     const picker = page.getByTestId('directory-picker');
     // The key does nothing in the instant the picker opens, and never reaches the dialog under it.
     await expect(async () => {
@@ -275,7 +273,7 @@ test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
       await route.continue();
     });
 
-    const input = page.getByTestId('directory-picker-path-input');
+    const input = page.getByTestId('directory-picker-search');
     await input.fill(project.projectPath);
     await input.press('Enter');
 

@@ -2,6 +2,7 @@ import {
   ArrowRightLeft,
   BotMessageSquare,
   CircleUserRound,
+  CloudOff,
   FileClock,
   FileSearch,
   KeyRound,
@@ -98,7 +99,7 @@ function NeedRow({
 }) {
   const offline = (i: NeedsYouItem) => i.kind === 'session' && i.elsewhere?.offline;
   const { title: text, ask, project } = describeNeed(item, names);
-  const Icon = ICONS[item.kind];
+  const Icon = offline(item) ? CloudOff : ICONS[item.kind];
   const asWritten = item.kind === 'session' && item.session.custom.waitingReason === 'permission';
   const asked = {
     id: 'ask',

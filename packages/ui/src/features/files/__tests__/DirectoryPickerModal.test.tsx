@@ -1,4 +1,4 @@
-import { browse, PROJ, folder, get, query, click, press, typePath, rows } from './picker-fixture';
+import { browse, PROJ, folder, get, query, click, press, typePath, rows, field } from './picker-fixture';
 import { expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { act, render, screen } from '@testing-library/react';
@@ -24,15 +24,15 @@ async function open(root: object[] = [folder(PROJ)], mode?: 'file') {
 
 it('picks a directory listed under home once its row is selected, then closes', async () => {
   const { picked } = await open();
-  expect(screen.getByRole('dialog')).toHaveAccessibleName('Add folder on this Mac');
+  expect(screen.getByRole('dialog')).toHaveAccessibleName('Add a folder from this Mac');
   expect(browse).toHaveBeenCalledExactlyOnceWith(31415, '~', { includeFiles: false });
-  expect(query('recent')).toBeNull();
+  expect(query('start')).toBeNull();
   expect(get('confirm')).toHaveAttribute('aria-disabled', 'true');
   expect(get('confirm').textContent).toBe('Add folder');
 
   await click(get(`row-${PROJ}`));
-  expect(get('selected-path').textContent).toBe(PROJ);
-  expect(get('path-input')).toHaveValue('~');
+  expect(get(`row-${PROJ}`)).toHaveAttribute('aria-selected', 'true');
+  expect(get('crumbs')).toHaveTextContent('me');
   await click(get('confirm'));
   await expect(picked).resolves.toBe(PROJ);
   expect(useDirectoryPicker.getState().pending).toBeNull();
@@ -45,7 +45,7 @@ it('accepts only a file in file mode, and leaves recent directories out of it', 
   const { picked } = await open([folder(PROJ), readme], 'file');
   expect(screen.getByRole('dialog')).toHaveAccessibleName('Select file');
   expect(browse).toHaveBeenCalledWith(31415, '~', { includeFiles: true });
-  expect(query('recent')).toBeNull();
+  expect(query('start')).toBeNull();
 
   await click(get(`row-${PROJ}`));
   expect(get('confirm')).toHaveAttribute('aria-disabled', 'true');
@@ -83,14 +83,14 @@ it.each([['Cancel', () => get('cancel')]])('%s resolves null and closes', async 
 });
 
 it.each([
-  ['a pasted path', ' /srv/code ', '/srv/code'],
-  ['a path under home, made absolute', '~/code', '/Users/me/code'],
-])('selects the folder opened from %s, even one that lists no folders', async (_name, typed, picks) => {
+  ['a pasted path', ' /srv/code ', '/srv/code', '/srvcode'],
+  ['a path under home, made absolute', '~/code', '/Users/me/code', 'mecode'],
+])('selects the folder opened from %s, even one that lists no folders', async (_name, typed, picks, shown) => {
   const { picked } = await open();
   typePath(typed);
   await press('Enter');
   expect(get('empty')).toHaveTextContent('No folders here');
-  expect(get('selected-path').textContent).toBe(picks);
+  expect(get('crumbs').textContent).toBe(shown);
   await click(get('confirm'));
   await expect(picked).resolves.toBe(picks);
 });
@@ -122,7 +122,7 @@ it.each([
   expect(query(`node-loading-${PROJ}`)).toBeNull();
 });
 
-it('browses any root typed into the path crumb and reports one it cannot open', async () => {
+it('browses any root typed into the field and reports one it cannot open', async () => {
   useRecentDirectories.setState({ paths: ['/Users/me/alpha'] });
   await open();
   browse.mockRejectedValueOnce(new Error('ENOENT'));
@@ -136,31 +136,52 @@ it('browses any root typed into the path crumb and reports one it cannot open', 
   await press('Enter');
   expect(browse).toHaveBeenLastCalledWith(31415, '/Users/me/other', { includeFiles: false });
   expect(rows()).toEqual(['thing']);
-  expect(get('path-input')).toHaveValue('/Users/me/other');
+  expect(get('crumbs').textContent).toBe('meother');
+  expect(field()).toHaveValue('');
   expect(query('error')).toBeNull();
-  expect(query('recent')).toBeNull();
+  expect(query('start')).toBeNull();
 });
 
-it('Escape reverts an edited path crumb first, and closes the picker only from a clean one', async () => {
+it('Escape clears the field first, and closes the picker only from an empty one', async () => {
   const { picked } = await open();
   const elsewhere = vi.fn();
   document.addEventListener('keydown', elsewhere, { capture: true });
   typePath('/Users/me/typo');
   await press('Escape');
   document.removeEventListener('keydown', elsewhere, { capture: true });
-  expect(get('path-input')).toHaveValue('~');
+  expect(field()).toHaveValue('');
   expect(elsewhere).not.toHaveBeenCalled();
   await press('Escape');
   await expect(picked).resolves.toBeNull();
-  expect(query('path-input')).toBeNull();
+  expect(query('search')).toBeNull();
 });
 
-it('picks a recent directory in one click and moves it to the front', async () => {
+it('picks a recent directory only once it is confirmed, and moves it to the front', async () => {
   useRecentDirectories.setState({ paths: ['/Users/me/alpha', '/Users/me/beta'] });
   const { picked } = await open();
-  await click(get('recent-/Users/me/beta'));
+  await click(get('row-/Users/me/beta'));
+  expect(useDirectoryPicker.getState().pending).not.toBeNull();
+  await click(get('confirm'));
   await expect(picked).resolves.toBe('/Users/me/beta');
   expect(useRecentDirectories.getState().paths).toEqual(['/Users/me/beta', '/Users/me/alpha']);
+});
+
+it('walks and picks from the field with the keyboard alone', async () => {
+  const { picked } = await open([folder('/Users/me/docs'), folder(PROJ)]);
+  await press('ArrowDown');
+  browse.mockResolvedValueOnce([folder(`${PROJ}/api`), folder(`${PROJ}/web`)]);
+  await press('ArrowRight');
+  expect(get('crumbs').textContent).toBe('meproj');
+  typePath('we');
+  await press('Enter');
+  expect(rows()).toEqual(['web']);
+  typePath('');
+  browse.mockResolvedValueOnce([folder(PROJ)]);
+  await press('ArrowLeft');
+  expect(get('crumbs').textContent).toBe('me');
+  await press('Enter');
+  await click(get('confirm'));
+  await expect(picked).resolves.toBe(PROJ);
 });
 
 it('retries an expanded folder without letting an earlier failure hide the new list', async () => {
@@ -238,7 +259,7 @@ it('accepts a pasted absolute folder after a successful browse even when empty',
 it('never picks the open folder instead of a path typed without Enter', async () => {
   const user = userEvent.setup();
   const { picked } = await open([]);
-  await user.click(get('path-input'));
+  await user.click(field());
   typePath('/srv/artwork');
   let listed!: (entries: object[]) => void;
   browse.mockReturnValueOnce(new Promise((resolve) => (listed = resolve)));
@@ -261,7 +282,7 @@ it('keeps recent folders on the worker where they were picked', async () => {
       token: 'test',
     });
     const { picked } = await open([folder('/srv/on-worker')]);
-    expect(query('recent')).toBeNull();
+    expect(query('start')).toBeNull();
     await click(get('row-/srv/on-worker'));
     await click(get('confirm'));
     await expect(picked).resolves.toBe('/srv/on-worker');

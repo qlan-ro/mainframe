@@ -8,7 +8,9 @@
  * picked. A new root can contain the same folder, so guard child listings too.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { rememberHome } from '@/features/projects/home-folder';
 import { workerApi } from '@/features/projects/placement/worker-client';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { browseFilesystem, openFolder } from '@/lib/api/files';
 import type { PickRequest } from '@/features/files/use-directory-picker';
 import { type FlatNode, type FlatTree, EMPTY_TREE, buildTree } from './picker-tree-model';
@@ -63,6 +65,7 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
         .then(({ path, entries }) => {
           if (seq !== seqRef.current) return;
           setLoading(false);
+          if (trimmed === HOME_PATH && !includeFiles) rememberHome(workerId ?? getActiveDaemon().id, path);
           if (!includeFiles) {
             // The daemon's path, not the typed one: a project stored as `~/code` cannot be opened.
             setSelectedPath(path);

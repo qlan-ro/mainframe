@@ -1,14 +1,28 @@
 import { useState } from 'react';
+import { create as createStore } from 'zustand';
 import type { CloudApi, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { mfToast } from '@/lib/toast';
 import { retainInvitation } from './invitation-links';
 import { invitationName, nameInvitation } from './invitation-names';
 import { useMounted } from './use-team';
 
-async function copyLink(link: string, saved: boolean) {
+const COPIED_MS = 4000;
+const useCopied = createStore<{ id?: string }>(() => ({}));
+
+/** True for a moment after this link went to the clipboard, for its row to say so. */
+export const useJustCopied = (id: string) => useCopied((s) => s.id === id);
+
+let fading: ReturnType<typeof setTimeout> | undefined;
+function markCopied(id: string) {
+  clearTimeout(fading);
+  useCopied.setState({ id });
+  fading = setTimeout(() => useCopied.setState({ id: undefined }), COPIED_MS);
+}
+
+async function copyLink(id: string, link: string, saved: boolean) {
   try {
     await navigator.clipboard.writeText(link);
-    mfToast.success('Invitation link copied');
+    markCopied(id);
   } catch {
     mfToast.error(
       saved
@@ -44,7 +58,7 @@ export function useInvitationCopy(api: CloudApi | null, project: CloudProject, c
       if (!mounted.current) return;
       if (replaced) await withdrawOld(api, project, replaced, next.id);
       if (!mounted.current) return;
-      await copyLink(next.link, !!saved);
+      await copyLink(next.id, next.link, !!saved);
       created();
     } catch {
       mfToast.error('Couldn’t create the invitation link. Try again.');
@@ -53,5 +67,5 @@ export function useInvitationCopy(api: CloudApi | null, project: CloudProject, c
     }
   }
 
-  return { busy, create, copy: (link: string) => copyLink(link, true) };
+  return { busy, create, copy: (id: string, link: string) => copyLink(id, link, true) };
 }

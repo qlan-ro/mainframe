@@ -3,7 +3,7 @@ import { BlockSummary } from './BlockSummary';
 import { StepHeading, type Controls } from './StepHeading';
 import { innerSteps } from './confirm-step-loss';
 import { IssueFocusContext } from './issue-focus';
-import { FieldMessage } from '@/components/ui/field-feedback';
+import { FailureNote } from './FailureNote';
 import { cn } from '@/lib/utils';
 import type {
   ActionCatalogEntry,
@@ -60,7 +60,7 @@ function useBlock(step: BlockCardProps['step'], controls: Controls, issues: Vali
   const [open, setOpen] = useState(controls.initialOpen);
   const request = useContext(IssueFocusContext);
   const [original] = useState(() => JSON.stringify(step));
-  const failure = request?.key === stepKey(step.id) && original === JSON.stringify(step) ? request.reason : null;
+  const failure = request?.key === stepKey(step.id) && original === JSON.stringify(step) ? request.failure : undefined;
   const [lastRequest, remember] = useState<typeof request>(null);
   function contains(item: AutomationStep): boolean {
     return stepKey(item.id) === request?.key || innerSteps(item).some(contains);
@@ -122,6 +122,7 @@ export function BlockCard(props: BlockCardProps) {
       <StepHeading
         {...props}
         id={step.id}
+        kind={step.kind}
         open={open}
         label={meta.label}
         toggle={() => setOpen(!open)}
@@ -136,10 +137,10 @@ export function BlockCard(props: BlockCardProps) {
       </StepHeading>
       {failure && (
         <div className="px-2 pb-1">
-          <FieldMessage error={failure} />
+          <FailureNote failure={failure} />
         </div>
       )}
-      <IssueStrip issues={myIssues} className="px-2 pb-2" testId={`automations-step-issues-${step.id}`} />
+      <IssueStrip issues={myIssues} className="pr-2 pb-2 pl-10" testId={`automations-step-issues-${step.id}`} />
       {!open && <InnerIssues issues={inside} stepId={step.id} />}
       {open && (
         <div className={cn('pr-[10px] pb-[11px] pl-[12px]', unfinished && 'pt-[10px]')}>

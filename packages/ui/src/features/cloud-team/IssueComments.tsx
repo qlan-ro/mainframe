@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { transientCloudFailure } from '../cloud/transient';
-import { formatCloudError, formatShortDate, nameOrYou } from './cloud-errors';
+import { formatCloudError, formatDateTime, nameOrYou } from './cloud-errors';
 import { useReportUnsent, type Unsent } from './unsent';
 
 interface IssueCommentsProps {
@@ -144,21 +144,16 @@ function CommentList({
   }
   if (comments.length === 0) return null;
   return (
-    <ul aria-label="Task comments" className="grid gap-2">
+    <ul aria-label="Task comments" className="divide-y divide-border">
       {comments.map((comment) => (
         <li
           key={comment.id}
-          className="rounded-md border border-border bg-muted/40 px-3 py-2"
+          className="py-3 text-sm first:pt-0 last:pb-0"
           data-testid={`cloud-issues-comment-${comment.id}`}
         >
-          <div className="flex items-center justify-between gap-2 text-meta text-muted-foreground">
-            <span className="font-medium text-foreground">{nameOrYou(members, comment.authorId, self)}</span>
-            <span>
-              {formatShortDate(comment.createdAt)} ·{' '}
-              {new Date(comment.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-            </span>
-          </div>
-          <p className="mt-1 whitespace-pre-wrap text-sm">{comment.body}</p>
+          <span className="font-medium">{nameOrYou(members, comment.authorId, self)}</span>{' '}
+          <span className="text-meta text-muted-foreground">{formatDateTime(comment.createdAt)}</span>
+          <p className="whitespace-pre-wrap wrap-anywhere">{comment.body}</p>
         </li>
       ))}
     </ul>

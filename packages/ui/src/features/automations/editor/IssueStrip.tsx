@@ -1,5 +1,6 @@
 /** IssueStrip — a card's own issues: red when one blocks saving, amber when they only ask for a look. */
 
+import { AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ValidationIssue } from '../domain/validate';
 
@@ -31,6 +32,7 @@ export function IssueStrip({
             issue.level === 'error' ? 'text-fail' : 'text-warning',
           )}
         >
+          <AlertTriangle aria-hidden className="mt-px size-3.5 shrink-0" />
           {issue.msg}
         </span>
       ))}

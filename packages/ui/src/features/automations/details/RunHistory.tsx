@@ -69,7 +69,7 @@ export function RunHistory({ older, runs, runsUnknown, loadError, onRetry, selec
   return (
     <div
       data-testid={older ? 'automations-older-runs' : 'automations-recent-runs'}
-      className="flex min-w-0 flex-col pl-3"
+      className={cn('flex min-w-0 flex-col', older ? 'pl-3' : 'mb-1 ml-3.5 border-l border-border pl-1.5')}
     >
       {older ? (
         <SectionHeader>Older runs</SectionHeader>

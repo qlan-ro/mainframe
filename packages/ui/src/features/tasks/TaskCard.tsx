@@ -67,28 +67,40 @@ export const TaskCard = React.memo(function TaskCard({
       <FadeLabel className={cn('text-sm font-medium', todo.status === 'done' && 'line-through text-muted-foreground')}>
         {todo.title}
       </FadeLabel>
-      <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="shrink-0 text-accent-ink tabular-nums">#{todo.number}</span>
         {project && <TaskProjectBadge project={project} testId={`tasks-card-project-${todo.number}`} />}
-        <FadeLabel className="flex-1">
-          {[
-            '#' + todo.number,
-            todo.type !== 'feature' && TYPE_NAMES[todo.type],
-            todo.resolution
-              ? RESOLUTION_NAMES[todo.resolution]
-              : todo.priority !== 'medium' && PRIORITY_NAMES[todo.priority],
-            ...todo.labels,
-            attachmentCount && attachmentCount + ' attached',
-            todo.dependencies.length > 0 && 'Depends on ' + todo.dependencies.map((n) => '#' + n).join(', '),
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </FadeLabel>
+        <TaskFacts todo={todo} attachmentCount={attachmentCount} />
         {linked && <PairGlyph todo={todo} />}
         <TaskCardActions {...{ todo, menu, onMenu, onMove, onDelete, onStartSession }} />
       </div>
     </div>
   );
 });
+
+function TaskFacts({ todo, attachmentCount }: Pick<Props, 'todo' | 'attachmentCount'>) {
+  const { type, priority, resolution, labels, dependencies } = todo;
+  const urgent = !resolution && (priority === 'high' || priority === 'critical');
+  const facts = [
+    resolution ? RESOLUTION_NAMES[resolution] : !urgent && priority !== 'medium' && PRIORITY_NAMES[priority],
+    type !== 'feature' && TYPE_NAMES[type],
+    ...labels,
+    attachmentCount && attachmentCount + ' attached',
+    dependencies.length > 0 && 'Depends on ' + dependencies.map((n) => '#' + n).join(', '),
+  ].filter(Boolean);
+  return (
+    <FadeLabel className="flex-1">
+      {urgent && (
+        <span className="text-foreground">
+          <span aria-hidden className="mr-1 inline-block size-1.5 rounded-full bg-warning-dot align-middle" />
+          {PRIORITY_NAMES[priority]}
+        </span>
+      )}
+      {urgent && facts.length > 0 && ' · '}
+      {facts.join(' · ')}
+    </FadeLabel>
+  );
+}
 
 function dragCard(todo: Todo, e: React.DragEvent<HTMLDivElement>) {
   e.dataTransfer.setData('todo-id', todo.id);

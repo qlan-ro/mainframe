@@ -1,5 +1,6 @@
 import { StateRow } from '@/features/shared/StateRow';
-import { relativeTime } from '../tasks/relative-time';
+import { useNow } from '@/lib/use-now';
+import { formatCompactTime } from '../sessions/compact-time';
 import { IssueSession } from '../tasks/shared/IssueSession';
 import { useCallback, useState } from 'react';
 import { CalendarPlus } from 'lucide-react';
@@ -104,6 +105,7 @@ function AssignedRow({
   add: () => void;
 }) {
   const { issue, project } = task;
+  const now = useNow();
   const testId = `my-work-assignment-${issue.id}`;
   return (
     <OverviewRow
@@ -112,7 +114,7 @@ function AssignedRow({
       title={issue.title}
       lanes={[
         ...(added ? [{ id: 'today', text: 'On Today', className: '' }] : []),
-        { id: 'updated', text: relativeTime(issue.updatedAt), className: 'w-14' },
+        { id: 'updated', text: formatCompactTime(Date.parse(issue.updatedAt), now), className: 'w-10' },
         projectLane(project.name),
       ]}
       onOpen={open}

@@ -97,7 +97,7 @@ describe('inviting', () => {
   it('forgets a used link when the list refreshes', async () => {
     const { user, api, props, view } = setup();
     await user.click(await screen.findByTestId('cloud-team-invite-open'));
-    await screen.findByRole('button', { name: 'Copy link' });
+    expect(await screen.findByTestId('cloud-team-copy-inv-1')).toHaveTextContent('Link copied');
     vi.setSystemTime(new Date('2026-12-27T12:00:00Z'));
     vi.mocked(api.pending).mockResolvedValueOnce([]);
     view.rerender(<TeamSettings {...props} project={{ ...ownerProject }} />);
@@ -105,23 +105,25 @@ describe('inviting', () => {
     view.rerender(<TeamSettings {...props} project={{ ...ownerProject }} />);
     await user.click(await screen.findByTestId('cloud-team-pending-inv-1-manage'));
     expect(await screen.findByRole('menuitem', { name: 'Replace link' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
+    expect(screen.queryByTestId('cloud-team-copy-inv-1')).toBeNull();
   });
 
   it('replaces a lost link from its row, which says the last day and keeps the name', async () => {
-    const { user, api } = setup();
+    const api = createMockCloudApi();
+    vi.mocked(api.pending).mockResolvedValue([{ ...pendingLink, id: 'inv-lost' }]);
+    const { user } = setup({ api });
     const next = { ...pendingLink, id: 'inv-2', expiresAt: '2027-01-02T12:00:00Z' };
     vi.mocked(api.invite).mockImplementation(async () => {
       vi.mocked(api.pending).mockResolvedValue([next]);
       return { ...next, link: invitationUrl, proof: '' };
     });
-    const row = await screen.findByTestId('cloud-team-pending-inv-1');
+    const row = await screen.findByTestId('cloud-team-pending-inv-lost');
     expect(row).toHaveTextContent(/^Invitation linkExpires Dec 30$/);
-    await user.type(screen.getByTestId('cloud-team-pending-inv-1-name'), 'Dana');
-    await choose(user, 'cloud-team-pending-inv-1-manage', 'cloud-team-replace-inv-1');
+    await user.type(screen.getByTestId('cloud-team-pending-inv-lost-name'), 'Dana');
+    await choose(user, 'cloud-team-pending-inv-lost-manage', 'cloud-team-replace-inv-lost');
     expect(await screen.findByTestId('cloud-team-pending-inv-2')).toHaveTextContent('Expires Jan 2');
     expect(screen.getByTestId('cloud-team-pending-inv-2-name')).toHaveValue('Dana');
-    expect(api.revoke).toHaveBeenCalledExactlyOnceWith(ownerProject.id, 'inv-1');
+    expect(api.revoke).toHaveBeenCalledExactlyOnceWith(ownerProject.id, 'inv-lost');
     expect(await navigator.clipboard.readText()).toBe(invitationUrl);
   });
 
@@ -131,7 +133,7 @@ describe('inviting', () => {
     view.unmount();
     await navigator.clipboard.writeText('');
     render(<TeamSettings {...props} />);
-    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
+    await user.click(await screen.findByTestId('cloud-team-copy-inv-1'));
     expect(await navigator.clipboard.readText()).toBe(invitationUrl);
     expect(api.invite).toHaveBeenCalledOnce();
     expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull();
