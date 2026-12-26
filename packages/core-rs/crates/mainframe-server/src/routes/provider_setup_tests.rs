@@ -7,6 +7,7 @@ use std::time::Duration;
 use mainframe_runtime::auth::generate_token;
 use mainframe_runtime::auth::local_provider_setup::local_provider_setup_token;
 use mainframe_runtime::auth::local_voice::local_voice_token;
+use mainframe_runtime::test_support::poll_until;
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::sync::LockExt as _;
 use serde_json::{Value, json};
@@ -19,6 +20,7 @@ use crate::provider_setup::fake::{Computer, PAGE};
 use crate::routes::route_test_support::{RouteClient, answer};
 
 const AUTH: &str = "provider-setup-secret-at-least-32-chars";
+const LIST: &str = "GET /api/provider-setup";
 const INSTALL: &str = "POST /api/provider-setup/claude/install";
 const SIGN_IN: &str = "POST /api/provider-setup/claude/sign-in";
 const CANCEL: &str = "DELETE /api/provider-setup/claude/sign-in";
@@ -53,8 +55,16 @@ impl App {
     }
 
     async fn list(&self) -> Value {
-        let (_, mut body) = answer(self.client.request("GET /api/provider-setup")).await;
+        let (_, mut body) = answer(self.client.request(LIST)).await;
         body["data"].take()
+    }
+
+    /// Waits until this computer's app is shown the sign-in page.
+    async fn page_shown(&self) {
+        let shown = async || self.call(LIST).await.1["data"][0]["run"]["signInUrl"] == PAGE;
+        poll_until(Duration::from_secs(10), Duration::from_millis(5), shown)
+            .await
+            .unwrap();
     }
 
     /// The next `run` a client is told of.
@@ -183,17 +193,43 @@ async fn a_failed_install_says_why_in_plain_words() {
 }
 
 #[tokio::test]
-async fn a_sign_in_shows_its_page_and_nothing_else_it_printed() {
+async fn only_the_app_on_this_computer_sees_the_sign_in_page() {
+    let mut app = App::on(Computer {
+        sign_in: None,
+        ..Computer::with_cli()
+    })
+    .await;
+    let phone = generate_token(AUTH, "phone", Some(0));
+    app.call(SIGN_IN).await;
+    app.page_shown().await;
+
+    let list = || app.client.request(LIST);
+    for (who, request) in [
+        ("a local program", list()),
+        ("a phone", list().bearer_auth(&phone)),
+        ("a made-up token", list().bearer_auth("made-up")),
+    ] {
+        let (_, body) = answer(request).await;
+        assert_eq!(body["data"][0]["run"]["state"], "running", "{who}");
+        assert!(!body.to_string().contains("https://claude.com"), "{who}");
+    }
+
+    app.call(CANCEL).await;
+    for run in app.until_ended().await {
+        assert!(!run.to_string().contains("https://"), "{run}");
+        assert_eq!(run["output"], "");
+    }
+    assert_eq!(
+        app.call(LIST).await.1["data"][0]["run"]["signInUrl"],
+        Value::Null
+    );
+}
+
+#[tokio::test]
+async fn a_finished_sign_in_reports_the_account() {
     let mut app = App::on(Computer::with_cli()).await;
     app.call(SIGN_IN).await;
-    let runs = app.until_ended().await;
-    assert!(runs.iter().any(|run| run["signInUrl"] == PAGE));
-    assert!(runs.iter().all(|run| run["output"] == ""));
-    let last = runs.last().unwrap();
-    assert_eq!(
-        (&last["state"], &last["signInUrl"]),
-        (&json!("succeeded"), &Value::Null)
-    );
+    assert_eq!(app.until_ended().await.pop().unwrap()["state"], "succeeded");
     assert_eq!(app.list().await[0]["account"], "signed-in");
 }
 
@@ -222,7 +258,7 @@ async fn a_cancelled_sign_in_frees_the_provider_for_the_next_step() {
     assert_eq!(app.call(CANCEL).await.0, 200, "nothing to cancel yet");
     for _ in 0..2 {
         assert_eq!(app.call(SIGN_IN).await.0, 200);
-        while app.next().await["signInUrl"] != PAGE {}
+        app.page_shown().await;
         assert_eq!(app.call(INSTALL).await.0, 409);
         app.call(CANCEL).await;
         assert_eq!(app.until_ended().await.pop().unwrap()["state"], "cancelled");

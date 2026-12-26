@@ -44,7 +44,8 @@ pub struct ProviderSetupRun {
     pub state: ProviderSetupState,
     /// The end of what the installer printed; always empty for a sign-in.
     pub output: String,
-    /// The page to finish a sign-in on, only while it runs.
+    /// The page to finish a sign-in on, only while it runs and only in the
+    /// list the app on this computer reads.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sign_in_url: Option<String>,
     pub started_at: i64,
