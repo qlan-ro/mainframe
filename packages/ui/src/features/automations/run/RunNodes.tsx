@@ -146,7 +146,7 @@ export function RunNodes({ nodes, context, place, plan }: Props) {
         ),
       )}
       {plan?.map((planned) => (
-        <PlannedRow key={planned.ref} planned={planned} context={context} place={place} />
+        <PlannedRow key={planned.ref} planned={planned} context={context} />
       ))}
     </>
   );

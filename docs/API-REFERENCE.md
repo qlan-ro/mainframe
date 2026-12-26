@@ -645,6 +645,7 @@ Source: `routes/automations.rs`, `routes/automation_admin.rs`,
 | `POST /api/automations/{id}/runs` | Start a run manually | Optional run inputs | `202 Accepted`, run summary |
 | `GET /api/automations/{id}/runs` | List an automation's runs | — | Run summaries |
 | `GET /api/automation-runs/{id}` | Get one run | — | Run detail, with a 32 KB truncated output preview per step |
+| `GET /api/automation-runs/{id}/output` | Get the whole result of one step | Query `step`: the step reference from the run detail | `{ output }`, or `413` when the result is over 1 MB |
 | `POST /api/automation-runs/{id}/cancel` | Cancel a running run | — | `ok_empty` |
 | `GET /api/automation-interactions` | List pending human-in-the-loop interactions | — | Interaction list |
 | `POST /api/automation-interactions/{id}/respond` | Resolve a pending interaction | `{ response: object }` (shape is per-interaction-type; not further validated at this layer) | `ok_empty` |

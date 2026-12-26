@@ -10,8 +10,6 @@ import { isBlock } from './run-timeline';
 interface Props {
   planned: PlannedStep;
   context: RunRowContext;
-  /** The pass or branch this step belongs to. */
-  place?: string;
 }
 
 function Summary({ planned: { step }, context: { catalog, definition } }: Props) {
@@ -28,7 +26,7 @@ export function PlannedRow(props: Props) {
   return (
     <RunRow
       status={state}
-      label={(props.place ? `${props.place} · ` : '') + stepLabel(step, props.context.catalog)}
+      label={stepLabel(step, props.context.catalog)}
       preview={<Summary {...props} />}
       testId={`automations-run-upcoming-${ref}`}
     />

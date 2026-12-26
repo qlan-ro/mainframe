@@ -128,6 +128,7 @@ All responses use the WS4 envelope (`{success, data}` or `{success:false, error}
 | `POST` | `/api/automations/:id/runs` | Start a manual run (202 Accepted) |
 | `GET` | `/api/automations/:id/runs` | List runs for an automation |
 | `GET` | `/api/automation-runs/:id` | Run detail — status + step timeline |
+| `GET` | `/api/automation-runs/:id/output?step=<ref>` | Whole result of one step, up to 1 MB |
 | `POST` | `/api/automation-runs/:id/cancel` | Cancel a running or waiting run |
 | `GET` | `/api/automation-interactions` | List pending `ask_me` interactions |
 | `POST` | `/api/automation-interactions/:id/respond` | Submit form answers (`{ response: { ... } }`) |
