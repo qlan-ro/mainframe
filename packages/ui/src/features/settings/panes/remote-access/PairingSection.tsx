@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { generatePairingCode, getDevices } from '@/lib/api/remote-access';
+import { generatePairingCode, pairingComplete } from '@/lib/api/remote-access';
 import { Button } from '@/components/ui/button';
 import { SettingRow } from '../shared/SettingRow';
 import { CopyButton } from './CopyButton';
@@ -15,7 +15,6 @@ interface Props {
 interface Pairing {
   code: string;
   expires: number;
-  known: Set<string>;
 }
 
 export function pairingLink(address: string | null, code: string) {
@@ -38,7 +37,6 @@ function usePairing(port: number, onPaired: () => void) {
     setPaired(false);
     setActive(undefined);
     try {
-      const devices = await getDevices(port);
       const expires = Date.now() + 300000;
       const result = await generatePairingCode(port);
       const left = Math.ceil((expires - Date.now()) / 1000);
@@ -47,7 +45,7 @@ function usePairing(port: number, onPaired: () => void) {
         return;
       }
       setRemaining(left);
-      setActive({ code: result.pairingCode, expires, known: new Set(devices.map((d) => d.deviceId)) });
+      setActive({ code: result.pairingCode, expires });
     } catch {
       setError(true);
     } finally {
@@ -83,9 +81,9 @@ function usePairingCheck({
       setRemaining(left);
       if (checking || left % 2 !== 0) return;
       checking = true;
-      void getDevices(port)
-        .then((devices) => {
-          if (cancelled || !devices.some((d) => !active.known.has(d.deviceId))) return;
+      void pairingComplete(port, active.code)
+        .then((complete) => {
+          if (cancelled || !complete) return;
           setActive(undefined);
           setPaired(true);
           onPaired();

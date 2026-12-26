@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   getDevices: vi.fn(),
   removeDevice: vi.fn(),
   generatePairingCode: vi.fn(),
+  pairingComplete: vi.fn(),
 }));
 const stopPortTunnel = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 const ws = vi.hoisted(() => ({ emit: (_event: object) => {} }));
@@ -61,6 +62,7 @@ beforeEach(() => {
   api.getTunnelStatus.mockReset().mockResolvedValue({ running: false, url: null, verified: false });
   api.getTunnelConfig.mockReset().mockResolvedValue(NO_CONFIG);
   api.getDevices.mockResolvedValue([]);
+  api.pairingComplete.mockReset().mockResolvedValue(false);
   resetPortTunnels();
 });
 
@@ -69,7 +71,7 @@ it('tells a running tunnel from a saved one, and keeps the form to save again (#
   api.startTunnel.mockResolvedValueOnce({ url: URL, saved: false, saveError });
   api.startTunnel.mockResolvedValueOnce({ url: URL, saved: true });
   const view = await openPane();
-  expect(screen.queryByText('Remote access')).toBeNull();
+  expect(screen.getByRole('switch', { name: 'Remote access' })).not.toBeChecked();
   expectSaved(false);
   await click('named-tunnel-open');
   fireEvent.change(screen.getByTestId('named-tunnel-token-input'), { target: { value: 'connector-token' } });
@@ -124,7 +126,7 @@ it('starts a quick tunnel and follows it through every state the daemon reports'
   api.startTunnel.mockResolvedValue({ url, saved: true });
   await openPane();
   const section = screen.getByTestId('settings-remote-access-quick-tunnel-section');
-  const row = () => section.children[1]?.textContent;
+  const row = () => section.querySelector('[role=status]')?.textContent || undefined;
   const status = (event: object) => {
     act(() => ws.emit({ type: 'tunnel:status', label: 'daemon', ...event }));
     return [row(), section.querySelector('.animate-spin') !== null];
@@ -180,6 +182,7 @@ it('says why a pairing code could not be made, and clears it on the next try', a
   expect(screen.getByText('ABC123')).toBeInTheDocument();
   expect(screen.getByTitle('Scan to pair with Mainframe')).toBeInTheDocument();
   api.getDevices.mockResolvedValue([{ deviceId: 'phone', deviceName: 'Phone', createdAt: '2026-01-01' }]);
+  api.pairingComplete.mockResolvedValue(true);
   expect(await screen.findByText('Paired', {}, { timeout: 4000 })).toBeVisible();
   expect(screen.queryByText('ABC123')).toBeNull();
   expect(await screen.findByText('Phone')).toBeVisible();
@@ -269,4 +272,32 @@ it('lists the active port tunnels, and drops one only when the daemon says it st
   expect(section()).toBe(both);
   emit({ state: 'stopped', label: 'port:5173' });
   expect(section()).toBe('Active port tunnelsPort 8080https://b.trycloudflare.com');
+});
+
+it('waits for this code when pairing a known phone again', async () => {
+  api.getTunnelStatus.mockResolvedValue({ running: true, url: URL, verified: true });
+  const phone = { deviceId: 'phone', deviceName: 'Phone', createdAt: '2026-01-01' };
+  api.getDevices.mockResolvedValue([phone]);
+  api.generatePairingCode
+    .mockResolvedValueOnce({ pairingCode: 'ABC123' })
+    .mockResolvedValueOnce({ pairingCode: 'DEF456' });
+  const used = new Set(['ABC123']);
+  api.pairingComplete.mockImplementation(async (_, code) => used.has(code));
+  await openPane();
+  vi.useFakeTimers();
+  try {
+    await click('pairing-generate-code');
+    await click('pairing-regenerate-code');
+    api.getDevices.mockResolvedValue([phone, { ...phone, deviceId: 'other', deviceName: 'Other' }]);
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(screen.getByText('DEF456')).toBeVisible();
+    api.getDevices.mockResolvedValue([phone]);
+    used.add('DEF456');
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(screen.getByText('Paired')).toBeVisible();
+    expect(screen.queryByText('DEF456')).toBeNull();
+    expect(screen.getByText('Phone')).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -156,6 +156,7 @@ function NamedTunnelConfigured({
 }): React.ReactElement {
   return (
     <>
+      <TunnelToggle tunnel={tunnel} testId="named-tunnel-toggle" onClick={onStartStop} />
       <SettingRow label="Address" description="Keeps its address each time it starts.">
         <div className="flex items-center gap-2">
           <Button
@@ -168,7 +169,6 @@ function NamedTunnelConfigured({
           >
             Use a temporary address…
           </Button>
-          <TunnelToggle tunnel={tunnel} testId="named-tunnel-toggle" onClick={onStartStop} />
         </div>
       </SettingRow>
       {tunnel.state === 'idle' || tunnel.state === 'error' ? (
