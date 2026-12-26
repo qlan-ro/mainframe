@@ -1,3 +1,4 @@
+import { FadingName } from '../ui/fading-name';
 import { useEffect, useState, useCallback } from 'react';
 import { Alert, Pressable } from 'react-native';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
@@ -139,9 +140,9 @@ function ProjectLink({ group, select }: { group: ProjectGroup; select: (key: str
       className="min-h-11 flex-row items-center gap-3 px-4"
       onPress={() => select(group.key)}
     >
-      <Text numberOfLines={1} className="flex-1 text-mv-16 font-semibold text-mv-text">
+      <FadingName fill className="text-mv-16 font-semibold text-mv-text">
         {group.name}
-      </Text>
+      </FadingName>
       {note && <Text className="text-mv-13 text-mv-text-3">{note}</Text>}
     </Pressable>
   );

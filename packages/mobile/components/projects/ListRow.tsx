@@ -1,3 +1,4 @@
+import { FadingName } from '../ui/fading-name';
 import { Spin } from '../ui/spin';
 import { Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
@@ -25,9 +26,9 @@ export function ListRow({ waiting, running, title, detail, warning, context, onP
       className="min-h-11 flex-row items-center gap-3 px-4 py-3"
     >
       {(waiting || warning === 'Needs you') && <View className="size-2 rounded-full bg-mv-amber" />}
-      <Text numberOfLines={1} className="min-w-0 flex-1 text-mv-15 font-medium text-mv-text">
+      <FadingName fill className="text-mv-15 font-medium text-mv-text">
         {title}
-      </Text>
+      </FadingName>
       {running && <Spin size={13} />}
       {status ? (
         <Text
