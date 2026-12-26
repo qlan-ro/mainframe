@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { SetupAdvisorReport } from '@qlan-ro/mainframe-types';
+import { seedAdapters } from '@/store/adapters';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 vi.mock('@/lib/api/setup-advisor');
@@ -180,21 +181,34 @@ describe('AdvisorSurface — daemon switch', () => {
   });
 });
 
-it('keeps an existing draft intact and opens a new unsent setup message only when the slot is free', async () => {
-  load.mockResolvedValue(REPORT_A);
-  render(<AdvisorSurface />);
-  await flush();
-  fireEvent.click(screen.getByTestId('advisor-check-supabase'));
-  slots.newThreadId = 'draft';
-  handoffDraft('draft', { text: 'unfinished', attachments: [] });
-  fireEvent.click(screen.getByTestId('advisor-setup'));
-  expect(openDraft).not.toHaveBeenCalled();
-  expect(takeStash('draft')?.text).toBe('unfinished');
-  slots.newThreadId = null;
-  fireEvent.click(screen.getByTestId('advisor-setup'));
-  expect(openDraft).toHaveBeenCalledWith({
-    projectId: 'proj-a',
-    adapterId: 'claude',
-    prefill: expect.stringContaining(COMMAND),
-  });
-});
+it.each(['claude', 'codex'])(
+  'keeps an existing draft and opens the setup message with installed %s only when free',
+  async (adapterId) => {
+    seedAdapters(
+      ['claude', 'codex'].map((id) => ({
+        id,
+        name: id,
+        installed: id === adapterId,
+        description: '',
+        models: [],
+        capabilities: { planMode: true },
+      })),
+    );
+    load.mockResolvedValue(REPORT_A);
+    render(<AdvisorSurface />);
+    await flush();
+    fireEvent.click(screen.getByTestId('advisor-check-supabase'));
+    slots.newThreadId = 'draft';
+    handoffDraft('draft', { text: 'unfinished', attachments: [] });
+    fireEvent.click(screen.getByTestId('advisor-setup'));
+    expect(openDraft).not.toHaveBeenCalled();
+    expect(takeStash('draft')?.text).toBe('unfinished');
+    slots.newThreadId = null;
+    fireEvent.click(screen.getByTestId('advisor-setup'));
+    expect(openDraft).toHaveBeenCalledWith({
+      projectId: 'proj-a',
+      adapterId,
+      prefill: expect.stringContaining(COMMAND),
+    });
+  },
+);

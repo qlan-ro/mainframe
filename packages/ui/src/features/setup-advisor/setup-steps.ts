@@ -18,7 +18,12 @@ export function guidance(rec: Rec) {
 export function setupMessage(rows: Rec[]) {
   const steps = rows
     .filter((r) => !needsCredentials(r) && !r.configuredAt)
-    .map((r, i) => [i + 1 + '. ' + r.title, guidance(r), r.command].join('\n'));
+    .map((r, i) => {
+      const command =
+        r.category === 'plugins' ? r.command.replace(/^\/plugin install /gm, 'claude plugin install ') : r.command;
+      const where = r.category === 'plugins' ? 'Run in a terminal. This applies to all projects.' : guidance(r);
+      return [i + 1 + '. ' + r.title, where, command].join('\n');
+    });
   return [
     'Set these up one at a time. Show me each change before making it. Preserve existing settings and merge hook lists. Never request or print credentials.',
     ...steps,

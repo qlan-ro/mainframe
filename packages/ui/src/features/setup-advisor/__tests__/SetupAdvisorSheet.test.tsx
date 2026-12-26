@@ -54,6 +54,12 @@ describe('SetupAdvisorSheet', () => {
     for (const value of [MCP.command, HOOKS.command, HOOKS.targetPath]) expect(text).toContain(value);
     for (const value of [secret.command, MCP.signal, PLUGINS.command]) expect(text).not.toContain(value);
   });
+  it('gives the setup session a terminal command for a plugin', () => {
+    const start = renderSheet(makeReport([PLUGINS]));
+    fireEvent.click(screen.getByRole('checkbox', { name: PLUGINS.title }));
+    fireEvent.click(screen.getByRole('button', { name: 'Set up in a new session' }));
+    expect(start.mock.calls[0]?.[0]).toContain('claude plugin install frontend-design');
+  });
   it.each([MCP, HOOKS, SUBAGENTS, PLUGINS])(
     'expands $id with its complete instructions',
     (rec: AutomationRecommendation) => {
