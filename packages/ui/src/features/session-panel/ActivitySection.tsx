@@ -204,11 +204,11 @@ function ShownOutputDialog({ output, onOpenChange, focusRow }: ShownOutputDialog
   );
 }
 
-function NoneOngoing({ known }: { known: boolean }) {
+function NoneOngoing({ known, retry }: { known: boolean; retry: () => void }) {
   if (!known) {
     return (
       <PanelEmpty data-testid="session-panel-activity-loading">
-        <StateRow state="loading" message="Loading activity…" />
+        <StateRow state="loading" onRetry={retry} testId="session-panel-activity-retry" message="Loading activity…" />
       </PanelEmpty>
     );
   }
@@ -270,7 +270,7 @@ export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
       // Clears the panel's sticky title.
       className="scroll-mt-11"
     >
-      {ongoing.length === 0 && !loadError && <NoneOngoing known={known} />}
+      {ongoing.length === 0 && !loadError && <NoneOngoing retry={retry} known={known} />}
       {(open ? groups : glance(groups)).map((group) => groupRow(group, scope))}
       {open && (
         <Earlier

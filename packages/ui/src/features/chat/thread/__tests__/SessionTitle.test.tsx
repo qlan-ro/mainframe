@@ -44,7 +44,7 @@ it('opens each session ancestor directly', () => {
 
 it('copies the session ID from the title’s menu', async () => {
   const writeText = vi.fn();
-  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  vi.stubGlobal('navigator', { platform: navigator.platform, clipboard: { writeText } });
   show();
   fireEvent.contextMenu(screen.getByTestId('chat-header-title'));
   fireEvent.click(await screen.findByText('Copy Session ID'));

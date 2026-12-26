@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Input } from '@/components/ui/input';
 
 interface Props {
@@ -50,7 +51,10 @@ export function InlineEdit(props: Props) {
           autoFocus={autoFocus}
           readOnly={busy}
           maxLength={limit}
-          onChange={(e) => change(e.target.value)}
+          onChange={(e) => {
+            fail('');
+            change(e.target.value);
+          }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || busy) return;
             if (e.key === 'Escape') {
@@ -80,6 +84,7 @@ export function InlineEdit(props: Props) {
           </>
         )}
       </div>
+      {limit && !error && <FieldMessage help={`Use up to ${limit} characters.`} />}
     </div>
   );
 }

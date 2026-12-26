@@ -1,5 +1,5 @@
 import { FieldMessage } from '@/components/ui/field-feedback';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { workerInSentence } from '@/lib/daemon/local-target';
@@ -33,14 +33,15 @@ export function Age({
 }: {
   label: string;
   value: number;
-  change: (days: number) => void;
+  change: (days: number, anchor: HTMLElement | null) => void;
   testId: string;
   disabled: boolean;
   forever?: boolean;
 }) {
+  const ref = useRef<HTMLButtonElement>(null);
   return (
-    <Select value={String(value)} onValueChange={(v) => change(Number(v))} disabled={disabled}>
-      <SelectTrigger aria-label={label} data-testid={testId}>
+    <Select value={String(value)} onValueChange={(v) => change(Number(v), ref.current)} disabled={disabled}>
+      <SelectTrigger ref={ref} aria-label={label} data-testid={testId}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -63,7 +64,7 @@ function useDaily({ port, id }: Context) {
     window.addEventListener('history-limits', update);
     return () => window.removeEventListener('history-limits', update);
   }, [id]);
-  async function change(group: Group, days: number) {
+  async function change(group: Group, days: number, anchor: HTMLElement | null) {
     setBusy(true);
     setError(false);
     try {
@@ -72,6 +73,7 @@ function useDaily({ port, id }: Context) {
       const n = total(rows);
       if (
         !(await requestConfirm({
+          anchor,
           title: 'Delete ' + scopes[group].toLowerCase() + ' after ' + days + ' days?',
           body:
             (n ? 'Delete ' + describe(rows) + ' now. ' : 'Nothing to delete now. ') +
@@ -115,7 +117,7 @@ export function Daily(ctx: Context) {
                 label={scopes[g]}
                 value={limits[g]?.days ?? 0}
                 forever
-                change={(d) => void change(g, d)}
+                change={(d, anchor) => void change(g, d, anchor)}
                 disabled={busy}
                 testId={'cleanup-limit-' + g}
               />

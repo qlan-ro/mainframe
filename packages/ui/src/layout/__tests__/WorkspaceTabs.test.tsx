@@ -28,6 +28,7 @@ vi.mock('@/features/run/use-set-up-launch-configs', async (original) => ({
   useSetUpLaunchConfigs: () => setUp,
 }));
 
+import { WorkspaceMoreTabs } from '../WorkspaceMoreTabs';
 import { TitleBarWorkspace } from '../TitleBarWorkspace';
 
 const render = (ui = <TitleBarWorkspace />) => rtlRender(ui, { wrapper: TooltipProvider });
@@ -260,4 +261,21 @@ it.each([
   expect(tabIds()).toEqual(['shell', 'web']);
   await act(async () => useConfirmBridge.getState().resolve(true));
   expect(tabIds()).toEqual(['web']);
+});
+
+it('opens a hidden tab by typing a path and pressing Enter', async () => {
+  const tabs = Array.from({ length: 9 }, (_, i): RunTab => ({
+    kind: 'diff',
+    id: String(i),
+    title: 'index.ts',
+    path: `project-${i}/index.ts`,
+  }));
+  openTabs(SHELL, ...tabs);
+  render(<WorkspaceMoreTabs tabs={tabs} paneId="pane-1" statuses={{}} />);
+  fireEvent.pointerDown(screen.getByTestId('workspace-more'), { button: 0 });
+  const search = await screen.findByRole('textbox', { name: 'Search tabs' });
+  fireEvent.change(search, { target: { value: 'PROJECT-6' } });
+  expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(pane().active).toBe('6');
 });

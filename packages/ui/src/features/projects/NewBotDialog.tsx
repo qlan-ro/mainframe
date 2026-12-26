@@ -82,10 +82,10 @@ function Fields({ bot, openWorkers }: { bot: NewBot; openWorkers: () => void }) 
           <Input
             data-testid="bot-purpose"
             maxLength={200}
+            help={bot.error ? undefined : 'Everyone who can use this bot sees this line. Up to 200 characters.'}
             value={text.purpose}
             onChange={(event) => text.setPurpose(event.target.value)}
           />
-          <span className="text-meta text-muted-foreground">Everyone who can use this bot sees this line.</span>
         </Label>
       )}
       <Label className="grid gap-2">

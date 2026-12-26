@@ -3,11 +3,13 @@ import { Plus } from 'lucide-react';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
 import { BranchList, type BranchListProps } from './BranchList';
+import type { PushRejection } from './use-branch-actions';
 import { SyncRow } from './SyncRow';
 
 interface BranchListViewProps extends BranchListProps {
   onSearch: (v: string) => void;
   onNewBranch: () => void;
+  rejection?: PushRejection;
   checking: boolean;
   failed: boolean;
   retry: () => void;
@@ -30,7 +32,15 @@ function searchKey(event: React.KeyboardEvent<HTMLInputElement>) {
   }
 }
 
-export function BranchListView({ onSearch, onNewBranch, checking, failed, retry, ...list }: BranchListViewProps) {
+export function BranchListView({
+  onSearch,
+  onNewBranch,
+  checking,
+  failed,
+  retry,
+  rejection,
+  ...list
+}: BranchListViewProps) {
   const { currentBranch, local, search, actions } = list;
   return (
     <>
@@ -49,6 +59,7 @@ export function BranchListView({ onSearch, onNewBranch, checking, failed, retry,
         <FadeLabel className="flex-1">{search ? `Create branch “${search}”` : 'New branch…'}</FadeLabel>
       </DropdownMenuItem>
       <SyncRow
+        rejection={rejection}
         branch={local.find((b) => b.name === currentBranch)}
         busy={actions.busy}
         checking={checking}

@@ -1,12 +1,5 @@
-/**
- * useBranchActions — server-authoritative per-action handlers for the git
- * branch popover.  All actions go through `withBusy` (from use-branch-busy)
- * so the UI gets a loading state and toast-errors automatically.
- *
- * handleNewSession is NOT here — it needs the sessions runtime (Task B7).
- * handleDelete and handleDeleteWorktree live in files of their own.
- */
-import { useCallback, useMemo } from 'react';
+import { failureDetails } from '@/lib/toast-failure';
+import { useCallback, useMemo, useState } from 'react';
 import { mfToast } from '@/lib/toast';
 import type { BranchListResult, ConflictFile } from '@qlan-ro/mainframe-types';
 import {
@@ -28,6 +21,12 @@ import { useDeleteBranch, type DeleteBranch } from './use-delete-branch';
 import { useMergeAction } from './use-merge-action';
 import { useWorktreeActions } from './use-worktree-actions';
 
+export interface PushRejection {
+  branch: string;
+  reason: string;
+  dismiss: () => void;
+}
+
 export interface BranchActionsProps {
   port: number;
   projectId: string;
@@ -43,7 +42,8 @@ export interface BranchActions {
   /** False when git refused the switch or the user declined it. */
   handleCheckout: (branch: string) => Promise<boolean>;
   handlePull: (branch: string) => Promise<boolean>;
-  handlePush: (branch: string) => Promise<boolean>;
+  handlePush: (branch: string) => Promise<void>;
+  rejection?: PushRejection;
   handleMerge: (branch: string, preview?: (files: ConflictFile[]) => void) => Promise<boolean>;
   handleRebase: (branch: string) => Promise<boolean>;
   /** Rejects with a reason for the field. */
@@ -86,7 +86,7 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
     (branch: string) => {
       const checkout = async (): Promise<boolean> => {
         let switched = false;
-        await withBusy(async () => {
+        await withBusy(`Couldn’t switch to ${branch}`, async () => {
           const question = { title: 'Switch to this branch?', name: branch, confirmLabel: 'Switch branch' };
           if (!(await confirmDirtyTree(question))) return;
           await gitCheckout(port, projectId, branch, scope);
@@ -103,7 +103,7 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
 
   const handlePull = useCallback(
     async (branch: string) =>
-      withBusy(async () => {
+      withBusy(`Couldn’t pull ${branch}`, async () => {
         const info = branches?.local.find((b) => b.name === branch);
         const slashIdx = info?.tracking?.indexOf('/') ?? -1;
         const remote = slashIdx > 0 ? info!.tracking!.slice(0, slashIdx) : undefined;
@@ -132,19 +132,22 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
     [port, projectId, chatId, folder, branches, loadBranches, withBusy],
   );
 
+  const [rejection, setRejection] = useState<BranchActions['rejection']>();
   const handlePush = useCallback(
-    async (branch: string) =>
-      withBusy(async () => {
+    async (branch: string) => {
+      setRejection(undefined);
+      await runBusy(async () => {
         const scopeOpts = folder ? { folder } : { chatId };
         const result = await gitPush(port, projectId, { branch, ...scopeOpts });
-        if (result.status === 'rejected') {
-          mfToast.error(`Push rejected: ${result.message}`);
-        } else {
-          mfToast.success(`Pushed to ${result.remote}/${result.remoteBranch}`);
-          await loadBranches();
-        }
-      }),
-    [port, projectId, chatId, folder, loadBranches, withBusy],
+        if (result.status === 'rejected') throw new Error(result.message);
+        mfToast.success(`Pushed to ${result.remote}/${result.remoteBranch}`);
+        await loadBranches();
+      }).catch((error) => {
+        const { description } = failureDetails(error, 'The remote didn’t accept the push.');
+        setRejection({ branch, reason: description, dismiss: () => setRejection(undefined) });
+      });
+    },
+    [port, projectId, chatId, folder, loadBranches, runBusy],
   );
 
   const current = branches?.current;
@@ -152,7 +155,7 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
 
   const handleRebase = useCallback(
     async (branch: string) =>
-      withBusy(async () => {
+      withBusy(`Couldn’t rebase onto ${branch}`, async () => {
         const question = { title: 'Rebase onto this branch?', name: branch, confirmLabel: 'Rebase' };
         if (!(await confirmDirtyTree(question))) return;
         try {
@@ -206,6 +209,7 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
     handleCheckout,
     handlePull,
     handlePush,
+    rejection,
     handleMerge,
     handleRebase,
     handleRename,

@@ -44,6 +44,15 @@ function RowLabel({ label, htmlFor, testId, onOpen }: SettingRowProps) {
   return <FadeLabel className="block text-sm font-medium text-foreground">{label}</FadeLabel>;
 }
 
+function clickSwitch(event: React.MouseEvent<HTMLDivElement>) {
+  const { target, currentTarget } = event;
+  if (!(target instanceof Element) || !currentTarget.contains(target) || event.defaultPrevented) return;
+  if (target.closest('button,a,input,label,select,textarea,[role=button],[contenteditable],[tabindex]')) return;
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed && currentTarget.contains(selection.anchorNode)) return;
+  currentTarget.querySelector<HTMLButtonElement>('button[role=switch]')?.click();
+}
+
 const OPENS =
   'relative isolate before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-md hover:before:bg-sidebar-accent';
 
@@ -54,6 +63,7 @@ export function SettingRow(props: SettingRowProps) {
   if (!useRowMatch(props.label, description, props.keywords)) return null;
   return (
     <div
+      onClick={props.htmlFor ? clickSwitch : undefined}
       data-setting-row={props.label}
       data-testid={testId}
       className={cn(
@@ -94,7 +104,7 @@ export function RowMenu({ label, testId, onCloseAutoFocus, children }: RowMenuPr
           aria-label={label}
           data-setting-row=""
           data-testid={testId}
-          className="relative -my-1.5 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+          className="relative -my-1.5 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
         >
           <MoreHorizontalIcon />
         </Button>

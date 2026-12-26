@@ -53,7 +53,10 @@ function AddNote({ projectId, add }: { projectId: string; add: (text: string) =>
           maxLength={KNOWLEDGE_LIMIT}
           readOnly={busy}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setError('');
+            setText(event.target.value);
+          }}
         />
         <Button
           type="submit"
@@ -65,7 +68,7 @@ function AddNote({ projectId, add }: { projectId: string; add: (text: string) =>
           Add note
         </Button>
       </div>
-      <FieldMessage error={error} />
+      <FieldMessage help={`Use up to ${KNOWLEDGE_LIMIT} characters.`} error={error} />
     </form>
   );
 }

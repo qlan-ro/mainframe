@@ -54,6 +54,7 @@ interface MenuItemDef {
   /** Why a disabled action is unavailable. */
   reason?: string;
   destructive?: boolean;
+  keepMenu?: boolean;
   localOnly?: boolean;
 }
 
@@ -137,7 +138,14 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       disabled: busy,
       localOnly: true,
     },
-    { label: 'Push', icon: <ArrowUp />, testid: 'git-submenu-push', action: () => onPush(branch), disabled: busy },
+    {
+      label: 'Push',
+      icon: <ArrowUp />,
+      testid: 'git-submenu-push',
+      keepMenu: true,
+      action: () => onPush(branch),
+      disabled: busy,
+    },
     { separator: true },
     {
       label: 'Merge into current branch',
@@ -221,7 +229,7 @@ export function BranchSubmenu(props: BranchSubmenuProps) {
             disabled={item.disabled}
             disabledReason={item.reason}
             onSelect={(event) => {
-              if (!item.destructive) return item.action(event.target as HTMLElement);
+              if (!item.destructive && !item.keepMenu) return item.action(event.target as HTMLElement);
               event.preventDefault();
               props.ask(item.action);
             }}

@@ -99,7 +99,7 @@ it('waits for the tunnel of a remote daemon, mounts it, and follows it to a new 
 });
 
 it.each([
-  ['cloudflared missing', 'cloudflared missing', 0],
+  ['Cloudflare Tunnel isn’t installed on the worker.', 'cloudflared missing', 0],
   ['It took too long.', null, 20_000],
 ])('shows a tunnel that failed (%s) over a console drawer, and toasts once', async (reason, error, after) => {
   vi.useFakeTimers();
@@ -115,7 +115,9 @@ it.each([
   expect(mount).not.toHaveBeenCalled();
   expect(screen.getByTestId('run-console-drawer')).toBeInTheDocument();
   expect(screen.queryByTestId('run-console-pane')).not.toBeInTheDocument();
-  expect(mocks.toastError.mock.calls).toEqual([['Couldn’t open the tunnel to this page', { description: reason }]]);
+  expect(mocks.toastError.mock.calls).toEqual([
+    ['Couldn’t open the tunnel to this page', { description: reason, details: error ?? undefined }],
+  ]);
 });
 
 it('refits the webview when the window resizes, until it unmounts', async () => {

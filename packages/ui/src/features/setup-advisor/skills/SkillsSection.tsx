@@ -70,10 +70,13 @@ function useActions({ projectId, adapterId }: SkillsSectionProps) {
   const uninstallingKey = useSkillsCliStore((s) => s.uninstallingKey);
   const install = useSkillsCliStore((s) => s.install);
   const uninstall = useSkillsCliStore((s) => s.uninstall);
-  async function run(row: SkillRow, work: Promise<unknown>) {
+  async function run(row: SkillRow, work: Promise<boolean>) {
     setRunningKey(row.key);
-    await work;
-    setRunningKey(null);
+    try {
+      return await work;
+    } finally {
+      setRunningKey(null);
+    }
   }
 
   function installSkill(row: SkillRow, scope: SkillsCliScope) {
@@ -81,8 +84,10 @@ function useActions({ projectId, adapterId }: SkillsSectionProps) {
     void run(row, install(projectId, row.source, [row.skillId], scope, adapterId));
   }
 
-  async function uninstallSkill(row: SkillRow, scope: SkillsCliScope) {
-    if (await confirmUninstall(row, scope)) await run(row, uninstall(projectId, [row.skillId], scope, adapterId));
+  async function uninstallSkill(row: SkillRow, scope: SkillsCliScope, anchor: HTMLElement | null) {
+    await confirmUninstall(row, scope, anchor, () =>
+      run(row, uninstall(projectId, [row.skillId], scope, adapterId, !row.source)),
+    );
   }
 
   return { runningKey, installSkill, uninstallSkill, busy: installing || uninstallingKey !== null };
@@ -166,7 +171,7 @@ export function SkillsSection(props: SkillsSectionProps) {
           runningKey={runningKey}
           disabled={busy}
           onInstall={installSkill}
-          onUninstall={(row, scope) => void uninstallSkill(row, scope)}
+          onUninstall={uninstallSkill}
         />
       </div>
 

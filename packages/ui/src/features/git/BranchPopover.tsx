@@ -67,6 +67,7 @@ function ScopedPopover({
     handleCheckout,
     handlePull,
     handlePush,
+    rejection,
     handleMerge,
     handleRebase,
     handleRename,
@@ -191,6 +192,7 @@ function ScopedPopover({
             search={search}
             onSearch={setSearch}
             onNewBranch={() => setDialog({ kind: 'new-branch' })}
+            rejection={rejection}
             actions={rowActions}
             {...refresh}
           />

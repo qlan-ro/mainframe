@@ -1,6 +1,7 @@
 'use client';
 
 /** The session's uncommitted changes at the end of the bottom strip (K8). Hidden when there are none. */
+import { useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { toChangesSummary, useWorkingChanges } from '@/features/review/use-working-changes';
 import { emitSurfaceIntent } from '@/store/surface-intents';
@@ -17,6 +18,7 @@ function Count({ additions, deletions, className }: { additions?: number; deleti
 }
 
 export function ChangesButton({ port, projectId, chatId }: { port: number; projectId: string; chatId: string }) {
+  const visibleLabel = useRef<HTMLSpanElement>(null);
   const changes = useWorkingChanges({ port, projectId, chatId, draftFolder: undefined, withBranch: false });
   const summary = toChangesSummary(changes);
   // Pending and error both mean "unknown": the part waits rather than guessing.
@@ -26,7 +28,7 @@ export function ChangesButton({ port, projectId, chatId }: { port: number; proje
   const label = `Review ${summary.fileCount} file${suffix}`;
   const counted = summary.additions != null || summary.deletions != null;
   return (
-    <ComposerHint label={label}>
+    <ComposerHint shortcut="app.review" label={label} visibleLabel={visibleLabel}>
       <button
         type="button"
         data-testid="composer-changes"
@@ -34,7 +36,9 @@ export function ChangesButton({ port, projectId, chatId }: { port: number; proje
         className={cn(BOTTOM_STRIP_BUTTON, 'ml-auto shrink-0')}
         onClick={() => emitSurfaceIntent({ type: 'open-review' })}
       >
-        <span className={cn(counted && '@max-[421px]/composer:hidden')}>{label}</span>
+        <span ref={visibleLabel} className={cn(counted && '@max-[421px]/composer:hidden')}>
+          {label}
+        </span>
         {counted && <Count {...summary} />}
       </button>
     </ComposerHint>

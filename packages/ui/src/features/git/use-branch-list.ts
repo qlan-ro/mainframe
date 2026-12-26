@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { BranchListResult } from '@qlan-ro/mainframe-types';
-import { errorMessage } from '@/lib/error-message';
+import { failureDetails } from '@/lib/toast-failure';
 import { mfToast } from '@/lib/toast';
 import { getGitBranches, getGitStatus } from '@/lib/api/git';
 import type { GitStatusFile } from '@/lib/api/git';
@@ -54,7 +54,8 @@ export function useBranchList({
       } catch (err) {
         if (isStale()) return;
         console.warn('[useBranchActions] loadBranches failed', err);
-        if (!options?.quiet) mfToast.error('Couldn’t load the branches', { description: errorMessage(err) });
+        if (!options?.quiet)
+          mfToast.error('Couldn’t load the branches', failureDetails(err, 'Git couldn’t read the branch list.'));
       }
     },
     [port, projectId, chatId, folder],

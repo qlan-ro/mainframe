@@ -56,7 +56,7 @@ export interface DiffStats {
 }
 
 export interface CmDiffEditorProps {
-  reviewLines?: number[];
+  reviewRanges?: readonly { startLine: number; endLine: number }[];
   original: string;
   modified: string;
   language: LangPackId;
@@ -101,7 +101,7 @@ export function CmDiffEditor({
   modified,
   language,
   readOnly = false,
-  reviewLines,
+  reviewRanges,
   onChunksChange,
   onStats,
   onLineSelect,
@@ -187,12 +187,12 @@ export function CmDiffEditor({
         ],
       },
       parent: hostRef.current,
-      collapseUnchanged: reviewLines ? { margin: 3, minSize: 4 } : undefined,
+      collapseUnchanged: reviewRanges ? { margin: 3, minSize: 4 } : undefined,
       highlightChanges: true,
       gutter: true,
     });
 
-    const cleanup = reviewLines ? enableFoldKeys(mv.dom) : undefined;
+    const cleanup = reviewRanges ? enableFoldKeys(mv.dom) : undefined;
     mergeViewRef.current = mv;
     // @codemirror/merge forces each pane's own `.cm-scroller` to
     // `height: auto !important; overflow-y: visible !important` (so the two
@@ -246,8 +246,8 @@ export function CmDiffEditor({
   }, [original, modified]);
 
   useEffect(() => {
-    if (mergeViewRef.current && reviewLines?.length) revealComments(mergeViewRef.current, reviewLines);
-  }, [reviewLines]);
+    if (mergeViewRef.current && reviewRanges?.length) revealComments(mergeViewRef.current, reviewRanges);
+  }, [reviewRanges, original, modified]);
 
   // ── Sync language changes ────────────────────────────────────────────────
 

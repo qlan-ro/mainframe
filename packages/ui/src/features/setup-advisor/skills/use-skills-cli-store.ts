@@ -58,7 +58,13 @@ interface SkillsCliState {
     scope: SkillsCliScope,
     adapterId?: string,
   ) => Promise<boolean>;
-  uninstall: (projectId: string, skills: string[], scope: SkillsCliScope, adapterId?: string) => Promise<boolean>;
+  uninstall: (
+    projectId: string,
+    skills: string[],
+    scope: SkillsCliScope,
+    adapterId?: string,
+    inline?: boolean,
+  ) => Promise<boolean>;
   reset: () => void;
 }
 
@@ -140,7 +146,7 @@ export const useSkillsCliStore = create<SkillsCliState>((set, get) => ({
     return ok;
   },
 
-  uninstall: async (projectId, skills, scope, adapterId) => {
+  uninstall: async (projectId, skills, scope, adapterId, inline) => {
     set({ uninstallingKey: skillKey(scope, skills[0] ?? ''), failure: null });
     let ok = false;
     try {
@@ -150,11 +156,13 @@ export const useSkillsCliStore = create<SkillsCliState>((set, get) => ({
       ok = true;
     } catch (err) {
       const failure = toFailure(err);
+      if (inline) throw new Error(failure.message);
       set({ failure });
       mfToast.error('Couldn’t remove the skill', { description: failure.message });
+    } finally {
+      set({ uninstallingKey: null });
+      await get().loadManifest(projectId, adapterId);
     }
-    set({ uninstallingKey: null });
-    await get().loadManifest(projectId, adapterId);
     return ok;
   },
 

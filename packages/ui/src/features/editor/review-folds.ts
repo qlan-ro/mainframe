@@ -34,7 +34,7 @@ function folds(view: EditorView) {
   return ranges;
 }
 
-export function revealComments(merge: MergeView, lines: number[]) {
+export function revealComments(merge: MergeView, ranges: readonly { startLine: number; endLine: number }[]) {
   const { a, b } = merge;
   const left = folds(a);
   const right = folds(b);
@@ -42,7 +42,10 @@ export function revealComments(merge: MergeView, lines: number[]) {
     const other = left[index];
     if (
       !other ||
-      !lines.some((line) => line >= b.state.doc.lineAt(from).number && line <= b.state.doc.lineAt(to).number)
+      !ranges.some(
+        ({ startLine, endLine }) =>
+          endLine >= b.state.doc.lineAt(from).number && startLine <= b.state.doc.lineAt(to).number,
+      )
     )
       return;
     a.dispatch({ effects: uncollapseUnchanged.of(other.from) });

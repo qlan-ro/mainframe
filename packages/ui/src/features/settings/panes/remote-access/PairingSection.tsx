@@ -117,7 +117,7 @@ export function PairingSection({ port, address, offReason, onPaired }: Props) {
           data-testid={active ? 'pairing-regenerate-code' : 'pairing-generate-code'}
           busy={busy}
           error={error ? 'Couldn’t make a pairing code' : undefined}
-          disabled={!!offReason}
+          disabledReason={offReason ?? undefined}
           onClick={generate}
         >
           {active ? 'Generate new' : 'Generate pairing code'}

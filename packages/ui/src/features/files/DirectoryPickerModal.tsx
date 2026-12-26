@@ -128,7 +128,12 @@ function Picker({ pending }: { pending: PickRequest }) {
           )}
           {!showRecent && !rootError && loading && (
             <div data-testid="directory-picker-loading" className="px-4 py-2">
-              <StateRow state="loading" message="Loading folders…" />
+              <StateRow
+                state="loading"
+                onRetry={() => navigate(rootPath)}
+                testId="directory-picker-retry"
+                message="Loading folders…"
+              />
             </div>
           )}
           {!isDirectoryMode && !rootError && !loading && tree.rootPaths.length === 0 && (

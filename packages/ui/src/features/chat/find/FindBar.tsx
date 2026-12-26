@@ -67,7 +67,7 @@ function FindNavigation({ count, close }: { count: number; close: () => void }) 
         variant="ghost"
         size="icon-xs"
         onClick={action}
-        disabled={id !== 'close' && count === 0}
+        disabledReason={id !== 'close' && count === 0 ? 'There are no matches to move between.' : undefined}
         aria-label={label}
         className="text-muted-foreground"
       >

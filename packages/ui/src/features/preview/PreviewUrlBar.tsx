@@ -28,6 +28,7 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
   const host = useHost();
   const { currentUrl, navigateTo } = usePreviewAddress(handle, seedUrl);
   const [draft, setDraft] = useState(currentUrl);
+  const [editing, setEditing] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const canAct = enabled && handle !== null;
   const off = canAct ? undefined : enabled ? 'No page is open yet' : 'Start the server first';
@@ -145,6 +146,8 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
         autoComplete="off"
         placeholder="Type an address"
         aria-invalid={invalid}
+        onFocus={() => setEditing(true)}
+        onBlur={() => setEditing(false)}
         onChange={(e) => {
           setDraft(e.target.value);
           setInvalid(false);
@@ -154,6 +157,7 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
       />
 
       <InputGroupAddon align="inline-end" className="gap-1">
+        {editing && !invalid && <FieldMessage help="HTTP or HTTPS" />}
         {invalid && <FieldMessage error={/\s/.test(draft.trim()) ? 'Can’t have spaces' : 'Not a web address'} />}
         <Hint label="Open in browser">
           <InputGroupButton

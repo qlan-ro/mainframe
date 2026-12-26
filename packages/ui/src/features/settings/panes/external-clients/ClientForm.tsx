@@ -37,7 +37,7 @@ export function ClientForm({ projects, busy, error, onCreate }: Props) {
         });
       }}
     >
-      <ClientName name={name} setName={setName} busy={busy} />
+      <ClientName error={error} name={name} setName={setName} busy={busy} />
       <ClientPermissions access={access} setAccess={setAccess} mode={mode} setMode={setMode} busy={busy} />
       {access === 'control' && <PromptAnswers checked={answerPrompts} setChecked={setAnswerPrompts} busy={busy} />}
       <ProjectChoices projects={projects} selected={selected} setSelected={setSelected} busy={busy} />
@@ -89,7 +89,17 @@ function ClientPermissions({ access, setAccess, mode, setMode, busy }: Permissio
   );
 }
 
-function ClientName({ name, setName, busy }: { name: string; setName: (v: string) => void; busy: boolean }) {
+function ClientName({
+  name,
+  setName,
+  busy,
+  error,
+}: {
+  error?: string;
+  name: string;
+  setName: (v: string) => void;
+  busy: boolean;
+}) {
   return (
     <div className="grid gap-2">
       <Label htmlFor="external-client-name">Client name</Label>
@@ -97,6 +107,7 @@ function ClientName({ name, setName, busy }: { name: string; setName: (v: string
         id="external-client-name"
         value={name}
         maxLength={80}
+        help={error ? undefined : 'Use up to 80 characters.'}
         placeholder="Codex Voice"
         disabled={busy}
         onChange={(e) => setName(e.target.value)}

@@ -127,7 +127,9 @@ function CommentList({
   self: string;
 }) {
   if (status === 'loading') {
-    return <StateRow state="loading" message="Loading comments…" />;
+    return (
+      <StateRow state="loading" onRetry={retry} testId="cloud-issues-comments-retry" message="Loading comments…" />
+    );
   }
   if (status === 'error') {
     return (
