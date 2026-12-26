@@ -1,7 +1,7 @@
 import { RestoreSession } from '@/features/sessions/RestoreSession';
 import { SessionRequests } from '@/features/credentials/SessionRequests';
 import { useAuiState } from '@assistant-ui/react';
-import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
+import { useSideAwareChatId, useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
 import { useRunOnHandoff } from '@/features/sessions/run-on/run-on-handoff';
 import { Composer } from '../composer/Composer';
@@ -31,7 +31,7 @@ function ThreadFooterInput({ variant }: { variant: ChatThreadVariant }) {
 
 export function DesktopThreadComposer({ variant, readOnly }: { variant: ChatThreadVariant; readOnly: boolean }) {
   const directoryMissing = useDirectoryMissing();
-  const chatId = useSideAwareThreadId();
+  const chatId = useSideAwareChatId();
   const archived = useAuiState((s) =>
     s.threadListItem?.status === 'archived' ? s.threadListItem.remoteId : undefined,
   );

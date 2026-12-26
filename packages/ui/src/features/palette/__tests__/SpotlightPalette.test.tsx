@@ -222,13 +222,13 @@ it.each([
   expect(useOverlaysStore.getState().paletteOpen).toBe(false);
 });
 
-it('opens an archived title to read without restoring it', async () => {
+it('marks an archived title and opens it', async () => {
   listChats.mockResolvedValueOnce([{ id: 'old', title: 'Release notes', projectId: 'p', status: 'archived' }]);
   type('release');
   const row = await screen.findByTestId('search-palette-session-row-old');
   expect(row).toHaveTextContent('Archived');
   fireEvent.click(row);
-  expect(switchToThread).toHaveBeenCalledWith('old', { unarchive: false });
+  expect(switchToThread).toHaveBeenCalledExactlyOnceWith('old');
 });
 
 it('gives a matching command first place without a prefix', async () => {

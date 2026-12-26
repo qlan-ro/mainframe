@@ -25,6 +25,9 @@ import {
   discardChat,
   recreateChatWorktree,
 } from '@/lib/api/chats';
+import { confirmDiscardSession } from '@/features/sessions/sidebar/confirm-discard-session';
+import { chatToSessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { confirmDiscardSideChat } from '@/features/side-chat/confirm-discard-side-chat';
 import { unregisterSideChat } from '@/features/side-chat/side-chat-ids';
 import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
 
@@ -180,6 +183,7 @@ export function DegradedChatCard() {
           onClick={() =>
             run(async () => {
               if (sideChatScope != null) {
+                if (!(await confirmDiscardSideChat())) return;
                 await discardChat(port, chatId);
                 unregisterSideChat(chatId);
                 return;
@@ -188,6 +192,7 @@ export function DegradedChatCard() {
                 await archiveChat(port, chatId, false);
                 return;
               }
+              if (!(await confirmDiscardSession(chatToSessionItem(chat)))) return;
               stageDiscard(chatId);
               try {
                 await aui.threadListItem.delete();

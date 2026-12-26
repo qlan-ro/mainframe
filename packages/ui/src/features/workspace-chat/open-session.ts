@@ -52,11 +52,9 @@ export function openSessionBeside(threads: Threads, id: string, options?: OpenOp
 }
 
 /**
- * A delegated task's own chat, in the workspace beside its parent. An archived
- * one is restored first. With nothing to stand beside, it opens in the column.
+ * A delegated task's own chat, in the workspace beside its parent. With nothing
+ * to stand beside, it opens in the column.
  */
 export function openTaskTab(threads: AssistantClient['threads'], itemId: string, options?: OpenOptions): void {
-  const item = findByChatId(threads.getState().threadItems, itemId);
-  if (item?.status === 'archived') void threads.item({ id: item.id }).unarchive();
   if (!openSessionBeside(threads, itemId, options)) threads.switchToThread(itemId);
 }

@@ -1,5 +1,6 @@
 import { archiveStopsWork } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
 import { archiveIdle } from './idle-archive';
+import { confirmDiscardSession } from './confirm-discard-session';
 /** What a sidebar row changes about a session on another worker. Each goes to that worker, and the row follows its answer. */
 import { worktreeRemovalNotice } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 import { mfToast } from '@/lib/toast';
@@ -37,10 +38,11 @@ export async function setWorkerSessionTags(workerId: string, chatId: string, nam
   patchWorkerItem(workerId, chatId, (item) => ({ ...item, custom: { ...item.custom, tags } }));
 }
 
-/** Whether the session is gone: the person can still cancel over its worktree. */
+/** Whether the session is gone: the person can still cancel the question. */
 async function remove(workerId: string, item: SessionItem): Promise<boolean> {
   const { id, custom, title } = item;
   if (custom.temporary) {
+    if (!(await confirmDiscardSession(item))) return false;
     await (await workerApi(workerId)).sessions.discard(id);
     return true;
   }

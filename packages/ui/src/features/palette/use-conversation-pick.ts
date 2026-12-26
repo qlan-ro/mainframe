@@ -39,7 +39,7 @@ export function PendingPick() {
   useEffect(() => {
     if (!pick || !pick.current() || pick.worker !== getActiveDaemon().id) return;
     if (chatId !== pick.id) {
-      aui.threads.switchToThread(pick.id, { unarchive: false });
+      aui.threads.switchToThread(pick.id);
       return;
     }
     usePick.setState({ pick: null });

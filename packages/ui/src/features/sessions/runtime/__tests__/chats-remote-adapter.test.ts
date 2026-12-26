@@ -3,7 +3,7 @@ import { useRecentChats } from '@/features/recent-chats/recent-chats';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
-import { archiveChat, discardChat, getChat, listChats, unarchiveChat } from '@/lib/api/chats';
+import { archiveChat, discardChat, getChat, listChats } from '@/lib/api/chats';
 import { renameAcpSession } from '@/lib/daemon/acp-sessions';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { stageArchiveChoice, stageDiscard, stageLocalOnlyRemoval } from '../archive-confirm-bridge';
@@ -152,7 +152,7 @@ it('opens a temporary chat, refuses a side chat, and keeps an open automation ch
   expect((await adapter.list()).threads[0]?.custom).toHaveProperty('hiddenAutomationChat', true);
 });
 
-it('renames over ACP on the listed chat’s adapter, unarchives on the daemon, and leaves the title to it', async () => {
+it('renames over ACP on the listed chat’s adapter, and leaves the title to it', async () => {
   const adapter = makeChatsRemoteAdapter(PORT);
   await adapter.rename('unlisted', 'Draft title');
   list.mockResolvedValueOnce([CHAT]);
@@ -162,8 +162,6 @@ it('renames over ACP on the listed chat’s adapter, unarchives on the daemon, a
     [PORT, 'unlisted', 'Draft title', undefined],
     [PORT, 'chat-1', 'New title', CHAT.adapterId],
   ]);
-  await adapter.unarchive('chat-1');
-  expect(unarchiveChat).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-1');
   const title = await adapter.generateTitle('chat-1', []);
   expect(await title.getReader().read()).toEqual({ done: true, value: undefined });
 });

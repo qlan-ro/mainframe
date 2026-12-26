@@ -23,7 +23,7 @@ import { SideChatNotice } from '@/features/side-chat/SideChatNotice';
 import { SideChatScopeProvider } from '@/features/side-chat/side-chat-scope';
 import { parentOfSideChat, unregisterSideChat } from '@/features/side-chat/side-chat-ids';
 import { discardChat } from '@/lib/api/chats';
-import { requestConfirm } from '@/lib/confirm-bridge';
+import { confirmDiscardSideChat } from '@/features/side-chat/confirm-discard-side-chat';
 import { mfToast } from '@/lib/toast';
 import { useLayoutStore } from '@/store/layout';
 import { ConversationMenu } from './ConversationMenu';
@@ -37,14 +37,7 @@ function useDiscard({ chatId }: { chatId: string }) {
   const port = useDaemonPort();
   const [busy, setBusy] = useState(false);
   const discard = useCallback(async () => {
-    const ok = await requestConfirm({
-      title: 'Discard this side chat?',
-      body: 'Its messages are deleted. Closing the tab instead keeps them.',
-      confirmLabel: 'Discard',
-      destructive: true,
-      testid: 'side-chat-discard-dialog',
-    });
-    if (!ok) return;
+    if (!(await confirmDiscardSideChat())) return;
     setBusy(true);
     try {
       await discardChat(port, chatId);

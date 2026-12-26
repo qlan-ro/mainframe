@@ -1,0 +1,102 @@
+/** A save the worker takes its time over: what is typed meanwhile is kept, wherever the person went. */
+import { act, cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { AutomationCreateInput, AutomationStep, AutomationSummary } from '../../contract';
+import { useAutomationsNav } from '../../data/use-automations-nav';
+import { useAutomationsStore } from '../../data/use-automations-store';
+import { AutomationEditor } from '../AutomationEditor';
+import { CATALOG, open } from './editor-harness';
+import { click } from './recipe-harness';
+
+vi.mock('@/features/sessions/use-projects', () => ({ useProjects: vi.fn() }));
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({}) }));
+vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn(async () => true) }));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
+
+const NOTIFY: AutomationStep = { id: 'n1', kind: 'notify', message: ['hi'] };
+const HOOK = { id: 'hook', kind: 'webhook' } as unknown as AutomationCreateInput['definition']['triggers'][number];
+const nav = () => useAutomationsNav.getState();
+const field = (name: string) => screen.getByTestId(`automations-editor-${name}`);
+const saves: { id?: string; input: AutomationCreateInput; answer: () => Promise<void> }[] = [];
+
+beforeEach(() => {
+  saves.length = 0;
+  nav().closeEditor();
+  useAutomationsNav.setState({ detailsAutomationId: null, selectedRunId: null, webhooksToConnect: [] });
+  useAutomationsStore.setState({ catalog: CATALOG, scopeProjectId: null });
+});
+
+/** Opens the editor over a worker that answers a save only when told to. */
+function openSlow(steps?: AutomationStep[]) {
+  open(steps);
+  const slow = (id: string | undefined, input: AutomationCreateInput) =>
+    new Promise<AutomationSummary>((resolve) => {
+      const stored = { ...input, id: id ?? 'made', enabled: true, createdAt: 0, updatedAt: 0 } as AutomationSummary;
+      saves.push({ id, input, answer: () => act(async () => resolve(stored)) });
+    });
+  const { gateway } = useAutomationsStore.getState();
+  useAutomationsStore.setState({
+    gateway: { ...gateway, createAutomation: (input) => slow(undefined, input), updateAutomation: slow },
+  });
+}
+
+it('stays open with what was typed during the save, and closes once that is saved too', async () => {
+  openSlow([NOTIFY]);
+  await userEvent.type(field('name'), '!');
+  await click('automations-editor-save');
+  await userEvent.type(field('description'), 'Every morning');
+  await saves[0]!.answer();
+
+  expect(field('description')).toHaveValue('Every morning');
+  expect(field('description')).toHaveFocus();
+  expect(nav().editorDirty).toBe(true);
+  await click('automations-editor-save');
+  expect(saves[1]!.input).toMatchObject({ name: 'Daily standup!', description: 'Every morning' });
+  await saves[1]!.answer();
+  expect(screen.queryByTestId('automations-editor')).toBeNull();
+});
+
+it('saves a new automation once: what follows changes the one that was made', async () => {
+  openSlow();
+  nav().closeEditor();
+  cleanup();
+  const draft = { name: 'Digest', scope: 'global' as const, definition: { triggers: [HOOK], steps: [NOTIFY] } };
+  act(() => nav().openEditor({ mode: 'new', draft }));
+  render(<AutomationEditor />);
+  await click('automations-editor-save');
+  await userEvent.type(field('description'), 'Weekly');
+  await saves[0]!.answer();
+  expect(field('description')).toHaveValue('Weekly');
+
+  await click('automations-editor-save');
+  expect(saves.map(({ id }) => id)).toEqual([undefined, 'made']);
+  await saves[1]!.answer();
+  expect(nav()).toMatchObject({ editorTarget: null, detailsAutomationId: 'made', webhooksToConnect: ['hook'] });
+});
+
+it('keeps what was typed before a visit to another view, and closes the editor that has nothing newer', async () => {
+  openSlow([NOTIFY]);
+  await userEvent.type(field('name'), '!');
+  await click('automations-editor-save');
+  await userEvent.type(field('name'), '?');
+  cleanup();
+  await saves[0]!.answer();
+  render(<AutomationEditor />);
+  expect(field('name')).toHaveValue('Daily standup!?');
+
+  await click('automations-editor-save');
+  cleanup();
+  await saves[1]!.answer();
+  expect(nav().editorTarget).toBeNull();
+});
+
+it('leaves another editor opened during the save alone', async () => {
+  openSlow([NOTIFY]);
+  await userEvent.type(field('name'), '!');
+  await click('automations-editor-save');
+  await act(async () => nav().openEditor({ mode: 'new' }));
+  await userEvent.type(field('name'), 'Weekly digest');
+  await saves[0]!.answer();
+  expect(field('name')).toHaveValue('Weekly digest');
+});

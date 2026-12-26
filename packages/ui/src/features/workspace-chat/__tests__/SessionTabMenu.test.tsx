@@ -18,7 +18,7 @@ vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({
     threads: {
       item: ({ id }: { id: string }) => ({ rename: called.rename.bind(null, id) }),
-      getState: () => ({ mainThreadId: 'another', threadItems: [item] }),
+      getState: () => ({ mainThreadId: 'main', threadItems: [item] }),
     },
   }),
   useAuiState: (select: (s: unknown) => unknown) => select({ threads: { threadItems: [item] }, threadListItem: item }),
@@ -30,6 +30,7 @@ vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
 vi.mock('@/features/session-actions/SessionActions', () => ({ SessionActions: () => null }));
 
 import { useArchiving } from '@/features/sessions/sidebar/undo-archive';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { WorkspaceTabPill } from '@/layout/WorkspaceTabPill';
 import { ConversationMenuSlot } from '../ConversationMenu';
 import { SessionTabMenu } from '../SessionTabMenu';
@@ -55,7 +56,7 @@ it('has the menu of the main chat, and acts on the chat of its own tab', async (
   const rows = String(screen.getAllByRole('menuitem').map((row) => row.textContent));
   expect(rows).toMatch(/^Pin,Rename,Tags,Fork.*,First,Search,Last,Archive$/);
   await act(async () => fireEvent.click(screen.getByText('Archive')));
-  expect([...useArchiving.getState()].map((key) => JSON.parse(key)[1])).toEqual(['kid']);
+  expect([...useArchiving.getState()]).toEqual([JSON.stringify([getActiveDaemon().id, 'kid'])]);
 
   openMenu();
   fireEvent.click(screen.getByText('Rename'));
