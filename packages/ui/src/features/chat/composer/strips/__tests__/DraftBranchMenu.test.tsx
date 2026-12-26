@@ -51,6 +51,7 @@ it('lists the current branch and the newest others, and finds the rest by search
   expect(screen.getByTestId('composer-branch-more')).toHaveTextContent('2 more. Search to find them.');
   await userEvent.type(search(), 'a1');
   expect(options()).toEqual(['a1']);
+  expect(screen.queryByText('New worktree on a1')).toBeNull();
   expect(screen.queryByTestId('composer-branch-more')).toBeNull();
   await userEvent.type(search(), 'zzz');
   expect(screen.getByText('New worktree on a1zzz')).toBeInTheDocument();
@@ -101,6 +102,18 @@ it.each(['before', 'after'])('takes the branch on Enter when the search is typed
   await user.keyboard('{Enter}');
   expect(onPickBranch).toHaveBeenCalledExactlyOnceWith('one');
   expect(onToggleNewWorktree).not.toHaveBeenCalled();
+});
+
+it('names a new branch on Enter when the typed name only resembles one, and lists the likely ones below', async () => {
+  const user = userEvent.setup();
+  render(menu(local('main', 'fix/login-page')));
+  await user.keyboard('fix/login');
+  const createRow = screen.getByText('New worktree on fix/login');
+  expect(options()).toEqual(['fix/login-page']);
+  expect(createRow.compareDocumentPosition(screen.getByText('fix/login-page'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  await user.keyboard('{Enter}');
+  expect(create).toHaveBeenCalledExactlyOnceWith('fix/login');
+  expect(onPickBranch).not.toHaveBeenCalled();
 });
 
 it('selects Worktree with Enter without also checking out the highlighted branch', async () => {
