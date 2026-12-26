@@ -32,7 +32,6 @@ export const {
   gitAbort,
   gitRenameBranch,
   gitDeleteBranch,
-  gitUpdateAll,
   getProjectWorktrees,
   deleteWorktree,
   enableWorktree,

@@ -90,19 +90,3 @@ pub(super) async fn abort(
     };
     git_result(ctx.core.git.for_project(path).abort().await, "abort")
 }
-
-pub(super) async fn update_all(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-    Query(q): Query<ChatIdQuery>,
-    body: Bytes,
-) -> Response {
-    let (path, _val) = match resolve(&ctx, &id, &q, &body).await {
-        Ok(v) => v,
-        Err(r) => return r.into_response(),
-    };
-    git_result(
-        ctx.core.git.for_project(path).update_all().await,
-        "updateAll",
-    )
-}

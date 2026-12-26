@@ -26,6 +26,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
+import { newBranchRefusal } from './new-branch-refusal';
+import type { FolderSessions } from './use-branch-sessions';
+
 export const BRANCH_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9/_.-]*$/;
 
 export interface NewBranchDialogProps {
@@ -34,6 +37,7 @@ export interface NewBranchDialogProps {
   localBranches: string[];
   remoteBranches: string[];
   currentBranch: string;
+  sessionsHere: FolderSessions;
   startFrom?: string;
   initialName?: string;
   onCreate: (name: string, startPoint: string) => Promise<void>;
@@ -46,12 +50,21 @@ function validate(name: string, localBranches: string[]): string | null {
   return null;
 }
 
+function switchNote({ folderName, others }: FolderSessions): string {
+  const also =
+    others === 1
+      ? ', also for the other session that works in that folder'
+      : `, also for the ${others} other sessions that work in that folder`;
+  return `${folderName ?? 'This folder'} switches to it at once${others ? also : ''}.`;
+}
+
 export function NewBranchDialog({
   open,
   onOpenChange,
   localBranches,
   remoteBranches,
   currentBranch,
+  sessionsHere,
   startFrom,
   initialName = '',
   onCreate,
@@ -87,13 +100,7 @@ export function NewBranchDialog({
     try {
       await onCreate(name.trim(), startPoint);
     } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      setError(
-        reason
-          .split('\n')
-          .find((line) => line.startsWith('fatal:') || line.startsWith('error:'))
-          ?.replace(/^(fatal|error): /, '') ?? reason,
-      );
+      setError(newBranchRefusal(err instanceof Error ? err.message : String(err), startPoint));
     } finally {
       setCreating(false);
     }
@@ -104,7 +111,7 @@ export function NewBranchDialog({
       <DialogContent data-testid="git-new-branch-dialog" className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>New branch</DialogTitle>
-          <DialogDescription>This folder and every session in it will switch to the new branch.</DialogDescription>
+          <DialogDescription>{switchNote(sessionsHere)}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">

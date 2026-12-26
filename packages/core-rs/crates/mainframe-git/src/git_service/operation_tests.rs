@@ -47,6 +47,7 @@ async fn abort_returns_false_when_no_merge_or_rebase() {
 /// `README.md`, so merging or rebasing either onto the other conflicts.
 async fn diverged_repo(dir: &Path) {
     init_repo(dir).await;
+    git(dir, &["commit", "--allow-empty", "-m", "second"]).await;
     git(dir, &["checkout", "-q", "-b", "feature"]).await;
     tokio::fs::write(dir.join("README.md"), "feature\n")
         .await
@@ -161,4 +162,69 @@ async fn preview_preserves_dirty_files_index_and_stash_on_conflict_and_failure()
             .unwrap(),
         "edited"
     );
+}
+
+/// A changelog that keeps both sides, and a clone that has only the newest commits.
+#[tokio::test]
+async fn preview_agrees_with_the_real_merge_on_attributes_and_in_a_shallow_clone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("repo");
+    tokio::fs::create_dir(&dir).await.unwrap();
+    diverged_repo(&dir).await;
+    let svc = real_service(&dir);
+    assert_eq!(
+        svc.preview_merge("feature").await.unwrap(),
+        vec!["README.md"]
+    );
+
+    let clone = tmp.path().join("shallow");
+    let source = format!("file://{}", dir.display());
+    let clone_path = clone.to_string_lossy();
+    let args = ["clone", "--depth=2", "--no-single-branch"];
+    git(tmp.path(), &[&args[..], &[&source, &clone_path]].concat()).await;
+    assert_eq!(
+        real_service(&clone)
+            .preview_merge("origin/feature")
+            .await
+            .unwrap(),
+        vec!["README.md"]
+    );
+
+    tokio::fs::write(dir.join(".gitattributes"), "README.md merge=union\n")
+        .await
+        .unwrap();
+    git(&dir, &["add", ".gitattributes"]).await;
+    git(&dir, &["commit", "-m", "keep both sides"]).await;
+    assert_eq!(
+        svc.preview_merge("feature").await.unwrap(),
+        Vec::<String>::new()
+    );
+    assert!(matches!(
+        svc.merge("feature").await.unwrap(),
+        MergeResult::Success { .. }
+    ));
+}
+
+#[tokio::test]
+async fn an_unfinished_merge_or_rebase_names_both_branches() {
+    let tmp = tempfile::tempdir().unwrap();
+    diverged_repo(tmp.path()).await;
+    let svc = real_service(tmp.path());
+    let names = async || {
+        let branches = svc.branches().await.unwrap().operation_branches;
+        branches.map(|named| (named.from, named.into))
+    };
+    let pair = |from: &str, into: &str| Some((from.to_string(), into.to_string()));
+    assert_eq!(names().await, None);
+
+    svc.merge("feature").await.unwrap();
+    assert_eq!(names().await, pair("feature", "main"));
+    tokio::fs::write(tmp.path().join(".git/MERGE_MSG"), "My words")
+        .await
+        .unwrap();
+    assert_eq!(names().await, pair("feature", "main"));
+    svc.abort().await.unwrap();
+
+    svc.rebase("feature").await.unwrap();
+    assert_eq!(names().await, pair("main", "feature"));
 }

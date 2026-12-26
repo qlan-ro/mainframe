@@ -17,8 +17,6 @@ import {
   gitCreateBranch,
   gitPull,
   gitPush,
-  gitPreviewMerge,
-  gitMerge,
   gitRebase,
   gitAbort,
   gitRenameBranch,
@@ -29,6 +27,7 @@ import { useBranchBusy } from './use-branch-busy';
 import { useBranchList } from './use-branch-list';
 import { requestGitConfirm } from './git-confirm';
 import { trackCheckout } from './pending-checkouts';
+import { useMergeAction } from './use-merge-action';
 import { useWorktreeActions } from './use-worktree-actions';
 
 export interface BranchActionsProps {
@@ -145,36 +144,8 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
     [port, projectId, chatId, folder, loadBranches, withBusy],
   );
 
-  const handleMerge = useCallback(
-    async (branch: string, preview?: (files: string[]) => void) =>
-      withBusy(async () => {
-        if (preview) {
-          const files = await gitPreviewMerge(port, projectId, branch, scope);
-          if (files.length) {
-            preview(files);
-            return;
-          }
-          const dirty = await getGitStatus(port, projectId, scope);
-          if (
-            dirty.length &&
-            !(await requestGitConfirm({
-              title: `Merge ${branch} into ${branches?.current}?`,
-              body: `The branches have no conflicts. You have ${dirty.length} uncommitted file${dirty.length === 1 ? '' : 's'}. Git may stop if the merge would overwrite your work.`,
-              confirmLabel: 'Merge',
-            }))
-          )
-            return;
-        }
-        const result = await gitMerge(port, projectId, branch, scope);
-        if (result.status !== 'conflict') {
-          const { insertions, deletions } = result.summary;
-          const detail = insertions || deletions ? `+${insertions} -${deletions}` : undefined;
-          mfToast.success(`Merged ${branch}${detail ? ` (${detail})` : ''}`);
-        }
-        await loadBranches();
-      }),
-    [port, projectId, scope, branches?.current, loadBranches, withBusy],
-  );
+  const current = branches?.current;
+  const handleMerge = useMergeAction({ port, projectId, scope, current, loadBranches, withBusy });
 
   const handleRebase = useCallback(
     async (branch: string) =>

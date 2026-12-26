@@ -1,6 +1,6 @@
 //! The git write/read-write endpoints (branches, checkout, commit, branch,
 //! fetch, pull, push, merge preview, merge, rebase, continue-rebase, abort, rename-branch,
-//! delete-branch, update-all).
+//! delete-branch).
 //!
 //! Every mutation goes through `GitService` (which owns the per-project write
 //! lock). Each route resolves the project FIRST (404), then validates the body
@@ -32,7 +32,7 @@ mod commit;
 mod operations;
 use branch_identity::{delete_branch, rename_branch};
 use commit::{commit, continue_rebase};
-use operations::{abort, merge, preview_merge, rebase, update_all};
+use operations::{abort, merge, preview_merge, rebase};
 
 // ── body schemas ─────────────────────────────────────────────────────────────
 
@@ -286,5 +286,4 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/projects/{id}/git/abort", post(abort))
         .route("/api/projects/{id}/git/rename-branch", post(rename_branch))
         .route("/api/projects/{id}/git/delete-branch", post(delete_branch))
-        .route("/api/projects/{id}/git/update-all", post(update_all))
 }

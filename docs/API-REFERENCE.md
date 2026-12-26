@@ -295,7 +295,6 @@ for the raw-error-message `500` this file uses on git failures.
 | `POST /api/projects/{id}/git/abort` | Abort an in-progress merge/rebase | — |
 | `POST /api/projects/{id}/git/rename-branch` | Rename a branch | `{ oldName, newName }` |
 | `POST /api/projects/{id}/git/delete-branch` | Delete a branch | `{ name }` |
-| `POST /api/projects/{id}/git/update-all` | Fetch + fast-forward every local branch that tracks a remote | — |
 
 ### Git — Chat-Scoped
 

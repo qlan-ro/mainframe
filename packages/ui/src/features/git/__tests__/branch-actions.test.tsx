@@ -237,7 +237,7 @@ it('turns the search into an editable name and explains the switch', async () =>
   type('branch-search', 'fix menu');
   click('new-branch');
   expect(get('new-branch-name')).toHaveValue('fix-menu');
-  expect(get('new-branch-dialog')).toHaveTextContent('every session');
+  expect(get('new-branch-dialog')).toHaveTextContent('This folder switches to it at once.');
 });
 
 it('leaves the merge to the agent when the preview finds a clash', async () => {
@@ -259,9 +259,10 @@ it('shows actual conflicts after the menu has closed, only after choosing to mer
   await screen.findByTestId('git-merge-preview');
   expect(git.gitMerge).not.toHaveBeenCalled();
   git.getGitStatus.mockResolvedValue([{ path: 'a.ts', status: 'UU' }]);
-  git.getGitBranches.mockResolvedValue({ ...BRANCHES, activeOperation: 'merge' });
+  const operationBranches = { from: 'feat/login', into: 'main' };
+  git.getGitBranches.mockResolvedValue({ ...BRANCHES, activeOperation: 'merge', operationBranches });
   click('merge-resolve');
-  expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent('main · feat/login');
+  expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent('Merging feat/login into main');
   expect(get('conflict-file-a.ts')).toBeEnabled();
 });
 
@@ -277,4 +278,23 @@ it('checks the fetched upstream for conflicts before a divergent pull', async ()
   click('merge-cancel');
   expect(git.gitPull).not.toHaveBeenCalled();
   expect(git.gitMerge).not.toHaveBeenCalled();
+});
+
+it.each([
+  [true, 1],
+  [false, 0],
+])('offers to merge without a check when the check itself fails: %s', async (agreed, merges) => {
+  git.gitPreviewMerge.mockRejectedValue(new Error('git 2.38 or newer is needed'));
+  confirm.mockResolvedValue(agreed);
+  await renderPopover();
+  run('merge');
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  await untilIdle();
+  expect(confirm).toHaveBeenCalledWith(
+    expect.objectContaining({
+      body: expect.stringContaining('git 2.38 or newer is needed.'),
+      confirmLabel: 'Merge anyway',
+    }),
+  );
+  expect(git.gitMerge).toHaveBeenCalledTimes(merges);
 });

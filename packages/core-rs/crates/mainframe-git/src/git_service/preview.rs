@@ -4,27 +4,51 @@ fn scratch_error(_: std::io::Error) -> GitServiceError {
     GitExecError::Spawn("Could not prepare a temporary repository for the merge".into()).into()
 }
 
+/// Copies one of the repository's own files that decides how a merge goes.
+async fn copy_setting(from: &str, to: std::path::PathBuf) -> Result<(), GitServiceError> {
+    match tokio::fs::copy(from, to).await {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(scratch_error(error)),
+        _ => Ok(()),
+    }
+}
+
 impl<E: GitExec> GitService<E> {
+    /// The files a merge of `branch` would leave in conflict.
     pub async fn preview_merge(&self, branch: &str) -> Result<Vec<String>, GitServiceError> {
         let head = self.rev_parse("HEAD^{commit}").await?;
         let target = self.rev_parse(&format!("{branch}^{{commit}}")).await?;
-        let objects = self
+        let scratch = self.scratch_repository(&head).await?;
+        let cwd = scratch.path().to_string_lossy();
+        let output = match self.trial(&head, &target, &cwd, true).await {
+            Err(error) if error.to_string().contains("unknown option") => {
+                self.trial(&head, &target, &cwd, false).await?
+            }
+            output => output?,
+        };
+        parse_trial(&output)
+    }
+
+    /// Keeps even merge drivers and new objects out of the user's checkout.
+    async fn scratch_repository(&self, head: &str) -> Result<tempfile::TempDir, GitServiceError> {
+        let paths = self
             .git(argv![
                 "rev-parse",
                 "--path-format=absolute",
                 "--git-path",
-                "objects"
+                "objects",
+                "--git-path",
+                "shallow",
+                "--git-path",
+                "info/attributes"
             ])
             .await?;
-        let objects = objects.trim_end_matches('\n');
-        if objects.contains(['\n', '\r']) {
+        let paths: Vec<_> = paths.trim_end_matches('\n').split('\n').collect();
+        let [objects, shallow, attributes] = paths[..] else {
             return Err(GitServiceError::UnexpectedOutput(
                 "Invalid object directory".into(),
             ));
-        }
-        // Keep even merge drivers and new objects out of the user's checkout.
+        };
         let scratch = tempfile::tempdir().map_err(scratch_error)?;
-        let cwd = scratch.path().to_string_lossy();
         let format = if head.len() == 64 { "sha256" } else { "sha1" };
         self.exec
             .exec(
@@ -34,32 +58,50 @@ impl<E: GitExec> GitService<E> {
                     "--template=",
                     format!("--object-format={format}")
                 ],
-                &cwd,
+                &scratch.path().to_string_lossy(),
                 GitTimeout::Default,
                 None,
             )
             .await?;
+        for folder in ["objects/info", "info"] {
+            tokio::fs::create_dir_all(scratch.path().join(folder))
+                .await
+                .map_err(scratch_error)?;
+        }
         let alternates = scratch.path().join("objects/info/alternates");
-        tokio::fs::create_dir_all(scratch.path().join("objects/info"))
-            .await
-            .map_err(scratch_error)?;
         tokio::fs::write(alternates, format!("{objects}\n"))
             .await
             .map_err(scratch_error)?;
-        let args = argv![
+        copy_setting(shallow, scratch.path().join("shallow")).await?;
+        copy_setting(attributes, scratch.path().join("info/attributes")).await?;
+        Ok(scratch)
+    }
+
+    /// `attributes`: read `.gitattributes` from `head`, which Git can since 2.41.
+    async fn trial(
+        &self,
+        head: &str,
+        target: &str,
+        cwd: &str,
+        attributes: bool,
+    ) -> Result<String, GitServiceError> {
+        let mut args = argv![
             "merge-tree",
             "--write-tree",
             "--name-only",
             "--no-messages",
             "-z",
             "--stdin"
-        ];
+        ]
+        .to_vec();
+        if attributes {
+            args.insert(0, format!("--attr-source={head}"));
+        }
         let input = format!("{head} {target}\n").into_bytes();
-        let output = self
+        Ok(self
             .exec
-            .exec(&args, &cwd, GitTimeout::Default, Some(input))
-            .await?;
-        parse_trial(&output)
+            .exec(&args, cwd, GitTimeout::Default, Some(input))
+            .await?)
     }
 }
 

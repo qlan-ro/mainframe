@@ -85,6 +85,52 @@ it('says which branches are not pushed and how far others are apart, and nothing
   expect(texts).toEqual(['main', 'feat/login21', 'topicNo sessionnot pushed']);
 });
 
+it('shows how old each branch is, and how many branches are only on the remote', async () => {
+  const day = 86_400;
+  const [main, login] = BRANCHES.local;
+  const lastCommitAt = Math.floor(Date.now() / 1000) - 3 * day;
+  git.getGitBranches.mockResolvedValue({
+    ...BRANCHES,
+    local: [{ ...main!, lastCommitAt }, login!],
+    remote: ['origin/main', 'upstream/team/login', 'origin/release', 'origin/next'],
+  });
+  await renderPopover();
+  expect(get('branch-list')).toHaveTextContent(/^main.*3d.*2 more on origin\. Search to find them\.$/);
+  type('branch-search', 'release');
+  expect(get('branch-row-origin/release')).toBeInTheDocument();
+  expect(get('branch-list')).not.toHaveTextContent('more on origin');
+});
+
+it.each([
+  [{ tracking: undefined }, 'Publish mainNot pushed yet'],
+  [{ ahead: 1 }, 'Push 1 commitmain'],
+  [{ behind: 3 }, 'Pull 3 commitsmain'],
+  [{ behind: 3, ahead: 2 }, 'Pull 3 commitsMerges them with your 2 on main'],
+  [{}, 'Up to datemain'],
+])('says what the next step with the current branch does: %j', async (state, shown) => {
+  const local = [{ name: 'main', current: true, tracking: 'origin/main', ...state }];
+  git.getGitBranches.mockResolvedValue({ ...BRANCHES, local });
+  await renderPopover();
+  await waitFor(() => expect(get('sync')).toHaveTextContent(shown));
+});
+
+it('names both branches of a rebase that stopped, and the one a file was deleted in', async () => {
+  const operationBranches = { from: 'fix/quota', into: 'main' };
+  git.getGitStatus.mockResolvedValue([
+    { path: 'a.ts', status: 'UU' },
+    { path: 'b.ts', status: 'DU' },
+    { path: 'c.ts', status: 'UD' },
+  ]);
+  git.getGitBranches.mockResolvedValue({ ...BRANCHES, activeOperation: 'rebase', operationBranches });
+  render(popover());
+  expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent('Rebasing fix/quota onto main');
+  expect(['a', 'b', 'c'].map((name) => get(`conflict-file-${name}.ts`).textContent)).toEqual([
+    'a.ts',
+    'b.tsdeleted in main',
+    'c.tsdeleted in fix/quota',
+  ]);
+});
+
 it.each([['main', 'checkout merge rebase delete', 'This is the current branch']])(
   'says why actions of %s are unavailable',
   async (branch, actions, reason) => {

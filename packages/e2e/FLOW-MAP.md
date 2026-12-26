@@ -201,7 +201,7 @@ now `git-*`._
 | GB6 | Conflict view | P1 | merge/rebase/pull produced a conflict | git-conflict-view, git-conflict-ask-agent, git-conflict-abort | Ask agent to resolve fills the composer and closes the dialog; abort recovers from it |
 | GB7 | Rename | P1 | row flyout → Rename… | git-rename-view, git-rename-input, git-rename-submit | "Rename…" hands off from the flyout to a dedicated dialog rather than inline-editing the row |
 | GB8 | Delete (not-yet-merged) | P1 | row flyout → Delete | — | two-step confirm before a force-delete |
-| GB9 | Pull / push / fetch / update-all | P1 | popover open | git-fetch, git-push-current, git-update-all | pull fast-forwards from the bare remote; push sends a local-only commit; quick actions (fetch/update-all/push-current) complete without error against the bare remote fixture |
+| GB9 | Pull / push | P1 | popover open | git-sync | one row pulls or pushes the current branch: pull fast-forwards from the bare remote, push sends a local-only commit |
 | GB10 | Worktree branch — delete | P1 | branch has an attached worktree | git-worktree-row-${…} | "Delete Worktree" removes the directory, distinct from deleting the branch |
 | GB11 | Worktree branch — new session | P1 | branch has an attached worktree | git-worktree-row-${…} | "New Session on Worktree" creates a worktree-scoped chat |
 

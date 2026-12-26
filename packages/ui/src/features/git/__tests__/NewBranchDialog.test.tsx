@@ -10,6 +10,7 @@ const dialog = (props: Partial<NewBranchDialogProps> = {}) => (
     localBranches={['main', 'develop']}
     remoteBranches={[]}
     currentBranch="main"
+    sessionsHere={{ folderName: 'atlas-web', others: 0 }}
     onCreate={onCreate}
     {...props}
   />
@@ -51,4 +52,37 @@ it('offers local and remote branches to start from, with the one asked for selec
   fireEvent.click(field('start'));
   expect(options()).toEqual(['main', 'develop', 'origin/main', 'origin/feat']);
   expect(screen.getByText('Remote')).toBeInTheDocument();
+});
+
+it.each([
+  [0, 'atlas-web switches to it at once.'],
+  [1, 'atlas-web switches to it at once, also for the other session that works in that folder.'],
+  [2, 'atlas-web switches to it at once, also for the 2 other sessions that work in that folder.'],
+])('says what %s other sessions in the folder get', (others, note) => {
+  render(dialog({ sessionsHere: { folderName: 'atlas-web', others } }));
+  expect(screen.getByRole('dialog')).toHaveAccessibleDescription(note);
+});
+
+const git = (kind: string, files: string[]) =>
+  `error: ${kind} would be overwritten by checkout:\n${files.map((file) => `\t${file}\n`).join('')}Aborting`;
+it.each([
+  [
+    git('Your local changes to the following files', ['src/codex.ts']),
+    "Not created. src/codex.ts has changes that aren't committed, and main would overwrite them. Commit them first.",
+  ],
+  [
+    git('Your local changes to the following files', ['a', 'b', 'c', 'd', 'e']),
+    "Not created. a, b, c and 2 more have changes that aren't committed, and main would overwrite them. Commit them first.",
+  ],
+  [
+    git('The following untracked working tree files', ['notes.md']),
+    "Not created. notes.md isn't in Git yet, and main would overwrite it. Commit or move it first.",
+  ],
+  ["hint: something\nfatal: 'x' is not a commit", "'x' is not a commit"],
+])('names the files that block the new branch: %j', async (refusal, shown) => {
+  onCreate.mockRejectedValueOnce(new Error(refusal));
+  render(dialog());
+  fireEvent.change(field('name'), { target: { value: 'fix' } });
+  fireEvent.click(field('create'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(shown);
 });

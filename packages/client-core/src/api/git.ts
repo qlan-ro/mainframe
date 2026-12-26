@@ -15,7 +15,6 @@ import type {
   RebaseResult,
   DeleteBranchResult,
   DeleteWorktreeResult,
-  UpdateAllResult,
 } from '@qlan-ro/mainframe-types';
 import type { CreateQuery } from './http-port';
 import { gitCommits, gitWorkingTree } from './git-working-tree';
@@ -167,10 +166,7 @@ function branchChanges(http: Http, projGit: (port: number, projectId: string) =>
   ): Promise<DeleteBranchResult> =>
     http.request('POST', `${projGit(port, projectId)}/delete-branch`, { name, ...opts });
 
-  const gitUpdateAll = (port: number, projectId: string, scope?: string | GitScope): Promise<UpdateAllResult> =>
-    http.request('POST', `${projGit(port, projectId)}/update-all`, gitScopeBody(scope));
-
-  return { gitPreviewMerge, gitMerge, gitRebase, gitAbort, gitRenameBranch, gitDeleteBranch, gitUpdateAll };
+  return { gitPreviewMerge, gitMerge, gitRebase, gitAbort, gitRenameBranch, gitDeleteBranch };
 }
 
 function worktreeManagement(

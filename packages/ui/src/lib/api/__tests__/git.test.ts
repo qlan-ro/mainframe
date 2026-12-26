@@ -153,13 +153,6 @@ describe('git routes', () => {
       url: `${G}/delete-branch`,
       init: post({ name: 'feat/done', force: true, remote: true, chatId: 'chat-11' }),
     },
-    { name: 'gitUpdateAll', call: () => git.gitUpdateAll(PORT, ID), url: `${G}/update-all`, init: post({}) },
-    {
-      name: 'gitUpdateAll in a chat',
-      call: () => git.gitUpdateAll(PORT, ID, 'chat-12'),
-      url: `${G}/update-all`,
-      init: post({ chatId: 'chat-12' }),
-    },
     {
       name: 'getProjectWorktrees extracts the worktrees',
       call: () => git.getProjectWorktrees(PORT, ID),

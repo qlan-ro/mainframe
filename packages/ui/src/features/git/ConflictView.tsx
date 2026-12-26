@@ -1,9 +1,10 @@
 /**
- * ConflictView — lists the conflicted files, hands them to the agent, or aborts,
+ * ConflictView — opens a conflicted file, hands them all to the agent, or aborts,
  * which asks first. Shown for an active merge/rebase operation. No in-app
  * conflict editor.
  */
 import { AlertTriangle, Loader2 } from 'lucide-react';
+import type { BranchListResult } from '@qlan-ro/mainframe-types';
 import { FileName } from './MergePreview';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { Button } from '@/components/ui/button';
@@ -16,8 +17,8 @@ export interface ConflictFile {
 
 export interface ConflictViewProps {
   conflictFiles: ConflictFile[];
-  current?: string;
-  other?: string;
+  /** Absent when git doesn't say which branches are involved. */
+  branches?: BranchListResult['operationBranches'];
   onOpenFile?: () => void;
   activeOperation?: 'merge' | 'rebase';
   /** Absent when no open session works in this folder: the dialog then says what to do instead. */
@@ -41,9 +42,17 @@ async function confirmAbort(label: string, operation: string): Promise<boolean> 
   });
 }
 
+/** During a rebase git calls the branch you land on "ours", so the letters read the same in both. */
+function DeletedIn({ status, branches }: { status: string; branches: ConflictViewProps['branches'] }) {
+  const branch = { DU: branches?.into, UD: branches?.from }[status];
+  if (!branch) return null;
+  return (
+    <span className="ml-auto max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">deleted in {branch}</span>
+  );
+}
+
 export function ConflictView({
-  current,
-  other,
+  branches,
   onOpenFile,
   conflictFiles,
   activeOperation,
@@ -73,10 +82,11 @@ export function ConflictView({
         )}
       </div>
 
-      {current && (
-        <p className="break-all px-3 pt-2 text-xs text-muted-foreground">
-          {current}
-          {other && ` · ${other}`}
+      {branches && (
+        <p className="break-words px-3 pt-2 text-sm">
+          {rebasing
+            ? `Rebasing ${branches.from} onto ${branches.into}`
+            : `Merging ${branches.from} into ${branches.into}`}
         </p>
       )}
       {operationInProgress ? (
@@ -99,6 +109,7 @@ export function ConflictView({
                 }}
               >
                 <FileName path={f.path} />
+                <DeletedIn status={f.status} branches={branches} />
               </Button>
             ))}
           </div>
@@ -106,11 +117,12 @@ export function ConflictView({
           <div className="border-t border-border px-3 py-2">
             <p className="text-xs leading-relaxed text-muted-foreground">
               {onAskAgent ? (
-                'The agent gets a message with these files. You can read and change it before you send it.'
+                'Press a file to open it. The agent gets a message with these files; you can change it before you send it.'
               ) : (
                 <>
-                  No session is open in this folder. Open one and ask its agent to resolve these files, or resolve them
-                  in your editor, mark them with <code className="font-mono whitespace-nowrap">git add</code> and{' '}
+                  Press a file to open it. No session is open in this folder. Open one and ask its agent to resolve
+                  these files, or resolve them in your editor, mark them with{' '}
+                  <code className="font-mono whitespace-nowrap">git add</code> and{' '}
                   {rebasing ? 'continue the rebase' : 'commit'}.
                 </>
               )}

@@ -4,6 +4,14 @@ import { useProjectsStore } from '@/store/projects';
 import { regularThreadItemsToSessionItems, type SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { sessionFolder } from '../sessions/session-folder';
 import type { BranchActionsProps } from './use-branch-actions';
+import { baseName, isSameWorktree } from './worktree-resolve';
+
+export interface FolderSessions {
+  /** The name of the folder this menu works in. */
+  folderName: string | undefined;
+  /** Its sessions besides the one the menu belongs to. */
+  others: number;
+}
 
 export function useBranchSessions({ projectId, chatId, folder }: BranchActionsProps) {
   const aui = useAui();
@@ -16,15 +24,25 @@ export function useBranchSessions({ projectId, chatId, folder }: BranchActionsPr
     const current = sessions.find((s) => s.remoteId === chatId);
     const path =
       folder ?? (current ? sessionFolder(current.custom, projects) : projects.find((p) => p.id === projectId)?.path);
-    const latest = new Map<string, SessionItem>();
-    let working = false;
-    for (const session of sessions) {
-      const { custom } = session;
-      const location = sessionFolder(custom, projects);
-      if ((location === path || !path) && (custom.isRunning || custom.displayStatus === 'working')) working = true;
-      if (!location || custom.worktreeMissing || custom.delegation || custom.hiddenAutomationChat) continue;
-      if ((latest.get(location)?.custom.updatedAt ?? -1) < custom.updatedAt) latest.set(location, session);
+    const inFolder = sessions.filter(({ custom }) => !path || sessionFolder(custom, projects) === path);
+    const openable = sessions
+      .filter(({ custom }) => !custom.worktreeMissing && !custom.delegation && !custom.hiddenAutomationChat)
+      .sort((a, b) => b.custom.updatedAt - a.custom.updatedAt);
+    const here: FolderSessions = {
+      folderName: path && baseName(path),
+      others: openable.filter((session) => session !== current && path && inFolder.includes(session)).length,
+    };
+    function latestIn(worktreePath: string, branch: string): SessionItem | undefined {
+      return openable.find(({ custom }) => {
+        const known = sessionFolder(custom, projects);
+        return known && isSameWorktree({ path: known, branch: custom.branchName }, { path: worktreePath, branch });
+      });
     }
-    return { latest, working, openSession: (id: string) => void aui.threads.switchToThread(id) };
+    return {
+      here,
+      latestIn,
+      working: inFolder.some(({ custom }) => custom.isRunning || custom.displayStatus === 'working'),
+      openSession: (id: string) => void aui.threads.switchToThread(id),
+    };
   }, [aui, threads, projects, projectId, chatId, folder]);
 }

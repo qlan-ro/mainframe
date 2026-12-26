@@ -3,13 +3,14 @@ import type { BranchInfo } from '@qlan-ro/mainframe-types';
 
 import { FadeLabel } from '@/components/ui/fade-label';
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
+import { formatCompactTime } from '../sessions/compact-time';
 import { BranchSubmenu, type BranchRowActions } from './BranchSubmenu';
 
 export interface BranchRowProps {
   branch: BranchInfo;
   isCurrent: boolean;
   isRemote?: boolean;
-
+  now: number;
   actions: BranchRowActions;
 }
 
@@ -34,9 +35,9 @@ function BranchDivergence({ tracking, ahead, behind }: Pick<BranchInfo, 'trackin
   );
 }
 
-export function BranchRow({ branch, isCurrent, isRemote = false, actions }: BranchRowProps) {
+export function BranchRow({ branch, isCurrent, isRemote = false, now, actions }: BranchRowProps) {
   const { name, worktree, worktreePath } = branch;
-  const session = worktreePath ? actions.sessions.latest.get(worktreePath) : undefined;
+  const session = worktreePath ? actions.sessions.latestIn(worktreePath, name) : undefined;
   const openSession = session ? () => actions.sessions.openSession(session.id) : undefined;
   function select() {
     if (openSession) openSession();
@@ -44,7 +45,10 @@ export function BranchRow({ branch, isCurrent, isRemote = false, actions }: Bran
     else if (!isCurrent) actions.onCheckout(name);
   }
   return (
-    <div className="group/branch flex items-center" data-testid={worktree ? `git-worktree-row-${worktree}` : undefined}>
+    <div
+      className="group/branch relative flex items-center"
+      data-testid={worktree ? `git-worktree-row-${worktree}` : undefined}
+    >
       <DropdownMenuItem
         data-testid={`git-branch-row-${name}`}
         data-branch
@@ -67,6 +71,11 @@ export function BranchRow({ branch, isCurrent, isRemote = false, actions }: Bran
           !isRemote && <BranchDivergence {...branch} />
         )}
       </DropdownMenuItem>
+      {branch.lastCommitAt !== undefined && (
+        <span className="pointer-events-none absolute right-2.5 text-xs text-muted-foreground group-focus-within/branch:opacity-0 group-hover/branch:opacity-0 group-has-data-open/branch:opacity-0">
+          {formatCompactTime(branch.lastCommitAt * 1000, now)}
+        </span>
+      )}
       <DropdownMenuSub>
         <DropdownMenuSubTrigger
           aria-label={`Actions for ${name}`}

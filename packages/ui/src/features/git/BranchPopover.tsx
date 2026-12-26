@@ -2,15 +2,13 @@ import { useBranchSessions } from './use-branch-sessions';
 import { requestGitConfirm } from './git-confirm';
 import { useBranchRefresh } from './use-branch-refresh';
 import { MergePreview } from './MergePreview';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
 import { useBranchActions } from './use-branch-actions';
 import { useNewSessionAction } from './use-new-session-action';
 import { BranchListView } from './BranchListView';
-import { ConflictView, conflictTitle } from './ConflictView';
-import { conflictMessage } from './conflict-message';
+import { ConflictDialog } from './ConflictDialog';
 import { NewBranchDialog } from './NewBranchDialog';
 import { RenameBranchDialog } from './RenameBranchDialog';
 import type { BranchRowActions } from './BranchSubmenu';
@@ -31,12 +29,6 @@ export interface BranchPopoverProps {
   children?: React.ReactElement;
   /** Optional tooltip label for the trigger; wraps `DropdownMenuTrigger` in `Hint`. */
   triggerLabel?: string;
-}
-
-/** Focuses the dialog itself, so Enter cannot press the abort. */
-function focusDialog(event: Event) {
-  event.preventDefault();
-  (event.currentTarget as HTMLElement).focus();
 }
 
 export function BranchPopover(props: BranchPopoverProps) {
@@ -77,7 +69,7 @@ function ScopedPopover({
   const sessions = useBranchSessions({ port, projectId, chatId, folder });
   const refresh = useBranchRefresh({ port, projectId, folder, chatId }, open, loadBranches);
   const [trial, setTrial] = useState<{ branch: string; files: string[] } | null>(null);
-  const [other, setOther] = useState<string>();
+  const [started, setStarted] = useState(false);
   const confirmSwitch = useCallback(
     async (branch: string) =>
       !sessions.working ||
@@ -91,7 +83,6 @@ function ScopedPopover({
 
   const [dialog, setDialog] = useState<DialogState>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
-  const askedAgent = useRef(false);
   const [search, setSearch] = useState('');
 
   const hasConflict = conflictFiles.length > 0 || !!branches?.activeOperation;
@@ -102,12 +93,16 @@ function ScopedPopover({
   }, [open]);
 
   useEffect(() => {
-    if ((open || other) && hasConflict) {
+    if ((open || started) && hasConflict) {
       onOpenChange(false);
-      askedAgent.current = false;
       setConflictOpen(true);
     }
-  }, [open, hasConflict, onOpenChange, other]);
+  }, [open, hasConflict, onOpenChange, started]);
+
+  const closeConflicts = useCallback(() => {
+    setStarted(false);
+    setConflictOpen(false);
+  }, []);
 
   const closeMenu = useCallback(() => onOpenChange(false), [onOpenChange]);
   const sessionScope = useMemo(() => (folder ? { folder } : chatId), [folder, chatId]);
@@ -152,18 +147,18 @@ function ScopedPopover({
         rowActions.onMerge(info.tracking);
         return;
       }
-      setOther(info?.tracking ?? b);
+      setStarted(true);
       void handlePull(b);
     },
     onPush: (b) => {
       void handlePush(b);
     },
     onMerge: (b) => {
-      setOther(b);
+      setStarted(true);
       void handleMerge(b, (files) => setTrial({ branch: b, files })).then(() => onBranchChanged?.());
     },
     onRebase: (b) => {
-      setOther(b);
+      setStarted(true);
       void handleRebase(b).then(() => onBranchChanged?.());
     },
     onRename: (b) => setDialog({ kind: 'rename', target: b }),
@@ -212,6 +207,7 @@ function ScopedPopover({
         localBranches={localBranches.map((b) => b.name)}
         remoteBranches={remoteNames}
         currentBranch={currentBranch}
+        sessionsHere={sessions.here}
         startFrom={dialog?.kind === 'new-branch' ? dialog.startFrom : undefined}
         initialName={search}
         onCreate={handleCreate}
@@ -241,56 +237,19 @@ function ScopedPopover({
           }}
         />
       )}
-      <Dialog
+      <ConflictDialog
         open={conflictOpen}
-        onOpenChange={(o) => {
-          if (!o) {
-            setOther(undefined);
-            setConflictOpen(false);
-          }
+        close={closeConflicts}
+        branches={branches}
+        conflictFiles={conflictFiles}
+        agentComposer={agentComposer}
+        onAbort={() => {
+          void handleAbort().then((ok) => {
+            if (ok) closeConflicts();
+          });
         }}
-      >
-        <DialogContent
-          className="gap-0 p-0 sm:max-w-sm"
-          closeButtonClassName="top-1"
-          onOpenAutoFocus={focusDialog}
-          onCloseAutoFocus={(event) => {
-            if (!askedAgent.current) return;
-            event.preventDefault();
-            agentComposer?.focus();
-          }}
-        >
-          <DialogTitle className="sr-only">
-            {conflictTitle(conflictFiles.length > 0, branches?.activeOperation)}
-          </DialogTitle>
-          <DialogDescription className="sr-only">Resolve or abort the git operation in progress.</DialogDescription>
-          <ConflictView
-            current={currentBranch}
-            other={other}
-            onOpenFile={() => {
-              setOther(undefined);
-              setConflictOpen(false);
-            }}
-            conflictFiles={conflictFiles}
-            activeOperation={branches?.activeOperation}
-            onAskAgent={
-              agentComposer &&
-              (() => {
-                agentComposer.put(conflictMessage(conflictFiles, branches?.activeOperation));
-                askedAgent.current = true;
-                setOther(undefined);
-                setConflictOpen(false);
-              })
-            }
-            onAbort={() => {
-              void handleAbort().then((ok) => {
-                if (ok) setConflictOpen(false);
-              });
-            }}
-            aborting={busyAction === 'abort'}
-          />
-        </DialogContent>
-      </Dialog>
+        aborting={busyAction === 'abort'}
+      />
     </>
   );
 }
