@@ -41,6 +41,8 @@ pub trait AgentChatPort: Send + Sync {
         chat_id: &'a str,
         content: &'a str,
     ) -> BoxFuture<'a, Result<(), SendError>>;
+    /// Remove a chat whose first prompt was refused.
+    fn discard_unsent<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()>;
     /// The last assistant text block — the step's `result` output and the A2
     /// parse input (without the push notification length cap).
     fn last_assistant_text<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, String>;
@@ -152,6 +154,14 @@ impl AgentChatPort for ChatManagerPort {
             match self.picked_skill(chat_id, content).await {
                 Some(skill) => self.chats.send_skill_message(chat_id, content, skill).await,
                 None => self.chats.send_message(chat_id, content, None, None).await,
+            }
+        })
+    }
+
+    fn discard_unsent<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Err(error) = self.chats.discard_unsent_chat(chat_id).await {
+                tracing::warn!(chat_id, %error, "unused automation chat was not removed");
             }
         })
     }

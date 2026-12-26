@@ -276,3 +276,19 @@ async fn reattached_watch_reads_a_turn_that_ended_while_it_attached() {
     let outcome = settled.expect("re-attached watch never settled");
     assert_eq!(outcome.unwrap(), AgentOutcome::Interrupted);
 }
+
+#[tokio::test]
+async fn a_refused_prompt_fails_the_step_unless_a_restart_refused_it() {
+    let start = async |refusal: fn() -> SendError| {
+        let fake = Arc::new(FakeChatPort {
+            refusal: Some(refusal),
+            ..Default::default()
+        });
+        let port = agent_port(fake, broadcast::channel(16).0);
+        port.start(request(Some("p1"))).await.unwrap_err()
+    };
+    let error = start(|| SendError::NotRunning("chat_1".into())).await;
+    assert_eq!(error.to_string(), "Chat chat_1 not running");
+    let error = start(|| SendError::Restarting).await;
+    assert!(matches!(error, AgentStartError::Held));
+}

@@ -203,10 +203,12 @@ impl AgentPort for DaemonAgentPort {
 
             if let Err(err) = self.chats.send_message(&chat_id, &request.prompt).await {
                 self.pending.lock_recover().remove(&chat_id);
-                return Err(match err {
-                    SendError::Restarting => AgentStartError::Held,
-                    err => step_error(err).into(),
-                });
+                if matches!(err, SendError::Restarting) {
+                    // The step runs again and opens a chat of its own.
+                    self.chats.discard_unsent(&chat_id).await;
+                    return Err(AgentStartError::Held);
+                }
+                return Err(step_error(err).into());
             }
             Ok(AgentHandle { chat_id })
         })
