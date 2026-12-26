@@ -5,11 +5,11 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BotDirectory } from '@qlan-ro/mainframe-types';
 
-const active = vi.hoisted(() => ({ identity: {} as object, titles: {} as Record<string, string> }));
+const active = vi.hoisted(() => ({ firstRun: false, identity: {} as object, titles: {} as Record<string, string> }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => active.identity }));
 vi.mock('@/features/sessions/sidebar/use-merged-projects', () => ({ useMergedProjects: (own: object[]) => own }));
 vi.mock('@/features/sessions/use-projects', () => ({
-  useProjects: () => ({ projects: [{ id: 'p', name: 'Northwind' }] }),
+  useProjects: () => ({ listed: true, projects: active.firstRun ? [] : [{ id: 'p', name: 'Northwind' }] }),
 }));
 vi.mock('@/features/chat/orchestration/use-session-items', () => ({
   useSessionItems: () => [],
@@ -39,6 +39,7 @@ vi.mock('@/features/cloud/account', async (original) => ({
 const bots = (...list: object[]) => ({ loading: false, data: { bots: list } as unknown as BotDirectory });
 
 beforeEach(() => {
+  active.firstRun = false;
   active.titles = { fix: 'Fix the parser' };
   useOverlaysStore.setState({ paletteOpen: false });
   useProjectSettings.setState({ projectId: undefined, tab: 'general', coordinatorAsked: false });
@@ -147,4 +148,10 @@ it.each<[string, string, () => KnownCloud | null, string]>([
   show({ chatId: 'lead', projectId: 'p' });
   await userEvent.hover(screen.getByRole('button', { name }));
   expect(await screen.findByRole('tooltip')).toHaveTextContent(hint);
+});
+
+it('hides session details on first run', () => {
+  active.firstRun = true;
+  show({ noProject: true });
+  expect(screen.queryByRole('button', { name: DETAILS })).toBeNull();
 });

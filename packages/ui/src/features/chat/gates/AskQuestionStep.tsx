@@ -33,7 +33,7 @@ export interface AskQuestionStepProps {
 }
 
 /** The question is the title; its context sits under it, with no label above (G4). */
-function StepHead({
+export function QuestionHead({
   question,
   asker,
   counted,
@@ -79,7 +79,7 @@ export function AskQuestionStep({ question, index, asker, counted, entered, onSt
       aria-labelledby={titleId}
       onStatusChange={(status) => onStatusChange(index, status)}
     >
-      <StepHead question={question} asker={asker} counted={counted} titleId={titleId} />
+      <QuestionHead question={question} asker={asker} counted={counted} titleId={titleId} />
       <QuestionnaireChoices className={cn('pr-4 pb-2', GATE_BODY_INSET)}>
         {question.options.map((opt) => {
           const testId = `chat-question-option-${index}-${opt.label}`;

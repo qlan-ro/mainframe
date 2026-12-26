@@ -10,6 +10,7 @@
  * The UI has the current definition, not the one the run started with. Records
  * it cannot place are kept at the end rather than dropped.
  */
+import { itemName, repeatItems } from './run-result';
 import type {
   ActionCatalogEntry,
   AutomationRunSummary,
@@ -33,6 +34,7 @@ export interface StepNode {
 export interface NodeGroup {
   key: string;
   label: string;
+  item?: string;
   nodes: RunNode[];
 }
 
@@ -42,6 +44,8 @@ export interface BlockNode {
   step: BlockStep;
   status: AutomationStepStatus;
   groups: NodeGroup[];
+  /** How many passes a repeat will have, once its list is known. */
+  total?: number;
 }
 
 export type RunNode = StepNode | BlockNode;
@@ -57,7 +61,18 @@ export function formatDuration(startedAt?: number, finishedAt?: number): string 
   return `${minutes}m ${seconds}s`;
 }
 
-const nodeStatus = (node: RunNode): AutomationStepStatus => (node.type === 'step' ? node.entry.status : node.status);
+export const nodeStatus = (node: RunNode): AutomationStepStatus =>
+  node.type === 'step' ? node.entry.status : node.status;
+
+/** From the first start to the last finish of everything in `nodes`, or `null` when nothing says. */
+export function spanOf(nodes: RunNode[]): string | null {
+  const entries = nodes.flatMap(function leaves(node): AutomationTimelineEntry[] {
+    return node.type === 'step' ? [node.entry] : node.groups.flatMap((group) => group.nodes.flatMap(leaves));
+  });
+  const starts = entries.flatMap((e) => e.startedAt ?? []);
+  const ends = entries.flatMap((e) => e.finishedAt ?? []);
+  return starts.length && ends.length ? formatDuration(Math.min(...starts), Math.max(...ends)) : null;
+}
 
 export const isKeptGoing = (node: RunNode): boolean => nodeStatus(node) === 'failed' && node.step?.keepGoing === true;
 
@@ -75,7 +90,7 @@ const lastOf = (groups: NodeGroup[]): NodeGroup => groups[groups.length - 1]!;
 
 const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-function blockProgress({ step, status, groups }: BlockNode): string | null {
+function blockProgress({ step, status, groups, total }: BlockNode): string | null {
   const live = status === 'running' || status === 'waiting';
   switch (step.kind) {
     case 'if':
@@ -87,7 +102,8 @@ function blockProgress({ step, status, groups }: BlockNode): string | null {
     case 'repeat':
     case 'loop': {
       const concurrent = step.kind === 'repeat' && (step.concurrency ?? 1) > 1;
-      return live && !concurrent ? lastOf(groups).label : counted(groups.length, 'pass', 'passes');
+      if (!live || concurrent) return counted(groups.length, 'pass', 'passes');
+      return lastOf(groups).label + (total ? ` of ${total}` : '');
     }
   }
 }
@@ -135,7 +151,7 @@ class TreeBuilder {
   private readonly suffixes = new Map<string, string[]>();
 
   constructor(
-    timeline: AutomationTimelineEntry[],
+    private readonly timeline: AutomationTimelineEntry[],
     private readonly runIsLive: boolean,
   ) {
     for (const entry of timeline) {
@@ -149,9 +165,11 @@ class TreeBuilder {
     return steps.flatMap((step): RunNode[] => {
       const ref = step.id + suffix;
       if (isBlock(step)) {
-        const groups = this.groups(step, suffix).filter((group) => group.nodes.length > 0);
+        const items = step.kind === 'repeat' ? this.items(step, suffix) : undefined;
+        const groups = this.groups(step, suffix, items).filter((group) => group.nodes.length > 0);
         if (groups.length === 0) return [];
-        return [{ type: 'block', ref, step, groups, status: blockStatus(step, groups, this.runIsLive) }];
+        const status = blockStatus(step, groups, this.runIsLive);
+        return [{ type: 'block', ref, step, groups, status, total: items?.length }];
       }
       const entry = this.entries.get(ref);
       if (!entry) return [];
@@ -167,7 +185,7 @@ class TreeBuilder {
       .map((entry) => ({ type: 'step', ref: entry.stepRef, entry, step: findStepById(steps, entry.stepId) }));
   }
 
-  private groups(step: BlockStep, suffix: string): NodeGroup[] {
+  private groups(step: BlockStep, suffix: string, items?: unknown[]): NodeGroup[] {
     if (step.kind === 'if') {
       return [
         { key: 'then', label: 'Then', nodes: this.build(step.then, suffix) },
@@ -177,9 +195,17 @@ class TreeBuilder {
     const word = step.kind === 'parallel' ? 'Branch' : step.kind === 'retry' ? 'Attempt' : 'Pass';
     return this.passes(step, suffix).map((index) => ({
       key: String(index + 1),
+      item: itemName(items?.[index]),
       label: `${word} ${index + 1}`,
       nodes: this.build(step.kind === 'parallel' ? (step.branches[index] ?? []) : step.steps, `${suffix}#${index}`),
     }));
+  }
+
+  private items(step: Extract<BlockStep, { kind: 'repeat' }>, suffix: string) {
+    const { stepId, output, field } = step.items;
+    const source =
+      this.timeline.find((e) => e.stepRef === stepId + suffix) ?? this.timeline.find((e) => e.stepRef === stepId);
+    return repeatItems(source?.outputPreview, output, field);
   }
 
   private passes(step: BlockStep, suffix: string): number[] {

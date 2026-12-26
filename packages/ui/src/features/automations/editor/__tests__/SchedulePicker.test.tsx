@@ -40,36 +40,20 @@ const WEEKDAYS: SchedulePattern = { type: 'weekdays', at: '07:15' };
 const MONDAYS: Extract<SchedulePattern, { type: 'weekly' }> = { type: 'weekly', days: [1], at: '07:15' };
 const ONCE: SchedulePattern = { type: 'once', at: '2026-08-01T14:00' };
 
-it.each<[string, SchedulePattern, string, string, string, SchedulePattern | null, string]>([
-  ['a time no preset offers', UNLISTED, 'at', '07:15', 'Every day at 07:15', null, 'Every day at 07:15'],
-  ['a one-off', ONCE, 'once-at', '2026-08-01T14:00', 'Once on 2026-08-01 at 14:00', DAILY, 'Every day at 09:00'],
-])(
-  'opens %s in the mode that can edit it, and Preset mode always shows a recurring pattern',
-  async (_name, pattern, input, value, summary, saved, preset) => {
-    const onChange = setup(pattern);
-    expect(field(input)).toHaveValue(value);
-    expect(field('summary')).toHaveTextContent(summary);
-
-    await click('mode-preset');
-    expect(onChange.mock.calls).toEqual(saved ? [[trigger(saved)]] : []);
-    expect(field('preset')).toHaveTextContent(preset);
-  },
-);
-
 type Edit = string | [input: string, value: string];
 it.each<[string, SchedulePattern, Edit[], SchedulePattern | null, [string, string]]>([
-  ['switching to Custom keeps a recurring pattern', DAILY, ['mode-custom'], null, ['at', '09:00']],
+  ['an arbitrary daily time opens directly', UNLISTED, [], null, ['at', '07:15']],
   [
-    'switching a one-off to Custom keeps its time of day',
+    'switching a one-off to daily keeps its time of day',
     ONCE,
-    ['mode-custom'],
+    ['frequency', 'frequency-option-daily'],
     { type: 'daily', at: '14:00' },
     ['at', '14:00'],
   ],
   [
-    'switching every-N-hours to Custom falls back to a daily time',
+    'switching every-N-hours to daily falls back to a daily time',
     { type: 'every_n_hours', n: 6 },
-    ['mode-custom'],
+    ['frequency', 'frequency-option-daily'],
     DAILY,
     ['at', '09:00'],
   ],
@@ -116,11 +100,13 @@ it.each([
 ])('One-off starts at the next full hour %s', async (_name, now, at) => {
   vi.useFakeTimers({ now, toFake: ['Date'] });
   const onChange = setup(UNLISTED);
-  await click('mode-once');
+  await click('frequency');
+  await click('frequency-option-once');
   expect(onChange).toHaveBeenLastCalledWith(trigger({ type: 'once', at }));
   expect(field('once-at')).toHaveValue(at);
 
-  await click('mode-custom');
+  await click('frequency');
+  await click('frequency-option-daily');
   expect(onChange).toHaveBeenLastCalledWith(trigger(UNLISTED));
 });
 
@@ -134,11 +120,11 @@ it('an emptied one-off date is invalid, not the date before it', async () => {
 
 it('offers only every-N-hours presets that divide a day, and saves the one picked', async () => {
   const onChange = setup(DAILY);
-  expect(field('preset')).toHaveTextContent('Every day at 09:00');
-  await click('preset');
+  expect(field('frequency')).toHaveTextContent('Every day');
+  await click('frequency');
   const hourly = screen.getAllByRole('option').filter((option) => /hour/.test(option.textContent!));
   expect(hourly.map((option) => option.textContent)).toEqual(['Every 4 hours', 'Every 6 hours', 'Every 12 hours']);
-  await click('preset-option-every-4-hours');
+  await click('frequency-option-4');
   expect(onChange).toHaveBeenCalledExactlyOnceWith(trigger({ type: 'every_n_hours', n: 4 }));
 });
 

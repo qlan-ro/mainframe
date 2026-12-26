@@ -8,6 +8,7 @@ import type { LiveConnectionEvents } from '@qlan-ro/mainframe-client-core/voice/
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { setSessionNavigator } from '@/lib/session-nav';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { useInputLevel } from '../platform/input-level';
 import { connectLive } from '../platform/live-connection';
 import { startRecording } from '../platform/recorder';
 import { voiceApi } from '../voice-client';
@@ -129,7 +130,11 @@ describe('a Live session', () => {
     expect(state()).toBe('Muted');
     expect(connection.setMicrophone).toHaveBeenLastCalledWith(false);
     await userEvent.click(screen.getByRole('button', { name: 'Unmute' }));
+    act(() => useInputLevel.setState({ reading: { level: 0, silent: true, name: 'Headset' } }));
+    expect(screen.getByText(/No sound from Headset/)).toBeVisible();
     act(() => live.speaking(true));
+    expect(screen.queryByText(/No sound from Headset/)).toBeNull();
+    act(() => useInputLevel.setState({ reading: undefined }));
     await userEvent.click(screen.getByRole('button', { name: 'Stop talking' }));
     expect(connection.stopPlayback).toHaveBeenCalled();
     expect(chat.controller.cancel).not.toHaveBeenCalled();

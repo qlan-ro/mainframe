@@ -5,6 +5,7 @@ import { cloudConfigured } from '@/features/cloud/account';
 import { useProjectPeople } from '@/features/cloud/use-project-people';
 import { useDirectBot } from '@/features/projects/bot-directory';
 import { useProjectSettings } from '@/features/projects/project-settings-store';
+import { useNoProjects } from '@/features/sessions/new-thread/use-no-projects';
 import { SessionPanelToggle } from '@/features/session-panel/SessionPanelToggle';
 import { useHasSessionDetails } from '@/features/session-panel/use-has-session-details';
 import { SessionActions } from '@/features/session-actions/SessionActions';
@@ -63,7 +64,8 @@ function ProjectTools({ projectId, chatId }: { projectId: string; chatId?: strin
 
 function SessionHeader() {
   const title = useConversationTitle();
-  const details = useHasSessionDetails(title.chatId);
+  const noProjects = useNoProjects();
+  const details = useHasSessionDetails(title.chatId) && (title.chatId || title.projectId || !noProjects);
   return (
     <>
       <div className="flex min-w-0 flex-1">

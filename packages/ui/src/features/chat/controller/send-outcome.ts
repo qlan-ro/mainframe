@@ -37,6 +37,10 @@ export interface SentMessage {
   readonly attempt?: SendAttempt;
 }
 
+export function withUploads(sent: SentMessage, attachmentIds: readonly string[] | undefined): SentMessage {
+  return attachmentIds?.length ? { ...sent, pending: { ...sent.pending, attachmentIds } } : sent;
+}
+
 export function withAttachments(meta: PromptSendMeta, attachmentIds: readonly string[] | undefined): PromptSendMeta {
   return attachmentIds?.length ? { attachmentIds: [...attachmentIds], ...meta } : meta;
 }
@@ -55,6 +59,16 @@ export async function submitSend(host: ChatActionHost, sent: SentMessage): Promi
   void submission.outcome.then((outcome) => settle(host, sent, outcome, steerOnly));
 }
 
+export function acceptUnsent(host: ChatActionHost, unsentId: string | undefined) {
+  const entry = getUnsent(unsentId);
+  dropUnsent(unsentId);
+  if (entry?.setup?.task && entry.daemonId === getActiveDaemon().id) {
+    void entry.setup.task
+      .accepted(host.getPort())
+      .catch(() => mfToast.error('Message sent. Couldn’t update the task.'));
+  }
+}
+
 function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome, steerOnly: boolean): void {
   const { pending } = sent;
   // The composer moved on: what was attached now lives on in the message, its Retry or its held row.
@@ -62,13 +76,7 @@ function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome,
   if (outcome.kind === 'inserted') {
     host.dispatch({ type: 'local.message.inserted', clientId: pending.clientId });
     host.sendInserted(outcome.messageId, pending.clientId, pending.sendMeta?.delivery === 'steer');
-    const entry = getUnsent(pending.unsentId);
-    dropUnsent(pending.unsentId);
-    if (entry?.setup?.task && entry.daemonId === getActiveDaemon().id) {
-      void entry.setup.task
-        .accepted(host.getPort())
-        .catch(() => mfToast.error('Message sent. Couldn’t update the task.'));
-    }
+    acceptUnsent(host, pending.unsentId);
   } else if (outcome.kind === 'withdrawn') {
     withdraw(host, sent, outcome);
   } else {

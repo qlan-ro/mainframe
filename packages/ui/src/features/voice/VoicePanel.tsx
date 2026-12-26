@@ -134,7 +134,7 @@ export function VoicePanel({ name, inline = false }: { name: string; inline?: bo
           <VoiceControls snapshot={snapshot} />
         </div>
       </div>
-      <InputStatus />
+      <InputStatus listening={snapshot.phase === 'listening'} />
       {inline ? view.detail && <VoiceDetail view={view} caption={null} /> : <VoiceWords />}
       {snapshot.audience && (
         <p data-testid="voice-audience" className="wrap-anywhere">
@@ -159,18 +159,23 @@ export function VoiceWords({ field = false }: { field?: boolean }) {
   );
 }
 
-function InputStatus() {
+function InputStatus({ listening }: { listening: boolean }) {
   const reading = useInputLevel((s) => s.reading);
   if (!reading) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <meter aria-label="Microphone level" className="h-2 w-14" value={Math.min(1, reading.level * 8)} />
-      {reading.silent && (
+      {listening && reading.silent && (
         <>
           <span role="status" className="min-w-0 flex-1 wrap-anywhere">
             No sound from {reading.name} for five seconds.
           </span>
-          <Button size="xs" variant="outline" onClick={() => applyFix('microphone')}>
+          <Button
+            data-testid="voice-open-microphone-settings"
+            size="xs"
+            variant="outline"
+            onClick={() => applyFix('microphone')}
+          >
             Open System Settings
           </Button>
         </>
