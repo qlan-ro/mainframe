@@ -8,7 +8,7 @@ import {
 } from '@assistant-ui/react';
 import type { AssistantRuntime, ThreadMessage } from '@assistant-ui/react';
 import { render } from '@testing-library/react';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { VirtuosoMockContext } from 'react-virtuoso';
 import { vi } from 'vitest';
 import type { Chat, DaemonEvent, Project } from '@qlan-ro/mainframe-types';
@@ -216,7 +216,7 @@ function Column() {
   );
 }
 
-function Shell({ port }: { port: number }) {
+function Shell({ port, extra }: { port: number; extra: ReactNode }) {
   const adapter = useMemo(() => makeChatsRemoteAdapter(port), [port]);
   const runtime = useRemoteThreadListRuntime({ runtimeHook: useStubThreadRuntime, adapter });
   return (
@@ -225,6 +225,7 @@ function Shell({ port }: { port: number }) {
         <SessionSidebar />
         <Column />
         <Runtime />
+        {extra}
       </AssistantRuntimeProvider>
     </SidebarProvider>
   );
@@ -241,13 +242,13 @@ function Registry() {
   return null;
 }
 
-function App() {
+function App({ extra }: { extra: ReactNode }) {
   const { target } = useActiveDaemon();
   const port = Number(new URL(target.baseUrl).port) || 443;
   return (
     <DaemonPortProvider port={port}>
       <Registry />
-      <Shell key={target.id} port={port} />
+      <Shell key={target.id} port={port} extra={extra} />
     </DaemonPortProvider>
   );
 }
@@ -274,12 +275,13 @@ export async function installWorkers() {
   setActiveDaemon({ id: 'local', kind: 'local', label: 'This Mac', baseUrl: workers.local.baseUrl, token: null });
 }
 
-export const show = () =>
+/** `extra` stands in the window beside the sidebar and the chat. */
+export const show = (extra: ReactNode = null) =>
   render(
     <VirtuosoMockContext.Provider value={{ viewportHeight: 900, itemHeight: 28 }}>
       <TooltipProvider>
         <ActiveDaemonProvider>
-          <App />
+          <App extra={extra} />
         </ActiveDaemonProvider>
       </TooltipProvider>
     </VirtuosoMockContext.Provider>,

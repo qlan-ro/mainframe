@@ -74,10 +74,9 @@ function SearchBody(props: BodyProps) {
     sessions,
     projectNames,
     destinations,
-    switchToThread: (id, archived) => {
+    switchToThread: (id) => {
       takeTurn();
-      if (archived) aui.threads.switchToThread(id, { unarchive: false });
-      else aui.threads.switchToThread(id);
+      aui.threads.switchToThread(id);
       showChat();
     },
   });
