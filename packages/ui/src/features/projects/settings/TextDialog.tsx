@@ -75,7 +75,7 @@ export function TextDialog(props: TextDialogProps) {
             onChange={(event) => setText(event.target.value)}
           />
         </div>
-        <TextBudget text={text} limit={maxBytes} testId={`${testId}-budget`} />
+        {!error && <TextBudget text={text} limit={maxBytes} testId={`${testId}-budget`} />}
         <FieldMessage error={error} />
         <DialogFooter>
           <Button variant="outline" disabled={busy} data-testid={`${testId}-cancel`} onClick={() => leave()}>

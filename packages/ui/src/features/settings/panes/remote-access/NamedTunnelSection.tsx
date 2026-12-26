@@ -223,10 +223,7 @@ function NamedTunnelSetup(props: TunnelSetupProps) {
   const { token, url, saveError, togglingStart, onTokenChange, onUrlChange, onSave } = props;
   return (
     <>
-      <SettingRow
-        label="Address"
-        description="Keeps its address each time it starts. It needs a connector token from Cloudflare."
-      />
+      <SettingRow label="Address" description="Keeps its address each time it starts." />
       <div className="flex flex-col gap-3 pb-1">
         <div className="grid gap-2">
           <Label htmlFor="named-tunnel-token">Connector token</Label>
@@ -234,6 +231,7 @@ function NamedTunnelSetup(props: TunnelSetupProps) {
             id="named-tunnel-token"
             data-testid="named-tunnel-token-input"
             type="password"
+            help="Paste the connector token from Cloudflare."
             value={token}
             onChange={(e) => onTokenChange(e.target.value)}
           />
@@ -247,13 +245,13 @@ function NamedTunnelSetup(props: TunnelSetupProps) {
             value={url}
             onChange={(e) => onUrlChange(e.target.value)}
             placeholder="https://mainframe.example.com"
-            help="The https:// address you gave this tunnel at Cloudflare."
+            help={saveError ? undefined : 'Use the https:// address you set up at Cloudflare.'}
           />
         </div>
         <Button
           error={saveError ?? undefined}
           size="sm"
-          className="self-start"
+          className="order-last self-start"
           data-testid="named-tunnel-save"
           onClick={onSave}
           busy={togglingStart}

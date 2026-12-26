@@ -76,6 +76,7 @@ export function RenameBranchDialog({ open, onOpenChange, target, onSubmit, busy 
               if (e.key === 'Enter') void submit();
             }}
             disabled={busy}
+            help="Letters, numbers and - _ . / but no spaces."
             error={error}
           />
         </div>

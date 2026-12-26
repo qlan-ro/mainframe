@@ -126,7 +126,9 @@ function Editor({ cancel, ...props }: InstructionsFieldProps & { cancel: () => v
           onChange={(event) => draft.change(event.target.value)}
         />
       )}
-      {!readOnly && <TextBudget text={draft.text} limit={maxBytes} testId="project-instructions-budget" />}
+      {!readOnly && !draft.error && (
+        <TextBudget text={draft.text} limit={maxBytes} testId="project-instructions-budget" />
+      )}
       {draft.stale && <Conflict latest={latest} draft={draft} />}
       <FieldMessage error={draft.stale ? undefined : draft.error} />
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
