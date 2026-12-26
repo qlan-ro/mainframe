@@ -75,7 +75,7 @@ function InstallRow({
   );
 }
 
-function SetupList() {
+function SetupList({ onBegin }: { onBegin: () => void }) {
   const [setup, setSetup] = useState<Awaited<ReturnType<typeof localSetup>>>();
   const [rows, setRows] = useState<LocalProviderStatus[]>([]);
   const [failed, setFailed] = useState(false);
@@ -106,6 +106,7 @@ function SetupList() {
     };
   }, [attempt, running]);
   const update = (row: LocalProviderStatus) => {
+    onBegin();
     revision.current++;
     setRows((prev) => prev.map((item) => (item.provider === row.provider ? row : item)));
     retry((n) => n + 1);
@@ -131,8 +132,7 @@ export function ProviderSetup() {
   const adapters = useAdapters();
   const [started, setStarted] = useState(false);
   const missing = adapters.length > 0 && !adapters.some((a) => a.installed && (a.id === 'claude' || a.id === 'codex'));
-  useEffect(() => {
-    if (missing) setStarted(true);
-  }, [missing]);
-  return started && getActiveDaemon().kind !== 'remote' ? <SetupList /> : null;
+  return (started || missing) && getActiveDaemon().kind !== 'remote' ? (
+    <SetupList onBegin={() => setStarted(true)} />
+  ) : null;
 }
