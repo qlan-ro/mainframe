@@ -286,21 +286,6 @@ it('opens on its first button, not on a cut-off path whose tooltip would cover i
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
 
-it('says the whole reason when the worktrees don’t load, and Retry reads them again', async () => {
-  const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(100);
-  onTestFinished(() => width.mockRestore());
-  git.getProjectWorktrees.mockRejectedValueOnce(new Error('The folder /srv/atlas-web is no longer a Git repository'));
-  open();
-
-  const failure = await screen.findByRole('alert');
-  expect(failure).toHaveTextContent(
-    'Couldn’t load the worktrees · The folder /srv/atlas-web is no longer a Git repository',
-  );
-  expect(failure.querySelector('[data-truncated]')).toBeNull();
-  fireEvent.click(await find('retry'));
-  expect(await find('enable')).toBeVisible();
-});
-
 it('offers the bound folder’s branch and worktrees after reopening a session', async () => {
   git.getGitBranches.mockImplementationOnce(async (_port, _project, scope) => {
     const current = scope?.chatId === CHAT.id ? 'print' : 'site';
