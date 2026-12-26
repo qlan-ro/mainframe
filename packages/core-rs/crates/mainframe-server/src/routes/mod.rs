@@ -70,6 +70,7 @@ pub mod projects;
 mod projects_named;
 pub mod provider_setup;
 pub mod quota;
+pub(crate) mod recent_folders;
 #[cfg(test)]
 mod refusals_tests;
 #[cfg(test)]
@@ -84,6 +85,7 @@ pub mod skills_cli;
 pub mod skills_registry;
 pub mod suggestions;
 pub mod tags;
+pub mod task_sessions;
 pub mod tool_images;
 pub mod tunnel;
 pub mod tunnel_ports;

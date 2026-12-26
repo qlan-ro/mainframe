@@ -21,6 +21,13 @@ pub(super) struct NewOffer {
     recipient_id: String,
 }
 
+/// Absent, a chat with an open offer keeps back what its owner chose before.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Choice {
+    leave_out: Option<Vec<String>>,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Named {
@@ -108,16 +115,19 @@ pub(super) async fn review(
     State(ctx): State<Arc<AppCtx>>,
     Extension(services): Extension<Arc<Services>>,
     Path(id): Path<String>,
+    body: RequestJson<Choice>,
 ) -> Result<Response, ApiError> {
     // Without it the offer could be accepted, but never sent.
     arriving::cloud(&services)?;
+    let Choice { leave_out } = body.0?;
+    check_left_out(leave_out.as_deref().unwrap_or_default())?;
     let advert = live_remote(&ctx, &services, &id).await;
     let advert = advert.map_err(|held| held.error)?;
     let _guard = checkout::lock(&ctx, &id).await?;
     let (_, open) = row(&ctx, &id).await?;
     let agreed = open.filter(|row| row.offer_id.is_some());
     let agreed = agreed.as_ref().map(Agreed::of);
-    let found = capture(&ctx, &id, &advert, agreed.as_ref()).await;
+    let found = capture(&ctx, &id, &advert, leave_out.as_deref(), agreed.as_ref()).await;
     let found = found.map_err(|held| held.error)?;
     let chat = id.clone();
     let shared = ctx
@@ -248,11 +258,13 @@ pub(super) async fn complete(
         .filter(|row| row.offer_id.as_deref() == Some(offer.as_str()))
         .ok_or_else(|| conflict("This chat isn’t part of that hand-off."))?;
     end_shares(&ctx, services.cloud.as_ref(), &id).await?;
+    let left_out = Agreed::of(&row).left_out().to_vec();
     let link = SourceMove {
         move_id: offer,
         worker_id: format!("{MEMBER}{}", row.recipient_id),
         project_id: row.project_id,
         fingerprint: row.fingerprint,
+        left_out,
     };
     let (record, chat) = (link.clone(), id.clone());
     checkout::settle(ctx.clone(), id, guard, move |db| {

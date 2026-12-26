@@ -16,15 +16,9 @@ import { Check, ChevronDown, ChevronRight, Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
 import type { ReportRow } from '@/lib/api/todos-github';
-import type { TodoStatus } from '@/lib/api/todos';
 import { fieldLabel, nowLine, ruleLine, statusLabel, winnerLabel } from './sync-format';
 
-const isTodoStatus = (value: string): value is TodoStatus =>
-  value === 'open' || value === 'in_progress' || value === 'done';
-
-/** A state row carries a raw status key on the wire; every other field is already prose. */
-const fieldValue = (row: ReportRow, value: string): string =>
-  row.field === 'state' && isTodoStatus(value) ? statusLabel(value) : value;
+const fieldValue = (row: ReportRow, value: string): string => (row.field === 'state' ? statusLabel(value) : value);
 
 export function SyncReportRow({ row }: { row: ReportRow }) {
   const [expanded, setExpanded] = useState(false);

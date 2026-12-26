@@ -3,6 +3,8 @@ export interface HandOffFacts {
   connected: boolean;
   /** Who or what it already went to. */
   handedTo?: string;
+  /** The worker it is on its way to. */
+  movingTo?: string;
   bot: boolean;
   temporary: boolean;
   projectless: boolean;
@@ -23,6 +25,7 @@ export function handOffBlock(facts: HandOffFacts): string | undefined {
   if (facts.automation) return 'Automation chats can’t be handed off';
   if (facts.projectless) return 'Only chats in a project can be handed off';
   if (facts.handedTo) return `Already handed off to ${facts.handedTo}`;
+  if (facts.movingTo) return `Moving to ${facts.movingTo}`;
   if (!facts.connected) return 'Hand off when its worker is online';
   if (facts.takingOver) return `${facts.takingOver} is taking over`;
   if (facts.waiting) return 'Answer the agent, then hand off';

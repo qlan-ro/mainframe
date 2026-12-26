@@ -44,6 +44,8 @@ mod v82_credentials;
 mod v83_remote_handoff_proposals;
 mod v88_removed_projects;
 mod v91_credential_sessions;
+mod v93_todo_resolution;
+mod v95_chat_requests;
 mod v96_archive_time;
 
 // Guard each column because legacy databases can have every column at version zero.
@@ -249,11 +251,12 @@ const MIGRATIONS: &[Migration] = &[
         "INTEGER NOT NULL DEFAULT 0"
     ),
     Migration::new(91, v91_credential_sessions::up),
-    // Reserved for the task and sidebar migrations on the integration branch.
-    Migration::new(92, |_| Ok(())),
-    Migration::new(93, |_| Ok(())),
-    Migration::new(94, |_| Ok(())),
-    Migration::new(95, |_| Ok(())),
+    // The task a session was started for, by the name every client gives it.
+    column!(92, "chats", "task_key", "TEXT"),
+    Migration::new(93, v93_todo_resolution::up),
+    // New files the owner left on this worker, as JSON.
+    column!(94, "session_moves", "left_out", "TEXT"),
+    Migration::new(95, v95_chat_requests::up),
     Migration::new(96, v96_archive_time::up),
 ];
 pub fn migrations() -> &'static [Migration] {

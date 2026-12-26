@@ -1,8 +1,17 @@
-import { useState, type ComponentType } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { FadingName } from '../../ui/fading-name';
+import { useContext, useState, type ComponentType } from 'react';
+import { Pressable, View } from 'react-native';
 import { CircleAlert, Clock, Copy, Pause, Pencil, X } from 'lucide-react-native';
 import { Text } from '../../ui/text';
-import { TRAY_ROW_HEIGHT, TrayCard, TrayDivider, TrayHeader, useTrayTheme } from '../activity/ComposerTray';
+import {
+  ActivityOpen,
+  TRAY_ROW_HEIGHT,
+  TrayList,
+  TrayCard,
+  TrayDivider,
+  TrayHeader,
+  useTrayTheme,
+} from '../activity/ComposerTray';
 import { HeldSend, heldSummary, type HeldRow } from './HeldSend';
 import { QueueHeadAction, QueueLine, SEND_NOW_DETAIL, queueCount, type QueueRow } from './QueueHeadAction';
 
@@ -31,16 +40,13 @@ interface QueueTrayProps {
 const preview = (row: TrayRow) => row.content.trim().split('\n')[0] || 'Image attachment';
 const heldLabel = (row: TrayRow) => (!('held' in row) ? null : row.unconfirmed ? 'May have been sent' : 'Not sent');
 
-/**
- * Above the composer: messages waiting for the turn to end, folded. What a Stop or a lost reply
- * gave back comes first, summarised as a batch with one Send for all of it; a paused queue under
- * it keeps its own line with Send now or Resume. Opening the tray shows every message in full
- * with Edit, Copy and Remove.
- */
 export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, editLocked, ...actions }: QueueTrayProps) {
   const { onEdit, onCopy, onRemove, onSendHeld } = actions;
   const t = useTrayTheme();
-  const [expanded, setExpanded] = useState(false);
+  const [local, setExpanded] = useState(false);
+  const combined = useContext(ActivityOpen);
+  const expanded = combined ?? local;
+  const [openId, setOpenId] = useState<string | null>(null);
   const rows: TrayRow[] = [...heldRows.map((row) => ({ ...row, held: true as const })), ...queued];
   const head = rows[0];
   if (!head) return null;
@@ -62,25 +68,26 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
     <TrayCard testID="chat-queue-tray" shrinking>
       <View className="flex-row items-center">
         <View style={{ flex: 1, minWidth: 0 }}>
-          <TrayHeader
-            icon={icon}
-            label={`${count} · ${preview(head)}`}
-            expanded={expanded}
-            onToggle={() => setExpanded((value) => !value)}
-            toggleTestID="chat-queue-toggle"
-            accessibilityLabel={expanded ? 'Hide queued messages' : 'Show queued messages'}
-          />
+          {combined === undefined && (
+            <TrayHeader
+              icon={icon}
+              label={expanded ? count : `${count} · ${preview(head)}`}
+              expanded={expanded}
+              onToggle={() => {
+                setOpenId(null);
+                setExpanded(!expanded);
+              }}
+              toggleTestID="chat-queue-toggle"
+              accessibilityLabel={expanded ? 'Hide queued messages' : 'Show queued messages'}
+            />
+          )}
         </View>
         {holding && onSendHeld && <HeldSend rows={heldRows} onSend={onSendHeld} />}
-        {!holding && onEdit && queued[0] && <QueueHeadAction chatId={chatId} head={queued[0]} />}
+        {!combined && !holding && onEdit && queued[0] && <QueueHeadAction chatId={chatId} head={queued[0]} />}
       </View>
-      {holding && <QueueLine chatId={chatId} rows={queued} />}
+      {!combined && holding && <QueueLine chatId={chatId} rows={queued} />}
       {expanded && (
-        <ScrollView
-          testID="chat-queue-list"
-          style={{ maxHeight: TRAY_ROW_HEIGHT * 4, flexShrink: 1 }}
-          keyboardShouldPersistTaps="handled"
-        >
+        <TrayList testID="chat-queue-list">
           {editLocked && (
             <Text style={{ color: t.text3, fontSize: 12.5, paddingHorizontal: 12, paddingBottom: 8 }}>
               {EDIT_LOCKED_NOTE}
@@ -92,6 +99,8 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
               <QueuedMessage
                 row={row}
                 index={index}
+                open={row.messageId === openId}
+                onToggle={() => setOpenId(openId === row.messageId ? null : row.messageId)}
                 queueHead={row === queued[0]}
                 editing={row.messageId === editingId}
                 editLocked={editLocked === true}
@@ -101,7 +110,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
               />
             </View>
           ))}
-        </ScrollView>
+        </TrayList>
       )}
     </TrayCard>
   );
@@ -110,6 +119,8 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
 interface QueuedMessageProps {
   row: TrayRow;
   index: number;
+  open: boolean;
+  onToggle: () => void;
   queueHead: boolean;
   editing: boolean;
   editLocked: boolean;
@@ -122,33 +133,63 @@ function lostContext(row: TrayRow) {
   return 'delivery' in row && row.delivery === 'context-lost';
 }
 
-function QueuedMessage({ row, index, queueHead, editing, editLocked, onEdit, onCopy, onRemove }: QueuedMessageProps) {
+function QueuedMessage(props: QueuedMessageProps) {
+  const { row, index, open, onToggle, queueHead, editing } = props;
+  const t = useTrayTheme();
+  const failed = heldLabel(row) ?? (lostContext(row) ? 'Not sent' : null);
+  const paused = queueHead && 'pauseReason' in row && row.pauseReason;
+  const status = failed ?? (editing ? 'Editing' : paused ? 'Paused' : null);
+  const images = row.attachmentIds?.length ?? 0;
+  const style = { color: t.text, fontSize: 14, lineHeight: 19 };
+  const summary = row.content.trim() ? preview(row) : images > 1 ? `${images} images` : 'Image attachment';
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={[`Queued message ${index + 1}`, status, open ? row.content.trim() || summary : summary]
+          .filter(Boolean)
+          .join(', ')}
+        onPress={onToggle}
+        className="flex-row items-start"
+        style={{ minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12, paddingVertical: 12, gap: 8 }}
+      >
+        <Text style={{ color: t.text3, fontSize: 13 }}>{index + 1}</Text>
+        {open ? (
+          <Text style={[style, { flex: 1 }]}>{row.content.trim() ? row.content : summary}</Text>
+        ) : (
+          <FadingName fill surface="raised" style={style}>
+            {summary}
+          </FadingName>
+        )}
+        {status && <Text style={{ color: failed ? t.red : t.text3, fontSize: 12 }}>{status}</Text>}
+      </Pressable>
+      {open && <MessageDetails {...props} />}
+    </>
+  );
+}
+
+function MessageDetails({ row, index, queueHead, editLocked, onEdit, onCopy, onRemove }: QueuedMessageProps) {
   const t = useTrayTheme();
   const images = row.attachmentIds?.length ?? 0;
   const n = index + 1;
-  const held = heldLabel(row);
+
   const pause = queueHead && 'pauseReason' in row && row.pauseReason ? row : null;
   const notes = [
-    held ? { text: held, color: t.amber } : null,
     lostContext(row)
       ? {
           text: 'The worker restarted and lost the private instructions. Copy the message, then remove the queued original before sending.',
           color: t.amber,
         }
       : null,
-    editing ? { text: 'Editing in the composer', color: t.amber } : null,
+
     pause ? { text: `Paused · ${pause.pauseReason}`, color: t.text3 } : null,
     pause?.heldByWork ? { text: SEND_NOW_DETAIL, color: t.text3 } : null,
   ].filter((note) => note !== null);
   return (
-    <View style={{ paddingLeft: 12, paddingRight: 4, paddingTop: 10 }}>
+    <View style={{ paddingLeft: 12, paddingRight: 4 }}>
       <View style={{ paddingRight: 8, gap: 2 }}>
-        {row.content.trim() ? (
-          <Text selectable style={{ color: t.text, fontSize: 14, lineHeight: 19 }}>
-            {row.content}
-          </Text>
-        ) : null}
-        {images > 0 && (
+        {images > 0 && !!row.content.trim() && (
           <Text style={{ color: t.text3, fontSize: 12.5 }}>{images === 1 ? '1 image' : `${images} images`}</Text>
         )}
         {notes.map((note) => (

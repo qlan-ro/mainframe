@@ -3,6 +3,7 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import type { SessionCustom } from '../view-model/chat-to-thread-custom';
+import { clearMove, showMove, type Move } from '../../session-moves/moves';
 import { RowBody } from '../SessionRowBody';
 import { rowItem } from './session-rows-fixture';
 
@@ -78,3 +79,21 @@ it.each<[string, Row]>([
     expect(screen.getByRole('button').textContent).toBe(`Fix the login race, ${says},${value}`);
   },
 );
+
+it.each<[string, Move['state'], string, string]>([
+  ['on its way', { kind: 'moving', phase: 'stage' }, 'idle', 'Moving'],
+  [
+    'whose move stopped',
+    { kind: 'failed', problem: { title: 'Offline', detail: '' }, again: { projectId: 'p9' } },
+    'needs-you',
+    'Needs you',
+  ],
+])('marks a chat %s', (_, state, status, value) => {
+  showMove({ moveId: 'm1', sourceId: 'local', chatId: 'chat-1', to: 'Studio', state });
+  const row = { title: 'Fix', unread: false, offline: false, renameSlot: null, actionsSlot: null };
+  render(<RowBody item={rowItem('chat-1', {})} {...row} />);
+  clearMove('m1');
+  const trailing = screen.getByTestId('sessions-row-status');
+  expect(trailing).toHaveAttribute('data-status', status);
+  expect(trailing).toHaveTextContent(value);
+});

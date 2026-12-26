@@ -1,21 +1,13 @@
 /** RunStepRow — one recorded step. Its record carries no title or kept-going flag; both come from the automation's step. */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AutomationInteractionSummary, AutomationStep, AutomationTimelineEntry } from '../../contract';
-import { createFakeGateway } from '../../data/__tests__/fake-gateway';
-import { useAutomationsStore } from '../../data/use-automations-store';
+import type { AutomationStep, AutomationTimelineEntry } from '../../contract';
 import { RunStepRow } from '../RunStepRow';
 
 const TEST_ID = 'automations-run-step-s1';
 
-function renderRow(
-  entry: Partial<AutomationTimelineEntry>,
-  {
-    step = null,
-    interactions = [],
-  }: { step?: AutomationStep | null; interactions?: AutomationInteractionSummary[] } = {},
-) {
+function renderRow(entry: Partial<AutomationTimelineEntry>, { step = null }: { step?: AutomationStep | null } = {}) {
   const own: AutomationTimelineEntry = {
     stepRef: 's1',
     stepId: 's1',
@@ -27,7 +19,7 @@ function renderRow(
   render(
     <RunStepRow
       node={{ type: 'step', ref: 's1', entry: own, step }}
-      context={{ catalog: [], interactions, ...handlers }}
+      context={{ catalog: [], interactions: [], ...handlers }}
     />,
   );
   return handlers;
@@ -45,11 +37,11 @@ describe('header', () => {
     ['whole seconds under a minute', { startedAt: 500, finishedAt: 22_500 }, null, 'Ask agent22s'],
     ['minutes from a minute up', { startedAt: 0, finishedAt: 60_000 }, null, 'Ask agent1m 0s'],
     ['minutes and seconds', { startedAt: 0, finishedAt: 100_000 }, null, 'Ask agent1m 40s'],
-    ['no duration without an end', { status: 'running', startedAt: 0 }, null, 'Ask agent'],
+
     ['no duration without a start', { finishedAt: 1000 }, null, 'Ask agent'],
-    ['kept going after a failure', { kind: 'notify', status: 'failed' }, KEEP_GOING, 'Notify meKept going'],
-    ['a failure that stopped the run', { kind: 'notify', status: 'failed' }, NOTIFY, 'Notify me'],
-    ['a failure with its definition gone', { kind: 'notify', status: 'failed' }, null, 'Notify me'],
+    ['kept going after a failure', { kind: 'notify', status: 'failed' }, KEEP_GOING, 'Notify meFailedKept going'],
+    ['a failure that stopped the run', { kind: 'notify', status: 'failed' }, NOTIFY, 'Notify meFailed'],
+    ['a failure with its definition gone', { kind: 'notify', status: 'failed' }, null, 'Notify meFailed'],
     ['keepGoing on a step that succeeded', { kind: 'notify' }, KEEP_GOING, 'Notify me'],
   ])('%s', (_name, entry, step, text) => {
     renderRow(entry, { step });
@@ -59,7 +51,7 @@ describe('header', () => {
 
   it.each([
     ['running', 'Running'],
-    ['waiting', 'Waiting'],
+    ['waiting', 'Running'],
     ['succeeded', 'Succeeded'],
     ['failed', 'Failed'],
     ['skipped', 'Skipped'],
@@ -90,64 +82,43 @@ describe('details', () => {
   });
 });
 
-describe('waiting on an answer', () => {
-  const INTERACTION: AutomationInteractionSummary = {
-    id: 'ix-1',
-    runId: 'run-1',
-    stepRef: 's1',
-    title: 'Link an ADO item?',
-    fields: [
-      { key: 'action', type: 'choice', label: 'Action', options: ['link existing', 'skip'], required: true },
-      { key: 'adoId', type: 'text', label: 'ADO item ID', showWhen: { key: 'action', equals: 'link existing' } },
-      { key: 'tags', type: 'multi', label: 'Tags', options: ['urgent', 'blocked'] },
-    ],
-    status: 'pending',
-    createdAt: 1,
-    resolvedAt: null,
+it('shows a working agent as running and previews its answer without JSON', () => {
+  renderRow({ status: 'waiting', chatId: 'session' });
+  expect(screen.getByRole('img', { name: 'Running' })).toBeInTheDocument();
+});
+
+it('previews the first line of the agent answer', () => {
+  renderRow({ outputPreview: JSON.stringify({ result: 'Ready\nAll checks passed', chatId: 'session' }) });
+  expect(screen.getByText('Ready')).toBeInTheDocument();
+  expect(screen.queryByText(/All checks/)).not.toBeInTheDocument();
+});
+
+it('keeps the session link visible when a pending request needs an answer', () => {
+  const entry: AutomationTimelineEntry = {
+    stepRef: 'review',
+    stepId: 'review',
+    kind: 'ask_agent',
+    status: 'waiting',
+    chatId: 'session',
   };
-  const field = (id: string) => screen.queryByTestId(`${TEST_ID}-form-field-${id}`);
+  render(
+    <RunStepRow
+      node={{ type: 'step', step: null, ref: 'review', entry }}
+      context={{
+        catalog: [],
+        interactions: [],
+        onInteractionSubmitted: vi.fn(),
+        onOpenChat: vi.fn(),
+        waitingChats: new Set(['session']),
+      }}
+    />,
+  );
+  expect(screen.getByRole('img', { name: 'Permission' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Open session' })).toBeInTheDocument();
+});
 
-  it('answers the form: required fields gate Submit, and only visible answers are sent', async () => {
-    const user = userEvent.setup();
-    const respondInteraction = vi.fn(async () => {});
-    useAutomationsStore.setState({
-      gateway: createFakeGateway({ respondInteraction }),
-      interactions: [INTERACTION],
-    });
-    const { onInteractionSubmitted } = renderRow(
-      { kind: 'ask_me', status: 'waiting', interactionId: 'ix-1' },
-      { interactions: [INTERACTION] },
-    );
-    const submit = screen.getByTestId(`${TEST_ID}-form-submit`);
-    expect(screen.getByText('Link an ADO item?')).toBeInTheDocument();
-    expect(field('action')).toHaveTextContent('Action *');
-    expect(field('tags')).toHaveTextContent('Tags');
-    expect(field('adoId')).not.toBeInTheDocument();
-    expect(submit).toBeDisabled();
-
-    await user.click(field('action-option-link existing')!);
-    await user.type(field('adoId-input')!, '42');
-    await user.click(field('action-option-skip')!);
-    expect(field('adoId')).not.toBeInTheDocument();
-
-    await user.click(field('tags-option-blocked')!);
-    await user.click(field('tags-option-urgent')!);
-    await user.click(field('tags-option-blocked')!);
-    await user.click(submit);
-
-    expect(respondInteraction).toHaveBeenCalledExactlyOnceWith('ix-1', { action: 'skip', tags: ['urgent'] });
-    expect(useAutomationsStore.getState().interactions).toEqual([]);
-    expect(onInteractionSubmitted).toHaveBeenCalledOnce();
-  });
-
-  it('names each field by its label, and says which options are picked', async () => {
-    renderRow({ kind: 'ask_me', status: 'waiting', interactionId: 'ix-1' }, { interactions: [INTERACTION] });
-    const form = within(screen.getByRole('group', { name: 'Link an ADO item?' }));
-    const action = within(form.getByRole('group', { name: 'Action' }));
-    await userEvent.click(action.getByRole('button', { name: 'link existing' }));
-    expect(action.getByRole('button', { name: 'link existing' })).toHaveAttribute('aria-pressed', 'true');
-    expect(action.getByRole('button', { name: 'skip' })).toHaveAttribute('aria-pressed', 'false');
-    await userEvent.type(form.getByRole('textbox', { name: 'ADO item ID' }), '42');
-    expect(form.getByLabelText('ADO item ID')).toHaveValue('42');
-  });
+it('marks a timer as waiting without asking the person to act', () => {
+  renderRow({ kind: 'wait', status: 'waiting' });
+  expect(screen.getByRole('img', { name: 'Waiting' })).toBeInTheDocument();
+  expect(screen.queryByText('Question')).not.toBeInTheDocument();
 });

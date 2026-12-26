@@ -94,13 +94,18 @@ impl DaemonChatDeps {
     }
 
     /// Sends `msg`, late if the desktop is active and `still_waiting` is set.
-    fn spawn_push(&self, msg: PushOut, still_waiting: Option<StillWaiting>) {
+    fn spawn_push(
+        &self,
+        msg: PushOut,
+        still_waiting: Option<StillWaiting>,
+        notice: Option<mainframe_services::push::RequestNotice>,
+    ) {
         let push = Arc::clone(&self.push);
         let db = self.db.clone();
         tokio::spawn(async move {
             let message = push_message(&db, msg).await;
             match still_waiting {
-                Some(still_waiting) => push.send_push_while_waiting(message, still_waiting).await,
+                Some(still_waiting) => push.send_waiting(message, still_waiting, notice).await,
                 None => push.send_push(message).await,
             }
         });
@@ -170,10 +175,18 @@ impl Pusher for DaemonChatDeps {
         self.notification_snapshot().chat.attention_request
     }
     fn send_push(&self, msg: PushOut) {
-        self.spawn_push(msg, None);
+        self.spawn_push(msg, None, None);
+    }
+    fn send_request(
+        &self,
+        msg: PushOut,
+        waiting: StillWaiting,
+        notice: mainframe_services::push::RequestNotice,
+    ) {
+        self.spawn_push(msg, Some(waiting), Some(notice));
     }
     fn send_push_while_waiting(&self, msg: PushOut, still_waiting: StillWaiting) {
-        self.spawn_push(msg, Some(still_waiting));
+        self.spawn_push(msg, Some(still_waiting), None);
     }
 }
 

@@ -1,3 +1,4 @@
+import { rememberFailure } from './seen-failures';
 import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { setUnread } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
 import { create } from 'zustand';
@@ -35,6 +36,9 @@ interface ChatsState {
  * derived per event, so a snapshot without it says nothing about whether the task still exists.
  */
 const LIVE_SNAPSHOT_FIELDS = [
+  'failedAt',
+  'waitingReason',
+  'requiresFullReview',
   'agentOutbox',
   'delegatedWaiting',
   'decisionWaiting',
@@ -70,7 +74,7 @@ function without<K, V>(map: Map<K, V>, key: K): Map<K, V> {
   return next;
 }
 
-export const useChatsStore = create<ChatsState>((set) => ({
+export const useChatsStore = create<ChatsState>((set, get) => ({
   limit: 100,
   chats: [],
   chatsLoaded: false,
@@ -78,11 +82,15 @@ export const useChatsStore = create<ChatsState>((set) => ({
   unread: new Set<string>(),
   listedAutomationIds: new Set<string>(),
   focusedChatId: null,
-  focusChat: (id) =>
+  focusChat: (id) => {
+    const { chats, focusedChatId } = get();
+    const chat = chats.find((c) => c.id === (id ?? focusedChatId));
+    if (chat && 'failedAt' in chat && typeof chat.failedAt === 'string') rememberFailure(chat.id, chat.failedAt);
     set((s) => ({
       focusedChatId: id,
       unread: id == null ? s.unread : setUnread(s.unread, id, false),
-    })),
+    }));
+  },
   markUnread: (id) =>
     set((s) => {
       const chat = s.chats.find((item) => item.id === id);

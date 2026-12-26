@@ -37,6 +37,12 @@ function useChurn(name: string) {
   useSyncExternalStore(churn.subscribe, churn.get);
 }
 
+vi.mock('../../features/sessions/runtime/use-thread-items', () => ({
+  useThreadItems: () => {
+    useChurn('thread-items');
+    return [];
+  },
+}));
 vi.mock('@assistant-ui/react', () => ({
   AssistantRuntimeProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   useAui: () => ({ threads: { switchToThread: vi.fn() } }),

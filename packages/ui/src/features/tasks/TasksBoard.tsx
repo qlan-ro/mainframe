@@ -24,6 +24,7 @@ import { confirmDeleteTask } from './confirm-delete-task';
 import { TasksEmpty } from './TasksEmpty';
 import { TasksLoadError } from './TasksLoadError';
 import { TasksFilterBar } from './TasksFilterBar';
+import { BoardEntry } from './BoardEntry';
 import { TaskBoardView } from './TaskBoardView';
 import { useTasksModal } from './use-tasks-modal';
 import { GitHubSyncControl } from './github/GitHubSyncControl';
@@ -145,6 +146,7 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
       ) : (
         <TaskBoardView
           port={port}
+          entry={<BoardEntry port={port} projects={options.filter((p) => shown.includes(p.value))} />}
           todos={filtered}
           shared={sharedShown}
           filtersActive={hasActiveFilters(filters)}

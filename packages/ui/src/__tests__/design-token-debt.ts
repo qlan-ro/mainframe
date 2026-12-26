@@ -35,8 +35,6 @@ export const DEBT: Record<string, Record<string, number>> = {
     'features/chat/parts/ImageLightbox.tsx: bg-black': 3,
     'features/chat/parts/ImageLightbox.tsx: text-white': 2,
     'features/shortcuts/ShortcutsCheatSheet.tsx: bg-black': 1,
-    'features/tasks/QuickTaskForm.tsx: bg-black': 1,
-    'features/tasks/QuickTaskForm.tsx: text-white': 1,
     'features/tasks/task-palettes.ts: bg-blue-100': 1,
     'features/tasks/task-palettes.ts: text-blue-700': 1,
     'features/tasks/task-palettes.ts: bg-blue-900': 1,

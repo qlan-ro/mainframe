@@ -6,6 +6,9 @@ import { useTokenRevisions } from '../../../lib/token-store';
 const route = vi.hoisted(() => ({ params: {} }));
 vi.mock('expo-router', async () => ({
   router: {
+    back: () => {
+      route.params = {};
+    },
     push: ({ params }: typeof route) => {
       route.params = params;
     },

@@ -4,7 +4,7 @@
  */
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { AppWindow } from 'lucide-react';
-import { ArtifactLibraryDialog } from '@/features/artifact-library/ArtifactLibraryDialog';
+import { emitSurfaceIntent } from '@/store/surface-intents';
 import { DraftReader } from '@/features/artifact-library/DraftReader';
 import type { TurnDraft } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { useOwnChatState } from '../../runtime/own-chat-state';
@@ -18,13 +18,19 @@ export function useOpenDraft(draft: TurnDraft | null, testId: string): { press?:
   const projectId = useOwnChatState((state) => state.chatConfig?.projectId);
   const [open, setOpen] = useState(false);
   if (!draft || !projectId) return { opened: null };
-  const at = { projectId, draftId: draft.id, close: () => setOpen(false) };
+  const at = { title: draft.title, projectId, draftId: draft.id, close: () => setOpen(false) };
+  function show() {
+    if (isTouchTranscript()) setOpen(true);
+    else
+      emitSurfaceIntent({
+        type: 'open-artifact-tab',
+        target: { projectId: at.projectId, draftId: at.draftId },
+        title: at.title,
+      });
+  }
   return {
-    press: (
-      <button type="button" data-testid={testId} aria-label={`Open ${draft.title}`} onClick={() => setOpen(true)} />
-    ),
-    opened:
-      open && (isTouchTranscript() ? <DraftReader {...at} title={draft.title} /> : <ArtifactLibraryDialog {...at} />),
+    press: <button type="button" data-testid={testId} aria-label={`Open ${draft.title}`} onClick={show} />,
+    opened: open && <DraftReader {...at} />,
   };
 }
 

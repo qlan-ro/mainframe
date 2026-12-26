@@ -87,7 +87,7 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
     await openCreateProjectDialog(page);
     await openPicker(page);
 
-    await expect(page.getByText('Select project directory')).toBeVisible();
+    await expect(page.getByText('Add folder on this Mac')).toBeVisible();
     await expect(page.getByTestId('directory-picker-path-input')).toHaveValue('~');
   });
 
@@ -97,10 +97,11 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
     await expect(page.getByTestId(`directory-picker-row-${srcPath}`)).toBeVisible({ timeout: 10_000 });
   });
 
-  test('clicking a directory row expands it, lazy-loads its child, and selects it', async () => {
+  test('clicking picks a folder and the arrow opens it', async () => {
     const { page } = app;
     await page.getByTestId(`directory-picker-row-${srcPath}`).click();
 
+    await page.getByTestId(`directory-picker-enter-${srcPath}`).click();
     await expect(page.getByTestId(`directory-picker-row-${libPath}`)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('directory-picker-confirm')).toBeEnabled();
     await expect(page.getByTestId('directory-picker-selected-path')).toHaveText(srcPath);
@@ -108,11 +109,11 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
 
   test('expanding the empty nested directory shows the per-node Empty state', async () => {
     const { page } = app;
-    await page.getByTestId(`directory-picker-row-${libPath}`).click();
+    await page.getByTestId(`directory-picker-enter-${libPath}`).click();
 
-    const nodeEmpty = page.getByTestId(`directory-picker-node-empty-${libPath}`);
+    const nodeEmpty = page.getByTestId('directory-picker-empty');
     await expect(nodeEmpty).toBeVisible({ timeout: 10_000 });
-    await expect(nodeEmpty).toHaveText('No folders here');
+    await expect(nodeEmpty).toHaveText('No folders here.');
   });
 
   test('navigating to a directory with no subfolders shows the root Empty state', async () => {
@@ -159,7 +160,7 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
     await expect(page.getByTestId(`project-home-${created!.id}`)).toContainText('Picker E2E', { timeout: 10_000 });
   });
 
-  test('a Recent row re-picks a folder in one click, and a repeat pick is listed once', async () => {
+  test('Recent lets you add a folder once', async () => {
     const { page } = app;
     const before = await listTauriProjects();
     await openCreateProjectDialog(page);
@@ -167,12 +168,14 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
     await expect(page.getByTestId('directory-picker-recent')).toBeVisible({ timeout: 10_000 });
 
     await page.getByTestId(`directory-picker-recent-${srcPath}`).click();
+    await page.getByTestId('directory-picker-confirm').click();
 
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('project-folder-remove-0')).toHaveAttribute('aria-label', `Detach ${srcPath}`);
 
     await openPicker(page);
-    await page.getByTestId(`directory-picker-recent-${srcPath}`).click();
+    await expect(page.getByTestId(`directory-picker-recent-${srcPath}`)).toBeDisabled();
+    await page.getByTestId('directory-picker-cancel').click();
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('project-folder-remove-0')).toBeVisible();
     await expect(page.getByTestId('project-folder-remove-1')).toHaveCount(0);

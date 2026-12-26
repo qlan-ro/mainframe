@@ -12,23 +12,52 @@ type Page = CaptureContext['page'];
 /** The other worker is this run's daemon under a second address. */
 const HOST = '127.0.0.1:58204';
 const WORKER = 'http://' + HOST;
+const REVIEW = /\/move\/review$/;
+const EXPORT = /\/move\/export-stream$/;
+const FILES = ['cart.ts', 'discount.ts', 'invoice.ts', 'receipt.ts', 'total.ts'];
 const inProject = (file: string) => path.join(WORK_DIR, 'projects', 'atlas-web', file);
 
+const openDialog = (page: Page) => page.getByTestId('session-action-hand-off').click();
+const closeDialog = (page: Page) => page.getByTestId('hand-off-cancel').click();
+
+/** It opens on the one other worker. Its project isn't known yet, so both boxes show. */
 async function choose(page: Page, projectId: string) {
-  await page.getByTestId('session-action-hand-off').click();
-  await page.getByTestId('hand-off-to').click();
-  await page.getByRole('option', { name: 'Studio' }).click();
+  await openDialog(page);
   await page.getByTestId('hand-off-project').click();
   await page.getByTestId('hand-off-project-' + projectId).click();
   await page.getByTestId('hand-off-provider').getByText('Mock').waitFor();
 }
 
+/** Remembers the project there, as a finished move does. */
+async function rememberProject(page: Page, projectId: string) {
+  await page.getByTestId('hand-off-to').click();
+  const option = page.locator('[data-testid^="hand-off-to-worker:"]');
+  const worker = (await option.getAttribute('data-testid'))!.replace('hand-off-to-worker:', '');
+  await page.keyboard.press('Escape');
+  await page.evaluate(
+    ([key, project]) => localStorage.setItem('mf:worker-bindings', JSON.stringify({ [key!]: project })),
+    [JSON.stringify(['local', projectId, worker]), projectId],
+  );
+}
+
+/** Holds a request of the move until `release`, which answers it or lets the worker drop off. */
+async function hold(page: Page, url: RegExp) {
+  let release = (_: 'answer' | 'offline') => {};
+  const go = new Promise<'answer' | 'offline'>((resolve) => (release = resolve));
+  await page.route(url, async (route) => ((await go) === 'answer' ? route.fallback() : route.abort()));
+  return { release, end: () => page.unroute(url) };
+}
+type Held = Awaited<ReturnType<typeof hold>>;
+
+let held: Held;
+
 export function addHandOff(area: CaptureArea) {
   area.boards.push({
     file: 'Projects-HandOff',
     title: 'Hand off a chat',
-    subtitle: 'To another worker of yours. The review says what goes along before anything moves.',
-    width: 3072,
+    subtitle:
+      'To another worker of yours. One dialog says what goes along, then the chat moves while you go on working.',
+    width: 6144,
   });
   area.groups.push({
     board: 'Projects-HandOff',
@@ -53,19 +82,71 @@ export function addHandOff(area: CaptureArea) {
     states: [
       {
         id: 'choose',
-        caption: '**Where to.** A worker, the project there, and the provider that continues.',
+        caption: '**Where to.** The project there and the provider that continues, while it checks what goes along.',
         setup: async ({ page, vars }) => {
+          held = await hold(page, REVIEW);
           await choose(page, vars.atlas!);
+          await page.getByTestId('hand-off-checking').waitFor();
           await parkPointer(page);
         },
         wait: 800,
       },
       {
         id: 'review',
-        caption: '**Review.** The branch and files that go along, a warning about secrets, and what stays.',
+        caption: '**What goes along.** The branch and files, a warning about secrets, and what stays.',
         setup: async ({ page }) => {
-          await page.getByTestId('hand-off-review').click();
-          await page.getByTestId('hand-off-review-body').waitFor();
+          held.release('answer');
+          await page.getByTestId('hand-off-contents').waitFor();
+          await held.end();
+          await parkPointer(page);
+        },
+        wait: 800,
+      },
+      {
+        id: 'kept',
+        caption: '**Keep it here.** The file stays on this worker, with Undo.',
+        setup: async ({ page }) => {
+          await page.getByTestId('hand-off-keep-here').click();
+          await page.getByTestId('hand-off-kept').waitFor();
+          await page.locator('[data-testid="hand-off-confirm"]:enabled').waitFor();
+          await parkPointer(page);
+        },
+        wait: 800,
+      },
+      {
+        id: 'known',
+        caption: '**Known already.** One sentence instead of the boxes. A long list folds into its count.',
+        setup: async ({ page, vars }) => {
+          await rememberProject(page, vars.atlas!);
+          await closeDialog(page);
+          rmSync(inProject('.env'));
+          for (const file of FILES) writeFileSync(inProject(file), 'export {};\n');
+          await openDialog(page);
+          await page.getByTestId('hand-off-landing').waitFor();
+          await page.getByTestId('hand-off-contents').waitFor();
+          await parkPointer(page);
+        },
+        wait: 800,
+      },
+      {
+        id: 'moving',
+        caption:
+          '**On its way.** The dialog closes. A line stands in for the message box, and the sidebar says Moving.',
+        setup: async ({ page }) => {
+          held = await hold(page, EXPORT);
+          await page.getByTestId('hand-off-confirm').click();
+          await page.getByTestId('session-moving').waitFor();
+          await parkPointer(page);
+        },
+        wait: 800,
+      },
+      {
+        id: 'stayed',
+        caption: '**It didn’t work.** The message box is back, with the reason above it.',
+        setup: async ({ page }) => {
+          held.release('offline');
+          await page.getByTestId('session-move-failed').waitFor();
+          await held.end();
           await parkPointer(page);
         },
         wait: 800,
@@ -73,13 +154,11 @@ export function addHandOff(area: CaptureArea) {
       {
         id: 'problem',
         caption: '**It can’t go.** The reason stands where the choice was made.',
-        setup: async ({ page, vars }) => {
-          await page.getByTestId('hand-off-back').click();
-          await page.getByTestId('hand-off-cancel').click();
-          rmSync(inProject('.env'));
+        setup: async ({ page }) => {
+          await page.getByTestId('session-move-dismiss').click();
+          for (const file of FILES) rmSync(inProject(file));
           symlinkSync('index.ts', inProject('shortcut.ts'));
-          await choose(page, vars.atlas!);
-          await page.getByTestId('hand-off-review').click();
+          await openDialog(page);
           await page.getByTestId('hand-off-problem').waitFor();
           await parkPointer(page);
         },

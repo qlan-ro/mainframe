@@ -1,5 +1,9 @@
 /** Text typed into a draft survives whatever happens to its page until it is saved or discarded. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { useLayoutStore } from '@/store/layout';
+import { WorkspaceTabPill } from '@/layout/WorkspaceTabPill';
+import ArtifactTab from '../ArtifactTab';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
@@ -144,4 +148,30 @@ it('keeps what was typed on a reopened page when the save of the closed one ends
   second.unmount();
   show();
   await waitFor(() => expect(field()).toHaveValue('one two three'));
+});
+
+it('asks before closing a draft tab and drops only the edits the person discards', async () => {
+  const target = { projectId: PROJECT_ID, draftId: 'draft-1' };
+  const tab = { kind: 'artifact' as const, id: 'brief', title: 'Brief', artifact: target };
+  const pane = { id: 'review', tabs: [tab], active: tab.id };
+  useLayoutStore.setState({ run: { panes: [pane], dir: 'v', flex: [1] } });
+  const view = render(
+    <>
+      <WorkspaceTabPill tab={tab} pane={pane} configs={[]} scopeStatuses={{}} onStop={() => undefined} />
+      <ArtifactTab target={target} tabId={tab.id} />
+      <ConfirmDialogHost />
+    </>,
+  );
+  await userEvent.click(await screen.findByTestId('artifact-view-edit'));
+  await userEvent.type(field(), ' two');
+  const close = screen.getByTestId('workspace-tab-close-brief');
+  await userEvent.click(close);
+  await userEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+  expect(field()).toHaveValue('one two');
+  await userEvent.click(close);
+  await userEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
+  await waitFor(() => expect(useLayoutStore.getState().run).toBeNull());
+  view.unmount();
+  await openEditor();
+  expect(field()).toHaveValue('one');
 });

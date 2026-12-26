@@ -7,8 +7,6 @@ import { useServersStore, setServersSeedGuard, type Server as ServerModel, type 
 export interface GallerySession {
   title: string;
   proj: string;
-  adapter: string;
-  model: string;
   time: string;
   working?: boolean;
   attention?: boolean;
@@ -18,29 +16,23 @@ export const MV_SESSIONS: GallerySession[] = [
   {
     title: 'Fix flaky retry test in daemon client',
     proj: 'mainframe',
-    adapter: 'claude',
-    model: 'opus-4.5',
     time: '4m',
     working: true,
   },
   {
     title: 'Add dark-mode toggle to settings',
     proj: 'mainframe-mobile',
-    adapter: 'claude',
-    model: 'sonnet-4.5',
     time: '28m',
     working: true,
     attention: true,
   },
-  { title: 'Refactor event router types', proj: 'mainframe', adapter: 'codex', model: 'gpt-5.2-codex', time: '1h' },
-  { title: 'Untitled session', proj: 'dotfiles', adapter: 'gemini', model: 'gemini-3-pro', time: '3h' },
-  { title: 'Migrate launch configs to json5', proj: 'mainframe', adapter: 'claude', model: 'opus-4.5', time: '5h' },
-  { title: 'Write release notes for 0.4', proj: 'mainframe-mobile', adapter: 'opencode', model: '', time: '1d' },
+  { title: 'Refactor event router types', proj: 'mainframe', time: '1h' },
+  { title: 'Untitled session', proj: 'dotfiles', time: '3h' },
+  { title: 'Migrate launch configs to json5', proj: 'mainframe', time: '5h' },
+  { title: 'Write release notes for 0.4', proj: 'mainframe-mobile', time: '1d' },
   {
     title: 'Investigate websocket reconnect loop',
     proj: 'mainframe',
-    adapter: 'claude',
-    model: 'sonnet-4.5',
     time: '2d',
   },
 ];
@@ -111,8 +103,8 @@ export const MV_PROJECTS: GalleryProject[] = [
 export const MV_SESSIONS_VM = MV_SESSIONS.map((s, i) => ({
   id: `mv-session-${i}`,
   title: s.title,
-  adapter: s.adapter,
-  model: s.model || undefined,
+  project: s.proj,
+  answerable: s.attention,
   time: s.time,
   working: s.working,
   attention: s.attention,
@@ -146,7 +138,11 @@ const galleryBot = (kind: 'assistant' | 'coordinator' | 'bot', name: string, tit
   title,
   shared: false,
 });
-const gallerySession = (title: string, minutes: number, status: 'running' | 'idle' = 'idle'): Conversation => ({
+const gallerySession = (
+  title: string,
+  minutes: number,
+  status: 'needs-you' | 'running' | 'idle' = 'idle',
+): Conversation => ({
   kind: 'session',
   chatId: `mv-${title}`,
   projectId: 'mv-project-0',
@@ -160,6 +156,7 @@ export const MV_PROJECT_GROUPS: ProjectGroup[] = [
   {
     key: 'personal',
     name: 'Personal',
+    targets: [],
     shared: [],
     hasOlder: false,
     rows: [{ worker: studio, conversation: galleryBot('assistant', 'Personal assistant') }],
@@ -167,11 +164,13 @@ export const MV_PROJECT_GROUPS: ProjectGroup[] = [
   {
     key: 'name:mainframe',
     name: 'mainframe',
+    targets: [{ worker: studio, projectId: 'mv-project-0' }],
     shared: [],
     hasOlder: false,
     rows: [
       { worker: studio, conversation: galleryBot('coordinator', 'Atlas', 'Home · Atlas') },
       { worker: laptop, conversation: galleryBot('bot', 'Iris') },
+      { worker: studio, conversation: gallerySession('Review the release notes', 1, 'needs-you') },
       { worker: studio, conversation: gallerySession('Fix flaky retry test in daemon client', 4, 'running') },
       { worker: laptop, conversation: gallerySession('Refactor event router types', 60) },
     ],

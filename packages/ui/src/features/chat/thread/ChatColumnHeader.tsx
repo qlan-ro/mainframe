@@ -39,22 +39,11 @@ function ShareButton({ projectId }: { projectId: string }) {
   );
 }
 
-/** A project page's own controls: who is in it, its coordinator, and its settings. */
-function ProjectTools({ projectId, chatId }: { projectId: string; chatId?: string }) {
-  const { open, openCoordinator } = useProjectSettings();
-  const coordinator = useDirectBot(chatId);
+function ProjectTools({ projectId }: { projectId: string }) {
+  const open = useProjectSettings((s) => s.open);
   return (
     <>
       <ShareButton projectId={projectId} />
-      {coordinator && (
-        <TitleBarButton
-          testId="chat-header-coordinator-settings"
-          label={`${coordinator.name} memory and settings`}
-          onClick={() => openCoordinator(projectId)}
-        >
-          <Brain />
-        </TitleBarButton>
-      )}
       <TitleBarButton testId="chat-header-project-settings" label="Project settings" onClick={() => open(projectId)}>
         <Settings2 />
       </TitleBarButton>
@@ -93,9 +82,7 @@ function SessionHeader() {
       <div className="flex shrink-0 items-center gap-1 empty:hidden">
         <SessionActions collapse={title.kind === 'session'} />
       </div>
-      {title.kind === 'project' && title.projectId && (
-        <ProjectTools projectId={title.projectId} chatId={title.chatId} />
-      )}
+      {title.kind === 'project' && title.projectId && <ProjectTools projectId={title.projectId} />}
       {title.kind === 'bot' && title.projectId && <BotSettings projectId={title.projectId} chatId={title.chatId} />}
       {details && <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />}
       <PageHeaderTools />

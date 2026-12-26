@@ -24,6 +24,7 @@ mod exec;
 mod export;
 mod guard;
 mod import;
+mod left_out;
 mod network;
 mod receive;
 mod remote;
@@ -147,6 +148,7 @@ pub struct Listing<T> {
 /// path is a new untracked file. `ignored` lists excluded paths, directories
 /// collapsed. `secrets` names every file that would travel and looks like a
 /// secret: uncommitted, staged or in an unpushed commit, even if deleted since.
+/// `left_out` names the new files the member chose to keep back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContinuationReview {
@@ -157,6 +159,7 @@ pub struct ContinuationReview {
     pub unstaged: Listing<FileChange>,
     pub ignored: Listing<String>,
     pub secrets: Listing<String>,
+    pub left_out: Listing<String>,
     pub payload_bytes: u64,
 }
 
@@ -230,6 +233,8 @@ pub enum ContinuationError {
     NoCommonAncestor,
     #[error("Repositories use different object formats")]
     ObjectFormatMismatch,
+    #[error("“{0}” can’t be left out. Only a new file that no commit has can stay behind.")]
+    CannotLeaveOut(String),
     #[error("The source changed since review")]
     SourceChanged,
     #[error("The continuation does not match the reviewed fingerprint")]

@@ -13,11 +13,16 @@ it('refuses changes over 50 MB with their size, and takes exactly 50', () => {
   expect(sizeProblem(reviewOf({ payloadBytes: MAX_MOVE_BYTES + 1 }).git)?.title).toBe('The changes are 51 MB');
 });
 
-it('names the secrets the worker found, and counts the ones it left out', () => {
-  expect(secretFiles(reviewOf().git)).toBeUndefined();
-  expect(secretFiles(reviewOf({ secrets: { total: 0, items: [] } }).git)).toBeUndefined();
+it('knows which secrets are new, and counts the ones the worker left out', () => {
+  expect(secretFiles(reviewOf().git)).toMatchObject({ fresh: [], rest: undefined, all: undefined });
   const secrets = { total: 5, items: ['.env', 'deploy.pem'] };
-  expect(secretFiles(reviewOf({ secrets }).git)).toBe('.env, deploy.pem and 3 more');
+  const unstaged = { total: 1, items: [{ kind: 'added' as const, path: '.env' }] };
+  expect(secretFiles(reviewOf({ secrets, unstaged }).git)).toEqual({
+    fresh: ['.env'],
+    freshText: '.env',
+    rest: 'deploy.pem and 3 more',
+    all: '.env, deploy.pem and 3 more',
+  });
 });
 
 it.each([

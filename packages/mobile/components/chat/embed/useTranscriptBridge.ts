@@ -116,6 +116,7 @@ function transcriptState(event: Extract<BridgeEvent, { type: 'chat-state' }>): t
     chatId: event.chatId,
     load: event.load,
     canSend: event.canSend,
+    gatePending: event.gatePending === true,
     running: event.runState === 'running',
     queuedCount: event.queuedCount,
     hasMessages: event.hasMessages,

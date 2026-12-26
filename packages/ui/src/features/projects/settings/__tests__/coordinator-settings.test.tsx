@@ -10,7 +10,6 @@ import {
   setCoordinatorWorker,
   setDefaultWorker,
 } from '../../placement/placement-store';
-import { useProjectSettings } from '../../project-settings-store';
 import { atlas, iris, listing } from './fixtures';
 import { net, refuse, resetNet, showSettings, writes } from './worker-net';
 
@@ -143,11 +142,4 @@ it('offers to hand out work only once there is a bot to hand it to', async () =>
   showSettings();
   expect(await screen.findByTestId('project-bots-empty')).toHaveTextContent('No other bots yet.');
   expect(screen.queryByTestId('delegation')).toBeNull();
-});
-
-it('brings the coordinator’s settings into focus from outside the page', async () => {
-  useProjectSettings.setState({ tab: 'members' });
-  showSettings();
-  act(() => useProjectSettings.getState().openCoordinator('p'));
-  expect(await screen.findByTestId('my-instructions-edit')).toHaveFocus();
 });

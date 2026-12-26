@@ -132,6 +132,8 @@ fn minimal_new_chat() -> NewChat {
         scratch_path: None,
         bound_project_path: None,
         input_folders: Vec::new(),
+        task_key: None,
+        request_id: None,
     }
 }
 

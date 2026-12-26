@@ -48,11 +48,12 @@ test.describe('§tasks-projects', () => {
 
   test('the project filter leaves one project, whose cards then need no badge', async () => {
     const { page } = app;
+    await page.getByTestId('tasks-filter').click();
     await page.getByTestId('tasks-filter-project').click();
     await page.getByTestId(`tasks-filter-opt-${garden.projectId}`).click();
     await closeMenus(page);
 
-    await expect(page.getByTestId('tasks-filter-project-count')).toHaveText('1');
+    await expect(page.getByTestId('tasks-filter-remove-project')).toContainText(path.basename(garden.projectPath));
     await expect(card(page, 'Water the ferns')).toBeVisible();
     await expect(card(page, 'Sort the cables')).toHaveCount(0);
     await expect(page.getByTestId('tasks-card-project-1')).toHaveCount(0);

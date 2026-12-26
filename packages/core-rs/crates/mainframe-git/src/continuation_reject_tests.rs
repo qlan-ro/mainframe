@@ -4,7 +4,9 @@ use super::*;
 
 async fn prepare_err(fx: &Fixture) -> ContinuationError {
     let advert = advertise_destination(&fx.server).await.unwrap();
-    prepare_continuation(&fx.mac, &advert).await.unwrap_err()
+    prepare_continuation(&fx.mac, &advert, &[])
+        .await
+        .unwrap_err()
 }
 
 type Setup = fn(&Fixture) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + '_>>;
@@ -126,15 +128,15 @@ async fn refuses_unrelated_or_mismatched_destinations() {
     tokio::fs::create_dir(&not_root).await.unwrap();
     let advert = advertise_destination(&fx.server).await.unwrap();
     assert!(matches!(
-        prepare_continuation(&fx.mac, &unrelated).await,
+        prepare_continuation(&fx.mac, &unrelated, &[]).await,
         Err(ContinuationError::NoCommonAncestor)
     ));
     assert!(matches!(
-        prepare_continuation(&fx.mac, &sha256).await,
+        prepare_continuation(&fx.mac, &sha256, &[]).await,
         Err(ContinuationError::ObjectFormatMismatch)
     ));
     assert!(matches!(
-        prepare_continuation(&not_root, &advert).await,
+        prepare_continuation(&not_root, &advert, &[]).await,
         Err(ContinuationError::NotRepositoryRoot(_))
     ));
 }
@@ -142,7 +144,7 @@ async fn refuses_unrelated_or_mismatched_destinations() {
 async fn prepared(fx: &Fixture) -> PreparedContinuation {
     write(&fx.mac, "new/c.txt", "new\n").await;
     let advert = advertise_destination(&fx.server).await.unwrap();
-    prepare_continuation(&fx.mac, &advert).await.unwrap()
+    prepare_continuation(&fx.mac, &advert, &[]).await.unwrap()
 }
 
 #[tokio::test]

@@ -73,6 +73,8 @@ impl DaemonOrchestrationPort {
                     scratch_path: placement.scratch_path.clone(),
                     bound_project_path,
                     input_folders,
+                    task_key: None,
+                    request_id: None,
                 },
                 placement.worktree_path.as_deref(),
                 placement.branch_name.as_deref(),

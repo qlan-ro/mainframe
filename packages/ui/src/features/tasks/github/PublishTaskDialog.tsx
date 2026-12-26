@@ -10,8 +10,14 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Button } from '@/components/ui/button';
 import { useGitHubSyncStore } from './use-github-sync-store';
 import { runOrToast } from './run-or-toast';
+import type { TodoResolution } from '@qlan-ro/mainframe-types';
 import { partitionLabels, withheldLabelsSentence } from './workflow-labels';
 
+const githubReasons: Record<TodoResolution, string> = {
+  duplicate: 'Duplicate',
+  wont_fix: 'Not planned',
+  invalid: 'Not planned',
+};
 function PayloadRow({ label, children }: { label: string; children: React.ReactNode }): React.ReactElement {
   return (
     <div className="flex flex-col gap-1">
@@ -55,6 +61,9 @@ export function PublishTaskDialog(): React.ReactElement | null {
             <p className="text-sm text-foreground">{todo.title}</p>
           </PayloadRow>
 
+          {todo.status === 'done' && (
+            <PayloadRow label="Closed as">{todo.resolution ? githubReasons[todo.resolution] : 'Completed'}</PayloadRow>
+          )}
           {todo.body !== '' && (
             <PayloadRow label="Body">
               <p className="whitespace-pre-wrap text-xs leading-relaxed text-foreground">{todo.body}</p>

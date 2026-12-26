@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useContext, useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight, ListChecks } from 'lucide-react-native';
 import { Text } from '../ui/text';
@@ -11,7 +11,16 @@ import {
 } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
 import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { DelegatedTasksSheet } from './DelegatedTasksSheet';
-import { TRAY_ROW_HEIGHT, TrayCard, TrayDivider, TrayHeader, useTrayTheme } from './activity/ComposerTray';
+
+import {
+  ActivityOpen,
+  TRAY_ROW_HEIGHT,
+  TrayList,
+  TrayCard,
+  TrayDivider,
+  TrayHeader,
+  useTrayTheme,
+} from './activity/ComposerTray';
 
 function TaskRow({ row }: { row: DelegatedTaskRow }) {
   const t = useTrayTheme();
@@ -43,7 +52,8 @@ function TaskRow({ row }: { row: DelegatedTaskRow }) {
 export function ActiveTasksStrip({ chatId }: { chatId: string }) {
   const t = useTrayTheme();
   const chats = useChatsStore((s) => s.chats);
-  const [expanded, setExpanded] = useState(false);
+  const [local, setExpanded] = useState(false);
+  const expanded = useContext(ActivityOpen) ?? local;
   const [sheetOpen, setSheetOpen] = useState(false);
   const rows = useMemo(() => delegatedTasksOf(chats.map(chatToSessionItem), chatId), [chats, chatId]);
   const open = activeTasks(rows);
@@ -63,14 +73,14 @@ export function ActiveTasksStrip({ chatId }: { chatId: string }) {
       />
       {expanded && (
         <>
-          <ScrollView style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }}>
+          <TrayList>
             {open.map((row) => (
               <View key={row.taskId}>
                 <TrayDivider />
                 <TaskRow row={row} />
               </View>
             ))}
-          </ScrollView>
+          </TrayList>
           <TrayDivider />
           <Pressable
             testID="chat-tasks-all"

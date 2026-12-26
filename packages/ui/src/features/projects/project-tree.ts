@@ -76,6 +76,8 @@ export interface TreeInput {
   prefs: TreePrefs;
   isUnread: (item: SessionItem) => boolean;
   isOffline: (item: SessionItem) => boolean;
+  /** Its hand-off stopped, and the person has to look at it. */
+  isStopped?: (item: SessionItem) => boolean;
   /** The open chat. */
   active?: string;
   /** A row opened from a folded project. It stays while its chat is open. */
@@ -177,7 +179,7 @@ function collect(input: TreeInput): Map<string, Members> {
         title: bot?.name ?? item.title ?? 'Untitled session',
         item,
         depth: depths[item.id] ?? 0,
-        state: stateOf(item, input.isUnread(item)),
+        state: input.isStopped?.(item) ? 'needs-you' : stateOf(item, input.isUnread(item)),
         offline: input.isOffline(item),
         bot,
       };

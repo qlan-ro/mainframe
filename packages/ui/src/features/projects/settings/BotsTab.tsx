@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps } from 'react';
+import { lazy, Suspense, useState, type ComponentProps } from 'react';
 import { navigate } from './use-bot-navigation';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { PlusIcon, ArrowLeftIcon } from 'lucide-react';
@@ -11,9 +11,9 @@ import { openDirectConversation } from '../../shared-bots/api';
 import { useAudience, type Audience, type Scope } from '../../shared-bots/audience';
 import { refreshSharedBots, useSharedBotList, type BotList } from '../../shared-bots/bots';
 import { refreshBots, useOpenBot } from '../bot-directory';
+import { useProjectSettings } from '../project-settings-store';
 import { NewBotDialog } from '../NewBotDialog';
 import { MacBotsLink } from '../placement/MacBotsLink';
-import { useProjectSettings } from '../project-settings-store';
 import { BotDialogs, type Asked } from './BotDialogs';
 import { BotMenu, CoordinatorMenu } from './BotMenu';
 import type { BotRow } from './bot-rows';
@@ -99,19 +99,6 @@ function useOpenRow(projectId: string) {
   };
 }
 
-/** Brings the coordinator's settings into view when the project's header asks for them. */
-function useCoordinatorTarget(ready: boolean) {
-  const target = useRef<HTMLButtonElement>(null);
-  const { coordinatorAsked, coordinatorShown } = useProjectSettings();
-  useEffect(() => {
-    if (!coordinatorAsked || !ready) return;
-    target.current?.scrollIntoView({ block: 'center' });
-    target.current?.focus();
-    coordinatorShown();
-  }, [coordinatorAsked, coordinatorShown, ready]);
-  return target;
-}
-
 function useChanged(projectId: string, reload: () => void) {
   const port = useDaemonPort();
   return (row: BotRow) => {
@@ -124,13 +111,9 @@ function useChanged(projectId: string, reload: () => void) {
 type BotProps = Props & { scope?: Scope; audience?: Audience; list?: BotList };
 
 function useSelection(rows: BotRow[]) {
-  const { botKey, coordinatorAsked, open, projectId } = useProjectSettings();
+  const { botKey, open, projectId } = useProjectSettings();
   const [chosen, set] = useState<BotRow>();
-  const requested = rows.find((row) =>
-    coordinatorAsked
-      ? row.kind === 'coordinator'
-      : row.key === botKey || (row.bot && !row.remote && botKey === 'own:' + row.id),
-  );
+  const requested = rows.find((row) => row.key === botKey || (row.bot && !row.remote && botKey === 'own:' + row.id));
   if (requested && requested.key !== chosen?.key) set(requested);
   const current = requested ?? rows.find((row) => row.key === chosen?.key) ?? chosen;
   function back() {
@@ -196,13 +179,12 @@ function useBotPage(props: BotProps) {
   const changed = useChanged(project.id, reload);
   const menu = { role: waiting ? ('unknown' as const) : access?.project.role, ask };
   const open = useOpenRow(project.id);
-  const settings = useCoordinatorTarget(selection.current?.kind === 'coordinator');
   const [sharing, share] = useState<ProjectBot>();
-  return { ...selection, asked, ask, changed, menu, open, settings, rows, origin, sharing, share };
+  return { ...selection, asked, ask, changed, menu, open, rows, origin, sharing, share };
 }
 type Page = ReturnType<typeof useBotPage>;
 function Detail({ page, props, row }: { page: Page; props: BotProps; row: BotRow }) {
-  const { origin, back, open, settings, rows, menu, share, changed } = page;
+  const { origin, back, open, rows, menu, share, changed } = page;
   const access = props.access ?? props.scope ?? null;
   const coordinator = row.kind === 'coordinator';
   return (
@@ -225,7 +207,6 @@ function Detail({ page, props, row }: { page: Page; props: BotProps; row: BotRow
           origin={origin}
           handsOut={rows.some((r) => r.kind === 'private')}
           menu={<CoordinatorMenu {...menu} row={row} />}
-          firstRef={settings}
         />
       ) : (
         !row.blocked &&

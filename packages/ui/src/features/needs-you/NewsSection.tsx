@@ -11,15 +11,18 @@ interface Props {
   items: readonly NoticeItem[];
   /** Names each item's project, for a list that spans several. */
   acrossProjects?: boolean;
+  title?: string;
+  children?: React.ReactNode;
 }
 
 /** What teammates did that asks nothing of this person, each until it is opened or dismissed. */
-export function NewsSection({ items, acrossProjects = false }: Props) {
+export function NewsSection({ items, children, title: heading = 'News', acrossProjects = false }: Props) {
   const open = useOpenNotice();
-  if (!items.length) return null;
+  if (!items.length && !children) return null;
   return (
-    <OverviewSection title="News" testId="news">
-      <OverviewList label="News" testId="news" items={items}>
+    <OverviewSection title={heading} testId="news">
+      {children}
+      <OverviewList label={heading} testId="news" items={items}>
         {(item) => {
           const { title, news, project } = describeNotice(item);
           const Icon = ICONS[item.kind];

@@ -101,8 +101,7 @@ it('shows the shared project’s team and workers on a server’s matched copy, 
   expect(await screen.findByTestId('project-workers-row-w', {}, { timeout: 5_000 })).toBeVisible();
 
   await userEvent.click(screen.getByTestId('project-settings-members'));
-  await userEvent.click(await screen.findByTestId('cloud-team-invite-open'));
-  expect(await screen.findByTestId('cloud-team-invite-create')).toHaveTextContent(/^Create link$/);
+  expect(await screen.findByTestId('cloud-team-invite-open')).toHaveTextContent('Create and copy link');
 
   act(signOut);
   expect(await screen.findByText(/Sign in to Mainframe Cloud to see who is in this project/)).toBeVisible();
@@ -143,7 +142,7 @@ it('says nothing about voice or templates in a shared project that has no shared
 });
 
 it.each([
-  ['owner', ['Invite with a link…', 'Add project worker…', 'New bot…']],
+  ['owner', ['Create and copy link', 'Add project worker…', 'New bot…']],
   ['member', [undefined, undefined, 'New bot…']],
 ] as const)('keeps each tab’s add button on the tab line for the %s', async (role, labels) => {
   await signIn(role);

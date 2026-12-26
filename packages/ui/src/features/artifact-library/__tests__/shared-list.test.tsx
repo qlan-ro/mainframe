@@ -55,6 +55,7 @@ const transport: Account['transport'] = async ({ method, path, body }) => {
   if (method === 'POST') return { status: 201, body: { data: snapshot(1).version } };
   if (path.endsWith('artifact-folders')) return { status: 200, body: { data: [{ id: 'launch', name: 'Launch' }] } };
   if (path.includes('review')) return { status: 200, body: { data: reviews } };
+  if (path.endsWith('/versions')) return { status: 200, body: { data: [snapshot(2).version, snapshot(1).version] } };
   if (id || /\/versions\/\d+$/.test(path)) return { status: 200, body: { data: read(id ? 2 : 1) } };
   return { status: 200, body: { data: artifacts } };
 };
@@ -180,9 +181,19 @@ it('leads from the one row of a published artifact to its changed draft, and kee
   expect(await screen.findByText(/^v2 · Olivia.* · Draft changed · /)).toBeVisible();
   expect(screen.queryByTestId('artifact-library-draft-changed')).toBeNull();
   await user.click(screen.getByTestId('published-item-faq'));
-  await user.click(await screen.findByRole('button', { name: 'Open changed draft' }));
+  await user.click(await screen.findByTestId('artifact-versions'));
+  await user.click(await screen.findByRole('menuitem', { name: 'Your changed draft' }));
   expect(await screen.findByTestId('draft-publish')).toBeInTheDocument();
-  expect(getArtifactDraft).toHaveBeenCalledWith('local', 'changed');
+  const editor = await screen.findByLabelText('Edit main.txt');
+  await user.type(editor, ' edits');
+  await user.click(screen.getByTestId('artifact-versions'));
+  await user.click(await screen.findByTestId('artifact-version-1'));
+  await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(editor).toHaveValue('Private draft edits');
+  await user.click(screen.getByTestId('artifact-view-comments'));
+  await user.click(screen.getByTestId('artifact-library-dirty-discard'));
+  expect(await screen.findByLabelText('Comment')).toBeVisible();
+  expect(screen.getByTestId('artifact-versions')).toHaveTextContent('v1');
 });
 
 it.each([

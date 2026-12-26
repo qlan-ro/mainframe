@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { handOffDialogs } from '../hand-off-request';
+import { showMove, type Move } from '../moves';
 
 const request = vi.fn();
 let chatId = 'c1';
@@ -55,21 +57,50 @@ it('a project worker continuation never looks like an unpaired personal worker',
   expect((await screen.findByTestId('session-moved-note')).textContent).toMatch(/project worker/i);
 });
 
-it('settles a missed confirmation without requiring the user to reopen the session', async () => {
-  chatId = crypto.randomUUID();
-  request.mockReset();
-  const { moveRecords } = await import('../recovery');
-  const { getActiveDaemon } = await import('@/lib/daemon/active-daemon');
-  request.mockImplementation(async (method: string, url: string) =>
-    method === 'POST' && url.endsWith('/resolve') ? link : null,
-  );
-  render(<MoveAwareComposer variant="main" readOnly={false} />);
-  await vi.waitFor(() => expect(request).toHaveBeenCalled());
-  const sourceId = getActiveDaemon().id;
-  moveRecords.save({ ...link, chatId, sourceId, phase: 'committing' });
-  expect(await screen.findByTestId('session-moved-note')).toBeTruthy();
-  expect(screen.queryByTestId('composer')).toBeNull();
-  expect(moveRecords.of(sourceId, chatId)).toHaveLength(0);
+describe('while the app moves the chat', () => {
+  const problem = { title: 'Studio is offline or unreachable.', detail: '' };
+  const again = { workerId: 'studio', projectId: 'p9', adapterId: 'codex', leftOut: ['.env'] };
+  const show = (state: Move['state']) => {
+    act(() => showMove({ moveId: 'm1', sourceId: 'local', chatId, to: 'Studio', state }));
+    return render(<MoveAwareComposer variant="main" readOnly={false} />);
+  };
+  beforeEach(() => {
+    chatId = crypto.randomUUID();
+    request.mockReset().mockResolvedValue(null);
+  });
+
+  it.each([
+    [{ kind: 'moving', phase: 'stage' }, /^Moving to Studio\. Copying.* Keep Mainframe open until it’s done\.$/, true],
+    [{ kind: 'moving', phase: 'commit' }, /^Moving to Studio\. Handing the chat over…$/, false],
+    [{ kind: 'checking' }, /^Checking whether the chat moved to Studio…$/, false],
+    [{ kind: 'arriving', waiting: true }, /^Moved to Studio\. It opens there once Studio answers\.$/, false],
+  ] as [Move['state'], RegExp, boolean][])('in %j a line takes the place of the message box', (state, text, stops) => {
+    show(state);
+    expect(screen.getByRole('status')).toHaveTextContent(text);
+    expect(screen.queryByTestId('composer')).toBeNull();
+    expect(screen.queryAllByRole('button', { name: 'Cancel' })).toHaveLength(stops ? 1 : 0);
+  });
+
+  it('gives the message box back with the reason, and tries again with the same choice', () => {
+    const opened = vi.fn();
+    handOffDialogs.addEventListener('open', opened, { once: true });
+    show({ kind: 'failed', problem, again });
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t hand off. Studio is offline or unreachable.');
+    expect(screen.getByTestId('composer')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect((opened.mock.calls[0]![0] as CustomEvent).detail).toMatchObject({ request: { chatId, again } });
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('composer')).toBeVisible();
+  });
+
+  it('says why a moved chat doesn’t open by itself', async () => {
+    request.mockResolvedValue({ ...link, workerId: `worker:${'c'.repeat(32)}` });
+    show({ kind: 'held', problem: { title: 'The files changed after the move.', detail: '' } });
+    expect(await screen.findByTestId('session-moved-note')).toHaveTextContent('The files changed after the move.');
+    expect(screen.getByRole('button', { name: 'Open chat' })).toBeVisible();
+    expect(screen.queryByTestId('composer')).toBeNull();
+  });
 });
 
 it('names the worker again after a restart of the app', async () => {

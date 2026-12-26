@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::capture::snapshot;
 use super::exec::MoveGit;
+use super::left_out::LeaveOut;
 use super::receive::receive;
 use super::repo::{RepoLayout, Scratch, inspect};
 use super::review::manifest_fingerprint;
@@ -139,7 +140,7 @@ async fn populate(
         &manifest.worktree_commit,
     )
     .await?;
-    let (actual, _) = snapshot(&wt, &layout, &dest.scratch).await?;
+    let (actual, _, _) = snapshot(&wt, &layout, &dest.scratch, LeaveOut::NOTHING).await?;
     let matches = actual.head == manifest.head
         && actual.index_tree == manifest.index_tree
         && actual.worktree_tree == manifest.worktree_tree;
@@ -274,7 +275,7 @@ async fn require_untouched(
     let wt = dest.git.at(&dest.place.path);
     let layout = inspect(&wt, &dest.place.path).await?;
     dest.scratch.init(&layout.object_format).await?;
-    let (state, staged) = snapshot(&wt, &layout, &dest.scratch).await?;
+    let (state, _, staged) = snapshot(&wt, &layout, &dest.scratch, LeaveOut::NOTHING).await?;
     if marker.trim() != format!("{expected} {}", state.head)
         || super::review::fingerprint(&layout.object_format, base, &state) != expected
         || super::review::ignored(&staged).await?.total > 0

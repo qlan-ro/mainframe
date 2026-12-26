@@ -6,9 +6,10 @@ import type { SavedMembers } from '../cloud/known';
 import type { DeviceTrust } from '../device-trust';
 import { TabAction } from '../projects/settings/tab-action';
 import type { ProjectSetup } from './ExistingSetup';
+import { CopyInvitation } from './CopyInvitation';
 import { InviteDialog } from './InviteDialog';
 import { TeamActionDialog } from './TeamActionDialog';
-import { InvitationRows, MemberRows, MembershipRows } from './TeamRows';
+import { InvitationRows, MemberRows } from './TeamRows';
 import { useRoster, useTeamAction } from './use-team';
 
 export interface TeamSettingsProps {
@@ -30,12 +31,22 @@ export function TeamSettings(props: TeamSettingsProps) {
   const [created, setCreated] = useState(0);
   return (
     <div className="grid grid-cols-1 gap-5" data-testid="cloud-team-settings">
-      {(!project || project.role === 'owner') && <InviteButton disabled={!api} onClick={() => setInviting(true)} />}
+      {!project && <InviteButton disabled={!api} onClick={() => setInviting(true)} />}
+      {project?.role === 'owner' && (
+        <TabAction>
+          <CopyInvitation
+            key={project.membershipId}
+            project={project}
+            api={api}
+            created={() => {
+              setCreated((n) => n + 1);
+              onChanged();
+            }}
+          />
+        </TabAction>
+      )}
       {project ? (
-        <Team
-          key={`${project.id}:${project.membershipId}:${project.role}`}
-          {...{ api, saved, project, devices, onChanged, created }}
-        />
+        <Team key={`${project.id}:${project.membershipId}`} {...{ api, saved, project, devices, onChanged, created }} />
       ) : (
         <TeamIntro>
           {local.name} is private to you. Inviting someone moves the project to Mainframe Cloud. You review what is
@@ -100,12 +111,29 @@ function Team({ api, saved, project, devices, onChanged, created }: TeamProps) {
       {!api && !saved && (
         <p className="text-sm text-muted-foreground">The member list hasn’t been opened on this device yet.</p>
       )}
+      <InvitationRows
+        member={project.membershipId}
+        links={roster.links}
+        act={act}
+        replace={(id) => (
+          <CopyInvitation
+            replace={id}
+            link={roster.copies.get(id)}
+            project={project}
+            api={api}
+            created={() => {
+              reload();
+              onChanged();
+            }}
+          />
+        )}
+      />
       {members.length > 0 && (
         <MemberRows members={members} project={project} act={act} devices={api ? devices : undefined} />
       )}
-      <InvitationRows links={roster.links} act={act} />
-      <MembershipRows project={project} alone={members.length === 1} act={act} />
       <TeamActionDialog
+        members={members}
+        onSelectOwner={(successor) => ask({ kind: 'leave', successor })}
         action={action}
         project={project}
         pendingLinks={roster.links.length}

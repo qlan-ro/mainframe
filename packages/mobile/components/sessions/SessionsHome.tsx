@@ -1,3 +1,5 @@
+import { togglePin } from '../../lib/archive-session';
+import { lazy, Suspense } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 import { View, Pressable, FlatList, RefreshControl } from 'react-native';
 import { Text, TextInput } from '../ui/text';
@@ -15,6 +17,7 @@ import { SessionListRow } from './SessionListRow';
 import { SessionListControls, type SessionListControlProps } from './SessionListControls';
 import type { MobileSessionGroup } from '../../lib/session-list';
 
+const AnswerSheet = lazy(() => import('./AnswerSheet').then((m) => ({ default: m.AnswerSheet })));
 export interface SessionsHomeProps {
   activeSessions?: SessionRowVM[];
   recentSessions?: SessionRowVM[];
@@ -93,6 +96,7 @@ export function SessionsHome({
     if (searchOpen) onSearchChange('');
     setSearchOpen(!searchOpen);
   };
+  const [answer, setAnswer] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; pageY: number; temporary?: boolean } | null>(null);
   const openMenu = useCallback(
     (id: string, pageY: number, temporary?: boolean) => setMenu({ id, pageY, temporary }),
@@ -118,6 +122,7 @@ export function SessionsHome({
         groupTestID={`${testID}-group-${item.group.toLowerCase()}`}
         onPress={onSessionPress}
         onLongPress={openMenu}
+        onAnswer={setAnswer}
         onArchive={onArchive}
       />
     ),
@@ -231,12 +236,31 @@ export function SessionsHome({
         }
       />
 
+      {answer && (
+        <Suspense>
+          <AnswerSheet
+            key={answer}
+            id={answer}
+            rows={rows.map((r) => r.session)}
+            select={setAnswer}
+            open={onSessionPress}
+          />
+        </Suspense>
+      )}
       <Menu
         testID={`${testID}-menu`}
         visible={menu !== null}
         anchorPageY={menu?.pageY ?? 0}
         onClose={() => setMenu(null)}
         rows={[
+          ...(menu && !menu.temporary
+            ? [
+                {
+                  label: rows.find((r) => r.session.id === menu.id)?.session.pinned ? 'Unpin' : 'Pin',
+                  onPress: () => togglePin(menu.id),
+                },
+              ]
+            : []),
           ...(onRename && !menu?.temporary
             ? [
                 {
@@ -258,8 +282,8 @@ export function SessionsHome({
           { label: '', sep: true },
           {
             label: menu?.temporary ? 'Discard' : 'Archive',
-            danger: true,
-            icon: <Archive size={18} color={t.red} />,
+            danger: menu?.temporary,
+            icon: <Archive size={18} color={menu?.temporary ? t.red : t.text3} />,
             onPress: () => {
               if (menu) onArchive(menu.id, () => {});
             },

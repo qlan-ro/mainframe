@@ -59,12 +59,10 @@ function renderGlyph() {
 const amber = (testId: string) => screen.getByTestId(testId).getAttribute('data-amber') === 'true';
 
 describe('PairGlyph', () => {
-  it('unpaired: a non-amber publish button that opens the publish dialog for this todo', async () => {
+  it('leaves publishing to the task menu', () => {
     renderGlyph();
     expect(screen.queryByTestId('tasks-card-pair-285')).toBeNull();
-    expect(amber('tasks-card-publish-285')).toBe(false);
-    await userEvent.click(screen.getByTestId('tasks-card-publish-285'));
-    expect(openDialog).toHaveBeenCalledWith({ kind: 'publish', todo: TODO });
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it.each<[Pair['pairState'], string | null, boolean]>([

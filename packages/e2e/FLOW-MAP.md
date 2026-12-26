@@ -62,7 +62,7 @@ _Specs: `home.spec.ts`, `project-page.spec.ts`, `bots.spec.ts`, `hand-off.spec.t
 |---|------|-----|---------------|--------------|---------------|
 | PG1 | Home — Overview and Chat | P0 | app running | sidebar-action-home, sidebar-home-waiting | "N waiting" in the sidebar equals what Home lists as needing you |
 | PG2 | Project page | P0 | ≥1 project | project-row-${…}, chat-header-project-settings | sending from Overview opens the project's Chat; a draft survives switching between the two |
-| PG3 | Coordinator settings | P1 | a project page | chat-header-coordinator-settings | saved from the header, and kept across a reload |
+| PG3 | Coordinator settings | P1 | a project page | chat-header-project-settings, project-settings-bots, bot-row-${…}-open, coordinator-settings | the coordinator’s instructions and memory survive a reload |
 | PG4 | Private bot | P0 | a project | project-view-bots-${…}, project-bots | created from the project, then answers in its own conversation |
 | PG5 | Hand off | P1 | a session with work in it, a second worker | — | the review names what moves; a refused move says why in plain words |
 

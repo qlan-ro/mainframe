@@ -10,6 +10,7 @@ fn record(move_id: &str) -> SourceMove {
         worker_id: "studio".into(),
         project_id: "remote-project".into(),
         fingerprint: "abc123".into(),
+        left_out: vec![".env".into()],
     }
 }
 

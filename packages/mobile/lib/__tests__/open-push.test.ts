@@ -7,7 +7,7 @@ const asked = vi.hoisted(() => [] as string[]);
 const alert = vi.hoisted(() => vi.fn());
 const switched = vi.hoisted(() => vi.fn(async (_id: string) => {}));
 vi.mock('expo-router', () => ({ router: nav }));
-vi.mock('react-native', () => ({ Alert: { alert } }));
+vi.mock('react-native', () => ({ Alert: { alert }, Platform: { OS: 'ios' } }));
 vi.mock('../auth', () => ({ ensureAuthReady: async () => {} }));
 vi.mock('../switch-server', () => ({ switchServer: switched }));
 const identities = vi.hoisted(() => ({ current: {} as Record<string, string> }));
@@ -172,4 +172,23 @@ describe('an original whose chat went on elsewhere', () => {
     await Promise.all([followMove(moved, () => true), openPushedChat('a')]);
     expect(nav.push.mock.calls).toEqual([['/chat/a']]);
   });
+});
+
+vi.mock('expo-notifications', () => ({}));
+const delivered = vi.hoisted(() => [] as string[]);
+vi.mock('../worker-client', () => ({
+  workerClient: async ({ id }: { id: string }) => ({
+    http: { apiBase: () => id, requestEmpty: async (_method: string, url: string) => delivered.push(url) },
+  }),
+}));
+
+it('answers at the active address of the sender and confirms delivery', async () => {
+  const { replyToRequest } = await import('../request-actions');
+  const { useToastStore } = await import('../../store/toast');
+  const servers = useServersStore.getState().servers.map((server) => ({ ...server, workerId: 'w' }));
+  useServersStore.setState({ servers, activeId: 'south' });
+  const data = { workerId: 'w', chatId: 'a', requestId: 'r', kind: 'command', command: 'pwd' };
+  await replyToRequest({ categoryIdentifier: 'mfCommand', data, body: 'pwd' }, 'allow-once');
+  expect(delivered).toEqual(['south/api/device/request-answer']);
+  expect(useToastStore.getState().message).toBe('Allowed once');
 });

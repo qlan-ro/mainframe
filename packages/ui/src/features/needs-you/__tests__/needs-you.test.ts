@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { expect, it } from 'vitest';
 import type { AutomationInteractionSummary } from '@qlan-ro/mainframe-types';
 import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
@@ -13,6 +14,7 @@ import { offerOf } from '../../session-moves/__tests__/hand-off-fixtures';
 import type { WaitingHandOffs } from '../../session-moves/waiting-hand-offs';
 import { describeNeed } from '../describe';
 import { neededIn, needsYou, sentInvitations, waitingElsewhere, type NeedsYouSources } from '../needs-you';
+import { stoppedMoves, type Move } from '../../session-moves/moves';
 import { describeNotice, noticeItems, type NoticeItem } from '../notices';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
@@ -85,6 +87,16 @@ const names = {
 };
 
 it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
+  [
+    'a permission on a chat that has not been opened',
+    { sessions: [session({ hasPending: true, waitingReason: 'permission', waitingText: 'Read the brief' })] },
+    [['Check the export', 'Read the brief', 'Fieldnotes']],
+  ],
+  [
+    'a plan to review',
+    { sessions: [session({ hasPending: true, waitingReason: 'plan' })] },
+    [['Check the export', 'Plan ready to review', 'Fieldnotes']],
+  ],
   [
     'a session that asks',
     { sessions: [session({ hasPending: true })] },
@@ -223,15 +235,48 @@ it('keeps a chat taken over in a project the person left off every project page'
   expect(neededIn(items, 'local', undefined, () => undefined)).toEqual([]);
 });
 
-it('lists sessions that wait on other workers, by their own project, while those workers answer', () => {
+it('lists sessions that wait on other workers, by their own project, including offline workers', () => {
   const list = { items: [session({ hasPending: true }), session({})], projects: [{ id: 'local', name: 'Garden' }] };
   const entry = { ...list, bots: {}, unread: [], online: true } as never;
-  const workers = { here: entry, studio: entry, den: { ...list, online: false } as never };
+  const question = {
+    ...list,
+    items: [session({ hasPending: true, waitingReason: 'question', waitingText: 'Which report?' })],
+    online: true,
+  } as never;
+  const workers = { here: entry, studio: entry, desk: question, den: { ...list, online: false } as never };
   const items = needsYou({ sessions: [], elsewhere: waitingElsewhere(workers, 'here'), interactions: [] });
   expect(items.map((item) => Object.values(describeNeed(item, names)))).toEqual([
     ['Check the export', 'Waiting for you on Studio', 'Garden'],
+    ['Check the export', 'Studio · Which report?', 'Garden'],
+    ['Check the export', 'Studio is offline', 'Garden'],
   ]);
   expect(neededIn(items, 'local', undefined, () => undefined)).toEqual([]);
+});
+
+it('lists a chat whose hand-off stopped, on this worker or another, and none that is on its way', () => {
+  const failed = { kind: 'failed', problem: { title: 'Offline', detail: '' }, again: { projectId: 'p9' } } as const;
+  const chat = session({});
+  const move = (sourceId: string, state: Move['state']): Move => ({
+    moveId: sourceId,
+    sourceId,
+    chatId: chat.remoteId ?? chat.id,
+    to: 'Studio',
+    state,
+  });
+  const entry = { items: [chat], projects: [], bots: {}, unread: [], online: true } as never;
+  const listed = (state: Move['state']) => {
+    const moves = [move('here', state), move('den', state)];
+    const elsewhere = waitingElsewhere({ den: entry }, 'here', moves);
+    return needsYou({ sessions: [chat], stoppedOf: stoppedMoves(moves, 'here'), elsewhere, interactions: [] });
+  };
+  expect(listed(failed).map((item) => describeNeed(item, names).ask)).toEqual([
+    'Couldn’t hand off',
+    expect.stringMatching(/ · Couldn’t hand off$/),
+  ]);
+  expect(listed({ kind: 'held', problem: failed.problem }).map((item) => describeNeed(item, names).ask)[0]).toBe(
+    'Moved to Studio, not opened yet',
+  );
+  expect(listed({ kind: 'moving', phase: 'stage' })).toEqual([]);
 });
 
 it('shows a proposal on the page of its project, unless its chat is on another worker', () => {

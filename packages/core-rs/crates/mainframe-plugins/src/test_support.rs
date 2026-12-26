@@ -48,7 +48,7 @@ impl PluginHostDb for FakeHostDb {
         &self,
         new_chat: NewChat,
         plan_mode: bool,
-    ) -> BoxFuture<'_, Result<Chat, PluginError>> {
+    ) -> BoxFuture<'_, Result<(Chat, bool), PluginError>> {
         let chat = serde_json::from_value(json!({
             "id": "chat-1", "adapterId": new_chat.adapter_id, "projectId": new_chat.project_id,
             "status": "active", "createdAt": "2026-01-01T00:00:00.000Z",
@@ -57,7 +57,7 @@ impl PluginHostDb for FakeHostDb {
         }))
         .unwrap();
         self.created.lock().unwrap().push((new_chat, plan_mode));
-        Box::pin(async move { Ok(chat) })
+        Box::pin(async move { Ok((chat, true)) })
     }
     fn settings(&self) -> &dyn SettingsKv {
         &self.settings

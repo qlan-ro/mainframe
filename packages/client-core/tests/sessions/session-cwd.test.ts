@@ -46,6 +46,7 @@ it.each<[string, SessionDraft, { cwd: string; meta: object }]>([
       worktree: { path: '/garden-wt/feat', branchName: 'feat' },
       model: 'opus',
       permissionMode: 'plan',
+      requestId: 'start-1',
     },
     {
       cwd: '/garden-wt/feat',
@@ -56,6 +57,7 @@ it.each<[string, SessionDraft, { cwd: string; meta: object }]>([
         boundProjectPath: '/brochures',
         model: 'opus',
         permissionMode: 'plan',
+        requestId: 'start-1',
       },
     },
   ],

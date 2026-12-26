@@ -7,23 +7,19 @@ import type { AcpChatController } from '../../../controller/acp-chat-controller'
 import { useUiPrefs } from '@/store/ui-prefs';
 import { TurnFixture, assistant, failed, running, text, tool, user } from './fixtures';
 
-const library = vi.hoisted(() => vi.fn());
+import { onSurfaceIntent, type SurfaceIntent } from '@/store/surface-intents';
+const opened: SurfaceIntent[] = [];
 const read = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/artifacts', async (original) => ({ ...(await original<object>()), getArtifactDraft: read }));
-vi.mock('@/features/artifact-library/ArtifactLibraryDialog', () => ({
-  ArtifactLibraryDialog: (props: { projectId: string; draftId?: string }) => {
-    library(props);
-    return <div data-testid="library" />;
-  },
-}));
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 
 const RESULT = '{"artifactId":"draft-7","title":"Q4 report","revision":1}';
 let roots = 0;
 beforeEach(() => {
   roots++;
-  library.mockClear();
+  opened.length = 0;
   useUiPrefs.setState({ finishedWork: 'open' });
+  return onSurfaceIntent((intent) => opened.push(intent));
 });
 afterEach(() => {
   delete document.documentElement.dataset.transcriptDensity;
@@ -54,8 +50,11 @@ it.each([
   render(row());
   expect(screen.queryByTestId('chat-row-capture') === null).toBe(finishedWork === 'fold');
   fireEvent.click(screen.getByTestId(testId));
-  expect(screen.getByTestId('library')).toBeInTheDocument();
-  expect(library).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'proj-a', draftId: 'draft-7' }));
+  expect(opened).toContainEqual({
+    type: 'open-artifact-tab',
+    title: 'Q4 report',
+    target: { projectId: 'proj-a', draftId: 'draft-7' },
+  });
 });
 
 it('opens the draft to read on the phone, and says where to edit it', async () => {
@@ -73,7 +72,7 @@ it('opens the draft to read on the phone, and says where to edit it', async () =
   expect(read).toHaveBeenCalledWith('proj-a', 'draft-7');
   expect(screen.getByTitle('Preview of index.html').getAttribute('srcdoc')).toContain('<h1>Q4</h1>');
   expect(screen.getByTestId('draft-reader-still')).toBeInTheDocument();
-  expect(library).not.toHaveBeenCalled();
+  expect(opened).toEqual([]);
 });
 
 it('says so when the phone can’t load the draft', async () => {

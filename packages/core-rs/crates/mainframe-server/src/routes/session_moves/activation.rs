@@ -36,7 +36,7 @@ pub(in crate::routes::session_moves) async fn review(
     let checkout = imported(&record).await?;
     let latest = snapshot(&checkout, contents).await?;
     Ok(ok(
-        serde_json::json!({"git":latest,"path":checkout.worktree_path}),
+        serde_json::json!({"git":latest,"path":checkout.worktree_path,"leftOut":contents.left_out}),
     ))
 }
 
@@ -184,11 +184,13 @@ async fn planned(
     let branch = check_out(record).await?;
     let state = state::kept(ctx, record, contents).await;
     let settings = state.as_ref().map(|state| &state.settings);
+    let task_key = state.as_ref().and_then(|state| state.task_key.clone());
     let new_chat = NewChat {
         project_id: record.project_id.clone(),
         adapter_id: contents.adapter_id.clone(),
         bound_project_path: Some(record.root.clone()),
         model: settings.and_then(|set| set.model.clone()),
+        task_key: task_key.or_else(|| contents.task_key.clone()),
         permission_mode: settings.map(|set| set.permission_mode.as_str().to_owned()),
         ..NewChat::default()
     };
@@ -202,6 +204,7 @@ async fn planned(
             from: MovedFrom {
                 worker: contents.source.clone(),
                 branch: branch.clone().filter(|_| branch != record.branch),
+                left_out: contents.left_out.clone(),
                 ..from
             },
             branch,

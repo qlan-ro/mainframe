@@ -1,3 +1,4 @@
+import { DeleteSharedProject } from '../../cloud-team/DeleteSharedProject';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -44,6 +45,7 @@ async function openMembers(project = ownerProject) {
   render(
     <>
       <CloudSync />
+      <DeleteSharedProject localId={local.id} />
       <People local={local} />
     </>,
   );
@@ -157,7 +159,8 @@ it.each([
   const user = userEvent.setup();
   const account = await openMembers(project);
   vi.mocked(account.api.workspace).mockResolvedValue(workspaceAnswer());
-  await user.click(screen.getByTestId(button));
+  if (button === 'cloud-team-leave') await user.click(screen.getByTestId('cloud-team-self'));
+  await user.click(await screen.findByTestId(button));
   await user.click(screen.getByTestId('cloud-team-action-confirm'));
   expect(await screen.findByTestId('cloud-access-ended')).toHaveTextContent(message);
   await waitFor(() => expect(account.api.workspace).toHaveBeenCalledTimes(2));

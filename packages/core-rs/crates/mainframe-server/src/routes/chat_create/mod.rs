@@ -10,7 +10,11 @@ use axum::response::Response;
 use axum::routing::post;
 use serde::Deserialize;
 
-use mainframe_types::chat::{NO_PROJECT_ID, NewChat};
+use mainframe_chat::lifecycle_manager::LifecycleError;
+use mainframe_types::chat::{Chat, NO_PROJECT_ID, NewChat};
+use mainframe_types::ids::is_request_id;
+use mainframe_types::seam_error::SeamError;
+use mainframe_types::task_key::is_task_key;
 
 use crate::ctx::AppCtx;
 use crate::respond::ok;
@@ -39,6 +43,10 @@ struct CreateChatBody {
     #[serde(rename = "inputFolders", default)]
     input_folders: Vec<String>,
     temporary: Option<bool>,
+    #[serde(rename = "taskKey")]
+    task_key: Option<String>,
+    #[serde(rename = "requestId")]
+    request_id: Option<String>,
 }
 
 /// A validated chat home: either a real project id or the "no
@@ -88,6 +96,18 @@ fn validate_shape(b: &CreateChatBody) -> Result<(String, ChatHome), crate::respo
         ));
     }
     validate_bound_folder(b, &home)?;
+    if !b.task_key.as_deref().is_none_or(is_task_key) {
+        return Err(crate::respond::ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "taskKey names no task",
+        ));
+    }
+    if !b.request_id.as_deref().is_none_or(is_request_id) {
+        return Err(crate::respond::ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "requestId must have 1 to 128 characters",
+        ));
+    }
     Ok((adapter_id, home))
 }
 
@@ -172,27 +192,50 @@ async fn create(
     let ((resolved_project_id, bound_project_path, input_folders), _folder_guard) =
         resolve_home(&ctx, home, &b).await?;
 
-    let cm = &ctx.chat.chat_manager;
-    let chat = cm
-        .create_chat_with_defaults(
-            NewChat {
-                project_id: resolved_project_id,
-                adapter_id,
-                model: b.model,
-                permission_mode: b.permission_mode,
-                automation_run_id: None,
-                temporary: b.temporary.unwrap_or(false),
-                scratch_root: None,
-                scratch_path: None,
-                bound_project_path,
-                input_folders,
-            },
-            b.worktree_path.as_deref(),
-            b.branch_name.as_deref(),
-        )
-        .await
-        .map_err(|error| crate::respond::ApiError::from_domain(&error))?;
+    let chat = create_once(
+        &ctx,
+        NewChat {
+            project_id: resolved_project_id,
+            adapter_id,
+            model: b.model,
+            permission_mode: b.permission_mode,
+            automation_run_id: None,
+            temporary: b.temporary.unwrap_or(false),
+            scratch_root: None,
+            scratch_path: None,
+            bound_project_path,
+            input_folders,
+            task_key: b.task_key,
+            request_id: b.request_id,
+        },
+        b.worktree_path.as_deref(),
+        b.branch_name.as_deref(),
+    )
+    .await
+    .map_err(|error| crate::respond::ApiError::from_domain(&error))?;
     Ok(ok(chat))
+}
+
+/// Creates the chat, or returns the one an earlier request with the same id
+/// made. A repeat waits for a request that still runs.
+pub(crate) async fn create_once(
+    ctx: &AppCtx,
+    new_chat: NewChat,
+    worktree_path: Option<&str>,
+    branch_name: Option<&str>,
+) -> Result<Chat, LifecycleError> {
+    let manager = &ctx.chat.chat_manager;
+    let mut _running = None;
+    if let Some(id) = new_chat.request_id.clone() {
+        _running = Some(manager.lock_project_folders(&format!("request:{id}")).await);
+        let made = ctx.core.db.call(move |db| db.chats.requested(&id)).await;
+        if let Some(chat) = made.map_err(SeamError::new)? {
+            return Ok(chat);
+        }
+    }
+    manager
+        .create_chat_with_defaults(new_chat, worktree_path, branch_name)
+        .await
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {

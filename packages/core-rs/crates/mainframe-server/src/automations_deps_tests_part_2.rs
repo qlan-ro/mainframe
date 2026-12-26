@@ -147,6 +147,7 @@ async fn event_source_projects_terminal_chat_updates_only() {
     assert_eq!(
         event,
         CuratedEvent::SessionFinished {
+            project_id: "p1".into(),
             chat_id: "chat_2".to_string(),
             reason: "error".to_string(),
         }
@@ -184,6 +185,7 @@ async fn event_source_skips_automation_steps_and_delegated_tasks() {
         assert_eq!(
             event,
             CuratedEvent::SessionFinished {
+                project_id: "p1".into(),
                 chat_id: expected.to_string(),
                 reason: "completed".to_string(),
             }

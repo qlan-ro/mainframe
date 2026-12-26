@@ -25,6 +25,8 @@ pub struct IssueSnapshot {
     pub body: String,
     pub labels: Vec<String>,
     pub state: IssueState,
+    /// `None` on an open issue, and for a reason this build does not know.
+    pub state_reason: Option<StateReason>,
     pub html_url: String,
     pub updated_at: String,
 }
@@ -59,11 +61,13 @@ pub struct IssuePatch {
     pub state_reason: Option<StateReason>,
 }
 
-/// Why an issue was closed. Only the reason the todos sync sends is modelled.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// Why an issue was closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StateReason {
     Completed,
+    NotPlanned,
+    Duplicate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -101,6 +105,8 @@ pub(super) struct RawIssue {
     #[serde(default)]
     labels: Vec<RawLabel>,
     state: IssueState,
+    #[serde(default)]
+    state_reason: Option<serde_json::Value>,
     html_url: String,
     updated_at: String,
     /// The issues endpoints return pull requests too, marked by this key.
@@ -122,6 +128,9 @@ impl From<RawIssue> for IssueSnapshot {
             body: raw.body.unwrap_or_default(),
             labels: raw.labels.into_iter().map(|label| label.name).collect(),
             state: raw.state,
+            state_reason: raw
+                .state_reason
+                .and_then(|reason| serde_json::from_value(reason).ok()),
             html_url: raw.html_url,
             updated_at: raw.updated_at,
         }

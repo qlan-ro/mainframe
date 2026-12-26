@@ -47,3 +47,7 @@ export const Smartphone = Icon;
 export const Speaker = Icon;
 export const Volume2 = Icon;
 export const VolumeX = Icon;
+export const Pin = Icon;
+export const PinOff = Icon;
+export const Box = Icon;
+export const Archive = Icon;

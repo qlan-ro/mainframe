@@ -14,15 +14,25 @@ impl World {
     }
 
     pub async fn reviewed(&self) -> Value {
+        self.reviewed_without(&[]).await
+    }
+
+    /// What the owner confirms when they keep the files at `leave_out` back.
+    pub async fn reviewed_without(&self, leave_out: &[&str]) -> Value {
         let route = format!("POST {}/offer-review", self.origin());
-        let review = self.owner.data(&route, "").await;
+        let review = self.owner.data(&route, json!({"leaveOut":leave_out})).await;
+        assert_eq!(review["git"]["leftOut"]["items"], json!(leave_out));
         json!({"projectId":"northwind","ownerId":self.ana,"recipientId":self.bo,
             "check":{"advert":review["advert"],"updatedAt":review["updatedAt"],
-                "fingerprint":review["git"]["manifest"]["fingerprint"]}})
+                "leaveOut":leave_out,"fingerprint":review["git"]["manifest"]["fingerprint"]}})
     }
 
     pub async fn offer(&self) -> Offer {
-        let input = self.reviewed().await;
+        self.offer_without(&[]).await
+    }
+
+    pub async fn offer_without(&self, leave_out: &[&str]) -> Offer {
+        let input = self.reviewed_without(leave_out).await;
         let source = self.owner.data(&self.at(""), input).await;
         let body = json!({"requestId":"first","sourceId":source["sourceId"],
             "recipientId":self.bo,"title":"Fix sign-in"});
