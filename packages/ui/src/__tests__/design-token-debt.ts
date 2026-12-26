@@ -60,7 +60,6 @@ export const DEBT: Record<string, Record<string, number>> = {
     'features/settings/panes/about/AboutPane.tsx: text-2xl': 1,
     'features/settings/panes/remote-access/PairingSection.tsx: text-2xl': 1,
     "features/settings/panes/remote-access/PairingSection.tsx: letterSpacing: '0.3em'": 1,
-    "features/tour/WsTourLabel.tsx: letterSpacing: '-0.15px'": 1,
     'embed/touch-content.css: font-size: 0.8125rem': 1,
     'embed/touch-content.css: font-size: 0.9375rem': 1,
     'embed/touch-content.css: font-size: 1.0625rem': 2,
