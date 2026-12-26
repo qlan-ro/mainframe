@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * What the draft carries above its quotes and text (C14): the pending files
+ * What the draft carries above its quotes and text (C14): its task, the pending files
  * and images, then the preview captures and code annotations. Selections open inline.
  *
  * aui owns the files (`ComposerPrimitive.Attachments` feeds one
@@ -18,6 +18,7 @@ import { formatBytes } from '@/features/viewers/viewer-status';
 import { usePlaceDraftNotes } from '@/features/review/use-place-draft-notes';
 import { fileExtMeta } from '../../messages/file-ext-colors';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
+import { DraftTask } from '@/features/sessions/new-thread/DraftTask';
 import { useDraftItems } from '../draft-content/draft-content-store';
 import { DraftContentTiles } from '../draft-content/DraftContentTiles';
 import { FileReferenceTile } from '../../file-reference/FileReferenceTile';
@@ -144,7 +145,8 @@ function PlacedNotes() {
  * scrolls, with the fifth showing.
  */
 export function ComposerAttachments({ insertAsText }: { insertAsText?: InsertPasteAsText }) {
-  const noted = useDraftItems(useActiveThreadId()).some((item) => item.kind === 'code' && item.anchor);
+  const threadId = useActiveThreadId();
+  const noted = useDraftItems(threadId).some((item) => item.kind === 'code' && item.anchor);
   const { ref, editing, setEditing } = useFocusOnAdd();
   return (
     <div
@@ -152,6 +154,7 @@ export function ComposerAttachments({ insertAsText }: { insertAsText?: InsertPas
       data-testid="composer-attachments"
       className="mb-2 flex max-h-53 flex-wrap gap-2 overflow-y-auto empty:hidden"
     >
+      {threadId && <DraftTask threadId={threadId} />}
       <ComposerPrimitive.Attachments>
         {() => <ComposerAttachmentTile insertAsText={insertAsText} />}
       </ComposerPrimitive.Attachments>

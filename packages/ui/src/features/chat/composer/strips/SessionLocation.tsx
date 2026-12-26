@@ -68,8 +68,8 @@ function WherePart({
   const worker = getActiveDaemon();
   const remote = worker.kind === 'remote';
   const Icon = isolated ? FolderGit2 : remote ? Server : Monitor;
-  const place = isolated ? 'Worktree' : remote ? worker.label : 'Local';
-  const location = isolated ? 'Runs in a worktree' : 'Runs in the local checkout';
+  const place = isolated ? 'Worktree' : remote ? worker.label : 'Your folder';
+  const location = isolated ? 'Runs in a worktree' : 'Runs in your folder';
   const runsIn = [remote ? `Runs on ${worker.label}${isolated ? ' in a worktree' : ''}` : location, directory]
     .filter(Boolean)
     .join(', ');

@@ -500,7 +500,7 @@ test.describe('§bottom-strip — under the composer', () => {
     const branch = page.getByTestId('composer-branch');
     await expect(branch).toBeVisible({ timeout: 15_000 });
     await expect(branch).toContainText('main');
-    await expect(page.getByTestId('composer-worktree-trigger')).toContainText('Local');
+    await expect(page.getByTestId('composer-worktree-trigger')).toContainText('Your folder');
     // It IS the branch manager (git-branch.spec.ts drives it): a plain element
     // would mean the entry point regressed.
     await expect(branch).toHaveRole('button');

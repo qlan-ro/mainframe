@@ -72,7 +72,7 @@
  * Testid reference (verified against packages/ui/src/features/git/*.tsx,
  * features/chat/composer/strips/{BottomStrip,DraftBranchPicker}.tsx):
  *   composer-branch — the strip's branch control / menu trigger
- *   composer-worktree-trigger — "Worktree" or "Local", naming the directory to screen readers
+ *   composer-worktree-trigger — "Worktree" or "Your folder", naming the directory to screen readers
  *   composer-branch-picker       — a new session's branch picker
  *   sessions-welcome             — NewSessionState root (the draft empty state)
  *   git-branch-popover           — DropdownMenuContent root (name kept from the Popover era)

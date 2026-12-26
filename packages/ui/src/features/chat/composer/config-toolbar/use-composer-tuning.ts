@@ -8,6 +8,7 @@ import { useAuiState } from '@assistant-ui/react';
 import type { AdapterInfo, AdapterModel, Chat, EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
 import { withSessionConfig } from '@qlan-ro/mainframe-client-core/sessions/session-config-view';
 import { useDraftConfig } from '@/features/sessions/runtime/draft-config';
+import { useUnplacedDraft } from '@/features/sessions/new-thread/unplaced-draft';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { synthesizeDraftChat } from './synthesize-draft-chat';
 import { useProviderDefaults, useTuningDefaults, type InheritedTuning } from './use-provider-defaults';
@@ -61,13 +62,15 @@ export interface ComposerTuningHook {
  * to a Chat synthesized from the in-memory draft; the daemon chat is still created only on first send.
  * A live chat shows the settings its session lists, falling back to the record until the session is set up.
  */
-function useBoundChat() {
+function useBoundChat(adapters: AdapterInfo[]) {
   const extras = useChatExtras();
   const chatId = extras?.state.chatId ?? null;
   // Live writes target `chatConfig.id`, the daemon's own id, never the thread's `__LOCALID_*` placeholder.
   const realChat = extras?.state.chatConfig ?? null;
   const isLocalDraft = chatId != null && chatId.startsWith('__LOCALID_') && realChat == null;
-  const draft = useDraftConfig(isLocalDraft ? chatId : null);
+  const placed = useDraftConfig(isLocalDraft ? chatId : null);
+  const unplaced = useUnplacedDraft(isLocalDraft ? chatId : null, adapters);
+  const draft = placed ?? unplaced;
   const view = useSessionConfig(realChat);
   const liveChat = useMemo(() => (realChat && view ? withSessionConfig(realChat, view) : realChat), [realChat, view]);
   const chat: Chat | null = liveChat ?? (chatId != null && draft != null ? synthesizeDraftChat(chatId, draft) : null);
@@ -78,7 +81,7 @@ function useBoundChat() {
 
 /** Resolves the bound chat and its model from the adapter registry, then exposes its config mutators. */
 export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
-  const { extras, chatId, realChat, draft, draftMode, view, chat, recordChat } = useBoundChat();
+  const { extras, chatId, realChat, draft, draftMode, view, chat, recordChat } = useBoundChat(adapters);
   const port = extras?.port ?? null;
   const reconcileModelResponse = extras?.reconcileModelResponse;
   const switchProvider = useProviderSwitch(realChat, port, reconcileModelResponse);

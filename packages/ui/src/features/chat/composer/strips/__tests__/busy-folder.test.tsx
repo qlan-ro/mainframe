@@ -1,5 +1,5 @@
 /** Another branch in a folder where something works: the question comes for every kind of agent, listed or not. */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -18,6 +18,7 @@ vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPor
 vi.mock('@/features/git/use-branch-actions', () => ({ useBranchActions: () => ({ handleCheckout: checkout }) }));
 vi.mock('@/features/git/BranchPopover', () => ({ BranchPopover: () => null }));
 
+import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 import { useProjectsStore } from '@/store/projects';
 import { DraftBranchPicker } from '../DraftBranchPicker';
 
@@ -36,11 +37,11 @@ beforeEach(() => {
   git.getProjectWorktrees.mockResolvedValue([{ path: WORKTREE, branch: 'refs/heads/feat/old' }]);
 });
 
-async function openPicker(items: SessionItem[]) {
+async function openPicker(items: SessionItem[], draft: Partial<DraftCfg> = {}) {
   list.items = items;
   render(
     <TooltipProvider>
-      <DraftBranchPicker localId="local-1" projectId="p1" draft={{ projectId: 'p1', adapterId: 'claude' }} />
+      <DraftBranchPicker localId="local-1" projectId="p1" draft={{ projectId: 'p1', adapterId: 'claude', ...draft }} />
     </TooltipProvider>,
   );
   fireEvent.click(screen.getByTestId('composer-branch-picker'));
@@ -67,6 +68,11 @@ it('switches at once when the delegated agent works elsewhere', async () => {
 });
 
 it('names a worktree by its own session while a delegated agent works there', async () => {
-  await openPicker([session('Plans', { worktreePath: WORKTREE }), child({ worktreePath: WORKTREE })]);
-  expect(screen.getByTestId('composer-branch-worktree-feat/old')).toHaveTextContent('Plans · Working');
+  await openPicker([session('Plans', { worktreePath: WORKTREE }), child({ worktreePath: WORKTREE })], {
+    worktreePath: WORKTREE,
+    branchName: 'feat/old',
+  });
+  const row = screen.getByTestId('composer-branch-worktree-feat/old');
+  expect(row).toHaveTextContent('Plansfeat/old');
+  expect(within(row).getByRole('status', { name: 'Working' })).toBeVisible();
 });
