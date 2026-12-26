@@ -8,7 +8,7 @@ import { requestConfirm } from '@/lib/confirm-bridge';
 import { useProjects } from '@/features/sessions/use-projects';
 import type { AutomationRunSummary, AutomationSummary } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
-import { selectRunById, useAutomationsStore } from '../data/use-automations-store';
+import { useAutomationsStore } from '../data/use-automations-store';
 
 function errorMessage(err: unknown): string | undefined {
   return err instanceof Error ? err.message : undefined;
@@ -20,10 +20,8 @@ export interface DetailsHeaderActionsProps {
 }
 
 function useActions(automation: AutomationSummary) {
-  const gateway = useAutomationsStore((s) => s.gateway);
-  const patchDefinition = useAutomationsStore((s) => s.patchDefinition);
-  const patchRun = useAutomationsStore((s) => s.patchRun);
-
+  const setEnabled = useAutomationsStore((s) => s.setEnabled);
+  const startRun = useAutomationsStore((s) => s.startRun);
   const selectRun = useAutomationsNav((s) => s.selectRun);
   const { projects } = useProjects();
   const [toggling, setToggling] = useState(false);
@@ -38,7 +36,7 @@ function useActions(automation: AutomationSummary) {
     if (toggling) return;
     setToggling(true);
     try {
-      patchDefinition(await gateway.setEnabled(automation.id, next));
+      await setEnabled(automation.id, next);
     } catch (err) {
       mfToast.error('Could not update the automation', { description: errorMessage(err) });
     } finally {
@@ -50,10 +48,8 @@ function useActions(automation: AutomationSummary) {
     if (running) return;
     setRunning(true);
     try {
-      const run = await gateway.startRun(automation.id);
-      // Its own updates can land first, and this answer would undo a later status.
-      if (!selectRunById(run.id)(useAutomationsStore.getState())) patchRun(run);
-      selectRun(run.id);
+      const started = await startRun(automation.id);
+      if (started) selectRun(started);
     } catch (err) {
       mfToast.error('Could not start the run', { description: errorMessage(err) });
     } finally {

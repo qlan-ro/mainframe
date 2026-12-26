@@ -4,6 +4,8 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AutomationInteractionSummary, AutomationRunSummary, AutomationSummary } from '../../contract';
 import type { AutomationsGateway } from '../gateway';
+import { buildLocalTarget } from '@/lib/daemon/local-target';
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { EMPTY_LIBRARY, type LibraryEntry } from '../library-cache';
 import { useAutomationsLibrary } from '../use-automations-library';
 import { resetAutomationsStore, selectLibrary, selectRunById, useAutomationsStore } from '../use-automations-store';
@@ -71,7 +73,7 @@ it('loads the scope a surface asks for, and keeps it when the surface switches s
   expect(names('proj-a')).toEqual(['proj-a']);
 });
 
-it('keeps the loaded rows on screen through a retry that fails, and reports why', async () => {
+it('keeps the loaded rows and the last error through a retry that fails, and then says why that one did', async () => {
   useAutomationsStore.setState({ libraries: { 'proj-a': { ...loaded([definition('a1')]), error: 'earlier' } } });
   let duringRetry: LibraryEntry | undefined;
   serve({
@@ -81,7 +83,7 @@ it('keeps the loaded rows on screen through a retry that fails, and reports why'
     },
   });
   await store().loadLibrary('proj-a');
-  expect(duringRetry).toMatchObject({ definitions: [{ id: 'a1' }], loading: true, error: null });
+  expect(duringRetry).toMatchObject({ definitions: [{ id: 'a1' }], loading: true, error: 'earlier' });
   expect(entry('proj-a')).toMatchObject({ definitions: [{ id: 'a1' }], loading: false, error: 'boom' });
 });
 
@@ -211,4 +213,23 @@ it('drops what the previous worker answers after a switch', async () => {
   await Promise.all(loads);
   expect(store().libraries).toEqual({});
   expect(store().interactions).toEqual([]);
+});
+
+it('drops the answer to an on/off change or a new run that comes after a switch to another worker', async () => {
+  const local = buildLocalTarget(0);
+  const changed = slowResponse(definition('old'));
+  const started = slowResponse(run('r1', 'old'));
+  serve({ setEnabled: async () => changed.response, startRun: async () => started.response });
+  const answers = Promise.all([store().setEnabled('old', false), store().startRun('old')]);
+  try {
+    setActiveDaemon({ ...local, id: 'other-worker' });
+    resetAutomationsStore();
+    useAutomationsStore.setState({ libraries: { all: loaded([definition('new')]) } });
+    changed.land();
+    started.land();
+    expect((await answers)[1]).toBeNull();
+    expect(names('all')).toEqual(['new']);
+  } finally {
+    setActiveDaemon(local);
+  }
 });

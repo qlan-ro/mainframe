@@ -14,6 +14,7 @@
  */
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { create } from 'zustand';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import type {
   ActionCatalogEntry,
   AutomationInteractionSummary,
@@ -73,6 +74,10 @@ interface AutomationsState {
    * After a load that failed it reads everything.
    */
   refreshDefinitions: () => Promise<void>;
+  /** Turns one on or off. An answer that comes after a switch to another worker is dropped. */
+  setEnabled: (id: string, enabled: boolean) => Promise<void>;
+  /** Starts a run and answers with its id, or null when the app has moved to another worker meanwhile. */
+  startRun: (id: string) => Promise<string | null>;
   patchDefinition: (definition: AutomationSummary) => void;
   removeDefinition: (id: string) => void;
   patchRun: (run: AutomationRunSummary) => void;
@@ -146,9 +151,8 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
     const patchEntry = (patch: Partial<LibraryEntry>) =>
       set((s) => ({ libraries: { ...s.libraries, [scope]: { ...entryOf(s.libraries, scope), ...patch } } }));
     const { gateway } = get();
-    // A retry keeps the prior rows on screen while it refetches (the library's
-    // error banner sits over stale rows rather than a blank list).
-    patchEntry({ loading: true, error: null });
+    // The rows and the error of the last load stay on screen until this one answers.
+    patchEntry({ loading: true });
     try {
       const [definitions, catalog, credentials] = await Promise.all([
         gateway.listAutomations(projectId),
@@ -180,6 +184,21 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
     } catch (err) {
       console.warn('[automations/use-automations-store] failed to refresh the next runs', err);
     }
+  },
+
+  setEnabled: async (id, enabled) => {
+    const here = sameWorkerCheck();
+    const stored = await get().gateway.setEnabled(id, enabled);
+    if (here()) get().patchDefinition(stored);
+  },
+
+  startRun: async (id) => {
+    const here = sameWorkerCheck();
+    const run = await get().gateway.startRun(id);
+    if (!here()) return null;
+    // Its own updates can land first, and this answer would undo a later status.
+    if (!findRunInCache(get().libraries, run.id)) get().patchRun(run);
+    return run.id;
   },
 
   patchDefinition: (definition) => set((s) => ({ libraries: patchDefinitionInCache(s.libraries, definition) })),

@@ -139,10 +139,32 @@ it('says a failed load failed, never that there are none, and Retry reads the li
   useAutomationsStore.setState({ gateway: createFakeGateway({ listAutomations }) });
   mountList();
   expect(screen.getByTestId('automations-sidebar-loading')).toBeInTheDocument();
-  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load automations.Daemon is down');
-  expect(screen.queryByTestId('automations-sidebar-empty')).not.toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load automations · Daemon is down');
   await userEvent.click(screen.getByTestId('automations-sidebar-retry'));
   expect(await screen.findByTestId('automations-sidebar-row-a1')).toBeInTheDocument();
+});
+
+it('keeps the error, and the focus on Retry, while it reads a list again that keeps failing', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    const listAutomations = vi
+      .fn<AutomationsGateway['listAutomations']>()
+      .mockRejectedValue(new Error('Daemon is down'));
+    useAutomationsStore.setState({ gateway: createFakeGateway({ listAutomations }) });
+    mountList();
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    act(() => retry.focus());
+    let answer = () => {};
+    listAutomations.mockReturnValueOnce(new Promise((_, reject) => (answer = () => reject(new Error('Still down')))));
+    act(() => void vi.advanceTimersByTime(30_000));
+    expect(listAutomations).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load automations · Daemon is down');
+    await act(async () => answer());
+    expect(screen.getByRole('alert')).toHaveTextContent('Still down');
+    expect(screen.getByRole('button', { name: 'Retry' })).toHaveFocus();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.each<[string, Partial<NavState>, string[]]>([

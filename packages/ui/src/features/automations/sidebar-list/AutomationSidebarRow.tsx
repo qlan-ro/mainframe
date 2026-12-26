@@ -8,7 +8,7 @@ import { mfToast } from '@/lib/toast';
 import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
 import { useAutomationsNav } from '../data/use-automations-nav';
-import { selectRunById, useAutomationsStore } from '../data/use-automations-store';
+import { useAutomationsStore } from '../data/use-automations-store';
 import type { AutomationRowVm } from './automation-row-view';
 import { formatNextRun } from '../domain/moments';
 import { AskState } from '../parts/AskState';
@@ -56,11 +56,10 @@ function useActions(row: AutomationRowVm) {
         await gateway.cancelRun(row.active.id);
         return;
       }
-      const started = await gateway.startRun(row.id);
-      if (!selectRunById(started.id)(store())) store().patchRun(started);
-      nav().openDetails(row.id, started.id);
+      const started = await store().startRun(row.id);
+      if (started) nav().openDetails(row.id, started);
     });
-  const toggle = () => perform(async () => store().patchDefinition(await gateway.setEnabled(row.id, !enabled)));
+  const toggle = () => perform(() => store().setEnabled(row.id, !enabled));
   const remove = () =>
     requestConfirm({
       title: 'Delete automation?',

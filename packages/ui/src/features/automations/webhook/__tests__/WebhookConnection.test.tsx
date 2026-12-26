@@ -127,7 +127,7 @@ it('offers Retry when the daemon cannot say, instead of calling the webhook unco
     .mockRejectedValueOnce(new Error('down'))
     .mockResolvedValue(stored({ ...TRIGGER, registration: REGISTRATION }));
   setup({ getAutomation });
-  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the webhook.down');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the webhook · down');
   await userEvent.click(await part('retry'));
   expect(await part('url')).toBeInTheDocument();
 });
