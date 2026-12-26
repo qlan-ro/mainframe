@@ -151,6 +151,7 @@ export function TaskEditModal({
             )}
 
             <TaskSelectFields
+              canResolve={todo != null}
               type={fields.type}
               onTypeChange={set('type')}
               priority={fields.priority}

@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { Todo, TodoStatus } from '@/lib/api/todos';
 import { TaskCardActions } from './TaskCardActions';
-import { PRIORITY_NAMES, TYPE_NAMES } from './task-names';
+import { PRIORITY_NAMES, RESOLUTION_NAMES, TYPE_NAMES } from './task-names';
 import { TaskProjectBadge } from './TaskProjectBadge';
 import { PairGlyph } from './github/PairGlyph';
 import { useGitHubSyncStore } from './github/use-github-sync-store';
@@ -73,7 +73,9 @@ export const TaskCard = React.memo(function TaskCard({
           {[
             '#' + todo.number,
             todo.type !== 'feature' && TYPE_NAMES[todo.type],
-            todo.priority !== 'medium' && PRIORITY_NAMES[todo.priority],
+            todo.resolution
+              ? RESOLUTION_NAMES[todo.resolution]
+              : todo.priority !== 'medium' && PRIORITY_NAMES[todo.priority],
             ...todo.labels,
             attachmentCount && attachmentCount + ' attached',
             todo.dependencies.length > 0 && 'Depends on ' + todo.dependencies.map((n) => '#' + n).join(', '),

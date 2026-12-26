@@ -6,7 +6,8 @@
  */
 import { useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { mfToast } from '@/lib/toast';
-import { uploadAttachment, type Todo, type TodoPriority, type TodoStatus, type TodoType } from '@/lib/api/todos';
+import { uploadAttachment, type Todo, type TodoPriority, type TodoType } from '@/lib/api/todos';
+import { statusInput, type TaskState } from '../task-names';
 import { confirmDeleteTask } from '../confirm-delete-task';
 import { useTodosStore } from '@/features/tasks/use-todos-store';
 import { withTypedLabels } from './label-options';
@@ -23,7 +24,7 @@ interface Options {
 export interface TaskFields {
   title: string;
   body: string;
-  status: TodoStatus;
+  status: TaskState;
   type: TodoType;
   priority: TodoPriority;
   labelList: string[];
@@ -37,7 +38,7 @@ export interface TaskFields {
 const fieldsOf = (todo?: Todo | null): TaskFields => ({
   title: todo?.title ?? '',
   body: todo?.body ?? '',
-  status: todo?.status ?? 'open',
+  status: todo?.resolution ?? todo?.status ?? 'open',
   type: todo?.type ?? 'feature',
   priority: todo?.priority ?? 'medium',
   labelList: todo?.labels ?? [],
@@ -49,6 +50,7 @@ const fieldsOf = (todo?: Todo | null): TaskFields => ({
 
 const toInput = ({ labelList, labelDraft: _, ...fields }: TaskFields, labels = labelList) => ({
   ...fields,
+  ...statusInput(fields.status),
   title: fields.title.trim(),
   body: fields.body.trim(),
   labels,

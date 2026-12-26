@@ -8,7 +8,7 @@ import { TaskSelectFields } from './sidebar/TaskSelectFields';
 import { ChevronRight, Pencil, Play, Trash2 } from 'lucide-react';
 import { useProjectsStore } from '@/store/projects';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { STATUS_NAMES } from './task-names';
+import { STATE_NAMES, statusInput } from './task-names';
 import { relativeTime } from './relative-time';
 import { useTasksModal } from './use-tasks-modal';
 import { confirmDeleteTask } from './confirm-delete-task';
@@ -55,7 +55,7 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
               ))}
             </div>
           )}
-          <div className="mf-prose wrap-anywhere">
+          <div className="mf-prose space-y-2 wrap-anywhere [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_pre]:overflow-auto [&_code]:bg-muted [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold">
             <ReactMarkdown skipHtml components={{ img: ({ alt }) => <span>{alt}</span> }}>
               {todo.body}
             </ReactMarkdown>
@@ -93,10 +93,10 @@ function QuickFields({
       <TaskSelectFields
         type={todo.type}
         priority={todo.priority}
-        status={todo.status}
+        status={todo.resolution ?? todo.status}
         onTypeChange={(type) => void save({ type })}
         onPriorityChange={(priority) => void save({ priority })}
-        onStatusChange={(status) => void save({ status })}
+        onStatusChange={(status) => void save(statusInput(status))}
       />
     </div>
   );
@@ -126,7 +126,7 @@ function Dependencies({ todo }: { todo: Todo }) {
           >
             #{number}
             <FadeLabel className="flex-1 text-left">{task.title}</FadeLabel>
-            <span className="text-xs text-muted-foreground">{STATUS_NAMES[task.status]}</span>
+            <span className="text-xs text-muted-foreground">{STATE_NAMES[task.resolution ?? task.status]}</span>
             <ChevronRight />
           </Button>
         );

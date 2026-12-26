@@ -43,6 +43,7 @@ const area: CaptureArea = {
             await page.getByRole('button', { name: 'Discard' }).click();
             await escape(page);
             await page.getByTestId('tasks-filter').click();
+            await page.getByTestId('tasks-filter-project').click();
             await page.getByTestId(`tasks-filter-opt-${vars['atlas']}`).click();
             await escape(page);
             await page.getByTestId('tasks-github-link').click();
