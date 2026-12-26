@@ -165,6 +165,14 @@ function Destinations({ port, chat, disabled, move }: DestinationsProps) {
   );
 }
 
+/** A cut-off path would take the focus on open, and its tooltip would cover the panel. */
+function focusFirstButton(event: Event) {
+  const button = event.currentTarget instanceof Element && event.currentTarget.querySelector('button');
+  if (!button) return;
+  event.preventDefault();
+  button.focus();
+}
+
 export function WorktreePopover({
   chat,
   branch,
@@ -203,6 +211,7 @@ export function WorktreePopover({
         side="top"
         sideOffset={6}
         className="gap-2 p-2"
+        onOpenAutoFocus={isIsolated ? focusFirstButton : undefined}
       >
         {chat.worktreePath && (
           <>

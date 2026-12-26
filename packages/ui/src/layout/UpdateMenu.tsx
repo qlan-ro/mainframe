@@ -118,7 +118,7 @@ function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
   return (
     <>
       {ready && losses && (
-        <p id={lossesId} data-testid="title-bar-update-losses" className="px-2 py-1 text-xs text-warning">
+        <p id={lossesId} data-testid="title-bar-update-losses" className="px-2.5 py-1 text-xs text-warning">
           {losses}
         </p>
       )}

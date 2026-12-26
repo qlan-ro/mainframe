@@ -275,6 +275,17 @@ it.each([true, false])('opens the folder only on the machine the daemon runs on 
   expect(openPath.mock.calls).toEqual(local ? [['/wt/c1']] : []);
 });
 
+it('opens on its first button, not on a cut-off path whose tooltip would cover it', async () => {
+  daemonIsLocal = true;
+  const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(100);
+  onTestFinished(() => width.mockRestore());
+  git.getProjectWorktrees.mockReturnValueOnce(new Promise(() => {}));
+  open({ chat: ISOLATED });
+
+  expect(await find('open-folder')).toHaveFocus();
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
 it('offers the bound folder’s branch and worktrees after reopening a session', async () => {
   git.getGitBranches.mockImplementationOnce(async (_port, _project, scope) => {
     const current = scope?.chatId === CHAT.id ? 'print' : 'site';
