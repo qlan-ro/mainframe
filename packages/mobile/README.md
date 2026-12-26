@@ -198,10 +198,10 @@ To pair, tap Scan the code and point the camera at the computer’s QR code. The
 
 ### Request notifications
 
-These endpoints need worker support. Use the paired device identity from the authenticated connection.
+The worker uses the paired device identity from the authenticated connection. Each notice carries a fresh request ID so an answer cannot apply to a later request that reuses a provider ID.
 
 - `GET` and `PUT /api/device/request-previews` return `{ enabled: boolean }` in the usual data envelope. PUT takes the same object. Default to off. The phone shows the switch only when the worker returns a saved value.
-- With previews on, use the session title and the question or command as the notification body. For iOS, use category `mfCommand` only for a complete printable ASCII command of at most 80 characters. Send `workerId`, `chatId`, optional `taskChatId`, `requestId`, `kind: "command"` and the exact `command` in the data. Use `mfReview` for edits and longer commands with Reject only. Questions and plans open in the session.
+- With previews on, use the session title and the question or command as the notification body. For iOS, use category `mfCommand` only for a complete printable ASCII Bash command of at most 80 characters with no extra inputs or provider-specific choices. Send `workerId`, `chatId`, optional `taskChatId`, `requestId`, `kind: "command"` and the exact `command` in the data. Use `mfReview` for edits and longer commands with Reject only. Questions and plans open in the session.
 - `POST /api/device/request-answer` takes `workerId`, the target `chatId`, `requestId`, `action` (`allow-once` or `reject`) and the exact `command` for approval. Verify device consent, worker identity, current request, action eligibility and command before consuming the request once. Reply with `{ success: true }` or refuse stale or mismatched answers. The phone opens the session on failure. Android opens the session for all decisions.
 
 ## Mainframe Cloud

@@ -76,6 +76,7 @@ impl SessionSinkImpl {
                 );
             }
             if guard.chat.process_state != Some(Some(ProcessState::Working)) {
+                guard.chat.failed_at = None;
                 guard.chat.process_state = Some(Some(ProcessState::Working));
                 Some(guard.chat.clone())
             } else {
@@ -87,6 +88,7 @@ impl SessionSinkImpl {
                 .prepare_live_update(
                     &chat.id,
                     &ChatPatch {
+                        failed_at: Some(None),
                         process_state: Some(Some(ProcessState::Working)),
                         ..Default::default()
                     },

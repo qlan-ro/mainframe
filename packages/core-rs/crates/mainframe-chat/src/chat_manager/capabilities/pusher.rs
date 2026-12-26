@@ -14,6 +14,15 @@ pub trait Pusher: Send + Sync {
 
     fn send_push(&self, _msg: PushOut) {}
 
+    fn send_request(
+        &self,
+        msg: PushOut,
+        waiting: StillWaiting,
+        _notice: mainframe_services::push::RequestNotice,
+    ) {
+        self.send_push_while_waiting(msg, waiting);
+    }
+
     /// A push about something the agent waits for, which is worth sending late
     /// as long as `still_waiting` holds.
     fn send_push_while_waiting(&self, msg: PushOut, _still_waiting: StillWaiting) {

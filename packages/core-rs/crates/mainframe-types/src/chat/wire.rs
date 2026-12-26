@@ -78,6 +78,12 @@ pub struct Chat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_status: Option<DisplayStatus>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires_full_review: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub is_running: Option<bool>,
     /// Live background work (agents/bash/workflows) — derived per response, never
     /// persisted.

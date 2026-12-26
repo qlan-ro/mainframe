@@ -23,6 +23,7 @@ pub struct TurnResult {
     pub last_message_id: Option<String>,
     pub context_tokens: Option<i64>,
     pub process_state: ProcessState,
+    pub failed_at: Option<String>,
     pub updated_at: String,
 }
 
@@ -77,6 +78,7 @@ impl TurnResult {
             total_tokens_output: Some(totals.total_tokens_output),
             last_context_tokens_input: self.context_tokens,
             process_state: Some(Some(self.process_state)),
+            failed_at: Some(self.failed_at.clone()),
             updated_at: Some(self.updated_at.clone()),
             ..Default::default()
         }
