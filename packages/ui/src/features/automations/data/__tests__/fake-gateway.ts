@@ -38,6 +38,9 @@ export function createFakeGateway(overrides: Partial<AutomationsGateway> = {}): 
     },
     cancelRun: async () => {},
     getRunTimeline: async () => [],
+    getStepOutput: async () => {
+      throw new Error('not implemented');
+    },
     listInteractions: async () => [],
     respondInteraction: async () => {},
     listActions: async () => [],

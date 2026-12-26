@@ -99,6 +99,13 @@ function automationRuns(http: Http, b: () => string) {
   const getAutomationRun = (runId: string): Promise<AutomationRunDetail> =>
     http.request('GET', `${b()}/automation-runs/${encodeURIComponent(runId)}`);
 
+  /** One step's whole result as JSON, for one the timeline left out for its length. The daemon refuses the largest with a 413. */
+  const getAutomationStepOutput = (runId: string, stepRef: string): Promise<{ output: string }> =>
+    http.request(
+      'GET',
+      `${b()}/automation-runs/${encodeURIComponent(runId)}/output?step=${encodeURIComponent(stepRef)}`,
+    );
+
   const cancelAutomationRun = (runId: string): Promise<void> =>
     http.requestEmpty('POST', `${b()}/automation-runs/${encodeURIComponent(runId)}/cancel`);
 
@@ -114,6 +121,7 @@ function automationRuns(http: Http, b: () => string) {
     startAutomationRun,
     listAutomationRuns,
     getAutomationRun,
+    getAutomationStepOutput,
     cancelAutomationRun,
     listAutomationInteractions,
     respondAutomationInteraction,

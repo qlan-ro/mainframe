@@ -6,11 +6,12 @@ use std::time::Duration;
 use mainframe_runtime::test_support::poll_until;
 use serde_json::{Value, json};
 
-use super::output_preview;
 use crate::routes::automations_test_support::{AutomationsHarness, automations_ctx, notify_body};
 
 #[path = "folder_tests.rs"]
 mod folder;
+#[path = "timeline_tests.rs"]
+mod timeline;
 
 /// Starts a run and waits until the run view reports `status`.
 async fn run_until(h: &AutomationsHarness, automation_id: &str, status: &str) -> String {
@@ -215,15 +216,6 @@ async fn a_waiting_run_is_answered_once_or_cancelled_or_deleted_with_its_automat
         GET /api/automation-runs/{deleted} | | run not found"
     );
     h.client.assert_refused(404, &gone).await;
-}
-
-#[test]
-fn an_output_preview_over_32k_is_a_marker_instead_of_partial_json() {
-    let preview = |text: &str| output_preview(json!({ "out": text }).as_object());
-    assert_eq!(output_preview(None), None);
-    assert_eq!(preview("x").unwrap(), r#"{"out":"x"}"#);
-    let blob = "y".repeat(40 * 1024);
-    assert_eq!(preview(&blob).unwrap(), "[truncated — 40970 bytes]");
 }
 
 #[tokio::test]

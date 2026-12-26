@@ -50,6 +50,8 @@ export interface AutomationsGateway {
    * paying for full step detail.
    */
   getRunTimeline(runId: string): Promise<AutomationTimelineEntry[]>;
+  /** One step's whole result, for an `outputPreview` that only says how long it is. */
+  getStepOutput(runId: string, stepRef: string): Promise<string>;
 
   listInteractions(): Promise<AutomationInteractionSummary[]>;
   respondInteraction(id: string, response: Record<string, unknown>): Promise<void>;

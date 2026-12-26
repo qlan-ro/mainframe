@@ -1,6 +1,5 @@
 //! Automations v2 CRUD + runs routes (contract §4): WS4 envelope, 202 on a
-//! started manual run, timeline projection with 32 KB output-preview
-//! truncation.
+//! started manual run.
 
 use std::sync::Arc;
 
@@ -13,9 +12,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use mainframe_automations::domain::{AutomationCreateInput, SchedulePattern};
 use mainframe_automations::ports::to_run_summary;
-use mainframe_automations::store::RunRecord;
 use mainframe_automations::{AutomationsEngine, EngineError};
-use mainframe_types::automation::AutomationTimelineEntry;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -24,9 +21,8 @@ use crate::respond::{fail, ok, ok_empty};
 use crate::routes::body::{RequestJson, parse_body};
 
 mod errors;
+mod timeline;
 pub(crate) use errors::engine_error;
-
-const OUTPUT_PREVIEW_MAX_BYTES: usize = 32 * 1024;
 
 /// Every handler self-gates on the engine (503 when it is absent).
 pub(crate) fn engine(ctx: &AppCtx) -> Option<&Arc<AutomationsEngine>> {
@@ -191,7 +187,7 @@ async fn get_run(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Resp
     match engine.get_run(&id).await {
         Ok(Some(run)) => ok(json!({
             "run": to_run_summary(&run),
-            "timeline": project_timeline(&run),
+            "timeline": timeline::project_timeline(&run),
         })),
         Ok(None) => fail(StatusCode::NOT_FOUND, "run not found"),
         Err(err) => engine_error(err),
@@ -205,42 +201,6 @@ async fn cancel_run(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> R
     match engine.cancel_run(&id).await {
         Ok(()) => ok_empty(),
         Err(err) => engine_error(err),
-    }
-}
-
-/// Timeline projection (contract §4: 32 KB display truncation).
-fn project_timeline(run: &RunRecord) -> Vec<AutomationTimelineEntry> {
-    run.checkpoint
-        .steps
-        .iter()
-        // Engine markers are not user steps: none has a verb the editor could
-        // render, and surfacing one would put an unknown kind in front of the
-        // run view.
-        .filter(|(_, entry)| !entry.kind.is_engine_marker())
-        .map(|(step_ref, entry)| AutomationTimelineEntry {
-            step_ref: step_ref.clone(),
-            step_id: entry.step_id.clone(),
-            kind: entry.kind.as_str().to_string(),
-            status: entry.status,
-            output_preview: output_preview(entry.outputs.as_ref()),
-            error: entry.error.clone(),
-            chat_id: entry.chat_id.clone(),
-            interaction_id: entry.interaction_id.clone(),
-            started_at: entry.started_at,
-            finished_at: entry.finished_at,
-        })
-        .collect()
-}
-
-/// Whole-JSON preview or a loud truncation marker — never a partial JSON
-/// document.
-fn output_preview(outputs: Option<&serde_json::Map<String, serde_json::Value>>) -> Option<String> {
-    let outputs = outputs?;
-    let rendered = serde_json::Value::Object(outputs.clone()).to_string();
-    if rendered.len() <= OUTPUT_PREVIEW_MAX_BYTES {
-        Some(rendered)
-    } else {
-        Some(format!("[truncated — {} bytes]", rendered.len()))
     }
 }
 
@@ -280,6 +240,10 @@ pub fn router() -> Router<Arc<AppCtx>> {
             post(run_manually).get(list_runs),
         )
         .route("/api/automation-runs/{id}", get(get_run))
+        .route(
+            "/api/automation-runs/{id}/output",
+            get(timeline::step_output),
+        )
         .route("/api/automation-runs/{id}/cancel", post(cancel_run))
 }
 
