@@ -1,4 +1,5 @@
 /** Where new private bot conversations start (D57). A choice here never moves one that already has a message. */
+import { useWorkerSessions } from '@/features/sessions/runtime/worker-sessions';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useDirectoryEntries } from '@/features/projects/bot-directory';
@@ -22,10 +23,18 @@ function useAssistantLock() {
 }
 
 export function PrivateBots() {
-  const choices = useWorkerChoices();
+  const workers = useWorkerSessions((s) => s.workers);
+  const choices = useWorkerChoices().map((c) =>
+    workers[c.id]?.online === false ? { ...c, label: c.label + ' · Offline' } : c,
+  );
   const placement = usePlacement();
   const fallback = defaultWorkerOf(placement);
   const pinned = useAssistantLock();
+  if (
+    choices.length === 1 &&
+    [fallback, pinned?.workerId, placement.assistantWorker].every((id) => !id || id === choices[0]?.id)
+  )
+    return null;
   return (
     <section aria-labelledby="private-bots" className="border-t border-border pt-5">
       <h3 id="private-bots" className="mb-1 text-sm font-semibold text-foreground">
@@ -40,20 +49,21 @@ export function PrivateBots() {
           value={fallback}
           onChange={(id) => id && setDefaultWorker(id)}
         />
-        <WorkerSelect
-          label="Personal assistant"
-          note={
-            pinned
-              ? `Your chat started on ${workerInSentence(choiceLabel(choices, pinned.workerId))} and stays there.`
-              : 'Where your assistant runs.'
-          }
-          testId="placement-assistant-worker"
-          choices={choices}
-          value={pinned?.workerId ?? placement.assistantWorker}
-          defaultWorker={fallback}
-          disabled={!!pinned}
-          onChange={setAssistantWorker}
-        />
+        {pinned ? (
+          <p className="text-body">
+            Your chat started on {workerInSentence(choiceLabel(choices, pinned.workerId))} and stays there.
+          </p>
+        ) : (
+          <WorkerSelect
+            label="Personal assistant"
+            note="Where your assistant runs."
+            testId="placement-assistant-worker"
+            choices={choices}
+            value={placement.assistantWorker}
+            defaultWorker={fallback}
+            onChange={setAssistantWorker}
+          />
+        )}
       </div>
     </section>
   );

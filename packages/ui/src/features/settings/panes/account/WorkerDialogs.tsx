@@ -1,3 +1,4 @@
+import { replaceWorkerDefaults } from '@/features/projects/placement/placement-store';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { AddRemoteDialog } from '@/features/daemon/AddRemoteDialog';
 import { DaemonSmallDialog } from '@/features/daemon/DaemonSmallDialog';
@@ -46,7 +47,13 @@ export function WorkerDialogs({ registry, dialog, show }: WorkerDialogsProps) {
           onConfirm={(label) => {
             const { kind, target } = dialog;
             const failed = (error: unknown) => reportFailure(kind, target, error);
-            if (kind === 'remove') registry.remove(target.id).catch(failed);
+            if (kind === 'remove')
+              registry
+                .remove(target.id)
+                .then(() => {
+                  if (label) replaceWorkerDefaults(target.id, label);
+                })
+                .catch(failed);
             else if (label != null) registry.rename(target.id, label).catch(failed);
             close();
           }}

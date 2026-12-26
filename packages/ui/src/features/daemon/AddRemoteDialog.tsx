@@ -136,17 +136,18 @@ const STEP1_PHASE_BY_ERROR: Record<PairingErrorKind, Step1Phase> = {
 };
 
 export interface AddRemoteDialogProps {
+  address?: string;
   mode?: DialogMode;
   target?: DaemonMeta;
   onClose: () => void;
 }
 
-export function AddRemoteDialog({ mode = 'add', target, onClose }: AddRemoteDialogProps) {
+export function AddRemoteDialog({ mode = 'add', address, target, onClose }: AddRemoteDialogProps) {
   const registry = useDaemonRegistry();
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const initialStep: 0 | 1 = mode === 'repair' ? 1 : 0;
-  const initialUrl = mode === 'repair' && target != null ? daemonOrigin(target) : '';
+  const initialUrl = mode === 'repair' && target != null ? daemonOrigin(target) : (address ?? '');
 
   const [step, setStep] = useState<0 | 1>(initialStep);
   const [urlPhase, setUrlPhase] = useState<UrlPhase>('idle');

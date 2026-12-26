@@ -2,7 +2,7 @@ import { useHost } from '@/lib/host';
 import { loadOnOpen } from '@/lib/load-on-open';
 import { AddRemoteDialog } from '../daemon/AddRemoteDialog';
 import { useOwnedProjects } from './owned-projects';
-import { useUnfinishedSetups } from './setups';
+
 import { useOpenTrial } from './try-worker';
 import { closeWorkerSetup, useSetupView } from './view';
 
@@ -14,16 +14,21 @@ export function WorkerSetupHost() {
   const view = useSetupView((s) => s.view);
   const host = useHost();
   const owned = useOwnedProjects();
-  const unfinished = useUnfinishedSetups();
+
   useOpenTrial();
   // Without SSH, a personal worker is always paired by its address, so there is nothing to ask.
-  const nothingToAsk =
-    view?.kind === 'wizard' && !view.setupId && !host.personalWorkers && !owned && !unfinished.length;
+  const nothingToAsk = view?.kind === 'wizard' && !view.setupId && !host.personalWorkers && !owned;
   const pairing = view?.kind === 'pair-by-url' || nothingToAsk;
   return (
     <>
       {view?.kind === 'wizard' && !pairing && <SetupWizard {...view} />}
-      {pairing && <AddRemoteDialog mode="add" onClose={closeWorkerSetup} />}
+      {pairing && (
+        <AddRemoteDialog
+          address={view?.kind === 'pair-by-url' ? view.address : undefined}
+          mode="add"
+          onClose={closeWorkerSetup}
+        />
+      )}
     </>
   );
 }

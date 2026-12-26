@@ -18,8 +18,7 @@ type Page = 'access' | 'server' | 'providers';
 function useQuestions(projectId?: string, previous?: WorkerSetup) {
   const ssh = !!useHost().personalWorkers;
   const owned = useOwnedProjects();
-  const unfinished = useUnfinishedSetups();
-  const asks = !!owned || unfinished.length > 0;
+  const asks = !!owned;
   const [page, setPage] = useState<Page>(() => (projectId || previous || !asks ? 'server' : 'access'));
   const [lost, setLost] = useState(false);
   const [draft, setDraft] = useState<SetupDraft>(() => {
@@ -69,7 +68,7 @@ function close(setupId?: string) {
     id: unfinishedToast(setup.id),
     description: setup.project
       ? 'Resume it from the Workers tab in project settings.'
-      : 'You can finish it later from Add worker.',
+      : 'Resume it from Account and workers.',
     action: { label: 'Resume', onClick: () => resumeSetup(setup.id) },
   });
 }

@@ -55,7 +55,6 @@ async function advance(setup: WorkerSetup, step: SetupStep) {
   return false;
 }
 
-/** Continues from the first unfinished step. Stops between steps once the wizard is closed. */
 export async function runSetup(id: string) {
   if (useRuns.getState().runs[id]?.state === 'running') return;
   for (;;) {
@@ -63,8 +62,10 @@ export async function runSetup(id: string) {
     if (!setup) return;
     const step = nextStep(setup);
     if (!step) return finish(setup);
-    if (setupOnScreen() !== id) return put(id, { state: 'paused', step });
-    if (!(await advance(setup, step))) return;
+    if (!(await advance(setup, step))) {
+      if (!setupOnScreen()) showSetup(id);
+      return;
+    }
   }
 }
 

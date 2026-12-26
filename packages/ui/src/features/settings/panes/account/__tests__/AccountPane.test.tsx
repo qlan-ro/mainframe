@@ -64,10 +64,10 @@ describe('Settings of one worker', () => {
 });
 
 describe('Personal workers', () => {
-  it('lists each worker with its address, and leaves this Mac without a menu', async () => {
+  it('lists each worker by name, and leaves this Mac without a menu', async () => {
     render(app());
-    expect(await screen.findByTestId('worker-row-studio')).toHaveTextContent('studio.example.com');
-    expect(screen.getByTestId('worker-row-local')).toHaveTextContent('127.0.0.1:31415');
+    expect(await screen.findByTestId('worker-row-studio')).toHaveTextContent('Studio Mac');
+    expect(screen.getByTestId('worker-row-local')).toHaveTextContent('This Mac');
     expect(screen.queryByTestId('worker-row-local-menu')).toBeNull();
     await openMenu('studio');
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
@@ -93,7 +93,7 @@ describe('Personal workers', () => {
 
   const cli = (provider: string, account: string) => ({ provider, installed: account !== 'missing', account });
   it.each([
-    ['Ready', [cli('claude', 'signed-in'), cli('codex', 'signed-out')]],
+    ['Needs sign-in · Codex', [cli('claude', 'signed-in'), cli('codex', 'signed-out')]],
     ['Needs sign-in', [cli('claude', 'signed-out'), cli('codex', 'missing')]],
     ['No AI provider', [cli('claude', 'missing'), cli('codex', 'missing')]],
     ['Connected', [cli('claude', 'unknown'), cli('codex', 'missing')]],
@@ -106,7 +106,7 @@ describe('Personal workers', () => {
     setActiveDaemon({ ...LOCAL, id: 'ssh:w', kind: 'remote', label: 'Shed' });
     render(app());
     await waitFor(() => expect(providers).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByTestId('worker-row-ssh:w')).toHaveTextContent(`Shed${target}${word}`));
+    await waitFor(() => expect(screen.getByTestId('worker-row-ssh:w')).toHaveTextContent(word));
   });
 
   it('says that a paired worker has no AI provider', async () => {
@@ -123,12 +123,15 @@ describe('Personal workers', () => {
     fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Build box' } });
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
     await waitFor(() => expect(screen.getByTestId('worker-row-qa')).toHaveTextContent('Build box'));
+    usePlacement.setState({ defaultWorker: 'qa' });
     await pick('qa', 'remove');
+    await choose('remove-worker-replacement', 'Studio Mac');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /^Remove/ }));
     });
     await waitFor(() => expect(screen.queryByTestId('worker-row-qa')).toBeNull());
     expect((await host.daemons.list()).map((d) => d.id)).toEqual(['studio', 'lan']);
+    expect(usePlacement.getState().defaultWorker).toBe('studio');
   });
 
   it('says that a removal closes terminals only when that worker’s sessions have some', async () => {
@@ -280,7 +283,7 @@ describe('Private bots', () => {
     usePlacement.setState({ pins: { [ASSISTANT]: { workerId: 'studio', projectId: 'p', chatId: 'c' } } });
     render(app());
     await screen.findByTestId('worker-row-studio');
-    expect(screen.getByTestId('placement-assistant-worker')).toBeDisabled();
+    expect(screen.queryByTestId('placement-assistant-worker')).toBeNull();
     expect(screen.getByText('Your chat started on Studio Mac and stays there.')).toBeInTheDocument();
   });
 });

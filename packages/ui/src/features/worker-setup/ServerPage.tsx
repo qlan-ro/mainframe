@@ -15,7 +15,7 @@ function Login({ draft, edit }: Fields) {
   const project = draft.access === 'project';
   return (
     <div className="grid gap-2">
-      <Label htmlFor="worker-setup-target">SSH login</Label>
+      <Label htmlFor="worker-setup-target">{project ? 'SSH login' : 'SSH login or HTTPS address'}</Label>
       <Input
         id="worker-setup-target"
         autoFocus
@@ -23,13 +23,13 @@ function Login({ draft, edit }: Fields) {
         spellCheck={false}
         value={draft.target}
         onChange={(event) => edit({ target: event.target.value })}
-        placeholder="alex@studio or an SSH alias"
+        placeholder={project ? 'alex@studio or an SSH alias' : 'alex@studio or https://worker.example'}
         aria-describedby="worker-setup-target-hint"
       />
       <p id="worker-setup-target-hint" className="text-meta text-muted-foreground">
         {project
           ? 'A Linux server only you sign in to. Anyone else with a login there could reach this worker.'
-          : 'A Linux server you already sign in to with an SSH key.'}
+          : 'Use an SSH key to install, or a pairing code to connect by address.'}
       </p>
     </div>
   );
@@ -140,30 +140,20 @@ interface Props extends Fields {
 
 export function ServerPage({ draft, edit, projectName, ssh, back, next }: Props) {
   const project = draft.access === 'project';
+  const url = !project && /^https:\/\//i.test(draft.target.trim());
   const prepared = project && draft.via === 'prepared';
   return (
     <WizardPage
       title={project ? `Add worker to ${projectName}` : 'Add personal worker'}
       description={
-        project
-          ? 'Choose the server this project’s work runs on.'
-          : 'Mainframe installs the worker in your home folder on the server and connects it to this Mac.'
+        project ? 'Choose the server this project’s work runs on.' : 'Connect this Mac to a server only you use.'
       }
       back={back}
-      aside={
-        !project && (
-          <Button
-            type="button"
-            variant="link"
-            className="px-0"
-            onClick={showPairByUrl}
-            data-testid="worker-setup-by-url"
-          >
-            Pair by URL instead
-          </Button>
-        )
-      }
-      next={{ label: prepared ? 'Add worker' : 'Continue', disabled: !serverReady(draft), run: next }}
+      next={{
+        label: prepared ? 'Add worker' : 'Continue',
+        disabled: !serverReady(draft),
+        run: url ? () => showPairByUrl(draft.target.trim()) : next,
+      }}
     >
       {project && ssh && <ServerKind draft={draft} edit={edit} />}
       {prepared ? (
@@ -171,7 +161,7 @@ export function ServerPage({ draft, edit, projectName, ssh, back, next }: Props)
       ) : (
         <>
           <Login draft={draft} edit={edit} />
-          <Name draft={draft} edit={edit} />
+          {!url && <Name draft={draft} edit={edit} />}
         </>
       )}
     </WizardPage>

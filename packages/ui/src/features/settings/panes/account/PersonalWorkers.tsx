@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { UnfinishedSetups } from '@/features/worker-setup/UnfinishedSetups';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { isPersonalSsh } from '@/features/daemon/personal-worker';
@@ -37,6 +38,7 @@ export function PersonalWorkers() {
           Add worker…
         </Button>
       </div>
+      <UnfinishedSetups />
       <div>
         {daemons.map((d) => (
           <WorkerRow

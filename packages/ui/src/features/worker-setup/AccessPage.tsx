@@ -5,7 +5,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { ownedChoice, type EditDraft, type SetupDraft } from './draft';
 import type { Owned } from './owned-projects';
 import { RadioOption } from './RadioOption';
-import { UnfinishedSetups } from './UnfinishedSetups';
+
 import { WizardPage } from './WizardPage';
 
 function ProjectChoice({
@@ -52,7 +52,6 @@ export function AccessPage({ draft, edit, owned, lost, next }: Props) {
       description="A worker runs your sessions. Choose who can use it."
       next={{ label: 'Continue', disabled: project ? !ownedChoice(draft, owned) : !draft.access, run: next }}
     >
-      <UnfinishedSetups />
       <div className="grid min-w-0 gap-3">
         <RadioGroup
           value={draft.access ?? ''}

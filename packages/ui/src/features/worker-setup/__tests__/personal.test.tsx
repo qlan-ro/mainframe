@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 async function start(user: User, login = 'dev@box') {
-  await user.type(screen.getByLabelText('SSH login'), login);
+  await user.type(screen.getByLabelText(/SSH login/), login);
   await user.type(screen.getByLabelText(/Worker name/), 'Build box');
   await press(user, 'Continue');
   await press(user, 'Set up worker');
@@ -77,7 +77,7 @@ it('never shows raw output from a failed command', async () => {
   expect(await screen.findByRole('alert')).not.toHaveTextContent('confidential');
 });
 
-it('closing lets the running step end, starts no other, and resumes there later without saving secrets', async () => {
+it('setup continues after closing without saving secrets', async () => {
   const { workers } = fakeServer();
   let installed!: () => void;
   workers.install.mockImplementationOnce(() => new Promise((done) => (installed = done)));
@@ -87,12 +87,8 @@ it('closing lets the running step end, starts no other, and resumes there later 
   await press(user, 'Finish later');
   expect(screen.queryByRole('dialog')).toBeNull();
   await act(async () => installed());
-  expect(workers.start).not.toHaveBeenCalled();
-  expect(localStorage.getItem('mf:worker-setups')).toContain('dev@box');
-
-  act(() => openWorkerSetup());
-  await press(user, 'Resume setup of Build box');
-  expect(await screen.findByText('Build box is ready')).toBeVisible();
+  await waitFor(() => expect(workers.start).toHaveBeenCalledOnce());
+  await waitFor(() => expect(saved()).toHaveLength(0));
   expect(workers.install).toHaveBeenCalledOnce();
   expect(localStorage.getItem('mf:worker-setups')).toBe('[]');
   expect(JSON.stringify({ ...localStorage })).not.toMatch(/239814|secret-token/);
@@ -115,7 +111,7 @@ it('goes back to the answers when the server was wrong and nothing was done', as
   await start(user, 'dev@typo');
   await screen.findByRole('alert');
   await press(user, 'Back');
-  const login = screen.getByLabelText('SSH login');
+  const login = screen.getByLabelText(/SSH login/);
   expect(login).toHaveValue('dev@typo');
   await user.clear(login);
   await user.type(login, 'dev@box');
