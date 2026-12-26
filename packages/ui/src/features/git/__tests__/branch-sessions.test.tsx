@@ -43,6 +43,18 @@ it('leaves the branch alone if a switch under a working agent is declined', asyn
   expect(git.gitCheckout).not.toHaveBeenCalled();
 });
 
+it('asks before a switch under a working side chat', async () => {
+  const { custom, ...chat } = session('chat', '/wt/wt-dir', 1);
+  threads.threadItems = [
+    { ...chat, custom: { ...custom, isRunning: false, displayStatus: 'idle', sideChatRunning: true } },
+  ];
+  confirm.mockResolvedValue(false);
+  await renderPopover();
+  click('branch-row-feat/login');
+  await waitFor(() => expect(confirm).toHaveBeenCalled());
+  expect(git.gitCheckout).not.toHaveBeenCalled();
+});
+
 it('finds the session of a worktree that it reaches through a symlink', async () => {
   threads.threadItems = [
     session('linked', '/link/wt-dir', 1, 'topic'),

@@ -46,7 +46,7 @@ export function DraftBranchPicker({
   const projectPath = useProjectsStore((s) => s.projects.find((candidate) => candidate.id === projectId)?.path);
   const selectedFolder = draft.boundProjectPath;
   const actualFolder = selectedFolder ?? projectPath;
-  const { active, label } = useFolderSessions(projectId, projectPath);
+  const { active, label } = useFolderSessions(projectId);
   const busy = active(actualFolder);
   const [open, setOpen] = useState(false);
   const [managing, setManaging] = useState(false);
