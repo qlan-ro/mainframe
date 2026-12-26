@@ -1,10 +1,17 @@
 /** What was written for a chat of the active worker and never sent, wherever it waits. A hand-off asks before the chat goes. */
 import { boundSummary, NOTHING_BOUND } from '@/features/chat/composer/draft-content/bound-content';
 import type { DraftCodeNote, DraftItem } from '@/features/chat/composer/draft-content/draft-content-store';
-import { takeRest } from '@/features/chat/composer/draft-content/draft-rest';
+import { onWorkersForgotten } from '@/lib/unsent-shelf';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { dropDiffComments } from '@/features/chat/tools/bodies/kept-diff-comments';
+import { belongs, scope, type Scope } from '@/features/chat/outbox/scope';
+import { clearDraftConfig, endTemporary } from '../runtime/draft-config';
+import { useNewThreadReady } from '../runtime/new-thread-ready-store';
+import { temporaryAt } from './draft-privacy';
+import { startDraftGeneration, endDraftGenerations } from './draft-generation';
 import { filesAtRisk, keepBox, saveBox } from '@/features/chat/outbox/keep-box';
 import { clearOpen } from '@/features/chat/outbox/open-composers';
-import { recordsOf, placedIn } from '@/features/chat/outbox/outbox';
+import { recordsOf, placedIn, purgeChat } from '@/features/chat/outbox/outbox';
 import { isEmptyDraft, joinDrafts, takeStash, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { readDraft, writtenThreads } from '@/features/chat/runtime/take-drafts';
 import type { PendingNote } from '@/features/editor/inline-comments/pending-notes-store';
@@ -30,7 +37,7 @@ export function chatIdOf(threadId: string): string | undefined {
 
 export const writtenChats = () => [...new Set([...writtenThreads()].map((id) => chatIdOf(id) ?? id))];
 /** A chat keeps the id of the draft it was until the next start. */
-const threadsOf = (chatId: string) => [
+export const threadsOf = (chatId: string) => [
   ...new Set([chatId, ...[...writtenThreads()].filter((id) => (chatIdOf(id) ?? id) === chatId)]),
 ];
 
@@ -73,9 +80,7 @@ export function leftBehind(chatId: string): LeftBehind {
 /** Whether a message to this chat was written and is not in: in its box, waiting for one, or in the outbox. */
 export function hasUnsentMessage(chatId: string): boolean {
   const box = boxOf(chatId);
-  return (
-    !isEmptyDraft({ ...box, text: box.text.trim() }) || recordsOf(chatId).some(({ state }) => state !== 'accepted')
-  );
+  return !isEmptyDraft(box) || recordsOf(chatId).some(({ state }) => state !== 'accepted');
 }
 
 /** The box as last typed, and the comments that are not in it yet. */
@@ -90,17 +95,44 @@ export function asTyped(box: DraftStash) {
 }
 /** Puts it in the outbox, which brings it back should the app quit. Answers with the record `forgetTyped` is for. */
 export function keepUnsent(chatId: string) {
-  if (chatControllerRegistry.get(chatId)?.getState().chatConfig?.temporary) return;
+  if (temporaryAt(chatId) !== false && hasUnsentMessage(chatId)) throw new Error('Cannot save a private draft.');
   const { box, apart } = latest(chatId);
   return keepBox(chatId, box, apart);
 }
+export function forStorage(draft: DraftStash): DraftStash {
+  const { box, apart } = asTyped(draft);
+  const { bound } = box.rest;
+  return { ...box, rest: { ...box.rest, bound: { ...bound, items: [...apart, ...bound.items] } } };
+}
 export function flushBox(chatId: string) {
-  if (placedIn(chatId).length) saveBox(chatId, latest(chatId).box);
+  if (placedIn(chatId).length) saveBox(chatId, forStorage(boxOf(chatId)));
 }
 export function emptyBox(chatId: string) {
   for (const thread of threadsOf(chatId)) {
-    takeRest(thread);
-    takeStash(thread);
+    readDraft(thread, [], true);
     clearOpen(thread);
   }
 }
+
+function clearThread(thread: string) {
+  startDraftGeneration(thread);
+  readDraft(thread, [], true);
+  clearOpen(thread);
+  clearDraftConfig(thread);
+  endTemporary(thread);
+  useNewThreadReady.getState().clearReady(thread);
+}
+
+export function forgetChat(place: Scope, aliases: string[] = []) {
+  purgeChat(place.chat, place);
+  dropDiffComments(place.chat, place.worker);
+  takeStash(place.chat, place.worker);
+  if (!belongs(place, scope(place.chat))) return;
+  for (const id of new Set([...threadsOf(place.chat), ...aliases])) clearThread(id);
+}
+
+onWorkersForgotten((gone) => {
+  if (!gone(getActiveDaemon().id)) return;
+  for (const thread of writtenThreads()) clearThread(thread);
+  endDraftGenerations();
+});

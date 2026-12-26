@@ -31,10 +31,10 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
  */
 import { chatsNamedBy, sessionAttentionId, isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
-import { takeStash } from '@/features/chat/runtime/draft-stash';
+import { forgetChat, threadsOf } from '../new-thread/unsent-in-chat';
 import { chatExists } from '@/lib/api/chats';
-import { purgeChat, scope } from '@/features/chat/outbox/outbox';
-import { dropDiffComments } from '@/features/chat/tools/bodies/kept-diff-comments';
+import { scope } from '@/features/chat/outbox/outbox';
+
 import { useLayoutStore } from '@/store/layout';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
@@ -71,12 +71,10 @@ export class SessionListRouter {
 
   private async forgetDeleted(chat: string) {
     const place = scope(chat);
+    const aliases = threadsOf(chat);
     try {
       if ((await chatExists(chat)) !== false) return;
-      purgeChat(chat, place);
-      if (this.disposed) return;
-      takeStash(chat);
-      dropDiffComments(chat);
+      forgetChat(place, aliases);
     } catch (error) {
       console.warn('[sessions] could not check a session', { chat, error });
     }

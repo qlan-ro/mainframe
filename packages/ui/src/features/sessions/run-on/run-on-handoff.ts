@@ -5,6 +5,7 @@
  * about where the draft came from, and holds Send until the person has
  * confirmed which project there stands for the one here.
  */
+import { watchPlace } from '../new-thread/draft-place';
 import { create } from 'zustand';
 import type { DaemonTarget, Project } from '@qlan-ro/mainframe-types';
 import { getProjectFolders } from '@/lib/api/projects';
@@ -13,7 +14,7 @@ import { isWorkspace } from '@/lib/daemon/workspace';
 import { useProjectsStore } from '@/store/projects';
 import { getDraftConfig, patchDraftConfig, useDraftConfig, type DraftCfg } from '../runtime/draft-config';
 import type { DaemonSwitch, SwitchOptions } from '@/features/daemon/switch-options';
-import { NOTHING_LOCAL, type LocalRest } from '@/features/chat/composer/draft-content/draft-rest';
+import { proseOnly, type LocalRest } from '@/features/chat/composer/draft-content/draft-rest';
 import { takeTurn } from '../navigation-turn';
 import { isCarriedDraft, useCarriedThread, watchDraft, type LeftDraft } from '../new-thread/draft-carry';
 import { readCheckout, type CheckoutInfo } from './checkout';
@@ -91,7 +92,8 @@ export async function startRunOn({ threadId, port, workerId, switchToWorker }: S
   const from = getActiveDaemon();
   if (from.id === workerId) return;
   const [isLatest, isOpen] = [takeTurn(), watchDraft(threadId)];
-  const isCurrent = () => isLatest() && isOpen() && getActiveDaemon().id === from.id;
+  const here = watchPlace(threadId);
+  const isCurrent = () => isLatest() && isOpen() && here();
   const setup = getDraftConfig(threadId);
   const project = await snapshotOrigin(port, setup);
   if (!isCurrent()) return;
@@ -115,7 +117,7 @@ export function cancelRunOn(switchTo: DaemonSwitch): void {
   const handoff = useRunOnStore.getState().handoff;
   if (handoff == null || !canReturnFrom(handoff)) return;
   useRunOnStore.setState({ handoff: null });
-  const { worker, setup, local = NOTHING_LOCAL } = handoff.origin;
+  const { worker, setup, local = proseOnly() } = handoff.origin;
   void switchTo(worker, { carry: 'always', backTo: { local, setup } });
 }
 

@@ -35,7 +35,7 @@
 import { takeBound } from '@/features/chat/composer/draft-content/bound-content';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useLayoutStore } from '@/store/layout';
-import { clearDraftConfig } from '../runtime/draft-config';
+import { clearDraftConfig, endTemporary, keepTemporary, wasTemporary } from '../runtime/draft-config';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { abandonCreateForLocal } from '../runtime/new-thread-coordinator';
 import { clearDraftDiscarded } from './discarded-drafts';
@@ -44,6 +44,7 @@ import { startDraftGeneration } from './draft-generation';
 export function resetNewThreadDraft(newThreadId: string | null | undefined): void {
   if (!newThreadId) return;
   rescopeNewThreadDraft(newThreadId);
+  endTemporary(newThreadId);
   startDraftGeneration(newThreadId);
   useComposerSegments.getState().clear(newThreadId);
   takeBound(newThreadId);
@@ -53,6 +54,7 @@ export function resetNewThreadDraft(newThreadId: string | null | undefined): voi
 export function rescopeNewThreadDraft(newThreadId: string | null | undefined): void {
   if (!newThreadId) return;
   abandonCreateForLocal(newThreadId);
+  if (wasTemporary(newThreadId)) keepTemporary(newThreadId);
   clearDraftConfig(newThreadId);
   useNewThreadReady.getState().clearReady(newThreadId);
   clearDraftDiscarded(newThreadId);

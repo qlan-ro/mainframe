@@ -10,6 +10,7 @@ const GOES = ['failed', 'uncertain', 'returned', 'placed'] as const;
 type LoadFile = (chatId: string, id: string) => Promise<LoadedAttachment>;
 type Hold = NonNullable<ReturnType<typeof reserve>>;
 const moving = new Map<string, Hold[]>();
+export const hasMovingDrafts = () => moving.size > 0;
 export class MessageBusy extends Error {}
 const failure = () => new Error('Could not save your message.');
 

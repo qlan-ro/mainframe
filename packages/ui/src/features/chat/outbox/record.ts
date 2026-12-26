@@ -94,7 +94,7 @@ function storedSetup(setup: DraftCfg | undefined): DraftCfg | undefined {
   return { ...rest, ...(task && { task: { title: task.title, prompt: task.prompt } }) };
 }
 
-function lostNames({ message, draft, lost = [], localFiles = [] }: OutboxRecord): string[] {
+export function lostNames({ message, draft, lost = [], localFiles = [] }: OutboxRecord): string[] {
   const uploaded = (message?.attachmentIds?.length ?? 0) > 0;
   const files = uploaded ? [] : (message?.attachments ?? draft?.attachments ?? []).map(({ name }) => name);
   const reference = message?.sendMeta?.turnContext?.fileReference?.name;

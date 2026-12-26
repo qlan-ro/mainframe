@@ -15,6 +15,7 @@ import { createShelf } from '@/lib/unsent-shelf';
 import { isEmptyRest, joinProse, proseOnly, type DraftRest } from '../composer/draft-content/draft-rest';
 
 export interface DraftStash {
+  readonly boxId?: string;
   readonly setup?: DraftCfg;
   readonly incomplete?: boolean;
   readonly text: string;
@@ -30,12 +31,15 @@ const waiters = new Map<string, Set<() => void>>();
 const workerId = () => getActiveDaemon().id;
 
 export function isEmptyDraft({ text, attachments, rest, setup, incomplete }: DraftStash): boolean {
-  return !incomplete && !setup?.task && !setup?.taskKey && text === '' && attachments.length === 0 && isEmptyRest(rest);
+  return (
+    !incomplete && !setup?.task && !setup?.taskKey && !text.trim() && attachments.length === 0 && isEmptyRest(rest)
+  );
 }
 
 export function joinDrafts(first: DraftStash, second: DraftStash): DraftStash {
   return {
     ...joinProse(first, second),
+    boxId: first.boxId ?? second.boxId,
     setup: first.setup ?? second.setup,
     incomplete: first.incomplete || second.incomplete,
     attachments: [...first.attachments, ...second.attachments],
@@ -74,8 +78,8 @@ export function captureIfMarked(chatId: string, draft: DraftStash): void {
 }
 
 /** Call from the runtime hook's mount effect. One-shot: consumes the stash. */
-export function takeStash(chatId: string): DraftStash | undefined {
-  return stash.take(workerId(), chatId);
+export function takeStash(chatId: string, worker = workerId()): DraftStash | undefined {
+  return stash.take(worker, chatId);
 }
 
 /** The stashed message's text alone, for the quote it answered. Its files wait on for the composer. */
@@ -112,7 +116,8 @@ export function handoffDraft(chatId: string, draft: DraftStash): void {
 
 function park(worker: string, chatId: string, draft: DraftStash): void {
   const earlier = stash.take(worker, chatId);
-  stash.keep(worker, chatId, earlier ? joinDrafts(earlier, draft) : draft);
+  const merged = earlier ? joinDrafts(earlier, draft) : draft;
+  stash.keep(worker, chatId, { ...merged, boxId: merged.boxId ?? crypto.randomUUID() });
 }
 
 /** Keeps a draft for the next time its chat is opened on this worker. Silent: the composers still mounted are on their way out. */

@@ -12,17 +12,13 @@ import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { boundSummary } from '@/features/chat/composer/draft-content/bound-content';
-import {
-  NOTHING_LOCAL,
-  proseOnly,
-  type DraftRest,
-  type LocalRest,
-} from '@/features/chat/composer/draft-content/draft-rest';
+import { proseOnly, type DraftRest, type LocalRest } from '@/features/chat/composer/draft-content/draft-rest';
 import {
   carryDraft,
   closeDrafts,
   isClosedDraft,
   NO_DRAFT,
+  placedIn,
   recordsHere,
   recordsOf,
   reopenDrafts,
@@ -36,7 +32,15 @@ import type { SwitchOptions } from '@/features/daemon/switch-options';
 import { mfToast } from '@/lib/toast';
 import { createShelf } from '@/lib/unsent-shelf';
 import { isDraftSessionId } from '@/store/layout-persist';
-import { clearDraftConfig, getDraftConfig, setDraftConfig, type DraftCfg } from '../runtime/draft-config';
+import {
+  clearDraftConfig,
+  keepTemporary,
+  endTemporary,
+  wasTemporary,
+  getDraftConfig,
+  setDraftConfig,
+  type DraftCfg,
+} from '../runtime/draft-config';
 import { isCreatePending } from '../runtime/new-thread-coordinator';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { draftGeneration, endDraftGenerations } from './draft-generation';
@@ -54,6 +58,7 @@ export interface LeftDraft {
 
 interface WaitingDraft {
   message: DraftStash;
+  temporary?: boolean;
   setup?: DraftCfg;
   onScreen: boolean;
   /** It was brought here from another worker. */
@@ -65,7 +70,14 @@ const NEW = 'new-sessions';
 const waiting = createShelf<WaitingDraft[]>();
 /** The new sessions of every worker that no composer holds. */
 export const waitingDrafts = () =>
-  waiting.entries().flatMap(([worker, , drafts]) => drafts.map(({ message, setup }) => ({ worker, message, setup })));
+  waiting
+    .entries()
+    .flatMap(([worker, , drafts]) => drafts.map(({ message, temporary }) => ({ worker, message, temporary })));
+export function forgetWaiting(worker: string, project: string) {
+  const remain = waiting.take(worker, NEW)?.filter((draft) => draft.setup?.projectId !== project);
+  if (remain?.length) waiting.keep(worker, NEW, remain);
+}
+
 const push = (workerId: string, draft: WaitingDraft) =>
   waiting.keep(workerId, NEW, [...(waiting.peek(workerId, NEW) ?? []), draft]);
 function pop(workerId: string): WaitingDraft | undefined {
@@ -115,12 +127,13 @@ function sayWaiting(rows: number): void {
 
 function carry(to: string, threadId: string, message: DraftStash, backTo?: LeftDraft): LeftDraft {
   const { rest } = message;
-  const { composition, ...local }: DraftRest = rest ?? NOTHING_LOCAL;
+  const { composition, ...local }: DraftRest = rest ?? proseOnly();
   const left: LeftDraft = { local, setup: getDraftConfig(threadId) };
   sayWaiting(carryDraft(threadId, to));
   push(to, {
-    message: { ...message, setup: backTo?.setup, rest: { ...(backTo?.local ?? NOTHING_LOCAL), composition } },
+    message: { ...message, setup: backTo?.setup, rest: { ...(backTo?.local ?? proseOnly()), composition } },
     setup: backTo?.setup,
+    temporary: wasTemporary(threadId),
     onScreen: true,
     carried: true,
     left,
@@ -144,15 +157,26 @@ export function leaveWorker(to: string, { carry: mode, backTo }: SwitchOptions =
   let left: LeftDraft | undefined;
   // The one on screen last: it is the first to come back.
   const ordered = [...drafts].sort(([a], [b]) => Number(a === main) - Number(b === main));
-  for (const [threadId, message] of ordered) {
+  for (const [threadId, content] of ordered) {
+    const message = {
+      ...content,
+      boxId: placedIn(chatIdOf(threadId) ?? threadId)[0]?.id ?? content.boxId ?? crypto.randomUUID(),
+    };
     const chatId = chatIdOf(threadId);
     if (chatId) parkDraft(chatId, message);
     else if (threadId === going) left = carry(to, threadId, message, backTo);
     else {
       const setup = getDraftConfig(threadId);
-      push(getActiveDaemon().id, { message, setup, onScreen: threadId === main, carried: isCarriedDraft(threadId) });
+      push(getActiveDaemon().id, {
+        message,
+        setup,
+        temporary: wasTemporary(threadId),
+        onScreen: threadId === main,
+        carried: isCarriedDraft(threadId),
+      });
     }
     if (isDraftSessionId(threadId)) clearDraftConfig(threadId);
+    endTemporary(threadId);
   }
   useCarriedThread.setState({ id: null });
   onScreenId = null;
@@ -174,8 +198,11 @@ function openIn(threadId: string, setup: DraftCfg): void {
 
 /** What a closed app left of new sessions. One written elsewhere is put where it was, unless a place was picked already. */
 function reopenClosed(threadId: string): void {
-  const setup = recordsOf(NO_DRAFT).find((record) => record.box && record.setup)?.setup;
-  reopenDrafts(threadId);
+  const box = !placedIn(threadId).length
+    ? recordsOf(NO_DRAFT).find((record) => record.box && !record.typed && record.state === 'returned')
+    : undefined;
+  const setup = box?.setup;
+  reopenDrafts(threadId, box?.id);
   if (setup && !isDraftOpening(threadId) && !getDraftConfig(threadId))
     openIn(threadId, { ...setup, task: undefined, taskKey: undefined });
 }
@@ -183,14 +210,20 @@ function reopenClosed(threadId: string): void {
 /** `arriving`: the worker was just opened, so the draft gets its own setup back. A New started since keeps the place it was given. */
 function reopen(threadId: string, draft: WaitingDraft, arriving: boolean): DraftStash {
   const { message, setup, left } = draft;
+  reopenDrafts(threadId, message.boxId);
+  if (draft.temporary) {
+    keepTemporary(threadId);
+    const current = getDraftConfig(threadId);
+    if (current) setDraftConfig(threadId, { ...current, temporary: true });
+  }
   if (draft.carried) useCarriedThread.setState({ id: threadId });
   if (left) left.destination = { threadId, generation: draftGeneration(threadId) };
-  if (arriving) {
+  if (arriving || (!isDraftOpening(threadId) && !getDraftConfig(threadId))) {
     if (draft.onScreen) onScreenId = threadId;
     if (setup) openIn(threadId, setup);
     return message;
   }
-  const { bound, file } = message.rest ?? NOTHING_LOCAL;
+  const { bound, file } = message.rest ?? proseOnly();
   if (!setup || !boundSummary(bound, file ? 1 : 0, !!(setup.task || setup.taskKey))) return message;
   sayRemoved(threadId, bound, setup, file);
   return { ...message, rest: proseOnly(message.rest?.composition) };

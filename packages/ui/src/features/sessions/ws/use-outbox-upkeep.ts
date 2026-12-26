@@ -2,10 +2,11 @@ import { useEffect } from 'react';
 import { chatExists } from '@/lib/api/chats';
 import { readWorkerId } from '@/lib/api/worker-id';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { purge, recordsHere } from '@/features/chat/outbox/outbox';
+import { recordsHere, scope } from '@/features/chat/outbox/outbox';
 import { outboxOpened, startReconciling } from '@/features/chat/outbox/reconcile';
 import { useDaemonPort } from '../runtime/daemon-port-context';
-import { stashedChats, takeStash } from '@/features/chat/runtime/draft-stash';
+import { isEmptyDraft } from '@/features/chat/runtime/draft-stash';
+import { boxOf, forgetChat, writtenChats } from '../new-thread/unsent-in-chat';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { daemonWs } from '../../../lib/daemon/ws-client';
 
@@ -17,14 +18,13 @@ async function forgetGoneChats(port: number, current: () => boolean) {
   const database = local && rows.some((r) => r.database) ? await readWorkerId(port).catch(() => undefined) : undefined;
   if (!current()) return;
   const eligible = rows.filter((r) => !local || (database && r.database === database));
-  const chats = new Set([...stashedChats(), ...eligible.map((r) => r.chat)]);
+  const chats = new Set([...writtenChats().filter((id) => !isEmptyDraft(boxOf(id))), ...eligible.map((r) => r.chat)]);
   for (const chat of chats) {
     if (isDraftSessionId(chat)) continue;
     void chatExists(chat)
       .then((exists) => {
         if (exists === false && current()) {
-          purge((r) => eligible.includes(r) && r.chat === chat);
-          takeStash(chat);
+          if (!rows.some((r) => r.chat === chat && !eligible.includes(r))) forgetChat(scope(chat));
         }
       })
       .catch((error: unknown) => console.warn('[outbox] could not check a session', { chat, error }));

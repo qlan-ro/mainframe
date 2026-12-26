@@ -14,11 +14,18 @@ vi.mock('../../../../lib/daemon/acp-sessions', () => ({
 vi.mock('../../../../lib/api/chats', () => ({
   getChat: vi.fn(async (_port: number, id: string) => ({ id, projectId: 'p1' }) as Chat),
   listChats,
+  archiveChat: async () => ({ worktree: null }),
   getChatWorkflowRuns: vi.fn(async () => []),
   resumeChat: vi.fn(async () => undefined),
   chatExists: vi.fn(async () => true),
 }));
-const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() }));
+const toast = vi.hoisted(() => ({
+  error: vi.fn(),
+  info: vi.fn(),
+  success: vi.fn(),
+  warning: vi.fn(),
+  dismiss: vi.fn(),
+}));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('../../../../lib/daemon/acp-clients', () => ({
   getAcpFacadeClient: vi.fn(() => ({

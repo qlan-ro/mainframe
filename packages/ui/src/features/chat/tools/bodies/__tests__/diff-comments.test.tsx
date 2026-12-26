@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
+import { saveRestartDrafts } from '@/features/chat/runtime/restart-drafts';
 import { SessionListRouter } from '@/features/sessions/ws/session-list-router';
 import type { DaemonWsClient } from '@/lib/daemon/ws-client';
 import { forgetWorkers } from '@/lib/unsent-shelf';
@@ -57,6 +58,7 @@ it('keeps an unfinished comment under its line while another line is commented o
 it('keeps it when Escape closes it and when the change leaves the screen, for that change and session only', () => {
   const first = show();
   write('removed line 1', 'Keep this');
+  expect(() => saveRestartDrafts()).toThrow(/unfinished diff comments/);
   fireEvent.keyDown(field(), { key: 'Escape' });
   expect(line('removed line 1')).toHaveFocus();
   first.unmount();

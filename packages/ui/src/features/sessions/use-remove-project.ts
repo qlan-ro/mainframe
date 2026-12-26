@@ -14,6 +14,10 @@
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { belongs, scope } from '../chat/outbox/scope';
+import { forgetChat } from './new-thread/unsent-in-chat';
+import { forgetWaiting } from './new-thread/draft-carry';
+import { useNewThreadReady } from './runtime/new-thread-ready-store';
+import { useDraftConfigStore } from './runtime/draft-config';
 import { purge } from '@/features/chat/outbox/outbox';
 import { removeProject } from '@/lib/api/projects';
 import { requestConfirm } from '@/lib/confirm-bridge';
@@ -53,6 +57,13 @@ function question(project: SidebarProject, computer: string | undefined) {
   };
 }
 
+function forgetProjectDrafts(place: ReturnType<typeof scope>, projectId: string) {
+  for (const [chat, setup] of useDraftConfigStore.getState().drafts)
+    if (setup.projectId === projectId) forgetChat({ ...place, chat });
+  for (const [chat, init] of useNewThreadReady.getState().initializations)
+    if (init.status === 'initializing' && init.projectId === projectId) forgetChat({ ...place, chat });
+}
+
 export function useRemoveProject(
   removeProjectFromList: (projectId: string) => void,
   chatIdsOf: (projectId: string) => readonly string[],
@@ -84,7 +95,10 @@ export function useRemoveProject(
               record.projectId === project.id ||
               chatIds.includes(record.chat)),
         );
+        forgetWaiting(place.worker, project.id);
+        for (const chat of chatIds) forgetChat({ ...place, chat });
         if (!current()) return;
+        forgetProjectDrafts(place, project.id);
         removeProjectFromList(project.id);
         useSidebarPrefs.getState().forgetProject(project.id);
         mfToast.success(computer ? `Project removed from ${computer}` : 'Project removed', {

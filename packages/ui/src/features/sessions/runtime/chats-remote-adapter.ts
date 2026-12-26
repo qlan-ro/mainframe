@@ -42,7 +42,7 @@ import { sessionRows } from './session-rows';
 import { sessionListEpoch, useSessionListLoadState } from './list-load-state';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { renameAcpSession } from '@/lib/daemon/acp-sessions';
-import { purgeChat } from '@/features/chat/outbox/outbox';
+import { forgetChat, threadsOf } from '../new-thread/unsent-in-chat';
 import { belongs, scope, type Scope } from '@/features/chat/outbox/scope';
 import { createForLocal } from './new-thread-coordinator';
 import { chatControllerRegistry } from './chat-controller-registry';
@@ -86,15 +86,16 @@ function makeToMetadata(): {
 
 async function archiveWithStagedChoice(place: Scope, remove = false) {
   const { chat: remoteId, port } = place;
-  if (takeLocalOnlyRemoval(remoteId)) return purgeChat(remoteId, place);
+  const aliases = threadsOf(remoteId);
+  if (takeLocalOnlyRemoval(remoteId)) return forgetChat(place, aliases);
   if (takeDiscard(remoteId)) {
     await discardChat(port, remoteId);
-    return purgeChat(remoteId, place);
+    return forgetChat(place, aliases);
   }
   // Delete and Archive share the daemon route. Only Delete gives up the local draft.
   const choice = takeArchiveChoice(remoteId);
   const { worktree } = await archiveChat(port, remoteId, choice?.deleteWorktree ?? false);
-  if (remove) purgeChat(remoteId, place);
+  if (remove) forgetChat(place, aliases);
   const notice = worktreeRemovalNotice(worktree);
   if (notice) mfToast.warning(notice.title, { description: notice.body });
 }

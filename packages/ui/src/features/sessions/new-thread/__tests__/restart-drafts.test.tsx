@@ -1,4 +1,3 @@
-/** Everything written and not sent when "Restart to update" is pressed: untouched if the restart is refused, back once after it. */
 import {
   chatList,
   client,
@@ -29,13 +28,7 @@ import { noteSessionKey, usePendingNotesStore } from '@/features/editor/inline-c
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { forgetWorkers } from '@/lib/unsent-shelf';
 import { chatControllerRegistry } from '../../runtime/chat-controller-registry';
-import {
-  getDraftConfig,
-  patchDraftConfig,
-  setDraftConfig,
-  useDraftConfigStore,
-  type DraftCfg,
-} from '../../runtime/draft-config';
+import { getDraftConfig, patchDraftConfig, setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
 import { beginNewThreadSwitch } from '../new-thread-switch-pending';
 import { useWorkerSessions } from '../../runtime/worker-sessions';
@@ -44,9 +37,12 @@ import type { SessionItem } from '../../view-model/chat-to-thread-custom';
 vi.mock('@/lib/daemon/acp-session-config', () => ({ applySetupConfig: vi.fn() }));
 
 const WHOLE_SETUP = {
-  ...{ ...SETUP, permissionMode: 'default', planMode: false, effort: null },
+  ...SETUP,
+  permissionMode: 'default',
+  planMode: false,
+  effort: null,
   ...{ fast: false, ultracode: false, adaptiveThinking: false },
-} as DraftCfg;
+} as const;
 const BOX = (
   <TooltipProvider>
     <QueuedRows />
@@ -71,7 +67,6 @@ const list = (id: string, ...workers: DaemonTarget[]) => {
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)));
 
 const TYPED = { id: 'typed', filePath: 'b', startLine: 3, endLine: 3, lineContent: 'b', text: 'not added yet' };
-/** One of everything a message can hold. */
 async function write(text: string) {
   act(() => {
     useComposerSegments.getState().append(main(), { quote: 'quoted', liveText: '' });
@@ -156,7 +151,6 @@ it('brings each message back once, with its quotes, comments and the names of it
   await openNew();
   await settle();
   expect(box()).toEqual(back('a new session'));
-  // It is in the project it was written for, not in whichever one is picked next.
   expect(getDraftConfig(main())).toMatchObject(SETUP);
 });
 
@@ -224,10 +218,10 @@ it('keeps what is written on another worker, in a session and in a new one, for 
   await visit(LOCAL);
   await openSession();
   await settle();
-  expect(box()).toMatchObject({ text: 'to the session here', quote: 'quoted', comments: ['a comment'] });
+  expect(box()).toEqual(back('to the session here'));
   await openNew();
   await settle();
-  expect(box()).toMatchObject({ text: 'a new session here', quote: 'quoted', comments: ['a comment'] });
+  expect(box()).toEqual(back('a new session here'));
 });
 
 it('returns a message to the session it was written in when that one was created and released since the launch', async () => {

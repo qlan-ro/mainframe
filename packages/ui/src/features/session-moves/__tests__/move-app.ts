@@ -27,6 +27,11 @@ export async function start() {
   vi.resetModules();
   const daemon = await import('@/lib/daemon/active-daemon');
   daemon.setActiveDaemon(TARGETS[0]!);
+  const { useWorkerSessions } = await import('../../sessions/runtime/worker-sessions');
+  const items = [
+    { id: 'c1', custom: { temporary: false } } as import('../../sessions/view-model/chat-to-thread-custom').SessionItem,
+  ];
+  useWorkerSessions.setState({ workers: { local: { online: true, items, projects: [], bots: {}, unread: [] } } });
   const app = {
     ...daemon,
     ...(await import('../move-runner')),

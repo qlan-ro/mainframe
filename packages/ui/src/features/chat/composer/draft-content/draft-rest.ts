@@ -17,11 +17,9 @@ export interface DraftRest extends LocalRest {
   readonly composition?: Composition;
 }
 
-export const NOTHING_LOCAL: LocalRest = { bound: NOTHING_BOUND };
-
 export const joinText = (...texts: string[]): string => texts.filter((text) => text !== '').join('\n\n');
 
-export const proseOnly = (composition?: Composition): DraftRest => ({ ...NOTHING_LOCAL, composition });
+export const proseOnly = (composition?: Composition): DraftRest => ({ bound: NOTHING_BOUND, composition });
 
 const isQuoting = (composition?: Composition) =>
   composition != null &&

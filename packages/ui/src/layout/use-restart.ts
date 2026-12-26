@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { saveRestartDrafts } from '@/features/chat/runtime/restart-drafts';
+import { RestartBlocked, saveRestartDrafts, watchRestart } from '@/features/chat/runtime/restart-drafts';
 import { useHost } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
 import { useAppUpdate } from '@/store/app-update';
 
 const useWaiting = create<boolean>(() => false);
-const setWaiting = (value: boolean) => useWaiting.setState(value);
+let sameDrafts: (() => boolean) | undefined;
+const setWaiting = (value: boolean) => {
+  sameDrafts = value ? watchRestart() : undefined;
+  useWaiting.setState(value);
+};
 useAppUpdate.subscribe(({ status }) => {
   if (status.state !== 'downloaded') setWaiting(false);
 });
@@ -47,10 +51,13 @@ async function restart(expected: number, updates: ReturnType<typeof useHost>['up
   document.body.inert = true;
   let undo: (() => void) | undefined;
   try {
-    undo = saveRestartDrafts();
+    undo = saveRestartDrafts((files) =>
+      mfToast.info('Add these files again after restarting', { description: files.join(', ') }),
+    );
     await updates.install(expected);
-  } catch {
-    if (undo) {
+  } catch (error) {
+    if (error instanceof RestartBlocked) mfToast.error(error.message);
+    else if (undo) {
       undo();
       mfToast.error('Couldn’t confirm running sessions. Check again before restarting.');
     } else {
@@ -74,6 +81,11 @@ export function useRestart(ready: boolean) {
     async function finish() {
       const current = await updates.liveWork().catch(() => null);
       if (cancelled || !useWaiting.getState()) return;
+      if (!sameDrafts?.()) {
+        setWaiting(false);
+        mfToast.info('A draft changed. Check it before restarting.');
+        return;
+      }
       if (current !== 0) setBusy(current);
       else await restart(0, updates);
     }

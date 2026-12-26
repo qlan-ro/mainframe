@@ -11,19 +11,25 @@ const shelf = createShelf<Readonly<Record<string, Texts>>>();
 const workerId = () => getActiveDaemon().id;
 
 /** The session is gone. */
-export const dropDiffComments = (chatId: string): void => void shelf.take(workerId(), chatId);
+export const dropDiffComments = (chatId: string, worker = workerId()): void => void shelf.take(worker, chatId);
+
+export const hasDiffComments = () =>
+  shelf.entries().some(([, , tools]) => Object.values(tools).some((lines) => Object.keys(lines).length > 0));
 
 export function useDiffComments(toolCallId: string) {
   const chatId = useTranscriptScope().chatId ?? '';
-  const read = () => shelf.peek(workerId(), chatId)?.[toolCallId] ?? {};
+  const worker = workerId();
+  const read = () => shelf.peek(worker, chatId)?.[toolCallId] ?? {};
   const [texts, setTexts] = useState<Texts>(read);
   return {
     texts,
     write(line: string, text: string) {
-      const { [line]: _, ...others } = read();
-      const next = text.trim() ? { ...others, [line]: text } : others;
-      shelf.keep(workerId(), chatId, { ...shelf.peek(workerId(), chatId), [toolCallId]: next });
-      setTexts({ ...others, [line]: text });
+      const next = { ...read() };
+      if (text.trim()) next[line] = text;
+      else delete next[line];
+      if (worker !== workerId()) return;
+      shelf.keep(worker, chatId, { ...shelf.peek(worker, chatId), [toolCallId]: next });
+      setTexts({ ...next, [line]: text });
     },
   };
 }

@@ -67,7 +67,9 @@ export function change(
 ) {
   const current = getRecord(id);
   if (!current || current.token !== token || !states.includes(current.state)) return;
-  const next = write({ ...current, ...edit(current), by: current.by, id: current.id, token: keep ? token : undefined });
+  const updated = { ...current, ...edit(current), by: current.by, id: current.id, token: keep ? token : undefined };
+  const removed = current.temporary !== false || updated.temporary === false || erase(current.id);
+  const next = removed ? write(updated) : { ...updated, unsaved: true as const };
   if (durable && next.unsaved) return;
   if (!next.unsaved && current.unsaved) forgetLegacy(current.id);
   return remember(next);
@@ -90,7 +92,9 @@ export function reserve(
   const release = () => {
     const now = getRecord(id);
     if (!now || now.token !== token || consumeAnswer(id, token)) return;
-    remember(write({ ...before, cloud: now.cloud, chat: now.chat, messageId: now.messageId }));
+    remember(
+      write({ ...before, temporary: now.temporary, cloud: now.cloud, chat: now.chat, messageId: now.messageId }),
+    );
   };
   return { before, held, token, current, finish, release };
 }
@@ -165,6 +169,12 @@ export function purge(gone: (r: OutboxRecord) => boolean) {
 }
 export const purgeChat = (chat: string, place = scope(chat)) => purge((r) => belongs(r, place) && r.chat === chat);
 export const placedIn = (chat: string) => recordsOf(chat).filter((r) => r.state === 'placed' && !r.typed);
+export function protectDraft(chat: string) {
+  for (const r of recordsOf(chat)) {
+    if (r.state !== 'placed' || r.temporary === true) continue;
+    change(r.id, ['placed'], () => ({ temporary: true }), r.token, false, true);
+  }
+}
 export function clearPlaced(chat: string) {
   for (const r of placedIn(chat)) drop(r.id, ['placed']);
 }
@@ -183,8 +193,12 @@ export function closeDrafts() {
 }
 export const isClosedDraft = (r: OutboxRecord) => isHere(r, NO_DRAFT);
 
-export function reopenDrafts(draft: string) {
-  if (isDraftSessionId(draft)) moveDraft(NO_DRAFT, draft);
+export function reopenDrafts(draft: string, boxId?: string) {
+  if (!isDraftSessionId(draft)) return;
+  for (const r of recordsOf(NO_DRAFT)) {
+    if (r.box && !r.typed && r.id !== boxId) continue;
+    change(r.id, [r.state], () => ({ chat: draft }), r.token, false, true);
+  }
 }
 export function carryDraft(draft: string, worker: string) {
   const { account } = scope(NO_DRAFT, 0, worker);

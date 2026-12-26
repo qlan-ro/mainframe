@@ -1,13 +1,14 @@
 import { dataOf } from '../composer/attachment-adapter';
 import { composeDraft, isCapture } from '../composer/draft-content/compose-message';
 import type { DraftItem } from '../composer/draft-content/draft-content-store';
+import { temporaryAt } from '@/features/sessions/new-thread/draft-privacy';
 import { getDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
-import { NOTHING_LOCAL, type DraftRest } from '../composer/draft-content/draft-rest';
+import { proseOnly, type DraftRest } from '../composer/draft-content/draft-rest';
 import { serializeComposition } from '../composer/segments/serialize-composition';
 import { isEmptyDraft, type DraftStash } from '../runtime/draft-stash';
-import { add, scope, change, drop, recordsOf, setupInBox, placedIn, type NewRecord } from './outbox';
+import { add, getRecord, scope, change, drop, recordsOf, setupInBox, placedIn, type NewRecord } from './outbox';
 import type { OutboxRecord, SubmittedDraft } from './record';
-import type { Scope } from './scope';
+import { belongs, type Scope } from './scope';
 type UploadedFile = NonNullable<NonNullable<OutboxRecord['message']>['attachments']>[number];
 
 interface BoxFile {
@@ -40,7 +41,7 @@ export function messageOf({ text, composition, items, references }: SubmittedDra
   return composeDraft(prose, new Map(Object.entries(references)), items, task);
 }
 
-function draftOf({ text, rest = NOTHING_LOCAL }: DraftStash): SubmittedDraft {
+function draftOf({ text, rest = proseOnly() }: DraftStash): SubmittedDraft {
   const { composition, bound }: DraftRest = rest;
   return { text, composition, ...bound, attachments: [] };
 }
@@ -101,6 +102,7 @@ function missing(rows: OutboxRecord[], message: Message) {
 
 export function submitBox(chat: string, input: NewRecord & { message: Message }) {
   const rows = placedIn(chat);
+  input = { ...input, temporary: temporaryAt(chat) };
   if (rows.some((r) => r.token) || missing(rows, input.message).length) return;
   const [first] = rows;
   if (!first) return add(scope(chat), input);
@@ -155,7 +157,7 @@ function recordOf(rows: OutboxRecord[], box: DraftStash, setup?: DraftCfg) {
   return {
     state: 'placed',
     box: true,
-    temporary: first ? first.temporary : false,
+    temporary: setup?.temporary === true,
     setup,
     draft,
     message,
@@ -170,10 +172,10 @@ function recordOf(rows: OutboxRecord[], box: DraftStash, setup?: DraftCfg) {
 export function saveBox(chat: string, box: DraftStash, durable = false) {
   const rows = placedIn(chat);
   const setup = getDraftConfig(chat) ?? setupInBox(chat);
-  if ((isEmptyDraft(box) && !setup?.task) || rows.some((r) => r.token)) return;
+  if (isEmptyDraft(box) || rows.some((r) => r.token)) return;
   const [first, ...others] = rows;
   if (!first && !durable) return;
-  const record = recordOf(rows, box, setup);
+  const record = { ...recordOf(rows, box, setup), temporary: temporaryAt(chat) };
   if (!first) return add(scope(chat), record, true);
   const next = change(first.id, ['placed'], () => record, undefined, durable);
   if (!next) throw new Error('Could not save your message.');
@@ -182,7 +184,17 @@ export function saveBox(chat: string, box: DraftStash, durable = false) {
 }
 
 /** A box that is not open: one on another worker, or of a new session that waits. */
-export const addBox = (place: Scope, box: DraftStash, setup?: DraftCfg) => add(place, recordOf([], box, setup), true);
+export function saveParked(place: Scope, box: DraftStash) {
+  const prior = box.boxId && getRecord(box.boxId);
+  if (!prior) return add(place, { ...recordOf([], box, box.setup), id: box.boxId }, true);
+  if (
+    !belongs(prior, place) ||
+    prior.chat !== place.chat ||
+    !change(prior.id, ['placed'], () => recordOf([prior], box, box.setup), undefined, true)
+  )
+    throw new Error('Could not save your message.');
+  return prior.id;
+}
 
 export function keepBox(chat: string, box: DraftStash, typed: readonly DraftItem[]) {
   saveBox(chat, box, true);
