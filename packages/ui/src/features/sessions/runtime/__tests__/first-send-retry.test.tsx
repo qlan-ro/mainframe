@@ -49,11 +49,14 @@ const pressAll = async (...buttons: HTMLElement[]) => {
 it.each<[string, object, number]>([
   ['retry', refusal('No'), 0],
   ['unarchive', ARCHIVED, 1],
+  ['unarchive from composer', ARCHIVED, 1],
 ])(
   '%s sends the whole message, once however often it is pressed, and takes the notice along',
   async (which, error, n) => {
     const id = await failFirst(error);
-    await pressAll(bubble(which), bubble(which));
+    const button =
+      which === 'unarchive from composer' ? screen.getByRole('button', { name: 'Unarchive and send' }) : bubble(which);
+    await pressAll(button, button);
     expect(unarchiveNativeSession).toHaveBeenCalledTimes(n);
     const [first, retried] = promptRequests();
     expect(promptRequests()).toHaveLength(2);
