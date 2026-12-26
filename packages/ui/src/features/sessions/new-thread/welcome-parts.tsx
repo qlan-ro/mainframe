@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 export const WELCOME_ROW =
   'group/row flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-row/[22px] text-ink-secondary hover:bg-sidebar-accent hover:text-foreground focus-visible:focus-line-inset';
 export const WELCOME_ICON = 'size-4 shrink-0 text-muted-foreground';
-export const WELCOME_NOTE = 'min-w-0 truncate text-meta/[1.45] text-muted-foreground tabular-nums';
+export const WELCOME_NOTE = 'text-meta/[1.45] text-muted-foreground tabular-nums';
 
 export function WelcomeHead({ project, children }: { project?: string; children: ReactNode }) {
   return (

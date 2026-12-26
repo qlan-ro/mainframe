@@ -39,7 +39,9 @@ function StepRow({ step, index, folded = false }: { step: PlanStep; index: numbe
         className="mx-1.5 flex min-h-7 w-auto items-start px-2.5 py-[4.5px] text-body text-ink-secondary data-[status=pending]:opacity-100 data-[status=running]:*:data-[slot=trace-title]:shimmer-none"
       >
         <TraceIcon className="h-[19px] text-muted-foreground">{glyph}</TraceIcon>
-        <TraceTitle className={cn('flex-1', !folded && 'overflow-visible wrap-break-word whitespace-normal')}>
+        <TraceTitle
+          className={cn('flex-1', !folded && 'mr-0 overflow-visible mask-none pr-0 wrap-break-word whitespace-normal')}
+        >
           {step.text}
         </TraceTitle>
       </TraceLine>

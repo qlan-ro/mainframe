@@ -83,7 +83,9 @@ function ClosedRow({ headers, numericCols, ...props }: RowProps & { headers: str
       {headers.map((_header, i) => (
         <td key={i} className="max-w-60 border-b border-border">
           {numericCols.has(i) ? (
-            <span className="block truncate px-3.5 py-1.5 text-right font-mono tabular-nums">{props.row.cells[i]}</span>
+            <span className="block truncate-fade py-1.5 pr-5 pl-3.5 text-right font-mono tabular-nums">
+              {props.row.cells[i]}
+            </span>
           ) : (
             // The end padding is what fades, so only a text that is cut off runs into it.
             <span className="block truncate-fade py-1.5 pr-5 pl-3.5">{props.row.cells[i]}</span>

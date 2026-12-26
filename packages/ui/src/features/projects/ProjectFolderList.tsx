@@ -72,7 +72,7 @@ export function ProjectFolderList({
       {folders.map((path, index) => (
         <div className="group flex items-center gap-2" key={path}>
           <FadeLabel className="max-w-40 text-sm">{folderName(path)}</FadeLabel>
-          <FadeLabel className="flex-1 text-sm text-muted-foreground" title={path}>
+          <FadeLabel className="flex-1 text-sm text-muted-foreground" tooltip={path}>
             {shortPath(folderParent(path), home)}
           </FadeLabel>
           <Button

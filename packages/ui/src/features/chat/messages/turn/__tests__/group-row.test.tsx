@@ -135,7 +135,6 @@ it.each([
   update(done(read('r1'), call()));
   expect(group('r1')).toHaveTextContent(actions?.length ? 'Read 2 files' : 'Read 1 file, ran 1 command');
   expect(title(row('b'))).toBe(settled);
-  expect(row('b')).toHaveAttribute('title', settled);
 });
 
 const compound = `/bin/zsh -lc 'cd examples && git status -sb | head -5; tail -4 build.log'`;
@@ -149,16 +148,15 @@ it.each([
   const { update } = show(live(read('r1'), bash('b', compound, running)));
   expect(title(group('r1'))).toBe(going);
   fireEvent.click(group('r1'));
-  expect(row('b')).toHaveAttribute('title', going);
+  expect(title(row('b'))).toBe(going);
   fireEvent.click(row('b'));
   expect(screen.getByTestId('chat-row-b-body')).toHaveTextContent(compound);
   update(done(read('r1'), bash('b', compound)));
   expect(group('r1')).toHaveAccessibleName('Done: Read 1 file, ran 1 command');
   expect(title(row('b'))).toBe(settled);
-  expect(row('b')).toHaveAttribute('title', settled);
   expect(screen.queryByTestId('chat-row-b-receipt')).toBeNull();
   update(done(read('r1'), bash('b', compound, failed)));
-  expect(row('b')).toHaveAttribute('title', failure);
+  expect(title(row('b'))).toBe(failure);
   expect(line(row('b'))).toHaveAttribute('data-status', 'error');
   expect(screen.getByTestId('chat-row-b-receipt')).toHaveTextContent('exit 1');
   expect(screen.getByTestId('chat-row-b-body')).toHaveTextContent(compound);

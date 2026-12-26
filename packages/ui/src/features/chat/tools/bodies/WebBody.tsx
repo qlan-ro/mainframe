@@ -18,8 +18,8 @@ function Sources({ sources }: { sources: readonly WebSource[] }) {
     <div data-testid="web-search-sources" className="flex flex-wrap gap-1.5">
       {sources.map(({ url, title }) => (
         <Badge key={url} variant="secondary" asChild className="max-w-full">
-          <SmartLink href={url} title={title} aria-label={title} className="no-underline!">
-            <FadeLabel>{sourceHostname(url)}</FadeLabel>
+          <SmartLink href={url} aria-label={title} className="no-underline!">
+            <FadeLabel tooltip={title}>{sourceHostname(url)}</FadeLabel>
           </SmartLink>
         </Badge>
       ))}

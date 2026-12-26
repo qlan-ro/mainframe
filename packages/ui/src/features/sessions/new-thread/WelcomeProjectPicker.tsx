@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { lazy, Suspense, useState } from 'react';
 import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
 import { useProjectColors, projectMark } from '../sidebar/project-color';
@@ -54,9 +55,7 @@ function ProjectTrigger({
             )}
           >
             <FolderOpen size={14} className="shrink-0" aria-hidden />
-            <span className="truncate" title={label}>
-              {label}
-            </span>
+            <FadeLabel>{label}</FadeLabel>
             <ChevronDown size={12} className="shrink-0 text-muted-foreground" aria-hidden />
           </button>
         </DropdownMenuTrigger>
@@ -129,9 +128,7 @@ function ProjectOptions({
           >
             {project.name.trim().charAt(0).toUpperCase()}
           </span>
-          <span className="min-w-0 flex-1 truncate" title={project.name}>
-            {project.name}
-          </span>
+          <FadeLabel className="flex-1">{project.name}</FadeLabel>
         </DropdownMenuRadioItem>
       ))}
       <DropdownMenuSeparator />

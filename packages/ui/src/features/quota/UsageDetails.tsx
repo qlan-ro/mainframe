@@ -70,13 +70,13 @@ function LimitGroup({ label, items, now, columns }: GroupProps) {
   return (
     <div role="group" aria-label={[label, pool, 'limits'].filter(Boolean).join(' ')} className="grid gap-1.5">
       <div className={cn(COLUMNS, 'items-baseline')}>
-        <span className={cn('min-w-0 truncate text-sm', columns ? 'col-span-2' : 'col-span-full')}>
+        <FadeLabel className={cn('text-sm', columns ? 'col-span-2' : 'col-span-full')}>
           <strong className="font-medium">{label}</strong>
           {pool && <span className="text-muted-foreground"> · {pool}</span>}
           <span className="ml-2 text-xs text-muted-foreground">
             {!items.length ? 'Quota unknown' : items[0]?.stale ? 'Stale' : null}
           </span>
-        </span>
+        </FadeLabel>
         {columns && (
           <>
             <span className="text-right text-muted-foreground">Used</span>

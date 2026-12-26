@@ -177,7 +177,7 @@ function DisclosureLine({ props }: { props: RowDisclosureProps }) {
       trigger={
         <TraceCollapsibleTrigger
           data-testid={`${props.testId}-toggle`}
-          title={props.name}
+          name={props.name}
           quietChevron={!!props.statusLine}
           className={cn(
             props.listed && 'flex-1',

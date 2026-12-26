@@ -18,6 +18,8 @@
  * their image content for the preview); regular images stay plain image parts
  * (InlineImageThumbs), so they are not duplicated here.
  */
+import type { MouseEvent } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
 import {
   Attachment,
@@ -67,6 +69,10 @@ function formatSize(bytes: number): string {
   return `${bytes} B`;
 }
 
+function openTile({ currentTarget }: MouseEvent<HTMLElement>) {
+  currentTarget.parentElement?.querySelector<HTMLElement>('[data-slot=attachment-trigger]')?.click();
+}
+
 // ── File tile ────────────────────────────────────────────────────────────────
 function FilePill({ name }: { name: string }) {
   const meta = useMainframeMeta();
@@ -88,8 +94,11 @@ function FilePill({ name }: { name: string }) {
           .{m.ext}
         </span>
       </AttachmentMedia>
-      <AttachmentContent>
-        <AttachmentTitle>{name}</AttachmentTitle>
+      {/* Above the overlay, so a cut-off name can be pointed at. A press goes on to the overlay under it. */}
+      <AttachmentContent className="relative z-20" onClick={openTile}>
+        <AttachmentTitle>
+          <FadeLabel>{name}</FadeLabel>
+        </AttachmentTitle>
         <AttachmentDescription>
           {m.label}
           {sizeBytes != null && ` · ${formatSize(sizeBytes)}`}
@@ -161,7 +170,11 @@ function ImageAttachment({ name }: { name: string }) {
             contentClassName="font-mono break-all"
           />
         )}
-        {capture?.annotation && <AttachmentDescription>{capture.annotation}</AttachmentDescription>}
+        {capture?.annotation && (
+          <AttachmentDescription>
+            <FadeLabel>{capture.annotation}</FadeLabel>
+          </AttachmentDescription>
+        )}
       </AttachmentContent>
     </Attachment>
   );
