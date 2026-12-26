@@ -3,7 +3,7 @@
  * sign-in on top for GitHub (`GithubDeviceConnect.test.tsx`), then a connected pill.
  */
 import { expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AutomationsGateway } from '../../data/gateway';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
@@ -52,23 +52,19 @@ it('stores exactly the pasted token, shows the connected pill, and disconnects a
 it.each([
   [
     'github',
-    'Disconnect GitHub?',
+    'GitHub',
     'Every automation that uses it, and GitHub task sync, will stop working there until you connect GitHub again.',
   ],
-  [
-    'notion',
-    'Disconnect Notion?',
-    'Every automation that uses it will stop working there until you connect Notion again.',
-  ],
+  ['notion', 'Notion', 'Every automation that uses it will stop working there until you connect Notion again.'],
 ])('asks before deleting the login that automations share (%s)', async (service, name, effect) => {
   const deleteCredential = vi.fn(async () => {});
   const onChange = renderConnect(service, { deleteCredential });
   act(() => useAutomationsStore.setState({ credentials: [service] }));
 
   await userEvent.click(screen.getByTestId('cred-disconnect'));
-  expect(screen.getByRole('alertdialog', { name })).toHaveAccessibleDescription(
-    `This deletes the saved login from this Mac. ${effect}`,
-  );
+  const question = screen.getByRole('alertdialog', { name: 'Disconnect this service?' });
+  expect(within(question).getByText(name)).toBeVisible();
+  expect(question).toHaveAccessibleDescription(expect.stringContaining(effect));
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
   expect(deleteCredential).not.toHaveBeenCalled();

@@ -8,7 +8,6 @@ export function AddButton({ children, className, ...props }: ComponentProps<type
   return (
     <Button
       variant="outline"
-      size="sm"
       className={cn('self-start border-dashed text-xs text-muted-foreground shadow-none', className)}
       {...props}
     >

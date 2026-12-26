@@ -83,14 +83,7 @@ export function ModelMenu({ adapterId, model, permissionMode, saved, onOpen, onC
           swallow the menu's own ref and onClick. */}
       <Hint label={label}>
         <DropdownMenuTrigger asChild>
-          <ChipButton
-            icon={Bot}
-            label={label}
-            testId={`${testId}-model`}
-            chevron
-            title={label}
-            className="min-w-0 shrink"
-          >
+          <ChipButton icon={Bot} label={label} testId={`${testId}-model`} chevron className="min-w-0 shrink">
             <FadeLabel>{activeModel.label}</FadeLabel>
           </ChipButton>
         </DropdownMenuTrigger>
@@ -114,9 +107,7 @@ export function ModelMenu({ adapterId, model, permissionMode, saved, onOpen, onC
                   a.id === activeAdapter?.id && m.id === activeModel.id ? 'bg-chrome-selected font-medium' : ''
                 }
               >
-                <span className="min-w-0 truncate" title={m.label}>
-                  {m.label}
-                </span>
+                <FadeLabel>{m.label}</FadeLabel>
               </DropdownMenuItem>
             ))}
           </div>

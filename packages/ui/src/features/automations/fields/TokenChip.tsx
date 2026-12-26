@@ -12,6 +12,7 @@
  * hue lives on the icon + tint background only; the label text stays
  * `text-foreground` — never colored text on a colored fill.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { LucideIcon } from 'lucide-react';
 import { Bot, Calendar, CircleDot, Clock, MessageCircle, Plug, TriangleAlert, Variable, X, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -99,10 +100,11 @@ export function TokenChip({ descriptor, field, onRemove, testId }: TokenChipProp
         className="inline-flex h-[20px] max-w-[min(220px,100%)] items-center gap-1 rounded-full border border-fail/30 bg-fail/10 px-2 align-middle text-xs font-medium text-foreground"
       >
         <TriangleAlert size={12} className="text-fail" aria-hidden />
-        <span className="truncate">Missing value</span>
+        Missing value
         {onRemove && (
           <button
             type="button"
+            aria-label="Remove the missing value"
             data-testid={testId ? `${testId}-remove` : undefined}
             onClick={onRemove}
             className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full text-fail hover:bg-fail/15"
@@ -127,13 +129,14 @@ export function TokenChip({ descriptor, field, onRemove, testId }: TokenChipProp
       )}
     >
       <Icon size={12} className={cn('shrink-0', style.iconClass)} aria-hidden />
-      <span className="truncate">
+      <FadeLabel>
         {descriptor.label}
         {field && <span className="text-muted-foreground"> › {field}</span>}
-      </span>
+      </FadeLabel>
       {onRemove && (
         <button
           type="button"
+          aria-label={`Remove ${descriptor.label}`}
           data-testid={testId ? `${testId}-remove` : undefined}
           onClick={onRemove}
           className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-black/10 hover:text-foreground dark:hover:bg-white/10"

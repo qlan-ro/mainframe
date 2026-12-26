@@ -1,6 +1,7 @@
+import { StateRow } from '@/features/shared/StateRow';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { Hint } from '@/components/ui/hint';
 import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { ActionCatalogEntry, AutomationStep } from '../contract';
@@ -104,12 +105,14 @@ function Actions({ testId, query, setQuery, filtered, pickAction }: Menu) {
           onClick={() => pickAction(action.id)}
           className="flex w-full items-center gap-2.5 rounded-md p-2 text-left hover:bg-accent"
         >
-          <span className="min-w-0 flex-1 truncate text-xs text-foreground">{action.title}</span>
+          <FadeLabel className="flex-1 text-xs text-foreground">{action.title}</FadeLabel>
           <span className="text-xs text-muted-foreground">{action.group}</span>
         </button>
       ))}
       {filtered.length === 0 && (
-        <div className="px-2 py-2 text-xs text-muted-foreground">No actions match “{query}”.</div>
+        <div className="px-2">
+          <StateRow state="empty" message={`No actions match “${query}”`} />
+        </div>
       )}
     </div>
   );
@@ -119,13 +122,11 @@ export function AddStepMenu(props: AddStepMenuProps) {
   const menu = useMenu(props);
   return (
     <Popover open={menu.open} onOpenChange={(open) => menu.changeOpen(open)}>
-      <Hint label="Add a step">
-        <PopoverTrigger asChild>
-          <AddButton data-testid={testId} {...gap(missing)}>
-            Add step
-          </AddButton>
-        </PopoverTrigger>
-      </Hint>
+      <PopoverTrigger asChild>
+        <AddButton data-testid={testId} {...gap(missing)}>
+          Add step
+        </AddButton>
+      </PopoverTrigger>
       <PopoverContent
         onCloseAutoFocus={menu.returnFocus}
         data-testid={`${testId}-menu`}

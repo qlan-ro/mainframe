@@ -107,7 +107,9 @@ export function StepHeading(props: Props) {
         onClick={toggle}
       >
         <FadeLabel className="max-w-[65%] shrink-0 font-medium">{label}</FadeLabel>
-        {!open && <span className="min-w-0 truncate text-meta text-muted-foreground">{children}</span>}
+        {!open && (
+          <span className="min-w-0 overflow-hidden text-meta whitespace-nowrap text-muted-foreground">{children}</span>
+        )}
       </button>
       <Actions {...props} />
     </div>

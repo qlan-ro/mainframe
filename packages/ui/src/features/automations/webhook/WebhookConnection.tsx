@@ -1,8 +1,8 @@
 /** WebhookConnection — a saved webhook's address and secret, or that it isn't connected yet. */
+import { StateRow } from '@/features/shared/StateRow';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { formatRelativeTime } from '@/features/sessions/view-model/relative-time';
-import { LoadingLine } from '@/features/settings/panes/shared/LoadState';
 import { useNow } from '@/lib/use-now';
 import { LoadState } from '../parts/LoadState';
 import { CopyRow } from './CopyRow';
@@ -22,7 +22,7 @@ interface PanelProps {
 }
 
 function Disconnected({ reason, connecting, onConnect, testId }: PanelProps & { reason?: string }) {
-  if (connecting) return <LoadingLine label="Connecting the webhook…" />;
+  if (connecting) return <StateRow state="loading" message="Connecting the webhook…" />;
   return (
     <div role="status" className="flex flex-col items-start gap-2 text-xs">
       <div>
@@ -55,16 +55,12 @@ function Connected({ registration, secret, reason, connecting, onConnect, testId
           variant="outline"
           className="self-start text-foreground"
           data-testid={`${testId}-show-secret`}
-          disabled={connecting}
+          busy={connecting}
+          error={reason && `Couldn’t show the secret. ${reason}`}
           onClick={onConnect}
         >
           Show secret
         </Button>
-      )}
-      {reason && (
-        <p role="alert" className="text-fail">
-          Could not show the secret. {reason}
-        </p>
       )}
       <p data-testid={`${testId}-delivery`}>{deliveryLine(registration.lastDeliveryAt, now)}</p>
     </div>

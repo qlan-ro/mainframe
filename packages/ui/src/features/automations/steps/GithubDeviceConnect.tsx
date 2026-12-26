@@ -13,6 +13,8 @@
  * stored. GitHub gives it out once, so the daemon holds it for 15 minutes and
  * the same poll saves it.
  */
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, LogIn, Plug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -156,30 +158,28 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
           >
             {phase.start.userCode}
           </span>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-xs"
             data-testid={`${testId}-copy`}
             onClick={() => void copyCode(phase.start.userCode)}
             aria-label="Copy code"
-            className="flex size-[22px] items-center justify-center rounded-sm text-muted-foreground hover:bg-accent"
           >
-            {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
-          </button>
+            {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+          </Button>
           {/* One action, not three: GitHub has no verification_uri_complete, so
               the code can't ride in the URL — copying it as we open the page is
               the closest we get to a single click. */}
           <Button
-            type="button"
-            size="sm"
+            size="xs"
             data-testid={`${testId}-open`}
             onClick={() => void openVerification(phase.start.userCode, phase.start.verificationUri)}
-            className="h-[26px] gap-1.5 px-2.5 text-xs"
           >
-            <ExternalLink size={12} aria-hidden />
+            <ExternalLink aria-hidden />
             Copy &amp; open GitHub
           </Button>
         </div>
-        <span className="text-xs text-muted-foreground">Waiting for authorization…</span>
+        <StateRow state="loading" message="Waiting for GitHub…" />
         {consent}
       </div>
     );
@@ -189,15 +189,14 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
     const { start: started, message } = phase;
     return (
       <div className="flex flex-col gap-1.5">
-        <span data-testid={`${testId}-status`} className="text-xs text-fail">
-          GitHub agreed, but the sign-in isn’t saved yet. {message}
+        <span data-testid={`${testId}-status`}>
+          <FieldMessage error={`GitHub agreed, but the sign-in isn’t saved yet. ${message}`} />
         </span>
         <Button
           variant="outline"
-          size="sm"
           data-testid={`${testId}-save-again`}
           onClick={() => saveAgain(started)}
-          className="w-fit gap-1.5 border-[0.5px] bg-card font-semibold text-accent-ink"
+          className="w-fit"
         >
           Save again
         </Button>
@@ -214,17 +213,11 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
           : phase.message;
     return (
       <div className="flex flex-col gap-1.5">
-        <span data-testid={`${testId}-status`} className="text-xs text-fail">
-          {message}
+        <span data-testid={`${testId}-status`}>
+          <FieldMessage error={message} />
         </span>
-        <Button
-          variant="outline"
-          size="sm"
-          data-testid={`${testId}-retry`}
-          onClick={() => void start()}
-          className="w-fit gap-1.5 border-[0.5px] bg-card font-semibold text-accent-ink"
-        >
-          <Plug size={12} aria-hidden />
+        <Button variant="outline" data-testid={`${testId}-retry`} onClick={() => void start()} className="w-fit">
+          <Plug aria-hidden />
           Try again
         </Button>
       </div>
@@ -235,14 +228,8 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
   // also connects GitHub, and two buttons reading "Connect GitHub…" left the
   // user with no way to tell them apart.
   return (
-    <Button
-      size="sm"
-      data-testid={`${testId}-connect`}
-      onClick={() => void start()}
-      disabled={phase.kind === 'starting'}
-      className="gap-1.5 font-semibold"
-    >
-      <LogIn size={12} aria-hidden />
+    <Button data-testid={`${testId}-connect`} onClick={() => void start()} busy={phase.kind === 'starting'}>
+      <LogIn aria-hidden />
       Sign in with GitHub
     </Button>
   );

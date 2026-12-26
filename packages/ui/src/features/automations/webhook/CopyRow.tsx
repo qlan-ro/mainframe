@@ -17,7 +17,7 @@ export function CopyRow({ name, value, testId }: CopyRowProps) {
       mfToast.success(`${name} copied`);
     } catch {
       // Without the reason: a value may be a secret, and must reach no message.
-      mfToast.error(`Could not copy the ${name.toLowerCase()}`);
+      mfToast.error(`Couldn’t copy the ${name.toLowerCase()}`);
     }
   }
 

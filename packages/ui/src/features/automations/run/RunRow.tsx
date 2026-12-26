@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { STATE_WORDS } from '@/features/shared/StateWord';
+import { STATE_WORDS, StateWord } from '@/features/shared/StateWord';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
@@ -46,9 +46,9 @@ function RowTitle({ agentId, status, label, preview, keptGoing, trailing, open, 
       ) : (
         <FadeLabel className="font-medium">{label}</FadeLabel>
       )}
-      {preview && <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">{preview}</span>}
+      {preview && <FadeLabel className="flex-1 text-meta text-muted-foreground">{preview}</FadeLabel>}
       <span className="ml-auto flex shrink-0 items-center gap-2 text-meta">
-        {status === 'failed' && <span className="text-fail">Failed</span>}
+        {status === 'failed' && <StateWord state="failed" />}
         {keptGoing && 'Kept going'}
         {status === 'attention' && <AskState chatId={agentId} />}
         {trailing}

@@ -113,7 +113,7 @@ it('hides the secret of a connected webhook until Show secret, and says so when 
   expect(screen.queryByTestId('trig-webhook-secret')).not.toBeInTheDocument();
 
   await userEvent.click(await part('show-secret'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not show the secret. locked');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t show the secret. locked');
   expect(await part('url')).toBeInTheDocument();
 
   await userEvent.click(await part('show-secret'));

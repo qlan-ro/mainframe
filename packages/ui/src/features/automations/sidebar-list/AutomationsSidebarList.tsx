@@ -24,7 +24,7 @@ function NewAutomationRow({ onClick }: { onClick: () => void }) {
       <SidebarMenuItem>
         <SidebarMenuButton className="pl-1" data-testid="automations-sidebar-new" onClick={onClick}>
           <Zap />
-          <span className="min-w-0 flex-1 truncate">New automation</span>
+          <span className="flex-1">New automation</span>
           <Plus aria-hidden className="shrink-0 text-muted-foreground" />
         </SidebarMenuButton>
       </SidebarMenuItem>

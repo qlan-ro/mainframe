@@ -1,3 +1,6 @@
+import { StateRow } from '@/features/shared/StateRow';
+import { SectionHeader } from '@/components/ui/section-header';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
 import type { AutomationRunSummary } from '../contract';
@@ -42,7 +45,7 @@ function RunRow({
         selected ? 'bg-chrome-selected' : 'hover:bg-accent',
       )}
     >
-      <span className="min-w-0 flex-1 truncate">{formatRunMoment(run.startedAt, now)}</span>
+      <FadeLabel className="flex-1">{formatRunMoment(run.startedAt, now)}</FadeLabel>
       <RunState run={run} />
     </button>
   );
@@ -69,7 +72,7 @@ export function RunHistory({ older, runs, runsUnknown, loadError, onRetry, selec
       className="flex min-w-0 flex-col pl-3"
     >
       {older ? (
-        <h3 className="text-meta text-muted-foreground">Older runs</h3>
+        <SectionHeader>Older runs</SectionHeader>
       ) : (
         <button
           type="button"
@@ -91,8 +94,8 @@ export function RunHistory({ older, runs, runsUnknown, loadError, onRetry, selec
       )}
       {runs.length === 0
         ? !runsUnknown && (
-            <div data-testid="automations-runs-empty" className="px-[10px] py-[7px] text-xs text-muted-foreground">
-              No runs yet
+            <div data-testid="automations-runs-empty" className="px-[10px]">
+              <StateRow state="empty" message="No runs yet" />
             </div>
           )
         : (older ? runs.slice(5) : runs.slice(0, 5)).map((run) => (

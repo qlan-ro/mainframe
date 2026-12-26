@@ -13,6 +13,7 @@
  * wire signal at all, so it's a small curated set here — flag for design
  * review if a second advanced action ever ships.
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useState } from 'react';
 import {
@@ -236,9 +237,7 @@ export function ActionCatalog({ catalog, onPick, testId }: ActionCatalogProps) {
             </button>
           );
         })}
-        {shown.length === 0 && (
-          <div className="p-[24px] text-center text-xs text-muted-foreground">No actions match “{query}”.</div>
-        )}
+        {shown.length === 0 && <StateRow state="empty" message={`No actions match “${query}”`} />}
       </div>
     </div>
   );

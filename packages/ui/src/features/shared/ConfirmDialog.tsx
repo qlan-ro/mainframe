@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { memo, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -131,11 +132,7 @@ function Card({ placement, ...props }: CardProps) {
     >
       <Question {...props} />
       {suppress && <SuppressRow suppress={suppress} testid={testid} busy={busy} />}
-      {error && (
-        <p role="alert" className="text-sm text-fail">
-          {error}
-        </p>
-      )}
+      <FieldMessage error={error} />
       <QuestionActions {...props} cancelRef={cancel} />
     </DialogContent>
   );

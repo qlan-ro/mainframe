@@ -1,3 +1,4 @@
+import { CenteredState } from '@/features/shared/CenteredState';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useNow } from '@/lib/use-now';
@@ -98,11 +99,8 @@ function Missing({ library, reload }: Details) {
   }
 
   return (
-    <div
-      data-testid="automations-details-not-found"
-      className="flex h-full items-center justify-center text-sm text-muted-foreground"
-    >
-      This automation couldn't be found.
+    <div data-testid="automations-details-not-found" className="h-full">
+      <CenteredState state="empty" message="This automation no longer exists" />
     </div>
   );
 }
