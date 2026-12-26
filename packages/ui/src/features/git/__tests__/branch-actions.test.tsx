@@ -72,10 +72,9 @@ it.each<[action: string, api: keyof typeof git, args: unknown[], toast: string, 
 );
 
 const conflict = { status: 'conflict', conflicts: ['a.ts'], message: 'conflict' } as const;
-it.each<[action: string, api: 'gitPull' | 'gitPush' | 'gitMerge', reply: object, toasts: string[]]>([
+it.each<[action: string, api: 'gitPull' | 'gitMerge', reply: object, toasts: string[]]>([
   ['pull', 'gitPull', { status: 'up-to-date' }, ['info: Already up to date']],
   ['pull', 'gitPull', conflict, ['error: Pull stopped at conflicts']],
-  ['push', 'gitPush', { status: 'rejected', message: 'non-fast-forward' }, ['error: Push rejected: non-fast-forward']],
   ['merge', 'gitMerge', conflict, []],
 ])('%s reports what %s answered: %j', async (action, api, reply, toasts) => {
   git[api].mockResolvedValue(reply as never);
@@ -84,7 +83,7 @@ it.each<[action: string, api: 'gitPull' | 'gitPush' | 'gitMerge', reply: object,
   await untilIdle();
   expect(git[api]).toHaveBeenCalledTimes(1);
   expect(raised).toEqual(toasts);
-  expect(git.getGitBranches).toHaveBeenCalledTimes(action === 'push' ? 1 : 2);
+  expect(git.getGitBranches).toHaveBeenCalledTimes(2);
 });
 
 it('refuses to pull a branch that tracks no remote', async () => {

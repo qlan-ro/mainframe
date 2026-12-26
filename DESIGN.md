@@ -630,6 +630,10 @@ Wait 500 ms once for tooltips and hover cards, then open adjacent ones immediate
 
 Use Permission, Question or Plan in amber when work needs someone. Show a spinner while working and Failed in muted rose. Keep loading, failure and empty messages on one row. Give the reason and keep Retry in place as Retrying…. Offer Retry after ten seconds of loading. Skip empty copy when the next action is obvious. Keep render failures within the affected pane, say that everything else keeps working and put diagnostics behind Copy details.
 
+A settings switch responds to clicks on its description and the space around it. Selecting text or using a link leaves the switch alone.
+
+Search hidden workspace tabs by title or path when more than eight are in the menu. A rejected push stays in the sync row with the branch name and reason until retry or dismissal. Review expands any folded block that overlaps a comment, including blocks between its endpoints.
+
 Use a short error title and a plain reason beneath it. Keep raw output behind Details.
 
 Sonner toasts use the tooltip's inverted palette with a borderless pill for short info and success messages. Toasts with descriptions or controls use a taller 9 px rounded card with room for actions and an in-card close button where applicable. The single toaster stays centred 56 px from the top. Errors, permission asks and background requests persist. Other toasts default to 4.2 s. Raise every toast through `mfToast` (`lib/toast.ts`).
