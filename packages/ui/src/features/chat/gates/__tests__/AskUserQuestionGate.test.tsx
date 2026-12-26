@@ -157,6 +157,7 @@ it('leaves out a question skipped on its own', () => {
 
 it.each([
   ['Skip', [FORMAT], ['chat-question-skip']],
+  ['Skip after choosing', [FORMAT], ['chat-question-option-0-GIF', 'chat-question-skip']],
   ['Skip all before choosing', [TAGS, FORMAT], ['chat-question-skip']],
   ['every question skipped on its own', [TAGS, FORMAT], ['chat-question-skip-one', 'chat-question-skip-one']],
 ])('%s refuses the request', async (_how, questions, clicks) => {

@@ -185,7 +185,8 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
             last={item === questionField(questions.length - 1)}
             answered={Object.values(statuses).filter((s) => s === 'answered').length}
             onSkipAll={() => {
-              if (form.current) sendAnswers(form.current);
+              if (!several) void reply(buildAskUserQuestionResponse(entry, undefined));
+              else if (form.current) sendAnswers(form.current);
             }}
           />
         </Questionnaire>
