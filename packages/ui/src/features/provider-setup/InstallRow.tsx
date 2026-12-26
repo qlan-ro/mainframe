@@ -1,0 +1,89 @@
+import { useState } from 'react';
+import type { LocalProviderStatus } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
+import { getHost } from '@/lib/host';
+import { mfToast } from '@/lib/toast';
+import type { Setup } from './use-local-setup';
+
+type InstallProps = {
+  row: LocalProviderStatus;
+  api: Setup;
+  canRun: boolean;
+  update: (row: LocalProviderStatus) => void;
+};
+
+export function InstallRow({ checkAgain, ...props }: InstallProps & { checkAgain?: () => void }) {
+  const { provider, run, blocked, installed, account } = props.row;
+  const running = run?.state === 'running';
+  const notice =
+    run?.error ??
+    blocked ??
+    (running ? (run.step === 'sign-in' ? 'Finish signing in in your browser' : 'Installing…') : undefined);
+  const state = !installed ? 'Not installed' : account === 'signed-out' ? 'Needs sign-in' : 'Installed';
+  const action = <SetupAction {...props} />;
+  if (checkAgain)
+    return (
+      <>
+        {notice && (
+          <p role="status" className="text-meta wrap-anywhere">
+            {notice}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {action}
+          {!running && (
+            <Button data-testid={'settings-' + provider + '-check-setup'} variant="ghost" onClick={checkAgain}>
+              Check again
+            </Button>
+          )}
+        </div>
+      </>
+    );
+  return (
+    <div className="flex flex-wrap items-center gap-3 px-2 py-1">
+      <div className="min-w-0 flex-1">
+        <p className="text-body font-medium">{provider === 'claude' ? 'Claude Code' : 'Codex'}</p>
+        <p role="status" className="text-meta text-muted-foreground wrap-anywhere">
+          {notice ?? state}
+        </p>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function SetupAction({ row, api, canRun, update }: InstallProps) {
+  const [busy, setBusy] = useState(false);
+  const { provider, run, installed, blocked } = row;
+  const running = run?.state === 'running';
+  const cancel = running && run.step === 'sign-in';
+  const action = cancel ? api.cancelSignIn : installed ? api.signIn : api.install;
+  const label = cancel ? 'Cancel sign-in' : running ? 'Installing…' : installed ? 'Sign in' : 'Install';
+  const start = async () => {
+    setBusy(true);
+    try {
+      update(await action(provider));
+    } catch {
+      mfToast.error('Couldn’t complete setup. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return blocked || !canRun ? (
+    <Button
+      data-testid={'provider-setup-docs-' + provider}
+      variant="outline"
+      onClick={() => void getHost().shell.openExternal(row.docsUrl)}
+    >
+      Setup instructions
+    </Button>
+  ) : (
+    <Button
+      data-testid={'provider-setup-action-' + provider}
+      disabled={busy || (running && !cancel)}
+      onClick={() => void start()}
+    >
+      {label}
+    </Button>
+  );
+}
