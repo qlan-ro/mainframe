@@ -1,5 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { useState } from 'react';
+import { vi } from 'vitest';
+import { ImageRegion } from '@/features/viewers/ImageRegion';
 import { useFileNotes } from '@/features/editor/inline-comments/use-file-notes';
 import { InlineCommentWidget } from '@/features/editor/inline-comments/InlineCommentWidget';
 import { usePreviewCapture } from '@/features/preview/use-preview-capture';
@@ -21,6 +23,31 @@ export async function capture() {
   const inspect = screen.getByTestId('preview-toolbar-inspect');
   fireEvent.click(inspect);
   await act(async () => void fireEvent.keyDown(inspect, { key: 'Enter' }));
+}
+
+/** jsdom has no layout and no canvas. */
+export function stubPictures() {
+  for (const side of ['naturalWidth', 'naturalHeight'] as const)
+    vi.spyOn(HTMLImageElement.prototype, side, 'get').mockReturnValue(10);
+  for (const side of ['clientWidth', 'clientHeight'] as const)
+    vi.spyOn(HTMLElement.prototype, side, 'get').mockReturnValue(10);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as never);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AA==');
+}
+
+export function Picture() {
+  const [open, setOpen] = useState(true);
+  return (
+    <div>
+      <img alt="" />
+      {open && <ImageRegion close={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+export function notePicture(note: string) {
+  fireEvent.keyDown(screen.getByTestId('image-select'), { key: 'Enter' });
+  fireEvent.change(screen.getByTestId('image-note'), { target: { value: note } });
 }
 
 export function project(projectId = 'p1') {

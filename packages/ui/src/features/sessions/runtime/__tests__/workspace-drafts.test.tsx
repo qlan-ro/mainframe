@@ -1,7 +1,18 @@
 import { contentOf, flush, mount, openDraft, prompts, send, toast, type, SETUP } from './sessions-runtime-fixture';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { capture, comment, Controls, Editor, Preview, preview, project } from './draft-workspace';
+import {
+  capture,
+  comment,
+  Controls,
+  Editor,
+  notePicture,
+  Picture,
+  Preview,
+  preview,
+  project,
+  stubPictures,
+} from './draft-workspace';
 import { getDraftConfig, patchDraftConfig } from '../draft-config';
 import { moveDraft } from '../../new-thread/move-draft';
 import { usePendingNotesStore } from '@/features/editor/inline-comments/pending-notes-store';
@@ -14,6 +25,7 @@ import { deferred } from '@/features/chat/controller/__tests__/acp-plane-kit';
 vi.mock('@/lib/api/files', () => ({ getFileForView: async () => ({ content: 'hello' }) }));
 beforeEach(() => project());
 afterEach(() => {
+  vi.restoreAllMocks();
   nameWorkerDatabase(null);
 
   act(() => usePendingNotesStore.setState({ bySession: {} }));
@@ -43,6 +55,44 @@ it('drops an image that finishes after the worktree changes', async () => {
   choose(id, '/tree');
   await act(async () => image.resolve(new Uint8Array([0])));
   expect(contentOf(id).items).toEqual([]);
+  expect(toast.warning).toHaveBeenCalledWith('The session changed during the capture', expect.anything());
+});
+
+it('adds a capture that finishes after the first message went out', async () => {
+  mount(<Preview />);
+  const id = await openDraft();
+  const image = deferred<Uint8Array<ArrayBuffer>>();
+  preview.handle.capture.mockReturnValueOnce(image.promise);
+  await capture();
+  await type('start');
+  await send();
+  expect(prompts()).toEqual(['start']);
+  await act(async () => image.resolve(new Uint8Array([0])));
+  expect(contentOf(id).items).toMatchObject([{ kind: 'capture' }]);
+});
+
+it('adds a picture note written before the first message went out', async () => {
+  stubPictures();
+  mount(<Picture />);
+  const id = await openDraft();
+  notePicture('make this blue');
+  await type('start');
+  await send();
+  expect(prompts()).toEqual(['start']);
+  fireEvent.click(screen.getByTestId('image-add'));
+  expect(contentOf(id).items).toMatchObject([{ kind: 'capture', note: 'make this blue' }]);
+});
+
+it('keeps a picture note on screen, and says why, when the folder changed under it', async () => {
+  stubPictures();
+  mount(<Picture />);
+  const id = await openDraft();
+  notePicture('make this blue');
+  choose(id, '/tree');
+  fireEvent.click(screen.getByTestId('image-add'));
+  expect(contentOf(id).items).toEqual([]);
+  expect(screen.getByDisplayValue('make this blue')).toBeVisible();
+  expect(toast.warning).toHaveBeenCalledWith('This picture belongs to another session or folder', expect.anything());
 });
 
 it('offers Undo for a comment typed after picking a worktree', async () => {

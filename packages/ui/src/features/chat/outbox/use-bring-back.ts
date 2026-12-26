@@ -4,7 +4,7 @@ import { useAui, useAuiState } from '@assistant-ui/react';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import { useChatExtras } from '../runtime/chat-extras';
-import { isEmptyDraft } from '../runtime/draft-stash';
+import { composerOnly, isEmptyDraft } from '../runtime/draft-stash';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { focusVisibleComposer } from '../composer/focus-composer';
 import { useHasDraft } from '../composer/segments/use-submit-composition';
@@ -56,7 +56,7 @@ function useBox(): () => BoxHost | undefined {
 }
 
 /** Its text went to another message box of the same chat, or is on its way there. */
-const movedOn = (threadId: string) => !isEmptyDraft(readDraft(threadId));
+const movedOn = (threadId: string) => !isEmptyDraft(composerOnly(readDraft(threadId)));
 
 /** Sent or cleared: from here on the message is wherever its text went. */
 function useBoxEmptied(chat: string): void {

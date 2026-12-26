@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PreviewHandle, Region } from '@qlan-ro/mainframe-types';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
-import { watchPlace } from '@/features/sessions/new-thread/draft-place';
+import { draftGeneration } from '@/features/sessions/new-thread/draft-generation';
 import { useAddToDraft } from '@/features/chat/composer/draft-content/use-add-to-draft';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { mfToast } from '@/lib/toast';
@@ -84,10 +84,14 @@ function startPicking(
     busy = true;
     gate.close();
     try {
-      const current = thread && watchPlace(thread);
+      const generation = draftGeneration(thread ?? '');
       const item = await captureItem(handle, region, selector);
       if (!alive) return;
-      if ((current && !current()) || !add([item])) return stop();
+      if (generation !== draftGeneration(thread ?? '')) {
+        mfToast.warning('The session changed during the capture', { description: 'Capture the page again.' });
+        return stop();
+      }
+      if (!add([item])) return stop();
       emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' });
       gate.arm();
     } catch {
