@@ -91,7 +91,7 @@ export function FindBar(): React.ReactElement | null {
       data-testid="find-bar"
       className="relative flex items-center gap-2 border-b border-border bg-card px-[12px] py-[6px] text-meta"
     >
-      <div className="relative flex min-w-0 flex-1 items-center rounded border border-border bg-background">
+      <div className="relative flex min-w-0 flex-1 items-center rounded border border-border bg-background has-focus-visible:focus-line-inset">
         <Search aria-hidden className="ml-2 size-3.5 shrink-0 text-muted-foreground" />
         <input
           ref={inputRef}
@@ -108,7 +108,7 @@ export function FindBar(): React.ReactElement | null {
           placeholder="Find in chat…"
           aria-label="Find in chat"
           className={cn(
-            'min-w-0 flex-1 bg-transparent focus-visible:focus-line-inset px-2 py-1 text-sm text-foreground',
+            'min-w-0 flex-1 bg-transparent px-2 outline-none py-1 text-sm text-foreground',
             'placeholder:text-muted-foreground',
           )}
         />
