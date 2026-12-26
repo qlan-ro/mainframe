@@ -34,10 +34,11 @@ export function useShortcutDispatcher(): void {
     }));
 
     function onKeyDown(event: KeyboardEvent) {
+      const typed = entries.find(({ entry }) => matchesKeys(event, entry.keys, isMac))?.entry;
       for (const { entry, chords } of entries) {
-        const index = matchesKeys(event, entry.keys, isMac)
-          ? 0
-          : chords.findIndex((chord) => matchesChord(event, chord));
+        // "-" stands on the Equal key of some layouts: the character says which of these entries is meant.
+        if (typed && entry.keys && entry !== typed) continue;
+        const index = entry === typed ? 0 : chords.findIndex((chord) => matchesChord(event, chord));
         if (index === -1) continue;
         if (!isEligibleTarget(event.target, entry, chords[index]!)) continue;
         const action = shortcutAction(entry.id);
