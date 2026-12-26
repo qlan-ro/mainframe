@@ -10,7 +10,7 @@ use sha2::{Digest as _, Sha256};
 
 use super::{CheckedCredential, CheckedGrant, CredentialFailure, PendingRequest, ValueSource};
 
-const DOMAIN: &str = "mainframe.credential.approval.v3";
+const DOMAIN: &str = "mainframe.credential.approval.v4";
 const PUBLIC_KEY_BYTES: usize = 32;
 
 fn text(value: Option<&String>) -> String {
@@ -63,7 +63,11 @@ fn grant_parts(grant: Option<&CheckedGrant>) -> [String; 9] {
 /// Every field in its fixed place, each as a big-endian `u32` byte length and
 /// its UTF-8 bytes. A field that does not apply is empty. `value` is the one
 /// sent with the approval.
-pub fn approval_bytes(request: &PendingRequest, value: Option<&SecretValue>) -> Vec<u8> {
+pub fn approval_bytes(
+    request: &PendingRequest,
+    value: Option<&SecretValue>,
+    every_session: bool,
+) -> Vec<u8> {
     let fields = &request.fields;
     let sender = fields.value_from.as_ref();
     let head = [
@@ -88,7 +92,14 @@ pub fn approval_bytes(request: &PendingRequest, value: Option<&SecretValue>) -> 
         .chain(value)
         .chain(grant_parts(fields.grant.as_ref()))
         .chain([text(fields.new_public_key.as_ref())])
-        .chain(fields.grant.as_ref().and_then(|g| g.send.clone()));
+        .chain([
+            text(fields.grant.as_ref().and_then(|g| g.send.as_ref())),
+            if every_session {
+                "every_session".into()
+            } else {
+                String::new()
+            },
+        ]);
     let mut bytes = Vec::new();
     for part in parts {
         // Fields are far below 4 GiB: every one is bounded where it enters.

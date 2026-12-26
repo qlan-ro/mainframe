@@ -88,19 +88,31 @@ fn the_documented_vectors_are_what_the_daemon_verifies() {
         grant: None,
         new_public_key: None,
     });
-    for (request, value) in [
-        (create, Some("example-value")),
-        (grant, None),
-        (rename, None),
-        (held, None),
+    let mut once = grant.clone();
+    let target = once.fields.grant.as_mut().unwrap();
+    target.duration = GrantDuration::Once;
+    target.send = Some("GET https://api.example.com/items?key=***".into());
+    let vectors: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../../docs/projects/credential-approval-v4.json"
+    ))
+    .unwrap();
+    for (name, request, value, every) in [
+        ("create", create, Some("example-value"), false),
+        ("grant", grant, None, false),
+        ("rename", rename, None, false),
+        ("replace_value", held, None, false),
+        ("once", once.clone(), None, false),
+        ("every_session", once, None, true),
     ] {
         let secret = value.map(|value| SecretValue::new(value.into()));
-        let bytes = approval_bytes(&request, secret.as_ref());
-        let approval = app.sign(&request, value);
-        let signature = approval.signature.unwrap();
-        canonical::verify(&public_key, &bytes, &signature).unwrap();
-        let encoded = hex::encode(&bytes);
-        assert!(doc.contains(&encoded), "canonical bytes {encoded}");
-        assert!(doc.contains(&signature), "signature {signature}");
+        let bytes = approval_bytes(&request, secret.as_ref(), every);
+        let vector = &vectors[name];
+        assert_eq!(vector["bytes"], hex::encode(&bytes), "{name}");
+        let signature = vector["signature"].as_str().unwrap();
+        canonical::verify(&public_key, &bytes, signature).unwrap();
+        assert_eq!(
+            app.sign_scope(&request, value, every).signature.as_deref(),
+            Some(signature)
+        );
     }
 }

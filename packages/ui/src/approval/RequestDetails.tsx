@@ -17,7 +17,16 @@ export function RequestDetails({ view, children }: { view: ApprovalView; childre
           <Consequence view={view} />
         </p>
         {view.request.grant?.send && (
-          <code className="rounded-md bg-muted p-2 text-meta break-all">{view.request.grant.send}</code>
+          <>
+            <code
+              className="max-h-24 overflow-y-auto rounded-md bg-muted p-2 text-meta break-all"
+              tabIndex={0}
+              data-testid="approval-address"
+            >
+              {view.request.grant.send}
+            </code>
+            <p className="text-meta text-ink-secondary">Query values, headers and the request body aren’t shown.</p>
+          </>
         )}
       </header>
       <Warnings view={view} />

@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use super::secret::Secret;
 use super::wire::{Credential, Grant, Request, ValueSource};
 
-const DOMAIN: &str = "mainframe.credential.approval.v3";
+const DOMAIN: &str = "mainframe.credential.approval.v4";
 
 fn value_text(source: ValueSource, value: Option<&Secret>) -> String {
     match source {
@@ -55,7 +55,7 @@ fn grant_parts(grant: Option<&Grant>) -> [String; 9] {
 }
 
 /// `value` is the one entered in the window, for a request that asks for it.
-pub fn approval_bytes(request: &Request, value: Option<&Secret>) -> Vec<u8> {
+pub fn approval_bytes(request: &Request, value: Option<&Secret>, every_session: bool) -> Vec<u8> {
     let sender = request.value_from.as_ref();
     let head = [
         DOMAIN.to_string(),
@@ -78,7 +78,14 @@ pub fn approval_bytes(request: &Request, value: Option<&Secret>) -> Vec<u8> {
         .chain(stored)
         .chain(grant_parts(request.grant.as_ref()))
         .chain([text(request.new_public_key.as_ref())])
-        .chain(request.grant.as_ref().and_then(|g| g.send.clone()))
+        .chain([
+            text(request.grant.as_ref().and_then(|g| g.send.as_ref())),
+            if every_session {
+                "every_session".into()
+            } else {
+                String::new()
+            },
+        ])
     {
         // An answer of the daemon is capped far below 4 GiB.
         let length = u32::try_from(part.len()).unwrap_or(u32::MAX);

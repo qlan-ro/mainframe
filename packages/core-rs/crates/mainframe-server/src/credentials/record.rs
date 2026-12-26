@@ -8,6 +8,7 @@ impl CredentialService {
     pub(super) async fn record(
         &self,
         fields: CheckedFields,
+        request_id: String,
     ) -> Result<Option<CredentialGrant>, CredentialFailure> {
         self.query(move |db| {
             let db = db.connection();
@@ -34,6 +35,7 @@ impl CredentialService {
             Ok(Some(credential_grants::insert_for(
                 db,
                 &new,
+                request_id,
                 grant.target.as_deref(),
             )?))
         })

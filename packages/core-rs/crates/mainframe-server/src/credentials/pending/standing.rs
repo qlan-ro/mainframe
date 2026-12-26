@@ -22,12 +22,22 @@ impl PendingRequests {
     pub(in crate::credentials) fn standing(
         &self,
         change: &Change,
+        target: &str,
         now_ms: i64,
     ) -> Option<Standing> {
         let mut entries = self.current(now_ms);
         let mut same: Vec<_> = entries
             .values_mut()
-            .filter(|entry| entry.change == *change)
+            .filter(|entry| {
+                entry.change == *change
+                    && entry
+                        .request
+                        .fields
+                        .grant
+                        .as_ref()
+                        .and_then(|grant| grant.target.as_deref())
+                        == Some(target)
+            })
             .collect();
         if same.iter().any(|entry| entry.waits(now_ms)) {
             return Some(Standing::Waiting);
@@ -39,6 +49,13 @@ impl PendingRequests {
             entry.told = true;
         }
         end
+    }
+
+    pub(in crate::credentials) fn spent(&self, grant_id: &str, now_ms: i64) {
+        // A retry after the tool timeout can consume the grant before it polls the decision.
+        if let Some(entry) = self.current(now_ms).get_mut(grant_id) {
+            entry.told = true;
+        }
     }
 
     /// Ends every undecided request of the chat without telling its agent, so

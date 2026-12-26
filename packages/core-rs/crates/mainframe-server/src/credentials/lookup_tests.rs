@@ -16,6 +16,7 @@ impl World {
             project_id: self.project.clone(),
             url: url(&format!("https://{HOST}/v1/items")),
             method: Method::GET,
+            target: None,
         }
     }
 

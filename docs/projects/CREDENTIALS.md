@@ -67,24 +67,25 @@ A worker added over SSH runs as a service apart from the user's desktop session,
 
 ## Grants
 
-A grant names a project or a bot, an access level and a duration.
+A new credential has no grants. Each grant limits access to one credential on one worker.
 
 | Duration | Grantee | Holds for |
 |---|---|---|
-| `once` | project or bot, with `chatId` | one handed-out value in that chat |
+| `once` | project or bot, with `chatId` | one use in that chat, restricted to the approved request for agent calls |
 | `chat` | project or bot, with `chatId` | that chat |
 | `always` | bot | every chat of that bot in its project |
+| `always` | `every_session`, with the credential id | eligible sessions across all projects on the worker, including private bots and delegated tasks |
 
-A project cannot receive a grant for a bot's chat: that is refused with `invalid_grant`, and the bot has to be named instead. A bot's chat uses the bot's grants only.
+The daemon checks the chat's current owner. A project grant cannot cover a bot's chat. A private bot can use its own grants and every-session grants. Delegated children inherit no grants from their parent. A project grant can name the child, in which case the window marks it as delegated. Shared bots cannot use credential tools.
 
-A new credential has no grants. The daemon works out from its own records which bot a chat belongs to, and a caller that claims another one gets nothing. A delegated child chat belongs to no bot, so it never inherits a grant. A project grant can name one, and the request then says `delegated: true`. The coordinator is a bot like any other and cannot use a specialist's grant. A grant to a removed bot has no effect. A shared bot on a project worker cannot receive one yet. Every use reads the records again, so a removal counts from the next request. Replacing a value keeps the grants.
+The daemon checks grants again after reading the secret. Revoke a grant in Settings to stop further use. Changing sites or access removes all grants. Replacing the value preserves them.
 
 ## Requests and approvals
 
 Adding, renaming or replacing a value, changing the hosts or the access, creating a grant and replacing the signing key each take two steps.
 
 1. Anyone may ask: `POST /api/credentials/requests` with `{"change": …, "value"?: …}`. The daemon checks the change and answers with a pending request: `id`, `nonce`, `createdAt`, `expiresAt` (epoch milliseconds) and the checked fields.
-2. The Mac app shows those fields and signs them: `POST /api/credentials/requests/{id}/approve` with `{"keyId", "signature", "value"?}`.
+2. The Mac app shows those fields and signs them: `POST /api/credentials/requests/{id}/approve` with `{"keyId", "signature", "value"?, "everySession"?}`.
 
 `change.action` is one of:
 
@@ -97,7 +98,7 @@ Adding, renaming or replacing a value, changing the hosts or the access, creatin
 | `grant` | `credentialId`, `grantee: {kind, id}`, `access`, `duration`, `chatId?` |
 | `replace_key` | `publicKey` |
 
-The checked fields are `workerId`, `action`, `credential: {id, name, previousName, purpose, hosts, access}`, `value`, `valueFrom: {deviceId, deviceName}`, `storage`, `grant: {grantee, granteeName, projectId, projectName, access, duration, chatId, delegated}` and `newPublicKey`. `credential` is what the change leaves behind: the new name, hosts and access. Show all of them, with these in particular:
+The checked fields are `workerId`, `action`, `credential: {id, name, previousName, purpose, hosts, access}`, `value`, `valueFrom: {deviceId, deviceName}`, `storage`, `grant: {grantee, granteeName, projectId, projectName, access, duration, chatId, delegated, send}` and `newPublicKey`. `credential` is what the change leaves behind: the new name, hosts and access. Show all of them, with these in particular:
 
 - `workerId` is the daemon the change is for, the same id `GET /api/credentials/status` answers. Show the name the app knows that worker by.
 - `previousName` is set for `rename` only. Show both names.
@@ -105,6 +106,9 @@ The checked fields are `workerId`, `action`, `credential: {id, name, previousNam
 - `projectId` and `projectName` are the project a grant is for, or the one its bot belongs to. Two projects may each have a bot of the same name.
 - `valueFrom` is the paired device that sent a `held` value, otherwise null. Show its name.
 - `grant.delegated` is true when the chat works on a task that another chat delegated to it. Say so.
+- Only the daemon can set `grant.send`. Show the method and address, masking query values. Keep the access level, delegated task warning and scope visible while the address scrolls. Tell the person that query values, headers and body are hidden.
+
+The request API accepts only `project` and `bot` grantees. Only an agent request with a send preview can offer **Allow in every session**. Choosing it signs `everySession: true` alongside the original request. The daemon records an `always` grant with grantee kind `every_session` and the approved access level. **Allow once** leaves the scope field empty in the signature.
 
 The names of bots, projects and devices are chosen elsewhere. The daemon removes invisible and direction-changing characters from them here and shows other spaces as ordinary ones. If nothing is left, the name is the id.
 
@@ -178,11 +182,13 @@ The code is in `packages/app-tauri/src-tauri/src/credential_approval`, the page 
 
 The signature is Ed25519 over the bytes below, in standard base64 with padding. Build them from the fields on screen.
 
-Write 26 fields in this order. Each is its length in bytes as an unsigned 32-bit big-endian number, followed by its UTF-8 bytes. There is no separator and nothing after the last field. A field that does not apply is empty: length 0, no bytes. Do not normalize or trim any text.
+Update the Mac app and daemon together. A v3 and a v4 peer cannot verify each other’s approvals. There is no fallback.
+
+Write 28 fields in this order. Each is its length in bytes as an unsigned 32-bit big-endian number, followed by its UTF-8 bytes. There is no separator and nothing after the last field. A field that does not apply is empty: length 0, no bytes. Do not normalize or trim any text.
 
 | # | Field | Content |
 |---|---|---|
-| 1 | domain | `mainframe.credential.approval.v3` |
+| 1 | domain | `mainframe.credential.approval.v4` |
 | 2 | request | `id` |
 | 3 | nonce | `nonce`, as the 64 characters received |
 | 4 | expiry | `expiresAt`, in decimal digits |
@@ -208,6 +214,8 @@ Write 26 fields in this order. Each is its length in bytes as an unsigned 32-bit
 | 24 | chat | `grant.chatId` |
 | 25 | delegated chat | `delegated` when `grant.delegated` is true, otherwise empty |
 | 26 | new key | `newPublicKey` |
+| 27 | preview | `grant.send` or empty |
+| 28 | scope | `every_session` when `everySession` is true, otherwise empty |
 
 The digest in field 13 is never sent. The daemon computes it from the value it received.
 
@@ -218,85 +226,7 @@ The private key seed is the 32 bytes `00 01 02 … 1f`. It is public, so never u
 - `publicKey`: `A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=`
 - `keyId`: `56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c`
 
-An approval that creates a credential with the value `example-value`:
-
-```json
-{
-  "id": "req-1",
-  "nonce": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
-  "expiresAt": 1766000600000,
-  "workerId": "worker-1",
-  "action": "create",
-  "credential": {
-    "id": "cred-1",
-    "name": "Büro API",
-    "previousName": null,
-    "purpose": "agent",
-    "hosts": ["api.example.com", "files.example.com"],
-    "access": "read_write"
-  },
-  "value": "with_approval",
-  "valueFrom": null,
-  "storage": "keychain",
-  "grant": null,
-  "newPublicKey": null
-}
-```
-
-Field 13 is `sha256:818e58a60e89a101edc08fc72f666d4e10706c74fb208c60b95c25b927aa16bc`. The canonical bytes in hex, 374 of them:
-
-```text
-000000206d61696e6672616d652e63726564656e7469616c2e617070726f76616c2e7633000000057265712d3100000040303031313232333334343535363637373838393961616262636364646565666630303131323233333434353536363737383839396161626263636464656566660000000d3137363630303036303030303000000008776f726b65722d310000000663726561746500000006637265642d310000000942c3bc726f2041504900000000000000056167656e74000000216170692e6578616d706c652e636f6d0a66696c65732e6578616d706c652e636f6d0000000a726561645f7772697465000000477368613235363a38313865353861363065383961313031656463303866633732663636366434653130373036633734666232303863363062393563323562393237616131366263000000086b6579636861696e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
-```
-
-The signature:
-
-```text
-lZ+2lhyeryaZW5eW3wOAqi0ZrbO7WyMjtSRZDWsC0GjPKtTCyOzz3G6uzJT+c+rKjptbRJtReltC0IimziasAw==
-```
-
-A second vector covers the grant fields. It has the same request id, nonce, expiry, worker and credential, with `"action": "grant"`, `"value": "none"`, `"storage": null` and this grant:
-
-```json
-{
-  "grantee": { "kind": "bot", "id": "bot-1" },
-  "granteeName": "Finch",
-  "projectId": "project-1",
-  "projectName": "Website",
-  "access": "read",
-  "duration": "chat",
-  "chatId": "chat-1",
-  "delegated": true
-}
-```
-
-```text
-000000206d61696e6672616d652e63726564656e7469616c2e617070726f76616c2e7633000000057265712d3100000040303031313232333334343535363637373838393961616262636364646565666630303131323233333434353536363737383839396161626263636464656566660000000d3137363630303036303030303000000008776f726b65722d31000000056772616e7400000006637265642d310000000942c3bc726f2041504900000000000000056167656e74000000216170692e6578616d706c652e636f6d0a66696c65732e6578616d706c652e636f6d0000000a726561645f77726974650000000000000000000000000000000000000003626f7400000005626f742d310000000546696e63680000000970726f6a6563742d3100000007576562736974650000000472656164000000046368617400000006636861742d310000000964656c65676174656400000000
-```
-
-```text
-0uvMaTvpneD23ENIFDJkduR/JEgBc7y80W9Q1w5YZOTCGenHB4G3Bua0Gy1OwMpjM/VwL6V5VPUamDV4j/5TAw==
-```
-
-A third vector is a rename: the same request again with `"action": "rename"`, `"previousName": "Old API"`, `"value": "none"`, `"storage": null` and `"grant": null`.
-
-```text
-000000206d61696e6672616d652e63726564656e7469616c2e617070726f76616c2e7633000000057265712d3100000040303031313232333334343535363637373838393961616262636364646565666630303131323233333434353536363737383839396161626263636464656566660000000d3137363630303036303030303000000008776f726b65722d310000000672656e616d6500000006637265642d310000000942c3bc726f20415049000000074f6c6420415049000000056167656e74000000216170692e6578616d706c652e636f6d0a66696c65732e6578616d706c652e636f6d0000000a726561645f77726974650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
-```
-
-```text
-HX20Tc6rBNBg097uDWdGsrU46pjnH+qo0vQAYNo/IxPBVUxXTGYJmKaCdZ0CaHOSRjnlWFu/mkktdAbZlQzbAg==
-```
-
-A fourth vector is a value from the phone: the same request with `"action": "replace_value"`, `"value": "held"`, `"valueFrom": { "deviceId": "device-1", "deviceName": "Phone" }`, `"storage": "keychain"`, `"previousName": null` and `"grant": null`.
-
-```text
-000000206d61696e6672616d652e63726564656e7469616c2e617070726f76616c2e7633000000057265712d3100000040303031313232333334343535363637373838393961616262636364646565666630303131323233333434353536363737383839396161626263636464656566660000000d3137363630303036303030303000000008776f726b65722d310000000d7265706c6163655f76616c756500000006637265642d310000000942c3bc726f2041504900000000000000056167656e74000000216170692e6578616d706c652e636f6d0a66696c65732e6578616d706c652e636f6d0000000a726561645f77726974650000000468656c64000000086b6579636861696e000000086465766963652d310000000550686f6e6500000000000000000000000000000000000000000000000000000000000000000000000000000000
-```
-
-```text
-vMvY0djaDfmlmpMhOmLopkoNcBejADgKAEj3+k47XA3SOXzrZLOZfv+I7jyH2IxvPlRtyyLPc7OHS8BJS735Cg==
-```
+Both implementations read the [shared v4 test vectors](credential-approval-v4.json). Each has the canonical bytes in hex and an Ed25519 signature in base64. They cover creation with `example-value`, a delegated bot grant, a rename, a held replacement value and both answers to the same agent request. The last two use `GET https://api.example.com/items?key=***` as the preview. Only field 28 differs.
 
 ## The agent tools
 
@@ -314,7 +244,9 @@ Every chat has them on the `mainframe` MCP server, except a shared bot's: other 
 | `auth` | Where the value goes. `{"type": "bearer"}` is the default. `{"type": "basic", "username"?}` sends the value as the password, or as the whole pair without `username`. `{"type": "header", "name", "prefix"?}` uses another header. |
 | `timeoutMs` | How long to wait for an approval, 10 minutes by default. |
 
-**Approval.** If no grant covers the call, the daemon asks for one with the duration `chat`: for the bot when the chat belongs to one, otherwise for the project. It asks for `read` or `read_write`, whichever the method needs. The same call asks only once while it waits. Each call waits up to 20 seconds and then answers `waiting_for_approval` with `remainingMs`, and nothing was sent. After a decline the next call fails with `credential_refused`. After an expiry it fails with `approval_expired`, which says that nobody answered and the user may not have seen the request. The call after that asks again. An `always` grant for a bot is made in Settings, on the credential's **Who can use it** list: **Allow in every chat** on the bot's row asks for it, and the approval window signs it like any other grant. The row exists once a request of that bot was approved.
+**Approval.** Without a matching grant the daemon asks for one use by the chat’s bot or project, with the access the method needs. It keeps a digest of the method, full normalized URL, headers, body and authentication options with the request. This digest stays on the worker. A different payload needs its own approval, even when both previews look alike.
+
+The call waits up to 20 seconds. A `waiting_for_approval` reply includes `remainingMs` and means nothing was sent. Retry the same call to use a late approval. A decline returns `credential_refused`, and expiry returns `approval_expired`. A further attempt asks again. A signed every-session approval also settles pending requests it covers in other chats.
 
 **Where the request goes.** Only to a public address. The daemon refuses a private, local or reserved one, also when a public name points to it, and connects to the address it checked. That holds even if the user put a private address among the hosts. It uses no proxy. A redirect is not followed: the agent gets the status and the `location`, and the next hop is a new call with all checks.
 
@@ -408,7 +340,7 @@ Besides [the checks every route has](../API-REFERENCE.md#authentication), which 
 | `POST /api/credentials/requests` | `{change: CredentialChange, value?: string}`; `value` with a device token only | `CredentialRequest` |
 | `GET /api/credentials/requests/{id}` | | `CredentialRequest` |
 | `DELETE /api/credentials/requests/{id}` | | none; declines |
-| `POST /api/credentials/requests/{id}/approve` | `{keyId: string, signature: string, value?: string}` | `{credential: Credential \| null, grant: CredentialGrant \| null}` |
+| `POST /api/credentials/requests/{id}/approve` | `{keyId: string, signature: string, everySession?: boolean, value?: string}` | `{credential: Credential \| null, grant: CredentialGrant \| null}` |
 | `DELETE /api/credentials/{id}` | | none |
 | `GET /api/credentials/{id}/grants` | | `CredentialGrant[]` |
 | `DELETE /api/credentials/{id}/grants/{grant}` | | none |
@@ -419,7 +351,8 @@ There is no route that renames without a signature. Use a `rename` request.
 type Purpose = 'agent' | 'automation' | 'voice';
 type Access = 'read' | 'read_write';
 type Duration = 'once' | 'chat' | 'always';
-type Grantee = { kind: 'project' | 'bot'; id: string };
+type RequestedGrantee = { kind: 'project' | 'bot'; id: string };
+type Grantee = RequestedGrantee | { kind: 'every_session'; id: string };
 
 interface Credential {
   id: string;
@@ -446,7 +379,7 @@ type CredentialChange =
   | { action: 'rename'; credentialId: string; name: string }
   | { action: 'replace_value'; credentialId: string }
   | { action: 'change_rules'; credentialId: string; hosts: string[]; access: Access }
-  | { action: 'grant'; credentialId: string; grantee: Grantee; access: Access; duration: Duration; chatId?: string }
+  | { action: 'grant'; credentialId: string; grantee: RequestedGrantee; access: Access; duration: Duration; chatId?: string }
   | { action: 'replace_key'; publicKey: string };
 
 interface CredentialRequest {
@@ -468,7 +401,7 @@ interface CredentialRequest {
   valueFrom: { deviceId: string; deviceName: string } | null; // set for held
   storage: 'keychain' | 'plaintext' | null; // set for create and replace_value
   grant: {
-    grantee: Grantee;
+    grantee: RequestedGrantee;
     granteeName: string;
     projectId: string;
     projectName: string;
@@ -476,6 +409,7 @@ interface CredentialRequest {
     duration: Duration;
     chatId: string | null;
     delegated: boolean;
+    send: string | null;
   } | null; // set for grant
   newPublicKey: string | null; // set for replace_key
 }

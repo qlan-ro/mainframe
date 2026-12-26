@@ -177,17 +177,15 @@ impl Desk {
         let key = self
             .key_for_unchanged(&worker, &request)
             .map_err(|failure| self.end(request_id, failure))?;
-        let mut bytes = approval_bytes(&request, value.as_ref());
-        if every_session {
-            if !request
+        if every_session
+            && !request
                 .grant
                 .as_ref()
                 .is_some_and(|g| g.send.is_some() && g.duration == super::wire::Duration::Once)
-            {
-                return Err(Failure::Changed);
-            }
-            bytes.extend_from_slice(b"every_session");
+        {
+            return Err(Failure::Changed);
         }
+        let bytes = approval_bytes(&request, value.as_ref(), every_session);
         let approval = Approval {
             every_session,
             key_id: key.id(),

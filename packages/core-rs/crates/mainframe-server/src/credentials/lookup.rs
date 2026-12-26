@@ -21,6 +21,7 @@ pub struct Lookup {
     /// The full address the request goes to.
     pub url: Url,
     pub method: Method,
+    pub(crate) target: Option<String>,
 }
 
 /// Why no value is handed out.
@@ -81,11 +82,15 @@ impl CredentialService {
         // keychain can take as long as a prompt, and a grant removed or used
         // up meanwhile must not count. The id, not the name, says whose value
         // was read.
+        let pending = self.pending.clone();
         self.query(move |db| {
             let found = records::find(db.connection(), &credential.id)?;
             let allowed = authorize(db, found, &lookup)?;
             if let Ok((credential, grant)) = &allowed {
                 record_use(db, credential, grant)?;
+                if grant.duration == GrantDuration::Once {
+                    pending.spent(&grant.id, mainframe_types::time::now_ms());
+                }
             }
             Ok(allowed.map(|_| ()))
         })
@@ -99,11 +104,6 @@ pub(super) fn is_allowed_address(credential: &CredentialRecord, url: &Url) -> bo
 }
 
 type Allowed = (CredentialRecord, CredentialGrant);
-
-pub(crate) fn target(method: &Method, url: &Url) -> String {
-    use sha2::{Digest, Sha256};
-    hex::encode(Sha256::digest(format!("{method} {url}")))
-}
 
 fn authorize(
     db: &DatabaseManager,
@@ -126,14 +126,9 @@ fn authorize(
     let Some(chat) = chat else {
         return Ok(Err(Refusal::NoGrant));
     };
-    let grant = credential_grants::usable_for(
-        db,
-        &credential.id,
-        &chat,
-        Some(&target(&asked.method, &asked.url)),
-    )?
-    .into_iter()
-    .find(|grant| grant.access.allows_method(method));
+    let grant = credential_grants::usable_for(db, &credential.id, &chat, asked.target.as_deref())?
+        .into_iter()
+        .find(|grant| grant.access.allows_method(method));
     if let Some(grant) = grant {
         return Ok(Ok((credential, grant)));
     }

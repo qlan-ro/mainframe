@@ -81,7 +81,7 @@ async fn a_chat_asks_once_and_sends_after_the_approval() {
     let (chat, waiting) = (agent.world.chat.clone(), Approval::Waiting);
     assert!(!agent.sends(&chat, "GET").await);
     assert_eq!(agent.asks(&chat, "GET").await, waiting);
-    assert_eq!(agent.asks(&chat, "HEAD").await, waiting);
+    assert_eq!(agent.asks(&chat, "GET").await, waiting);
     assert_eq!(agent.world.service.requests().len(), 1);
     assert!(agent.server.got().is_empty());
 
@@ -153,7 +153,7 @@ async fn a_request_nobody_answers_stops_waiting_and_is_told_as_expired() {
     let told = Arc::new(Told::default());
     service.attach_attention(told.clone());
     agent.asks(&chat, "GET").await;
-    agent.asks(&chat, "HEAD").await;
+    agent.asks(&chat, "GET").await;
     assert_eq!(service.waiting_chats(), HashSet::from([chat.clone()]));
 
     tokio::time::pause();

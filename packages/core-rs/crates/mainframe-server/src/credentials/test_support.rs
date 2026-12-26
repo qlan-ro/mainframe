@@ -46,10 +46,7 @@ impl Signer {
         every_session: bool,
     ) -> Approval {
         let value = value.map(|value| SecretValue::new(value.into()));
-        let mut bytes = approval_bytes(request, value.as_ref());
-        if every_session {
-            bytes.extend_from_slice(b"every_session");
-        }
+        let bytes = approval_bytes(request, value.as_ref(), every_session);
         let signature = self.0.sign(&bytes);
         Approval {
             every_session,

@@ -122,14 +122,15 @@ pub fn grantee_details(
         .optional()?)
 }
 
-/// Stores the grant in place of one with the same grantee, duration and chat.
+/// Stores the grant in place of one with the same grantee, duration, chat and target.
 pub fn insert(db: &Connection, new: &NewGrant<'_>) -> Result<CredentialGrant, DbError> {
-    insert_for(db, new, None)
+    insert_for(db, new, nanoid::nanoid!(), None)
 }
 
 pub fn insert_for(
     db: &Connection,
     new: &NewGrant<'_>,
+    id: String,
     target: Option<&str>,
 ) -> Result<CredentialGrant, DbError> {
     let (project, bot) = match new.grantee.kind {
@@ -137,17 +138,17 @@ pub fn insert_for(
         GranteeKind::Project => (Some(&new.grantee.id), None),
         GranteeKind::Bot => (None, Some(&new.grantee.id)),
     };
-    let id = nanoid::nanoid!();
     let tx = db.unchecked_transaction()?;
     tx.execute(
         "DELETE FROM credential_grants WHERE credential_id = ?1 AND project_id IS ?2
-         AND bot_id IS ?3 AND duration = ?4 AND chat_id IS ?5",
+         AND bot_id IS ?3 AND duration = ?4 AND chat_id IS ?5 AND target IS ?6",
         params![
             new.credential_id,
             project,
             bot,
             SqlEnum(new.duration),
-            new.chat_id
+            new.chat_id,
+            target
         ],
     )?;
     tx.execute(

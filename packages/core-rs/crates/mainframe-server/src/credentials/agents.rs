@@ -1,13 +1,13 @@
 //! Credentials as the agent of one chat may use them. Which project and bot
 //! the chat belongs to is read from the database, never taken from the agent.
 
+use crate::credential_http::Outgoing;
 use mainframe_automations::credentials::SecretValue;
 use mainframe_db::credential_grants::{self, ChatIdentity};
 use mainframe_db::credentials as records;
 use mainframe_orchestration::ports::UsableCredential;
 use mainframe_types::credential::{CredentialAccess, GrantDuration, Grantee, GranteeKind};
 use mainframe_types::time::now_ms;
-use reqwest::{Method, Url};
 
 use super::pending::Standing;
 use super::{Change, CredentialFailure, CredentialService, Lookup, Refusal};
@@ -60,8 +60,7 @@ impl CredentialService {
         &self,
         chat_id: &str,
         credential: &str,
-        url: &Url,
-        method: &Method,
+        request: &Outgoing,
     ) -> Result<SecretValue, Refusal> {
         let chat = self.identity(chat_id).await?.ok_or(Refusal::NoGrant)?;
         self.resolve(Lookup {
@@ -69,8 +68,9 @@ impl CredentialService {
             chat_id: chat.chat_id,
             bot_id: chat.bot_id,
             project_id: chat.project_id,
-            url: url.clone(),
-            method: method.clone(),
+            url: request.url.clone(),
+            method: request.method.clone(),
+            target: Some(request.target.clone()),
         })
         .await
     }
@@ -106,7 +106,7 @@ impl CredentialService {
         // An approval uses its request up before it stores the grant, and holds
         // this meanwhile. It also keeps two calls from asking twice.
         let _turn = self.changes.lock().await;
-        if let Some(standing) = self.pending.standing(&change, now_ms()) {
+        if let Some(standing) = self.pending.standing(&change, &send.1, now_ms()) {
             return Ok(standing);
         }
         self.ask_for(change, None, Some(send)).await?;

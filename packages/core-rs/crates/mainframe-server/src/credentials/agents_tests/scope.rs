@@ -94,3 +94,115 @@ async fn every_session_survives_restart_but_not_changed_rules_or_deletion() {
     w.credential("Example").await;
     assert!(!agent.sends(&w.finch.1, "GET").await);
 }
+
+#[tokio::test]
+async fn parallel_requests_only_consume_their_own_decisions() {
+    let agent = Agent::new().await;
+    let w = &agent.world;
+    let first = Agent::call("GET");
+    let mut second = first.clone();
+    second.url.push_str("/two");
+    let ask = |call: &CredentialCall| agent.tools.ask(&w.chat, call);
+    assert_eq!(ask(&first).await.unwrap(), Approval::Waiting);
+    let request = w.service.requests().remove(0);
+    assert_eq!(ask(&second).await.unwrap(), Approval::Waiting);
+    assert_eq!(agent.asks(&w.chat, "HEAD").await, Approval::Waiting);
+    let signed = w.app.sign(&request, None);
+    w.service.approve(&request.id, signed).await.unwrap();
+    assert_eq!(ask(&second).await.unwrap(), Approval::Waiting);
+    assert_eq!(ask(&first).await.unwrap(), Approval::Approved);
+    assert!(agent.sends(&w.chat, "GET").await);
+    assert!(!agent.sends(&w.chat, "GET").await);
+    assert_eq!(w.service.requests().len(), 2);
+}
+
+#[tokio::test]
+async fn retry_after_the_wait_consumes_the_approval_with_the_send() {
+    let agent = Agent::new().await;
+    let chat = &agent.world.chat;
+    agent.asks(chat, "DELETE").await;
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(21)).await;
+    tokio::time::resume();
+    agent.approve().await;
+    assert!(agent.sends(chat, "DELETE").await);
+    assert!(!agent.sends(chat, "DELETE").await);
+    assert_eq!(agent.asks(chat, "DELETE").await, Approval::Waiting);
+    assert_eq!(agent.world.service.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn changed_payload_requires_fresh_approval() {
+    use mainframe_orchestration::ports::CredentialAuth;
+    let agent = Agent::new().await;
+    let chat = &agent.world.chat;
+    let original = Agent::call("POST");
+    agent.tools.ask(chat, &original).await.unwrap();
+    agent.approve().await;
+    let mut headers = original.clone();
+    headers.headers.insert("x-action".into(), "publish".into());
+    let mut body = original.clone();
+    body.body = Some("different".into());
+    let mut auth = original.clone();
+    auth.auth = CredentialAuth::Basic { username: None };
+    for changed in [headers, body, auth] {
+        assert_eq!(
+            agent.tools.send(chat, changed.clone()).await.unwrap(),
+            Sent::NeedsApproval
+        );
+        assert_eq!(
+            agent.tools.ask(chat, &changed).await.unwrap(),
+            Approval::Waiting
+        );
+    }
+    assert!(agent.sends(chat, "POST").await);
+    assert_eq!(agent.world.service.requests().len(), 3);
+}
+
+#[tokio::test]
+async fn two_approved_methods_can_both_send_once() {
+    let agent = Agent::new().await;
+    let chat = &agent.world.chat;
+    agent.asks(chat, "GET").await;
+    agent.approve().await;
+    assert_eq!(agent.asks(chat, "HEAD").await, Approval::Waiting);
+    agent.approve().await;
+    assert!(agent.sends(chat, "GET").await);
+    assert!(agent.sends(chat, "HEAD").await);
+    assert!(!agent.sends(chat, "HEAD").await);
+    assert!(!agent.sends(chat, "GET").await);
+}
+
+#[tokio::test]
+async fn an_every_session_grant_settles_other_waiting_chats() {
+    let agent = Agent::new().await;
+    let w = &agent.world;
+    agent.asks(&w.chat, "GET").await;
+    let request = w.service.requests().remove(0);
+    agent.asks(&w.finch.1, "HEAD").await;
+    agent.asks(&w.atlas.1, "DELETE").await;
+    let approval = w.app.sign_scope(&request, None, true);
+    w.service.approve(&request.id, approval).await.unwrap();
+    assert_eq!(agent.asks(&w.finch.1, "HEAD").await, Approval::Approved);
+    assert!(agent.sends(&w.finch.1, "HEAD").await);
+    assert_eq!(
+        w.service.waiting_chats(),
+        HashSet::from([w.atlas.1.clone()])
+    );
+}
+
+#[tokio::test]
+async fn preview_keeps_only_query_names_and_never_query_values() {
+    let agent = Agent::new().await;
+    let mut call = Agent::call("POST");
+    call.url
+        .push_str("?_method=delete&arg=a%26b&arg=two#ignored");
+    agent.tools.ask(&agent.world.chat, &call).await.unwrap();
+    let grant = agent.approve().await;
+    assert_eq!(
+        grant.send,
+        Some(format!(
+            "POST https://{HOST}/v1/items?_method=***&arg=***&arg=***"
+        ))
+    );
+}

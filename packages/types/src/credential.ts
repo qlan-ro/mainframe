@@ -26,7 +26,7 @@ export interface CredentialGrantee {
   id: string;
 }
 
-/** `once` and `chat` name one chat. `always` is for a bot only. */
+/** `once` and `chat` name one chat. `always` covers one bot or every session. */
 export type CredentialGrantDuration = 'once' | 'chat' | 'always';
 
 export interface CredentialGrant {
@@ -69,7 +69,7 @@ export type CredentialChange =
   | {
       action: 'grant';
       credentialId: string;
-      grantee: CredentialGrantee;
+      grantee: { kind: 'project' | 'bot'; id: string };
       access: CredentialAccess;
       duration: CredentialGrantDuration;
       chatId?: string;
@@ -117,6 +117,7 @@ export interface CredentialRequest {
 export interface CredentialApproval {
   keyId: string;
   signature: string;
+  everySession?: boolean;
   /** Only for a request whose `value` is `with_approval`. */
   value?: string;
 }

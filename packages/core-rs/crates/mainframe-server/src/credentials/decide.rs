@@ -170,10 +170,8 @@ impl CredentialService {
             return Err(CredentialFailure::SignatureMissing);
         };
         let public_key = self.key_named(key_id).await?;
-        let mut bytes = canonical::approval_bytes(request, approval.value.as_ref());
-        if approval.every_session {
-            bytes.extend_from_slice(b"every_session");
-        }
+        let bytes =
+            canonical::approval_bytes(request, approval.value.as_ref(), approval.every_session);
         canonical::verify(&public_key, &bytes, signature)?;
         Ok(key_id.clone())
     }
@@ -201,7 +199,7 @@ impl CredentialService {
                 None
             }
             Action::Rename | Action::ChangeRules | Action::Grant | Action::ReplaceKey => {
-                self.record(current).await?
+                self.record(current, request.id.clone()).await?
             }
         };
         tracing::info!(
