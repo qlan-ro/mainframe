@@ -151,7 +151,7 @@ function AccountMenu({
   );
 }
 
-function useProblems(actions: ReturnType<typeof useAccountActions>, ended: boolean) {
+function useProblems(actions: ReturnType<typeof useAccountActions>, { ended, name }: ReturnType<typeof useIdentity>) {
   const statusOf = useDaemonStatus();
   const { target } = useActiveDaemon();
   const status = statusOf(target.id);
@@ -165,14 +165,6 @@ function useProblems(actions: ReturnType<typeof useAccountActions>, ended: boole
     if (statusOf(worker.id) === 'needs-repair')
       problems.push({ text: 'Pair ' + worker.label + ' again', fix: () => actions.choose(worker, true) });
   }
-  return { status, problems };
-}
-
-export function AccountButton({ selected }: { selected: boolean }) {
-  const actions = useAccountActions();
-  const identity = useIdentity();
-  const { name, ended } = identity;
-  const { status, problems } = useProblems(actions, ended);
   const issue = problems.length > 1 ? { text: problems.length + ' things need you', fix: settings } : problems[0];
   const label = [
     'Account and workers',
@@ -181,6 +173,13 @@ export function AccountButton({ selected }: { selected: boolean }) {
   ]
     .filter(Boolean)
     .join(' · ');
+  return { status, issue, label };
+}
+
+export function AccountButton({ selected }: { selected: boolean }) {
+  const actions = useAccountActions();
+  const identity = useIdentity();
+  const { status, issue, label } = useProblems(actions, identity);
   return (
     <>
       {issue && (
@@ -208,16 +207,7 @@ export function AccountButton({ selected }: { selected: boolean }) {
               aria-pressed={selected}
               className={cn('text-muted-foreground', selected && 'bg-chrome-chip hover:bg-chrome-chip')}
             >
-              {name ? (
-                <span
-                  data-testid="sidebar-account-initial"
-                  className="flex size-5 items-center justify-center rounded-full bg-accent-fill text-xs font-semibold text-primary-foreground"
-                >
-                  {Array.from(name)[0]?.toUpperCase()}
-                </span>
-              ) : (
-                <CircleUserRound aria-hidden className="size-4" />
-              )}
+              <Avatar name={identity.name} />
               <span className="sr-only" aria-label={DAEMON_STATUS[status].label} />
             </Button>
           </PopoverTrigger>
@@ -226,5 +216,18 @@ export function AccountButton({ selected }: { selected: boolean }) {
       </Popover>
       {actions.dialogs}
     </>
+  );
+}
+
+function Avatar({ name }: { name?: string }) {
+  return name ? (
+    <span
+      data-testid="sidebar-account-initial"
+      className="flex size-5 items-center justify-center rounded-full bg-accent-fill text-xs font-semibold text-primary-foreground"
+    >
+      {Array.from(name)[0]?.toUpperCase()}
+    </span>
+  ) : (
+    <CircleUserRound aria-hidden className="size-4" />
   );
 }

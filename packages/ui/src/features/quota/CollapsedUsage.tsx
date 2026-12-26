@@ -27,27 +27,7 @@ export function CollapsedUsage({ items, now, picker }: { items: UsageWindow[]; n
         .join(' '),
     )
     .join(', ');
-  if (picker)
-    return (
-      <span title={label} className="flex min-w-0 flex-1 items-center gap-3 text-xs tabular-nums">
-        <span className="sr-only">{label}</span>
-        {items.map((item) => (
-          <span key={item.key} aria-hidden className="flex min-w-0 flex-1 items-center gap-1">
-            <span className="truncate">{item.label}</span>
-            <Progress
-              value={item.usedPercent}
-              className={cn(
-                'h-1 min-w-5 flex-1 bg-foreground/15',
-                item.usedPercent >= USAGE_WARNING_PERCENT
-                  ? '*:data-[slot=progress-indicator]:bg-warning'
-                  : '*:data-[slot=progress-indicator]:bg-foreground',
-              )}
-            />
-            <span>{formatUsedPercent(item.usedPercent)}% used</span>
-          </span>
-        ))}
-      </span>
-    );
+  if (picker) return <PickerUsage items={items} label={label} />;
   return (
     <span
       title={label}
@@ -74,6 +54,34 @@ export function CollapsedUsage({ items, now, picker }: { items: UsageWindow[]; n
       >
         {forecast ?? formatRelativeReset(fullest.resetsAt, now)}
       </span>
+    </span>
+  );
+}
+
+function PickerUsage({ items, label }: { items: UsageWindow[]; label: string }) {
+  return (
+    <span
+      title={label}
+      className="flex min-w-0 flex-1 items-center gap-3 text-xs @max-[17rem]/usage:gap-1 tabular-nums"
+    >
+      <span className="sr-only">{label}</span>
+      {items.map((item) => (
+        <span key={item.key} aria-hidden className="flex min-w-0 flex-1 items-center gap-1">
+          <span className="truncate">{item.label}</span>
+          <Progress
+            value={item.usedPercent}
+            className={cn(
+              'h-1 min-w-5 flex-1 @max-[17rem]/usage:hidden bg-foreground/15',
+              item.usedPercent >= USAGE_WARNING_PERCENT
+                ? '*:data-[slot=progress-indicator]:bg-warning'
+                : '*:data-[slot=progress-indicator]:bg-foreground',
+            )}
+          />
+          <span>
+            {formatUsedPercent(item.usedPercent)}%<span className="@max-[17rem]/usage:hidden"> used</span>
+          </span>
+        </span>
+      ))}
     </span>
   );
 }
