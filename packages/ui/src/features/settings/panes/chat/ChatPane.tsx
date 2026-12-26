@@ -1,3 +1,4 @@
+import { LinkSettings } from '../general/LinkSettings';
 import { useId, useState } from 'react';
 import {
   HISTORY_TURNS_MAX,
@@ -101,6 +102,7 @@ export function ChatPane() {
       </section>
       <section className="mt-6 flex flex-col gap-1">
         <h3 className="text-sm font-semibold text-foreground">Transcript</h3>
+        <LinkSettings />
         <HistoryTurnsRow />
         <ToggleRow
           label="Show steps while a turn runs"

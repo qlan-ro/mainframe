@@ -12,9 +12,8 @@ import { getProviderSettings, getGeneralSettings } from '@/lib/api/settings';
 import { refreshAdapters } from '@/store/adapters-seed';
 import { useSettingsStore } from '../../store/settings';
 import { SettingsContent } from './SettingsContent';
-import { SettingsWorker } from './SettingsWorker';
+import { SettingsResults } from './SettingsResults';
 import { LoadError } from './panes/shared/LoadState';
-import { SETTINGS_TABS } from './settings-tabs';
 
 export function SettingsSurface({ port }: { port: number }) {
   const activeTab = useSettingsStore((s) => s.activeTab);
@@ -62,28 +61,27 @@ export function SettingsSurface({ port }: { port: number }) {
     void refreshAdapters(port);
   }, [port]);
 
-  const tab = SETTINGS_TABS.find(({ id }) => id === activeTab);
+  const query = useSettingsStore((s) => s.search.trim().toLowerCase());
 
   return (
     <div data-testid="settings-surface" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div key={query ? 'search' : activeTab} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-6 pt-5 pb-8">
-          <h1 className="mb-4 text-lg font-semibold text-foreground">{tab?.label}</h1>
-          {tab?.perWorker && (
-            <div className="mb-5 border-b border-border pb-4 empty:hidden">
-              <SettingsWorker />
-            </div>
+          {loadFailed &&
+            (query || ['general', 'history', 'notifications', 'providers', 'computer-use'].includes(activeTab)) && (
+              <div className="mb-5">
+                <LoadError
+                  message="Could not load settings. The values below may not be the saved ones."
+                  onRetry={() => setAttempt((n) => n + 1)}
+                  testId="settings-load-retry"
+                />
+              </div>
+            )}
+          {query ? (
+            <SettingsResults query={query} port={port} />
+          ) : (
+            <SettingsContent key={port} port={port} activeTab={activeTab} />
           )}
-          {loadFailed && ['general', 'providers', 'computer-use'].includes(activeTab) && (
-            <div className="mb-5">
-              <LoadError
-                message="Could not load settings. The values below may not be the saved ones."
-                onRetry={() => setAttempt((n) => n + 1)}
-                testId="settings-load-retry"
-              />
-            </div>
-          )}
-          <SettingsContent port={port} />
         </div>
       </div>
     </div>
