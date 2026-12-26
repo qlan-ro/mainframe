@@ -6,7 +6,7 @@ import { useFileNotes, useFileTabNotes, type UseFileNotesResult } from '../use-f
 import { useInlineComments } from '../use-inline-comments';
 
 vi.mock('../use-send-review', () => ({
-  useSendReview: () => vi.fn().mockResolvedValue('sent'),
+  useSendReview: () => vi.fn().mockResolvedValue('held'),
 }));
 
 describe('file notes model', () => {

@@ -12,7 +12,7 @@ vi.mock('@/store/surface-intents', () => ({
   emitSurfaceIntent: vi.fn(),
 }));
 
-const mockSendReview = vi.fn<(reviews: { items: unknown[] }[]) => Promise<'sent' | 'no-session'>>();
+const mockSendReview = vi.fn<(reviews: { items: unknown[] }[]) => Promise<'held' | 'no-session'>>();
 
 vi.mock('../inline-comments/use-send-review', () => ({
   useSendReview: () => mockSendReview,
@@ -59,7 +59,7 @@ function typeDraft(text: string) {
 
 beforeEach(() => {
   mockSendReview.mockReset();
-  mockSendReview.mockResolvedValue('sent');
+  mockSendReview.mockResolvedValue('held');
 });
 
 describe('MarkdownEditorTab — modes', () => {
