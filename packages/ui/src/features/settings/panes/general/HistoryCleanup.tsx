@@ -1,159 +1,213 @@
-import { useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Segmented } from '@/components/ui/segmented';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { requestConfirm } from '@/lib/confirm-bridge';
-import { cleanup, scopes, type Scope, type Counts } from './history-cleanup';
 import { workerInSentence } from '@/lib/daemon/local-target';
+import { requestConfirm } from '@/lib/confirm-bridge';
+import { describe, groups, previewGroup, removeRows, total, type Group } from './history-limits';
+import { scopes } from './history-cleanup';
 
-function count(n: number, noun: string) {
-  return `${n} ${noun}${n === 1 ? '' : 's'}`;
+import { Age, Daily, notes, type Context } from './HistoryLimits';
+type Rows = Awaited<ReturnType<typeof previewGroup>>;
+function usePreview(port: number, days: number) {
+  const [data, setData] = useState<Rows[]>();
+  const [error, setError] = useState(false);
+  const [seq, setSeq] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void Promise.all(groups.map((group) => previewGroup(port, group, days))).then(
+      (rows) => {
+        if (live) setData(rows);
+      },
+      () => {
+        if (live) setError(true);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [port, days, seq]);
+  return {
+    data,
+    error,
+    refresh() {
+      setData(undefined);
+      setError(false);
+      setSeq((n) => n + 1);
+    },
+  };
 }
 
-function summary({ runs, todos, chats, archived, delegated }: Counts) {
-  const totals = [runs && count(runs, 'run'), todos && count(todos, 'task'), chats && count(chats, 'chat')].filter(
-    Boolean,
-  );
-  if (!totals.length) return 'No eligible records.';
-  const detail = [archived && `${archived} archived`, delegated && `${delegated} delegated`].filter(Boolean).join(', ');
-  return totals.join(' and ') + (detail ? ` (${detail}).` : '.');
-}
-
-function Choice({
-  label,
-  options,
-  value,
-  change,
-  disabled,
-  testId,
-}: {
-  label: string;
-  options: Record<string, string>;
-  value: string;
-  change: (value: string) => void;
-  disabled: boolean;
-  testId: string;
-}) {
-  const id = useId();
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-xs text-muted-foreground">
-        {label}
-      </label>
-      <Select disabled={disabled} value={value} onValueChange={change}>
-        <SelectTrigger id={id} data-testid={testId}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {Object.entries(options).map(([key, title]) => (
-            <SelectItem data-testid={testId + '-' + key} key={key} value={key}>
-              {title}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
-
-function useCleanup(port: number, scope: Scope, days: number) {
+type ManualProps = Context & { done: (message: string) => void; close: () => void };
+function useManual({ port, id, done }: ManualProps) {
+  const [days, setDays] = useState(90);
+  const [selected, setSelected] = useState<Group[]>([]);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-  function reset() {
-    setMessage('');
-    setError('');
-  }
-  async function preview() {
-    if (busy) return;
-    const target = getActiveDaemon();
+  const [failure, setFailure] = useState(false);
+  const { data, error, refresh } = usePreview(port, days);
+  const rows = groups.flatMap((g, i) => (selected.includes(g) ? (data?.[i] ?? []) : []));
+  const n = total(rows);
+  async function submit() {
     setBusy(true);
-    reset();
+    setFailure(false);
     try {
-      const data = await cleanup(port, scope, days);
-      const totals = summary(data);
-      setMessage(totals);
-      if (!data.chats && !data.runs && !data.todos) return;
-      const confirmed = await requestConfirm({
-        title: 'Delete this history?',
-        body: `${scopes[scope]} older than ${days} days across all projects on ${workerInSentence(target.label)}. ${totals} You cannot undo this.`,
-        confirmLabel: 'Delete history',
-        destructive: true,
-        testid: 'cleanup-confirm',
-      });
-      if (!confirmed || target.id !== getActiveDaemon().id) return;
-      const deleted = await cleanup(port, scope, days, data.preview);
-      setMessage('Deleted ' + summary(deleted));
-    } catch (reason) {
-      setMessage('');
-      setError(reason instanceof Error ? reason.message : 'Could not clean up history. Preview again.');
+      const title = 'Delete ' + describe(rows) + '?';
+      if (
+        !(await requestConfirm({
+          title,
+          body:
+            'Across all projects on ' +
+            workerInSentence(getActiveDaemon().label) +
+            ', older than ' +
+            days +
+            ' days. You cannot undo this.',
+          confirmLabel: 'Delete history',
+          destructive: true,
+          testid: 'cleanup-confirm',
+        }))
+      )
+        return;
+      await removeRows(port, id, days, rows);
+      done('Deleted ' + describe(rows) + '.');
+    } catch {
+      setFailure(true);
+      setSelected([]);
+      refresh();
     } finally {
       setBusy(false);
     }
   }
-  return { busy, message, error, preview, reset };
+  return { days, setDays, selected, setSelected, busy, failure, data, error, refresh, rows, n, submit };
 }
-
-export function HistoryCleanup({ port }: { port: number }) {
-  const [scope, setScope] = useState<Scope>('archived');
-  const [days, setDays] = useState('90');
-  const action = useCleanup(port, scope, Number(days));
+function Counts({ state }: { state: ReturnType<typeof useManual> }) {
+  const { error, data, refresh, selected, setSelected, busy } = state;
   return (
-    <section className="flex flex-col gap-3 border-t border-border py-5">
-      <h3 className="text-sm font-semibold text-foreground">Clean up history</h3>
-      <p className="text-xs text-muted-foreground">
-        Preview old records across all projects on {workerInSentence(getActiveDaemon().label)}. Open, busy and pinned
-        chats stay, along with tasks linked to issues or dependencies. Files, worktrees and provider transcripts stay on
-        disk.
-      </p>
-      <div className="flex flex-wrap items-end gap-3">
-        <Choice
-          label="History"
-          options={scopes}
-          value={scope}
-          disabled={action.busy}
-          testId="cleanup-scope"
-          change={(value) => {
-            if (Object.keys(scopes).includes(value)) setScope(value as Scope);
-            action.reset();
-          }}
-        />
-        <Choice
-          label="Older than"
-          options={{ 30: '30 days', 90: '90 days', 180: '180 days', 365: '365 days' }}
-          value={days}
-          disabled={action.busy}
-          testId="cleanup-days"
-          change={(value) => {
-            setDays(value);
-            action.reset();
-          }}
-        />
-        <Button
-          variant="outline"
-          size="sm"
-          data-testid="cleanup-preview"
-          disabled={action.busy}
-          onClick={() => void action.preview()}
-        >
-          Preview
+    <>
+      {' '}
+      {error ? (
+        <Button variant="outline" data-testid="cleanup-retry" onClick={refresh}>
+          Retry counts
         </Button>
+      ) : !data ? (
+        <p role="status">Counting history…</p>
+      ) : (
+        <div className="divide-y border-y">
+          {groups.map((g, i) => {
+            const count = total(data[i] ?? []);
+            if (g === 'ended' && !count) return null;
+            return (
+              <label key={g} className="flex items-center gap-2 py-2">
+                <Checkbox
+                  data-testid={'cleanup-' + g}
+                  aria-label={scopes[g]}
+                  checked={selected.includes(g)}
+                  disabled={!count || busy}
+                  onCheckedChange={(v) => setSelected(v ? [...selected, g] : selected.filter((s) => s !== g))}
+                />
+                <span className="flex-1">
+                  {scopes[g]}
+                  <small className="block text-meta text-muted-foreground">{notes[g]}</small>
+                </span>
+                {count}
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+function Manual(props: ManualProps) {
+  const state = useManual(props);
+  const { close } = props;
+  const { days, setDays, setSelected, busy, failure, refresh, rows, n, submit } = state;
+  return (
+    <>
+      <div className="flex items-center justify-between">
+        Older than
+        <Age
+          label="Older than"
+          value={days}
+          change={(d) => {
+            setDays(d);
+            setSelected([]);
+            refresh();
+          }}
+          disabled={busy}
+          testId="cleanup-days"
+        />
       </div>
-      <CleanupStatus {...action} />
-    </section>
+      <Counts state={state} />
+      {n > 0 && <p>This deletes {describe(rows)}. You can’t undo it.</p>}
+      {failure && (
+        <p role="alert" className="text-fail">
+          Cleanup stopped. Some items may have been deleted. Check the new counts.
+        </p>
+      )}
+      <DialogFooter className="flex-row justify-end">
+        <Button variant="outline" data-testid="cleanup-cancel" disabled={busy} onClick={close}>
+          Cancel
+        </Button>
+        <Button variant="destructive" data-testid="cleanup-delete" disabled={!n} busy={busy} onClick={submit}>
+          Delete {n} {n === 1 ? 'item' : 'items'}…
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 
-function CleanupStatus({ message, error }: { message: string; error: string }) {
-  if (error)
-    return (
-      <p role="alert" className="text-xs text-fail">
-        {error}
-      </p>
-    );
-  return message ? (
-    <p role="status" className="text-xs text-muted-foreground">
-      {message}
-    </p>
-  ) : null;
+const scheduleOptions = [
+  { id: 'now', label: 'Delete now', testId: 'cleanup-now' },
+  { id: 'daily', label: 'Keep history', testId: 'cleanup-daily' },
+] as const;
+export function HistoryCleanup({ port }: { port: number }) {
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState('');
+  const [mode, setMode] = useState<'now' | 'daily'>('now');
+  const { id, label } = getActiveDaemon();
+  return (
+    <div className="flex items-center justify-between gap-3 py-3 text-body">
+      <div>
+        Clean up history
+        <p className="text-meta text-muted-foreground" role={message ? 'status' : undefined}>
+          {message || 'Delete old sessions, automation runs and completed tasks.'}
+        </p>
+      </div>
+      <Button
+        variant="outline"
+        data-testid="cleanup-preview"
+        onClick={() => {
+          setMode('now');
+          setOpen(true);
+        }}
+      >
+        Clean up…
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90vh] gap-4 overflow-auto text-body sm:max-w-md">
+          <DialogTitle>Clean up history</DialogTitle>
+          <DialogDescription>
+            Across all projects on {workerInSentence(label)}. Open, busy and pinned sessions and unsent drafts stay.
+            Files, worktrees and provider transcripts stay on disk.
+          </DialogDescription>
+          <Segmented label="Cleanup schedule" options={scheduleOptions} value={mode} onChange={setMode} />
+          {mode === 'now' ? (
+            <Manual
+              port={port}
+              id={id}
+              close={() => setOpen(false)}
+              done={(m) => {
+                setMessage(m);
+                setOpen(false);
+              }}
+            />
+          ) : (
+            <Daily port={port} id={id} />
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
 }

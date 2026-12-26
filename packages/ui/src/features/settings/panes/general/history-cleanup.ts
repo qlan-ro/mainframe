@@ -11,11 +11,11 @@ import { projectTodosKey, useTodosStore } from '@/features/tasks/use-todos-store
 import { useProjectsStore } from '@/store/projects';
 
 export const scopes = {
-  ended: 'Ended chats',
-  archived: 'Archived chats',
-  delegated: 'Finished delegated chats',
-  runs: 'Finished automation runs and chats',
-  orphans: 'Automation chats with missing runs',
+  ended: 'Ended sessions',
+  archived: 'Archived sessions',
+  delegated: 'Finished delegated sessions',
+  runs: 'Automation runs and their sessions',
+  orphans: 'Automation sessions without runs',
   todos: 'Completed tasks',
 };
 

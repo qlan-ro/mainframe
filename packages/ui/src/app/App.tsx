@@ -64,6 +64,18 @@ function DaemonGatedShell({ fallbackPort, failure }: { fallbackPort: number; fai
   // (singleton not yet seeded by useConnectionState's first health success).
   const activePort = urlPort > 0 ? urlPort : fallbackPort;
 
+  useEffect(() => {
+    if (activePort <= 0 || state !== 'connected') return;
+    const run = () => {
+      if (!localStorage.getItem('history-limits:' + target.id)) return;
+      void import('@/features/settings/panes/general/history-limits').then(({ runDaily }) =>
+        runDaily(activePort, target.id),
+      );
+    };
+    const timer = window.setInterval(run, 60_000);
+    return () => window.clearInterval(timer);
+  }, [activePort, state, target.id]);
+
   // Only show the generic reconnect overlay for LOCAL daemon disconnects.
   // REMOTE disconnects are handled by OfflineWorker.
   const showReconnectOverlay = target.kind === 'local' && state !== 'connected';
