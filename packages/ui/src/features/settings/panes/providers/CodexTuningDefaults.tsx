@@ -13,8 +13,16 @@ const SUMMARY_OPTIONS = [
 const PERSONALITY_OPTIONS = [
   { id: INHERIT, label: 'Use CLI setting', description: 'Use the personality setting from the Codex CLI.' },
   { id: 'none', label: 'None', description: 'Leave out the model’s personality instructions.' },
-  { id: 'friendly', label: 'Friendly', description: 'Newer Codex versions use the model’s own tone for Friendly.' },
-  { id: 'pragmatic', label: 'Pragmatic', description: 'Newer Codex versions use the same tone as Friendly.' },
+  {
+    id: 'friendly',
+    label: 'Friendly',
+    description: 'Warm and helpful. Newer Codex versions use the model’s own tone instead.',
+  },
+  {
+    id: 'pragmatic',
+    label: 'Pragmatic',
+    description: 'Short and direct. Newer Codex versions treat it like Friendly.',
+  },
 ] as const;
 
 interface CodexTuningDefaultsProps {

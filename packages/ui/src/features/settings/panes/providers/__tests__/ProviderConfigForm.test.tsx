@@ -270,7 +270,7 @@ it('shows mixed plans, the Auto exception and the saved value after a partial fa
 it('explains Codex options before selection and keeps the selected explanation', async () => {
   show({ id: 'codex', config: { defaultModel: 'opus' }, models: [{ ...opus, supportsPersonality: true }] });
   for (const [label, choice, copy] of [
-    ['Personality', 'Friendly', 'Newer Codex versions use the model’s own tone for Friendly.'],
+    ['Personality', 'Friendly', 'Warm and helpful. Newer Codex versions use the model’s own tone instead.'],
     ['Reasoning summary', 'Auto', 'Ask for the most detailed summary the model supports.'],
   ] as const) {
     const option = pick(label, choice);
