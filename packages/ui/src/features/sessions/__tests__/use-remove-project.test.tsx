@@ -1,6 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { Project } from '@qlan-ro/mainframe-types';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 
 const { removeProject, requestConfirm, toast } = vi.hoisted(() => ({
@@ -15,9 +14,11 @@ vi.mock('../runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 })
 
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { holdUnsent, useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import type { SidebarProject } from '../sidebar/sidebar-projects';
 import { useRemoveProject } from '../use-remove-project';
 
-const PROJECT: Project = { id: 'p1', name: 'alpha', path: '/alpha', createdAt: '', lastOpenedAt: '' };
+const PROJECT: SidebarProject = { id: 'p1', name: 'alpha', path: '/alpha', createdAt: '', lastOpenedAt: '' };
 const removeFromList = vi.fn();
 
 /** Removes p1, whose chat `opened` is in the sidebar's list until the daemon answers. */
@@ -66,11 +67,43 @@ it('removes a project with its sidebar choices and everything waiting in its cha
 it.each([
   ['path', 'Its tasks come back and its automations start again if you add the same folder again.'],
   ['named', 'Its tasks are lost too, and its automations no longer start on their own.'],
-] as const)('says what happens to the tasks and automations of a %s project', async (kind, note) => {
-  requestConfirm.mockResolvedValue(false);
-  await remove({ ...PROJECT, kind });
+] as const)(
+  'says what a %s project loses for good, and what happens to its tasks and automations',
+  async (kind, note) => {
+    requestConfirm.mockResolvedValue(false);
+    await remove({ ...PROJECT, kind });
 
-  expect(requestConfirm.mock.lastCall?.[0].body).toContain(note);
+    expect(requestConfirm.mock.lastCall?.[0]).toMatchObject({
+      title: 'Remove "alpha"?',
+      body: `Its sessions are stopped and deleted, along with its artifact drafts, its own bots and its instructions. This cannot be undone. Files on disk are not affected. ${note}`,
+    });
+  },
+);
+
+it('says that what a shared project keeps in Mainframe Cloud stays', async () => {
+  requestConfirm.mockResolvedValue(false);
+  await remove({ ...PROJECT, cloud: 'c1' });
+
+  expect(requestConfirm.mock.lastCall?.[0].body).toMatch(/ What it shares through Mainframe Cloud stays\.$/);
+});
+
+it.each([
+  ['local', 'This Mac', 'this Mac'],
+  ['studio', 'Studio', 'Studio'],
+])('names the computer whose copy goes when there are several (%s)', async (id, label, named) => {
+  requestConfirm.mockResolvedValue(true);
+  const before = getActiveDaemon();
+  setActiveDaemon({ ...before, id, label });
+  const places = ['local', 'studio'].map((workerId) => ({ workerId, projectId: 'p1', online: true }));
+  await remove({ ...PROJECT, places });
+  setActiveDaemon(before);
+
+  const { title, body } = requestConfirm.mock.lastCall![0];
+  expect(title).toBe(`Remove "alpha" from ${named}?`);
+  expect(body).toMatch(/ Its copies on other computers stay\.$/);
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith(`Project removed from ${named}`, {
+    description: 'alpha. Its copies on other computers stay.',
+  });
 });
 
 it.each([

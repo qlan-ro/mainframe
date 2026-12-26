@@ -15,8 +15,8 @@
  * features/.
  */
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
-import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
+import { persist } from 'zustand/middleware';
+import { guardedScopedStorage } from '@/lib/guarded-storage';
 import { useActiveBasesStore } from './active-bases-store';
 
 /** Bucket for a draft/unresolved session with no scope yet — keeps the panel
@@ -48,11 +48,7 @@ export const useWorkspaceFilesPanel = create<WorkspaceFilesPanelStore>()(
     {
       name: 'mf:workspace-files-panel',
       version: 1,
-      storage: createJSONStorage(() => ({
-        getItem: (name) => localStorage.getItem(daemonScopedKey(name)),
-        setItem: (name, value) => localStorage.setItem(daemonScopedKey(name), value),
-        removeItem: (name) => localStorage.removeItem(daemonScopedKey(name)),
-      })),
+      storage: guardedScopedStorage(),
     },
   ),
 );

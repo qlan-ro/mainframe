@@ -23,7 +23,7 @@ const switchToThread = vi.fn();
 const reload = vi.fn();
 vi.mock('@assistant-ui/react', () => ({
   AuiProvider: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-  useAui: () => ({ threads: { switchToThread, reload } }),
+  useAui: () => ({ threads: { switchToThread, reload, getState: () => ({ mainThreadId }) } }),
   useAuiState: (select: (s: unknown) => unknown) =>
     select({ threads: { threadItems: items, mainThreadId }, threadListItem: items[0] }),
 }));
@@ -52,7 +52,12 @@ vi.mock('@/features/chat/thread/ChatThread', async () => {
   return {
     ChatThread: () => {
       const { openFile } = useOpenFile();
-      return <button type="button" data-testid="thread" onClick={() => openFile('src/a.ts')} />;
+      return (
+        <>
+          <button type="button" data-testid="thread" onClick={() => openFile('src/a.ts')} />
+          <textarea aria-label="Beside" data-mf-composer-input="" />
+        </>
+      );
     },
   };
 });
@@ -229,4 +234,30 @@ it('shows the chat as soon as it is listed, and steps aside once it is the conve
   view.rerender(body());
   expect(screen.queryByTestId('thread')).toBeNull();
   expect(useMountedConversations.getState().composing.has('kid')).toBe(false);
+});
+
+it.each<[string, from: () => HTMLElement, becomes: string, to: () => HTMLElement]>([
+  [
+    'moves to the main column with its chat',
+    () => screen.getByLabelText('Beside'),
+    'kid',
+    () => screen.getByLabelText('Main'),
+  ],
+  ['stays where it was when it was elsewhere', () => screen.getByText('Else'), 'kid', () => screen.getByText('Else')],
+  ['goes nowhere when the tab closes', () => screen.getByLabelText('Beside'), 'main', () => document.body],
+])('the caret of a chat’s message box %s', (_name, from, becomes, to) => {
+  list();
+  const page = (tabOpen: boolean) => (
+    <>
+      <textarea aria-label="Main" data-mf-composer-input="" />
+      <button type="button">Else</button>
+      {tabOpen && <div data-conversation-tab="active">{body()}</div>}
+    </>
+  );
+  const view = render(page(true));
+  from().focus();
+  mainThreadId = becomes;
+  view.rerender(page(becomes === 'kid'));
+  pass(0);
+  expect(to()).toHaveFocus();
 });

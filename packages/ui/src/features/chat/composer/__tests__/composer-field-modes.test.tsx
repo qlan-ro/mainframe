@@ -133,6 +133,23 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     },
   );
 
+  it.each([
+    ['@fix', 'composer-mention-session-chat-9', '@Fix login bug '],
+    ['/rev', 'composer-command-item-review', '/review '],
+  ])('mid-run Enter picks the highlighted row for %s and sends nothing', async (typed, row, text) => {
+    const onNew = vi.fn();
+    const field = await mountFocused({ running: true, onNew });
+    typeInto(field, typed);
+    expect(await screen.findByTestId(row)).toHaveAttribute('data-highlighted');
+    await settle();
+
+    pressKey(field, 'Enter');
+
+    await waitFor(() => expect(fieldText(field)).toBe(text));
+    await settle();
+    expect(onNew).not.toHaveBeenCalled();
+  });
+
   it('neither ⇧↵ nor the Enter that ends an input-method word sends', async () => {
     const onNew = vi.fn();
     const field = await mountFocused({ running: true, onNew });

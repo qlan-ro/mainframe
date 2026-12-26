@@ -13,11 +13,12 @@
  * keyboard — the query lives in the caller's textarea, which cmdk cannot see.
  */
 
-import { forwardRef, type ComponentProps, type ReactNode } from 'react';
+import { forwardRef, useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { Command, CommandItem, CommandList } from '@/components/ui/command';
 import { cn } from '@/lib/utils';
-import type { TriggerEntry, TriggerField } from './use-trigger-field';
+import type { TriggerEntry } from './types';
+import type { TriggerField } from './use-trigger-field';
 
 /**
  * The element `CommandList asChild` renders into. It has to be a forwardRef
@@ -40,6 +41,11 @@ function TriggerFieldRow({
 }) {
   const isItem = 'type' in entry;
   const highlighted = index === field.highlightedIndex;
+  const inView = highlighted && field.highlightedByArrow;
+  const row = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (inView) row.current?.scrollIntoView({ block: 'nearest' });
+  }, [inView, index]);
   const testId = isItem
     ? (field.trigger?.itemTestId?.(entry) ?? `${testIdPrefix}-${entry.id}`)
     : `${testIdPrefix}-category-${entry.id}`;
@@ -51,14 +57,18 @@ function TriggerFieldRow({
     // recipe — Radix's Slot merge only concatenates the child's className.
     <CommandItem asChild value={String(index)} className="flex-col items-start gap-0.5">
       <button
+        ref={row}
         type="button"
-        id={field.optionId(entry.id)}
+        id={field.optionIds[index]}
         data-highlighted={highlighted ? '' : undefined}
         data-testid={testId}
         className="w-full min-w-0 text-left"
         // Keep the caret (and the field's own cursor tracking) alive through the click.
         onMouseDown={(e) => e.preventDefault()}
-        onMouseMove={() => field.highlightIndex(index)}
+        onMouseMove={({ nativeEvent: { movementX, movementY } }) => {
+          // WebKit reports a move of zero when the list scrolls under a resting pointer.
+          if (movementX !== 0 || movementY !== 0) field.highlightIndex(index);
+        }}
         onClick={() => field.selectEntry(entry)}
       >
         <span className="flex w-full min-w-0 items-center gap-1.5">
@@ -126,10 +136,16 @@ export function TriggerFieldPopover({
             <ListboxSlot
               id={field.listboxId}
               aria-label={label}
-              aria-activedescendant={highlighted ? field.optionId(highlighted.id) : undefined}
+              aria-activedescendant={highlighted && field.optionIds[field.highlightedIndex]}
             >
               {field.entries.map((entry, index) => (
-                <TriggerFieldRow key={entry.id} entry={entry} index={index} field={field} testIdPrefix={testIdPrefix} />
+                <TriggerFieldRow
+                  key={field.optionIds[index]}
+                  entry={entry}
+                  index={index}
+                  field={field}
+                  testIdPrefix={testIdPrefix}
+                />
               ))}
             </ListboxSlot>
           </CommandList>

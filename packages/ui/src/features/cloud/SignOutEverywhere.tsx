@@ -9,6 +9,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { isWorkspace } from '@/lib/daemon/workspace';
+import { hasTerminalsOf } from '@/store/worker-terminals';
 import { signOutEverywhere } from './account';
 
 export function SignOutEverywhere({ close }: { close: () => void }) {
@@ -33,6 +35,8 @@ export function SignOutEverywhere({ close }: { close: () => void }) {
           <AlertDialogDescription>
             Ends your Mainframe Cloud session on every computer and phone, including this one. Your projects, private
             sessions and personal workers stay.
+            {hasTerminalsOf(isWorkspace) &&
+              ' Terminals open in sessions on project workers are closed, and what runs in them stops.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {failed && (

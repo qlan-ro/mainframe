@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { ACTION_CATALOG_FIXTURE } from '../../fixtures/action-catalog';
@@ -127,6 +128,12 @@ describe('an HTTP request token', () => {
     expect(putCredential).toHaveBeenCalledExactlyOnceWith('step-a', 'secret_1');
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...step, credential: 'step-a' });
     expect(screen.getByTestId('cfg-credential-connected')).toHaveTextContent('HTTP request');
+
+    render(<ConfirmDialogHost />);
+    await user.click(screen.getByTestId('cfg-credential-disconnect'));
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      'This deletes the saved login from this Mac. This step stops working until you connect it again.',
+    );
   });
 
   it('is asked for again when the step was closed without keeping it', () => {

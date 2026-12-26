@@ -42,7 +42,7 @@ async function remove(workerId: string, { id, custom }: SessionItem): Promise<bo
     return true;
   }
   const choice = custom.worktreePath
-    ? await requestWorktreeArchiveChoice(`${workerId}:${id}`)
+    ? await requestWorktreeArchiveChoice(`${workerId}:${id}`, custom.worktreePath, workerId)
     : { deleteWorktree: false };
   if (choice === 'cancel') return false;
   const { worktree } = await (await workerApi(workerId)).sessions.archive(id, choice.deleteWorktree);

@@ -38,6 +38,8 @@ const { ws, listChats, chatExists } = vi.hoisted(() => {
 
 vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: ws }));
 vi.mock('../../../../lib/host', () => ({ getHost: () => ({ notify: async () => {} }) }));
+// `use-saved-workspace-prune.test.tsx` has the worker's answer.
+vi.mock('@/lib/api/worker-id', () => ({ readWorkerId: () => new Promise(() => {}) }));
 vi.mock('@/lib/api/chats', () => ({ listChats, chatExists, getChat: vi.fn() }));
 
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';

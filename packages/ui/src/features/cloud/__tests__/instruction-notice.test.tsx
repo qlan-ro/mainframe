@@ -1,7 +1,7 @@
 /** What the project page says about instructions the person hasn't read. */
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { CloudKnowledge } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
 import { createMockCloudApi, jamesMember, oliviaMember, ownerProject } from '../../cloud-team/__tests__/fixtures';
 import type { Account } from '../account';
@@ -59,4 +59,15 @@ it('says nothing to the person who wrote them, also about the version someone el
   expect(notice()).toBeNull();
   show(2);
   expect(notice()).toHaveTextContent('updated the project instructions');
+});
+
+it('is still shown and dismissed when the storage is full', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+  });
+  onTestFinished(() => void vi.restoreAllMocks());
+  show(1);
+  await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+  expect(notice()).toBeNull();
 });

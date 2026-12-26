@@ -3,10 +3,13 @@
  * Its open state and trigger belong to the caller (the bottom strip, K8).
  */
 import { useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { editorBufferKey, useEditorStore } from '@/store/editor';
+import { useProjectsStore } from '@/store/projects';
+import type { Chat, Project } from '@qlan-ro/mainframe-types';
 
 const git = vi.hoisted(() => ({
   enableWorktree: vi.fn().mockResolvedValue(undefined),
@@ -52,6 +55,7 @@ function Host(props: Props) {
       <WorktreePopover chat={CHAT} hasMessages={false} busy={false} {...props} open={open} onOpenChange={change}>
         <button type="button" data-testid="trigger" />
       </WorktreePopover>
+      <ConfirmDialogHost />
     </TooltipProvider>
   );
 }
@@ -163,6 +167,48 @@ describe('an existing worktree', () => {
     expect(detached).toHaveTextContent('Detached HEAD. Check out a branch.');
     fireEvent.click(detached);
     expect(git.attachWorktree).not.toHaveBeenCalled();
+  });
+});
+
+describe('with unsaved edits in the folder it leaves', () => {
+  const question = () => screen.findByTestId('unsaved-move-confirm');
+
+  beforeEach(() => {
+    useProjectsStore.setState({ projects: [{ id: 'p1', path: '/repo' } as Project] });
+    onTestFinished(() => useEditorStore.setState({ buffers: new Map() }));
+  });
+
+  it('asks before Create and move, and keeps the form as it was after a cancel', async () => {
+    useEditorStore.getState().setBuffer(editorBufferKey('notes.md', { projectPath: '/repo' }), 'typed', true);
+    open();
+    fireEvent.change(await find('branch-name'), { target: { value: 'feat/new' } });
+    fireEvent.click(part('enable')!);
+
+    expect(await question()).toHaveTextContent(
+      'You have unsaved edits in notes.md. They stay behind in /repo and don’t move with the session.',
+    );
+    fireEvent.click(screen.getByTestId('unsaved-move-confirm-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('unsaved-move-confirm')).toBeNull());
+    expect(git.enableWorktree).not.toHaveBeenCalled();
+    expect(part('branch-name')).toHaveValue('feat/new');
+
+    fireEvent.click(part('enable')!);
+    await question();
+    fireEvent.click(screen.getByTestId('unsaved-move-confirm-confirm'));
+    await waitFor(() => expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', 'main', 'feat/new'));
+  });
+
+  it('asks before a move between worktrees', async () => {
+    useEditorStore.getState().setBuffer(editorBufferKey('a.ts', { worktreePath: '/wt/c1' }), 'typed', true);
+    open({ chat: ISOLATED });
+    fireEvent.click(await find('attach-/wt/feat-a'));
+
+    expect(await question()).toHaveTextContent('a.ts');
+    expect(git.attachWorktree).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('unsaved-move-confirm-confirm'));
+    await waitFor(() =>
+      expect(git.attachWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', '/wt/feat-a', 'feat-a'),
+    );
   });
 });
 
