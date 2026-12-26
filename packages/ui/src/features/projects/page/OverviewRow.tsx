@@ -26,15 +26,13 @@ interface OverviewRowProps {
   actions?: ReactNode;
   /** Absent for a row that opens nothing. */
   onOpen?: () => void;
-  /** Ties a leading checkbox to its text, so the whole row checks it. */
-  labelFor?: string;
 }
 
 const STRETCHED = "after:absolute after:inset-0 after:rounded-[7px] after:content-['']";
 
 const NARROW_WRAP = '@max-[34rem]/overview:whitespace-normal @max-[34rem]/overview:wrap-anywhere';
 
-function RowTitle({ testId, title, titleClassName, unread, onOpen, labelFor }: OverviewRowProps) {
+function RowTitle({ testId, title, titleClassName, unread, onOpen }: OverviewRowProps) {
   const text = (
     <FadeLabel className={cn('relative z-1 block', NARROW_WRAP, unread && 'font-medium', titleClassName)}>
       {title}
@@ -50,12 +48,6 @@ function RowTitle({ testId, title, titleClassName, unread, onOpen, labelFor }: O
       >
         {text}
       </button>
-    );
-  if (labelFor)
-    return (
-      <label htmlFor={labelFor} className={cn('min-w-0', STRETCHED)}>
-        {text}
-      </label>
     );
   return <span className="min-w-0">{text}</span>;
 }
@@ -114,7 +106,7 @@ function Lanes({
 
 /** One line on a wide page. On a narrow one the lanes move under the title, so nothing is cut or dropped. */
 export function OverviewRow(props: OverviewRowProps) {
-  const { testId, icon, lanes = [], unread, actions, onOpen, labelFor } = props;
+  const { testId, icon, lanes = [], unread, actions, onOpen } = props;
   const plain = icon === undefined;
   return (
     <li
@@ -122,7 +114,7 @@ export function OverviewRow(props: OverviewRowProps) {
       className={cn(
         'group/row relative -mx-2 grid min-h-7.5 items-center gap-x-2.5 rounded-[7px] px-2 text-body @max-[34rem]/overview:py-1',
         plain ? GRID.plain : GRID.icon,
-        (onOpen || labelFor || actions) && 'hover:bg-sidebar-accent',
+        (onOpen || actions) && 'hover:bg-sidebar-accent',
       )}
     >
       {!plain && (
@@ -134,7 +126,7 @@ export function OverviewRow(props: OverviewRowProps) {
       <span
         className={cn(
           'relative z-2 flex items-center gap-0.5',
-          (onOpen || labelFor) &&
+          onOpen &&
             'hidden has-[[data-session-link]]:flex group-focus-within/row:flex group-hover/row:flex [@media(hover:none)]:flex',
         )}
       >

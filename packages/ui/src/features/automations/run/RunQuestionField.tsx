@@ -17,6 +17,8 @@ import type { AnswerValue } from '../data/kept-answers';
 export interface RunQuestionFieldProps {
   field: AutomationFormField;
   value?: AnswerValue;
+  /** Skipped when this question was last on screen. */
+  skippedBefore: boolean;
   onChange: (value: AnswerValue) => void;
   onStatusChange: (status: QuestionnaireItemStatus) => void;
   title: string;
@@ -28,7 +30,7 @@ export interface RunQuestionFieldProps {
 }
 
 export function RunQuestionField(props: RunQuestionFieldProps) {
-  const { field, title, place = '', counted, id, onStatusChange } = props;
+  const { field, title, place = '', counted, id, onStatusChange, skippedBefore } = props;
   const label = field.label || field.key;
   const titleId = useId();
   const choices = field.type === 'choice' || field.type === 'multi';
@@ -54,6 +56,8 @@ export function RunQuestionField(props: RunQuestionFieldProps) {
       />
       <div className={cn('pr-4 pb-2', GATE_BODY_INSET)}>
         {choices ? <Choices {...props} /> : <Text {...props} label={label} />}
+        {/* A field can't start out as skipped, so this stands in for an answer. It is never sent. */}
+        {skippedBefore && <QuestionnaireInput hidden readOnly value="skipped" />}
       </div>
     </QuestionnaireItem>
   );

@@ -11,21 +11,23 @@ type Answers = KeptAnswers['answers'];
 const askedFields = (fields: AutomationFormField[], answers: Answers) =>
   fields.filter((f) => !f.showWhen || answers[f.showWhen.key] === f.showWhen.equals);
 
-/** The answers and the question on screen, as they were when this question was last shown. */
+/** The answers, the skips and the question on screen, as they were when this question was last shown. */
 function useEntered({ id, runId }: AutomationInteractionSummary) {
   const [kept] = useState(() => readAnswers(id));
   const [answers, setAnswers] = useState<Answers>(kept?.answers ?? {});
+  const [skipped, setSkipped] = useState(kept?.skipped ?? []);
   const [item, select] = useState(kept?.item);
   useEffect(() => {
-    if (item || Object.keys(answers).length) keepAnswers(id, { runId, answers, item });
-  }, [id, runId, answers, item]);
-  return { answers, setAnswers, item, select };
+    if (item || Object.keys(answers).length) keepAnswers(id, { runId, answers, skipped, item });
+  }, [id, runId, answers, skipped, item]);
+  const skippedBefore = (key: string) => !!kept?.skipped.includes(key) && skipped.includes(key);
+  return { answers, setAnswers, setSkipped, skippedBefore, item, select };
 }
 
 export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmitted: () => void) {
   const gateway = useAutomationsStore((s) => s.gateway);
   const resolve = useAutomationsStore((s) => s.resolveInteraction);
-  const { answers, setAnswers, item, select } = useEntered(interaction);
+  const { answers, setAnswers, setSkipped, skippedBefore, item, select } = useEntered(interaction);
   const [statuses, setStatuses] = useState<Record<string, QuestionnaireItemStatus>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +41,7 @@ export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmi
     const asked = new Set(askedFields(interaction.fields, next).map((f) => f.key));
     setAnswers(next);
     setStatuses((all) => Object.fromEntries(Object.entries(all).filter(([key]) => asked.has(key))));
+    setSkipped((all) => all.filter((key) => asked.has(key)));
   }
 
   async function submit() {
@@ -67,10 +70,15 @@ export function useRunAnswers(interaction: AutomationInteractionSummary, onSubmi
     submit,
     /** The question on screen still needs an answer or a skip. */
     waiting: !!open,
-    answer: (key: string, value: AnswerValue) => change({ ...answers, [key]: value }),
-    clear: (key: string) => {
+    skippedBefore,
+    answer: (key: string, value: AnswerValue) => {
+      change({ ...answers, [key]: value });
+      setSkipped((all) => all.filter((k) => k !== key));
+    },
+    skip: (key: string) => {
       const { [key]: _, ...rest } = answers;
       change(rest);
+      setSkipped((all) => [...all.filter((k) => k !== key), key]);
     },
     setStatus: (key: string, status: QuestionnaireItemStatus) =>
       setStatuses((all) => (all[key] === status ? all : { ...all, [key]: status })),

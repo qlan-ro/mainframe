@@ -11,6 +11,7 @@ import { chat, installWorkers, project, show, workers } from '../../sessions/__t
 import { endTurn } from '../../sessions/navigation-turn';
 import { resetWorkerRetries } from '../../sessions/runtime/worker-feed';
 import { useWorkerSessions } from '../../sessions/runtime/worker-sessions';
+import { coordinatorSlot, pinConversation, readPlacement, usePlacement } from '../placement/placement-store';
 import { useProjectSettings } from '../project-settings-store';
 
 const { local, den } = workers;
@@ -20,6 +21,7 @@ beforeEach(async () => {
   localStorage.clear();
   endTurn();
   resetWorkerRetries();
+  usePlacement.setState(readPlacement());
   useWorkerSessions.setState({ workers: {} });
   useSidebarPrefs.setState({ folded: {}, pinnedProjects: [], hiddenProjects: [], families: {} });
   useProjectSettings.getState().close();
@@ -62,6 +64,34 @@ it('opens the settings of a project that is here without leaving this worker', a
   fireEvent.click(item);
   await waitFor(() => expect(onScreen()).toBe('local/own-home'));
   expect(useProjectSettings.getState().projectId).toBe('p-local');
+});
+
+it('opens the project’s own settings when its coordinator talks in a linked project elsewhere', async () => {
+  pinConversation(coordinatorSlot({ workerId: 'local', projectId: 'p-local' }), {
+    workerId: 'den',
+    projectId: 'p-garden',
+    chatId: 'den-home',
+  });
+  fireEvent.click(await settingsOf('p-local'));
+  await waitFor(() => expect(useProjectSettings.getState().projectId).toBe('p-local'));
+  await waitFor(() => expect(onScreen()).toBe('local/own-home'));
+  expect(den.changes).toEqual([]);
+});
+
+it.each(['fails to open', 'is left for another session'])('opens no settings when the project %s', async (what) => {
+  const said = vi.spyOn(mfToast, 'error');
+  const item = await settingsOf('p-local');
+  const release = local.hold('/api/projects/p-local/bots/lead/conversation');
+  fireEvent.click(item);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(useProjectSettings.getState().projectId).toBeUndefined();
+  if (what === 'fails to open') local.online = false;
+  else fireEvent.click(screen.getByTestId('project-home-p-garden'));
+  release();
+  if (what === 'fails to open')
+    await waitFor(() => expect(said).toHaveBeenCalledWith('Couldn’t open project settings', expect.anything()));
+  else await waitFor(() => expect(onScreen()).toBe('den/den-home'));
+  expect(useProjectSettings.getState().projectId).toBeUndefined();
 });
 
 it('says why the settings are out of reach while the worker is offline', async () => {

@@ -7,6 +7,7 @@ Known to be out of date:
 - The message model (`TranscriptMessageLike`, `TranscriptMessage`) now lives in `packages/client-core` (`transcript/view-model/`), not in `features/chat/view-model/transcript-message.ts`.
 - The global runtime mounts in `src/app/AppShell.tsx`. There is no `App.tsx`.
 - `chat-reconcile.ts` and `docs/plans/2026-08-08-session-tabs-and-workspace-files.md` are no longer in the tree.
+- `ChatThread-plain-transcript.test.tsx` is no longer in the tree. `PlainMessages.test.tsx` covers the plain list.
 - `@assistant-ui/tap` is no longer a dependency. `package.json` has the current pins.
 - `packages/mobile` is in this workspace and uses the facade. CI checks its use of the daemon contract with `packages/mobile/scripts/check-daemon-contract.sh`.
 - `packages/app-electron` and `desktop/` are gone. The port they were the reference for has shipped.

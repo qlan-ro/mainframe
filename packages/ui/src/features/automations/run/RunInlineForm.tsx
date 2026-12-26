@@ -50,7 +50,7 @@ function Progress() {
 }
 
 function Actions({ form, testId }: { form: Form; testId: string }) {
-  const { fields, current, busy, waiting, clear, submit } = form;
+  const { fields, current, busy, waiting, skip, submit } = form;
   return (
     <QuestionnaireActions className={cn('pr-4 pb-3', GATE_BODY_INSET)}>
       <QuestionnairePrevious className={OUTLINE} disabled={busy} data-testid={`${testId}-back`}>
@@ -60,7 +60,7 @@ function Actions({ form, testId }: { form: Form; testId: string }) {
         className={OUTLINE}
         disabled={busy}
         data-testid={`${testId}-skip`}
-        onClick={() => current && clear(current.key)}
+        onClick={() => current && skip(current.key)}
       >
         Skip
       </QuestionnaireSkip>
@@ -106,6 +106,7 @@ export function RunInlineForm({ interaction, place, onSubmitted, testId }: RunIn
             place={place}
             counted={several}
             value={answers[f.key]}
+            skippedBefore={form.skippedBefore(f.key)}
             onChange={(value) => form.answer(f.key, value)}
             onStatusChange={(status) => form.setStatus(f.key, status)}
             id={`${testId}-field-${f.key}`}

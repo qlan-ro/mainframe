@@ -7,13 +7,12 @@ interface TruncatedWithTooltipProps extends Omit<ComponentPropsWithoutRef<'span'
   tooltip?: ReactNode;
   side?: 'top' | 'bottom' | 'left' | 'right';
   contentClassName?: string;
-  delayDuration?: number;
   disableHoverableContent?: boolean;
 }
 
-export function TruncatedWithTooltip({ text, side = 'top', delayDuration, ...props }: TruncatedWithTooltipProps) {
+export function TruncatedWithTooltip({ text, side = 'top', ...props }: TruncatedWithTooltipProps) {
   return text ? (
-    <FadeLabel tooltipSide={side} tooltipDelay={delayDuration} {...props}>
+    <FadeLabel tooltipSide={side} {...props}>
       {text}
     </FadeLabel>
   ) : null;

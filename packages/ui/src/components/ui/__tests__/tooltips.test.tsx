@@ -73,15 +73,7 @@ it('TruncatedWithTooltip repeats its text only once that is cut off', async () =
 
 it('TruncatedWithTooltip always offers a richer tooltip: after the delay on hover, at once on focus', async () => {
   vi.useFakeTimers();
-  render(
-    <TruncatedWithTooltip
-      text="file.ts"
-      tooltip="/workspace/file.ts"
-      delayDuration={500}
-      disableHoverableContent
-      tabIndex={0}
-    />,
-  );
+  render(<TruncatedWithTooltip text="file.ts" tooltip="/workspace/file.ts" disableHoverableContent tabIndex={0} />);
   const label = screen.getByText('file.ts');
   fireEvent.pointerMove(label, { pointerType: 'mouse' });
   await act(() => vi.advanceTimersByTimeAsync(499));

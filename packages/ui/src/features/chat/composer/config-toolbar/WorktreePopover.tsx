@@ -151,6 +151,7 @@ function Destinations({ port, chat, disabled, move }: DestinationsProps) {
       <div className="px-2.5">
         <StateRow
           state="failed"
+          wrap
           message="Couldn’t load the worktrees"
           reason={error}
           onRetry={retry}

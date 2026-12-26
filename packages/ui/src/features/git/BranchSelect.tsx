@@ -9,12 +9,11 @@ export interface BranchSelectProps {
   onChange: (v: string) => void;
   /** Test id prefix for the trigger; `${testId}-list` and `${testId}-option-<branch>` key the popover contents. */
   testId: string;
-  disabled?: boolean;
 }
 
-export function BranchSelect({ value, options, currentBranch, onChange, testId, disabled }: BranchSelectProps) {
+export function BranchSelect({ value, options, currentBranch, onChange, testId }: BranchSelectProps) {
   return (
-    <Select value={value || undefined} onValueChange={onChange} disabled={disabled}>
+    <Select value={value || undefined} onValueChange={onChange}>
       <SelectTrigger data-testid={testId} size="sm" className="h-6.5 w-full text-xs">
         <SelectValue placeholder="Select…" />
       </SelectTrigger>

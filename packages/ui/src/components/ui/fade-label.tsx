@@ -4,7 +4,6 @@ import { useIsTruncated } from '@/lib/ui/use-is-truncated';
 import { cn } from '@/lib/utils';
 
 interface FadeLabelProps extends React.ComponentPropsWithoutRef<'span'> {
-  tooltipDelay?: number;
   tooltipSide?: React.ComponentProps<typeof TooltipContent>['side'];
   tooltip?: React.ReactNode;
   contentClassName?: string;
@@ -81,7 +80,6 @@ function useOwnerFocus(ref: React.RefObject<HTMLSpanElement | null>, enabled: bo
 export function FadeLabel({
   className,
   children,
-  tooltipDelay,
   tooltipSide = 'bottom',
   tooltip,
   contentClassName,
@@ -103,7 +101,6 @@ export function FadeLabel({
         setHovered(next && enabled);
         if (!next) setFocused(false);
       }}
-      delayDuration={tooltipDelay}
       disableHoverableContent={disableHoverableContent}
     >
       <TooltipTrigger asChild>

@@ -36,7 +36,7 @@ function useDetails() {
   const library = useAutomationsStore(selectModalLibrary);
   const reload = useReloadLibrary();
   // Read while rendering: the webhook below takes its entry before the effect here runs.
-  const connectingWebhook = useAutomationsNav((s) => s.webhooksToConnect.length > 0);
+  const connectingWebhook = useAutomationsNav((s) => !!automationId && !!s.webhooksToConnect[automationId]?.length);
   const now = useNow();
 
   const runs = useMemo(

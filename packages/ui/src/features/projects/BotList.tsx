@@ -17,7 +17,7 @@ import { useRemoteBots } from './placement/mac-bots';
 import type { RemoteBot } from './placement/placement-store';
 import { RemoteBotRows } from './placement/RemoteBotRows';
 import { useActiveWorkerId } from './placement/worker-client';
-import { useProjectSettings } from './project-settings-store';
+import { useOpenSettingsHere } from './open-settings-here';
 
 const row = 'text-body data-active:bg-chrome-selected data-active:font-normal';
 
@@ -103,7 +103,7 @@ function CoordinatorRow({ id, name, close }: { id: string; name: string; close: 
 }
 
 function SettingsRow({ id, close }: { id: string; close: () => void }) {
-  const open = useProjectSettings((s) => s.open);
+  const open = useOpenSettingsHere();
   return (
     <SidebarMenu className="mt-1 border-t px-2 pt-1">
       <SidebarMenuItem>
@@ -112,7 +112,7 @@ function SettingsRow({ id, close }: { id: string; close: () => void }) {
           className="text-body"
           data-testid={`project-bots-settings-${id}`}
           onClick={() => {
-            open(id, 'bots');
+            void open(id, 'bots');
             close();
           }}
         >
