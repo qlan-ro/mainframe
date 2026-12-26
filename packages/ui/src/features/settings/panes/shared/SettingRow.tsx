@@ -94,7 +94,7 @@ export function RowMenu({ label, testId, onCloseAutoFocus, children }: RowMenuPr
           aria-label={label}
           data-setting-row=""
           data-testid={testId}
-          className="relative -my-1.5 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+          className="relative -my-1.5 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
         >
           <MoreHorizontalIcon />
         </Button>

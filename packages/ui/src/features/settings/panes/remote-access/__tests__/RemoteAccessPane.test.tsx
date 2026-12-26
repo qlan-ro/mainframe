@@ -75,6 +75,7 @@ it('tells a running tunnel from a saved one, and keeps the form to save again (#
   expect(
     screen.getByText(`The tunnel is running, but its configuration wasn’t saved: ${saveError}`),
   ).toBeInTheDocument();
+  expect(screen.getByTestId('named-tunnel-save')).toHaveTextContent('Try again');
   expect(screen.getByTestId('named-tunnel-token-input')).toHaveValue('connector-token');
   expectSaved(false);
 
@@ -156,7 +157,8 @@ it('always shows pairing, and says why it is off until the tunnel works', async 
   const status = (event: object) => act(() => ws.emit({ type: 'tunnel:status', label: 'daemon', url: URL, ...event }));
   const expectOff = (reason: string) => {
     expect(section()).toHaveTextContent(reason);
-    expect(button()).toBeDisabled();
+    expect(button()).toBeEnabled();
+    expect(button()).toHaveAttribute('aria-disabled', 'true');
   };
   expectOff('Start a tunnel to pair a device.');
   status({ state: 'starting' });

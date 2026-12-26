@@ -140,8 +140,14 @@ export function NamedTunnelSection(props: NamedTunnelSectionProps) {
                   url={url}
                   saveError={saveError}
                   togglingStart={tunnel.togglingAction === 'start'}
-                  onTokenChange={setToken}
-                  onUrlChange={setUrl}
+                  onTokenChange={(value) => {
+                    form.setSaveError(null);
+                    setToken(value);
+                  }}
+                  onUrlChange={(value) => {
+                    form.setSaveError(null);
+                    setUrl(value);
+                  }}
                   onSave={handleSaveAndStart}
                 />
               </DialogContent>
@@ -244,8 +250,8 @@ function NamedTunnelSetup(props: TunnelSetupProps) {
             help="The https:// address you gave this tunnel at Cloudflare."
           />
         </div>
-        <FieldMessage error={saveError ?? undefined} />
         <Button
+          error={saveError ?? undefined}
           size="sm"
           className="self-start"
           data-testid="named-tunnel-save"
