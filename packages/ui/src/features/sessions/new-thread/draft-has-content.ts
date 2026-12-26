@@ -1,8 +1,7 @@
 import type { AssistantClient, ThreadComposerRuntime } from '@assistant-ui/react';
-import { draftItemsOf } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { recordsOf } from '@/features/chat/outbox/outbox';
-import { chosenFileFor } from '@/features/chat/file-reference/file-reference-store';
+import { isEmptyDraft } from '@/features/chat/runtime/draft-stash';
+import { readDraft } from '@/features/chat/runtime/take-drafts';
 
 /** `aui.composer` is the shown chat's, and is empty for a moment during a switch: this reads the thread's own. */
 function withComposer<T>(
@@ -27,14 +26,5 @@ export function emptyDraftComposer(threads: AssistantClient['threads'], id: stri
 /** Whether a new session holds anything the user would miss: text, files, quotes, captures or a message that did not go out. */
 export function draftHasContent(threads: AssistantClient['threads'], id: string): boolean {
   const composer = withComposer(threads, id, (runtime) => runtime.getState());
-  const composition = useComposerSegments.getState().byThread[id];
-  return (
-    /\S/.test(composer?.text ?? '') ||
-    (composer?.attachments.length ?? 0) > 0 ||
-    composition?.liveQuote != null ||
-    (composition?.committed.length ?? 0) > 0 ||
-    draftItemsOf(id).length > 0 ||
-    chosenFileFor(id) != null ||
-    recordsOf(id).length > 0
-  );
+  return !isEmptyDraft(readDraft(id, composer ? [composer] : undefined)) || recordsOf(id).length > 0;
 }

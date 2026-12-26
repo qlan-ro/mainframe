@@ -15,7 +15,10 @@ const { git, checkout, patch, abandon, branchActionsArgs, popoverFolder } = vi.h
 vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
 vi.mock('@/lib/api/git', () => git);
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
-vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig: (...a: unknown[]) => patch(...a) }));
+vi.mock('@/features/sessions/runtime/draft-config', async (load) => ({
+  ...(await load<typeof import('@/features/sessions/runtime/draft-config')>()),
+  patchDraftConfig: (...a: unknown[]) => patch(...a),
+}));
 vi.mock('@/features/sessions/runtime/new-thread-coordinator', () => ({
   abandonCreateForLocal: (...a: unknown[]) => abandon(...a),
   isCreatePending: () => false,

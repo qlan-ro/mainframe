@@ -1,30 +1,13 @@
 /** What was written for a chat of the active worker and never sent, wherever it waits. A hand-off asks before the chat goes. */
 import { boundSummary, NOTHING_BOUND } from '@/features/chat/composer/draft-content/bound-content';
-import {
-  useDraftContent,
-  type DraftCodeNote,
-  type DraftItem,
-} from '@/features/chat/composer/draft-content/draft-content-store';
-import { restOf, takeRest } from '@/features/chat/composer/draft-content/draft-rest';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
-import { useFileReferences } from '@/features/chat/file-reference/file-reference-store';
+import type { DraftCodeNote, DraftItem } from '@/features/chat/composer/draft-content/draft-content-store';
+import { takeRest } from '@/features/chat/composer/draft-content/draft-rest';
 import { filesAtRisk, keepBox, saveBox } from '@/features/chat/outbox/keep-box';
-import { writtenNow, clearOpen } from '@/features/chat/outbox/open-composers';
+import { clearOpen } from '@/features/chat/outbox/open-composers';
 import { recordsOf, placedIn } from '@/features/chat/outbox/outbox';
-import {
-  isEmptyDraft,
-  joinDrafts,
-  peekStash,
-  stashedChats,
-  takeStash,
-  type DraftStash,
-} from '@/features/chat/runtime/draft-stash';
-import { wholeDraft } from '@/features/chat/runtime/take-drafts';
-import {
-  threadsWithTypedNotes,
-  typedNotesOf,
-  type PendingNote,
-} from '@/features/editor/inline-comments/pending-notes-store';
+import { isEmptyDraft, joinDrafts, takeStash, type DraftStash } from '@/features/chat/runtime/draft-stash';
+import { readDraft, writtenThreads } from '@/features/chat/runtime/take-drafts';
+import type { PendingNote } from '@/features/editor/inline-comments/pending-notes-store';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 
@@ -45,33 +28,18 @@ export function chatIdOf(threadId: string): string | undefined {
   return readList().find(({ id }) => id === threadId)?.remoteId;
 }
 
-const composersOf = (chatId: string) =>
-  writtenNow().filter(({ threadId }) => (chatIdOf(threadId) ?? threadId) === chatId);
-/** Every thread of the active worker in which something may be written, its composer open or not. */
-const writtenThreads = () => [
-  ...writtenNow().map(({ threadId }) => threadId),
-  ...stashedChats(),
-  ...[useComposerSegments, useDraftContent, useFileReferences].flatMap((s) => Object.keys(s.getState().byThread)),
-  ...threadsWithTypedNotes(),
-];
-export const writtenChats = () => [...new Set(writtenThreads().map((id) => chatIdOf(id) ?? id))];
+export const writtenChats = () => [...new Set([...writtenThreads()].map((id) => chatIdOf(id) ?? id))];
 /** A chat keeps the id of the draft it was until the next start. */
 const threadsOf = (chatId: string) => [
-  ...new Set([chatId, ...writtenThreads().filter((id) => (chatIdOf(id) ?? id) === chatId)]),
+  ...new Set([chatId, ...[...writtenThreads()].filter((id) => (chatIdOf(id) ?? id) === chatId)]),
 ];
 
 /** Everything written for the chat that its message box holds, or that waits for it. */
-function boxOf(chatId: string): DraftStash {
-  const composers = composersOf(chatId);
+export function boxOf(chatId: string): DraftStash {
   return threadsOf(chatId)
-    .map((id) => {
-      const own = composers.filter(({ threadId }) => threadId === id);
-      return wholeDraft(restOf(id), peekStash(id), own);
-    })
+    .map((id) => readDraft(id))
     .reduce(joinDrafts);
 }
-
-const typedIn = (chatId: string): PendingNote[] => threadsOf(chatId).flatMap(typedNotesOf);
 
 const itemOf = (note: PendingNote): DraftCodeNote => {
   const { id, filePath, startLine, endLine, lineContent, source, text } = note;
@@ -98,9 +66,7 @@ export interface LeftBehind {
 /** What the message does not take along, or may lose, when the chat goes to another worker. */
 export function leftBehind(chatId: string): LeftBehind {
   const box = boxOf(chatId);
-  const { items, references } = box.rest?.bound ?? NOTHING_BOUND;
-  const { apart } = withTyped(items, typedIn(chatId));
-  const stays = boundSummary({ items: [...items, ...apart], references }, box.rest?.file ? 1 : 0);
+  const stays = boundSummary(box.rest?.bound ?? NOTHING_BOUND, box.rest?.file ? 1 : 0);
   return { stays, filesAtRisk: filesAtRisk(chatId, box) };
 }
 
@@ -108,18 +74,19 @@ export function leftBehind(chatId: string): LeftBehind {
 export function hasUnsentMessage(chatId: string): boolean {
   const box = boxOf(chatId);
   return (
-    !isEmptyDraft({ ...box, text: box.text.trim() }) ||
-    typedIn(chatId).length > 0 ||
-    recordsOf(chatId).some(({ state }) => state !== 'accepted')
+    !isEmptyDraft({ ...box, text: box.text.trim() }) || recordsOf(chatId).some(({ state }) => state !== 'accepted')
   );
 }
 
 /** The box as last typed, and the comments that are not in it yet. */
 export function latest(chatId: string) {
-  const box = boxOf(chatId);
+  return asTyped(boxOf(chatId));
+}
+
+export function asTyped(box: DraftStash) {
   const bound = box.rest?.bound ?? NOTHING_BOUND;
-  const { items, apart } = withTyped(bound.items, typedIn(chatId));
-  return { box: { ...box, rest: { ...box.rest, bound: { ...bound, items } } }, apart };
+  const { items, apart } = withTyped(bound.items, bound.pending?.flatMap((group) => group.notes) ?? []);
+  return { box: { ...box, rest: { ...box.rest, bound: { references: bound.references, items } } }, apart };
 }
 /** Puts it in the outbox, which brings it back should the app quit. Answers with the record `forgetTyped` is for. */
 export function keepUnsent(chatId: string) {

@@ -3,7 +3,7 @@
  * stays until all of it is in, and the box is checked again after every wait.
  */
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
-import { samePlace } from '@/features/sessions/new-thread/draft-place';
+import { samePlace, watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { sayRemoved } from '@/features/sessions/new-thread/move-draft';
 import { getDraftConfig, patchDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { getAttachment } from '@/lib/api/attachments';
@@ -101,11 +101,13 @@ async function place(
   loaded?: LoadedFiles,
 ): Promise<boolean> {
   const { threadId, composer, port } = host;
+  const stillHere = watchPlace(threadId);
   const act = reserveEdit(record);
   if (!act) return false;
   try {
     // Removed meanwhile, it must not turn up in the box.
-    const current = () => host.current() && isHere(record) && act.current() && !getRecord(record.id)?.answer;
+    const current = () =>
+      stillHere() && host.current() && isHere(record) && act.current() && !getRecord(record.id)?.answer;
     let files: LoadedFile[] | undefined;
     const load = async () => (files = await filesOf(record, port, loaded));
     const { draft, then } = fitted(threadId, record, await draftOf(record, load));
@@ -115,7 +117,8 @@ async function place(
     restoreDraft(threadId, composer, { ...draft, attachments: ready }, at);
     then?.();
     const reference = record.message?.sendMeta?.turnContext?.fileReference;
-    if (reference) useFileReferences.getState().choose(threadId, { reference, workerId: record.worker });
+    if (reference && (!record.setup || !getDraftConfig(threadId) || samePlace(record.setup, getDraftConfig(threadId)!)))
+      useFileReferences.getState().choose(threadId, { reference, workerId: record.worker });
     // With their bytes, by which a move later knows the files the daemon has.
     const attachments = files?.map(({ file: { name, type }, data }) => ({ name, mediaType: type, data }));
     const { message } = record;

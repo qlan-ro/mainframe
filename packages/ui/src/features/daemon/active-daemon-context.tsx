@@ -48,9 +48,15 @@ function derivePort(target: DaemonTarget): number {
 /** Says what a draft that went along left on `from`; Undo goes back to it. */
 function offerReturn(from: DaemonTarget, left: LeftDraft, switchTo: DaemonSwitch): void {
   if (isWorkspace(from.id)) return;
-  announceRemoved(left.local.bound, left.setup && placeName(left.setup), () => {
-    if (canUndoDaemonDraft(left)) void switchTo(from, { carry: 'always', backTo: left });
-  });
+  announceRemoved(
+    left.local.bound,
+    left.setup && placeName(left.setup),
+    () => {
+      if (canUndoDaemonDraft(left)) void switchTo(from, { carry: 'always', backTo: left });
+    },
+    left.local.file,
+    !!(left.setup?.task || left.setup?.taskKey),
+  );
 }
 
 interface ActiveDaemonProviderProps {

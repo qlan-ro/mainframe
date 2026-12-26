@@ -119,7 +119,7 @@ function carry(to: string, threadId: string, message: DraftStash, backTo?: LeftD
   const left: LeftDraft = { local, setup: getDraftConfig(threadId) };
   sayWaiting(carryDraft(threadId, to));
   push(to, {
-    message: { ...message, rest: { ...(backTo?.local ?? NOTHING_LOCAL), composition } },
+    message: { ...message, setup: backTo?.setup, rest: { ...(backTo?.local ?? NOTHING_LOCAL), composition } },
     setup: backTo?.setup,
     onScreen: true,
     carried: true,
@@ -139,7 +139,7 @@ export function leaveWorker(to: string, { carry: mode, backTo }: SwitchOptions =
       .map((r) => r.chat),
   ))
     flushBox(chat);
-  const drafts = takeDrafts(main);
+  const drafts = takeDrafts();
   if (going && mode === 'always' && !drafts.has(going)) drafts.set(going, { text: '', attachments: [] });
   let left: LeftDraft | undefined;
   // The one on screen last: it is the first to come back.
@@ -190,9 +190,9 @@ function reopen(threadId: string, draft: WaitingDraft, arriving: boolean): Draft
     if (setup) openIn(threadId, setup);
     return message;
   }
-  const bound = message.rest?.bound;
-  if (!setup || !bound || boundSummary(bound) === '') return message;
-  sayRemoved(threadId, bound, setup);
+  const { bound, file } = message.rest ?? NOTHING_LOCAL;
+  if (!setup || !boundSummary(bound, file ? 1 : 0, !!(setup.task || setup.taskKey))) return message;
+  sayRemoved(threadId, bound, setup, file);
   return { ...message, rest: proseOnly(message.rest?.composition) };
 }
 

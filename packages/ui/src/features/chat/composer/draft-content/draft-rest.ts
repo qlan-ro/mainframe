@@ -24,7 +24,8 @@ export const joinText = (...texts: string[]): string => texts.filter((text) => t
 export const proseOnly = (composition?: Composition): DraftRest => ({ ...NOTHING_LOCAL, composition });
 
 const isQuoting = (composition?: Composition) =>
-  composition != null && (composition.committed.length > 0 || composition.liveQuote != null);
+  composition != null &&
+  (composition.committed.some((s) => s.quote != null || s.text !== '') || composition.liveQuote != null);
 
 export function isEmptyRest(rest: DraftRest | undefined): boolean {
   return rest == null || (!isQuoting(rest.composition) && boundSummary(rest.bound) === '' && rest.file == null);
@@ -71,6 +72,7 @@ export function joinProse(first: Prose, second: Prose): Prose {
 function joinLocal(first: LocalRest, second: LocalRest): LocalRest {
   return {
     bound: {
+      pending: [...(first.bound.pending ?? []), ...(second.bound.pending ?? [])],
       items: [...first.bound.items, ...second.bound.items],
       references: { ...second.bound.references, ...first.bound.references },
     },

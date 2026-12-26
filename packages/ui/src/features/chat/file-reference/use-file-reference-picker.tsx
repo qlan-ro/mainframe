@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, type ReactNode } from 'react';
+import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { isSharedConversation } from '@/features/projects/bot-listings';
@@ -20,9 +21,10 @@ export function useFileReferencePicker(): { eligible: boolean; open: () => void;
   async function choose(file: File | undefined) {
     if (!file || !threadId) return;
     const workerId = getActiveDaemon().id;
+    const current = watchPlace(threadId);
     try {
       const reference = await readFileReference(file);
-      if (getActiveDaemon().id !== workerId) return;
+      if (!current()) return;
       useFileReferences.getState().choose(threadId, { reference, workerId });
     } catch (error) {
       const description = error instanceof FileReferenceRefused ? error.message : 'Couldn’t read the file.';

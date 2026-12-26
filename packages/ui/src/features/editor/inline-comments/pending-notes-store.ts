@@ -1,3 +1,6 @@
+import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
+import { folderOf } from '@/features/sessions/new-thread/draft-place';
+import { onWorkersForgotten } from '@/lib/unsent-shelf';
 import { create } from 'zustand';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 
@@ -23,12 +26,19 @@ interface PendingNotesState {
 
 const NO_NOTES: readonly PendingNote[] = [];
 
-export const noteSessionKey = (threadId: string | undefined, projectId: string | undefined): string =>
-  JSON.stringify([getActiveDaemon().id, threadId ?? null, projectId ?? null]);
+function folder(thread?: string) {
+  const cfg = thread && getDraftConfig(thread);
+  return cfg ? [folderOf(cfg), cfg.worktreePath, !!cfg.pendingWorktree] : [];
+}
 
-const threadOf = (session: string): unknown => (JSON.parse(session) as unknown[])[1];
-const isOf = (session: string, threadId: string): boolean =>
-  threadOf(session) === threadId && (JSON.parse(session) as unknown[])[0] === getActiveDaemon().id;
+export const noteSessionKey = (threadId: string | undefined, projectId: string | undefined): string =>
+  JSON.stringify([getActiveDaemon().id, threadId, projectId, ...folder(threadId)]);
+
+const parts = (key: string) => JSON.parse(key) as [string, string | null, string | null];
+const isOf = (session: string, threadId: string): boolean => {
+  const [worker, id] = parts(session);
+  return id === threadId && worker === getActiveDaemon().id;
+};
 
 export const usePendingNotesStore = create<PendingNotesState>((set) => {
   const update = (session: string, change: (notes: readonly PendingNote[]) => readonly PendingNote[]) =>
@@ -47,22 +57,41 @@ export const usePendingNotesStore = create<PendingNotesState>((set) => {
       update(session, (notes) => notes.filter((note) => note.filePath !== filePath || note.text.trim())),
     clearThread: (threadId) =>
       set((s) => ({
-        bySession: Object.fromEntries(Object.entries(s.bySession).filter(([key]) => threadOf(key) !== threadId)),
+        bySession: Object.fromEntries(Object.entries(s.bySession).filter(([key]) => !isOf(key, threadId))),
       })),
   };
 });
 
-/** Every comment, or edit to one, that was typed for a thread and is not in its message. */
-export const typedNotesOf = (threadId: string): PendingNote[] =>
-  Object.entries(usePendingNotesStore.getState().bySession).flatMap(([key, notes]) =>
-    isOf(key, threadId) ? notes.filter(({ text }) => text.trim()) : [],
-  );
+export interface PendingGroup {
+  project?: string;
+  notes: readonly PendingNote[];
+}
 
-/** The threads of the open worker that have some. */
-export const threadsWithTypedNotes = (): string[] =>
-  Object.keys(usePendingNotesStore.getState().bySession)
-    .map(threadOf)
-    .filter((id): id is string => typeof id === 'string' && typedNotesOf(id).length > 0);
+export function pendingGroups(threadId: string): PendingGroup[] {
+  const groups: PendingGroup[] = [];
+  for (const [key, values] of Object.entries(usePendingNotesStore.getState().bySession)) {
+    if (!isOf(key, threadId)) continue;
+    const cfg = getDraftConfig(threadId);
+    const project = parts(key)[2] ?? undefined;
+    if (cfg && (project !== (cfg.projectId ?? undefined) || key !== noteSessionKey(threadId, project))) continue;
+    const notes = values.filter(({ text }) => text.trim());
+    if (notes.length) groups.push({ project, notes });
+  }
+  return groups;
+}
+
+export const typedNotesOf = (threadId: string) => pendingGroups(threadId).flatMap(({ notes }) => notes);
+export const threadsWithTypedNotes = () =>
+  Object.keys(usePendingNotesStore.getState().bySession).flatMap((key) => {
+    const [worker, id] = parts(key);
+    return worker === getActiveDaemon().id && id ? [id] : [];
+  });
+
+onWorkersForgotten((gone) =>
+  usePendingNotesStore.setState((s) => ({
+    bySession: Object.fromEntries(Object.entries(s.bySession).filter(([key]) => !gone(parts(key)[0]))),
+  })),
+);
 
 export const usePendingNotes = (session: string): readonly PendingNote[] =>
   usePendingNotesStore((s) => s.bySession[session] ?? NO_NOTES);

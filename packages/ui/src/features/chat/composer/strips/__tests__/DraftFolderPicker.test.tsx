@@ -11,7 +11,10 @@ const { getProjectFolders, patch } = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/api/projects', () => ({ getProjectFolders, getProjects: vi.fn(async () => [NAMED, PATH_PROJECT]) }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
-vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig: (...a: unknown[]) => patch(...a) }));
+vi.mock('@/features/sessions/runtime/draft-config', async (load) => ({
+  ...(await load<typeof import('@/features/sessions/runtime/draft-config')>()),
+  patchDraftConfig: (...a: unknown[]) => patch(...a),
+}));
 vi.mock('@/lib/toast', () => ({ mfToast: { info: vi.fn(), error: vi.fn() } }));
 
 import { useProjectsStore } from '@/store/projects';

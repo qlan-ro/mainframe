@@ -169,17 +169,18 @@ export function DraftFolderPicker({
 
   useEffect(() => {
     if (folders != null && draft.boundProjectPath !== undefined && !folders.includes(draft.boundProjectPath)) {
-      changeFolder(localId, {
+      const fallback = {
         boundProjectPath: undefined,
         inputFolders: undefined,
         worktreePath: undefined,
         branchName: undefined,
         pendingWorktree: undefined,
-      });
+      };
+      moveDraft(localId, draft, { ...draft, ...fallback }, () => changeFolder(localId, fallback));
     } else if (folders != null && draft.inputFolders?.some((folder) => !folders.includes(folder))) {
       changeFolder(localId, { inputFolders: listOrNone(draft.inputFolders.filter((f) => folders.includes(f))) });
     }
-  }, [folders, draft.boundProjectPath, draft.inputFolders, localId]);
+  }, [folders, draft, localId]);
 
   if (!isNamed || folders == null || folders.length <= 1) return null;
 

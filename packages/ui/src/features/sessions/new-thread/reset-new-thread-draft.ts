@@ -32,10 +32,8 @@
  * slot must never carry a previous, abandoned draft's Workspace arrangement
  * forward into the next New.
  */
-import { usePendingNotesStore } from '@/features/editor/inline-comments/pending-notes-store';
-import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
+import { takeBound } from '@/features/chat/composer/draft-content/bound-content';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
-import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { useLayoutStore } from '@/store/layout';
 import { clearDraftConfig } from '../runtime/draft-config';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
@@ -48,9 +46,7 @@ export function resetNewThreadDraft(newThreadId: string | null | undefined): voi
   rescopeNewThreadDraft(newThreadId);
   startDraftGeneration(newThreadId);
   useComposerSegments.getState().clear(newThreadId);
-  useDraftContent.getState().clear(newThreadId);
-  usePendingNotesStore.getState().clearThread(newThreadId);
-  useSessionReferences.getState().clear(newThreadId);
+  takeBound(newThreadId);
 }
 
 /** The same reset for a draft that goes on in another project (`move-draft.ts`): what was written in it stays. */

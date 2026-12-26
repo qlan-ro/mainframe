@@ -57,7 +57,7 @@ import { useComposerSegments } from '@/features/chat/composer/segments/segment-s
 import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { forgetWorkers } from '@/lib/unsent-shelf';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
-import { getDraftConfig, setDraftConfig, type DraftCfg } from '../../runtime/draft-config';
+import { getDraftConfig, setDraftConfig, useDraftConfigStore, type DraftCfg } from '../../runtime/draft-config';
 import { useSessionsThreadList } from '../../runtime/use-sessions-thread-list';
 import { useSessionListRouter } from '../../ws/use-session-list-router';
 
@@ -185,6 +185,8 @@ beforeEach(() => {
   listChats.mockResolvedValue([{ id: 'chat-9', title: 'Other', projectId: 'p9' } as Chat]);
   setActiveDaemon(LOCAL);
   resetOutbox();
+  useSessionReferences.setState({ byThread: {} });
+  useDraftConfigStore.setState({ drafts: new Map() });
   useComposerSegments.setState({ byThread: {} });
   useDraftContent.setState({ byThread: {} });
 });

@@ -1,43 +1,63 @@
 /** Takes every unsent message of the active worker, before a switch empties its composers and their stores. */
+import { usePendingNotesStore, threadsWithTypedNotes } from '@/features/editor/inline-comments/pending-notes-store';
+import { getDraftConfig, useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
+import { useFileReferences } from '../file-reference/file-reference-store';
+import { useSessionReferences } from '../composer/sessions/session-reference-store';
 import { fileOf } from '../composer/attachment-adapter';
-import { joinText, putRest, takeRest, type DraftRest } from '../composer/draft-content/draft-rest';
+import { joinText, putRest, restOf, takeRest } from '../composer/draft-content/draft-rest';
 import { NOTHING_BOUND } from '../composer/draft-content/bound-content';
 import { useDraftContent } from '../composer/draft-content/draft-content-store';
 import { useComposerSegments } from '../composer/segments/segment-store';
 import { writtenNow, type Written } from '../outbox/open-composers';
 import { addAttachments, restoreDraft, type DraftComposer } from '../outbox/restore-draft';
-import { isDraftSessionId } from '@/store/layout-persist';
-import { isEmptyDraft, joinDrafts, stashedChats, takeStash, type DraftStash } from './draft-stash';
 
-export const stashOf = ({ text, attachments }: Written): DraftStash => ({
-  text,
-  attachments: attachments.map(fileOf).filter((file): file is File => file != null),
-});
+import { isEmptyDraft, joinDrafts, peekStash, stashedChats, takeStash, type DraftStash } from './draft-stash';
 
-/** The whole message of one thread, out of the places it can be in. */
-export const wholeDraft = (rest: DraftRest, stashed: DraftStash | undefined, composers: Written[]): DraftStash =>
-  [...(stashed ? [stashed] : []), ...composers.map(stashOf)].reduce<DraftStash>(joinDrafts, {
+export function stashOf({ text, attachments }: Written): DraftStash {
+  const files = attachments.map(fileOf).filter((file): file is File => file != null);
+  return { text, attachments: files, ...(files.length !== attachments.length && { incomplete: true }) };
+}
+
+const stores = () => [useComposerSegments, useDraftContent, useSessionReferences, useFileReferences];
+export function subscribeDrafts(schedule: () => void) {
+  const stops = [...stores(), usePendingNotesStore, useDraftConfigStore].map((store) => store.subscribe(schedule));
+  return () => stops.forEach((stop) => stop());
+}
+
+export function writtenThreads(composers = writtenNow()) {
+  return new Set([
+    ...composers.map(({ threadId }) => threadId),
+    ...stashedChats(),
+    ...stores().flatMap((store) => Object.keys(store.getState().byThread)),
+    ...threadsWithTypedNotes(),
+    ...useDraftConfigStore.getState().drafts.keys(),
+  ]);
+}
+
+export function readDraft(
+  id: string,
+  composers: Written[] = writtenNow().filter((c) => c.threadId === id),
+  take = false,
+): DraftStash {
+  const rest = take ? takeRest(id) : restOf(id);
+  const stashed = take ? takeStash(id) : peekStash(id);
+  return [...(stashed ? [stashed] : []), ...composers.map(stashOf)].reduce<DraftStash>(joinDrafts, {
     text: '',
     attachments: [],
     rest,
+    setup: getDraftConfig(id),
   });
+}
 
-/** By thread. A message whose session was never opened since the last switch is waiting already, and stays. */
-export function takeDrafts(onScreen: string | undefined): Map<string, DraftStash> {
+export function takeDrafts(): Map<string, DraftStash> {
   const composers = writtenNow();
-  const ids = new Set([
-    ...composers.map(({ threadId }) => threadId),
-    ...stashedChats(),
-    // Quotes and notes outlive a session's composer; a new session's are only as old as its composer.
-    ...[useComposerSegments, useDraftContent]
-      .flatMap((store) => Object.keys(store.getState().byThread))
-      .filter((id) => !isDraftSessionId(id)),
-    ...(onScreen ? [onScreen] : []),
-  ]);
   const drafts = new Map<string, DraftStash>();
-  for (const id of ids) {
-    const own = composers.filter(({ threadId }) => threadId === id);
-    const draft = wholeDraft(takeRest(id), takeStash(id), own);
+  for (const id of writtenThreads(composers)) {
+    const draft = readDraft(
+      id,
+      composers.filter((c) => c.threadId === id),
+      true,
+    );
     if (!isEmptyDraft(draft)) drafts.set(id, draft);
   }
   return drafts;
@@ -48,7 +68,7 @@ export function putDraft(threadId: string, composer: DraftComposer, { text, atta
   if (rest) {
     const { items, references } = rest.bound;
     restoreDraft(threadId, composer, { text, composition: rest.composition, items, references, attachments: [] });
-    putRest(threadId, { ...rest, bound: NOTHING_BOUND });
+    putRest(threadId, { ...rest, bound: { ...NOTHING_BOUND, pending: rest.bound.pending } });
   } else composer.setText(joinText(composer.getState().text, text));
   addAttachments(composer, attachments);
 }

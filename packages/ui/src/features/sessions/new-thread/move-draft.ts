@@ -1,11 +1,4 @@
-/**
- * The user moved a draft to another project or worktree (C14): its prose,
- * quotes and attached files stay, what belongs to the old place goes, and a
- * toast says what went and offers to switch back.
- *
- * Called by the pickers only. Creating the session, adopting its worktree and a
- * setup that loads late are not moves.
- */
+import { chosenFileFor, useFileReferences, type ChosenFile } from '@/features/chat/file-reference/file-reference-store';
 import {
   boundSummary,
   putBound,
@@ -17,35 +10,54 @@ import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 import { getDraftConfig, patchDraftConfig, setDraftConfig, type DraftCfg } from '../runtime/draft-config';
 import { abandonCreateForLocal, isCreatePending } from '../runtime/new-thread-coordinator';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
-import { draftGeneration } from './draft-generation';
-import { placeName, samePlace, type DraftPlace } from './draft-place';
+import { draftGeneration, startDraftGeneration } from './draft-generation';
+import { placeName, samePlace, watchPlace, type DraftPlace } from './draft-place';
 import { rescopeNewThreadDraft } from './reset-new-thread-draft';
 
 /** Long enough to read and reach. */
 const UNDO_MS = 12_000;
 
 export function moveDraft(threadId: string, from: DraftCfg | undefined, to: DraftPlace, apply: () => void): void {
-  const left = from && !samePlace(from, to) ? { bound: takeBound(threadId), from } : undefined;
+  if (!from || samePlace(from, to)) return apply();
+  const bound = takeBound(threadId);
+  const file = chosenFileFor(threadId);
+  useFileReferences.getState().clear(threadId);
+  startDraftGeneration(threadId);
   apply();
-  if (left) sayRemoved(threadId, left.bound, left.from);
+  sayRemoved(threadId, bound, from, file);
 }
 
 /** Says what stayed behind in `from`, and offers to go back there with it. */
-export function sayRemoved(threadId: string, bound: BoundContent, from: DraftCfg): void {
+export function sayRemoved(threadId: string, bound: BoundContent, from: DraftCfg, file?: ChosenFile): void {
   const generation = draftGeneration(threadId);
-  announceRemoved(bound, placeName(from), () => {
-    const gone = draftGeneration(threadId) !== generation;
-    if (gone || isCreatePending(threadId) || chatControllerRegistry.get(threadId)?.hasRemoteId()) {
-      mfToast.info('Nothing to undo', { description: 'That draft was sent or closed.' });
-      return;
-    }
-    moveDraft(threadId, getDraftConfig(threadId), from, () => applySetup(threadId, from));
-    putBound(threadId, bound);
-  });
+  const here = getDraftConfig(threadId);
+  const currentPlace = watchPlace(threadId);
+  announceRemoved(
+    bound,
+    placeName(from),
+    () => {
+      const gone = draftGeneration(threadId) !== generation || (here && !currentPlace());
+      if (gone || isCreatePending(threadId) || chatControllerRegistry.get(threadId)?.hasRemoteId()) {
+        mfToast.info('Nothing to undo', { description: 'That draft was sent or closed.' });
+        return;
+      }
+      moveDraft(threadId, getDraftConfig(threadId), from, () => applySetup(threadId, from));
+      putBound(threadId, bound);
+      if (file) useFileReferences.getState().choose(threadId, file);
+    },
+    file,
+    !!(from.task || from.taskKey) && from.projectId !== here?.projectId,
+  );
 }
 
-export function announceRemoved(bound: BoundContent, place: string | undefined, undo: () => void): void {
-  const summary = boundSummary(bound);
+export function announceRemoved(
+  bound: BoundContent,
+  place: string | undefined,
+  undo: () => void,
+  file?: ChosenFile,
+  task = false,
+): void {
+  const summary = boundSummary(bound, file ? 1 : 0, task);
   if (summary === '') return;
   mfToast.info('Draft changed', {
     description: `Removed ${summary}${place ? ` from ${place}` : ''}`,

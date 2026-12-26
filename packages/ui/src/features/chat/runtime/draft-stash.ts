@@ -9,11 +9,14 @@
  * nobody will read. `use-composer-draft.ts` calls `captureIfMarked` from its
  * unmount cleanup and `takeStash` from its mount effect for the same thread id.
  */
+import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createShelf } from '@/lib/unsent-shelf';
 import { isEmptyRest, joinProse, proseOnly, type DraftRest } from '../composer/draft-content/draft-rest';
 
 export interface DraftStash {
+  readonly setup?: DraftCfg;
+  readonly incomplete?: boolean;
   readonly text: string;
   readonly attachments: readonly File[];
   /** Only while another worker is active: the composer's own stores are emptied then. */
@@ -26,13 +29,15 @@ export const parkedDrafts = stash.entries;
 const waiters = new Map<string, Set<() => void>>();
 const workerId = () => getActiveDaemon().id;
 
-export function isEmptyDraft({ text, attachments, rest }: DraftStash): boolean {
-  return text === '' && attachments.length === 0 && isEmptyRest(rest);
+export function isEmptyDraft({ text, attachments, rest, setup, incomplete }: DraftStash): boolean {
+  return !incomplete && !setup?.task && !setup?.taskKey && text === '' && attachments.length === 0 && isEmptyRest(rest);
 }
 
 export function joinDrafts(first: DraftStash, second: DraftStash): DraftStash {
   return {
     ...joinProse(first, second),
+    setup: first.setup ?? second.setup,
+    incomplete: first.incomplete || second.incomplete,
     attachments: [...first.attachments, ...second.attachments],
   };
 }
@@ -124,7 +129,7 @@ export interface ParkedAt {
 export function moveParkedDraft(from: ParkedAt, to: ParkedAt): void {
   const parked = stash.take(from.workerId, from.chatId);
   if (!parked) return;
-  const draft = { ...parked, rest: proseOnly(parked.rest?.composition) };
+  const draft = { ...parked, setup: undefined, rest: proseOnly(parked.rest?.composition) };
   if (!isEmptyDraft(draft)) park(to.workerId, to.chatId, draft);
 }
 

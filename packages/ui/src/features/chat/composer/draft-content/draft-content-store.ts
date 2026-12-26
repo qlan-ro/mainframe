@@ -4,7 +4,7 @@
  *
  * Keyed and kept like the segments (`segment-store.ts`): in memory, by the aui
  * thread item id, cleared on send and when a draft slot is reused for another
- * new session. Choosing another project for the same draft keeps it.
+ * new session. A move takes checkout-specific items out for Undo.
  */
 import { create } from 'zustand';
 

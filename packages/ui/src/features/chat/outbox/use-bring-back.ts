@@ -14,11 +14,7 @@ import { writtenNow } from './open-composers';
 import { clearPlaced, OutboxSaveError, useRecordsOf } from './outbox';
 import type { OutboxRecord } from './record';
 import { flushBox } from '@/features/sessions/new-thread/unsent-in-chat';
-import { useDraftContent } from '../composer/draft-content/draft-content-store';
-import { useComposerSegments } from '../composer/segments/segment-store';
-import { useFileReferences } from '../file-reference/file-reference-store';
-import { useSessionReferences } from '../composer/sessions/session-reference-store';
-import { usePendingNotesStore } from '@/features/editor/inline-comments/pending-notes-store';
+import { subscribeDrafts } from '../runtime/take-drafts';
 import { useIsDraftOpening } from '@/features/sessions/new-thread/draft-opening';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isDraftSessionId } from '@/store/layout-persist';
@@ -97,16 +93,10 @@ function useBoxWriter(chat: string, active: boolean) {
       }, 120);
     };
     schedule();
-    const off = [
-      useDraftContent,
-      useComposerSegments,
-      useFileReferences,
-      useSessionReferences,
-      usePendingNotesStore,
-    ].map((store) => store.subscribe(schedule));
+    const off = subscribeDrafts(schedule);
     return () => {
       clearTimeout(timer);
-      off.forEach((stop) => stop());
+      off();
     };
   }, [active, chat, text, files]);
 }

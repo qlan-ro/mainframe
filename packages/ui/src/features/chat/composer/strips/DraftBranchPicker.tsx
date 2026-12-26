@@ -19,6 +19,7 @@ import { useBranchActions } from '@/features/git/use-branch-actions';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { patchDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
 import { abandonCreateForLocal } from '@/features/sessions/runtime/new-thread-coordinator';
+import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { moveDraft } from '@/features/sessions/new-thread/move-draft';
 import { useProjectsStore } from '@/store/projects';
 import { ComposerHint } from '../composer-card-context';
@@ -86,7 +87,8 @@ export function DraftBranchPicker({
   const pickBranch = async (name: string) => {
     if (env.kind === 'new-worktree') set({ ...env, base: name });
     else {
-      if (name !== current && busy.length > 0 && !(await mayCheckout(name))) return;
+      const stillHere = watchPlace(localId);
+      if (name !== current && busy.length > 0 && (!(await mayCheckout(name)) || !stillHere())) return;
       if (env.kind === 'worktree') set({ kind: 'local' });
       if (name !== current) void handleCheckout(name).then(reload);
     }

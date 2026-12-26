@@ -12,6 +12,8 @@ import {
   toasts,
   visit,
 } from './draft-switch-fixture';
+import { DraftFolderPicker } from '@/features/chat/composer/strips/DraftFolderPicker';
+import { useProjectsStore } from '@/store/projects';
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
@@ -103,4 +105,40 @@ it('gives them back while the message is still being written, also behind anothe
   await undo();
   expect(useDraftContent.getState().byThread[draft]?.map(({ note }) => note)).toEqual(['first', 'second']);
   expect(toasts.info).not.toHaveBeenCalled();
+});
+
+const folders = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/projects', () => ({
+  getProjectFolders: folders,
+  getProjects: async () => useProjectsStore.getState().projects,
+}));
+
+it('rejects Undo when a folder disappears during a refresh', async () => {
+  useProjectsStore.setState({
+    projects: [{ id: 'p1', kind: 'named', path: '/current', name: 'Current' } as never],
+    listed: true,
+  });
+  let finish!: () => void;
+  folders.mockImplementation(
+    () =>
+      new Promise((done) => {
+        finish = () => done(['/current']);
+      }),
+  );
+  const draft = { ...SETUP, boundProjectPath: '/old' };
+  function Picker() {
+    return (
+      <>
+        <Box />
+        <DraftFolderPicker localId={main()} draft={draft} projectId="p1" />
+      </>
+    );
+  }
+  await openDraft(<Picker />);
+  act(() => setDraftConfig(main(), draft));
+  const undo = await removeNotes();
+  await act(async () => finish());
+  await flush();
+  await undo();
+  expect(notes()).toEqual([]);
 });
