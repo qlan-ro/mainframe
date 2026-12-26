@@ -9,7 +9,7 @@ it('accepts a LAN endpoint and rejects endpoint credentials, paths and other sch
   }
 });
 
-const SEND = { version: 1, type: 'send', requestId: '1', text: 'Hello' };
+const SEND = { version: 1, type: 'send', requestId: '1', key: 'k1', text: 'Hello' };
 const IMAGE = { name: 'fixture.png', mediaType: 'image/png', base64: 'Zg==' };
 it.each([
   ['a text send', SEND, true],

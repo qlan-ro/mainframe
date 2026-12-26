@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { vi } from 'vitest';
 import { useTranscriptBridge, type TranscriptDisplay } from './useTranscriptBridge';
 
-vi.mock('expo-crypto', () => ({}));
+vi.mock('expo-crypto', () => ({ randomUUID: () => crypto.randomUUID() }));
 const { secrets, disk } = vi.hoisted(() => ({ secrets: new Map<string, string>(), disk: new Map<string, string>() }));
 vi.mock('expo-secure-store', () => ({
   getItemAsync: async (key: string) => secrets.get(key) ?? null,

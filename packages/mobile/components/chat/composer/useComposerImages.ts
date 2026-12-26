@@ -5,7 +5,7 @@ import type { PasteEventPayload } from 'expo-paste-input';
 import type { SelectedImage } from '../Composer';
 import { imagesFromPaste } from './pasted-images';
 
-const MAX_IMAGES = 5;
+export const MAX_IMAGES = 5;
 const PICKER: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], base64: true, quality: 0.8 };
 
 const askForCamera = () =>

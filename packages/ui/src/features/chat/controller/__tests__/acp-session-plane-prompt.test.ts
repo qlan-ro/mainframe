@@ -10,8 +10,8 @@ import {
 import { TURN_CONTEXT_MAX_BYTES, type PromptSendMeta, type TurnContext } from '@qlan-ro/mainframe-types';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { ReferenceNotSent } from '../../file-reference/reference-not-sent';
-import { planeRig } from './acp-plane-kit';
-import { CHAT_ID, MAINFRAME_PROMPTS } from './acp-test-kit';
+import { attachedRig, planeRig } from './acp-plane-kit';
+import { CHAT_ID, MAINFRAME_PROMPTS, flushMicrotasks } from './acp-test-kit';
 
 const turnContext = vi.hoisted(() => ({ byChat: new Map<string, TurnContext>() }));
 vi.mock('../../../projects/turn-context', () => ({
@@ -137,4 +137,36 @@ it.each([
   expect(grant.confirm).toHaveBeenCalledTimes(worker.id.startsWith('workspace:') ? 1 : 0);
   grant.confirm.mockClear();
   setActiveDaemon(LOCAL);
+});
+
+/** An attached session whose connection dropped and waits for its next try. */
+async function droppedRig() {
+  const rig = await attachedRig();
+  rig.client.holdReplay = false;
+  rig.client.connected = false;
+  return rig;
+}
+
+it('connects at once for a prompt and a Stop, resumes, and writes each once', async () => {
+  const { client, plane } = await droppedRig();
+  client.connectNow = vi.fn(async () => {
+    client.connected = true;
+    client.emitReconnect();
+  });
+  await plane.sendPrompt('text', {}, 'key-1');
+  await plane.cancel();
+  expect(client.connectNow).toHaveBeenCalledOnce();
+  expect(client.promptCalls.map(({ text }) => text)).toEqual(['text']);
+  expect(client.cancelCalls).toEqual([CHAT_ID]);
+});
+
+it('writes nothing, then or later, when the connection does not come in time', async () => {
+  const { client, plane } = await droppedRig();
+  await expect(plane.sendPrompt('text', {}, 'key-1')).rejects.toThrow(NotSentError);
+  await expect(plane.cancel()).rejects.toThrow(NotSentError);
+  client.connected = true;
+  client.emitReconnect();
+  await flushMicrotasks();
+  expect(client.promptCalls).toEqual([]);
+  expect(client.cancelCalls).toEqual([]);
 });

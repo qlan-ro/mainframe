@@ -33,7 +33,12 @@ vi.mock('lucide-react-native', async (original) => {
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 vi.mock('../../../lib/api', () => ({ getQueuedAttachment, ApiRequestError: class extends Error {} }));
 vi.mock('../../../hooks/useContextPicker', () => ({
-  useContextPicker: () => ({ isOpen: false, items: [], expandSessionReferences: (text: string) => text }),
+  useContextPicker: () => ({
+    isOpen: false,
+    items: [],
+    expandSessionReferences: (text: string) => text,
+    markReferences: () => () => {},
+  }),
 }));
 vi.mock('../composer/useComposerConfig', () => ({
   useComposerConfig: () => ({ modelLabel: 'Sonnet', planSupported: false }),
@@ -83,6 +88,7 @@ async function pendingImageSend() {
   fireEvent.click(view.getByRole('button', { name: 'Queue message' }));
   expect(request).toHaveBeenCalledExactlyOnceWith('chat-1', {
     type: 'send',
+    key: expect.any(String),
     text: 'Look at this',
     steer: undefined,
     images: [{ name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' }],

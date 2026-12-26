@@ -207,9 +207,12 @@ describe('chat mentions', () => {
 
     const draft = result.current.selectItem(result.current.items.find((i) => i.type === 'chat')!);
     expect(draft).toBe('compare with @Fix login bug ');
-    expect(result.current.expandSessionReferences(draft.trim())).toBe(
-      'Referenced session @session[Fix login bug]: /t/a.jsonl\n\ncompare with @session[Fix login bug]',
-    );
+    const wire = 'Referenced session @session[Fix login bug]: /t/a.jsonl\n\ncompare with @session[Fix login bug]';
+    expect(result.current.expandSessionReferences(draft.trim())).toBe(wire);
+    const drop = result.current.markReferences();
+    expect(result.current.expandSessionReferences(draft.trim())).toBe(wire);
+    drop();
+    expect(result.current.expandSessionReferences('@Fix login bug/main.rs')).toBe('@Fix login bug/main.rs');
   });
 
   it('leaves text without chat mentions untouched', () => {

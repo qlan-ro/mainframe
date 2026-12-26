@@ -43,6 +43,7 @@ export type LocalMessageEvent =
   | { type: 'local.message.queued'; pending: PendingUserMessage }
   | { type: 'local.message.uploaded'; clientId: string; attachmentIds: readonly string[] }
   | { type: 'local.message.keyed'; clientId: string; messageId: string }
+  | { type: 'local.message.inserted'; clientId: string }
   | { type: 'local.message.reconciled'; clientId: string }
   | {
       type: 'local.message.failed';
@@ -90,6 +91,9 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
 
     case 'local.message.keyed':
       return patchPending(state, event.clientId, { messageId: event.messageId });
+
+    case 'local.message.inserted':
+      return patchPending(state, event.clientId, { inserted: true });
 
     case 'local.message.reconciled':
       return removePending(state, event.clientId);

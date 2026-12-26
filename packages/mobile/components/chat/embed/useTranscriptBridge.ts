@@ -1,6 +1,8 @@
 import { useNativeMessageActions } from './useNativeMessageActions';
 import { setComposerQuote } from '../../../store/composer-quote';
 import { receiveSessionLists } from './session-lists';
+import { composerDraftKey, earlierSends } from '../../../store/composer-drafts';
+import { useServersStore } from '../../../store/servers';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { getActiveDaemonTarget } from '../../../lib/auth';
@@ -15,7 +17,7 @@ import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-cli
 import { useBridgeRequests } from './bridge-requests';
 import { openEmbedLink } from './open-embed-link';
 import { answerRules, type RulesRequest } from './rules-answer';
-import { useFailedSends } from './useFailedSends';
+import { useSendCopies } from './useSendCopies';
 import { usePreferenceDelivery, type Preferences } from './usePreferenceDelivery';
 
 /** How the viewer wants the transcript shown; init carries it, and the host keeps the open page on it. */
@@ -29,7 +31,7 @@ export function useTranscriptBridge(
 ) {
   const { ready, state, failure, setReadyGeneration, setState, setFailure } = usePageState(generation);
   const { web, request, acknowledge } = useBridgeRequests(document, generation);
-  const trackFailedSends = useFailedSends(generation);
+  const trackSends = useSendCopies(generation);
   const page = { ready, generation, changed: state };
   const { showRunningSteps, showMentionedFiles } = display;
   const preferences = useMemo(() => ({ showRunningSteps, showMentionedFiles }), [showRunningSteps, showMentionedFiles]);
@@ -55,7 +57,7 @@ export function useTranscriptBridge(
     setReadyGeneration,
     setFailure,
     acknowledge,
-    trackFailedSends,
+    trackSends,
     setState,
     showActions,
     answerRules: (event) => void answerRules(event, request),
@@ -103,7 +105,7 @@ type Receiver = {
   setReadyGeneration: (generation: string) => void;
   setFailure: React.Dispatch<React.SetStateAction<BridgeFailure | null>>;
   acknowledge: ReturnType<typeof useBridgeRequests>['acknowledge'];
-  trackFailedSends: ReturnType<typeof useFailedSends>;
+  trackSends: ReturnType<typeof useSendCopies>;
   setState: (state: typeof emptyTranscriptState) => void;
   showActions: ReturnType<typeof useNativeMessageActions>;
   answerRules: (event: RulesRequest) => void;
@@ -145,7 +147,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
     event.type === 'result'
       ? context.acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'))
       : undefined;
-  context.trackFailedSends(event, answered);
+  context.trackSends(event, answered);
   if (event.type === 'chat-state' && event.chatId === followed) context.setState(transcriptState(event));
   if ((event.type === 'message-actions' || event.type === 'link-actions') && ready) context.showActions(event);
   receiveSessionLists(event, followed);
@@ -217,8 +219,12 @@ async function selectChat(selected: Selected, active: () => boolean) {
   if (!active()) return;
   if (config) endpoint.current = config.endpoint;
   const display = selected.display.current;
+  const earlier = earlierSends(composerDraftKey(useServersStore.getState().activeId, chatId));
+  const sends = earlier.length ? { sends: earlier } : {};
   const outcome = await request(
-    config ? { type: 'init', config: { version: 1, ...config, chatId, ...display } } : { type: 'open-chat', chatId },
+    config
+      ? { type: 'init', config: { version: 1, ...config, chatId, ...display }, ...sends }
+      : { type: 'open-chat', chatId, ...sends },
     active,
   ).catch(() => 'unavailable' as const);
   if (outcome === 'accepted') {

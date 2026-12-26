@@ -30,7 +30,7 @@ import { AcpInboundRequests, type InboundMethod } from './acp-inbound-requests';
 import { RpcConnection } from './acp-rpc-connection';
 import { SessionCommandStore } from './sessions/session-commands';
 import { clearSessionLists, forgetSessionLists } from './sessions/session-list-store';
-import { ReconnectBackoff } from './acp-reconnect-backoff';
+import { ReconnectBackoff, connectedInTime } from './acp-reconnect-backoff';
 import { AcpPrompts } from './acp-prompt-client';
 import { AcpWork } from './acp-work-stop';
 export type { ReplayCursor };
@@ -46,10 +46,12 @@ export interface AcpFacadeClientDeps {
 }
 export class AcpFacadeClient extends AcpHistoryRequests {
   private connection: RpcConnection | null = null;
+  private dialing: RpcConnection | null = null;
   private watchdog: HeartbeatWatchdog | null = null;
   private readonly capabilities = new AcpCapabilityState();
   private connectAttempt = 0;
   private connectPromise: Promise<InitializeResponse> | null = null;
+  private reconnecting: Promise<void> | null = null;
   private manuallyClosed = false;
   private generation = 0;
   private readonly router: AcpNotificationRouter;
@@ -116,8 +118,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
   }
   async connect(): Promise<InitializeResponse> {
     const attempt = ++this.connectAttempt;
-    const url = this.deps.url();
-    const connection = new RpcConnection(url, this.deps.createSocket, this.runtime);
+    const connection = new RpcConnection(this.deps.url(), this.deps.createSocket, this.runtime);
     connection.onNotification((n) => {
       if (this.connection === connection) this.router.handleNotification(n);
     });
@@ -125,6 +126,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
       if (this.connection === connection) this.router.handleRequest(r);
     });
     connection.onClose(() => this.handleClose(connection));
+    this.dialing = connection;
     try {
       await connection.open();
       const request = initializeRequest(this.deps.clientInfo, {
@@ -153,8 +155,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
     this.forgetConnection();
   }
   cancel(sessionId: string): void {
-    const notification: CancelSessionNotification = { sessionId };
-    this.requireConnection().sendNotification('session/cancel', notification);
+    this.requireConnection().sendNotification('session/cancel', { sessionId } satisfies CancelSessionNotification);
   }
   /** Best effort after disconnect, since dropping the socket already detached its streams. */
   detach(sessionId: string): void {
@@ -277,11 +278,23 @@ export class AcpFacadeClient extends AcpHistoryRequests {
     if (this.manuallyClosed) return;
     this.scheduleReconnect();
   }
+  /** Connects now, not after the pending wait. Rejects with `NotSentError` when closed on purpose or not connected in time. */
+  async connectNow(): Promise<void> {
+    if (this.connection) return;
+    if (this.manuallyClosed) throw new NotSentError('[acp-client] the connection is closed');
+    this.backoff.cancel();
+    await connectedInTime(this.runtime, this.reconnect(), () => this.dialing?.close('acp connection timed out'));
+  }
+  private reconnect(): Promise<void> {
+    return (this.reconnecting ??= this.ensureConnected()
+      .then(() => this.notifyGap())
+      .catch((error: unknown) => {
+        if (!this.manuallyClosed) this.scheduleReconnect();
+        throw error;
+      })
+      .finally(() => (this.reconnecting = null)));
+  }
   private scheduleReconnect(): void {
-    this.backoff.schedule(() => {
-      this.ensureConnected()
-        .then(() => this.notifyGap())
-        .catch(() => this.scheduleReconnect());
-    });
+    this.backoff.schedule(() => void this.reconnect().catch(() => {}));
   }
 }

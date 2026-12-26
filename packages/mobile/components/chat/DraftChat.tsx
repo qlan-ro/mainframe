@@ -3,13 +3,15 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 import { sendFirstMessage } from '../../lib/first-message';
-import { composerDraftKey } from '../../store/composer-drafts';
+import { refreshSettings } from '../../lib/switch-server';
+import { composerDraftKey, isSentAgain } from '../../store/composer-drafts';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
 import { useServersStore } from '../../store/servers';
 import { useProjectsStore } from '../../store/projects';
 import { ChatHeader } from './ChatHeader';
 import { Composer } from './Composer';
 import { ComposerNotes } from './composer/ComposerNotes';
+import { useDraftNotice } from './composer/useDraftNotice';
 import { useProjectBots } from '../../hooks/useProjectBots';
 import { useNewSessionVoice } from '../voice/useNewSessionVoice';
 
@@ -22,6 +24,8 @@ export function DraftChat() {
     composerDraftKey(useServersStore.getState().activeId, DRAFT_CHAT_ID, projectId ?? ''),
   );
   const bots = useProjectBots(projectId);
+  useDraftNotice(draftKey);
+  useEffect(refreshSettings, []);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -54,8 +58,9 @@ export function DraftChat() {
         adapterId={adapterId}
         onSend={async (text, images) => {
           // What voice cannot take, it gives back to this draft.
-          if (!images.length && voice.send(text)) return;
-          show(await voice.around(text, () => sendFirstMessage(draftKey, text, images)));
+          if (!images.length && !isSentAgain(draftKey) && voice.send(text)) return;
+          const chat = await voice.around(text, (voiceChat) => sendFirstMessage(draftKey, text, images, voiceChat));
+          if (chat) show(chat);
         }}
       />
     </View>

@@ -4,6 +4,7 @@ import { PROMPT_REFUSED } from '@qlan-ro/mainframe-types';
 
 vi.mock('@/lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
 vi.mock('@/lib/api/chats', () => ({
+  cancelQueuedMessage: vi.fn().mockResolvedValue('cancelled'),
   getChat: vi.fn(),
   getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
   resumeChat: vi.fn().mockResolvedValue(undefined),
@@ -17,7 +18,9 @@ vi.mock('@/lib/daemon/acp-clients', () => {
 import { uploadAttachments } from '@/lib/api/attachments';
 import { getChat } from '@/lib/api/chats';
 import { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
+import { keyedMessageId } from '@/features/chat/controller/keyed-message-id';
 import { projectChatThreadMessages } from '@/features/chat/controller/project-messages';
+import { deferred } from '@/features/chat/controller/__tests__/acp-plane-kit';
 import {
   PORT,
   SESSION_CWD,
@@ -37,6 +40,7 @@ let acp: FakeAcpClient;
 let shown: AcpChatController | undefined;
 let created: AcpChatController[];
 let sequence = 0;
+const reported = new Map<string, Array<{ id: string; key: string; state: string }>>();
 
 /** Like the page: one connection for every chat, and the open chat's view marks it active. */
 function startPage() {
@@ -65,14 +69,20 @@ function startPage() {
 }
 
 async function command(fields: object) {
-  const results: Array<{ ok: boolean; code?: string }> = [];
+  const results: Array<{ ok: boolean; code?: string; unsettled?: object }> = [];
   window.ReactNativeWebView = {
     postMessage: (json) => {
       const event = JSON.parse(json);
       if (event.type === 'result') results.push(event);
+      if (event.type === 'sends') reported.set(event.chatId, event.sends);
     },
   };
-  await window.mainframeTranscriptReceive!({ version: 1, requestId: String(++sequence), ...fields });
+  await window.mainframeTranscriptReceive!({
+    version: 1,
+    requestId: String(++sequence),
+    key: `key-${sequence}`,
+    ...fields,
+  });
   await flushMicrotasks();
   return results[results.length - 1];
 }
@@ -85,6 +95,7 @@ const failedBubble = (controller: AcpChatController) =>
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  reported.clear();
   vi.mocked(getChat).mockImplementation(async (_port, id) => makeChat({ id }));
   vi.mocked(uploadAttachments).mockResolvedValue(['att-1']);
   shown = undefined;
@@ -159,4 +170,74 @@ it('a chat with nothing on its way goes as soon as another opens', async () => {
   expect(acp.detachCalls).toEqual(['A', 'B']);
   expect(shown).not.toBe(chatA);
   expect(created).toHaveLength(3);
+});
+
+it('a photo still uploading goes out on A while B is open, and its repeat gets its own answer', async () => {
+  const upload = deferred<string[]>();
+  vi.mocked(uploadAttachments).mockReturnValueOnce(upload.promise);
+  const send = { requestId: 'upload', type: 'send', chatId: 'A', text: 'ship it', images: [image] };
+  const sent = command(send);
+  await open('B');
+  expect(await command({ type: 'send', chatId: 'B', text: 'meanwhile' })).toMatchObject({ ok: true });
+  upload.resolve(['att-1']);
+  await sent;
+
+  expect(await command(send)).toMatchObject({ ok: true });
+  expect(acp.promptCalls.map(({ request }) => request.sessionId)).toEqual(['B', 'A']);
+  expect(uploadAttachments).toHaveBeenCalledOnce();
+});
+
+it('reports a retry that goes through on A while B is open', async () => {
+  await command({ type: 'send', key: 'first-key', chatId: 'A', text: 'ship it' });
+  const [chatA] = created;
+  acp.promptCalls[0]!.refuse({ code: PROMPT_REFUSED, message: 'Refused' });
+  await flushMicrotasks();
+  expect(reported.get('A')).toMatchObject([{ id: 'first-key', state: 'unknown' }]);
+  await chatA!.retryMessage('first-key');
+  await open('B');
+  expect(reported.get('A')).toEqual([{ id: 'first-key', key: 'first-key', state: 'sending' }]);
+
+  acp.promptCalls[1]!.insert('m-1');
+  await flushMicrotasks();
+  expect(reported.get('A')).toEqual([]);
+});
+
+it('reports a refused steer under the key it is queued with instead', async () => {
+  acp.emitUpdate('A', { sessionUpdate: 'state_update', state: 'running' });
+  await command({ type: 'send', key: 'first-key', chatId: 'A', text: 'ship it', steer: true });
+  acp.promptCalls[0]!.refuse({
+    code: PROMPT_REFUSED,
+    message: 'Refused',
+    data: { '_mainframe.dev': { reason: 'Busy', neverDelivered: true } },
+  });
+  await flushMicrotasks();
+  const { idempotencyKey } = acp.promptCalls[1]!.request;
+  expect(idempotencyKey).not.toBe('first-key');
+  expect(reported.get('A')).toEqual([{ id: 'first-key', key: idempotencyKey, state: 'sending' }]);
+});
+
+it('answers a send with its message while it is not settled, whether it went out or failed first', async () => {
+  const unsettled = (id: string, state: string) => ({ unsettled: { id, key: id, state } });
+  const send = { type: 'send', chatId: 'A', text: 'ship it', images: [image] };
+  expect(await command({ ...send, key: 'written' })).toMatchObject({ ok: true, ...unsettled('written', 'sending') });
+  vi.mocked(uploadAttachments).mockRejectedValueOnce(new Error('offline'));
+  expect(await command({ ...send, key: 'unsent' })).toMatchObject({
+    ok: false,
+    code: 'send_failed',
+    ...unsettled('unsent', 'refused'),
+  });
+  expect(reported.get('A')?.map(({ id }) => id)).toEqual(['written', 'unsent']);
+});
+
+it('settles an unconfirmed message once the user removes it from the queue', async () => {
+  await command({ type: 'send', key: 'lost', chatId: 'A', text: 'ship it' });
+  acp.promptCalls[0]!.refuse({ message: 'socket closed' });
+  const messageId = await keyedMessageId('A', 'lost');
+  acp.emitQueueState('A', [
+    { chatId: 'A', messageId, uuid: 'u1', content: 'ship it', timestamp: '2026-01-01T00:00:00.000Z' },
+  ]);
+  await flushMicrotasks();
+  expect(reported.get('A')).toMatchObject([{ id: 'lost', state: 'queued' }]);
+  expect(await command({ type: 'remove-queued', chatId: 'A', messageId })).toMatchObject({ ok: true });
+  expect(reported.get('A')).toEqual([]);
 });
