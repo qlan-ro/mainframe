@@ -148,6 +148,8 @@ export function removedSchedule(part: ToolPart, messages: readonly TranscriptMes
   return undefined;
 }
 
+const clockTime = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
 function scheduleMarker(part: ToolPart, { schedule }: MarkerContext): Draft {
   switch (part.toolName) {
     case 'ScheduleWakeup':
@@ -155,10 +157,7 @@ function scheduleMarker(part: ToolPart, { schedule }: MarkerContext): Draft {
         icon: 'wakeup',
         label: 'Scheduled a wakeup',
         target: part.timing?.startedAt
-          ? new Date(part.timing.startedAt + 1000 * (Number(record(part.args)?.delaySeconds) || 0)).toLocaleTimeString(
-              undefined,
-              { hour: 'numeric', minute: '2-digit' },
-            )
+          ? `for ${clockTime(part.timing.startedAt + 1000 * (Number(record(part.args)?.delaySeconds) || 0))}`
           : `in ${delay(Number(record(part.args)?.delaySeconds) || 0)}`,
         body: note(
           argText(part, 'prompt') || argText(part, 'reason'),

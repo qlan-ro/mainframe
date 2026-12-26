@@ -223,10 +223,10 @@ function NoneOngoing({ known }: { known: boolean }) {
 /** Says what a folded section leaves out: work that waits has no row there. */
 function activityCounts(ongoing: readonly ActivityEntry[], failed: number): string {
   const count = (state: ActivityEntry['state']) => ongoing.filter((row) => row.state === state).length;
+  const [queued, scheduled] = [count('queued'), count('scheduled')];
   return [
     [count('running'), 'running'],
-    [count('queued'), 'queued'],
-    [count('scheduled'), 'scheduled'],
+    [queued + scheduled, queued && scheduled ? 'waiting' : queued ? 'queued' : 'scheduled'],
     [failed, 'failed'],
   ]
     .filter(([total]) => total)

@@ -49,6 +49,11 @@ describe('what each pill says', () => {
     expect(facts('ScheduleWakeup', { delaySeconds })).toMatchObject({ label: 'Scheduled a wakeup', target }),
   );
 
+  it('says at what time a wakeup comes once it is known when it was set', () => {
+    const timing = { startedAt: new Date(2026, 10, 24, 17, 17).getTime() };
+    expect(facts('ScheduleWakeup', { delaySeconds: 1200 }, { timing }).target).toMatch(/^for (5:37\sPM|17:37)$/);
+  });
+
   it('reads a schedule from the result, else from the call', () => {
     expect(
       facts(

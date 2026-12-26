@@ -3,6 +3,7 @@ import { rowName, toolRowFacts } from '@qlan-ro/mainframe-client-core/transcript
 import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { cn } from '@/lib/utils';
+import { plainReply } from '../NativeMessageActionButton';
 import { useRowOpen } from './use-row-open';
 
 /** What an agent did last, in the words of its own row: "Reading docs/quota.md", or its latest prose. */
@@ -41,7 +42,7 @@ export function AgentPreview({ rowKey, failed, status, listed, text }: AgentPrev
         !listed && 'pl-6',
       )}
     >
-      {text.slice(0, 300)}
+      {plainReply(text.slice(0, 300))}
     </div>
   );
 }
