@@ -1,4 +1,5 @@
-import { type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from 'react';
+import { useMemo, useState, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from 'react';
+import { HintReasonContext } from './button-reason';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { useIndexHintsStore } from '@/features/shortcuts/index-hints';
 import { chordHint } from '@/features/shortcuts/chord-hint';
@@ -33,24 +34,29 @@ function ControlHint({
   chord,
   badge,
 }: HintProps & { chord?: string | null; badge?: string }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<string>();
+  const slot = useMemo(() => ({ setReason, show: () => setOpen(true) }), []);
   if (!chord && (!label || label === (children.props as { children?: ReactNode }).children)) return children;
   return (
-    <Tooltip>
-      <TooltipTrigger
-        asChild
-        data-shortcut={badge}
-        className={
-          badge
-            ? 'relative after:pointer-events-none after:absolute after:top-full after:z-50 after:rounded-sm after:bg-tooltip after:px-1 after:text-meta after:text-tooltip-foreground after:shadow-tooltip after:content-[attr(data-shortcut)]'
-            : undefined
-        }
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent side={side} sideOffset={sideOffset}>
-        {label}
-        {chord && <kbd>{chord}</kbd>}
-      </TooltipContent>
-    </Tooltip>
+    <HintReasonContext value={slot}>
+      <Tooltip open={open} onOpenChange={setOpen}>
+        <TooltipTrigger
+          asChild
+          data-shortcut={badge}
+          className={
+            badge
+              ? 'relative after:pointer-events-none after:absolute after:top-full after:z-50 after:rounded-sm after:bg-tooltip after:px-1 after:text-meta after:text-tooltip-foreground after:shadow-tooltip after:content-[attr(data-shortcut)]'
+              : undefined
+          }
+        >
+          {children}
+        </TooltipTrigger>
+        <TooltipContent side={side} sideOffset={sideOffset}>
+          {reason ?? label}
+          {!reason && chord && <kbd>{chord}</kbd>}
+        </TooltipContent>
+      </Tooltip>
+    </HintReasonContext>
   );
 }
