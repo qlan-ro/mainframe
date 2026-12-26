@@ -45,7 +45,10 @@ vi.mock('@/lib/api/projects', () => ({
   getProjects: async () => [...fake.projects],
 }));
 vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: () => fake.threads }));
-vi.mock('@/features/projects/bot-directory', () => ({ useOpenBot: () => fake.openPage }));
+vi.mock('@/features/projects/bot-directory', () => ({
+  useOpenBot: () => fake.openPage,
+  useOpenProjectPage: () => fake.openPage,
+}));
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: useProjectsStore((s) => s.projects) }),
 }));

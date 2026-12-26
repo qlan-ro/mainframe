@@ -9,7 +9,7 @@ import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
 import { reviewRequest } from '../credentials/review-request';
 import { useOpenArtifact } from '../projects/page/open-artifact';
 import { workerLabel } from '../projects/placement/worker-client';
-import { useProjectSettings } from '../projects/project-settings-store';
+import { useOpenSettingsHere } from '../projects/open-settings-here';
 import { openTakenOver, openTakeOver } from '../session-moves/hand-off-request';
 import { onlineSession, sessionRef } from '../sessions/runtime/worker-sessions';
 import { useOpenWorkerSession } from '../sessions/sidebar/use-open-worker-session';
@@ -46,7 +46,7 @@ export function useOpenNeed() {
   const openArtifact = useOpenArtifact();
   const openElsewhere = useOpenWorkerSession();
   const openChatOn = useOpenChatOn();
-  const openSettings = useProjectSettings((s) => s.open);
+  const openSettings = useOpenSettingsHere();
   const openProposal = useOpenProposal();
   return (item: NeedsYouItem) => {
     switch (item.kind) {
@@ -82,7 +82,7 @@ export function useOpenNeed() {
         return account && void visit(account, item.project, item.issue.id);
       case 'invitation': {
         const localId = account && boundProject(account, item.project);
-        return localId ? openSettings(localId, 'members') : undefined;
+        return localId ? void openSettings(localId, 'members') : undefined;
       }
     }
   };

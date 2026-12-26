@@ -19,7 +19,7 @@ import { BotSkillsField } from './bot-skills/BotSkillsField';
 import { BotAudience } from './BotAudience';
 import { BotScope } from './BotScope';
 import { choiceLabel, WorkerSelect } from './placement/WorkerSelect';
-import { useProjectSettings } from './project-settings-store';
+import { useOpenSettingsHere } from './open-settings-here';
 import { useNewBot, type NewBot } from './use-new-bot';
 
 function ProviderField({ bot }: { bot: NewBot }) {
@@ -128,10 +128,11 @@ export function NewBotDialog({ id, template, close }: Props) {
     body: 'This bot is not created yet.',
     onClose: close,
   });
+  const openSettings = useOpenSettingsHere();
   const openWorkers = () =>
     leave(() => {
       close();
-      useProjectSettings.getState().open(id, 'workers');
+      void openSettings(id, 'workers');
     });
   return (
     <Dialog open onOpenChange={(open) => !open && leave()}>
