@@ -1,3 +1,4 @@
+import { WaitingSession } from './WaitingSession';
 /**
  * The row's one trailing value (L3): what the chat is doing, otherwise where
  * it went, whose it is or its time. A status takes the time's place, so the right edge is the only
@@ -19,6 +20,7 @@ import { formatCompactTime } from './compact-time';
 import { useRowHint } from './sidebar/row-order';
 
 interface ValueProps {
+  chatId?: string;
   state: ChatState;
   failed?: boolean;
   offline: boolean;
@@ -38,8 +40,8 @@ interface SessionRowTrailingProps extends ValueProps {
 
 export function SessionRowTrailing({ rowKey, yieldsToActions = false, ...value }: SessionRowTrailingProps) {
   const hint = useRowHint(rowKey);
-  if (yieldsToActions && !value.offline && value.state === 'idle' && !value.moved && !value.person) return null;
   if (hint != null) return <ShortcutIndexBadge index={hint} data-testid="sessions-row-hint" />;
+  if (yieldsToActions && !value.offline && value.state === 'idle' && !value.moved && !value.person) return null;
   return (
     <span
       data-testid="sessions-row-status"
@@ -55,7 +57,7 @@ export function SessionRowTrailing({ rowKey, yieldsToActions = false, ...value }
   );
 }
 
-function Value({ failed, state, offline, updatedAt, person, moved, projectId = '' }: ValueProps) {
+function Value({ chatId, failed, state, offline, updatedAt, person, moved, projectId = '' }: ValueProps) {
   const now = useNow();
   if (offline) return <Glyph label="Offline" icon={<CloudOffIcon aria-hidden />} />;
   if (state === 'running')
@@ -65,6 +67,7 @@ function Value({ failed, state, offline, updatedAt, person, moved, projectId = '
         icon={<Loader2Icon aria-hidden className="animate-spin text-live motion-reduce:animate-none" />}
       />
     );
+  if (state === 'needs-you' && chatId) return <WaitingSession id={chatId} updatedAt={updatedAt} />;
   if (state === 'needs-you')
     return <Glyph label="Needs you" icon={<CircleAlertIcon aria-hidden className="text-warning" />} />;
   if (failed && state === 'unread') return <StateWord state="failed" />;

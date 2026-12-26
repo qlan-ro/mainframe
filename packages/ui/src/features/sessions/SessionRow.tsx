@@ -215,7 +215,9 @@ function SessionRowInner({
             </HoverCardTrigger>
             <HoverCardContent ref={meta.cardRef} {...meta.cardProps} side="right" align="start">
               <SessionMetaCard
-                activity={<SessionActivity custom={custom} outcome={outcome} unread={unread} />}
+                activity={
+                  <SessionActivity id={item.remoteId ?? item.id} custom={custom} outcome={outcome} unread={unread} />
+                }
                 title={title}
                 projectId={custom.projectId}
                 projectName={projectName}

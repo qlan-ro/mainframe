@@ -56,6 +56,7 @@ export function RowBody({ item, title, unread, offline, failed, projectName, ren
       {actionsSlot}
       <SessionRowTrailing
         rowKey={sessionKey(item)}
+        chatId={item.remoteId ?? item.id}
         failed={failed}
         state={status === 'idle' && unread ? 'unread' : status}
         offline={offline}
