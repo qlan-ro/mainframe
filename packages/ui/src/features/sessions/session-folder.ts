@@ -6,10 +6,11 @@ import {
   type ThreadListEntry,
 } from './view-model/chat-to-thread-custom';
 
+type ProjectFolder = Pick<Project, 'id' | 'path'>;
 type SessionPlace = Pick<Chat, 'projectId' | 'worktreePath' | 'boundProjectPath'>;
 
 /** The folder a session runs in. */
-export function sessionFolder(session: SessionPlace, projects: readonly Project[]): string | undefined {
+export function sessionFolder(session: SessionPlace, projects: readonly ProjectFolder[]): string | undefined {
   const { projectId, worktreePath, boundProjectPath } = session;
   return worktreePath ?? boundProjectPath ?? projects.find(({ id }) => id === projectId)?.path;
 }
@@ -28,7 +29,7 @@ export function projectSessions(entries: readonly ThreadListEntry[], projectId: 
 }
 
 /** Those a change to the folder's files would reach now. While the folder is not known, each one that works. */
-export function workingIn(sessions: SessionItem[], folder: string | undefined, projects: readonly Project[]) {
+export function workingIn(sessions: SessionItem[], folder: string | undefined, projects: readonly ProjectFolder[]) {
   return sessions.filter(
     ({ custom }) => usesItsFolder(custom) && (!folder || sessionFolder(custom, projects) === folder),
   );

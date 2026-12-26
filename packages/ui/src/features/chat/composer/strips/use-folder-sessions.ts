@@ -1,11 +1,10 @@
 import { projectSessions, workingIn } from '@/features/sessions/session-folder';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { listedThreadItemsToSessionItems } from '@/features/sessions/view-model/task-chats';
-import { useProjectsStore } from '@/store/projects';
 
-export function useFolderSessions(projectId: string) {
+export function useFolderSessions(projectId: string, projectPath?: string) {
   const entries = useThreadItems();
-  const projects = useProjectsStore((s) => s.projects);
+  const projects = projectPath ? [{ id: projectId, path: projectPath }] : [];
   const sessions = projectSessions(entries, projectId);
   const active = (folder?: string) => workingIn(sessions, folder, projects);
   /** Names the folder by a session the lists show, whatever works there. */
