@@ -116,6 +116,7 @@ const EXEMPT: Record<string, Exemption> = {
     shownBy: 'the model search’s 2 px Focus Blue underline, drawn on its label with `focus-within`',
   },
   'features/chat/composer/edit/ComposerEditMode.tsx': { count: 1, shownBy: 'the edit card’s line' },
+  'features/chat/find/FindBar.tsx': { count: 1, shownBy: 'the find field’s line, around its search icon too' },
   'features/editor/inline-comments/InlineCommentWidget.tsx': {
     count: 1,
     shownBy: 'the comment card’s `focus-within` line',
