@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useOverlaysStore } from '@/store/overlays';
 import { emitSurfaceIntent } from '@/store/surface-intents';
-import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
@@ -13,7 +12,7 @@ import { ReviewDiffPane } from './ReviewDiffPane';
 import { ReviewCommitRail } from './ReviewCommitRail';
 import { ReviewNotesBar } from './ReviewNotesBar';
 import { ReviewPanelHeader } from './ReviewPanelHeader';
-import { noteSessionKey } from '@/features/editor/inline-comments/pending-notes-store';
+import { useNoteSession } from '@/features/editor/inline-comments/use-file-notes';
 import { DEFAULT_SCOPE } from './review-scope-view';
 import { useReviewCommit } from './use-review-commit';
 import { useReviewNotes } from './use-review-notes';
@@ -36,7 +35,7 @@ export function ReviewPanel() {
 
   const port = useDaemonPort();
   const { projectId, chatId, draftFolder, noProject } = useActiveIdentity();
-  const notesSession = noteSessionKey(useActiveThreadId(), projectId);
+  const notesSession = useNoteSession();
 
   const [scope, setScope] = useState<ChangeScope>(DEFAULT_SCOPE);
   const {
@@ -50,6 +49,7 @@ export function ReviewPanel() {
     activeOperation,
     pending,
     error: loadError,
+    errorReason,
     refetch,
   } = useWorkingChanges({ port, projectId, chatId, draftFolder, scope, enabled: reviewOpen, noProject });
 
@@ -146,7 +146,7 @@ export function ReviewPanel() {
               onSelectFile={setSelectedFile}
               viewedFiles={viewed}
               loading={pending}
-              failed={loadError}
+              failure={errorReason}
               comparisonWaits={comparisonWaits}
               onRetry={refetch}
             />

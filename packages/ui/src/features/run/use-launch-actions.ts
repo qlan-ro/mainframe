@@ -25,6 +25,7 @@ import { runTabForConfig } from './run-tab-for-config';
 export interface UseLaunchActionsResult {
   configs: LaunchConfiguration[];
   configsState: LaunchConfigsState;
+  configsFailure?: string;
   /** Status by config name for the active project/worktree scope. */
   scopeStatuses: Record<string, LaunchProcessStatus>;
   selectedConfigName: string | null;
@@ -55,7 +56,7 @@ export function useLaunchActions(
   draftFolder: string | undefined,
 ): UseLaunchActionsResult {
   const read = useLaunchConfigs(port, projectId, chatId, draftFolder);
-  const { configs, configsState, isLastChats, statusData, refetch } = read;
+  const { configs, configsState, configsFailure, isLastChats, statusData, refetch } = read;
   const processStatuses = useSandboxStore((s) => s.processStatuses);
   const selectedConfigByScope = useSandboxStore((s) => s.selectedConfigByScope);
   const setSelectedConfig = useSandboxStore((s) => s.setSelectedConfig);
@@ -136,6 +137,7 @@ export function useLaunchActions(
   return {
     configs: withUnlisted(configs, scopeStatuses),
     configsState,
+    configsFailure,
     scopeStatuses,
     selectedConfigName,
     handleLaunch,
