@@ -67,9 +67,9 @@ function paintHighlights(matches: ReturnType<typeof searchMessages>, activeIndex
 }
 
 export function useLegacyFind() {
-  const store = useContext(FindContext);
+  const useFind = useContext(FindContext);
   const plain = useUiPrefs(usesMountedTranscript);
-  const { query, isOpen, daemon, matches, activeIndex, setMatches } = store();
+  const { query, isOpen, daemon, matches, activeIndex, setMatches } = useFind();
   useEffect(() => {
     if (!isOpen || daemon || plain) return;
     let timer: ReturnType<typeof setTimeout> | null = null;

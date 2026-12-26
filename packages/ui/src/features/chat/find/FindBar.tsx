@@ -9,8 +9,8 @@ import { focusVisibleComposer } from '../composer/focus-composer';
 
 /** Focuses the field when find opens; closing find gives the keyboard back to what had it, else to the composer. */
 function useFindFocus() {
-  const store = useContext(FindContext);
-  const isOpen = store((s) => s.isOpen);
+  const useFind = useContext(FindContext);
+  const isOpen = useFind((s) => s.isOpen);
   const inputRef = useRef<HTMLInputElement>(null);
   const cameFrom = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -26,7 +26,7 @@ function useFindFocus() {
   }, []);
   const close = useCallback(() => {
     const target = cameFrom.current;
-    store.getState().close();
+    useFind.getState().close();
     target?.focus({ preventScroll: true });
     if (!target || document.activeElement !== target) focusVisibleComposer();
   }, []);
@@ -34,8 +34,8 @@ function useFindFocus() {
 }
 
 function useFindKeyboard(close: () => void, choose: () => void, listing: boolean) {
-  const store = useContext(FindContext);
-  const { next, prev } = store();
+  const useFind = useContext(FindContext);
+  const { next, prev } = useFind();
   return useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       if (!['Enter', 'Escape', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
@@ -50,8 +50,8 @@ function useFindKeyboard(close: () => void, choose: () => void, listing: boolean
 }
 
 function FindNavigation({ count, close }: { count: number; close: () => void }) {
-  const store = useContext(FindContext);
-  const { prev, next } = store();
+  const useFind = useContext(FindContext);
+  const { prev, next } = useFind();
   const buttons = [
     { id: 'prev', label: 'Previous match', action: prev, Icon: ChevronUp },
     { id: 'next', label: 'Next match', action: next, Icon: ChevronDown },
@@ -73,15 +73,15 @@ function FindNavigation({ count, close }: { count: number; close: () => void }) 
 }
 
 export function FindBar(): React.ReactElement | null {
-  const store = useContext(FindContext);
-  const { isOpen, serverTotal, loading, error, truncated, query, matches, activeIndex, setQuery } = store();
+  const useFind = useContext(FindContext);
+  const { isOpen, serverTotal, loading, error, truncated, query, matches, activeIndex, setQuery } = useFind();
   const { current, total: count } = findPosition({ serverTotal, matches, activeIndex });
   const { inputRef, onFocus, close } = useFindFocus();
   const [list, setList] = React.useState(false);
   const [root, setRoot] = React.useState<Element | null>(null);
   const choose = (index = activeIndex) => {
     setList(false);
-    store.setState((s) => ({ activeIndex: index, unseen: false, navigation: s.navigation + 1 }));
+    useFind.setState((s) => ({ activeIndex: index, unseen: false, navigation: s.navigation + 1 }));
     inputRef.current?.focus();
   };
   const handleKeyDown = useFindKeyboard(close, () => choose(), list && !!matches.length);

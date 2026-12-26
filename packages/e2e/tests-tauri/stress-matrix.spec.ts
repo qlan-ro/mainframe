@@ -181,7 +181,7 @@ test.describe('§ADR stress matrix — combined run', () => {
     await page.keyboard.press('ControlOrMeta+f');
     for (const text of ['Reply one', 'Reply two', 'Reply three', 'SUBAGENT-DONE', 'STREAM-COMPLETE', 'DEDUP-ACK']) {
       await page.getByTestId('thread-find-input').fill(text);
-      await expect(page.getByTestId('find-bar')).toContainText('1/1');
+      await expect(page.getByTestId('find-bar')).toContainText('1 of 1');
       await page.getByTestId('thread-find-next').click();
       await expect(page.getByText(text, { exact: false })).toHaveCount(1);
     }

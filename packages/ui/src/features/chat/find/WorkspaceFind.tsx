@@ -5,19 +5,19 @@ import { FindBar } from './FindBar';
 import { DaemonFind } from './DaemonFind';
 
 export function WorkspaceFind() {
-  const [store] = useState(createFindStore);
+  const [useFind] = useState(createFindStore);
   const ref = useRef<HTMLDivElement>(null);
-  const open = store((s) => s.isOpen);
+  const open = useFind((s) => s.isOpen);
   useShortcutAction(
     'chat.find',
     () => {
-      store.getState().open();
+      useFind.getState().open();
       ref.current?.querySelector('input')?.focus();
     },
     () => Boolean(ref.current?.parentElement?.contains(document.activeElement)),
   );
   return (
-    <FindContext.Provider value={store}>
+    <FindContext.Provider value={useFind}>
       <div ref={ref}>
         <FindBar />
         {open && <DaemonFind />}
