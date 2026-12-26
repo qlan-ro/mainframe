@@ -4,10 +4,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardUp } from '../../../hooks/useKeyboardUp';
 import { Text } from '../../ui/text';
 
-export function GateDock({ pending, stop, children }: { pending: boolean; stop: () => void; children: ReactNode }) {
+export function GateDock({
+  pending,
+  focused,
+  stop,
+  children,
+}: {
+  focused: boolean;
+  pending: boolean;
+  stop: () => void;
+  children: ReactNode;
+}) {
   const [writing, setWriting] = useState(false);
   const keyboard = useKeyboardUp();
   const { bottom } = useSafeAreaInsets();
+  if (focused && pending && !writing) setWriting(true);
   if (!pending && writing) setWriting(false);
   const hidden = pending && !writing;
   return (

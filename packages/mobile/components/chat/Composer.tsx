@@ -36,6 +36,7 @@ export interface SelectedImage {
 const cardShadowOpacity = { light: 0.05, dark: 0.25 };
 
 interface ComposerProps {
+  onFocusChange?: (focused: boolean) => void;
   /** A slash command goes as typed: the server runs one named at the start of the text. */
   onSend: (text: string, images: SelectedImage[], steer?: boolean) => void | Promise<void>;
   shared?: boolean;
@@ -89,6 +90,7 @@ export const Composer = memo(function Composer({
   isStopping,
   onStop,
   voice,
+  onFocusChange,
 }: ComposerProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
@@ -215,8 +217,14 @@ export const Composer = memo(function Composer({
                     placeholderTextColor={t.text4}
                     value={text}
                     onChangeText={setText}
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
+                    onFocus={() => {
+                      setFocused(true);
+                      onFocusChange?.(true);
+                    }}
+                    onBlur={() => {
+                      setFocused(false);
+                      onFocusChange?.(false);
+                    }}
                     editable
                     multiline
                   />

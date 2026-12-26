@@ -1,4 +1,4 @@
-import { attachPhoto, click, deferBridge, draftField, editRow, request } from './composer-fixture';
+import { gate, voice, attachPhoto, click, deferBridge, draftField, editRow, request } from './composer-fixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Alert } from 'react-native';
 import { expect, it } from 'vitest';
@@ -158,4 +158,22 @@ it('names the bot in the reply prompt only inside a bot thread', () => {
     </OpenedConversation.Provider>,
   );
   expect(draftField()).toHaveAttribute('placeholder', 'Reply to Iris…');
+});
+
+it('keeps a focused draft visible through successive requests', () => {
+  const { rerender } = render(<EmbeddedComposer chatId="garden" />);
+  fireEvent.focus(draftField());
+  for (const pending of [true, false, true]) {
+    gate.pending = pending;
+    rerender(<EmbeddedComposer chatId="garden" />);
+    expect(draftField()).toBeVisible();
+  }
+});
+
+it('keeps voice controls available when a request replaces the draft', () => {
+  voice.panel = <button>End call</button>;
+  gate.pending = true;
+  render(<EmbeddedComposer chatId="garden" />);
+  expect(draftField()).not.toBeVisible();
+  expect(screen.getByText('End call')).toBeVisible();
 });

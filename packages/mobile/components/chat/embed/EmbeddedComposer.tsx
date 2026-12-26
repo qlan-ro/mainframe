@@ -39,6 +39,7 @@ export function EmbeddedComposer({ chatId, chat, bots, notice, onWrote }: Props)
   useDraftNotice(draftKey);
   const copies = useCopiedDrafts(chatId, sendPending || editing !== null);
   const current = state.chatId === chatId && !failure;
+  const [focused, setFocused] = useState(false);
   const voice = useChatVoice(chat);
 
   async function issue(command: EmbedComposerCommand) {
@@ -79,14 +80,17 @@ export function EmbeddedComposer({ chatId, chat, bots, notice, onWrote }: Props)
           }}
         />
       )}
+      {voice.panel}
       <GateDock
+        focused={focused}
         pending={current && state.gatePending && !editing}
         stop={() => void issue({ type: 'stop' }).catch(() => Alert.alert('Could not stop the turn'))}
       >
         <ComposerNotes {...{ chatId, draftKey, bots, notice }} projectId={chat?.projectId} />
         <Composer
           shared
-          voice={voice}
+          voice={{ button: voice.button, panel: null }}
+          onFocusChange={setFocused}
           contextPercent={current ? state.contextPercent : undefined}
           hasMessages={current && state.hasMessages}
           queuedCount={current ? state.queuedCount : 0}
