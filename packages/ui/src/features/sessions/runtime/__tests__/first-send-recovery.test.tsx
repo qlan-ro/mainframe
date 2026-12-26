@@ -19,7 +19,8 @@ import {
   type,
   unsent,
 } from './sessions-runtime-fixture';
-import { act, fireEvent, within } from '@testing-library/react';
+import { act, fireEvent, render, within } from '@testing-library/react';
+import { LeftMessages } from '@/features/chat/composer/unsent/UnsentNotices';
 import { expect, it, vi } from 'vitest';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
@@ -92,8 +93,10 @@ it.each<[string, () => void, string, string]>([
     await send();
     expect(contentOf(id)).toEqual(EMPTY);
     expect(notices()).toHaveLength(1);
-    expect(notices()[0]).toHaveTextContent(title);
-    expect(within(notices()[0]!).getByTestId('composer-unsent-reason')).toHaveTextContent(reason);
+    expect(notices()[0]).toHaveTextContent(title === NOT_SENT ? 'Not sent: ' : 'May not have been sent: ');
+    // The reason goes on after the colon there, and starts its own line in the toast.
+    const why = within(notices()[0]!).getByTestId('composer-unsent-reason').textContent;
+    expect(why.toLowerCase()).toBe(reason.toLowerCase());
     expect(toast.error.mock.calls).toEqual([[title, { description: reason }]]);
     expect(prompt.mock.calls.length).toBeLessThanOrEqual(1);
 
@@ -147,7 +150,7 @@ it('a first message waits for the branch still being switched, and is not sent w
   await send();
   expect(create).not.toHaveBeenCalled();
   await fails(false);
-  expect(notices()[0]).toHaveTextContent('The branch wasn’t switched, so the session didn’t start.');
+  expect(notices()[0]).toHaveTextContent('Not sent: the branch wasn’t switched, so the session didn’t start.');
   expect(create).not.toHaveBeenCalled();
 
   const succeeds = switchBranch();
@@ -190,7 +193,7 @@ it.each([
   expect(prompts()).toEqual(['first']);
 });
 
-it('the message can be copied, quotes included, and is restored above what was written since', async () => {
+it('the message is left to copy, quotes included, where nothing can be sent, and is restored above what was written since', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.assign(navigator, { clipboard: { writeText } });
   mount();
@@ -198,7 +201,9 @@ it('the message can be copied, quotes included, and is restored above what was w
   await fill(id);
   failCreate();
   await send();
-  await press('copy');
+  const left = render(<LeftMessages chatId={unsent()[0]!.chat} />);
+  await act(async () => fireEvent.click(within(left.container).getByTestId('composer-unsent-copy')));
+  left.unmount();
   const copied = '> first quote\n\nearlier\n\n> quoted\n\ncompare @Prior';
   expect(writeText).toHaveBeenCalledExactlyOnceWith(`opening\n\n${copied}`);
   expect(notices()).toHaveLength(1);

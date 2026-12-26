@@ -24,7 +24,7 @@ import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { unarchiveNativeSession } from '@/lib/api/chats';
 
 const ARCHIVED = refusal('Archived', { remedy: 'unarchive_native_session', neverDelivered: true });
-const MAYBE_SENT = 'Your message may not have been sent.';
+const MAYBE_SENT = 'May not have been sent: ';
 
 async function failFirst(error: unknown = refusal('No')) {
   mount();
