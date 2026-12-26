@@ -1,6 +1,7 @@
-import { ListFilter, X } from 'lucide-react';
+import { Settings2Icon, X } from 'lucide-react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -39,7 +40,7 @@ function FilterGroup(group: Props) {
   const key = label.toLowerCase();
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger className="gap-3" data-testid={'tasks-filter-' + key}>
+      <DropdownMenuSubTrigger className="gap-3 [&>svg:last-child]:ml-0" data-testid={'tasks-filter-' + key}>
         {label}
         <FadeLabel className="ml-auto max-w-32 text-xs text-muted-foreground">{summary(group)}</FadeLabel>
       </DropdownMenuSubTrigger>
@@ -66,13 +67,21 @@ function FilterGroup(group: Props) {
   );
 }
 
+const ACTIVE =
+  'bg-primary/10 text-accent-ink hover:bg-primary/15 hover:text-accent-ink aria-expanded:bg-primary/15 aria-expanded:text-accent-ink';
+
 export function FilterMenu({ groups, clear }: { groups: Props[]; clear?: () => void }) {
+  const chosen = groups.filter((g) => g.selected.length);
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" data-testid="tasks-filter">
-            <ListFilter />
+          <Button
+            variant="outline"
+            data-testid="tasks-filter"
+            className={chosen.length ? cn('border-transparent', ACTIVE) : undefined}
+          >
+            <Settings2Icon />
             Filter
           </Button>
         </DropdownMenuTrigger>
@@ -92,23 +101,20 @@ export function FilterMenu({ groups, clear }: { groups: Props[]; clear?: () => v
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {groups
-        .filter((g) => g.selected.length)
-        .map(({ label, onChange, ...rest }) => (
-          <Button
-            key={label}
-            variant="ghost"
-            className="bg-primary/10 text-primary"
-            size="xs"
-            data-testid={'tasks-filter-remove-' + label.toLowerCase()}
-            onClick={() => onChange([])}
-          >
-            <FadeLabel className="max-w-60">
-              {label}: {summary({ label, onChange, ...rest })}
-            </FadeLabel>
-            <X />
-          </Button>
-        ))}
+      {chosen.map((group) => (
+        <Button
+          key={group.label}
+          variant="ghost"
+          className={cn('font-normal', ACTIVE)}
+          data-testid={'tasks-filter-remove-' + group.label.toLowerCase()}
+          onClick={() => group.onChange([])}
+        >
+          <FadeLabel className="max-w-60">
+            {group.label}: <span className="font-medium">{summary(group)}</span>
+          </FadeLabel>
+          <X />
+        </Button>
+      ))}
     </>
   );
 }

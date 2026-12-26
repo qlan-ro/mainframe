@@ -22,17 +22,17 @@ Home and every project's page are built alike: Overview and Chat in the header, 
 ## Home
 
 - Overview starts with Needs you, which is left out while nothing waits. Then come News, Today, Assigned to me and the latest artifacts of every project. The sidebar counts what Needs you lists.
-- A row under Needs you says why it waits and which project it belongs to, and opens the question itself.
+- A row under Needs you says what is asked in one line and which project it belongs to, and opens the question itself. Point at a long command to read all of it.
 - News holds what teammates did that asks nothing: a session shared, an artifact published, access that ended. Each row stays until it is opened or dismissed, and none of them count. It is left out while empty.
-- Today keeps personal items on this device. Checking a team task marks it done for everyone. Checked items stay below the open ones. Click a personal title to edit it.
+- Today keeps personal items on this device. Checking a team task marks it done for everyone. Checked items stay below the open ones. Click a personal title to edit it. Typing a new item lists matching open tasks over the rows below, each with whose it is and its project.
 - Chat is the personal assistant. It never shows as a session.
 
 ## A project's page
 
 - A project with nothing in it starts on Chat, one with content on Overview.
-- Overview lists Needs you, Working now, New for you, Up next and artifacts. Failed sessions come before unread answers. Activity folds below them and leaves out your own sessions. Shared sessions stay in the sidebar. All open leads to Tasks, narrowed to the project.
+- Overview lists Needs you, Working now, New for you, Up next and artifacts. Failed sessions come before unread answers. What you haven’t seen under New for you is bold with a blue dot. Activity folds below them, leaves out your own sessions and quotes the latest comment on a task where there is room. A shared session is listed once, under New for you, and then stays in the sidebar. All open leads to Tasks, narrowed to the project.
 - Chat is the person's own conversation with the coordinator. The line under the message box says it is private and where it runs.
-- Choose the worker before linking folders or cloning a repository. A folder can supply the project name. Join with a link sits in the same dialog. Pick several folders, or paste a path. The initial home folder starts unselected. The picker keeps checked folders on each worker until you add them.
+- Choose the worker before linking folders or cloning a repository. A folder can supply the project name. Typing a name suggests matching folders and says which project already links one. Join with a link sits in the same dialog. Pick several folders, or paste a path. The initial home folder starts unselected. The picker keeps checked folders on each worker until you add them.
 - Settings open over the page as General, Members and Bots, with Workers once the project is shared. What each tab holds is in the Settings brief.
 
 ## Bots
@@ -57,7 +57,7 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 ## A shared project
 
 - Signing in shows a short code to enter in the browser. Local projects and personal workers need no account.
-- A cloud marks the shared project in the sidebar. The owner reviews the first invitation. Later invitations copy a single-use link directly. A recipient name stays on this device. Pending links can be copied again on the device that made them.
+- A cloud marks the shared project in the sidebar. The owner reviews the first invitation. Later invitations copy a single-use link directly. A recipient name stays on this device. Pending links can be copied again on the device that made them. Elsewhere the row’s menu replaces the link. The row shows the last day, with the exact time in a tooltip.
 - Leave project is in your own row menu. Owners choose a successor there. If leaving fails after the transfer, the question names the new owner and retries only the leave. Delete project is at the end of General.
 - Team tasks show their assignee. Read before editing. Status and assignee save immediately. Ask about conflicting edits to the same field and keep changes to other fields.
 - Losing access removes the shared work from the app and says so once. Own sessions, forks and files stay.
@@ -81,7 +81,7 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 ## Tasks
 
 - A card shows the title first. Its second line omits Feature and Medium. A linked session opens from the card. Otherwise Start appears on hover or focus. Right-click or open the menu to move the task or publish it to the linked GitHub repository.
-- Filter opens a submenu for each available field. Each selection appears beside Filter and can be cleared there.
+- Filter opens a submenu for each available field. Each selection appears beside Filter and can be cleared there. Filter turns blue while any is on, and Clear filters stands at the end of its menu.
 - Open a task to read its description, labels, dependencies and images. Status, type and priority save immediately. Edit opens the full form. Start session leaves the message unsent. The worker remembers which sessions belong to the task.
 - On a saved task, choose Won’t fix, Duplicate or Invalid under Status to move the task to Done. Its card shows the reason in place of priority. Reopening clears the reason and keeps the task type. GitHub calls both Won’t fix and Invalid “Not planned”.
 - Quick task saves the text, project and remaining images separately for each worker, even across restarts. Enter in a single title creates it. Paste a list and press ⌘↵ to create the tasks together. A failed save keeps the unfinished work. When the saved draft can't be opened, Quick task still opens, says so, and keeps what is written until Mainframe quits.
