@@ -125,7 +125,7 @@ describe('a new file that stays here', () => {
 
   it('is left out of everything the move is checked against, and named to the other worker', async () => {
     const p = ports();
-    p.source.review.mockResolvedValue({ ...review, git: { ...review.git, leftOut: ['.env'] } });
+    p.source.review.mockResolvedValue({ ...review, git: { ...review.git, leftOut: { total: 1, items: ['.env'] } } });
     await run(p, {}, kept);
     expect(p.source.review).toHaveBeenCalledWith('c1', { ...advert, leaveOut: ['.env'] });
     const check = expect.objectContaining({ leaveOut: ['.env'] });

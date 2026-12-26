@@ -76,6 +76,7 @@ export function createHandoffSourceApi(http: Http, port: number) {
     `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/move/${path}`;
   return {
     source: (chatId: string) => http.request<HandoffSource>('GET', url(chatId, 'source')),
+    /** Without `leaveOut` a chat with an open offer keeps back what its owner chose for it. */
     review: (chatId: string, leave: MoveLeaveOut = {}) =>
       http.request<PersonReview>('POST', url(chatId, 'offer-review'), leave),
     /** Notes what the owner reviewed and agreed to. 409 while another offer is open or after a change. */

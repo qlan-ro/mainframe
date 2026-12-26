@@ -42,7 +42,7 @@ export interface Keeping {
 }
 
 export function Secrets({ git, keeping, checking }: { git: Git; keeping?: Keeping; checking: boolean }) {
-  const { fresh, freshText, rest } = secretFiles(git);
+  const { fresh, freshText, rest } = secretFiles(git, keeping?.files);
   const one = fresh.length === 1;
   return (
     <>

@@ -125,7 +125,7 @@ export function HandOffDialog({ request, close }: { request: HandOffRequest; clo
         </DialogHeader>
         <ProblemAlert problem={earlier.problem ?? handOff.problem} />
         <div
-          className="-mx-1 flex min-h-0 min-w-0 flex-col gap-5 overflow-auto scroll-fade-y px-1"
+          className="-mx-2 flex min-h-0 min-w-0 flex-col gap-5 overflow-auto scroll-fade-y px-2"
           data-testid="hand-off-review-body"
         >
           <MoveChoose

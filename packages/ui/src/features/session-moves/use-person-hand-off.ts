@@ -5,7 +5,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectAccess } from '../cloud/workspace';
 import { hasUnsentMessage } from '../sessions/new-thread/draft-carry';
 import type { HandOffRequest } from './hand-off-request';
-import { leaving, readTogether, requireLeftOut } from './move-flow';
+import { readTogether, requireLeftOut } from './move-flow';
 import { acceptMoveRequest } from './move-requests';
 import { refreshOffers } from './offers';
 import { rememberHolder } from './outgoing-offers';
@@ -49,7 +49,7 @@ export function usePersonHandOff({ chatId, localId, suggestion }: HandOffRequest
   async function read(member: CloudMember, leftOut: string[]): Promise<PersonPlan> {
     const { chat, reviewed } = await readTogether(
       () => sourceMoves().conversation(chatId),
-      () => activeHandoffs().source.review(chatId, leaving(leftOut)),
+      () => activeHandoffs().source.review(chatId, { leaveOut: leftOut }),
     );
     requireLeftOut(leftOut, reviewed.git);
     const { title, rows } = chat;

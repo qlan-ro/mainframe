@@ -183,3 +183,14 @@ export function workerFetch(routes: Routes, log: string[] = []) {
   }
   return { fetch, calls, log };
 }
+
+export const reviewRoutes = (r: MoveReview): Routes => ({
+  'POST /api/chats/c1/move/review': r,
+  'POST /api/chats/c1/move/offer-review': { ...r, advert: { objectFormat: 'sha1', tips: [] } },
+});
+
+export const offerRoutes: Routes = {
+  'POST /api/chats/c1/move/offer': { sourceId: SOURCE_ID, offerId: null },
+  'POST /api/chats/c1/move/offer/sent': (body: { offerId: string }) => ({ sourceId: SOURCE_ID, ...body }),
+  'POST /api/chats/c1/move/offer/release': true,
+};

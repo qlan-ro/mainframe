@@ -1,6 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { HandOffRequest } from '../hand-off-request';
 import { fakeCloud } from './fake-cloud';
 import {
@@ -8,8 +7,10 @@ import {
   conversation,
   FINGERPRINT,
   offerOf,
+  offerRoutes,
   Refusal,
   reviewOf,
+  reviewRoutes,
   SOURCE_ID,
   tooLarge,
   unseenOf,
@@ -44,16 +45,6 @@ async function open(req: HandOffRequest, routes: Routes = {}, cloud = fakeCloud(
   return { worker, cloud };
 }
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
-const reviewRoutes = (r: MoveReview): Routes => ({
-  'POST /api/chats/c1/move/review': r,
-  'POST /api/chats/c1/move/offer-review': { ...r, advert: { objectFormat: 'sha1', tips: [] } },
-});
-
-const offerRoutes: Routes = {
-  'POST /api/chats/c1/move/offer': { sourceId: SOURCE_ID, offerId: null },
-  'POST /api/chats/c1/move/offer/sent': (body: { offerId: string }) => ({ sourceId: SOURCE_ID, ...body }),
-  'POST /api/chats/c1/move/offer/release': true,
-};
 
 /** The project isn't bound yet, so an ordinary worker hand-off has to name it. */
 const bind = (from = ['local', 'p1', 'studio'], to = 'dest-north') =>
@@ -237,7 +228,7 @@ it('has something to review even with no Git changes', async () => {
 const CHOSEN = { worker: 'Studio server', member: 'Olivia' } as const;
 /** The worker's answer with and without the files the person keeps. */
 const keeping = (path: string) => (body?: { leaveOut?: string[] }) => ({
-  ...(body?.leaveOut?.includes(path) ? reviewOf({ leftOut: body.leaveOut }) : withEnv),
+  ...(body?.leaveOut?.includes(path) ? reviewOf({ leftOut: { total: 1, items: body.leaveOut } }) : withEnv),
   advert: { objectFormat: 'sha1', tips: [] },
   unseen: unseenOf(),
 });

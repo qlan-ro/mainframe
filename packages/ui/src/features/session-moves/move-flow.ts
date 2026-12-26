@@ -86,9 +86,9 @@ export const receiptOf = ({ moveId, fingerprint }: MoveLink) => ({ moveId, finge
 /** Named only when there is something to leave out, so a worker too old for it still takes every other move. */
 export const leaving = (files: string[] | undefined): MoveLeaveOut => (files?.length ? { leaveOut: files } : {});
 
-/** A file kept here must never travel because a worker overlooked the wish. */
-export function requireLeftOut(wanted: string[] | undefined, { leftOut = [] }: MoveReview['git']) {
-  if (wanted?.some((file) => !leftOut.includes(file)))
+/** A worker that knows of the wish refuses what it can't keep. An older one overlooks it, and the file would travel. */
+export function requireLeftOut(wanted: string[] | undefined, { leftOut }: MoveReview['git']) {
+  if (wanted?.length && !leftOut)
     throw new MoveRefused('This worker can’t keep new files here yet. Update it, or let them go along.');
 }
 

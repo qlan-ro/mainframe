@@ -30,6 +30,10 @@ const REFUSALS: Record<string, Problem> = {
     title: 'A submodule changed',
     detail: `Submodule changes can’t be handed off. ${PUSH}`,
   },
+  move_leave_out: {
+    title: 'A file can’t stay here any more',
+    detail: 'Git tracks it now. Undo keeping it here, then try again.',
+  },
   move_symlink: {
     title: 'A symbolic link changed',
     detail: `Changed links can’t be handed off. ${PUSH}`,
@@ -79,9 +83,9 @@ const named = (files: string[], more = 0) => files.join(', ') + (more > 0 ? ` an
  * The files the worker found that would travel and look like secrets. A new one can stay behind, because it is
  * nowhere in the index or the commits. `rest` can't, or the lists were cut too short to tell.
  */
-export function secretFiles({ secrets, unstaged }: Git) {
+export function secretFiles({ secrets, unstaged }: Git, kept: string[] = []) {
   const added = new Set(unstaged.items.filter(({ kind }) => kind === 'added').map(({ path }) => path));
-  const fresh = secrets.items.filter((path) => added.has(path));
+  const fresh = secrets.items.filter((path) => added.has(path) && !kept.includes(path));
   const rest = secrets.items.filter((path) => !added.has(path));
   const more = secrets.total - secrets.items.length;
   return {

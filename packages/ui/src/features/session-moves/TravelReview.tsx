@@ -112,12 +112,19 @@ interface TravelReviewProps extends Pick<MoveReview, 'git' | 'scheduled' | 'loss
 }
 
 export function TravelReview(props: TravelReviewProps) {
-  const { git, rows, scheduled, losses, nextStep, keeping, checking = false } = props;
+  const { git, rows, scheduled, losses, nextStep, checking = false } = props;
+  // Until the worker answered, a file it still counts is only on its way to staying.
+  const counted = (file: string) => checking && git.secrets.items.includes(file);
+  const keeping = props.keeping && { ...props.keeping, files: props.keeping.files.filter((file) => !counted(file)) };
   return (
     <>
       <Secrets git={git} keeping={keeping} checking={checking} />
       <Group title="Stays here or stops">
-        {keeping && <KeptHere keeping={keeping} checking={checking} />}
+        {keeping ? (
+          <KeptHere keeping={keeping} checking={checking} />
+        ) : (
+          git.leftOut && <Section title="Kept here by you" list={git.leftOut} render={(file) => file} />
+        )}
         <Section
           title="Scheduled work, which stops"
           list={{ total: scheduled.length, items: scheduled }}

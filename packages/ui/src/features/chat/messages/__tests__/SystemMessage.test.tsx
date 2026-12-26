@@ -151,6 +151,11 @@ it.each([
     'Moved from another worker',
   ],
   [
+    'a worker that kept files back',
+    { worker: 'worker:b2', commits: 0, files: [], fileCount: 0, leftOut: ['.env', 'a.pem', 'b.pem', 'c.pem', 'd.pem'] },
+    'Moved from another worker.env, a.pem, b.pem and 2 more files stayed there.',
+  ],
+  [
     'another person',
     { person: 'Olivia Hart', commits: 0, files: ['src/cart.ts'], fileCount: 1 },
     'Handed off by Olivia Hartsrc/cart.ts came along. Later edits to the original stay separate.',

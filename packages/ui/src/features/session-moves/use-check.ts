@@ -31,7 +31,7 @@ const checkOf = ({ advert, updatedAt, git }: PersonReview) => ({
   advert,
   updatedAt,
   fingerprint: git.manifest.fingerprint,
-  ...leaving(git.leftOut),
+  ...leaving(git.leftOut?.items),
 });
 
 /** The accepted chat as it is now, and its sender's word that it may go like that. */

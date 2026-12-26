@@ -42,7 +42,7 @@ The source worker has no record of questions sent to a shared bot or to a bot on
 
 ## New files that stay
 
-A person can keep new files out of a move, up to 200. `leaveOut` names them by exact path, taken from the review's `unstaged` list. The desktop sends it beside the advertisement to `/review` and `/offer-review`, and in the `check` of the export, the commit and a member's offer. The review answers with `git.leftOut`. The desktop refuses to go on when a path is missing there, because a worker too old for this would send the file. The files stay in the chat's folder on the source, whose link names them in `leftOut`. Staging takes `leftOut` for the note that opens the moved chat. A tracked file can't stay behind.
+A person can keep new files out of a move, up to 200. `leaveOut` names them by exact path, taken from the review's `unstaged` list. The desktop sends it beside the advertisement to `/review` and `/offer-review`, and in the `check` of the export, the commit and a member's offer. The review answers with `git.leftOut`. The desktop refuses to go on when the answer has no `git.leftOut`, because a worker too old for this would send the file. A file deleted since is simply absent from the list. The files stay in the chat's folder on the source, whose link names them in `leftOut`. Staging takes `leftOut` for the note that opens the moved chat. A tracked file can't stay behind.
 
 ## Cloning a missing project
 

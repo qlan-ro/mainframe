@@ -57,8 +57,8 @@ export interface MoveReview {
     /** Files that would travel and look like secrets: uncommitted, staged or in an unpushed commit. */
     secrets: Listing<string>;
     payloadBytes: number;
-    /** New files the review was asked to leave out. Missing from a worker too old to do it. */
-    leftOut?: string[];
+    /** New files kept out that exist now. Missing from a worker too old to leave any out. */
+    leftOut?: Listing<string>;
   };
 }
 export type MoveCheck = MoveLeaveOut & { advert: DestinationAdvert; fingerprint: string; updatedAt: string };
@@ -100,7 +100,8 @@ type Stage = {
   /** Without it the chat asks before every action, whatever the destination's defaults are. */
   state?: MovedState;
 };
-export type CheckoutReview = { git: MoveReview['git']; path: string };
+/** `leftOut`: new files the owner kept back. */
+export type CheckoutReview = { git: MoveReview['git']; path: string; leftOut?: string[] };
 /** The whole conversation, read on the source. `updatedAt` must match the review's. */
 export type MoveConversation = {
   title: string;
