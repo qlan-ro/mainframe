@@ -52,7 +52,7 @@ test.describe('§tool-cards — Bash (messaging)', () => {
     await closeTauriApp(app);
   });
 
-  test('a row says what the command is for and its exit; opening it shows the command and the output', async () => {
+  test('a row says what the command is for and whether it succeeded; opening it shows the command and the output', async () => {
     const { page } = app;
     await sendMessage(page, 'List the files in this project using bash ls.');
     await waitForIdle(page, 90_000);
@@ -60,11 +60,12 @@ test.describe('§tool-cards — Bash (messaging)', () => {
 
     const row = toolRow(page, 'Bash').first();
     await expect(row).toContainText('List files in the project directory');
-    await expect(row).toContainText('exit 0');
+    await expect(row).toContainText('Done:');
     await expect(row.getByTestId('chat-bash-output')).toHaveCount(0);
 
     await openRow(row);
     const output = row.getByTestId('chat-bash-output');
+    await expect(output).toContainText('exit 0');
     await expect(output).toContainText('ls -la');
     await expect(output).toContainText('CLAUDE.md');
     await expect(output).toContainText('index.ts');
@@ -108,9 +109,10 @@ test.describe('§tool-cards — Write (permissions-interactive)', () => {
     const row = toolRow(page, 'Write').last();
     await expect(row).toContainText('Wrote');
     await expect(row).toContainText('mf-e2e-test.txt');
-    await expect(row).toContainText('new · 1 line');
+    await expect(row.locator('[data-slot=trace-description]')).toHaveText('new');
     await expectRowClosed(row);
     await openRow(row);
+    await expect(row.getByTestId('chat-write-code').locator('[data-slot=code-block-line]')).toHaveCount(1);
     await expect(row.getByTestId('chat-write-code').getByText('hello', { exact: true })).toBeVisible();
   });
 });
@@ -132,7 +134,7 @@ test.describe('§tool-cards — Read + Edit (changes-tab)', () => {
     await closeTauriApp(app);
   });
 
-  test('a read says its line count and opens on numbered code', async () => {
+  test('a read opens on both lines of numbered code', async () => {
     const { page } = app;
     await sendMessage(page, 'Read index.ts and add a comment above the greeting export.');
     await waitForIdle(page, 60_000);
@@ -141,9 +143,9 @@ test.describe('§tool-cards — Read + Edit (changes-tab)', () => {
     const row = toolRow(page, 'Read').first();
     await expect(row).toContainText('index.ts');
     // Recorded Read result is "1\texport const greeting = \"hello\";\n2\t" → 2 lines.
-    await expect(row).toContainText('2 lines');
     await expectRowClosed(row);
     await openRow(row);
+    await expect(row.getByTestId('read-card-code-preview').locator('[data-slot=code-block-line]')).toHaveCount(2);
     await expect(row.getByTestId('read-card-code-preview')).toContainText('export const greeting');
   });
 
@@ -506,13 +508,15 @@ test.describe('§tool-cards — Schedule/Cron/Monitor pills (schedule-pills)', (
     await expect(marker('cronlist')).toContainText('Listed schedules');
     await expect(marker('cronlist')).toContainText('1 job');
     const jobs = page.getByTestId('chat-marker-cronlist-body');
-    await expect(jobs).toHaveCount(0);
+    await expectRowClosed(marker('cronlist'));
+    await expect(jobs).toBeHidden();
     await marker('cronlist').click();
     await expect(jobs).toContainText('cron-1');
     await expect(jobs).toContainText('every day at 9:00 AM');
     await expect(jobs).toContainText('Send the weekly report');
     await marker('cronlist').click();
-    await expect(jobs).toHaveCount(0);
+    await expectRowClosed(marker('cronlist'));
+    await expect(jobs).toBeHidden();
 
     await expect(marker('monitor')).toContainText('Monitored Watch the build');
     await page.getByTestId('chat-marker-monitor-toggle').click();
@@ -660,7 +664,7 @@ test.describe('§tool-cards — exit codes (bash-exit-code)', () => {
     await expect(bad).toContainText('exit 127');
     // It is open already: an unresolved failure opens by itself.
     await expect(bad.getByTestId('chat-bash-output')).toContainText('exit 127');
-    await expect(toolRow(page, 'Bash').nth(0)).toContainText('exit 0');
+    await expect(toolRow(page, 'Bash').nth(0)).toContainText('Done:');
     await expect(
       bad.locator('[data-slot="trace-line"][data-status="error"] [data-slot="trace-description"]').first(),
     ).toHaveText(/exit 127/);
@@ -697,9 +701,8 @@ test.describe('§tool-cards — a realistic thread (transcript-rows)', () => {
 
   test('each turn folds to one work row, but the last one stays open on the failure it ended on', async () => {
     const { page } = app;
-    // The events-only turn has no work row.
-    await expect(workRows(page)).toHaveCount(3);
-    for (const [i, expanded] of ['false', 'false', 'true'].entries())
+    await expect(workRows(page)).toHaveCount(4);
+    for (const [i, expanded] of ['false', 'false', 'false', 'true'].entries())
       await expect(workRows(page).nth(i)).toHaveAttribute('aria-expanded', expanded);
     await expect(page.getByText('Lint still fails.')).toBeVisible();
   });
@@ -712,7 +715,7 @@ test.describe('§tool-cards — a realistic thread (transcript-rows)', () => {
     await expectRowClosed(page.locator('[data-tool="Bash"]:visible').first());
     await expectRowClosed(page.locator('[data-tool="mcp__github__get_issue"]').filter({ hasText: 'failed' }));
 
-    await openWork(page, 2);
+    await openWork(page, 3);
     await expect(toolRow(page, 'Bash').filter({ hasText: 'Lint' })).toContainText('is not defined');
   });
 

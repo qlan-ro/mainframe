@@ -205,6 +205,7 @@ test.describe('§workspace-chats — agent tab (W8)', () => {
 
     await openWork(page, 0);
     const open = page.locator('[data-testid^="chat-task-open-"]');
+    await toolRow(page, 'Task').first().hover();
     await open.click();
     const agent = page.locator('[data-testid^="workspace-conversation-agent-"]');
     await expect(agent.locator('[data-testid^="workspace-agent-footer-"]')).toHaveAccessibleName(
@@ -219,6 +220,7 @@ test.describe('§workspace-chats — agent tab (W8)', () => {
     // Read-only: the one composer on screen is the conversation's.
     await expect(page.getByTestId('chat-composer-input')).toHaveCount(1);
 
+    await toolRow(page, 'Task').first().hover();
     await open.click();
     await expect(page.locator('[data-testid^="workspace-tab-agent-"][role="tab"]')).toHaveCount(1);
 
