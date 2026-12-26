@@ -25,11 +25,11 @@ function Row({ setup }: { setup: WorkerSetup }) {
         type="button"
         size="sm"
         variant="outline"
-        aria-label={`Resume setup of ${name}`}
+        aria-label={(running ? 'View setup of ' : 'Resume setup of ') + name}
         onClick={() => resumeSetup(setup.id)}
         data-testid={`worker-setup-resume-${setup.id}`}
       >
-        Resume
+        {running ? 'View' : 'Resume'}
       </Button>
       <Hint label="Discard setup">
         <Button

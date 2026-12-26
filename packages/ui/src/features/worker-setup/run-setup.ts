@@ -4,7 +4,7 @@ import { mfToast } from '@/lib/toast';
 import { SetupError, stepError } from './step-text';
 import { findSetup, nextStep, removeSetup, saveSetup, setupName, type SetupStep, type WorkerSetup } from './setups';
 import { RUN } from './steps';
-import { setupOnScreen, showSetup } from './view';
+import { setupOnScreen, showSetup, useSetupView } from './view';
 
 export type SetupRun =
   | { state: 'running' | 'waiting' | 'paused'; step: SetupStep }
@@ -63,7 +63,7 @@ export async function runSetup(id: string) {
     const step = nextStep(setup);
     if (!step) return finish(setup);
     if (!(await advance(setup, step))) {
-      if (!setupOnScreen()) showSetup(id);
+      if (!useSetupView.getState().view) showSetup(id);
       return;
     }
   }

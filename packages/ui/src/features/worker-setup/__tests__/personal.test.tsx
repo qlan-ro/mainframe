@@ -46,7 +46,6 @@ afterEach(() => {
 async function start(user: User, login = 'dev@box') {
   await user.type(screen.getByLabelText(/SSH login/), login);
   await user.type(screen.getByLabelText(/Worker name/), 'Build box');
-  await press(user, 'Continue');
   await press(user, 'Set up worker');
 }
 
@@ -115,7 +114,6 @@ it('goes back to the answers when the server was wrong and nothing was done', as
   expect(login).toHaveValue('dev@typo');
   await user.clear(login);
   await user.type(login, 'dev@box');
-  await press(user, 'Continue');
   await press(user, 'Set up worker');
   expect(await screen.findByText('Build box is ready')).toBeVisible();
   expect(workers.checkServer.mock.lastCall?.[0]).toBe('dev@box');

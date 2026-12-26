@@ -55,7 +55,7 @@ function Questions({ projectId, previous }: { projectId?: string; previous?: Wor
       ssh={ssh}
       projectName={ownedChoice(draft, owned)?.name}
       back={asks ? () => setPage('access') : undefined}
-      next={() => (draft.access === 'project' && draft.via === 'prepared' ? start() : setPage('providers'))}
+      next={() => (draft.access === 'personal' || draft.via === 'prepared' ? start() : setPage('providers'))}
     />
   );
 }

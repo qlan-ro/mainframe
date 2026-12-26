@@ -36,9 +36,10 @@ it('appears with the daemon’s status, then checks for an update and starts it'
 
   let found!: (value: ProviderCliStatus) => void;
   api.checkProviderCliUpdate.mockReturnValue(new Promise((resolve) => (found = resolve)));
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Program options' }), { key: 'Enter' });
   fireEvent.click(byId('check-button')!);
   expect(api.checkProviderCliUpdate).toHaveBeenCalledWith('claude', 31415);
-  expect(byId('check-button')).toBeDisabled();
+  expect(screen.getByRole('status')).toHaveTextContent('Checking…');
   await act(async () => found(status(available)));
   expect(byId('latest')).toHaveTextContent('Latest 2.0.0');
   expect(byId('update-button')).toHaveTextContent('Update to 2.0.0');

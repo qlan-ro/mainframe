@@ -85,6 +85,8 @@ it.each<[string, string, object, string, object, object?]>([
 
 it('saves the executable path once, on blur, keeps it through a later change, and clears it with ""', () => {
   show({});
+  fireEvent.keyDown(byId('program'), { key: 'Enter' });
+  fireEvent.click(screen.getByText('Change program…'));
   const input = byId('executable-path-input');
   fireEvent.change(input, { target: { value: '/bin/claude' } });
   expect(save).not.toHaveBeenCalled();
@@ -129,6 +131,8 @@ it.each([
 it('puts a refused executable path back in its field, and clears the error on the next save', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   show({ config: { executablePath: '/bin/claude' } });
+  fireEvent.keyDown(byId('program'), { key: 'Enter' });
+  fireEvent.click(screen.getByText('Change program…'));
   const input = byId('executable-path-input');
   const type = (value: string) => {
     fireEvent.change(input, { target: { value } });

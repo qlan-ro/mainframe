@@ -29,22 +29,22 @@ function recordedChat(recordingKey: string, permissionMode: 'default' | 'acceptE
   return () => app.page;
 }
 
-const choice = (page: Page, id: 'fold' | 'open') => page.getByTestId(`settings-appearance-finished-work-${id}`);
+const choice = (page: Page, id: 'fold' | 'open') =>
+  page.getByTestId(`settings-chat-steps-${id === 'open' ? 'always' : 'click'}`);
 
-async function openAppearance(page: Page) {
+async function openChatSettings(page: Page) {
   await waitForDialogScrimsGone(page);
   await openView(page, 'settings');
   await expect(page.getByTestId('settings-surface')).toBeVisible();
-  await page.getByTestId('settings-nav-general').click();
+  await page.getByTestId('settings-nav-chat').click();
 }
 
 /** Turns the plain transcript list on: its running turn says what it does in one progress indicator. */
 async function usePlainList(page: Page) {
-  await openAppearance(page);
-  await page.getByTestId('settings-nav-chat').click();
-  const plain = page.getByTestId('settings-chat-scroller-plain');
-  await plain.click();
-  await expect(plain).toHaveAttribute('data-state', 'on');
+  await openChatSettings(page);
+  const plain = page.getByTestId('settings-chat-scroller');
+  if (await plain.isChecked()) await plain.click();
+  await expect(plain).toHaveAttribute('aria-checked', 'false');
   await openChats(page);
   await waitForDialogScrimsGone(page);
 }
@@ -53,7 +53,8 @@ async function usePlainList(page: Page) {
 const progressText = (page: Page) => page.getByTestId('chat-turn-progress-text');
 
 async function chooseFinishedWork(page: Page, id: 'fold' | 'open') {
-  await openAppearance(page);
+  await openChatSettings(page);
+  await page.getByTestId('settings-chat-steps-group').click();
   await choice(page, id).click();
   await openChats(page);
   await waitForDialogScrimsGone(page);
@@ -64,8 +65,8 @@ test.describe('§transcript-work — finished work', () => {
 
   test('folds by default, keeps an opened row over a change of the setting, and persists', async () => {
     const page = pageFor();
-    await openAppearance(page);
-    await expect(choice(page, 'fold')).toHaveAttribute('aria-checked', 'true');
+    await openChatSettings(page);
+    await expect(page.getByTestId('settings-chat-steps-group')).toHaveText('On click');
     await openChats(page);
 
     await sendMessage(page, 'What is 2 + 2? Reply with just the number.');
@@ -87,8 +88,8 @@ test.describe('§transcript-work — finished work', () => {
 
     await chooseFinishedWork(page, 'open');
     await page.reload();
-    await openAppearance(page);
-    await expect(choice(page, 'open')).toHaveAttribute('aria-checked', 'true');
+    await openChatSettings(page);
+    await expect(page.getByTestId('settings-chat-steps-group')).toHaveText('Always');
   });
 });
 

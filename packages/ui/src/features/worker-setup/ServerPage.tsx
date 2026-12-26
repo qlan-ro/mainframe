@@ -1,3 +1,4 @@
+import { ProviderChoices } from './ProvidersPage';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -141,6 +142,7 @@ interface Props extends Fields {
 export function ServerPage({ draft, edit, projectName, ssh, back, next }: Props) {
   const project = draft.access === 'project';
   const url = !project && /^https:\/\//i.test(draft.target.trim());
+  const install = !project && !url;
   const prepared = project && draft.via === 'prepared';
   return (
     <WizardPage
@@ -150,8 +152,8 @@ export function ServerPage({ draft, edit, projectName, ssh, back, next }: Props)
       }
       back={back}
       next={{
-        label: prepared ? 'Add worker' : 'Continue',
-        disabled: !serverReady(draft),
+        label: prepared ? 'Add worker' : install ? 'Set up worker' : 'Continue',
+        disabled: !serverReady(draft) || (install && !Object.values(draft.providers).some(Boolean)),
         run: url ? () => showPairByUrl(draft.target.trim()) : next,
       }}
     >
@@ -162,6 +164,12 @@ export function ServerPage({ draft, edit, projectName, ssh, back, next }: Props)
         <>
           <Login draft={draft} edit={edit} />
           {!url && <Name draft={draft} edit={edit} />}
+          {install && (
+            <>
+              <p className="text-meta text-muted-foreground">Choose what to install. You’ll sign in during setup.</p>
+              <ProviderChoices draft={draft} edit={edit} />
+            </>
+          )}
         </>
       )}
     </WizardPage>

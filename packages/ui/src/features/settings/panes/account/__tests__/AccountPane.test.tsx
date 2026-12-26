@@ -1,6 +1,5 @@
-/** The account page: the workers, the account and where private bots run. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -19,7 +18,6 @@ vi.mock('@/features/cloud/account', async (original) => ({
   cloudConfigured: () => true,
 }));
 
-/** A terminal in a session of that worker, which is not the one on screen. */
 function openTerminalOn(daemonId: string) {
   useLayoutStore
     .getState()
@@ -90,23 +88,36 @@ describe('Personal workers', () => {
     await click('worker-row-studio-pair');
     expect(await screen.findByText('https://studio.example.com')).toBeInTheDocument();
   });
-
   const cli = (provider: string, account: string) => ({ provider, installed: account !== 'missing', account });
+  async function setupSsh(found: ReturnType<typeof cli>[]) {
+    const target = 'sam@studio';
+    const providers = vi.fn(async () => found);
+    const list = async () => [{ workerId: 'w', target, baseUrl: LOCAL.baseUrl }];
+    Object.assign(host, { personalWorkers: { list, providers, onDisconnected: async () => () => {} } });
+    await host.daemons.upsert({ id: 'ssh:w', kind: 'remote', label: 'Shed', host: target });
+    return providers;
+  }
   it.each([
     ['Needs sign-in · Codex', [cli('claude', 'signed-in'), cli('codex', 'signed-out')]],
     ['Needs sign-in', [cli('claude', 'signed-out'), cli('codex', 'missing')]],
     ['No AI provider', [cli('claude', 'missing'), cli('codex', 'missing')]],
     ['Connected', [cli('claude', 'unknown'), cli('codex', 'missing')]],
   ])('says "%s" for the worker in use that this Mac set up, from its providers', async (word, found) => {
-    const target = 'sam@studio';
-    const providers = vi.fn(async () => found);
-    const list = async () => [{ workerId: 'w', target, baseUrl: LOCAL.baseUrl }];
-    Object.assign(host, { personalWorkers: { list, providers, onDisconnected: async () => () => {} } });
-    await host.daemons.upsert({ id: 'ssh:w', kind: 'remote', label: 'Shed', host: target });
+    const providers = await setupSsh(found);
     setActiveDaemon({ ...LOCAL, id: 'ssh:w', kind: 'remote', label: 'Shed' });
     render(app());
     await waitFor(() => expect(providers).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByTestId('worker-row-ssh:w')).toHaveTextContent(word));
+  });
+
+  it('checks a disconnected SSH worker only on request', async () => {
+    const providers = await setupSsh([cli('codex', 'signed-out')]);
+    render(app());
+    const row = await screen.findByTestId('worker-row-ssh:w');
+    expect(row).toHaveTextContent('Not checked');
+    expect(providers).not.toHaveBeenCalled();
+    fireEvent.click(within(row).getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(row).toHaveTextContent('Needs sign-in · Codex'));
   });
 
   it('says that a paired worker has no AI provider', async () => {
@@ -168,7 +179,6 @@ describe('Personal workers', () => {
 });
 
 it('marks the avatar while the worker in use needs attention, and leaves the app usable when a remote one is lost', async () => {
-  // Active, but not listed by the registry.
   setActiveDaemon({ ...LOCAL, id: 'new', kind: 'remote', label: 'New Mac' });
   const { rerender } = render(app());
   const state = () => screen.getByTestId('sidebar-account').querySelector('[aria-label]')?.getAttribute('aria-label');

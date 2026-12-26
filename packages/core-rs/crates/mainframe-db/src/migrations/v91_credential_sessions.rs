@@ -2,6 +2,9 @@ use crate::DbError;
 use rusqlite::Connection;
 
 pub(super) fn up(db: &Connection) -> Result<(), DbError> {
+    if crate::migrate::has_column(db, "credential_grants", "target")? {
+        return Ok(());
+    }
     db.execute_batch(
         "ALTER TABLE credential_grants RENAME TO scoped_grants;
          CREATE TABLE IF NOT EXISTS credential_grants (

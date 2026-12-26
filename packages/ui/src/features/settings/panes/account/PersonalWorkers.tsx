@@ -15,7 +15,7 @@ export function PersonalWorkers() {
   const overSsh = !!useHost().personalWorkers;
   const registry = useDaemonRegistry();
   const { daemons, activeId } = registry;
-  const stateOf = useWorkerStates(daemons, activeId);
+  const { stateOf, check } = useWorkerStates(daemons, activeId);
   const [dialog, setDialog] = useState<WorkerDialog | null>(null);
   const providers = useProviderStates(
     daemons.filter((d) => stateOf(d) === 'connected'),
@@ -33,7 +33,12 @@ export function PersonalWorkers() {
             Computers your sessions can run on. Only you can use them.
           </p>
         </div>
-        <Button size="sm" variant="outline" data-testid="worker-add" onClick={() => openWorkerSetup()}>
+        <Button
+          size="sm"
+          variant="outline"
+          data-testid="worker-add"
+          onClick={() => openWorkerSetup({ background: true })}
+        >
           <Plus />
           Add worker…
         </Button>
@@ -45,6 +50,7 @@ export function PersonalWorkers() {
             key={d.id}
             d={d}
             state={stateOf(d)}
+            onCheck={d.kind === 'remote' && d.id !== activeId ? () => void check(d) : undefined}
             providers={providers[d.id]}
             onRename={(target) => setDialog({ kind: 'rename', target })}
             onRemove={(target) => setDialog({ kind: 'remove', target })}

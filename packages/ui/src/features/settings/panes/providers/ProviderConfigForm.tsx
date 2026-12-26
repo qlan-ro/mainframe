@@ -1,3 +1,5 @@
+import { ProviderCliVersion } from './ProviderCliVersion';
+import { ProgramRepair } from './ProgramRepair';
 import { ProviderModel } from './ProviderModel';
 import { ToggleRow } from '../shared/ToggleRow';
 import { useCliModel } from '@/lib/use-cli-model';
@@ -25,17 +27,22 @@ export function ProviderConfigForm({ port, adapterId, label, adapter: catalog }:
   const adapter = withCliModel(catalog, cliModel);
   const conflicts = useConfigConflicts(port, adapterId);
   const defaultModel = selectedModel(adapter, config.defaultModel);
+  const [editing, setEditing] = useState(false);
   const field = { adapterId, config, errors, onChange: update };
 
   return (
     <div data-testid={`settings-pane-provider-${adapterId}`} className="flex flex-col gap-4">
-      <ExecutablePathField
-        adapterId={adapterId}
-        label={label}
-        saved={config.executablePath ?? ''}
-        error={errors.executablePath}
-        onCommit={(executablePath) => update({ executablePath })}
-      />
+      <ProviderCliVersion port={port} adapterId={adapterId} edit={() => setEditing((v) => !v)} />
+      <ProgramRepair adapter={adapter} reset={() => update({ executablePath: '' })} />
+      {(editing || adapter.installed === false || errors.executablePath) && (
+        <ExecutablePathField
+          adapterId={adapterId}
+          label={label}
+          saved={config.executablePath ?? ''}
+          error={errors.executablePath}
+          onCommit={(executablePath) => update({ executablePath })}
+        />
+      )}
       <ConfigConflictsWarning conflicts={conflicts} />
       {adapter.installed !== false && (
         <>

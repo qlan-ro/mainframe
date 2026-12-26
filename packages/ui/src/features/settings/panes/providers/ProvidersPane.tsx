@@ -5,9 +5,9 @@ import { useSettingsStore } from '../../../../store/settings';
 import { useAdapters } from '../../../../store/adapters';
 import { updateGeneralSettings } from '../../../../lib/api/settings';
 import { SessionDefaults } from './SessionDefaults';
-import { SaveError, saveErrorMessage } from '../shared/SaveError';
+import { saveErrorMessage } from '../shared/SaveError';
 import { ProviderConfigForm } from './ProviderConfigForm';
-import { ProviderCliVersion } from './ProviderCliVersion';
+import { SettingRow } from '../shared/SettingRow';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface ProvidersPaneProps {
@@ -36,27 +36,27 @@ function DefaultProviderPicker({ port }: { port: number }) {
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-4">
-        <span className="text-sm text-muted-foreground">Default provider</span>
-        <Select value={defaultAdapterId ?? AUTO} onValueChange={handleChange}>
-          <SelectTrigger size="sm" data-testid="settings-default-provider-select">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={AUTO} data-testid="settings-default-provider-option-auto">
-              Auto (first installed)
+    <SettingRow
+      label="Default provider"
+      description="Used when you start a session without choosing a provider."
+      error={saveError}
+    >
+      <Select value={defaultAdapterId ?? AUTO} onValueChange={handleChange}>
+        <SelectTrigger aria-label="Default provider" size="sm" data-testid="settings-default-provider-select">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={AUTO} data-testid="settings-default-provider-option-auto">
+            Auto (first installed)
+          </SelectItem>
+          {choices.map((a) => (
+            <SelectItem key={a.id} value={a.id} data-testid={`settings-default-provider-option-${a.id}`}>
+              {a.name}
             </SelectItem>
-            {choices.map((a) => (
-              <SelectItem key={a.id} value={a.id} data-testid={`settings-default-provider-option-${a.id}`}>
-                {a.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <SaveError message={saveError} />
-    </div>
+          ))}
+        </SelectContent>
+      </Select>
+    </SettingRow>
   );
 }
 
@@ -95,12 +95,7 @@ function ProviderRow({ adapter, port }: { adapter: AdapterInfo; port: number }) 
           {executable?.valid ? [executable.version, executable.path].filter(Boolean).join(' · ') : text}
         </span>
       </button>
-      {open && (
-        <>
-          <ProviderCliVersion port={port} adapterId={id} />
-          <ProviderConfigForm port={port} adapterId={id} label={name} adapter={adapter} />
-        </>
-      )}
+      {open && <ProviderConfigForm port={port} adapterId={id} label={name} adapter={adapter} />}
     </section>
   );
 }

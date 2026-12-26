@@ -22,6 +22,7 @@ interface WorkerRowProps extends WorkerActions {
   state: WorkerState;
   /** Absent until they are known. */
   providers?: ProviderState;
+  onCheck?: () => void;
 }
 
 function WorkerMenu({ d, onRename, onRepair, onRemove, onProviders }: Omit<WorkerRowProps, 'state' | 'providers'>) {
@@ -72,6 +73,11 @@ export function WorkerRow({ state, providers, ...row }: WorkerRowProps) {
         </Hint>
       }
     >
+      {row.onCheck && (state === 'unknown' || state === 'unreachable') && (
+        <Button variant="outline" size="xs" onClick={row.onCheck}>
+          Check again
+        </Button>
+      )}
       {state === 'needs-repair' && (
         <Button variant="outline" size="xs" data-testid={`worker-row-${d.id}-pair`} onClick={() => onRepair(d)}>
           Pair again…
