@@ -6,7 +6,9 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { RunHistory } from '../details/RunHistory';
 import { runsForAutomation } from '../data/library-cache';
 import type { AutomationRowVm } from './automation-row-view';
+import { reseedOnReconnect } from '@/app/reseed-on-reconnect';
 import { useProjects } from '@/features/sessions/use-projects';
+import { daemonWs } from '@/lib/daemon/ws-client';
 import { useAutomationsLibrary } from '../data/use-automations-library';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
@@ -30,9 +32,23 @@ function NewAutomationRow({ onClick }: { onClick: () => void }) {
   );
 }
 
-function useTimetable() {
+/** Every automation, kept current: next runs as time passes, and everything once a lost connection is back. */
+function useFreshLibrary() {
   const library = useAutomationsLibrary(null);
   const loadLibrary = useAutomationsStore((s) => s.loadLibrary);
+  const refreshDefinitions = useAutomationsStore((s) => s.refreshDefinitions);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshDefinitions();
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [refreshDefinitions]);
+  useEffect(() => reseedOnReconnect(daemonWs, () => void loadLibrary(null)), [loadLibrary]);
+  return { library, loadLibrary };
+}
+
+function useTimetable() {
+  const { library, loadLibrary } = useFreshLibrary();
   const { projects } = useProjects();
   const interactions = useAutomationsStore((s) => s.interactions);
   const waitingAgents = useWaitingAgents(library.runs);
@@ -42,13 +58,6 @@ function useTimetable() {
   const detailsAutomationId = useAutomationsNav((s) => s.detailsAutomationId);
   const openEditor = useAutomationsNav((s) => s.openEditor);
   const openDetails = useAutomationsNav((s) => s.openDetails);
-  const refreshDefinitions = useAutomationsStore((s) => s.refreshDefinitions);
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void refreshDefinitions();
-    }, 30_000);
-    return () => clearInterval(timer);
-  }, [refreshDefinitions]);
   const rows = useMemo(
     () => deriveAutomationRows(library.definitions, library.runs, interactions, waitingAgents),
     [library.definitions, library.runs, interactions, waitingAgents],

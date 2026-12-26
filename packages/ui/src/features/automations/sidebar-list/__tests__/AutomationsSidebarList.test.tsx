@@ -12,6 +12,7 @@ import { useAutomationEvents } from '../../data/use-automation-events';
 import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import type { AutomationSummary } from '../../contract';
+import type { AutomationsGateway } from '../../data/gateway';
 import { AutomationsSidebarList } from '../AutomationsSidebarList';
 
 vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn() }));
@@ -23,7 +24,8 @@ const daemon = vi.hoisted(() => ({
   emit: (_event: DaemonEvent): void => {},
   getChat: vi.fn(),
   connected: true,
-  connectionChanged: (): void => {},
+  watchers: new Set<() => void>(),
+  connectionChanged: (): void => daemon.watchers.forEach((changed) => changed()),
 }));
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {
@@ -35,8 +37,8 @@ vi.mock('@/lib/daemon/ws-client', () => ({
       return daemon.connected;
     },
     subscribeConnection: (listener: () => void) => {
-      daemon.connectionChanged = listener;
-      return () => {};
+      daemon.watchers.add(listener);
+      return () => daemon.watchers.delete(listener);
     },
   },
 }));
@@ -53,6 +55,14 @@ function automation(id: string, name: string): AutomationSummary {
 function Events() {
   useAutomationEvents();
   return null;
+}
+
+/** The connection drops and comes back. */
+function reconnect() {
+  for (const connected of [false, true]) {
+    daemon.connected = connected;
+    act(() => daemon.connectionChanged());
+  }
 }
 
 type NavState = ReturnType<typeof useAutomationsNav.getState>;
@@ -193,11 +203,23 @@ it('needs you while the agent of a run waits for a permission, also one asked be
 
   getRunTimeline.mockResolvedValue([{ ...step, status: 'succeeded' }]);
   daemon.getChat.mockResolvedValue({ ...chat, displayStatus: 'idle' });
-  for (const connected of [false, true]) {
-    daemon.connected = connected;
-    act(() => daemon.connectionChanged());
-  }
+  reconnect();
   await waitFor(() => expect(status()).toBe('running'));
+});
+
+it('shows a run that failed while the connection was down once it is back', async () => {
+  const run = { id: 'r1', automationId: 'a1', trigger: { kind: 'manual' }, startedAt: 1 } as const;
+  const listRuns = vi.fn<AutomationsGateway['listRuns']>();
+  listRuns.mockResolvedValue([{ ...run, status: 'running', finishedAt: null, error: null }]);
+  useAutomationsStore.setState({
+    gateway: createFakeGateway({ listAutomations: async () => [automation('a1', 'Daily standup')], listRuns }),
+  });
+  await renderList();
+  const status = screen.getByTestId('automations-sidebar-row-status');
+  expect(status).toHaveAttribute('data-status', 'running');
+  listRuns.mockResolvedValue([{ ...run, status: 'failed', finishedAt: 2, error: 'No space left' }]);
+  reconnect();
+  await waitFor(() => expect(status).toHaveAttribute('data-status', 'failed'));
 });
 
 it('gives the date of a run that is more than a week away', async () => {
