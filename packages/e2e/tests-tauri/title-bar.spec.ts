@@ -52,7 +52,7 @@ test.describe('§title-bar — segments at their limits', () => {
     for (const file of ['SidebarUsage.tsx', 'quota.rs', 'use-quota.ts']) {
       await workspace(app.page).openFilePicker();
       await app.page.getByTestId('file-picker-input').fill(file);
-      await app.page.locator('[data-testid^="file-picker-row-"]').filter({ hasText: file }).first().click();
+      await app.page.getByTestId('file-picker-dialog').getByRole('option').filter({ hasText: file }).first().click();
       await workspace(app.page).tab(file).dblclick();
     }
   });
@@ -170,7 +170,7 @@ test.describe('§title-bar — segments at their limits', () => {
 
     await workspace(page).openFilePicker();
     await page.getByTestId('file-picker-input').fill('quota.rs');
-    await page.locator('[data-testid^="file-picker-row-"]').filter({ hasText: 'quota.rs' }).first().click();
+    await page.getByTestId('file-picker-dialog').getByRole('option').filter({ hasText: 'quota.rs' }).first().click();
     await workspace(page).tab('quota.rs').dblclick();
     await expect(tabs).toHaveCount(3);
   });

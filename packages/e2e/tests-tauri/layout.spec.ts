@@ -67,7 +67,7 @@ async function openFileTab(page: Page, query: string): Promise<void> {
   await workspace(page).openFilePicker();
   await page.getByTestId('file-picker-dialog').waitFor({ timeout: 5_000 });
   await page.getByTestId('file-picker-input').fill(query);
-  const row = page.locator('[data-testid^="file-picker-row-"]').filter({ hasText: query }).first();
+  const row = page.getByTestId('file-picker-dialog').getByRole('option').filter({ hasText: query }).first();
   await row.waitFor({ timeout: 5_000 });
   await row.click();
   await page.locator(WORKSPACE.tab).first().waitFor({ timeout: 5_000 });
