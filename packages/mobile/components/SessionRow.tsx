@@ -144,13 +144,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
                 style={{
                   fontSize: 13,
                   lineHeight: 18,
-                  color: session.attention
-                    ? t.amber
-                    : session.failed
-                      ? colorScheme === 'dark'
-                        ? '#e48aa3'
-                        : '#b04466'
-                      : t.text3,
+                  color: session.attention ? t.amber : session.failed ? t.fail : t.text3,
                   fontWeight: session.attention ? '600' : '400',
                   flexShrink: 1,
                 }}
