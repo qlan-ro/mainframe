@@ -1,6 +1,7 @@
 /** ⌘W, ⌃⇥ and ⌃⇧⇥ over the chats opened in this run. Going back must never close, drop or lose one. */
-import { act, fireEvent, render } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 interface Item {
   id: string;
@@ -27,6 +28,7 @@ const app = await vi.hoisted(async () => {
     use: <T,>(select: (s: { threads: typeof state }) => T) =>
       useSyncExternalStore(subscribe, () => select({ threads: state })),
     closeMenu: undefined as (() => void) | undefined,
+    inFront: false,
   };
 });
 vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threads: app.threads }), useAuiState: app.use }));
@@ -37,10 +39,12 @@ vi.mock('@/lib/tauri/bridge', async (original) => ({
     app.closeMenu = handler;
     return () => (app.closeMenu = undefined);
   },
+  isAppWindowFocused: async () => app.inFront,
 }));
 
 import { getDraftConfig, setDraftConfig, useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
 import { useShortcutDispatcher } from '@/features/shortcuts/use-shortcut-dispatcher';
+import { useLayoutStore } from '@/store/layout';
 import { recentIds, useRecentChats } from '../recent-chats';
 import { useRecentChatNavigation } from '../use-recent-chats';
 
@@ -58,6 +62,10 @@ const closeKey = () => act(() => app.closeMenu!());
 const tabKey = (shiftKey = false) =>
   act(() => void fireEvent.keyDown(window, { code: 'Tab', key: 'Tab', ctrlKey: true, shiftKey }));
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  app.inFront = false;
+});
 beforeEach(() => {
   useRecentChats.setState({ chats: [] });
   useDraftConfigStore.setState({ drafts: new Map() });
@@ -160,7 +168,6 @@ it('⌘W skips a new session nothing was chosen for', () => {
 });
 
 it('steps through the focused workspace and asks before closing a terminal', async () => {
-  const { useLayoutStore } = await import('@/store/layout');
   const { useConfirmBridge } = await import('@/lib/confirm-bridge');
   const tabs = [
     { id: 'one', kind: 'code' as const, title: 'one.ts' },
@@ -189,4 +196,65 @@ it('steps through the focused workspace and asks before closing a terminal', asy
   closeKey();
   expect(pane().tabs.map((t) => t.id)).toEqual(['shell']);
   expect(onScreen()).toBe('b');
+});
+
+/** A pane as the app draws it: closing a tab takes its pill and its focused body away. */
+function Pane({ body = <input aria-label="body" /> }: { body?: ReactNode }) {
+  const pane = useLayoutStore((s) => s.run?.panes[0]);
+  if (!pane) return null;
+  return (
+    <div data-workspace-pane={pane.id}>
+      {pane.tabs.map(({ id }) => (
+        <div key={id} role="tab" tabIndex={-1} aria-selected={id === pane.active} aria-label={id} />
+      ))}
+      <div key={pane.active}>{body}</div>
+    </div>
+  );
+}
+const openTabs = (kind: 'code' | 'url') => {
+  const tabs = ['one', 'two', 'three'].map((id) => ({ id, kind, title: id }));
+  act(() => useLayoutStore.setState({ run: { dir: 'v', flex: [1], panes: [{ id: 'pane', active: 'one', tabs }] } }));
+};
+const openIds = () => useLayoutStore.getState().run?.panes[0]?.tabs.map(({ id }) => id);
+const nextFrame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+
+it('⌘W twice closes two tabs, though each close takes the focused editor away', async () => {
+  openTabs('code');
+  render(
+    <>
+      <App />
+      <Pane />
+    </>,
+  );
+  visit('b');
+  screen.getByLabelText('body').focus();
+  closeKey();
+  await nextFrame();
+  expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'two' }));
+  closeKey();
+  await nextFrame();
+  expect(openIds()).toEqual(['three']);
+  expect(onScreen()).toBe('b');
+});
+
+it('⌘W closes a web page that has the keyboard, and goes back a chat once the app’s own part has it', async () => {
+  openTabs('url');
+  app.inFront = true;
+  render(
+    <>
+      <App />
+      <Pane body={null} />
+    </>,
+  );
+  visit('b');
+  vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+  await act(async () => void fireEvent.blur(window));
+  closeKey();
+  expect(openIds()).toEqual(['two', 'three']);
+  expect(onScreen()).toBe('b');
+  await nextFrame();
+  act(() => (document.activeElement as HTMLElement).blur());
+  fireEvent.focus(window);
+  closeKey();
+  expect(onScreen()).toBe('a');
 });

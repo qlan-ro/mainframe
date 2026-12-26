@@ -36,7 +36,7 @@ export const TAB_KEYS_ATTR = { 'aria-keyshortcuts': 'Delete Backspace' } as cons
  * Enter and Space select, Delete or Backspace closes and moves focus to the tab
  * that takes its place, or after the last one to `afterLast`. Ignores keys from controls nested in a tab, which handle their own.
  *
- * Closing can kill a process and never asks, so it takes a deliberate press: one
+ * Closing can end a process, so it takes a deliberate press: one
  * unmodified key, not a held one (focus moves to the neighbour, which the repeat
  * would close too), on a tab whose focus is visible.
  */

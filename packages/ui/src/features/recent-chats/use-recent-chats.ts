@@ -1,3 +1,4 @@
+import { watchPageFocus } from '@/store/web-page-focus';
 import { workspaceKey } from '@/store/workspace-tab-actions';
 import { useEffect, useEffectEvent } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
@@ -49,12 +50,14 @@ function useCloseMenu(onClose: () => void): void {
       }
     }
     window.addEventListener('keydown', switchTab, true);
+    const stopWatching = watchPageFocus();
     const subscription = onCloseTabMenu(() => {
       if (!disposed) close();
     }).catch((error: unknown) => log('warn', 'recent-chats', 'Could not listen for ⌘W', String(error)));
     return () => {
       disposed = true;
       window.removeEventListener('keydown', switchTab, true);
+      stopWatching();
       void subscription.then((unlisten) => unlisten?.());
     };
   }, []);

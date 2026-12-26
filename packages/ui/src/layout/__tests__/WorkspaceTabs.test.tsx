@@ -3,6 +3,7 @@ import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@t
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { claimTerminalFocus } from '@/features/terminal/terminal-focus';
 import { editorBufferKey, htmlBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
@@ -234,4 +235,23 @@ it('marks a file tab with unsaved edits until they are saved, an HTML file by wh
   expect(marked()).toEqual(['workspace-tab-unsaved-ts', 'workspace-tab-unsaved-html']);
   act(() => keys.forEach((key) => setBuffer(key, 'x', false)));
   expect(marked()).toEqual([]);
+});
+
+it.each([
+  ['its ×', () => fireEvent.click(screen.getByTestId('workspace-tab-close-shell'))],
+  [
+    'Close in its menu',
+    () => {
+      fireEvent.contextMenu(pill('shell'));
+      fireEvent.click(screen.getByTestId('workspace-close-tab'));
+    },
+  ],
+])('%s asks before it ends a terminal', async (_, close) => {
+  openTabs(SHELL, WEB);
+  render();
+  close();
+  expect(useConfirmBridge.getState().pending?.body).toContain('zsh');
+  expect(tabIds()).toEqual(['shell', 'web']);
+  await act(async () => useConfirmBridge.getState().resolve(true));
+  expect(tabIds()).toEqual(['web']);
 });

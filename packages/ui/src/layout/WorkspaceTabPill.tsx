@@ -17,6 +17,7 @@ import {
   tabShape,
 } from './tab-shape';
 import { useLayoutStore } from '@/store/layout';
+import { closeWorkspaceTabs } from '@/store/workspace-tab-actions';
 import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
 import { requestTerminalFocus } from '@/features/terminal/terminal-focus';
 import { ConversationTabDot, useConversationTitle } from '@/features/workspace-chat/conversation-tab-state';
@@ -69,7 +70,6 @@ export function WorkspaceTabPill(props: WorkspaceTabPillProps) {
 
 function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: WorkspaceTabPillProps & { title: string }) {
   const activateRunTab = useLayoutStore((s) => s.activateRunTab);
-  const closeRunTab = useLayoutStore((s) => s.closeRunTab);
   const promoteFileTab = useLayoutStore((s) => s.promoteFileTab);
   const isActive = tab.id === pane.active;
 
@@ -150,7 +150,7 @@ function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: Workspace
               className={TAB_CLOSE_BUTTON}
               onClick={(e) => {
                 e.stopPropagation();
-                closeRunTab(pane.id, tab.id);
+                void closeWorkspaceTabs(pane, [tab]);
               }}
             >
               <X />

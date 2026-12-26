@@ -11,6 +11,9 @@ export function WorkspaceTabMenu({ pane, tab, children }: { pane: RunPane; tab: 
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent>
+        <ContextMenuItem data-testid="workspace-close-tab" onSelect={() => void closeWorkspaceTabs(pane, [tab])}>
+          Close
+        </ContextMenuItem>
         <ContextMenuItem
           data-testid="workspace-close-others"
           disabled={!others.length}
