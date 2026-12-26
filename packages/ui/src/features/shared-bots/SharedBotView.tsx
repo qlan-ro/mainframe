@@ -1,3 +1,4 @@
+import { Hint } from '@/components/ui/hint';
 import { Button } from '@/components/ui/button';
 import { useProjectSettings } from '../projects/project-settings-store';
 import { Brain } from 'lucide-react';
@@ -73,16 +74,17 @@ export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) 
     >
       <GuestHeader kind="bot" projectId={localId} name={bot.name} note="Shared">
         {!bot.removedAt && (
-          <Button
-            size="icon"
-            variant="ghost"
-            data-testid="shared-chat-settings"
-            aria-label={bot.name + ' memory and settings'}
-            title="Memory and settings"
-            onClick={() => show(localId, 'shared:' + bot.id)}
-          >
-            <Brain />
-          </Button>
+          <Hint label="Memory and settings">
+            <Button
+              size="icon"
+              variant="ghost"
+              data-testid="shared-chat-settings"
+              aria-label={bot.name + ' memory and settings'}
+              onClick={() => show(localId, 'shared:' + bot.id)}
+            >
+              <Brain />
+            </Button>
+          </Hint>
         )}
       </GuestHeader>
       {state.status === 'ready' ? (

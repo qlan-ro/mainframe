@@ -22,7 +22,7 @@ interface PanelProps {
 }
 
 function Disconnected({ reason, connecting, onConnect, testId }: PanelProps & { reason?: string }) {
-  if (connecting) return <StateRow state="loading" message="Connecting the webhook…" />;
+  if (connecting) return <StateRow state="loading" message="Connecting the webhook…" onRetry={null} />;
   return (
     <div role="status" className="flex flex-col items-start gap-2 text-xs">
       <div>

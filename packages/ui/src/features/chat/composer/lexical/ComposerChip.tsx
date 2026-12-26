@@ -13,6 +13,7 @@
  * Blue Ink for commands and paths, the directive hues for skills and sessions.
  * A long path truncates; its full text is the chip's title and accessible name.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { DirectiveChipProps } from '@assistant-ui/react-lexical';
 import { Bot, Users, AtSignIcon, FileIcon, FolderIcon, MessageSquare, Wrench } from 'lucide-react';
 import { PRIVATE_BOT, SHARED_BOT } from '../bot-mention-items';
@@ -48,7 +49,6 @@ export function ChipLabel({
     <span
       data-testid={mirror ? undefined : `composer-chip-${directiveType}`}
       data-directive-type={directiveType}
-      title={label}
       className={cn(
         'mx-px inline-flex h-5 min-w-0 items-center gap-1 rounded-4xl border border-border bg-muted px-1.5 align-[-3px] font-mono text-xs leading-none font-normal select-none',
         directiveType === SHARED_BOT ? 'max-w-full' : 'max-w-[230px]',
@@ -56,7 +56,7 @@ export function ChipLabel({
       )}
     >
       <Icon size={12} className="shrink-0" aria-hidden />
-      <span className="truncate">{label}</span>
+      <FadeLabel tabIndex={-1}>{label}</FadeLabel>
       {directiveType === SHARED_BOT && <span className="shrink-0 text-muted-foreground">Shared</span>}
     </span>
   );

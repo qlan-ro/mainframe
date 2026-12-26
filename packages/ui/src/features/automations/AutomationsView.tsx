@@ -84,7 +84,7 @@ export function AutomationsView(): React.ReactElement {
       )}
 
       <AutomationsHeaderSlot.Provider value={headerSlot}>
-        <Suspense fallback={<CenteredState state="loading" message="Loading automations…" />}>
+        <Suspense fallback={<CenteredState state="loading" message="Loading automations…" onRetry={null} />}>
           <div className="min-h-0 flex-1 overflow-hidden">
             {editorTarget ? (
               <div data-testid="automations-section-editor" className="h-full overflow-hidden">

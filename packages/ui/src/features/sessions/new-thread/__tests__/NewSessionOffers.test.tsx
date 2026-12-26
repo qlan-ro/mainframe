@@ -60,7 +60,7 @@ it('says the tasks could not be loaded, and tries again', async () => {
   api.listTodos.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([todo(24)]);
   draft();
   await show();
-  expect(group('tasks')).toHaveTextContent('Couldn’t load project tasks.');
+  expect(group('tasks')).toHaveTextContent('Couldn’t load project tasks · The worker didn’t answer');
   await act(async () => click('tasks-retry'));
   expect(rows('tasks')).toEqual(['Task 24#24']);
 });

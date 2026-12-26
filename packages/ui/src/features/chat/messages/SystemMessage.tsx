@@ -2,7 +2,7 @@
 
 import { AlertTriangleIcon, ZapIcon } from 'lucide-react';
 import { MessagePrimitive } from '@assistant-ui/react';
-import { Button } from '@/components/ui/button';
+import { StateRow } from '@/features/shared/StateRow';
 import { useChatExtras } from '../runtime/chat-extras';
 import { cn } from '@/lib/utils';
 
@@ -61,10 +61,10 @@ function SkillMarker({ skill, messageId }: { skill: LoadedSkill; messageId: stri
 
 /** The reason in a few words, or nothing when it takes the raw text to tell. */
 function shortReason(text: string): string | undefined {
-  if (/timed? ?out/i.test(text)) return 'The request timed out.';
+  if (/timed? ?out/i.test(text)) return 'The request timed out';
   const line = text.trim().replace(/\.$/, '');
   return line && line.length <= 80 && !/[\n{}<>/\\]|::/.test(line)
-    ? `${line.charAt(0).toUpperCase()}${line.slice(1)}.`
+    ? `${line.charAt(0).toUpperCase()}${line.slice(1)}`
     : undefined;
 }
 
@@ -72,20 +72,14 @@ function SegmentLoadError({ text, segmentId }: { text: string; segmentId: string
   const extras = useChatExtras();
   const reason = shortReason(text);
   return (
-    <div role="alert" className="my-1.5 flex items-center gap-2 text-meta text-fail">
-      <AlertTriangleIcon className="size-4" />
-      <span>Couldn’t load the earlier messages.{reason && ` ${reason}`}</span>
-      {extras && (
-        <Button
-          data-testid="chat-segment-retry"
-          className="shrink-0 px-0"
-          variant="link"
-          size="xs"
-          onClick={() => void extras.retrySegmentHistory(segmentId)}
-        >
-          Retry
-        </Button>
-      )}
+    <div className="my-1.5 text-meta">
+      <StateRow
+        state="failed"
+        message="Couldn’t load the earlier messages"
+        reason={reason ?? 'The worker didn’t send them'}
+        onRetry={async () => extras?.retrySegmentHistory(segmentId)}
+        testId="chat-segment-retry"
+      />
       {!reason && text.trim() && (
         <details className="text-muted-foreground">
           <summary data-testid="chat-history-details">Details</summary>

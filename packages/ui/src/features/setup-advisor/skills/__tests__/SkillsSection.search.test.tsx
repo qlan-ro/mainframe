@@ -109,7 +109,7 @@ describe('SkillsSection — search', () => {
     [
       'the search fails',
       () => api.searchSkills.mockRejectedValue(new Error('Registry is unreachable')),
-      ['skills-browse-search-error', 'Registry is unreachable'],
+      ['skills-browse-search-error', 'Couldn’t search skills.sh · Registry is unreachable'],
     ],
   ])('says so when %s', async (_case, mock, note) => {
     mockCatalog([PDF]);

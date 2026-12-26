@@ -84,12 +84,12 @@ export function PdfViewer({ base64, mimeType, path }: PdfViewerProps) {
     <ViewerShell path={path} status={status} actions={actions}>
       <div data-testid="viewer-pdf" className="flex h-full flex-col bg-mf-viewer-matte">
         {base64 === null ? (
-          <CenteredState state="loading" message="Loading the PDF…" />
+          <CenteredState state="loading" message="Loading the PDF…" onRetry={null} />
         ) : objectUrl ? (
           // aria-label, not title: `title` names the embed AND renders a native tooltip.
           <embed src={objectUrl} type={mimeType} className="w-full flex-1" aria-label="PDF viewer" />
         ) : (
-          <CenteredState state="loading" message="Loading the PDF…" />
+          <CenteredState state="loading" message="Loading the PDF…" onRetry={null} />
         )}
       </div>
     </ViewerShell>

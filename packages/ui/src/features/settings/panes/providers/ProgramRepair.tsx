@@ -23,16 +23,11 @@ function LocalRepair({ adapter, local }: { adapter: AdapterInfo; local: Setup })
   const { setup, rows, failed, reload, update } = local;
   const row = rows.find((item) => item.provider === adapter.id);
   if (!failed && row?.installed && row.account === 'signed-in' && row.run?.state !== 'running') return null;
-  if (!failed && !setup) return <StateRow state="loading" message={`Loading ${adapter.name}…`} />;
+  const retry = { onRetry: reload, testId: 'settings-' + adapter.id + '-check-setup' };
+  if (!failed && !setup) return <StateRow state="loading" message={`Loading ${adapter.name}…`} {...retry} />;
   if (failed || !row || !setup)
     return (
-      <StateRow
-        state="failed"
-        message={`Couldn’t check ${adapter.name}`}
-        reason="Mainframe didn’t answer"
-        onRetry={reload}
-        testId={'settings-' + adapter.id + '-check-setup'}
-      />
+      <StateRow state="failed" message={`Couldn’t check ${adapter.name}`} reason="Mainframe didn’t answer" {...retry} />
     );
   return (
     <Problem>

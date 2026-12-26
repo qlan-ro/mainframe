@@ -1,12 +1,11 @@
 /** Runs an HTML page's scripts on its worker's isolated preview, with only what the person allowed. */
+import { CenteredState } from '@/features/shared/CenteredState';
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type {
   ArtifactPreviewPermissions,
   ArtifactPreviewTarget,
   OpenArtifactPreviewInput,
 } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
 import type { ArtifactPreviewsApi } from '@/lib/api/artifact-previews';
 import { errorMessage } from './draft-files';
 import { PagePermissions } from './PagePermissions';
@@ -40,7 +39,7 @@ function useRunningPage(run: PageRun, path: string) {
         setAllowed(opened.permissions);
       },
       (e: unknown) => {
-        if (current) setFailure(errorMessage(e, 'Try again.'));
+        if (current) setFailure(errorMessage(e, 'The worker didn’t answer'));
       },
     );
     return () => {
@@ -77,29 +76,25 @@ function useRunningPage(run: PageRun, path: string) {
   return { frame, page, allowed, failure, problem, restart, allow };
 }
 
-function Starting() {
+function Starting({ onRetry }: { onRetry: () => void }) {
   return (
-    <div
-      role="status"
-      className="absolute inset-0 flex items-center justify-center gap-2 bg-background text-sm text-muted-foreground"
-    >
-      <Spinner />
-      Starting the page…
+    <div className="absolute inset-0 flex bg-background">
+      <CenteredState state="loading" message="Starting the page…" onRetry={onRetry} testId="artifact-run-retry" />
     </div>
   );
 }
 
 function Failed({ reason, onRetry }: { reason: string; onRetry: () => void }) {
   return (
-    <div
-      role="alert"
-      className="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-background p-4 text-center text-sm"
-    >
-      <p>This page couldn’t run.</p>
-      <p className="text-muted-foreground">{reason}</p>
-      <Button size="xs" variant="outline" data-testid="artifact-run-retry" onClick={onRetry}>
-        Retry
-      </Button>
+    <div className="absolute inset-0 flex bg-background">
+      <CenteredState
+        state="failed"
+        wrap
+        message="This page couldn’t run"
+        reason={reason}
+        onRetry={onRetry}
+        testId="artifact-run-retry"
+      />
     </div>
   );
 }
@@ -149,7 +144,7 @@ function Frame({ page, path, frame, onRetry }: FrameProps) {
         onLoad={loaded}
         className="block size-full border-0 scheme-light [background-color:Canvas]"
       />
-      {state === 'starting' && <Starting />}
+      {state === 'starting' && <Starting onRetry={onRetry} />}
       {(state === 'slow' || state === 'blocked') && <Failed reason={NOT_SHOWN[state]} onRetry={onRetry} />}
     </>
   );
@@ -166,7 +161,7 @@ export function RunningPage({ run, path }: { run: PageRun; path: string }) {
         ) : page ? (
           <Frame key={page.src} page={page} path={path} frame={frame} onRetry={restart} />
         ) : (
-          <Starting />
+          <Starting onRetry={restart} />
         )}
       </div>
       {allowed && (

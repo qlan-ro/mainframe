@@ -53,10 +53,11 @@ export function useNamedProjectFolders(
   projectId: string,
   enabled: boolean,
   refreshKey: string,
-): { folders: readonly string[] | null; failed: boolean } {
+): { folders: readonly string[] | null; failed: boolean; retry: () => void } {
   const daemonId = getActiveDaemon().id;
   const key = JSON.stringify([daemonId, port, projectId]);
   const [state, setState] = useState<{ key: string; folders: readonly string[] | null }>();
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!enabled) return;
@@ -80,10 +81,10 @@ export function useNamedProjectFolders(
       stale = true;
       clearTimeout(retry);
     };
-  }, [enabled, port, projectId, daemonId, key, refreshKey]);
+  }, [enabled, port, projectId, daemonId, key, refreshKey, attempt]);
 
   const own = enabled && state?.key === key ? state : undefined;
-  return { folders: own?.folders ?? null, failed: own?.folders === null };
+  return { folders: own?.folders ?? null, failed: own?.folders === null, retry: () => setAttempt((n) => n + 1) };
 }
 
 /** The session a failed first send left for its retry works in the folder before this change. */

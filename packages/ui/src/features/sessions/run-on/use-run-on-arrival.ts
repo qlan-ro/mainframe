@@ -47,6 +47,8 @@ export interface RunOnArrivalView {
   /** `added` when it was made here just now, so it is this worker's copy of a shared project too. */
   confirmProject: (projectId: string, added?: boolean) => void;
   acceptCheckout: () => void;
+  /** Asks the worker again for what `loading` or `checking` waits for. */
+  retry: () => void;
 }
 
 type CheckoutRead = { key: string; checkout?: CheckoutInfo };
@@ -55,12 +57,13 @@ function useWorkerCheckout(
   projectId: string | undefined,
   folder?: string,
   worktreePath?: string,
-): CheckoutRead | undefined {
+): [CheckoutRead | undefined, () => void] {
   const port = useDaemonPort();
   const daemonId = getActiveDaemon().id;
   const key =
     projectId == null ? null : JSON.stringify([daemonId, port, projectId, folder ?? null, worktreePath ?? null]);
   const [read, setRead] = useState<CheckoutRead>();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (projectId == null || key == null) return;
     let live = true;
@@ -70,8 +73,8 @@ function useWorkerCheckout(
     return () => {
       live = false;
     };
-  }, [port, daemonId, projectId, folder, worktreePath, key]);
-  return key != null && read?.key === key ? read : undefined;
+  }, [port, daemonId, projectId, folder, worktreePath, key, attempt]);
+  return [key != null && read?.key === key ? read : undefined, () => setAttempt((n) => n + 1)];
 }
 
 /** Puts the draft where its origin says, once: the confirmed project, or none when it had none. */
@@ -142,14 +145,14 @@ function useComparison(
 export function useRunOnArrival(threadId: string | null): RunOnArrivalView | null {
   const handoff = useRunOnHandoff(threadId);
   const draft = useDraftConfig(threadId);
-  const { projects, listed } = useProjects();
+  const { projects, listed, reloadProjects } = useProjects();
   const { bound, boundId, confirmProject } = useProjectBinding(handoff, projects, draft?.projectId);
   const target = draft?.projectId ?? undefined;
   const targetFolder = draft?.boundProjectPath;
   const targetWorktree = draft?.worktreePath;
   const targetKey = runOnTargetKey(draft);
   const onBound = bound != null && target === bound.id;
-  const checkout = useWorkerCheckout(onBound ? target : undefined, targetFolder, targetWorktree);
+  const [checkout, readAgain] = useWorkerCheckout(onBound ? target : undefined, targetFolder, targetWorktree);
 
   const origin = handoff?.origin;
   const empty = bound && lacksCode(bound) && origin?.project?.checkout?.isGitRepo !== false ? bound : undefined;
@@ -180,7 +183,14 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
     checkout,
     comparison,
   });
-  return { handoff, workerLabel, state, confirmProject, acceptCheckout };
+  return {
+    handoff,
+    workerLabel,
+    state,
+    confirmProject,
+    acceptCheckout,
+    retry: listed ? readAgain : () => void reloadProjects(),
+  };
 }
 
 /** Folders that can't be compared are not wrong: the panel says that the worker uses its own copy. */

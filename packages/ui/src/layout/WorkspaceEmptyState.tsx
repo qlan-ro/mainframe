@@ -173,7 +173,12 @@ function LaunchRows() {
   if (configsState === 'loading')
     return (
       <div className={NOTICE}>
-        <StateRow state="loading" message="Loading launch configurations…" />
+        <StateRow
+          state="loading"
+          message="Loading launch configurations…"
+          onRetry={refetch}
+          testId="workspace-picker-launch-retry"
+        />
       </div>
     );
   if (failure) return failure;

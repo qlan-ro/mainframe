@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { PersonReview } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -42,16 +42,20 @@ export function useCheck({ chatId, sent }: CheckRequest, close: () => void) {
   const [busy, setBusy] = useState(true);
   const [workerId] = useState(() => getActiveDaemon().id);
 
+  const newest = useRef(0);
+
   async function attempt(work: () => Promise<Problem | void>) {
+    const current = ++newest.current;
     setBusy(true);
     setError(undefined);
     try {
       requireWorker(workerId);
-      setError((await work()) ?? undefined);
+      const problem = await work();
+      if (current === newest.current) setError(problem ?? undefined);
     } catch (e) {
-      setError(describeProblem(e));
+      if (current === newest.current) setError(describeProblem(e));
     } finally {
-      setBusy(false);
+      if (current === newest.current) setBusy(false);
     }
   }
 
@@ -73,9 +77,7 @@ export function useCheck({ chatId, sent }: CheckRequest, close: () => void) {
     });
 
   useEffect(() => {
-    read()
-      .catch((e: unknown) => setError(describeProblem(e)))
-      .finally(() => setBusy(false));
+    void look();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opened dialog
   }, []);
   // Files that changed only need another look, so the button keeps its name.

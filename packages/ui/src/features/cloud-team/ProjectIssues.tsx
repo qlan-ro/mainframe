@@ -70,6 +70,7 @@ function ProjectIssuesScoped({
   const loadingIssue = Boolean(selectedId && !listedIssue && !fetchedForSelected);
   const loadError = !listedIssue ? (fetchedForSelected?.error ?? '') : '';
 
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!selectedId || listedIssue) return;
     let active = true;
@@ -85,7 +86,7 @@ function ProjectIssuesScoped({
     return () => {
       active = false;
     };
-  }, [api, project.id, selectedId, listedIssue]);
+  }, [api, project.id, selectedId, listedIssue, attempt]);
 
   function open(id: string) {
     setSelection({ openProp: openIssueId, id });
@@ -121,6 +122,10 @@ function ProjectIssuesScoped({
         issue={activeIssue}
         loadingIssue={loadingIssue}
         loadError={loadError}
+        onRetryLoad={() => {
+          setFetched(null);
+          setAttempt((n) => n + 1);
+        }}
         members={members}
         onUpdated={(updated) => setFetched({ id: updated.id, issue: updated, error: '' })}
         onChanged={onChanged}

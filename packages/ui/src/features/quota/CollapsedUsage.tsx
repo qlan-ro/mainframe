@@ -45,7 +45,7 @@ export function CollapsedUsage({ items, now, picker }: { items: UsageWindow[]; n
           {note?.key === item.key && (
             <span
               className={cn(
-                'ml-1 truncate text-muted-foreground @max-[13rem]/usage:hidden',
+                'ml-1 overflow-hidden whitespace-nowrap text-muted-foreground @max-[13rem]/usage:hidden',
                 note.warning && 'text-warning',
               )}
             >

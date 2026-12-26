@@ -57,7 +57,7 @@ it('reads and saves the channel of this computer while another worker is active'
 it('says so when the channel can’t be read, until a retry reads it', async () => {
   refuse.GET = true;
   await show();
-  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t read the channel');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t read the update channel');
   refuse.GET = false;
   await act(async () => fireEvent.click(screen.getByTestId('settings-updates-channel-retry')));
   expect(channel()).toBe('Stable');

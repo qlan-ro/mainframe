@@ -125,11 +125,8 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
           yet for ANY project in scope); a refetch (e.g. reopening the modal)
           keeps the previous list rendered. */}
       {loading && empty ? (
-        <div
-          data-testid="tasks-board-loading"
-          className="flex-1 flex items-center justify-center text-xs text-muted-foreground"
-        >
-          Loading tasks…
+        <div data-testid="tasks-board-loading" className="flex flex-1 items-center justify-center">
+          <StateRow state="loading" message="Loading tasks…" onRetry={retryAll} testId="tasks-board-loading-retry" />
         </div>
       ) : nothingLoaded ? (
         <div className="flex flex-1 items-center justify-center">

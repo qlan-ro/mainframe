@@ -18,7 +18,7 @@ function FileContents({ file }: { file: LoadedAttachment }) {
     setUrl(src);
     return () => URL.revokeObjectURL(src);
   }, [bytes, pdf]);
-  if (pdf) return url && <embed src={url} type="application/pdf" title={file.name} className="h-[65vh] w-full" />;
+  if (pdf) return url && <embed src={url} type="application/pdf" aria-label={file.name} className="h-[65vh] w-full" />;
   if (bytes.includes(0))
     return (
       <a
@@ -60,6 +60,10 @@ function LoadFile({ id }: { id: string }) {
       active = false;
     };
   }, [port, chatId, id, attempt]);
+  const retry = () => {
+    setResult(undefined);
+    setAttempt(attempt + 1);
+  };
   if (!chatId || port == null) return <StateRow state="empty" message="This session isn’t available" />;
   if (result === 'failed')
     return (
@@ -67,14 +71,13 @@ function LoadFile({ id }: { id: string }) {
         state="failed"
         message="Couldn’t load the file"
         reason="The worker didn’t send it"
-        onRetry={() => {
-          setResult(undefined);
-          setAttempt(attempt + 1);
-        }}
+        onRetry={retry}
         testId="chat-attachment-retry"
       />
     );
-  return result ? <FileContents file={result} /> : <StateRow state="loading" message="Loading the file…" />;
+  if (!result)
+    return <StateRow state="loading" message="Loading the file…" onRetry={retry} testId="chat-attachment-retry" />;
+  return <FileContents file={result} />;
 }
 
 export function SentFile({ id, name }: { id: string; name: string }) {

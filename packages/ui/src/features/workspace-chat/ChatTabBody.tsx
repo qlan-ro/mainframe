@@ -1,4 +1,4 @@
-import { ForkCreatedAt } from '@/features/chat/thread/ForkHistory';
+import { ForkScope } from '@/features/chat/thread/ForkHistory';
 import { exportConversation } from '@/features/chat/messages/transcript-markdown';
 import { ConversationExportButton } from './ConversationExportButton';
 import { useEffect, useRef, useState } from 'react';
@@ -197,9 +197,9 @@ function WorkspaceThread() {
     return custom?.parentChatId && !custom.delegation ? custom.createdAt : undefined;
   });
   return (
-    <ForkCreatedAt.Provider value={createdAt}>
+    <ForkScope createdAt={createdAt}>
       <ChatThread />
-    </ForkCreatedAt.Provider>
+    </ForkScope>
   );
 }
 

@@ -2,7 +2,7 @@ import { ConversationVisibility } from '../../runtime/conversation-visibility';
 import { useContext } from 'react';
 import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { AgentSteps, type AgentStepsProps } from './AgentSteps';
-import { historyKey, useSubagentHistoryStore } from './subagent-history-store';
+import { abandonSubagentPage, historyKey, useSubagentHistoryStore } from './subagent-history-store';
 import { BottomEdge, TopEdge } from './SubagentStepsEdges';
 import { SubagentTranscriptScope, useTranscriptScope } from './transcript-scope';
 import { useShownSteps, useStepsLoad, useStepsOpen, useStepsPaging } from './use-historical-steps';
@@ -43,6 +43,10 @@ export function HistoricalAgentSteps({
   const visible = useContext(ConversationVisibility);
   useStepsOpen(load, { outcome, visible, mergeLive, liveKey });
   const { top, bottom, loadOlder, loadNewer } = useStepsPaging(key, entry, visible, load);
+  const retry = () => {
+    abandonSubagentPage(key);
+    load(entry?.side ?? 'open');
+  };
   const messages = useShownSteps(entry, props.messages, props.outcome, toolCallId, { livePreview, mergeLive });
 
   return (
@@ -52,7 +56,7 @@ export function HistoricalAgentSteps({
         entry={entry}
         toolCallId={toolCallId}
         canRetry={nativeAgentId !== null}
-        onRetry={() => load(entry?.side ?? 'open')}
+        onRetry={retry}
         onOlder={loadOlder}
       />
       {/* Only rows read from the child's page live in its transcript. The steps an
@@ -65,7 +69,7 @@ export function HistoricalAgentSteps({
           endsEarly={entry?.later === true}
           after={
             <>
-              <BottomEdge edgeRef={bottom} entry={entry} toolCallId={toolCallId} onNewer={loadNewer} />
+              <BottomEdge edgeRef={bottom} entry={entry} toolCallId={toolCallId} onRetry={retry} onNewer={loadNewer} />
               {props.after}
             </>
           }

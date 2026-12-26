@@ -128,6 +128,21 @@ describe('Undo', () => {
     expect(getDraftConfig(ID)).toEqual(BEACON);
   });
 
+  it.each<[string, Partial<DraftCfg>]>([
+    ['into an existing worktree', { pendingWorktree: undefined, worktreePath: '/w/x', branchName: 'feat/x' }],
+    ['to another name for the new worktree', { pendingWorktree: { baseBranch: 'main', branchName: 's-2' } }],
+  ])('still works after a second step that removes nothing: %s', (_what, second) => {
+    useDraftContent.getState().add(ID, [CODE]);
+    move({ ...ATLAS, ...NEW_WORKTREE });
+    move({ ...ATLAS, ...NEW_WORKTREE, ...second });
+    expect(toast.info).toHaveBeenCalledTimes(1);
+    undo();
+    expect(items()).toEqual(['n']);
+    expect(getDraftConfig(ID)).toMatchObject({ worktreePath: undefined, pendingWorktree: undefined });
+    undo();
+    expect(items()).toEqual(['n']);
+  });
+
   it('keeps what else was chosen since, in the same project', () => {
     useDraftContent.getState().add(ID, [CODE]);
     move({ ...ATLAS, worktreePath: '/w/x', branchName: 'feat/x' });

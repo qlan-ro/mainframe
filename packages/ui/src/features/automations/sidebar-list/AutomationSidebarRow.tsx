@@ -203,7 +203,7 @@ export function AutomationSidebarRow({ row, project, selected, showsRuns, onOpen
             id={'automation-status-' + row.id}
             data-testid="automations-sidebar-row-status"
             data-status={row.status}
-            className="max-w-1/2 shrink-0 truncate text-meta text-muted-foreground tabular-nums"
+            className="-mr-3 max-w-1/2 shrink-0 overflow-hidden mask-r-from-[calc(100%-0.75rem)] pr-3 text-meta whitespace-nowrap text-muted-foreground tabular-nums"
           >
             <Status row={row} />
           </span>

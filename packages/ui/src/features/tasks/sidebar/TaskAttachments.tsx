@@ -2,6 +2,7 @@
  * The attachment grid and its upload button. All of the network and pending-file
  * bookkeeping lives in `use-task-attachments`; this is the tiles.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useRef, useState } from 'react';
 import { FileIcon, UploadIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,11 @@ interface TileProps {
 }
 
 function AttachmentTile({ item, onZoom, onRemove }: TileProps) {
+  const name = (
+    <span className="absolute inset-x-0 bottom-0 bg-foreground/70 px-1 py-0.5 text-xs text-background">
+      <FadeLabel>{item.filename}</FadeLabel>
+    </span>
+  );
   return (
     <div
       data-testid={`tasks-attach-${item.id}`}
@@ -30,15 +36,14 @@ function AttachmentTile({ item, onZoom, onRemove }: TileProps) {
           className="block cursor-zoom-in focus-visible:focus-line-inset"
         >
           <img src={item.dataSrc} alt={item.filename} className="block size-20 object-cover" />
+          {name}
         </button>
       ) : (
         <div className="flex size-20 items-center justify-center">
           <FileIcon className="size-5 text-muted-foreground" />
+          {name}
         </div>
       )}
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 block truncate bg-foreground/70 px-1 py-0.5 text-xs text-background">
-        {item.filename}
-      </span>
       {onRemove && (
         <Button
           type="button"

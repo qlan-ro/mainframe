@@ -3,6 +3,7 @@
  * starts or is created there. Always mounted by WorkerHost, so the
  * question survives the surface that asked it.
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useEffect, useState } from 'react';
@@ -22,40 +23,51 @@ import { answerWorkerProject, createWorkerProject, runHere, useProjectQuestion, 
 import { workerApi, workerLabel } from './worker-client';
 
 type Listing = { projects?: Project[]; error?: string };
+type ListingRead = Listing & { retry: () => void };
 
-function useWorkerProjects(workerId: string): Listing {
+function useWorkerProjects(workerId: string): ListingRead {
   const [listing, setListing] = useState<Listing>({});
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     workerApi(workerId)
       .then((api) => api.projects())
       .then(
         (all) => live && setListing({ projects: all.filter((p) => p.available !== false) }),
-        (e: unknown) => live && setListing({ error: e instanceof Error ? e.message : 'Couldn’t load projects.' }),
+        (e: unknown) => live && setListing({ error: e instanceof Error ? e.message : 'It didn’t answer' }),
       );
     return () => {
       live = false;
     };
-  }, [workerId]);
-  return listing;
+  }, [workerId, attempt]);
+  const retry = () => {
+    setListing({});
+    setAttempt((n) => n + 1);
+  };
+  return { ...listing, retry };
 }
 
 interface ChoicesProps {
   question: Pending;
-  listing: Listing;
+  listing: ListingRead;
   picked: string;
   pick: (id: string) => void;
 }
 
-function Choices({ question, listing: { projects, error }, picked, pick }: ChoicesProps) {
+function Choices({ question, listing: { projects, error, retry }, picked, pick }: ChoicesProps) {
   const label = workerLabel(question.workerId);
-  if (error) return <FieldMessage error={error} />;
-  if (!projects)
+  const again = { onRetry: retry, testId: 'worker-projects-retry' };
+  if (error)
     return (
-      <p role="status" className="text-sm text-muted-foreground">
-        Loading projects on {workerInSentence(label)}…
-      </p>
+      <StateRow
+        state="failed"
+        message={`Couldn’t load projects on ${workerInSentence(label)}`}
+        reason={error}
+        {...again}
+      />
     );
+  if (!projects)
+    return <StateRow state="loading" message={`Loading projects on ${workerInSentence(label)}…`} {...again} />;
   if (!projects.length)
     return (
       <p role="status">

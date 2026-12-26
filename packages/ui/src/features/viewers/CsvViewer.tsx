@@ -132,7 +132,7 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
     >
       <div data-testid="viewer-csv" className="flex h-full flex-col">
         {content === null ? (
-          <CenteredState state="loading" message="Loading the table…" />
+          <CenteredState state="loading" message="Loading the table…" onRetry={null} />
         ) : mode === 'source' ? (
           <CsvSource content={content} path={path} model={model} />
         ) : !parsed || parsed.headers.length === 0 ? (

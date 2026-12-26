@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { ProviderSetup } from './ProviderSetup';
 import { useRef, useEffect, useState } from 'react';
 import { FolderPlus, Users, type LucideIcon } from 'lucide-react';
@@ -29,7 +30,7 @@ function WayIn({ icon: Icon, label, note, testId, onClick }: WayInProps) {
     >
       <Icon aria-hidden className={WELCOME_ICON} />
       <span className="flex-1 shrink-0">{label}</span>
-      <span className={WELCOME_NOTE}>{note}</span>
+      <FadeLabel className={WELCOME_NOTE}>{note}</FadeLabel>
     </button>
   );
 }

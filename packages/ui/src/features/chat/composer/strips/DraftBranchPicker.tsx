@@ -28,7 +28,7 @@ import { draftEnvironment, environmentPatch, suggestBranchName, type DraftEnviro
 import { TriggerLabel } from './draft-branch-labels';
 import { DraftBranchMenu } from './DraftBranchMenu';
 import { useProjectBranch } from './project-branches';
-import { requestGitConfirm } from '@/features/git/git-confirm';
+import { confirmSwitch } from '@/features/git/confirm-switch';
 import { useFolderSessions } from './use-folder-sessions';
 import { useBranchData } from './use-branch-data';
 
@@ -101,11 +101,10 @@ function branchActions(picker: Picker) {
   /** Asks before the files under a working agent change. */
   const mayCheckout = async (name: string): Promise<boolean> =>
     busy.length === 0 ||
-    requestGitConfirm({
-      title: 'Switch branches while an agent is working?',
-      body: `Switching to ${name} changes the files used by ${busy.map((item) => item.title || 'an active session').join(', ')}.`,
-      confirmLabel: 'Switch branch',
-    });
+    confirmSwitch(
+      name,
+      busy.map(({ title }) => title?.trim() || 'Untitled session'),
+    );
 
   const pickBranch = async (name: string) => {
     if (env.kind === 'new-worktree') set({ ...env, base: name });

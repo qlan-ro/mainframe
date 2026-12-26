@@ -34,9 +34,7 @@ export function ConflictBanner({
       className="border-warning-border bg-warning-surface [&>svg]:text-warning"
     >
       <AlertTriangleIcon />
-      <AlertTitle className="line-clamp-none">
-        A teammate changed the {field === 'assigneeId' ? 'assignee' : field} too
-      </AlertTitle>
+      <AlertTitle>A teammate changed the {field === 'assigneeId' ? 'assignee' : field} too</AlertTitle>
       <AlertDescription className="grid gap-2 text-foreground">
         <p className="whitespace-pre-wrap wrap-anywhere">
           {value ? `Theirs: “${value}”` : 'Theirs has no description.'}

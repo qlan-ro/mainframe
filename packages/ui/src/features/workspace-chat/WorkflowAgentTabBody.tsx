@@ -105,7 +105,12 @@ function RunStatus({ read, retry, testKey }: { read: RunRead; retry: () => void;
           testId={`workspace-agent-run-retry-${testKey}`}
         />
       ) : read.state === 'loading' ? (
-        <StateRow state="loading" message="Loading the workflow agent…" />
+        <StateRow
+          state="loading"
+          message="Loading the workflow agent…"
+          onRetry={retry}
+          testId={`workspace-agent-run-retry-${testKey}`}
+        />
       ) : (
         <StateRow state="empty" message="This workflow run is no longer in the chat’s history" />
       )}

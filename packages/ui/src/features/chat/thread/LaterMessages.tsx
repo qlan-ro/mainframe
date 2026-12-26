@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { ArrowDownIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
+import { StateRow } from '@/features/shared/StateRow';
 import { useChatExtras } from '../runtime/chat-extras';
 import { AT_BOTTOM_PX } from './bottom-pin';
 import { listenForPageGesture } from './transcript-gestures';
@@ -28,10 +28,9 @@ export function LaterMessages() {
       aria-busy={detached.loadingAfter}
     >
       {detached.loadingAfter ? (
-        <>
-          <Spinner data-testid="chat-later-spinner" aria-label="Loading later messages" className="size-3.5" />
-          <span>Loading later messages</span>
-        </>
+        <div data-testid="chat-later-spinner">
+          <StateRow state="loading" message="Loading later messages…" onRetry={null} />
+        </div>
       ) : (
         <Button
           data-testid="chat-load-later"

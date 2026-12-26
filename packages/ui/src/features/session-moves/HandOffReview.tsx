@@ -35,7 +35,7 @@ function StaysHere({ title, testId, children }: { title: string; testId: string;
   return (
     <Alert className="border-warning-border bg-warning-surface" data-testid={testId}>
       <TriangleAlert className="text-warning" />
-      <AlertTitle className="line-clamp-none">{title}</AlertTitle>
+      <AlertTitle>{title}</AlertTitle>
       <AlertDescription className="text-foreground">{children}</AlertDescription>
     </Alert>
   );

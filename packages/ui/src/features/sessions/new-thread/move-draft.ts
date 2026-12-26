@@ -19,6 +19,16 @@ import { rescopeNewThreadDraft } from './reset-new-thread-draft';
 /** Long enough to read and reach. */
 const UNDO_MS = 12_000;
 
+/** The last Undo offered for each draft. A later step that removes nothing keeps it good. */
+const offers = new Map<string, { current: () => boolean }>();
+
+function watchDraft(threadId: string): () => boolean {
+  const generation = draftGeneration(threadId);
+  const configured = getDraftConfig(threadId);
+  const samePlaceStill = watchPlace(threadId);
+  return () => draftGeneration(threadId) === generation && (!configured || samePlaceStill());
+}
+
 export function moveDraft(
   threadId: string,
   from: DraftCfg | undefined,
@@ -26,9 +36,15 @@ export function moveDraft(
   apply: () => void,
 ): void {
   if (!from) return apply();
+  const offer = offers.get(threadId);
+  const standing = offer?.current() ? offer : undefined;
+  const keepOffer = () => {
+    if (standing) standing.current = watchDraft(threadId);
+  };
   if (to && samePlace(from, to)) {
     apply();
     movePendingNotes(threadId, from, getDraftConfig(threadId));
+    keepOffer();
     return;
   }
   const bound = takeBound(threadId, from);
@@ -36,24 +52,28 @@ export function moveDraft(
   useFileReferences.getState().clear(threadId);
   startDraftGeneration(threadId);
   apply();
-  sayRemoved(threadId, bound, from, file);
+  if (!sayRemoved(threadId, bound, from, file)) keepOffer();
 }
 
-/** Says what stayed behind in `from`, and offers to go back there with it. */
-export function sayRemoved(threadId: string, bound: BoundContent, from: DraftCfg, file?: ChosenFile): void {
+/** Says what stayed behind in `from`, and offers to go back there with it. False when nothing did. */
+export function sayRemoved(threadId: string, bound: BoundContent, from: DraftCfg, file?: ChosenFile): boolean {
   const owner = watchOwner();
-  const generation = draftGeneration(threadId);
   const here = getDraftConfig(threadId);
-  const currentPlace = watchPlace(threadId);
-  announceRemoved(
+  const offer = { current: watchDraft(threadId) };
+  const offered = announceRemoved(
     bound,
     placeName(from),
     () => {
-      const gone = !owner() || draftGeneration(threadId) !== generation || (here && !currentPlace());
-      if (gone || isCreatePending(threadId) || chatControllerRegistry.get(threadId)?.hasRemoteId()) {
+      if (
+        !owner() ||
+        !offer.current() ||
+        isCreatePending(threadId) ||
+        chatControllerRegistry.get(threadId)?.hasRemoteId()
+      ) {
         mfToast.info('Nothing to undo', { description: 'That draft was sent or closed.' });
         return;
       }
+      offers.delete(threadId);
       moveDraft(threadId, getDraftConfig(threadId), from, () => applySetup(threadId, from));
       putBound(threadId, bound);
       if (file) useFileReferences.getState().choose(threadId, file);
@@ -61,6 +81,8 @@ export function sayRemoved(threadId: string, bound: BoundContent, from: DraftCfg
     file,
     !!(from.task || from.taskKey) && from.projectId !== here?.projectId,
   );
+  if (offered) offers.set(threadId, offer);
+  return offered;
 }
 
 export function announceRemoved(
@@ -69,14 +91,15 @@ export function announceRemoved(
   undo: () => void,
   file?: ChosenFile,
   task = false,
-): void {
+): boolean {
   const summary = boundSummary(bound, file ? 1 : 0, task);
-  if (summary === '') return;
+  if (summary === '') return false;
   mfToast.info('Draft changed', {
     description: `Removed ${summary}${place ? ` from ${place}` : ''}`,
     duration: UNDO_MS,
     action: { label: 'Undo', onClick: undo },
   });
+  return true;
 }
 
 /** Puts a draft back where it was; in the same project, everything else chosen since stays. */

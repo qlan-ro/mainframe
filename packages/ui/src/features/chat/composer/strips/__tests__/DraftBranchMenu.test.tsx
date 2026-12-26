@@ -21,6 +21,7 @@ const menu = (branches: BranchInfo[] | null, env: DraftEnvironment = LOCAL) => (
       branches: branches && { current: 'main', local: branches, remote: [], worktrees: [] },
       worktrees: [],
       error: null,
+      retry: vi.fn(),
     }}
     worktrees={[]}
     onLocal={vi.fn()}

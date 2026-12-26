@@ -22,7 +22,7 @@ it('opens a tapped page over the transcript, says when it cannot, and closes', a
 
   mocks.page.mockRejectedValueOnce(new Error('File not found'));
   await open('/tmp/gone.html');
-  expect(screen.getByRole('alert')).toHaveTextContent('This file couldn’t be loaded.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the file');
 });
 
 it('shows code at the line asked for, and Markdown as it reads', async () => {

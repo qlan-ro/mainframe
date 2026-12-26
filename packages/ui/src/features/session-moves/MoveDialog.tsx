@@ -43,10 +43,10 @@ function intro(target: Target | undefined): string {
   return `The chat continues in a fresh worktree on ${workerInSentence(target.worker.label)}. Your lists show it there from then on, and any sharing stops.`;
 }
 
-function Checking() {
+function Checking({ again }: { again: () => void }) {
   return (
     <div data-testid="hand-off-checking">
-      <StateRow state="loading" message="Checking what goes along…" />
+      <StateRow state="loading" message="Checking what goes along…" onRetry={again} testId="hand-off-checking-retry" />
     </div>
   );
 }
@@ -72,7 +72,7 @@ function Contents({ handOff, withdraws }: { handOff: HandOff; withdraws?: string
           keeping={keeping}
         />
       ) : (
-        <Checking />
+        <Checking again={plan.again} />
       )}
     </>
   );

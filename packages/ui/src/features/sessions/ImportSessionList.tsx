@@ -32,6 +32,8 @@ function ImportRows({
   hasMore,
   sentinelRef,
   retry,
+  moreFailed,
+  retryMore,
   projectPath,
   importing,
   failed,
@@ -73,7 +75,22 @@ function ImportRows({
       footer={
         hasMore ? (
           <div ref={sentinelRef} data-testid="sessions-import-load-more">
-            <StateRow state="loading" message="Loading more sessions…" />
+            {moreFailed ? (
+              <StateRow
+                state="failed"
+                message="Couldn’t load more sessions"
+                reason="The worker didn’t answer"
+                onRetry={retryMore}
+                testId="sessions-import-more-retry"
+              />
+            ) : (
+              <StateRow
+                state="loading"
+                message="Loading more sessions…"
+                onRetry={retryMore}
+                testId="sessions-import-more-retry"
+              />
+            )}
           </div>
         ) : undefined
       }

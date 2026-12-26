@@ -162,7 +162,7 @@ function Destinations({ port, chat, disabled, move }: DestinationsProps) {
   if (!data)
     return (
       <div className="px-2.5">
-        <StateRow state="loading" message="Loading the worktrees…" />
+        <StateRow state="loading" message="Loading the worktrees…" onRetry={retry} testId="composer-worktree-retry" />
       </div>
     );
   return (

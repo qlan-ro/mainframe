@@ -18,8 +18,8 @@ function Sources({ sources }: { sources: readonly WebSource[] }) {
     <div data-testid="web-search-sources" className="flex flex-wrap gap-1.5">
       {sources.map(({ url, title }) => (
         <Badge key={url} variant="secondary" asChild className="max-w-full">
-          <SmartLink href={url} title={title} aria-label={title} className="no-underline!">
-            <FadeLabel>{sourceHostname(url)}</FadeLabel>
+          <SmartLink href={url} aria-label={title} className="no-underline!">
+            <FadeLabel tooltip={title}>{sourceHostname(url)}</FadeLabel>
           </SmartLink>
         </Badge>
       ))}
@@ -46,10 +46,12 @@ export function WebBody({
       {(url || children || found.text) && (
         <Surface mono={false} className="flex max-h-96 flex-col gap-1 overflow-y-auto px-3 py-2 font-sans text-control">
           {url && (
-            <div className="w-fit max-w-full truncate text-xs leading-5" data-testid="web-fetch-card-url">
-              <SmartLink href={url} className="mf-tr-fetch-link font-sans">
-                {url}
-              </SmartLink>
+            <div className="flex w-fit max-w-full text-xs leading-5" data-testid="web-fetch-card-url">
+              <FadeLabel tooltip={url}>
+                <SmartLink href={url} className="mf-tr-fetch-link font-sans">
+                  {url}
+                </SmartLink>
+              </FadeLabel>
             </div>
           )}
           {children}

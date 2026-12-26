@@ -66,7 +66,11 @@ function FindStatus({ query, done, failed, onRetry }: FindStatusProps) {
   if (length === 0) return row('find-in-path-idle-hint', <StateRow state="empty" message="Type to search" />);
   if (length === 1)
     return row('find-in-path-hint', <StateRow state="empty" message="Type at least 2 characters to search" />);
-  if (!done) return row('find-in-path-loading', <StateRow state="loading" message="Searching…" />);
+  if (!done)
+    return row(
+      'find-in-path-loading',
+      <StateRow state="loading" message="Searching…" onRetry={onRetry} testId="find-in-path-retry" />,
+    );
   if (!failed) return row('find-in-path-empty', <StateRow state="empty" message="No matches" />);
   return row(
     'find-in-path-error',

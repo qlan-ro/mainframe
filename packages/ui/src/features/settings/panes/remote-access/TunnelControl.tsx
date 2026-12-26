@@ -19,20 +19,14 @@ export function TunnelControl({ port, tunnel }: TunnelControlProps): React.React
     void tunnel.reload();
   }, [loadConfig, tunnel]);
 
-  if (tunnel.loading) return <StateRow state="loading" message="Loading the tunnel…" />;
+  const again = { onRetry: retry, testId: 'remote-access-tunnel-retry' };
+  const loading = <StateRow state="loading" message="Loading the tunnel…" {...again} />;
+  if (tunnel.loading) return loading;
   // A configuration already on screen outlives a failed re-read of it.
   if (tunnel.loadFailed || (config === null && configFailed)) {
-    return (
-      <StateRow
-        state="failed"
-        message="Couldn’t load the tunnel"
-        reason="Mainframe didn’t answer"
-        onRetry={retry}
-        testId="remote-access-tunnel-retry"
-      />
-    );
+    return <StateRow state="failed" message="Couldn’t load the tunnel" reason="Mainframe didn’t answer" {...again} />;
   }
-  if (config === null) return <StateRow state="loading" message="Loading the tunnel…" />;
+  if (config === null) return loading;
 
   const own = (
     <NamedTunnelSection

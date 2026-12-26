@@ -56,7 +56,9 @@ it.each<[string, SessionItem[], string]>([
   await openPicker(items);
   await act(async () => void fireEvent.click(screen.getByTestId('composer-branch-option-feat/x')));
   expect(checkout).not.toHaveBeenCalled();
-  expect(useConfirmBridge.getState().pending?.body).toBe(`Switching to feat/x changes the files used by ${named}.`);
+  expect(useConfirmBridge.getState().pending?.body).toBe(
+    `“${named}” is working in this folder. Its files will change while it works.`,
+  );
   await act(async () => useConfirmBridge.getState().resolve(true));
   expect(checkout).toHaveBeenCalledExactlyOnceWith('feat/x');
 });

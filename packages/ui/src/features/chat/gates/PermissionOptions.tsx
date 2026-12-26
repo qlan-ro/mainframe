@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { VariantProps } from 'class-variance-authority';
@@ -35,16 +36,12 @@ const KIND_CLASS: Partial<Record<PermissionOptionKind, string>> = {
 
 /** What an "always" answer saves, on its own button: the rule, or how many changes. */
 function SavedBadge({ grants }: { grants: readonly GrantLine[] }) {
-  const badge = 'truncate rounded-[4px] bg-code-surface px-[5px] py-px text-meta/[normal] text-ink-secondary';
+  const badge = 'rounded-[4px] bg-code-surface px-[5px] py-px text-meta/[normal] text-ink-secondary';
   const [only] = grants;
   if (!only) return null;
   return grants.length === 1 ? (
-    <code
-      data-testid="chat-permission-rule"
-      dir="ltr"
-      className={cn(badge, 'stored-order max-w-60 font-mono whitespace-pre')}
-    >
-      {only.subject}
+    <code data-testid="chat-permission-rule" dir="ltr" className={cn(badge, 'stored-order max-w-60 min-w-0 font-mono')}>
+      <FadeLabel className="whitespace-pre">{only.subject}</FadeLabel>
     </code>
   ) : (
     <span data-testid="chat-permission-grant-count" className={cn(badge, 'tabular-nums')}>

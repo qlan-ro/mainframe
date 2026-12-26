@@ -1,4 +1,3 @@
-import { FieldMessage } from '@/components/ui/field-feedback';
 import type { RefObject } from 'react';
 import { Play } from 'lucide-react';
 import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
@@ -11,6 +10,7 @@ interface PreviewBodyStateProps {
   device: 'desktop' | 'mobile';
   anchorRef: RefObject<HTMLDivElement | null>;
   onStart: () => void;
+  onRestart: () => Promise<void>;
   /** Remote-daemon preview: status is 'running' but the tunnel URL hasn't arrived yet. */
   tunnelPending?: boolean;
   /** Remote-daemon preview: the Cloudflare tunnel errored out or timed out. Wins over `running`. */
@@ -25,6 +25,7 @@ export function PreviewBodyState({
   device,
   anchorRef,
   onStart,
+  onRestart,
   tunnelPending,
   tunnelFailed,
   tunnelError,
@@ -37,9 +38,17 @@ export function PreviewBodyState({
   if (tunnelFailed) {
     return (
       <div data-testid="preview-body-tunnel-failed" className="absolute inset-0 grid place-items-center bg-card">
-        <div className="flex max-w-[80%] flex-col items-center gap-2.5 text-center">
-          <FieldMessage error={`Couldn’t open the tunnel to this page.${tunnelError ? ` ${tunnelError}` : ''}`} />
-          <span className="text-xs text-muted-foreground">Process logs are in the console below</span>
+        <div className="w-[min(420px,90%)]">
+          <StateRow
+            state="failed"
+            message="Couldn’t open the tunnel to this page"
+            reason={tunnelError ?? 'It took too long'}
+            onRetry={onRestart}
+            testId="preview-tunnel-retry"
+          />
+          <p className="pl-5 text-meta text-muted-foreground">
+            Retry restarts the server. Its output is in the console below.
+          </p>
         </div>
       </div>
     );
@@ -48,7 +57,7 @@ export function PreviewBodyState({
   if (tunnelPending) {
     return (
       <div data-testid="preview-tunnel-pending" className="absolute inset-0 grid place-items-center bg-card">
-        <StateRow state="loading" message="Starting tunnel…" />
+        <StateRow state="loading" message="Starting tunnel…" onRetry={null} />
       </div>
     );
   }
@@ -75,7 +84,7 @@ export function PreviewBodyState({
   if (status === 'starting') {
     return (
       <div data-testid="preview-body-starting" className="absolute inset-0 grid place-items-center bg-card">
-        <StateRow state="loading" message={`Waiting for localhost:${port ?? '…'}…`} />
+        <StateRow state="loading" message={`Waiting for localhost:${port ?? '…'}…`} onRetry={null} />
       </div>
     );
   }

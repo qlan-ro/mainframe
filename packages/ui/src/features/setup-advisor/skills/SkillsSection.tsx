@@ -2,6 +2,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useEffect, useMemo, useState } from 'react';
 import type { AutomationRecommendation, SkillsCliScope } from '@qlan-ro/mainframe-types';
 import { Input } from '@/components/ui/input';
+import { StateRow } from '@/features/shared/StateRow';
 import { SectionHeader } from '@/components/ui/section-header';
 import { useSkillsNonce } from '@/features/skills/use-skills-revalidation';
 import { CliUnavailable } from './CliUnavailable';
@@ -22,7 +23,15 @@ interface SkillsSectionProps {
   adapterId?: string;
 }
 
-function SkillSearch({ adapterId, fetching, failed }: { adapterId?: string; fetching: boolean; failed: boolean }) {
+interface SkillSearchProps {
+  adapterId?: string;
+  fetching: boolean;
+  failed: boolean;
+  error: string | null;
+  onReload: () => Promise<void>;
+}
+
+function SkillSearch({ adapterId, fetching, failed, error, onReload }: SkillSearchProps) {
   const query = useSkillsBrowseStore((s) => s.query);
   const setQuery = useSkillsBrowseStore((s) => s.setQuery);
   return (
@@ -56,9 +65,15 @@ function SkillSearch({ adapterId, fetching, failed }: { adapterId?: string; fetc
 
       {/* Without the manifest every row looks new, which is a claim the panel can't make. */}
       {failed ? (
-        <p data-testid="skills-browse-manifest-error" className="pt-1.5 text-xs text-muted-foreground">
-          {"Couldn't read your installed skills, so none are marked here."}
-        </p>
+        <div data-testid="skills-browse-manifest-error" className="pt-1.5">
+          <StateRow
+            state="failed"
+            message="Couldn’t mark your installed skills"
+            reason={error ?? 'The worker didn’t answer'}
+            onRetry={onReload}
+            testId="skills-browse-manifest-retry"
+          />
+        </div>
       ) : null}
     </div>
   );
@@ -142,6 +157,10 @@ export function SkillsSection(props: SkillsSectionProps) {
   const status = useSkillsCliStore((s) => s.status);
   const unavailable = useSkillsCliStore((s) => s.unavailable);
   const failure = useSkillsCliStore((s) => s.failure);
+  const error = useSkillsCliStore((s) => s.error);
+  const loadManifest = useSkillsCliStore((s) => s.loadManifest);
+  const reloadRegistry = useSkillsBrowseStore((s) => s.reload);
+  const reloadInstalled = () => loadManifest(projectId, adapterId);
   const fetching =
     status === 'idle' ||
     status === 'loading' ||
@@ -162,7 +181,13 @@ export function SkillsSection(props: SkillsSectionProps) {
   return (
     <section className="flex min-h-0 flex-1 flex-col">
       {/* Search and the source band frame the list; only the list scrolls. */}
-      <SkillSearch adapterId={adapterId} fetching={fetching} failed={status === 'error'} />
+      <SkillSearch
+        adapterId={adapterId}
+        fetching={fetching}
+        failed={status === 'error'}
+        error={error}
+        onReload={reloadInstalled}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <SkillsList
           {...list}
@@ -170,6 +195,8 @@ export function SkillsSection(props: SkillsSectionProps) {
           projectName={projectName}
           runningKey={runningKey}
           disabled={busy}
+          onReloadInstalled={() => void reloadInstalled()}
+          onReloadRegistry={reloadRegistry}
           onInstall={installSkill}
           onUninstall={uninstallSkill}
         />

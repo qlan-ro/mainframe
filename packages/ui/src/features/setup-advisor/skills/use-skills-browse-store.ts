@@ -31,6 +31,7 @@ const DEBOUNCE_MS = 250;
 const CATALOG_ROWS = 50;
 
 let _searchSeq = 0;
+let _catalogSeq = 0;
 let _debounce: ReturnType<typeof setTimeout> | null = null;
 
 export type CatalogStatus = 'idle' | 'loading' | 'available' | 'unavailable';
@@ -55,6 +56,8 @@ interface SkillsBrowseState {
   searchStatus: SearchStatus;
   searchError: string | null;
   loadCatalog: () => Promise<void>;
+  /** Asks again for the list on screen. */
+  reload: () => void;
   setQuery: (query: string) => void;
   reset: () => void;
 }
@@ -77,9 +80,11 @@ export const useSkillsBrowseStore = create<SkillsBrowseState>((set, get) => ({
     // retry after `unavailable` is a matter of reopening the section, which
     // calls `reset` and puts the status back to idle.
     if (get().catalogStatus !== 'idle') return;
+    const seq = ++_catalogSeq;
     set({ catalogStatus: 'loading' });
     try {
       const catalog = await getSkillsCatalog();
+      if (seq !== _catalogSeq) return;
       if (catalog.status === 'unavailable') {
         set({ catalogStatus: 'unavailable', catalog: [] });
         return;
@@ -88,8 +93,14 @@ export const useSkillsBrowseStore = create<SkillsBrowseState>((set, get) => ({
     } catch {
       // The catalog is a convenience, not the feature: a failed load leaves
       // search as the way in, exactly like the daemon's `unavailable`.
-      set({ catalogStatus: 'unavailable', catalog: [] });
+      if (seq === _catalogSeq) set({ catalogStatus: 'unavailable', catalog: [] });
     }
+  },
+
+  reload: () => {
+    if (selectBrowseMode(get()) === 'search') return get().setQuery(get().query);
+    set({ catalogStatus: 'idle' });
+    void get().loadCatalog();
   },
 
   setQuery: (query) => {
@@ -113,6 +124,7 @@ export const useSkillsBrowseStore = create<SkillsBrowseState>((set, get) => ({
 
   reset: () => {
     _searchSeq++;
+    _catalogSeq++;
     if (_debounce) clearTimeout(_debounce);
     _debounce = null;
     set({
@@ -139,7 +151,7 @@ async function runSearch(query: string, set: SetState): Promise<void> {
     set({
       results: [],
       searchStatus: 'error',
-      searchError: err instanceof Error ? err.message : 'Couldn’t search the skills registry',
+      searchError: err instanceof Error ? err.message : 'It didn’t answer',
     });
   }
 }

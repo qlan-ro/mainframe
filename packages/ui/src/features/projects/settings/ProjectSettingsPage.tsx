@@ -97,7 +97,7 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
       </TabsContent>
       {sharedAs && (
         <TabsContent key={`${scope}workers`} value="workers">
-          <Suspense fallback={<StateRow state="loading" message="Loading workers…" />}>
+          <Suspense fallback={<StateRow state="loading" message="Loading workers…" onRetry={null} />}>
             <Workers project={sharedAs.project} transport={sharedAs.account.transport} />
           </Suspense>
         </TabsContent>

@@ -2,6 +2,7 @@ import { visibleQuotaProviders } from '@qlan-ro/mainframe-client-core/side-band/
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { Progress } from '@/components/ui/progress';
+import { StateRow } from '@/features/shared/StateRow';
 import { ProviderLogo } from '@/features/shared/ProviderLogo';
 import { cn } from '@/lib/utils';
 import { useQuotaStore } from '@/store/quota';
@@ -70,13 +71,13 @@ function LimitGroup({ label, items, now, columns }: GroupProps) {
   return (
     <div role="group" aria-label={[label, pool, 'limits'].filter(Boolean).join(' ')} className="grid gap-1.5">
       <div className={cn(COLUMNS, 'items-baseline')}>
-        <span className={cn('min-w-0 truncate text-sm', columns ? 'col-span-2' : 'col-span-full')}>
+        <FadeLabel className={cn('text-sm', columns ? 'col-span-2' : 'col-span-full')}>
           <strong className="font-medium">{label}</strong>
           {pool && <span className="text-muted-foreground"> · {pool}</span>}
           <span className="ml-2 text-xs text-muted-foreground">
             {!items.length ? 'Quota unknown' : items[0]?.stale ? 'Stale' : null}
           </span>
-        </span>
+        </FadeLabel>
         {columns && (
           <>
             <span className="text-right text-muted-foreground">Used</span>
@@ -99,7 +100,12 @@ function byPool(items: UsageWindow[]): UsageWindow[][] {
 
 export function UsageDetails({ items, seeded, now }: { items: UsageWindow[]; seeded: boolean; now: number }) {
   const byId = useQuotaStore((state) => state.byId);
-  if (!seeded && items.length === 0) return <p className="px-2 py-1 text-xs text-muted-foreground">Loading usage</p>;
+  if (!seeded && items.length === 0)
+    return (
+      <div className="px-2">
+        <StateRow state="loading" message="Loading usage…" onRetry={null} />
+      </div>
+    );
   return (
     <div className="grid gap-0.5">
       {visibleQuotaProviders(byId).map(({ id, label }) => (

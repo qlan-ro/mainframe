@@ -1,10 +1,11 @@
+import { MenuStateRow } from '@/features/shared/MenuStateRow';
 import { StateRow } from '@/features/shared/StateRow';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { LaunchState } from './LaunchState';
 import { useReopenWorkspaceTab } from './use-reopen-workspace-tab';
 import { useRef, useState } from 'react';
 
-import { CircleX, Eye, Globe, Plus, RotateCcw, Terminal } from 'lucide-react';
+import { Eye, Globe, Plus, RotateCcw, Terminal } from 'lucide-react';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,25 +41,6 @@ interface LaunchItemsProps extends Pick<
   onSetUp: () => void;
 }
 
-/** A menu row and not a button beside the text: the arrow keys reach only menu rows. */
-function LaunchFailure({ paneId, reason, refetch }: { paneId: string; reason: string; refetch: () => void }) {
-  return (
-    <DropdownMenuItem
-      data-testid={`workspace-pane-launch-retry-${paneId}`}
-      onSelect={(event) => {
-        event.preventDefault();
-        refetch();
-      }}
-    >
-      <CircleX className="text-fail!" />
-      <FadeLabel className="max-w-60 flex-1 text-meta text-muted-foreground">
-        <span className="text-fail">Couldn’t load</span> · {reason}
-      </FadeLabel>
-      Retry
-    </DropdownMenuItem>
-  );
-}
-
 function LaunchItems({ paneId, projectId, configs, configsState, scopeStatuses, onLaunch, ...rest }: LaunchItemsProps) {
   const { configsFailure, refetch, onSetUp } = rest;
   if (projectId == null)
@@ -68,14 +50,18 @@ function LaunchItems({ paneId, projectId, configs, configsState, scopeStatuses, 
       </div>
     );
   if (configs.length === 0) {
+    const retry = { onRetry: refetch, testId: `workspace-pane-launch-retry-${paneId}` };
     if (configsState === 'loading')
-      return (
-        <div className={NOTICE}>
-          <StateRow state="loading" message="Loading launch configurations…" />
-        </div>
-      );
+      return <MenuStateRow state="loading" message="Loading launch configurations…" {...retry} />;
     if (configsState === 'failed')
-      return <LaunchFailure paneId={paneId} reason={configsFailure ?? 'The worker didn’t answer'} refetch={refetch} />;
+      return (
+        <MenuStateRow
+          state="failed"
+          message="Couldn’t load"
+          reason={configsFailure ?? 'The worker didn’t answer'}
+          {...retry}
+        />
+      );
     return (
       <DropdownMenuItem data-testid={`workspace-pane-set-up-launch-${paneId}`} onSelect={onSetUp}>
         <SET_UP_LAUNCH_ICON />

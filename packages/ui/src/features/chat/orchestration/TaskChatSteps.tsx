@@ -47,8 +47,17 @@ function EarlierMessages({ count, taskId, onOpen }: { count: number; taskId: str
   );
 }
 
-function emptyText(loadState: TaskChatView['loadState']): string {
-  return loadState.type === 'error' ? 'Couldn’t load the task’s chat.' : 'No messages yet.';
+function LoadLine({ taskId, view }: { taskId: string; view: TaskChatView }) {
+  const { type } = view.loadState;
+  const empty = view.messages.length === 0;
+  const retry = { onRetry: view.retry, testId: `chat-tool-delegate-task-retry-${taskId}` };
+  if (type === 'error')
+    return (
+      <StateRow state="failed" message="Couldn’t load the task’s chat" reason="The worker didn’t send it" {...retry} />
+    );
+  if (!empty) return null;
+  if (type !== 'ready') return <StateRow state="loading" message="Loading the task’s chat…" {...retry} />;
+  return <BodyNote testId={`chat-tool-delegate-task-empty-${taskId}`}>No messages yet.</BodyNote>;
 }
 
 function EarlierSteps({
@@ -102,10 +111,6 @@ export function TaskChatSteps({ chatId, taskId, onOpen, fullTranscript = false, 
     />
   );
   const showEarlier = view.hasEarlier || (!expanded && view.hiddenCount > 0);
-  const known = view.loadState.type === 'ready' || view.loadState.type === 'error';
-  const loading = view.messages.length === 0 && !known;
-  const note =
-    known && (view.messages.length === 0 || view.loadState.type === 'error') ? emptyText(view.loadState) : undefined;
   return (
     <div data-testid={`chat-tool-delegate-task-transcript-${taskId}`} className="min-w-0">
       <AgentWorldProvider value={view.world}>
@@ -124,8 +129,7 @@ export function TaskChatSteps({ chatId, taskId, onOpen, fullTranscript = false, 
                 <>
                   {showEarlier && earlier}
                   {view.hiddenCount > 0 && <EarlierMessages count={view.hiddenCount} taskId={taskId} onOpen={onOpen} />}
-                  {loading && <StateRow state="loading" message="Loading the task’s chat…" />}
-                  {note && <BodyNote testId={`chat-tool-delegate-task-empty-${taskId}`}>{note}</BodyNote>}
+                  <LoadLine taskId={taskId} view={view} />
                 </>
               }
             />

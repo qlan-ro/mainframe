@@ -3,6 +3,7 @@
  * show, and one explicit state for every other resolver outcome (#281, AC9).
  * Mirrors `PreviewBodyState`'s frames so the two tab kinds read as one surface.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReactNode, RefObject } from 'react';
 import { StateRow } from '@/features/shared/StateRow';
 import type { UrlTabTarget } from './resolve-url-target';
@@ -77,7 +78,12 @@ export function UrlTabBodyState({ target, device, anchorRef, onRetry, suggestion
   if (target.kind === 'pending') {
     return (
       <MessageBody testId="url-tab-body-pending">
-        <StateRow state="loading" message={`Starting a tunnel for port ${target.port}…`} />
+        <StateRow
+          state="loading"
+          message={`Starting a tunnel for port ${target.port}…`}
+          onRetry={onRetry}
+          testId="url-tab-retry"
+        />
       </MessageBody>
     );
   }
@@ -125,7 +131,7 @@ export function UrlTabBodyState({ target, device, anchorRef, onRetry, suggestion
   return (
     <MessageBody testId="url-tab-body-invalid">
       <FailureLine text="This tab’s saved address can’t be opened" />
-      <span className="line-clamp-2 font-mono text-xs text-muted-foreground">{target.url}</span>
+      <FadeLabel className="font-mono text-xs text-muted-foreground">{target.url}</FadeLabel>
     </MessageBody>
   );
 }

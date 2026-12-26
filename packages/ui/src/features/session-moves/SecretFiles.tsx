@@ -14,7 +14,7 @@ function SecretAlert({ title, children, action }: { title: string; children: Rea
   return (
     <Alert className="border-warning-border bg-warning-surface" data-testid="hand-off-secrets">
       <TriangleAlert className="text-warning" />
-      <AlertTitle className="line-clamp-none">{title}</AlertTitle>
+      <AlertTitle>{title}</AlertTitle>
       <AlertDescription className="text-foreground">{children}</AlertDescription>
       {action}
     </Alert>

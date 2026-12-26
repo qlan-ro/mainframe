@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 
 interface SkillPickerProps {
   probing: boolean;
+  onProbeAgain: () => void;
   probe: SkillsCliProbe | null;
   probeError: string | null;
   selected: string[];
@@ -25,6 +26,7 @@ interface SkillPickerProps {
 
 export function SkillPicker({
   probing,
+  onProbeAgain,
   probe,
   probeError,
   selected,
@@ -36,7 +38,12 @@ export function SkillPicker({
   if (probing) {
     return (
       <div data-testid="skills-section-skill-picker-spinner" className="px-2">
-        <StateRow state="loading" message="Loading the source…" />
+        <StateRow
+          state="loading"
+          message="Loading the source…"
+          onRetry={onProbeAgain}
+          testId="skills-section-probe-retry"
+        />
       </div>
     );
   }

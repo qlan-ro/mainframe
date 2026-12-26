@@ -46,7 +46,7 @@ export function ArtifactLibraryDialog({
             <>
               <LibraryHeader projectId={projectId} onClose={close} />
               <div className="p-4">
-                <StateRow state="loading" message="Loading artifacts…" />
+                <StateRow state="loading" message="Loading artifacts…" onRetry={null} />
               </div>
             </>
           }

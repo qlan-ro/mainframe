@@ -155,7 +155,7 @@ describe('SkillsSection — degraded', () => {
     await renderSkills();
 
     expect(notes()).toEqual([
-      ['skills-browse-manifest-error', "Couldn't read your installed skills, so none are marked here."],
+      ['skills-browse-manifest-error', 'Couldn’t mark your installed skills · 502 Bad Gateway'],
     ]);
     expect(rowTexts()).toEqual([PDF_ROW]);
   });

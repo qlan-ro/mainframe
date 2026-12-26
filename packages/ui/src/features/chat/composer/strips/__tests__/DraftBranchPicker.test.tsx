@@ -199,7 +199,7 @@ it('says why the branches could not be read and disallows worktree creation', as
   git.getGitBranches.mockRejectedValue(new Error('not a git repository'));
   render(picker());
   fireEvent.click(trigger());
-  expect(await screen.findByText('not a git repository')).toBeInTheDocument();
+  expect(await screen.findByText(/not a git repository/)).toBeInTheDocument();
   expect(screen.getByTestId('composer-branch-new-worktree')).toBeDisabled();
   expect(screen.getByTestId('composer-branch-manage')).toHaveAttribute('aria-disabled', 'true');
   pick('branch-new-worktree');

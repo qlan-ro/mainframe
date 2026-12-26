@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { UpdateChannel } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
 import { getUpdateChannel, saveUpdateChannel } from '@/lib/api/update-channel';
 import { recheckAppUpdate } from '@/store/app-update';
 import { PickerRow } from '../shared/PickerRow';
 import { saveErrorMessage } from '../shared/SaveError';
-import { SettingRow } from '../shared/SettingRow';
+import { StateRow } from '../../../shared/StateRow';
 
 const HELP = 'Pre-release gets new versions earlier, before they are fully tested.';
 const CHANNELS: { id: UpdateChannel; label: string; description: string }[] = [
@@ -54,18 +53,13 @@ export function UpdateChannelRow() {
   const { channel, unread, error, retry, choose } = useUpdateChannel();
   if (unread)
     return (
-      <SettingRow
-        label="Channel"
-        description={
-          <span role="alert" className="text-fail">
-            Couldn’t read the channel from Mainframe on this computer.
-          </span>
-        }
-      >
-        <Button variant="outline" size="xs" data-testid="settings-updates-channel-retry" onClick={retry}>
-          Retry
-        </Button>
-      </SettingRow>
+      <StateRow
+        state="failed"
+        message="Couldn’t read the update channel"
+        reason="Mainframe didn’t answer"
+        onRetry={retry}
+        testId="settings-updates-channel-retry"
+      />
     );
   return (
     <PickerRow

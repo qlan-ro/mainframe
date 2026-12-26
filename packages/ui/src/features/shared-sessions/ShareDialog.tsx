@@ -179,9 +179,7 @@ export function ShareDialog(props: ShareDialogProps) {
         {...(props.status === 'failed' && { 'aria-describedby': undefined })}
       >
         <DialogHeader className="pr-8">
-          <DialogTitle className="line-clamp-2 wrap-anywhere">
-            {props.title ? `Share “${props.title}”` : 'Share session'}
-          </DialogTitle>
+          <DialogTitle fade>{props.title ? `Share “${props.title}”` : 'Share session'}</DialogTitle>
         </DialogHeader>
         {ready ? <ShareForm {...props} busy={busy} setBusy={setBusy} /> : <Waiting {...props} />}
       </DialogContent>
