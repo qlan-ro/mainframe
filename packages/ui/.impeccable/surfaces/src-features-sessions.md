@@ -33,6 +33,8 @@ Home, Tasks and New session come first, then Projects. Home shows how many thing
 - The project used last comes first, below the pinned ones. When the order changes, the keyboard stays on the control it was on.
 - Hovering a name, or focusing something in it, shows its bots, a new session and the pin. Hide and Remove are in its context menu.
 - Chats without a project stand under No project, which shows only while there are any.
-- View next to Projects decides what is listed: projects, session filters, order, archived and imported sessions. While projects are hidden, the heading counts the shown ones.
+- View groups sessions by project by default. Status and Day combine projects and put a project mark on each row. Only Project offers activity in folded projects.
+- Needs you, Unread and Running show counts. A session can match any selected state and must carry every selected tag. Clear the filters from the heading. The heading also counts visible projects when some are hidden.
+- View also opens archived sessions and imports external sessions.
 - A bot's conversation has no row, except while it is working or waiting.
 - New session asks for the project, with No project as one of the choices. The plus on a project's name starts there.

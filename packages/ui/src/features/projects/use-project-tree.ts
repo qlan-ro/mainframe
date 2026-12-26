@@ -7,14 +7,13 @@ import { useColumnGuest } from '../sessions/new-thread/column-guest';
 import { useIsSelectionElsewhere } from '../sessions/navigation-turn';
 import type { SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import { linkedByProject, useLinkedChats } from '../sessions/sidebar/linked-chats';
-import type { SessionGroupResult, SortMode } from '../sessions/view-model/group-sessions';
+import type { SessionGroupResult } from '../sessions/view-model/group-sessions';
 import { isSessionUnread } from '../sessions/view-model/session-unread';
 import { useDirectoryEntries } from './bot-directory';
-import { isActive, NO_PROJECT, projectTree, type LinkedTreeRow, type ProjectGroup } from './project-tree';
+import { isActive, NO_PROJECT, projectTree, type ProjectGroup } from './project-tree';
 
-/** Filters are about the person's own sessions. Each worker's rows were filtered where they were made. */
-const ownSessions = (linked: ReadonlyMap<string, readonly LinkedTreeRow[]>) =>
-  new Map([...linked].map(([id, rows]) => [id, rows.filter((row) => row.session)]));
+import { matchingWorkers } from '../sessions/filter/sidebar-filters';
+import { useSessionFilters } from '@/store/session-filters';
 const allOpen = (projects: readonly SidebarProject[]) =>
   Object.fromEntries([...projects.map((p) => p.id), NO_PROJECT].map((id) => [id, false]));
 
@@ -39,12 +38,8 @@ function useFollowOpenChat(groups: readonly ProjectGroup[], active: string | und
   }, [groups, active, thread, hold]);
 }
 
-export function useProjectTree(
-  projects: readonly SidebarProject[],
-  groups: SessionGroupResult[],
-  sort: SortMode,
-  filtered: boolean,
-) {
+export function useProjectTree(projects: readonly SidebarProject[], groups: SessionGroupResult[], filtered: boolean) {
+  const filters = useSessionFilters();
   const entries = useDirectoryEntries();
   const sources = useLinkedChats((s) => s.sources);
   const unread = useUnreadStore((s) => s.unread);
@@ -64,14 +59,19 @@ export function useProjectTree(
       projects,
       groups,
       bots,
-      linked: filtered ? ownSessions(linked) : linked,
-      prefs: { folded: filtered ? allOpen(projects) : folded, pinnedProjects, hiddenProjects, activityInFolded },
+      linked: filtered ? matchingWorkers(linked, filters) : linked,
+      prefs: {
+        folded: filtered || filters.groupBy !== 'project' ? allOpen(projects) : folded,
+        pinnedProjects,
+        hiddenProjects,
+        activityInFolded,
+      },
       isUnread: (item) => isSessionUnread(item, unread),
       isOffline: () => !connected,
       active: shown,
       held,
       guest: guest?.row,
-      byTime: sort === 'recent' || sort === 'project',
+      byTime: true,
     });
     return filtered ? tree.filter((group) => !group.empty) : tree;
   }, [
@@ -88,7 +88,7 @@ export function useProjectTree(
     shown,
     held,
     guest?.row,
-    sort,
+    filters,
     filtered,
   ]);
   useFollowOpenChat(tree, active, setHeld);

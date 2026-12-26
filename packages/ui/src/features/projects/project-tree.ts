@@ -94,7 +94,7 @@ export const isPinned = (row: ChatRow) =>
 /** New projects start folded. No project starts open. */
 export const isFolded = (folded: TreePrefs['folded'], id: string) => folded[id] ?? id !== NO_PROJECT;
 
-function stateOf(item: SessionItem, unread: boolean): ChatState {
+export function stateOf(item: SessionItem, unread: boolean): ChatState {
   const status = sessionStatus(item.custom);
   return status === 'idle' && unread ? 'unread' : status;
 }
@@ -110,7 +110,7 @@ function nest(rows: readonly SessionTreeRow[]): SessionTreeRow[] {
   });
 }
 
-const timeOf = (row: ChatRow) => (row.kind === 'linked' ? row.updatedAt : row.item.custom.updatedAt);
+export const timeOf = (row: ChatRow) => (row.kind === 'linked' ? row.updatedAt : row.item.custom.updatedAt);
 
 /** Places linked chats by time among the pinned or the unpinned ones, never between a chat and its forks. */
 function withLinked(rows: readonly ChatRow[], linked: readonly LinkedTreeRow[], byTime: boolean): ChatRow[] {

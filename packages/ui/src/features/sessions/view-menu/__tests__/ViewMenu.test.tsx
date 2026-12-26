@@ -28,23 +28,23 @@ const button = () => screen.getByTestId('sidebar-view');
 const pick = (id: string) => fireEvent.click(screen.getByTestId(id));
 const hidden = () => [...useSidebarPrefs.getState().hiddenProjects].sort();
 const filters = () => {
-  const { statusFilter, selectedTags, selectedSynthetic } = useSessionFilters.getState();
-  return [statusFilter, ...selectedTags, ...selectedSynthetic];
+  const { statuses, selectedTags, selectedSynthetic } = useSessionFilters.getState();
+  return [...statuses, ...selectedTags, ...selectedSynthetic];
 };
 
 beforeEach(() => {
   useSidebarPrefs.setState({ hiddenProjects: [], pinnedProjects: [], activityInFolded: true });
   useSessionFilters.setState({
-    statusFilter: 'all',
+    statuses: new Set(),
     selectedTags: new Set(),
     selectedSynthetic: new Set(),
-    sortMode: 'recent',
+    groupBy: 'project',
   });
 });
 
 it('says what the sidebar leaves out, from its own button', () => {
   useSidebarPrefs.setState({ hiddenProjects: ['api', 'removed-elsewhere'] });
-  useSessionFilters.setState({ statusFilter: 'needs-you' });
+  useSessionFilters.setState({ statuses: new Set(['needs-you']) });
   show();
   expect(button()).toHaveAccessibleName('View: 2 of 3 projects shown, sessions filtered');
   expect(button()).toHaveAttribute('data-filtered', 'true');
@@ -70,7 +70,7 @@ it('hides and shows projects one by one or together, and leaves another workerâ€
 });
 
 it('takes any number of tags without closing, and clears every session filter at once', () => {
-  useSessionFilters.setState({ statusFilter: 'running' });
+  useSessionFilters.setState({ statuses: new Set(['running']) });
   show();
   fireEvent.click(button());
   pick('sessions-tag-filter-urgent');
@@ -80,15 +80,16 @@ it('takes any number of tags without closing, and clears every session filter at
   pick('sessions-tag-filter-urgent');
   expect(filters()).toEqual(['running', 'bug', 'has-pr']);
   pick('sessions-tag-filter-clear');
-  expect(filters()).toEqual(['all']);
+  expect(filters()).toEqual([]);
   expect(screen.queryByTestId('sessions-tag-filter-clear')).toBeNull();
 });
 
-it('shows an earlier "By project" order as the default one', () => {
-  useSessionFilters.setState({ sortMode: 'project' });
+it('shows the folded activity switch only for project grouping', () => {
+  useSessionFilters.setState({ groupBy: 'status' });
   show();
   fireEvent.click(button());
-  expect(screen.getByTestId('sessions-sort')).toHaveTextContent('Recent activity');
+  expect(screen.getByTestId('sessions-group')).toHaveTextContent('Status');
+  expect(screen.queryByTestId('sidebar-view-activity')).toBeNull();
 });
 
 it.each([
@@ -100,4 +101,15 @@ it.each([
   pick(id);
   expect(screen.getByText(dialog)).toBeInTheDocument();
   expect(screen.queryByTestId('sidebar-view-menu')).toBeNull();
+});
+
+it('keeps both state buttons pressed until cleared', () => {
+  show();
+  fireEvent.click(button());
+  pick('sessions-status-filter-needs-you');
+  pick('sessions-status-filter-unread');
+  for (const name of ['Needs you', 'Unread']) {
+    expect(screen.getByRole('button', { name: new RegExp(name), pressed: true })).toBeVisible();
+  }
+  expect(screen.getByText('Has a PR')).toBeVisible();
 });

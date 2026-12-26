@@ -76,7 +76,6 @@ const scene = ({ chats, linked = NONE, offline = false, filtered = false, measur
           <ProjectTree
             projects={projects}
             groups={arrangeSessions(itemsOf(chats), 'recent', NOW, projects)}
-            sort="recent"
             filtered={filtered}
             colorOf={() => 'blue'}
             showBots={showBots}

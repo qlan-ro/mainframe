@@ -1,6 +1,7 @@
 /** The sidebar's projects under their own title line, or one project's bots in their place. */
+import { filterNames } from './filter/sidebar-filters';
 import { useState } from 'react';
-import { FolderPlus, Plus } from 'lucide-react';
+import { FolderPlus, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
@@ -33,16 +34,18 @@ function ProjectsLine({
   tags,
   create,
 }: Pick<SessionsSectionProps, 'projects' | 'tags'> & { create: () => void }) {
+  const filters = useSessionFilters();
   const shown = useSidebarPrefs((s) => projects.filter((p) => !s.hiddenProjects.includes(p.id)).length);
   return (
     <div className="flex h-9 shrink-0 items-center gap-0.5 pt-1.5 pr-3.5 pl-4 text-meta font-semibold text-muted-foreground">
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
-        Projects
+        {filters.groupBy === 'project' ? 'Projects' : 'By ' + filters.groupBy}
         {shown < projects.length && (
-          <span data-testid="sidebar-projects-tally" className="font-normal tabular-nums">
+          <span data-testid="sidebar-projects-tally" className="shrink-0 font-normal tabular-nums">
             {shown} of {projects.length}
           </span>
         )}
+        <FilterSummary />
       </span>
       {projects.length > 0 && <ViewMenu projects={projects} tags={tags} />}
       {projects.length > 0 && (
@@ -80,7 +83,6 @@ function NoMatches() {
 
 export function SessionsSection({ projects, groups, tags }: SessionsSectionProps) {
   const listed = useProjectsStore((s) => s.listed);
-  const sort = useSessionFilters((s) => s.sortMode);
   const filtered = useSessionsFiltered();
   const [creating, setCreating] = useState(false);
   const [bots, setBots] = useState<string>();
@@ -99,7 +101,6 @@ export function SessionsSection({ projects, groups, tags }: SessionsSectionProps
           <ProjectTree
             projects={projects}
             groups={groups}
-            sort={sort}
             filtered={filtered}
             colorOf={tags.registry.colorOf}
             showBots={setBots}
@@ -121,5 +122,25 @@ function FirstProjectRow({ create }: { create: () => void }) {
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
+  );
+}
+
+function FilterSummary() {
+  const filters = useSessionFilters();
+  const names = filterNames(filters).join(', ');
+  return (
+    names && (
+      <Button
+        variant="link"
+        size="xs"
+        className="min-w-0 shrink gap-1 px-0 font-normal text-accent-ink"
+        aria-label={'Clear filters: ' + names}
+        data-testid="sidebar-filter-clear"
+        onClick={filters.clearSessionFilters}
+      >
+        <FadeLabel tooltip={'Clear filters: ' + names}>{names}</FadeLabel>
+        <X className="size-3" />
+      </Button>
+    )
   );
 }

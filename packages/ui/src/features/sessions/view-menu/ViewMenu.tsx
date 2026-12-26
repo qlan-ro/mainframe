@@ -12,6 +12,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
+import { useSessionFilters } from '@/store/session-filters';
+import { filterNames } from '../filter/sidebar-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { ArchivedSessionsDialog } from '../ArchivedSessionsDialog';
 import { ImportSessionsDialog } from '../ImportSessionsDialog';
@@ -68,10 +70,11 @@ function DialogRow({ id, icon: Icon, label, disabled, open }: DialogRowProps) {
 function Trigger({ projects }: Pick<Props, 'projects'>) {
   const hidden = useSidebarPrefs((s) => projects.filter((p) => s.hiddenProjects.includes(p.id)).length);
   const filtered = useSessionsFiltered();
+  const names = filterNames(useSessionFilters());
   const label = `View: ${projects.length - hidden} of ${projects.length} projects shown${filtered ? ', sessions filtered' : ''}`;
   // Hint wraps the trigger: inside it, the tooltip would swallow the popover's ref and onClick.
   return (
-    <Hint label="View">
+    <Hint label={filtered ? 'View · ' + names.join(', ') : 'View'}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
@@ -93,6 +96,7 @@ function Trigger({ projects }: Pick<Props, 'projects'>) {
 
 export function ViewMenu({ projects, tags }: Props) {
   const port = useDaemonPort();
+  const grouped = useSessionFilters((s) => s.groupBy === 'project');
   const [open, setOpen] = useState(false);
   const here = useMemo(() => projects.filter(isHere), [projects]);
   const [dialog, setDialog] = useState<DialogId>();
@@ -110,7 +114,7 @@ export function ViewMenu({ projects, tags }: Props) {
           data-testid="sidebar-view-menu"
           className="max-h-(--radix-popover-content-available-height) w-64 gap-1 overflow-y-auto p-1.5"
         >
-          <ActivitySwitch />
+          <SessionOptions {...tags} />
           <Separator />
           {projects.length > 0 && (
             <>
@@ -118,8 +122,12 @@ export function ViewMenu({ projects, tags }: Props) {
               <Separator />
             </>
           )}
-          <SessionOptions {...tags} />
-          <Separator />
+          {grouped && projects.length > 0 && (
+            <>
+              <ActivitySwitch />
+              <Separator />
+            </>
+          )}
           <DialogRow id="archived" icon={ArchiveIcon} label="Archived sessions" open={openDialog} />
           <DialogRow
             id="import"

@@ -22,9 +22,9 @@ const TAG = 'e2e-filter';
 const rows = (page: Page) => page.getByTestId('sessions-row');
 const titles = (page: Page) => page.getByTestId('sessions-row-title');
 
-async function choose(page: Page, select: 'sessions-sort' | 'sessions-status-filter', id: string): Promise<void> {
+async function choose(page: Page, select: 'sessions-group' | 'sessions-status-filter', id: string): Promise<void> {
   await openViewMenu(page);
-  await page.getByTestId(select).click();
+  if (select === 'sessions-group') await page.getByTestId(select).click();
   await page.getByTestId(`${select}-${id}`).click();
   await closeMenus(page);
 }
@@ -200,14 +200,13 @@ test.describe('§sidebar-view View menu', () => {
     await expect(rows(page)).toHaveCount(3);
   });
 
-  test('the order applies inside each project', async () => {
+  test('status groups sessions across projects and restores project headers', async () => {
     const { page } = app;
-    const listedA = () =>
-      titles(page).evaluateAll((els) => els.map((el) => el.textContent).filter((title) => title !== 'Mango'));
-    await choose(page, 'sessions-sort', 'name');
-    await expect.poll(listedA).toEqual(['Apple', 'Zebra']);
-    await choose(page, 'sessions-sort', 'recent');
-    await expect.poll(listedA).toEqual(['Zebra', 'Apple']);
+    await choose(page, 'sessions-group', 'status');
+    await expect(page.getByTestId(`project-home-${projectB.projectId}`)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(3);
+    await choose(page, 'sessions-group', 'project');
+    await expect(page.getByTestId(`project-home-${projectB.projectId}`)).toBeVisible();
   });
 
   test('removing a project asks first, then takes it out of the sidebar', async () => {
