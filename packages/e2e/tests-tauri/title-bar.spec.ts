@@ -180,6 +180,7 @@ test.describe('§title-bar — segments at their limits', () => {
     const { page } = app;
     // Room beside the transcript, whose own resize handle is at its edge.
     await page.setViewportSize({ width: 2000, height: 800 });
+    await dragDivider(page, 1400);
     await expectAligned(page);
     const grabs = () =>
       page.evaluate(() => {

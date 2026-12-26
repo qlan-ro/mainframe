@@ -94,7 +94,10 @@ export function WorkspaceMoreTabs({
     <DropdownMenu onOpenChange={() => setQuery('')}>
       <DropdownMenuTrigger asChild>
         <Button data-no-drag data-testid="workspace-more" variant="ghost" size="xs" className="shrink-0">
-          {tabs.length} more
+          <span>
+            {tabs.length}
+            <span className="@max-[23rem]/trailing:sr-only"> more</span>
+          </span>
           {tabs.some(failed) && <StateWord state="failed" />}
           <span className="hidden text-warning has-[[data-state=waiting]]:inline">
             <span hidden>
