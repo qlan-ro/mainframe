@@ -59,7 +59,11 @@ vi.mock('../../../runtime/chat-extras', async (importOriginal) => {
     const { adapterId = 'claude', tasks: kinds = [], running, waiting, cancelling } = useWorld();
     const backgroundTasks = Object.fromEntries(kinds.map((kind) => [kind, { id: kind, kind }]));
     const runState = cancelling ? { type: 'cancelling' } : running ? { type: 'running', waiting } : { type: 'idle' };
-    return { cancel, state: { chatId: 'chat-1', chatConfig: { adapterId }, backgroundTasks, runState } };
+    return {
+      cancel,
+      holdParked: async () => {},
+      state: { chatId: 'chat-1', chatConfig: { adapterId }, backgroundTasks, runState },
+    };
   };
   const { isTurnOpen } = await importOriginal<typeof import('../../../runtime/chat-extras')>();
   return {
@@ -197,7 +201,7 @@ describe('Stop', () => {
   it('with only sub-agents running, cancels no turn, and takes back the held rows not yet sent', async () => {
     const ref = { messageId: 'm1', chatId: 'chat-1', uuid: 'u1', content: 'held', timestamp: '2026-11-24T10:00:01Z' };
     useHeldQueue.getState().hold('chat-1', ref);
-    useHeldQueue.getState().claimFrom('chat-1', 'm1', 'p1');
+    useHeldQueue.getState().claimOne('chat-1', 'm1', 'p1');
     show({ delegated: TWO_AGENTS.slice(0, 1) });
     click();
 

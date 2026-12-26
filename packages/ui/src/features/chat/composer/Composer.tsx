@@ -21,8 +21,6 @@ import { cn } from '@/lib/utils';
 import { ComposerToolbar, type ComposerToolbarHandle } from './config-toolbar/ComposerToolbar';
 import { ComposerContext } from './config-toolbar/ComposerContext';
 import { ComposerCardProvider } from './composer-card-context';
-import { ComposerEditMode } from './edit/ComposerEditMode';
-import { useComposerEdit } from './edit/composer-edit-context';
 import { ComposerAddMenu } from './attachments/ComposerAddMenu';
 import { useLongTextPaste } from './attachments/use-long-text-paste';
 import { ComposerAttachments } from './attachments/ComposerAttachmentStrip';
@@ -66,18 +64,13 @@ export function Composer({
   variant = 'main',
   needsProject = false,
 }: { needsProject?: boolean; variant?: 'main' | 'side' } = {}) {
-  const { editing, cancelEdit } = useComposerEdit();
   const [card, setCard] = useState<HTMLElement | null>(null);
 
   return (
     <ComposerCardProvider value={card}>
       <div data-testid="chat-composer-frame" className="@container/composer flex min-h-0 min-w-0 flex-col">
         {variant === 'side' ? <ComputerStrip /> : <TopStrip />}
-        {editing ? (
-          <ComposerEditMode key={editing.messageId} edit={editing} onDone={cancelEdit} />
-        ) : (
-          <ComposerCard needsProject={needsProject} variant={variant} cardRef={setCard} />
-        )}
+        <ComposerCard needsProject={needsProject} variant={variant} cardRef={setCard} />
       </div>
     </ComposerCardProvider>
   );

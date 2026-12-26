@@ -13,7 +13,9 @@ import { useHeldQueue } from '../../composer/queue/held-queue-store';
 import { getUnsent, holdUnsent, unsentMetadata } from '../../composer/unsent/unsent-store';
 import { mfToast } from '@/lib/toast';
 import { retryChatMessage, sendChatMessage } from '../chat-actions';
-import { CHAT, makeHost } from './chat-action-kit';
+import { keyedMessageId } from '../keyed-message-id';
+import { holdParked, reconcileKnown } from '../remove-queued';
+import { CHAT, makeHost, ref } from './chat-action-kit';
 import { makeCompleteAttachment, makeMsg } from './acp-test-kit';
 
 const WRITTEN_AT = '2026-11-24T10:00:05.000Z';
@@ -141,4 +143,34 @@ it('keeps a message whose upload fails as one not sent, and Retry sends it', asy
   expect(mfToast.error).toHaveBeenCalledOnce();
   await retryChatMessage(rig.host, rig.pending()!.clientId);
   expect(rig.prompts()).toEqual([['look', { attachmentIds: ['att-1'] }]]);
+});
+
+it('drops a send that seemed lost once the daemon shows it, so Edit cannot send it a second time', async () => {
+  const rig = makeHost();
+  const draft = { text: 'look', items: [], attachments: [], references: {} };
+  const id = holdUnsent({ threadId: CHAT, draft, sent: [], existingSession: true });
+  await sendChatMessage(rig.host, { ...makeMsg('look'), metadata: unsentMetadata(id) } as unknown as AppendMessage);
+  await rig.settle(0, { kind: 'uncertain', error: new Error('connection closed') });
+  expect(getUnsent(id)?.failure).toMatchObject({ delivery: 'unknown' });
+
+  await reconcileKnown(rig.host, new Set(['another message']));
+  expect(getUnsent(id)).toBeDefined();
+  await reconcileKnown(rig.host, new Set([await keyedMessageId(CHAT, rig.keys()[0]!)]));
+
+  expect(getUnsent(id)).toBeUndefined();
+  expect(rig.pending()).toBeUndefined();
+});
+
+it('marks what a Stop left parked for the field, but not a send of this window the Stop gives back itself', async () => {
+  const rig = makeHost({ running: true, queued: [ref('phone', 1), ref('stuck', 2, { delivery: 'unconfirmed' })] });
+  await sendChatMessage(rig.host, makeMsg('mine'));
+  const mine = await keyedMessageId(CHAT, rig.keys()[0]!);
+  rig.host.dispatch({
+    type: 'queued.snapshot',
+    refs: [ref('phone', 1), ref('stuck', 2, { delivery: 'unconfirmed' }), ref(mine, 3)],
+  });
+
+  await holdParked(rig.host);
+
+  expect(held()).toMatchObject([{ messageId: 'phone', back: { state: 'asking', stopped: true } }]);
 });

@@ -76,7 +76,13 @@ export function useComposerStop(): ComposerStop {
       ),
       ...delegated.map((row) => cancelDelegatedTask(chatId, row.taskId).then(() => 1)),
     ];
-    if (running) work.push(extras.cancel().then(() => 0));
+    if (running)
+      work.push(
+        extras
+          .cancel()
+          .then(() => extras.holdParked())
+          .then(() => 0),
+      );
     void Promise.allSettled(work).then((results) => {
       const failed = results.find((r) => r.status === 'rejected');
       if (!failed) {

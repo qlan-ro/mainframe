@@ -14,7 +14,6 @@ import {
   type ThreadMessage,
 } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { ComposerEditProvider } from '../edit/composer-edit-context';
 
 export const cyclePermission = vi.fn();
 /** Whether the chat's agent takes a message mid-turn. */
@@ -144,9 +143,7 @@ export function Harness({
       <button data-testid="sidebar-row">Two</button>
       <div data-mf-chat-thread tabIndex={-1} data-testid="transcript">
         <AssistantRuntimeProvider runtime={runtime}>
-          <ComposerEditProvider>
-            <Composer variant={variant} needsProject={needsProject} />
-          </ComposerEditProvider>
+          <Composer variant={variant} needsProject={needsProject} />
         </AssistantRuntimeProvider>
       </div>
     </TooltipProvider>

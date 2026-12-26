@@ -50,6 +50,28 @@ export function asCommitted({ committed: before, liveQuote }: Composition, text:
   ];
 }
 
+const inOrder = (...texts: string[]): string => texts.filter((part) => part !== '').join('\n\n');
+
+function joinDrafts(
+  restored: { composition: Composition; text: string },
+  here: { composition: Composition | undefined; text: string; quoted: boolean },
+  place: 'above' | 'below',
+): { composition: Composition; text?: string } {
+  const nothing: Composition = { committed: [], liveQuote: null };
+  const { committed, liveQuote } = restored.composition;
+  if (place === 'above') {
+    if (!here.quoted) return { composition: restored.composition, text: inOrder(restored.text, here.text) };
+    const before = asCommitted(restored.composition, restored.text);
+    const after = here.composition!;
+    return { composition: { committed: [...before, ...after.committed], liveQuote: after.liveQuote } };
+  }
+  if (committed.length === 0 && liveQuote == null) {
+    return { composition: here.composition ?? nothing, text: inOrder(here.text, restored.text) };
+  }
+  const before = asCommitted(here.composition ?? nothing, here.text);
+  return { composition: { committed: [...before, ...committed], liveQuote }, text: restored.text };
+}
+
 const withContent = (attachment: Attachment) => ({ ...attachment, content: attachment.content ?? [] });
 
 export function addAttachments(composer: DraftComposer, attachments: readonly (Attachment | File)[]): void {
@@ -62,7 +84,17 @@ export function addAttachments(composer: DraftComposer, attachments: readonly (A
   }
 }
 
-export function restoreDraft(threadId: string, composer: DraftComposer, draft: SubmittedDraft): void {
+export type RestorableDraft = Omit<SubmittedDraft, 'attachments'> & {
+  readonly attachments: readonly (Attachment | File)[];
+};
+
+/** `below`: after what the composer holds, for a message written later than its draft would be. */
+export function restoreDraft(
+  threadId: string,
+  composer: DraftComposer,
+  draft: RestorableDraft,
+  place: 'above' | 'below' = 'above',
+): void {
   const rename = mergeReferences(threadId, draft.references);
   const { committed: before = [], liveQuote = null } = draft.composition ?? {};
   const restored: Composition = { committed: before.map((s) => ({ ...s, text: rename(s.text) })), liveQuote };
@@ -71,11 +103,9 @@ export function restoreDraft(threadId: string, composer: DraftComposer, draft: S
   const typed = readLiveComposerState(composer).text;
   const here = useComposerSegments.getState().byThread[threadId];
   const quoted = here != null && (here.committed.length > 0 || here.liveQuote != null);
-  const composition = quoted
-    ? { committed: [...asCommitted(restored, text), ...here.committed], liveQuote: here.liveQuote }
-    : restored;
-  useComposerSegments.setState((s) => ({ byThread: { ...s.byThread, [threadId]: composition } }));
-  if (!quoted) composer.setText([text, typed].filter((part) => part !== '').join('\n\n'));
+  const joined = joinDrafts({ composition: restored, text }, { composition: here, text: typed, quoted }, place);
+  useComposerSegments.setState((s) => ({ byThread: { ...s.byThread, [threadId]: joined.composition } }));
+  if (joined.text !== undefined) composer.setText(joined.text);
 
   useDraftContent.getState().restore(threadId, draft.items);
   addAttachments(composer, draft.attachments);

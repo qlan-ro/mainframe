@@ -17,7 +17,6 @@
  *   composer-worktree-trigger/-popover/-active-info/-mid-session-warning
  *   composer-worktree-tab-new/-existing, -base-branch(-list/-option-*), -branch-name
  *   composer-worktree-enable/-cancel/-attach-{path}
- *   chat-composer-edit(-input/-cancel/-save) — queued-message edit mode (swaps the composer)
  *   chat-queued-message/-edit/-cancel        — queued user turn + its hover actions
  *
  * `/` skills: the native mock-cli adapter scans only the temporary project's `.claude/skills`.
@@ -475,47 +474,25 @@ test.describe('§composer queue', () => {
 
     const queued = page.getByTestId('chat-queued-message').filter({ hasText: 'First queued note' });
     await expect(queued).toBeVisible({ timeout: 10_000 });
-    await expect(queued).toContainText('Queued · Claude will pick this up shortly');
+    await expect(queued).toContainText('Queued');
   });
 
-  test('hover Edit swaps the composer into edit mode; Esc cancels without changes', async () => {
+  test('Edit takes a queued message back into the field, and Enter queues it again', async () => {
     test.skip(true, 'TODO(bug/infra): browser-crash cluster — see comment above the §composer worktree setup describe');
     const { page } = app;
     const queued = page.getByTestId('chat-queued-message').filter({ hasText: 'First queued note' });
     await queued.hover();
     await queued.getByTestId('chat-queued-edit').click();
 
-    const editShell = page.getByTestId('chat-composer-edit');
-    await expect(editShell).toBeVisible({ timeout: 5_000 });
-    await expect(editShell).toContainText('Editing queued message');
-    await expect(page.getByTestId('chat-composer-edit-input')).toHaveValue('First queued note');
-
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('chat-composer-edit')).toHaveCount(0);
-    await expect(page.getByTestId('chat-composer')).toBeVisible();
-    // Unaffected by the cancelled edit.
-    await expect(queued).toContainText('First queued note');
-  });
-
-  test('editing a queued message and saving (Ctrl/⌘+Enter) updates its content', async () => {
-    test.skip(true, 'TODO(bug/infra): browser-crash cluster — see comment above the §composer worktree setup describe');
-    const { page } = app;
-    const queued = page.getByTestId('chat-queued-message').filter({ hasText: 'First queued note' });
-    await queued.hover();
-    await queued.getByTestId('chat-queued-edit').click();
-
-    const editInput = page.getByTestId('chat-composer-edit-input');
-    await expect(editInput).toBeVisible({ timeout: 5_000 });
-    await editInput.fill('Edited queued note');
-    // ComposerEditMode's handler accepts either metaKey or ctrlKey — Control+Enter is portable
-    // across the macOS/Linux CI runners this suite targets.
-    await editInput.press('Control+Enter');
-
-    await expect(page.getByTestId('chat-composer-edit')).toHaveCount(0, { timeout: 5_000 });
+    const input = page.getByTestId('chat-composer-input');
+    await expect(input).toHaveValue('First queued note');
+    await expect(page.getByTestId('chat-queued-message')).toHaveCount(0);
+    await input.fill('Edited queued note');
+    await input.press('Enter');
     await expect(page.getByTestId('chat-queued-message').filter({ hasText: 'Edited queued note' })).toBeVisible();
   });
 
-  test('a second queued message gets FIFO position 2; Cancel removes it', async () => {
+  test('queued messages are numbered; Cancel removes the second', async () => {
     test.skip(true, 'TODO(bug/infra): browser-crash cluster — see comment above the §composer worktree setup describe');
     const { page } = app;
     const input = page.getByTestId('chat-composer-input');
@@ -525,14 +502,13 @@ test.describe('§composer queue', () => {
     const first = page.getByTestId('chat-queued-message').filter({ hasText: 'Edited queued note' });
     const second = page.getByTestId('chat-queued-message').filter({ hasText: 'Second queued note' });
     await expect(second).toBeVisible({ timeout: 10_000 });
-    await expect(first).toContainText('Queued · Claude will pick this up shortly');
-    await expect(second).toContainText('2nd in line');
+    await expect(first).toHaveText(/^1/);
+    await expect(second).toHaveText(/^2/);
 
     await second.hover();
     await second.getByTestId('chat-queued-cancel').click();
     await expect(second).toHaveCount(0, { timeout: 5_000 });
-    // Back to a single queued item — singular FIFO label.
-    await expect(first).toContainText('Queued · Claude will pick this up shortly');
+    await expect(first).toContainText('Queued');
   });
 
   test('the queued message is consumed by the CLI once the run ends', async () => {

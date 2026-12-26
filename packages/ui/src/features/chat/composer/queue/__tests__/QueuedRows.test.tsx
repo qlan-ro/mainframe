@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import {
   cancelQueued,
-  composer,
   confirmQueuedMessage,
   editQueued,
   mockChat,
@@ -13,16 +12,7 @@ import {
   rowIds,
   rows,
   sendQueueNow,
-  startEdit,
-  toast,
 } from './queued-rows-test-harness';
-
-/** The text goes behind the draft, and the files with it; `description` names those that did not go. */
-async function expectCopied(text: string, files: string[], message: string, description?: string) {
-  expect(composer.setText).toHaveBeenLastCalledWith(`draft\n\n${text}`);
-  await waitFor(() => expect(toast.info).toHaveBeenCalledExactlyOnceWith(message, { description }));
-  expect(composer.addAttachment.mock.calls.map(([file]) => (file as File).name)).toEqual(files);
-}
 
 describe('QueuedRows — queued rows', () => {
   it('lists queued messages oldest first with their files, and not a steered one: it is in the transcript', () => {
@@ -44,20 +34,12 @@ describe('QueuedRows — queued rows', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('removes through the daemon, and edits in the composer, where an edit that came too late stays', async () => {
-    mockChat.queued = queue(ref('m1', 1, { attachmentIds: ['a'] }));
+  it('calls a single waiting message Queued, and removes it through the daemon', () => {
+    mockChat.queued = queue(ref('m1', 1));
     renderRows();
+    expect(rows()[0]).toHaveTextContent(/^Queuedtext m1$/);
     fireEvent.click(screen.getByTestId('chat-queued-cancel'));
     expect(cancelQueued).toHaveBeenCalledExactlyOnceWith('m1');
-
-    fireEvent.click(screen.getByTestId('chat-queued-edit'));
-    expect(startEdit).toHaveBeenCalledExactlyOnceWith({
-      messageId: 'm1',
-      content: 'text m1',
-      recover: expect.any(Function),
-    });
-    await startEdit.mock.calls[0]![0].recover('replacement');
-    await expectCopied('replacement', ['a.txt'], 'This message was already sent. Your edit is still in the composer.');
   });
 
   it('shows the pause reason and one Resume action alongside edit and remove', () => {
@@ -85,62 +67,38 @@ describe('QueuedRows — queued rows', () => {
     expect(resumeQueue).not.toHaveBeenCalled();
   });
 
-  it('shows a rejected message as failed with Retry, and no edit', () => {
+  it('shows a rejected message as failed, to send again, edit or remove', () => {
     mockChat.queued = queue(ref('m1', 1, { delivery: 'rejected', pauseReason: 'Stopped' }));
     renderRows();
 
     expect(rows()[0]).toHaveTextContent('The message was not sent. The queue is paused.');
     expect(rows()[0]).not.toHaveTextContent('Waiting on the message above');
-    expect(screen.queryByTestId('chat-queued-edit')).toBeNull();
+    expect(screen.getByTestId('chat-queued-edit')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
     fireEvent.click(screen.getByTestId('chat-queued-retry'));
     expect(editQueued).toHaveBeenCalledExactlyOnceWith('m1', 'text m1');
   });
 
-  it('recovers a prompt after restart without retrying it or dropping the original', async () => {
+  it('says why a message cannot simply be sent again after the worker restarted', () => {
     mockChat.queued = queue(ref('m1', 1, { delivery: 'context-lost', pauseReason: 'Stopped' }));
     renderRows();
-    expect(rows()[0]).toHaveTextContent('The worker restarted and lost the private instructions.');
-    for (const name of ['Retry', 'Resume', 'Mark as sent', 'Edit queued message']) {
+    expect(rows()[0]).toHaveTextContent('Not sent: the worker restarted and lost its private instructions.');
+    for (const name of ['Send now', 'Resume', 'Mark as sent']) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to composer' }));
-    await expectCopied('text m1', [], 'Copied to the composer. Remove the queued original before sending the copy.');
-    expect(cancelQueued).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove queued message' }));
-    expect(cancelQueued).toHaveBeenCalledExactlyOnceWith('m1');
+    expect(screen.getByRole('button', { name: 'Edit queued message' })).toBeInTheDocument();
   });
 
-  it('shows recovery actions in place of Resume while the head is uncertain', async () => {
-    composer.addAttachment.mockRejectedValueOnce(new Error('Cannot read file'));
+  it('holds the queue behind an uncertain message until the user settles it', () => {
     const next = ref('m2', 2, { pauseReason: 'Session ended' });
-    mockChat.queued = queue(
-      ref('m1', 1, { delivery: 'unconfirmed', pauseReason: 'Session ended', attachmentIds: ['bad', 'good'] }),
-      next,
-    );
+    mockChat.queued = queue(ref('m1', 1, { delivery: 'unconfirmed', pauseReason: 'Session ended' }), next);
     const { update } = renderRows();
 
     expect(rows()[0]).toHaveTextContent(/^Uncertain.*Not confirmed by the agent\. It may have been received\./);
     expect(rows()[1]).toHaveTextContent('Waiting on the message above');
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
-    const head = within(rows()[0]!);
-    expect(head.queryByTestId('chat-queued-edit')).toBeNull();
-
-    // A copy leaves the message where it is, for the user to settle.
-    fireEvent.click(head.getByRole('button', { name: 'Copy to composer' }));
-    await expectCopied(
-      'text m1',
-      ['bad.txt', 'good.txt'],
-      'Copied to the composer. Mark the queued message as sent or remove it, then send the copy.',
-      'Could not copy: bad.txt',
-    );
-    expect(cancelQueued).not.toHaveBeenCalled();
-    expect(confirmQueuedMessage).not.toHaveBeenCalled();
-
-    fireEvent.click(head.getByRole('button', { name: 'Mark as sent' }));
+    fireEvent.click(within(rows()[0]!).getByRole('button', { name: 'Mark as sent' }));
     expect(confirmQueuedMessage).toHaveBeenCalledExactlyOnceWith(4200, 'chat-1', 'm1');
-    fireEvent.click(head.getByRole('button', { name: 'Remove queued message' }));
-    expect(cancelQueued).toHaveBeenCalledExactlyOnceWith('m1');
 
     mockChat.queued = queue(next);
     update();

@@ -227,7 +227,7 @@ export async function sendHeldMessages(
   const press = crypto.randomUUID();
   const rows = shown
     ? held.claimShown(chatId, shown, press, inTranscript(host.getState()))
-    : held.claimFrom(chatId, firstId, press);
+    : held.claimOne(chatId, firstId, press);
   if (rows === null) return 'changed';
   // Another press holds the claims, and gives them back itself.
   if (rows.length === 0) return;

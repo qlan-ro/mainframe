@@ -14,6 +14,7 @@ import { previewsById, type LocalAttachmentPreview } from '@qlan-ro/mainframe-cl
 import { mfToast } from '@/lib/toast';
 import { forgetSentCaptures } from '../composer/draft-content/draft-content-store';
 import { useHeldQueue, type HeldMessage } from '../composer/queue/held-queue-store';
+import { keepDraft } from '../composer/queue/kept-drafts';
 import { reportUnsent } from '../composer/unsent/report-unsent';
 import { dropUnsent, failUnsent, getUnsent } from '../composer/unsent/unsent-store';
 import type { ChatActionHost } from './chat-actions';
@@ -94,6 +95,7 @@ function withdraw(host: ChatActionHost, sent: SentMessage, outcome: Extract<Prom
     return fail(host, pending, outcome.error);
   }
   host.dispatch({ type: 'local.message.reconciled', clientId: pending.clientId });
+  if (!intended) keepDraft(draft?.messageId ?? pending.clientId, pending.text, getUnsent(pending.unsentId)?.draft);
   dropUnsent(pending.unsentId);
   if (!intended) giveBack(host, sent, draft);
 }

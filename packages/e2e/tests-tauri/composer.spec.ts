@@ -351,20 +351,19 @@ test.describe('§composer running turn', () => {
     await expect(page.getByTestId('chat-queued-message')).toHaveCount(2);
   });
 
-  test('⌘. stops the turn and holds the queue; Send now sends it in order', async () => {
+  test('⌘. stops the turn and brings the queue back to the field, to send as one message', async () => {
     const { page } = app;
     await page.keyboard.press('ControlOrMeta+.');
-    const rows = page.getByTestId('chat-queued-message');
-    await expect(rows.first()).toContainText('Not sent: the session stopped.', { timeout: 10_000 });
-    await expect(rows.nth(1)).toContainText('Waiting');
-    await expect(page.getByTestId('chat-composer-input')).toBeFocused();
+    const input = page.getByTestId('chat-composer-input');
+    await expect(input).toHaveValue('Also cover the DST case\n\nThen open a PR', { timeout: 10_000 });
+    await expect(page.getByTestId('composer-stopped')).toHaveText('2 messages not sent: the session stopped.');
+    await expect(page.getByTestId('chat-queued-message')).toHaveCount(0);
+    await expect(input).toBeFocused();
     await waitForIdle(page);
-    await expect(rows).toHaveCount(2);
 
-    await page.getByTestId('chat-queued-send-now').click();
-    await expect(rows).toHaveCount(0, { timeout: 15_000 });
-    await expect(page.getByText('Opened the pull request.')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('chat-user-message').filter({ hasText: 'Also cover the DST case' })).toHaveCount(1);
+    await input.press('Enter');
+    await expect(page.getByTestId('composer-stopped')).toHaveCount(0);
+    await expect(page.getByTestId('chat-user-message').filter({ hasText: 'Then open a PR' })).toHaveCount(1);
   });
 });
 
