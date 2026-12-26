@@ -43,8 +43,8 @@ describe.each([
 ])('useReviewActions — %s', (_name, run, cleared) => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('clears notes on sent', async () => {
-    mockSendReview.mockResolvedValue('sent');
+  it('clears the notes the unsent message has taken over', async () => {
+    mockSendReview.mockResolvedValue('held');
     const { result, deleteNote } = setup('a.ts');
     await act(() => run(result));
     expect(deleteNote).toHaveBeenCalledTimes(cleared);

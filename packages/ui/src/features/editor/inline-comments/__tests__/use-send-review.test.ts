@@ -39,7 +39,7 @@ beforeEach(() => {
 describe('useSendReview', () => {
   it('sends to the active chat without initializing a draft', async () => {
     identity.chatId = 'chat-abc';
-    await expect(send()).resolves.toBe('sent');
+    await expect(send()).resolves.toBe('held');
     expect(mockInitialize).not.toHaveBeenCalled();
     expect(mockGetOrCreate).toHaveBeenCalledWith('chat-abc', PORT);
     expect(mockSendMessage).toHaveBeenCalledExactlyOnceWith(
@@ -51,7 +51,7 @@ describe('useSendReview', () => {
   });
 
   it('initializes the draft, then sends to the adopted remote id', async () => {
-    await expect(send()).resolves.toBe('sent');
+    await expect(send()).resolves.toBe('held');
     expect(mockInitialize).toHaveBeenCalledTimes(1);
     expect(mockGetOrCreate).toHaveBeenCalledWith('chat-new', PORT);
     expect(mockSendMessage).toHaveBeenCalledTimes(1);

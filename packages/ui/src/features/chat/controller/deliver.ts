@@ -33,7 +33,7 @@ export interface Delivery {
   readonly quiet?: boolean;
 }
 
-export function bubbleOf({ id, chat, key, at, message, maybe }: OutboxRecord, queueing = false): PendingUserMessage {
+function bubbleOf({ id, chat, key, at, message, maybe }: OutboxRecord, queueing = false): PendingUserMessage {
   return {
     ...{ clientId: id, chatId: chat, idempotencyKey: key, createdAt: at, status: 'pending', text: '', ...message },
     ...(queueing && { queueing }),

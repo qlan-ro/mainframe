@@ -13,7 +13,7 @@ import { mfToast } from '@/lib/toast';
  * 'held': its session's outbox has it, so the notes can go; it says "Sent" itself once the agent has it. 'no-session'
  * and 'read-only' (a delegated task's chat): nothing was sent, so every note and draft stays.
  */
-export type SendReviewOutcome = 'held' | 'no-session' | 'read-only' | 'empty';
+type SendReviewOutcome = 'held' | 'no-session' | 'read-only' | 'empty';
 
 export function useSendReview() {
   const port = useDaemonPort();

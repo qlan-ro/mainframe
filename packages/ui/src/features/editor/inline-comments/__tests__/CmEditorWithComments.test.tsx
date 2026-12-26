@@ -39,7 +39,7 @@ function typeNote(line: number, text: string, save = false) {
 
 beforeEach(() => {
   mockSendReview.mockReset();
-  mockSendReview.mockResolvedValue('sent');
+  mockSendReview.mockResolvedValue('held');
 });
 
 describe('CmEditorWithComments', () => {
