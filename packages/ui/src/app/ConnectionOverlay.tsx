@@ -1,59 +1,22 @@
-/**
- * The window-state overlay: boot ("Starting up…"), daemon reconnect, and the
- * host of DaemonUnreachableBody via the children slot.
- *
- * Not a dialog on purpose — it must render before providers exist, is never
- * dismissable, and sits above every Radix layer. Built on v2 tokens with a
- * stock indeterminate Progress; the spinner uses Tailwind's own spin/pulse.
- */
 import React from 'react';
 import ReactDOM from 'react-dom';
 import { Progress } from '@/components/ui/progress';
 
-const DEFAULT_TITLE = 'Reconnecting to daemon…';
-const DEFAULT_SUBTITLE = 'Your sessions are safe. Work resumes automatically the moment the connection is back.';
-
 interface ConnectionOverlayProps {
   open: boolean;
-  /** Covers the nearest positioned ancestor instead of the window. */
-  embedded?: boolean;
-  /** Overlay heading. Defaults to the reconnect copy. */
-  title?: string;
-  /** Secondary line under the heading. Defaults to the reconnect copy. */
-  subtitle?: string;
-  /** Card `data-testid` (so the boot/"starting" variant can keep its own hook). */
-  testId?: string;
-  /**
-   * Optional body override. When provided, renders this node instead of the
-   * default spinner card. The scrim container is still applied.
-   * Use this slot to inject DaemonUnreachableBody or similar surfaces.
-   */
-  children?: React.ReactNode;
+  title: string;
+  subtitle: string;
+  testId: string;
 }
 
-export function ConnectionOverlay({
-  open,
-  embedded = false,
-  title = DEFAULT_TITLE,
-  subtitle = DEFAULT_SUBTITLE,
-  testId = 'connection-overlay',
-  children,
-}: ConnectionOverlayProps): React.ReactElement | null {
-  // A plain conditional render is safe here — this is not a Radix modal, so
-  // there is no pointer-events cleanup to miss.
+export function ConnectionOverlay({ open, ...props }: ConnectionOverlayProps): React.ReactElement | null {
   if (!open) return null;
-
-  const inner = children != null ? children : <Card title={title} subtitle={subtitle} testId={testId} />;
-
-  const body = (
-    <div className="absolute inset-0 z-[11000] flex items-center justify-center bg-background/60 backdrop-blur-[10px] backdrop-saturate-125">
-      {inner}
-    </div>
+  return ReactDOM.createPortal(
+    <div className="fixed inset-0 z-[11000] flex items-center justify-center bg-background/60 backdrop-blur-[10px] backdrop-saturate-125">
+      <Card {...props} />
+    </div>,
+    document.body,
   );
-
-  if (embedded) return body;
-
-  return ReactDOM.createPortal(<div className="fixed inset-0 z-[11000]">{body}</div>, document.body);
 }
 
 function Card({ title, subtitle, testId }: { title: string; subtitle: string; testId: string }): React.ReactElement {
