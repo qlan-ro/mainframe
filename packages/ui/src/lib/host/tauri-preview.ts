@@ -123,12 +123,6 @@ export function mountTauriPreview(container: HTMLElement, url: string, _opts?: P
         unlisten?.();
       };
     },
-    startRegionSelect: (): Promise<void> =>
-      enqueue(() =>
-        preview.previewEval(tabId, `window.__mfRegionSelectInstall && window.__mfRegionSelectInstall('${tabId}')`),
-      ),
-    cancelRegionSelect: (): Promise<void> =>
-      enqueue(() => preview.previewEval(tabId, `window.__mfRegionSelectCancel && window.__mfRegionSelectCancel()`)),
     onRegionSelect: (cb: (result: RegionSelectResult) => void): Unsubscribe => {
       let unlisten: (() => void) | null = null;
       let disposed = false;

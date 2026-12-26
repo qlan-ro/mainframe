@@ -30,6 +30,7 @@ export function ForkHistory({ createdAt, children }: { createdAt: number; childr
         <Button
           variant="ghost"
           size="sm"
+          data-testid="fork-history-toggle"
           className="my-1 text-muted-foreground"
           aria-expanded={expanded}
           disabled={searching}

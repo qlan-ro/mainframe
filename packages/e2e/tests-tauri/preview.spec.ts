@@ -208,9 +208,8 @@ test.describe('§preview — running lifecycle', () => {
   test('region-capture completes and opens the annotation popover (needs native region-select result)', async () => {
     test.skip(
       true,
-      'TODO(tauri-native): handle.startRegionSelect() resolves in browser mode but handle.onRegionSelect ' +
-        'never fires (no native completion event) — regionSelectActive gets stuck true with no reachable ' +
-        'follow-up UI to assert. Real region selection + capture needs the native webview.',
+      'TODO(tauri-native): a dragged region arrives only through handle.onRegionSelect(), which never ' +
+        'fires in browser mode. Real region selection + capture needs the native webview.',
     );
   });
 

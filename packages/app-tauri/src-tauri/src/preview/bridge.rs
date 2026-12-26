@@ -5,13 +5,11 @@
 ///       default browser via the `plugin:preview-bridge|open_external` Tauri command.
 ///   (b) Expose `window.__mfInspectInstall()` and `window.__mfInspectCancel()`
 ///       that the `PreviewInstance` React component calls (via `preview_eval`)
-///       to toggle the element-picker. The picker posts its result back via
-///       `window.__TAURI_INTERNALS__.invoke('plugin:preview-bridge|inspect_result', {...})`.
-///   (c) Expose `window.__mfRegionSelectInstall(tabId)` and
-///       `window.__mfRegionSelectCancel()` for drag-rectangle region capture.
-///       Posts `{ tabId, region: {x,y,w,h} }` (or `region: null` on cancel/Escape)
-///       via `window.__TAURI_INTERNALS__.invoke('plugin:preview-bridge|region_result', {...})`.
-///   (d) Navigation tracking — reports `location.href` once on full-page load and
+///       to toggle the picker. It posts a picked element, or a null selector on Escape, via
+///       `window.__TAURI_INTERNALS__.invoke('plugin:preview-bridge|inspect_result', {...})`,
+///       and a dragged region or the whole page (Enter) as `{ tabId, region: {x,y,w,h} }` via
+///       `window.__TAURI_INTERNALS__.invoke('plugin:preview-bridge|region_result', {...})`.
+///   (c) Navigation tracking — reports `location.href` once on full-page load and
 ///       patches `history.pushState`/`replaceState` + listens to `popstate`/
 ///       `hashchange` for SPA in-page navigation. De-duped against the last
 ///       reported URL. Posts `{ tabId, url }` via
@@ -146,71 +144,7 @@ pub const BRIDGE_JS: &str = r#"
     removeInspect();
   };
 
-  // (c) Region-select picker — drag a rectangle; posts {tabId, region} back.
-  var _regionOverlay = null;
-  var _regionCleanup = null;
-  function removeRegion() {
-    if (_regionCleanup) { _regionCleanup(); _regionCleanup = null; }
-    if (_regionOverlay) { _regionOverlay.remove(); _regionOverlay = null; }
-  }
-  window.__mfRegionSelectInstall = function (tabId) {
-    window.__mfPreviewTabId = tabId;
-    removeRegion();
-    var overlay = document.createElement('div');
-    Object.assign(overlay.style, {
-      position: 'fixed', inset: '0', zIndex: '2147483646',
-      cursor: 'crosshair', background: 'rgba(0,0,0,0.05)',
-    });
-    var sel = document.createElement('div');
-    Object.assign(sel.style, {
-      position: 'fixed', border: '2px solid #3b82f6',
-      background: 'rgba(59,130,246,0.2)', pointerEvents: 'none', display: 'none',
-    });
-    overlay.appendChild(sel);
-    document.body.appendChild(overlay);
-    _regionOverlay = overlay;
-    var start = null;
-    function geom(e) {
-      var x = Math.min(start.x, e.clientX), y = Math.min(start.y, e.clientY);
-      return { x: x, y: y, w: Math.abs(e.clientX - start.x), h: Math.abs(e.clientY - start.y) };
-    }
-    function finish(region) {
-      removeRegion();
-      window.__TAURI_INTERNALS__.invoke('plugin:preview-bridge|region_result', {
-        result: { tabId: window.__mfPreviewTabId || '', region: region },
-      });
-    }
-    function onDown(e) {
-      start = { x: e.clientX, y: e.clientY };
-      sel.style.left = start.x + 'px'; sel.style.top = start.y + 'px';
-      sel.style.width = '0px'; sel.style.height = '0px'; sel.style.display = 'block';
-    }
-    function onMove(e) {
-      if (!start) return;
-      var g = geom(e);
-      sel.style.left = g.x + 'px'; sel.style.top = g.y + 'px';
-      sel.style.width = g.w + 'px'; sel.style.height = g.h + 'px';
-    }
-    function onUp(e) {
-      if (!start) { finish(null); return; }
-      var g = geom(e);
-      finish(g.w > 0 && g.h > 0 ? g : null);
-    }
-    function onKey(e) { if (e.key === 'Escape') finish(null); }
-    overlay.addEventListener('mousedown', onDown);
-    overlay.addEventListener('mousemove', onMove);
-    overlay.addEventListener('mouseup', onUp);
-    document.addEventListener('keydown', onKey, true);
-    _regionCleanup = function () {
-      overlay.removeEventListener('mousedown', onDown);
-      overlay.removeEventListener('mousemove', onMove);
-      overlay.removeEventListener('mouseup', onUp);
-      document.removeEventListener('keydown', onKey, true);
-    };
-  };
-  window.__mfRegionSelectCancel = function () { removeRegion(); };
-
-  // (d) Navigation tracking — report URL changes so the address bar reflects
+  // (c) Navigation tracking — report URL changes so the address bar reflects
   // them (two-way). Full-document loads: this script re-runs on every load, so
   // report location.href once at injection. SPA in-page nav: patch history +
   // listen to popstate/hashchange. De-dupe against the last reported URL.

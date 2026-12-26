@@ -42,7 +42,6 @@ export const handle = {
   capture: vi.fn(() => Promise.resolve(new Uint8Array())),
   startInspect: vi.fn(() => Promise.resolve()),
   onInspect: vi.fn(() => () => {}),
-  startRegionSelect: vi.fn(() => Promise.resolve()),
   onRegionSelect: vi.fn(() => () => {}),
   onNavigate: vi.fn(() => () => {}),
   refit: vi.fn(),
