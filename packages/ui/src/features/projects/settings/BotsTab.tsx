@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps } from 'react';
+import { lazy, Suspense, useState, type ComponentProps } from 'react';
 import { PlusIcon } from 'lucide-react';
 import type { BotDirectory, Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,6 @@ import { refreshSharedBots, useSharedBotList, type BotList } from '../../shared-
 import { refreshBots, useOpenBot } from '../bot-directory';
 import { NewBotDialog } from '../NewBotDialog';
 import { MacBotsLink } from '../placement/MacBotsLink';
-import { useProjectSettings } from '../project-settings-store';
 import { BotDialogs, type Asked } from './BotDialogs';
 import { BotMenu, CoordinatorMenu } from './BotMenu';
 import type { BotRow } from './bot-rows';
@@ -97,19 +96,6 @@ function useOpenRow(projectId: string) {
   };
 }
 
-/** Brings the coordinator's settings into view when the project's header asks for them. */
-function useCoordinatorTarget(ready: boolean) {
-  const target = useRef<HTMLButtonElement>(null);
-  const { coordinatorAsked, coordinatorShown } = useProjectSettings();
-  useEffect(() => {
-    if (!coordinatorAsked || !ready) return;
-    target.current?.scrollIntoView({ block: 'center' });
-    target.current?.focus();
-    coordinatorShown();
-  }, [coordinatorAsked, coordinatorShown, ready]);
-  return target;
-}
-
 function useChanged(projectId: string, reload: () => void) {
   const port = useDaemonPort();
   return (row: BotRow) => {
@@ -128,7 +114,6 @@ function Bots(props: Props & { scope?: Scope; audience?: Audience; list?: BotLis
   const coordinator = rows.find((row) => row.kind === 'coordinator');
   const others = rows.filter((row) => row.kind !== 'coordinator');
   const shareable = others.flatMap((row) => (row.kind === 'private' && row.bot ? [row.bot] : []));
-  const settings = useCoordinatorTarget(!!coordinator);
   const changed = useChanged(project.id, reload);
   const menu = { role: waiting ? ('unknown' as const) : access?.project.role, ask };
   const isShared = !!(access || waiting);
@@ -143,7 +128,6 @@ function Bots(props: Props & { scope?: Scope; audience?: Audience; list?: BotLis
           origin={origin}
           handsOut={others.some((row) => row.kind === 'private')}
           menu={<CoordinatorMenu {...menu} row={coordinator} />}
-          firstRef={settings}
         />
       )}
       <OtherBots

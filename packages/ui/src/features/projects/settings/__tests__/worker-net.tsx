@@ -48,7 +48,7 @@ export function resetNet() {
   confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p', workerId: 'studio' }, 'sp');
   usePlacement.setState(readPlacement(), true);
   resetBotDirectories();
-  useProjectSettings.setState({ projectId: 'p', tab: 'bots', coordinatorAsked: false });
+  useProjectSettings.setState({ projectId: 'p', tab: 'bots' });
   useAdaptersStore.setState({ byId: { claude } as never });
   setActiveDaemon({ id: 'local', kind: 'local', label: 'This Mac', baseUrl: 'http://127.0.0.1:1', token: null });
   Object.assign(net, {
