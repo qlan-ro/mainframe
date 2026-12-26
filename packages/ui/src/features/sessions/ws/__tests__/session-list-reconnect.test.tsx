@@ -110,7 +110,7 @@ it.each([
   ['a gate that opened', WAITING, 'needs-you'],
   ['a run that ended', ENDED, 'idle'],
 ])('shows %s while the socket was down, and forgets what it held for a removed session', async (_what, now, status) => {
-  // A paired daemon: one on this machine is not asked (`useHeldQueuePrune`).
+  // A paired daemon: one on this machine is not asked (`useOutboxUpkeep`).
   const local = getActiveDaemon();
   setActiveDaemon({ ...local, id: 'paired', kind: 'remote' });
   onTestFinished(() => setActiveDaemon(local));

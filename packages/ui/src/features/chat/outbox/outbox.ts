@@ -12,6 +12,7 @@ import { onWorkersForgotten } from '@/lib/unsent-shelf';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { useCloudAccount } from '@/features/cloud/account';
 import { erase, PREFIX, read, readAll, write } from './disk';
+import { importHeldQueue } from './import-held-queue';
 import { orphaned, parsed, type OutboxRecord, type OutboxState } from './record';
 import { alone, liveWindows, openWindow, thisWindow } from './windows';
 
@@ -210,6 +211,7 @@ export async function adoptOrphans(): Promise<void> {
 /** This window starts. Resolves how many records were too old to keep. */
 export async function openOutbox(): Promise<number> {
   openWindow();
+  importHeldQueue(accountOf);
   const found = readAll();
   const old = found.filter((record) => Date.now() - record.at > KEPT_MS);
   for (const { id } of old) erase(id);

@@ -54,7 +54,7 @@ import { pickArchiveFallback } from '../view-model/session-fallback';
 import { reconcileDraftHandoff } from './reconcile-draft-handoff';
 import { createSessionListRouter } from './session-list-router';
 import { useGhostChatPrune } from './use-ghost-chat-prune';
-import { useHeldQueuePrune } from './use-held-queue-prune';
+import { useOutboxUpkeep } from './use-outbox-upkeep';
 import { useSavedWorkspacePrune } from './use-saved-workspace-prune';
 import { useBootAutoSelect } from './use-boot-auto-select';
 
@@ -259,6 +259,6 @@ export function useSessionListRouter(): void {
   useGhostChatPrune(items, threads);
 
   // Held messages of sessions removed while this client was away.
-  useHeldQueuePrune();
+  useOutboxUpkeep();
   useSavedWorkspacePrune(port);
 }

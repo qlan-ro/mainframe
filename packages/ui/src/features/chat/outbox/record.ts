@@ -18,10 +18,7 @@ export interface SubmittedDraft {
 export type OutboxState = 'sending' | 'failed' | 'uncertain' | 'asking' | 'returned' | 'placed' | 'accepted';
 
 /** What goes out. `clientId`, `chatId` and `idempotencyKey` are the record's own. */
-export type OutgoingMessage = Omit<
-  PendingUserMessage,
-  'clientId' | 'chatId' | 'idempotencyKey' | 'status' | 'createdAt'
->;
+type OutgoingMessage = Omit<PendingUserMessage, 'clientId' | 'chatId' | 'idempotencyKey' | 'status' | 'createdAt'>;
 
 export interface OutboxRecord {
   readonly id: string;

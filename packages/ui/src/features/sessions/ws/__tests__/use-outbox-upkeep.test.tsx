@@ -29,7 +29,7 @@ import { ApiRequestError } from '@/lib/api/http';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { handoffDraft, stashedChats } from '@/features/chat/runtime/draft-stash';
 import { forgetWorkers } from '@/lib/unsent-shelf';
-import { useHeldQueuePrune } from '../use-held-queue-prune';
+import { useOutboxUpkeep } from '../use-outbox-upkeep';
 
 const LOCAL = getActiveDaemon();
 const PAIRED = { ...LOCAL, id: 'paired', kind: 'remote' as const };
@@ -54,7 +54,7 @@ beforeEach(() => {
 it('drops the held rows of gone sessions, on opening and on every reconnect, and keeps the others', async () => {
   hold('gone');
   hold('here');
-  renderHook(() => useHeldQueuePrune());
+  renderHook(() => useOutboxUpkeep());
   await act(async () => {});
   expect(heldChats()).toEqual(['here']);
 
@@ -71,7 +71,7 @@ it('drops the half-written messages of gone sessions, on this machine’s daemon
   for (const daemon of [LOCAL, PAIRED]) {
     setActiveDaemon(daemon);
     for (const id of ['gone', 'here', '__LOCALID_1']) handoffDraft(id, { text: id, attachments: [] });
-    renderHook(() => useHeldQueuePrune());
+    renderHook(() => useOutboxUpkeep());
     await act(async () => {});
     expect(stashedChats()).toEqual(['here', '__LOCALID_1']);
     cleanup();
@@ -95,7 +95,7 @@ it.each<[why: string, asked: boolean, arrange: () => void]>([
   hold('gone');
   arrange();
   const held = heldChats();
-  renderHook(() => useHeldQueuePrune());
+  renderHook(() => useOutboxUpkeep());
   await act(async () => {});
   expect(chatExists).toHaveBeenCalledTimes(asked ? 1 : 0);
   expect(heldChats()).toEqual(held);

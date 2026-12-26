@@ -21,7 +21,7 @@ Do not look for an assistant-ui answer to transcript code.
 
 - The chat runtime is `useExternalStoreRuntime` fed by a per-chat controller. Not AssistantTransport.
 - No app-side message cache. The daemon is the single source of truth, and the controller holds only the per-chat projection. Drift is handled by the facade's resume replay, never by a client cache, a daemon `seq` or a REST refetch.
-- A sent message that is not in yet has one owner, `composer/unsent/unsent-store.ts`, whatever sent it. `sendChatMessage` puts it there, and it leaves when the daemon has it or the person edits or removes it. The controller's pending bubble is only its picture.
+- A message the daemon does not have yet has one owner, `features/chat/outbox/`, whatever sent it and whether it failed, came back after a Stop or is being edited. Call `outbox.add` before the composer clears and send with `outboxMetadata(id)`. A record leaves only when the daemon shows it has the message, when the person removes it, or when the message box it went back to is sent or cleared. Rows, bubbles and the phone only show records; none keeps a copy.
 - An optimistic send reconciles by the `messageId` in its `session/prompt` answer, never by text, count or time.
 
 ## Architecture

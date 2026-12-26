@@ -108,6 +108,33 @@ it('drops what is older than 90 days at start and says how many', async () => {
   expect(onDisk()).not.toContain('old');
 });
 
+it('takes over what the version before held, in its state and under its key', async () => {
+  const row = (id: string, second: number, over: object = {}) => ({
+    ...{
+      messageId: id,
+      content: `text ${id}`,
+      timestamp: `2026-12-20T10:00:0${second}.000Z`,
+      daemon: LOCAL.id,
+      ...over,
+    },
+  });
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26') });
+  const rows = [
+    row('stopped', 1, { attachmentIds: ['a1'] }),
+    row('refused', 2, { refused: 'the session is not running.' }),
+    row('cut-off', 3, { claim: { by: 'w', press: 'p', at: 1, started: true }, idempotencyKey: 'key-3' }),
+  ];
+  localStorage.setItem('mf:held-queue', JSON.stringify({ state: { byChat: { c: rows } }, version: 1 }));
+  await openOutbox();
+  vi.useRealTimers();
+  expect(recordsOf('c')).toMatchObject([
+    { id: 'stopped', state: 'returned', message: { text: 'text stopped', attachmentIds: ['a1'] } },
+    { id: 'refused', state: 'failed', reason: 'the session is not running.' },
+    { id: 'cut-off', state: 'uncertain', key: 'key-3' },
+  ]);
+  expect(localStorage.getItem('mf:held-queue')).toBeNull();
+});
+
 it('keeps a message past the size limit in memory, says it is not saved, and evicts nothing for it', () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   keep('c', 'first');

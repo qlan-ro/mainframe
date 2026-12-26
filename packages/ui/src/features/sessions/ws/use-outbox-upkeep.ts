@@ -1,5 +1,5 @@
 /**
- * useHeldQueuePrune: a client that was offline (or not running) when a chat was
+ * useOutboxUpkeep: a client that was offline (or not running) when a chat was
  * deleted or its project removed got no `chat.ended` for it. On every connect it
  * asks about each chat it holds messages for, queued or half-written, and forgets the ones the daemon no
  * longer has.
@@ -41,7 +41,7 @@ function forgetGoneChats(): void {
   for (const chatId of held) void forgetIfGone(chatId, daemon);
 }
 
-export function useHeldQueuePrune(): void {
+export function useOutboxUpkeep(): void {
   const port = useDaemonPort();
   useEffect(() => startReconciling(port), [port]);
   useEffect(() => {
