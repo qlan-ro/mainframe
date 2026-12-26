@@ -81,7 +81,7 @@ it.each([
   expect(screen.queryByText('Save instructions')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: choice }));
   expect(instructions()).toHaveValue(text);
-  if (!sent) return expect(screen.queryByText('Save instructions')).toBeNull();
+  if (!sent) return expect(screen.getByText('Save instructions')).toBeDisabled();
   fake.save.mockResolvedValueOnce({ ...directory, revision: 5, projectInstructions: sent });
   fireEvent.click(screen.getByText('Save instructions'));
   await screen.findByText('Saved');

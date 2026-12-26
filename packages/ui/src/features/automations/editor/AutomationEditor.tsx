@@ -85,7 +85,7 @@ function EditorBody({
         automationId={editor.existing?.id}
         issues={issues}
       />
-      <h3 className="mb-2 text-title font-semibold">Steps</h3>
+      <h3 className="mb-2 text-label font-medium text-muted-foreground">Steps</h3>
       <Recipe
         steps={draft.definition.steps}
         onChange={(steps) => updateDraft((d) => ({ ...d, definition: applyStepsEdit(d.definition, steps, catalog) }))}

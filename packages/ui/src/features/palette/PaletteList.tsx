@@ -100,7 +100,6 @@ export function PaletteList({
       <Results {...{ limited, notice, loading, empty, rows, parsed, confirm, failed, retry }} />
       <Footer
         parsed={parsed}
-        onClose={onClose}
         switchMode={(value) => {
           change(value);
           input.current?.focus();
@@ -156,31 +155,24 @@ function Results({
     </CommandList>
   );
 }
-function Footer({
-  parsed,
-  onClose,
-  switchMode,
-}: Pick<Props, 'parsed' | 'onClose'> & { switchMode: (value: string) => void }) {
+
+/** The signs, which a click types too. */
+function Footer({ parsed, switchMode }: Pick<Props, 'parsed'> & { switchMode: (value: string) => void }) {
+  if (parsed.mode === 'archived') return null;
   return (
     <div data-testid="search-palette-footer" className="flex items-center gap-1 border-t px-2 py-1">
-      {parsed.mode !== 'archived' &&
-        modes.map(([prefix, label]) => (
-          <Button
-            key={prefix}
-            variant="ghost"
-            size="xs"
-            className="text-muted-foreground"
-            onClick={() => {
-              switchMode(prefix + parsed.term);
-            }}
-          >
-            <kbd>{prefix}</kbd>
-            {label}
-          </Button>
-        ))}
-      <Button variant="ghost" size="xs" className="ml-auto text-muted-foreground" onClick={onClose}>
-        Close
-      </Button>
+      {modes.map(([prefix, label]) => (
+        <Button
+          key={prefix}
+          variant="ghost"
+          size="xs"
+          className="text-muted-foreground"
+          onClick={() => switchMode(prefix + parsed.term)}
+        >
+          <kbd className="rounded-[4px] bg-code-surface px-1 font-mono text-xs/[15px]">{prefix}</kbd>
+          {label}
+        </Button>
+      ))}
     </div>
   );
 }

@@ -125,7 +125,7 @@ test.describe('§files-tree — workspace Files sidebar', () => {
 
     // Boot: workspace unlit → no strip, no panel. Light the surface first —
     // the strip's Files button is the sidebar's one docked trigger now (the
-    // toolbar toggle is gone; the palette's "Toggle files" covers the
+    // toolbar toggle is gone; the palette's "Show or hide files" covers the
     // workspace-hidden case via the toggle-workspace-files intent).
     await expect(pane).toHaveCount(0);
     await page.getByTestId('surface-rail-workspace').click();

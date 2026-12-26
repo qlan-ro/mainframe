@@ -88,7 +88,7 @@ it('downloads again on Try again, and still says why when there is no connection
   await screen.findByRole('button', { name: 'Update failed' });
   menu();
   fireEvent.click(screen.getByTestId('title-bar-update-app'));
-  expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent('Downloading… 0%');
+  expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent('Downloading…0%');
   await waitFor(() => expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent('Failed: no connection'));
   expect(download).toHaveBeenCalledTimes(2);
   expect(check).not.toHaveBeenCalled();

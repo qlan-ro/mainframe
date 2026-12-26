@@ -109,7 +109,7 @@ describe('RepairSheet', () => {
     const { getByTestId, findByText } = render(<RepairSheet visible server={SERVER} onClose={vi.fn()} />);
     fireEvent.change(getByTestId('repair-address'), { target: { value: 'https://new.example/' } });
     fireEvent.change(getByTestId('pair-code-input-hidden'), { target: { value: 'BAD123' } });
-    await findByText('Invalid code');
+    await findByText(/This code didn’t work/);
     expect(useServersStore.getState().servers).toEqual([SERVER]);
     fireEvent.change(getByTestId('pair-code-input-hidden'), { target: { value: 'NEW123' } });
     await waitFor(() => expect(useServersStore.getState().activeId).toBe('uuid'));
@@ -132,7 +132,11 @@ describe('RepairSheet', () => {
 
     fireEvent.change(getByTestId('pair-code-input-hidden'), { target: { value: 'ABC123' } });
 
-    await waitFor(() => expect(getByTestId('repair-sheet-error').textContent).toBe('Invalid code'));
+    await waitFor(() =>
+      expect(getByTestId('repair-sheet-error').textContent).toBe(
+        'This code didn’t work. Check it, or generate a new one.',
+      ),
+    );
     expect(getByTestId('repair-sheet-submit')).toHaveTextContent('Try again');
     expect(onClose).not.toHaveBeenCalled();
   });

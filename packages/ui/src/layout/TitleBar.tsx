@@ -1,5 +1,6 @@
 import { useSidebar } from '@/components/ui/sidebar';
 import { TitleBarActions } from './TitleBarActions';
+import { UpdateButton } from './UpdateButton';
 import { UI_SCALE_FACTORS, useTheme } from '@/store/theme';
 import { isTauriRuntime } from '@/lib/host/detect';
 import { TitleBarButton } from './TitleBarButton';
@@ -30,7 +31,7 @@ export function TitleBar() {
   );
 }
 
-/** Leads the main column's header. With the sidebar hidden it carries the surface switcher and the updates too. */
+/** Leads the main column's header. With the sidebar hidden only the updates stay beside it, so the name has the room. */
 export function SidebarToggle({ inside = false }: { inside?: boolean }) {
   const { open, toggleSidebar } = useSidebar();
   const inset = useTrafficLightInset();
@@ -46,7 +47,7 @@ export function SidebarToggle({ inside = false }: { inside?: boolean }) {
       >
         <SidebarLeftGlyph size={16} />
       </TitleBarButton>
-      {!open && <TitleBarActions />}
+      {!open && <UpdateButton />}
     </div>
   );
 }

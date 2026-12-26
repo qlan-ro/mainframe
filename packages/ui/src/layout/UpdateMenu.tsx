@@ -1,6 +1,6 @@
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Spinner } from '@/components/ui/spinner';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { Download, RefreshCw, Settings, TriangleAlert, Clock } from 'lucide-react';
 import type { ProviderCliStatus, UpdateStatus } from '@qlan-ro/mainframe-types';
 import {
@@ -19,17 +19,18 @@ import { restartLosses } from '@/features/chat/runtime/restart-losses';
 import { updateProviderCli } from '@/lib/api/cli-update';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { TitleBarButton } from './TitleBarButton';
-import { updateFailure } from './update-failure';
+import { UpdateAppRows, DownloadRing, type Restart } from './UpdateAppRows';
 
 interface Props {
   app: UpdateStatus;
   clis: ProviderCliStatus[];
-  restart: { busy: number | null; unreachable: boolean; waiting: boolean; setWaiting: (value: boolean) => void };
+  restart: Restart;
   onAppAction: () => void;
 }
 
 type TriggerProps = Pick<Props, 'app' | 'clis' | 'restart'> & {
-  failed: boolean;
+  /** How many updates failed. */
+  failed: number;
   nameOf: (id: string) => string;
 };
 function Trigger({ app, clis, restart, failed, nameOf }: TriggerProps) {
@@ -53,7 +54,7 @@ function Trigger({ app, clis, restart, failed, nameOf }: TriggerProps) {
         : n === 0
           ? 'Restarting soon'
           : 'Restart pending, ' + n + (n === 1 ? ' session left' : ' sessions left');
-  if (failed && !waiting) label = 'Update failed';
+  if (failed && !waiting) label = failed === 1 ? 'Update failed' : failed + ' updates failed';
   return (
     <DropdownMenuTrigger asChild>
       <TitleBarButton testId="title-bar-update" label={label} className="relative">
@@ -81,91 +82,6 @@ function Trigger({ app, clis, restart, failed, nameOf }: TriggerProps) {
   );
 }
 
-function DownloadRing({ percent }: { percent: number }) {
-  return (
-    <svg viewBox="0 0 20 20" className="size-4 -rotate-90 fill-none stroke-current" strokeWidth="2">
-      <circle cx="10" cy="10" r="8" opacity=".2" />
-      <circle cx="10" cy="10" r="8" pathLength="100" strokeDasharray={percent + ' 100'} className="text-primary" />
-    </svg>
-  );
-}
-
-function appLabels(app: UpdateStatus, busy: boolean) {
-  switch (app.state) {
-    case 'available':
-      return { action: 'Download', detail: 'Version ' + app.version };
-    case 'downloaded':
-      return { action: busy ? 'Restart now' : 'Restart', detail: 'Version ' + app.version };
-    case 'error':
-      return { action: 'Try again', detail: updateFailure(app.message) };
-    case 'downloading':
-      return { action: '', detail: 'Downloading… ' + Math.round(app.percent) + '%' };
-    default:
-      return { action: '', detail: '' };
-  }
-}
-
-const QUIT_TO_FINISH = 'Can’t check for running sessions. Quit and reopen Mainframe to finish the update.';
-
-function WaitRow({ restart, sessions, told }: Pick<Props, 'restart'> & { sessions: string; told: object }) {
-  const { busy, waiting, setWaiting } = restart;
-  return (
-    <DropdownMenuItem
-      data-testid="title-bar-update-wait"
-      {...told}
-      onSelect={(event) => {
-        event.preventDefault();
-        setWaiting(!waiting);
-      }}
-    >
-      <Clock />
-      <span>
-        {waiting ? 'Don’t restart' : 'Restart when sessions finish'}
-        <span className="block text-xs text-muted-foreground">
-          {busy === null ? 'Waiting for this Mac' : busy ? sessions + ' left' : 'Restarting soon'}
-        </span>
-      </span>
-    </DropdownMenuItem>
-  );
-}
-
-function AppRows({ app, restart, onAppAction, losses }: Omit<Props, 'clis'> & { losses?: string }) {
-  const { busy, unreachable, waiting } = restart;
-  const ready = app.state === 'downloaded';
-  const sessions = busy + ' ' + (busy === 1 ? 'session' : 'sessions');
-  const { detail, action } = appLabels(app, !!busy);
-  const unknown = ready && busy === null;
-  const lossesId = useId();
-  const told = ready && losses ? { 'aria-describedby': lossesId } : {};
-  return (
-    <>
-      {ready && losses && (
-        <p id={lossesId} data-testid="title-bar-update-losses" className="px-2.5 py-1 text-xs text-warning">
-          {losses}
-        </p>
-      )}
-      {ready && (busy || waiting) ? <WaitRow restart={restart} sessions={sessions} told={told} /> : null}
-      <DropdownMenuItem
-        data-testid="title-bar-update-app"
-        {...told}
-        disabledReason={unknown ? (unreachable ? QUIT_TO_FINISH : 'Waiting for this Mac') : undefined}
-        disabled={app.state === 'downloading'}
-        onSelect={(event) => {
-          event.preventDefault();
-          onAppAction();
-        }}
-      >
-        {ready ? <RefreshCw /> : app.state === 'error' ? <TriangleAlert className="text-fail!" /> : <Download />}
-        <span className="flex-1">
-          Mainframe<span className="block text-xs text-muted-foreground">{detail}</span>
-          {ready && !!busy && <span className="block text-xs text-muted-foreground">{'Stops ' + sessions}</span>}
-        </span>
-        {!unknown && <span className="text-xs text-primary">{action}</span>}
-      </DropdownMenuItem>
-    </>
-  );
-}
-
 function providerSettings(id: string) {
   useSettingsStore.getState().setSelectedProvider(id);
   openSettings('providers');
@@ -183,7 +99,8 @@ function CliRow({ cli, name, error, report }: CliRowProps) {
   const running = starting || cli.update?.state === 'running';
   const failed = cli.update?.state === 'failed';
   const settings = failed || !cli.canUpdate;
-  const action = running ? 'Updating…' : settings ? 'See why' : error ? 'Try again' : 'Update';
+  const manual = !cli.canUpdate || cli.update?.permissionDenied;
+  const action = running ? '' : settings ? (manual ? 'See how' : 'See why') : error ? 'Try again' : 'Update';
   let detail = (cli.installedVersion ?? '?') + ' → ' + (cli.latestVersion ?? '?');
   if (!cli.canUpdate) detail += ' · update manually';
   if (error) detail = 'Failed: the update didn’t start';
@@ -191,6 +108,7 @@ function CliRow({ cli, name, error, report }: CliRowProps) {
     detail = cli.update?.permissionDenied
       ? 'Failed: needs an administrator'
       : 'Failed: the installer reported an error';
+  if (running) detail = 'Updating…';
   function select(event: Event) {
     if (settings) return providerSettings(cli.adapterId);
     event.preventDefault();
@@ -202,8 +120,19 @@ function CliRow({ cli, name, error, report }: CliRowProps) {
       .finally(() => start(false));
   }
   return (
-    <DropdownMenuItem data-testid={'title-bar-update-cli-' + cli.adapterId} disabled={running} onSelect={select}>
-      {running ? <Spinner aria-hidden /> : failed || error ? <TriangleAlert className="text-fail!" /> : <Download />}
+    <DropdownMenuItem
+      data-testid={'title-bar-update-cli-' + cli.adapterId}
+      disabled={running}
+      className="data-disabled:opacity-100"
+      onSelect={select}
+    >
+      {running ? (
+        <Spinner aria-hidden className="text-live!" />
+      ) : failed || error ? (
+        <TriangleAlert className="text-fail!" />
+      ) : (
+        <Download />
+      )}
       <span className="min-w-0 flex-1">
         <FadeLabel>{name} CLI</FadeLabel>
         <FadeLabel className="text-xs text-muted-foreground">{detail}</FadeLabel>
@@ -218,13 +147,22 @@ export function UpdateMenu({ app, clis, ...props }: Props) {
   const adapters = useAdapters();
   const nameOf = (id: string) => adapters.find((a) => a.id === id)?.name ?? id;
   const [errors, setErrors] = useState<Record<string, boolean>>({});
-  const failed = app.state === 'error' || clis.some((c) => c.update?.state === 'failed' || errors[c.adapterId]);
+  const failed =
+    (app.state === 'error' ? 1 : 0) + clis.filter((c) => c.update?.state === 'failed' || errors[c.adapterId]).length;
+  const visible = app.state !== 'checking' && app.state !== 'not-available';
+  const restarting = app.state === 'downloaded' && (!!props.restart.busy || props.restart.waiting);
   return (
     <DropdownMenu onOpenChange={(open) => setLosses(open ? restartLosses() : undefined)}>
       <Trigger restart={props.restart} app={app} clis={clis} failed={failed} nameOf={nameOf} />
       <DropdownMenuContent align="end" className="w-80" data-testid="title-bar-update-menu">
-        <DropdownMenuLabel>Updates</DropdownMenuLabel>
-        {app.state !== 'checking' && app.state !== 'not-available' && <AppRows app={app} losses={losses} {...props} />}
+        {!restarting && <DropdownMenuLabel>Updates</DropdownMenuLabel>}
+        {visible && <UpdateAppRows app={app} losses={losses} {...props} />}
+        {restarting && !!clis.length && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Updates</DropdownMenuLabel>
+          </>
+        )}
         {clis.map((cli) => (
           <CliRow
             key={cli.adapterId}

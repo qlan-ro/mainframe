@@ -1,7 +1,6 @@
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Spinner } from '@/components/ui/spinner';
 import type { SessionCustom } from './view-model/chat-to-thread-custom';
-import { WaitingSession } from './WaitingSession';
 /**
  * The row's one trailing value (L3): what the chat is doing, otherwise where
  * it went, whose it is or its time. A status takes the time's place, so the right edge is the only
@@ -81,7 +80,7 @@ function Value({ move, waitingReason, failed, state, offline, updatedAt, person,
   if (move === 'moving') return <Moving />;
   if (offline) return <Glyph label="Offline" icon={<CloudOffIcon aria-hidden />} />;
   if (state === 'running') return <Glyph label="Running" icon={<Spinner aria-hidden className="text-live" />} />;
-  if (state === 'needs-you') return <WaitingSession waitingReason={waitingReason} updatedAt={updatedAt} />;
+  if (state === 'needs-you') return <StateIcon state={waitingReason ?? 'needs-you'} />;
   if (failed && state === 'unread') return <StateIcon state="failed" />;
   if (state === 'unread')
     return <Glyph label="Unread" icon={<span aria-hidden className="mx-1 size-2 rounded-full bg-accent-fill" />} />;

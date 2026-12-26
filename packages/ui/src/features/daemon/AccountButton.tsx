@@ -3,7 +3,7 @@ import { Separator } from '@/components/ui/separator';
 import { SectionHeader } from '@/components/ui/section-header';
 import { useReconnectPhase } from '@/app/ConnectionStatusContext';
 import { useState } from 'react';
-import { Check, CircleAlert, CircleUserRound, Cloud, Plus } from 'lucide-react';
+import { Check, CircleAlert, CircleUserRound, Cloud, CloudOff, Plus } from 'lucide-react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
@@ -33,7 +33,13 @@ function useIdentity() {
   const restoring = useCloudAccount((s) => s.restoring);
   const saved = useKnownCloud((s) => s.known?.profile);
   const ended = !!saved && !profile && !restoring;
-  return { name: profile?.name ?? (restoring ? saved?.name : undefined), ended, restoring };
+  return {
+    name: profile?.name ?? (restoring ? saved?.name : undefined),
+    /** Whose sign-in ended. */
+    past: ended ? saved.name : undefined,
+    ended,
+    restoring,
+  };
 }
 
 function WorkerChoices({
@@ -165,18 +171,19 @@ function useProblems(actions: ReturnType<typeof useAccountActions>, { ended, nam
   const { target } = useActiveDaemon();
   const status = statusOf(target.id);
   const workers = actions.registry.daemons;
-  const problems: { text: string; fix: () => void }[] = [];
-  if (ended) problems.push({ text: 'Sign in again', fix: cloudConfigured() ? actions.signIn : settings });
+  const problems: { text: string; offline?: boolean; fix: () => void }[] = [];
+  if (ended) problems.push({ text: 'Sign in again…', fix: cloudConfigured() ? actions.signIn : settings });
   const phase = useReconnectPhase();
   if (status === 'unreachable' && phase === 'offline')
-    problems.push({ text: target.label + ' is offline', fix: settings });
+    problems.push({ text: target.label + ' is offline', offline: true, fix: settings });
   if (status === 'needs-repair' && !workers.some((d) => d.id === target.id))
-    problems.push({ text: 'Pair ' + target.label + ' again', fix: settings });
+    problems.push({ text: 'Pair ' + target.label + ' again…', fix: settings });
   for (const worker of workers) {
     if (statusOf(worker.id) === 'needs-repair')
-      problems.push({ text: 'Pair ' + worker.label + ' again', fix: () => actions.choose(worker, true) });
+      problems.push({ text: 'Pair ' + worker.label + ' again…', fix: () => actions.choose(worker, true) });
   }
-  const issue = problems.length > 1 ? { text: problems.length + ' things need you', fix: settings } : problems[0];
+  const issue =
+    problems.length > 1 ? { text: problems.length + ' things need you', offline: false, fix: settings } : problems[0];
   const label = [
     'Account and workers',
     name ?? (!ended && cloudConfigured() ? 'Signed out' : null),
@@ -200,7 +207,7 @@ export function AccountButton({ selected }: { selected: boolean }) {
           onClick={issue.fix}
           className="order-first w-full justify-start text-xs"
         >
-          <CircleAlert className="text-warning" />
+          {issue.offline ? <CloudOff className="text-muted-foreground" /> : <CircleAlert className="text-warning" />}
           <FadeLabel tooltip={label}>{issue.text}</FadeLabel>
         </Button>
       )}
@@ -216,7 +223,7 @@ export function AccountButton({ selected }: { selected: boolean }) {
               aria-pressed={selected}
               className={cn('text-muted-foreground', selected && 'bg-chrome-chip hover:bg-chrome-chip')}
             >
-              <Avatar name={identity.name} />
+              <Avatar name={identity.name ?? identity.past} signedOut={!identity.name} />
               <span className="sr-only" aria-label={DAEMON_STATUS[status].label} />
             </Button>
           </PopoverTrigger>
@@ -228,11 +235,14 @@ export function AccountButton({ selected }: { selected: boolean }) {
   );
 }
 
-function Avatar({ name }: { name?: string }) {
+function Avatar({ name, signedOut }: { name?: string; signedOut: boolean }) {
   return name ? (
     <span
       data-testid="sidebar-account-initial"
-      className="flex size-5 items-center justify-center rounded-full bg-accent-fill text-xs font-semibold text-primary-foreground"
+      className={cn(
+        'flex size-5 items-center justify-center rounded-full text-xs font-semibold',
+        signedOut ? 'bg-muted text-muted-foreground ring-1 ring-border' : 'bg-accent-fill text-primary-foreground',
+      )}
     >
       {Array.from(name)[0]?.toUpperCase()}
     </span>

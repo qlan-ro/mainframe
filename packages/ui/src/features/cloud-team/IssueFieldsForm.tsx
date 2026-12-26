@@ -8,9 +8,16 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Segmented } from '@/components/ui/segmented';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ISSUE_STATUS_LABELS, memberLabel, nameOrYou, UNASSIGNED, type IssueStatus } from './cloud-errors';
+
+const STATUSES = (Object.keys(ISSUE_STATUS_LABELS) as IssueStatus[]).map((id) => ({
+  id,
+  label: ISSUE_STATUS_LABELS[id],
+  testId: `cloud-issues-edit-status-${id}`,
+}));
 
 export function IssueFieldsForm({
   byline,
@@ -105,24 +112,16 @@ export function IssueFieldsForm({
       })}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
-          <Label htmlFor="cloud-issues-edit-status">Status</Label>
-          <Select value={status} disabled={saving || changed} onValueChange={(v) => onStatusChange(v as IssueStatus)}>
-            <SelectTrigger
-              id="cloud-issues-edit-status"
-              className="w-full"
-              aria-label="Status"
-              data-testid="cloud-issues-edit-status"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(ISSUE_STATUS_LABELS).map(([id, name]) => (
-                <SelectItem key={id} value={id}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Label>Status</Label>
+          <Segmented
+            label="Status"
+            className="justify-self-start"
+            options={STATUSES}
+            value={status}
+            disabled={saving || changed}
+            onChange={onStatusChange}
+            testId="cloud-issues-edit-status"
+          />
           {note('status')}
         </div>
         <div className="grid gap-1.5">

@@ -94,6 +94,7 @@ async function firstMessage(thread: string) {
   });
   comment('Check the name');
   await press('composer-branch-picker');
+  fireEvent.change(screen.getByTestId('composer-branch-search'), { target: { value: 'feature' } });
   await press('composer-branch-worktree-feature');
   expect(getDraftConfig(thread)?.worktreePath).toBe('/tree');
   expect(toast.info.mock.lastCall?.[0]).toBe('Draft changed');

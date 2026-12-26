@@ -1,4 +1,5 @@
 import { FadeLabel } from '@/components/ui/fade-label';
+import { cn } from '@/lib/utils';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useUnreadStore } from '@/store/unread-store';
 import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
@@ -50,9 +51,16 @@ export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelec
           <FadeLabel className={`flex-1 ${mono ? 'font-mono' : ''}`}>{row.title}</FadeLabel>
           {row.sub && <FadeLabel className="max-w-[40%] text-meta text-muted-foreground">{row.sub}</FadeLabel>}
           {(row.status || row.tag) && (
-            <span className="shrink-0 text-meta text-muted-foreground">{row.status ?? row.tag}</span>
+            <span
+              className={cn(
+                'shrink-0 text-meta text-muted-foreground',
+                row.status && 'flex size-5 items-center justify-center rounded-sm bg-muted font-mono',
+              )}
+            >
+              {row.status ?? row.tag}
+            </span>
           )}
-          {row.custom && (
+          {row.custom && !row.tag && (
             <SessionRowTrailing
               rowKey={row.id}
               offline={false}
@@ -66,7 +74,7 @@ export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelec
         </span>
         {row.preview && (
           <FadeLabel className="text-meta text-muted-foreground">
-            {row.preview.speaker} · <Snippet {...row.preview} />
+            {row.preview.speaker}: <Snippet {...row.preview} />
           </FadeLabel>
         )}
       </div>

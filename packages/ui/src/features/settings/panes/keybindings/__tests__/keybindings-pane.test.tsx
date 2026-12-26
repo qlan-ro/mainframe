@@ -20,15 +20,15 @@ it('asks again when another window moves the chord before confirmation', () => {
 
   const prompt = () => screen.getByTestId(`settings-keybinding-conflict-${targetId}`);
   const confirm = () => fireEvent.click(screen.getByTestId(`settings-keybinding-steal-${targetId}`));
-  expect(prompt()).toHaveTextContent('Already Find in chat');
+  expect(prompt()).toHaveTextContent('Already Find in this chat');
 
   const overrides: Overrides = { 'chat.find': null, 'chat.stop': chord };
   localStorage.setItem('mf:keybindings', JSON.stringify({ version: 0, state: { overrides } }));
-  expect(prompt()).toHaveTextContent('Already Find in chat');
+  expect(prompt()).toHaveTextContent('Already Find in this chat');
 
   confirm();
   expect(useKeybindingsStore.getState().overrides).toEqual(overrides);
-  expect(prompt()).toHaveTextContent('Already Stop the turn and all sub-agents');
+  expect(prompt()).toHaveTextContent('Already Stop the agent and its sub-agents');
 
   confirm();
   expect(useKeybindingsStore.getState().overrides).toEqual({

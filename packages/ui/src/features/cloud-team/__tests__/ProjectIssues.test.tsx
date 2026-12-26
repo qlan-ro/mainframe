@@ -87,8 +87,7 @@ describe('ProjectIssues', () => {
       /^Olivia.*Looks good to me\.$/,
     );
 
-    await user.click(screen.getByTestId('cloud-issues-edit-status'));
-    await user.click(await screen.findByRole('option', { name: 'In progress' }));
+    await user.click(screen.getByRole('radio', { name: 'In progress' }));
     await user.click(screen.getByTestId('cloud-issues-edit-assignee'));
     expect(await screen.findByRole('option', { name: 'James (you)' })).toBeVisible();
     await user.click(await screen.findByRole('option', { name: 'Unassigned' }));
@@ -189,7 +188,7 @@ describe('ProjectIssues', () => {
     await user.click(await screen.findByRole('button', { name: 'Use theirs' }));
     expect(await screen.findByTestId('cloud-issues-read-title')).toHaveTextContent('Revised launch');
     expect(screen.getByTestId('cloud-issues-read-description')).toHaveTextContent('Verify dates');
-    expect(screen.getByTestId('cloud-issues-edit-status')).toHaveTextContent('Done');
+    expect(screen.getByRole('radio', { name: 'Done' })).toBeChecked();
     expect(updateIssue).toHaveBeenLastCalledWith(ownerProject.id, sampleIssue.id, {
       description: 'Verify dates',
       revision: 4,
@@ -224,7 +223,7 @@ describe('ProjectIssues', () => {
         revision: 5,
       }),
     );
-    expect(screen.getByTestId('cloud-issues-edit-status')).toHaveTextContent('In progress');
+    expect(screen.getByRole('radio', { name: 'In progress' })).toBeChecked();
     expect(screen.queryByTestId('cloud-issues-conflict')).toBeNull();
   });
 

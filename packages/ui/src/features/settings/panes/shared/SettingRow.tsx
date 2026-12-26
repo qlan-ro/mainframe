@@ -54,8 +54,9 @@ function clickSwitch(event: React.MouseEvent<HTMLDivElement>) {
   currentTarget.querySelector<HTMLButtonElement>('button[role=switch]')?.click();
 }
 
-const OPENS =
-  'relative isolate before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-md hover:before:bg-sidebar-accent';
+const HOVER = 'relative isolate before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-md';
+const OPENS = 'hover:before:bg-sidebar-accent';
+const SWITCHES = 'hover:has-[button[role=switch]:enabled]:before:bg-sidebar-accent';
 
 /** One setting: its name and a line of help on the left, its control on the right. A wide
  *  control moves below the text when they no longer fit side by side. */
@@ -69,7 +70,8 @@ export function SettingRow(props: SettingRowProps) {
       data-testid={testId}
       className={cn(
         'group group/row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3',
-        onOpen && OPENS,
+        (onOpen || props.htmlFor) && HOVER,
+        onOpen ? OPENS : props.htmlFor && SWITCHES,
       )}
     >
       <div className="min-w-0 flex-1 basis-40">

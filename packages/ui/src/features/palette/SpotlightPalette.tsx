@@ -82,7 +82,7 @@ function SearchBody(props: BodyProps) {
   });
   const conversation = useConversations(archived ? '' : term, history?.rows, revision);
   const pick = useConversationPick(showChat);
-  const rows = [...results.rows, ...conversationRows(conversation.matches, term, projectNames, pick)];
+  const rows = [...results.rows, ...conversationRows(conversation.matches, { term, projects: projectNames }, pick)];
   const reason = history?.failed ? 'The worker didn’t answer' : conversation.notices.join(' ');
   const notice = reason ? (
     <div className="px-3">
@@ -122,10 +122,11 @@ function FilesBody(props: BodyProps) {
 function PaletteBody({ picker, archived, onClose }: { picker: boolean; archived: boolean; onClose: () => void }) {
   const [query, setQuery] = useState('');
   const [initialPicker] = useState(picker);
+  const { projectId, projectName } = useActiveIdentity();
   const files = initialPicker && !query.startsWith('>') && !query.startsWith('@');
   const parsed: ParsedQuery = archived
     ? { mode: 'archived', term: query.trim(), chip: 'Archived', placeholder: 'Search by name or project…' }
-    : parseQuery(files && !query.startsWith('#') ? '#' + query : query);
+    : parseQuery(files && !query.startsWith('#') ? '#' + query : query, projectId && projectName);
   const Body = files ? FilesBody : SearchBody;
   return <Body query={query} setQuery={setQuery} parsed={parsed} onClose={onClose} />;
 }

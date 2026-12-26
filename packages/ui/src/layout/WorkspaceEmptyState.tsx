@@ -236,7 +236,7 @@ export function WorkspaceEmptyState() {
         className="max-h-full w-[min(300px,100%)] gap-0 overflow-hidden border-0 bg-transparent py-0 shadow-none ring-0"
       >
         <div className="flex min-h-0 flex-col overflow-y-auto">
-          <h3 className="mb-2 ml-2 text-control/[1.45] font-semibold">Open in the workspace</h3>
+          <h3 className="mb-2 ml-2 text-label font-medium text-muted-foreground">Open in the workspace</h3>
           <RunRows />
           <Separator className="my-1" />
           <FileRows />

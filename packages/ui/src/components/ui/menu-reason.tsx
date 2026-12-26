@@ -15,7 +15,11 @@ export function useMenuReason(children: ReactNode, reason?: string) {
     children: (
       <>
         {children}
-        <span id={id} aria-hidden="true" className="basis-full text-xs font-normal wrap-anywhere">
+        <span
+          id={id}
+          aria-hidden="true"
+          className="basis-full text-xs font-normal wrap-anywhere [svg:first-child~&]:pl-6.5"
+        >
           {reason}
         </span>
       </>

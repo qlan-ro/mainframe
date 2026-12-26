@@ -28,20 +28,30 @@ const GROUP_ORDER: readonly ShortcutGroup[] = ['Sessions', 'Chat', 'Workspace', 
 
 function ShortcutRow({ binding, isMac }: { binding: EffectiveBinding; isMac: boolean }) {
   const { entry, chord } = binding;
+  // The Mac menu bar owns ⌘W, so no binding holds it.
+  const keys = isMac && entry.id === 'sessions.tab-next' ? ['⌘W'] : [];
+  if (chord !== null) keys.push(renderEntryChord({ ...entry, chord }, isMac));
   return (
     <div
       data-testid={`shortcuts-cheat-sheet-row-${entry.id}`}
       className="flex items-center justify-between gap-3 rounded-sm px-2 py-1"
     >
       <FadeLabel className="flex-1 text-row">{entry.label}</FadeLabel>
-      {chord === null ? (
+      {!keys.length ? (
         // An unassigned action still earns a row: it is a thing you can bind,
         // and hiding it would make the cheat sheet disagree with Settings.
         <span className="shrink-0 text-meta/[1.45] text-muted-foreground">Unassigned</span>
       ) : (
-        <kbd className="shrink-0 rounded-[4px] border bg-queue-well px-[5px] py-px font-sans text-title text-ink-secondary">
-          {renderEntryChord({ ...entry, chord }, isMac)}
-        </kbd>
+        <span className="flex shrink-0 gap-1">
+          {keys.map((key) => (
+            <kbd
+              key={key}
+              className="rounded-[4px] border bg-queue-well px-[5px] py-px font-sans text-title text-ink-secondary"
+            >
+              {key}
+            </kbd>
+          ))}
+        </span>
       )}
     </div>
   );
@@ -91,11 +101,6 @@ export function ShortcutsCheatSheet({ entries = SHORTCUTS, dev = import.meta.env
           {sections.map(({ group, rows }) => (
             <section key={group} aria-label={group} data-testid={`shortcuts-cheat-sheet-group-${group.toLowerCase()}`}>
               <SectionHeader>{group}</SectionHeader>
-              {isMac && group === 'Sessions' && rows.some(({ entry }) => entry.id === 'sessions.tab-next') && (
-                <div className="flex justify-between px-2 py-1 text-body">
-                  Previous chat or close focused workspace tab<kbd className="font-sans text-title">⌘W</kbd>
-                </div>
-              )}
               {rows.map((binding) => (
                 <ShortcutRow key={binding.entry.id} binding={binding} isMac={isMac} />
               ))}

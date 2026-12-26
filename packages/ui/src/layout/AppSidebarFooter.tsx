@@ -2,6 +2,7 @@ import { useReconnectPhase } from '@/app/ConnectionStatusContext';
 /** The sidebar's footer (D61, D67), the same under every view: usage, Settings and the account. */
 import { lazy, Suspense } from 'react';
 import { Settings } from 'lucide-react';
+import { Spinner } from '@/components/ui/spinner';
 import { AccountButton } from '@/features/daemon/AccountButton';
 import { openSettings } from '@/features/settings/open-settings';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
@@ -20,7 +21,8 @@ export function AppSidebarFooter() {
     <div data-testid="sidebar-footer" className="flex h-12 shrink-0 items-center gap-1 px-2">
       <div className="min-w-0 flex-1">
         {phase === 'retrying' ? (
-          <span role="status" className="text-meta text-muted-foreground">
+          <span role="status" className="flex items-center gap-1.5 px-1.5 text-meta text-muted-foreground">
+            <Spinner aria-hidden className="size-3.5" />
             Reconnecting…
           </span>
         ) : (

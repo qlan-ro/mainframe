@@ -16,7 +16,11 @@ import {
   type RefObject,
   type KeyboardEvent,
 } from 'react';
-import { ComposerPrimitive, INTERNAL } from '@assistant-ui/react';
+import { ComposerPrimitive, INTERNAL, useAuiState } from '@assistant-ui/react';
+import { chordHint } from '@/features/shortcuts/chord-hint';
+import { useIndexHintsStore } from '@/features/shortcuts/index-hints';
+import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
+import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
 import { useBotMentions } from './bot-mentions';
 import { composerCame, leavesFocus } from '@/features/sessions/navigation-turn';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -147,6 +151,26 @@ function ChipFieldFallback({ placeholder }: { placeholder: string }) {
   );
 }
 
+/** The key that comes here, after the placeholder while ⌘ is held. */
+function FocusKey({ placeholder }: { placeholder: string }) {
+  const chord = useKeybindingsStore(() => chordHint('chat.focus-composer'));
+  const revealed = useIndexHintsStore((s) => s.revealed);
+  const empty = useAuiState((s) => !s.composer.text);
+  const side = useSideChatScope() !== null;
+  const key = chord?.replace(/^(⌘|Ctrl\+)/, '');
+  if (!revealed || !empty || side || !placeholder || !key || key === chord) return null;
+  return (
+    <div
+      aria-hidden
+      data-testid="chat-composer-focus-key"
+      className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-1.5 px-1 pt-0.5 text-composer-input"
+    >
+      <span className="invisible min-w-0 truncate">{placeholder}</span>
+      <kbd className="shrink-0 rounded-sm bg-tooltip px-1 font-sans text-meta text-tooltip-foreground">{key}</kbd>
+    </div>
+  );
+}
+
 export function ComposerField({
   bridge,
   textareaRef,
@@ -173,6 +197,7 @@ export function ComposerField({
       <>
         <ComposerHighlight />
         <CommandArgument />
+        <FocusKey placeholder={placeholder} />
         <ComposerInputField
           textareaRef={textareaRef}
           onKeyDown={onKeyDown}
@@ -186,6 +211,7 @@ export function ComposerField({
   return (
     <Suspense fallback={<ChipFieldFallback placeholder={placeholder} />}>
       <CommandArgument chips />
+      <FocusKey placeholder={placeholder} />
       <ComposerAutofocus.Provider value={textareaFocused ?? (autoFocus && !unfocused)}>
         <LazyComposerLexicalField bridge={bridge} placeholder={placeholder} onEnter={onEnter} onShiftTab={onShiftTab} />
       </ComposerAutofocus.Provider>

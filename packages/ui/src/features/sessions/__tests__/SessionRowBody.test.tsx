@@ -101,7 +101,8 @@ it('says why a session failed and since when, instead of its last answer', () =>
   const failedAt = new Date(Date.now() - 5 * 60_000).toISOString();
   const item = rowItem('failed', { failedAt, failureReason: 'The usage limit was reached.', lastAnswer: 'Earlier' });
   render(<SessionActivity custom={item.custom} unread />);
-  expect(screen.getByText('Failed').parentElement).toHaveTextContent('Failed · 5m');
+  expect(screen.getByText('Failed')).toBeVisible();
+  expect(screen.getByText('5 min ago')).toBeVisible();
   expect(screen.getByText('The usage limit was reached.')).toBeVisible();
   expect(screen.queryByText('Earlier')).toBeNull();
 });
