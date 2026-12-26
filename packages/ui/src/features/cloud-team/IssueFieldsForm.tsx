@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { AlertTriangleIcon } from 'lucide-react';
 import type { CloudIssue, CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -20,6 +21,8 @@ export function IssueFieldsForm({
   onDescriptionChange,
   onStatusChange,
   onAssigneeChange,
+  changed,
+  onCancel,
   onSave,
 }: {
   title: string;
@@ -33,33 +36,44 @@ export function IssueFieldsForm({
   onDescriptionChange: (value: string) => void;
   onStatusChange: (value: IssueStatus) => void;
   onAssigneeChange: (value: string) => void;
+  changed: boolean;
+  onCancel: () => void;
   onSave: () => void;
 }) {
+  const [editing, setEditing] = useState<'title' | 'description'>();
   const hasCurrentAssignee = assigneeId === UNASSIGNED || members.some((m) => m.membershipId === assigneeId);
   return (
     <div className="grid gap-3">
-      <Label className="grid gap-1.5">
-        Title
-        <Input
-          value={title}
-          disabled={saving}
-          data-testid="cloud-issues-edit-title"
-          onChange={(event) => onTitleChange(event.target.value)}
-        />
-      </Label>
-      <Label className="grid gap-1.5">
-        Description
-        <Textarea
-          value={description}
-          disabled={saving}
-          data-testid="cloud-issues-edit-description"
-          onChange={(event) => onDescriptionChange(event.target.value)}
-        />
-      </Label>
+      {(['title', 'description'] as const).map((key) => {
+        const value = key === 'title' ? title : description;
+        const Field = key === 'title' ? Input : Textarea;
+        const change = key === 'title' ? onTitleChange : onDescriptionChange;
+        return editing === key ? (
+          <Field
+            key={key}
+            autoFocus
+            aria-label={key}
+            value={value}
+            disabled={saving}
+            data-testid={'cloud-issues-edit-' + key}
+            onChange={(e) => change(e.target.value)}
+          />
+        ) : (
+          <button
+            key={key}
+            data-testid={'cloud-issues-read-' + key}
+            disabled={saving}
+            className="text-left text-sm whitespace-pre-wrap wrap-anywhere rounded hover:bg-muted focus-visible:focus-line"
+            onClick={() => setEditing(key)}
+          >
+            {value || 'Add description'}
+          </button>
+        );
+      })}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
           <Label htmlFor="cloud-issues-edit-status">Status</Label>
-          <Select value={status} disabled={saving} onValueChange={(v) => onStatusChange(v as IssueStatus)}>
+          <Select value={status} disabled={saving || changed} onValueChange={(v) => onStatusChange(v as IssueStatus)}>
             <SelectTrigger
               id="cloud-issues-edit-status"
               className="w-full"
@@ -79,7 +93,7 @@ export function IssueFieldsForm({
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="cloud-issues-edit-assignee">Assignee</Label>
-          <Select value={assigneeId} disabled={saving} onValueChange={onAssigneeChange}>
+          <Select value={assigneeId} disabled={saving || changed} onValueChange={onAssigneeChange}>
             <SelectTrigger
               id="cloud-issues-edit-assignee"
               className="w-full"
@@ -105,12 +119,28 @@ export function IssueFieldsForm({
           {saveError}
         </p>
       )}
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        {changed && (
+          <Button
+            data-testid="cloud-issues-edit-cancel"
+            variant="outline"
+            disabled={saving}
+            onClick={() => {
+              onCancel();
+              setEditing(undefined);
+            }}
+          >
+            Cancel
+          </Button>
+        )}
         <Button
           type="button"
           size="sm"
-          disabled={!title.trim() || saving}
-          onClick={onSave}
+          disabled={!changed || !title.trim() || saving}
+          onClick={() => {
+            onSave();
+            setEditing(undefined);
+          }}
           data-testid="cloud-issues-edit-save"
         >
           {saving ? 'Saving…' : 'Save changes'}
@@ -138,6 +168,7 @@ export function ConflictBanner({
       <AlertTriangleIcon />
       <AlertTitle>This task changed while you were editing</AlertTitle>
       <AlertDescription className="grid gap-2">
+        <p className="whitespace-pre-wrap wrap-anywhere">{latest.description}</p>
         <p>
           Latest revision ({latest.revision}): “{latest.title}” · {ISSUE_STATUS_LABELS[latest.status]} ·{' '}
           {memberNameByMembership(members, latest.assigneeId)}

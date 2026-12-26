@@ -86,14 +86,13 @@ describe('ProjectIssues', () => {
     await user.click(await screen.findByRole('option', { name: 'In progress' }));
     await user.click(screen.getByTestId('cloud-issues-edit-assignee'));
     await user.click(await screen.findByRole('option', { name: 'Unassigned' }));
-    await user.click(screen.getByTestId('cloud-issues-edit-save'));
-
-    expect(api.updateIssue).toHaveBeenCalledWith(ownerProject.id, sampleIssue.id, {
-      title: sampleIssue.title,
-      description: sampleIssue.description,
+    expect(api.updateIssue).toHaveBeenNthCalledWith(1, ownerProject.id, sampleIssue.id, {
       status: 'in_progress',
-      assigneeId: null,
       revision: sampleIssue.revision,
+    });
+    expect(api.updateIssue).toHaveBeenNthCalledWith(2, ownerProject.id, sampleIssue.id, {
+      assigneeId: null,
+      revision: 3,
     });
 
     const input = screen.getByTestId('cloud-issues-comment-input');
@@ -135,6 +134,7 @@ describe('ProjectIssues', () => {
       />,
     );
 
+    await user.click(await screen.findByTestId('cloud-issues-read-title'));
     const titleInput = await screen.findByTestId('cloud-issues-edit-title');
     await user.clear(titleInput);
     await user.type(titleInput, 'My edited title');
@@ -146,11 +146,42 @@ describe('ProjectIssues', () => {
 
     await user.click(screen.getByTestId('cloud-issues-conflict-overwrite'));
     await waitFor(() => expect(screen.queryByTestId('cloud-issues-conflict')).toBeNull());
-    expect(updateIssue).toHaveBeenLastCalledWith(
-      ownerProject.id,
-      sampleIssue.id,
-      expect.objectContaining({ title: 'My edited title', revision: 5 }),
+    expect(updateIssue).toHaveBeenLastCalledWith(ownerProject.id, sampleIssue.id, {
+      title: 'My edited title',
+      revision: 5,
+    });
+  });
+
+  it('keeps a teammate’s status when saving a description from an older revision', async () => {
+    const user = userEvent.setup();
+    const latest = { ...sampleIssue, status: 'in_progress', revision: 5 };
+    const updateIssue = vi
+      .fn()
+      .mockRejectedValueOnce(new CloudError(409, 'stale_revision', 'Changed'))
+      .mockResolvedValueOnce({ ...latest, description: 'New details', revision: 6 });
+    const api = createMockCloudApi({ updateIssue, issue: vi.fn().mockResolvedValue(latest) });
+    render(
+      <ProjectIssues
+        api={api}
+        project={ownerProject}
+        issues={[sampleIssue]}
+        onChanged={vi.fn()}
+        openIssueId={sampleIssue.id}
+      />,
     );
+    await user.click(await screen.findByTestId('cloud-issues-read-description'));
+    const description = await screen.findByTestId('cloud-issues-edit-description');
+    await user.clear(description);
+    await user.type(description, 'New details');
+    await user.click(screen.getByTestId('cloud-issues-edit-save'));
+    await waitFor(() =>
+      expect(updateIssue).toHaveBeenLastCalledWith(ownerProject.id, sampleIssue.id, {
+        description: 'New details',
+        revision: 5,
+      }),
+    );
+    expect(screen.getByTestId('cloud-issues-edit-status')).toHaveTextContent('In progress');
+    expect(screen.queryByTestId('cloud-issues-conflict')).toBeNull();
   });
 
   it('shows the comments written meanwhile when a conflict is settled with the latest version', async () => {
@@ -165,7 +196,7 @@ describe('ProjectIssues', () => {
     const api = createMockCloudApi({
       comments,
       updateIssue: vi.fn().mockRejectedValue(new CloudError(409, 'stale_revision', 'This issue changed.')),
-      issue: vi.fn().mockResolvedValue({ ...sampleIssue, status: 'in_progress', revision: 5 }),
+      issue: vi.fn().mockResolvedValue({ ...sampleIssue, title: 'Their edit', status: 'in_progress', revision: 5 }),
     });
     render(
       <ProjectIssues
@@ -178,6 +209,7 @@ describe('ProjectIssues', () => {
     );
     await screen.findByText('No comments yet.');
 
+    await user.click(await screen.findByTestId('cloud-issues-read-title'));
     await user.type(await screen.findByTestId('cloud-issues-edit-title'), ' now');
     await user.click(screen.getByTestId('cloud-issues-edit-save'));
     await user.click(await screen.findByTestId('cloud-issues-conflict-reload'));
