@@ -29,7 +29,7 @@ const TOUR_STEPS: readonly TourStep[] = [
     action: 'Show workers',
   },
 ];
-export const TOUR_STEP_COUNT = TOUR_STEPS.length;
+
 export function resolveTourPlan(hasAnchor: (target: TourStep['target']) => boolean): TourStep[] {
   return TOUR_STEPS.filter((step) => hasAnchor(step.target));
 }

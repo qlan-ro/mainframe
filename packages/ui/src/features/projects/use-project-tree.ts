@@ -1,3 +1,4 @@
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
@@ -69,7 +70,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
       },
       isFailed: (item) => outcomes?.get(item.remoteId ?? item.id)?.failed === true,
       isUnread: (item) => isSessionUnread(item, unread),
-      isOffline: () => !connected,
+      isOffline: () => !connected && getActiveDaemon().kind === 'remote',
       active: shown,
       held,
       guest: guest?.row,

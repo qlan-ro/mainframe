@@ -33,7 +33,7 @@ const view = (state: ConnectionState, onPage = false) => (
       <ConnectionStatusProvider value={{ state, daemonStatus: 'ok' }}>
         <Registry />
         <TranscriptCoverProvider page={null} shown={onPage}>
-          <OfflineWorker />
+          <OfflineWorker key={String(onPage)} />
         </TranscriptCoverProvider>
       </ConnectionStatusProvider>
     </DaemonPortProvider>
@@ -58,6 +58,8 @@ it.each([LOCAL, STUDIO])('warns only after ten seconds offline on $label', async
     expect(screen.queryByRole('status')).toBeNull();
     act(() => vi.advanceTimersByTime(1));
     expect(screen.getByRole('status')).toHaveTextContent(target.label);
+    rerender(view('disconnected', true));
+    expect(screen.getByRole('status')).toHaveTextContent(target.kind === 'local' ? /send when/i : /won’t send/i);
     if (target.kind === 'remote') {
       vi.useRealTimers();
       fireEvent.click(screen.getByTestId('daemon-unreachable-switchlocal'));

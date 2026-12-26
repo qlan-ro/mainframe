@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { ConnectionState } from './useConnectionState';
 
 export interface ConnectionStatus {
@@ -8,7 +8,16 @@ export interface ConnectionStatus {
 
 const ConnectionStatusContext = createContext<ConnectionStatus | null>(null);
 
-export const ConnectionStatusProvider = ConnectionStatusContext.Provider;
+const ReconnectPhase = createContext<'online' | 'retrying' | 'offline'>('online');
+
+export function ConnectionStatusProvider({ value, children }: { value: ConnectionStatus; children: ReactNode }) {
+  const phase = useOutage(value.state === 'disconnected');
+  return (
+    <ConnectionStatusContext.Provider value={value}>
+      <ReconnectPhase.Provider value={phase}>{children}</ReconnectPhase.Provider>
+    </ConnectionStatusContext.Provider>
+  );
+}
 
 export function useConnectionStatus(): ConnectionStatus {
   const ctx = useContext(ConnectionStatusContext);
@@ -28,7 +37,10 @@ export function useIsConnected(): boolean {
 }
 
 export function useReconnectPhase() {
-  const lost = useConnectionLost();
+  return useContext(ReconnectPhase);
+}
+
+function useOutage(lost: boolean) {
   const [long, setLong] = useState(false);
   if (!lost && long) setLong(false);
   useEffect(() => {

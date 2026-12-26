@@ -167,6 +167,7 @@ export function ProjectHeader({ group, foldable, openHome, showBots, startSessio
               variant="ghost"
               size="icon-xs"
               data-testid={`project-more-${group.id}`}
+              aria-haspopup="menu"
               aria-label={`More for ${name}`}
               onClick={(e) => {
                 const button = e.currentTarget;

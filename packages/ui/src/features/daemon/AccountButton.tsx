@@ -1,3 +1,4 @@
+import { useReconnectPhase } from '@/app/ConnectionStatusContext';
 import { useState } from 'react';
 import { Check, CircleAlert, CircleUserRound, Plus } from 'lucide-react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
@@ -158,7 +159,9 @@ function useProblems(actions: ReturnType<typeof useAccountActions>, { ended, nam
   const workers = actions.registry.daemons;
   const problems: { text: string; fix: () => void }[] = [];
   if (ended) problems.push({ text: 'Sign in again', fix: cloudConfigured() ? actions.signIn : settings });
-  if (status === 'unreachable') problems.push({ text: target.label + ' is offline', fix: settings });
+  const phase = useReconnectPhase();
+  if (status === 'unreachable' && phase === 'offline')
+    problems.push({ text: target.label + ' is offline', fix: settings });
   if (status === 'needs-repair' && !workers.some((d) => d.id === target.id))
     problems.push({ text: 'Pair ' + target.label + ' again', fix: settings });
   for (const worker of workers) {

@@ -75,6 +75,7 @@ function SessionRowInner({
   const outcome = useUnreadStore((s) => s.outcomes?.get(item.remoteId ?? item.id));
   const elsewhere = useIsSelectionElsewhere(item.remoteId ?? item.id);
   const [isRenaming, setIsRenaming] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const actions = useRowActions(item);
   // Captured on right-click so the menu's Tags action anchors the popover at the
@@ -152,6 +153,10 @@ function SessionRowInner({
           onContextMenu={(e) => {
             menuPoint.current = { x: e.clientX, y: e.clientY };
           }}
+          onFocus={() => setFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
+          }}
           onMouseEnter={() => setHovered(true)}
           onMouseLeave={() => setHovered(false)}
         >
@@ -186,7 +191,7 @@ function SessionRowInner({
                     offline={offline}
                     projectName={projectName}
                     actionsSlot={
-                      hovered ? (
+                      hovered || focused ? (
                         <RowHoverActions
                           pinned={custom.pinned}
                           temporary={custom.temporary}

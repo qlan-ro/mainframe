@@ -128,6 +128,7 @@ function useIsPicked(session: Session): boolean {
 
 export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session: Session }) {
   const { item, workerId } = session;
+  const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const picked = useIsPicked(session);
@@ -138,6 +139,10 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
       <SidebarMenuItem
         className="@container/row"
         data-active={picked || undefined}
+        onFocus={() => setFocused(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
+        }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
       >
@@ -172,7 +177,7 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
             </FadeLabel>
           )}
           <span className="sr-only">{`, ${where},`}</span>
-          {hovered && !row.offline && !renaming && (
+          {(hovered || focused) && !row.offline && !renaming && (
             <RowHoverActions
               pinned={item.custom.pinned}
               temporary={item.custom.temporary}
@@ -189,7 +194,7 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
             updatedAt={row.updatedAt}
             moved={item.custom.moved}
             projectId={item.custom.projectId}
-            yieldsToActions={hovered && !row.offline}
+            yieldsToActions={(hovered || focused) && !row.offline}
           />
         </SidebarMenuButton>
       </SidebarMenuItem>

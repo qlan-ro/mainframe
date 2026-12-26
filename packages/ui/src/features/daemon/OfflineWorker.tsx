@@ -35,7 +35,7 @@ export function OfflineWorker() {
   if (kind === 'remote') return <OfflineStrip label={label} onSwitchLocal={switchLocal} />;
   return (
     <p role="status" className="px-3 py-1 text-meta text-muted-foreground">
-      This Mac is offline. Reconnecting…
+      This Mac is offline. Reconnecting… You can send when it’s back.
     </p>
   );
 }
