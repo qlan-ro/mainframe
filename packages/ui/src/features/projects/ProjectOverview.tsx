@@ -140,10 +140,19 @@ export function ProjectOverview({ project, directory, conversation }: Props) {
   const { needs, todos, issues, artifacts, activity } = page;
   const openArtifact = useOpenArtifact();
   const openActivity = useOpenActivity(project.id, work);
+  const unread = useUnreadStore((s) => s.unread);
+  const attention = page.sessions.some(
+    (s) => s.custom.failedAt || sessionStatus(s.custom) === 'running' || unread.has(s.remoteId ?? s.id),
+  );
   const decided = useStartingTab(project.id, {
-    found: [...todos.todos, ...(issues ?? [])].filter((t) => t.status !== 'done').length + artifacts.entries.length,
+    found:
+      [...todos.todos, ...(issues ?? [])].filter((t) => t.status !== 'done').length +
+      artifacts.entries.length +
+      needs.length +
+      page.news.length +
+      Number(attention),
     loading: todos.loading || artifacts.loading,
-    failed: todos.failed || artifacts.failed,
+    failed: todos.failed || artifacts.failed || !!page.shareFailure,
   });
   const slow = useDelayedVisible(!decided);
   // A project that turns out to be empty goes to Chat, so its empty sections would only flash by.

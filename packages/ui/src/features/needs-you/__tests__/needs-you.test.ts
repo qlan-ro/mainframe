@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { expect, it } from 'vitest';
 import type { AutomationInteractionSummary } from '@qlan-ro/mainframe-types';
 import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
@@ -85,6 +86,16 @@ const names = {
 };
 
 it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
+  [
+    'a permission on a chat that has not been opened',
+    { sessions: [session({ hasPending: true, waitingReason: 'permission', waitingText: 'Read the brief' })] },
+    [['Check the export', 'Read the brief', 'Fieldnotes']],
+  ],
+  [
+    'a plan to review',
+    { sessions: [session({ hasPending: true, waitingReason: 'plan' })] },
+    [['Check the export', 'Plan ready to review', 'Fieldnotes']],
+  ],
   [
     'a session that asks',
     { sessions: [session({ hasPending: true })] },
@@ -226,10 +237,16 @@ it('keeps a chat taken over in a project the person left off every project page'
 it('lists sessions that wait on other workers, by their own project, including offline workers', () => {
   const list = { items: [session({ hasPending: true }), session({})], projects: [{ id: 'local', name: 'Garden' }] };
   const entry = { ...list, bots: {}, unread: [], online: true } as never;
-  const workers = { here: entry, studio: entry, den: { ...list, online: false } as never };
+  const question = {
+    ...list,
+    items: [session({ hasPending: true, waitingReason: 'question', waitingText: 'Which report?' })],
+    online: true,
+  } as never;
+  const workers = { here: entry, studio: entry, desk: question, den: { ...list, online: false } as never };
   const items = needsYou({ sessions: [], elsewhere: waitingElsewhere(workers, 'here'), interactions: [] });
   expect(items.map((item) => Object.values(describeNeed(item, names)))).toEqual([
     ['Check the export', 'Waiting for you on Studio', 'Garden'],
+    ['Check the export', 'Studio · Which report?', 'Garden'],
     ['Check the export', 'Studio is offline', 'Garden'],
   ]);
   expect(neededIn(items, 'local', undefined, () => undefined)).toEqual([]);
