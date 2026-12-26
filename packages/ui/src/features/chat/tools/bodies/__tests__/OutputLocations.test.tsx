@@ -10,7 +10,7 @@ it.each([
   ['a version', 'node 22.4:1'],
 ])('leaves %s as text', (_name, text) => {
   render(<OutputLocations text={text} />);
-  expect(screen.queryByTestId('chat-output-location')).toBeNull();
+  expect(screen.queryByRole('link')).toBeNull();
 });
 
 it.each([
