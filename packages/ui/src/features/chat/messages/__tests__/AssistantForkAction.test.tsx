@@ -53,7 +53,11 @@ vi.mock('@assistant-ui/react', () => ({
   }),
   useAuiState: (selector: (s: unknown) => unknown) =>
     selector({
-      message: { id: state.messageId, status: { type: state.messageStatus } },
+      message: {
+        id: state.messageId,
+        status: { type: state.messageStatus },
+        content: [{ type: 'text', text: 'Reply' }],
+      },
       thread: { messages: state.messages, isRunning: state.threadRunning },
       threadListItem: { id: 'chat-1', remoteId: state.remoteId, custom: state.custom },
       threads: { threadItems: coordinator.items },

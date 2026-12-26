@@ -41,7 +41,7 @@ export function listedMobileSessions(
   );
 }
 
-function stateWord(reason: unknown) {
+export function stateWord(reason: unknown) {
   if (reason === 'permission') return 'Permission';
   if (reason === 'question') return 'Question';
   if (reason === 'plan') return 'Plan';
@@ -93,12 +93,8 @@ export function mobileSessionGroups(
       ),
   );
   const waiting = visible.filter(needsAttention).sort((a, b) => b.custom.updatedAt - a.custom.updatedAt);
-  const groups = arrangeSessions(
-    visible.filter((item) => !needsAttention(item)),
-    sort,
-    now,
-    projects,
-  );
+  const rest = visible.filter((item) => !needsAttention(item));
+  const groups = arrangeSessions(rest, sort, now, projects);
   if (waiting.length) groups.unshift({ label: 'Needs you', items: waiting, depths: {} });
   return groups.map(({ label, items, depths }) => ({
     label,

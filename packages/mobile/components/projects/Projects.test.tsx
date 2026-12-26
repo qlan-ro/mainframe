@@ -44,6 +44,13 @@ it('joins one project across workers: coordinator, bots, then sessions by recenc
   await waitFor(() => expect(useServersStore.getState().activeId).toBe('south'));
   await status('south', 'connected');
   expect(await screen.findByText('Transcript plan-south')).toBeVisible();
+  expect(screen.getByText('Garden · fix-south · south')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Session menu' }));
+  for (const action of ['Find in chat', 'Rename', 'Pin', 'Open in sandbox', 'Archive']) {
+    expect(screen.getByText(action)).toBeVisible();
+  }
+  await status('south', 'unreachable');
+  expect(screen.queryByText('Rename')).toBeNull();
 });
 
 it('shows a project’s five latest sessions until asked for the rest', async () => {
@@ -132,4 +139,31 @@ it('offers a way back to a worker when all are disconnected and no projects are 
   render(<ProjectsScreen />);
   fireEvent.click(await screen.findByText('Connect north'));
   expect(push).toHaveBeenCalledWith({ pathname: '/(tabs)/settings/worker/[id]', params: { id: 'north' } });
+});
+
+it('names waiting requests in both lists and gives an unlisted bot an idle state', async () => {
+  world.offline = 'south';
+  const waiting = { displayStatus: 'waiting' };
+  world.sessions = [
+    session('ideas', 'Iris', 3, { ...waiting, waitingReason: 'permission' }),
+    session('ask', 'Pick one', 2, { ...waiting, waitingReason: 'question' }),
+    session('plan', 'Review', 1, { ...waiting, waitingReason: 'plan' }),
+  ];
+  const view = render(<ProjectsScreen />);
+  for (const [id, reason] of [
+    ['ideas', 'Permission'],
+    ['ask', 'Question'],
+    ['plan', 'Plan'],
+  ] as const) {
+    expect(await screen.findByTestId('waiting-north-' + id)).toHaveTextContent(reason);
+    expect(screen.getByTestId('conversation-north-' + id)).toHaveTextContent(reason);
+  }
+  fireEvent.click(screen.getByText('Garden north'));
+  view.rerender(<ProjectScreen />);
+  expect(screen.getByTestId('conversation-north-ideas')).toHaveTextContent('Permission');
+  fireEvent.click(screen.getByTestId('nav-bar-back'));
+  view.rerender(<ProjectsScreen />);
+  fireEvent.click(screen.getByText('Personal'));
+  view.rerender(<ProjectScreen />);
+  expect(screen.getByTestId('conversation-north-aide')).toHaveTextContent('Idle');
 });

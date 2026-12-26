@@ -1,3 +1,4 @@
+import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { Worker } from '../hooks/useWorkers';
 import type { SharedProject } from './shared-bots/directory';
@@ -85,4 +86,23 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
   const ordered = [...groups.values()].sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
   for (const { rows } of ordered) rows.sort(byKindThenRecency);
   return ordered;
+}
+
+function workerOf(item: ProjectRow | SharedBot) {
+  if ('workerId' in item) return { title: item.name, id: item.workerId, label: item.workerName || item.workerId };
+  const { server } = item.worker;
+  return { title: item.conversation.title, id: server.workerId ?? server.id, label: server.label };
+}
+
+export function projectWorker(group: ProjectGroup, item: ProjectRow | SharedBot) {
+  const { title, id, label } = workerOf(item);
+  const shared = group.shared.flatMap((entry) => [...entry.bots, ...entry.removed]);
+  let duplicate = false;
+  for (const other of [...group.rows, ...shared]) {
+    const peer = workerOf(other);
+    if (peer.title !== title || peer.id === id) continue;
+    if (peer.label === label) return id;
+    duplicate = true;
+  }
+  return duplicate ? label : undefined;
 }

@@ -110,6 +110,8 @@ it('validates message actions including the optional bookmark command', () => {
     bookmark: { id: '1', label: 'Bookmark turn' },
   };
   expect(decode(event)).toMatchObject(event);
+  expect(decode({ ...event, action: 'copy' })).toMatchObject({ action: 'copy' });
+  expect(decode({ ...event, action: 'unknown' })).toBeUndefined();
   expect(decode({ ...event, bookmark: undefined })).toMatchObject({ text: event.text });
   expect(decode({ ...event, chatId: undefined })).toBeUndefined();
   expect(decode({ ...event, markdown: 42 })).toBeUndefined();

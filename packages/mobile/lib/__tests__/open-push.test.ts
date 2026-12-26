@@ -7,7 +7,8 @@ const asked = vi.hoisted(() => [] as string[]);
 const alert = vi.hoisted(() => vi.fn());
 const switched = vi.hoisted(() => vi.fn(async (_id: string) => {}));
 vi.mock('expo-router', () => ({ router: nav }));
-vi.mock('react-native', () => ({ Alert: { alert }, Platform: { OS: 'ios' } }));
+const platform = vi.hoisted(() => ({ OS: 'ios', Version: 0 }));
+vi.mock('react-native', () => ({ Alert: { alert }, Platform: platform }));
 vi.mock('../auth', () => ({ ensureAuthReady: async () => {} }));
 vi.mock('../switch-server', () => ({ switchServer: switched }));
 const identities = vi.hoisted(() => ({ current: {} as Record<string, string> }));
@@ -38,6 +39,9 @@ import { followMove, openPushedChat } from '../open-push';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  Object.assign(platform, { OS: 'ios', Version: 0 });
+  categories.clear();
+  delivered.length = 0;
   asked.length = 0;
   identities.current = {};
   chatsOn.current = { north: ['a'], south: ['b'] };
@@ -79,14 +83,15 @@ it('follows only the last of two taps', async () => {
   expect(nav.push.mock.calls).toEqual([['/chat/a']]);
 });
 
-describe('a push that names its worker', () => {
-  const know = (ids: Record<string, string>) =>
-    useServersStore.setState(({ servers }) => ({ servers: servers.map((s) => ({ ...s, workerId: ids[s.id] })) }));
-  beforeEach(() => {
-    chatsOn.current = { north: ['a'], south: ['a'] };
-    useChatsStore.setState({ chats: [{ id: 'a' } as Chat] });
-  });
+const know = (ids: Record<string, string>) =>
+  useServersStore.setState(({ servers }) => ({ servers: servers.map((s) => ({ ...s, workerId: ids[s.id] })) }));
+function sameChatOnBothWorkers() {
+  chatsOn.current = { north: ['a'], south: ['a'] };
+  useChatsStore.setState({ chats: [{ id: 'a' } as Chat] });
+}
 
+describe('a push that names its worker', () => {
+  beforeEach(sameChatOnBothWorkers);
   it('opens that worker’s copy at once, although the worker in use has the same chat', async () => {
     know({ north: 'w-north', south: 'w-south' });
     await openPushedChat('a', 'w-south');
@@ -121,7 +126,10 @@ describe('a push that names its worker', () => {
     expect(asked).toEqual(['north?', 'south?']);
     expect(switched).toHaveBeenCalledWith('south');
   });
+});
 
+describe('a push from an unavailable worker', () => {
+  beforeEach(sameChatOnBothWorkers);
   it('never opens another worker’s copy instead', async () => {
     know({ north: 'w-north' });
     chatsOn.current.south = 'offline';
@@ -174,7 +182,14 @@ describe('an original whose chat went on elsewhere', () => {
   });
 });
 
-vi.mock('expo-notifications', () => ({}));
+const categories = vi.hoisted(
+  () =>
+    new Map<
+      string,
+      { identifier: string; options: { opensAppToForeground: boolean; isAuthenticationRequired: boolean } }[]
+    >(),
+);
+vi.mock('expo-notifications', () => ({ setNotificationCategoryAsync: categories.set.bind(categories) }));
 const delivered = vi.hoisted(() => [] as string[]);
 vi.mock('../worker-client', () => ({
   workerClient: async ({ id }: { id: string }) => ({
@@ -182,13 +197,42 @@ vi.mock('../worker-client', () => ({
   }),
 }));
 
-it('answers at the active address of the sender and confirms delivery', async () => {
-  const { replyToRequest } = await import('../request-actions');
-  const { useToastStore } = await import('../../store/toast');
-  const servers = useServersStore.getState().servers.map((server) => ({ ...server, workerId: 'w' }));
-  useServersStore.setState({ servers, activeId: 'south' });
+it.each([
+  { name: 'iOS', OS: 'ios', Version: 18 },
+  { name: 'Android 12', OS: 'android', Version: 31 },
+])(
+  'requires unlock for notice actions on $name and confirms delivery on the sending worker',
+  async ({ OS, Version }) => {
+    Object.assign(platform, { OS, Version });
+    const { registerActions, replyToRequest } = await import('../request-actions');
+    await registerActions();
+    expect(categories.get('mfReview')?.map((a) => a.identifier)).toEqual(['reject']);
+    expect(categories.get('mfCommand')?.map((a) => a.identifier)).toEqual(['allow-once', 'reject']);
+    for (const { options } of [...categories.values()].flat()) {
+      expect(options.opensAppToForeground).toBe(true);
+      if (OS === 'ios') expect(options.isAuthenticationRequired).toBe(true);
+    }
+    const { useToastStore } = await import('../../store/toast');
+    const servers = useServersStore.getState().servers.map((server) => ({ ...server, workerId: 'w' }));
+    useServersStore.setState({ servers, activeId: 'south' });
+    const data = { workerId: 'w', chatId: 'a', requestId: 'r', kind: 'command', command: 'pwd' };
+    await replyToRequest({ categoryIdentifier: 'mfCommand', data, body: 'Wants to run: pwd' }, 'allow-once');
+    expect(delivered).toEqual(['south/api/device/request-answer']);
+    expect(useToastStore.getState().message).toBe('Allowed once');
+  },
+);
+
+it('neither offers nor sends notice answers on Android 11', async () => {
+  Object.assign(platform, { OS: 'android', Version: 30 });
+  const { registerActions, replyToRequest } = await import('../request-actions');
+  await registerActions();
+  expect(categories.size).toBe(0);
   const data = { workerId: 'w', chatId: 'a', requestId: 'r', kind: 'command', command: 'pwd' };
-  await replyToRequest({ categoryIdentifier: 'mfCommand', data, body: 'Wants to run: pwd' }, 'allow-once');
-  expect(delivered).toEqual(['south/api/device/request-answer']);
-  expect(useToastStore.getState().message).toBe('Allowed once');
+  const content = { categoryIdentifier: 'mfCommand', data, body: 'Wants to run: pwd' };
+  const servers = useServersStore.getState().servers.map((server) => ({ ...server, workerId: 'w' }));
+  useServersStore.setState({ servers });
+  for (const action of ['allow-once', 'reject'] as const) {
+    await expect(replyToRequest(content, action)).rejects.toThrow('Open the session to answer.');
+  }
+  expect(delivered).toEqual([]);
 });

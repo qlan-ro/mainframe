@@ -63,17 +63,20 @@ vi.mock('../../../lib/provider-info', () => ({ loadProviderInfo() {}, resetProvi
 
 const personal = (url: string) => {
   const projects = new URL(url).pathname === '/api/projects';
+  const linked = world.linked;
   const data = projects
-    ? [{ id: 'p', name: 'Private garden' }]
-    : new URL(url).pathname === '/api/chats'
-      ? []
-      : { bots: [{ id: 'iris', name: 'Iris', chatId: 'ideas' }] };
+    ? [{ id: 'p', name: linked ? 'Garden' : 'Private garden' }]
+    : linked && url.endsWith('/cloud-link')
+      ? { cloudProjectId: 'garden' }
+      : new URL(url).pathname === '/api/chats'
+        ? []
+        : { bots: [{ id: 'iris', name: 'Iris', chatId: 'ideas' }] };
   const body = JSON.stringify({ success: true, data });
   return { ok: true, status: 200, url, json: async () => JSON.parse(body), text: async () => body };
 };
 
 /** Set anew before each test. */
-export const world = {} as { cloud: ReturnType<typeof fakeCloud> };
+export const world = {} as { cloud: ReturnType<typeof fakeCloud>; linked?: boolean };
 export const Stack = () => {
   useSharedDirectoryPolling();
   return (
@@ -88,6 +91,7 @@ export const Stack = () => {
 beforeEach(() => {
   vi.stubEnv('EXPO_PUBLIC_MAINFRAME_CLOUD_URL', CLOUD);
   vi.stubEnv('EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN', 'bots.example');
+  world.linked = false;
   world.cloud = fakeCloud();
   route.params = {};
   stored.writes = [];

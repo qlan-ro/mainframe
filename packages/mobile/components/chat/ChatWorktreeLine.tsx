@@ -3,16 +3,20 @@ import { useProjectsStore } from '../../store/projects';
 import { Text } from '../ui/text';
 import { worktreeLabel } from '../../lib/worktree-label';
 
-export function ChatWorktreeLine({ chat }: { chat: Chat | undefined }) {
+type Props = { chat: Chat | undefined; session?: { project: string; worker: string } };
+export function ChatWorktreeLine({ chat, session }: Props) {
   const project = useProjectsStore((s) => s.projects.find((p) => p.id === chat?.projectId)?.name);
-  const label = [project, worktreeLabel(chat) ?? (project ? chat?.branchName : null)].filter(Boolean).join(' · ');
+  const name = session?.project ?? project;
+  const label = [name, worktreeLabel(chat) ?? (name ? chat?.branchName : null), session?.worker]
+    .filter(Boolean)
+    .join(' · ');
   if (!label) return null;
   return (
     <Text
       testID="chat-header-worktree"
       accessibilityLabel={label}
-      numberOfLines={1}
-      className="text-mv-12 text-mv-text-3"
+      numberOfLines={session ? 2 : 1}
+      className="text-center text-mv-12 text-mv-text-3"
     >
       {label}
     </Text>
