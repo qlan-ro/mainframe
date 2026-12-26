@@ -5,33 +5,36 @@
  * keep). Empty until loaded / no project.
  */
 import { useEffect, useState } from 'react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { getGitStatus, type GitStatusFile } from '@/lib/api/git';
+import { placeKey } from '@/lib/place-key';
+
+const NO_FILES: GitStatusFile[] = [];
 
 export function useRecentFiles(
   port: number,
   projectId: string | null | undefined,
   chatId: string | undefined,
+  draftFolder: string | undefined,
   limit: number,
 ): GitStatusFile[] {
-  const [files, setFiles] = useState<GitStatusFile[]>([]);
+  const place = placeKey(port, projectId, chatId, draftFolder);
+  const [answer, setAnswer] = useState({ place, files: NO_FILES });
 
   useEffect(() => {
-    if (!projectId) {
-      setFiles([]);
-      return;
-    }
+    if (!projectId) return;
     let cancelled = false;
-    getGitStatus(port, projectId, chatId)
+    getGitStatus(port, projectId, folderScope(chatId, draftFolder))
       .then((all) => {
-        if (!cancelled) setFiles(all.slice(0, limit));
+        if (!cancelled) setAnswer({ place, files: all.slice(0, limit) });
       })
       .catch(() => {
-        if (!cancelled) setFiles([]);
+        if (!cancelled) setAnswer({ place, files: NO_FILES });
       });
     return () => {
       cancelled = true;
     };
-  }, [port, projectId, chatId, limit]);
+  }, [place, port, projectId, chatId, draftFolder, limit]);
 
-  return files;
+  return projectId && answer.place === place ? answer.files : NO_FILES;
 }

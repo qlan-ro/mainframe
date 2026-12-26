@@ -1,5 +1,6 @@
 /** Keeps the open document's language server connected, and connects again after its socket closes. */
 import { useEffect, useState } from 'react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { lspClientManager, initLspPort } from '@/lib/lsp';
 
 const RETRY_MS = [1000, 2000, 5000, 10_000, 30_000];
@@ -11,23 +12,25 @@ interface Target {
   language: string;
   projectPath: string;
   chatId: string | undefined;
+  draftFolder: string | undefined;
 }
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** The open connection's end, wrapped so that awaiting this doesn't await that. No `closed` when unreachable. */
-async function connect({ projectId, language, projectPath, chatId }: Target, isCurrent: () => boolean) {
-  if (!lspClientManager.hasClient(projectId, language)) {
+async function connect(target: Target, isCurrent: () => boolean) {
+  const { projectId, language, projectPath, chatId, draftFolder } = target;
+  if (!lspClientManager.hasClient(projectId, language, draftFolder)) {
     // Idempotent, and it fixes the startup race with the app's own call.
     await initLspPort();
     if (!isCurrent()) return {};
     try {
-      await lspClientManager.ensureClient(projectId, language, projectPath, chatId);
+      await lspClientManager.ensureClient(projectId, language, projectPath, folderScope(chatId, draftFolder));
     } catch (err) {
       console.warn('[useLspConnection] ensureClient failed', err);
     }
   }
-  return { closed: lspClientManager.whenClosed(projectId, language) };
+  return { closed: lspClientManager.whenClosed(projectId, language, draftFolder) };
 }
 
 async function keepConnected(target: Target, isCurrent: () => boolean, setReady: (ready: boolean) => void) {
@@ -56,20 +59,23 @@ type Params = {
   language: string | null;
   projectPath: string | undefined;
   chatId: string | undefined;
+  draftFolder: string | undefined;
 };
 
 /** Whether the language server is connected now. */
-export function useLspConnection({ projectId, language, projectPath, chatId }: Params): boolean {
+export function useLspConnection({ projectId, language, projectPath, chatId, draftFolder }: Params): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (!projectId || !language || !projectPath) return;
     let current = true;
-    void keepConnected({ projectId, language, projectPath, chatId }, () => current, setReady);
+    const release = lspClientManager.holdFolder(projectId, language, draftFolder);
+    void keepConnected({ projectId, language, projectPath, chatId, draftFolder }, () => current, setReady);
     return () => {
       current = false;
+      release();
       // The next project or language never inherits this one's state.
       setReady(false);
     };
-  }, [projectId, language, projectPath, chatId]);
+  }, [projectId, language, projectPath, chatId, draftFolder]);
   return ready;
 }

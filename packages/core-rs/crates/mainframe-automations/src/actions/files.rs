@@ -53,7 +53,7 @@ impl Action for FilesAppendAction {
     ) -> BoxFuture<'a, Result<ActionOutputs, ActionError>> {
         Box::pin(async move {
             let input: WriteInput = parse_input("files.append", params)?;
-            let resolved = file_paths::target(&input.path, &ctx.files)
+            let resolved = file_paths::target(&input.path, ctx)
                 .await
                 .map_err(|err| io_error("files.append", &input.path, &err))?;
             ensure_parent_dir(&resolved)
@@ -93,7 +93,7 @@ impl Action for FilesWriteAction {
     ) -> BoxFuture<'a, Result<ActionOutputs, ActionError>> {
         Box::pin(async move {
             let input: WriteInput = parse_input("files.write", params)?;
-            let resolved = file_paths::target(&input.path, &ctx.files)
+            let resolved = file_paths::target(&input.path, ctx)
                 .await
                 .map_err(|err| io_error("files.write", &input.path, &err))?;
             save_file(&resolved, input.content.as_bytes())
@@ -144,7 +144,7 @@ impl Action for FilesReadAction {
     ) -> BoxFuture<'a, Result<ActionOutputs, ActionError>> {
         Box::pin(async move {
             let input: ReadInput = parse_input("files.read", params)?;
-            let resolved = file_paths::target(&input.path, &ctx.files)
+            let resolved = file_paths::target(&input.path, ctx)
                 .await
                 .map_err(|err| io_error("files.read", &input.path, &err))?;
             let raw = tokio::fs::read_to_string(&resolved)

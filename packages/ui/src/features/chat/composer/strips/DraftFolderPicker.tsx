@@ -22,6 +22,7 @@ import { getProjectFolders } from '@/lib/api/projects';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { patchDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
+import { abandonCreateForLocal } from '@/features/sessions/runtime/new-thread-coordinator';
 import { moveDraft } from '@/features/sessions/new-thread/move-draft';
 import { useProjects } from '@/features/sessions/use-projects';
 
@@ -82,6 +83,12 @@ export function useNamedProjectFolders(
 
   const own = enabled && state?.key === key ? state : undefined;
   return { folders: own?.folders ?? null, failed: own?.folders === null };
+}
+
+/** The session a failed first send left for its retry works in the folder before this change. */
+function changeFolder(localId: string, patch: Partial<DraftCfg>): void {
+  abandonCreateForLocal(localId);
+  patchDraftConfig(localId, patch);
 }
 
 function FolderPath({ folder, folders }: { folder: string; folders: readonly string[] }) {
@@ -162,7 +169,7 @@ export function DraftFolderPicker({
 
   useEffect(() => {
     if (folders != null && draft.boundProjectPath !== undefined && !folders.includes(draft.boundProjectPath)) {
-      patchDraftConfig(localId, {
+      changeFolder(localId, {
         boundProjectPath: undefined,
         inputFolders: undefined,
         worktreePath: undefined,
@@ -170,7 +177,7 @@ export function DraftFolderPicker({
         pendingWorktree: undefined,
       });
     } else if (folders != null && draft.inputFolders?.some((folder) => !folders.includes(folder))) {
-      patchDraftConfig(localId, { inputFolders: listOrNone(draft.inputFolders.filter((f) => folders.includes(f))) });
+      changeFolder(localId, { inputFolders: listOrNone(draft.inputFolders.filter((f) => folders.includes(f))) });
     }
   }, [folders, draft.boundProjectPath, draft.inputFolders, localId]);
 
@@ -186,7 +193,7 @@ export function DraftFolderPicker({
     inputs.length === 1 ? ', 1 additional folder' : inputs.length ? `, ${inputs.length} additional folders` : '';
 
   const apply = (patch: Partial<DraftCfg>) =>
-    moveDraft(localId, draft, { ...draft, ...patch }, () => patchDraftConfig(localId, patch));
+    moveDraft(localId, draft, { ...draft, ...patch }, () => changeFolder(localId, patch));
   const local = { worktreePath: undefined, branchName: undefined, pendingWorktree: undefined };
   const choose = (folder: string) => {
     if (folder === active && draft.worktreePath == null && draft.pendingWorktree == null) return;

@@ -161,6 +161,8 @@ mod routes_device;
 mod routes_files;
 #[path = "routes_files_external.rs"]
 mod routes_files_external;
+#[path = "routes_folder_scope.rs"]
+mod routes_folder_scope;
 #[path = "routes_git.rs"]
 mod routes_git;
 #[path = "routes_git_chat.rs"]

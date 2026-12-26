@@ -11,6 +11,7 @@ Build one automation from When and Do, top to bottom. The sidebar list is the on
 
 - The title bar says New automation or Edit automation, and the name stands once, in its own field. A step shows its summary while it is closed. Open, its fields say the same.
 - Create stays off until every step and trigger is filled in. The bar at the bottom lists what is missing, one line each, with the name of the step or trigger. A line opens that card and focuses its first empty part.
+- An agent step, a command, or a file step with a short path needs a project. With "All projects" selected, the bar says so and Create stays off. The project picker also shows when the only project is not selected.
 - "Looks good" shows only when nothing is missing. Red blocks Create and Save. Amber asks for a look and lets the person save.
 - Removing a block or branch that holds steps asks first and gives the number of steps, nested ones included. An empty one goes at once. The editor has no undo.
 - Disconnecting a login in a step asks first and says who else uses it.

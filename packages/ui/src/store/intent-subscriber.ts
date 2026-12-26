@@ -1,5 +1,6 @@
 import { pickViewerKind } from '@/features/viewers/viewer-kind';
 import { fileOpenPaths, isHtmlFile, toFileRef, type FileBases } from '@/lib/files/file-ref';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { emitSurfaceIntent, onSurfaceIntent, type FileRevealScope, type SurfaceIntent } from './surface-intents';
@@ -43,13 +44,14 @@ async function revealScopedFile(rawPath: string, scope: FileRevealScope, isLates
   if (ref.isExternal || segments.some((piece) => !piece || piece === '.' || piece === '..')) return;
 
   try {
+    const place = folderScope(tree.chatId, tree.draftFolder);
     const listings = new Map<string, FileTreeEntry[]>();
     let directory = '.';
     for (const [index, name] of segments.entries()) {
       if (!isCurrent()) return;
       const path = directory === '.' ? name : `${directory}/${name}`;
       const isFile = index === segments.length - 1;
-      const entries = await getFileTree(tree.port, tree.projectId, directory, tree.chatId);
+      const entries = await getFileTree(tree.port, tree.projectId, directory, place);
       if (!entries.some((entry) => entry.path === path && entry.type === (isFile ? 'file' : 'directory'))) return;
       listings.set(directory, entries);
       directory = path;

@@ -28,8 +28,7 @@ pub use bridges::{DaemonEventSink, DaemonEventSource, DaemonNotifier};
 pub(crate) use bridges::{broadcast_and_push, opening_first_chat};
 pub use chat_port::{AgentChatPort, ChatManagerPort};
 
-/// `ActionCtx::project_root` resolution: the automation's own project when set,
-/// else the workspace's first project, else the daemon cwd.
+/// `ActionCtx::project_root` resolution: the automation's own project.
 pub struct DbProjectRegistry {
     db: Db,
 }
@@ -43,17 +42,12 @@ impl DbProjectRegistry {
 impl ProjectRegistry for DbProjectRegistry {
     fn resolve_project_root<'a>(
         &'a self,
-        project_id: Option<&'a str>,
+        project_id: &'a str,
     ) -> BoxFuture<'a, Result<String, ProjectRootError>> {
-        let id = project_id.map(str::to_string);
+        let id = project_id.to_string();
         Box::pin(async move {
             self.db
-                .call(move |d| {
-                    if let Some(id) = &id {
-                        return Ok(d.projects.get(id)?.map(|project| project.path));
-                    }
-                    Ok(d.projects.list()?.into_iter().next().map(|p| p.path))
-                })
+                .call(move |d| Ok(d.projects.get(&id)?.map(|project| project.path)))
                 .await
                 .map_err(|err| ProjectRootError(format!("project lookup failed: {err}")))?
                 .ok_or_else(|| ProjectRootError("automation project not found".to_string()))

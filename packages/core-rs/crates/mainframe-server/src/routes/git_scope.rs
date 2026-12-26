@@ -1,8 +1,10 @@
-//! Project/chat/folder target resolution for Git and worktree routes.
+//! Project/chat/folder target resolution for Git, worktree, file, search, launch and LSP routes.
 //!
 //! When `folder` is given (pre-send draft selection), it is validated against
 //! the project's current registered folders and their linked worktrees, with no
 //! fallback to the primary folder.
+
+use std::collections::HashMap;
 
 use axum::http::StatusCode;
 use mainframe_acp::session_setup::same_path;
@@ -23,6 +25,7 @@ pub(crate) struct GitScopeQuery {
     pub(crate) folder: Option<String>,
 }
 
+#[derive(PartialEq, Eq)]
 pub(crate) struct ResolvedGitScope {
     pub(crate) path: String,
     pub(crate) root: String,
@@ -51,11 +54,20 @@ async fn linked_worktree(
     Ok(None)
 }
 
-async fn resolve_folder_scope(
+/// The `folder` picked for a session not sent yet, which therefore has no chat.
+pub(crate) async fn resolve_folder_scope(
     ctx: &AppCtx,
     project_id: &str,
+    chat_id: Option<&str>,
     requested: &str,
 ) -> Result<ResolvedGitScope, ApiError> {
+    if chat_id.is_some() {
+        ctx.require_project(project_id).await?;
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "chatId and folder cannot be combined",
+        ));
+    }
     if requested.is_empty() {
         ctx.require_project(project_id).await?;
         return Err(ApiError::new(
@@ -88,15 +100,8 @@ async fn resolve_git_scope(
     folder: Option<&str>,
     allow_missing_worktree_root: bool,
 ) -> Result<ResolvedGitScope, ApiError> {
-    if chat_id.is_some() && folder.is_some() {
-        ctx.require_project(project_id).await?;
-        return Err(ApiError::new(
-            StatusCode::BAD_REQUEST,
-            "chatId and folder cannot be combined",
-        ));
-    }
     if let Some(requested) = folder {
-        return resolve_folder_scope(ctx, project_id, requested).await;
+        return resolve_folder_scope(ctx, project_id, chat_id, requested).await;
     }
     match ctx.resolve_scope(project_id, chat_id).await {
         Ok(scope) => Ok(ResolvedGitScope {
@@ -114,6 +119,44 @@ async fn resolve_git_scope(
         }
         Err(_) => Err(ApiError::project_not_found()),
     }
+}
+
+/// Where a file, search or LSP route works: the `folder` picked for a session
+/// not sent yet, else the chat's own, else the project's.
+pub(crate) async fn resolve_work_scope(
+    ctx: &AppCtx,
+    project_id: &str,
+    chat_id: Option<&str>,
+    folder: Option<&str>,
+) -> Result<ResolvedGitScope, ApiError> {
+    if let Some(requested) = folder {
+        return resolve_folder_scope(ctx, project_id, chat_id, requested).await;
+    }
+    let scope = ctx.resolve_scope(project_id, chat_id).await?;
+    Ok(ResolvedGitScope {
+        path: scope.path,
+        root: scope.project_path,
+    })
+}
+
+/// [`resolve_work_scope`] for a route that takes both as query params.
+pub(crate) async fn resolve_query_scope(
+    ctx: &AppCtx,
+    project_id: &str,
+    query: &HashMap<String, String>,
+) -> Result<ResolvedGitScope, ApiError> {
+    let param = |key: &str| query.get(key).map(String::as_str);
+    resolve_work_scope(ctx, project_id, param("chatId"), param("folder")).await
+}
+
+/// [`resolve_work_scope`] for a route that takes both in its JSON body.
+pub(crate) async fn resolve_body_scope(
+    ctx: &AppCtx,
+    project_id: &str,
+    body: &Value,
+) -> Result<ResolvedGitScope, ApiError> {
+    let chat_id = body.get("chatId").and_then(Value::as_str);
+    resolve_work_scope(ctx, project_id, chat_id, body_folder(body)?).await
 }
 
 /// Effective working directory for working-tree/branch git routes.

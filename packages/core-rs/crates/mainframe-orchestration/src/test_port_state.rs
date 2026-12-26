@@ -175,7 +175,9 @@ pub(crate) fn check_workspace(
         .into());
     }
     match workspace {
-        LaunchWorkspace::ExistingWorktree { worktree_path } if worktree_path.contains("bad") => {
+        LaunchWorkspace::ExistingWorktree { worktree_path, .. }
+            if worktree_path.contains("bad") =>
+        {
             Err(ToolError::new(ErrorCode::WorkspaceInvalid, "not a worktree").into())
         }
         _ => Ok(()),

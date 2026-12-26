@@ -7,9 +7,10 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use mainframe_runtime::fs::resolve_and_validate_path;
 
-use super::{FsEntry, entry_dir_or_file, qget, resolve_base, sort_entries};
+use super::{FsEntry, entry_dir_or_file, qget, sort_entries};
 use crate::ctx::AppCtx;
 use crate::respond::{fail, ok};
+use crate::routes::git_scope::resolve_query_scope;
 
 const TREE_HIDDEN: &[&str] = &[".git"];
 
@@ -18,8 +19,8 @@ pub(super) async fn tree(
     AxPath(id): AxPath<String>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Response {
-    let base = match resolve_base(&ctx, &id, qget(&q, "chatId")).await {
-        Ok(b) => b,
+    let base = match resolve_query_scope(&ctx, &id, &q).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
     let dir_path = qget(&q, "path").filter(|p| !p.is_empty()).unwrap_or(".");

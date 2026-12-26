@@ -109,13 +109,13 @@ impl RunActionVerb {
         }
     }
 
-    /// The project root (run → automation → its project), and the worktree
+    /// The root of the automation's project, if it has one, and the worktree
     /// when the step runs in one.
     async fn resolve_folders(
         &self,
         step: &RunActionStep,
         ctx: &VerbContext<'_>,
-    ) -> Result<(String, Option<String>), String> {
+    ) -> Result<(Option<String>, Option<String>), String> {
         let run = self
             .runs
             .get_run(ctx.run_id)
@@ -128,12 +128,13 @@ impl RunActionVerb {
             .await
             .map_err(|err| err.to_string())?
             .ok_or_else(|| "automation not found".to_string())?;
-        let project_id = automation.project_id;
-        let project_root = self
-            .projects
-            .resolve_project_root(project_id.as_deref())
-            .await
-            .map_err(|err| err.to_string())?;
+        let project_root = match automation.project_id.as_deref() {
+            Some(id) => {
+                let root = self.projects.resolve_project_root(id).await;
+                Some(root.map_err(|err| err.to_string())?)
+            }
+            None => None,
+        };
         let worktree = if runs_in_worktree(step) {
             self.agent_worktree(&run.checkpoint, step, ctx.step_ref)
                 .await?

@@ -28,17 +28,19 @@ function PickerBody({
   port,
   projectId,
   chatId,
+  draftFolder,
   onClose,
 }: {
   port: number;
   projectId: string;
   chatId: string | undefined;
+  draftFolder: string | undefined;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
 
   // minLength=1: the picker searches on any non-empty keystroke (original behaviour).
-  const { results, searched, loading, failed } = useFileSearch(port, projectId, chatId, query, 1);
+  const { results, searched, loading, failed } = useFileSearch(port, projectId, chatId, draftFolder, query, 1);
 
   // Controlled selection: results land ASYNC (debounced fetch), after cmdk's
   // own select-first-on-search tick — without this, a replaced result set
@@ -108,7 +110,7 @@ export function FilePickerDialog() {
   const open = useFilesStore((s) => s.pickerOpen);
   const setPickerOpen = useFilesStore((s) => s.setPickerOpen);
   const port = useDaemonPort();
-  const { projectId, chatId } = useActiveIdentity();
+  const { projectId, chatId, draftFolder } = useActiveIdentity();
 
   const handleClose = useCallback(() => setPickerOpen(false), [setPickerOpen]);
 
@@ -123,7 +125,13 @@ export function FilePickerDialog() {
       >
         <DialogTitle className="sr-only">Search project files</DialogTitle>
         {projectId != null ? (
-          <PickerBody port={port} projectId={projectId} chatId={chatId} onClose={handleClose} />
+          <PickerBody
+            port={port}
+            projectId={projectId}
+            chatId={chatId}
+            draftFolder={draftFolder}
+            onClose={handleClose}
+          />
         ) : (
           <div data-testid="file-picker-no-project" className="py-6 text-center text-muted-foreground">
             No project selected
