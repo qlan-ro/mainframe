@@ -29,7 +29,7 @@ function ShortcutRow({ binding, isMac }: { binding: EffectiveBinding; isMac: boo
   return (
     <div
       data-testid={`shortcuts-cheat-sheet-row-${entry.id}`}
-      className="flex items-center justify-between gap-3 rounded-sm px-2 py-1 hover:bg-sidebar-accent"
+      className="flex items-center justify-between gap-3 rounded-sm px-2 py-1"
     >
       <span className="min-w-0 flex-1 truncate text-row">{entry.label}</span>
       {chord === null ? (
@@ -37,7 +37,7 @@ function ShortcutRow({ binding, isMac }: { binding: EffectiveBinding; isMac: boo
         // and hiding it would make the cheat sheet disagree with Settings.
         <span className="shrink-0 text-meta/[1.45] text-muted-foreground">Unassigned</span>
       ) : (
-        <kbd className="shrink-0 rounded-[4px] border bg-queue-well px-[5px] py-px font-mono text-meta/[normal] text-ink-secondary">
+        <kbd className="shrink-0 rounded-[4px] border bg-queue-well px-[5px] py-px font-sans text-title text-ink-secondary">
           {renderEntryChord({ ...entry, chord }, isMac)}
         </kbd>
       )}
@@ -75,7 +75,7 @@ export function ShortcutsCheatSheet({ entries = SHORTCUTS, dev = import.meta.env
         aria-describedby={undefined}
         className="flex max-h-[90vh] w-full max-w-md flex-col gap-0 p-0"
         overlayClassName="bg-black/32 supports-backdrop-filter:backdrop-blur-none"
-        closeButtonClassName="top-3 right-2 size-6 rounded-sm text-accent-ink hover:bg-sidebar-accent [&_svg]:size-3.5!"
+        closeButtonClassName="top-3 right-2 size-6 rounded-sm text-accent-ink [&_svg]:size-3.5!"
       >
         {/* pr-12 clears the stock close button. */}
         <DialogHeader className="shrink-0 border-b px-4 py-3.5 pr-12">

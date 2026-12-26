@@ -6,7 +6,6 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import type { SessionGroupResult } from '@/features/sessions/view-model/group-sessions';
-import type { DraftRowState } from '@/features/sessions/sidebar/use-draft-row';
 import { useProjectsStore } from '@/store/projects';
 import { useSessionFilters } from '@/store/session-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
@@ -26,7 +25,6 @@ const HEAD = 42;
 interface SessionsSectionProps {
   projects: readonly SidebarProject[];
   groups: SessionGroupResult[];
-  draft: DraftRowState;
   tags: TagChoices;
 }
 
@@ -46,20 +44,22 @@ function ProjectsLine({
           </span>
         )}
       </span>
-      <ViewMenu projects={projects} tags={tags} />
-      <Hint label="Create project">
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          className="text-muted-foreground"
-          aria-label="Create project"
-          data-testid="project-add"
-          data-tut="add-project"
-          onClick={create}
-        >
-          <Plus className="size-3.5" />
-        </Button>
-      </Hint>
+      {projects.length > 0 && <ViewMenu projects={projects} tags={tags} />}
+      {projects.length > 0 && (
+        <Hint label="Create project">
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="text-muted-foreground"
+            aria-label="Create project"
+            data-testid="project-add"
+            data-tut="add-project"
+            onClick={create}
+          >
+            <Plus className="size-3.5" />
+          </Button>
+        </Hint>
+      )}
     </div>
   );
 }
@@ -78,7 +78,7 @@ function NoMatches() {
   );
 }
 
-export function SessionsSection({ projects, groups, draft, tags }: SessionsSectionProps) {
+export function SessionsSection({ projects, groups, tags }: SessionsSectionProps) {
   const listed = useProjectsStore((s) => s.listed);
   const sort = useSessionFilters((s) => s.sortMode);
   const filtered = useSessionsFiltered();
@@ -103,7 +103,6 @@ export function SessionsSection({ projects, groups, draft, tags }: SessionsSecti
             filtered={filtered}
             colorOf={tags.registry.colorOf}
             showBots={setBots}
-            draft={draft}
           />
         )}
         {listed && !filtered && <SharedProjectRows projects={projects} />}

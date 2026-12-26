@@ -11,8 +11,6 @@ import type { SessionGroupResult, SortMode } from '../sessions/view-model/group-
 import { useOpenNewThreadDraft } from '../sessions/new-thread/use-open-new-thread-draft';
 import { useStartProjectSession } from '../sessions/new-thread/use-start-new-session';
 import { useRowShortcuts } from '../sessions/sidebar/row-order';
-import { DraftSessionRow } from '../sessions/DraftSessionRow';
-import type { DraftRowState } from '../sessions/sidebar/use-draft-row';
 import { useNudgeViewport } from '../sessions/use-nudge-viewport';
 import { useProjectRemoval } from '../sessions/use-remove-project';
 import { isHere, type SidebarProject } from '../sessions/sidebar/sidebar-projects';
@@ -33,7 +31,6 @@ interface Props {
   filtered: boolean;
   colorOf: (name: string) => TagColor;
   showBots: (projectId: string) => void;
-  draft?: DraftRowState;
 }
 
 function ParkedHead({ style, children }: TopItemListProps) {
@@ -44,11 +41,11 @@ function Head({ style, ...props }: ComponentPropsWithoutRef<'div'>) {
 }
 const COMPONENTS = { TopItemList: ParkedHead, Group: Head };
 
-type Line = { group: ProjectGroup; key: string; row?: ChatRow; draft?: boolean; blank?: boolean };
+type Line = { group: ProjectGroup; key: string; row?: ChatRow; blank?: boolean };
 
 /** An open project without chats still takes one line, for its link. */
 function linesOf(group: ProjectGroup): Line[] {
-  const lines: Line[] = group.draft ? [{ group, key: 'draft', draft: true }] : [];
+  const lines: Line[] = [];
   if (group.rows.length > 0) lines.push(...group.rows.map((row) => ({ group, key: row.key, row })));
   else if (!group.folded) lines.push({ group, key: 'empty:' + group.id });
   return lines;
@@ -92,9 +89,9 @@ function useTreeActions(showBots: Props['showBots']) {
   };
 }
 
-export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBots, draft }: Props) {
+export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBots }: Props) {
   const parent = useScrollRegion();
-  const tree = useProjectTree(projects, groups, sort, filtered, draft?.model ?? undefined);
+  const tree = useProjectTree(projects, groups, sort, filtered);
   const actions = useTreeActions(showBots);
   const rows = useMemo(() => chatRows(tree), [tree]);
   const lines = useMemo(() => linesOfAll(tree), [tree]);
@@ -125,9 +122,7 @@ export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBot
         if (line.blank) return <div className="h-7" />;
         return (
           <div className={flat[index + 1]?.group === line.group ? 'px-2' : 'px-2 pb-1'}>
-            {line.draft && draft ? (
-              <DraftSessionRow projectName={line.group.project?.name} {...draft} />
-            ) : line.row ? (
+            {line.row ? (
               <ChatTreeRow row={line.row} projectName={line.group.project?.name} colorOf={colorOf} />
             ) : (
               <EmptyProject group={line.group} showBots={showBots} />

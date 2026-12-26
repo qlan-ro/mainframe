@@ -79,10 +79,10 @@ export function SessionSidebar() {
       <WorkerSources projects={sortedProjects} />
       <ShareSources projects={sortedProjects} />
       <SidebarHeader className="gap-0 pt-0 pb-0">
-        <SidebarNav />
+        <SidebarNav draft={draft} projectName={sortedProjects.find((p) => p.id === draft.model?.projectId)?.name} />
       </SidebarHeader>
       <SessionLineageProvider value={lineage}>
-        <SessionsSection projects={sortedProjects} groups={groups} draft={draft} tags={tags} />
+        <SessionsSection projects={sortedProjects} groups={groups} tags={tags} />
       </SessionLineageProvider>
     </>
   );

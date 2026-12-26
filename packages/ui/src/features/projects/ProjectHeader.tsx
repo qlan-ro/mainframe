@@ -1,6 +1,25 @@
 /** A project's name in the sidebar: opens its Home. Its tools show on hover, over the name's right end. */
 import type { ReactNode } from 'react';
-import { Bot, ChevronDown, ChevronRight, Cloud, CloudOff, Inbox, Loader2, Pin, Plus } from 'lucide-react';
+import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
+import { useHost } from '@/lib/host';
+import { mfToast } from '@/lib/toast';
+import { useProjectSettings } from './project-settings-store';
+import {
+  Ellipsis,
+  EyeOff,
+  FolderOpen,
+  Settings,
+  Trash2,
+  Bot,
+  ChevronDown,
+  ChevronRight,
+  Cloud,
+  CloudOff,
+  Inbox,
+  Loader2,
+  Pin,
+  Plus,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   ContextMenu,
@@ -61,20 +80,6 @@ function Tool({
   );
 }
 
-function PinTool({ group, name }: { group: ProjectGroup; name: string }) {
-  const setPinned = useSidebarPrefs((s) => s.setProjectPinned);
-  return (
-    <Tool
-      label={group.pinned ? `Unpin ${name}` : `Pin ${name}`}
-      testId={`project-pin-${group.id}`}
-      aria-pressed={group.pinned}
-      onClick={() => setPinned(group.id, !group.pinned)}
-    >
-      <Pin className={cn(group.pinned && 'fill-current')} />
-    </Tool>
-  );
-}
-
 function summaryText({ state, count }: ProjectSummary): string {
   if (state === 'needs-you') return count > 1 ? `${count} waiting` : 'Needs you';
   return `${count} ${state}`;
@@ -129,7 +134,7 @@ function HomeButton({ group, name, openHome }: Pick<Props, 'group' | 'openHome'>
     <button
       type="button"
       data-testid={`project-home-${group.id}`}
-      data-active={group.open || !!group.current || undefined}
+      data-active={group.open || undefined}
       aria-label={group.project ? name : 'No project. Open Home'}
       className={cn(
         'flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-body font-medium text-sidebar-foreground outline-hidden focus-visible:focus-line-inset',
@@ -147,14 +152,6 @@ function HomeButton({ group, name, openHome }: Pick<Props, 'group' | 'openHome'>
           {shared && <Cloud aria-label="Shared project" className="size-3.5 shrink-0 text-muted-foreground" />}
           {offline && <CloudOff aria-label="Offline" className="size-3.5 shrink-0 text-muted-foreground" />}
         </span>
-        {group.current && (
-          <FadeLabel
-            data-testid={`project-current-${group.id}`}
-            className="text-meta font-normal text-muted-foreground"
-          >
-            {group.current.title}
-          </FadeLabel>
-        )}
       </span>
     </button>
   );
@@ -162,21 +159,53 @@ function HomeButton({ group, name, openHome }: Pick<Props, 'group' | 'openHome'>
 
 function HeadMenu({
   group,
-  name,
   remove,
   children,
 }: Pick<Props, 'group' | 'remove'> & { name: string; children: ReactNode }) {
   const { project } = group;
+  const local = useDaemonIsLocal();
+  const host = useHost();
   const { setProjectPinned, setProjectsHidden } = useSidebarPrefs.getState();
   return (
     <ContextMenu>
       {/* The scroll fade finds parked names by the label's own data-slot, which the trigger would replace. */}
       <ContextMenuTrigger asChild>
-        <div>{children}</div>
+        <div data-project-trigger className="group/trigger">
+          {children}
+        </div>
       </ContextMenuTrigger>
-      <ContextMenuContent data-testid={`project-menu-${group.id}`}>
-        <ContextMenuItem onSelect={() => setProjectPinned(group.id, !group.pinned)}>
-          {group.pinned ? 'Unpin' : 'Pin'} {name}
+      <ContextMenuContent className="w-56" data-testid={`project-menu-${group.id}`}>
+        {project && isHere(project) && (
+          <>
+            <ContextMenuItem
+              data-testid={`project-settings-${group.id}`}
+              onSelect={() => useProjectSettings.getState().open(project.id)}
+            >
+              <Settings />
+              Project settings
+            </ContextMenuItem>
+            {local && (
+              <ContextMenuItem
+                data-testid={`project-reveal-${group.id}`}
+                onSelect={() =>
+                  void host.fs
+                    .showItemInFolder(project.path)
+                    .catch(() => mfToast.error('Couldn’t reveal the project folder'))
+                }
+              >
+                <FolderOpen />
+                Reveal in Finder
+              </ContextMenuItem>
+            )}
+            <ContextMenuSeparator />
+          </>
+        )}
+        <ContextMenuItem
+          data-testid={`project-pin-${group.id}`}
+          onSelect={() => setProjectPinned(group.id, !group.pinned)}
+        >
+          <Pin />
+          {group.pinned ? 'Unpin' : 'Pin'}
         </ContextMenuItem>
         {project && (
           <>
@@ -184,6 +213,7 @@ function HeadMenu({
               data-testid={`project-hide-${group.id}`}
               onSelect={() => setProjectsHidden([group.id], true)}
             >
+              <EyeOff />
               Hide from sidebar
             </ContextMenuItem>
             {isHere(project) && (
@@ -194,6 +224,7 @@ function HeadMenu({
                   data-testid={`project-remove-${group.id}`}
                   onSelect={() => remove(project)}
                 >
+                  <Trash2 />
                   Remove project…
                 </ContextMenuItem>
               </>
@@ -213,7 +244,7 @@ export function ProjectHeader({ group, foldable, openHome, showBots, startSessio
     <HeadMenu group={group} name={name} remove={remove}>
       <SidebarGroupLabel
         data-project-head=""
-        className="group/head h-auto min-h-8.5 rounded-none bg-sidebar px-2 pr-1.5 @max-[250px]/tree:pl-1.5"
+        className="group/head group-data-[state=open]/trigger:bg-sidebar-accent h-auto min-h-8.5 rounded-none bg-sidebar px-2 pr-1.5 @max-[250px]/tree:pl-1.5"
       >
         <div className="relative flex min-w-0 flex-1 items-center">
           <HomeButton group={group} name={name} openHome={openHome} />
@@ -232,10 +263,34 @@ export function ProjectHeader({ group, foldable, openHome, showBots, startSessio
                 <Plus />
               </Tool>
             )}
-            {!group.pinned && <PinTool group={group} name={name} />}
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              data-testid={`project-more-${group.id}`}
+              aria-label={`More for ${name}`}
+              onClick={(e) => {
+                const button = e.currentTarget;
+                const rect = button.getBoundingClientRect();
+                button.closest('[data-project-trigger]')?.dispatchEvent(
+                  new MouseEvent('contextmenu', {
+                    bubbles: true,
+                    cancelable: true,
+                    clientX: rect.left,
+                    clientY: rect.bottom,
+                  }),
+                );
+              }}
+            >
+              <Ellipsis />
+            </Button>
           </div>
         </div>
-        {group.pinned && <PinTool group={group} name={name} />}
+        {group.pinned && (
+          <Pin
+            aria-label="Pinned"
+            className="size-3 fill-current group-hover/head:invisible group-has-focus-visible/head:invisible"
+          />
+        )}
         <Summary group={group} name={name} openChat={openChat} />
         {foldable && (
           <Tool

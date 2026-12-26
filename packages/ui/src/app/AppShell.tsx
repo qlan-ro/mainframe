@@ -1,3 +1,5 @@
+import { useHome } from '@/features/projects/use-home';
+import { useShortcutAction as useNavShortcut } from '@/features/shortcuts/action-store';
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
 import { BranchHost } from '@/features/branch-view';
@@ -168,6 +170,8 @@ function ShellRuntime({ port }: { port: number }) {
   // ⌘N, ⌘K, ⌘⇧R, ⌘,, ⌘B and ⌘/ — the chords whose owner is the always-mounted
   // shell. ⌘N resolves the same target as every other "+" entry point (pill →
   // active session's project → none) and opens the draft there.
+  const homeNavigation = useHome();
+  useNavShortcut('app.home', () => void homeNavigation.open());
   useAppShortcutActions({ onNewSession: useStartNewSession() });
 
   const identity = useActiveIdentity();

@@ -18,14 +18,8 @@ const ownSessions = (linked: ReadonlyMap<string, readonly LinkedTreeRow[]>) =>
 const allOpen = (projects: readonly SidebarProject[]) =>
   Object.fromEntries([...projects.map((p) => p.id), NO_PROJECT].map((id) => [id, false]));
 
-/**
- * Follows the open chat. One opened from a folded project's short list stays in
- * that list while it is open; one opened from anywhere else unfolds its project.
- * A new session unfolds its project once its first message is sent. The chat restored at launch moves no fold.
- */
 function useFollowOpenChat(groups: readonly ProjectGroup[], active: string | undefined, hold: (key?: string) => void) {
   const settled = useRef<string | undefined>(undefined);
-  const restored = useRef(false);
   const thread = useAuiState((s) => s.threadListItem?.id);
   const draft = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -36,14 +30,12 @@ function useFollowOpenChat(groups: readonly ProjectGroup[], active: string | und
       hold(undefined);
       return;
     }
-    const group = groups.find((g) => g.open || g.current || g.rows.some((row) => isActive(row, active)));
+    const group = groups.find((g) => g.open || g.rows.some((row) => isActive(row, active)));
     if (!group) return;
     settled.current = active;
     const started = thread !== undefined && thread === draft.current;
     hold(group.folded ? group.rows.find((row) => isActive(row, active))?.key : undefined);
-    if (group.folded && (started || (restored.current && group.current && !group.current.bot)))
-      useSidebarPrefs.getState().setFolded(group.id, false);
-    restored.current = true;
+    if (group.folded && started) useSidebarPrefs.getState().setFolded(group.id, false);
   }, [groups, active, thread, hold]);
 }
 
@@ -52,7 +44,6 @@ export function useProjectTree(
   groups: SessionGroupResult[],
   sort: SortMode,
   filtered: boolean,
-  draft?: { projectId: string | null },
 ) {
   const entries = useDirectoryEntries();
   const sources = useLinkedChats((s) => s.sources);
@@ -64,8 +55,6 @@ export function useProjectTree(
   const activityInFolded = useSidebarPrefs((s) => s.activityInFolded);
   const active = useAuiState((s) => s.threadListItem?.remoteId);
   const guest = useColumnGuest();
-  const drafting = draft !== undefined;
-  const draftProject = draft?.projectId;
   const shown = useIsSelectionElsewhere(active) ? undefined : active;
   const [held, setHeld] = useState<string>();
   const linked = useMemo(() => linkedByProject(sources), [sources]);
@@ -82,10 +71,9 @@ export function useProjectTree(
       active: shown,
       held,
       guest: guest?.row,
-      draft: drafting ? { projectId: draftProject ?? null } : undefined,
       byTime: sort === 'recent' || sort === 'project',
     });
-    return filtered ? tree.filter((group) => !group.empty || group.draft) : tree;
+    return filtered ? tree.filter((group) => !group.empty) : tree;
   }, [
     projects,
     groups,
@@ -100,8 +88,6 @@ export function useProjectTree(
     shown,
     held,
     guest?.row,
-    drafting,
-    draftProject,
     sort,
     filtered,
   ]);

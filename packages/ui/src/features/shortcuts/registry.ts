@@ -34,14 +34,14 @@ export const SHORTCUTS = [
   {
     id: 'sessions.tab-next',
     chord: { code: 'Tab', ctrl: true },
-    label: 'Previous chat (also ⌘W in the desktop app)',
+    label: 'Back',
     group: 'Sessions',
     modalYielding: true,
   },
   {
     id: 'sessions.tab-prev',
     chord: { code: 'Tab', ctrl: true, shift: true },
-    label: 'Step forward again through recent chats',
+    label: 'Forward',
     group: 'Sessions',
     modalYielding: true,
   },
@@ -61,14 +61,14 @@ export const SHORTCUTS = [
   {
     id: 'sessions.toggle-sidebar',
     chord: { code: 'KeyB', mod: true },
-    label: 'Toggle sessions sidebar',
+    label: 'Show or hide the sidebar',
     group: 'Sessions',
   },
   { id: 'chat.find', chord: { code: 'KeyF', mod: true }, label: 'Find in chat', group: 'Chat', editorYielding: true },
   {
     id: 'chat.focus-composer',
     chord: { code: 'KeyL', mod: true },
-    label: 'Focus composer',
+    label: 'Go to the message box',
     group: 'Chat',
     editorYielding: true,
   },
@@ -104,13 +104,13 @@ export const SHORTCUTS = [
   {
     id: 'workspace.toggle-chat',
     chord: { code: 'KeyC', mod: true, shift: true },
-    label: 'Toggle Chat surface',
+    label: 'Show or hide chat',
     group: 'Workspace',
   },
   {
     id: 'workspace.toggle-workspace',
     chord: { code: 'KeyW', mod: true, shift: true },
-    label: 'Toggle Workspace surface',
+    label: 'Show or hide the workspace',
     group: 'Workspace',
   },
   {
@@ -138,9 +138,11 @@ export const SHORTCUTS = [
     // CodeMirror binds Shift-Mod-k (delete line) but not Mod-k, so the editor
     // is safe; ⌘⇧K is the one to leave alone.
     chord: { code: 'KeyK', mod: true },
-    label: 'Open command palette',
+    label: 'Search',
     group: 'App',
   },
+  { id: 'app.home', chord: { code: 'KeyH', mod: true, shift: true }, label: 'Home', group: 'App', modalYielding: true },
+  { id: 'app.tasks', chord: { code: 'KeyT', mod: true, alt: true }, label: 'Tasks', group: 'App', modalYielding: true },
   { id: 'app.review', chord: { code: 'KeyR', mod: true, shift: true }, label: 'Open review', group: 'App' },
   { id: 'app.settings', chord: { code: 'Comma', mod: true }, label: 'Open settings', group: 'App' },
   { id: 'app.quick-task', chord: { code: 'KeyT', mod: true, shift: true }, label: 'Quick add task', group: 'App' },
