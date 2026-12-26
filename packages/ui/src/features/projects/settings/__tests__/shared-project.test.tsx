@@ -268,3 +268,20 @@ it('keeps what the owner wrote before sharing in view, and shares the instructio
   await waitFor(() => expect(screen.queryByTestId('project-knowledge-own')).toBeNull());
   expect(cloud.writes).toHaveLength(1);
 });
+
+it('keeps the typed note and retries against the version shown after a conflict', async () => {
+  await signIn('owner');
+  const entry = { id: 'launch', text: 'March', authorId: 'mem-james' };
+  cloud.knowledge = { ...cloud.knowledge, entries: [entry] };
+  useProjectSettings.setState({ tab: 'general' });
+  showSettings();
+  await userEvent.click(await screen.findByText('March'));
+  const field = screen.getByLabelText('Edit note');
+  fireEvent.change(field, { target: { value: 'April' } });
+  entry.text = 'May';
+  fireEvent.keyDown(field, { key: 'Enter' });
+  expect(await screen.findByText(/changed to .*May/)).toBeVisible();
+  expect(field).toHaveValue('April');
+  fireEvent.keyDown(field, { key: 'Enter' });
+  expect(await screen.findByRole('button', { name: 'April' })).toBeVisible();
+});

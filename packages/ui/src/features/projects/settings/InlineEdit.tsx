@@ -29,8 +29,8 @@ export function InlineEdit({ label, value, testId, limit, save, close }: Props) 
     try {
       await save(text.trim());
       close?.();
-    } catch {
-      fail('Couldn’t save. Check the latest version and try again.');
+    } catch (error) {
+      fail(error instanceof Error && error.message ? error.message : 'Couldn’t save. Try again.');
     } finally {
       wait(false);
     }

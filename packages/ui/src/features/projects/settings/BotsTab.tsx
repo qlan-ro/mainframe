@@ -136,11 +136,12 @@ function useSelection(rows: BotRow[]) {
   function back() {
     set(undefined);
     if (projectId) open(projectId, 'bots');
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLButtonElement>('[aria-label="Project settings"] [role="tab"][aria-selected="true"]')
-        ?.focus(),
+    const tab = document.querySelector<HTMLButtonElement>(
+      '[aria-label="Project settings"] [role="tab"][aria-selected="true"]',
     );
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body && tab?.ariaSelected === 'true') tab.focus();
+    });
   }
   return { current, select: set, back };
 }

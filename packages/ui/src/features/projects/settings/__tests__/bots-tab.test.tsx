@@ -215,3 +215,19 @@ it('on a Home elsewhere, asks which This Mac project to link before listing its 
   await act(async () => answerWorkerProject('mac'));
   expect(screen.getByRole('button', { name: 'Change project…' })).toBeVisible();
 });
+
+it('does not send typing back to the tabs after leaving a bot', async () => {
+  showSettings();
+  await userEvent.click(await screen.findByTestId('bot-row-iris-open'));
+  await screen.findByLabelText('Instructions');
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+  fireEvent.click(screen.getByTestId('bots-back'));
+  act(() => useProjectSettings.getState().open('p', 'general'));
+  const input = await screen.findByLabelText('New note');
+  input.focus();
+  act(() => frames.forEach((frame) => frame(0)));
+  await userEvent.keyboard('Keep this');
+  expect(input).toHaveValue('Keep this');
+  fireEvent.change(input, { target: { value: '' } });
+});

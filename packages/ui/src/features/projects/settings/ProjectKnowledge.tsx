@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { XIcon } from 'lucide-react';
 import { create } from 'zustand';
+import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudKnowledgeApi } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,12 @@ import { saveLocal } from '../knowledge-command';
 import { InlineEdit } from './InlineEdit';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Failure } from './Failure';
+
+class NoteConflict extends Error {
+  constructor(readonly previous: string) {
+    super(`This note changed to “${previous}”. Save again to replace it.`);
+  }
+}
 
 interface Note {
   id: string;
@@ -43,7 +50,16 @@ function useNotes({ projectId, access }: Props) {
   async function update(note: Note, text: string) {
     if (access && !note.own) {
       const api = createCloudKnowledgeApi(access.account.transport, access.project.id);
-      rememberKnowledge(access, await api.update(note.id, note.text, text));
+      try {
+        rememberKnowledge(access, await api.update(note.id, note.text, text));
+      } catch (error) {
+        if (!(error instanceof CloudError && error.code === 'stale_entry')) throw error;
+        const latest = await api.get();
+        rememberKnowledge(access, latest);
+        const saved = latest.entries.find((entry) => entry.id === note.id);
+        if (!saved) throw error;
+        throw new NoteConflict(saved.text);
+      }
       return;
     }
     saveLocal(projectId, text, note.text);
@@ -79,7 +95,7 @@ function AddNote({ projectId, add }: { projectId: string; add: (text: string) =>
     setError('');
     try {
       await add(text.trim());
-      setText('');
+      if (useUnsentNotes.getState()[projectId] === text) setText('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t add this note.');
     }
@@ -139,7 +155,12 @@ function NoteList({ label, notes, ask, update }: NotesProps & { label: string })
               limit={KNOWLEDGE_LIMIT}
               close={() => edit(undefined)}
               save={async (text) => {
-                await update(editing, text);
+                try {
+                  await update(editing, text);
+                } catch (error) {
+                  if (error instanceof NoteConflict) edit({ ...editing, text: error.previous });
+                  throw error;
+                }
               }}
             />
           ) : (
