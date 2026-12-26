@@ -110,7 +110,7 @@ afterEach(() => {
 it.each([
   ['while B is open', false],
   ['after A is open again', true],
-])('a refusal that comes %s shows on A with Retry, which sends the same prompt once', async (_name, backFirst) => {
+])('a refusal that comes %s stays with A for a single retry of the same prompt', async (_name, backFirst) => {
   expect(await command({ type: 'send', chatId: 'A', text: 'ship it', images: [image] })).toMatchObject({ ok: true });
   const [chatA] = created;
   expect(await open('B')).toMatchObject({ ok: true });
@@ -121,7 +121,8 @@ it.each([
 
   expect(shown).toBe(chatA);
   expect(created).toHaveLength(2);
-  expect(failedBubble(chatA!)).toBeDefined();
+  expect(failedBubble(chatA!)).toBeUndefined();
+  expect(reported.get('A')).toMatchObject([{ state: 'unknown' }]);
   const [failed] = Object.values(chatA!.getState().pendingUserMessages);
   await chatA!.retryMessage(failed!.clientId);
 
@@ -142,7 +143,8 @@ it('a connection lost under the send keeps A, unconfirmed, until the user reopen
   expect(acp.detachCalls).toEqual(['A']);
   await open('A');
   expect(shown).toBe(chatA);
-  expect(failedBubble(chatA!)).toMatchObject({ deliveryUnknown: true });
+  expect(failedBubble(chatA!)).toBeUndefined();
+  expect(reported.get('A')).toMatchObject([{ state: 'unknown' }]);
 });
 
 it('a success that comes while B is open reconciles A, which then goes', async () => {

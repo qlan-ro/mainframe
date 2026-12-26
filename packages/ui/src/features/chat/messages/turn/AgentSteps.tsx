@@ -65,8 +65,6 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   messages: readonly TranscriptMessage[];
   outcome: AgentOutcome;
   prompt?: string;
-  promptLabel?: string;
-  promptFromChatId?: string;
   /** What came back through the call or a delivered message. */
   result?: string;
   /** Drawn in place of `result`'s text: one the daemon cut short, with the rest on request. */

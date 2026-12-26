@@ -166,11 +166,16 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   const steps = useSliceSteps(slice);
   const monitoring = useTurnSelector(
     ({ children }) =>
-      slice.work.some(
-        ({ part }) =>
-          part.type === 'tool-call' && part.toolName === 'Monitor' && children.background.has(part.toolCallId),
-      ),
-    false,
+      children.background.size === 0
+        ? ''
+        : slice.work
+            .flatMap(({ part }) =>
+              part.type === 'tool-call' && part.toolName === 'Monitor' && children.background.has(part.toolCallId)
+                ? [part.toolCallId]
+                : [],
+            )
+            .join(' '),
+    '',
   );
   const hidden = useHiddenSteps(steps, open, plain);
   const ended = useTurnSelector(({ model }) => endedIn(model, slice.turnKey, steps), '');
@@ -196,7 +201,13 @@ function useEntries(slice: MessageSlice): ReactNode[] {
           <SliceWork key={step.key} turnKey={slice.turnKey} open={open} retained={plain} className="py-0.5">
             <AgentBatch steps={batch}>
               {batch.flatMap((item) =>
-                stepEntries(slice, item, { open, mounted: true, ended, running, retained: plain }),
+                stepEntries(slice, item, {
+                  open,
+                  mounted: open || hidden.includes(item.key),
+                  ended,
+                  running,
+                  retained: plain,
+                }),
               )}
             </AgentBatch>
           </SliceWork>,
@@ -207,7 +218,8 @@ function useEntries(slice: MessageSlice): ReactNode[] {
       monitoring &&
       step.type === 'single' &&
       step.unit.part.type === 'tool-call' &&
-      step.unit.part.toolName === 'Monitor'
+      step.unit.part.toolName === 'Monitor' &&
+      monitoring.split(' ').includes(step.unit.part.toolCallId)
     ) {
       entries.push(<EventMarker key={step.key} unit={step.unit} part={step.unit.part} />);
       continue;

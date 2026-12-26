@@ -133,14 +133,12 @@ function resultText({ part, parsed, result, status }: TaskBodyProps): string | u
 
 function TaskBody(props: TaskBodyProps) {
   const { part, parsed, status, messageId, onOpen } = props;
-  const parentChatId = useTranscriptScope().chatId;
   const refused = !parsed && resolveResultText(part.result).truncated;
   // A goal in a Mac app can't go on in its chat, and its result says why it ended.
   const note = part.toolName === COMPUTER_RUN_TOOL && status === 'interrupted' ? undefined : NOTES[status];
   const shared = {
     messageId,
     toolCallId: part.toolCallId,
-    promptLabel: 'Task',
     prompt: argText(part, 'task') || argText(part, 'goal'),
     outcome: agentOutcome(status),
     result: resultText(props),
@@ -150,13 +148,7 @@ function TaskBody(props: TaskBodyProps) {
     <div data-testid={parsed ? `chat-tool-delegate-task-body-${parsed.taskId}` : 'chat-tool-delegate-task-prompt'}>
       {parsed ? (
         <Suspense fallback={null}>
-          <TaskChatSteps
-            chatId={parsed.childChatId}
-            taskId={parsed.taskId}
-            onOpen={onOpen}
-            promptFromChatId={parentChatId}
-            {...shared}
-          />
+          <TaskChatSteps chatId={parsed.childChatId} taskId={parsed.taskId} onOpen={onOpen} {...shared} />
         </Suspense>
       ) : (
         <AgentSteps messages={[]} {...shared} />

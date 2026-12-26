@@ -68,15 +68,7 @@ beforeEach(() => {
 
 type Messages = ChatThreadState['messages'];
 const steps = (props: Partial<TaskChatStepsProps> = {}) => (
-  <TaskChatSteps
-    chatId="kid"
-    taskId="task_kid"
-    messageId="m-parent"
-    toolCallId="tu-1"
-    outcome="done"
-    promptFromChatId="parent"
-    {...props}
-  />
+  <TaskChatSteps chatId="kid" taskId="task_kid" messageId="m-parent" toolCallId="tu-1" outcome="done" {...props} />
 );
 function show(state: Partial<ChatThreadState>, props?: Partial<TaskChatStepsProps>, host = steps(props)) {
   controller.set({ loadState: { type: 'ready' }, ...state });
