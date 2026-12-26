@@ -157,7 +157,8 @@ function BranchRows({ data, env, checked, onPickBranch, query, namesNewBranch }:
 function WorktreeRows({ worktrees, env, onPickWorktree, query, sessionAt }: Searched) {
   const rows = worktrees
     .map((worktree) => ({ path: worktree.path, session: sessionAt(worktree.path), ...worktreeNames(worktree) }))
-    .filter(({ label, path, session }) => matchesSearch(`${label}:${path}:${session ?? ''}`, query));
+    .filter(({ label, path, session }) => matchesSearch(`${label}:${path}:${session ?? ''}`, query))
+    .sort((a, b) => Number(b.name === query) - Number(a.name === query));
   if (rows.length === 0) return null;
   return (
     <>
@@ -209,13 +210,18 @@ function ManageRow({ canUseGit, onManage, query }: Searched) {
  * rows that need them are off and cmdk would settle on a later one, so its
  * choices count only once they are in.
  */
-function useSelectedRow({ data, checked, query, namesNewBranch }: Searched) {
+function useSelectedRow({ data, checked, query, namesNewBranch, worktrees, env }: Searched) {
   const [selected, setSelected] = useState<string>();
   const settled = data.branches != null || data.error != null;
-  const [best] = listedBranches(data.branches?.local ?? [], query, checked ?? null);
+  const exact = worktrees.find((tree) => worktreeNames(tree).name === query);
+  const local = data.branches?.local ?? [];
+  const [first] = listedBranches(local, '', checked ?? null);
+  const initial = query ? local.find(({ name }) => name === query)?.name : first;
+  let value = initial && env.kind !== 'worktree' ? branchValue(initial) : '';
+  if (exact && (env.kind !== 'new-worktree' || !initial)) value = `worktree:${query}:${exact.path}`;
+  if (namesNewBranch) value = createValue(query);
   return {
-    // A name that only resembles a branch must not check that branch out on Enter.
-    value: selected ?? (namesNewBranch ? createValue(query) : best == null ? undefined : branchValue(best)),
+    value: selected ?? value,
     onValueChange: (value: string) => {
       if (settled) setSelected(value);
     },
@@ -240,6 +246,7 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
     !validateBranchName(name) &&
     !occupied.has(name) &&
     !local!.local.some((branch) => branch.name === name);
+  const exactTree = occupied.has(name) && props.env.kind !== 'new-worktree';
   const rows = { ...props, data: { ...props.data, branches }, query: name, namesNewBranch };
   const { reset, ...selection } = useSelectedRow(rows);
   return (
@@ -274,9 +281,10 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
         )}
         {error && <p className="px-2 py-2 text-xs text-fail">{error}</p>}
         {!temporary && <CreateRow {...rows} />}
+        {!temporary && exactTree && <WorktreeRows {...rows} />}
         {!temporary && props.env.kind !== 'worktree' && <BranchRows {...rows} />}
         <CommandSeparator className={MENU_SEPARATOR} />
-        {!temporary && <WorktreeRows {...rows} />}
+        {!temporary && !exactTree && <WorktreeRows {...rows} />}
         <CommandSeparator className={MENU_SEPARATOR} />
         <ManageRow {...rows} />
       </CommandList>

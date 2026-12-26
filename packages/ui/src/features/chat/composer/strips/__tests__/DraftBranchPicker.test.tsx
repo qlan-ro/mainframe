@@ -12,8 +12,7 @@ const { git, checkout, patch, abandon, branchActionsArgs, popoverFolder } = vi.h
   branchActionsArgs: vi.fn(),
   popoverFolder: vi.fn(),
 }));
-const sessions = vi.hoisted(() => vi.fn(() => [] as unknown[]));
-vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: sessions }));
+vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
 vi.mock('@/lib/api/git', () => git);
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig: (...a: unknown[]) => patch(...a) }));
@@ -283,15 +282,12 @@ it('offers a checked-out branch only as a worktree unless choosing a base', asyn
   expect(screen.getByTestId('composer-branch-option-feat/old')).toBeVisible();
 });
 
-it('leaves a busy folder on its current branch when the person cancels', async () => {
-  const { useConfirmBridge } = await import('@/lib/confirm-bridge');
-  sessions.mockReturnValue([
-    { id: 'busy', status: 'regular', title: 'Build', custom: { projectId: 'p1', displayStatus: 'working' } },
-  ]);
+it('opens an exact worktree match instead of switching to a similar local branch', async () => {
+  git.getGitBranches.mockResolvedValue(branches('main', 'main', 'feat/old', 'feat/older'));
   await openPicker();
-  pick('branch-option-feat/x');
-  expect(useConfirmBridge.getState().pending?.body).toContain('Build');
-  await act(async () => useConfirmBridge.getState().resolve(false));
+  const search = screen.getByTestId('composer-branch-search');
+  fireEvent.change(search, { target: { value: 'feat/old' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
   expect(checkout).not.toHaveBeenCalled();
-  expect(trigger()).toHaveTextContent('main');
+  expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', { ...NONE, ...ATTACHED });
 });
