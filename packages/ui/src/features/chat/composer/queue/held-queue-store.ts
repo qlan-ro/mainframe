@@ -1,21 +1,3 @@
-/**
- * Queued messages a Stop took back from the agent (C10): they were not sent,
- * so they stay in the composer until the user sends, edits or removes them.
- *
- * Persisted: the daemon no longer has them, so a reload must not lose them.
- * What a temporary session holds is never written down, and a chat's rows go
- * when the chat does (`clearChat`). Every change starts from what is stored,
- * and a change in one window reaches the others, so two windows neither
- * overwrite each other nor send the same row.
- *
- * A row being sent stays, claimed by the press that sends it, until its prompt
- * is written: the daemon keeps it from then on, so quitting in between loses
- * nothing. A press sends only what it still holds, so one that was stopped, or
- * whose claim ran out, sends nothing when it wakes up, and gives back nothing of
- * a later one's. A claim ends with its window, or after `CLAIM_MS` when the window
- * went without saying so. A row that does not go in comes back where it stood:
- * with the reason when it was refused, `unconfirmed` when the agent may have it.
- */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { guardedStorage } from '@/lib/guarded-storage';
@@ -23,9 +5,10 @@ import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { sameBatch, shownHeld, type ShownHeld } from './held-batch';
 
-const STORAGE_KEY = 'mf:held-queue';
+export const STORAGE_KEY = 'mf:held-queue';
 
 export interface HeldMessage {
+  back?: { state: 'field'; files: { name: string; type: string; data: string; lastModified: number }[] };
   messageId: string;
   content: string;
   attachmentIds?: string[];
@@ -136,7 +119,10 @@ export const useHeldQueue = create<HeldQueueState>()(
         // localStorage rehydrates synchronously: start from what is stored now.
         void useHeldQueue.persist?.rehydrate();
         const now = Date.now();
-        const rows = change((get().byChat[chatId] ?? []).map((row) => settled(row, now)));
+        const current = get().byChat[chatId] ?? [];
+        const fields = current.filter((row) => row.back);
+        const changed = change(current.filter((row) => !row.back).map((row) => settled(row, now)));
+        const rows = [...changed, ...fields];
         set((s) => {
           const { [chatId]: _, ...rest } = s.byChat;
           return { byChat: rows.length > 0 ? { ...rest, [chatId]: rows } : rest };
@@ -266,7 +252,13 @@ export const useHeldQueue = create<HeldQueueState>()(
           });
           set({ byChat: Object.fromEntries(entries.filter(([, rows]) => rows.length)) });
         },
-        clearChat: (chatId) => update(chatId, () => []),
+        clearChat: (chatId) => {
+          void useHeldQueue.persist?.rehydrate();
+          const daemon = getActiveDaemon().id;
+          const rows = (get().byChat[chatId] ?? []).filter((row) => (row.daemon ?? 'local') !== daemon);
+          const { [chatId]: _, ...rest } = get().byChat;
+          set({ byChat: rows.length ? { ...rest, [chatId]: rows } : rest });
+        },
       };
     },
     {

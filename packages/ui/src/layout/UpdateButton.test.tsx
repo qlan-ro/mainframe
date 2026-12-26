@@ -3,52 +3,51 @@ import { afterEach, it, expect, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getHost } from '@/lib/host';
 import { useAppUpdate } from '@/store/app-update';
-import { useWorkerSessions } from '@/features/sessions/runtime/worker-sessions';
-import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { UpdateButton } from './UpdateButton';
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  useAppUpdate.setState({ status: { state: 'not-available' } });
-  useWorkerSessions.setState({ workers: {} });
+  act(() => useAppUpdate.setState({ status: { state: 'not-available' } }));
 });
 const menu = () => fireEvent.pointerDown(screen.getByTestId('title-bar-update'), { button: 0 });
-function sessions(working: boolean) {
-  const items = working ? [{ custom: { displayStatus: 'waiting' } } as SessionItem] : [];
-  act(() =>
-    useWorkerSessions.setState({ workers: { local: { online: true, items, projects: [], bots: {}, unread: [] } } }),
-  );
+let count = 0;
+async function sessions(working: boolean) {
+  count = working ? 1 : 0;
+  await act(() => vi.advanceTimersByTimeAsync(1000).then(() => {}));
 }
 
-it('keeps waiting through a new turn and offers cancellation before restarting', () => {
+it('keeps waiting through a new turn and offers cancellation before restarting', async () => {
   vi.useFakeTimers();
+  vi.spyOn(getHost().updates, 'liveWork').mockImplementation(async () => count);
   const install = vi.spyOn(getHost().updates, 'install');
-  sessions(true);
+  count = 1;
   useAppUpdate.setState({ status: { state: 'downloaded', version: '2.0' } });
   render(<UpdateButton />, { wrapper: TooltipProvider });
+  await sessions(true);
   menu();
   expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent('Stops 1 session');
   const wait = () => fireEvent.click(screen.getByTestId('title-bar-update-wait'));
   const advance = (ms: number) =>
-    act(() => {
-      vi.advanceTimersByTime(ms);
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
     });
   wait();
-  sessions(false);
-  advance(9000);
-  sessions(true);
-  advance(2000);
+  expect(screen.getByTestId('title-bar-update')).toHaveAccessibleName(/1 session left/);
+  await sessions(false);
+  await advance(9000);
+  await sessions(true);
+  await advance(2000);
   expect(install).not.toHaveBeenCalled();
   wait();
-  sessions(false);
-  advance(11000);
+  await sessions(false);
+  await advance(11000);
   expect(install).not.toHaveBeenCalled();
-  sessions(true);
+  await sessions(true);
   wait();
-  sessions(false);
-  advance(10000);
-  expect(install).toHaveBeenCalledOnce();
+  await sessions(false);
+  await advance(10000);
+  expect(install).toHaveBeenCalledExactlyOnceWith(0);
 });
 
 it('replaces stalled progress with retry after a failed automatic download', async () => {
@@ -58,4 +57,17 @@ it('replaces stalled progress with retry after a failed automatic download', asy
   await screen.findByRole('button', { name: 'Update failed' });
   menu();
   expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent('Try again');
+});
+
+it('refuses restart when the daemon cannot report work', async () => {
+  vi.spyOn(getHost().updates, 'liveWork').mockRejectedValue(new Error('offline'));
+  const install = vi.spyOn(getHost().updates, 'install');
+  useAppUpdate.setState({ status: { state: 'downloaded', version: '2.0' } });
+  await act(async () => {
+    render(<UpdateButton />, { wrapper: TooltipProvider });
+  });
+  menu();
+  fireEvent.click(screen.getByTestId('title-bar-update-app'));
+  expect(install).not.toHaveBeenCalled();
+  expect(screen.getByTestId('title-bar-update-app')).toHaveTextContent('Waiting for this Mac');
 });

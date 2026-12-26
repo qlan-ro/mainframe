@@ -9,6 +9,7 @@
  * nobody will read. `use-composer-draft.ts` calls `captureIfMarked` from its
  * unmount cleanup and `takeStash` from its mount effect for the same thread id.
  */
+import { takeReturning } from '../composer/queue/returning';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createShelf } from '@/lib/unsent-shelf';
 import { isEmptyRest, joinProse, proseOnly, type DraftRest } from '../composer/draft-content/draft-rest';
@@ -22,6 +23,7 @@ export interface DraftStash {
 
 const pending = new Set<string>();
 const stash = createShelf<DraftStash>();
+export const parkedDrafts = stash.entries;
 const waiters = new Map<string, Set<() => void>>();
 const workerId = () => getActiveDaemon().id;
 
@@ -69,7 +71,9 @@ export function captureIfMarked(chatId: string, draft: DraftStash): void {
 
 /** Call from the runtime hook's mount effect. One-shot: consumes the stash. */
 export function takeStash(chatId: string): DraftStash | undefined {
-  return stash.take(workerId(), chatId);
+  const saved = takeReturning(workerId(), chatId);
+  const draft = stash.take(workerId(), chatId);
+  return saved && draft ? joinDrafts(saved, draft) : (saved ?? draft);
 }
 
 /** The active worker's chats with a stashed message. */

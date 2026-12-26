@@ -281,7 +281,8 @@ export interface HostBridge {
   updates: {
     check(): Promise<UpdateStatus>;
     download(): Promise<void>;
-    install(): void;
+    liveWork(): Promise<number>;
+    install(expected: number): Promise<void>;
     onStatus(cb: (s: UpdateStatus) => void): Promise<Unsubscribe>;
   };
   presence: {

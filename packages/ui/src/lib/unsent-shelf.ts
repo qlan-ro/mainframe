@@ -12,6 +12,7 @@ export interface Shelf<T> {
   peek(workerId: string, id: string): T | undefined;
   /** Reads an entry and removes it. */
   take(workerId: string, id: string): T | undefined;
+  entries(): [string, string, T][];
   ids(workerId: string): string[];
 }
 
@@ -32,6 +33,10 @@ export function createShelf<T>(): Shelf<T> {
       workers.get(workerId)?.delete(id);
       return value;
     },
+    entries: () =>
+      [...workers].flatMap(([worker, entries]) =>
+        [...entries].map(([id, value]): [string, string, T] => [worker, id, value]),
+      ),
     ids: (workerId) => [...(workers.get(workerId)?.keys() ?? [])],
   };
 }

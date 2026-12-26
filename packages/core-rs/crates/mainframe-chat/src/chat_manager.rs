@@ -101,6 +101,7 @@ pub use prompt_submit::{PromptAdmission, PromptRoute, PromptSubmission};
 mod queued_context;
 mod queued_message_actions;
 mod reads;
+mod restart;
 mod resume_history;
 mod task_result_retry;
 pub use resume_history::HistoryRetry;

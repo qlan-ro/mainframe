@@ -4,7 +4,7 @@ import { inTranscript, shownHeld } from '@/features/chat/composer/queue/held-bat
 
 type ChatState = Pick<ChatThreadState, 'chatId' | 'interactions' | 'messages'>;
 
-const storedRows = (chatId: string) => useHeldQueue.getState().byChat[chatId] ?? [];
+const storedRows = (chatId: string) => useHeldQueue.getState().byChat[chatId]?.filter((row) => !row.back) ?? [];
 
 /** What this window holds for the chat and can send again: not on its way, nor queued or sent after all. */
 export function heldRows(state: ChatState) {

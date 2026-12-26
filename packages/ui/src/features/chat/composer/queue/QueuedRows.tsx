@@ -215,7 +215,7 @@ function useHeldRows(): QueueRow[] {
   const now = useClaimClock(held);
   const queuedIds = new Set(Object.values(extras?.queued ?? {}).map((ref) => ref.messageId));
   const rows = held
-    .filter((row) => !sentIds.split('\n').includes(row.messageId) && !queuedIds.has(row.messageId))
+    .filter((row) => !row.back && !sentIds.split('\n').includes(row.messageId) && !queuedIds.has(row.messageId))
     .map((row) => settled(row, now));
   const busy = rows.some((row) => row.claim);
   return rows.map((row, index) => {

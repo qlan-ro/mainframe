@@ -34,6 +34,10 @@ impl SingleFlight {
         self.0.lock_recover().contains_key(key)
     }
 
+    pub fn keys(&self) -> Vec<String> {
+        self.0.lock_recover().keys().cloned().collect()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.lock_recover().is_empty()
     }

@@ -24,11 +24,11 @@ interface Props {
   onAppAction: () => void;
 }
 
-type TriggerProps = Pick<Props, 'app' | 'clis'> & {
+type TriggerProps = Pick<Props, 'app' | 'clis' | 'restart'> & {
   failed: boolean;
   nameOf: (id: string) => string;
 };
-function Trigger({ app, clis, failed, nameOf }: TriggerProps) {
+function Trigger({ app, clis, restart, failed, nameOf }: TriggerProps) {
   const running = clis.find((c) => c.update?.state === 'running');
   const ready = app.state === 'downloaded';
   const percent = app.state === 'downloading' ? Math.round(app.percent) : null;
@@ -40,11 +40,22 @@ function Trigger({ app, clis, failed, nameOf }: TriggerProps) {
   if (app.state === 'available') label = 'Download Mainframe ' + app.version;
   if (ready) label = 'Restart Mainframe to finish installing version ' + app.version;
   if (percent !== null) label = 'Downloading Mainframe… ' + percent + '%';
-  if (failed) label = 'Update failed';
+  const waiting = ready && restart.waiting;
+  const n = restart.busy;
+  if (waiting)
+    label =
+      n === null
+        ? 'Waiting for this Mac'
+        : n === 0
+          ? 'Restarting soon'
+          : 'Restart pending, ' + n + (n === 1 ? ' session left' : ' sessions left');
+  if (failed && !waiting) label = 'Update failed';
   return (
     <DropdownMenuTrigger asChild>
       <TitleBarButton testId="title-bar-update" label={label} className="relative">
-        {failed ? (
+        {waiting ? (
+          <Clock className="size-4" />
+        ) : failed ? (
           <TriangleAlert className="size-4 text-fail" />
         ) : percent !== null ? (
           <DownloadRing percent={percent} />
@@ -55,7 +66,7 @@ function Trigger({ app, clis, failed, nameOf }: TriggerProps) {
         ) : (
           <Download className="size-4" />
         )}
-        {ready && !failed && (
+        {ready && !waiting && !failed && (
           <span
             data-testid="title-bar-update-dot"
             className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-primary ring-2 ring-sidebar"
@@ -120,6 +131,7 @@ function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
       ) : null}
       <DropdownMenuItem
         data-testid="title-bar-update-app"
+        disabledReason={ready && busy === null ? 'Can’t confirm running sessions on this Mac' : undefined}
         disabled={app.state === 'downloading'}
         onSelect={(event) => {
           event.preventDefault();
@@ -131,7 +143,7 @@ function AppRows({ app, restart, onAppAction }: Omit<Props, 'clis'>) {
           Mainframe<span className="block text-xs text-muted-foreground">{detail}</span>
           {ready && busy !== 0 && (
             <span className="block text-xs text-muted-foreground">
-              {busy === null ? 'May stop local sessions' : 'Stops ' + sessions}
+              {busy === null ? 'Waiting for this Mac' : 'Stops ' + sessions}
             </span>
           )}
         </span>
@@ -200,7 +212,7 @@ export function UpdateMenu({ app, clis, ...props }: Props) {
   const failed = app.state === 'error' || clis.some((c) => c.update?.state === 'failed' || errors[c.adapterId]);
   return (
     <DropdownMenu>
-      <Trigger app={app} clis={clis} failed={failed} nameOf={nameOf} />
+      <Trigger restart={props.restart} app={app} clis={clis} failed={failed} nameOf={nameOf} />
       <DropdownMenuContent align="end" className="w-80" data-testid="title-bar-update-menu">
         <DropdownMenuLabel>Updates</DropdownMenuLabel>
         <AppRows app={app} {...props} />

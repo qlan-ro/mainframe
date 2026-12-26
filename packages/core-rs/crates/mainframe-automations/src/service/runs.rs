@@ -12,6 +12,10 @@ use super::{AutomationsEngine, EngineError};
 const RUNS_PAGE: u32 = 50;
 
 impl AutomationsEngine {
+    pub async fn live_run_count(&self) -> Result<usize, StoreError> {
+        self.runs.live_count().await
+    }
+
     pub async fn delete(
         &self,
         id: &str,

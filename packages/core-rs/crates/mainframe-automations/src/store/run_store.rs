@@ -24,6 +24,18 @@ pub struct RunStore {
 }
 
 impl RunStore {
+    pub(crate) async fn live_count(&self) -> Result<usize, StoreError> {
+        self.db
+            .call(|conn| {
+                Ok(conn.query_row(
+                    "SELECT COUNT(*) FROM automation_runs WHERE status IN ('running','waiting')",
+                    [],
+                    |row| row.get(0),
+                )?)
+            })
+            .await
+    }
+
     pub fn new(db: AutomationDb) -> Self {
         Self { db }
     }

@@ -14,6 +14,17 @@ pub(crate) type HistoryRead = Result<crate::message_cache::SharedHistory, String
 pub(crate) type HistoryResult = std::sync::OnceLock<HistoryRead>;
 
 impl ChatLifecycleManager {
+    pub(crate) fn chats_in_flight(&self) -> std::collections::HashSet<String> {
+        let guards = self.guards.lock_recover();
+        guards
+            .starting
+            .keys()
+            .into_iter()
+            .chain(guards.sending.keys().cloned())
+            .chain(guards.maintenance.keys())
+            .collect()
+    }
+
     pub(crate) fn is_starting(&self, chat_id: &str) -> bool {
         self.guards.lock_recover().starting.contains_key(chat_id)
     }

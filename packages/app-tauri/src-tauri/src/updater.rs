@@ -1,9 +1,4 @@
-//! Auto-updater scaffold — Plan 3, decision 1.
-//!
-//! Implements three Tauri commands (`updater_check`, `updater_download`,
-//! `updater_install`) plus a 10s-then-4h background scheduler that mirrors
-//! `packages/app-electron/src/main/auto-updater.ts`. Signing keypair + CI release
-//! workflow are deferred.
+//! Stage an update once and restart only after checking local work.
 
 pub mod channel;
 pub mod error_classifier;
@@ -12,6 +7,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Updater, UpdaterExt};
 
+static STAGED: tokio::sync::Mutex<Option<String>> = tokio::sync::Mutex::const_new(None);
+
 use channel::UpdateChannel;
 use error_classifier::{classify, UpdateErrorKind};
 
@@ -19,8 +16,7 @@ use error_classifier::{classify, UpdateErrorKind};
 /// the static endpoint from `tauri.conf.json`; prerelease looks up the
 /// newest published GitHub release's `latest.json` asset and falls back to
 /// the stable endpoint if that lookup fails for any reason (never hard-fails
-/// the check). Used by `updater_check`/`updater_download`/`updater_install`,
-/// so `schedule_update_checks` (which calls `updater_check`) picks it up too.
+/// the check).
 async fn resolve_updater(app: &AppHandle) -> Result<Updater, String> {
     let daemon_port = crate::daemon_port();
     let update_channel = tokio::task::spawn_blocking(move || channel::resolve_channel(daemon_port))
@@ -71,6 +67,14 @@ fn emit_status(app: &AppHandle, status: UpdateStatus) {
 /// Bridge: `invoke('updater_check')` in `lib/tauri/bridge.ts`.
 #[tauri::command]
 pub async fn updater_check(app: AppHandle) -> Result<UpdateStatus, String> {
+    let staged = STAGED.lock().await;
+    if let Some(version) = staged.as_ref() {
+        let status = UpdateStatus::Downloaded {
+            version: version.clone(),
+        };
+        emit_status(&app, status.clone());
+        return Ok(status);
+    }
     emit_status(&app, UpdateStatus::Checking);
     let updater = resolve_updater(&app).await?;
     match updater.check().await {
@@ -104,17 +108,12 @@ pub async fn updater_check(app: AppHandle) -> Result<UpdateStatus, String> {
     }
 }
 
-/// Download (and stage) the available update, emitting progress events.
-/// Calls `update.download(on_chunk, on_finish)` → `Vec<u8>` then `update.install(bytes)`.
-///
-/// 2.x API reconciliation: `download` returns `Result<Vec<u8>>`; `install` is
-/// a separate call that takes the bytes. `download_and_install` (used in
-/// `updater_install`) wraps both in one call. The `on_chunk` closure receives
-/// `(chunk_len: usize, total: Option<u64>)` — the percent is computed here.
-///
-/// Bridge: `invoke('updater_download')` in `lib/tauri/bridge.ts`.
 #[tauri::command]
 pub async fn updater_download(app: AppHandle) -> Result<(), String> {
+    let mut staged = STAGED.lock().await;
+    if staged.is_some() {
+        return Ok(());
+    }
     let updater = resolve_updater(&app).await?;
     let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
         return Err("no update available to download".to_string());
@@ -136,24 +135,49 @@ pub async fn updater_download(app: AppHandle) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
     update.install(bytes).map_err(|e| e.to_string())?;
+    *staged = Some(version.clone());
     emit_status(&app, UpdateStatus::Downloaded { version });
     Ok(())
 }
 
-/// Download (if needed) + install + relaunch. Uses `download_and_install`
-/// which takes identical callback signatures to `download`.
-///
-/// Bridge: `invoke('updater_install')` in `lib/tauri/bridge.ts`.
+#[derive(serde::Deserialize)]
+struct RestartWork {
+    pid: u32,
+    count: usize,
+}
+
 #[tauri::command]
-pub async fn updater_install(app: AppHandle) -> Result<(), String> {
-    let updater = resolve_updater(&app).await?;
-    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
-        return Err("no update available to install".to_string());
-    };
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|e| e.to_string())?;
+pub async fn updater_live_work() -> Result<usize, String> {
+    tokio::task::spawn_blocking(|| {
+        let agent = ureq::Agent::config_builder()
+            .proxy(None)
+            .max_redirects(0)
+            .timeout_global(Some(std::time::Duration::from_secs(2)))
+            .build()
+            .new_agent();
+        let url = format!("http://127.0.0.1:{}/api/restart-work", crate::daemon_port());
+        let mut response = agent.get(&url).call().ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        let work: RestartWork =
+            serde_json::from_str(&response.body_mut().read_to_string().ok()?).ok()?;
+        crate::DAEMON.owns(work.pid).then_some(work.count)
+    })
+    .await
+    .ok()
+    .flatten()
+    .ok_or_else(|| "Could not check running sessions".to_owned())
+}
+
+#[tauri::command]
+pub async fn updater_install(app: AppHandle, expected: usize) -> Result<(), String> {
+    if STAGED.lock().await.is_none() {
+        return Err("No update is ready".into());
+    }
+    if updater_live_work().await? != expected {
+        return Err("Running sessions changed".into());
+    }
     crate::quit::restart(&app);
     Ok(())
 }
@@ -169,29 +193,17 @@ pub fn check_for_update_manual(app: &AppHandle) {
     });
 }
 
-/// Schedule periodic update checks: fires after 10 s (app-startup grace period),
-/// then every 4 h. Mirrors `auto-updater.ts:scheduleChecks` (lines 120–136).
-///
-/// The scheduler is spawned once from `lib.rs` setup under
-/// `#[cfg(not(debug_assertions))]` so it doesn't run in dev mode.
 pub fn schedule_update_checks(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        // Initial check after 10-second grace period (allows the UI to settle).
         tokio::time::sleep(std::time::Duration::from_secs(10)).await;
-        if let Err(e) = updater_check(app.clone()).await {
-            tracing::warn!(err = %e, "scheduled update check (10s) failed");
-        }
-
-        // Subsequent checks every 4 hours.
-        let mut interval =
-            tokio::time::interval(std::time::Duration::from_secs(4 * 60 * 60));
-        // The first tick fires immediately — consume it so we don't double-check.
-        interval.tick().await;
         loop {
-            interval.tick().await;
-            if let Err(e) = updater_check(app.clone()).await {
-                tracing::warn!(err = %e, "scheduled update check (4h) failed");
+            if STAGED.lock().await.is_some() {
+                return;
             }
+            if let Err(e) = updater_check(app.clone()).await {
+                tracing::warn!(err = %e, "scheduled update check failed");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(4 * 60 * 60)).await;
         }
     });
 }

@@ -1,3 +1,20 @@
+#[test]
+fn the_completed_session_carries_the_last_answer() {
+    let h = Harness::new(cell(ProcessState::Working, None));
+    let sink = h.sink("c1");
+    for text in ["Starting", "All checks passed"] {
+        let leaf = LeafContent::Text {
+            text: text.into(),
+            parent_tool_use_id: None,
+        };
+        sink.on_message(vec![MessageContent::Leaf(leaf)], None);
+    }
+    sink.on_result(result("success", Some(false)));
+    assert!(h.deps.events().iter().any(|event| matches!(event,
+        DaemonEvent::ChatUpdated { chat, .. } if chat.last_answer.as_deref() == Some("All checks passed")
+    )));
+}
+
 #[tokio::test]
 async fn on_result_retires_a_pending_fork_and_removes_its_snapshot_dir() {
     let snapshot = tempfile::tempdir().unwrap();

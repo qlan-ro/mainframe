@@ -55,6 +55,7 @@ interface WaitingDraft {
 
 const NEW = 'new-sessions';
 const waiting = createShelf<WaitingDraft[]>();
+export const hasWaitingDrafts = () => waiting.entries().some(([, , drafts]) => drafts.length > 0);
 const push = (workerId: string, draft: WaitingDraft) =>
   waiting.keep(workerId, NEW, [...(waiting.peek(workerId, NEW) ?? []), draft]);
 function pop(workerId: string): WaitingDraft | undefined {
@@ -74,7 +75,7 @@ export const isCarriedDraft = (threadId: string | null): boolean =>
 /** The boot selection must not leave a draft that was on screen when the person was last here. */
 export const isReopenedDraft = (threadId: string | null): boolean => threadId != null && threadId === onScreenId;
 
-function chatIdOf(threadId: string): string | undefined {
+export function chatIdOf(threadId: string): string | undefined {
   if (!isDraftSessionId(threadId)) return threadId;
   const controller = chatControllerRegistry.get(threadId);
   return controller?.hasRemoteId() ? controller.getDaemonId() : undefined;
