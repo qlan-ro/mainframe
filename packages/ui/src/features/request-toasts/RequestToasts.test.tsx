@@ -230,6 +230,36 @@ describe('request toast sync', () => {
     expect(screen.getByText('2 more waiting')).toBeVisible();
   });
 
+  it('keeps the request being read when an older request arrives late', async () => {
+    source.items = [session('background'), session('older')];
+    controller('background', request('new', 2));
+    const publish = controller('older');
+    render(app());
+    await screen.findByText('Tool request · background');
+    act(() => publish(request('old', 1)));
+    await screen.findByText('1 more waiting');
+    expect(screen.getByText('Tool request · background')).toBeVisible();
+  });
+
+  it('does not defer a second request on a double Later or a release from another toast', async () => {
+    controller('background', request('a'), request('b', 2));
+    render(app());
+    await screen.findByText('1 more waiting');
+    await new Promise(resolve => setTimeout(resolve, 600));
+    fireEvent.click(screen.getByLabelText('Later'));
+    await waitFor(() => expect(screen.queryByText('1 more waiting')).toBeNull());
+    fireEvent.click(screen.getByLabelText('Later'));
+    await new Promise(resolve => setTimeout(resolve, 600));
+    fireEvent.click(screen.getByLabelText('Later'), {detail: 1});
+    await expectToasts(1);
+  });
+
+  it('shows a request in the selected session when the workspace covers it', async () => {
+    source.active = 'background';
+    render(<><div data-surface="chat" className="invisible" />{app()}</>);
+    await expectToasts(1);
+  });
+
   it('pauses between requests when the first is answered', async () => {
     const publish = controller('background', request('a'), request('b', 2));
     render(app());

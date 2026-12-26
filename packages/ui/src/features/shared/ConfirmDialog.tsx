@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -78,15 +78,15 @@ function Question({ title, name, body }: ConfirmRequest) {
   );
 }
 
-function QuestionActions(
-  props: ConfirmDialogProps & Pick<ReturnType<typeof useConfirmation>, 'busy' | 'error' | 'run'>,
-) {
-  const { busy, error, run, onCancel, destructive, testid = 'confirm-dialog' } = props;
+type Progress = Pick<ReturnType<typeof useConfirmation>, 'busy' | 'error' | 'run'>;
+
+function QuestionActions(props: ConfirmDialogProps & Progress & { cancelRef: Ref<HTMLButtonElement> }) {
+  const { busy, error, run, onCancel, cancelRef, destructive, testid = 'confirm-dialog' } = props;
   const { confirmLabel = 'Confirm', cancelLabel = 'Cancel', pendingLabel = 'Working…' } = props;
   return (
     <div className="flex flex-wrap justify-end gap-2">
       <Button
-        data-cancel=""
+        ref={cancelRef}
         className="max-w-full h-auto min-h-8 whitespace-normal"
         data-testid={`${testid}-cancel`}
         variant="outline"
@@ -109,10 +109,45 @@ function QuestionActions(
   );
 }
 
+type CardProps = ConfirmDialogProps & Progress & { placement: ReturnType<typeof useDialogAnchor> };
+
+function Card({ placement, ...props }: CardProps) {
+  const { request, suppress, busy, error, testid = 'confirm-dialog' } = props;
+  const cancel = useRef<HTMLButtonElement>(null);
+  // The next question can take over an open card, whose focus is still on the last answer.
+  useLayoutEffect(() => cancel.current?.focus(), [request]);
+  return (
+    <DialogContent
+      {...placement}
+      role="alertdialog"
+      data-testid={testid}
+      showCloseButton={false}
+      overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none"
+      className="max-h-[calc(100%-2rem)] w-[300px] grid-cols-1 gap-4 overflow-auto p-4 wrap-anywhere"
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        cancel.current?.focus();
+      }}
+    >
+      <Question {...props} />
+      {suppress && <SuppressRow suppress={suppress} testid={testid} busy={busy} />}
+      {error && (
+        <p role="alert" className="text-sm text-fail">
+          {error}
+        </p>
+      )}
+      <QuestionActions {...props} cancelRef={cancel} />
+    </DialogContent>
+  );
+}
+
+/** A closing card keeps the words it had: the question is already gone while it fades out. */
+const LastingCard = memo(Card, (_shown, next) => !next.open);
+
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  const { open, anchor, suppress, onCancel, testid = 'confirm-dialog' } = props;
+  const { open, anchor, onCancel } = props;
   const { busy, error, run } = useConfirmation(props);
-  const placement = useDialogAnchor(open ? anchor : null);
+  const placement = useDialogAnchor(anchor, open);
   return (
     <Dialog
       open={open}
@@ -120,27 +155,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         if (!next && !busy) onCancel();
       }}
     >
-      <DialogContent
-        {...placement}
-        role="alertdialog"
-        data-testid={testid}
-        showCloseButton={false}
-        overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none"
-        className="max-h-[calc(100%-2rem)] w-[300px] grid-cols-1 gap-4 overflow-auto p-4 wrap-anywhere"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          (event.target as HTMLElement).querySelector<HTMLButtonElement>('button[data-cancel]')?.focus();
-        }}
-      >
-        <Question {...props} />
-        {suppress && <SuppressRow suppress={suppress} testid={testid} busy={busy} />}
-        {error && (
-          <p role="alert" className="text-sm text-fail">
-            {error}
-          </p>
-        )}
-        <QuestionActions {...props} busy={busy} error={error} run={run} />
-      </DialogContent>
+      <LastingCard {...props} placement={placement} busy={busy} error={error} run={run} />
     </Dialog>
   );
 }

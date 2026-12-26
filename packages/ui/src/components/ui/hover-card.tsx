@@ -9,6 +9,7 @@ function HoverCard({ ...props }: React.ComponentProps<typeof HoverCardPrimitive.
       data-slot="hover-card"
       {...props}
       openDelay={instant ? 0 : (props.openDelay ?? 500)}
+      closeDelay={props.closeDelay ?? 60}
       onOpenChange={onOpenChange}
     />
   );

@@ -1,5 +1,6 @@
 import { supportsGraphite } from '@/layout/GraphiteEffect';
 import { useTheme, type ThemeMode, type UiScale } from '../../../../store/theme';
+import { useChatTextSetting } from '@/features/shared/chat-text';
 import { useUiPrefs, type FinishedWork } from '@/store/ui-prefs';
 import { PickerRow } from '../shared/PickerRow';
 
@@ -47,6 +48,8 @@ export function AppearanceControls() {
   const finishedWork = useUiPrefs((s) => s.finishedWork);
   const setFinishedWork = useUiPrefs((s) => s.setFinishedWork);
 
+  const chatText = useChatTextSetting();
+
   return (
     <div className="flex flex-col">
       <PickerRow
@@ -57,6 +60,7 @@ export function AppearanceControls() {
         prefix="settings-appearance-ui-scale"
         onSelect={setUiScale}
       />
+      <PickerRow {...chatText} />
       <PickerRow
         label="Mode"
         description="System follows the light or dark setting of your computer."

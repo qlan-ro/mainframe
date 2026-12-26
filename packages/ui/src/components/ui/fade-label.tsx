@@ -12,20 +12,36 @@ interface FadeLabelProps extends React.ComponentPropsWithoutRef<'span'> {
   disableHoverableContent?: boolean;
 }
 
-function useLabelFocus(ref: React.RefObject<HTMLSpanElement | null>, enabled: boolean) {
+/** What a label belongs to: a control or a focusable row. A page, dialog or menu around it can take the focus too, but
+ *  is no reason to open every label inside. */
+const OWNER = [
+  'button',
+  'a[href]',
+  '[role=button]',
+  ...['link', 'option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'treeitem', 'row', 'listitem'].map(
+    (role) => `[role=${role}][tabindex]`,
+  ),
+  'li[tabindex]',
+  'tr[tabindex]',
+].join();
+
+/** Whether the control around the label has the keyboard focus. A press focuses it too, and opens nothing. */
+function useOwnerFocus(ref: React.RefObject<HTMLSpanElement | null>, enabled: boolean) {
   const [nested, setNested] = React.useState(false);
   const [focused, setFocused] = React.useState(false);
   React.useLayoutEffect(() => {
-    const parent = ref.current?.parentElement?.closest<HTMLElement>('button,a[href],[tabindex],[role="button"]');
-    setNested(!!parent);
-    if (!enabled || !parent) return;
-    const focus = () => setFocused(true);
-    const blur = () => setFocused(false);
-    parent.addEventListener('focus', focus);
-    parent.addEventListener('blur', blur);
+    const owner = ref.current?.parentElement?.closest<HTMLElement>(OWNER);
+    setNested(!!owner);
+    if (!enabled || !owner) return;
+    const listening = new AbortController();
+    let pressed = false;
+    owner.addEventListener('pointerdown', () => (pressed = true), listening);
+    document.addEventListener('pointerup', () => (pressed = false), listening);
+    owner.addEventListener('focus', () => setFocused(!pressed), listening);
+    owner.addEventListener('blur', () => setFocused(false), listening);
     return () => {
-      parent.removeEventListener('focus', focus);
-      parent.removeEventListener('blur', blur);
+      listening.abort();
+      setFocused(false);
     };
   }, [enabled, ref]);
   return { nested, focused, setFocused };
@@ -46,12 +62,14 @@ export function FadeLabel({
   const clipped = useIsTruncated(ref, children);
   const enabled = clipped || (tooltip != null && tooltip !== children);
   const [hovered, setHovered] = React.useState(false);
-  const { nested, focused, setFocused } = useLabelFocus(ref, enabled);
+  if (hovered && !enabled) setHovered(false);
+  const { nested, focused, setFocused } = useOwnerFocus(ref, enabled);
   return (
     <Tooltip
       open={enabled && (hovered || focused)}
       onOpenChange={(next) => {
-        setHovered(next);
+        // Radix reports no close for a label that never opened, so a rest on one that fits is not remembered.
+        setHovered(next && enabled);
         if (!next) setFocused(false);
       }}
       delayDuration={tooltipDelay}
