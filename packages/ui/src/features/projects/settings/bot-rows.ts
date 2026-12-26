@@ -10,7 +10,7 @@ export interface BotRow {
   id: string;
   kind: 'coordinator' | 'private' | 'shared';
   name: string;
-  /** The first line of its instructions. Cloud keeps a shared bot's to its owner, so those have none. */
+  /** Shared bots expose only their public purpose. */
   about: string;
   /** Its provider and, once one was chosen, its model. */
   runsWith: string;
@@ -140,7 +140,7 @@ function sharedRow({ adapters, cloudWorkers }: BotSources, bot: SharedBot): BotR
     id: bot.id,
     kind: 'shared',
     name: bot.name,
-    about: '',
+    about: bot.purpose ?? '',
     runsWith: describeModel(adapters, bot.adapterId, bot.model),
     worker: bot.workerName,
     state: worker?.retiredAt ? 'retired' : 'ready',

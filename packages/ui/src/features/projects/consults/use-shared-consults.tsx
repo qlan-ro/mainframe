@@ -51,7 +51,13 @@ export function useSharedConsults(home: HomeRef) {
   const mentions = useMemo(
     () =>
       scope && list
-        ? list.bots.map((bot) => ({ id: address(scope, bot), name: bot.name, shared: true, worker: bot.workerName }))
+        ? list.bots.map((bot) => ({
+            id: address(scope, bot),
+            name: bot.name,
+            shared: true,
+            description: bot.purpose,
+            worker: bot.workerName,
+          }))
         : [],
     [scope, list],
   );

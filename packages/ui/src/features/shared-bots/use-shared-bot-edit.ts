@@ -10,6 +10,7 @@ import type { Scope } from './audience';
 
 export interface SharedBotDraft {
   name: string;
+  purpose?: string;
   instructions: string;
   /** Null for the worker's default. */
   model: string | null;
@@ -19,11 +20,19 @@ export interface SharedBotDraft {
 
 function draftOf(bot: SharedBotSettings): SharedBotDraft {
   const { name, instructions, model, audience } = bot;
-  return { name, instructions, model, audience, membershipIds: bot.audience === 'selected' ? bot.membershipIds : [] };
+  return {
+    name,
+    purpose: bot.purpose,
+    instructions,
+    model,
+    audience,
+    membershipIds: bot.audience === 'selected' ? bot.membershipIds : [],
+  };
 }
 
 const same = (a: SharedBotDraft, b: SharedBotDraft) => {
-  const text = (d: SharedBotDraft) => JSON.stringify([d.name.trim(), d.instructions, d.model, d.audience]);
+  const text = (d: SharedBotDraft) =>
+    JSON.stringify([d.name.trim(), d.purpose?.trim(), d.instructions, d.model, d.audience]);
   const chosen = (d: SharedBotDraft) => (d.audience === 'selected' ? [...d.membershipIds].sort().join() : '');
   return text(a) === text(b) && chosen(a) === chosen(b);
 };

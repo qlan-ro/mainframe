@@ -95,6 +95,7 @@ export function createMockCloudApi(overrides: Partial<CloudApi> = {}): CloudApi 
     projects: vi.fn().mockResolvedValue([ownerProject]),
     promote: vi.fn().mockResolvedValue(ownerProject),
     project: vi.fn().mockResolvedValue(ownerProject),
+    renameProject: vi.fn(),
     deleteProject: vi.fn().mockResolvedValue(null),
     members: vi.fn().mockResolvedValue([jamesMember, oliviaMember]),
     transfer: vi.fn().mockResolvedValue({ ...ownerProject, role: 'member' }),

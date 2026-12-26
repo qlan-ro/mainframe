@@ -60,6 +60,21 @@ function ProjectTools({ projectId, chatId }: { projectId: string; chatId?: strin
   );
 }
 
+function BotSettings({ projectId, chatId }: { projectId: string; chatId?: string }) {
+  const bot = useDirectBot(chatId);
+  const show = useProjectSettings((s) => s.showBot);
+  if (!bot) return null;
+  return (
+    <TitleBarButton
+      testId="chat-header-bot-settings"
+      label={bot.name + ' memory and settings'}
+      onClick={() => show(projectId, 'own:' + bot.id)}
+    >
+      <Brain />
+    </TitleBarButton>
+  );
+}
+
 function SessionHeader() {
   const title = useConversationTitle();
   const details = useHasSessionDetails(title.chatId);
@@ -74,6 +89,7 @@ function SessionHeader() {
       {title.kind === 'project' && title.projectId && (
         <ProjectTools projectId={title.projectId} chatId={title.chatId} />
       )}
+      {title.kind === 'bot' && title.projectId && <BotSettings projectId={title.projectId} chatId={title.chatId} />}
       {details && <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />}
       <PageHeaderTools />
     </>

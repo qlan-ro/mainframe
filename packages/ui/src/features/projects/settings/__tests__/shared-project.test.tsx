@@ -28,7 +28,8 @@ afterEach(() => {
 });
 
 async function openMenu(id: string) {
-  await userEvent.click(within(await screen.findByTestId(`bot-row-${id}`)).getByTestId(`bot-menu-${id}`));
+  await userEvent.click(await screen.findByTestId(`bot-row-${id}-open`));
+  await userEvent.click(await screen.findByTestId(`bot-menu-${id}`));
 }
 
 it('gives a member the details of a shared bot, and no way to edit it or replace the coordinator', async () => {
@@ -36,14 +37,14 @@ it('gives a member the details of a shared bot, and no way to edit it or replace
   showSettings();
   const shared = await screen.findByTestId('bot-row-shared');
   await waitFor(() => expect(shared).toHaveTextContent('DesignerEveryone · Build server'));
-  await openMenu('shared');
-  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['About']);
-  await userEvent.click(screen.getByTestId('bot-about-shared'));
-  const about = await screen.findByRole('dialog', { name: 'Designer' });
+  await userEvent.click(within(shared).getByTestId('bot-row-shared-open'));
+  const about = await screen.findByTestId('shared-bot-settings-shared');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByTestId('bot-menu-shared')).toBeNull();
   expect(about).toHaveTextContent('ProviderClaude · Opus 4.8');
   expect(about).toHaveTextContent('Created byJames');
   expect(within(about).queryByRole('textbox')).toBeNull();
-  fireEvent.click(screen.getByTestId('shared-bot-settings-close'));
+  fireEvent.click(screen.getByTestId('bots-back'));
 
   await openMenu('atlas');
   expect(screen.getByRole('menuitem', { name: /Replace.*Only the project owner/ })).toHaveAttribute(
@@ -57,12 +58,14 @@ it('lets only the owner edit the instructions everyone reads', async () => {
   useProjectSettings.setState({ tab: 'general' });
   const view = showSettings();
   expect(await screen.findByText('Use titles.')).toBeVisible();
+  expect(screen.queryByLabelText('Project name')).toBeNull();
   expect(screen.getByTestId('project-instructions')).toHaveTextContent('Only the project owner can change these.');
   expect(screen.queryByRole('textbox', { name: 'Project instructions' })).toBeNull();
   view.unmount();
 
   await act(() => signIn('owner'));
   showSettings();
+  expect(await screen.findByLabelText('Project name')).toBeEnabled();
   fireEvent.click(await screen.findByTestId('project-instructions-open'));
   expect(await screen.findByRole('textbox', { name: 'Project instructions' })).toHaveValue('Use titles.');
 });
@@ -222,8 +225,7 @@ it('keeps an unsaved bot edit and an unsent note through an outage', async () =>
     await act(refreshCloud);
   };
   for (const id of ['shared', 'iris']) {
-    await openMenu(id);
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit…' }));
+    await userEvent.click(await screen.findByTestId(`bot-row-${id}-open`));
     const instructions = await screen.findByLabelText('Instructions');
     await userEvent.type(instructions, ' Use blue.');
     await lose(true);
@@ -232,7 +234,7 @@ it('keeps an unsaved bot edit and an unsent note through an outage', async () =>
     fireEvent.keyDown(screen.getByLabelText('Instructions'), { key: 'Escape' });
     expect(useConfirmBridge.getState().pending?.body).toMatch(/^Your changes to .* are not saved\.$/);
     act(() => useConfirmBridge.getState().resolve(true));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await screen.findByTestId('bot-row-iris');
   }
 
   act(() => useProjectSettings.getState().open('p', 'general'));

@@ -76,6 +76,18 @@ function Fields({ bot, openWorkers }: { bot: NewBot; openWorkers: () => void }) 
         Name
         <Input autoFocus data-testid="bot-name" value={text.name} onChange={(e) => text.setName(e.target.value)} />
       </Label>
+      {everyone && (
+        <Label className="grid gap-2">
+          What it is for
+          <Input
+            data-testid="bot-purpose"
+            maxLength={200}
+            value={text.purpose}
+            onChange={(event) => text.setPurpose(event.target.value)}
+          />
+          <span className="text-meta text-muted-foreground">Everyone who can use this bot sees this line.</span>
+        </Label>
+      )}
       <Label className="grid gap-2">
         Instructions
         <Textarea

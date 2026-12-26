@@ -75,13 +75,13 @@ it.each<[string, object, string, (RegExp | string)[]]>([
   ['a session with no title yet', { chatId: 'new', projectId: 'p' }, 'Northwind / Untitled session', [DETAILS]],
   ['a session outside projects', { chatId: 'fix', noProject: true }, 'Fix the parser', [DETAILS]],
   ['a draft', { projectId: 'p' }, 'Northwind / New session', [DETAILS]],
-  ['a bot', { chatId: 'qa', projectId: 'p' }, 'Northwind / QA', [DETAILS]],
+  ['a bot', { chatId: 'qa', projectId: 'p' }, 'Northwind / QA', [DETAILS, 'QA memory and settings']],
   ['a project’s page', { chatId: 'lead', projectId: 'p' }, 'Northwind', [SHARE, COORDINATOR, SETTINGS]],
   ['Home', { chatId: 'mine', noProject: true }, 'Home', []],
 ])('names %s, and offers only what applies to it', (_, identity, name, controls) => {
   show(identity);
   expect(screen.getByRole('button', { name: `Switch conversation, now in ${name}` })).toBeVisible();
-  const offered = [DETAILS, SHARE, COORDINATOR, SETTINGS].filter((label) =>
+  const offered = [DETAILS, SHARE, COORDINATOR, SETTINGS, 'QA memory and settings'].filter((label) =>
     screen.queryByRole('button', { name: label }),
   );
   expect(offered).toEqual(controls);

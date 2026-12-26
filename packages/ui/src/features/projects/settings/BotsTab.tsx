@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps } from 'react';
-import { PlusIcon } from 'lucide-react';
+import { navigate } from './use-bot-navigation';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { PlusIcon, ArrowLeftIcon } from 'lucide-react';
 import type { BotDirectory, Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import type { useProjectKnowledge } from '../../cloud/project-knowledge';
@@ -119,44 +121,148 @@ function useChanged(projectId: string, reload: () => void) {
   };
 }
 
-function Bots(props: Props & { scope?: Scope; audience?: Audience; list?: BotList }) {
-  const { project, directory, access, waiting, audience, list } = props;
-  const open = useOpenRow(project.id);
+type BotProps = Props & { scope?: Scope; audience?: Audience; list?: BotList };
+
+function useSelection(rows: BotRow[]) {
+  const { botKey, coordinatorAsked, open, projectId } = useProjectSettings();
+  const [chosen, set] = useState<BotRow>();
+  const requested = rows.find((row) =>
+    coordinatorAsked
+      ? row.kind === 'coordinator'
+      : row.key === botKey || (row.bot && !row.remote && botKey === 'own:' + row.id),
+  );
+  if (requested && requested.key !== chosen?.key) set(requested);
+  const current = requested ?? rows.find((row) => row.key === chosen?.key) ?? chosen;
+  function back() {
+    set(undefined);
+    if (projectId) open(projectId, 'bots');
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLButtonElement>('[aria-label="Project settings"] [role="tab"][aria-selected="true"]')
+        ?.focus(),
+    );
+  }
+  return { current, select: set, back };
+}
+
+function BotHeading({
+  row,
+  back,
+  open,
+  children,
+}: {
+  row: BotRow;
+  back: () => void;
+  open: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="group/row grid gap-2">
+      <Button
+        size="xs"
+        variant="ghost"
+        className="justify-self-start"
+        data-testid="bots-back"
+        onClick={() => navigate(back)}
+      >
+        <ArrowLeftIcon />
+        Bots
+      </Button>
+      <div className="flex items-center gap-2">
+        <h2 className="min-w-0 flex-1 text-lg font-semibold">
+          <FadeLabel>{row.name}</FadeLabel>
+        </h2>
+        {children}
+        <Button
+          variant="outline"
+          data-testid="bot-open-chat"
+          disabled={!!row.blocked || row.state === 'missing'}
+          onClick={() => navigate(open)}
+        >
+          Open chat
+        </Button>
+      </div>
+      {row.blocked && <p className="text-meta text-muted-foreground">{row.blocked}</p>}
+    </div>
+  );
+}
+
+function useBotPage(props: BotProps) {
+  const { project, directory, audience, waiting, access } = props;
   const { rows, origin, reload } = useBotRows(project.id, directory, audience);
+  const selection = useSelection(rows);
   const [asked, ask] = useState<Asked>();
-  const [sharing, share] = useState<ProjectBot>();
-  const coordinator = rows.find((row) => row.kind === 'coordinator');
-  const others = rows.filter((row) => row.kind !== 'coordinator');
-  const shareable = others.flatMap((row) => (row.kind === 'private' && row.bot ? [row.bot] : []));
-  const settings = useCoordinatorTarget(!!coordinator);
   const changed = useChanged(project.id, reload);
   const menu = { role: waiting ? ('unknown' as const) : access?.project.role, ask };
-  const isShared = !!(access || waiting);
+  const open = useOpenRow(project.id);
+  const settings = useCoordinatorTarget(selection.current?.kind === 'coordinator');
+  const [sharing, share] = useState<ProjectBot>();
+  return { ...selection, asked, ask, changed, menu, open, settings, rows, origin, sharing, share };
+}
+type Page = ReturnType<typeof useBotPage>;
+function Detail({ page, props, row }: { page: Page; props: BotProps; row: BotRow }) {
+  const { origin, back, open, settings, rows, menu, share, changed } = page;
+  const access = props.access ?? props.scope ?? null;
+  const coordinator = row.kind === 'coordinator';
   return (
-    <div className="grid grid-cols-1 gap-5" data-testid="project-bots">
-      <AddBot projectId={project.id} />
-      {coordinator?.bot && (
+    <>
+      <BotHeading
+        row={row}
+        back={back}
+        open={() => {
+          useProjectSettings.getState().close();
+          open(row);
+        }}
+      >
+        {!coordinator && <BotMenu {...menu} row={row} share={share} />}
+      </BotHeading>
+      {coordinator && row.bot ? (
         <CoordinatorSettings
           {...props}
-          row={coordinator}
-          coordinator={coordinator.bot}
+          row={row}
+          coordinator={row.bot}
           origin={origin}
-          handsOut={others.some((row) => row.kind === 'private')}
-          menu={<CoordinatorMenu {...menu} row={coordinator} />}
+          handsOut={rows.some((r) => r.kind === 'private')}
+          menu={<CoordinatorMenu {...menu} row={row} />}
           firstRef={settings}
         />
+      ) : (
+        !row.blocked &&
+        row.state !== 'missing' && (
+          <BotDialogs
+            {...props}
+            access={access}
+            origin={origin}
+            asked={{ what: row.shared && access?.project.role !== 'owner' ? 'about' : 'edit', row }}
+            close={back}
+            changed={changed}
+          />
+        )
       )}
-      <OtherBots
-        rows={others}
-        incomplete={isShared && loadingShared(waiting, list)}
-        open={open}
-        menu={(row) => <BotMenu {...menu} row={row} share={share} />}
-      >
-        <MacBotsLink origin={origin} projectName={project.name} />
-        {isShared && <SharedStatus waiting={waiting} list={list} />}
-      </OtherBots>
-      {access && others.some((row) => row.kind === 'shared') && <SharedBotVoiceSetting access={access} />}
-      {access && (
+    </>
+  );
+}
+function Bots(props: BotProps) {
+  const page = useBotPage(props);
+  const { current, rows, origin, select, share, sharing, asked, ask, changed, back } = page;
+  const { project, waiting, list, access } = props;
+  const isShared = !!(access || waiting);
+  const shareable = rows.flatMap((row) => (row.kind === 'private' && row.bot ? [row.bot] : []));
+  return (
+    <div className="grid grid-cols-1 gap-5" data-testid="project-bots">
+      {current ? (
+        <Detail key={current.key} page={page} props={props} row={current} />
+      ) : (
+        <>
+          <AddBot projectId={project.id} />
+          <OtherBots rows={rows} incomplete={isShared && loadingShared(waiting, list)} open={select}>
+            <MacBotsLink origin={origin} projectName={project.name} />
+            {isShared && <SharedStatus waiting={waiting} list={list} />}
+          </OtherBots>
+          {access && rows.some((row) => row.kind === 'shared') && <SharedBotVoiceSetting access={access} />}
+        </>
+      )}
+      {access && (!current || sharing) && (
         <SharedTemplates
           access={access}
           bots={shareable}
@@ -171,7 +277,10 @@ function Bots(props: Props & { scope?: Scope; audience?: Audience; list?: BotLis
         asked={asked}
         origin={origin}
         close={() => ask(undefined)}
-        changed={changed}
+        changed={(row) => {
+          changed(row);
+          back();
+        }}
       />
     </div>
   );
@@ -184,7 +293,7 @@ function SharedProjectBots({ scope, ...props }: Props & { scope: Scope; list?: B
 export function BotsTab(props: Props) {
   const { scope: live, list } = useSharedBotList(props.project.id);
   const work = useSharedWork(props.project.id);
-  // An outage hides the shared rows, not a dialog with unsaved text.
+  // An outage hides the shared rows, not a page with unsaved text.
   const scope = live ?? (work?.openProject && { account: work.account, project: work.openProject });
   return scope ? <SharedProjectBots {...props} scope={scope} list={list} /> : <Bots {...props} />;
 }

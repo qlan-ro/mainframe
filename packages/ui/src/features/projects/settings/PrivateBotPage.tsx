@@ -1,14 +1,8 @@
 import { workerInSentence } from '@/lib/daemon/local-target';
 import type { BotEdit } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { useBotNavigation } from '@/features/projects/settings/use-bot-navigation';
+
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -117,7 +111,6 @@ function Fields({ row, edit, draft }: { row: BotRow; edit: Edit; draft: BotEdit 
       <TextField
         label="Instructions"
         testId="bot-edit-instructions"
-        autoFocus
         note="Changes apply from its next turn."
         value={draft.instructions}
         disabled={edit.busy}
@@ -145,52 +138,49 @@ function Fields({ row, edit, draft }: { row: BotRow; edit: Edit; draft: BotEdit 
   );
 }
 
-export function EditBotDialog({ row, origin, projectName, close, saved }: Props) {
+export function PrivateBotPage({ row, origin, projectName, close, saved }: Props) {
   const edit = useBotEdit(row, origin, projectName, saved);
   const { draft, busy, error } = edit;
-  const { leave, keepOpen } = useDiscardGuard({
+  const { leave } = useDiscardGuard({
     changed: edit.changed,
     saving: busy,
     body: `Your changes to ${row.name} are not saved.`,
     onClose: close,
   });
+  useBotNavigation(leave);
   return (
-    <Dialog open onOpenChange={(open) => !open && leave()}>
-      <DialogContent
-        className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
-        showCloseButton={!busy}
-        data-testid={`bot-edit-${row.id}`}
-        onInteractOutside={keepOpen}
-      >
-        <DialogHeader className="pr-8">
-          <DialogTitle>Edit {row.name}</DialogTitle>
-          <DialogDescription>
-            {row.everywhere
-              ? `Changes apply in all your projects on ${workerInSentence(row.worker)}.`
-              : 'Only you can use this bot.'}
-          </DialogDescription>
-        </DialogHeader>
-        {draft && <Fields row={row} edit={edit} draft={draft} />}
-        {!draft && !error && (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading {row.name}…
-          </p>
+    <div
+      className="grid gap-4"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.defaultPrevented) leave();
+      }}
+      data-testid={`bot-edit-${row.id}`}
+    >
+      <p className="text-body text-muted-foreground">
+        {row.everywhere
+          ? `Changes apply in all your projects on ${workerInSentence(row.worker)}.`
+          : 'Only you can use this bot.'}
+      </p>
+      {draft && <Fields row={row} edit={edit} draft={draft} />}
+      {!draft && !error && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading {row.name}…
+        </p>
+      )}
+      <Failure>{error}</Failure>
+      <div className="sticky bottom-0 flex justify-end gap-2 bg-background py-3">
+        {error && (
+          <Button variant="ghost" className="sm:mr-auto" data-testid="bot-edit-reload" onClick={edit.reload}>
+            Reload settings
+          </Button>
         )}
-        <Failure>{error}</Failure>
-        <DialogFooter>
-          {error && (
-            <Button variant="ghost" className="sm:mr-auto" data-testid="bot-edit-reload" onClick={edit.reload}>
-              Reload settings
-            </Button>
-          )}
-          <Button variant="outline" disabled={busy} data-testid="bot-edit-cancel" onClick={() => leave()}>
-            Cancel
-          </Button>
-          <Button disabled={!edit.ready || busy} data-testid="bot-edit-save" onClick={() => void edit.save()}>
-            {busy ? 'Saving…' : 'Save'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <Button variant="outline" disabled={busy} data-testid="bot-edit-cancel" onClick={() => leave()}>
+          Cancel
+        </Button>
+        <Button disabled={!edit.ready || busy} data-testid="bot-edit-save" onClick={() => void edit.save()}>
+          {busy ? 'Saving…' : 'Save'}
+        </Button>
+      </div>
+    </div>
   );
 }

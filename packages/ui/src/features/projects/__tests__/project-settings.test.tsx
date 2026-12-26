@@ -127,6 +127,7 @@ it('edits the person’s own instructions and memory apart from the project’s'
   await openSettings();
   expect(screen.queryByText('My instructions')).toBeNull();
   showTab('Bots');
+  fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
   fireEvent.click(await screen.findByTestId('my-instructions-edit'));
   const mine = await screen.findByRole('textbox', { name: 'My instructions' });
   expect(mine).toHaveValue('Private');

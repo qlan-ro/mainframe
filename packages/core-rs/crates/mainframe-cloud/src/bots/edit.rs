@@ -24,6 +24,8 @@ pub(crate) struct Settings {
 pub(crate) struct BotEdit {
     revision: i64,
     name: String,
+    #[serde(default)]
+    purpose: String,
     instructions: String,
     model: Option<String>,
     audience: String,
@@ -174,6 +176,7 @@ pub(crate) fn edit(
     }
     require_current(&bot, edit.revision)?;
     let name = validate_name(&edit.name)?;
+    let purpose = super::validate_purpose(&edit.purpose)?;
     let instructions = bounded_text("instructions", &edit.instructions, TEXT_MAX)?;
     let model = optional_model(edit.model.clone())?;
     if same_audience(&bot, &edit) {
@@ -183,9 +186,9 @@ pub(crate) fn edit(
         change_audience(tx, tickets, id, &edit)?;
     }
     tx.execute(
-        "UPDATE shared_bots SET name = ?2, instructions = ?3, model = ?4, revision = revision + 1
+        "UPDATE shared_bots SET name = ?2, instructions = ?3, model = ?4, purpose = ?5, revision = revision + 1
          WHERE id = ?1",
-        params![id, name, instructions, model],
+        params![id, name, instructions, model, purpose],
     )?;
     settings(tx, access, id)
 }
