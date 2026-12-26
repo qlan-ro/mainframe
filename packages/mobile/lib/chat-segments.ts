@@ -44,9 +44,8 @@ export function parseProviderSwitchMarker(raw: unknown): ProviderSwitchDetails |
   };
 }
 
-function handoffCounts(items: number, omitted: number): string {
-  const noun = items === 1 ? 'item' : 'items';
-  return omitted === 0 ? `${items} ${noun}` : `${items} ${noun}, ${omitted} omitted`;
+function itemsLeftOut(omitted: number): string {
+  return omitted === 0 ? '' : `, with ${omitted} ${omitted === 1 ? 'item' : 'items'} left out`;
 }
 
 /** The divider's one-line label; the same text the daemon emits as the fallback for clients without rendering. */
@@ -59,10 +58,10 @@ export function providerSwitchLabel(marker: ProviderSwitchDetails): string {
       ? `Back to ${to} · resumes its earlier session with your next message`
       : `Switched to ${to} · context hands off with your next message`;
   }
-  const counts = handoffCounts(handoff.itemCount, handoff.omittedCount);
-  if (handoff.fellBackToFresh) return `Back to ${to} · new session · context handed off (${counts})`;
-  if (marker.resumed) return `Back to ${to} · resumed earlier session · caught up (${counts})`;
-  return `Switched to ${to} · context handed off (${counts})`;
+  const leftOut = itemsLeftOut(handoff.omittedCount);
+  if (handoff.fellBackToFresh) return `Back to ${to} · new session · it has the conversation so far${leftOut}`;
+  if (marker.resumed) return `Back to ${to} · resumed earlier session · caught up${leftOut}`;
+  return `Switched to ${to} · it has the conversation so far${leftOut}`;
 }
 
 /** The expanded divider's lines: target model, the closed segment's totals, and why a return started fresh. */

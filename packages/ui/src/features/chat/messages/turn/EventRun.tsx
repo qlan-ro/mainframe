@@ -1,12 +1,19 @@
-import { List } from 'lucide-react';
 import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
 import type { MessageSlice, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { resolveToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
 import type { LiveChildren } from './live-children';
 import { MarkerPill } from '../../tools/markers/MarkerPill';
-import { EventMarker } from '../../tools/markers/EventMarker';
+import { EventMarker, MARKER_ICONS } from '../../tools/markers/EventMarker';
 
-const events = ['CronCreate', 'ScheduleWakeup', 'PushNotification', 'CronList', 'EnterWorktree', 'ExitWorktree'];
+const ICON_OF: Record<string, keyof typeof MARKER_ICONS> = {
+  CronCreate: 'cron-create',
+  ScheduleWakeup: 'wakeup',
+  PushNotification: 'notification',
+  CronList: 'cron-list',
+  EnterWorktree: 'worktree-enter',
+  ExitWorktree: 'worktree-leave',
+};
+const events = Object.keys(ICON_OF);
 const none = new Set<string>();
 export function groupedEvent(step?: Step) {
   if (step?.type !== 'single') return;
@@ -31,6 +38,9 @@ export function EventRun({ steps }: { steps: readonly Step[] }) {
   ).length;
   const notices = items.filter(({ part }) => part.toolName === 'PushNotification').length;
   const other = items.length - schedules - notices;
+  // The one its words begin with.
+  const names = items.map(({ part }) => part.toolName);
+  const lead = events.find((name) => names.includes(name))!;
   const label = [
     schedules && 'Set ' + schedules + ' schedule' + (schedules === 1 ? '' : 's'),
     notices && (notices === 1 ? (schedules ? 'notified you' : 'Notified you') : notices + ' notifications'),
@@ -43,7 +53,7 @@ export function EventRun({ steps }: { steps: readonly Step[] }) {
       rowKey={'events:' + steps[0]!.key}
       testId={'chat-events-' + items[0]!.part.toolCallId}
       label={label}
-      icon={List}
+      icon={MARKER_ICONS[ICON_OF[lead]!]}
       activityGroup={items.map(({ part }) => part.toolCallId).join(' ')}
     >
       {items.map(({ unit, part }) => (

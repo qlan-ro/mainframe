@@ -113,10 +113,10 @@ it('draws both compactions in one style', () => {
 
 it.each<[Partial<ProviderSwitchMarker>, string]>([
   [{}, 'Switched to Codex · context hands off with your next message'],
-  [{ handoff: handoff(12, 3) }, 'Switched to Codex · context handed off (12 items, 3 omitted)'],
+  [{ handoff: handoff(12, 3) }, 'Switched to Codex · it has the conversation so far, with 3 items left out'],
   [{ resumed: true }, 'Back to Codex · resumes its earlier session with your next message'],
-  [{ resumed: true, handoff: handoff(1, 0) }, 'Back to Codex · resumed earlier session · caught up (1 item)'],
-  [{ handoff: handoff(4, 0, true) }, 'Back to Codex · new session · context handed off (4 items)'],
+  [{ resumed: true, handoff: handoff(1, 0) }, 'Back to Codex · resumed earlier session · caught up'],
+  [{ handoff: handoff(4, 0, true) }, 'Back to Codex · new session · it has the conversation so far'],
   [{ kind: 'context_reset', toAdapterName: 'Claude' }, 'New Claude session · earlier context cleared'],
 ])('marks a provider switch %o as “%s”', (overrides, label) => {
   show(switched(overrides));

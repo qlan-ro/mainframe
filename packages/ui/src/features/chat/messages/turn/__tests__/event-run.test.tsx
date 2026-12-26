@@ -42,7 +42,7 @@ it('lists three events in one pill, each opening on its own', () => {
   expect(list.getAllByRole('button').map((row) => row.textContent)).toEqual([
     expect.stringContaining('Scheduled Post the review status'),
     expect.stringContaining('Scheduled a wakeup'),
-    expect.stringContaining('Notified Quota fix ready'),
+    expect.stringContaining('Notified you: Quota fix ready'),
   ]);
 });
 

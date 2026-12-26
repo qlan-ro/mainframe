@@ -135,7 +135,7 @@ describe('what each pill says', () => {
 
   it('shows a notification’s message and where it went', () => {
     expect(facts('PushNotification', { message: 'Done' }, { result: 'Sent to your phone' })).toMatchObject({
-      label: 'Notified',
+      label: 'Notified you:',
       target: 'Done',
 
       body: { type: 'note', text: 'Done', detail: 'Sent to your phone' },

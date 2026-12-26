@@ -238,7 +238,7 @@ function notificationMarker(part: ToolPart): Draft {
   const message = argText(part, 'message');
   return {
     icon: 'notification',
-    label: 'Notified',
+    label: 'Notified you:',
     target: message,
     body: note(message, resolveResultText(part.result).text),
   };
