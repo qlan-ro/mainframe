@@ -25,7 +25,13 @@ function PathLinks({ title, parent, project }: PathProps) {
     <div className="flex min-w-0 shrink items-center text-muted-foreground empty:hidden @max-[26rem]/trailing:hidden">
       {title.projectName && (
         <>
-          <Button variant="ghost" size="sm" className="max-w-[18cqi] min-w-0 shrink px-1 font-normal" onClick={project}>
+          <Button
+            variant="ghost"
+            size="sm"
+            data-testid="session-action-project"
+            className="max-w-[18cqi] min-w-0 shrink px-1 font-normal"
+            onClick={project}
+          >
             <FadeLabel tooltipDelay={600}>{title.projectName}</FadeLabel>
           </Button>
           /
@@ -100,6 +106,9 @@ function useNamedSession(title: ConversationTitle, item: SessionItem) {
   const more = useRef<HTMLButtonElement>(null);
   const anchor = useRef<HTMLButtonElement>(null);
   const pending = useRef<null | 'rename' | 'tags'>(null);
+  function schedule(action: 'rename' | 'tags') {
+    pending.current = action;
+  }
   function afterClose() {
     const next = pending.current;
     pending.current = null;
@@ -107,11 +116,11 @@ function useNamedSession(title: ConversationTitle, item: SessionItem) {
     if (next === 'tags') actions.onTags(anchor.current?.getBoundingClientRect());
     return !!next;
   }
-  return { aui, actions, path, renaming, setRenaming, narrow, setNarrow, more, anchor, pending, afterClose };
+  return { aui, actions, path, renaming, setRenaming, narrow, setNarrow, more, anchor, schedule, afterClose };
 }
 
 function NamedSession({ title, item }: { title: ConversationTitle; item: SessionItem }) {
-  const { aui, actions, path, renaming, setRenaming, narrow, setNarrow, more, anchor, pending, afterClose } =
+  const { aui, actions, path, renaming, setRenaming, narrow, setNarrow, more, anchor, schedule, afterClose } =
     useNamedSession(title, item);
   if (renaming)
     return (
@@ -131,12 +140,8 @@ function NamedSession({ title, item }: { title: ConversationTitle; item: Session
         {...actions}
         pinned={item.custom.pinned}
         temporary={item.custom.temporary}
-        onRename={() => {
-          pending.current = 'rename';
-        }}
-        onTags={() => {
-          pending.current = 'tags';
-        }}
+        onRename={() => schedule('rename')}
+        onTags={() => schedule('tags')}
         onCloseAutoFocus={afterClose}
         onOpenChange={(visible) => {
           if (visible) setNarrow(!!more.current?.offsetWidth);

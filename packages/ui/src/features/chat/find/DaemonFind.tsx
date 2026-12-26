@@ -48,7 +48,7 @@ export function DaemonFind() {
     return () => {
       useFind.setState({ daemon: false, serverTotal: null });
     };
-  }, [chatId, enabled]);
+  }, [chatId, enabled, useFind]);
   useDaemonSearch(enabled, chatId, revision, extras?.searchHistory);
   useDaemonStep(enabled, chatId, messages, extras?.loadEarlier);
   return null;
@@ -122,7 +122,7 @@ function useDaemonSearch(
           });
       }
     }, 80);
-  }, [enabled, open, query, chatId, revision, refresh]);
+  }, [enabled, open, query, chatId, revision, refresh, useFind]);
 }
 
 function useDaemonStep(
@@ -149,7 +149,8 @@ function useDaemonStep(
   useEffect(() => {
     if (navigation === lastNavigation.current) return;
     lastNavigation.current = navigation;
-    const match = matches[activeIndex];
+    const snapshot = useFind.getState();
+    const match = snapshot.matches[snapshot.activeIndex];
     if (!enabled || !isOpen || !chatId || !match) return;
     let cancelled = false;
     void revealMatch(
@@ -165,7 +166,7 @@ function useDaemonStep(
     return () => {
       cancelled = true;
     };
-  }, [navigation, enabled, chatId, isOpen, query]);
+  }, [navigation, enabled, chatId, isOpen, query, useFind]);
   useEffect(() => {
     if (!enabled || !isOpen || !chatId) return;
     const active = matches[activeIndex];
