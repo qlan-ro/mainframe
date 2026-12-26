@@ -14,6 +14,17 @@ import {
 } from './composer-fixtures.mts';
 
 export const groups: CaptureGroup[] = [
+  {
+    board: 'Chat-Composer',
+    launch: { suppressTour: false },
+    states: [
+      {
+        id: 'first-run',
+        caption: '**First run.** Write without a repository, create a project or join one.',
+        wait: 1500,
+      },
+    ],
+  },
   // ── New session: the empty state, and the strip with the project and where it runs ──
   {
     board: 'Chat-Composer',
@@ -25,12 +36,20 @@ export const groups: CaptureGroup[] = [
     },
     states: [
       {
+        id: 'unassigned',
+        caption: '**Choose a project.** The field is ready before a destination is chosen.',
+        setup: async ({ page }) => {
+          await page.getByTestId('sidebar-action-new-thread').click();
+          await page.getByTestId('sessions-welcome').waitFor();
+          await parkPointer(page);
+        },
+        wait: 800,
+      },
+      {
         id: 'empty-no-project',
         caption: '**No project chosen.** The empty state asks for one (K11).',
         crop: around(200),
         setup: async ({ page }) => {
-          await page.getByTestId('sidebar-action-new-thread').click();
-          await page.getByTestId('sessions-welcome').waitFor();
           await page.getByTestId('welcome-project').click();
           await page.getByTestId('welcome-project-picker-no-project').click();
           await page.getByText('No project: the agent works without a repository').waitFor();
@@ -40,8 +59,7 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'empty',
-        caption:
-          '**A new session is about its project** (K11): where it will run, recent sessions to continue, open tasks to start from.',
+        caption: '**A new session is about its project** (K11): where it will run and open tasks to start from.',
         crop: around(420),
         setup: async ({ page, vars }) => {
           await page.getByTestId('welcome-project').click();
@@ -164,7 +182,7 @@ export const groups: CaptureGroup[] = [
       {
         id: 'idle',
         caption:
-          '**Idle.** `+` and permissions on the left; context ring, model with its effort, then Send on the right (C4). Where it runs below (K8).',
+          '**Idle.** `+` and permissions on the left; context ring, model with its effort, then dictation and Live on the right (C4). Where it runs below (K8).',
         crop: around(40),
         setup: async ({ page }) => parkPointer(page),
       },
