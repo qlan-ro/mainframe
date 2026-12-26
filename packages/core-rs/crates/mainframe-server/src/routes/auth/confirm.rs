@@ -1,7 +1,7 @@
 use super::*;
 
-fn consume_pairing(parsed: &ConfirmBody, ip: &str) -> ConfirmOutcome {
-    let mut state = AUTH_STATE.lock_recover();
+fn consume_pairing(auth: &Pairings, parsed: &ConfirmBody, ip: &str) -> ConfirmOutcome {
+    let mut state = auth.lock_recover();
     if is_rate_limited(&mut state, ip) {
         return ConfirmOutcome::Reject(fail(
             StatusCode::TOO_MANY_REQUESTS,
@@ -51,9 +51,13 @@ fn consume_pairing(parsed: &ConfirmBody, ip: &str) -> ConfirmOutcome {
     }
 }
 
-fn validate_confirm_body(body: &[u8], ip: &str) -> Result<ConfirmBody, Box<Response>> {
+fn validate_confirm_body(
+    auth: &Pairings,
+    body: &[u8],
+    ip: &str,
+) -> Result<ConfirmBody, Box<Response>> {
     let Some(parsed): Option<ConfirmBody> = parse_body(body) else {
-        let mut state = AUTH_STATE.lock_recover();
+        let mut state = auth.lock_recover();
         if is_rate_limited(&mut state, ip) {
             return Err(Box::new(fail(
                 StatusCode::TOO_MANY_REQUESTS,
@@ -69,7 +73,7 @@ fn validate_confirm_body(body: &[u8], ip: &str) -> Result<ConfirmBody, Box<Respo
         || parsed.device_name.as_deref() == Some("")
         || !is_valid_uuid(&parsed.client_device_id)
     {
-        let mut state = AUTH_STATE.lock_recover();
+        let mut state = auth.lock_recover();
         if is_rate_limited(&mut state, ip) {
             return Err(Box::new(fail(
                 StatusCode::TOO_MANY_REQUESTS,
@@ -97,6 +101,7 @@ enum ConfirmOutcome {
 
 pub(super) async fn confirm(
     State(ctx): State<Arc<AppCtx>>,
+    Extension(auth): Extension<Pairings>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     body: Bytes,
@@ -106,12 +111,12 @@ pub(super) async fn confirm(
     };
     let ip = client_ip_from(&peer, &headers);
 
-    let parsed = match validate_confirm_body(&body, &ip) {
+    let parsed = match validate_confirm_body(&auth, &body, &ip) {
         Ok(parsed) => parsed,
         Err(response) => return *response,
     };
 
-    let outcome = consume_pairing(&parsed, &ip);
+    let outcome = consume_pairing(&auth, &parsed, &ip);
 
     let (device_id, name, pairing) = match outcome {
         ConfirmOutcome::Reject(resp) => return resp,
@@ -123,6 +128,7 @@ pub(super) async fn confirm(
     };
     match tokio::spawn(finish(
         ctx,
+        auth,
         parsed.pairing_code,
         pairing,
         secret,
@@ -138,6 +144,7 @@ pub(super) async fn confirm(
 
 async fn finish(
     ctx: Arc<AppCtx>,
+    auth: Pairings,
     code: String,
     pairing: PendingPairing,
     secret: String,
@@ -157,11 +164,13 @@ async fn finish(
             Ok(epoch)
         })
         .await;
-    let mut state = AUTH_STATE.lock_recover();
+    let mut state = auth.lock_recover();
     let epoch = match result {
         Ok(epoch) => epoch,
         Err(err) => {
-            state.pending.entry(code).or_insert(pairing);
+            if pairing.generation == state.generation {
+                state.pending.entry(code).or_insert(pairing);
+            }
             return crate::async_err::internal_error("Confirm pairing failed", &err);
         }
     };
