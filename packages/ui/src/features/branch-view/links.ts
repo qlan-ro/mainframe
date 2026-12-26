@@ -1,4 +1,5 @@
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { guardedLocalStorage } from '@/lib/guarded-storage';
 import type { ShareScope } from './scope';
 
 /** `shares`: chat to the share it is published under. `forks`: share to the private chat forked from it. */
@@ -10,7 +11,7 @@ function keyOf(kind: Kind, { account, project, member }: ShareScope) {
 
 function read(key: string): Record<string, string> {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '{}');
+    const stored: unknown = JSON.parse(guardedLocalStorage.getItem(key) ?? '{}');
     return stored && typeof stored === 'object' ? (stored as Record<string, string>) : {};
   } catch {
     return {};
@@ -23,10 +24,10 @@ export function links(kind: Kind, scope: ShareScope) {
   return {
     get: (from: string): string | undefined => read(key)[from],
     from: (to: string): string | undefined => Object.entries(read(key)).find(([, value]) => value === to)?.[0],
-    set: (from: string, to: string) => localStorage.setItem(key, JSON.stringify({ ...read(key), [from]: to })),
+    set: (from: string, to: string) => guardedLocalStorage.setItem(key, JSON.stringify({ ...read(key), [from]: to })),
     forget(to: string) {
       const kept = Object.entries(read(key)).filter(([, value]) => value !== to);
-      localStorage.setItem(key, JSON.stringify(Object.fromEntries(kept)));
+      guardedLocalStorage.setItem(key, JSON.stringify(Object.fromEntries(kept)));
     },
   };
 }

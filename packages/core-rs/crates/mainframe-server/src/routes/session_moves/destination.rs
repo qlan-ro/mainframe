@@ -15,6 +15,7 @@ use mainframe_git::{
 };
 use mainframe_services::workspace::hide_worktree_dir;
 use mainframe_types::{
+    moved_state::MovedState,
     private_fork::{
         ForkRow, IMPORTED_HISTORY_ADAPTER_ID, MAX_FORK_BODY_BYTES, MAX_FORK_ROWS, completed_turns,
     },
@@ -40,6 +41,8 @@ pub(super) struct Stage {
     pub(super) next_step: Option<String>,
     /// The link of the owner's own worker the chat leaves.
     pub(super) source: Option<String>,
+    /// What it keeps. A worker that doesn't send it leaves a chat that asks first.
+    pub(super) state: Option<MovedState>,
     /// Never read from a request: only an arrived hand-off has one.
     #[serde(skip)]
     pub(super) offer: Option<Offer>,
@@ -101,6 +104,9 @@ fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
     if rows.is_empty() || rows.len() != body.rows.len() {
         return Err(invalid("Move a conversation with completed turns only."));
     }
+    if let Some(state) = &body.state {
+        state::check(state, rows.len())?;
+    }
     Ok(Contents {
         base: body.manifest.base.clone(),
         format: body.manifest.object_format.clone(),
@@ -108,6 +114,7 @@ fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
         adapter_id: body.adapter_id.clone(),
         rows,
         source: body.source.clone(),
+        state: body.state.clone(),
     })
 }
 

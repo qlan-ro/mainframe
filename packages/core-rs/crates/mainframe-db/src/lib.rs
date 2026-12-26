@@ -94,6 +94,7 @@ pub use project_handoffs::{HandoffElsewhere, HandoffProposal, HandoffStatus, han
 pub use projects::ProjectsRepository;
 pub use settings::SettingsRepository;
 pub use tags::TagsRepository;
+pub use validate_tag_name::validate_tag_name;
 
 /// Fallible-operation error for the whole DB layer. The texts of `NotFound`,
 /// `Invalid` and `Invariant` reach REST bodies verbatim, so they are part of the

@@ -8,12 +8,15 @@ import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import { createSessionMovesApi, type SessionMovesApi } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 import { daemonTarget, peekRemoteDaemons } from '../daemon/use-daemon-registry';
 
 const PREFIX = 'worker:';
 
 /** Kept over a restart, so a worker that is offline still has its name. */
-const useLabels = create<Record<string, string>>()(persist(() => ({}), { name: 'mf-worker-labels' }));
+const useLabels = create<Record<string, string>>()(
+  persist(() => ({}), { name: 'mf-worker-labels', storage: guardedStorage() }),
+);
 
 /** A worker that answered but has no stable id yet. */
 class OutdatedWorker extends Error {}

@@ -16,7 +16,7 @@ import {
   type RefObject,
   type KeyboardEvent,
 } from 'react';
-import { ComposerPrimitive } from '@assistant-ui/react';
+import { ComposerPrimitive, INTERNAL } from '@assistant-ui/react';
 import { useBotMentions } from './bot-mentions';
 import { composerCame, leavesFocus } from '@/features/sessions/navigation-turn';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -59,6 +59,7 @@ function ComposerInputField({
   // Runs after the input's own focus effect, which does nothing on an inert field.
   useEffect(() => setInert(false), []);
   const triggerAria = useTriggerFieldAria();
+  const plugins = INTERNAL.useComposerInputPluginRegistryOptional();
   // Escape leaves the composer and parks focus on the transcript (⌘L brings it
   // back). The `/` and `@` trigger menu owns Escape while a token is armed —
   // even with no matching entries, the trigger hook still consumes Escape to
@@ -92,9 +93,12 @@ function ComposerInputField({
       if (e.key === 'Escape' && !e.defaultPrevented && focusOwningTranscript(e.currentTarget)) {
         return;
       }
+      // aui asks the `/` and `@` list only after `onKeyDown`, which sends on a mid-run Enter.
+      const composing = e.nativeEvent.isComposing || e.keyCode === 229;
+      if (e.key === 'Enter' && !composing && plugins?.getPlugins().some((plugin) => plugin.handleKeyDown(e))) return;
       onKeyDown(e);
     },
-    [onKeyDown],
+    [onKeyDown, plugins],
   );
   return (
     <ComposerPrimitive.Input

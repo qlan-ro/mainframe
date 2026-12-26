@@ -1,6 +1,6 @@
 /** `useTriggerField` + `TriggerFieldPopover` on a plain textarea: the list, the keyboard, insertion and the ARIA. */
 import { useRef, useState } from 'react';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useTriggerField } from '../use-trigger-field';
 import { TriggerFieldPopover } from '../TriggerFieldPopover';
@@ -45,10 +45,10 @@ const TRIGGERS: TriggerConfig[] = [
 
 let handled: boolean | undefined;
 
-function Field() {
+function Field({ triggers = TRIGGERS }: { triggers?: TriggerConfig[] }) {
   const [value, setValue] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const field = useTriggerField({ value, onChange: setValue, textareaRef, triggers: TRIGGERS });
+  const field = useTriggerField({ value, onChange: setValue, textareaRef, triggers });
   return (
     <TriggerFieldPopover field={field} testId="popover">
       <div>
@@ -158,13 +158,84 @@ it('moves one highlight with the arrows and the pointer, and Enter picks it', ()
   expectHighlight(third);
   press('ArrowDown');
   expectHighlight(first);
+  // What WebKit sends when the list scrolls under a resting pointer.
   fireEvent.mouseMove(second);
+  expectHighlight(first);
+  fireEvent.mouseMove(second, { movementY: 1 });
   expectHighlight(second);
 
   expect(press('Enter', { shiftKey: true })).toEqual(IGNORED);
   expect(input().value).toBe('/');
   expect(press('Enter')).toEqual(CONSUMED);
   expect(input().value).toBe('/quick-fix ');
+});
+
+const listing = (...items: TriggerItem[]): TriggerConfig[] => [{ ...TRIGGERS[0]!, adapter: searchOnly(() => items) }];
+const [QUERY_DB, QUICK_FIX, DEPLOY] = SKILLS as [TriggerItem, TriggerItem, TriggerItem];
+
+it.each<[string, string[], TriggerItem[], string]>([
+  ['stays on the row an arrow chose', ['ArrowDown'], [DEPLOY, QUERY_DB, { ...QUICK_FIX }], '/quick-fix '],
+  ['stays on the first row nobody moved from', [], [DEPLOY, QUERY_DB, QUICK_FIX], '/query-db '],
+  ['goes to the first row when its own is gone', ['ArrowDown'], [DEPLOY, QUERY_DB], '/deploy '],
+  [
+    'does not follow the id of another kind of row',
+    ['ArrowDown'],
+    [DEPLOY, { ...QUICK_FIX, type: 'agent' }],
+    '/deploy ',
+  ],
+])('when the list changes under the same text, the highlight %s', (_what, keys, next, picked) => {
+  const view = render(<Field triggers={listing(QUERY_DB, QUICK_FIX)} />);
+  type('/');
+  for (const key of keys) press(key);
+  view.rerender(<Field triggers={listing(...next)} />);
+  expect(input()).toHaveAttribute('aria-activedescendant', highlighted().id);
+  press('Enter');
+  expect(input()).toHaveValue(picked);
+});
+
+it('walks through rows that hold the same item, one at a time', () => {
+  const complained = vi.spyOn(console, 'error');
+  const agent = (id: string, label = id): TriggerItem => ({ id, type: 'agent', label });
+  const twice = [agent('reviewer', 'reviewer, project'), agent('reviewer', 'reviewer, home')];
+  render(<Field triggers={listing(agent('planner'), ...twice, agent('writer'))} />);
+  type('/');
+  const all = screen.getAllByRole('option');
+  for (const row of [...all, all[0]!]) {
+    expect(screen.getAllByRole('option', { selected: true })).toEqual([row]);
+    expect(all.filter((other) => other.hasAttribute('data-highlighted'))).toEqual([row]);
+    expect(document.getElementById(input().getAttribute('aria-activedescendant')!)).toBe(row);
+    press('ArrowDown');
+  }
+  expect(complained).not.toHaveBeenCalled();
+});
+
+it('starts at the first row again for another text', () => {
+  render(<Field triggers={listing(QUERY_DB, QUICK_FIX, DEPLOY)} />);
+  type('/');
+  press('ArrowDown');
+  type('/q');
+  press('Enter');
+  expect(input()).toHaveValue('/query-db ');
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+it('scrolls to the row an arrow highlights, and never for the pointer', () => {
+  // jsdom has no layout, so the request to scroll is the only thing to see.
+  const scrolled: (string | undefined)[] = [];
+  Element.prototype.scrollIntoView ??= () => {};
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement) {
+    scrolled.push(this.dataset.testid);
+  });
+  render(<Field />);
+  type('/');
+  // cmdk asks for the first row as the list opens.
+  scrolled.length = 0;
+  fireEvent.mouseMove(screen.getByTestId('skill-deploy'), { movementY: 1 });
+  expect(scrolled).toEqual([]);
+  press('ArrowUp');
+  press('ArrowUp');
+  expect(scrolled).toEqual(['skill-quick-fix', 'skill-query-db']);
 });
 
 it.each([

@@ -2,6 +2,7 @@ import type { PersistOptions, PersistStorage, StorageValue } from 'zustand/middl
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isHtmlFile } from '@/lib/files/file-ref';
 import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
+import { guardedLocalStorage } from '@/lib/guarded-storage';
 import {
   isRecord,
   readTabs,
@@ -62,7 +63,7 @@ export function sanitizeRun(run: RunState | null): RunState | null {
   return keepTabs(run, (tab) => SAFE_RUN_TAB_KINDS.has(tab.kind));
 }
 
-/** A local (uncommitted) new-thread draft id — never persisted or GC-exempt by daemon id. */
+/** A local (uncommitted) new-thread draft id — never persisted. */
 export function isDraftSessionId(id: string): boolean {
   return id.startsWith('__LOCALID_');
 }
@@ -76,21 +77,24 @@ interface StoredLayout extends WorkspaceLayout {
 interface StoredSession {
   layout: StoredLayout;
   run: RunState | null;
+  worker?: string;
 }
 
 const NO_BOTTOM_STRIP = { bottom: null, vFlex: { top: 1, bottom: 0.4 } } as const;
 
+const isSaved = (id: string, ws: SessionWorkspace): boolean => !isDraftSessionId(id) && !ws.ended;
+
 /**
  * Serialize the sessions Map to a plain object for persistence, without the chat
  * and agent tabs (`conversation-tabs-persist`).
- * Sanitizes run tabs, skips volatile __LOCALID_* draft sessions.
+ * Sanitizes run tabs, skips volatile __LOCALID_* draft sessions and the ended ones.
  */
 export function serializeSessions(sessions: Map<string, SessionWorkspace>): Record<string, StoredSession> {
   const out: Record<string, StoredSession> = {};
   for (const [id, ws] of sessions) {
-    if (isDraftSessionId(id)) continue;
+    if (!isSaved(id, ws)) continue;
     const run = keepTabs(ws.run, (tab) => SAFE_RUN_TAB_KINDS.has(tab.kind) && !isConversationTab(tab));
-    out[id] = { layout: { ...ws.layout, ...NO_BOTTOM_STRIP }, run };
+    out[id] = { layout: { ...ws.layout, ...NO_BOTTOM_STRIP }, run, worker: ws.worker };
   }
   return out;
 }
@@ -98,25 +102,10 @@ export function serializeSessions(sessions: Map<string, SessionWorkspace>): Reco
 function serializeConversations(sessions: Map<string, SessionWorkspace>): Record<string, StoredConversations> {
   const out: Record<string, StoredConversations> = {};
   for (const [id, ws] of sessions) {
-    const conversations = isDraftSessionId(id) ? null : takeConversations(sanitizeRun(ws.run));
+    const conversations = isSaved(id, ws) ? takeConversations(sanitizeRun(ws.run)) : null;
     if (conversations) out[id] = conversations;
   }
   return out;
-}
-
-/**
- * Drop persisted entries whose id is no longer a live chat; identity-stable when
- * nothing changed. Exempts the active draft (no daemon id to appear in
- * `validIds` yet) so the router's frequent re-runs never wipe it off screen.
- */
-export function prunePersistedSessions(
-  sessions: Map<string, SessionWorkspace>,
-  validIds: Set<string>,
-  activeSessionId?: string | null,
-): Map<string, SessionWorkspace> {
-  const keep = (id: string) => validIds.has(id) || (id === activeSessionId && isDraftSessionId(id));
-  const next = new Map([...sessions].filter(([id]) => keep(id)));
-  return next.size === sessions.size ? sessions : next;
 }
 
 interface PersistedLayout {
@@ -191,7 +180,9 @@ export function reviveSessions(stored: unknown, conversations?: unknown): Map<st
   for (const id of new Set([...Object.keys(layouts), ...Object.keys(tabs)])) {
     const entry = layouts[id];
     if (isRecord(entry)) {
-      sessions.set(id, { layout: readLayout(entry.layout), run: restoreConversations(readRun(entry.run), tabs[id]) });
+      const run = restoreConversations(readRun(entry.run), tabs[id]);
+      const worker = typeof entry.worker === 'string' ? { worker: entry.worker } : {};
+      sessions.set(id, { layout: readLayout(entry.layout), run, ...worker });
       continue;
     }
     const run = restoreConversations(null, tabs[id]);
@@ -202,7 +193,7 @@ export function reviveSessions(stored: unknown, conversations?: unknown): Map<st
 
 /** What a key holds; undefined when it holds nothing that can be read. */
 function readKey(baseKey: string): unknown {
-  const raw = localStorage.getItem(daemonScopedKey(baseKey));
+  const raw = guardedLocalStorage.getItem(daemonScopedKey(baseKey));
   if (raw == null) return undefined;
   try {
     return JSON.parse(raw);
@@ -214,11 +205,7 @@ function readKey(baseKey: string): unknown {
 
 /** A key that can't be written costs only itself: neither the other key nor what the user was doing. */
 function writeKey(baseKey: string, value: unknown): void {
-  try {
-    localStorage.setItem(daemonScopedKey(baseKey), JSON.stringify(value));
-  } catch (error) {
-    console.warn(`[layout] could not write ${baseKey}`, error);
-  }
+  guardedLocalStorage.setItem(daemonScopedKey(baseKey), JSON.stringify(value));
 }
 
 /** Two keys, one state: an older build reads the first and never sees the second. */
@@ -241,8 +228,8 @@ const layoutStorage: PersistStorage<PersistedLayout> = {
     writeKey(CONVERSATIONS_BASE_KEY, conversations);
   },
   removeItem(name) {
-    localStorage.removeItem(daemonScopedKey(name));
-    localStorage.removeItem(daemonScopedKey(CONVERSATIONS_BASE_KEY));
+    guardedLocalStorage.removeItem(daemonScopedKey(name));
+    guardedLocalStorage.removeItem(daemonScopedKey(CONVERSATIONS_BASE_KEY));
   },
 };
 

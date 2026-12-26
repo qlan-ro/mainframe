@@ -67,9 +67,11 @@ afterEach(() => {
   resetHostForTesting();
 });
 
-/** Renders tab `t1`. Nothing async has run yet: its start is out but not answered. */
-export function renderTab(url: string, { visible = true } = {}) {
-  const tab = (tabUrl: string, tabVisible: boolean) => <UrlTabInstance tabId="t1" url={tabUrl} visible={tabVisible} />;
+/** Renders a tab, `t1` unless told otherwise. Nothing async has run yet: its start is out but not answered. */
+export function renderTab(url: string, { visible = true, tabId = 't1' } = {}) {
+  const tab = (tabUrl: string, tabVisible: boolean) => (
+    <UrlTabInstance tabId={tabId} url={tabUrl} visible={tabVisible} />
+  );
   const { rerender, unmount } = render(tab(url, visible), {
     wrapper: ({ children }) => (
       <HostProvider host={host}>

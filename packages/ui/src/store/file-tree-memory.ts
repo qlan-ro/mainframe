@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 
 interface TreeMemory {
   expanded: string[];
@@ -79,6 +80,7 @@ export const useFileTreeMemory = create<FileTreeMemory>()(
     }),
     {
       name: 'mf:file-tree-memory',
+      storage: guardedStorage(),
       partialize: ({ roots }): Pick<FileTreeMemory, 'roots'> => ({
         roots: roots.map(([root, tree]) => [root, { ...tree, expanded: savedPaths(tree.expanded) }]),
       }),

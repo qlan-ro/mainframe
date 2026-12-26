@@ -110,3 +110,18 @@ it('Open URL… takes a web address only, marks anything else until it is edited
   expect(receive.mock.calls).toEqual([[{ type: 'open-url-tab', url: 'http://localhost:5173/', paneId: undefined }]]);
   expect(row('open-url')).toBeInTheDocument();
 });
+
+it('Open URL… keeps its draft when the window loses the focus, and closes when the focus moves in the window', () => {
+  const windowFocus = vi.spyOn(document, 'hasFocus');
+  render(<WorkspaceEmptyState />);
+  fireEvent.click(row('open-url'));
+  const entry = screen.getByTestId('workspace-url-entry-input');
+  fireEvent.change(entry, { target: { value: 'localhost:30' } });
+  windowFocus.mockReturnValue(false);
+  fireEvent.blur(entry);
+  expect(screen.getByTestId('workspace-url-entry-input')).toHaveValue('localhost:30');
+  windowFocus.mockReturnValue(true);
+  fireEvent.blur(entry);
+  expect(screen.queryByTestId('workspace-url-entry-input')).toBeNull();
+  windowFocus.mockRestore();
+});

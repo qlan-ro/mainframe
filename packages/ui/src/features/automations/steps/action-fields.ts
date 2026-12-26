@@ -81,13 +81,14 @@ export function asActionParamsSchema(entry: unknown): ActionParamsSchema {
 export function credentialTarget(
   action: ActionCatalogEntry,
   step: RunActionStep,
-): { service: string; displayName?: string; inUse?: boolean } {
+): { service: string; displayName?: string; ownToStep?: boolean; inUse?: boolean } {
   if (action.credentialLabelHint) return { service: action.credentialLabelHint };
   const own = `step-${step.id}`;
   const service = step.credential ?? own;
   return {
     service,
     displayName: service === own ? action.title : undefined,
+    ownToStep: service === own,
     inUse: step.credential !== undefined,
   };
 }

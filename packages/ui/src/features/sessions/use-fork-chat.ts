@@ -23,6 +23,7 @@ import { useAui } from '@assistant-ui/react';
 import { forkChat } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
 import { isDraftThread } from '@/features/workspace-chat/open-session';
+import { openLateChat } from '@/features/workspace-chat/late-chat';
 import { openChatTab } from '@/features/workspace-chat/conversation-tabs';
 import { useLayoutStore } from '@/store/layout';
 import { refreshChats } from './ws/refresh-chats';
@@ -46,15 +47,17 @@ export function useForkChat(): ForkChatFn {
         const { mainThreadId, threadItems } = aui.threads.getState();
         const beside = mainThreadId != null && !isDraftThread(threadItems, mainThreadId);
         const sessionId = useLayoutStore.getState().activeSessionId;
-        const chat = await (from == null
-          ? forkChat(port, chatId)
-          : forkChat(port, chatId, { fromMessageId: from.fromMessageId }));
+        const request =
+          from == null ? forkChat(port, chatId) : forkChat(port, chatId, { fromMessageId: from.fromMessageId });
+        const { chat, takesFocus } = await openLateChat(aui.threads, mainThreadId, request);
         if (openNative) {
           openNative(chat.id, 'fork');
           return;
         }
-        if (beside) openChatTab({ chatId: chat.id, role: 'fork', title: chat.title ?? 'Fork' }, sessionId);
-        else if (aui.threads.getState().mainThreadId === mainThreadId) aui.threads.switchToThread(chat.id);
+        if (beside) {
+          const fork = { chatId: chat.id, role: 'fork' as const, title: chat.title ?? 'Fork' };
+          openChatTab(fork, sessionId, takesFocus ? undefined : { suppressComposerAutofocus: true });
+        } else if (aui.threads.getState().mainThreadId === mainThreadId) aui.threads.switchToThread(chat.id);
         void refreshChats(aui.threads, [chat.id]);
       } catch (err) {
         mfToast.error(err instanceof Error ? err.message : 'Fork failed');

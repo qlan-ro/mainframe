@@ -4,6 +4,7 @@
  * version are left out: losing access to the project has to remove them.
  */
 import type { ArtifactDraftSummary } from '@/lib/api/artifacts';
+import { guardedLocalStorage } from '@/lib/guarded-storage';
 
 type Names = Record<string, ArtifactDraftSummary[]>;
 
@@ -16,7 +17,7 @@ function isSummary(value: unknown): value is ArtifactDraftSummary {
 
 function read(activeId: string, projectId: string): Names {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(key(activeId, projectId)) ?? '{}');
+    const stored: unknown = JSON.parse(guardedLocalStorage.getItem(key(activeId, projectId)) ?? '{}');
     if (!stored || typeof stored !== 'object') return {};
     return Object.fromEntries(
       Object.entries(stored).map(([workerId, rows]) => [workerId, Array.isArray(rows) ? rows.filter(isSummary) : []]),
@@ -27,8 +28,8 @@ function read(activeId: string, projectId: string): Names {
 }
 
 function write(activeId: string, projectId: string, names: Names) {
-  if (Object.keys(names).length) localStorage.setItem(key(activeId, projectId), JSON.stringify(names));
-  else localStorage.removeItem(key(activeId, projectId));
+  if (Object.keys(names).length) guardedLocalStorage.setItem(key(activeId, projectId), JSON.stringify(names));
+  else guardedLocalStorage.removeItem(key(activeId, projectId));
 }
 
 export function knownDrafts(activeId: string, projectId: string, workerId: string) {

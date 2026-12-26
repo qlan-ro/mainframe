@@ -141,12 +141,21 @@ fn carried(role: ForkRole, text: String, timestamp: &str) -> ForkRow {
     }
 }
 
+/// Where a row of the chat itself went.
+pub(super) struct Copied {
+    /// The message it came from, by position.
+    pub(super) message: usize,
+    /// Its place among the rows that travel.
+    pub(super) row: usize,
+    pub(super) prompt: bool,
+}
+
 /// `rows` with every exchange at its place.
 pub(super) fn weave(
     rows: Vec<Row>,
     messages: &[ChatMessage],
     exchanges: &[Exchange],
-) -> Vec<ForkRow> {
+) -> (Vec<ForkRow>, Vec<Copied>) {
     let mut placed: Vec<_> = exchanges
         .iter()
         .map(|exchange| (exchange.place(&rows, messages), exchange))
@@ -154,10 +163,16 @@ pub(super) fn weave(
     placed.sort_by_key(|(at, _)| *at);
     let mut placed = placed.into_iter().peekable();
     let mut out = Vec::with_capacity(rows.len() + exchanges.len() * 2);
+    let mut copied = Vec::with_capacity(rows.len());
     for (index, row) in rows.into_iter().enumerate() {
         while let Some((_, exchange)) = placed.next_if(|(at, _)| *at <= index) {
             out.extend(exchange.rows());
         }
+        copied.push(Copied {
+            message: row.message,
+            row: out.len(),
+            prompt: row.role == ForkRole::User,
+        });
         out.push(carried(
             row.role,
             row.text,
@@ -165,5 +180,5 @@ pub(super) fn weave(
         ));
     }
     out.extend(placed.flat_map(|(_, exchange)| exchange.rows()));
-    out
+    (out, copied)
 }

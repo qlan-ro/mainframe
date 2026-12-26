@@ -7,16 +7,18 @@
  * section is showing is therefore local UI state (`showOtherwise`), seeded
  * from `otherwise.length > 0`: opening it never patches the step (an empty
  * array is already valid data), and the "×" next to "Otherwise" both
- * collapses the section and clears any steps it held — the closest honest
+ * collapses the section and, once confirmed, clears any steps it held — the closest honest
  * analogue of ts153's `else: null` the contract's shape allows.
  */
 import { useState } from 'react';
 import { X } from 'lucide-react';
+import { onFirstClick } from '@/lib/first-click';
 import type { ActionCatalogEntry, ConditionRow as ConditionRowModel, IfBlock } from '../contract';
 import { comparatorsFor } from '../domain/comparators';
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
 import { ConditionRow } from './ConditionRow';
+import { confirmStepLoss } from './confirm-step-loss';
 import { gap } from './issue-focus';
 import { Recipe } from './Recipe';
 
@@ -41,6 +43,13 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
 
   function removeCondition(index: number) {
     onChange({ conditions: conditions.filter((_, i) => i !== index) });
+  }
+
+  async function removeOtherwise() {
+    const testid = `automations-if-remove-otherwise-confirm-${step.id}`;
+    if (!(await confirmStepLoss({ what: 'branch', name: 'Otherwise', steps: step.otherwise, testid }))) return;
+    onChange({ otherwise: [] });
+    setShowOtherwise(false);
   }
 
   function addCondition() {
@@ -72,7 +81,7 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
               <button
                 type="button"
                 data-testid={`automations-condition-remove-${step.id}-${i}`}
-                onClick={() => removeCondition(i)}
+                onClick={onFirstClick(() => removeCondition(i))}
                 aria-label="Remove condition"
                 className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
               >
@@ -133,10 +142,7 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
             <button
               type="button"
               data-testid={`automations-if-remove-otherwise-${step.id}`}
-              onClick={() => {
-                onChange({ otherwise: [] });
-                setShowOtherwise(false);
-              }}
+              onClick={onFirstClick(() => void removeOtherwise())}
               aria-label="Remove otherwise"
               className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
             >

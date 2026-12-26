@@ -1,5 +1,6 @@
 use crate::DbError;
 use mainframe_types::{
+    moved_state::MovedState,
     private_fork::{ImportedRow, MovedCheckout},
     time::now_iso8601,
 };
@@ -16,6 +17,9 @@ pub struct Contents {
     /// The link of the owner's own worker it comes from.
     #[serde(default)]
     pub source: Option<String>,
+    /// What the chat keeps, when its worker said so.
+    #[serde(default)]
+    pub state: Option<MovedState>,
 }
 
 #[derive(PartialEq, Eq)]

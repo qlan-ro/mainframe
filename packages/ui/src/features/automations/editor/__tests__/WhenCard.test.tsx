@@ -1,5 +1,5 @@
 /** The "When" section: the trigger list, its add menu and each trigger kind's own row. */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, expect, it } from 'vitest';
@@ -99,6 +99,15 @@ it("shows each trigger's own editor, and removes only the one asked for", async 
 
   await click('trigger-t1-remove');
   expect(triggers()).toEqual([HOOK]);
+});
+
+it('a double click on a bin removes one trigger, and a second separate click the next', () => {
+  const triggers = setup([on('session.finished'), HOOK]);
+  fireEvent.click(screen.getByTestId('automations-trigger-t1-remove'), { detail: 1 });
+  fireEvent.click(screen.getByTestId('automations-trigger-t2-remove'), { detail: 2 });
+  expect(triggers()).toEqual([HOOK]);
+  fireEvent.click(screen.getByTestId('automations-trigger-t2-remove'), { detail: 1 });
+  expect(triggers()).toEqual([]);
 });
 
 type Event = Extract<AutomationTrigger, { kind: 'event' }>;

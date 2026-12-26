@@ -9,7 +9,7 @@ vi.mock('@/lib/api/chats', () => ({
 }));
 
 import { getAcpFacadeClient } from '../acp-clients';
-import { applySetupConfig } from '../acp-session-config';
+import { applySetupConfig, setSessionOption } from '../acp-session-config';
 
 const PORT = 31415;
 const list = (effort: string, plan: boolean): SessionConfigOption[] => [
@@ -93,6 +93,17 @@ it.each([
     ['plan', true],
   ]);
   expect(config.get('chat-new')).toEqual(list('high', true));
+});
+
+it.each<[string, () => Promise<unknown>]>([
+  ['setSessionOption', () => setSessionOption('claude', 'chat-1', 'effort', 'high')],
+  ['applySetupConfig', () => applySetupConfig(PORT, 'claude', 'chat-1', WANTED)],
+])('%s rejects with an Error that carries the daemon’s reason and code', async (_name, change) => {
+  config.replace('chat-1', list('low', false));
+  answers.push({ code: -32602, message: 'High effort is not available' });
+  const error = await change().catch((reason: unknown) => reason);
+  expect(error).toBeInstanceOf(Error);
+  expect(error).toMatchObject({ code: -32602, message: 'High effort is not available' });
 });
 
 it('a retry after a refusal starts from the last list it heard', async () => {

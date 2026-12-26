@@ -34,6 +34,7 @@ import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store'
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { takeStash } from '@/features/chat/runtime/draft-stash';
 import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
+import { useLayoutStore } from '@/store/layout';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { isRegisteredSideChatId } from '../../side-chat/side-chat-ids';
@@ -76,6 +77,7 @@ export class SessionListRouter {
         dropUnsentOf(event.chatId);
         disclosureStore.clearAutomaticChat(event.chatId);
         releaseSubagentHistory(event.chatId);
+        useLayoutStore.getState().endSessions([event.chatId]);
         this.deps.onChatsNamed([event.chatId]);
         return;
 

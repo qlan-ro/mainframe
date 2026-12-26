@@ -24,7 +24,7 @@ export function useRowActions(item: SessionItem): RowActions {
   const aui = useAui();
   // A chat created this app run keeps its `__LOCALID_*` row id; the daemon knows it by `remoteId`.
   const chatId = item.remoteId ?? item.id;
-  const onArchive = useArchiveSession(chatId, item.custom.worktreePath != null, item.custom.temporary);
+  const onArchive = useArchiveSession(chatId, item.custom.worktreePath, item.custom.temporary);
   const fork = useForkChat();
   const adapter = useAdaptersStore((s) => s.byId[item.custom.adapterId]);
 

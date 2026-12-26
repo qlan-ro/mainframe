@@ -21,6 +21,8 @@ Keep the virtualised list scannable by project and status.
 - Rename shows the title the daemon stored, trimmed and with whitespace collapsed, not the typed text.
 - A chat archived, deleted or discarded from any window, phone or ACP client leaves every window's list at once, whether that window has it open or not, and its held messages and unsent drafts go with it.
 - Archiving a session with a worktree asks first: archive and keep the worktree, or archive and delete it. The dialog lists what is kept either way.
+- Archiving with the worktree asks once more when files in it have unsaved edits, and names them.
+- Remove project says what is deleted for good and what comes back. When the row stands for copies on several computers, it names the one whose copy goes.
 - Find (⌘F) belongs to the active chat. From workspace-only mode, reveal chat first and preserve the selected workspace tab.
 
 ## Projects

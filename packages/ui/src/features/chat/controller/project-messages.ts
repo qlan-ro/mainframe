@@ -83,7 +83,7 @@ function projectSteeredMessage(
   previews: Readonly<Record<string, LocalAttachmentPreview>>,
 ): ProjectedUserMessage {
   const ids = ref.attachmentIds ?? [];
-  const local = projectLocalAttachments(ids.flatMap((id) => previews[id] ?? []));
+  const local = projectLocalAttachments(ids.flatMap((id) => (previews[id] ? [{ ...previews[id], id }] : [])));
   const placeholders = ids
     .filter((id) => !previews[id])
     .map((id) => ({

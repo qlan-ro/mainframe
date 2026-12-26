@@ -125,3 +125,6 @@ mod tests;
 #[cfg(test)]
 #[path = "project_root_tests.rs"]
 mod project_root_tests;
+
+#[cfg(test)]
+mod permission_mode_tests;

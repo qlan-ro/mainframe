@@ -13,6 +13,7 @@
  */
 import { useState } from 'react';
 import { X } from 'lucide-react';
+import { onFirstClick } from '@/lib/first-click';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -97,7 +98,7 @@ function ValueChipList({
             type="button"
             aria-label={`Remove ${v}`}
             data-testid={`${testId}-remove-${i}`}
-            onClick={() => onChange(value.filter((_, k) => k !== i))}
+            onClick={onFirstClick(() => onChange(value.filter((_, k) => k !== i)))}
             className="text-muted-foreground hover:text-foreground"
           >
             <X size={9} aria-hidden />

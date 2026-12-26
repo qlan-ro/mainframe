@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 
 interface ModelFavouritesState {
   keys: string[];
@@ -17,6 +18,6 @@ export const useModelFavourites = create<ModelFavouritesState>()(
       toggle: (key) =>
         set((s) => ({ keys: s.keys.includes(key) ? s.keys.filter((k) => k !== key) : [...s.keys, key] })),
     }),
-    { name: 'mf:model-favourites' },
+    { name: 'mf:model-favourites', storage: guardedStorage() },
   ),
 );

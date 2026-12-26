@@ -9,6 +9,9 @@ use mainframe_types::adapter::ControlBehavior;
 #[path = "chat_manager_tests_plan_background.rs"]
 mod background;
 
+#[path = "chat_manager_tests_plan_refused.rs"]
+mod refused;
+
 #[path = "chat_manager_tests_codex_plan.rs"]
 mod codex_plan;
 

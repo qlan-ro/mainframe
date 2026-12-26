@@ -3,13 +3,14 @@
  * and what the panel shows while it runs and after it fails.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { SkillsCliError } from '@qlan-ro/mainframe-client-core/api/skills-cli';
 
 vi.mock('@/lib/api/skills-cli');
 vi.mock('@/lib/toast');
 
 import * as revalidation from '@/features/skills/use-skills-revalidation';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { mfToast } from '@/lib/toast';
 import {
   ACME_PDF,
@@ -116,6 +117,36 @@ describe('SkillsSection — uninstall', () => {
     await press(`skills-row-scope-${SHADCN_KEY}-global`);
 
     expect(api.uninstallSkills).toHaveBeenCalledExactlyOnceWith('proj-a', ['shadcn'], 'global', undefined);
+  });
+
+  it.each([
+    ['project', ['project'], 'Uninstall "release-notes" in this project?', ''],
+    ['global', ['global'], 'Uninstall "release-notes" for all projects?', ''],
+    [
+      'global',
+      ['project', 'global'],
+      'Uninstall "release-notes" for all projects?',
+      ' The copy in this project stays.',
+    ],
+  ] as const)('asks before deleting a hand-made skill (%s of %j)', async (scope, scopes, title, stays) => {
+    const key = 'local:release-notes';
+    const dialog = `skills-uninstall-confirm-${key}`;
+    mockManifest(scopes.map((s) => makeEntry('release-notes', s, null)));
+    render(<ConfirmDialogHost />);
+    await renderSkills();
+    const uninstall = () => (scopes.length > 1 ? pickScope(key, scope) : press(`skills-row-action-${key}`));
+
+    await uninstall();
+    expect(screen.getByRole('alertdialog', { name: title })).toHaveAccessibleDescription(
+      `Its files are deleted for good. It has no source, so it can't be installed again.${stays}`,
+    );
+    await press(`${dialog}-cancel`);
+    expect(api.uninstallSkills).not.toHaveBeenCalled();
+    expect(rowAction(key)).toBeEnabled();
+
+    await uninstall();
+    await press(`${dialog}-confirm`);
+    expect(api.uninstallSkills).toHaveBeenCalledExactlyOnceWith('proj-a', ['release-notes'], scope, undefined);
   });
 });
 

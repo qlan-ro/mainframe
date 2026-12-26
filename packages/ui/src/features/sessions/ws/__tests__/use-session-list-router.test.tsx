@@ -34,6 +34,8 @@ const h = vi.hoisted(() => {
 vi.mock('@/lib/api/chats', () => ({ listChats: h.listChats, chatExists: vi.fn() }));
 vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: h.ws }));
 vi.mock('../../../../lib/host', () => ({ getHost: () => ({ notify: h.notify }) }));
+// `use-saved-workspace-prune.test.tsx` has the worker's answer.
+vi.mock('@/lib/api/worker-id', () => ({ readWorkerId: () => new Promise(() => {}) }));
 vi.mock('@assistant-ui/react', async (original) => ({
   ...(await original<typeof import('@assistant-ui/react')>()),
   useAui: () => h.client,
@@ -233,13 +235,19 @@ it('forgets what an ended or archived chat left behind, and nothing of another c
     holdUnsent({ threadId: id, draft: { text: 'x', items: [], attachments: [], references: {} }, sent: [] });
     disclosureStore.rememberAutomatic(`row-${id}`, [], { rootThreadId: id });
     handoffDraft(id, { text: 'half a thought', attachments: [] });
+    useLayoutStore.getState().setActiveSession(id);
+    const diff = { kind: 'diff', path: 'a.ts', title: 'a.ts', original: `text of ${id}`, modified: '' } as const;
+    useLayoutStore.getState().openFileTab(diff, 'preview');
   }
+  const savedDiffs = () => localStorage.getItem('mf:session-layout::local')?.match(/(?<=text of )\w+/g);
+  expect(savedDiffs()).toEqual(['c1', 'c2']);
   open(null, []);
   emit({ type: 'chat.ended', chatId: 'c1' });
   expect(Object.keys(useHeldQueue.getState().byChat)).toEqual(['c2']);
   expect(['c1', 'c2'].map((id) => takeStash(id)?.text)).toEqual([undefined, 'half a thought']);
   expect(useUnsentMessages.getState().entries.map(({ threadId }) => threadId)).toEqual(['c2']);
   expect(['row-c1', 'row-c2'].map((key) => disclosureStore.autoOpened(key))).toEqual([false, true]);
+  expect(savedDiffs()).toEqual(['c2']);
   emit(updated({ id: 'c2', status: 'archived' }));
   expect(disclosureStore.autoOpened('row-c2')).toBe(false);
 });
@@ -340,4 +348,15 @@ it('keeps a chat unread when it is opened while its worker is offline, until the
   state = 'connected';
   view.show({});
   expect(unread()).toEqual([]);
+});
+
+it('opens a session, and its remembered layout, while the storage is full', () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+  });
+  onTestFinished(() => void vi.restoreAllMocks());
+  open('chat-A', [item('chat-A')]);
+  expect(useLayoutStore.getState().activeSessionId).toBe('chat-A');
+  expect(useLastSessionStore.getState()).toMatchObject({ lastSessionId: 'chat-A', lastByProject: { p1: 'chat-A' } });
 });
