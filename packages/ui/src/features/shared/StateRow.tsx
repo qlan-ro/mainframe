@@ -3,6 +3,7 @@ import { CircleX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Spinner } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
 
 type Retry = { onRetry: () => void | Promise<unknown>; testId: string };
 type StateRowProps = {
@@ -70,7 +71,10 @@ export function StateRow(props: StateRowProps) {
   return (
     <div
       role={failed ? 'alert' : 'status'}
-      className="flex min-h-7 min-w-0 items-center gap-1.5 text-meta text-muted-foreground"
+      className={cn(
+        'flex min-h-7 min-w-0 gap-1.5 text-meta text-muted-foreground',
+        props.wrap ? 'items-start [&>svg]:mt-1.5' : 'items-center',
+      )}
     >
       {failed && <CircleX aria-hidden className="size-3.5 shrink-0 text-fail" />}
       {props.state === 'loading' && <Spinner aria-hidden className="size-3.5 shrink-0" />}
