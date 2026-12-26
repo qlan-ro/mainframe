@@ -23,7 +23,7 @@ Uninstalling a skill you wrote yourself asks first, because its files are delete
 
 The Remove project question says that artifact drafts, the project's own bots and its instructions are deleted for good. If the project is on several computers, it names the one whose copy goes.
 
-Switching to another worker no longer shows the previous worker's automations. An automation you were editing keeps its unsaved changes until you are back on its worker. What you type while an automation is being saved stays in the editor.
+Switching to another worker no longer shows the previous worker's automations. An automation you were editing keeps its unsaved changes until you are back on its worker. What you type while an automation is being saved stays in the editor. Leaving a new automation while it is saved and pressing Create again no longer makes a second one.
 
 In the automation editor, removing a block that holds steps or disconnecting a shared login asks first. A double click on a bin no longer removes the next step too.
 
@@ -31,4 +31,4 @@ Discarding a temporary session asks first when it has messages, is working or wa
 
 A comment you started on a change in the chat stays under its line, marked “Not in your message”, when you comment on another line or open another session. An unfinished edit of a comment in Review stays too.
 
-Answers you started in an automation run stay when you look at another run, until you send them or the run ends.
+Answers you started in an automation run stay when you look at another run, until you send them or the run ends. A question you skipped stays skipped.
