@@ -68,18 +68,30 @@ fn ordinary(request: &ControlRequest) -> bool {
         && kinds.contains(&PermissionOptionKind::RejectOnce)
 }
 
-/// Whether the run waits on a request, and for the initiator the one they
-/// may answer here.
-pub(super) fn pending(ctx: &AppCtx, chat_id: &str, initiator: bool) -> (bool, Option<Ask>) {
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Waiting {
+    waiting: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    waiting_reason: Option<&'static str>,
+}
+
+pub(super) fn pending(ctx: &AppCtx, chat_id: &str, initiator: bool) -> (Waiting, Option<Ask>) {
     let requests = ctx.chat.chat_manager.pending_permissions(chat_id);
-    let ask = requests
-        .first()
-        .filter(|request| initiator && ordinary(request))
-        .map(|request| Ask {
-            id: opaque(chat_id, &request.request_id),
-            tool_name: request.tool_name.clone(),
-        });
-    (!requests.is_empty(), ask)
+    let own = requests.first().filter(|_| initiator);
+    let status = Waiting {
+        waiting: !requests.is_empty(),
+        waiting_reason: own.map(|request| match request.tool_name.as_str() {
+            "AskUserQuestion" => "question",
+            "ExitPlanMode" => "plan",
+            _ => "permission",
+        }),
+    };
+    let ask = own.filter(|request| ordinary(request)).map(|request| Ask {
+        id: opaque(chat_id, &request.request_id),
+        tool_name: request.tool_name.clone(),
+    });
+    (status, ask)
 }
 
 /// The chat behind the caller's own visible session of this bot.

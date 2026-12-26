@@ -1,4 +1,4 @@
-import { useSessionRequest } from '../needs-you/use-session-request';
+import { useSessionRequest } from './use-session-request';
 import { useStartingTask, useTaskStart } from './use-task-start';
 import { useCreateTaskSession } from './use-create-task-session';
 import type { TaskKey } from '@qlan-ro/mainframe-types';

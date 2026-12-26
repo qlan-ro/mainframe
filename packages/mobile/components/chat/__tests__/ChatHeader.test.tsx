@@ -15,6 +15,7 @@ vi.mock('../../sessions/RenameSessionSheet', () => ({ RenameSessionSheet: () => 
 vi.mock('../ChatWorktreeLine', () => ({ ChatWorktreeLine: () => null }));
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 
+import { OpenedConversation } from '../../conversations/OpenedConversation';
 import { ChatHeader } from '../ChatHeader';
 
 const chat = { id: 'c1', title: 'can you audit my disk usage, i want to clean up', projectId: 'p1' } as unknown as Chat;
@@ -48,4 +49,20 @@ describe('ChatHeader', () => {
     expect(onSearch).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: 'Sandbox' })).toBeNull();
   });
+});
+
+it.each([
+  { name: 'read-only', readOnly: true, shared: false },
+  { name: 'live-shared', readOnly: false, shared: true },
+])('offers only Find for a $name session opened through Projects', ({ readOnly, shared }) => {
+  const session = { project: 'Garden', projectId: chat.projectId, chatId: chat.id, worker: 'Studio' };
+  render(
+    <OpenedConversation.Provider value={{ subtitle: 'Garden · Studio', session }}>
+      <ChatHeader chat={chat} readOnly={readOnly} shared={shared} isWorking={false} onSearch={() => {}} />
+    </OpenedConversation.Provider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Session menu' }));
+  expect(screen.getByText('Find in chat')).toBeVisible();
+  expect(screen.queryByText('Rename')).toBeNull();
+  expect(screen.queryByText('Archive')).toBeNull();
 });

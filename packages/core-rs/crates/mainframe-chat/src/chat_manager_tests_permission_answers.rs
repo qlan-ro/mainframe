@@ -178,16 +178,21 @@ async fn only_the_shown_command_can_be_approved_once_even_if_provider_ids_repeat
 }
 
 #[tokio::test]
-async fn a_waiting_session_says_in_one_short_line_what_it_asks_until_it_is_answered() {
+async fn a_waiting_session_says_all_of_what_it_asks_until_it_is_answered() {
     let long = "a".repeat(300);
-    let cut = format!("{}…", "a".repeat(199));
+    let cut = format!("{}…", "a".repeat(3999));
     for (tool, input, text) in [
         (
             "Bash",
             json!({ "command": "git  push\n--force" }),
-            Some("git push --force"),
+            Some("git  push\n--force"),
         ),
-        ("Bash", json!({ "command": long }), Some(cut.as_str())),
+        ("Bash", json!({ "command": long }), Some(long.as_str())),
+        (
+            "Bash",
+            json!({ "command": "a".repeat(5000) }),
+            Some(cut.as_str()),
+        ),
         (
             "command_execution",
             json!({ "command": "npm install", "environmentId": "local" }),

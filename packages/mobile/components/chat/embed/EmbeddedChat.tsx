@@ -39,6 +39,7 @@ export function EmbeddedChat({
   fromChat?: boolean;
 }) {
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
+  const { shared, ...standing } = useChatStanding(readOnly ? undefined : chat);
   const { theme } = useUniwind();
   const content = theme === 'dark' ? MV_DARK.content : MV_LIGHT.content;
   const hostName = useId();
@@ -60,6 +61,8 @@ export function EmbeddedChat({
     <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: content }}>
       <ChatHeader
         openedTask={openedTask}
+        readOnly={readOnly || !!standing.readOnly}
+        shared={shared}
         fromChat={fromChat}
         chat={chat}
         isWorking={state.chatId === chatId && state.running}
@@ -67,25 +70,22 @@ export function EmbeddedChat({
       />
       <ChatQuotaPill adapterId={chat?.adapterId} />
       <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
-      <ChatDock {...{ chatId, chat, readOnly, search }} command={find.command} />
+      <ChatDock {...{ chatId, chat, readOnly, search, standing }} command={find.command} />
     </SafeAreaView>
   );
 }
 
-function ChatDock({
-  chatId,
-  chat,
-  readOnly,
-  search,
-  command,
-}: {
+type DockProps = {
   chatId: string;
   chat: Chat | undefined;
   readOnly: boolean;
   search: ReturnType<typeof useChatFind>;
+  standing: Omit<ReturnType<typeof useChatStanding>, 'shared'>;
   command: ReturnType<typeof useTranscriptHost>['find']['command'];
-}) {
-  const { readOnly: stopped, offer, ...standing } = useChatStanding(readOnly ? undefined : chat);
+};
+
+function ChatDock({ chatId, chat, readOnly, search, standing: state, command }: DockProps) {
+  const { readOnly: stopped, offer, ...standing } = state;
   const computer = useChatComputer(chatId);
   return (
     <KeyboardDock>

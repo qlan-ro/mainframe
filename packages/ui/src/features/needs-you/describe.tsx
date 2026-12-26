@@ -6,9 +6,11 @@ import { formatShortDate, memberNameByMembership } from '../cloud-team/cloud-err
 import { RequestTitle } from '../credentials/RequestTitle';
 import { stoppedText } from '../session-moves/moves';
 import type { IncomingOffer } from '../session-moves/offers';
+import type { SessionCustom } from '../sessions/view-model/chat-to-thread-custom';
 import { sessionStatus } from '../sessions/view-model/session-status';
 import { botChatTitle } from '../shared-bots/listed-chats';
 import type { NeedsYouItem } from './needs-you';
+import { permissionAsk } from './request-text';
 
 export interface Names {
   /** A project on the active worker. */
@@ -20,13 +22,20 @@ export interface Names {
 
 export interface NeedsYouText {
   title: ReactNode;
-  /** What is asked of the person. */
+  /** What is asked of the person, a session's request in full. */
   ask: string;
   project?: string;
 }
 
 const offerAsk = ({ offer, from }: IncomingOffer) =>
   offer.status === 'pending' ? `${from} handed you this chat` : `Finish taking over from ${from}`;
+
+function requestAsk(reason: SessionCustom['waitingReason'], text: string | undefined): string | undefined {
+  if (reason === 'plan') return 'Plan ready to review';
+  if (reason === 'question') return text ? `Asks: ${text}` : 'Question';
+  if (reason === 'permission') return text ? permissionAsk(text) : 'Permission';
+  return text;
+}
 
 function sessionAsk({ session, elsewhere, stopped }: Extract<NeedsYouItem, { kind: 'session' }>, names: Names): string {
   const where = elsewhere && workerInSentence(names.worker(elsewhere.workerId));
@@ -36,11 +45,7 @@ function sessionAsk({ session, elsewhere, stopped }: Extract<NeedsYouItem, { kin
     return where ? `${where} · ${stoppedText(stopped)}` : stoppedText(stopped);
   if (computerWaiting && !hasPending) return approveText(computerWaiting, where ? `${where}’s` : 'the Mac’s');
   const { waitingReason, waitingText } = session.custom;
-  const ask =
-    waitingReason === 'plan'
-      ? 'Plan ready to review'
-      : waitingText ||
-        (waitingReason === 'permission' ? 'Permission' : waitingReason === 'question' ? 'Question' : undefined);
+  const ask = requestAsk(waitingReason, waitingText);
   if (ask) return where ? `${where} · ${ask}` : ask;
   return where ? `Waiting for you on ${where}` : 'Waiting for your answer';
 }

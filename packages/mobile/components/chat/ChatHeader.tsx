@@ -18,6 +18,8 @@ interface ChatHeaderProps {
   chat: Chat | undefined;
   isWorking: boolean;
   openedTask?: boolean;
+  readOnly?: boolean;
+  shared?: boolean;
   /** Opened from another conversation, which Back returns to. */
   fromChat?: boolean;
   /** Overrides the chat title — used for an unsaved draft that has no chat yet. */
@@ -30,13 +32,14 @@ const BUTTON_SIZE = 44;
 const SIDE_PADDING = 8;
 
 export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
-  const { chat, isWorking, title, onSearch, openedTask, fromChat } = props;
+  const { chat, onSearch, openedTask, fromChat, readOnly } = props;
   const opened = useContext(OpenedConversation);
   const insets = useSafeAreaInsets();
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const back = useChatsStore((s) => backHref(chat, s.chats));
-  const waiting = chat?.displayStatus === 'waiting';
+  const session = !readOnly && !props.shared ? writableSession(opened, chat) : undefined;
+  const menuChat = openedTask || (opened && !session) ? undefined : chat;
 
   return (
     <View
@@ -63,40 +66,59 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
           </Pressable>
         </View>
 
-        <View testID="chat-header-title" pointerEvents="none" className="min-w-0 flex-1 items-center px-1">
-          <View className="flex-row items-center" style={{ gap: 6 }}>
-            {waiting ? (
-              <View
-                accessible
-                accessibilityLabel="Waiting on you"
-                style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.amber }}
-              />
-            ) : isWorking ? (
-              <View accessible accessibilityLabel="Working">
-                <Spin size={14} color={t.live} />
-              </View>
-            ) : null}
-            <Text
-              accessibilityRole="header"
-              numberOfLines={1}
-              style={{ color: t.text, fontSize: 17, fontWeight: '600', flexShrink: 1 }}
-            >
-              {opened?.title ?? title ?? chat?.title ?? (openedTask ? 'Delegated task' : 'Untitled session')}
-            </Text>
-          </View>
-          {opened ? (
-            <Text numberOfLines={2} className="text-center text-mv-13 text-mv-text-2">
-              {opened.subtitle}
-            </Text>
-          ) : (
-            <ChatWorktreeLine chat={chat} />
-          )}
-        </View>
+        {headerTitle(props, opened, session, t)}
 
         <View style={{ width: BUTTON_SIZE }}>
-          <SessionMenu chat={opened || openedTask ? undefined : chat} onSearch={onSearch} />
+          <SessionMenu key={menuChat?.id} chat={menuChat} onSearch={onSearch} />
         </View>
       </View>
     </View>
   );
 });
+
+type Opened = React.ContextType<typeof OpenedConversation>;
+function writableSession(opened: Opened, chat?: Chat) {
+  const session = opened?.session;
+  if (!session || !chat || chat.moved || chat.delegation || chat.status === 'archived') return;
+  if (session.chatId === chat.id && session.projectId === chat.projectId) return session;
+}
+
+function headerTitle(
+  { chat, isWorking, title, openedTask }: ChatHeaderProps,
+  opened: Opened,
+  session: NonNullable<Opened>['session'],
+  t: typeof MV_LIGHT | typeof MV_DARK,
+) {
+  const waiting = chat?.displayStatus === 'waiting';
+  return (
+    <View testID="chat-header-title" pointerEvents="none" className="min-w-0 flex-1 items-center px-1">
+      <View className="flex-row items-center" style={{ gap: 6 }}>
+        {waiting ? (
+          <View
+            accessible
+            accessibilityLabel="Waiting on you"
+            style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.amber }}
+          />
+        ) : isWorking ? (
+          <View accessible accessibilityLabel="Working">
+            <Spin size={14} color={t.live} />
+          </View>
+        ) : null}
+        <Text
+          accessibilityRole="header"
+          numberOfLines={1}
+          style={{ color: t.text, fontSize: 17, fontWeight: '600', flexShrink: 1 }}
+        >
+          {opened?.title ?? title ?? chat?.title ?? (openedTask ? 'Delegated task' : 'Untitled session')}
+        </Text>
+      </View>
+      {opened && !session ? (
+        <Text numberOfLines={2} className="text-center text-mv-13 text-mv-text-2">
+          {opened.subtitle}
+        </Text>
+      ) : (
+        <ChatWorktreeLine chat={chat} session={session} />
+      )}
+    </View>
+  );
+}

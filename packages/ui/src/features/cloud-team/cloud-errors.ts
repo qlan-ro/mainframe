@@ -29,6 +29,16 @@ export function memberNameByMembership(
   return members.find((m) => m.membershipId === membershipId)?.name ?? fallback;
 }
 
+/** A member's name, or "You" for the person reading. */
+export function nameOrYou(members: readonly CloudMember[], membershipId: string | null, self: string): string {
+  return membershipId === self ? 'You' : memberNameByMembership(members, membershipId);
+}
+
+/** A member in a list of people, where the person reading keeps their name so others recognise it. */
+export function memberLabel({ name, membershipId }: Pick<CloudMember, 'name' | 'membershipId'>, self: string): string {
+  return membershipId === self ? `${name} (you)` : name;
+}
+
 export function formatShortDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;

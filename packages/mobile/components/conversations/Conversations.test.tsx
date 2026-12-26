@@ -26,6 +26,9 @@ it('lists every worker without switching and opens only the selected one', async
   await status('south', 'connected');
   expect(await screen.findByText('Garden south · south')).toBeVisible();
   expect(screen.getByText('Transcript home')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Session menu' }));
+  expect(screen.getByText('Find in chat')).toBeVisible();
+  expect(screen.queryByText('Rename')).toBeNull();
   expect(useChatsStore.getState().focusedChatId).toBe('home');
   for (const [url, init] of fetchWorker.mock.calls) {
     const worker = new URL(url).hostname.split('.')[0];

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { transientCloudFailure } from '../cloud/transient';
-import { formatCloudError, formatShortDate, memberNameByMembership } from './cloud-errors';
+import { formatCloudError, formatShortDate, nameOrYou } from './cloud-errors';
 import { useReportUnsent, type Unsent } from './unsent';
 
 interface IssueCommentsProps {
@@ -16,6 +16,7 @@ interface IssueCommentsProps {
   issueId: string;
   revision: number;
   members: readonly CloudMember[];
+  self: string;
   onChanged: () => void;
   reportUnsent: (unsent: Unsent) => void;
 }
@@ -26,6 +27,7 @@ export function IssueComments({
   issueId,
   revision,
   members,
+  self,
   onChanged,
   reportUnsent,
 }: IssueCommentsProps) {
@@ -89,6 +91,7 @@ export function IssueComments({
         loadError={loadError}
         comments={comments}
         members={members}
+        self={self}
         retry={() => {
           setStatus('loading');
           setAttempt((n) => n + 1);
@@ -113,6 +116,7 @@ function CommentList({
   loadError,
   comments,
   members,
+  self,
   retry,
 }: {
   status: 'loading' | 'ready' | 'error';
@@ -120,6 +124,7 @@ function CommentList({
   retry: () => void;
   comments: readonly CloudComment[];
   members: readonly CloudMember[];
+  self: string;
 }) {
   if (status === 'loading') {
     return <StateRow state="loading" message="Loading comments…" />;
@@ -145,7 +150,7 @@ function CommentList({
           data-testid={`cloud-issues-comment-${comment.id}`}
         >
           <div className="flex items-center justify-between gap-2 text-meta text-muted-foreground">
-            <span className="font-medium text-foreground">{memberNameByMembership(members, comment.authorId)}</span>
+            <span className="font-medium text-foreground">{nameOrYou(members, comment.authorId, self)}</span>
             <span>
               {formatShortDate(comment.createdAt)} ·{' '}
               {new Date(comment.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}

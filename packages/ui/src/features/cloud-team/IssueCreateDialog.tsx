@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { CloudAway } from '../cloud/CloudAway';
 import { useDiscardGuard } from '../shared/use-discard-guard';
-import { formatCloudError, UNASSIGNED } from './cloud-errors';
+import { formatCloudError, memberLabel, UNASSIGNED } from './cloud-errors';
 
 interface IssueCreateDialogProps {
   open: boolean;
@@ -147,7 +147,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
                 <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
                 {members.map((member) => (
                   <SelectItem key={member.membershipId} value={member.membershipId}>
-                    {member.name}
+                    {memberLabel(member, project.membershipId)}
                   </SelectItem>
                 ))}
               </SelectContent>

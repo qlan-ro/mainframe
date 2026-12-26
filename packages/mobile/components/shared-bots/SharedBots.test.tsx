@@ -67,3 +67,42 @@ it('shows a chat someone handed over, and declines it', async () => {
   await waitFor(() => expect(screen.queryByText('Fix the pump')).toBeNull());
   expect(world.cloud.state.offers[0]?.status).toBe('declined');
 });
+
+it('distinguishes shared bots by worker and shows why my conversation waits', async () => {
+  world.cloud.state.otherBots = [
+    { id: 'other', projectId: 'garden', name: 'Atlas', workerId: 'w2', workerName: 'Laptop' },
+  ];
+  world.cloud.state.sessions = [
+    {
+      id: 'mine',
+      membershipId: 'm-james',
+      kind: 'direct',
+      updatedAt: '2026-12-19T10:00:00Z',
+      waiting: true,
+      waitingReason: 'plan',
+      running: true,
+      rows: [],
+    },
+  ];
+  const view = await signIn(false);
+  await waitFor(() => expect(screen.getAllByTestId('active-atlas')).toHaveLength(2));
+  for (const row of screen.getAllByTestId('active-atlas')) {
+    expect(row).toHaveTextContent('Plan');
+    expect(row).toHaveTextContent('Studio Server');
+  }
+  fireEvent.click(screen.getByText('Garden'));
+  view.rerender(<Stack />);
+  expect(await screen.findByTestId('shared-bot-garden-other')).toHaveTextContent('Laptop');
+  await waitFor(() => expect(screen.getByTestId('shared-bot-garden-atlas')).toHaveTextContent('Plan'));
+  expect(screen.getByTestId('shared-bot-garden-atlas')).toHaveTextContent('Studio Server');
+});
+
+it('names both workers when a local and a Cloud bot share the same name', async () => {
+  world.linked = true;
+  world.cloud.state.otherBots = [
+    { id: 'other', projectId: 'garden', name: 'Iris', workerId: 'w2', workerName: 'Laptop' },
+  ];
+  await signIn();
+  expect(await screen.findByTestId('shared-bot-garden-other')).toHaveTextContent('Laptop');
+  expect(screen.getByTestId('conversation-north-ideas')).toHaveTextContent('north');
+});

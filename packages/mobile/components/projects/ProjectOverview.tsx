@@ -7,13 +7,14 @@ import { openScreen } from '../../lib/open-screen';
 import { switchServer } from '../../lib/switch-server';
 import { assertWorker } from '../../lib/worker-projects';
 import type { SharedProject } from '../../lib/shared-bots/directory';
-import type { ProjectGroup } from '../../lib/project-groups';
+import { projectWorker, type ProjectGroup } from '../../lib/project-groups';
 import { useServersStore } from '../../store/servers';
 import { newSessionAdapterId } from '../../store/adapters';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
 import { Divider, Group, GroupRow } from '../ui/group';
 import { Text } from '../ui/text';
 import { ConversationRow } from './ProjectGroupList';
+import { stateWord } from '../../lib/session-list';
 import { openSharedBot } from './SharedBotRows';
 import { ListRow } from './ListRow';
 import { OfferRow } from './OfferRow';
@@ -50,31 +51,33 @@ export function ProjectStart({ group }: { group: ProjectGroup }) {
   );
 }
 
-type Shared = { entry: SharedProject; bot: SharedBot };
-type Active = Shared & { waiting: boolean };
+type Shared = { entry: SharedProject; bot: SharedBot; worker?: string };
+type Active = Shared & { waiting: boolean; reason?: string };
 type Report = (key: string, active?: Active) => void;
-function Follow({ entry, bot, report }: Shared & { report: Report }) {
+function Follow({ entry, bot, worker, report }: Shared & { report: Report }) {
   const { sessions, offline } = useSharedSessions(entry, bot);
   const own = sessions?.find((s) => s.kind === 'direct' && s.membershipId === entry.project.membershipId);
   const waiting = !!own?.waiting;
   const running = !!own?.running;
+  const reason = stateWord(own?.waitingReason);
   useEffect(() => {
     const key = entry.project.id + ':' + bot.id;
-    if (!offline && (waiting || running)) report(key, { entry, bot, waiting });
+    if (!offline && (waiting || running)) report(key, { entry, bot, worker, waiting, reason });
     return () => report(key);
-  }, [entry, bot, report, offline, waiting, running]);
+  }, [entry, bot, worker, report, offline, waiting, running, reason]);
   return null;
 }
 
-function sharedRow({ entry, bot, waiting }: Active, summary = false) {
+function sharedRow({ entry, bot, worker, waiting, reason }: Active, summary = false) {
   return (
     <ListRow
       key={bot.id}
       context={entry.project.name}
       title={bot.name}
-      detail={summary ? entry.project.name : ''}
+      worker={worker}
+      detail={summary ? entry.project.name : waiting ? '' : 'Working'}
       waiting={waiting}
-      warning={waiting && !summary ? 'Needs you' : undefined}
+      warning={waiting ? (reason ?? (summary ? undefined : 'Needs you')) : undefined}
       running={!waiting}
       testID={'active-' + bot.id}
       onPress={() => openSharedBot(entry, bot)}
@@ -91,7 +94,7 @@ function Divided({ children }: { children: ReactNode }) {
   ));
 }
 
-export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; select: (key: string) => void }) {
+function useActiveBots() {
   const [active, setActive] = useState<Record<string, Active>>({});
   const report = useCallback<Report>(
     (key, value) =>
@@ -103,12 +106,24 @@ export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; se
       }),
     [],
   );
-  const shared = Object.values(active);
+  return { shared: Object.values(active), report };
+}
+
+export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; select: (key: string) => void }) {
+  const { shared, report } = useActiveBots();
   return (
     <>
       {groups.flatMap((g) =>
         g.shared.flatMap((entry) =>
-          entry.bots.map((bot) => <Follow key={entry.project.id + bot.id} entry={entry} bot={bot} report={report} />),
+          entry.bots.map((bot) => (
+            <Follow
+              key={entry.project.id + bot.id}
+              entry={entry}
+              bot={bot}
+              worker={projectWorker(g, bot)}
+              report={report}
+            />
+          )),
         ),
       )}
       <Waiting groups={groups} shared={shared} />
@@ -123,12 +138,7 @@ export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; se
                   (r.conversation.status === 'needs-you' || r.conversation.status === 'running'),
               )
               .map((row) => (
-                <ConversationRow
-                  key={row.worker.server.id + row.conversation.chatId}
-                  row={row}
-                  group={g.name}
-                  showWorker={g.rows.some((r) => r !== row && r.conversation.title === row.conversation.title)}
-                />
+                <ConversationRow key={row.worker.server.id + row.conversation.chatId} row={row} group={g} />
               ))}
             {g.shared.flatMap((entry) =>
               entry.offers.map((offer) => <OfferRow key={offer.id} entry={entry} offer={offer} />),
@@ -164,13 +174,7 @@ function Waiting({ groups, shared }: { groups: ProjectGroup[]; shared: Active[] 
     g.rows
       .filter((r) => r.worker.state === 'connected' && r.conversation.status === 'needs-you')
       .map((row) => (
-        <ConversationRow
-          key={row.worker.server.id + row.conversation.chatId}
-          row={row}
-          group={g.name}
-          showWorker={false}
-          summary
-        />
+        <ConversationRow key={row.worker.server.id + row.conversation.chatId} row={row} group={g} summary />
       )),
   );
   const offers = groups.flatMap((g) =>

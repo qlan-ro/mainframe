@@ -1,4 +1,3 @@
-import { useSessionRequest } from './use-session-request';
 import {
   ArrowRightLeft,
   BotMessageSquare,
@@ -15,10 +14,12 @@ import {
 } from 'lucide-react';
 import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
 import { OverviewRow, projectLane } from '../projects/page/OverviewRow';
+import { cn } from '@/lib/utils';
 import { workerLabel } from '../projects/placement/worker-client';
 import { useProjects } from '../sessions/use-projects';
 import { describeNeed } from './describe';
 import type { NeedsYouItem } from './needs-you';
+import { askLine } from './request-text';
 import { useOpenNeed } from './use-open-need';
 import { useRunProject } from './use-run-project';
 
@@ -95,12 +96,15 @@ function NeedRow({
   open: (item: NeedsYouItem) => void;
   acrossProjects: boolean;
 }) {
-  const local = item.kind === 'session' && !item.elsewhere ? item.session : undefined;
-  const request = useSessionRequest(local?.remoteId ?? local?.id ?? '', local?.custom);
   const offline = (i: NeedsYouItem) => i.kind === 'session' && i.elsewhere?.offline;
   const { title: text, ask, project } = describeNeed(item, names);
   const Icon = ICONS[item.kind];
-  const asked = { id: 'ask', text: request.ask || ask, className: acrossProjects ? 'w-60' : 'max-w-72' };
+  const asWritten = item.kind === 'session' && item.session.custom.waitingReason === 'permission';
+  const asked = {
+    id: 'ask',
+    ...askLine(ask, asWritten),
+    className: cn(acrossProjects ? 'w-60' : 'max-w-72', asWritten && 'stored-order'),
+  };
   return (
     <OverviewRow
       key={`${item.kind}:${item.id}`}

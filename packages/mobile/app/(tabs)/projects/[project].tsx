@@ -9,7 +9,7 @@ import { MV_TAB_BAR_CLEARANCE } from '../../../theme/tokens';
 
 export default function ProjectScreen() {
   const { project } = useLocalSearchParams<{ project: string }>();
-  const { groups, workers, refreshControl, loading } = useProjectDirectory();
+  const { groups, refreshControl, loading } = useProjectDirectory();
   const current = groups.find((g) => g.key === project);
 
   return (
@@ -22,7 +22,7 @@ export default function ProjectScreen() {
         {current ? (
           <>
             <ProjectStart group={current} />
-            <ProjectGroupList group={current} showWorker={workers.length > 1} />
+            <ProjectGroupList group={current} />
           </>
         ) : (
           !loading && <Text className="px-5 text-mv-15 text-mv-text-2">Project unavailable. Pull to retry.</Text>

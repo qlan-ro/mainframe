@@ -7,8 +7,11 @@ const COMMAND = 'mfCommand';
 const REVIEW = 'mfReview';
 const options = { isAuthenticationRequired: true, opensAppToForeground: true };
 
+// Expo sends a broadcast before opening the app on Android versions below 12.
+const requiresUnlock = () => Platform.OS === 'ios' || (Platform.OS === 'android' && Platform.Version >= 31);
+
 export async function registerActions() {
-  if (Platform.OS !== 'ios') return;
+  if (!requiresUnlock()) return;
   const reject = { identifier: 'reject', buttonTitle: 'Reject', options: { ...options, isDestructive: true } };
   await Notifications.setNotificationCategoryAsync(REVIEW, [reject]);
   await Notifications.setNotificationCategoryAsync(COMMAND, [
@@ -42,7 +45,7 @@ export function notificationDecision({ categoryIdentifier, data, body }: Content
 
 export async function replyToRequest(content: Content, action: 'allow-once' | 'reject') {
   const decision = notificationDecision(content, action);
-  if (!decision || Platform.OS !== 'ios') throw new Error('Open the session to answer.');
+  if (!decision || !requiresUnlock()) throw new Error('Open the session to answer.');
   const { useServersStore } = await import('../store/servers');
   const { workerClient } = await import('./worker-client');
   const { sentBy } = await import('./open-push');

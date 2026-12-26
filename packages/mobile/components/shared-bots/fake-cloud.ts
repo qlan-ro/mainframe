@@ -8,6 +8,7 @@ type Session = {
   updatedAt: string;
   running: boolean;
   waiting: boolean;
+  waitingReason?: 'permission' | 'question' | 'plan';
   permission?: { id: string; toolName: string };
   rows: Row[];
 };
@@ -49,6 +50,7 @@ function initial() {
     /** The bot's worker doesn't answer. */
     botOffline: false,
     bot: {} as object,
+    otherBots: [] as object[],
     removed: false,
     offers: [] as { id: string; status: string }[],
     dropReplies: 0,
@@ -73,7 +75,7 @@ function cloud(state: State, path: string, url: string) {
   if (path.startsWith(`${BASE}/handoffs`)) return offers(state, path, url);
   if (path === `${BASE}/shared-bots`) {
     const bot = { ...BOT, ...state.bot, removedAt: state.removed ? '2026-12-20T10:00:00Z' : null };
-    return ok(state.botAccess && url.endsWith('?removed=true') === state.removed ? [bot] : [], url);
+    return ok(state.botAccess && url.endsWith('?removed=true') === state.removed ? [bot, ...state.otherBots] : [], url);
   }
   if (path.endsWith('/access/release')) return ok(null, url);
   if (path !== `${BASE}/shared-bots/atlas/access`) return missing(url);

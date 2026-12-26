@@ -1,3 +1,4 @@
+import { readAloud } from '../../../lib/voice/read-aloud';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useNativeMessageActions } from './useNativeMessageActions';
@@ -9,6 +10,7 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   ActionSheetIOS: { showActionSheetWithOptions: show },
 }));
+vi.mock('../../../lib/voice/read-aloud', () => ({ readAloud: vi.fn() }));
 vi.mock('../../../lib/copy', () => ({ copyText: copy }));
 
 beforeEach(() => vi.clearAllMocks());
@@ -74,4 +76,25 @@ it('titles a held link’s sheet with its path, copies here and runs the rest in
   expect(injectJavaScript).not.toHaveBeenCalled();
   choose(1);
   expect(injectJavaScript.mock.calls[0][0]).toContain('mainframeTranscriptAction?.("7", 1)');
+});
+
+it('copies plain text and speaks the reply directly, only in the open chat', () => {
+  const opened = { current: 'first' };
+  const { result } = renderHook(() =>
+    useNativeMessageActions('page', 'generation', opened, { current: null }, 'first'),
+  );
+  const event = {
+    version: 1,
+    type: 'message-actions',
+    chatId: 'first',
+    text: 'Plant basil',
+    markdown: '**Plant basil**',
+  } as const;
+  result.current({ ...event, action: 'copy' });
+  result.current({ ...event, action: 'read' });
+  opened.current = 'second';
+  result.current({ ...event, action: 'copy' });
+  expect(copy.mock.calls).toEqual([['Plant basil']]);
+  expect(readAloud).toHaveBeenCalledExactlyOnceWith('first', '**Plant basil**');
+  expect(show).not.toHaveBeenCalled();
 });
