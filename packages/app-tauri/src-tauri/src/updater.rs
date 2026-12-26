@@ -179,6 +179,7 @@ pub fn check_for_update_manual(app: &AppHandle) {
     });
 }
 
+#[cfg(not(debug_assertions))]
 pub fn schedule_update_checks(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(10)).await;
