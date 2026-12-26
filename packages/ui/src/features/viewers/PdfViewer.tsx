@@ -66,7 +66,7 @@ export function PdfViewer({ base64, mimeType, path }: PdfViewerProps) {
   }, [base64, mimeType]);
 
   const bytes = base64 ? base64ByteLength(base64) : 0;
-  const status = base64 ? `PDF · ${formatBytes(bytes)}` : 'PDF · Loading…';
+  const status = base64 ? formatBytes(bytes) : 'Loading…';
 
   const actions = (
     <Button

@@ -123,6 +123,7 @@ export function ImageRegion({ close }: { close: () => void }) {
 function imageNote(note: string, setNote: (value: string) => void, close: () => void, attach: () => void) {
   return (
     <div className="fixed bottom-12 right-6 z-50 flex w-64 flex-col gap-2 rounded-md border border-border bg-card p-2 shadow-md">
+      <span className="text-xs font-medium">Add annotations</span>
       <Textarea
         autoFocus
         data-testid="image-note"
@@ -134,7 +135,7 @@ function imageNote(note: string, setNote: (value: string) => void, close: () => 
         }}
       />
       <div className="flex justify-end gap-1">
-        <Button size="xs" variant="ghost" data-testid="image-cancel" onClick={close}>
+        <Button size="xs" variant="outline" data-testid="image-cancel" onClick={close}>
           Cancel
         </Button>
         <Button size="xs" data-testid="image-add" onClick={attach}>

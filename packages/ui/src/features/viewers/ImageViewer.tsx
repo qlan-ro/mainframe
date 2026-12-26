@@ -9,14 +9,16 @@ import { ZoomableImage } from '@/features/chat/parts/ZoomableImage';
 import { ViewerShell } from './ViewerShell';
 import { Segmented } from '@/components/ui/segmented';
 import { checkerStyle } from './viewer-checker';
-import { splitImageStatus } from './viewer-status';
+import { PickButton } from '@/features/shared/PickButton';
+import { pictureStatus } from './viewer-status';
 
 interface ImageViewerProps {
   src: string | null;
   alt?: string;
   path: string;
   extra?: React.ReactNode;
-  status?: { left: string; right: string };
+  /** Known before the picture loads, for one that is drawn from text. */
+  facts?: { w?: number; h?: number; bytes: number };
   children?: React.ReactNode;
 }
 
@@ -32,11 +34,6 @@ const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
 
-function getExt(path: string): string {
-  const parts = path.split('.');
-  return parts.length > 1 ? (parts[parts.length - 1] ?? 'img') : 'img';
-}
-
 function base64ByteLength(src: string): number {
   const commaIdx = src.indexOf(',');
   if (commaIdx === -1) return 0;
@@ -45,7 +42,7 @@ function base64ByteLength(src: string): number {
   return Math.floor((b64.length * 3) / 4) - padding;
 }
 
-export function ImageViewer({ src, alt = '', path, extra, status, children }: ImageViewerProps) {
+export function ImageViewer({ src, alt = '', path, extra, facts, children }: ImageViewerProps) {
   const [meta, setMeta] = useState<ImgMeta | null>(null);
   const [fitMode, setFitMode] = useState<FitMode>('fit');
   const [zoom, setZoom] = useState(1);
@@ -64,14 +61,10 @@ export function ImageViewer({ src, alt = '', path, extra, status, children }: Im
     measure();
     return () => observer.disconnect();
   }, [meta]);
-  const ext = getExt(path);
   const isFit = fitMode === 'fit';
 
-  const { left: statusLeft, right: statusRight } =
-    status ??
-    (meta
-      ? splitImageStatus({ ext, w: meta.w, h: meta.h, bytes: meta.bytes, zoom, fit: isFit })
-      : { left: `${ext.toUpperCase()} · Loading…`, right: '' });
+  const scale = isFit ? fit : zoom;
+  const status = meta || facts ? pictureStatus({ ...(facts ?? meta!), scale: meta ? scale : undefined }) : 'Loading…';
 
   function handleLoad(e: React.SyntheticEvent<HTMLImageElement>) {
     const img = e.currentTarget;
@@ -81,7 +74,7 @@ export function ImageViewer({ src, alt = '', path, extra, status, children }: Im
 
   function zoomBy(step: number) {
     setFitMode('actual');
-    setZoom(Math.max(Math.min(fit, MIN_ZOOM), Math.min(MAX_ZOOM, (isFit ? fit : zoom) + step)));
+    setZoom(Math.max(Math.min(fit, MIN_ZOOM), Math.min(MAX_ZOOM, scale + step)));
   }
   function handleFitToggle(mode: FitMode) {
     setFitMode(mode);
@@ -114,16 +107,13 @@ export function ImageViewer({ src, alt = '', path, extra, status, children }: Im
           <ZoomIn aria-hidden />
         </Button>
       </Hint>
-      <Button
-        size="xs"
-        variant="ghost"
-        data-testid="image-region"
+      <PickButton
+        hint="Drag over a part or press Enter for the whole picture. Escape to finish."
+        testId="image-region"
+        active={select}
         disabledReason={off}
-        aria-pressed={select}
         onClick={() => setSelect(!select)}
-      >
-        Region
-      </Button>
+      />
       <Segmented
         size="sm"
         value={fitMode}
@@ -139,8 +129,7 @@ export function ImageViewer({ src, alt = '', path, extra, status, children }: Im
   return (
     <ViewerShell
       path={path}
-      status={failed ? 'Image unavailable' : statusLeft}
-      statusRight={failed ? undefined : statusRight}
+      status={failed ? 'Image unavailable' : status}
       actions={
         <>
           {actions}
@@ -148,7 +137,7 @@ export function ImageViewer({ src, alt = '', path, extra, status, children }: Im
         </>
       }
     >
-      <div ref={frame} data-testid="viewer-image" className="relative flex min-h-0 flex-1 overflow-auto p-4">
+      <div ref={frame} data-testid="viewer-image" className="relative flex min-h-0 flex-1 overflow-auto bg-muted p-4">
         {failed ? (
           <span className="m-auto max-w-full">
             <FieldMessage error="Couldn’t show this picture. The file may be damaged." />
@@ -157,8 +146,8 @@ export function ImageViewer({ src, alt = '', path, extra, status, children }: Im
           <CenteredState state="loading" message="Loading the picture…" />
         ) : (
           <div
-            className="relative m-auto shrink-0 self-start [&_button[data-slot=image-zoom-trigger]]:w-full"
-            style={{ ...checkerStyle, width: meta ? meta.w * (isFit ? fit : zoom) : undefined }}
+            className="relative m-auto shrink-0 self-start shadow-md [&_button[data-slot=image-zoom-trigger]]:w-full"
+            style={{ ...checkerStyle, width: meta ? meta.w * scale : undefined }}
           >
             <ZoomableImage
               src={src}
