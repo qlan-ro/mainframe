@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react';
-import { ArchiveIcon, PinIcon, PinOffIcon } from 'lucide-react';
+import { ArchiveIcon, PinIcon, PinOffIcon, Trash2Icon } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
 
@@ -68,7 +68,7 @@ export function RowHoverActions({ pinned, temporary, onPin, onUnpin, onArchive }
         testId="sessions-row-action-archive"
         onClick={stop(onArchive)}
       >
-        <ArchiveIcon />
+        {temporary ? <Trash2Icon /> : <ArchiveIcon />}
       </ActionGlyph>
     </span>
   );

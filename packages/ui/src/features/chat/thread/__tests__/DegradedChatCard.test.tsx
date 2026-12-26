@@ -27,6 +27,7 @@ vi.mock('@/features/sessions/runtime/archive-confirm-bridge', () => ({
   takeDiscard: app.takeDiscard,
 }));
 
+import { useConfirmBridge } from '@/lib/confirm-bridge';
 import * as api from '@/lib/api/chats';
 import { DegradedChatCard } from '../DegradedChatCard';
 
@@ -40,6 +41,7 @@ const show = (chat: Partial<Chat> | null) => {
   return render(<DegradedChatCard />);
 };
 const press = (action: string) => act(async () => void fireEvent.click(screen.getByTestId(`chat-degraded-${action}`)));
+const agree = () => act(async () => useConfirmBridge.getState().resolve(true));
 const actions = () => screen.getAllByRole('button').map((button) => button.textContent);
 const causes = () => screen.getAllByRole('alert').map((alert) => alert.querySelector('div')!.textContent);
 
@@ -97,8 +99,11 @@ it('shows why a worktree could not be recreated, and leaves the project root', a
 });
 
 it('discards a temporary chat through the thread list, which drops its row too (#346)', async () => {
-  show({ transcriptMissing: true, temporary: true });
+  show({ transcriptMissing: true, temporary: true, title: 'Notes' });
   await press('delete');
+  expect(useConfirmBridge.getState().pending?.title).toBe('Discard Notes?');
+  expect(app.deleteItem).not.toHaveBeenCalled();
+  await agree();
   expect(app.stageDiscard).toHaveBeenCalledExactlyOnceWith('chat-9');
   expect(app.deleteItem).toHaveBeenCalledOnce();
   expect(app.takeDiscard).toHaveBeenCalledExactlyOnceWith('chat-9');
@@ -109,6 +114,9 @@ it('discards a side chat itself: inside its scope the thread list item is still 
   app.sideChat = { parentChatId: 'chat-9', sideChatId: 'side-9' };
   show({ id: 'side-9', transcriptMissing: true, temporary: true });
   await press('delete');
+  expect(useConfirmBridge.getState().pending?.title).toBe('Discard this side chat?');
+  expect(api.discardChat).not.toHaveBeenCalled();
+  await agree();
   expect(api.discardChat).toHaveBeenCalledExactlyOnceWith(31415, 'side-9');
   expect(app.unregisterSideChat).toHaveBeenCalledExactlyOnceWith('side-9');
   expect(app.deleteItem).not.toHaveBeenCalled();
