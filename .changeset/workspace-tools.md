@@ -8,6 +8,12 @@
 
 Add comments from files and Review to your next message, along with selections from pictures and web pages.
 
-Search Files, reopen a closed tab and switch branches from the list. Preview merge conflicts before changing your files.
+Search Files, reopen a closed tab and switch branches from the list. Preview merge conflicts before changing your files. If Mainframe can't check a merge, it says so and lets you merge anyway.
 
-Launches accept terminal input. A failed preview opens its console so you can see what went wrong.
+While you work in the workspace, ⌘W closes the open tab and ⇧⌘[ and ⇧⌘] step through the tabs. A tab that breaks no longer takes the others with it.
+
+Launches run in a real terminal: you can type into them, ⌃C stops them and full-screen programs follow the size of the panel. A failed preview opens its console so you can see what went wrong. Removing a project now stops its launches.
+
+A new web tab lists the servers running in your project and the last addresses you opened.
+
+Update all is gone from the branch menu. Its first row names the next step for your branch, such as Pull 3 commits.
