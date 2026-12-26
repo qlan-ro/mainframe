@@ -4,6 +4,9 @@
  */
 import { describe, expect, it, onTestFinished, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { ComposerAttachments } from '@/features/chat/composer/attachments/ComposerAttachmentStrip';
 import { EditorState } from '@codemirror/state';
 import { EditorView, runScopeHandlers } from '@codemirror/view';
 import type { LspProviders } from '@/lib/lsp';
@@ -14,6 +17,7 @@ let __threadId: string | undefined = 'thread-1';
 let __delegation: unknown;
 const composer = vi.hoisted(() => ({ getState: () => ({ text: 'typed' }), setText: vi.fn() }));
 vi.mock('@assistant-ui/react', () => ({
+  ComposerPrimitive: { Attachments: () => null },
   useAui: () => ({ composer }),
   useAuiState: (sel: (s: unknown) => unknown) =>
     sel({ threadListItem: __threadId ? { id: __threadId, custom: { delegation: __delegation } } : undefined }),
@@ -73,6 +77,24 @@ describe('EditorContextMenu — Add to message', () => {
     __threadId = 'thread-1';
     __delegation = undefined;
     useDraftContent.setState({ byThread: {} });
+  });
+
+  it('lets the user type into the new note after the editor menu closes', async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <ComposerAttachments />
+        <EditorContextMenu filePath="src/auth.ts" viewRef={{ current: viewOf(5) }} lspConfig={LSP}>
+          <textarea aria-label="Editor" />
+        </EditorContextMenu>
+      </TooltipProvider>,
+    );
+    const editor = screen.getByLabelText('Editor');
+    editor.focus();
+    fireEvent.contextMenu(editor);
+    await user.click(screen.getByTestId('editor-context-menu-add-context'));
+    await user.keyboard('Explain this');
+    expect(screen.getByTestId('composer-note-input')).toHaveValue('Explain this');
   });
 
   it.each([
