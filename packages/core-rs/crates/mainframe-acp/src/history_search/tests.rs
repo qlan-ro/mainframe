@@ -77,6 +77,56 @@ fn words_never_match_across_blocks() {
     assert!(words(&["nee", "dle"], "needle").is_empty());
 }
 
+/// A list row marks the match it stands for, which can be any in its words.
+#[test]
+fn a_match_says_where_in_its_words_it_is() {
+    let long = "alpha ".repeat(12);
+    let cut = format!("{long}needle, needle");
+    for (text, query, expected) in [
+        (
+            "A needle\n\nor a  needle.",
+            "needle",
+            vec!["needle\n", "needle."],
+        ),
+        ("İ🙂 needle needle", "NEEDLE", vec!["needle ", "needle"]),
+        (&cut, "needle", vec!["needle,", "needle"]),
+        ("a b a b", " b", vec![" b a", " b"]),
+    ] {
+        let messages = [message("old", &[text]), message("loaded", &["hello"])];
+        let options = SearchOptions {
+            floor: Some("message:0:top:loaded"),
+            ..SearchOptions::default()
+        };
+        let found = search_with(&messages, query, &options).matches;
+        assert_eq!(found.len(), expected.len(), "{text}");
+        for (found, expected) in found.iter().zip(expected) {
+            let units: Vec<u16> = found.snippet.as_ref().unwrap().encode_utf16().collect();
+            let rest = String::from_utf16(&units[found.snippet_at.unwrap()..]).unwrap();
+            let expected = expected.replace('\n', " ");
+            assert!(rest.starts_with(&expected), "{text}: {rest}");
+        }
+    }
+}
+
+#[test]
+fn no_words_are_cut_that_the_result_leaves_out() {
+    let row: String = (0..600).map(|i| format!("Row {i} here. ")).collect();
+    let messages: Vec<_> = (0..5)
+        .map(|i| message(&format!("m{i}"), &[&row, &row]))
+        .chain([message("loaded", &["here"])])
+        .collect();
+    let options = SearchOptions {
+        floor: Some("message:0:top:loaded"),
+        ..SearchOptions::default()
+    };
+    let before = snippet::BUILT.get();
+    let result = search_with(&messages, "here", &options);
+    assert_eq!((result.total, result.matches.len()), (6001, MAX_MATCHES));
+    let shown = result.matches.iter().filter(|m| m.snippet.is_some());
+    assert_eq!(shown.count(), 500);
+    assert_eq!(snippet::BUILT.get() - before, 500);
+}
+
 #[test]
 fn only_the_newest_matches_bring_their_words() {
     let messages: Vec<_> = (0..700)
