@@ -13,7 +13,7 @@ it('keeps an archived session readable after a failed restore and confirms the r
   expect(screen.getByRole('status')).toHaveTextContent('archived');
   expect(restore).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
-  expect(screen.getByRole('button')).toBeDisabled();
+  expect(screen.getByRole('button', { busy: true })).toBeVisible();
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
   expect(await screen.findByText('Session restored')).toBeVisible();
   expect(restore).toHaveBeenLastCalledWith(1, 'old');

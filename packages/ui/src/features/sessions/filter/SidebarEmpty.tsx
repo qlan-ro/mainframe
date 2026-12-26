@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { StateRow } from '@/features/shared/StateRow';
 import { useAui } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -10,24 +10,17 @@ import { useDaemonPort } from '../runtime/daemon-port-context';
 import { filterNames } from './sidebar-filters';
 
 export function LoadFailure({ projects }: { projects: boolean }) {
-  const [busy, setBusy] = useState(false);
   const port = useDaemonPort();
   const { threads } = useAui();
-  async function retry() {
-    setBusy(true);
-    try {
-      if (projects) await reloadProjects(port);
-      else await threads.reload();
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
-    <div className="flex flex-col items-start gap-2 px-4 py-6 text-body text-fail">
-      <span role="alert">{projects ? 'Couldn’t load your projects.' : 'Couldn’t load your sessions.'}</span>
-      <Button variant="outline" className="text-foreground" data-testid="sidebar-retry" busy={busy} onClick={retry}>
-        Retry
-      </Button>
+    <div className="px-4 py-1">
+      <StateRow
+        state="failed"
+        message={projects ? 'Couldn’t load your projects' : 'Couldn’t load your sessions'}
+        reason="The worker didn’t answer"
+        onRetry={() => (projects ? reloadProjects(port) : threads.reload())}
+        testId="sidebar-retry"
+      />
     </div>
   );
 }
@@ -98,7 +91,13 @@ function EmptyAction({ message, label, action }: { message: string; label: strin
       className="flex flex-col items-center gap-1 px-2 py-6 text-center text-meta text-muted-foreground [overflow-wrap:anywhere]"
     >
       <span role="status">{message}</span>
-      <Button variant="link" size="xs" className="max-w-full" data-testid="sidebar-empty-action" onClick={action}>
+      <Button
+        variant="outline"
+        size="xs"
+        className="mt-1 max-w-full text-foreground"
+        data-testid="sidebar-empty-action"
+        onClick={action}
+      >
         <FadeLabel>{label}</FadeLabel>
       </Button>
     </div>

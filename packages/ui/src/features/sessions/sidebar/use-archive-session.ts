@@ -54,7 +54,7 @@ export function useArchiveSession(item: SessionItem): () => void {
         await aui.threadListItem.archive();
       } catch (err: unknown) {
         console.warn('[useArchiveSession] archive failed', { remoteId, err });
-        mfToast.error('Could not archive the chat', {
+        mfToast.error('Couldn’t archive the session', {
           description: err instanceof Error ? err.message : 'Try again.',
         });
       } finally {
@@ -76,7 +76,7 @@ async function discard(remoteId: string, aui: ReturnType<typeof useAui>, item: S
     await aui.threadListItem.delete();
   } catch (err) {
     discardsStarted.delete(remoteId);
-    mfToast.error('Could not discard the chat', {
+    mfToast.error('Couldn’t discard the session', {
       description: err instanceof Error ? err.message : 'Try again.',
     });
   } finally {

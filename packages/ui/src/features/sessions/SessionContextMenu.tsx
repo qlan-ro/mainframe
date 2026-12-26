@@ -95,11 +95,13 @@ export function SessionContextMenu({
             Open in Workspace
           </ContextMenuItem>
         )}
-        <ContextMenuItem data-testid="sessions-ctx-fork" disabled={!forkAvailability.enabled} onSelect={onFork}>
+        <ContextMenuItem
+          data-testid="sessions-ctx-fork"
+          disabledReason={forkAvailability.enabled ? undefined : forkAvailability.reason}
+          onSelect={onFork}
+        >
           <Split className="rotate-90" />
-          <span>
-            Fork{!forkAvailability.enabled && <span className="block text-xs">{forkAvailability.reason}</span>}
-          </span>
+          Fork
         </ContextMenuItem>
         {extra}
         <ContextMenuSeparator />

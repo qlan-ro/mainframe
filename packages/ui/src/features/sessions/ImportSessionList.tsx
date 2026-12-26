@@ -21,6 +21,7 @@ import { useExternalSessions, type ExternalSessionsState } from './use-external-
 interface ImportRowsProps extends ExternalSessionsState {
   projectPath: string | undefined;
   importing: string | null;
+  failed: { id: string; reason: string } | null;
   onImport: (session: ExternalSession) => void;
 }
 
@@ -33,6 +34,7 @@ function ImportRows({
   retry,
   projectPath,
   importing,
+  failed,
   onImport,
 }: ImportRowsProps) {
   if (loading) {
@@ -60,7 +62,13 @@ function ImportRows({
       items={sessions}
       itemKey={(session) => session.sessionId}
       renderItem={(session) => (
-        <ExternalSessionRow session={session} projectPath={projectPath} importing={importing} onImport={onImport} />
+        <ExternalSessionRow
+          session={session}
+          projectPath={projectPath}
+          importing={importing}
+          error={failed?.id === session.sessionId ? failed.reason : undefined}
+          onImport={onImport}
+        />
       )}
       footer={
         hasMore ? (
@@ -86,11 +94,13 @@ export function ImportSessionList({ port, projectId, projectPath, onDone, onBack
   const aui = useAui();
   const page = useExternalSessions(port, projectId);
   const [importing, setImporting] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ id: string; reason: string } | null>(null);
 
   const handleImport = useCallback(
     async (session: ExternalSession) => {
       if (importing !== null) return;
       setImporting(session.sessionId);
+      setFailed(null);
       try {
         const chat = await importExternalSession(port, projectId, {
           sessionId: session.sessionId,
@@ -105,6 +115,7 @@ export function ImportSessionList({ port, projectId, projectPath, onDone, onBack
       } catch (e: unknown) {
         console.warn('[v2/ImportSessionList] import failed', e);
         setImporting(null);
+        setFailed({ id: session.sessionId, reason: e instanceof Error ? e.message : 'The worker didn’t answer' });
       }
     },
     [port, projectId, importing, aui, onDone],
@@ -124,7 +135,13 @@ export function ImportSessionList({ port, projectId, projectPath, onDone, onBack
           Back
         </Button>
       )}
-      <ImportRows {...page} projectPath={projectPath} importing={importing} onImport={(s) => void handleImport(s)} />
+      <ImportRows
+        {...page}
+        projectPath={projectPath}
+        importing={importing}
+        failed={failed}
+        onImport={(s) => void handleImport(s)}
+      />
     </div>
   );
 }

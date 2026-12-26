@@ -1,8 +1,9 @@
 /** Cloud projects this person belongs to that no worker here has yet. Opening one links it to a new local project. */
 import { useState } from 'react';
-import { Cloud, Loader2 } from 'lucide-react';
+import { Cloud } from 'lucide-react';
 import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { Spinner } from '@/components/ui/spinner';
 import { Hint } from '@/components/ui/hint';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
@@ -37,11 +38,7 @@ export function SharedProjectRows({ projects }: { projects: readonly SidebarProj
               disabled={linking !== undefined}
               onClick={() => void link(project)}
             >
-              {linking === project.id ? (
-                <Loader2 className="size-4.5! animate-spin motion-reduce:animate-none" />
-              ) : (
-                <Cloud className="size-4.5!" />
-              )}
+              {linking === project.id ? <Spinner className="size-4.5!" /> : <Cloud className="size-4.5!" />}
               <FadeLabel className="flex-1">{project.name}</FadeLabel>
               <span className="shrink-0 text-meta font-normal">Not set up here</span>
             </SidebarMenuButton>

@@ -9,6 +9,8 @@
  * Radix unmounts it. The shell holds which tag is being edited, because it hears
  * Escape first, and the panel clears that on its way out.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useEffect, useState } from 'react';
 import { PlusIcon } from 'lucide-react';
 import {
@@ -30,14 +32,14 @@ function PanelErrors({ nameError, error }: { nameError: TagNameError | null; err
   return (
     <>
       {nameError !== null && (
-        <p data-testid="sessions-tag-popover-name-error" className="px-2 py-1 text-xs text-fail">
-          {tagNameErrorMessage(nameError)}
-        </p>
+        <div data-testid="sessions-tag-popover-name-error" className="px-2 py-1">
+          <FieldMessage error={tagNameErrorMessage(nameError)} />
+        </div>
       )}
       {error !== null && (
-        <p data-testid="sessions-tag-popover-error" className="px-2 py-1 text-xs text-fail">
-          {error}
-        </p>
+        <div data-testid="sessions-tag-popover-error" className="px-2 py-1">
+          <FieldMessage error={error} />
+        </div>
       )}
     </>
   );
@@ -50,7 +52,7 @@ function CreateTagRow({ name, onCreate }: { name: string; onCreate: () => void }
       <CommandGroup>
         <CommandItem data-testid="sessions-tag-popover-create" value={`create-${name}`} onSelect={onCreate}>
           <PlusIcon />
-          Create tag “{name}”
+          <FadeLabel>Create tag “{name}”</FadeLabel>
         </CommandItem>
       </CommandGroup>
     </>
@@ -64,11 +66,9 @@ interface TagPopoverPanelProps {
   mutations: TagMutations;
   edit: TagEdit | null;
   onEdit: (edit: TagEdit | null) => void;
-  /** Delete confirms in the shell, which has to close the popover to ask. */
-  onRequestDelete: (name: string) => void;
 }
 
-export function TagPopoverPanel({ registry, applied, mutations, edit, onEdit, onRequestDelete }: TagPopoverPanelProps) {
+export function TagPopoverPanel({ registry, applied, mutations, edit, onEdit }: TagPopoverPanelProps) {
   const [query, setQuery] = useState('');
   const recoloring = edit?.kind === 'recolor' ? edit.tag : null;
   // Not when the popover starts to close: a rename still saves on the blur that follows.
@@ -100,14 +100,7 @@ export function TagPopoverPanel({ registry, applied, mutations, edit, onEdit, on
         <PanelErrors nameError={nameError} error={mutations.error} />
         <CommandList>
           {!showCreate && <CommandEmpty>No tags</CommandEmpty>}
-          <TagRegistryList
-            tags={matches}
-            applied={applied}
-            mutations={mutations}
-            edit={edit}
-            onEdit={onEdit}
-            onDelete={onRequestDelete}
-          />
+          <TagRegistryList tags={matches} applied={applied} mutations={mutations} edit={edit} onEdit={onEdit} />
           {showCreate && <CreateTagRow name={typed} onCreate={create} />}
         </CommandList>
       </Command>

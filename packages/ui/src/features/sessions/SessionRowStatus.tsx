@@ -1,3 +1,5 @@
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Spinner } from '@/components/ui/spinner';
 import type { SessionCustom } from './view-model/chat-to-thread-custom';
 import { WaitingSession } from './WaitingSession';
 /**
@@ -10,7 +12,7 @@ import { WaitingSession } from './WaitingSession';
 import type { ReactNode } from 'react';
 import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { MovedTo } from '@qlan-ro/mainframe-types';
-import { CloudOffIcon, Loader2Icon } from 'lucide-react';
+import { CloudOffIcon } from 'lucide-react';
 import { ShortcutIndexBadge } from '@/features/shortcuts/ShortcutIndexBadge';
 import { StateWord } from '../shared/StateWord';
 import { cn } from '@/lib/utils';
@@ -67,20 +69,14 @@ function Value({ move, waitingReason, failed, state, offline, updatedAt, person,
   const now = useNow();
   if (move === 'moving') return <Moving />;
   if (offline) return <Glyph label="Offline" icon={<CloudOffIcon aria-hidden />} />;
-  if (state === 'running')
-    return (
-      <Glyph
-        label="Running"
-        icon={<Loader2Icon aria-hidden className="animate-spin text-live motion-reduce:animate-none" />}
-      />
-    );
+  if (state === 'running') return <Glyph label="Running" icon={<Spinner aria-hidden className="text-live" />} />;
   if (state === 'needs-you') return <WaitingSession waitingReason={waitingReason} updatedAt={updatedAt} />;
   if (failed && state === 'unread') return <StateWord state="failed" />;
   if (state === 'unread')
     return <Glyph label="Unread" icon={<span aria-hidden className="mx-1 size-2 rounded-full bg-accent-fill" />} />;
   if (moved?.to.startsWith(MEMBER_LINK)) return <Holder projectId={projectId} link={moved.to} />;
   if (moved) return <Moving />;
-  if (person) return <span className="truncate">{person}</span>;
+  if (person) return <FadeLabel>{person}</FadeLabel>;
   return (
     <span data-testid="sessions-row-relative-time" className="tabular-nums">
       {Number.isFinite(updatedAt) && formatCompactTime(updatedAt, now)}
@@ -93,11 +89,7 @@ const Moving = () => <span data-testid="sessions-row-moved">Moving</span>;
 /** Who has a chat this person handed over. */
 function Holder({ projectId, link }: { projectId: string; link: string }) {
   const name = useHolder(projectId, link);
-  return (
-    <span data-testid="sessions-row-holder" className="truncate">
-      {name ? `With ${name}` : 'Handed off'}
-    </span>
-  );
+  return <FadeLabel data-testid="sessions-row-holder">{name ? `With ${name}` : 'Handed off'}</FadeLabel>;
 }
 
 function Glyph({ label, icon }: { label: string; icon: ReactNode }) {

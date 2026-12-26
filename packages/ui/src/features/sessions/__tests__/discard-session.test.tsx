@@ -69,7 +69,8 @@ it.each(paths)('asks before a session with messages goes for good (%s, %s)', asy
   const id = place === 'here' ? 'own' : 'other';
   const row = await open(place, {});
   await discard(row, place, from);
-  expect(question()).toHaveAccessibleName(`Discard ${place === 'here' ? 'Plans' : 'Ideas'}?`);
+  expect(question()).toHaveAccessibleName('Discard this session?');
+  expect(question()).toHaveTextContent(place === 'here' ? 'Plans' : 'Ideas');
   expect(question()).toHaveTextContent('Its messages and attachments are deleted for good.');
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   await settle();

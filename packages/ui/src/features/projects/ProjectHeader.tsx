@@ -19,7 +19,7 @@ export interface ProjectHeaderActions {
   showBots: (id: string, anchor: HTMLButtonElement) => void;
   startSession: (group: ProjectGroup) => void;
   openChat: (row: ChatRow) => void;
-  remove: (project: SidebarProject) => void;
+  remove: (project: SidebarProject, row?: HTMLElement) => void;
 }
 
 type Props = { group: ProjectGroup; foldable: boolean } & ProjectHeaderActions;

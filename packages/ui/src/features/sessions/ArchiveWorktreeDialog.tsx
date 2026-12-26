@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { useDialogAnchor } from '@/components/ui/use-dialog-anchor';
+import { rowOf } from './sidebar/row-element';
 import { Checkbox } from '@/components/ui/checkbox';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { worktreeVerdict, type WorktreeVerdict } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
@@ -40,19 +41,32 @@ function Question({ pending }: { pending: PendingArchiveRequest }) {
   const [checked, set] = useState(false);
   const remove = checked && !!result?.safe;
   const resolve = useArchivePrompt((s) => s.resolve);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const [row] = useState(() => rowOf(pending.remoteId));
   return (
-    <AlertDialogContent data-testid="sessions-archive-confirm-dialog">
-      <AlertDialogHeader>
-        <AlertDialogTitle className="truncate-fade">Archive {pending.title || 'this session'}?</AlertDialogTitle>
-        <AlertDialogDescription>
+    <DialogContent
+      {...useDialogAnchor(row, true)}
+      role="alertdialog"
+      data-testid="sessions-archive-confirm-dialog"
+      showCloseButton={false}
+      overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none"
+      className="w-80 gap-4 p-4"
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        cancel.current?.focus();
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle fade>Archive {pending.title || 'this session'}?</DialogTitle>
+        <DialogDescription>
           {pending.busy && 'Archiving stops this session and its background tasks. '}
           {pending.worktreePath && (
             <span className="block break-words" role="status">
               {worktreeBasename(pending.worktreePath)} · {result?.message ?? 'Checking worktree…'}
             </span>
           )}
-        </AlertDialogDescription>
-      </AlertDialogHeader>
+        </DialogDescription>
+      </DialogHeader>
       {result?.safe && (
         <label className="flex items-center gap-2 text-body">
           <Checkbox
@@ -63,35 +77,26 @@ function Question({ pending }: { pending: PendingArchiveRequest }) {
           Delete worktree
         </label>
       )}
-      <AlertDialogFooter>
-        <AlertDialogCancel
-          data-testid="sessions-archive-cancel"
-          onClick={(e) => {
-            e.preventDefault();
-            resolve('cancel');
-          }}
-        >
+      <DialogFooter>
+        <Button ref={cancel} variant="outline" data-testid="sessions-archive-cancel" onClick={() => resolve('cancel')}>
           Cancel
-        </AlertDialogCancel>
-        <AlertDialogAction
+        </Button>
+        <Button
           data-testid={remove ? 'sessions-archive-delete-worktree' : 'sessions-archive-keep-worktree'}
           variant={remove ? 'destructive' : 'default'}
-          onClick={(e) => {
-            e.preventDefault();
-            resolve({ deleteWorktree: remove });
-          }}
+          onClick={() => resolve({ deleteWorktree: remove })}
         >
           {remove ? 'Archive and delete worktree' : 'Archive'}
-        </AlertDialogAction>
-      </AlertDialogFooter>
-    </AlertDialogContent>
+        </Button>
+      </DialogFooter>
+    </DialogContent>
   );
 }
 
 export function ArchiveWorktreeDialog() {
   const { pending, resolve } = useArchivePrompt();
   return (
-    <AlertDialog
+    <Dialog
       open={!!pending}
       onOpenChange={(open) => {
         if (!open) resolve('cancel');
@@ -100,6 +105,6 @@ export function ArchiveWorktreeDialog() {
       {pending && (
         <Question key={JSON.stringify([pending.workerId, pending.remoteId, pending.worktreePath])} pending={pending} />
       )}
-    </AlertDialog>
+    </Dialog>
   );
 }

@@ -1,15 +1,18 @@
 /** The tag popover from the keyboard. */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import type { TagRegistry } from '../tags/use-tag-registry';
 import { TagPopover } from '../TagPopover';
 
 const setTags = vi.fn(async () => undefined);
 const onClose = vi.fn();
+const onCascade = vi.fn();
 const registry = {
   tags: ['bug', 'docs'].map((name) => ({ name, color: 'blue', createdAt: '' })),
   create: vi.fn(async () => undefined),
   update: vi.fn(async () => undefined),
+  remove: vi.fn(async () => undefined),
 } as unknown as TagRegistry;
 
 const search = () => screen.getByTestId('sessions-tag-popover-search');
@@ -22,8 +25,8 @@ function openAndType(text: string) {
       setTags={setTags}
       currentTags={['docs']}
       registry={registry}
-      threads={[]}
-      onCascade={() => {}}
+      threads={[{ id: 'chat-1', custom: { tags: ['bug'] } }]}
+      onCascade={onCascade}
       anchorRect={{ left: 0, bottom: 0, width: 0 } as DOMRect}
     />,
   );
@@ -66,6 +69,20 @@ it.each([
 
   pressEscape();
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('keeps the delete question open with the reason when it fails, and re-tags sessions once it works', async () => {
+  vi.mocked(registry.remove).mockRejectedValueOnce(new Error('The worker didn’t answer'));
+  render(<ConfirmDialogHost />);
+  edit('delete');
+  const question = within(await screen.findByRole('alertdialog', { name: 'Delete this tag?' }));
+  fireEvent.click(question.getByRole('button', { name: 'Delete tag' }));
+  expect(await question.findByRole('alert')).toHaveTextContent('The worker didn’t answer');
+
+  fireEvent.click(question.getByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(onCascade).toHaveBeenCalledExactlyOnceWith([{ id: 'chat-1', newTags: [] }]);
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 it('saves a rename when a right-click outside closes the menu', async () => {

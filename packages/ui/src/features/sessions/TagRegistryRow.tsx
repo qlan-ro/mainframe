@@ -5,7 +5,8 @@
  * name is edited where it is read. The input stops its own keys from reaching
  * cmdk, which would otherwise read typing as list navigation.
  */
-import { useState } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useState, useRef } from 'react';
 import type { Tag } from '@qlan-ro/mainframe-types';
 import { CommandItem } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
@@ -47,7 +48,7 @@ interface TagRegistryRowProps {
   onToggle: () => void;
   onStartRename: () => void;
   onRecolor: () => void;
-  onDelete: () => void;
+  onDelete: (row: HTMLElement) => void;
   onCommitRename: (to: string) => void;
 }
 
@@ -61,20 +62,27 @@ export function TagRegistryRow({
   onDelete,
   onCommitRename,
 }: TagRegistryRowProps) {
+  const row = useRef<HTMLDivElement>(null);
   if (renaming) {
     return <RenameInput initial={tag.name} onCommit={onCommitRename} />;
   }
 
   return (
-    <TagRegistryItemMenu tagName={tag.name} onRename={onStartRename} onRecolor={onRecolor} onDelete={onDelete}>
+    <TagRegistryItemMenu
+      tagName={tag.name}
+      onRename={onStartRename}
+      onRecolor={onRecolor}
+      onDelete={() => onDelete(row.current!)}
+    >
       <CommandItem
+        ref={row}
         data-testid={`sessions-tag-toggle-${tag.name}`}
         data-checked={checked}
         value={tag.name}
         onSelect={onToggle}
       >
         <span aria-hidden className="size-2 shrink-0 rounded-full" style={TAG_DOT_STYLE(tag.color)} />
-        <span data-testid={`sessions-tag-registry-row-${tag.name}`}>{tag.name}</span>
+        <FadeLabel data-testid={`sessions-tag-registry-row-${tag.name}`}>{tag.name}</FadeLabel>
       </CommandItem>
     </TagRegistryItemMenu>
   );

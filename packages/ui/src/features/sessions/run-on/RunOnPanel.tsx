@@ -68,7 +68,7 @@ function Body({ view, threadId, back }: BodyProps) {
             ))}
           </ul>
           <Actions>
-            <Button size="sm" data-testid="run-on-accept-checkout" onClick={view.acceptCheckout}>
+            <Button data-testid="run-on-accept-checkout" onClick={view.acceptCheckout}>
               Use {workerInSentence(workerLabel)}’s checkout
             </Button>
             {back}
@@ -113,7 +113,7 @@ function ArrivalPanel({ threadId }: { threadId: string | null }) {
   const origin = view.handoff.origin.worker.label;
   const canReturn = canReturnFrom(view.handoff);
   const back = canReturn && (
-    <Button variant="ghost" size="sm" data-testid="run-on-back" onClick={() => cancelRunOn(switchTo)}>
+    <Button variant="ghost" data-testid="run-on-back" onClick={() => cancelRunOn(switchTo)}>
       Back to {origin}
     </Button>
   );

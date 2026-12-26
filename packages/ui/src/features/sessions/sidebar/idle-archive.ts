@@ -33,7 +33,7 @@ export async function archiveIdle(worker: string, item: SessionItem, undo?: () =
       undo,
     );
   } catch (error) {
-    mfToast.error('Could not archive the chat', { description: error instanceof Error ? error.message : undefined });
+    mfToast.error('Couldn’t archive the session', { description: error instanceof Error ? error.message : undefined });
   } finally {
     unsubscribe();
   }

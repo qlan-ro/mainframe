@@ -254,7 +254,7 @@ describe('RunOnPanel', () => {
 
     fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
     const options = await screen.findAllByRole('option');
-    expect(options.map((o) => o.textContent)).toEqual(['brochures-old', 'brochures']);
+    expect(options.map((o) => o.textContent)).toEqual(['brochures-old/srv/brochures-old', 'brochures/srv/brochures']);
     act(() => fireEvent.click(options[1]!));
     expect(getDraftConfig(THREAD)?.inputFolders).toEqual(['/srv/brochures']);
     expect(runOnBlocks(THREAD)).toBe(false);

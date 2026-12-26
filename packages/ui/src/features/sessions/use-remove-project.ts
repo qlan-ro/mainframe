@@ -57,17 +57,18 @@ function question(project: SidebarProject, computer: string | undefined) {
 export function useRemoveProject(
   removeProjectFromList: (projectId: string) => void,
   chatIdsOf: (projectId: string) => readonly string[],
-): (project: SidebarProject) => Promise<void> {
+): (project: SidebarProject, anchor?: HTMLElement) => Promise<void> {
   const port = useDaemonPort();
 
   return useCallback(
-    async (project: SidebarProject) => {
+    async (project: SidebarProject, anchor?: HTMLElement) => {
       const place = scope('', port);
       const current = () => belongs(place, scope('', port));
       const computer = copyOn(project);
       let chatIds: readonly string[] = [];
       const confirmed = await requestConfirm({
         ...question(project, computer),
+        anchor,
         confirmLabel: 'Remove project',
         pendingLabel: 'Removing…',
         destructive: true,
@@ -98,9 +99,9 @@ export function useRemoveProject(
 }
 
 /** The same removal for a project in the sidebar. */
-export function useProjectRemoval(): (project: SidebarProject) => void {
+export function useProjectRemoval(): (project: SidebarProject, anchor?: HTMLElement) => void {
   const { threads } = useAui();
   const chatIdsOf = useCallback((id: string) => projectChatIds(threads.getState().threadItems, id), [threads]);
   const remove = useRemoveProject(removeProjectFromList, chatIdsOf);
-  return (project) => void remove(project);
+  return (project, anchor) => void remove(project, anchor);
 }
