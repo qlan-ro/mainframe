@@ -16,11 +16,58 @@ fn renders_the_code_and_expiry_banner() {
 }
 
 #[test]
-fn encodes_the_tunnel_url_and_code_as_a_json_object() {
+fn encodes_the_link_the_phone_scans() {
     assert_eq!(
-        qr_payload_json("https://foo.trycloudflare.com", "ABCD12"),
-        r#"{"code":"ABCD12","url":"https://foo.trycloudflare.com"}"#
+        pair_link("https://foo.trycloudflare.com", "ABCD12"),
+        "mainframe://pair?address=https%3A%2F%2Ffoo.trycloudflare.com&code=ABCD12"
     );
+}
+
+#[test]
+fn shows_a_code_to_scan_only_for_an_address_the_phone_accepts() {
+    let qr = render_qr(&pair_link("https://foo.trycloudflare.com", "ABCD12"));
+    for address in [
+        "https://foo.trycloudflare.com",
+        "https://foo.trycloudflare.com/",
+    ] {
+        let steps = pairing_steps(Some(address), "ABCD12");
+        assert!(steps.contains(&qr), "{steps}");
+        assert!(
+            steps.ends_with("Address: https://foo.trycloudflare.com"),
+            "{steps}"
+        );
+    }
+    for (address, problem) in [
+        (None, "this computer has no HTTPS address yet"),
+        (
+            Some("http://192.168.1.20:31415"),
+            "http://192.168.1.20:31415 is not a public HTTPS address",
+        ),
+        (
+            Some("https://localhost:31415"),
+            "https://localhost:31415 is not a public HTTPS address",
+        ),
+        (
+            Some("https://127.0.0.1:31415"),
+            "https://127.0.0.1:31415 is not a public HTTPS address",
+        ),
+        (
+            Some("https://[::1]"),
+            "https://[::1] is not a public HTTPS address",
+        ),
+        (
+            Some("https://example.com/daemon"),
+            "https://example.com/daemon is not a public HTTPS address",
+        ),
+    ] {
+        let steps = pairing_steps(address, "ABCD12");
+        assert!(
+            steps.starts_with(&format!("  A phone can't pair yet: {problem}.\n")),
+            "{steps}"
+        );
+        assert!(steps.contains("TUNNEL=true"), "{steps}");
+        assert!(!steps.contains('█'), "{steps}");
+    }
 }
 
 #[test]
