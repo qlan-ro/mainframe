@@ -91,6 +91,7 @@ pub(crate) fn handle_control_response_event(
                 .and_then(Value::as_f64)
                 .unwrap_or(0.0),
             breakdown: crate::context_breakdown::parse_context_breakdown(inner),
+            auto_compact_tokens: crate::context_breakdown::parse_auto_compact_tokens(inner),
         };
         _sink.on_context_usage(usage);
     }

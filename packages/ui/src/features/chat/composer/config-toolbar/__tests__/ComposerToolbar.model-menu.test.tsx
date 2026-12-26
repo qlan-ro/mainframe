@@ -153,7 +153,7 @@ it.each([
     'checked',
   );
   const option = screen.getByTestId('composer-model-tunable-feature-fast');
-  expect(option).toHaveAccessibleName('Fast');
+  expect(option).toHaveAccessibleName('Fast mode');
   expect(option).toHaveAttribute('aria-checked', fast);
 
   fireEvent.click(option);

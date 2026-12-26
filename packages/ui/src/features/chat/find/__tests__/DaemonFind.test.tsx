@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { HistorySearchResult } from '@qlan-ro/mainframe-types';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { formatClock } from '@/lib/format-clock';
 import { useFindInChatStore } from '../find-in-chat-store';
 
 const f = vi.hoisted(() => ({ messages: [] as object[], load: vi.fn(), search: vi.fn(), canSearch: true }));
@@ -24,7 +25,7 @@ import { FindBar } from '../FindBar';
 const find = () => useFindInChatStore.getState();
 const result = (itemId: string, total: number, containerId = itemId): HistorySearchResult => ({
   total,
-  matches: [{ containerId, itemId, occurrence: 0 }],
+  matches: [{ containerId, itemId, occurrence: 0, role: 'assistant' }],
 });
 const ui = (
   <>
@@ -137,7 +138,7 @@ const apples = (total: number): HistorySearchResult => ({
   total,
   matches: ['first', 'second', 'third']
     .slice(0, total)
-    .map((itemId) => ({ containerId: itemId, itemId, occurrence: 0 })),
+    .map((itemId) => ({ containerId: itemId, itemId, occurrence: 0, role: 'assistant' })),
 });
 
 it.each([
@@ -243,29 +244,32 @@ async function list(query: string) {
   return screen.findByTestId('chat-find-results');
 }
 
-it('lists each match with the words around it, whether or not the page draws its message', async () => {
+it('lists who said each match, when, and the words around it, whether or not the page draws its message', async () => {
   const said = (itemId: string, text: string) => ({ type: 'text', text, providerMetadata: { mainframe: { itemId } } });
   const folded = [said('one', 'A needle first.'), said('two', 'Threaded the\nneedle, then a needle')];
   f.messages = [
     { id: 'drawn', role: 'assistant', content: [] },
     { id: 'folded', role: 'assistant', content: folded },
   ];
+  const reply = { containerId: 'drawn', itemId: 'drawn', role: 'assistant', timestamp: '2026-07-04T09:13:00' };
+  const words = { snippet: '…a needle, a Needle', snippetAt: 13 };
   f.search.mockResolvedValue({
     total: 4,
     matches: [
-      { containerId: 'far', itemId: 'far', occurrence: 0, snippet: '…a needle, a Needle', snippetAt: 13 },
-      { containerId: 'folded', itemId: 'two', occurrence: 1 },
-      { containerId: 'drawn', itemId: 'drawn', occurrence: 0 },
-      { containerId: 'drawn', itemId: 'drawn', occurrence: 1 },
+      { containerId: 'far', itemId: 'far', occurrence: 0, role: 'user', timestamp: '2026-07-04T09:12:00', ...words },
+      { containerId: 'folded', itemId: 'two', occurrence: 1, role: 'assistant' },
+      { ...reply, occurrence: 0 },
+      { ...reply, occurrence: 1 },
     ],
   });
   await list('needle');
+  const [asked, replied] = [12, 13].map((minute) => formatClock(new Date(2026, 6, 4, 9, minute)));
   const rows = screen.getAllByTestId(/^chat-find-result-/);
   expect(rows.map((row) => row.textContent)).toEqual([
-    'Earlier message…a needle, a Needle',
-    'Earlier messageThreaded the needle, then a needle',
-    'AgentRun the whole suite again. A needle here, and a needle there.',
-    'Agent…suite again. A needle here, and a needle there.',
+    `You…a needle, a Needle${asked}`,
+    'AgentThreaded the needle, then a needle',
+    `AgentRun the whole suite again. A needle here, and a needle there.${replied}`,
+    `Agent…suite again. A needle here, and a needle there.${replied}`,
   ]);
   const before = (row: HTMLElement) => row.querySelector('mark')!.previousSibling!.textContent;
   expect(rows.map((row) => row.querySelector('mark')!.textContent)).toEqual(['Needle', 'needle', 'needle', 'needle']);

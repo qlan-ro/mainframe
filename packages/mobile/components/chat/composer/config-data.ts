@@ -139,6 +139,13 @@ export const PERM_MODES: PermModeDef[] = [
   { id: 'yolo', label: 'Unattended', note: 'Runs without prompts', tint: 'red' },
 ];
 
+/** Codex runs commands inside the project folder on its own once edits are allowed. */
+export function permNote(mode: PermModeDef, adapterId: string | undefined): string {
+  return mode.id === 'acceptEdits' && adapterId === 'codex'
+    ? 'Edits and commands in the project folder run; others ask'
+    : mode.note;
+}
+
 export function permDef(mode: ExecutionMode | undefined): PermModeDef {
   return PERM_MODES.find((p) => p.id === mode) ?? PERM_MODES[0]!;
 }

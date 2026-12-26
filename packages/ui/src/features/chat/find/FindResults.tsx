@@ -19,9 +19,11 @@ export function FindResults({ root, onChoose }: { root: Element | null; onChoose
       data-testid="chat-find-results"
       className="absolute inset-x-0 top-full z-30 max-h-52 overflow-auto rounded-b-md border bg-popover shadow-mf-pop"
     >
-      {matches.slice(start, start + 7).map((match, i) => {
+      {matches.slice(start, start + 7).map((match, i, listed) => {
         const { author, time, before, hit, after } = previewOf(match);
         const index = start + i;
+        // Said once for the matches of one message; a screen reader hears it on every row.
+        const repeated = cn(listed[i - 1]?.messageId === match.messageId && 'sr-only');
         return (
           <button
             type="button"
@@ -31,7 +33,9 @@ export function FindResults({ root, onChoose }: { root: Element | null; onChoose
             onClick={() => onChoose(index)}
             className="flex w-full items-center gap-2 px-3 py-1 text-left text-sm hover:bg-accent focus-visible:focus-line-inset aria-current:bg-accent"
           >
-            <span className="shrink-0 text-muted-foreground">{author}</span>
+            <span className="w-11 shrink-0 text-meta text-muted-foreground">
+              <span className={repeated}>{author}</span>
+            </span>
             <FadeLabel className="flex-1">
               {before}
               {hit && (
@@ -46,7 +50,11 @@ export function FindResults({ root, onChoose }: { root: Element | null; onChoose
               )}
               {after}
             </FadeLabel>
-            <span className="shrink-0 text-muted-foreground">{time}</span>
+            {time && (
+              <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
+                <span className={repeated}>{time}</span>
+              </span>
+            )}
           </button>
         );
       })}

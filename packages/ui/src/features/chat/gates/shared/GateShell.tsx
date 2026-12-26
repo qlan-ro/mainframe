@@ -71,6 +71,8 @@ interface GateHeadProps {
   eyebrow: string;
   eyebrowClassName?: string;
   title: string;
+  /** Beside the title, such as how many lines change. */
+  titleNote?: ReactNode;
   titleClassName?: string;
   /** One line that fades, for a name that can be long. */
   titleFades?: boolean;
@@ -84,6 +86,7 @@ export function GateHead({
   eyebrow,
   eyebrowClassName = 'text-muted-foreground',
   title,
+  titleNote,
   titleClassName,
   titleFades,
   subtitle,
@@ -110,9 +113,13 @@ export function GateHead({
         <ItemTitle
           data-testid="gate-head-title"
           dir="ltr"
-          className={cn('stored-order block w-auto text-title/[1.3] font-semibold text-foreground', titleClassName)}
+          className={cn(
+            'stored-order block w-auto wrap-anywhere text-title/[1.3] font-semibold text-foreground',
+            titleClassName,
+          )}
         >
           {titleFades ? <FadeLabel>{visibleLine(title)}</FadeLabel> : visibleLine(title)}
+          {titleNote}
         </ItemTitle>
         {subtitle != null && <span className="text-meta/[1.45] text-muted-foreground">{subtitle}</span>}
       </ItemContent>

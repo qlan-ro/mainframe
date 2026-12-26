@@ -2,10 +2,10 @@ use std::collections::VecDeque;
 
 use mainframe_types::acp::content::ContentBlock;
 use mainframe_types::acp::extensions::{
-    HistoryMatch, HistorySearchResult, ItemMeta, MAINFRAME_META_NAMESPACE,
+    HistoryMatch, HistoryMatchRole, HistorySearchResult, ItemMeta, MAINFRAME_META_NAMESPACE,
 };
 use mainframe_types::display::{DisplayMessage, DisplayMessageType};
-use mainframe_types::message_markers::visible_message_text;
+use mainframe_types::message_markers::{TIME_UNKNOWN_KEY, is_agent_message, visible_message_text};
 
 use crate::history_window::find_item;
 use crate::{EncodedItem, encoder};
@@ -35,7 +35,7 @@ struct Needle {
 
 /// The message a scanned item belongs to.
 struct Place<'a> {
-    container_id: &'a str,
+    message: &'a DisplayMessage,
     turn_id: Option<&'a String>,
     loaded: bool,
 }
@@ -54,6 +54,7 @@ impl Matches {
         let Some(text) = searchable_text(item) else {
             return;
         };
+        let role = role_of(place.message, &text);
         let text = visible_message_text(&text);
         let (count, starts) = newest_starts(
             &text.to_lowercase(),
@@ -65,9 +66,11 @@ impl Matches {
         for occurrence in (count - starts.len()..count).rev() {
             let (snippet, snippet_at) = words.next().unzip();
             self.newest_first.push(HistoryMatch {
-                container_id: place.container_id.to_string(),
+                container_id: place.message.id.clone(),
                 item_id: item.id().to_string(),
                 occurrence,
+                role,
+                timestamp: time_of(place.message),
                 turn_id: place.turn_id.cloned(),
                 snippet,
                 snippet_at,
@@ -154,7 +157,7 @@ pub fn search_with(
             continue;
         }
         let place = Place {
-            container_id: &message.id,
+            message,
             turn_id: turns.get(index),
             loaded: index >= loaded_from,
         };
@@ -163,6 +166,20 @@ pub fn search_with(
         }
     }
     matches.finish()
+}
+
+fn role_of(message: &DisplayMessage, text: &str) -> HistoryMatchRole {
+    if message.r#type == DisplayMessageType::User && !is_agent_message(text) {
+        HistoryMatchRole::User
+    } else {
+        HistoryMatchRole::Assistant
+    }
+}
+
+fn time_of(message: &DisplayMessage) -> Option<String> {
+    let metadata = message.metadata.as_ref();
+    let unknown = metadata.is_some_and(|metadata| metadata.contains_key(TIME_UNKNOWN_KEY));
+    (!unknown && !message.timestamp.is_empty()).then(|| message.timestamp.clone())
 }
 
 /// Where `needle` starts in `text`, overlaps included.

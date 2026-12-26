@@ -22,7 +22,7 @@ export function PermissionSection({ control, className }: { control: PermissionC
   const preview = (asked ?? hover) as ExecutionMode | null;
   const describe = (mode: ExecutionMode) =>
     mode === 'acceptEdits' && control.adapterId === 'codex'
-      ? 'Edits in the workspace run without asking. Network access still asks'
+      ? 'Runs commands in the project folder, else asks'
       : mode === 'acceptEdits' && control.adapterId === 'claude'
         ? 'Edits and some safe commands run without asking'
         : description(mode);

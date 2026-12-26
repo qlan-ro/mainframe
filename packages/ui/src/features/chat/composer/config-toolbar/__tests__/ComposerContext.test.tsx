@@ -178,14 +178,12 @@ it.each<[string, string, string[], boolean]>([
   ['a Claude session whose process is not running', 'claude', [], true],
   ['a Claude session that lists others but not it', 'claude', ['review'], false],
   ['an agent with no compact command', 'codex', [], false],
-])('offers Compact by what the agent has: %s', async (_case, adapterId, names, enabled) => {
+])('offers Compact by what the agent has: %s', async (_case, adapterId, names, offered) => {
   listCommands(adapterId, names);
   show({ ...at(97), saved: { adapterId } });
   await open();
 
-  const compact = screen.getByTestId<HTMLButtonElement>('composer-context-compact');
-  expect(compact.disabled).toBe(!enabled);
-  expect(screen.queryAllByText('This agent has no compact command')).toHaveLength(enabled ? 0 : 1);
+  expect(screen.queryAllByRole('button', { name: 'Compact conversation' })).toHaveLength(offered ? 1 : 0);
 });
 
 describe('what fills the window', () => {
@@ -224,6 +222,17 @@ describe('what fills the window', () => {
   });
 
   it.each([
+    ['names the threshold the agent reports', breakdown, 'Keeps a summary. Automatic at 97%.'],
+    ['says nothing about one it does not', { ...breakdown, autoCompactTokens: undefined }, 'Keeps a summary.'],
+  ])('beside Compact it %s', async (_case, answer, note) => {
+    getContextBreakdown.mockResolvedValue(answer);
+    show(turn);
+    await open();
+
+    expect(screen.getByRole('button', { name: 'Compact conversation' })).toHaveAccessibleDescription(note);
+  });
+
+  it.each([
     ['an agent that reports none', null],
     ['one measured at other totals than those on screen', { ...breakdown, totalTokens: 40_000 }],
   ])('stays a plain bar for %s', async (_case, answer) => {
@@ -255,13 +264,12 @@ describe('what fills the window', () => {
     expect(getContextBreakdown).toHaveBeenCalledTimes(2);
   });
 
-  it('shows no Compact action or command warning and requests no breakdown before the first message', async () => {
+  it('shows no Compact action and requests no breakdown before the first message', async () => {
     show({ id: '__LOCALID_draft', saved: null });
     await open();
 
     expect(header()).toHaveTextContent(/^Context0%$/);
     expect(screen.queryByRole('button', { name: 'Compact conversation' })).toBeNull();
-    expect(screen.queryByText('This agent has no compact command')).toBeNull();
     expect(getContextBreakdown).not.toHaveBeenCalled();
   });
 });

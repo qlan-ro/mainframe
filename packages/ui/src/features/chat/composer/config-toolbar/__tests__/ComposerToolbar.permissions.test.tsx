@@ -108,6 +108,19 @@ describe('the slider', () => {
     expect(screen.queryByTestId('composer-permission-planning-note')).toBeNull();
   });
 
+  it.each([
+    ['claude', 'Edits and some safe commands run without asking.'],
+    ['codex', 'Runs commands in the project folder, else asks.'],
+  ])('says what Auto-Edits does for %s before it is chosen', async (adapterId, line) => {
+    seedCatalog({ ...CLAUDE, id: adapterId });
+    renderToolbar({ adapterId });
+    await openPermissions();
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Permissions' }), { key: 'ArrowRight' });
+
+    expect(hint()).toHaveTextContent(line);
+    expect(api.setOption).not.toHaveBeenCalled();
+  });
+
   it.each<[string, Partial<Chat>, string, boolean]>([
     ['another in effect', { effectivePermissionMode: 'default' }, 'This session is running as Interactive.', false],
     ['a pending plan', { planMode: true }, 'The agent decides what needs approval, after the plan.', true],

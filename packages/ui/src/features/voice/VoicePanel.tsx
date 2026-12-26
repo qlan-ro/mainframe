@@ -4,12 +4,13 @@ import { useInputLevel } from './platform/input-level';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import type { CaptionPiece } from '@qlan-ro/mainframe-client-core/voice/captions';
+import type { VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 import { Button } from '@/components/ui/button';
 
 import { applyFix, FIX_LABELS, retryVoice } from './voice-actions';
 import { useVoiceSnapshot, useVoiceUi, voiceEngine } from './voice-session';
 import { UnconfirmedWords } from './UnconfirmedWords';
-import { useVoiceView } from './use-voice-view';
+import { useNoSound, useVoiceView } from './use-voice-view';
 import { VoiceControls } from './VoiceControls';
 import { VoiceStateIcon } from './VoiceStateIcon';
 import type { VoiceView } from './voice-view';
@@ -130,7 +131,7 @@ export function VoicePanel({ name, inline = false }: { name: string; inline?: bo
       className="mb-2 flex flex-col gap-1.5 py-1 text-meta text-muted-foreground focus-visible:focus-line-inset"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <VoiceStateIcon phase={snapshot.phase} tone={view.tone} />
+        <VoiceStateIcon snapshot={snapshot} tone={view.tone} />
         <FadeLabel role="status" data-testid="voice-state" className="flex-1 text-sm text-foreground">
           {view.label}
         </FadeLabel>
@@ -138,7 +139,7 @@ export function VoicePanel({ name, inline = false }: { name: string; inline?: bo
           <VoiceControls snapshot={snapshot} />
         </div>
       </div>
-      <InputStatus listening={snapshot.phase === 'listening'} />
+      <NoSound snapshot={snapshot} />
       {inline ? view.detail && <VoiceDetail view={view} caption={null} /> : <VoiceWords />}
       {snapshot.audience && (
         <p data-testid="voice-audience" className="wrap-anywhere">
@@ -163,27 +164,24 @@ export function VoiceWords({ field = false }: { field?: boolean }) {
   );
 }
 
-function InputStatus({ listening }: { listening: boolean }) {
-  const reading = useInputLevel((s) => s.reading);
-  if (!reading) return null;
+/** The wrong microphone looks like a quiet person, so this names the one in use. */
+function NoSound({ snapshot }: { snapshot: VoiceSnapshot }) {
+  const name = useInputLevel((s) => s.reading?.name);
+  if (!useNoSound(snapshot)) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <meter aria-label="Microphone level" className="h-2 w-14" value={Math.min(1, reading.level * 8)} />
-      {listening && reading.silent && (
-        <>
-          <span role="status" className="min-w-0 flex-1 wrap-anywhere">
-            No sound from {reading.name} for five seconds.
-          </span>
-          <Button
-            data-testid="voice-open-microphone-settings"
-            size="xs"
-            variant="outline"
-            onClick={() => applyFix('microphone')}
-          >
-            Open System Settings
-          </Button>
-        </>
-      )}
-    </div>
+    <>
+      <p data-testid="voice-no-sound" className="wrap-anywhere">
+        {snapshot.mode === 'exact' ? `Recording, but nothing comes from ${name}.` : `Nothing comes from ${name}.`}
+      </p>
+      <Button
+        data-testid="voice-open-microphone-settings"
+        size="xs"
+        variant="outline"
+        className="self-start"
+        onClick={() => applyFix('microphone')}
+      >
+        Open System Settings
+      </Button>
+    </>
   );
 }

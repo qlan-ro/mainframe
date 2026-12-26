@@ -51,6 +51,7 @@ async fn only_matches_before_the_loaded_window_bring_their_words() {
     let matches = replies[1]["result"]["matches"].as_array().unwrap();
     assert_eq!(matches.len(), 11);
     assert_eq!(matches[0]["snippet"], "message 9");
+    assert!(matches[0]["role"].is_string(), "{}", matches[0]);
     for loaded in &matches[1..] {
         assert!(loaded.get("snippet").is_none(), "{loaded}");
     }

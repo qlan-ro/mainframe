@@ -1,5 +1,6 @@
 import { createContext } from 'react';
 import { create } from 'zustand';
+import type { HistoryMatch } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 export interface FindMatch {
@@ -9,6 +10,9 @@ export interface FindMatch {
   charEnd: number;
   itemId?: string;
   occurrence?: number;
+  /** Who wrote the message and when, as the daemon's search says it. */
+  role?: HistoryMatch['role'];
+  timestamp?: string;
   /** The words around a match the page may not draw. */
   snippet?: string;
   /** Where in `snippet` the match starts. */

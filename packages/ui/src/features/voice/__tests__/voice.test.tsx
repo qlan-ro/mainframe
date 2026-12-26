@@ -131,9 +131,12 @@ describe('a Live session', () => {
     expect(connection.setMicrophone).toHaveBeenLastCalledWith(false);
     await userEvent.click(screen.getByRole('button', { name: 'Unmute' }));
     act(() => useInputLevel.setState({ reading: { level: 0, silent: true, name: 'Headset' } }));
-    expect(screen.getByText(/No sound from Headset/)).toBeVisible();
+    expect(state()).toBe('No sound');
+    expect(screen.getByTestId('voice-no-sound')).toHaveTextContent('Nothing comes from Headset.');
+    expect(screen.getByRole('button', { name: 'Open System Settings' })).toBeVisible();
     act(() => live.speaking(true));
-    expect(screen.queryByText(/No sound from Headset/)).toBeNull();
+    expect(state()).toBe('Listening');
+    expect(screen.queryByTestId('voice-no-sound')).toBeNull();
     act(() => useInputLevel.setState({ reading: undefined }));
     await userEvent.click(screen.getByRole('button', { name: 'Stop talking' }));
     expect(connection.stopPlayback).toHaveBeenCalled();
@@ -143,6 +146,18 @@ describe('a Live session', () => {
     expect(connection.setMicrophone).toHaveBeenLastCalledWith(false);
     says({ type: 'session.closed' });
     await waitFor(() => expect(connection.close).toHaveBeenCalled());
+  });
+
+  it('says Listening with its lines while the agent works, until it is muted', async () => {
+    const chat = fakeChat();
+    render(<App chat={chat} />);
+    await act(() => startVoice(chat.subject, 'live'));
+    chat.change({ runState: { type: 'running' } as ChatThreadState['runState'] });
+    expect(state()).toBe('Listening');
+    expect(screen.getByTestId('voice-lines')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Mute' }));
+    expect(state()).toBe('Muted');
+    expect(screen.queryByTestId('voice-lines')).toBeNull();
   });
 
   it('never answers an approval by voice', async () => {

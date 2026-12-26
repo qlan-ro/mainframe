@@ -110,7 +110,18 @@ it.each<[string, object, object, (connection: RpcConnection) => Promise<unknown>
   [
     'history_search',
     { sessionId: 'parent', query: 'needle' },
-    { total: 1, matches: [{ containerId: 'parent', itemId: 'parent-text', occurrence: 0 }] },
+    {
+      total: 1,
+      matches: [
+        {
+          containerId: 'parent',
+          itemId: 'parent-text',
+          occurrence: 0,
+          role: 'user',
+          timestamp: '2026-07-04T09:12:00Z',
+        },
+      ],
+    },
     (connection) => requestHistorySearch(connection, 'parent', 'needle'),
   ],
   [

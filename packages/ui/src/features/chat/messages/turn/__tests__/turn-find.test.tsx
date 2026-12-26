@@ -40,9 +40,10 @@ async function find(messages: readonly ThreadMessage[], query: string, container
   useFindInChatStore.getState().open();
   useFindInChatStore.getState().setQuery(query);
   const loadEarlier = vi.fn().mockResolvedValue(true);
-  const searchHistory = vi
-    .fn()
-    .mockResolvedValue({ total: 1, matches: [{ containerId, itemId: `${containerId}-item`, occurrence: 0 }] });
+  const searchHistory = vi.fn().mockResolvedValue({
+    total: 1,
+    matches: [{ containerId, itemId: `${containerId}-item`, occurrence: 0, role: 'assistant' }],
+  });
   const extras = buildChatExtras(
     { canSearchHistory: true, searchHistory, loadEarlier } as unknown as AcpChatController,
     31415,

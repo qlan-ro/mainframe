@@ -98,15 +98,32 @@ const AGENT_MESSAGE_CLOSE: &str = "</mainframe-agent-message>";
 /// titled after the prompt, not the marker. Anything else passes through
 /// unchanged.
 pub fn unwrap_agent_message(text: &str) -> String {
-    let trimmed = text.trim();
-    let Some(rest) = trimmed.strip_prefix(AGENT_MESSAGE_OPEN) else {
-        return text.to_string();
-    };
-    let (Some(header_end), true) = (rest.find('>'), rest.ends_with(AGENT_MESSAGE_CLOSE)) else {
-        return text.to_string();
-    };
-    let body = &rest[header_end + 1..rest.len() - AGENT_MESSAGE_CLOSE.len()];
-    body.trim().to_string()
+    agent_message_body(text).unwrap_or(text).to_string()
+}
+
+/// Whether another chat's agent wrote this prompt.
+pub fn is_agent_message(text: &str) -> bool {
+    agent_message_body(text).is_some()
+}
+
+fn agent_message_body(text: &str) -> Option<&str> {
+    let rest = text.trim().strip_prefix(AGENT_MESSAGE_OPEN)?;
+    let body = rest.strip_suffix(AGENT_MESSAGE_CLOSE)?;
+    Some(body[body.find('>')? + 1..].trim())
+}
+
+// ── Unknown times ───────────────────────────────────────────────────────────
+
+/// Metadata of a message whose record has no time, so its `timestamp` is only
+/// when the record was read. Never sent to a client.
+pub const TIME_UNKNOWN_KEY: &str = "timeUnknown";
+
+impl crate::chat::ChatMessage {
+    pub fn mark_time_unknown(&mut self) {
+        self.metadata
+            .get_or_insert_default()
+            .insert(TIME_UNKNOWN_KEY.into(), true.into());
+    }
 }
 
 #[cfg(test)]

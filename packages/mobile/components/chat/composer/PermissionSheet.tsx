@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { Text } from '../../ui/text';
 import { SheetRow } from '../../ui/sheet-row';
-import { PERM_MODES } from './config-data';
+import { PERM_MODES, permNote } from './config-data';
 import type { ComposerConfig } from './useComposerConfig';
 
 interface PermissionSheetBodyProps {
@@ -21,7 +21,7 @@ export function PermissionSheetBody({ config, testID = 'perm-sheet' }: Permissio
             testID={`${testID}-mode-${m.id}`}
             first={i === 0}
             title={m.label}
-            note={m.note}
+            note={permNote(m, config.resolvedAdapterId)}
             selected={m.id === config.permissionMode}
             onPress={() => config.setPermission(m.id)}
           />

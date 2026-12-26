@@ -159,10 +159,14 @@ describe('exact mode', () => {
     expect(target.sent).toEqual([]);
   });
 
-  it('counts the cost of what it transcribed', async () => {
-    const { engine, say } = await startExact();
-    await say('one minute');
-    expect(engine.usage()).toEqual({ elapsedMs: 60_000, estimatedCostUsd: 0.0045 });
+  it('counts the time while it records, and the cost of what it transcribed', async () => {
+    const { engine, clock } = await startExact();
+    await engine.record();
+    await clock.advance(7_000);
+    expect(engine.usage()).toEqual({ elapsedMs: 7_000, estimatedCostUsd: 0 });
+    await engine.finishRecording();
+    await clock.advance(5_000);
+    expect(engine.usage()).toEqual({ elapsedMs: 7_000, estimatedCostUsd: 0.0045 });
   });
 
   it('finishes a recording at the length limit', async () => {

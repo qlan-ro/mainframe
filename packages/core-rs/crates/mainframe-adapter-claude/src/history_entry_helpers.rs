@@ -14,6 +14,10 @@ pub(super) fn uuid_or_nanoid_nullish(entry: &Value) -> String {
         .map(str::to_string)
         .unwrap_or_else(|| nanoid::nanoid!())
 }
+pub(super) fn has_time(entry: &Value) -> bool {
+    let time = entry.get("timestamp").and_then(Value::as_str);
+    time.is_some_and(|time| !time.is_empty())
+}
 pub(super) fn timestamp_or_now(entry: &Value) -> String {
     entry
         .get("timestamp")

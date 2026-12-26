@@ -105,7 +105,7 @@ fn assert_silent_callbacks(
         total_tokens: 99_000,
         max_tokens: 200_000,
         percentage: 49.5,
-        breakdown: None,
+        ..Default::default()
     });
     let request = session.requests.lock_recover()[0].clone();
     sink.on_compact_with_metadata(request.metadata(Some("boundary")));
@@ -146,7 +146,7 @@ async fn a_finished_idle_compaction_updates_the_context_meter() {
         total_tokens: 30_000,
         max_tokens: 200_000,
         percentage: 15.0,
-        breakdown: None,
+        ..Default::default()
     });
     let surface = Arc::new(Surface::default());
     manager.event_handler.set_chat_surface(surface.clone());
