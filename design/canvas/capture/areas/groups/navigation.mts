@@ -1,5 +1,5 @@
 import { openChats, openView, type SidebarView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
-import { openSession, parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
+import { openSession, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 
 export function addFlow(
@@ -33,6 +33,8 @@ export function addSettingsFlow(area: CaptureArea) {
     'Settings-Flow',
     'Settings navigation',
     async ({ page }) => {
+      // Only a Mac worker has the Computer Use page, and the boards are also drawn on Linux.
+      await stub(page, /\/api\/computer$/, { supported: true, state: { state: 'off' } });
       await seedWorkbench(page);
       await openView(page, 'settings');
     },
