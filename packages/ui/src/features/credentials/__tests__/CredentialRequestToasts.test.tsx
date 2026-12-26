@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SessionRequests } from '../SessionRequests';
 import { setSessionNavigator } from '@/lib/session-nav';
@@ -138,4 +138,23 @@ it('keeps the card in the requesting session after review until declined', async
   await wait(500);
   expect(worker.waiting).toEqual([]);
   expect(screen.queryByRole('region', { name: 'Credential permission' })).toBeNull();
+});
+
+it('tells two requests for the same credential apart by what each one sends', async () => {
+  connect(worker);
+  const send = (id: string, line: string) => {
+    const asked = agentRequest(id);
+    return { ...asked, grant: { ...asked.grant!, duration: 'once' as const, send: line } };
+  };
+  worker.waiting = [
+    send('one', 'DELETE https://api.example.com/items/1'),
+    send('two', 'DELETE https://api.example.com/items/2'),
+  ];
+  await show();
+  render(<SessionRequests chatId="chat-1" />);
+  const cards = screen.getAllByRole('region', { name: 'Credential permission' });
+  expect(cards.map((card) => within(card).getByText(/^DELETE /).textContent)).toEqual([
+    'DELETE https://api.example.com/items/1',
+    'DELETE https://api.example.com/items/2',
+  ]);
 });

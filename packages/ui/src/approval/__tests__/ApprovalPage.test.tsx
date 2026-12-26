@@ -92,6 +92,15 @@ describe('approval page', () => {
     });
   });
 
+  it.each([
+    ['a long address goes on', 'x'.repeat(400), true],
+    ['nothing about a short one', '1', false],
+  ])('says that %s', async (_name, item, said) => {
+    const send = 'DELETE https://api.example.com/items/' + item;
+    await open(view({ action: 'grant', grant: { ...grant, duration: 'once', send } }));
+    expect(screen.queryByText('Long address. Scroll to read all of it.') !== null).toBe(said);
+  });
+
   it('offers Approve only after a moment, and never as the focused control', async () => {
     await open(view({ action: 'grant', grant }));
     expect(approve().disabled).toBe(true);

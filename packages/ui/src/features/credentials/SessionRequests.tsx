@@ -32,6 +32,9 @@ function RequestCard({ request }: { request: CredentialRequest }) {
       <p className="wrap-anywhere text-ink-secondary">
         {request.grant?.access === 'read' ? 'Read only' : 'Read and write'} on {request.credential?.hosts.join(', ')}.
       </p>
+      {request.grant?.send && (
+        <p className="line-clamp-2 font-mono text-meta break-all text-ink-secondary">{request.grant.send}</p>
+      )}
       <p className="text-meta text-muted-foreground">
         Review in a separate window. <RequestOrigin request={request} />
       </p>
