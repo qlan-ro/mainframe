@@ -30,7 +30,10 @@ export function StopButton({ stop, testId = 'chat-composer-cancel' }: { stop: St
         {stop.stopping ? (
           <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" />
         ) : (stop.count ?? 1) > 1 ? (
-          `Stop all ${stop.count}`
+          <span>
+            <span className="@max-[400px]/composer:hidden">Stop all </span>
+            {stop.count}
+          </span>
         ) : (
           <svg viewBox="0 0 16 16" className="size-4" fill="currentColor" aria-hidden>
             <rect x="3.5" y="3.5" width="9" height="9" rx="2" />

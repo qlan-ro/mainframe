@@ -136,7 +136,10 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
         <ContextUsageMeter percent={displayPercent} tokens={tokens} tone={tone}>
           {breakdown && <ContextBreakdownView breakdown={breakdown} percent={displayPercent} tone={tone} />}
         </ContextUsageMeter>
-        {<CompactContextAction action={action} enabled={canCompact} dismiss={dismiss} compact={compact} />}
+        {/* Before the first message there is nothing to compact, and no telling whether the agent can. */}
+        {source.chatId != null && (
+          <CompactContextAction action={action} enabled={canCompact} dismiss={dismiss} compact={compact} />
+        )}
       </PopoverContent>
     </Popover>
   );

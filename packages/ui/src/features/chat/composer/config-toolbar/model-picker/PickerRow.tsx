@@ -9,14 +9,15 @@
 import { Check, Lock, LoaderCircle } from 'lucide-react';
 import type { EffortLevel } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
-import { PickerMark } from './PickerMark';
+import { PickerMark, type MarkKind } from './PickerMark';
 import { FAVOURITE_CHORD } from './picker-keys';
 import { effortLevels, effortName, type RowEffort } from './picker-effort';
 import type { PickerRow as Row } from './picker-catalog';
 
 export interface PickerRowProps {
   row: Row;
-  group?: string;
+  /** Its provider, where the list mixes several. */
+  mark?: MarkKind;
   selected: boolean;
   lit: boolean;
   /** Takes part in the tab order: the lit row, else the selected one. */
@@ -63,6 +64,7 @@ export function PickerRow(props: PickerRowProps) {
           <Check aria-hidden className="size-3.5" />
         ) : null}
       </span>
+      {props.mark && <PickerMark mark={props.mark} size={14} className="mr-2 shrink-0" />}
       <span className="min-w-0 truncate tracking-tight">{model.label}</span>
       {lit && <Levels {...props} />}
       {lit && <FavouriteStar {...props} />}
