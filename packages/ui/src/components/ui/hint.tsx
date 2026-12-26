@@ -47,13 +47,17 @@ function ControlHint({
   visibleLabel,
   ...placement
 }: HintProps & { chord?: string | null; badge?: string; inside?: boolean }) {
-  const [open, setOpen] = useState(false);
+  // Leave the portal mounted after its first use so Radix can play the exit animation.
+  const [open, setOpen] = useState<boolean>();
   const [reason, setReason] = useState<string>();
   const slot = useMemo(() => ({ setReason, show: () => setOpen(true) }), []);
   if (!chord && (!label || label === (children.props as { children?: ReactNode }).children)) return children;
   return (
     <HintReasonContext value={slot}>
-      <Tooltip open={open} onOpenChange={(next) => setOpen(next && (!!chord || !visibleLabel?.current?.offsetWidth))}>
+      <Tooltip
+        open={open ?? false}
+        onOpenChange={(next) => setOpen(next && (!!chord || !visibleLabel?.current?.offsetWidth))}
+      >
         <TooltipTrigger
           asChild
           data-shortcut={badge}
@@ -71,10 +75,12 @@ function ControlHint({
         >
           {children}
         </TooltipTrigger>
-        <TooltipContent side={side} sideOffset={sideOffset} {...placement}>
-          {reason ?? label}
-          {!reason && chord && <kbd>{chord}</kbd>}
-        </TooltipContent>
+        {open !== undefined && (
+          <TooltipContent side={side} sideOffset={sideOffset} {...placement}>
+            {reason ?? label}
+            {!reason && chord && <kbd>{chord}</kbd>}
+          </TooltipContent>
+        )}
       </Tooltip>
     </HintReasonContext>
   );

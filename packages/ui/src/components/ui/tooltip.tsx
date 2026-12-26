@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { flushSync } from 'react-dom';
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
 
 import { cn } from '@/lib/utils';
@@ -6,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { HoverDelayGroup, useHoverDelay } from './hover-delay';
 
 type ProviderProps = React.ComponentProps<typeof TooltipPrimitive.Provider>;
+const PrepareDelay = React.createContext<(() => void) | undefined>(undefined);
 const Defaults = React.createContext<Omit<ProviderProps, 'children'>>({ delayDuration: 500 });
 
 function TooltipProvider({ delayDuration = 500, skipDelayDuration = 300, children, ...props }: ProviderProps) {
@@ -18,22 +20,40 @@ function TooltipProvider({ delayDuration = 500, skipDelayDuration = 300, childre
 
 function Tooltip(props: React.ComponentProps<typeof TooltipPrimitive.Root>) {
   const defaults = React.useContext(Defaults);
-  const { instant, onOpenChange } = useHoverDelay(props);
+  const { instant: isInstant, onOpenChange } = useHoverDelay(props);
+  const [instant, setInstant] = React.useState(false);
+  const prepare = () => {
+    const next = isInstant?.() ?? false;
+    // Radix starts its timer on pointermove in the bubble phase. Only this trigger needs the new delay.
+    if (next !== instant) flushSync(() => setInstant(next));
+  };
   // A shared Radix pointer grace area can block the next trigger as the pointer crosses rows.
   return (
-    <TooltipPrimitive.Provider {...defaults}>
-      <TooltipPrimitive.Root
-        data-slot="tooltip"
-        {...props}
-        delayDuration={instant ? 0 : props.delayDuration}
-        onOpenChange={onOpenChange}
-      />
-    </TooltipPrimitive.Provider>
+    <PrepareDelay.Provider value={prepare}>
+      <TooltipPrimitive.Provider {...defaults}>
+        <TooltipPrimitive.Root
+          data-slot="tooltip"
+          {...props}
+          delayDuration={instant ? 0 : props.delayDuration}
+          onOpenChange={onOpenChange}
+        />
+      </TooltipPrimitive.Provider>
+    </PrepareDelay.Provider>
   );
 }
 
-function TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
+function TooltipTrigger({ onPointerMoveCapture, ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+  const prepare = React.useContext(PrepareDelay);
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      {...props}
+      onPointerMoveCapture={(event) => {
+        onPointerMoveCapture?.(event);
+        prepare?.();
+      }}
+    />
+  );
 }
 
 function TooltipContent({

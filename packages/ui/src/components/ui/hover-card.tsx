@@ -1,9 +1,10 @@
 import * as React from 'react';
 import { HoverCard as HoverCardPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
-import { useHoverDelay } from './hover-delay';
+import { useHoverDelay, useInstantCard } from './hover-delay';
 function HoverCard({ ...props }: React.ComponentProps<typeof HoverCardPrimitive.Root>) {
-  const { instant, onOpenChange } = useHoverDelay(props);
+  const instant = useInstantCard();
+  const { onOpenChange } = useHoverDelay(props);
   return (
     <HoverCardPrimitive.Root
       data-slot="hover-card"

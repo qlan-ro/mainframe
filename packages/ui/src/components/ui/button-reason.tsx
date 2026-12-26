@@ -9,6 +9,7 @@ export const HintReasonContext = React.createContext<{
 } | null>(null);
 
 const EVENTS = {
+  onPointerMoveCapture: 'pointermove',
   onPointerMove: 'pointermove',
   onPointerLeave: 'pointerleave',
   onPointerDown: 'pointerdown',
@@ -56,8 +57,9 @@ export function useButtonReason({ side, reason, hinted, description, ref }: Reas
   const [open, setOpen] = React.useState(false);
   if (open && !reason) setOpen(false);
   React.useLayoutEffect(() => {
-    hint?.setReason(reason);
-    return () => hint?.setReason(undefined);
+    if (!hint || !reason) return;
+    hint.setReason(reason);
+    return () => hint.setReason(undefined);
   }, [hint, reason]);
   const explanation = reason && (
     <>

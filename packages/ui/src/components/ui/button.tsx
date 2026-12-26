@@ -146,7 +146,7 @@ function Button(input: ButtonProps) {
         {buttonLabel(input, savedNow)}
       </Comp>
       {explanation}
-      {!busy && <FieldMessage error={error} />}
+      {!busy && error && <FieldMessage error={error} />}
     </>
   );
 }
