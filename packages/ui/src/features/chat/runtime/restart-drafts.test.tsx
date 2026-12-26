@@ -37,6 +37,9 @@ it('restores a parked file and a mounted draft to their own workers after reload
   setActiveDaemon(other);
   expect(takeStash('same')?.text).toBe('other text');
   expect(takeStash('same')).toBeUndefined();
+  expect(localStorage.getItem('mf:held-queue')).toContain('other text');
+  useHeldQueue.getState().forgetField('same');
+  expect(localStorage.getItem('mf:held-queue')).not.toContain('other text');
   setActiveDaemon(local);
   const draft = takeStash('same');
   expect(draft?.text).toBe('local text');

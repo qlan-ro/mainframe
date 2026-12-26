@@ -4,35 +4,24 @@ import { guardedStorage } from '@/lib/guarded-storage';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { sameBatch, shownHeld, type ShownHeld } from './held-batch';
+import {
+  merged,
+  mine,
+  orphaned,
+  ownedBack,
+  pressed,
+  released,
+  settled,
+  unsent,
+  wantsField,
+  WINDOW_ID,
+  type HeldMessage,
+  type Rows,
+} from './held-row';
+
+export { CLAIM_MS, settled, type HeldMessage } from './held-row';
 
 export const STORAGE_KEY = 'mf:held-queue';
-
-export interface HeldMessage {
-  back?: { state: 'field'; files: { name: string; type: string; data: string; lastModified: number }[] };
-  messageId: string;
-  content: string;
-  attachmentIds?: string[];
-  timestamp: string;
-  /** The daemon its chat lives on; the rows of every daemon are kept together. */
-  daemon?: string;
-  projectId?: string;
-  /** From a temporary session: kept in memory only. */
-  unsaved?: true;
-  /** Being sent: by which window, and which press of "Send now" there. `started` once its own prompt has gone out. */
-  claim?: { by: string; press: string; at: number; started?: true };
-  /** Why its last send was refused: it certainly did not reach the agent. */
-  refused?: string;
-  /** Its prompt went out and nothing came back: the agent may have it. */
-  unconfirmed?: true;
-  /** The key its prompt went out under: sent again unchanged, it carries the same one. */
-  idempotencyKey?: string;
-}
-
-/** Longer than a press takes to load the chat and write its prompts. */
-export const CLAIM_MS = 45_000;
-const WINDOW_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-
-type Rows = readonly HeldMessage[];
 
 interface HeldQueueState {
   byChat: Readonly<Record<string, Rows>>;
@@ -47,12 +36,22 @@ interface HeldQueueState {
       refused?: string;
       unconfirmed?: boolean;
       idempotencyKey?: string;
+      back?: HeldMessage['back'];
     },
   ) => void;
+  /** Takes over, in time order, every row that belongs in the field; `alive` are the windows still open, `hidden` the messages the daemon has. */
+  takeForField: (
+    chatId: string,
+    alive: ReadonlySet<string>,
+    hidden: ReadonlySet<string | undefined>,
+    only?: string,
+  ) => Rows;
+  /** The field was sent or cleared: what this window had put there is settled. */
+  forgetField: (chatId: string) => void;
   /** False when there is no such row, or it is being sent. */
   edit: (chatId: string, messageId: string, content: string) => boolean;
   remove: (chatId: string, messageId: string) => void;
-  /** Claims a row and everything behind it for one press; nothing while a send is under way. */
+  /** Claims this row and the following messages for one press. */
   claimFrom: (chatId: string, messageId: string, press: string) => Rows;
   /** Claims exactly the rows the user saw (`hidden` aside); null when they changed, nothing while a send is under way. */
   claimShown: (
@@ -82,26 +81,6 @@ interface HeldQueueState {
   clearProject: (projectId: string, knownChats: readonly string[]) => void;
 }
 
-const byTime = (a: HeldMessage, b: HeldMessage): number => a.timestamp.localeCompare(b.timestamp);
-
-function merged(rows: Rows, added: Rows): Rows {
-  const ids = new Set(added.map((row) => row.messageId));
-  return [...rows.filter((row) => !ids.has(row.messageId)), ...added].sort(byTime);
-}
-
-/** The row as it stands now: a claim that outlived its window is none. */
-export function settled(row: HeldMessage, now: number): HeldMessage {
-  return row.claim && now - row.claim.at >= CLAIM_MS ? released(row) : row;
-}
-
-function released({ claim, ...row }: HeldMessage): HeldMessage {
-  return claim?.started ? { ...row, unconfirmed: true } : row;
-}
-
-const mine = (row: HeldMessage): boolean => row.claim?.by === WINDOW_ID;
-const pressed = (row: HeldMessage, press: string): boolean => row.claim?.press === press;
-const unsent = (row: HeldMessage): boolean => mine(row) && row.claim?.started !== true;
-
 /** What another window stored, plus this window's own unsaved rows. */
 function withUnsaved(stored: Readonly<Record<string, Rows>>, current: Readonly<Record<string, Rows>>) {
   const next: Record<string, Rows> = { ...stored };
@@ -119,10 +98,7 @@ export const useHeldQueue = create<HeldQueueState>()(
         // localStorage rehydrates synchronously: start from what is stored now.
         void useHeldQueue.persist?.rehydrate();
         const now = Date.now();
-        const current = get().byChat[chatId] ?? [];
-        const fields = current.filter((row) => row.back);
-        const changed = change(current.filter((row) => !row.back).map((row) => settled(row, now)));
-        const rows = [...changed, ...fields];
+        const rows = change((get().byChat[chatId] ?? []).map((row) => settled(row, now)));
         set((s) => {
           const { [chatId]: _, ...rest } = s.byChat;
           return { byChat: rows.length > 0 ? { ...rest, [chatId]: rows } : rest };
@@ -144,9 +120,38 @@ export const useHeldQueue = create<HeldQueueState>()(
                 ...(sent.refused !== undefined && { refused: sent.refused }),
                 ...(sent.unconfirmed && { unconfirmed: true as const }),
                 ...(sent.idempotencyKey && { idempotencyKey: sent.idempotencyKey }),
+                ...(sent.back && { back: sent.back }),
               },
             ]),
           ),
+        takeForField: (chatId, alive, hidden, only) => {
+          let taken: Rows = [];
+          update(chatId, (rows) => {
+            const next = rows.map((row) =>
+              (!only || (row.messageId === only && !row.back?.by)) &&
+              (row.daemon ?? 'local') === getActiveDaemon().id &&
+              wantsField(row, alive) &&
+              !hidden.has(row.messageId)
+                ? {
+                    ...row,
+                    back: { ...(row.back ?? { state: 'field' as const, stopped: true as const }), by: WINDOW_ID },
+                  }
+                : row,
+            );
+            taken = next.filter((row, index) => row !== rows[index]);
+            return next;
+          });
+          return taken;
+        },
+        forgetField: (chatId) => {
+          if (!get().byChat[chatId]?.some(ownedBack)) return;
+          update(chatId, (rows) =>
+            rows.filter(
+              (row) =>
+                !(ownedBack(row) && (row.daemon ?? 'local') === getActiveDaemon().id && row.back?.state === 'field'),
+            ),
+          );
+        },
         edit: (chatId, messageId, content) => {
           let edited = false;
           update(chatId, (rows) =>
@@ -166,18 +171,19 @@ export const useHeldQueue = create<HeldQueueState>()(
         claimFrom: (chatId, messageId, press) => {
           let claimed: Rows = [];
           update(chatId, (rows) => {
-            const from = rows.findIndex((row) => row.messageId === messageId);
+            const from = rows.findIndex((row) => row.messageId === messageId && !row.back);
             if (from < 0 || rows.some((row) => row.claim)) return rows;
             const claim = { by: WINDOW_ID, press, at: Date.now() };
-            claimed = rows.slice(from).map((row) => ({ ...row, claim }));
-            return [...rows.slice(0, from), ...claimed];
+            const next = rows.map((row, index) => (index < from || row.back ? row : { ...row, claim }));
+            claimed = next.filter((row, index) => row !== rows[index]);
+            return next;
           });
           return claimed;
         },
         claimShown: (chatId, shown, press, hidden) => {
           let claimed = null as Rows | null;
           update(chatId, (rows) => {
-            const visible = rows.filter((row) => !row.claim && !hidden.has(row.messageId));
+            const visible = rows.filter((row) => !row.claim && !row.back && !hidden.has(row.messageId));
             if (!sameBatch(visible.map(shownHeld), shown)) return rows;
             claimed = [];
             if (rows.some((row) => row.claim)) return rows;
@@ -230,8 +236,8 @@ export const useHeldQueue = create<HeldQueueState>()(
         },
         releaseClaims: () => {
           for (const chatId of Object.keys(get().byChat)) {
-            if (!get().byChat[chatId]?.some(mine)) continue;
-            update(chatId, (rows) => rows.map((row) => (mine(row) ? released(row) : row)));
+            if (!get().byChat[chatId]?.some((row) => mine(row) || ownedBack(row))) continue;
+            update(chatId, (rows) => rows.map((row) => (mine(row) || ownedBack(row) ? orphaned(row) : row)));
           }
         },
         releaseAllClaims: () => {
@@ -252,13 +258,7 @@ export const useHeldQueue = create<HeldQueueState>()(
           });
           set({ byChat: Object.fromEntries(entries.filter(([, rows]) => rows.length)) });
         },
-        clearChat: (chatId) => {
-          void useHeldQueue.persist?.rehydrate();
-          const daemon = getActiveDaemon().id;
-          const rows = (get().byChat[chatId] ?? []).filter((row) => (row.daemon ?? 'local') !== daemon);
-          const { [chatId]: _, ...rest } = get().byChat;
-          set({ byChat: rows.length ? { ...rest, [chatId]: rows } : rest });
-        },
+        clearChat: (chatId) => update(chatId, () => []),
       };
     },
     {

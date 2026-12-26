@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { CircleAlert, Loader2, XIcon } from 'lucide-react';
 import { PencilIcon } from '@/components/ui/glyphs';
@@ -200,6 +200,13 @@ function useQueuedRows(): QueueRow[] {
 function useHeldRows(): QueueRow[] {
   const extras = useChatExtras();
   const chatId = extras?.state.chatId ?? '';
+  const hasDraft = useAuiState((s) => !!s.composer?.text || !!s.composer?.attachments?.length);
+  const before = useRef({ chatId, hasDraft });
+  useEffect(() => {
+    if (before.current.chatId === chatId && before.current.hasDraft && !hasDraft)
+      useHeldQueue.getState().forgetField(chatId);
+    before.current = { chatId, hasDraft };
+  }, [chatId, hasDraft]);
   const { startEdit } = useComposerEdit();
   const held = useHeldQueue((s) => s.byChat[chatId] ?? NO_ROWS);
   const sentIds = useAuiState((s) =>
