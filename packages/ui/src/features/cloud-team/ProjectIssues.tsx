@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { CloudApi, CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { usePreload } from '@/lib/load-on-open';
 import { rememberMembers } from '../cloud/known';
 import { transientCloudFailure } from '../cloud/transient';
 import { formatCloudError } from './cloud-errors';
-import { IssueCreateDialog } from './IssueCreateDialog';
-import { IssueDetailDialog } from './IssueDetailDialog';
+import { IssueCreateDialog, IssueDetailDialog } from './issue-dialogs';
 
 export interface ProjectIssuesProps {
   api: CloudApi;
@@ -93,43 +93,51 @@ function ProjectIssuesScoped({
     setFetched(null);
   }
 
+  function closeDetail() {
+    onIssueClose?.();
+    setSelection({ openProp: onIssueClose ? undefined : openIssueId, id: null });
+    setFetched(null);
+  }
+
+  usePreload(IssueCreateDialog);
+  usePreload(IssueDetailDialog);
+  const canCreate = IssueCreateDialog.useReady(createOpen, () => setCreateOpen(false));
+  const canShow = IssueDetailDialog.useReady(selectedId !== null, closeDetail);
+
   return (
     <>
       {children?.({ members, open, create: () => setCreateOpen(true) })}
-      <IssueCreateDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        api={api}
-        project={project}
-        members={members}
-        onCreated={(created) => {
-          setFetched({ id: created.id, issue: created, error: '' });
-          onChanged();
-        }}
-      />
-
-      <IssueDetailDialog
-        open={selectedId !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            onIssueClose?.();
-            setSelection({ openProp: onIssueClose ? undefined : openIssueId, id: null });
+      {canCreate && (
+        <IssueCreateDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          api={api}
+          project={project}
+          members={members}
+          onCreated={(created) => {
+            setFetched({ id: created.id, issue: created, error: '' });
+            onChanged();
+          }}
+        />
+      )}
+      {canShow && (
+        <IssueDetailDialog
+          open={selectedId !== null}
+          onOpenChange={(next) => !next && closeDetail()}
+          api={api}
+          project={project}
+          issue={activeIssue}
+          loadingIssue={loadingIssue}
+          loadError={loadError}
+          onRetryLoad={() => {
             setFetched(null);
-          }
-        }}
-        api={api}
-        project={project}
-        issue={activeIssue}
-        loadingIssue={loadingIssue}
-        loadError={loadError}
-        onRetryLoad={() => {
-          setFetched(null);
-          setAttempt((n) => n + 1);
-        }}
-        members={members}
-        onUpdated={(updated) => setFetched({ id: updated.id, issue: updated, error: '' })}
-        onChanged={onChanged}
-      />
+            setAttempt((n) => n + 1);
+          }}
+          members={members}
+          onUpdated={(updated) => setFetched({ id: updated.id, issue: updated, error: '' })}
+          onChanged={onChanged}
+        />
+      )}
     </>
   );
 }
