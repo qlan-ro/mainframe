@@ -173,6 +173,8 @@ mod routes_git_chat;
 mod routes_git_checkout;
 #[path = "routes_git_commit.rs"]
 mod routes_git_commit;
+#[path = "routes_git_diff.rs"]
+mod routes_git_diff;
 #[path = "routes_git_diff_submodule.rs"]
 mod routes_git_diff_submodule;
 #[path = "routes_git_folders.rs"]
