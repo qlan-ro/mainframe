@@ -1,0 +1,101 @@
+diff --git a/packages/ui/src/features/sessions/new-thread/ChatSurface.tsx b/packages/ui/src/features/sessions/new-thread/ChatSurface.tsx
+index ef4655b30..d34819d18 100644
+--- a/packages/ui/src/features/sessions/new-thread/ChatSurface.tsx
++++ b/packages/ui/src/features/sessions/new-thread/ChatSurface.tsx
+@@ -1,6 +1,11 @@
+ import { CenteredState } from '@/features/shared/CenteredState';
+ import { errorMessage } from '@/lib/error-message';
+-import { useEffect } from 'react';
++import { useEffect, useState, type ReactNode } from 'react';
++import { AuiProvider } from '@assistant-ui/react';
++import { ConversationVisibility } from '@/features/chat/runtime/conversation-visibility';
++import { useConversationThread } from '@/features/workspace-chat/use-conversation-thread';
++import { useChatController } from '../runtime/use-chat-controller';
++import { useDaemonPort } from '../runtime/daemon-port-context';
+ import { useAui, useAuiState } from '@assistant-ui/react';
+ import { SessionPanel } from '@/features/session-panel/SessionPanel';
+ import { useSessionPanelState } from '@/features/session-panel/use-session-panel-state';
+@@ -139,17 +144,7 @@ function OpenSession() {
+     <BotEmptyState />
+   );
+ 
+-  return (
+-    <div className="flex min-h-0 flex-1 flex-col">
+-      <div
+-        ref={firstRun ? undefined : panelState.hostRef}
+-        data-chat-column
+-        {...conversationProps(conversation)}
+-        className="relative flex min-h-0 flex-1 overflow-hidden"
+-      >
+-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+-          <PanelColumnContext.Provider value="main">
+-            <MfErrorBoundary part="the chat" resetKey={conversation}>
++  const plain = (
+               <BotWorkspace conversation={conversation}>
+                 <ChatThread
+                   emptyState={empty}
+@@ -161,6 +156,19 @@ function OpenSession() {
+                   }
+                 />
+               </BotWorkspace>
++  );
++  return (
++    <div className="flex min-h-0 flex-1 flex-col">
++      <div
++        ref={firstRun ? undefined : panelState.hostRef}
++        data-chat-column
++        {...conversationProps(conversation)}
++        className="relative flex min-h-0 flex-1 overflow-hidden"
++      >
++        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
++          <PanelColumnContext.Provider value="main">
++            <MfErrorBoundary part="the chat" resetKey={conversation}>
++              <KeptChats main={mainThreadId} fallback={plain} />
+             </MfErrorBoundary>
+           </PanelColumnContext.Provider>
+         </div>
+@@ -173,3 +181,44 @@ function OpenSession() {
+     </div>
+   );
+ }
++
++/* THROWAWAY: keep the last chats mounted and hidden. */
++function Kept({ itemId, active }: { itemId: string; active: boolean }) {
++  const aui = useAui();
++  const controller = useChatController(itemId, useDaemonPort());
++  const config = useConversationThread(controller, itemId);
++  return (
++    <ConversationVisibility.Provider value={active}>
++      <AuiProvider extends={aui} config={config}>
++        <BotWorkspace conversation={itemId}>
++          <ChatThread />
++        </BotWorkspace>
++      </AuiProvider>
++    </ConversationVisibility.Provider>
++  );
++}
++
++function KeptChats({ main, fallback }: { main: string | null | undefined; fallback: ReactNode }) {
++  const [kept, setKept] = useState<string[]>([]);
++  const local = !main || main.startsWith('__LOCALID_');
++  if (!local && kept[0] !== main) setKept([main, ...kept.filter((id) => id !== main)].slice(0, 3));
++  return (
++    <>
++      {local && fallback}
++      {[...kept].sort().map((id) => {
++        const active = id === main;
++        return (
++          <div
++            key={id}
++            data-kept={active ? 'on' : 'off'}
++            inert={!active}
++            className="absolute inset-0 flex flex-col"
++            style={active ? undefined : { visibility: 'hidden', contentVisibility: 'hidden' }}
++          >
++            <Kept itemId={id} active={active} />
++          </div>
++        );
++      })}
++    </>
++  );
++}
