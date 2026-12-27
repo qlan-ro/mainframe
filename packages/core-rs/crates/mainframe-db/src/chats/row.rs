@@ -93,6 +93,7 @@ chat_row! {
         JOIN chats a ON a.id = r.home_chat_id WHERE r.chat_id = chats.id \
         AND a.project_id = chats.project_id AND a.deleted_at IS NULL)",
     delegation: Option<String> = "(SELECT t.id || ' ' || t.role || ' ' || t.status \
+        || COALESCE(' ' || t.completed_at, '') \
         FROM delegated_tasks t WHERE t.child_chat_id = chats.id)",
     active_child_ids: Option<String> = concat!(
         "(WITH RECURSIVE open_tasks(child) AS ( \

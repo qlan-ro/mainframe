@@ -64,14 +64,12 @@ export function buildSessionMentionItems(args: {
   const items: TriggerItem[] = offerable.map((s) => {
     const resolution = resolutions.get(s.remoteId!);
     if (resolution?.state === 'resolved') pathByChatId.set(s.remoteId!, resolution.path);
-    const projectName = s.custom.noProject
-      ? 'No project'
-      : (projectNames.get(s.custom.projectId) ?? s.custom.projectId);
+    const elsewhere = s.custom.noProject ? 'No project' : (projectNames.get(s.custom.projectId) ?? s.custom.projectId);
     return {
       id: s.remoteId!,
       type: 'session',
       label: labels.get(s.remoteId!)!,
-      description: `${projectName} · ${agentName(s.custom.adapterId)}`,
+      description: s.custom.projectId === projectId ? undefined : elsewhere,
     };
   });
 

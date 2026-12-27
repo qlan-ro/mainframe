@@ -29,7 +29,8 @@ import { AssistantForkAction } from './AssistantForkAction';
 import { TurnBookmarkButton, TurnBookmarkMenuItem, useTurnBookmarkAction } from './TurnBookmarkAction';
 
 import { NativeMessageActions } from './native-message-actions';
-import { NativeMessageActionButton, plainReply } from './NativeMessageActionButton';
+import { NativeMessageActionButton } from './NativeMessageActionButton';
+import { plainReply } from './plain-reply';
 
 // ── Copy button — shows check icon while in copied state ─────────────────────
 
@@ -96,7 +97,7 @@ function QuoteItem() {
     <DropdownMenuItem
       data-testid="chat-message-quote"
       disabledReason={hasText ? undefined : 'This message has no text'}
-      onSelect={() => quote(replyText(), quoteSource({ role, createdAt }))}
+      onSelect={() => quote(replyText(), quoteSource({ role, createdAt }), role === 'assistant')}
     >
       <QuoteIcon className="shrink-0" />
       Quote in reply

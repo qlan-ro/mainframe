@@ -13,6 +13,9 @@ export interface DelegateResult {
   /** What a call that waited brought back; nothing delivers it again. */
   summary?: string;
   error?: string;
+  /** Epoch milliseconds. The end is there only when the call waited for it. */
+  createdAt?: number;
+  completedAt?: number;
 }
 
 const TASK_STATUSES: ReadonlySet<string> = new Set([
@@ -31,6 +34,11 @@ export function isTaskStatus(value: unknown): value is TaskStatus {
 
 const filled = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value : undefined);
 
+function moment(value: unknown): number | undefined {
+  const at = typeof value === 'string' ? Date.parse(value) : NaN;
+  return Number.isNaN(at) ? undefined : at;
+}
+
 function firstObject(text: string): Record<string, unknown> | null {
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
@@ -47,7 +55,7 @@ function firstObject(text: string): Record<string, unknown> | null {
 export function parseDelegateResult(text: string): DelegateResult | null {
   const value = firstObject(text);
   if (value == null) return null;
-  const { taskId, childChatId, title, status, summary, error } = value;
+  const { taskId, childChatId, title, status, summary, error, createdAt, completedAt } = value;
   if (typeof taskId !== 'string' || typeof childChatId !== 'string') return null;
   return {
     taskId,
@@ -56,5 +64,7 @@ export function parseDelegateResult(text: string): DelegateResult | null {
     status: isTaskStatus(status) ? status : undefined,
     summary: filled(summary),
     error: filled(error),
+    createdAt: moment(createdAt),
+    completedAt: moment(completedAt),
   };
 }

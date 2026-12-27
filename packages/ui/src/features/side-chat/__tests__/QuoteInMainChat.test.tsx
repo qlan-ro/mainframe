@@ -2,6 +2,7 @@ import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useOpenComposer } from '../../chat/outbox/open-composers';
 import { useComposerSegments } from '../../chat/composer/segments/segment-store';
+import { ComposerSegments } from '../../chat/composer/segments/ComposerSegments';
 import { QuoteInMainChat } from '../QuoteInMainChat';
 
 vi.mock('@assistant-ui/react', () => ({
@@ -12,7 +13,11 @@ vi.mock('@assistant-ui/react', () => ({
     }),
   useAui: () => ({
     message: {
-      getState: () => ({ id: 'answer', role: 'assistant', content: [{ type: 'text', text: 'Try a clock.' }] }),
+      getState: () => ({
+        id: 'answer',
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Try `Date` in **both**.' }],
+      }),
     },
   }),
 }));
@@ -33,8 +38,10 @@ it('quotes a side reply in the parent draft, under what was typed there', () => 
     { text: 'About the other one', quote: null },
   ]);
   expect(draft.liveQuote).toMatchObject({
-    text: 'Try a clock.',
+    text: 'Try `Date` in **both**.',
     source: expect.stringMatching(/^From the side chat, .*11:42/),
   });
   expect(field.text).toBe('');
+  render(<ComposerSegments threadId="slot" />);
+  expect(screen.getByTestId('composer-quote-text')).toHaveTextContent(/^Try Date in both\.$/);
 });

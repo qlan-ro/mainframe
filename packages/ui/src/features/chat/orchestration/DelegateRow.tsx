@@ -38,7 +38,7 @@ import {
   parseDelegateResult,
   type DelegateResult,
 } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
-import { TASK_LABELS, TASK_ROW_STATUS, taskRowStatus, taskStatusOf } from './task-standing';
+import { TASK_LABELS, TASK_ROW_STATUS, taskRowStatus, taskStatusOf, taskTiming } from './task-standing';
 import { useTaskResult } from './use-task-result';
 import type { TaskResultMarker } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { agentOutcome } from '../messages/turn/agent-outcome';
@@ -182,7 +182,9 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
   const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   const { open } = useRowOpen(unit.key, failedOpen);
   const { onStop, stopping } = useTaskStop(title, task, parsed?.taskId, child?.custom);
-  const duration = useStepDuration({ ...facts, running: status === 'running' });
+  const running = status === 'running';
+  const timing = parsed ? taskTiming(parsed, child?.custom.delegation, facts.timing, task, running) : facts.timing;
+  const duration = useStepDuration({ timing, running });
   const asked = parsed ? undefined : computerWords(part, facts.status);
   const row = asked ?? { verb: 'Delegated', target: title };
   const where = !asked && provider ? `to ${provider}` : undefined;

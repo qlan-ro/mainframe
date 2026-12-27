@@ -17,7 +17,12 @@ export function QuoteInMainChat({ parentChatId }: { parentChatId: string }) {
     const text = reply().trim();
     if (!id || !text) return;
     const { append } = useComposerSegments.getState();
-    append(id, { quote: text, liveText: takeText(id), source: sourceAt('From the side chat', at) });
+    append(id, {
+      quote: text,
+      liveText: takeText(id),
+      source: sourceAt('From the side chat', at),
+      markdown: true,
+    });
   }
   return (
     <ActionIconButton

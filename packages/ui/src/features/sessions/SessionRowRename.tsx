@@ -5,14 +5,16 @@
  * on every render, so a list update mid-rename cannot steal the caret.
  */
 import { useLayoutEffect, useRef, useState } from 'react';
+import { cn } from '@/lib/utils';
 
 interface SessionRowRenameProps {
   initialTitle: string;
   onCommit: (title: string) => void;
   onCancel: () => void;
+  className?: string;
 }
 
-export function SessionRowRename({ initialTitle, onCommit, onCancel }: SessionRowRenameProps) {
+export function SessionRowRename({ initialTitle, onCommit, onCancel, className }: SessionRowRenameProps) {
   const [value, setValue] = useState(initialTitle);
   const ref = useRef<HTMLInputElement>(null);
 
@@ -39,7 +41,10 @@ export function SessionRowRename({ initialTitle, onCommit, onCancel }: SessionRo
     <input
       ref={ref}
       data-testid="sessions-rename-input"
-      className="h-4.5 w-full min-w-0 rounded-sm border border-input bg-background px-1.5 text-xs text-foreground focus-line-inset"
+      className={cn(
+        'h-4.5 w-full min-w-0 rounded-sm border border-input bg-background px-1.5 text-xs text-foreground focus-line-inset',
+        className,
+      )}
       value={value}
       onChange={(e) => setValue(e.target.value)}
       onBlur={commit}

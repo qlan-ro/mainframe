@@ -95,6 +95,24 @@ it('starts a new session on the chat’s project with the selection, or only war
   warn.mockRestore();
 });
 
+it.each([
+  ['drops the words a right-click on a file link selects', undefined, 'link', ''],
+  ['drops them also in place of another selection', 'in', 'link', ''],
+  ['keeps a selection made before it', 'link', 'link', 'a.ts'],
+  ['keeps the words a right-click on prose selects', undefined, 'in', 'quoted text'],
+])('%s', (_name, before, target, left) => {
+  document.getElementById('chat')!.insertAdjacentHTML('beforeend', '<a id="link" data-file-path="a.ts">a.ts</a>');
+  window.getSelection()!.removeAllRanges();
+  render(<ChatSelectionToolbar />);
+  if (before) select(before);
+  const element = document.getElementById(target)!;
+  fireEvent.mouseDown(element, { button: 2 });
+  // The webview selects the words under the pointer before it asks for the menu.
+  if (before !== target) select(target);
+  fireEvent.contextMenu(element);
+  expect(window.getSelection()!.toString()).toBe(left);
+});
+
 it('shows only over a selection that starts in its own chat (#359)', () => {
   const frames: FrameRequestCallback[] = [];
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));

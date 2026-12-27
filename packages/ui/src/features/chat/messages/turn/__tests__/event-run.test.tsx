@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { jumpToActivitySource } from '@/features/session-panel/activity-source';
-import { assistant, prompt, stamps, text, tool } from './fixtures';
+import { assistant, failed, prompt, stamps, text, tool } from './fixtures';
 import { show } from './transcript-harness';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -44,6 +44,43 @@ it('lists three events in one pill, each opening on its own', () => {
     expect.stringContaining('Scheduled a wakeup'),
     expect.stringContaining('Notified you: Quota fix ready'),
   ]);
+});
+
+const apart = [
+  three[0]!,
+  tool({ toolCallId: 'read-1', args: { file_path: '/src/a.ts' } }),
+  three[1]!,
+  text('Now the notice.'),
+  three[2]!,
+];
+it.each([
+  ['joins events with only folded-away steps between them', 'fold', ['chat-events-cron']],
+  ['keeps them apart while those steps show', 'open', []],
+] as const)('%s', (_name, finishedWork, pills) => {
+  useUiPrefs.setState({ finishedWork });
+  show([
+    prompt('Set up the follow-ups', 'u1'),
+    assistant([...apart, text('All set.')], 'a1', {
+      stamps: stamps('u1', ['marker', 'work', 'marker', 'work', 'marker', 'answer']),
+    }),
+  ]);
+  expect(screen.queryAllByTestId(/^chat-events-[^-]+$/).map((pill) => pill.dataset.testid)).toEqual(pills);
+});
+
+it('keeps events apart around a failed one, which stays in sight', () => {
+  const calls = [
+    three[0]!,
+    three[1]!,
+    tool({ toolCallId: 'skill', toolName: 'Skill', args: { skill: 'review' }, ...failed }),
+    three[2]!,
+  ];
+  show([
+    prompt('Set up the follow-ups', 'u1'),
+    assistant([...calls, text('All set.')], 'a1', {
+      stamps: stamps('u1', [...calls.map(() => 'marker' as const), 'answer']),
+    }),
+  ]);
+  expect(screen.queryAllByTestId(/^chat-events-/)).toEqual([]);
 });
 
 it('opens the closed pill for a jump to one of its events', async () => {

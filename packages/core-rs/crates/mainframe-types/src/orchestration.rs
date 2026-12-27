@@ -235,6 +235,8 @@ pub struct ChatDelegation {
     pub task_id: String,
     pub role: TaskRole,
     pub status: TaskStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<String>,
 }
 
 #[path = "orchestration_outbox.rs"]

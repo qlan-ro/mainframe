@@ -1,6 +1,8 @@
 import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
 import type { MessageSlice, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { resolveToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { inlinePreviewReference } from './inline-preview-reference';
 import type { LiveChildren } from './live-children';
 import { MarkerPill } from '../../tools/markers/MarkerPill';
 import { EventMarker, MARKER_ICONS } from '../../tools/markers/EventMarker';
@@ -22,6 +24,30 @@ export function groupedEvent(step?: Step) {
   if (part.type === 'tool-call' && events.includes(part.toolName) && resolveToolStatus(part, none) === 'success')
     return { unit, part };
 }
+/** Three events or more, from `start` on, with nothing but `hidden` steps between them. */
+export function eventRunFrom(steps: readonly Step[], start: number, hidden: (step: Step) => boolean): Step[] {
+  const run: Step[] = [];
+  for (let at = start; at < steps.length; at++) {
+    const step = steps[at]!;
+    if (groupedEvent(step)) run.push(step);
+    else if (!run.length || !hidden(step)) break;
+  }
+  return run.length >= 3 ? run : [];
+}
+
+/** Whether folded work draws nothing for the step: not an event, an answer, a watched monitor or a shown preview. */
+export function foldsAway(slice: MessageSlice, watched: string, step: Step): boolean {
+  if (step.type === 'group') return true;
+  const { unit } = step;
+  if (!slice.work.includes(unit)) return false;
+  if (unit.part.type !== 'tool-call') return true;
+  if (watched.split(' ').includes(unit.part.toolCallId)) return false;
+  return (
+    toolKind(unit.part.toolName) !== 'html-preview' ||
+    !inlinePreviewReference(unit.part, resolveToolStatus(unit.part, none))
+  );
+}
+
 /** The monitors that stay out of the folded work: those still watching, and those that failed after their call returned. */
 export function watchedMonitors(slice: MessageSlice, { background }: LiveChildren, { completions }: TurnModel): string {
   if (!background.size && !completions.size) return '';

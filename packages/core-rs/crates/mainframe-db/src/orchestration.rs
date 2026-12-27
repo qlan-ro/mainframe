@@ -70,8 +70,8 @@ pub(crate) fn stored_orchestration(
     }
 }
 
-/// `"<task id> <role> <status>"`, packed by one subquery. Every part is an
-/// identifier or an enum word, so none holds a space.
+/// `"<task id> <role> <status>"` and when it ended, packed by one subquery. Every
+/// part is an identifier, an enum word or an ISO time, so none holds a space.
 fn parse_delegation(packed: &str) -> Option<ChatDelegation> {
     let mut parts = packed.split(' ');
     let task_id = parts.next()?.to_string();
@@ -81,6 +81,7 @@ fn parse_delegation(packed: &str) -> Option<ChatDelegation> {
         task_id,
         role,
         status,
+        completed_at: parts.next().map(str::to_string),
     })
 }
 
@@ -89,14 +90,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parse_delegation_reads_the_packed_triple_and_rejects_garbage() {
+    fn parse_delegation_reads_the_packed_parts_and_rejects_garbage() {
         assert_eq!(
             parse_delegation("task_c1 review waiting"),
             Some(ChatDelegation {
                 task_id: "task_c1".into(),
                 role: TaskRole::Review,
                 status: TaskStatus::Waiting,
+                completed_at: None,
             })
+        );
+        let ended = parse_delegation("task_c1 review completed 2026-12-27T05:00:00.000Z").unwrap();
+        assert_eq!(
+            ended.completed_at.as_deref(),
+            Some("2026-12-27T05:00:00.000Z")
         );
         assert_eq!(parse_delegation("task_c1 review"), None);
         assert_eq!(parse_delegation("task_c1 nope running"), None);
