@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { cloudConfigured, useNotesOwner } from '../../cloud/account';
 import { useProjectKnowledge } from '../../cloud/project-knowledge';
-import { People } from '../../cloud/SharedWork';
+import { People } from '../../cloud/People';
 import { useSharedWork } from '../../cloud/workspace';
 import { useBotDirectory } from '../bot-directory';
 import { memoryKey } from '../PrivateMemory';
