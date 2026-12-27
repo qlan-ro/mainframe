@@ -1,4 +1,4 @@
-import { useMemo, useState, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from 'react';
 import { HintReasonContext } from './button-reason';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { cn } from '@/lib/utils';
@@ -38,6 +38,17 @@ function ChordHint({ chord, ...props }: HintProps & { chord: string | null; insi
   return <ControlHint {...props} chord={chord} badge={revealed && key !== chord ? key : undefined} />;
 }
 
+/** The label, under the control's name when that is cut off and a plain label does not repeat it. */
+function withName(label: ReactNode, name: string | undefined) {
+  if (!name || typeof label !== 'string' || label.includes(name)) return label;
+  return (
+    <span className="grid [overflow-wrap:anywhere]">
+      <span>{name} </span>
+      <span>{label}</span>
+    </span>
+  );
+}
+
 function ControlHint({
   label,
   children,
@@ -52,13 +63,30 @@ function ControlHint({
 }: HintProps & { chord?: string | null; badge?: string; inside?: boolean }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<string>();
-  const slot = useMemo(() => ({ setReason, show: () => setOpen(true) }), []);
+  const cutName = useRef<HTMLElement>(null);
+  const [name, setName] = useState<string>();
+  const slot = useMemo(
+    () => ({
+      setReason,
+      show: () => setOpen(true),
+      addCutName(label: HTMLElement) {
+        cutName.current = label;
+        return () => {
+          if (cutName.current === label) cutName.current = null;
+        };
+      },
+    }),
+    [],
+  );
   if (!chord && (!label || label === (children.props as { children?: ReactNode }).children)) return children;
   return (
     <HintReasonContext value={slot}>
       <Tooltip
         open={held || open}
-        onOpenChange={(next) => setOpen(next && (!!chord || !visibleLabel?.current?.offsetWidth))}
+        onOpenChange={(next) => {
+          if (next) setName(cutName.current?.textContent ?? undefined);
+          setOpen(next && (!!chord || !visibleLabel?.current?.offsetWidth));
+        }}
       >
         <TooltipTrigger
           asChild
@@ -78,7 +106,7 @@ function ControlHint({
           {children}
         </TooltipTrigger>
         <TooltipContent side={side} sideOffset={sideOffset} {...placement}>
-          {reason ?? label}
+          {reason ?? withName(label, name)}
           {!reason && chord && <kbd>{chord}</kbd>}
         </TooltipContent>
       </Tooltip>

@@ -52,7 +52,11 @@ interface SandboxState {
   /** Tunnel failure reason per scope then config name. */
   tunnelErrors: Record<string, Record<string, string>>;
 
+  /** Launches still running whose tab was closed: reading the launches again opens none for them. */
+  closedTabs: Record<string, Record<string, boolean>>;
+
   setProcessStatus: (scopeKey: string, name: string, status: LaunchProcessStatus) => void;
+  setTabClosed: (scopeKey: string, name: string, closed: boolean) => void;
   appendLog: (scopeKey: string, name: string, data: string, stream: 'stdout' | 'stderr', replayed?: boolean) => void;
   clearLogs: () => void;
   clearLogsForProcess: (scopeKey: string, name: string) => void;
@@ -64,20 +68,29 @@ interface SandboxState {
   seedTunnelUrls: (scopeKey: string, urls: Record<string, string>) => void;
 }
 
-export const useSandboxStore = create<SandboxState>()((set) => ({
+export const useSandboxStore = create<SandboxState>()((set, get) => ({
   processStatuses: {},
+  closedTabs: {},
   logsOutput: [],
   selectedConfigByScope: {},
   lastStartedProcess: null,
   tunnelUrls: {},
   tunnelErrors: {},
 
-  setProcessStatus: (scopeKey, name, status) =>
+  setProcessStatus: (scopeKey, name, status) => {
     set((state) => ({
       processStatuses: {
         ...state.processStatuses,
         [scopeKey]: { ...(state.processStatuses[scopeKey] ?? {}), [name]: status },
       },
+    }));
+    if ((status === 'stopped' || status === 'failed') && get().closedTabs[scopeKey]?.[name])
+      get().setTabClosed(scopeKey, name, false);
+  },
+
+  setTabClosed: (scopeKey, name, closed) =>
+    set((state) => ({
+      closedTabs: { ...state.closedTabs, [scopeKey]: { ...state.closedTabs[scopeKey], [name]: closed } },
     })),
 
   appendLog: (scopeKey, name, data, stream, replayed) =>

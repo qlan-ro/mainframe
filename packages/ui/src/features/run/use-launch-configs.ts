@@ -116,9 +116,10 @@ function syncLaunchStores(
     const current = reconcileFetchedStatus(name, status, scope, preScopeStatuses);
     // A running/starting config must have a tab in the workspace surface —
     // reconcile one if missing (e.g. after an app restart, where the run panes
-    // are empty but the process is still alive).
+    // are empty but the process is still alive), unless the user closed it.
     const config = configs.find((c) => c.name === name);
-    if (restore.tabs && config && isLaunchStatusLive(current) && !tabbed.has(name)) {
+    const closed = useSandboxStore.getState().closedTabs[scope]?.[name];
+    if (restore.tabs && config && isLaunchStatusLive(current) && !tabbed.has(name) && !closed) {
       useLayoutStore.getState().addRunTab(runTabForConfig(config, scope));
     }
     if (restore.output) seedOutputBuffer(scope, name, statuses.outputBuffer?.[name]);

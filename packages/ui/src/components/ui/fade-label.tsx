@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Tooltip, TooltipTrigger, TooltipContent } from './tooltip';
+import { HintReasonContext } from './button-reason';
 import { useIsTruncated } from '@/lib/ui/use-is-truncated';
 import { cn } from '@/lib/utils';
 
@@ -93,12 +94,16 @@ export function FadeLabel({
   const ref = React.useRef<HTMLSpanElement>(null);
   const clipped = useIsTruncated(ref, children);
   const enabled = tooltip !== null && (clipped || (tooltip !== undefined && tooltip !== children));
+  const addCutName = React.use(HintReasonContext)?.addCutName;
+  React.useLayoutEffect(() => {
+    if (clipped && ref.current) return addCutName?.(ref.current);
+  }, [addCutName, clipped]);
   const [hovered, setHovered] = React.useState(false);
   if (hovered && !enabled) setHovered(false);
   const { nested, focused, setFocused } = useOwnerFocus(ref, enabled);
   return (
     <Tooltip
-      open={enabled && (hovered || focused)}
+      open={enabled && !addCutName && (hovered || focused)}
       onOpenChange={(next) => {
         // Radix reports no close for a label that never opened, so a rest on one that fits is not remembered.
         setHovered(next && enabled);

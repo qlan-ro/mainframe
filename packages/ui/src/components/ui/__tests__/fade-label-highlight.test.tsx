@@ -3,6 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Command, CommandInput, CommandItem, CommandList } from '../command';
 import { FadeLabel } from '../fade-label';
+import { Hint } from '../hint';
 
 const tooltip = () => screen.queryByRole('tooltip');
 
@@ -34,4 +35,23 @@ it('opens the cut-off name of the row the arrow keys highlight in a list with a 
   expect(screen.getByRole('combobox')).toHaveFocus();
   await user.keyboard('re');
   expect(tooltip()).toBeNull();
+});
+
+it.each([
+  ['Start storybook-preview', 'storybook-preview', 'Start storybook-preview'],
+  ['Branch and worktree', 'fix/checkout-totals', 'fix/checkout-totals Branch and worktree'],
+])('opens one tooltip for a control labelled "%s" whose name is cut off', async (label, name, text) => {
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(200);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100);
+  const user = userEvent.setup();
+  render(
+    <Hint label={label}>
+      <button>
+        <FadeLabel>{name}</FadeLabel>
+      </button>
+    </Hint>,
+  );
+  await user.hover(screen.getByText(name));
+  await screen.findAllByRole('tooltip');
+  expect(screen.getAllByRole('tooltip').map((tip) => tip.textContent)).toEqual([text]);
 });

@@ -1,5 +1,6 @@
 import { cloneElement, isValidElement, type ReactNode } from 'react';
 import { diffWordsWithSpace } from 'diff';
+import { cn } from '@/lib/utils';
 import type { DiffLine } from './diff-preview';
 
 type Range = [number, number];
@@ -92,7 +93,12 @@ export function markWords(node: ReactNode, ranges: Range[], added: boolean) {
       out.push(
         <mark
           key={start}
-          className={added ? 'rounded-sm bg-success/25 text-inherit' : 'rounded-sm bg-(--red)/25 text-inherit'}
+          className={cn(
+            'text-inherit',
+            added ? 'bg-success/25' : 'bg-(--red)/25',
+            start >= base && 'rounded-l-sm',
+            end <= offset && 'rounded-r-sm',
+          )}
         >
           {text.slice(from, last)}
         </mark>,

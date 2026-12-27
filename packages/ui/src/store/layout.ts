@@ -44,6 +44,7 @@ import {
 } from './layout-placement';
 import { useActiveBasesStore } from './active-bases-store';
 import { filterRunByScope, nothingVisible } from './run-scope-filter';
+import { useSandboxStore } from './sandbox';
 
 export type { SurfaceId, WorkspaceLayout } from './layout-placement';
 export { isSurfaceFloor, isSurfaceLit } from './layout-placement';
@@ -214,6 +215,7 @@ export const useLayoutStore = create<LayoutStore>()(
         const tab = run.panes.find((p) => p.id === paneId)?.tabs.find((t) => t.id === tabId);
         if (tab?.artifact && guardArtifacts(get, paneId, tabId)) return;
         if (tab) rememberClosed(get().activeSessionId, tab);
+        if (tab?.config && tab.scopeKey) useSandboxStore.getState().setTabClosed(tab.scopeKey, tab.config, true);
         if (tab?.kind === 'terminal') killAndDisposeCachedTerminals([tabId]);
         if (tab?.kind === 'url') releaseUrlTunnels([tabId]);
         if (tab?.kind === 'chat' && tab.chatId) {

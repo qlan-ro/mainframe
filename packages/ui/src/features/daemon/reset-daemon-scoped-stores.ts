@@ -41,6 +41,7 @@ export function resetDaemonScopedStores(): void {
 
   useSandboxStore.setState({
     processStatuses: {},
+    closedTabs: {},
     logsOutput: [],
     selectedConfigByScope: {},
     lastStartedProcess: null,

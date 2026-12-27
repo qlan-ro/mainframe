@@ -2,10 +2,12 @@ import * as React from 'react';
 import { useComposedRefs } from 'radix-ui/internal';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 
-/** Lets a `Hint` show its button's reason in place of the label, so one button never opens two. */
+/** Lets a `Hint` say what its control would say on its own, so one control never opens two tooltips. */
 export const HintReasonContext = React.createContext<{
   setReason: (reason?: string) => void;
   show: () => void;
+  /** Hands over the name in the control that is cut off. Returns how to take it back. */
+  addCutName: (label: HTMLElement) => () => void;
 } | null>(null);
 
 const EVENTS = {
