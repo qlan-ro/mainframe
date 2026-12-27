@@ -16,7 +16,7 @@ import { mfToast } from '@/lib/toast';
 import { useCloudAccount, type Account } from '../account';
 import { CloudAccount } from '../../settings/panes/account/CloudAccount';
 import { useKnownCloud } from '../known';
-import { People } from '../SharedWork';
+import { People } from '../People';
 import { bindLocalProject, CloudSync, projectAccess, refreshCloud } from '../workspace';
 
 vi.mock('@/features/cloud/account', async (original) => ({

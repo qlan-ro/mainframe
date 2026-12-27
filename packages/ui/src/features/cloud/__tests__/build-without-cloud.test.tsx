@@ -12,7 +12,7 @@ import { FirstRunState } from '../../sessions/new-thread/FirstRunState';
 import { cloudConfigured, useCloudAccount } from '../account';
 import { InvitationLinkHost } from '../InvitationLinkHost';
 import { SavedNotice } from '../SavedNotice';
-import { People } from '../SharedWork';
+import { People } from '../People';
 
 vi.mock('../use-visit-shared-project', () => ({ useVisitSharedProject: () => vi.fn() }));
 

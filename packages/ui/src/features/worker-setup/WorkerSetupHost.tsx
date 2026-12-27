@@ -1,10 +1,14 @@
 import { useHost } from '@/lib/host';
-import { loadOnOpen } from '@/lib/load-on-open';
-import { AddRemoteDialog } from '../daemon/AddRemoteDialog';
+import { loadOnOpen, usePreload } from '@/lib/load-on-open';
 import { useOwnedProjects } from './owned-projects';
 
 import { useOpenTrial } from './try-worker';
 import { closeWorkerSetup, useSetupView } from './view';
+
+export const AddRemoteDialog = loadOnOpen(
+  () => import('../daemon/AddRemoteDialog').then((m) => m.AddRemoteDialog),
+  ({ onClose }) => onClose(),
+);
 
 /** Not preloaded: it brings the terminal along, and few people open it more than once. */
 export const SetupWizard = loadOnOpen(() => import('./SetupWizard').then((m) => m.SetupWizard), closeWorkerSetup);
@@ -15,6 +19,7 @@ export function WorkerSetupHost() {
   const host = useHost();
   const owned = useOwnedProjects();
 
+  usePreload(AddRemoteDialog);
   useOpenTrial();
   // Without SSH, a personal worker is always paired by its address, so there is nothing to ask.
   const nothingToAsk = !view?.setupId && !host.personalWorkers && !owned;

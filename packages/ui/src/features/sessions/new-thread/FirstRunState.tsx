@@ -4,7 +4,8 @@ import { useRef, useEffect, useState } from 'react';
 import { FolderPlus, Users, type LucideIcon } from 'lucide-react';
 import { cloudConfigured } from '@/features/cloud/account';
 import { JoinProject } from '@/features/cloud/JoinProject';
-import { CreateProjectDialog } from '@/features/projects/CreateProjectDialog';
+import { CreateProjectOnOpen } from '@/features/projects/CreateProjectOnOpen';
+import { usePreload } from '@/lib/load-on-open';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useDraftConfig } from '../runtime/draft-config';
 import { useSelectDraftProject } from './use-select-draft-project';
@@ -41,6 +42,7 @@ export function FirstRunState() {
   const selectProject = useSelectDraftProject();
   const draft = useDraftConfig(useSideAwareThreadId());
   const started = useRef(false);
+  usePreload(CreateProjectOnOpen);
   useEffect(() => {
     if (draft || started.current) return;
     started.current = true;
@@ -74,7 +76,7 @@ export function FirstRunState() {
           )}
         </WelcomeGroup>
       </div>
-      {creating && <CreateProjectDialog close={() => setCreating(false)} />}
+      {creating && <CreateProjectOnOpen close={() => setCreating(false)} />}
       {joining && <JoinProject close={() => setJoining(false)} />}
     </div>
   );

@@ -1,11 +1,11 @@
 /** The real branch menu over a faked git API: `renderPopover()` opens it, `raised` holds its toasts. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, vi } from 'vitest';
 import type { BranchListResult, Chat } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import * as api from '@/lib/api/git';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
-import { BranchPopover, type BranchPopoverProps } from '../BranchPopover';
+import { BranchDialogs, BranchPopover, type BranchPopoverProps } from '../BranchPopover';
 import { requestGitConfirm } from '../git-confirm';
 
 const toasts = vi.hoisted(() => [] as string[]);
@@ -56,6 +56,8 @@ export const BRANCHES: BranchListResult = {
   remote: ['origin/main'],
   worktrees: ['wt-dir'],
 };
+
+beforeAll(async () => void (await BranchDialogs.load()));
 
 beforeEach(() => {
   vi.resetAllMocks();

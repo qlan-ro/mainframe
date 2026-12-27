@@ -9,11 +9,13 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import type { SessionGroupResult } from '@/features/sessions/view-model/group-sessions';
+import { usePreload } from '@/lib/load-on-open';
 import { useProjectsStore } from '@/store/projects';
 import { useSessionFilters } from '@/store/session-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { BotList } from '../projects/BotList';
-import { CreateProjectDialog } from '../projects/CreateProjectDialog';
+import { CreateProjectOnOpen } from '../projects/CreateProjectOnOpen';
+import { NewBotOnOpen } from '../projects/NewBotOnOpen';
 import { ProjectTree } from '../projects/ProjectTree';
 import { SidebarScrollRegion } from '../shared/SidebarScrollRegion';
 import { useLinkedChats } from './sidebar/linked-chats';
@@ -86,6 +88,8 @@ export function SessionsSection({
   const [creating, setCreating] = useState(false);
   const [bots, setBots] = useState<{ id: string; anchor: HTMLButtonElement }>();
   const create = () => setCreating(true);
+  usePreload(CreateProjectOnOpen);
+  usePreload(NewBotOnOpen);
   const failedProjects = useProjectsStore((s) => !s.listed && !s.loading);
   const failedSessions = useSessionListLoadState((s) => s.failed && !s.loaded);
   return (
@@ -113,7 +117,7 @@ export function SessionsSection({
         </Popover>
       )}
       <ProjectsLine projects={projects} tags={tags} create={create} hasSessions={hasSessions} />
-      {creating && <CreateProjectDialog close={() => setCreating(false)} />}
+      {creating && <CreateProjectOnOpen close={() => setCreating(false)} />}
       <SidebarScrollRegion className="@container/tree" tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEAD}>
         {listed && projects.length === 0 && <FirstProjectRow create={create} />}
         {(failedProjects || failedSessions) && <LoadFailure projects={failedProjects} />}

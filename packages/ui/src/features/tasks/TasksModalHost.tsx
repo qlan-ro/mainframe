@@ -18,65 +18,35 @@
  * current.
  */
 import React, { useEffect } from 'react';
+import { loadOnOpen, usePreload } from '@/lib/load-on-open';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { useProjects } from '@/features/sessions/use-projects';
 import { useModalProjectScope } from '@/features/project-scope/use-modal-project-scope';
 import { useTasksModal } from './use-tasks-modal';
-import { selectProjectTodos, useTodosStore } from './use-todos-store';
-import { useTasksProjects } from './use-tasks-projects';
-import { QuickTaskDialog } from './QuickTaskDialog';
-import { SharedTaskDialog } from './shared/SharedTaskDialog';
-import { TaskPage } from './TaskPage';
-import { TaskEditModal } from './sidebar/TaskEditModal';
-import { extractAllLabels } from './todos-filters';
-import { useStartTodoSession } from './use-start-todo-session';
-import type { TaskEditTarget } from './use-tasks-modal';
+import { useTodosStore } from './use-todos-store';
+import { useQuickDraft } from './quick-draft';
+import { IssueCreateDialog, IssueDetailDialog } from '../cloud-team/issue-dialogs';
 
-/**
- * The shared edit/create modal, resolved against its project's todos bucket.
- * `projects` is the scope's full candidate list — only used (and only
- * rendered) when CREATING with more than one project in scope, for the
- * create form's project select.
- */
-function TaskEditHost({ port, edit, onClose }: { port: number; edit: TaskEditTarget; onClose: () => void }) {
-  const { todos } = useTodosStore(selectProjectTodos(edit.projectId));
-  const { projects: allProjects } = useProjects();
-  const scopeProjectIds = useTasksProjects();
-  const startSession = useStartTodoSession(port);
-  const [editing, setEditing] = React.useState(false);
-  const todo = edit.todoId == null ? null : (todos.find((t) => t.id === edit.todoId) ?? null);
-  // A todo deleted out from under an open edit has nothing left to edit.
-  if (edit.todoId != null && todo == null) return null;
-  if (todo && !editing)
-    return (
-      <TaskPage
-        port={port}
-        todo={todo}
-        close={onClose}
-        edit={() => setEditing(true)}
-        start={() => {
-          onClose();
-          void startSession(todo.id, todo.project_id);
-        }}
-      />
-    );
-  const scopedProjects = allProjects.filter((p) => scopeProjectIds.includes(p.id));
-  return (
-    <TaskEditModal
-      port={port}
-      projectId={edit.projectId}
-      todo={todo}
-      allTodos={todos}
-      allLabels={extractAllLabels(todos)}
-      projects={scopedProjects}
-      onClose={onClose}
-      onStartSession={(id) => {
-        const target = todos.find((t) => t.id === id);
-        if (target) void startSession(target.id, target.project_id);
-      }}
-    />
-  );
+const TaskEditHost = loadOnOpen(
+  () => import('./TaskEditHost').then((m) => m.TaskEditHost),
+  ({ onClose }) => onClose(),
+);
+const SharedTaskDialog = loadOnOpen(
+  () => import('./shared/SharedTaskDialog').then((m) => m.SharedTaskDialog),
+  () => useTasksModal.getState().closeShared(),
+);
+const QuickTaskDialog = loadOnOpen(
+  () => import('./QuickTaskDialog').then((m) => m.QuickTaskDialog),
+  ({ onClose }) => onClose(),
+);
+
+function usePreloadTaskDialogs() {
+  usePreload(TaskEditHost);
+  usePreload(SharedTaskDialog);
+  usePreload(IssueCreateDialog);
+  usePreload(IssueDetailDialog);
+  usePreload(QuickTaskDialog);
 }
 
 interface Props {
@@ -84,7 +54,7 @@ interface Props {
 }
 
 export function TasksModalHost({ port }: Props): React.ReactElement {
-  const { quickOpen, openQuick, closeQuick, edit, closeEdit } = useTasksModal();
+  const { quickOpen, openQuick, closeQuick, edit, closeEdit, shared } = useTasksModal();
   const { projects, reloadProjects } = useProjects();
   const onTasks = useUiPrefs((s) => s.sidebarView === 'tasks');
   const shown = useTodosStore((s) => s.filters.projects);
@@ -108,21 +78,27 @@ export function TasksModalHost({ port }: Props): React.ReactElement {
     quick.projectId !== null && projects.some((project) => project.id === quick.projectId) ? quick.projectId : null;
 
   useShortcutAction('app.quick-task', openQuick);
+  usePreloadTaskDialogs();
+  // Reads the saved draft now, so the first open doesn't wait for it.
+  useQuickDraft();
+  const quickReady = QuickTaskDialog.useReady(quickOpen, closeQuick);
 
   return (
     <>
       {edit != null && <TaskEditHost key={edit.todoId} port={port} edit={edit} onClose={closeEdit} />}
-      <SharedTaskDialog />
+      {shared && <SharedTaskDialog />}
 
       {/* Quick-add dialog */}
-      <QuickTaskDialog
-        port={port}
-        projectId={quickProjectId}
-        projects={projects}
-        onSelectProject={quick.setProjectId}
-        open={quickOpen}
-        onClose={closeQuick}
-      />
+      {quickReady && (
+        <QuickTaskDialog
+          port={port}
+          projectId={quickProjectId}
+          projects={projects}
+          onSelectProject={quick.setProjectId}
+          open={quickOpen}
+          onClose={closeQuick}
+        />
+      )}
     </>
   );
 }

@@ -17,7 +17,8 @@ import { DaemonFind } from '@/features/chat/find/DaemonFind';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { SharedSessionPane } from '@/features/branch-view/SharedSessionPane';
 import { useFollowedShare } from '@/features/branch-view/navigation';
-import { SharedBotMain } from '@/features/shared-bots';
+import { OpenedBot, SharedBotMain } from '@/features/shared-bots';
+import { usePreload } from '@/lib/load-on-open';
 import { cn } from '@/lib/utils';
 import { useAwaySession } from './away-session';
 import { AwaySession } from './AwaySession';
@@ -101,6 +102,7 @@ function ColumnGuest() {
 /** The main column. The open session stays mounted behind a guest: its draft, find and place in the transcript wait there. */
 export function ChatSurface() {
   useChatBindings();
+  usePreload(OpenedBot);
   const guest = useColumnGuest();
   const hasGuest = guest != null;
   return (

@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloudError, type CloudMember, type CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { makeWaiting } from '../../shared-sessions/__tests__/fixtures';
-import { TeamSettings } from '../index';
+import { TeamSettings } from '../TeamSettings';
 import {
   createMockCloudApi,
   invitationUrl,

@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CloudError, type CloudIssue } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { ProjectIssues } from '../index';
+import { IssueCreateDialog, IssueDetailDialog } from '../issue-dialogs';
 import type { ProjectIssuesProps } from '../ProjectIssues';
 import { createMockCloudApi, jamesMember, oliviaMember, ownerProject, sampleComment, sampleIssue } from './fixtures';
+
+beforeAll(async () => void (await Promise.all([IssueCreateDialog.load(), IssueDetailDialog.load()])));
 
 afterEach(() => {
   cleanup();

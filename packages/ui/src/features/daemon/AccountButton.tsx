@@ -9,9 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { openSettings } from '@/features/settings/open-settings';
-import { WorkerDialogs, type WorkerDialog } from '@/features/settings/panes/account/WorkerDialogs';
+import type { WorkerDialog } from '@/features/settings/panes/account/WorkerDialogs';
 import { useWorkerStates } from '@/features/settings/panes/account/use-worker-states';
 import { openWorkerSetup } from '@/features/worker-setup/view';
+import { loadOnOpen, usePreload } from '@/lib/load-on-open';
 import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { cloudConfigured, useCloudAccount } from '../cloud/account';
@@ -23,6 +24,11 @@ import { isPersonalSsh } from './personal-worker';
 import { useDaemonRegistry, type UseDaemonRegistryResult } from './use-daemon-registry';
 import { useDaemonStatus } from './use-daemon-status';
 import './AccountButton.css';
+
+const WorkerDialogs = loadOnOpen(
+  () => import('@/features/settings/panes/account/WorkerDialogs').then((m) => m.WorkerDialogs),
+  ({ show }) => show(null),
+);
 
 const settings = () => openSettings('account');
 const row = 'w-full justify-start gap-2 font-normal';
@@ -83,6 +89,7 @@ function useAccountActions() {
   const [open, setOpen] = useState(false);
   const [dialog, show] = useState<WorkerDialog | null>(null);
   const [login, setLogin] = useState(false);
+  usePreload(WorkerDialogs);
   function run(action: () => void) {
     setOpen(false);
     action();
