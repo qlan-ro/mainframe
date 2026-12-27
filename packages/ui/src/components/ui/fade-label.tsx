@@ -57,9 +57,11 @@ function useOwnerFocus(ref: React.RefObject<HTMLSpanElement | null>, enabled: bo
   const [nested, setNested] = React.useState(false);
   const [focused, setFocused] = React.useState(false);
   React.useLayoutEffect(() => {
+    // Most labels fit, and one that opens nothing needs neither the search nor the second render.
+    if (!enabled) return;
     const owner = ref.current?.parentElement?.closest<HTMLElement>(OWNER);
     setNested(!!owner);
-    if (!enabled || !owner) return;
+    if (!owner) return;
     const listening = new AbortController();
     let pressed = false;
     owner.addEventListener('pointerdown', () => (pressed = true), listening);
