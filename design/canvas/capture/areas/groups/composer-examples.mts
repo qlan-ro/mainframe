@@ -58,7 +58,7 @@ export const examples: CaptureGroup[] = [
         setup: async ({ page }) => {
           await page.getByTestId('composer-branch-picker').click();
           await page.getByTestId('composer-branch-option-fix-reset').click();
-          await page.getByText('Switch branches while an agent is working?').waitFor();
+          await page.getByTestId('git-confirm-dialog').getByText('Switch to fix-reset?').waitFor();
           await parkPointer(page);
         },
       },

@@ -82,7 +82,7 @@ export function addProjectPage(area: CaptureArea) {
         id: 'folders',
         caption: '**Add folders.** Choose the folders to link to this project.',
         setup: async ({ page }) => {
-          await page.getByTestId('project-clone-back').click();
+          await page.getByTestId('project-clone').click();
           await stub(page, /\/api\/filesystem\/browse\?/, {
             entries: ['checkout', 'checkout-tests', 'invoices'].map((name) => ({
               name,
@@ -102,7 +102,7 @@ export function addProjectPage(area: CaptureArea) {
         setup: async ({ page }) => {
           const browse = page.getByTestId('directory-picker-browse');
           if (await browse.isVisible()) await browse.click();
-          await page.getByTestId('directory-picker-filter').fill('checkout');
+          await page.getByTestId('directory-picker-search').fill('checkout');
           for (const name of ['checkout', 'checkout-tests'])
             await page.getByTestId('directory-picker-row-/studio/' + name).click();
           await parkPointer(page);

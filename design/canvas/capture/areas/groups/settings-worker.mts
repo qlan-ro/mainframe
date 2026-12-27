@@ -103,7 +103,7 @@ export function addWorkers(area: CaptureArea) {
           await page.getByText('Studio phone', { exact: true }).waitFor();
           await page
             .getByTestId('settings-remote-access-pairing-section')
-            .getByText('Paired', { exact: true })
+            .getByText('Paired.', { exact: true })
             .waitFor();
         },
       },

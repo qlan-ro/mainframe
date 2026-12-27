@@ -147,7 +147,7 @@ const area: CaptureArea = {
           setup: async ({ page }) => {
             await page.keyboard.press('Meta+b');
             await page.route('**/health', (route) => route.abort());
-            await page.getByText('This Mac is offline.', { exact: false }).waitFor();
+            await page.getByText('You can send when it’s back.', { exact: false }).waitFor();
           },
           wait: 800,
         },

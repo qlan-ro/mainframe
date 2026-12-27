@@ -206,8 +206,7 @@ area.groups.push({
       caption: 'Review the count across all projects before deleting anything.',
       setup: async ({ page }) => {
         await page.getByTestId('cleanup-archived').click();
-        await page.getByTestId('cleanup-delete').click();
-        await page.getByTestId('cleanup-confirm').waitFor();
+        await page.getByText('This deletes', { exact: false }).waitFor();
         await parkPointer(page);
       },
     },
