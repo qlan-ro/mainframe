@@ -75,20 +75,12 @@ enum ElementReader {
         }
     }
 
-    /// One element that is still to be read, and the text of the listed one around it.
-    private struct Next {
-        let element: Element
-        let around: String
-        let isInPage: Bool
-    }
-
     static func read(_ place: Place, work: Work) throws -> Reading {
         var reading = Reading()
-        // Depth first, so the list follows the window.
-        var next = [Next(element: place.window, around: "", isInPage: false)]
+        var walk = Walk(from: place.window)
         var visited = 0
         let end = DispatchTime.now() + 5
-        while let current = next.popLast() {
+        while let current = walk.next() {
             let (element, around) = (current.element, current.around)
             try work.checkpoint()
             visited += 1
@@ -112,7 +104,7 @@ enum ElementReader {
             let isInPage = current.isInPage || axRole == page
             if axRole == page { note(element, isEmpty: children.isEmpty, in: &reading) }
             if children.isEmpty, let item, isBlind(item, in: place) { reading.blind.append(item.frame) }
-            next += children.reversed().map { Next(element: $0, around: inner, isInPage: isInPage) }
+            walk.add(children, around: inner, isInPage: isInPage)
         }
         reading.isTruncated = reading.isTruncated || reading.items.count > Limits.elements
         reading.items = fit(withoutEchoes(reading.items))
